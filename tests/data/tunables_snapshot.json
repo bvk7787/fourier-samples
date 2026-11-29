@@ -225,10 +225,6 @@
   "type": "float",
   "value": 5.0
  },
- "curate.DEFAULT_MODEL": {
-  "type": "str",
-  "value": "qwen3.5:9b"
- },
  "curate.DEFAULT_PER_FAMILY": {
   "type": "int",
   "value": 25
@@ -3335,10 +3331,6 @@
     ]
    ]
   }
- },
- "curate_config.DESCRIBE": {
-  "type": "bool",
-  "value": false
  },
  "curate_config.DRUMLOOP_STYLE_EXCLUDE": {
   "type": "Pattern",

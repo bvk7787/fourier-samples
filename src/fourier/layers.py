@@ -104,6 +104,10 @@ RETIRED: dict[str, Retired] = {
         "ANON_LOOP_HAR_MAX", "ANON_LOOP_ONSET_MIN_HZ", "DERIVED_BAR_COUNTS", "GRID_MAX_HARMONIC",
         "GRID_MIN_ONSETS_PER_BAR", "GRID_FIT_MIN", "GRID_TOL", "GRID_LAG_MAX_S", "GRID_MAX_S",
         "MUSICAL_HAR_MIN")},
+    # folder descriptions from a local LLM: they only filled the manifest's `desc`
+    **{name: Retired("folder descriptions are gone") for name in ("DESCRIBE", "DEFAULT_MODEL")},
+    # the preparer plug-ins (a fourier.toml key)
+    "preparers": Retired("preparer plug-ins are gone; Fourier reads what soundfile reads"),
 }
 
 
@@ -344,10 +348,10 @@ def _preset_path(ref: str, base: Path | None) -> Path:
     raise ConfigError(f"preset {ref!r}: not a file and not in {PRESETS_DIR}")
 
 
-# the keys a fourier.toml holds besides the knobs (fourier/knobs.py): what layers, places,
-# providers and preparers read from it; and the ones a preset or an overlay holds
+# the keys a fourier.toml holds besides the knobs (fourier/knobs.py): what layers, places
+# and providers read from it; and the ones a preset or an overlay holds
 CONFIG_KEYS = ("preset", "overlay", "library", "devices", "output", "sononym_db", "providers",
-               "preparers", "advanced", "add_categories")
+               "advanced", "add_categories")
 PRESET_KEYS = ("extends", "description", "advanced", "add_categories")
 
 

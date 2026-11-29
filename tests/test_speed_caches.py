@@ -1,32 +1,8 @@
-"""Build-speed caches: folder descriptions, CLAP text embeddings, the memory-mapped index."""
-import json
-
+"""Build-speed caches: CLAP text embeddings and the memory-mapped index."""
 import numpy as np
 
 from fourier.analysis import clap_features as CF
 from fourier.packs import curate as C
-
-
-def test_describe_is_cached(tmp_path, monkeypatch):
-    monkeypatch.setenv("FOURIER_DESCRIBE_CACHE", str(tmp_path))
-    calls = []
-
-    class R:
-        def read(self):
-            return json.dumps({"response": json.dumps({"d": {"dark-clean": "dark clean kicks"}})}).encode()
-
-    def fake(req, timeout=0):
-        calls.append(json.loads(req.data)["options"])
-        return R()
-    import fourier.net as NET
-    monkeypatch.setattr(NET, "local_opener", lambda: type("O", (), {"open": staticmethod(fake)})())
-    cl = [dict(name="dark-clean", source=None, share=0.2, clap_phrase="dark kick", traits=["dark"])]
-    assert C._describe(cl, "KICKS", "m") == {"dark-clean": "dark clean kicks"}
-    assert C._describe(cl, "KICKS", "m") == {"dark-clean": "dark clean kicks"}
-    assert len(calls) == 1 and calls[0]["seed"] == C.CURATION_SEED
-    cl[0]["traits"] = ["bright"]                          # a changed prompt asks again
-    C._describe(cl, "KICKS", "m")
-    assert len(calls) == 2
 
 
 def test_text_embeddings_cached_on_disk(tmp_path, monkeypatch):

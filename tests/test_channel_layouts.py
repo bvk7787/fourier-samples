@@ -181,7 +181,7 @@ def test_the_master_export_folds_by_the_stated_layout(tmp_path, monkeypatch):
     for loudness in (True, False):                 # processed, and copied as they are
         seen.clear()
         out = tmp_path / f"master-{loudness}"
-        curate.build_taxonomy(None, "KICKS", str(out), homes={}, support={}, votes={}, describe=False,
+        curate.build_taxonomy(None, "KICKS", str(out), homes={}, support={}, votes={},
                               loudness=loudness, return_entries=True, log=lambda m: None)
         files = list(out.rglob("*.wav"))
         assert files and seen and set(seen) == {"lrCC"}, (loudness, seen)

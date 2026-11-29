@@ -96,7 +96,7 @@ def test_setup_freezes_inputs_and_isolates_the_build(setup, capsys):
     assert run["env"]["FOURIER_HOME"] == str(fh)
     assert run["env"]["FOURIER_CURATED_DIR"] == str(setup["work"] / "out" / "FourierCurated")
     assert run["env"]["FOURIER_LOCK_DIR"] == str(setup["work"] / "locks")
-    assert "--no-describe" in run["cmd"] and run["cmd"][run["cmd"].index("--db") + 1] == str(fh / "library.db")
+    assert run["cmd"][run["cmd"].index("--db") + 1] == str(fh / "library.db")
     assert _tree(setup["home"]) == before                             # the real home is untouched
 
 

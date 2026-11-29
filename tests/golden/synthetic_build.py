@@ -251,7 +251,7 @@ def main(argv=None) -> int:
     (fill_db_v1 if a.schema_v1 else fill_db)(db, lib, files, without)
     from fourier.cli import main as cli
     build = ["--db", str(db), "build", "--all", "--no-scan", "-j", str(a.jobs),
-             "--out", str(out), "--no-describe"]
+             "--out", str(out)]
     if a.interrupt:
         # stop a first build after some categories (the rest fail), then resume it: what the
         # resumed build makes must be what an uninterrupted one makes (the golden, with --check)

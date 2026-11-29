@@ -187,7 +187,7 @@ def _pads(monkeypatch, tmp_path, n=8):
 def test_a_build_logs_and_counts_the_set_cap_apart_from_the_budget(monkeypatch, tmp_path):
     _pads(monkeypatch, tmp_path)
     msgs, out = [], tmp_path / "master"
-    C.build_taxonomy(None, "PADS", str(out), homes={}, support={}, votes={}, describe=False,
+    C.build_taxonomy(None, "PADS", str(out), homes={}, support={}, votes={},
                      loudness=False, return_entries=True, budget_override=50, log=msgs.append)
     doc = why_log.read(out, "PADS")
     capped = doc["out"].get("sibling_capped") or {}

@@ -171,7 +171,7 @@ def test_three_same_named_files_in_one_family_all_exported(monkeypatch, tmp_path
 
     out = tmp_path / "master"
     summary, entries = curate.build_taxonomy(
-        None, "KICKS", str(out), homes={}, support={}, votes={}, describe=False,
+        None, "KICKS", str(out), homes={}, support={}, votes={},
         loudness=False, return_entries=True, log=lambda m: None)
 
     kick01 = [e for e in entries if e["src"].endswith("Kick 01.wav")]

@@ -33,7 +33,7 @@ def test_a_misspelled_setting_is_named_with_the_one_it_resembles(cfg):
 
 def test_every_key_fourier_reads_is_known(cfg):
     r = _resolve(cfg, 'preset = "balanced"\nlibrary = ["/x"]\ndevices = ["m8_tracker"]\n'
-                      'sononym_db = "/x.db"\nproviders = ["path"]\npreparers = []\n'
+                      'sononym_db = "/x.db"\nproviders = ["path"]\n'
                       'loudness = "hot"\n[output]\nmaster = "/m"\n[sources]\nvendor_max = 0.5\n'
                       '[advanced]\nLOOP_LIMIT_DB = 2.0\n')
     assert r.warnings == []

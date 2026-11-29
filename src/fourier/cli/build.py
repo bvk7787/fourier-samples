@@ -34,8 +34,6 @@ ESTIMATE_FROM = 200
               help="Min CLAP phrase z-score for a phrase to lead a folder name")
 @click.option("--no-transcode", is_flag=True, default=False,
               help="Copy aif/mp3 verbatim instead of converting to 16-bit WAV")
-@click.option("--describe/--no-describe", "describe", default=None,
-              help="Folder descriptions from a local LLM (Ollama); default: DESCRIBE, off")
 @click.option("--all", "do_all", is_flag=True, default=False,
               help="Build every category (what `fourier build` does when no CATEGORY is given)")
 @click.option("--rebuild-index", is_flag=True, default=False,
@@ -67,7 +65,7 @@ ESTIMATE_FROM = 200
               help="Everything the Build and Verify stages say (default: on when the output isn't "
                    "a terminal); --quiet: a summary, with the rest in a log file")
 @click.pass_context
-def build(ctx, category, out_dir, per_family, clap_z, no_transcode, describe, do_all, rebuild_index, base,
+def build(ctx, category, out_dir, per_family, clap_z, no_transcode, do_all, rebuild_index, base,
           jobs, no_loudness, only_pack, since, allowance, resume=False, dry_run=False, no_scan=False,
           allow_missing=False, verbose=None):
     """Build the master, one step after another: scan the library for new and changed files
@@ -110,7 +108,7 @@ def build(ctx, category, out_dir, per_family, clap_z, no_transcode, describe, do
                 console.print(line, markup=False, highlight=False, soft_wrap=True)
 
 
-def _build(ctx, category, out_dir, per_family, clap_z, no_transcode, describe, do_all, rebuild_index, base,
+def _build(ctx, category, out_dir, per_family, clap_z, no_transcode, do_all, rebuild_index, base,
           jobs, no_loudness, only_pack, since, allowance, resume=False, dry_run=False, no_scan=False,
           allow_missing=False):
     """`fourier build` itself (build() decides whether its Build and Verify stages print
@@ -128,8 +126,7 @@ def _build(ctx, category, out_dir, per_family, clap_z, no_transcode, describe, d
             require_sononym(ctx)    # the scan reads Sononym's database: stop before anything
         hold_home(ctx)
     from ..packs.curate import build_taxonomy
-    from ..packs.curate_config import CATEGORIES, DESCRIBE
-    no_describe = not (DESCRIBE if describe is None else describe)
+    from ..packs.curate_config import CATEGORIES
 
     from ..packs.ratings import harvest, live_master_dir
     out_dir = out_dir or live_master_dir() or _master_dir()
@@ -258,8 +255,8 @@ def _build(ctx, category, out_dir, per_family, clap_z, no_transcode, describe, d
         try:
             with session_scope() as session:
                 got = additive_build(session, base, build_dir, per_family=per_family,
-                                     transcode=not no_transcode, describe=not no_describe,
-                                     clap_z=clap_z, categories=cats, loudness=not no_loudness,
+                                     transcode=not no_transcode, clap_z=clap_z, categories=cats,
+                                     loudness=not no_loudness,
                                      only_pack=only_pack, since=since, allowance=allowance,
                                      log=lambda m: console.print(m))
         except CloudOnlySources as e:
@@ -294,7 +291,7 @@ def _build(ctx, category, out_dir, per_family, clap_z, no_transcode, describe, d
         _t_build = _time.perf_counter()
         build_dir = out_dir.rstrip("/") + ".next"
         opts = dict(per_family=per_family, clap_z=clap_z, transcode=not no_transcode,
-                    describe=not no_describe, loudness=not no_loudness)
+                    loudness=not no_loudness)
         if _os.path.exists(build_dir):
             _check_own(build_dir)
         _preflight()
@@ -391,7 +388,7 @@ def _build(ctx, category, out_dir, per_family, clap_z, no_transcode, describe, d
             console.print(f"[cyan]Curating {cat}...[/cyan]")
             try:
                 summary = build_taxonomy(session, cat, out_dir, per_family=per_family, clap_z=clap_z,
-                                         transcode=not no_transcode, describe=not no_describe,
+                                         transcode=not no_transcode,
                                          rebuild_index=rebuild_index, loudness=not no_loudness,
                                          **({"scale": _scaled} if _scaled else {}),
                                          log=lambda m: console.print(m))
@@ -871,8 +868,8 @@ def audit(master_dir, out_path, far):
     library has plenty of and the master barely covers.
 
     Three lenses: the classifier's categories the master leaves uncovered, CLAP
-    nearest-neighbor coverage (regions far from every pick, clustered and named by a local
-    LLM when Ollama runs), and packs big in the library but thin in the master.
+    nearest-neighbor coverage (regions far from every pick, clustered and named by their
+    top filename words), and packs big in the library but thin in the master.
 
     \b
       fourier tools audit

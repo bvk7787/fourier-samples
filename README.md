@@ -84,7 +84,7 @@ installing from main are in [usage.md](https://github.com/bvk7787/fourier-sample
 - **Hours for the first build** of a large library, which analyzes every sample. Setup and
   `fourier doctor` estimate it for yours. Later builds take minutes.
 - **Optional:** Ableton Live (a build reads its auto-tags when they're there; rating works
-  without it) and Ollama (folder descriptions).
+  without it).
 
 ## Quick start on your own library
 
@@ -169,8 +169,7 @@ copies. Everything else it writes:
   uses. To roll a device back, render an earlier release.
 - **Network.** When you say yes, `fourier setup` installs PyTorch and Transformers and
   downloads the CLAP model once from Hugging Face, pinned to one revision. After that the model
-  loads offline. A local LLM (Ollama, on `localhost`) is used only if you turn folder
-  descriptions on or run `fourier tools audit`. Nothing else, and no telemetry.
+  loads offline. Nothing else, and no telemetry.
 - **Audio and licenses.** It reads open formats, doesn't circumvent copy protection and
   distributes no audio. Your master, renders and releases are copies of your samples, under
   their licenses, so keep them for your own use. The manifest, build logs and `fourier doctor`

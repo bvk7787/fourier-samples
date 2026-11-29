@@ -1225,9 +1225,6 @@ STEM_MAX = _tunable("STEM_MAX", 46)
 # the middle to STEM_MAX (exporter.canonical_stem); "keep", the source name as it is (only
 # made FAT-safe and cut to STEM_MAX), with a loop's BPM added when the name doesn't say it.
 NAMES = _tunable("NAMES", "canonical")
-# Folder descriptions written by a local LLM (Ollama, curate.DEFAULT_MODEL) into the manifest:
-# off unless asked (fourier build --describe, or DESCRIBE = true in [advanced]).
-DESCRIBE = _tunable("DESCRIBE", False)
 # Pack boilerplate stripped from file names, in order (exporter._strip_boilerplate): regexes,
 # case-insensitive. Vendor names and codes go in a library overlay.
 NAME_BOILERPLATE = _tunable("NAME_BOILERPLATE", [r"[ _-]*sample[ _-]?pack(?=[ _-]|$)"])

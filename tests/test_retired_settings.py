@@ -50,6 +50,25 @@ def test_an_overlay_and_set_with_retired_keys_build_the_same(cfg):
     assert got.warnings[-1].endswith("; leave it out")
 
 
+@pytest.mark.parametrize("value", ["true", "false"])
+def test_describe_warns_once_and_builds_the_same(cfg, value):
+    """The owner's config turns folder descriptions on: they only filled the manifest's
+    `desc`, so DESCRIBE warns and is ignored at any value."""
+    without = _resolve(cfg, BASE + 'devices = ["m8_tracker", "digitakt_2"]\n')
+    got = _resolve(cfg, BASE + f'devices = ["m8_tracker", "digitakt_2"]\n[advanced]\nDESCRIBE = {value}\n')
+    assert got.values == without.values and got.hash == without.hash
+    assert got.warnings == [f"`DESCRIBE` in {cfg / 'fourier.toml'} no longer does anything: folder "
+                            f"descriptions are gone; delete the line"]
+
+
+def test_preparers_warns_once_and_builds_the_same(cfg):
+    without = _resolve(cfg, BASE)
+    got = _resolve(cfg, BASE + 'preparers = ["wavpack"]\n')
+    assert got.values == without.values
+    assert len(got.warnings) == 1 and got.warnings[0].startswith(
+        f"`preparers` in {cfg / 'fourier.toml'} no longer does anything: preparer plug-ins are gone")
+
+
 def test_an_unknown_key_still_fails(cfg):
     with pytest.raises(ConfigError, match="unknown tunable"):
         _resolve(cfg, BASE + "[advanced]\nSOUND_TRAINS = false\n")

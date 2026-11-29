@@ -32,12 +32,6 @@ maker's URL and the PDF's sha256) and quote short passages from it, each with it
 citations for the values they set. The manuals are their makers' copyright; Fourier Samples
 neither downloads nor includes them.
 
-## Folder descriptions (optional)
-
-With folder descriptions on (`fourier setup --llm`, which sets `DESCRIBE`), Fourier Samples asks
-a local model through Ollama's HTTP API (default `qwen3.5:9b`, Apache-2.0). You install Ollama
-and pull the model yourself.
-
 ## Libraries
 
 Fourier Samples' Python dependencies (`pyproject.toml`, `uv.lock`) are installed from PyPI under

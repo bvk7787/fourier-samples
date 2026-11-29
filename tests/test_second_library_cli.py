@@ -76,7 +76,7 @@ def test_a_second_library_shares_the_home_and_stays_out(two):
     b = two
     out = _flat(_run_b(b, "tools", "scan"))
     assert f"{b.n_other} new" in out
-    out = _flat(b.run("build", "--all", "-j", "1", "--no-describe"))
+    out = _flat(b.run("build", "--all", "-j", "1"))
     assert f"{b.n_other} samples from other libraries left out" in out, out[-3000:]
     assert f"Your library has {b.n_files} usable samples" in out
     srcs = _srcs(b.master)
@@ -99,12 +99,12 @@ def test_each_library_keeps_its_own_build_history(two):
     b = two
     if not (b.master / "manifest.json").exists():
         pytest.skip("needs the build above")
-    out = _flat(_run_b(b, "build", "--all", "-j", "1", "--no-describe"))
+    out = _flat(_run_b(b, "build", "--all", "-j", "1"))
     assert "New master in place" in out
     assert all(s.startswith(str(b.other) + "/") for s in _srcs(b.master_b))
     # the first library's next build compares with its own last build, not the other's
     before = sorted(_srcs(b.master))
-    out = _flat(b.run("build", "--all", "-j", "1", "--no-describe", "--no-scan"))
+    out = _flat(b.run("build", "--all", "-j", "1", "--no-scan"))
     assert sorted(_srcs(b.master)) == before
     log = (b.master / "CHANGELOG.md").read_text()
     assert "0 files added, 0 removed" in log, log
@@ -172,7 +172,7 @@ def test_a_build_into_another_librarys_master_stops_before_anything_changes(two)
                    f'[output]\nmaster = "{b.master}"\n')
     out = _flat(_run_c(b, cfg, "doctor", ok=False))
     assert "FAIL output: master" in out and "holds another library's build" in out
-    out = _flat(_run_c(b, cfg, "build", "--all", "-j", "1", "--no-describe", ok=False))
+    out = _flat(_run_c(b, cfg, "build", "--all", "-j", "1", ok=False))
     assert "holds another library's build" in out and "Build stopped: nothing in" in out
     assert "Scan the library" not in out
     assert (b.master / "manifest.json").read_bytes() == before

@@ -158,7 +158,7 @@ def test_a_build_counts_what_it_left_over_budget(monkeypatch, tmp_path):
     _paths, _build = _kicks(monkeypatch, tmp_path, n=40)
     _cloud(monkeypatch, [])
     out = tmp_path / "master"
-    C.build_taxonomy(None, "KICKS", str(out), homes={}, support={}, votes={}, describe=False,
+    C.build_taxonomy(None, "KICKS", str(out), homes={}, support={}, votes={},
                      loudness=False, return_entries=True, budget_override=6, log=lambda m: None)
     doc = why_log.read(out, "KICKS")
     n = len((doc.get("out") or {}).get("over_budget") or {})
