@@ -50,10 +50,10 @@ INSTRUMENT_LABELS_EXTRA = _tunable("INSTRUMENT_LABELS_EXTRA", [])   # library: [
 # and so are the files Ableton Live writes into a Live Set's Samples/Processed folders when a
 # clip is cut to its crop, consolidated, reversed or frozen, and its Samples/Recorded takes:
 # renders and recordings of the set, not library samples.
-DEMO_PATH = _tunable("DEMO_PATH", _re.compile(
+DEMO_PATH = _re.compile(
     r"(ableton folder info/previews|/demos?/|[/ _-]demo[s]?[ _.)\-]|\bpreview\b|"
     r"full[ _-]?(mix|track|song)|construction[ _-]?kit"
-    r"|(?:^|/)samples/processed/(?:crop|consolidate|reverse|freeze)/|(?:^|/)samples/recorded/)", _re.I))
+    r"|(?:^|/)samples/processed/(?:crop|consolidate|reverse|freeze)/|(?:^|/)samples/recorded/)", _re.I)
 
 # Cap any single source folder (a vendor's pack folder) to this share of a
 # category, so no one vendor's aesthetic dominates.
@@ -79,7 +79,7 @@ ACOUSTIC_MALLET_PACKS = _tunable("ACOUSTIC_MALLET_PACKS", _re.compile(_NEVER, _r
 # also lose to the filename when a folder is named.
 GENERIC_ACOUSTIC_TAGS = _tunable("GENERIC_ACOUSTIC_TAGS", ("Misc Plucked", "Misc Strings", "Misc Woodwind", "Misc Mallets",
                          "Bell Chromatic", "Chime"))
-ACOUSTIC_NAME_RE = _tunable("ACOUSTIC_NAME_RE", _re.compile(
+ACOUSTIC_NAME_RE = _re.compile(
     r"guitar|zither|(?<![a-z])lyre|(?<![a-z])harp(?!si)|banjo|sitar|koto|mandolin|ukulele|cigar ?box"
     r"|bouzouki|(?<![a-z])oud(?![a-z])|balalaika|dulcimer|(?<![a-z])lute(?![a-z])|violin|viola|cello"
     r"|contrabass|double ?bass|upright ?bass|acoustic ?bass|string|pizz|bowed|(?<![a-z])arco(?![a-z])"
@@ -88,14 +88,14 @@ ACOUSTIC_NAME_RE = _tunable("ACOUSTIC_NAME_RE", _re.compile(
     r"|(?<![a-z])timpani(?![a-z])|(?<![a-z])gong(?![a-z])|erhu|(?<![a-z])kora(?![a-z])"
     r"|xylo|marimba|vibraphone|(?<![a-z])vibes(?![a-z])|glock|kalimba|thumb ?piano|mbira|music ?box"
     r"|toy ?piano|steel ?(?:drum|pan)|celest|gamelan|chimes?(?![a-z])|tubular|church ?bell|hand ?bell"
-    r"|singing ?bowl|tibetan|bell ?tree|handpan|hang ?drum", _re.I))
+    r"|singing ?bowl|tibetan|bell ?tree|handpan|hang ?drum", _re.I)
 # Tuned percussion named in the filename (MALLETS was folded into ACOUSTIC): like a
 # plucked string, a one-shot so named is ACOUSTIC's. A plain "bell" doesn't count ("FM
 # Bell", "Bell Lead" are synth patches); a named bell does (church, hand, tubular).
-MALLET_NAME_RE = _tunable("MALLET_NAME_RE", _re.compile(
+MALLET_NAME_RE = _re.compile(
     r"xylo|marimba|(?<![a-z])arimba|vibraphone|(?<![a-z])vibes(?![a-z])|glock|kalimba|thumb ?piano"
     r"|mbira|music ?box|toy ?piano|steel ?(?:drum|pan)|celest|gamelan|chimes?(?![a-z])|tubular"
-    r"|church ?bell|hand ?bell|singing ?bowl|tibetan|bell ?tree|handpan|hang ?drum", _re.I))
+    r"|church ?bell|hand ?bell|singing ?bowl|tibetan|bell ?tree|handpan|hang ?drum", _re.I)
 # Synth and drum-machine packs (emulations included) whose patches carry instrument names
 # that auto-tags take for real acoustic instruments: kept out of ACOUSTIC (no synth
 # imitations) and homed normally instead; packs of sampled recordings stay eligible.
@@ -106,16 +106,16 @@ ORCH_PACK_EXCLUDE = _tunable("ORCH_PACK_EXCLUDE", _re.compile(      # library
 # A keyboard named in the filename beats a conflicting Ableton instrument tag: an
 # auto-tag can call a piano sample a guitar, which would push it out of PIANO and into
 # ACOUSTIC.
-KEYBOARD_NAME_RE = _tunable("KEYBOARD_NAME_RE", _re.compile(r"piano|rhodes|wurli|clavinet|\bclav\b|harpsichord", _re.I))
+KEYBOARD_NAME_RE = _re.compile(r"piano|rhodes|wurli|clavinet|\bclav\b|harpsichord", _re.I)
 # Plucked strings named in the filename (guitars, zithers, a lyre): the classifiers can
 # call them synth plucks or mallets. A one-shot so named is ACOUSTIC's and homes nowhere
 # else; a bass guitar stays a bass.
-PLUCKED_NAME_RE = _tunable("PLUCKED_NAME_RE", _re.compile(
+PLUCKED_NAME_RE = _re.compile(
     r"(?<!bass )(?<!bass)guitar|zither|(?<![a-z])lyre|(?<![a-z])harp(?!si)|banjo|sitar|koto"
     r"|mandolin|ukulele|cigar ?box|bouzouki|(?<![a-z])oud(?![a-z])|balalaika|dulcimer|(?<![a-z])lute(?![a-z])"
     # a nylon / steel string is a guitar string, not a bowed or bass string
     r"|nylon[ _-]?(?:string|gtr)|(?:string|gtr)[ _-]?nylon|steel[ _-]?string",
-    _re.I))
+    _re.I)
 
 # Loop tempo: DRUMLOOPS families are clustered by sound WITHIN tempo bands [lo, hi),
 # so a folder's BPM label is true for everything in it. Tempos come from
@@ -220,10 +220,10 @@ FX_BAND_SHARE = _tunable("FX_BAND_SHARE", {"riser": 0.15, "downlifter": 0.06, "s
 # transition has a folder of its own (a riser is the transition a set reaches for most).
 # Riser 0.15, downlifter 0.06, sweep 0.08 (FX_BAND_SHARE). A name saying both, or neither,
 # leaves the library's FX type.
-FX_RISE_NAME_RE = _tunable("FX_RISE_NAME_RE", _re.compile(
-    r"(?<![a-z])(?:up ?lift(?:er)?s?|risers?|rise|rising|fx ?up|build ?ups?|sweep ?up|up ?sweep)(?![a-z])", _re.I))
-FX_FALL_NAME_RE = _tunable("FX_FALL_NAME_RE", _re.compile(
-    r"(?<![a-z])(?:down ?lift(?:er)?s?|falls?|falling|fx ?down|sweep ?down|down ?sweep)(?![a-z])", _re.I))
+FX_RISE_NAME_RE = _re.compile(
+    r"(?<![a-z])(?:up ?lift(?:er)?s?|risers?|rise|rising|fx ?up|build ?ups?|sweep ?up|up ?sweep)(?![a-z])", _re.I)
+FX_FALL_NAME_RE = _re.compile(
+    r"(?<![a-z])(?:down ?lift(?:er)?s?|falls?|falling|fx ?down|sweep ?down|down ?sweep)(?![a-z])", _re.I)
 # a scratch-band folder is named from these (naming only; the band comes from the name)
 FX_SCRATCH_PHRASES = _tunable("FX_SCRATCH_PHRASES", ["turntable scratch", "baby scratch", "chirp scratch", "transformer scratch",
                       "record stop", "vinyl rewind", "vinyl spinback", "echo scratch", "scribble scratch",
@@ -269,7 +269,7 @@ NAME_PHRASES = _tunable("NAME_PHRASES", {
 # Matched against the FOLDERS only (curate._is_wave), not the filename: a bare "cycle"
 # in a pack title doesn't make its drums waves, and a one-shot named "... Wavetable.wav"
 # isn't one. Wave sources sit in wave folders.
-WAVE_PATH_RE = _tunable("WAVE_PATH_RE", _re.compile(r"wave ?tables?|single[ _-]?cycles?", _re.I))
+WAVE_PATH_RE = _re.compile(r"wave ?tables?|single[ _-]?cycles?", _re.I)
 # ...and folders named for a particular collection of single-cycle waves (whole words)
 WAVE_PATH_WORDS = _tunable("WAVE_PATH_WORDS", ())   # library
 if WAVE_PATH_WORDS:
@@ -277,18 +277,18 @@ if WAVE_PATH_WORDS:
         r"|(?<![a-z])" + _re.escape(w.lower()) + r"(?![a-z])" for w in WAVE_PATH_WORDS), WAVE_PATH_RE.flags)
 # A drum kit shipped inside a wavetable pack isn't waves: a "Drumkit/" folder holds drum
 # hits, which home like any other drum.
-WAVE_NOT_PATH_RE = _tunable("WAVE_NOT_PATH_RE", _re.compile(r"(?:^|/)drum ?kits?(?:/|$)", _re.I))
+WAVE_NOT_PATH_RE = _re.compile(r"(?:^|/)drum ?kits?(?:/|$)", _re.I)
 # ...unless the file is a single small cycle: a wavetable pack's kit of 256-sample frames
 # (a "kick" of 6 ms) plays as a click, not a drum. 12 ms holds a 512-sample frame at 44.1
 # kHz and a 256 at 22.05; of a master's ~3,900 drum hits 0.15% are that short (clicks),
 # where 93 ms (WAVE_SINGLE_MAX_SAMPLES) would take 6% of them, 12% of the hats.
-WAVE_KIT_CYCLE_MAX_S = _tunable("WAVE_KIT_CYCLE_MAX_S", 0.012)
+WAVE_KIT_CYCLE_MAX_S = 0.012
 # Longer files in a wave folder are wavetables for a wavetable synth (a common format is 2048
 # samples a frame, up to 256 frames): out of scope like impulse responses, in no category
 # (rules._is_long_wavetable), since a sampler plays one as a frame-stepped buzz.
-WAVE_MAX_DUR = _tunable("WAVE_MAX_DUR", 1.0)
-WAVE_MIN_SAMPLES = _tunable("WAVE_MIN_SAMPLES", 256)          # shorter cycles are too coarse to use
-WAVE_SINGLE_MAX_SAMPLES = _tunable("WAVE_SINGLE_MAX_SAMPLES", 4097)     # up to one 4096-sample frame: "cycle"; longer: "table"
+WAVE_MAX_DUR = 1.0
+WAVE_MIN_SAMPLES = 256          # shorter cycles are too coarse to use
+WAVE_SINGLE_MAX_SAMPLES = 4097     # up to one 4096-sample frame: "cycle"; longer: "table"
 WAVE_PHRASES = _tunable("WAVE_PHRASES", _tax.prompts("WAVES"))
 WAVE_DIMS = _tunable("WAVE_DIMS", [("br", ("dark", "bright")), ("noi", ("smooth", "gritty")), ("har", ("inharmonic", "pure"))])
 
@@ -302,7 +302,7 @@ DUR_CAP = _tunable("DUR_CAP", {
 })
 # A bpm in the name marks a loop or phrase; keep those out of one-shot folders. FX is
 # exempt (tempo-named risers and sweeps are one-shots meant to line up with a bar).
-BPM_NAME_RE = _tunable("BPM_NAME_RE", _re.compile(
+BPM_NAME_RE = _re.compile(
     r"\d{2,3}\s*[_-]?\s*bpm|bpm\s*[_-]?\s*\d{2,3}"
     # a tempo then a key ("Lead_174_Amin"): a phrase named like a loop
     r"|(?<![0-9a-z])(?:[6-9]\d|1\d\d|200)[ _-]+[a-g](?:#|b)?(?:maj|min|m)(?![a-z])"
@@ -313,9 +313,9 @@ BPM_NAME_RE = _tunable("BPM_NAME_RE", _re.compile(
     # "FM 77" synth or a "DM_88" prefix isn't one)
     r"|(?<![0-9a-z#])(?-i:[A-G](?:#|b)?(?:maj|min|m|Maj|Min))[ _-]+(?:[6-9]\d|1\d\d|200)(?![0-9a-z])"
     # a tempo, then a spaced dash, leading the name ("110 - Title")
-    r"|^(?:[6-9]\d|1\d\d|200) +- +", _re.I))
-BPM_NAME_GUARD = _tunable("BPM_NAME_GUARD", {"KICKS", "SNARES", "CLAPS", "HATS", "TOMS", "PERC", "CYMBALS", "SUB",
-                  "SYNTH", "STABS", "PADS", "VOX", "BLIPS", "PIANO", "ACOUSTIC"})
+    r"|^(?:[6-9]\d|1\d\d|200) +- +", _re.I)
+BPM_NAME_GUARD = {"KICKS", "SNARES", "CLAPS", "HATS", "TOMS", "PERC", "CYMBALS", "SUB",
+                  "SYNTH", "STABS", "PADS", "VOX", "BLIPS", "PIANO", "ACOUSTIC"}
 
 # --- PHRASES: musical loops, kept apart from the one-shots ---
 # A phrase is a bassline, chord progression, riff, arpeggio or string swell, ready to play
@@ -334,16 +334,16 @@ BPM_NAME_GUARD = _tunable("BPM_NAME_GUARD", {"KICKS", "SNARES", "CLAPS", "HATS",
 # category (a Keep still wins), so one-shot folders hold one-shots only. Sample chains
 # are not phrases: slicing them is work Fourier doesn't ask for.
 PHRASES_CATEGORY = _tunable("PHRASES_CATEGORY", _tax.home("phrases"))
-PHRASE_LOOP_DIR_RE = _tunable("PHRASE_LOOP_DIR_RE", _re.compile(
+PHRASE_LOOP_DIR_RE = _re.compile(
     r"(?<![a-z])(?:loops?|lps|phrases?|riffs?|bass[ _-]?lines?|lines|grooves?|patterns?|progressions?|sequences?)(?![a-z])",
-    _re.I))
+    _re.I)
 # a folder of single sounds below (or beside) a loop folder: "Loops/Chords/..."
-PHRASE_ONESHOT_DIR_RE = _tunable("PHRASE_ONESHOT_DIR_RE", _re.compile(
+PHRASE_ONESHOT_DIR_RE = _re.compile(
     r"one[ _-]?shots?|(?<![a-z])(?:hits?|stabs?|chords?|notes?|single|multi[ _-]?samples?|kits?)(?![a-z])",
-    _re.I))
+    _re.I)
 # ...unless the folder names phrases itself ("Chord Progressions")
-PHRASE_DIR_STRONG_RE = _tunable("PHRASE_DIR_STRONG_RE", _re.compile(r"(?<![a-z])(?:progressions?|phrases?|riffs?|basslines?)(?![a-z])", _re.I))
-PHRASE_NOT_RE = _tunable("PHRASE_NOT_RE", _re.compile(
+PHRASE_DIR_STRONG_RE = _re.compile(r"(?<![a-z])(?:progressions?|phrases?|riffs?|basslines?)(?![a-z])", _re.I)
+PHRASE_NOT_RE = _re.compile(
     # drums (perc loops named "Perc", "Percussion", "Hats" and the like)
     r"drum|perc(?:ussion|s)?(?![a-z])|(?<![a-z])(?:beats?|breaks?|breakbeats?|tops?|hats?|hi-?hats?|kicks?"
     r"|snares?|claps?|rides?|shakers?|congas?|bongos?|toms?|cymbals?|fills?)(?![a-z])"
@@ -355,29 +355,29 @@ PHRASE_NOT_RE = _tunable("PHRASE_NOT_RE", _re.compile(
     r"|adlibs?|sung|singing)(?![a-z])"
     # sample chains and multisample sets
     r"|combined|multi[ _-]?samples?|(?<![a-z])chains?(?![a-z])|velocity|round ?robin",
-    _re.I))
+    _re.I)
 # genre names in folders aren't drums ("Drum & Bass/Bass Loops"): removed before PHRASE_NOT_RE
-PHRASE_GENRE_RE = _tunable("PHRASE_GENRE_RE", _re.compile(r"drum ?(?:&|and|n|'n'|\u2019n\u2019)? ?bass|(?<![a-z])d ?& ?b(?![a-z])", _re.I))
+PHRASE_GENRE_RE = _re.compile(r"drum ?(?:&|and|n|'n'|\u2019n\u2019)? ?bass|(?<![a-z])d ?& ?b(?![a-z])", _re.I)
 PHRASE_DUR = _tunable("PHRASE_DUR", (1.0, 20.0))          # s; 20 s is 8 bars at 96 BPM, RAM-friendly on the Digitakt II
 # folded into TEMPO_FOLD, then banded: 90-119 (hip-hop, downtempo, breaks), 120-139 (house,
 # techno, acid), 140-179 (dubstep, jungle, dnb, and 85-89 hip-hop at double time)
 PHRASE_TEMPO_BANDS = _tunable("PHRASE_TEMPO_BANDS", (60, 90, 120, 140, 201))
 # roles (the folder's lead word), in the order the name decides them: a bass guitar is a
 # bassline, a string loop is played live, a piano riff is chords, the rest is a lead line
-PHRASE_BASS_RE = _tunable("PHRASE_BASS_RE", _re.compile(
-    r"bass|(?<![a-z])sub(?![a-z])|303|acid|(?<![a-z])reese|wobble", _re.I))
+PHRASE_BASS_RE = _re.compile(
+    r"bass|(?<![a-z])sub(?![a-z])|303|acid|(?<![a-z])reese|wobble", _re.I)
 PHRASE_BASS_TAGS = _tunable("PHRASE_BASS_TAGS", ("Synth Bass", "808 Bass", "Electric Bass", "Upright Bass", "Acoustic Bass",
                     "Double Bass"))
-PHRASE_CHORDS_RE = _tunable("PHRASE_CHORDS_RE", _re.compile(
+PHRASE_CHORDS_RE = _re.compile(
     r"chords?|(?<![a-z])keys?(?![a-z])|piano|rhodes|organ|wurli|clav|e-?piano|(?<![a-z])pads?(?![a-z])"
-    r"|progressions?|(?<![a-z])prog(?![a-z])|stabs?|(?<![a-z])m1(?![a-z])", _re.I))
+    r"|progressions?|(?<![a-z])prog(?![a-z])|stabs?|(?<![a-z])m1(?![a-z])", _re.I)
 PHRASE_CHORDS_TAGS = _tunable("PHRASE_CHORDS_TAGS", ("Piano", "Electric Piano", "Organ", "Clav", "Synth Keys", "Pad", "Atmosphere",
                       "Synth Strings", "Misc Keys"))
 # a 303 / acid line is its own role, not a bassline; it's checked before bass
 # (case-aware so "SynthAcid" counts and "Placid" doesn't)
-PHRASE_ACID_RE = _tunable("PHRASE_ACID_RE", _re.compile("|".join([
+PHRASE_ACID_RE = _re.compile("|".join([
     r"303", r"(?<![A-Za-z])(?i:acid)", r"(?<=[a-z])Acid",
-    *(f"(?i:{a})" for a in MACHINE_ALIASES.get("303", ())), r"(?<![A-Za-z])(?i:tb-?3)"])))
+    *(f"(?i:{a})" for a in MACHINE_ALIASES.get("303", ())), r"(?<![A-Za-z])(?i:tb-?3)"]))
 PHRASE_ROLES = _tunable("PHRASE_ROLES", _tax.phrase_roles())
 PHRASE_ROLE_SHARE = _tunable("PHRASE_ROLE_SHARE", {"acid": 0.10, "bass": 0.15, "chords": 0.30, "lead": 0.25, "live": 0.20})
 # CLAP vocabulary per role: the union anchors the gate (musical phrase vs drum break), and
@@ -400,14 +400,14 @@ PHRASE_ROLE_PHRASES = _tunable("PHRASE_ROLE_PHRASES", {
 PHRASE_PHRASES = [p for ps in PHRASE_ROLE_PHRASES.values() for p in ps]
 # the instrument a phrase's filename names; when most of a folder names one, it names the
 # folder ("live-090-120bpm-guitar"), as ACOUSTIC's folders are named for their instrument
-PHRASE_INSTRUMENTS = _tunable("PHRASE_INSTRUMENTS", [(_re.compile(p, _re.I), lab) for p, lab in (
+PHRASE_INSTRUMENTS = [(_re.compile(p, _re.I), lab) for p, lab in (
     (r"guitar|gtr|(?<![a-z])git(?![a-z])", "guitar"), (r"cello", "cello"), (r"pizz", "pizzicato"),
     (r"violin|viola|string", "strings"), (r"brass|horns?(?![a-z])|trumpet|trombone", "brass"),
     (r"(?<![a-z])sax", "sax"), (r"flute", "flute"), (r"(?<![a-z])harp(?!si)", "harp"), (r"sitar", "sitar"),
     (r"rhodes|e-?piano|electric piano|wurli", "rhodes"), (r"piano", "piano"), (r"organ", "organ"),
     (r"(?<![a-z])clav", "clav"), (r"(?<![a-z])pads?(?![a-z])", "pad"),
     (r"(?<![a-z])arp(?:eggio|s)?(?![a-z])|(?-i:Arp)|arpeggiat", "arp"), (r"acid|303", "acid"), (r"reese", "reese"),
-    (r"slap", "slap-bass"), (r"pluck", "pluck"), (r"bells?(?![a-z])", "bell"))])
+    (r"slap", "slap-bass"), (r"pluck", "pluck"), (r"bells?(?![a-z])", "bell"))]
 PHRASE_DIMS = _tunable("PHRASE_DIMS", [("br", ("dark", "bright")), ("noi", ("clean", "gritty")), ("atk", ("plucky", "swelling"))])
 
 # --- bands: sub-groups clustered on their own, so a folder is one or the other ---
@@ -420,13 +420,13 @@ PHRASE_DIMS = _tunable("PHRASE_DIMS", [("br", ("dark", "bright")), ("noi", ("cle
 #   fx    FX: the source library's own FX types
 #   loop  DRUMLOOPS: full kits / tops (hat and percussion loops, for layering)
 # (judged on attack + decay, rules._hat_seconds: a short hat in a long file is closed)
-HAT_OPEN_MIN_S = _tunable("HAT_OPEN_MIN_S", 0.35)
+HAT_OPEN_MIN_S = 0.35
 # "+OH" is a recording's overhead-mic tag ("Closed Hat +OH 3"), not an open hat; "Clsd",
 # "cl_hat" / "ClHH" and a foot (pedal) hat are closed.
-HAT_OPEN_RE = _tunable("HAT_OPEN_RE", _re.compile(r"open|(?<![a-z+])o\.?h(?:h)?" + _ABBR_END + r"|sizzl|washy", _re.I))
-HAT_CLOSED_RE = _tunable("HAT_CLOSED_RE", _re.compile(
+HAT_OPEN_RE = _re.compile(r"open|(?<![a-z+])o\.?h(?:h)?" + _ABBR_END + r"|sizzl|washy", _re.I)
+HAT_CLOSED_RE = _re.compile(
     r"closed|clsd|(?<![a-z])c\.?h(?:h)?" + _ABBR_END + r"|(?<![a-z])cl[ _.-]?(?:hi[ _-]?)?(?:hat|hh)"
-    + r"|pedal|(?<![a-z])p\.?h" + _ABBR_END + r"|(?<![a-z])foot(?![a-z])|tight", _re.I))
+    + r"|pedal|(?<![a-z])p\.?h" + _ABBR_END + r"|(?<![a-z])foot(?![a-z])|tight", _re.I)
 FX_BANDS = _tunable("FX_BANDS", [("Explosions & Shots", "impact"), ("Whooshes & Whips", "whoosh"),
             ("Sweeps & Lasers", "sweep"), ("Noise & Distortion", "noise"),
             ("Nature & Athmospheric", "ambience"), ("Cracks & Rustle", "foley")])
@@ -457,9 +457,9 @@ FX_BAND_PHRASES = _tunable("FX_BAND_PHRASES", {
     "synth": ["alarm siren", "sci-fi beam", "laser zap", "digital error beep", "robot bleep",
               "arcade game sound", "ring modulated tone", "modem chirp", "synth drop", "police siren"],
 })
-LOOP_TOPS_RE = _tunable("LOOP_TOPS_RE", _re.compile(r"(?<![a-z])tops?(?![a-z])|hi-?hats?|(?<![a-z])hats?(?![a-z])|shaker"
-                           r"|perc(ussion)?[ _-]*loop|conga|bongo|tambourine|(?<![a-z])ride(?![a-z])", _re.I))
-LOOP_FULL_RE = _tunable("LOOP_FULL_RE", _re.compile(r"break|full|(?<![a-z])beat|drum ?loop|kit", _re.I))
+LOOP_TOPS_RE = _re.compile(r"(?<![a-z])tops?(?![a-z])|hi-?hats?|(?<![a-z])hats?(?![a-z])|shaker"
+                           r"|perc(ussion)?[ _-]*loop|conga|bongo|tambourine|(?<![a-z])ride(?![a-z])", _re.I)
+LOOP_FULL_RE = _re.compile(r"break|full|(?<![a-z])beat|drum ?loop|kit", _re.I)
 LOOP_KIT_TAGS = _tunable("LOOP_KIT_TAGS", ("Kick", "Snare Hit"))
 
 # --- category registry ---
@@ -482,20 +482,20 @@ ORCH_ABLETON_TAGS = _tunable("ORCH_ABLETON_TAGS", ["Violin", "Viola", "Cello", "
                      "Timpani", "Gong", "Classical Guitar", "Acoustic Guitar", "Electric Guitar"])
 # Tuned-percussion instrument words, for naming ACOUSTIC's mallet folders by instrument
 # (curate._mallet_label), so a folder is named for what it holds. First match wins.
-MALLET_INSTRUMENTS = _tunable("MALLET_INSTRUMENTS", [
+MALLET_INSTRUMENTS: list = [          # (pattern, name), compiled below
     (r"toy ?piano", "toy-piano"), (r"music ?box", "music-box"), (r"xylo", "xylophone"),
     (r"marimba|(?<![a-z])arimba", "marimba"), (r"vibraphone|(?<![a-z])vibes?(?![a-z])|(?<![a-z])vibra(?![a-z])", "vibraphone"),
     (r"glock", "glockenspiel"), (r"kalimba|thumb ?piano|mbira", "kalimba"),
     (r"steel ?(drum|pan)", "steel-drum"), (r"celest", "celesta"), (r"gamelan", "gamelan"),
     (r"singing ?bowl|tibetan", "singing-bowl"), (r"handpan|hang ?drum", "handpan"),
     (r"chime", "chimes"), (r"triangle", "triangle"), (r"bell", "bell"), (r"mallet", "mallet"),
-])
+]
 MALLET_INSTRUMENTS = [(_re.compile(p, _re.I), lab) for p, lab in MALLET_INSTRUMENTS]
 # ACOUSTIC keeps keyboards out (PIANO's) and files whose name says synth, whatever
 # Ableton's instrument tag says (an "FM_Bass_2" patch tagged as a string bass).
-ACOUSTIC_NAME_EXCLUDE = _tunable("ACOUSTIC_NAME_EXCLUDE", _re.compile(
+ACOUSTIC_NAME_EXCLUDE = _re.compile(
     KEYBOARD_NAME_RE.pattern + r"|(?<![a-z])(?:fm|synth\w*|saw(?:tooth)?|square|pwm|303|moog|juno)(?![a-z])",
-    _re.I))
+    _re.I)
 # tuned percussion: ACOUSTIC's mallet band (MALLETS was folded into ACOUSTIC)
 MALLET_ABLETON_TAGS = _tunable("MALLET_ABLETON_TAGS", ["Xylophone", "Vibraphone", "Marimba", "Glockenspiel", "Misc Mallets",
                        "Bell Chromatic", "Chime"])
@@ -509,15 +509,15 @@ ACOUSTIC_BAND_TAGS = _tunable("ACOUSTIC_BAND_TAGS", {
     "string": {"Violin", "Viola", "Cello", "Double Bass", "Upright Bass", "Acoustic Bass",
                "String Ensemble", "Misc Strings"},
 })
-WIND_NAME_RE = _tunable("WIND_NAME_RE", _re.compile(r"flute|clarinet|oboe|bassoon|(?<![a-z])sax|recorder|harmonica|accordion|kazoo"
+WIND_NAME_RE = _re.compile(r"flute|clarinet|oboe|bassoon|(?<![a-z])sax|recorder|harmonica|accordion|kazoo"
                            r"|melodica|ocarina|pan ?pipe|trumpet|trombone|tuba|(?<![a-z])horns?(?![a-z])"
-                           r"|brass|woodwind|whistle", _re.I))
+                           r"|brass|woodwind|whistle", _re.I)
 # A one-shot named as a wind or brass instrument is ACOUSTIC's, like a named plucked
 # string: short wind notes (a sax blip, a kazoo) can read as drums or synths to the
 # classifiers. An air horn, a whistle or siren, a stab, or a synth patch (Ableton: Lead,
 # Pad, Synth ...) isn't.
-WIND_RESERVE_NOT_RE = _tunable("WIND_RESERVE_NOT_RE", _re.compile(
-    r"synth|air ?horn|fog ?horn|car ?horn|whistle|siren|(?<![a-z])fx(?![a-z])|riser|sweep", _re.I))
+WIND_RESERVE_NOT_RE = _re.compile(
+    r"synth|air ?horn|fog ?horn|car ?horn|whistle|siren|(?<![a-z])fx(?![a-z])|riser|sweep", _re.I)
 WIND_RESERVE_NOT_TAGS = _tunable("WIND_RESERVE_NOT_TAGS", ("Lead", "Pad"))
 # Acoustic percussion isn't a synth, though Sononym's "Tone Triangles & Bells" and
 # Ableton's Bell / Chime tags can say so (hand drums, triangles, metal struck objects).
@@ -525,7 +525,7 @@ WIND_RESERVE_NOT_TAGS = _tunable("WIND_RESERVE_NOT_TAGS", ("Lead", "Pad"))
 # found-object pack, homes in PERC unless its name says synth.
 PERC_SOURCE_RE = _tunable("PERC_SOURCE_RE", _re.compile(    # library: generic folder words; an overlay adds packs
     r"/(?:perc|percs|percussion|drums?|foley|metal)/", _re.I))
-PERC_SOURCE_NOT_RE = _tunable("PERC_SOURCE_NOT_RE", _re.compile(r"synth", _re.I))
+PERC_SOURCE_NOT_RE = _re.compile(r"synth", _re.I)
 # An orchestra library may file its instruments under section folders with
 # abbreviated file names that Ableton guesses at (Piano, Ride), which would scatter them
 # over unrelated categories. The folder decides: they are ACOUSTIC's, banded and labeled
@@ -534,11 +534,11 @@ ORCH_PATH_RE = _tunable("ORCH_PATH_RE", _re.compile(_NEVER, _re.I))   # library:
 # the library-relative folders ORCH_PATH_RE covers, as prefixes ("Orchestra/Strings/"): the
 # ACOUSTIC pool reads every file under them
 ORCH_ROOTS = _tunable("ORCH_ROOTS", ())                               # library
-ORCH_PATH_INSTRUMENT_RE = _tunable("ORCH_PATH_INSTRUMENT_RE", _re.compile(
+ORCH_PATH_INSTRUMENT_RE = _re.compile(
     r"violin|viola|cello|contrabass|harp|horn|trombone|trumpet|tuba|bassoon|clarinet|flute|oboe"
-    r"|piccolo", _re.I))
-STRING_NAME_RE = _tunable("STRING_NAME_RE", _re.compile(r"violin|viola|cello|contrabass|double ?bass|upright ?bass|acoustic ?bass"
-                             r"|string|pizz|bowed|(?<![a-z])arco(?![a-z])|erhu", _re.I))
+    r"|piccolo", _re.I)
+STRING_NAME_RE = _re.compile(r"violin|viola|cello|contrabass|double ?bass|upright ?bass|acoustic ?bass"
+                             r"|string|pizz|bowed|(?<![a-z])arco(?![a-z])|erhu", _re.I)
 
 # Loops from styles the default taste isn't for, by path word (dubstep and trap loops
 # would crowd the 140-150 BPM breaks and tops). A style preset for those styles names only
@@ -552,40 +552,40 @@ DRUMLOOP_STYLE_EXCLUDE = _tunable("DRUMLOOP_STYLE_EXCLUDE", _re.compile(
 # "Full" in a drum folder is the full kit) unless they or one of the words the exclusion
 # matched also name a sound that isn't drums (DRUMLOOP_STYLE_CONTENT_RE: "FX Loops", "Synth
 # Bass", "Brass Stab", a "Full Mix"): rules._style_excluded.
-DRUMLOOP_STYLE_SPARE_RE = _tunable("DRUMLOOP_STYLE_SPARE_RE", _re.compile(
+DRUMLOOP_STYLE_SPARE_RE = _re.compile(
     r"(?<![a-z])(?:drums?|drm|beats?|breaks?|breakbeats?|tops?|hats?|hi[ -]?hats?|hihats?|percs?|percussions?"
-    r"|kicks?|snares?|grooves?|kit[ -]?loops?)(?![a-z])", _re.I))
-DRUMLOOP_STYLE_CONTENT_RE = _tunable("DRUMLOOP_STYLE_CONTENT_RE", _re.compile(
+    r"|kicks?|snares?|grooves?|kit[ -]?loops?)(?![a-z])", _re.I)
+DRUMLOOP_STYLE_CONTENT_RE = _re.compile(
     r"(?<![a-z])(?:s?fx|effects?|impacts?|synths?|stabs?|brass|music(?:al)?|melod(?:y|ic|ies)|chords?|keys"
     r"|leads?|pads?|vocals?|vox|full[ -]?mix(?:es)?)(?![a-z])"
-    r"|(?<![a-z])(?<!future )bass(?:lines?)?(?![a-z])(?! ?drum)", _re.I))
+    r"|(?<![a-z])(?<!future )bass(?:lines?)?(?![a-z])(?! ?drum)", _re.I)
 # Loops that are no drum loops whatever Live's "Drum Loop" tag says (rules._not_drum_loop): a
 # loop whose name says a key and a bass (DRUMLOOP_KEY_NAME_RE, DRUMLOOP_BASS_NAME_RE:
 # "Vqx_166_E_Bass_7"), one from a folder of bass, music or synth loops (DRUMLOOP_MUSIC_DIR_RE)
 # whose name says either (such a folder in a drum & bass pack may hold breaks, which don't), and
 # one from an FX folder (FX_FOLDER_RE) that names no drums. A loop's own folder decides.
-DRUMLOOP_MUSIC_DIR_RE = _tunable("DRUMLOOP_MUSIC_DIR_RE", _re.compile(
+DRUMLOOP_MUSIC_DIR_RE = _re.compile(
     r"(?<![a-z])(?:bass|music(?:al)?|melod(?:y|ic|ies)|synths?|chords?|keys|leads?|pads?|vocals?|vox)"
-    r"[ _-]*loops?(?![a-z])", _re.I))
-DRUMLOOP_KEY_NAME_RE = _tunable("DRUMLOOP_KEY_NAME_RE", _re.compile(
-    r"(?<![A-Za-z0-9#])[A-G](?:#|b)?(?i:major|minor|maj|min|m)?(?![A-Za-z0-9#])"))
-DRUMLOOP_BASS_NAME_RE = _tunable("DRUMLOOP_BASS_NAME_RE", _re.compile(
-    r"(?<![a-z])(?:sub ?)?bass(?:lines?|loops?)?(?![a-z])(?! ?drum)", _re.I))
+    r"[ _-]*loops?(?![a-z])", _re.I)
+DRUMLOOP_KEY_NAME_RE = _re.compile(
+    r"(?<![A-Za-z0-9#])[A-G](?:#|b)?(?i:major|minor|maj|min|m)?(?![A-Za-z0-9#])")
+DRUMLOOP_BASS_NAME_RE = _re.compile(
+    r"(?<![a-z])(?:sub ?)?bass(?:lines?|loops?)?(?![a-z])(?! ?drum)", _re.I)
 # A folder of sound effects, by its words ("FX", "Effects", "Risers", "Noise"): with nothing
 # but FX from the classifier (or nothing), a file under one isn't a pad, whatever Live's
 # "Atmosphere" tag says (FX_FOLDER_NOT: curate.compute_homes), and a loop in one that names no
 # drums isn't a drum loop (above).
-FX_FOLDER_RE = _tunable("FX_FOLDER_RE", _re.compile(
+FX_FOLDER_RE = _re.compile(
     r"(?<![a-z])(?:s?fx|effects?|sound ?design|risers?|uplifters?|downlifters?|sweeps?|lasers?|lazers?"
-    r"|whoosh(?:es)?|noises?|impacts?|transitions?)(?![a-z])", _re.I))
-FX_FOLDER_NOT = _tunable("FX_FOLDER_NOT", {"PADS"})
+    r"|whoosh(?:es)?|noises?|impacts?|transitions?)(?![a-z])", _re.I)
+FX_FOLDER_NOT = {"PADS"}
 # Sample chains (grid files: evenly spaced one-shots end to end, made for a sampler's slice
 # grid) are no grooves or phrases: out of the loop categories (and so 00_SLICE), by a folder
 # ("Slice Grid", "Grid", "Sliced Library", "Sample Chains") or a grid token in the name
 # ("Qzv_g16").
-SAMPLE_CHAIN_PATH_RE = _tunable("SAMPLE_CHAIN_PATH_RE", _re.compile(
+SAMPLE_CHAIN_PATH_RE = _re.compile(
     r"(?<![a-z])(?:slice[ _-]?grids?|sliced[ _-]?librar(?:y|ies)|sample[ _-]?chains?)(?![a-z])"
-    r"|(?:^|/)grids?/|(?<![a-z0-9])g(?:16|32|64)(?![a-z0-9])", _re.I))
+    r"|(?:^|/)grids?/|(?<![a-z0-9])g(?:16|32|64)(?![a-z0-9])", _re.I)
 # A drum loop's longest length and its CLAP gate's minimum: 16 s holds 8 bars at 120 BPM
 # and 4 bars down to 60; a style with slow 8-bar loops (hip hop at 85 BPM: 22.6 s) raises it.
 DRUMLOOP_DUR_MAX = _tunable("DRUMLOOP_DUR_MAX", 16.0)
@@ -679,21 +679,20 @@ CATEGORIES = _tunable("CATEGORIES", _tax.with_taxonomy({   # kind and labels: co
 # Drum hits start at the hit: a lead of low noise above the -50 dB floor would keep
 # near-silence before the attack. Their lead is judged on the
 # 10 ms RMS envelope at this floor (a category's trim_lead_db).
-HIT_LEAD_FLOOR_DB = _tunable("HIT_LEAD_FLOOR_DB", -40.0)
+HIT_LEAD_FLOOR_DB = -40.0
 for _c in ("KICKS", "SNARES", "CLAPS", "TOMS"):
     CATEGORIES[_c].setdefault("trim_lead_db", HIT_LEAD_FLOOR_DB)
 # A stereo file whose channels nearly cancel (one flipped) keeps its louder channel
 # (summed to mono it can lose tens of dB); a partly flipped one warns.
-PHASE_FIX_CORR = _tunable("PHASE_FIX_CORR", -0.8)
-PHASE_FIX_LOSS_DB = _tunable("PHASE_FIX_LOSS_DB", 10.0)
-PHASE_WARN_CORR = _tunable("PHASE_WARN_CORR", -0.3)
+PHASE_FIX_CORR = -0.8
+PHASE_FIX_LOSS_DB = 10.0
+PHASE_WARN_CORR = -0.3
 # Drums and drum loops are held to a stricter line: a hat or snare that loses 4.5 dB summed to
 # mono plays thin on a mono system, and anti-phase width is rarely the point of a drum. Ordinary
 # wide stereo (uncorrelated channels lose 3 dB) stays stereo.
-PHASE_FIX_DRUM_CATS = _tunable("PHASE_FIX_DRUM_CATS",
-                               {"KICKS", "SNARES", "CLAPS", "HATS", "CYMBALS", "TOMS", "PERC", "DRUMLOOPS"})
-PHASE_FIX_DRUM_CORR = _tunable("PHASE_FIX_DRUM_CORR", -0.3)
-PHASE_FIX_DRUM_LOSS_DB = _tunable("PHASE_FIX_DRUM_LOSS_DB", 4.5)
+PHASE_FIX_DRUM_CATS = {"KICKS", "SNARES", "CLAPS", "HATS", "CYMBALS", "TOMS", "PERC", "DRUMLOOPS"}
+PHASE_FIX_DRUM_CORR = -0.3
+PHASE_FIX_DRUM_LOSS_DB = 4.5
 
 
 def phase_fix_limits(category: str | None) -> tuple[float, float]:
@@ -708,22 +707,22 @@ def phase_fix_limits(category: str | None) -> tuple[float, float]:
 # the anti set >= KEYS_CLAP_MARGIN) that is also clearly pitched. It never homes in
 # KEYS_EXCLUDE: every piano file is PIANO's, single notes and chord stabs alike, and
 # PIANO splits them into note and chord folders (chord_band).
-KEYS_EXCLUDE = _tunable("KEYS_EXCLUDE", {"SYNTH", "SUB", "FX", "STABS"})
-KEYS_CLAP_MARGIN = _tunable("KEYS_CLAP_MARGIN", 0.10)
-KEYS_MIN_HARMONICITY = _tunable("KEYS_MIN_HARMONICITY", 0.5)
+KEYS_EXCLUDE = {"SYNTH", "SUB", "FX", "STABS"}
+KEYS_CLAP_MARGIN = 0.10
+KEYS_MIN_HARMONICITY = 0.5
 KEYS_CHORD_HOME = _tunable("KEYS_CHORD_HOME", _tax.home("key_chords"))   # chords are PIANO's too
 # a chord STAB is short and unmetered; a progression, a bpm-named phrase or a long
 # keys pad is not, and PIANO leaves it out
-KEYS_CHORD_MAX_DUR = _tunable("KEYS_CHORD_MAX_DUR", 4.0)
-KEYS_PHRASE_NAME_RE = _tunable("KEYS_PHRASE_NAME_RE", _re.compile(r"\d+\s*bpm|progression|\bprog\b|\bloop|\bpt\s*\d", _re.I))
+KEYS_CHORD_MAX_DUR = 4.0
+KEYS_PHRASE_NAME_RE = _re.compile(r"\d+\s*bpm|progression|\bprog\b|\bloop|\bpt\s*\d", _re.I)
 # samples routed into a category from outside its own classifier bucket (keys chords
 # into STABS) may make up at most this share of its pool, so a big piano-chord pack
 # can't turn STABS into a piano folder
-ROUTED_MAX_SHARE = _tunable("ROUTED_MAX_SHARE", 0.35)
-KEYS_CHORD_NAME_RE = _tunable("KEYS_CHORD_NAME_RE", _re.compile(
+ROUTED_MAX_SHARE = 0.35
+KEYS_CHORD_NAME_RE = _re.compile(
     r"chord|(?<![a-z])(?:maj|min|major|minor|m7|maj7|min7|sus[24]?|dim|aug|add9)(?![a-z])"
     # root + quality ("Am", "F#m7", "Cmaj7"): case-sensitive, so an upper-case prefix isn't one
-    r"|(?-i:(?<![A-Za-z])[A-G](?:#|s|b)?(?:m|maj|min|dim|aug|sus)\d*(?![A-Za-z]))", _re.I))
+    r"|(?-i:(?<![A-Za-z])[A-G](?:#|s|b)?(?:m|maj|min|dim|aug|sus)\d*(?![A-Za-z]))", _re.I)
 
 # Packs whose every sample has exactly one home: a pack that belongs to one category puts
 # its files there or nowhere, where a category's CLAP gate alone would let a few slip into
@@ -755,7 +754,7 @@ NAMEABLE_EXTRA = _tunable("NAMEABLE_EXTRA", set())   # library
 # family names, and file selection given the same library + config + CLAP
 # embeddings. Bump only to intentionally reshuffle. Determinism is same-machine /
 # same-env and is recorded in each build's manifest.json.
-CURATION_SEED = _tunable("CURATION_SEED", 0)
+CURATION_SEED = 0
 
 # Ableton Live auto-tag -> Fourier category. Live analyses the whole library
 # tree, so these make Ableton a co-equal classifier with Sononym: a sample is a
@@ -788,7 +787,7 @@ ABLETON_TAG_CATEGORY = _tunable("ABLETON_TAG_CATEGORY", {
 # a loop only with a drum tag; the ACOUSTIC pool takes acoustic instruments by their tag. An
 # instrument tag may come from a folder above too, for a one-shot whose own name and folder
 # name no sound ("Tenor Saxophone/Vibrato/Note 01.wav"): a vote below the file's own name.
-NAME_TAGS = _tunable("NAME_TAGS", {
+NAME_TAGS = {
     "Drum Loop": ["drum loop", "drumloop", "drum_loop", "break", "breakbeat", "beat", "groove"],
     "Violin": ["violin", "fiddle"], "Viola": ["viola"], "Cello": ["cello"],
     "Double Bass": ["contrabass", "double bass", "upright bass"],
@@ -800,7 +799,7 @@ NAME_TAGS = _tunable("NAME_TAGS", {
     "Trumpet": ["trumpet"], "Trombone": ["trombone"], "Tuba": ["tuba"], "French Horn": ["french horn"],
     "Timpani": ["timpani"], "Xylophone": ["xylophone"], "Vibraphone": ["vibraphone"],
     "Marimba": ["marimba"], "Glockenspiel": ["glockenspiel"],
-})
+}
 # Words a library names its sounds with that the path rules don't know (the `words` knob,
 # fourier/knobs.py): {CATEGORY: [word, ...]}, each a strong path word for the category's first
 # canonical label (metadata/names.path_words): "bombo" for KICKS, "nappe" for PADS. Sononym
@@ -906,7 +905,7 @@ def category_dir(category: str) -> str:
 # Case-insensitive substring match on the filename.
 # Each rule is (substrings, category); substrings naming the same instrument are
 # grouped into one rule so they share one quota (clavinet + "the clav").
-NAME_OVERRIDES = _tunable("NAME_OVERRIDES", [
+NAME_OVERRIDES = [
     # tuned percussion is ACOUSTIC's (its mallet band; MALLETS was folded in),
     # cowbells and agogos PERC's. A synth-pack patch or a "Synth ..."-tagged file keeps
     # its own home (curate._row_override).
@@ -926,12 +925,12 @@ NAME_OVERRIDES = _tunable("NAME_OVERRIDES", [
     (("cello harmonics",), "ACOUSTIC"),
     (("clavinet", "the clav"), "PIANO"),
     (("ah vox",), "VOX"),
-])
-NAME_OVERRIDE_SKIP = _tunable("NAME_OVERRIDE_SKIP", ("synth",))
+]
+NAME_OVERRIDE_SKIP = ("synth",)
 # Words that veto every override despite a substring hit: "The Clave" (percussion) contains
 # "the clav". Matching stays substring-based on purpose: compound names like "SoftKalimba",
 # "kalimba_C#" and "Clavinette" are real hits that word boundaries would lose.
-NAME_OVERRIDE_VETO = _tunable("NAME_OVERRIDE_VETO", _re.compile(r"(?<![a-z])claves?(?![a-z])"))
+NAME_OVERRIDE_VETO = _re.compile(r"(?<![a-z])claves?(?![a-z])")
 
 # Folders per category (dozens in one category is a lot to scroll on a small device).
 # Clustering asks for at most FOLDER_MAX families (a category's kmax is capped by it) and each folder may hold up to curate.MAX_PER_FAMILY (120) files, so the
@@ -988,7 +987,7 @@ GENRE_WORDS = {**GENRE_WORDS, **GENRE_WORDS_EXTRA}
 # at least GENRE_SUPPORT_MIN of the folder's files say so in their path or Ableton tags,
 # like genre words. CLAP alone hears the family resemblance, not the instrument, so a
 # "djembe" or "china" phrase can fit a folder that holds none.
-INSTRUMENT_WORDS = _tunable("INSTRUMENT_WORDS", {
+INSTRUMENT_WORDS = {
     # hand and kit percussion
     "agogo": r"agogo", "bongo": r"bongo", "cabasa": r"cabasa", "cajon": r"cajon", "castanet": r"castanet",
     "china": r"china", "clave": r"clave", "conga": r"conga|tumba|quinto", "cowbell": r"cow ?bell|(?<![a-z])cb(?![a-z])",
@@ -1010,12 +1009,12 @@ INSTRUMENT_WORDS = _tunable("INSTRUMENT_WORDS", {
     "talkbox": r"talk ?box|vocoder", "vocoder": r"vocoder", "beatbox": r"beat ?box|human ?beat",
     "cardboard": r"cardboard|box", "modular": r"modular|eurorack|buchla|serge",
     "slap": r"slap", "vinyl": r"vinyl|record|dusty|crackle", "tape": r"tape|cassette",
-})
+}
 # ...plus an added category's own words (its name_words, after these)
 INSTRUMENT_WORDS = _tax.add_words(INSTRUMENT_WORDS, "name_words")
 # ACOUSTIC names a folder for its instrument only when at least this share of its files
 # are that instrument
-ACOUSTIC_SOURCE_MIN = _tunable("ACOUSTIC_SOURCE_MIN", 0.4)
+ACOUSTIC_SOURCE_MIN = 0.4
 
 # --- one note of an instrument is enough ---
 # On the Digitakt II and M8 a pitched sample is played chromatically, so twenty notes of
@@ -1037,14 +1036,14 @@ SIBLING_SETS_ONLY = _tunable("SIBLING_SETS_ONLY", {"KICKS", "SNARES", "CLAPS", "
 # one recording released twice (packs/identity.py, editions): a processed edition's last name
 # word ("Hit 87 Cleanup" beside "Hit 87" or "Hit 87 Dirty"), and how far apart in length (a share
 # of the longer) two editions may be
-EDITION_SUFFIX_RE = _tunable("EDITION_SUFFIX_RE", _re.compile(r"^(?:cleanup|clean|dirty|tube)$", _re.I))
-EDITION_DUR_TOL = _tunable("EDITION_DUR_TOL", 0.05)
+EDITION_SUFFIX_RE = _re.compile(r"^(?:cleanup|clean|dirty|tube)$", _re.I)
+EDITION_DUR_TOL = 0.05
 # a set's bare numbers are notes when each file's measured root less its number agrees within
 # this many semitones (identity.number_sets: "Lead 059" / "061" rooted a semitone or two apart)
-NUMBER_NOTE_TOL = _tunable("NUMBER_NOTE_TOL", 0.5)
+NUMBER_NOTE_TOL = 0.5
 # ...for this share of the files with a root at least (an octave error, or a file numbered a
 # note off, doesn't unmake the set)
-NUMBER_SET_MAJORITY = _tunable("NUMBER_SET_MAJORITY", 2 / 3)
+NUMBER_SET_MAJORITY = 2 / 3
 # ...and in a tonal category (RETUNE_CATS) the spread stays in the register a sampler
 # plays (MIDI notes, C1..C7): a set's notes outside it (a C-1 at 16 Hz, a top key at
 # 8 kHz) are kept only when the set has no more notes inside it
@@ -1063,7 +1062,7 @@ NOTE_LEAD_CATS = _tunable("NOTE_LEAD_CATS", _tax.with_role("note_lead"))
 # Long files from a loop folder that didn't qualify as phrases (no whole-bar tempo, not
 # classed a loop) stay out of the tonal one-shot folders: a long "..._Loop_01" is not a
 # pad. Short ones (a chopped hit from a "Drum Loops/" folder) are one-shots.
-LOOP_DIR_ONESHOT_CATS = _tunable("LOOP_DIR_ONESHOT_CATS", {"SUB", "SYNTH", "PADS", "STABS", "VOX"})
+LOOP_DIR_ONESHOT_CATS = {"SUB", "SYNTH", "PADS", "STABS", "VOX"}
 
 # Chord stabs live in STABS. A short one-shot named as a chord ("Pad (Chord) 01",
 # "Chords C1", "Chord Gm", "Keys Dbmaj7") would otherwise home
@@ -1074,12 +1073,12 @@ LOOP_DIR_ONESHOT_CATS = _tunable("LOOP_DIR_ONESHOT_CATS", {"SUB", "SYNTH", "PADS
 # PIANO. Short and single-hit as for keys (curate._is_stab: <= KEYS_CHORD_MAX_DUR s).
 # A quality glued to a number and more letters, or a "sus" to another number, is part of a
 # random ID token ("..._C1-M93Q" reads no m9, "..._C4-SUS7" no sus): _ABBR_END.
-STAB_CHORD_NAME_RE = _tunable("STAB_CHORD_NAME_RE", _re.compile(
+STAB_CHORD_NAME_RE = _re.compile(
     r"(?<![a-z])chords?(?![a-z])"
     r"|(?<![a-z])(?:maj7|maj9|min7|min9|m7|m9|7th|sus(?:[24]|(?!\d))|dim7?|aug|add9)" + _ABBR_END
     + r"|(?-i:(?<![A-Za-z])[A-G](?:#|b)?(?:maj7|maj9|m7|m9|min7|dim|aug|sus(?:[24]|(?!\d))|add9)"
-    r"(?![A-Za-z])(?!\d+[A-Za-z]))", _re.I))
-STAB_CHORD_FROM = _tunable("STAB_CHORD_FROM", {"SYNTH", "SUB", "FX", "BLIPS", "PADS", "PERC"})   # PERC: a chord in a percussion folder is still a chord
+    r"(?![A-Za-z])(?!\d+[A-Za-z]))", _re.I)
+STAB_CHORD_FROM = {"SYNTH", "SUB", "FX", "BLIPS", "PADS", "PERC"}   # PERC: a chord in a percussion folder is still a chord
 # STABS holds only named stabs: a chord (above) or a file its maker calls a
 # stab or a hit of a tonal source ("Synth Stab 1", "Brass Stab 02", "Orchestra
 # Hit", "Hoover Hit"). Sononym's "Tone Stabs & Orch. Hits" also takes zaps, glitch
@@ -1087,13 +1086,13 @@ STAB_CHORD_FROM = _tunable("STAB_CHORD_FROM", {"SYNTH", "SUB", "FX", "BLIPS", "P
 # file it alone calls a stab doesn't home in STABS. A stab-named file homes in STABS
 # from STAB_CHORD_FROM like a chord does, except a bass stab (SUB's) or a vocal one (VOX's).
 # Drum words veto both ("Perc Stab", "Kick Hit").
-STAB_NAME_RE = _tunable("STAB_NAME_RE", _re.compile(
+STAB_NAME_RE = _re.compile(
     r"(?<![a-z])(?:stabs?|stb)(?![a-z])|orch(?:estra(?:l)?)?[ _-]?hits?|orchhit"
-    r"|(?<![a-z])(?:brass|string|horn|organ|choir|synth|chord|rave)[ _-]?hits?(?![a-z])|hoover", _re.I))
-STAB_NAME_EXCLUDE = _tunable("STAB_NAME_EXCLUDE", _re.compile(
+    r"|(?<![a-z])(?:brass|string|horn|organ|choir|synth|chord|rave)[ _-]?hits?(?![a-z])|hoover", _re.I)
+STAB_NAME_EXCLUDE = _re.compile(
     r"kick|snare|percussion|(?<![a-z])(?:hats?|toms?|percs?|claps?|cymbals?|rims?|zaps?)(?![a-z])"
-    r"|(?<![a-z])(?:hh|bd|sd|cy)" + _ABBR_END, _re.I))
-STAB_MOVE_EXCLUDE = _tunable("STAB_MOVE_EXCLUDE", _re.compile(r"bass|(?<![a-z])(?:vox|vocals?|voices?)(?![a-z])", _re.I))
+    r"|(?<![a-z])(?:hh|bd|sd|cy)" + _ABBR_END, _re.I)
+STAB_MOVE_EXCLUDE = _re.compile(r"bass|(?<![a-z])(?:vox|vocals?|voices?)(?![a-z])", _re.I)
 
 # --- scratches ---
 # Scratches are named files only: Sononym's "Perc Vinyl Scratches" label also takes toms,
@@ -1101,17 +1100,17 @@ STAB_MOVE_EXCLUDE = _tunable("STAB_MOVE_EXCLUDE", _re.compile(r"bass|(?<![a-z])(
 # FX's: a file named as a scratch (file or its folder) homes in FX, in its
 # "scratch" band, from any one-shot category.
 # "Piano scratch" / "Perc Scratch" textures and drum-named files don't count.
-SCRATCH_NAME_RE = _tunable("SCRATCH_NAME_RE", _re.compile(
+SCRATCH_NAME_RE = _re.compile(
     r"(?<![a-z])(?:scratch(?:es|ed)?|scrtch|scr)(?![a-z])|transformer|turntabl|scribble"
     r"|(?:chirp|crab|flare|baby|tear|stab|orbit|drag|forward|backward)[ _-]?scratch"
-    r"|record ?stop|spin ?back|back ?spin|(?<![a-z])rewind", _re.I))
-SCRATCH_NAME_EXCLUDE = _tunable("SCRATCH_NAME_EXCLUDE", _re.compile(
+    r"|record ?stop|spin ?back|back ?spin|(?<![a-z])rewind", _re.I)
+SCRATCH_NAME_EXCLUDE = _re.compile(
     r"piano|perc|kick|snare|(?<![a-z])(?:hh|hats?|hihat|toms?|claps?|cymbals?)(?![a-z])|noise|foley|texture"
     # hand percussion scraped (a "Shaker Scratch") is a hit, not a turntable
-    r"|shaker|guiro|cabasa|washboard|scrape", _re.I))
+    r"|shaker|guiro|cabasa|washboard|scrape", _re.I)
 SCRATCH_HOME = _tunable("SCRATCH_HOME", _tax.home("scratches"))
-SCRATCH_FROM = _tunable("SCRATCH_FROM", {"KICKS", "SNARES", "CLAPS", "HATS", "CYMBALS", "TOMS", "PERC", "SUB", "SYNTH",
-                "FX", "BLIPS", "PADS", "STABS"})
+SCRATCH_FROM = {"KICKS", "SNARES", "CLAPS", "HATS", "CYMBALS", "TOMS", "PERC", "SUB", "SYNTH",
+                "FX", "BLIPS", "PADS", "STABS"}
 
 # A file named as exactly one kind of drum homes in that drum category, whatever the
 # classifiers say (a "BD" they call a tom or a bass, a "Clap" they call a snare). A name
@@ -1124,7 +1123,7 @@ SCRATCH_FROM = _tunable("SCRATCH_FROM", {"KICKS", "SNARES", "CLAPS", "HATS", "CY
 # Rims live in SNARES. An abbreviation glued to a number and more letters is a pack's prefix
 # (_ABBR_END: "XX4d-Qzv_05" names no hat), and "+OH" is an overhead mic, not an open hat;
 # an open hat is "OH" or "oh", never the word "Oh" ("Qzv_Oh_Vqx_D4", a vocal "Vqx_Oh_2").
-DRUM_NAME_RULES = _tunable("DRUM_NAME_RULES", [
+DRUM_NAME_RULES = [
     (_re.compile(r"(?<![a-z])(?:kicks?|kiks?|bass ?drums?)(?![a-z])|(?<![a-z])bds?" + _ABBR_END
                  + r"|(?<![a-z])bass(?= ?sds ?800)|(?-i:(?<=[a-z])Kick)", _re.I), "KICKS"),
     (_re.compile(r"(?<![a-z])(?:snares?|rims?|rimshots?|sidesticks?|side ?stick)(?![a-z])"
@@ -1138,9 +1137,9 @@ DRUM_NAME_RULES = _tunable("DRUM_NAME_RULES", [
     (_re.compile(r"(?<![a-z])(?:conga|bongo|cowbell|clave|woodblock|timbale|agogo)s?(?![a-z])", _re.I),
      "PERC"),
     (_re.compile(r"(?<![a-z])zaps?(?![a-z])", _re.I), "BLIPS"),
-])
-DRUM_NAME_FROM = _tunable("DRUM_NAME_FROM", {"KICKS", "SNARES", "CLAPS", "HATS", "CYMBALS", "TOMS", "PERC", "SUB", "SYNTH",
-                  "FX", "BLIPS", "PADS"})
+]
+DRUM_NAME_FROM = {"KICKS", "SNARES", "CLAPS", "HATS", "CYMBALS", "TOMS", "PERC", "SUB", "SYNTH",
+                  "FX", "BLIPS", "PADS"}
 # Where the name alone misleads (rules._drum_named_in):
 # - a two-letter drum abbreviation, "_" and a letters+digits code opening a name ("sd_qz030")
 #   is a pack's prefix: when the file's folder names a drum ("Vqx Toms"), the folder decides;
@@ -1149,10 +1148,10 @@ DRUM_NAME_FROM = _tunable("DRUM_NAME_FROM", {"KICKS", "SNARES", "CLAPS", "HATS",
 # - a drum word beside a tonal sound's word (DRUM_NAME_TONAL_RE: "Qzv_D3_Clap_Bass", a
 #   track title "Vqx String Snares") decides nothing when the name also carries a note, or
 #   when Live's tags and the classifier both speak and neither files it with the drums.
-DRUM_ABBR_NOT_FOLDER_RE = _tunable("DRUM_ABBR_NOT_FOLDER_RE", _re.compile(
-    r"(?<![a-z])(?:speech|spoken|vocals?|vox|voices?|acapellas?|words|dialog(?:ue)?s?)(?![a-z])", _re.I))
-DRUM_NAME_TONAL_RE = _tunable("DRUM_NAME_TONAL_RE", _re.compile(
-    r"(?<![a-z])(?:bass(?:line)?s?|pads?|strings?|leads?|chords?)(?![a-z])", _re.I))
+DRUM_ABBR_NOT_FOLDER_RE = _re.compile(
+    r"(?<![a-z])(?:speech|spoken|vocals?|vox|voices?|acapellas?|words|dialog(?:ue)?s?)(?![a-z])", _re.I)
+DRUM_NAME_TONAL_RE = _re.compile(
+    r"(?<![a-z])(?:bass(?:line)?s?|pads?|strings?|leads?|chords?)(?![a-z])", _re.I)
 # A folder named for drum hits ("Drum Hits", "Drumhit", "Drums", "Drum One Shots", "Drum
 # Kits", "XX_DRUM_HITS"; above a generic "WAV" or "Samples" folder) speaks for a one-shot
 # whose name names nothing (a numbered "017"): when a classifier files it with a drum, it's
@@ -1160,23 +1159,23 @@ DRUM_NAME_TONAL_RE = _tunable("DRUM_NAME_TONAL_RE", _re.compile(
 # Live's "Timpani" on a tom doesn't make it ACOUSTIC's. Read with "_" and "-" as spaces. A
 # tonal drum's folder (steel, tongue, slit, log, tank drums, a handpan) isn't one, nor is
 # "Drum Loops" or "Drum Machine" (a synth patch).
-DRUM_HITS_FOLDER_RE = _tunable("DRUM_HITS_FOLDER_RE", _re.compile(
+DRUM_HITS_FOLDER_RE = _re.compile(
     r"^(?!.*(?:steel|tongue|hand ?pans?|(?<![a-z])(?:hang|slit|log|tank)(?![a-z])))"
     r"(?:.*(?<![a-z])drum ?(?:hits?|one ?shots?|shots|sounds|kits?)(?![a-z])"
-    r"|.*(?<![a-z])one ?shots? drums?$|(?:\d+\W*)?drums?$)", _re.I))
+    r"|.*(?<![a-z])one ?shots? drums?$|(?:\d+\W*)?drums?$)", _re.I)
 # Key and pedal noises a sampled keyboard or instrument records beside its notes (a key's
 # release thump, a key press click, a pedal's noise) aren't notes: out of the tonal
 # categories (KEY_NOISE_CATS; why reason key_noise), read with CamelCase and "_" / "-" as
 # spaces (rules._key_noise_named). A note's release take ("Vqx G4 rel", "Qzv Rel A5") is a
 # note, and an organ's pedal notes ("Pedal G1") are notes.
-KEY_NOISE_NAME_RE = _tunable("KEY_NOISE_NAME_RE", _re.compile(
+KEY_NOISE_NAME_RE = _re.compile(
     r"(?<![a-z])key ?(?:releases?|rels?|press(?:es)?|offs?|clicks?|noises?)(?![a-z])"
-    r"|(?<![a-z])(?:release|rel|pedal|damper|hammer|key|mech(?:anical)?)s? ?noises?(?![a-z])", _re.I))
-KEY_NOISE_CATS = _tunable("KEY_NOISE_CATS", {"SUB", "SYNTH", "STABS", "PADS", "PIANO", "ACOUSTIC", "VOX"})
+    r"|(?<![a-z])(?:release|rel|pedal|damper|hammer|key|mech(?:anical)?)s? ?noises?(?![a-z])", _re.I)
+KEY_NOISE_CATS = {"SUB", "SYNTH", "STABS", "PADS", "PIANO", "ACOUSTIC", "VOX"}
 
 # Near-silent one-shots: a peak-normalized one-shot whose RMS stays under this is mostly
 # silence (an empty file, a faint brushes sweep). Not exported.
-QUIET_RMS_DB = _tunable("QUIET_RMS_DB", -38.0)
+QUIET_RMS_DB = -38.0
 # Tonal one-shots are retuned to C at export, so any sample plays in key from the same
 # note on the Digitakt / M8 / Live. The root comes from the filename's note ("C#3", "Dbmaj7"); the detected pitch is trusted only
 # in the categories where it tends to agree with named notes (RETUNE_DETECT_CATS; bass and
@@ -1189,8 +1188,8 @@ QUIET_RMS_DB = _tunable("QUIET_RMS_DB", -38.0)
 # note name (a multisample set usually has its C notes anyway).
 RETUNE_CATS = _tunable("RETUNE_CATS", {"SUB", "SYNTH", "STABS", "PADS", "PIANO", "ACOUSTIC", "VOX"})
 RETUNE_DETECT_CATS = _tunable("RETUNE_DETECT_CATS", {"SYNTH", "PIANO", "VOX"})
-PITCH_VOICED_MIN = _tunable("PITCH_VOICED_MIN", 0.5)      # a named note is checked against pYIN when half the frames are voiced
-PITCH_SPREAD_MAX = _tunable("PITCH_SPREAD_MAX", 0.5)      # ...and their pitch sits within this many semitones (interquartile)
+PITCH_VOICED_MIN = 0.5      # a named note is checked against pYIN when half the frames are voiced
+PITCH_SPREAD_MAX = 0.5      # ...and their pitch sits within this many semitones (interquartile)
 RETUNE_MAX_SEMIS = _tunable("RETUNE_MAX_SEMIS", {"VOX": 3.0, "PIANO": 3.0, "ACOUSTIC": 3.0})
 # Stereo only where it's real: kicks and bass are mono (stereo lows are
 # mud), and a stereo file whose sides are under NEAR_MONO_SIDE_DB of its middle is mono in
@@ -1201,20 +1200,20 @@ NEAR_MONO_SIDE_DB = _tunable("NEAR_MONO_SIDE_DB", -30.0)   # sides under 3% of t
 # could crowd them out, so they're capped at VOX_CHOIR_SHARE of VOX's budget. A library's
 # own names for such voices go in VOX_CHOIR_EXTRA (regexes).
 VOX_CHOIR_EXTRA = _tunable("VOX_CHOIR_EXTRA", [])   # library
-VOX_CHOIR_RE = _tunable("VOX_CHOIR_RE", _re.compile(
+VOX_CHOIR_RE = _re.compile(
     "|".join([r"choir|choral|(?<![a-z])(?:aah|ahh|ooh|oohs)(?![a-z])|vp-?330", *VOX_CHOIR_EXTRA,
               r"(?:vox|voice|vocal) ?pad|vocoder ?choir"]),
-    _re.I))
+    _re.I)
 VOX_CHOIR_SHARE = _tunable("VOX_CHOIR_SHARE", 0.25)
 # Organs live in PIANO (the keys category), not in SYNTH, PADS or SUB where the
 # classifiers may put them. A named organ one-shot homes nowhere else; an organ STAB
 # ("Organ Stab 3", the M1 house stab) stays a stab.
-ORGAN_NAME_RE = _tunable("ORGAN_NAME_RE", _re.compile(r"(?<![a-z])organs?(?![a-z])|hammond|drawbar|farfisa|(?<![a-z])leslie(?![a-z])", _re.I))
+ORGAN_NAME_RE = _re.compile(r"(?<![a-z])organs?(?![a-z])|hammond|drawbar|farfisa|(?<![a-z])leslie(?![a-z])", _re.I)
 # CYMBALS bands, so rides sit together and apart from crashes. The
 # name decides (ride; crash / splash / china), then Sononym's ride / crash label, then
 # Ableton's tag; anything else is "cymbal" (bells, gongs, washes).
-CYMBAL_RIDE_RE = _tunable("CYMBAL_RIDE_RE", _re.compile(r"(?<![a-z])rides?(?![a-z])|(?<![a-z])rd(?![a-z])", _re.I))
-CYMBAL_CRASH_RE = _tunable("CYMBAL_CRASH_RE", _re.compile(r"(?<![a-z])(?:crash(?:es)?|splash|china)(?![a-z])", _re.I))
+CYMBAL_RIDE_RE = _re.compile(r"(?<![a-z])rides?(?![a-z])|(?<![a-z])rd(?![a-z])", _re.I)
+CYMBAL_CRASH_RE = _re.compile(r"(?<![a-z])(?:crash(?:es)?|splash|china)(?![a-z])", _re.I)
 # One name per file, in the build and on every device (a name cut only for one device's
 # path limit would differ between devices). The build's file
 # names are cut (in the middle, boilerplate stripped) to STEM_MAX characters, sized for
@@ -1232,22 +1231,22 @@ FAMILY_NAME_MAX = _tunable("FAMILY_NAME_MAX", 44)
 # A one-shot whose end is still loud (last 10 ms above this, dB below peak) gets an
 # END_FADE_MS fade-out: a source cut off while still sounding clicks (pads, synths and
 # basses most often).
-END_HOT_DB = _tunable("END_HOT_DB", -40.0)
+END_HOT_DB = -40.0
 LOOP_LIMIT_DB = _tunable("LOOP_LIMIT_DB", 3.0)     # a loop's peaks may be limited by up to this to reach LOOP_RMS_DB
 LIMIT_MS = _tunable("LIMIT_MS", 5.0)          # ...with a smooth gain: about this attack and release
 DRUM_LEVEL_CATS = _tunable("DRUM_LEVEL_CATS", {"KICKS", "SNARES", "CLAPS", "HATS", "CYMBALS", "TOMS", "PERC"})
 DRUM_LEVEL_OVER_DB = _tunable("DRUM_LEVEL_OVER_DB", 3.0)   # a drum hit more than this over its folder's median comes down to it
-EDGE_HOT_DB = _tunable("EDGE_HOT_DB", -40.0)     # a file starting (or a loop ending) above this, relative to peak, gets an edge fade
-EDGE_FADE_MS = _tunable("EDGE_FADE_MS", 0.5)      # ...this long: 22 samples at 44.1 kHz, under a transient's rise
-END_FADE_MS = _tunable("END_FADE_MS", 10.0)
+EDGE_HOT_DB = -40.0     # a file starting (or a loop ending) above this, relative to peak, gets an edge fade
+EDGE_FADE_MS = 0.5      # ...this long: 22 samples at 44.1 kHz, under a transient's rise
+END_FADE_MS = 10.0
 # A one-shot's tail is judged on a 10 ms RMS envelope (like instrument tails): judged
 # sample by sample, a noise floor's spikes would hold on to long near-silence.
-ONESHOT_TAIL_RMS = _tunable("ONESHOT_TAIL_RMS", True)
+ONESHOT_TAIL_RMS = True
 # A soft layer the 18 dB gain cap can't bring up (source peak under this) is left out
 # when a sibling of the same sound is at least SOFT_LAYER_GAP_DB louder: a soft velocity
 # layer or round robin stays quiet even at the cap.
-SOFT_LAYER_PEAK_DB = _tunable("SOFT_LAYER_PEAK_DB", -19.0)
-SOFT_LAYER_GAP_DB = _tunable("SOFT_LAYER_GAP_DB", 6.0)
+SOFT_LAYER_PEAK_DB = -19.0
+SOFT_LAYER_GAP_DB = 6.0
 # Mirror folders: a top-level folder of copies holds packs that also live
 # elsewhere in the library (byte-identical files). A file there with a twin elsewhere is
 # left out, and
@@ -1256,11 +1255,11 @@ MIRROR_ROOT_RE = _tunable("MIRROR_ROOT_RE", _re.compile(_NEVER, _re.I))   # libr
 # Named transitions are FX's, wherever the classifiers put them (a "Sweep Down" or an
 # "Uplifter" in a pad pack, or one Live tags as a guitar). A "sweep pad" is a pad (the name
 # read without a pack's name it repeats: rules._is_fx_transition).
-FX_TRANSITION_NAME_RE = _tunable("FX_TRANSITION_NAME_RE", _re.compile(
+FX_TRANSITION_NAME_RE = _re.compile(
     r"(?<![a-z])(?:up ?lift(?:er)?s?|down ?lift(?:er)?s?|risers?|sweep(?:s|ing)?|build ?ups?"
-    r"|fx ?up|fx ?down)(?![a-z])", _re.I))
-FX_TRANSITION_NOT_RE = _tunable("FX_TRANSITION_NOT_RE", _re.compile(r"(?<![a-z])pads?(?![a-z])", _re.I))
-FX_TRANSITION_FROM = _tunable("FX_TRANSITION_FROM", {"PADS", "SYNTH", "BLIPS", "SUB", "VOX", "STABS", "ACOUSTIC"})
+    r"|fx ?up|fx ?down)(?![a-z])", _re.I)
+FX_TRANSITION_NOT_RE = _re.compile(r"(?<![a-z])pads?(?![a-z])", _re.I)
+FX_TRANSITION_FROM = {"PADS", "SYNTH", "BLIPS", "SUB", "VOX", "STABS", "ACOUSTIC"}
 # Hot one-shots: peak normalization leaves a dense, square-ish hit far louder than its
 # neighbors (a synthetic clap or closed hat can sit far above its category), which
 # jumps out when you swap samples live. A one-shot's RMS is capped here: about a
@@ -1281,8 +1280,8 @@ FOLDER_MIN_FILES = _tunable("FOLDER_MIN_FILES", 15)
 # Additive builds (a release built on a base release): a category may grow by ADD_ALLOWANCE of its
 # budget over the base release; a new group joins an existing folder when their CLAP
 # centroids are this close (and the folder has room). verify allows base + allowance.
-ADD_ALLOWANCE = _tunable("ADD_ALLOWANCE", 0.15)
-ADD_ROUTE_MIN = _tunable("ADD_ROUTE_MIN", 0.80)
+ADD_ALLOWANCE = 0.15
+ADD_ROUTE_MIN = 0.80
 # Levelling in melodic folders: loudness is the
 # loudest LEVEL_WINDOW_MS of a file (whole-file RMS let long tails read quiet), and a file
 # more than LEVEL_TOL_DB from its folder's median moves to that edge: turned down freely,
@@ -1295,17 +1294,17 @@ LEVEL_MAX_UP_DB = _tunable("LEVEL_MAX_UP_DB", 6.0)          # a lift never excee
 # ROTATE_MIN_MS-ROTATE_MAX_MS off the 16th grid (cut early or late) is rotated by that
 # offset. The length stays the same, nothing is quantized; fills, rolls and swung loops
 # are left alone.
-ROTATE_MIN_MS = _tunable("ROTATE_MIN_MS", 12.0)
-ROTATE_MAX_MS = _tunable("ROTATE_MAX_MS", 45.0)
-ROTATE_MAX_SIXTEENTH = _tunable("ROTATE_MAX_SIXTEENTH", 0.3)     # ...and at most this share of a 16th (past it, "late" may be "early")
-ROTATE_SEAM_MS = _tunable("ROTATE_SEAM_MS", 1.5)           # a dip this long either side of the old start/end join
-ROTATE_AGREE = _tunable("ROTATE_AGREE", 0.75)           # share of hits within ROTATE_TOL_MS of the offset
-ROTATE_ON_GRID_MAX = _tunable("ROTATE_ON_GRID_MAX", 0.25)     # ...and fewer than this share already on the grid (else it's feel)
-ROTATE_TOL_MS = _tunable("ROTATE_TOL_MS", 8.0)
-ROTATE_QUIET_HEAD_DB = _tunable("ROTATE_QUIET_HEAD_DB", 24.0)    # a lead-in this far under the downbeat is silence: rotate to the downbeat
-ROTATE_PREROLL_MS = _tunable("ROTATE_PREROLL_MS", 1.0)       # a late start keeps this much before the downbeat's attack
-ATTACK_START_FRAC = _tunable("ATTACK_START_FRAC", 0.1)       # a hit starts where its envelope, walking back, falls under this share of its peak
-ROTATE_SKIP_RE = _tunable("ROTATE_SKIP_RE", _re.compile(r"(?<![a-z])(fill|fills|roll|rolls|intro|outro|reverse|rev)(?![a-z])", _re.I))
+ROTATE_MIN_MS = 12.0
+ROTATE_MAX_MS = 45.0
+ROTATE_MAX_SIXTEENTH = 0.3     # ...and at most this share of a 16th (past it, "late" may be "early")
+ROTATE_SEAM_MS = 1.5           # a dip this long either side of the old start/end join
+ROTATE_AGREE = 0.75           # share of hits within ROTATE_TOL_MS of the offset
+ROTATE_ON_GRID_MAX = 0.25     # ...and fewer than this share already on the grid (else it's feel)
+ROTATE_TOL_MS = 8.0
+ROTATE_QUIET_HEAD_DB = 24.0    # a lead-in this far under the downbeat is silence: rotate to the downbeat
+ROTATE_PREROLL_MS = 1.0       # a late start keeps this much before the downbeat's attack
+ATTACK_START_FRAC = 0.1       # a hit starts where its envelope, walking back, falls under this share of its peak
+ROTATE_SKIP_RE = _re.compile(r"(?<![a-z])(fill|fills|roll|rolls|intro|outro|reverse|rev)(?![a-z])", _re.I)
 SET_TOGETHER_SKIP = _tunable("SET_TOGETHER_SKIP", _tax.with_role("no_sets"))
 
 # Drum machines a drum folder may be named for, when at least MACHINE_SHARE of its files
@@ -1340,16 +1339,16 @@ LOOP_DIR_ONESHOT_MAX_S = _tunable("LOOP_DIR_ONESHOT_MAX_S", 4.0)
 # category, Keeps included. Filenames alone
 # don't decide it: an "...IR" suffix in a synth patch name and a drum hit named "Impulse"
 # are not IRs.
-IR_PATH_RE = _tunable("IR_PATH_RE", _re.compile(r"(?:^|/)(?:irs?|impulse ?responses?|impulses|convolution reverb[^/]*)/", _re.I))
+IR_PATH_RE = _re.compile(r"(?:^|/)(?:irs?|impulse ?responses?|impulses|convolution reverb[^/]*)/", _re.I)
 
 # Preset and kit previews are demo renders of an instrument rack or drum kit (a
 # "Previews" folder, or a preset file's rendered audio named "<preset>.adg.wav" or
 # "<kit>.xpm.mp3"), not samples to play. DEMO_PATH exempts ACOUSTIC and
 # PIANO, and a plural "[Previews]" folder isn't its \bpreview\b, so previews get their own
 # rule. Blocked everywhere, Keeps included.
-PREVIEW_PATH_RE = _tunable("PREVIEW_PATH_RE", _re.compile(
+PREVIEW_PATH_RE = _re.compile(
     r"ableton folder info/previews/|(?:^|/)\[?previews?\]?/"
-    r"|\.(?:adg|adv|agr|alc|als|xpm|xpj)\.(?:wav|aif|aiff|mp3|flac|ogg)$", _re.I))
+    r"|\.(?:adg|adv|agr|alc|als|xpm|xpj)\.(?:wav|aif|aiff|mp3|flac|ogg)$", _re.I)
 
 # Name-reserved sounds: a filename containing one of these substrings may only appear in
 # the paired category (it is rejected everywhere else), but unlike NAME_OVERRIDES it is
@@ -1361,7 +1360,7 @@ NAME_RESERVED = _tunable("NAME_RESERVED", [])   # library: [((substring, ...), c
 # the target's candidate pool (CLAP-spread subset; pool share tracks output share,
 # as with the vendor cap), so a keyword matching a big new pack cannot flood its target.
 # verify --quick warns on a breach.
-OVERRIDE_MAX_SHARE = _tunable("OVERRIDE_MAX_SHARE", 0.10)
+OVERRIDE_MAX_SHARE = 0.10
 
 # Instrument-kind categories (PIANO, ACOUSTIC) are pack/name-selected and skip the
 # vendor cap, so one pack could dominate. Each vendor/pack (two folders under

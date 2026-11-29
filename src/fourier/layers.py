@@ -49,6 +49,7 @@ becomes a tuple or set where the default is one, a string becomes a regex (with 
 default's flags), dict keys take the default's key type.
 
 A setting that's gone is in RETIRED: a config that still sets it loads, with one warning.
+One that became a constant in the code is in CONSTANTS: setting it is a ConfigError.
 
 resolve() returns the overrides and where each came from; write() puts them in a
 resolved.json under $FOURIER_HOME/run and returns its path for $FOURIER_RESOLVED_CONFIG.
@@ -109,6 +110,70 @@ RETIRED: dict[str, Retired] = {
     # the preparer plug-ins (a fourier.toml key)
     "preparers": Retired("preparer plug-ins are gone; Fourier reads what soundfile reads"),
 }
+
+
+# Settings that became plain constants in the curation modules (their classes were correctness,
+# engine and rules: values nobody tuned). A config that still sets one fails with
+# constant_error(), so a value the build would ignore never goes unnoticed. RETIRED is
+# checked first.
+_CONSTANTS_BY_MODULE = {
+    "curate_config": """
+        ACOUSTIC_NAME_EXCLUDE ACOUSTIC_NAME_RE ACOUSTIC_SOURCE_MIN ADD_ALLOWANCE ADD_ROUTE_MIN
+        ATTACK_START_FRAC BPM_NAME_GUARD BPM_NAME_RE CURATION_SEED CYMBAL_CRASH_RE CYMBAL_RIDE_RE
+        DEMO_PATH DRUMLOOP_BASS_NAME_RE DRUMLOOP_KEY_NAME_RE DRUMLOOP_MUSIC_DIR_RE
+        DRUMLOOP_STYLE_CONTENT_RE DRUMLOOP_STYLE_SPARE_RE DRUM_ABBR_NOT_FOLDER_RE
+        DRUM_HITS_FOLDER_RE DRUM_NAME_FROM DRUM_NAME_RULES DRUM_NAME_TONAL_RE EDGE_FADE_MS
+        EDGE_HOT_DB EDITION_DUR_TOL EDITION_SUFFIX_RE END_FADE_MS END_HOT_DB FX_FALL_NAME_RE
+        FX_FOLDER_NOT FX_FOLDER_RE FX_RISE_NAME_RE FX_TRANSITION_FROM FX_TRANSITION_NAME_RE
+        FX_TRANSITION_NOT_RE HAT_CLOSED_RE HAT_OPEN_MIN_S HAT_OPEN_RE HIT_LEAD_FLOOR_DB
+        INSTRUMENT_WORDS IR_PATH_RE KEYBOARD_NAME_RE KEYS_CHORD_MAX_DUR KEYS_CHORD_NAME_RE
+        KEYS_CLAP_MARGIN KEYS_EXCLUDE KEYS_MIN_HARMONICITY KEYS_PHRASE_NAME_RE KEY_NOISE_CATS
+        KEY_NOISE_NAME_RE LOOP_DIR_ONESHOT_CATS LOOP_FULL_RE LOOP_TOPS_RE MALLET_INSTRUMENTS
+        MALLET_NAME_RE NAME_OVERRIDES NAME_OVERRIDE_SKIP NAME_OVERRIDE_VETO NAME_TAGS
+        NUMBER_NOTE_TOL NUMBER_SET_MAJORITY ONESHOT_TAIL_RMS ORCH_PATH_INSTRUMENT_RE ORGAN_NAME_RE
+        OVERRIDE_MAX_SHARE PERC_SOURCE_NOT_RE PHASE_FIX_CORR PHASE_FIX_DRUM_CATS PHASE_FIX_DRUM_CORR
+        PHASE_FIX_DRUM_LOSS_DB PHASE_FIX_LOSS_DB PHASE_WARN_CORR PHRASE_ACID_RE PHRASE_BASS_RE
+        PHRASE_CHORDS_RE PHRASE_DIR_STRONG_RE PHRASE_GENRE_RE PHRASE_INSTRUMENTS PHRASE_LOOP_DIR_RE
+        PHRASE_NOT_RE PHRASE_ONESHOT_DIR_RE PITCH_SPREAD_MAX PITCH_VOICED_MIN PLUCKED_NAME_RE
+        PREVIEW_PATH_RE QUIET_RMS_DB ROTATE_AGREE ROTATE_MAX_MS ROTATE_MAX_SIXTEENTH ROTATE_MIN_MS
+        ROTATE_ON_GRID_MAX ROTATE_PREROLL_MS ROTATE_QUIET_HEAD_DB ROTATE_SEAM_MS ROTATE_SKIP_RE
+        ROTATE_TOL_MS ROUTED_MAX_SHARE SAMPLE_CHAIN_PATH_RE SCRATCH_FROM SCRATCH_NAME_EXCLUDE
+        SCRATCH_NAME_RE SOFT_LAYER_GAP_DB SOFT_LAYER_PEAK_DB STAB_CHORD_FROM STAB_CHORD_NAME_RE
+        STAB_MOVE_EXCLUDE STAB_NAME_EXCLUDE STAB_NAME_RE STRING_NAME_RE VOX_CHOIR_RE
+        WAVE_KIT_CYCLE_MAX_S WAVE_MAX_DUR WAVE_MIN_SAMPLES WAVE_NOT_PATH_RE WAVE_PATH_RE
+        WAVE_SINGLE_MAX_SAMPLES WIND_NAME_RE WIND_RESERVE_NOT_RE
+    """,
+    "curate": """
+        BAR_COUNTS BAR_TOL_BEATS CATEGORY_COPY_COS CHAIN_GUARD_REGULAR CHAIN_GUARD_STRICT
+        CHAIN_REGULAR_CV COPY_GATE_RATE COPY_GATE_SECONDS COPY_GATE_XCORR COPY_SECONDS COPY_SHARE
+        COPY_XCORR CROSS_COPY_COS DC_FIX DC_HPF_HZ EDITION_COPY_COS GROOVE_HOP GROOVE_MAX_LAG_S
+        GROOVE_MAX_S GROOVE_PAD GROOVE_SAME_MIN INSTRUMENT_COPY_COS INSTR_TAIL_FLOOR_DB
+        KEYS_FAMILY_SHARE KEYS_PHRASE_WORDS LOOP_GUARD_ONSET LOOP_GUARD_TAG_AND_ONSET
+        LOOP_GUARD_TAG_OR_ONSET LOOP_PAD_DBFS LOOP_QUIET_DB LOOP_SILENT_DB MAX_GAIN_DB MERGE_COS
+        NAMED_BAR_COUNTS NAME_SHARE NAME_TEMPO_TOL_MS NEAR_DUP_COS NOTE_CONF PEAK_CEILING_DB
+        QUAL_WEIGHT RELEASE_QUIET_DB SIBLING_COS STICKY_SHARE TAIL_FADE_MS TAIL_PEAK_FLOOR_DB
+        TEMPO_DERIVE_TOL TRIM_FLOOR_DB TRIM_PAD_MS
+    """,
+    "sets": """
+        KIT_LEVEL_TOL_DB ONSET_MIN_RISE_DB SLICE_BARS SLICE_BAR_ERR SLICE_MIN_HITS SLICE_READY
+        SLICE_STEP SLICE_TOL_S SWING_FLAG
+    """,
+}
+CONSTANTS = frozenset(f"{m}.{n}" for m, names in _CONSTANTS_BY_MODULE.items()
+                      for n in names.split())
+
+
+def constant_error(key: str, where: str | None = None) -> ConfigError | None:
+    """The error for a key ("NAME" or "<module>.NAME") that names one of the CONSTANTS, else
+    None. where: the file that sets it, or "--set"; None when nothing sets it (config explain)."""
+    name = str(key).rsplit(".", 1)[-1]
+    if not any(k.rsplit(".", 1)[-1] == name for k in CONSTANTS):
+        return None
+    if where is None:
+        return ConfigError(f"`{name}` is a constant in the code now; it's no longer a setting")
+    fix = "leave it out" if where == "--set" else "delete the line"
+    return ConfigError(f"`{name}` in {where} is no longer a setting (it's a constant in the "
+                       f"code); {fix}")
 
 
 def retired(key: str, value, where: str) -> str | None:
@@ -215,6 +280,9 @@ def qualify(key: str, known: dict) -> str:
         return hits[0]
     if hits:
         raise ConfigError(f"{key} is in {len(hits)} modules; write one of {', '.join(sorted(hits))}")
+    gone = constant_error(key)
+    if gone is not None:
+        raise gone
     import difflib
     names = sorted({k.split(".", 1)[-1] for k in known})
     close = difflib.get_close_matches(key.split(".", 1)[-1].upper(), names, n=3)
@@ -438,6 +506,9 @@ def resolve(config: str | None = None, sets: tuple = (), known: dict | None = No
             if said:
                 r.warnings.append(said)
                 continue
+            gone = constant_error(key, where)
+            if gone is not None:
+                raise gone
             k = qualify(key, known)
             r.values[k] = from_plain(k, value, known[k])
             r.sources[k] = label

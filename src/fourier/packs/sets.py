@@ -33,14 +33,14 @@ _tunable = _for_module("sets")   # overridable: fourier/settings.py, config/tuna
 
 # the sets knob: "off" builds the category folders only (no 00_KITS, 00_SLICE, loops.csv or phrases.csv)
 SETS_ON = _tunable("SETS_ON", True)
-SLICE_STEP = _tunable("SLICE_STEP", 16)            # slices per bar (16ths)
+SLICE_STEP = 16            # slices per bar (16ths)
 SLICE_MAX = _tunable("SLICE_MAX", 64)             # the Digitakt 2's largest grid (p.99)
-SLICE_TOL_S = _tunable("SLICE_TOL_S", 0.010)        # an onset this close to a slice start counts as on it
-SLICE_READY = _tunable("SLICE_READY", 0.80)         # share of slices that start on a hit or hold none
-SLICE_MIN_HITS = _tunable("SLICE_MIN_HITS", 0.125)     # ...and at least this share start on a hit: 2 a bar (not a crash or FX loop)
-SLICE_BARS = _tunable("SLICE_BARS", (1, 2, 4))     # 16ths on the Digitakt's largest grid (64) need 4 bars or fewer
-SLICE_BAR_ERR = _tunable("SLICE_BAR_ERR", 0.1)        # ...and whole bars (beats off), so the grid lines up
-SWING_FLAG = _tunable("SWING_FLAG", 56.0)          # swing % (MPC-style) from which a loop is "swung"
+SLICE_TOL_S = 0.010        # an onset this close to a slice start counts as on it
+SLICE_READY = 0.80         # share of slices that start on a hit or hold none
+SLICE_MIN_HITS = 0.125     # ...and at least this share start on a hit: 2 a bar (not a crash or FX loop)
+SLICE_BARS = (1, 2, 4)     # 16ths on the Digitakt's largest grid (64) need 4 bars or fewer
+SLICE_BAR_ERR = 0.1        # ...and whole bars (beats off), so the grid lines up
+SWING_FLAG = 56.0          # swing % (MPC-style) from which a loop is "swung"
 KIT_COUNT = _tunable("KIT_COUNT", 24)             # kits kept: acoustic kits, then drum machines, then the most complete packs
 # Kits (so the sets don't lean too hard on particular drum machines, the library's
 # acoustic kits come first): every acoustic kit
@@ -62,7 +62,7 @@ KIT_PER_ROLE = _tunable("KIT_PER_ROLE", {"tom": 2, "perc": 2})
 # already peak at -1 dBFS, so a slot quieter than its target stays as it is.
 KIT_LEVEL_DB = _tunable("KIT_LEVEL_DB", {"kick": -9.0, "snare": -13.0, "clap": -14.0, "hat_closed": -16.0,
                 "hat_open": -15.0, "cymbal": -16.0, "tom": -11.0, "perc": -15.0})
-KIT_LEVEL_TOL_DB = _tunable("KIT_LEVEL_TOL_DB", 0.5)
+KIT_LEVEL_TOL_DB = 0.5
 # ...and a slot can't be turned up: a candidate more than this under its role's level (a soft
 # velocity layer, a quiet take) fills the slot only when the pack has no louder one
 KIT_UNDER_DB = _tunable("KIT_UNDER_DB", 6.0)
@@ -71,7 +71,7 @@ KIT_UNDER_DB = _tunable("KIT_UNDER_DB", 6.0)
 # ---------------------------------------------------------------------------
 # Slice metrics (per exported drum loop)
 # ---------------------------------------------------------------------------
-ONSET_MIN_RISE_DB = _tunable("ONSET_MIN_RISE_DB", 3.0)     # an onset's envelope rises at least this much within 2 ms
+ONSET_MIN_RISE_DB = 3.0     # an onset's envelope rises at least this much within 2 ms
 
 
 def _onsets(y, sr):

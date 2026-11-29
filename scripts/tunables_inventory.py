@@ -2,8 +2,10 @@
 
     python scripts/tunables_inventory.py [--out tunables.csv]
 
-A tunable is a module-level UPPER_CASE name in the modules below. Its class (and the Tier 1
-knob that sets it, if any) comes from config/tunables.yaml. "dsp" marks the ones named in
+A tunable is a module-level `NAME = _tunable("NAME", default)` in the modules below, and
+an `internal` line names a value derived from them. Every other module-level UPPER_CASE
+name is a plain constant. Its class (and the Tier 1 knob that sets it, if any) comes from
+config/tunables.yaml. "dsp" marks the ones named in
 the export DSP the processed-audio cache fingerprints (packs/audiocache.py): changing one
 of those changes the audio of files already built. Their values reach the cache key as
 hashed constants, default arguments or cache-key arguments.
@@ -25,8 +27,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 MODULES = ("curate_config", "curate", "naming", "sets")
-CLASSES = ("correctness", "knob", "taste", "rules", "engine", "taxonomy", "vendor", "library",
-           "device", "internal")
+CLASSES = ("knob", "taste", "taxonomy", "vendor", "library", "device", "internal")
 KNOBS = ("loudness", "retune", "stereo", "tempo", "fold", "size", "scale", "sources", "names", "categories",
          "vendors", "words", "sets")
 CLASSES_FILE = ROOT / "config" / "tunables.yaml"
@@ -34,9 +35,16 @@ NAME_RE = re.compile(r"[A-Z][A-Z0-9_]*")
 FIELDS = ("module", "name", "line", "class", "knob", "dsp", "type", "value")
 
 
+def _is_tunable(value) -> bool:
+    return (isinstance(value, ast.Call) and isinstance(value.func, ast.Name)
+            and value.func.id == "_tunable")
+
+
 def tunables(module: str) -> list[tuple[str, int]]:
-    """(name, line) of each module-level UPPER_CASE assignment, first definition only."""
+    """(name, line) of each module-level `_tunable(...)` assignment and each name
+    config/tunables.yaml classes internal, first definition only."""
     src = (ROOT / "src" / "fourier" / "packs" / f"{module}.py").read_text()
+    internal = {n for (m, n), (c, _) in load_classes().items() if m == module and c == "internal"}
     out, seen = [], set()
     for node in ast.parse(src).body:
         if isinstance(node, ast.Assign):
@@ -45,6 +53,8 @@ def tunables(module: str) -> list[tuple[str, int]]:
             targets = [node.target.id]
         else:
             continue
+        if not _is_tunable(node.value):
+            targets = [t for t in targets if t in internal]
         for t in targets:
             if NAME_RE.fullmatch(t) and t not in seen:
                 seen.add(t)

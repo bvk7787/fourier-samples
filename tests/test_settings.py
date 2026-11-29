@@ -67,9 +67,8 @@ print(json.dumps(dict(
     loop_limit=[cc.LOOP_LIMIT_DB, type(cc.LOOP_LIMIT_DB).__name__, curate.LOOP_LIMIT_DB],
     acoustic_tags=cc.ACOUSTIC_ABLETON_TAGS[:2],
     limit_default=curate._limit.__defaults__[0],
-    max_gain_default=curate._normalize.__defaults__[0],
-    slice_min_hits=sets.SLICE_MIN_HITS, clap_z=naming.CLAP_Z,
-    demo=[cc.DEMO_PATH.pattern, bool(cc.DEMO_PATH.flags & re.I)],
+    kit_count=sets.KIT_COUNT, clap_z=naming.CLAP_Z,
+    no_fold=[cc.NO_FOLD_RE.pattern, bool(cc.NO_FOLD_RE.flags & re.I)],
     fp=audiocache.dsp_fingerprint(), th=settings.tunables_hash(),
     meta=curate._build_meta()["overrides"],
 )))
@@ -93,27 +92,26 @@ def test_overrides_reach_derived_values_defaults_and_other_modules(tmp_path):
         "curate_config.LOOP_LIMIT_DB": 6,                       # an int for a float default
         "curate_config.ORCH_ABLETON_TAGS": ["Violin", "Cello"],
         "curate_config.LIMIT_MS": 7.5,
-        "curate.MAX_GAIN_DB": 12.0,
-        "sets.SLICE_MIN_HITS": 0.25,
+        "sets.KIT_COUNT": 12,
         "naming.CLAP_Z": 2.0,
-        "curate_config.DEMO_PATH": re.compile("demo-only", re.IGNORECASE),
+        "curate_config.NO_FOLD_RE": re.compile("reggae-only", re.IGNORECASE),
     })
     assert r.returncode == 0, r.stderr
     got = json.loads(r.stdout)
     assert got["loop_limit"] == [6.0, "float", 6.0]              # coerced; curate's import follows
     assert got["acoustic_tags"] == ["Violin", "Cello"]           # derived from the override
     assert got["limit_default"] == 7.5                           # default argument bound at def time
-    assert got["max_gain_default"] == 12.0
-    assert got["slice_min_hits"] == 0.25 and got["clap_z"] == 2.0
-    assert got["demo"] == ["demo-only", True]
+    assert got["kit_count"] == 12 and got["clap_z"] == 2.0
+    assert got["no_fold"] == ["reggae-only", True]
     assert got["fp"] != base["fp"]                               # the audio cache sees DSP edits
 
 
 @pytest.mark.parametrize("values, message", [
     ({"curate_config.LOOP_LIMIT_DB": "loud"}, "expected a float"),
-    ({"curate_config.DEMO_PATH": "demo"}, "expected a Pattern"),
+    ({"curate_config.NO_FOLD_RE": "reggae"}, "expected a Pattern"),
     ({"curate_config.LOOP_LIMIT_DBB": 3.0}, "unknown or non-overridable"),
     ({"curate_config.ABLETON_TAGS_BY_CATEGORY": {}}, "unknown or non-overridable"),  # derived
+    ({"curate_config.DEMO_PATH": "demo"}, "unknown or non-overridable"),       # a constant
 ])
 def test_bad_overrides_fail_loudly(tmp_path, values, message):
     r = _probe(tmp_path, values)
@@ -142,6 +140,6 @@ def test_taste_edits_keep_the_audio_cache_warm_and_dsp_edits_miss_it(tmp_path):
     taste = json.loads(_probe(tmp_path, {"naming.CLAP_Z": 2.0, "sets.KIT_COUNT": 12}).stdout)
     assert taste["fp"] == base["fp"] and taste["th"] != base["th"]
     assert set(taste["meta"]) == {"naming.CLAP_Z", "sets.KIT_COUNT"}
-    dsp = json.loads(_probe(tmp_path, {"curate_config.EDGE_FADE_MS": 1.0}).stdout)
+    dsp = json.loads(_probe(tmp_path, {"curate_config.LIMIT_MS": 1.0}).stdout)
     assert dsp["fp"] != base["fp"]
     assert json.loads(_probe(tmp_path, None).stdout)["th"] == base["th"]   # stable

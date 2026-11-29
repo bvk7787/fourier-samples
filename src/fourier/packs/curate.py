@@ -199,8 +199,8 @@ def index_stale(session):
 
 _tunable = _for_module("curate")   # overridable: fourier/settings.py, config/tunables.yaml
 
-MERGE_COS = _tunable("MERGE_COS", 0.80)
-NAME_SHARE = _tunable("NAME_SHARE", 0.40)
+MERGE_COS = 0.80
+NAME_SHARE = 0.40
 DEFAULT_PER_FAMILY = _tunable("DEFAULT_PER_FAMILY", 25)
 # Budget model: a category's file BUDGET (curate_config.BUDGETS) is distributed
 # across its families proportional to cluster size, each folder clamped to
@@ -226,53 +226,53 @@ def _family_kmin(budget, ceil, kmin, kmax, n=None, floor=MIN_PER_FAMILY,
     return int(min(kmax, max(kmin, need)))
 
 # --- Selection / export tuning (deterministic; per-category overridable via cfg) ---
-QUAL_WEIGHT = _tunable("QUAL_WEIGHT", 0.06)        # medoid nudge toward higher measured quality (breaks near-ties)
+QUAL_WEIGHT = 0.06        # medoid nudge toward higher measured quality (breaks near-ties)
 FAVOR_WEIGHT = _tunable("FAVOR_WEIGHT", 0.10)       # medoid nudge toward favored sources (curate_config.FAVORED_SOURCES)
-NEAR_DUP_COS = _tunable("NEAR_DUP_COS", 0.985)      # CLAP cosine above which two samples are treated as near-identical
+NEAR_DUP_COS = 0.985      # CLAP cosine above which two samples are treated as near-identical
 # the instrument categories (PIANO, ACOUSTIC) skip that prune, since a multisample's notes sit
 # above it; pairs above this are compared as audio (COPY_XCORR), and one recording under two
 # names (a pack shipped twice) drops its copy. No copy comes back to fill a minimum.
-INSTRUMENT_COPY_COS = _tunable("INSTRUMENT_COPY_COS", 0.95)
+INSTRUMENT_COPY_COS = 0.95
 # one recording picked by two categories under two names (a pack shipped twice, renamed):
 # picks this close in CLAP, in different categories, are compared as audio, and one copy stays.
 # Both are loose prefilters: CLAP puts one recording's editions (mono and stereo, 44.1 and
 # 48 kHz, 16 and 24 bit) as low as 0.966, so the audio decides
-CROSS_COPY_COS = _tunable("CROSS_COPY_COS", 0.88)
+CROSS_COPY_COS = 0.88
 # two sources are one recording when their normalized cross-correlation at the best lag, over
 # their first COPY_SECONDS, reaches COPY_XCORR (copies sit at 1.0, two chords of one pack near
 # 0.1, two notes of a multisample or two takes of one note well under 0.99); the shorter's
 # sound is matched against the longer's, so a shorter cut of one hit counts too
-COPY_XCORR = _tunable("COPY_XCORR", 0.99)
-COPY_SECONDS = _tunable("COPY_SECONDS", 10.0)
+COPY_XCORR = 0.99
+COPY_SECONDS = 10.0
 # ...when the stretch compared (the longer's sound up to where the shorter's ends) holds at
 # least this share of the longer's energy: a cut keeps most of its hit, while a click can
 # match a sliver of any sound
-COPY_SHARE = _tunable("COPY_SHARE", 0.5)
+COPY_SHARE = 0.5
 # one recording picked twice by one category (a pack's 16- and 24-bit editions, or a long
 # and a short cut of each hit): picks this close in CLAP are compared as audio
 # (editions and cuts sat at 0.77 to 0.98, under NEAR_DUP_COS), first by a quick look at their
 # first COPY_GATE_SECONDS at COPY_GATE_RATE Hz (COPY_GATE_XCORR), then as above
-CATEGORY_COPY_COS = _tunable("CATEGORY_COPY_COS", 0.75)
+CATEGORY_COPY_COS = 0.75
 # two editions by name (identity.edition_pairs: "Hit 87" / "Hit 87 Dirty") are one recording
 # only when CLAP hears them this close: a processed edition (a drive, a mastering chain) that
 # moved the sound this far is its own sound
-EDITION_COPY_COS = _tunable("EDITION_COPY_COS", 0.85)
-COPY_GATE_XCORR = _tunable("COPY_GATE_XCORR", 0.9)
-COPY_GATE_SECONDS = _tunable("COPY_GATE_SECONDS", 1.0)
-COPY_GATE_RATE = _tunable("COPY_GATE_RATE", 8000)
-TRIM_FLOOR_DB = _tunable("TRIM_FLOOR_DB", -50.0)     # silence floor (dBFS below peak) for edge trimming
-TRIM_PAD_MS = _tunable("TRIM_PAD_MS", 3.0)         # lead-in kept before the first non-silent sample (avoids clicks)
-PEAK_CEILING_DB = _tunable("PEAK_CEILING_DB", -1.0)    # one-shot / instrument peak-normalization target (dBFS)
+EDITION_COPY_COS = 0.85
+COPY_GATE_XCORR = 0.9
+COPY_GATE_SECONDS = 1.0
+COPY_GATE_RATE = 8000
+TRIM_FLOOR_DB = -50.0     # silence floor (dBFS below peak) for edge trimming
+TRIM_PAD_MS = 3.0         # lead-in kept before the first non-silent sample (avoids clicks)
+PEAK_CEILING_DB = -1.0    # one-shot / instrument peak-normalization target (dBFS)
 LOOP_RMS_DB = _tunable("LOOP_RMS_DB", -20.0)       # loop RMS target (dBFS), plain gain under the -1 dBFS peak ceiling.
                           # A target most loops can reach under the peak cap, so swapping
                           # breaks doesn't drop the level (LOOP_LIMIT_DB helps the rest)
-MAX_GAIN_DB = _tunable("MAX_GAIN_DB", 18.0)        # never amplify a quiet sample by more than this
-DC_FIX = _tunable("DC_FIX", 0.015)            # remove DC offset when |mean| exceeds this share of the peak
+MAX_GAIN_DB = 18.0        # never amplify a quiet sample by more than this
+DC_FIX = 0.015            # remove DC offset when |mean| exceeds this share of the peak
                           # (under verify's 2% so a file can't hover at the line)
-DC_HPF_HZ = _tunable("DC_HPF_HZ", 5.0)           # ...with a zero-phase high-pass this low (keeps an 808's sub)
-INSTR_TAIL_FLOOR_DB = _tunable("INSTR_TAIL_FLOOR_DB", -60.0)   # instrument release tails are trimmed only below this (of the envelope's max)
-TAIL_PEAK_FLOOR_DB = _tunable("TAIL_PEAK_FLOOR_DB", -50.0)    # ...and a tail is never kept under this, relative to the sample peak
-TAIL_FADE_MS = _tunable("TAIL_FADE_MS", 5.0)            # ...with a short fade (the cut is at -60 dB: 5 ms is click-free)
+DC_HPF_HZ = 5.0           # ...with a zero-phase high-pass this low (keeps an 808's sub)
+INSTR_TAIL_FLOOR_DB = -60.0   # instrument release tails are trimmed only below this (of the envelope's max)
+TAIL_PEAK_FLOOR_DB = -50.0    # ...and a tail is never kept under this, relative to the sample peak
+TAIL_FADE_MS = 5.0            # ...with a short fade (the cut is at -60 dB: 5 ms is click-free)
 
 # Pitch windows (MIDI note) for pitched categories: a confidently-detected note
 # outside the window is dropped. Very high notes read as piercing ~kHz whistles
@@ -280,7 +280,7 @@ TAIL_FADE_MS = _tunable("TAIL_FADE_MS", 5.0)            # ...with a short fade (
 # Applies to MELODIC_CATS + instrument kinds; per-category overridable via cfg
 # note_min / note_max. Fires on Sononym's note when its confidence > NOTE_CONF, else on
 # pYIN's (Fourier's own analysis, sample_features.own_root_midi) when there is one.
-NOTE_CONF = _tunable("NOTE_CONF", 0.4)
+NOTE_CONF = 0.4
 NOTE_WINDOW_DEFAULT = _tunable("NOTE_WINDOW_DEFAULT", (24, 96))    # C1..C7
 NOTE_WINDOW = _tunable("NOTE_WINDOW", {
     "SUB": (12, 64),      # C0..E4 -- it's bass, not a lead
@@ -299,9 +299,9 @@ NOTE_WINDOW = _tunable("NOTE_WINDOW", {
 # articulations that Ableton sometimes mis-tags Loop) require BOTH. Per-category
 # overridable via cfg loop_guard ("tag_or_onset" | "tag_and_onset" | False).
 ABLETON_LOOP_TAGS = _tunable("ABLETON_LOOP_TAGS", ("Loop", "Drum Loop"))
-LOOP_GUARD_ONSET = _tunable("LOOP_GUARD_ONSET", 7)
-LOOP_GUARD_TAG_OR_ONSET = _tunable("LOOP_GUARD_TAG_OR_ONSET", {"KICKS", "SNARES", "HATS", "CLAPS"})
-LOOP_GUARD_TAG_AND_ONSET = _tunable("LOOP_GUARD_TAG_AND_ONSET", {"TOMS", "PERC", "CYMBALS"})
+LOOP_GUARD_ONSET = 7
+LOOP_GUARD_TAG_OR_ONSET = {"KICKS", "SNARES", "HATS", "CLAPS"}
+LOOP_GUARD_TAG_AND_ONSET = {"TOMS", "PERC", "CYMBALS"}
 
 # A DRUMLOOPS member must show Ableton evidence of being a DRUM loop. Sononym's
 # generic "Loop" class also covers bassline/lead/vocal/FX loops, and har_max + the
@@ -430,10 +430,10 @@ def _note_window(category, cfg):
 # CHAIN_REGULAR_CV), so a performed phrase (a rap verse, an FX sequence) survives but a
 # chain doesn't. Categories where multi-event content IS the sound (loops, field recordings,
 # scratches, blips/morse) are off. Per-category overridable via cfg chain_guard.
-CHAIN_GUARD_STRICT = _tunable("CHAIN_GUARD_STRICT", {"KICKS", "SNARES", "HATS", "CLAPS", "TOMS", "PERC", "CYMBALS",
-                      "SUB", "SYNTH", "STABS", "PADS", "PIANO", "ACOUSTIC"})
-CHAIN_GUARD_REGULAR = _tunable("CHAIN_GUARD_REGULAR", {"VOX", "FX"})
-CHAIN_REGULAR_CV = _tunable("CHAIN_REGULAR_CV", 0.2)
+CHAIN_GUARD_STRICT = {"KICKS", "SNARES", "HATS", "CLAPS", "TOMS", "PERC", "CYMBALS",
+                      "SUB", "SYNTH", "STABS", "PADS", "PIANO", "ACOUSTIC"}
+CHAIN_GUARD_REGULAR = {"VOX", "FX"}
+CHAIN_REGULAR_CV = 0.2
 
 
 def _chain_guard_mode(category, cfg):
@@ -739,8 +739,8 @@ def _keys_anchors():
     return tuple(out)
 
 
-KEYS_PHRASE_WORDS = _tunable("KEYS_PHRASE_WORDS", {"piano", "rhodes", "keys", "key", "wurlitzer", "clavinet", "clav"})
-KEYS_FAMILY_SHARE = _tunable("KEYS_FAMILY_SHARE", 0.5)
+KEYS_PHRASE_WORDS = {"piano", "rhodes", "keys", "key", "wurlitzer", "clavinet", "clav"}
+KEYS_FAMILY_SHARE = 0.5
 
 
 def _keys_phrase_cols(phrases):
@@ -1434,13 +1434,13 @@ def _tempo_apart(a, b) -> bool:
 
 # two loops whose onset envelopes correlate under this play different patterns: CLAP hears
 # one kit, a producer hears two grooves (_grooves_apart)
-GROOVE_SAME_MIN = _tunable("GROOVE_SAME_MIN", 0.9)
-GROOVE_MAX_S = _tunable("GROOVE_MAX_S", 32.0)     # the seconds of each loop compared
+GROOVE_SAME_MIN = 0.9
+GROOVE_MAX_S = 32.0     # the seconds of each loop compared
 # the envelopes are compared at their best alignment within this much: a copy cut at another
 # start (lead silence) is the same groove; under a 16th at 200 BPM, so a pattern pushed a 16th isn't
-GROOVE_MAX_LAG_S = _tunable("GROOVE_MAX_LAG_S", 0.07)
-GROOVE_HOP = _tunable("GROOVE_HOP", 128)       # the envelope's hop, in samples at 22,050 Hz
-GROOVE_PAD = _tunable("GROOVE_PAD", 2048)      # silence before the file, in samples
+GROOVE_MAX_LAG_S = 0.07
+GROOVE_HOP = 128       # the envelope's hop, in samples at 22,050 Hz
+GROOVE_PAD = 2048      # silence before the file, in samples
 
 
 @lru_cache(maxsize=4096)
@@ -2074,8 +2074,8 @@ def _cap_group_spread(rec, emb_n, keyfn, cap):
 # Loop tempo resolution
 # ---------------------------------------------------------------------------
 TEMPO_MIN, TEMPO_MAX = 60.0, 200.0
-BAR_COUNTS = _tunable("BAR_COUNTS", (1, 2, 4, 8, 16))
-BAR_TOL_BEATS = _tunable("BAR_TOL_BEATS", 0.15)            # a loop "fits" a tempo if it lands within this of whole bars
+BAR_COUNTS = (1, 2, 4, 8, 16)
+BAR_TOL_BEATS = 0.15            # a loop "fits" a tempo if it lands within this of whole bars
 _BPM_WORD = re.compile(r"(\d{2,3}(?:\.\d+)?)\s*bpm", re.I)
 _BPM_TOKEN = re.compile(r"(?:^|[_\s(\-])(\d{2,3})(?=[_\s)\-]|$)")
 # a tempo written with decimals ("Lead 126.0 F"): a take number never is, so it is explicit
@@ -2110,7 +2110,7 @@ def _filename_tempos(filename):
     return out
 
 
-NAMED_BAR_COUNTS = _tunable("NAMED_BAR_COUNTS", (1, 2, 4, 6, 8, 12, 16, 32))
+NAMED_BAR_COUNTS = (1, 2, 4, 6, 8, 12, 16, 32)
 
 
 # A tempo a name states is taken only when the loop's length agrees: a whole number of beats
@@ -2118,14 +2118,14 @@ NAMED_BAR_COUNTS = _tunable("NAMED_BAR_COUNTS", (1, 2, 4, 6, 8, 12, 16, 32))
 # and NAME_TEMPO_TOL_MS milliseconds over the whole loop (sets.SLICE_TOL_S's 10 ms, the grid's
 # own "on a hit"), so a take number ("Loop_072" for a 128 loop) or a wrong label ("100bpm"
 # on 16 beats at 110) falls through to the rest of the chain.
-NAME_TEMPO_TOL_MS = _tunable("NAME_TEMPO_TOL_MS", 10.0)
+NAME_TEMPO_TOL_MS = 10.0
 # Silence isn't the loop's length: a name's tempo the whole file misses is judged again from
 # the first sound (a lead-in under LOOP_QUIET_DB from the peak: the loop-trim analysis's
 # -60 dB), with a pad of digital silence at the end (under LOOP_PAD_DBFS: zeros or 16-bit
 # dither) free to hold the bar line (_quiet_ends). A quiet decay isn't a pad: a break's last
 # hit dies away inside its bar, so a 1%-long break still takes its length's tempo.
-LOOP_QUIET_DB = _tunable("LOOP_QUIET_DB", -60.0)
-LOOP_PAD_DBFS = _tunable("LOOP_PAD_DBFS", -90.0)
+LOOP_QUIET_DB = -60.0
+LOOP_PAD_DBFS = -90.0
 # A loop that is mostly silence (an ending take, a fill that stops after a bar, a 4-bar loop
 # whose last bar is empty, one note and then nothing) plays that silence on a sampler, and
 # its 00_SLICE copy is empty slices. Its silent share: the time before its first and after
@@ -2134,7 +2134,7 @@ LOOP_PAD_DBFS = _tunable("LOOP_PAD_DBFS", -90.0)
 # it is left out (_silent_share; `fourier why`: mostly_silent). A sparse groove's rests (an
 # offbeat hat's eighth before the first hit, a half-time break's space) stay well under it.
 LOOP_SILENT_SHARE_MAX = _tunable("LOOP_SILENT_SHARE_MAX", 0.45)
-LOOP_SILENT_DB = _tunable("LOOP_SILENT_DB", -40.0)
+LOOP_SILENT_DB = -40.0
 
 
 def _beats_off(dur, bpm):
@@ -2330,7 +2330,7 @@ def _resolve_tempo(filename, dur, sononym_bpm, librosa_bpm, path=None):
 
 # a stated tempo and an analyzer's (or a loop's length) agree within this share:
 # _name_tempo_fits, _named_snap
-TEMPO_DERIVE_TOL = _tunable("TEMPO_DERIVE_TOL", 0.03)
+TEMPO_DERIVE_TOL = 0.03
 
 
 # a folder that states a tempo with "BPM" ("126_BPM", "Loops (126BPM)", "BPM 96"), and isn't
@@ -2962,7 +2962,7 @@ def _merge_small_groups(groups, bands, P, min_n, keep_per_band=1, measure=None):
 
 
 _PREV_FAMS: dict = {}
-STICKY_SHARE = _tunable("STICKY_SHARE", 0.5)
+STICKY_SHARE = 0.5
 
 
 def _previous_families(category):
@@ -3307,7 +3307,7 @@ conga bongo snap drum drums beat break glitch zap blip click impact riser sweep 
 atmos ambience foley noise sample samples sound sounds loop loops bass pads lead leads synth stab stabs
 chord chords pluck keys piano organ bell bells voice vocal choir string strings brass horn tone note
 oneshot shot wave cycle table pulse square sine tri triangle arp hits""".split())
-SIBLING_COS = _tunable("SIBLING_COS", 0.75)
+SIBLING_COS = 0.75
 
 
 def _gather_sets(clusters, rec, ceil, min_left=None, set_cap=None, key=None):
@@ -3873,7 +3873,7 @@ from ..analysis.librosa_features import _MAX_DURATION_S as ANALYSIS_SECONDS  # n
 
 
 # a release take this far under its folder's notes (mean RMS) is a key's or damper's noise
-RELEASE_QUIET_DB = _tunable("RELEASE_QUIET_DB", 20.0)
+RELEASE_QUIET_DB = 20.0
 
 
 def _folder_note_rms(rows) -> dict:

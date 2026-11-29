@@ -17,7 +17,7 @@ KNOWN = {
     "curate_config.LOOP_LIMIT_DB": 3.0,
     "curate_config.TEMPO_BANDS": (60, 75, 85),
     "curate_config.MONO_CATS": {"KICKS", "SUB"},
-    "curate_config.DEMO_PATH": re.compile("demo", re.IGNORECASE),
+    "curate_config.NO_FOLD_RE": re.compile("reggae", re.IGNORECASE),
     "curate_config.NOTE_LEAD_CATS": {"PIANO"},
     "naming.NOTE_LEAD_CATS": {"PIANO"},
     "curate.NOTE_WINDOW": {"SUB": (24, 60)},
@@ -70,11 +70,11 @@ def test_precedence_default_preset_overlay_config_set(cfg):
 
 
 def test_conversions_follow_the_default(cfg):
-    _write(cfg, '[advanced]\nDEMO_PATH = "(?:preview|demo)"\n"curate.NOTE_WINDOW" = {SUB = [20, 50]}\n'
+    _write(cfg, '[advanced]\nNO_FOLD_RE = "(?:dub|reggae)"\n"curate.NOTE_WINDOW" = {SUB = [20, 50]}\n'
                 'KIT_PER_ROLE = {tom = 3}\nDRUM_MACHINES = [["808", "808"]]\n')
     v = layers.resolve(known=KNOWN).values
-    assert v["curate_config.DEMO_PATH"].pattern == "(?:preview|demo)"
-    assert v["curate_config.DEMO_PATH"].flags & re.IGNORECASE                 # the default's flags kept
+    assert v["curate_config.NO_FOLD_RE"].pattern == "(?:dub|reggae)"
+    assert v["curate_config.NO_FOLD_RE"].flags & re.IGNORECASE                # the default's flags kept
     assert v["curate.NOTE_WINDOW"] == {"SUB": (20, 50)}
     assert v["sets.KIT_PER_ROLE"] == {"tom": 3}
     assert v["curate_config.DRUM_MACHINES"] == [("808", "808")]
@@ -84,7 +84,7 @@ def test_conversions_follow_the_default(cfg):
     ("[advanced]\nLOOP_LIMIT = 3.0\n", "unknown tunable"),
     ("[advanced]\nNOTE_LEAD_CATS = []\n", "in 2 modules"),
     ("[advanced]\nLOOP_LIMIT_DB = \"hot\"\n", "expected a float"),
-    ("[advanced]\nDEMO_PATH = \"(\"\n", "bad regex"),
+    ("[advanced]\nNO_FOLD_RE = \"(\"\n", "bad regex"),
     ('preset = "nope"\n', "not a file"),
     ("preset = [1\n", "fourier.toml"),
 ])
@@ -152,11 +152,11 @@ def _cli(args, cwd, extra_env=None):
 
 def test_cli_resolves_once_and_workers_see_it(tmp_path):
     """--set reaches this process's modules and a spawned worker, through the env var."""
-    (tmp_path / "fourier.toml").write_text("[advanced]\nSLICE_MIN_HITS = 0.25\n")
+    (tmp_path / "fourier.toml").write_text("[advanced]\nKIT_COUNT = 12\n")
     r = _cli(["--set", "LOOP_LIMIT_DB=4.5", "config", "show"], tmp_path)
     assert r.returncode == 0, r.stderr + r.stdout
     assert "LOOP_LIMIT_DB" in r.stdout and "--set" in r.stdout
-    assert "SLICE_MIN_HITS" in r.stdout and "your fourier.toml" in r.stdout
+    assert "KIT_COUNT" in r.stdout and "your fourier.toml" in r.stdout
     assert not (tmp_path / "home" / "run").exists()      # config only reads: nothing left behind
     r = _cli(["--set", "LOOP_LIMIT_DB=4.5", "devices", "list"], tmp_path)
     assert r.returncode == 0, r.stderr + r.stdout
@@ -167,7 +167,7 @@ def test_cli_resolves_once_and_workers_see_it(tmp_path):
         "import sys, multiprocessing as mp\n"
         "sys.path.insert(0, sys.argv[1])\n"
         "from fourier.packs import curate_config as cc\n"
-        "def f(_):\n    from fourier.packs import sets\n    return sets.SLICE_MIN_HITS\n"
+        "def f(_):\n    from fourier.packs import sets\n    return sets.KIT_COUNT\n"
         "if __name__ == '__main__':\n"
         "    with mp.get_context('spawn').Pool(1) as p:\n"
         "        print(cc.LOOP_LIMIT_DB, p.map(f, [0])[0])\n")
@@ -175,7 +175,7 @@ def test_cli_resolves_once_and_workers_see_it(tmp_path):
     env["FOURIER_RESOLVED_CONFIG"] = str(resolved[0])
     out = subprocess.run([sys.executable, str(probe), str(ROOT / "src")], env=env,
                          capture_output=True, text=True, check=False, timeout=120)
-    assert out.stdout.split() == ["4.5", "0.25"], out.stderr
+    assert out.stdout.split() == ["4.5", "12"], out.stderr
 
 
 def test_cli_bad_config_exits_2(tmp_path):
@@ -193,12 +193,12 @@ def test_config_show_lists_your_settings_and_counts_the_styles(tmp_path):
     """By default config show lists the advanced settings your own files set; the raw values
     a style or a knob stands for (budgets, a regex) are counted, and --all lists them."""
     (tmp_path / "fourier.toml").write_text('preset = "breaks-acid"\nloudness = "hot"\n'
-                                           "[advanced]\nNEAR_DUP_COS = 0.97\n")
+                                           "[advanced]\nCLAP_Z = 2.5\n")
     r = _cli(["config", "show"], tmp_path, {"COLUMNS": "200"})
     assert r.returncode == 0, r.stderr + r.stdout
     out = " ".join(r.stdout.split())
     assert "loudness = hot (your fourier.toml)" in out
-    assert "NEAR_DUP_COS = 0.97 (your fourier.toml)" in out
+    assert "CLAP_Z = 2.5 (your fourier.toml)" in out
     assert "BUDGETS" not in out and "DRUMLOOP_STYLE_EXCLUDE" not in out and "LOOP_LIMIT_DB" not in out
     assert "more that the style and the settings above set (--all lists them)" in out
     r = _cli(["config", "show", "--all"], tmp_path, {"COLUMNS": "200"})
