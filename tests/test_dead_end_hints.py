@@ -9,6 +9,7 @@ from click.testing import CliRunner
 from fourier import places
 from fourier.db import session as S
 from fourier.metadata import rows as R
+from fourier.synthlib import write_sononym_db
 
 
 def _flat(text: str) -> str:
@@ -21,6 +22,7 @@ def lib(tmp_path, monkeypatch):
     p = root / "Acme" / "Kick 01.wav"
     p.parent.mkdir(parents=True)
     sf.write(str(p), np.zeros(4410, dtype="float32"), 44100)
+    write_sononym_db(root / "sononym.db", root, [])          # Sononym is required
     monkeypatch.setenv("FOURIER_LIBRARY", str(root))
     monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "home"))
     monkeypatch.setenv("HOME", str(tmp_path / "user"))

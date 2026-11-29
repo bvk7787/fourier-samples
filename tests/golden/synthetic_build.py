@@ -5,8 +5,8 @@
 1. Writes the synthetic library (fourier.synthlib) under <work>/lib/SampleLibrary.
 2. Fills a fresh SQLite library DB in <work>/home with a Sample, a Sononym-style row and a
    stand-in CLAP embedding per file, and builds the CLAP index from it. With
-   --without sononym and/or ableton those providers' data is left out, and the build must
-   still fill every category (file names and audio stand in). With --preset NAME the
+   --without ableton Live's tags are left out, and the build must still fill every category
+   (the file names stand in for them). With --preset NAME the
    build uses that style preset under the synthetic budgets, and must pass verify. With
    --scale it uses the style's own budgets and scales them to the library (scale =
    "library"): every category must build, within its scaled budget, and pass verify.
@@ -16,8 +16,7 @@
 
 --sound trains a sound model (fourier/metadata/train.py) on the filled database with the
 stand-in CLAP, and labels every sample with it (`fourier tools analyze --only sound`) before
-the build: with Sononym it routes nothing (--check: the golden still), without it
-(--without sononym) it places what the names leave open.
+the build: with Sononym it routes nothing (--check: the golden still).
 
 --schema-v1 fills the database as the code before schema 2 made it (tests/data/schema_v1:
 that code's tables, at version 1), so the build migrates it first; --duckdb uses a DuckDB
@@ -173,7 +172,7 @@ def check(manifest: dict, lib: Path) -> int:
 
 
 def check_fallback(manifest: dict, without) -> int:
-    """A build without these providers used the ones left, and filled every category."""
+    """A build without these providers (Live's) used the ones left, and filled every category."""
     from fourier.packs.curate_config import CATEGORY_ORDER
     used = manifest.get("providers")
     if used is None or any(p in used for p in without):
@@ -221,9 +220,9 @@ def main(argv=None) -> int:
     ap.add_argument("--update", action="store_true", help="write the golden for this OS")
     ap.add_argument("--preset", help="build with this style preset (config/presets/) over the "
                                      "synthetic budgets; it must build and pass verify; no golden")
-    ap.add_argument("--without", default="", metavar="sononym,ableton",
-                    help="leave these providers' data out of the DB and check the build still "
-                         "fills its categories (the fallback providers); no golden")
+    ap.add_argument("--without", default="", choices=("", "ableton"),
+                    help="ableton: leave Live's tags out of the DB and check the build still "
+                         "fills its categories (the names stand in for them); no golden")
     ap.add_argument("--scale", action="store_true",
                     help="the style's own budgets, scaled to the synthetic library (scale = \"library\"); "
                          "every category must build and pass verify; no golden")

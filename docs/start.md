@@ -19,6 +19,7 @@ renamed.** Fourier only reads them and writes its own folders next to your music
 | **An internet connection** for setup | It downloads about 800 MB once: the listening model and the software it runs on. After that it works offline. |
 | **Time** | 10 to 20 minutes to install and set up. The first build listens to every sample, which takes hours for a large library. Setup tells you how long for yours, and you can leave it running. Later builds take minutes. |
 | **Your samples on this Mac** | On its own disk or an external drive. If they're in iCloud Drive, right-click the folder in Finder and choose **Keep Downloaded** first. |
+| **Sononym** (paid) | Fourier reads Sononym's analysis of your samples, so Sononym has to have analyzed them first (section 4). |
 | **Your sampler's own loader** | Elektron Transfer for a Digitakt 2. For an M8, its SD card. |
 
 It's free and open source, and it sends nothing about you or your library anywhere.
@@ -86,6 +87,10 @@ done, drag the `fourier-demo` folder to the Trash.
 
 ## 4. Set it up for your samples
 
+**First, Sononym.** Open Sononym, add your sample folder as a library, and wait until it has
+finished analyzing every file. On a large library that takes a while; Fourier can't start before
+it's done. Then, in Terminal:
+
 ```bash
 fourier setup
 ```
@@ -95,7 +100,9 @@ for; pressing **Return** takes the suggested answer shown in `[brackets]`, when 
 
 **1/6 Your samples.** Drag your sample folder from Finder into the Terminal window and press
 Return. To add several folders, drag them in together. It counts the audio files it finds, and asks
-again if there are none.
+again if there are none. Then it looks for Sononym's database, `sononym.db`, in that folder. If
+it isn't there, setup asks for it: drag the file (or the folder that holds it) in and press
+Return. Setup saves where it is as `sononym_db` in your settings.
 
 **2/6 Devices and style.**
 
@@ -278,6 +285,9 @@ lists the settings in effect. To get the changes onto your sampler, publish the 
 ## 8. If something goes wrong
 
 - **`fourier doctor`** checks everything and says what to do about anything that's wrong.
+- **"No Sononym database":** Fourier didn't find `sononym.db` where the line says it looked.
+  Check Sononym has finished analyzing the folder, then run `fourier setup` again and drag the
+  database in (or set `sononym_db` with `fourier config edit`).
 - **A build stopped:** your curated set is unchanged until a build finishes. Run `fourier
   build --resume` to carry on.
 - **Undo a build:** the previous set is kept next to it. In Finder, open your Music folder,

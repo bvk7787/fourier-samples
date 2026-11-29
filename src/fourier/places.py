@@ -5,7 +5,8 @@ wins over it and a default:
 
     library = ["~/Samples"]              # $FOURIER_LIBRARY (os.pathsep-separated)
     devices = ["digitakt_2"]             # render targets (config/devices/<id>.yaml)
-    sononym_db = "~/Samples/sononym.db"  # default: sononym.db in the first library folder
+    sononym_db = "~/Samples/sononym.db"  # Sononym's database (required); default: sononym.db
+                                         # in the first library folder that has one
     [output]
     master = "~/Music/FourierCurated"    # $FOURIER_CURATED_DIR
     renders = "~/Music/FourierRenders"   # default: FourierRenders beside the master
@@ -319,3 +320,12 @@ def sononym_db() -> Path | None:
         if (r / "sononym.db").exists():
             return r / "sononym.db"
     return None
+
+
+def sononym_db_looked() -> list[Path]:
+    """Where sononym_db() looks, in order: fourier.toml's sononym_db when it's set, else
+    sononym.db in each library folder."""
+    where, doc = _config()
+    if doc.get("sononym_db"):
+        return [Path(_expand(doc["sononym_db"]))]
+    return [r / "sononym.db" for r in library_roots()]

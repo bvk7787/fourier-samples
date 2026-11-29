@@ -243,7 +243,8 @@ def make_small_library(root: Path) -> int:
 # category and whether it's a loop (its tempo is the one in its name)
 SONONYM_KINDS = (("/Kicks/", "Perc Kicks"), ("/Snares/", "Perc Snares"), ("/Hats/", "Perc Hats & Shakers"),
                  ("/Claps/", "Perc Claps"), ("/FX/", "XFX Sweeps & Lasers"), ("/Pads/", "Tone Pads & Textures"),
-                 ("/Bass/", "Tone Bass & LowKeys"), ("/Loops/", "Perc Kicks"), ("/Beats/", "Perc Kicks"))
+                 ("/Bass/", "Tone Bass & LowKeys"), ("/Loops/", "Perc Kicks"), ("/Beats/", "Perc Kicks"),
+                 ("/Unsorted/", "Perc Snares"))
 
 
 def sononym_entries(lib: Path) -> list[dict]:

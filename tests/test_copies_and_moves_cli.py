@@ -1,13 +1,14 @@
 """Byte-identical copies, a renamed library folder and the read-only commands, through the real
-CLI (the sandbox and stand-in CLAP of tests/test_first_run.py), without Sononym or Live:
+CLI (the sandbox, stand-in Sononym and stand-in CLAP of tests/test_first_run.py), without Live:
 
 - a byte-identical copy of a file the master holds: `why` names the file it repeats, `why
   --unrecognized` never lists it as placed nowhere, and the build log counts it;
-- a library folder renamed: the scan counts its files as moved (not missing), `db-stats
-  --missing` agrees, and the next build keeps the same files (the master doesn't churn; its
-  CHANGELOG says the library moved, nothing else);
+- a library folder renamed and Sononym rescanned: `tools scan --prune` takes the files at their
+  new paths and drops the old rows, `db-stats --missing` finds every file, and the next build
+  keeps the same files (the master doesn't churn; its CHANGELOG says the library moved,
+  nothing else);
 - `tools analyze --status` shows each step's coverage of the samples it covers, and
-  `db-stats --disagreements` says Sononym isn't there;
+  `db-stats --disagreements` compares Sononym's readings with Fourier's own;
 - doctor and `build --dry-run` leave nothing in the home; `why` on a file rated Drop says
   that and no list of possible reasons."""
 from __future__ import annotations
@@ -19,7 +20,8 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_first_run import Sandbox, _flat, make_library  # noqa: E402
+from test_first_run import Sandbox, _flat, make_library, sononym_entries  # noqa: E402
+from fourier.synthlib import write_sononym_db
 from fourier.packs import manifests
 
 # one sandbox, built once, that the tests below change in turn: one worker runs them all, in
@@ -38,7 +40,7 @@ def make(lib: Path) -> int:
 
 @pytest.fixture(scope="module")
 def box(tmp_path_factory):
-    b = Sandbox(tmp_path_factory.mktemp("copies-moves"), make=make, sononym=False)
+    b = Sandbox(tmp_path_factory.mktemp("copies-moves"), make=make)
     b.run("setup", "--yes", "--library", str(b.lib), "--device", "digitakt_2", "--preset", "balanced",
           "--no-clap")
     b.build_log = _flat(b.run("build", "--all", "-j", "1", "--no-describe"))
@@ -73,21 +75,21 @@ def test_a_renamed_library_folder_moves_files_and_the_master_keeps_them(box):
     moved = sum(1 for s in _entries(b) if "/Vendor C/" in s)
     on_disk = sum(1 for p in (b.lib / "Vendor C").rglob("*.wav"))
     (b.lib / "Vendor C").rename(b.lib / "Vendor C Audio")
+    (b.lib / "sononym.db").unlink()                      # Sononym rescans the library
+    write_sononym_db(b.lib / "sononym.db", b.lib, sononym_entries(b.lib))
     b.print = __import__("synthetic_build").library_fingerprint(b.lib)    # the user's rename
-    out = _flat(b.run("tools", "scan"))
-    assert f"{on_disk} file(s) moved or renamed in the library" in out, out
-    assert "weren't found" not in out
+    out = _flat(b.run("tools", "scan", "--prune"))
+    assert f"{on_disk} new" in out and f"{on_disk} removed from Sononym, {on_disk} pruned" in out, out
     out = _flat(b.run("tools", "db-stats", "--missing"))
-    assert f"{on_disk} moved (old rows)" in out and "All" in out and "files present" in out, out
-    assert "Missing files" not in out
+    assert f"All {b.n_files} files present" in out and "Missing files" not in out, out
     b.run("build", "--all", "-j", "1", "--no-describe")
     assert moved and _entries(b) == before              # the same files, names and audio
     log = (b.master / "CHANGELOG.md").read_text()
     assert f"{moved} files moved in the library, master unchanged." in log, log
     assert "new folder" not in log and "folder gone" not in log
-    # a scan again: the old rows are still moved, not missing
-    out = _flat(b.run("tools", "scan"))
-    assert "weren't found" not in out
+    # a scan again, the walk too: nothing is missing
+    out = _flat(b.run("tools", "scan", "--walk"))
+    assert "weren't found" not in out and "0 new" in out
 
 
 def test_status_and_disagreements_say_what_they_cover(box):
@@ -97,8 +99,8 @@ def test_status_and_disagreements_say_what_they_cover(box):
     assert "Root notes" in out and "pYIN" in out and "Keys" in out          # (the table may wrap)
     assert "Analysis of this library" in out
     out = _flat(b.run("tools", "db-stats", "--disagreements"))
-    assert "Sononym not found: nothing to compare" in out
-    assert "both are needed" not in out and "fourier tools analyze" not in out
+    assert "(Sononym) / pitched (Fourier's own analysis)" in out and "compared disagree" in out
+    assert "Sononym not found" not in out and "fourier tools analyze" not in out
 
 
 def test_read_only_commands_leave_nothing_in_the_home(box):
@@ -114,7 +116,7 @@ def test_read_only_commands_leave_nothing_in_the_home(box):
 
 def test_why_gives_a_known_reason_alone(box):
     b = box
-    name = "Clap 03"
+    name = next(Path(s).stem for s, (c, _, _) in sorted(_entries(b).items()) if c == "CLAPS")
     b.run("review", "rate", name, "drop")
     out = _flat(b.run("why", "--detail", name))
     assert "rated Drop" in out

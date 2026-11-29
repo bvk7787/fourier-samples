@@ -11,14 +11,14 @@
             Without Sononym it places what the names leave open (curate.compute_homes); with
             Sononym it is a report. It is on whenever its weights are, not named here
 
-By default a build uses Sononym and Live when the library has their data, and the
-fallback classifiers take Sononym's place when it doesn't (a library with neither still
-builds, from its file names and audio). fourier.toml can name them instead:
+Sononym is required: `fourier tools scan` and `fourier build` stop without its database
+(cli/ingest.require_sononym). By default a build uses Sononym and Live when the library has
+their data. fourier.toml can name them instead, and the list must include sononym:
 
-    providers = ["sononym", "ableton"]      # or ["ableton"], or ["path", "audio"], ...
+    providers = ["sononym", "ableton"]      # or ["sononym"]: Live's tags left out
 
-Without Sononym, path and audio are the classifier (a sample is a candidate when path has
-looked at it, which is every file in the library).
+A database with no Sononym rows (one an older version filled from a walk) still builds with
+path and audio as the classifier until that fallback is removed.
 """
 from __future__ import annotations
 
@@ -29,6 +29,7 @@ from sqlalchemy import text
 SONONYM, ABLETON, PATH, AUDIO = "sononym", "ableton", "path", "audio"
 SOUND = "fourier:sound"         # metadata/sound.py: on with its weights, never in `providers`
 KNOWN = (SONONYM, ABLETON, PATH, AUDIO)
+CONFIGURABLE = (SONONYM, ABLETON)          # what fourier.toml's providers may name
 FALLBACK = (PATH, AUDIO)
 
 
@@ -57,9 +58,12 @@ def configured() -> list[str] | None:
         return None
     if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
         raise ProviderError(f"{path}: providers must be a list of names")
-    bad = [n for n in names if n not in KNOWN]
+    bad = [n for n in names if n not in CONFIGURABLE]
     if bad:
-        raise ProviderError(f"{path}: unknown providers {', '.join(bad)} (known: {', '.join(KNOWN)})")
+        raise ProviderError(f"{path}: unknown providers {', '.join(bad)} (known: {', '.join(CONFIGURABLE)})")
+    if SONONYM not in names:
+        raise ProviderError(f"{path}: providers must include sononym, as in providers = "
+                            f"[\"sononym\", \"ableton\"] (Sononym is required, Live optional)")
     return names
 
 

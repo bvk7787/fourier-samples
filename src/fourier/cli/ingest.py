@@ -14,10 +14,32 @@ from ._app import _table_cols, console, log, main, tools  # noqa: F401
 SCAN_STEPS = ("sononym", "ableton", "files")
 
 
+def require_sononym(ctx=None) -> None:
+    """Stop, having written nothing, unless fourier.toml's providers include Sononym and its
+    database can be read: one line saying where Fourier looked and which key to set
+    (ingest/sononym.missing). Run before the home is held."""
+    from ..ingest.sononym import missing
+    from ..metadata import providers as P
+    from ..places import library, sononym_db_looked
+    if not sononym_db_looked() and not any(library()):
+        return          # no library set up yet: the build and the scan say that first
+    try:
+        P.configured()
+        why = missing()
+    except P.ProviderError as e:
+        why = str(e)
+    if why:
+        from ._app import read_only_config
+        read_only_config(ctx)
+        console.print(why, style="red", markup=False, highlight=False, soft_wrap=True)
+        raise SystemExit(2)
+
+
 def run_scan(only=(), prune=False, walk=False, allow_missing=False) -> None:
-    """Bring the library into the database: Sononym's analysis when it's there (new and
-    changed samples), otherwise a walk of the library folders, then Live's auto-tags when
-    Live's file index is there (after the walk, so the files it found get their tags too).
+    """Bring the library into the database: Sononym's analysis (new and changed samples;
+    the commands check it's there first, require_sononym), a walk of the library folders
+    when asked or when Sononym's database is missing, then Live's auto-tags when Live's file
+    index is there (after the walk, so the files it found get their tags too).
     only: just these SCAN_STEPS; prune: drop samples Sononym no longer has; walk: walk the
     library folders after Sononym too (files Sononym hasn't indexed). Exits 2 when a library
     folder to walk is missing or empty (nothing is marked missing then), or when a linked
@@ -71,19 +93,20 @@ def run_scan(only=(), prune=False, walk=False, allow_missing=False) -> None:
 @click.option("--prune", is_flag=True, default=False,
               help="Sononym: also drop samples Sononym no longer has")
 @click.option("--walk", is_flag=True, default=False,
-              help="With Sononym: also walk the library folders (adds the files it hasn't "
-                   "indexed, marks samples whose files are gone)")
+              help="Also walk the library folders (adds the files Sononym hasn't indexed, "
+                   "marks samples whose files are gone)")
 def scan(only, prune, walk):
     """Bring the library into the database (`fourier build` does this first): Sononym's
-    analysis when it's there (new and changed samples), otherwise a walk of the library
-    folders (fourier.toml's library), then Live's auto-tags when Live's file index is there.
+    analysis of new and changed samples, then Live's auto-tags when Live's file index is
+    there. Sononym is required: without a readable Sononym database (fourier.toml's
+    sononym_db, else sononym.db in a library folder) the scan stops before writing anything.
 
-    The walk reads every audio file soundfile can (.wav .aif .aiff .aifc .flac .mp3 .ogg
-    .opus .caf), follows folder symlinks that lead out of the library folder, says what it
-    skipped, and marks samples it no longer finds missing (a build leaves them out). A
-    library folder that is missing or empty (an unmounted drive) stops it, and nothing is
-    marked. With Sononym, --walk walks too: the files it adds wait for Sononym's analysis
-    before a build uses them, and samples whose files are gone are left out of builds.
+    --walk walks the library folders too. The walk reads every audio file soundfile can
+    (.wav .aif .aiff .aifc .flac .mp3 .ogg .opus .caf), follows folder symlinks that lead out
+    of the library folder, says what it skipped, and marks samples it no longer finds
+    missing (a build leaves them out). A library folder that is missing or empty (an
+    unmounted drive) stops it, and nothing is marked. The files it adds wait for Sononym's
+    analysis before a build uses them.
 
     \b
       fourier tools scan
@@ -92,6 +115,7 @@ def scan(only, prune, walk):
       fourier tools scan --prune
     """
     from ._app import hold_home, stop_note
+    require_sononym()
     hold_home()
     stop_note("The scan stopped part way: `fourier tools scan` (or `fourier build`) scans again.")
     run_scan(only, prune, walk)

@@ -177,31 +177,22 @@ def test_tools_analyze_runs_the_steps_in_order(monkeypatch, tmp_path):
     assert [s for s, _ in ran] == ["derived", "key"]
 
 
-def test_tools_scan_walks_the_library_without_sononym_or_live(monkeypatch, tmp_path):
-    lib = tmp_path / "Samples"
-    lib.mkdir()
-    monkeypatch.setenv("FOURIER_LIBRARY", str(lib))
+def test_tools_scan_with_a_library_named_by_name_only(monkeypatch, tmp_path):
     from fourier import places
     from fourier.ingest import ableton_tags
+    from fourier.synthlib import write_sononym_db
+    sdb = write_sononym_db(tmp_path / "sononym.db", tmp_path, [])
+    cfg = tmp_path / "fourier.toml"
+    cfg.write_text(f'library = ["SampleLibrary"]\nsononym_db = "{sdb}"\n')
+    monkeypatch.setenv("FOURIER_CONFIG", str(cfg))
+    monkeypatch.delenv("FOURIER_LIBRARY", raising=False)
     places.reset()
     monkeypatch.setattr(ableton_tags, "latest_live_db", lambda: None)
     son = _record(monkeypatch, I, "_sononym_sync")
     walk = _record(monkeypatch, I, "_walk")
-    CliRunner().invoke(main, ["--db", str(tmp_path / "t.duckdb"), "tools", "scan"], catch_exceptions=False)
+    r = CliRunner().invoke(main, ["--db", str(tmp_path / "t.duckdb"), "tools", "scan", "--walk"])
     places.reset()
-    assert son == [] and walk[0][0][0] == lib
-
-
-def test_tools_scan_with_a_library_named_by_name_only(monkeypatch, tmp_path):
-    from fourier import places
-    from fourier.ingest import ableton_tags
-    monkeypatch.setenv("FOURIER_LIBRARY", "SampleLibrary")
-    places.reset()
-    monkeypatch.setattr(ableton_tags, "latest_live_db", lambda: None)
-    walk = _record(monkeypatch, I, "_walk")
-    r = CliRunner().invoke(main, ["--db", str(tmp_path / "t.duckdb"), "tools", "scan"])
-    places.reset()
-    assert r.exit_code == 0 and walk == [] and "by name only" in r.output, r.output
+    assert r.exit_code == 0 and son and walk == [] and "by name only" in r.output, r.output
 
 
 def test_build_refuses_without_a_library(monkeypatch, tmp_path):
@@ -225,6 +216,8 @@ def stages(monkeypatch, tmp_path):
     from fourier import places
     lib = tmp_path / "Samples"
     (lib / "Acme").mkdir(parents=True)          # a build stops on an empty library folder
+    from fourier.synthlib import write_sononym_db
+    write_sononym_db(lib / "sononym.db", lib, [])
     monkeypatch.setenv("FOURIER_LIBRARY", str(lib))
     places.reset()
     ran = []
