@@ -10,7 +10,7 @@ builds the master and renders it for the Digitakt 2 and the M8, all inside PATH:
       fourier.toml      the demo's own config (library, devices, preset, [output], budgets)
       demo.env          `. PATH/demo.env` points fourier at the demo in this shell
       demo.log          everything the build and renders printed
-      library/          the synthetic library (280 generated WAVs)
+      library/          the synthetic library (280 generated WAVs) and its stand-in sononym.db
       home/             the demo's Fourier home: database, CLAP index, caches, build archive
       master/           the curated master
       renders/<device>  one render per device
@@ -18,10 +18,10 @@ builds the master and renders it for the Digitakt 2 and the M8, all inside PATH:
 
 Nothing outside PATH is read or written: the demo sets its own home, config, library and
 output folders for the run, so ~/.fourier, ~/Music and the user's fourier.toml stay as they
-were. It needs no model and no download: the analysis the build reads is stand-in data (the
-CI's `synthetic_build.py --without sononym,ableton`: Fourier's own readings, no Sononym or
-Live rows, as a new user's library has), and CLAP is a deterministic stand-in that points a
-file and the words that describe it the same way.
+were. It needs no model and no download: the library's Sononym database is a stand-in in
+Sononym's own schema (synthlib.write_sononym_db), which the scan reads as it reads a real
+one; Live isn't there. Fourier's analysis is stand-in data, and CLAP is a deterministic
+stand-in that points a file and the words that describe it the same way.
 """
 from __future__ import annotations
 
@@ -134,8 +134,7 @@ def add_rows(s, lib_root, files, without=()) -> None:
     """fill_db's rows, added to session s (its caller commits)."""
     import soundfile as sf
 
-    from .analysis.clap_features import embedding_to_bytes
-    from .db.models import Sample, SampleFeatures, SononymMeta
+    from .db.models import Sample, SononymMeta
     lib_root = Path(lib_root)
     for i, f in enumerate(files, 1):
         p = lib_root / f.rel
@@ -156,18 +155,44 @@ def add_rows(s, lib_root, files, without=()) -> None:
                               bpm=f.bpm, bpm_confidence=0.9 if f.bpm else None,
                               brightness=f.brightness, noisiness=f.noisiness,
                               harmonicity=f.harmonicity))
-        s.add(SampleFeatures(sample_id=i, clap_embedding=embedding_to_bytes(audio_embedding(f)),
-                             clap_model="stand-in", tempo_bpm=f.bpm,
-                             harmonic_percussive_ratio=f.harmonicity,
-                             spectral_centroid_mean=1000 + 4000 * f.brightness,
-                             spectral_flatness_mean=f.noisiness,
-                             chroma_concentration=round(1.0 + 1.5 * f.harmonicity, 3),
-                             onset_rate_hz=(f.bpm / 30.0) if f.bpm else 1.0,
-                             # the event count enrich measures (the audio provider reads it);
-                             # only without Sononym, so the golden's DB stays as it was
-                             n_events=(None if "sononym" not in without else
-                                       max(4, round(info.duration * (f.bpm or 120) / 60))
-                                       if "Loop" in f.classes else 1)))
+        s.add(features(i, f, info.duration, sononym="sononym" not in without))
+
+
+def features(sample_id: int, f, duration_s: float, sononym: bool = True):
+    """The stand-in analysis of one file: a SampleFeatures row with its stand-in CLAP
+    embedding and readings."""
+    from .analysis.clap_features import embedding_to_bytes
+    from .db.models import SampleFeatures
+    return SampleFeatures(sample_id=sample_id, clap_embedding=embedding_to_bytes(audio_embedding(f)),
+                          clap_model="stand-in", tempo_bpm=f.bpm,
+                          harmonic_percussive_ratio=f.harmonicity,
+                          spectral_centroid_mean=1000 + 4000 * f.brightness,
+                          spectral_flatness_mean=f.noisiness,
+                          chroma_concentration=round(1.0 + 1.5 * f.harmonicity, 3),
+                          onset_rate_hz=(f.bpm / 30.0) if f.bpm else 1.0,
+                          # the event count enrich measures (the audio provider reads it);
+                          # only without Sononym, so the golden's DB stays as it was
+                          n_events=(None if sononym else
+                                    max(4, round(duration_s * (f.bpm or 120) / 60))
+                                    if "Loop" in f.classes else 1))
+
+
+def add_analysis(files) -> int:
+    """The stand-in analysis (features()) for the scanned samples of files, matched by their
+    library path, and the CLAP index built from it. Returns how many samples got one."""
+    from .analysis.clap_features import build_index
+    from .db import session as S
+    from .db.models import Sample
+    by_rel = {f.rel: f for f in files}
+    n = 0
+    with S.session_scope() as s:
+        for sid, rel in s.query(Sample.id, Sample.rel_path):
+            if rel in by_rel:
+                s.add(features(sid, by_rel[rel], by_rel[rel].duration_s))
+                n += 1
+    with S.session_scope() as s:
+        build_index(s)
+    return n
 
 
 @contextmanager
@@ -319,8 +344,12 @@ def run(root=DEFAULT_DIR, say=print) -> dict:
         say("1/4  Writing the synthetic library (generated tones, drums and loops)...")
         files = synthlib.generate(where["library"])
         say(f"     {len(files)} files in {where['library']}")
-        say("2/4  Filling the demo database with stand-in analysis (no model, no download)...")
-        fill_db(where["db"], where["library"], files, without=("sononym", "ableton"))
+        say("2/4  Scanning it from a stand-in Sononym database, then adding stand-in analysis")
+        say("     (no model, no download)...")
+        from .synthlib import write_sononym_db
+        write_sononym_db(where["library"] / "sononym.db", where["library"], files)
+        _fourier(["--db", db, "tools", "scan", "--only", "sononym"], log)
+        add_analysis(files)
         say("3/4  Building the master: routing, families, names, the export DSP, kits, slices,")
         say("     then verify (about a minute)...")
         _fourier(["--db", db, "build", "--all", "--no-scan", "--no-describe"], log)

@@ -45,7 +45,7 @@ def _sources(b):
 
 @pytest.fixture(scope="module")
 def built(tmp_path_factory):
-    b = Sandbox(tmp_path_factory.mktemp("missing"))
+    b = Sandbox(tmp_path_factory.mktemp("missing"), sononym=False)
     _run(b, "setup", "--yes", "--library", str(b.lib), "--device", "digitakt_2", "--preset",
          "balanced", "--no-clap")
     _run(b, "build", "--all")

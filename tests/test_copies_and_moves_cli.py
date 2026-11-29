@@ -38,7 +38,7 @@ def make(lib: Path) -> int:
 
 @pytest.fixture(scope="module")
 def box(tmp_path_factory):
-    b = Sandbox(tmp_path_factory.mktemp("copies-moves"), make=make)
+    b = Sandbox(tmp_path_factory.mktemp("copies-moves"), make=make, sononym=False)
     b.run("setup", "--yes", "--library", str(b.lib), "--device", "digitakt_2", "--preset", "balanced",
           "--no-clap")
     b.build_log = _flat(b.run("build", "--all", "-j", "1", "--no-describe"))

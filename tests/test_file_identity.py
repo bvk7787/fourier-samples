@@ -19,6 +19,7 @@ from fourier.db import session as S
 from fourier.db.models import Descriptor, Label, Sample, SampleFeatures
 from fourier.ingest import importer as IMP
 from fourier.metadata import rows as R
+from fourier.synthlib import write_sononym_db
 
 SR = 44100
 
@@ -313,33 +314,11 @@ def test_older_rows_are_settled_at_every_open(tmp_path):
             == [(1, "ab" * 8, "ab" * 8), (2, None, "cdcdcdcdcdcdcdcd")]
 
 
-def _sononym(path, lib, rows):
-    """A Sononym database: rows [(rel path, modtime, size)]."""
-    duckdb = pytest.importorskip("duckdb")
-    c = duckdb.connect(str(path))
-    c.execute("""CREATE TABLE assets (id INTEGER, filename VARCHAR, modtime INTEGER, status VARCHAR,
-        basename VARCHAR, file_type_S VARCHAR, file_size_R INTEGER, file_length_R FLOAT,
-        file_sample_rate_R INTEGER, file_channel_count_R INTEGER, file_bit_depth_R INTEGER,
-        classes_VS VARCHAR[], class_strengths_VR FLOAT[], categories_VS VARCHAR[],
-        category_strengths_VR FLOAT[], pitch_class_S VARCHAR, base_note_R FLOAT,
-        base_note_confidence_R FLOAT, peak_db_R FLOAT, rms_db_R FLOAT, crest_factor_R FLOAT,
-        bpm_R FLOAT, bpm_confidence_R FLOAT, brightness_R FLOAT, noisiness_R FLOAT,
-        harmonicity_R FLOAT, is_favorite INTEGER, is_hidden INTEGER)""")
-    c.execute("""CREATE TABLE assets_extended (asset_id INTEGER, class_signature_VR FLOAT[],
-        category_signature_VR FLOAT[], pitch_confidence_R FLOAT)""")
-    for i, (rel, modtime, size) in enumerate(rows, 1):
-        dur = sf.info(str(lib / rel)).duration
-        c.execute("INSERT INTO assets VALUES (?, ?, ?, 'succeeded', ?, 'wav', ?, ?, 44100, 1, 16, "
-                  "['OneShot'], [0.1, 0.9], ['Perc Claps'], [0.9], NULL, NULL, NULL, -1.0, -12.0, 4.0, "
-                  "NULL, NULL, 0.3, 0.2, 0.4, 0, 0)", [i, rel, modtime, rel.rsplit("/", 1)[-1], size, dur])
-    c.close()
-
-
 def _sync(tmp_path, lib, rows):
     db = tmp_path / "sononym.db"
     if db.exists():
         db.unlink()
-    _sononym(db, lib, rows)
+    write_sononym_db(db, lib, [dict(rel=rel, modtime=m, size=n, categories=["Perc Claps"]) for rel, m, n in rows])
     return IMP.sync_from_sononym(sononym_db=db, library_root=lib)
 
 

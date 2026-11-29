@@ -16,6 +16,7 @@ change the CLI or the config).
 
 ### Changed
 
+- `fourier demo` scans a stand-in Sononym database in its library folder, so it builds the same master as the CI's synthetic golden. The first-run tests run with Sononym and without Live.
 - CI gates a pull request on three checks (gate, acceptance, package). The full matrix runs after merge and weekly, and a failure opens a "CI failing on main" issue.
 - New docs/principles.md and docs/acceptance.md: 18 acceptance lines a release has to meet, each with its test, checked on every pull request.
 - Shorter docs: guide.md is folded into usage.md and start.md, CLAUDE.md and curation.md are cut down, and so are the README and SKILL.md.

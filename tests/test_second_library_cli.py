@@ -40,7 +40,7 @@ def make_other(root: Path) -> int:
 
 @pytest.fixture(scope="module")
 def two(tmp_path_factory):
-    b = Sandbox(tmp_path_factory.mktemp("second-library"))
+    b = Sandbox(tmp_path_factory.mktemp("second-library"), sononym=False)
     b.other = b.tmp / "other" / "SampleLibrary"
     b.n_other = make_other(b.other)
     b.master_b = b.tmp / "out-b" / "FourierCurated"

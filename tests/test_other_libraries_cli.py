@@ -108,7 +108,7 @@ class Libraries(Sandbox):
         def make(lib):
             holder.update(make_libraries(lib))
             return len(holder)
-        super().__init__(tmp, make=make)
+        super().__init__(tmp, make=make, sononym=False)
         concepts = tmp / "hears.json"
         concepts.write_text(json.dumps(holder))
         self.runner.write_text(RUNNER.format(src=str(ROOT / "src"), golden=str(ROOT / "tests" / "golden"),

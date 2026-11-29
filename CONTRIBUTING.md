@@ -33,7 +33,7 @@ no download) and compares the result field by field with `tests/golden/synthetic
 `--without sononym,ableton`, `--preset NAME`, `--scale` and `--interrupt KICKS,PADS,VOX` run
 the variants CI runs. Only the golden and the interrupted build are compared with the stored
 result; the others must pass verify. `tests/test_first_run.py` is a first run end to end, one
-process per command, without Sononym or Live.
+process per command, with a stand-in Sononym database and without Live.
 
 In CI a pull request waits on three checks that run side by side: `gate` (lint, mypy, the fast
 tests and the synthetic golden on Linux, Python 3.12), `acceptance` (every line of

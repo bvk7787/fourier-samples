@@ -160,10 +160,11 @@ def test_demo_builds_and_renders_inside_its_folder_only(tmp_path):
     log = (root / "demo.log").read_text()
     m = re.search(r"verify: PASS -- (\d+) pass, (\d+) warn, (\d+) fail", log)
     assert m and sum(map(int, m.groups())) > 100, m
-    # the path an outside user has: no Sononym or Live data, so no provider lines of theirs,
-    # no Live sidecars in the master, and a small library's shortfalls in one line
-    assert "providers: path, audio" in log
-    assert "sononym labels" not in log and "ableton labels" not in log
+    # the setup the demo stands in for: the scan reads the library's Sononym database (a
+    # stand-in in Sononym's own schema), Live isn't there, so no Live lines or sidecars in the
+    # master, and a small library's shortfalls in one line
+    assert "Sync complete: 280 new" in log and "providers: sononym" in log
+    assert "ableton" not in log.lower()
     assert not list((root / "master").rglob("Ableton Folder Info"))
     assert int(m.group(2)) == sum(1 for ln in log.splitlines() if ln.startswith("WARN ")) <= 2
     assert "usual in a small library" in " ".join(log.split())
