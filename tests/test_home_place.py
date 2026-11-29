@@ -22,6 +22,7 @@ def volumes(monkeypatch, tmp_path):
 def _scan(monkeypatch, tmp_path, home: Path):
     ran = []
     monkeypatch.setattr(I, "run_scan", lambda *a, **k: ran.append(1))
+    monkeypatch.setattr(I, "require_sononym", lambda *a, **k: None)     # (test_sononym_required.py)
     monkeypatch.setenv("FOURIER_HOME", str(home))
     r = CliRunner().invoke(main, ["--db", str(tmp_path / "t.duckdb"), "tools", "scan"])
     return r, ran

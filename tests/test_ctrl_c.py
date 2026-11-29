@@ -16,6 +16,8 @@ def library(monkeypatch, tmp_path):
     from fourier import places
     lib = tmp_path / "Samples"
     (lib / "Acme").mkdir(parents=True)
+    from fourier.synthlib import write_sononym_db
+    write_sononym_db(lib / "sononym.db", lib, [])          # Sononym is required
     monkeypatch.setenv("FOURIER_LIBRARY", str(lib))
     monkeypatch.setattr(E, "clap_extra_missing", lambda: False)
     places.reset()
@@ -47,7 +49,7 @@ def test_a_stop_during_a_render_says_the_previous_render_stays(monkeypatch, tmp_
     assert "The previous render in" in out and "`fourier render m8_tracker` renders again" in out
 
 
-def test_a_stop_during_a_scan_says_to_scan_again(monkeypatch, tmp_path):
+def test_a_stop_during_a_scan_says_to_scan_again(library, monkeypatch, tmp_path):
     monkeypatch.setattr(I, "run_scan", _stop)
     r = CliRunner().invoke(main, ["--db", str(tmp_path / "t.duckdb"), "tools", "scan"])
     out = " ".join(r.output.split())

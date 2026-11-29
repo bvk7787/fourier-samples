@@ -3,7 +3,8 @@
 unmounted drive) stops a build before anything changes; so do sources of the master that
 are gone from disk while the database would still pick them; a pick that can't be exported
 stops the build before the swap instead of leaving a short master; and a renamed folder,
-once scanned, builds a whole master from the files where they are now."""
+once Sononym has rescanned it and `tools scan --prune` has run, builds a whole master from the
+files where they are now."""
 from __future__ import annotations
 
 import json
@@ -18,7 +19,8 @@ from fourier.packs import manifests
 from childproc import run_child
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_first_run import Sandbox, _flat, _has  # noqa: E402
+from test_first_run import Sandbox, _flat, _has, sononym_entries  # noqa: E402
+from fourier.synthlib import write_sononym_db
 
 # one sandbox, built once, that the tests below change in turn: one worker runs them all, in
 # order (pytest -n: --dist loadgroup, conftest.py)
@@ -34,6 +36,12 @@ def _run(b: Sandbox, *args, ok=True):
     return _flat(out)
 
 
+def _rescan(b):
+    """Sononym rescans the library: its database lists the files where they are now."""
+    (b.lib / "sononym.db").unlink()
+    write_sononym_db(b.lib / "sononym.db", b.lib, sononym_entries(b.lib))
+
+
 def _manifest(b):
     return (b.master / "manifest.json").read_bytes()
 
@@ -45,7 +53,7 @@ def _sources(b):
 
 @pytest.fixture(scope="module")
 def built(tmp_path_factory):
-    b = Sandbox(tmp_path_factory.mktemp("missing"), sononym=False)
+    b = Sandbox(tmp_path_factory.mktemp("missing"))
     _run(b, "setup", "--yes", "--library", str(b.lib), "--device", "digitakt_2", "--preset",
          "balanced", "--no-clap")
     _run(b, "build", "--all")
@@ -62,12 +70,13 @@ def test_a_missing_or_empty_library_folder_stops_the_build(built):
         out = _run(b, "build", "--all", "--no-scan", ok=False)
         assert _has(out, f"The library folder {b.lib} is missing.") and "unmounted drive" in out
         out = _run(b, "build", "--all", ok=False)                 # before the scan, too
-        assert "is missing" in out and "1/4 Scan the library" not in out
+        assert _has(out, f"The library folder {b.lib} is missing: an unmounted drive")
+        assert "1/4 Scan the library" not in out
         b.lib.mkdir()                                             # the mount point, nothing mounted
         out = _run(b, "build", "--all", "--no-scan", ok=False)
         assert "is empty" in out and "nothing in" in out
         out = _run(b, "tools", "scan", ok=False)
-        assert "is empty" in out and "no sample was marked missing" in out
+        assert "is empty" in out and "nothing is scanned or marked missing" in out
         b.lib.rmdir()
     finally:
         os.rename(away, b.lib)
@@ -91,7 +100,7 @@ def test_sources_gone_from_disk_stop_the_build_until_scanned(built):
         assert "Build stopped" in out and os.path.basename(gone[0]) in out
         assert _manifest(b) == before and not b.master.with_name(b.master.name + ".next").exists()
         # a walk marks them missing: the build then leaves them out and replaces the master
-        out = _run(b, "tools", "scan")
+        out = _run(b, "tools", "scan", "--walk")
         assert f"{len(gone)} sample(s) in the database weren't found" in out
         out = _run(b, "build", "--all", "--no-scan")
         assert "New master in place" in out
@@ -99,7 +108,7 @@ def test_sources_gone_from_disk_stop_the_build_until_scanned(built):
     finally:
         for p in gone:
             shutil.move(stash / Path(p).name, p)
-    _run(b, "tools", "scan")                                          # back again
+    _run(b, "tools", "scan", "--walk")                                # back again
     assert b.db("SELECT COUNT(*) FROM missing_files")[0][0] == 0
 
 
@@ -126,18 +135,24 @@ def test_a_renamed_folder_builds_from_where_the_files_are_now(built):
     n_before = len(_sources(b))
     old, new = b.lib / "Vendor C", b.lib / "Vendor C Renamed"
     os.rename(old, new)
+    _rescan(b)
     try:
+        # before the old rows are pruned, the build stops on the master's sources being gone
+        out = _run(b, "build", "--all", ok=False)
+        assert "16 new" in out and "16 removed from Sononym" in out, out          # its scan
+        assert "16 of the" in out and "fourier tools scan --prune" in out, out
+        out = _run(b, "tools", "scan", "--prune")
+        assert "16 removed from Sononym, 16 pruned" in out, out
         out = _run(b, "build", "--all")
-        # the same files at new paths: moved, with their analysis (nothing new to analyze)
-        assert "16 file(s) moved or renamed in the library" in out and "16 new" in out
-        assert "weren't found" not in out and "new samples to analyze" not in out, out
-        assert "New master in place" in out
+        assert "New master in place" in out, out
         srcs = _sources(b)
         assert all(os.path.exists(p) for p in srcs) and not [p for p in srcs if "/Vendor C/" in p]
         assert [p for p in srcs if "/Vendor C Renamed/" in p] and len(srcs) == n_before
         _run(b, "verify")
     finally:
         os.rename(new, old)
+        _rescan(b)
+        _run(b, "tools", "scan", "--prune")
 
 
 def _store(b):
@@ -146,19 +161,22 @@ def _store(b):
 
 
 def test_a_renamed_folder_takes_its_keep_ratings_along(built):
-    """The walk sees the same content at a new path with the old path gone: a move. Its
-    analysis and its ratings follow it, so the Keep stays a Keep of the file where it is now,
-    and no later harvest brings the old path back."""
+    """Sononym rescans a renamed folder and `tools scan --prune` drops the old rows: the same
+    content at a new path. Its ratings follow it (by its hash), so the Keep stays a Keep of
+    the file where it is now, and no later harvest brings the old path back."""
     b = built
     _run(b, "build", "--all")                          # (the folder renamed above is back)
     src = next(p for p in _sources(b) if "/Vendor B/Drums/Kicks/" in p)
     _run(b, "review", "rate", src, "keep")
+    _run(b, "build", "--all", "--no-scan")             # a build records the rated file's hash
     old, new = b.lib / "Vendor B" / "Drums", b.lib / "Vendor B" / "Drum Hits"
     moved = src.replace("/Vendor B/Drums/", "/Vendor B/Drum Hits/")
     os.rename(old, new)
+    _rescan(b)
     try:
+        assert "pruned" in _run(b, "tools", "scan", "--prune")
         out = _run(b, "build", "--all")
-        assert "moved or renamed in the library" in out and "New master in place" in out
+        assert "New master in place" in out
         assert moved in _store(b) and src not in _store(b)
         assert moved in _sources(b)
         log = (b.master / "CHANGELOG.md").read_text()
@@ -167,8 +185,10 @@ def test_a_renamed_folder_takes_its_keep_ratings_along(built):
         assert src not in _store(b) and "verify: PASS" in out
     finally:
         os.rename(new, old)
-        _run(b, "tools", "scan")
-    assert src in _store(b) and moved not in _store(b)   # and back with it
+        _rescan(b)
+        _run(b, "tools", "scan", "--prune")
+        _run(b, "build", "--all")                        # the Keep follows it back
+    assert src in _store(b) and moved not in _store(b)
 
 
 def test_a_keep_whose_file_is_gone_warns_and_can_be_cleared(built):
@@ -189,9 +209,11 @@ def test_a_keep_whose_file_is_gone_warns_and_can_be_cleared(built):
     assert "Keep rating cleared" in out and gone not in _store(b)
 
 
-def test_an_unplugged_linked_pack_stops_the_build(built):
+def test_an_unplugged_linked_pack_fails_doctor_and_the_walk(built):
     """A folder symlink whose target isn't there (a drive not plugged in) is reported like a
-    missing library folder: the build stops before anything changes, unless --allow-missing."""
+    missing library folder: doctor FAILs it (with --allow-missing named) and the walk stops
+    on it. A build reads Sononym's database and walks nothing: it leaves the pack's files
+    out."""
     import numpy as np
     import soundfile as sf
     b = built
@@ -204,23 +226,27 @@ def test_an_unplugged_linked_pack_stops_the_build(built):
     link = b.lib / "Linked Pack"
     os.symlink(ext, link)
     away = ext.with_name("Linked Pack (unplugged)")
+    linked = [f"Linked Pack/Kicks/Linked Kick {i + 1}.wav" for i in range(3)]
     try:
-        _run(b, "build", "--all")
+        (b.lib / "sononym.db").unlink()             # Sononym indexes the linked pack too
+        write_sononym_db(b.lib / "sononym.db", b.lib, sononym_entries(b.lib) + [
+            dict(rel=r, categories=["Perc Kicks"], classes=["OneShot"]) for r in linked])
+        out = _run(b, "build", "--all")
+        assert "3 new" in out, out
         assert "FAIL linked folder" not in " ".join(_run(b, "doctor", ok=None).split())
         os.rename(ext, away)
-        before = _manifest(b)
-        # doctor says what the build stops on, as the scan says it
+        # doctor says what the walk and the build stop on
         out = " ".join(_run(b, "doctor", ok=False).split())
         assert f"FAIL linked folder: A linked folder is unavailable: {link} -> " in out, out
         assert "--allow-missing" in out
-        out = _run(b, "build", "--all", ok=False)
+        out = _run(b, "tools", "scan", "--walk", ok=False)
         assert _has(out, f"A linked folder is unavailable: {link}"), out
-        assert _has(out, f"Build stopped: nothing in {b.master} changed") and _manifest(b) == before
-        out = _run(b, "build", "--all", "--allow-missing")
+        out = _run(b, "build", "--all")
         assert "New master in place" in out
         assert not [s for s in _sources(b) if "/Linked Pack/" in s]
     finally:
         if away.exists():
             os.rename(away, ext)
         os.unlink(link)
-        _run(b, "tools", "scan")
+        _rescan(b)
+        _run(b, "tools", "scan", "--prune")

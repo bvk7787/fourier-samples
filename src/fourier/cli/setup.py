@@ -109,11 +109,13 @@ def config_tag(target: Path) -> str | None:
 
 def config_text(library: list[str], devices: list[str], preset: str,
                 output: dict | None = None, describe: bool = False,
-                extra: list[str] | None = None) -> str:
+                extra: list[str] | None = None, sononym_db: str | None = None) -> str:
     q = lambda xs: "[" + ", ".join(json.dumps(x) for x in xs) + "]"
     text = (f"# Fourier config, written by fourier setup on {date.today().isoformat()}.\n"
             "# fourier config show prints what it resolves to; fourier doctor checks it.\n"
             f"library = {q(library)}     # where your samples are (read, never written)\n"
+            + (f"sononym_db = {json.dumps(sononym_db)}     # Sononym's database for that library (required)\n"
+               if sononym_db else "") +
             f"devices = {q(devices)}     # fourier devices list; fourier devices show <id>\n"
             f'preset = "{preset}"        # the style: {", ".join(presets())}, or a file\n'
             'vendors = "auto"         # a library\'s layout decides its vendors (first-folder: vendor/pack/...)\n'
@@ -184,6 +186,30 @@ def folder_answers(values) -> list[str]:
         if raw:
             out += _one_answer(raw)
     return out
+
+
+def sononym_answer(raw: str) -> Path | None:
+    """The Sononym database in an answer or --sononym, as typed, pasted or dragged in: the
+    file itself, or a folder holding sononym.db. None for a blank answer."""
+    raw = str(raw or "").strip()
+    if not raw:
+        return None
+    cands = [Path(c).expanduser() for c in dict.fromkeys((raw, _unquote(raw), _unescape(_unquote(raw))))]
+    for c in cands:
+        if c.is_file():
+            return c
+        if c.is_dir() and (c / "sononym.db").is_file():
+            return c / "sononym.db"
+    return cands[-1]
+
+
+def find_sononym_db(libs) -> Path | None:
+    """sononym.db in one of these library folders, where Sononym keeps a library's database."""
+    for d in libs:
+        p = Path(d).expanduser() / "sononym.db"
+        if p.is_file():
+            return p
+    return None
 
 
 def _one_answer(raw: str) -> list[str]:
@@ -940,6 +966,9 @@ class _Wizard:
 @click.option("--renders", default=None, help="Where device renders go (default: beside the master)")
 @click.option("--publish", default=None, help="Where releases go (default: ~/Music/Fourier; "
                                               "Fourier-<config name> for a config --to puts elsewhere)")
+@click.option("--sononym", "sononym", default=None,
+              help="Sononym's database for the library (default: sononym.db in a library folder; "
+                   "asked for when there's none)")
 @click.option("--to", "path", default=None,
               help="Where to write the config (default: ~/.config/fourier/fourier.toml); another "
                    "path is a second library's, with its own master, renders and releases")
@@ -951,7 +980,7 @@ class _Wizard:
 @click.option("--llm/--no-llm", "llm", default=None,
               help="Set up folder descriptions with a local LLM (default: ask; no with --yes)")
 @click.option("--sound-model/--no-sound-model", "sound_model", default=None,
-              help="Without Sononym, let a build train a sound model on your library's own names "
+              help="A sound model on your library's names, a report beside Sononym's "
                    "(default: on; --no-sound-model writes SOUND_TRAIN = false to the config)")
 @click.option("--size", default=None,
               help="How big a set: starter (about 1 GB), standard (about 3 GB), full (the style's "
@@ -965,11 +994,11 @@ class _Wizard:
               help="Ask nothing: the options given, defaults for the rest")
 @click.pass_context
 def setup(ctx, library, devices, preset, master, renders, publish, path, force, clap, llm,
-          build, yes, sound_model=None, size=None, processing=None):
-    """Set Fourier Samples up for your library, step by step: where your samples are, your
-    devices and style, the config file, the CLAP model a build needs, an optional local LLM,
-    and a check of everything. Each step says what it's for and can be skipped; run it
-    again any time.
+          build, yes, sound_model=None, size=None, processing=None, sononym=None):
+    """Set Fourier Samples up for your library, step by step: where your samples are and
+    Sononym's database for them, your devices and style, the config file, the CLAP model a
+    build needs, an optional local LLM, and a check of everything. Each step says what it's
+    for and can be skipped; run it again any time.
 
     \b
       fourier setup
@@ -986,10 +1015,11 @@ def setup(ctx, library, devices, preset, master, renders, publish, path, force, 
     if elsewhere:
         _say(elsewhere, style="red")
         raise SystemExit(1)
-    given = bool(library or devices or preset or master or renders or publish or size or processing)
+    given = bool(library or devices or preset or master or renders or publish or size or processing
+                 or sononym)
     outputs = {"master": master, "renders": renders, "publish": publish}
     if yes and target.exists() and given and not force:
-        if not _same_answers(target, library, devices, preset, outputs):
+        if not _same_answers(target, library, devices, preset, outputs, sononym):
             _say(f"A config exists at {shown}; pass --force to replace it, or drop the options "
                  f"to keep it.", style="red")
             raise SystemExit(1)
@@ -1006,7 +1036,7 @@ def setup(ctx, library, devices, preset, master, renders, publish, path, force, 
         # declining to keep it is the go-ahead to replace it
         _config_steps(w, target, library, devices, preset, outputs,
                       replace=force or (target.exists() and not given), shown=shown,
-                      size=size, processing=processing)
+                      size=size, processing=processing, sononym=sononym)
     from .. import places
     places.reset()
     _clap_step(w, clap)
@@ -1057,7 +1087,7 @@ def _pointed_elsewhere(ctx, target: Path, to: bool = False) -> str | None:
             f"`fourier setup` again.")
 
 
-def _same_answers(target: Path, library, devices, preset, outputs: dict) -> bool:
+def _same_answers(target: Path, library, devices, preset, outputs: dict, sononym=None) -> bool:
     """Whether a config already says what these setup options would write (the options
     given; the ones left out don't count)."""
     import tomllib
@@ -1071,6 +1101,8 @@ def _same_answers(target: Path, library, devices, preset, outputs: dict) -> bool
     if devices and _split(devices) != list(doc.get("devices") or []):
         return False
     if preset and preset.strip() != doc.get("preset"):
+        return False
+    if sononym and str(sononym_answer(sononym)) != str(Path(doc.get("sononym_db") or "").expanduser()):
         return False
     have = doc.get("output") or {}
     return all(str(Path(v).expanduser()) == str(Path(have.get(k, default_outputs(target)[k])).expanduser())
@@ -1154,7 +1186,7 @@ def _choice_steps(w: _Wizard, devs: list[str], size, processing) -> list[str]:
 
 
 def _config_steps(w: _Wizard, target: Path, library, devices, preset, outputs: dict, replace: bool,
-                  shown: str | None = None, size=None, processing=None):
+                  shown: str | None = None, size=None, processing=None, sononym=None):
     """Steps 1 to 3: the library, the devices and style, the config file. Returns the answers
     written, or None when skipped. `shown`: the config's path as the user gave it."""
     shown = shown or str(target)
@@ -1207,6 +1239,7 @@ def _config_steps(w: _Wizard, target: Path, library, devices, preset, outputs: d
                       f"downloads the ones it picks and analysis skips them. Keeping the folder "
                       f"downloaded is faster and safer ({CLOUD_HINT}).",
                       style="yellow", markup=False, highlight=False)
+    sdb = _sononym_step(w, libs, sononym)
 
     loader = DeviceLoader()
     known = loader.list_devices()
@@ -1283,7 +1316,7 @@ def _config_steps(w: _Wizard, target: Path, library, devices, preset, outputs: d
         return None
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(config_text(libs, devs, preset, {k: chosen[k] for k in OUTPUTS if k in chosen},
-                                  extra=extra))
+                                  extra=extra, sononym_db=sdb))
     _say(f"Wrote {shown}.")
     from ..layers import find_config
     from ..settings import ConfigError
@@ -1295,7 +1328,39 @@ def _config_steps(w: _Wizard, target: Path, library, devices, preset, outputs: d
         console.print(f"Note: Fourier reads {found or 'no config'} first ($FOURIER_CONFIG or a "
                       f"fourier.toml in this folder), not this file.", style="yellow",
                       markup=False, highlight=False)
-    return dict(library=libs, devices=devs, preset=preset, output=chosen)
+    return dict(library=libs, devices=devs, preset=preset, output=chosen, sononym_db=sdb)
+
+
+def _sononym_step(w: _Wizard, libs: list[str], given=None) -> str | None:
+    """Sononym's database for the library (Fourier reads its analysis): --sononym, else
+    sononym.db in a library folder, else a path dragged in. Returns it for the config, or
+    None when it's skipped (a build stops until fourier.toml's sononym_db names one)."""
+    from ..ingest.sononym import CONFIG_KEY, db_problem
+    found = sononym_answer(given) if given else find_sononym_db(libs)
+    while True:
+        if found is not None:
+            why = db_problem(found)
+            if why is None:
+                _say(f"Sononym's database: {found}")
+                return str(found)
+            _say(f"{found} {why}: give the sononym.db of the library Sononym analyzed.", style="red")
+            if w.yes:
+                raise SystemExit(1)
+        elif w.yes:
+            break
+        else:
+            _say("Fourier reads Sononym's analysis of your samples, and there's no sononym.db in "
+                 "the library folder. In Sononym, add the folder and let it finish analyzing. Then "
+                 "drag its sononym.db (or the folder that holds it) into this window, or type its "
+                 "path, and press Return.")
+        answer = w.ask("Where is Sononym's database? (blank skips it for now)", default="",
+                       show_default=False)
+        found = sononym_answer(answer or "")
+        if found is None:
+            break
+    _say(f"No Sononym database yet: a build stops until {CONFIG_KEY} in the config names one "
+         f"(or run `fourier setup` again).", style="yellow")
+    return None
 
 
 def _clap_step(w: _Wizard, clap) -> None:
@@ -1375,13 +1440,6 @@ def _sound_model_note(sound_model, config: Path | None, shown: str,
         _say(f"The sound model is off (SOUND_TRAIN = false in {shown}; `fourier setup "
              f"--sound-model` turns it on).")
         return
-    if not clap_ready:
-        return
-    from ..packs.curate_config import SOUND_TRAIN_MIN_LABELS
-    _say(f"Without Sononym, the first build also trains a sound model on CLAP and your library's "
-         f"own folder and file names (about a minute, once your names label "
-         f"{SOUND_TRAIN_MIN_LABELS:,} samples or more), and places with it what no name rule "
-         f"recognizes. It stays on this machine; `fourier setup --no-sound-model` turns it off.")
 
 
 def _model_ready(cached: bool) -> None:
@@ -1751,11 +1809,16 @@ def check_providers(session) -> list[tuple]:
     from ..ingest.ableton_tags import latest_live_db
     from ..metadata import providers as P
     from ..places import sononym_db
+    from ..ingest.sononym import missing
     out = []
-    sdb = sononym_db()
-    out.append((OK, "Sononym", f"{sdb}" if sdb and sdb.exists() else "not found (optional)"))
+    why = missing()
+    out.append((FAIL, "Sononym", why) if why else (OK, "Sononym", str(sononym_db())))
     live = latest_live_db()
     out.append((OK, "Live's file index", live or "not found (optional)"))
+    try:
+        P.configured()
+    except P.ProviderError as e:
+        return out + [(FAIL, "providers", str(e))]
     if session is None:
         return out
     try:

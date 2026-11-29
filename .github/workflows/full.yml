@@ -59,13 +59,10 @@ jobs:
         if: ${{ matrix.part == 'fast' }}
         shell: bash
         run: python tests/golden/synthetic_build.py "$RUNNER_TEMP/synthetic" --check
-      - name: Without Sononym, without Live, without both
+      - name: Without Live
         if: ${{ matrix.part == 'build variants' }}
         shell: bash
-        run: |
-          python tests/golden/synthetic_build.py "$RUNNER_TEMP/no-sononym" --without sononym
-          python tests/golden/synthetic_build.py "$RUNNER_TEMP/no-live" --without ableton
-          python tests/golden/synthetic_build.py "$RUNNER_TEMP/neither" --without sononym,ableton
+        run: python tests/golden/synthetic_build.py "$RUNNER_TEMP/no-live" --without ableton
       - name: Two presets (breaks-acid and balanced) build and pass verify
         if: ${{ matrix.part == 'build variants' }}
         shell: bash

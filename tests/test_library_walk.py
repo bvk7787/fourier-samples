@@ -278,7 +278,15 @@ def test_a_missing_or_empty_library_folder_marks_nothing(lib, tmp_path):
     c = IMP.scan_filesystem(lib)
     assert c["root"] == "empty" and _missing(tmp_path) == []
     from fourier.cli import main
-    r = CliRunner().invoke(main, ["--db", str(tmp_path / "t.db"), "tools", "scan", "--only", "files"])
+    from fourier.synthlib import write_sononym_db
+    sdb = write_sononym_db(tmp_path / "sononym.db", lib, [])        # Sononym's, off the drive
+    (tmp_path / "fourier.toml").write_text(f'library = ["{lib}"]\nsononym_db = "{sdb}"\n')
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setenv("FOURIER_CONFIG", str(tmp_path / "fourier.toml"))
+        mp.delenv("FOURIER_LIBRARY")
+        places.reset()
+        r = CliRunner().invoke(main, ["--db", str(tmp_path / "t.db"), "tools", "scan", "--only", "files"])
+    places.reset()
     assert r.exit_code == 2 and "is empty" in r.output and "no sample was marked missing" in " ".join(r.output.split())
 
 
@@ -432,7 +440,9 @@ def _live_db(home: Path, files: dict) -> Path:
     return db
 
 
-def test_with_live_and_no_sononym_the_scan_walks_then_tags(lib, tmp_path, monkeypatch):
+def test_with_live_the_walk_comes_before_its_tags(lib, tmp_path, monkeypatch):
+    from fourier.synthlib import write_sononym_db
+    write_sononym_db(lib / "sononym.db", lib, [])          # a Sononym that hasn't indexed them yet
     kick = _wav(lib / "Acme" / "Kicks" / "Kick 01.wav")
     _wav(lib / "Acme" / "Pads" / "Pad 01.flac")
     user = tmp_path / "user"
@@ -440,10 +450,10 @@ def test_with_live_and_no_sononym_the_scan_walks_then_tags(lib, tmp_path, monkey
                     os.path.realpath(lib / "Acme" / "Pads" / "Pad 01.flac"): ["Pad"]})
     monkeypatch.setenv("HOME", str(user))
     from fourier.cli import main
-    r = CliRunner().invoke(main, ["--db", str(tmp_path / "t.db"), "tools", "scan"])
+    r = CliRunner().invoke(main, ["--db", str(tmp_path / "t.db"), "tools", "scan", "--walk"])
     assert r.exit_code == 0, r.output
     out = r.output
-    assert out.index("Files under") < out.index("Live's auto-tags")
+    assert out.index("Sononym") < out.index("Files under") < out.index("Live's auto-tags")
     tags = dict(_rows(tmp_path, "SELECT filename, ableton_tags FROM samples"))
     assert tags["Kick 01.wav"] and "Kick" in tags["Kick 01.wav"]
     assert tags["Pad 01.flac"] and "Pad" in tags["Pad 01.flac"]
@@ -452,7 +462,8 @@ def test_with_live_and_no_sononym_the_scan_walks_then_tags(lib, tmp_path, monkey
 def test_with_sononym_the_scan_walks_only_when_asked(lib, tmp_path, monkeypatch):
     from fourier.cli import ingest as I
     from fourier.cli import main
-    (lib / "sononym.db").write_bytes(b"")
+    from fourier.synthlib import write_sononym_db
+    write_sononym_db(lib / "sononym.db", lib, [])
     ran = []
     monkeypatch.setattr(I, "_sononym_sync", lambda prune=False: ran.append("sononym"))
     monkeypatch.setattr(I, "_walk", lambda r: ran.append("walk") or True)

@@ -31,6 +31,8 @@ def env(tmp_path, monkeypatch):
     home = tmp_path / "home"
     lib = home / "Music" / "Samples"
     (lib / "Acme").mkdir(parents=True)
+    from fourier.synthlib import write_sononym_db
+    write_sononym_db(lib / "sononym.db", lib, [])          # Sononym is required
     pub = tmp_path / "Pub"
     cfg = tmp_path / "fourier.toml"
     cfg.write_text(f'preset = "balanced"\nlibrary = ["{lib}"]\n[output]\nmaster = "{home}/Music/FourierCurated"\n'

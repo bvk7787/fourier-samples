@@ -71,9 +71,9 @@ def build(ctx, category, out_dir, per_family, clap_z, no_transcode, describe, do
           jobs, no_loudness, only_pack, since, allowance, resume=False, dry_run=False, no_scan=False,
           allow_missing=False, verbose=None):
     """Build the master, one step after another: scan the library for new and changed files
-    (Sononym's analysis and Live's tags too, when they're there), analyze what's new, curate
-    the CATEGORY/family/file folders and verify them. A whole build (no CATEGORY, or --all)
-    replaces the master only when every category built and verify passed.
+    (Sononym's analysis, which is required, and Live's tags when they're there), analyze
+    what's new, curate the CATEGORY/family/file folders and verify them. A whole build (no
+    CATEGORY, or --all) replaces the master only when every category built and verify passed.
 
     Curating clusters each category's CLAP embeddings into families, names each family from
     what its sounds share, picks the samples that represent it best, and exports WAV. On a
@@ -121,7 +121,11 @@ def _build(ctx, category, out_dir, per_family, clap_z, no_transcode, describe, d
         from ._app import read_only_config
         read_only_config(ctx)
     else:
+        from ..demo import active as _demo_active
         from ._app import hold_home
+        if not no_scan and _demo_active() is None:
+            from .ingest import require_sononym
+            require_sononym(ctx)    # the scan reads Sononym's database: stop before anything
         hold_home(ctx)
     from ..packs.curate import build_taxonomy
     from ..packs.curate_config import CATEGORIES, DESCRIBE
@@ -566,8 +570,8 @@ def _check_missing_sources(out_dir) -> None:
     if len(pickable) > MISSING_LISTED:
         say(f"  ... and {len(pickable) - MISSING_LISTED:,} more")
     say("A drive that isn't mounted, or folders that were moved or renamed? Reconnect them and "
-        "build again. If they were moved or deleted on purpose: `fourier tools scan` (with "
-        "Sononym, after Sononym has rescanned: `fourier tools scan --prune`), or `fourier tools "
+        "build again. If they were moved or deleted on purpose: after Sononym has rescanned, "
+        "`fourier tools scan --prune`, or `fourier tools "
         f"db-stats --missing --prune`. Build stopped: nothing in {out_dir} changed.")
     raise SystemExit(1)
 

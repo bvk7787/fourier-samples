@@ -54,6 +54,8 @@ def test_setup_takes_a_dragged_folder_and_a_device_number(tmp_path, monkeypatch)
     lib = tmp_path / "My Samples"
     lib.mkdir()
     _wav(lib / "Kick 01.wav")
+    from fourier.synthlib import write_sononym_db
+    write_sononym_db(lib / "sononym.db", lib, ["Kick 01.wav"])     # Sononym has analyzed it
     target = tmp_path / "fourier.toml"
     drag = (lambda p: _esc(p) if os.name != "nt" else str(p))
     answers = "\n".join([drag(empty), drag(lib),         # an empty folder is asked again
@@ -69,6 +71,7 @@ def test_setup_takes_a_dragged_folder_and_a_device_number(tmp_path, monkeypatch)
     import tomllib
     doc = tomllib.loads(text)
     assert doc["size"] == "1GB" and doc["retune"] == "off" and doc["names"] == "keep"
+    assert doc["sononym_db"] == str(lib / "sononym.db")
     assert doc["categories"] == {"BLIPS": "off", "WAVES": "off"}
     assert "minutes to load with Transfer" in " ".join(r.output.split())
     assert "Drag the folder" in r.output

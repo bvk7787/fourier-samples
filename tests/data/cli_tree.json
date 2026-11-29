@@ -90,7 +90,7 @@
  },
  "fourier build": {
   "group": false,
-  "help": "Build the master, one step after another: scan the library for new and changed files\n(Sononym's analysis and Live's tags too, when they're there), analyze what's new, curate\nthe CATEGORY/family/file folders and verify them. A whole build (no CATEGORY, or --all)\nreplaces the master only when every category built and verify passed.\n\nCurating clusters each category's CLAP embeddings into families, names each family from\nwhat its sounds share, picks the samples that represent it best, and exports WAV. On a\nterminal the Build and Verify stages show a summary and keep the rest in a log\n(<home>/logs); --verbose prints it all.\n\n\b\n  fourier build                     # everything (as --all); the first run analyzes the library\n  fourier build -j 6                # the same, six categories at a time\n  fourier build --dry-run           # files, disk space and time per category; writes nothing\n  fourier build KICKS --out /tmp/k  # one category, into a scratch folder\n  fourier build --all --no-scan     # from the database as it is (no scan, no analysis)",
+  "help": "Build the master, one step after another: scan the library for new and changed files\n(Sononym's analysis, which is required, and Live's tags when they're there), analyze\nwhat's new, curate the CATEGORY/family/file folders and verify them. A whole build (no\nCATEGORY, or --all) replaces the master only when every category built and verify passed.\n\nCurating clusters each category's CLAP embeddings into families, names each family from\nwhat its sounds share, picks the samples that represent it best, and exports WAV. On a\nterminal the Build and Verify stages show a summary and keep the rest in a log\n(<home>/logs); --verbose prints it all.\n\n\b\n  fourier build                     # everything (as --all); the first run analyzes the library\n  fourier build -j 6                # the same, six categories at a time\n  fourier build --dry-run           # files, disk space and time per category; writes nothing\n  fourier build KICKS --out /tmp/k  # one category, into a scratch folder\n  fourier build --all --no-scan     # from the database as it is (no scan, no analysis)",
   "hidden": false,
   "params": [
    {
@@ -1935,7 +1935,7 @@
  },
  "fourier setup": {
   "group": false,
-  "help": "Set Fourier Samples up for your library, step by step: where your samples are, your\ndevices and style, the config file, the CLAP model a build needs, an optional local LLM,\nand a check of everything. Each step says what it's for and can be skipped; run it\nagain any time.\n\n\b\n  fourier setup\n  fourier setup --yes --library ~/Samples --device digitakt_2 --preset balanced\n  fourier setup --yes --force --library ~/Samples --device m8_tracker   # replace a config",
+  "help": "Set Fourier Samples up for your library, step by step: where your samples are and\nSononym's database for them, your devices and style, the config file, the CLAP model a\nbuild needs, an optional local LLM, and a check of everything. Each step says what it's\nfor and can be skipped; run it again any time.\n\n\b\n  fourier setup\n  fourier setup --yes --library ~/Samples --device digitakt_2 --preset balanced\n  fourier setup --yes --force --library ~/Samples --device m8_tracker   # replace a config",
   "hidden": false,
   "params": [
    {
@@ -2036,6 +2036,22 @@
    },
    {
     "default": "None",
+    "help": "Sononym's database for the library (default: sononym.db in a library folder; asked for when there's none)",
+    "hidden": false,
+    "is_flag": false,
+    "kind": "Option",
+    "multiple": false,
+    "name": "sononym",
+    "nargs": 1,
+    "opts": [
+     "--sononym"
+    ],
+    "required": false,
+    "show_default": false,
+    "type": "text"
+   },
+   {
+    "default": "None",
     "help": "Where to write the config (default: ~/.config/fourier/fourier.toml); another path is a second library's, with its own master, renders and releases",
     "hidden": false,
     "is_flag": false,
@@ -2102,7 +2118,7 @@
    },
    {
     "default": "None",
-    "help": "Without Sononym, let a build train a sound model on your library's own names (default: on; --no-sound-model writes SOUND_TRAIN = false to the config)",
+    "help": "A sound model on your library's names, a report beside Sononym's (default: on; --no-sound-model writes SOUND_TRAIN = false to the config)",
     "hidden": false,
     "is_flag": true,
     "kind": "Option",
@@ -2766,7 +2782,7 @@
  },
  "fourier tools scan": {
   "group": false,
-  "help": "Bring the library into the database (`fourier build` does this first): Sononym's\nanalysis when it's there (new and changed samples), otherwise a walk of the library\nfolders (fourier.toml's library), then Live's auto-tags when Live's file index is there.\n\nThe walk reads every audio file soundfile can (.wav .aif .aiff .aifc .flac .mp3 .ogg\n.opus .caf), follows folder symlinks that lead out of the library folder, says what it\nskipped, and marks samples it no longer finds missing (a build leaves them out). A\nlibrary folder that is missing or empty (an unmounted drive) stops it, and nothing is\nmarked. With Sononym, --walk walks too: the files it adds wait for Sononym's analysis\nbefore a build uses them, and samples whose files are gone are left out of builds.\n\n\b\n  fourier tools scan\n  fourier tools scan --only files\n  fourier tools scan --walk          # Sononym, then a walk of the library folders\n  fourier tools scan --prune",
+  "help": "Bring the library into the database (`fourier build` does this first): Sononym's\nanalysis of new and changed samples, then Live's auto-tags when Live's file index is\nthere. Sononym is required: without a readable Sononym database (fourier.toml's\nsononym_db, else sononym.db in a library folder) the scan stops before writing anything.\n\n--walk walks the library folders too. The walk reads every audio file soundfile can\n(.wav .aif .aiff .aifc .flac .mp3 .ogg .opus .caf), follows folder symlinks that lead out\nof the library folder, says what it skipped, and marks samples it no longer finds\nmissing (a build leaves them out). A library folder that is missing or empty (an\nunmounted drive) stops it, and nothing is marked. The files it adds wait for Sononym's\nanalysis before a build uses them.\n\n\b\n  fourier tools scan\n  fourier tools scan --only files\n  fourier tools scan --walk          # Sononym, then a walk of the library folders\n  fourier tools scan --prune",
   "hidden": false,
   "params": [
    {
@@ -2808,7 +2824,7 @@
    },
    {
     "default": "False",
-    "help": "With Sononym: also walk the library folders (adds the files it hasn't indexed, marks samples whose files are gone)",
+    "help": "Also walk the library folders (adds the files Sononym hasn't indexed, marks samples whose files are gone)",
     "hidden": false,
     "is_flag": true,
     "kind": "Option",

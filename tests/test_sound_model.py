@@ -1,8 +1,7 @@
 """The sound model (fourier/metadata/sound.py, fourier/metadata/train.py): what it learns
 from (the pack makers' names, the user's ratings; never another product's analysis or tags),
-the pack-split holdout, the provider's labels, and routing: without Sononym it places what
-the names leave open; with Sononym it routes nothing (and the synthetic golden is unchanged:
-synthetic_build.py --check --sound)."""
+the pack-split holdout, the provider's labels, and routing: with Sononym (required now) it
+routes nothing, and the synthetic golden is unchanged (synthetic_build.py --check --sound)."""
 from __future__ import annotations
 
 import ast
@@ -322,41 +321,6 @@ def _homes(db):
 
 
 WEAK = [(f"Acme/Snare Pack/Misc/one {i + 1:02d}.wav", "hat") for i in range(4)]      # hats in a snare pack
-STRONG = [(f"Acme/Snare Pack/Snares/Snare X{i + 1}.wav", "hat") for i in range(2)]    # named snares
-
-
-def test_without_sononym_the_sound_model_places_a_flat_dump(tmp_path, monkeypatch):
-    """A flat folder of numbered files: no word for any rule, and sounds the CLAP prompts
-    describe too faintly for the CLAP fallback. A model trained on the named packs places
-    them; without it, as before, they stay unplaced. Files only a pack's name describes
-    follow a confident model; a file named as a snare stays one."""
-    plan = _plan(weak=WEAK + STRONG)
-    db = _fill(tmp_path / "t.db", plan)
-    _train(db, tmp_path / "m.npz")
-    want = {i: KINDS_CAT[k] for i, (rel, k) in enumerate(plan, 1) if rel.startswith("Dump/")}
-    weak = [i for i, (rel, _k) in enumerate(plan, 1) if (rel, _k) in WEAK]
-    strong = [i for i, (rel, _k) in enumerate(plan, 1) if (rel, _k) in STRONG]
-
-    s, (homes, _sup, votes), lines = _homes(db)          # today: no weights
-    before = sum(homes.get(i) == c for i, c in want.items())
-    assert before <= len(want) // 4
-    assert all(homes.get(i) == "SNARES" for i in weak + strong)
-    s.close()
-
-    monkeypatch.setenv("FOURIER_SOUND_MODEL", str(tmp_path / "m.npz"))
-    s = S.get_session()
-    SM.label(s)
-    s.commit()
-    s.close()
-    s, (homes, _sup, votes), lines = _homes(db)
-    after = sum(homes.get(i) == c for i, c in want.items())
-    assert after >= 0.9 * len(want) and after > before
-    i = next(iter(want))
-    assert votes[i]["sound"][0] == homes[i] and votes[i]["sound"][1] >= 0.7
-    assert all(homes.get(i) == "HATS" and votes[i]["sound"][0] == "HATS" for i in weak)
-    assert all(homes.get(i) == "SNARES" and "sound" not in votes[i] for i in strong)
-    assert any("the sound model placed" in ln for ln in lines)
-    s.close()
 
 
 def test_why_says_sound_model(tmp_path, monkeypatch):
@@ -444,33 +408,6 @@ def test_the_weights_are_looked_for_in_the_home_then_the_package(tmp_path, monke
     other.write_bytes(b"x")
     monkeypatch.setenv("FOURIER_SOUND_MODEL", str(other))
     assert SM.model_path() == other
-
-
-def test_a_library_without_sononym_trains_its_own_model_once(tmp_path, monkeypatch):
-    """The analysis's sound step trains the model on the library's own names when there's
-    none yet and they label enough samples across enough packs, writes it to the Fourier home,
-    labels with it, and leaves it alone until the labelled samples have grown."""
-    monkeypatch.setattr(CC, "SOUND_TRAIN_MIN_LABELS", 100)
-    plan = _plan()
-    db = _fill(tmp_path / "t.db", plan)
-    home = tmp_path / "fourier-home" / SM.HOME_NAME
-    out = _analyze_sound(db)
-    assert "Training a sound model on your library (144 samples its own names label, 24 packs)" in out
-    assert "trained on 144 samples your library's own names label, across 24 packs" in out
-    assert "agreed with the names" in out and "they stay on this machine" in out
-    assert f"{len(plan):,} samples labelled, 0 already done" in out
-    mdl = SM.load(home)
-    assert mdl.trained_on == 144 and (home.parent / T.REPORT_NAME).is_file()
-    out = _analyze_sound(db)                                             # again: nothing new
-    assert "Training" not in out and f"0 samples labelled, {len(plan):,} already done" in out
-    assert SM.load(home).version == mdl.version
-    # more named samples than it learned from: trained again, and everything relabelled
-    monkeypatch.setattr(T, "RETRAIN_MIN_NEW", 10)
-    more = [(f"Northwind/Extra Pack/Kicks/Kick X{i:02d}.wav", "kick") for i in range(40)]
-    db2 = _fill(tmp_path / "t2.db", plan + more)
-    out = _analyze_sound(db2)
-    assert "Training the sound model again: 184 samples your library's names label now, 144" in out
-    assert SM.load(home).trained_on == 184 and SM.load(home).version != mdl.version
 
 
 def test_no_model_is_trained_when_it_shouldnt_be(tmp_path, monkeypatch):

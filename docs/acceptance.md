@@ -14,7 +14,7 @@ in the same pull request, with its test written first.
 | ID | A user can rely on this | Checked by |
 |----|------------------------|------------|
 | A1 | The package installs into a clean environment, and `fourier --version`, `doctor` and `demo` run. | CI: package / Run the installed command |
-| A2 | `fourier demo` builds, verifies and renders inside its own folder, with Sononym, without Live (a stand-in library and Sononym database, no download), and leaves the user's home alone. | tests |
+| A2 | `fourier demo` builds, verifies and renders inside its own folder, from a stand-in library and Sononym database (no Sononym install, no Live, no download), and leaves the user's home alone. | tests |
 | A3 | `fourier --help` and `fourier doctor` on a new machine create nothing. | tests |
 | A4 | With Sononym, without Live, `fourier setup` takes a dragged-in folder and a device, and writes a config `fourier doctor` passes. | tests |
 | A5 | With Sononym, without Live, a build fills every category the library has sounds for and passes verify. | tests |
@@ -31,3 +31,4 @@ in the same pull request, with its test written first.
 | A16 | A rendered release locks its paths on the device; later builds keep them with their audio, and `render --dry-run` exits non-zero on anything that would break one. | tests |
 | A17 | `fourier sync` copies only a finished render, keeps files the device changed, and `--delete` removes only unchanged files it put there. | tests |
 | A18 | Once downloaded, the CLAP model loads with no network. | tests |
+| A19 | Without a readable Sononym database, scan, build and doctor stop before writing anything, with one line on how to point at it. | tests |

@@ -1,5 +1,5 @@
-"""A second library in the same home, through the real CLI (the sandbox and stand-in CLAP of
-tests/test_first_run.py): another config (`--config`) with its own library and master scans
+"""A second library in the same home, through the real CLI (the sandbox, stand-in Sononym and
+stand-in CLAP of tests/test_first_run.py): another config (`--config`) with its own library and master scans
 into the same database; each config's builds, library scale, doctor, `build --dry-run`, `why
 --unrecognized`, search and build history read only the samples under its own library
 folders."""
@@ -13,7 +13,8 @@ import pytest
 import soundfile as sf
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_first_run import SR, Sandbox, _flat, _sounds  # noqa: E402
+from test_first_run import SR, Sandbox, _flat, _sounds, sononym_entries  # noqa: E402
+from fourier.synthlib import write_sononym_db
 from fourier.packs import manifests
 from childproc import run_child
 
@@ -35,12 +36,13 @@ def make_other(root: Path) -> int:
             p.parent.mkdir(parents=True, exist_ok=True)
             sf.write(p, (0.8 * y / np.max(np.abs(y))).astype("float32"), SR, subtype="PCM_16")
             n += 1
+    write_sononym_db(root / "sononym.db", root, sononym_entries(root))     # its own Sononym library
     return n
 
 
 @pytest.fixture(scope="module")
 def two(tmp_path_factory):
-    b = Sandbox(tmp_path_factory.mktemp("second-library"), sononym=False)
+    b = Sandbox(tmp_path_factory.mktemp("second-library"))
     b.other = b.tmp / "other" / "SampleLibrary"
     b.n_other = make_other(b.other)
     b.master_b = b.tmp / "out-b" / "FourierCurated"
@@ -153,7 +155,7 @@ def test_setup_to_another_config_gives_it_its_own_folders_and_reads_nothing_of_t
     assert "This config's library isn't scanned yet" in out
     assert f"Your library has {n} audio files" in out and "from the files in the library folders" in out, out
     out = _flat(_run_c(b, cfg, "why", "--unrecognized"))
-    assert "isn't scanned yet" in out and "Vendor A" not in out and OTHER not in out
+    assert "Sononym classifies this library" in out and "Vendor A" not in out and OTHER not in out
     out = _flat(_run_c(b, cfg, "tools", "analyze", "--status"))
     assert "Analysis of this library (0 samples)" in out
     out = _flat(_run_c(b, cfg, "build", "--all", "--no-scan", ok=False))

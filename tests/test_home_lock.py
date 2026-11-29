@@ -25,6 +25,7 @@ def held(*a, **k):
     print("scanning", flush=True)
     sys.stdin.read()
 I.run_scan = held
+I.require_sononym = lambda *a, **k: None
 main(["tools", "scan"], standalone_mode=False)
 """
 
@@ -33,6 +34,12 @@ def _env() -> dict:
     """This checkout's fourier for the child, ahead of whatever it has on its path."""
     return dict(os.environ, PYTHONPATH=os.pathsep.join(
         [SRC, *filter(None, [os.environ.get("PYTHONPATH")])]))
+
+
+@pytest.fixture(autouse=True)
+def _sononym_there(monkeypatch):
+    """The lock is what these tests are about: Sononym's check passes (test_sononym_required.py)."""
+    monkeypatch.setattr(I, "require_sononym", lambda *a, **k: None)
 
 
 @pytest.fixture

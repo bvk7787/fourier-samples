@@ -41,6 +41,67 @@ def default_library_root() -> Path | None:
             return r
     return roots[0] if roots else None
 
+# what fourier.toml and setup call the database's key
+CONFIG_KEY = "sononym_db"
+
+
+def db_problem(db_path: Path) -> str | None:
+    """Why db_path isn't a Sononym database the scan can read (missing, not a database, or
+    without the columns the scan reads), or None when it is one."""
+    db_path = Path(db_path)
+    if not db_path.is_file():
+        return "isn't there"
+    try:
+        r = SononymReader(db_path, library_root=db_path.parent)
+        cols = r._ASSET_SELECT_COLS
+        if r.db_format == "duckdb":
+            conn = r._connect_duckdb()
+            try:
+                conn.execute(f"SELECT {cols} FROM assets a LIMIT 0").fetchall()
+            finally:
+                conn.close()
+        else:
+            import contextlib
+            with contextlib.closing(r._connect_sqlite()) as c:
+                c.execute(f"SELECT {cols} FROM assets a LIMIT 0").fetchall()
+    except Exception as e:  # noqa: BLE001 (any failure to open or read it: one line)
+        first = str(e).strip().splitlines()[0] if str(e).strip() else type(e).__name__
+        if "lock" in first.lower():
+            return OPEN_ELSEWHERE
+        return f"can't be read as Sononym's database ({first})"
+    return None
+
+
+OPEN_ELSEWHERE = "is open in Sononym or another program: quit Sononym and run again"
+
+
+def missing() -> str | None:
+    """The one line that says there's no readable Sononym database: where Fourier looked
+    and the fourier.toml key to set. None when there is one."""
+    from ..places import sononym_db, sononym_db_looked
+    fix = (f"Sononym is required: add your library folder in Sononym and let it finish "
+           f"analyzing, then set {CONFIG_KEY} in fourier.toml to its sononym.db (`fourier setup` "
+           f"asks for it).")
+    db, looked = sononym_db(), sononym_db_looked()      # (a library mistake: PlacesError)
+    from ..places import library_roots
+    from .walk import root_state
+    for root in library_roots():            # its database on a drive that isn't there
+        state = root_state(root)
+        if state and (db is None or root in Path(db).parents):
+            return (f"The library folder {root} is {state}: an unmounted drive or a renamed "
+                    f"folder? Sononym's database for it can't be read there. Reconnect or fix it "
+                    f"(fourier.toml's library, or {CONFIG_KEY}); until then nothing is scanned or "
+                    f"marked missing.")
+    if db is not None:
+        why = db_problem(db)
+        if why is None:
+            return None
+        return f"The Sononym database {db} {why}." + ("" if why == OPEN_ELSEWHERE else f" {fix}")
+    where = (f"Fourier looked for {', '.join(str(p) for p in looked)}" if looked else
+             "fourier.toml's library gives no folder path to look in")
+    return f"No Sononym database: {where}. {fix}"
+
+
 _SQLITE_MAGIC = b"SQLite format 3"
 
 

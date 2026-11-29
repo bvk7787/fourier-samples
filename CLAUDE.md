@@ -12,7 +12,7 @@ made", is the process.
 ## The pipeline
 
 ```
-scan       ingest/          Sononym's sync, or a walk of the library folders; Live's tags
+scan       ingest/          Sononym's sync (required; a walk too with --walk); Live's tags
 analyze    analysis/        librosa, events, quality, CLAP embeddings, Fourier's own pitch and key
 resolve    metadata/        providers -> the rows curation reads (rows.py); resolve.py picks tempo,
                             root and one-shot/loop, and records each one's source
@@ -99,7 +99,7 @@ pytest -q -n auto tests                                  # everything
 python tests/golden/synthetic_build.py /tmp/syn --check  # 280 generated files vs tests/golden/synthetic-<os>.json
 ```
 
-The golden also runs `--without sononym,ableton`, `--preset balanced`, `--scale`,
+The golden also runs `--without ableton`, `--preset balanced`, `--scale`,
 `--interrupt KICKS,PADS` and `--schema-v1 --own`. A change meant to alter the output
 regenerates it with `--update` and says what moved. On a real library,
 `scripts/golden_harness.py --reference <releases/vN>` rebuilds a release from frozen copies

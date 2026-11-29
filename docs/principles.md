@@ -23,8 +23,8 @@ lists the checks that prove it.
    says it's a convention or unverified.
 7. **No one's library in the code.** No real pack or vendor names in the code, tests or docs,
    and no audio or trained weights shipped. Rules for particular packs go in your own overlay.
-8. **It works with what you have.** Sononym, Live, a GPU and a big library are all optional.
-   macOS and Linux are supported; Windows isn't yet.
+8. **Built for one setup.** Sononym is required; Live is optional, and ratings work without
+   it. macOS and Linux; no Windows. A GPU and a big library help; neither is needed.
 9. **Local and plain.** No telemetry; the network is used only to install CLAP and download its
    model, when you say so. A problem is one plain line with what to do next.
 10. **Few settings, strong defaults.** A new setting needs a reason a user would change it and

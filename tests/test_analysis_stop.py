@@ -298,6 +298,8 @@ def test_a_build_hands_its_jobs_to_the_analysis(tmp_path, monkeypatch, args, wan
     lib = tmp_path / "SampleLibrary" / "Acme"
     lib.mkdir(parents=True)
     (lib / "Kick 01.wav").write_bytes(b"")
+    from fourier.synthlib import write_sononym_db
+    write_sononym_db(lib.parent / "sononym.db", lib.parent, [])     # Sononym is required
     monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "home"))
     monkeypatch.setenv("FOURIER_LIBRARY", str(tmp_path / "SampleLibrary"))
     got = []

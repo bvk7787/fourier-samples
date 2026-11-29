@@ -65,10 +65,12 @@ Apple Silicon, Intel Macs are untested, and Windows doesn't work yet
   without an NVIDIA GPU). `fourier setup` and `fourier doctor` estimate it first. Later builds
   only analyze what's new.
 - **Any library layout.** Maker or pack folders, folders by sound type, or one flat folder.
-- **Optional: Sononym and Ableton Live.** When their data is there, a build reads Sononym's
-  classification and Live's auto-tags. Without them, built-in classifiers read file names,
-  folders and the audio, and on a large enough library a sound model trained on it places what
-  names don't. Rating works without Live (`fourier review rate`).
+- **Sononym, required.** A build reads Sononym's classification and measurements of your
+  library: add the library folder in Sononym and let it finish analyzing first. Without a
+  readable Sononym database, `fourier tools scan` and `fourier build` stop with one line, and
+  `fourier doctor` FAILs. `sononym_db` in fourier.toml names it (setup writes it).
+- **Optional: Ableton Live.** When its file index is there, a build reads Live's auto-tags.
+  Rating works without Live (`fourier review rate`).
 - **Optional: Ollama**, for folder descriptions from a local LLM. `fourier setup` offers it
   when it's there.
 
@@ -237,7 +239,7 @@ couldn't match.
 
 A rating covers its file's byte copies and editions (a `.wav` and its `.aif`, a pack shipped
 twice). A drop is one note of a multisample set unless `--set`, and a misfiled covers its set.
-Ratings follow a file the library walk sees moved, such as after a folder rename. A Keep whose
+Ratings follow a file by its content, so a renamed folder keeps them. A Keep whose
 file is gone is passed over with a warning until you clear it.
 
 With Ableton Live you can tag files in its browser instead (Fourier|Keep, Fourier|Drop,
@@ -425,8 +427,8 @@ isn't, `fourier setup` and `fourier doctor` count the cloud-only files, and a bu
 skips them (`fourier tools analyze --download` fetches them). A build downloads its picks first,
 and stops without writing anything if one won't download.
 
-**What the scan reads.** Without Sononym, or with `fourier tools scan --walk` beside it, a build's
-scan walks the library folders for `.wav .aif .aiff .aifc .flac .mp3 .ogg .opus .caf` files,
+**What the scan reads.** The scan reads Sononym's database. With `fourier tools scan --walk` it
+also walks the library folders for `.wav .aif .aiff .aifc .flac .mp3 .ogg .opus .caf` files,
 whichever the installed soundfile reads. `.m4a` isn't read. It reports what it skipped, by
 extension.
 
@@ -443,9 +445,9 @@ extension.
   builds until they're back. `fourier tools db-stats --missing --prune` removes them. It refuses
   while a library folder is missing or empty (an unplugged drive), and asks for `--force`
   before removing more than a fifth of the samples.
-- A file found at a new path with the same content (a renamed folder) is a move. Its analysis
-  and ratings go with it, and the next build keeps it where the master had it, with the same
-  name and audio. The scan, `db-stats --missing` ("moved (old rows)") and CHANGELOG.md say so.
+- A renamed folder is new files to Sononym. After Sononym rescans, `fourier tools scan --prune`
+  drops the old rows; the next build analyzes the files again and keeps them where the master
+  had them, with the same name and audio (ratings follow the content).
 
 **A drive that isn't there.** A build stops before anything changes when:
 

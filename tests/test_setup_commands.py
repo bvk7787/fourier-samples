@@ -56,12 +56,17 @@ def _has(out, text):
     return "".join(text.split()) in "".join(out.split())
 
 
-def _lib(tmp_path, n=3):
+def _lib(tmp_path, n=3, sononym=True):
+    """A library folder of n (empty) kicks, with Sononym's database in it (sononym.db: a
+    stand-in in Sononym's own schema) unless sononym is False."""
     lib = tmp_path / "Samples"
     (lib / "Acme" / "Kicks").mkdir(parents=True)
     for i in range(n):
         (lib / "Acme" / "Kicks" / f"Kick {i}.wav").write_bytes(b"")
     (lib / "notes.txt").write_text("not audio")
+    if sononym:
+        from fourier.synthlib import write_sononym_db
+        write_sononym_db(lib / "sononym.db", lib, [])
     return lib
 
 
@@ -72,13 +77,14 @@ def test_setup_yes_writes_the_answers(tmp_path, monkeypatch):
     assert res.exit_code == 0, res.output
     music, tag = tmp_path / "home" / "Music", tmp_path.name      # a fourier.toml: its folder's name
     assert tomllib.loads(cfg.read_text()) == {
-        "library": [str(lib)], "devices": ["m8_tracker", "generic_48k"], "preset": "balanced",
-        "vendors": "auto", "fold": "auto",
+        "library": [str(lib)], "sononym_db": str(lib / "sononym.db"),
+        "devices": ["m8_tracker", "generic_48k"], "preset": "balanced", "vendors": "auto", "fold": "auto",
         "output": {"master": str(music / f"FourierCurated-{tag}"), "renders": str(music / f"FourierRenders-{tag}"),
                    "publish": str(music / f"Fourier-{tag}")}}
     out = _flat(res.output)
     assert "isn't the default config" in out
     assert "Found 3 audio files." in out and "1/6 Your samples" in out and "6/6 Check" in out
+    assert f"Sononym's database: {lib / 'sononym.db'}" in out
     assert "Skipped. A build needs it" in out and "https://ollama.com" in out
     assert "CLAP model" in out and "would stop a build" in out       # no model: no build offered
     assert "fourier devices show <id>" in cfg.read_text() and "config/devices" not in cfg.read_text()
@@ -179,11 +185,45 @@ def test_setup_asks_and_asks_again(tmp_path, monkeypatch):
     assert "balanced" in out and "breaks-acid" in out and "Elektron Digitakt 2" in out
     doc = tomllib.loads(cfg.read_text())
     music, tag = tmp_path / "home" / "Music", tmp_path.name      # the others: named after the config
-    assert doc == {"library": [str(lib)], "devices": ["m8_tracker", "generic_48k"], "preset": "balanced",
+    assert doc == {"library": [str(lib)], "sononym_db": str(lib / "sononym.db"),
+                   "devices": ["m8_tracker", "generic_48k"], "preset": "balanced",
                    "vendors": "auto", "fold": "auto",
                    "output": {"master": str(tmp_path / "Curated"), "renders": str(music / f"FourierRenders-{tag}"),
                               "publish": str(music / f"Fourier-{tag}")}}
     assert "What do you make?" in out and "hiphop-lofi" in out and "fourier devices new" in out
+
+
+def test_setup_asks_for_sononyms_database(tmp_path, monkeypatch):
+    """No sononym.db in the library folder: setup asks for one, as it asks for the library
+    (a path that isn't one is asked again; a folder holding sononym.db is taken), and writes
+    sononym_db. --sononym gives it up front; skipped, the config has none and doctor FAILs."""
+    from fourier.synthlib import write_sononym_db
+    lib, cfg = _lib(tmp_path, sononym=False), tmp_path / "fourier.toml"
+    elsewhere = tmp_path / "Sononym Libraries" / "Main"
+    elsewhere.mkdir(parents=True)
+    sdb = write_sononym_db(elsewhere / "sononym.db", lib, [])
+    (tmp_path / "broken.db").write_bytes(b"not a database")
+    answers = [str(lib), f"{tmp_path}/nope.db", str(tmp_path / "broken.db"), str(elsewhere).replace(" ", "\\ "),
+               "m8_tracker", "", "", "", "", "", "n"]
+    res = _run(tmp_path, monkeypatch, "setup", "--to", str(cfg), input="\n".join(answers) + "\n")
+    assert res.exit_code == 0, res.output
+    out = _flat(res.output)
+    assert "there's no sononym.db in the library folder" in out and "drag its sononym.db" in out
+    assert f"{tmp_path}/nope.db isn't there" in out and "broken.db can't be read as Sononym's database" in out
+    assert f"Sononym's database: {sdb}" in out
+    assert tomllib.loads(cfg.read_text())["sononym_db"] == str(sdb)
+    # --yes with none found: the config has no sononym_db, and the check says what stops a build
+    other = tmp_path / "other.toml"
+    res = _run(tmp_path, monkeypatch, "setup", "--yes", "--to", str(other), "--library", str(lib),
+               "--device", "m8_tracker", "--no-clap")
+    out = _flat(res.output)
+    assert "No Sononym database yet: a build stops until sononym_db in the config names one" in out
+    assert "sononym_db" not in tomllib.loads(other.read_text())
+    assert "FAIL Sononym: No Sononym database: Fourier looked for" in out and "would stop a build (" in out
+    # --sononym names it, the database or the folder that holds it
+    res = _run(tmp_path, monkeypatch, "setup", "--yes", "--force", "--to", str(other), "--library",
+               str(lib), "--device", "m8_tracker", "--no-clap", "--sononym", str(elsewhere))
+    assert res.exit_code == 0 and tomllib.loads(other.read_text())["sononym_db"] == str(sdb), res.output
 
 
 def test_setup_keeps_a_config_when_asked(tmp_path, monkeypatch):
@@ -943,9 +983,11 @@ def test_unreadable_files_are_errors_not_files_waiting_for_analysis(tmp_path, mo
     (lib / "Kicks" / "Kick Broken.wav").write_bytes(b"RIFF....WAVEjunk")
     cfg = tmp_path / "fourier.toml"
     cfg.write_text(f'library = ["{lib}"]\ndevices = ["generic_48k"]\npreset = "balanced"\n')
+    from fourier.synthlib import write_sononym_db
+    write_sononym_db(lib / "sononym.db", lib, [])           # a Sononym that hasn't indexed them
     monkeypatch.setattr(E, "clap_extra_missing", lambda: False)
     monkeypatch.setattr(S, "clap_model_cached", lambda: True)
-    res = _run(tmp_path, monkeypatch, "tools", "scan")
+    res = _run(tmp_path, monkeypatch, "tools", "scan", "--walk")
     assert res.exit_code == 0 and "2 file(s) couldn't be read" in res.output, res.output
     from fourier.ingest.importer import scan_errors
     assert {p.rsplit("/", 1)[-1] for p in scan_errors([lib])} == {"Kick Empty.wav", "Kick Broken.wav"}
@@ -959,13 +1001,13 @@ def test_unreadable_files_are_errors_not_files_waiting_for_analysis(tmp_path, mo
     read = []
     real = I.file_info
     monkeypatch.setattr(I, "file_info", lambda p, *a, **k: (read.append(os.path.basename(str(p))), real(p, *a, **k))[1])
-    res = _run(tmp_path, monkeypatch, "tools", "scan")
+    res = _run(tmp_path, monkeypatch, "tools", "scan", "--walk")
     assert "2 file(s) couldn't be read" in res.output and not {"Kick Empty.wav", "Kick Broken.wav"} & set(read)
     monkeypatch.setattr(I, "file_info", real)
     # fixed: no longer listed
     _wav(lib / "Kicks" / "Kick Empty.wav")
     (lib / "Kicks" / "Kick Broken.wav").unlink()
-    _run(tmp_path, monkeypatch, "tools", "scan")
+    _run(tmp_path, monkeypatch, "tools", "scan", "--walk")
     assert scan_errors([lib]) == {}
 
 
@@ -976,12 +1018,14 @@ def test_the_layout_line_is_the_same_before_and_after_the_scan(tmp_path, monkeyp
             _wav(lib / kind / f"{kind[:-1]} {i}.wav")
     cfg = tmp_path / "fourier.toml"
     cfg.write_text(f'library = ["{lib}"]\ndevices = ["generic_48k"]\n')
+    from fourier.synthlib import write_sononym_db
+    write_sononym_db(lib / "sononym.db", lib, sorted(p.relative_to(lib).as_posix() for p in lib.rglob("*.wav")))
     from fourier.packs import curate_config as cc
     monkeypatch.setattr(cc, "VENDORS", "auto")             # vendors = "auto", as setup writes
     line = lambda out: next(x for x in out.splitlines() if "library layout" in x)
     before = line(_run(tmp_path, monkeypatch, "doctor").output)
     assert "folders by sound type" in before
-    _run(tmp_path, monkeypatch, "tools", "scan")
+    assert "6 new" in _run(tmp_path, monkeypatch, "tools", "scan").output
     assert line(_run(tmp_path, monkeypatch, "doctor").output) == before
     # a small library by sound type is counted in its own words, not "pack folders"
     out = _flat(_run(tmp_path, monkeypatch, "doctor").output)
@@ -1013,10 +1057,9 @@ def test_why_limit_help_and_rated_when():
     assert _rated_when({"source": "tag"}) == " (by a Live tag)"
 
 
-def test_setup_says_the_first_build_trains_a_sound_model_and_can_turn_it_off(tmp_path, monkeypatch):
-    """Setup says what the first build does with CLAP (without Sononym, a sound model trained
-    on the library's own names, on this machine); --no-sound-model writes SOUND_TRAIN = false
-    to [advanced], and --sound-model turns it back on."""
+def test_setup_turns_the_sound_model_off_and_on(tmp_path, monkeypatch):
+    """--no-sound-model writes SOUND_TRAIN = false to [advanced], and --sound-model turns it
+    back on."""
     import tomllib
 
     import fourier.cli.enrich as E
@@ -1026,8 +1069,7 @@ def test_setup_says_the_first_build_trains_a_sound_model_and_can_turn_it_off(tmp
     res = _run(tmp_path, monkeypatch, "setup", "--yes", "--to", str(cfg), "--library", str(_lib(tmp_path)))
     out = _flat(res.output)
     assert res.exit_code == 0, res.output
-    assert "the first build also trains a sound model" in out and "It stays on this machine" in out
-    assert "SOUND_TRAIN" not in cfg.read_text()
+    assert "SOUND_TRAIN" not in cfg.read_text() and "sound model" not in out
     res = _run(tmp_path, monkeypatch, "setup", "--yes", "--to", str(cfg), "--no-sound-model")
     assert res.exit_code == 0, res.output
     assert "The sound model is off: SOUND_TRAIN = false in" in _flat(res.output)
@@ -1036,7 +1078,6 @@ def test_setup_says_the_first_build_trains_a_sound_model_and_can_turn_it_off(tmp
     assert "The sound model is off (SOUND_TRAIN = false" in _flat(res.output)
     res = _run(tmp_path, monkeypatch, "setup", "--yes", "--to", str(cfg), "--sound-model")
     assert tomllib.loads(cfg.read_text())["advanced"]["SOUND_TRAIN"] is True
-    assert "the first build also trains a sound model" in _flat(res.output)
 
 
 # --- a shell pointed at another config or home ------------------------------------------------

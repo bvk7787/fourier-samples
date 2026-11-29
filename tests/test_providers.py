@@ -60,15 +60,17 @@ def test_auto_falls_back_to_path_and_audio_without_sononym(tmp_path, monkeypatch
 
 
 def test_config_names_them(tmp_path, monkeypatch):
-    """fourier.toml wins over what the database has: Sononym's data is there, but unused."""
-    s = _db(tmp_path, monkeypatch, config='providers = ["ableton"]\n')
+    """fourier.toml wins over what the database has: Live's tags are there, but unused."""
+    s = _db(tmp_path, monkeypatch, config='providers = ["sononym"]\n')
     a = P.active(s)
-    assert a.source == "fourier.toml" and a.fallback and a.tags == ("ableton",)
-    assert a.names == ("path", "audio", "ableton")
+    assert a.source == "fourier.toml" and not a.fallback and a.tags == ()
+    assert a.names == ("sononym",)
 
 
 @pytest.mark.parametrize("body, msg", [('providers = ["sononym", "echonest"]\n', "unknown providers echonest"),
-                                       ('providers = "sononym"\n', "must be a list")])
+                                       ('providers = "sononym"\n', "must be a list"),
+                                       ('providers = ["ableton"]\n', "providers must include sononym"),
+                                       ('providers = ["path", "audio"]\n', "unknown providers path, audio")])
 def test_bad_config(tmp_path, monkeypatch, body, msg):
     cfg = tmp_path / "fourier.toml"
     cfg.write_text(body)
@@ -125,13 +127,13 @@ def test_cli_config_reaches_the_providers(tmp_path, monkeypatch):
 
     from fourier.cli import main
     cfg = tmp_path / "mine.toml"
-    cfg.write_text('providers = ["path", "audio"]\n')
+    cfg.write_text('providers = ["sononym"]\n')
     monkeypatch.setenv("FOURIER_CONFIG", "none")
     monkeypatch.delenv("FOURIER_RESOLVED_CONFIG", raising=False)
     CliRunner().invoke(main, ["--db", str(tmp_path / "c.db"), "--config", str(cfg), "tools", "db-stats", "--metadata"])
     import os
     assert os.environ["FOURIER_CONFIG"] == str(cfg.resolve())
-    assert P.configured() == ["path", "audio"]
+    assert P.configured() == ["sononym"]
 
 
 def test_without_live_path_words_stand_in_for_its_tags(tmp_path, monkeypatch):

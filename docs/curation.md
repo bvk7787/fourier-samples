@@ -75,9 +75,10 @@ library folder, `out_md5`, band, labels, loop tempo, DSP fields). Readers go thr
 
 ## 2. Classifiers and providers
 
-A build reads labels through providers (`src/fourier/metadata/providers.py`). Sononym and
-Ableton Live are both optional; `fourier.toml` can name the providers
-(`providers = ["path", "audio"]`). CLAP embeds each file's first 10 seconds.
+A build reads labels through providers (`src/fourier/metadata/providers.py`). Sononym is
+required and Ableton Live is optional; `fourier.toml` can name the providers, and the list
+must include sononym (`providers = ["sononym"]` leaves Live's tags out). CLAP embeds each
+file's first 10 seconds.
 
 ### 2.1 Classifier and tags
 

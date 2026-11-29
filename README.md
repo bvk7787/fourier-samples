@@ -67,13 +67,15 @@ uv tool install fourier-samples
 fourier demo
 ```
 
-`fourier demo` needs no library and no model. It generates 280 synthetic samples in
+`fourier demo` needs no library, no Sononym and no model. It generates 280 synthetic samples in
 `./fourier-demo` (or `--dir PATH`), builds and verifies a master from them, and renders it for
 the Digitakt 2 and the M8, in a minute or two. Everything stays in that folder. pipx, pip and
 installing from main are in [usage.md](https://github.com/bvk7787/fourier-samples/blob/main/docs/usage.md#installing-and-updating).
 
 ## Requirements
 
+- **Sononym** (paid). Add your library folder in Sononym and let it finish analyzing: Fourier
+  reads its analysis, and `fourier setup` asks where its database is.
 - **macOS or Linux**, with Python 3.11 or later (uv brings one). Tested on Apple Silicon.
   Windows doesn't work yet ([#9](https://github.com/bvk7787/fourier-samples/issues/9)).
 - **About 800 MB of downloads** for a real build: PyTorch, Transformers and the CLAP model,
@@ -81,13 +83,13 @@ installing from main are in [usage.md](https://github.com/bvk7787/fourier-sample
 - **About 25 GB free** for a large library's master, renders and releases.
 - **Hours for the first build** of a large library, which analyzes every sample. Setup and
   `fourier doctor` estimate it for yours. Later builds take minutes.
-- **Optional:** Sononym and Ableton Live (a build reads their analysis and tags when they're
-  there) and Ollama (folder descriptions).
+- **Optional:** Ableton Live (a build reads its auto-tags when they're there; rating works
+  without it) and Ollama (folder descriptions).
 
 ## Quick start on your own library
 
 ```bash
-fourier setup                           # your samples, devices and style; installs the CLAP model
+fourier setup                           # your samples, Sononym's database, devices and style; the CLAP model
 fourier build                           # scan, analyze what's new, build and verify (resumable)
 fourier open report                     # a page in your web browser: listen, see why, rate
 fourier publish --notes "first set"     # save it as releases/v1, which never changes

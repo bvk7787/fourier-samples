@@ -16,6 +16,9 @@ change the CLI or the config).
 
 ### Changed
 
+- A renamed folder is new files to Sononym: after Sononym rescans, `fourier tools scan --prune` drops the old rows, and the next build analyzes them again and keeps them in place.
+
+- Sononym is required. Without a readable Sononym database, `fourier tools scan` and `fourier build` (except with `--no-scan` or `--dry-run`) stop before writing anything, with one line saying where Fourier looked and to set `sononym_db`, and `fourier doctor` FAILs it. `providers` must include `sononym`. `fourier setup` finds `sononym.db` in the library folder, asks for it when it isn't there (or takes `--sononym`), and writes `sononym_db`. The golden's builds without Sononym and the tests that built without it are gone.
 - `fourier demo` scans a stand-in Sononym database in its library folder, so it builds the same master as the CI's synthetic golden. The first-run tests run with Sononym and without Live.
 - CI gates a pull request on three checks (gate, acceptance, package). The full matrix runs after merge and weekly, and a failure opens a "CI failing on main" issue.
 - New docs/principles.md and docs/acceptance.md: 18 acceptance lines a release has to meet, each with its test, checked on every pull request.
