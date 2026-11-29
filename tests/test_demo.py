@@ -132,6 +132,7 @@ def test_demo_refuses_a_foreign_folder_without_opening_the_users_home(tmp_path, 
     assert [p.name for p in (tmp_path / "mine").iterdir()] == ["keep.txt"]
 
 
+@pytest.mark.acceptance("A2")
 @pytest.mark.slow
 def test_demo_builds_and_renders_inside_its_folder_only(tmp_path):
     """The real thing, in a fresh process with a fake HOME: a user config and a ./fourier.toml

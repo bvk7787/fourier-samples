@@ -71,6 +71,7 @@ def test_suffix_respects_path_limit():
     assert len(out) <= 30 and out.endswith("_2.wav") and out.lower() not in taken
 
 
+@pytest.mark.acceptance("A16")
 def test_release_render_locks_and_rebuilds_never_move_device_paths(tmp_path, monkeypatch):
     rel_root = tmp_path / "releases"
     monkeypatch.setattr(releases, "RELEASES_ROOT", str(rel_root))
@@ -109,6 +110,7 @@ def test_release_render_locks_and_rebuilds_never_move_device_paths(tmp_path, mon
                                   log=lambda m: None, lock=lock)
 
 
+@pytest.mark.acceptance("A16")
 def test_plan_is_unsafe_when_original_audio_is_gone(tmp_path, monkeypatch):
     monkeypatch.setattr(releases, "RELEASES_ROOT", str(tmp_path / "no_releases"))
     lock = L.Lock("m8_test", "/Samples/Fourier", files={
