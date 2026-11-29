@@ -47,15 +47,13 @@ SONONYM_HINTS = {
                    "(exits 1 on any difference)")
 @click.option("--rebuild", "do_rebuild", is_flag=True,
               help="With --metadata: rebuild every provider's labels and descriptors first")
-@click.option("--shadow", is_flag=True,
-              help="With --metadata: also score the path and audio providers against Sononym")
 @click.option("--disagreements", is_flag=True,
               help="Also list samples where Sononym and Fourier's own analysis disagree "
-                   "(one-shot or loop, tempo beyond an octave, pitched, root note, and the sound "
-                   "model's category): a report, nothing changes")
+                   "(one-shot or loop, tempo beyond an octave, pitched, root note): a report, "
+                   "nothing changes")
 @click.option("--examples", default=10, show_default=True,
               help="With --metadata or --disagreements: differences to print (of each kind)")
-def db_stats(missing, prune, metadata, do_rebuild, shadow, disagreements, examples, force=False):
+def db_stats(missing, prune, metadata, do_rebuild, disagreements, examples, force=False):
     """Show what the library database holds: samples, favorites, and with Sononym's data its
     categories (count, average length, brightness and noisiness; the names `fourier search
     --categories` takes). --missing lists samples whose files are gone (--prune removes
@@ -66,21 +64,21 @@ def db_stats(missing, prune, metadata, do_rebuild, shadow, disagreements, exampl
     \b
       fourier tools db-stats
       fourier tools db-stats --missing --prune
-      fourier tools db-stats --metadata --shadow
+      fourier tools db-stats --metadata
       fourier tools db-stats --disagreements --examples 30
     """
     if prune and not missing:
         raise click.UsageError("--prune goes with --missing")
     if force and not prune:
         raise click.UsageError("--force goes with --prune")
-    if (do_rebuild or shadow) and not metadata:
-        raise click.UsageError("--rebuild and --shadow go with --metadata")
+    if do_rebuild and not metadata:
+        raise click.UsageError("--rebuild goes with --metadata")
     _stats()
     if missing:
         _missing(prune, force)
     if disagreements:
         _disagreements(examples)
-    if metadata and not _metadata(do_rebuild, examples, shadow):
+    if metadata and not _metadata(do_rebuild, examples):
         raise SystemExit(1)
 
 
@@ -116,50 +114,6 @@ def _disagreements(examples) -> None:
                       highlight=False)
         for rel, txt in got["found"][what][:examples]:
             console.print(f"    {rel}: {txt}", markup=False, highlight=False, soft_wrap=True)
-    _sound_disagreements(examples)
-
-
-def _sound_disagreements(examples) -> None:
-    """Where the sound model's category (metadata/sound.py; a report while Sononym routes)
-    and Sononym's differ, the model's most confident calls first. Reading only."""
-    from sqlalchemy import text as _text
-
-    from ..metadata import sound
-    from ..metadata.rows import fetch, sample_select
-    from ..places import library_rel
-    try:
-        mdl = sound.model()
-    except sound.SoundModelError:
-        return
-    with session_scope() as session:
-        got = sound.current(session, mdl) if mdl is not None else {}
-        if not got:
-            return
-        son = defaultdict(set)
-        for sid, lab in session.execute(_text(
-                "SELECT sample_id, label FROM labels WHERE provider = 'sononym' AND kind = 'canonical'")):
-            son[int(sid)].add(lab)
-        rows = fetch(session, sample_select("id", "rel_path", "path", session=session))
-    n, found = 0, []
-    for r in rows:
-        mine, labs = got.get(r.id), son.get(r.id)
-        if not mine or not labs:
-            continue
-        loop = "class.loop" in labs and "class.oneshot" not in labs
-        want = sound.category_for(sound.categories_of(labs), loop)
-        if want is None:
-            continue
-        n += 1
-        if mine[0] != want:
-            found.append((-mine[1], r.rel_path or library_rel(r.path or ""),
-                          f"{want} (Sononym) / {mine[0]} {mine[1]:.2f} (the sound model)"))
-    if not n:
-        return
-    found.sort()
-    console.print(f"  category, Sononym's vs the sound model's: {len(found):,} of {n:,} compared disagree "
-                  f"({100 * len(found) / n:.1f}%)", markup=False, highlight=False)
-    for _p, rel, txt in found[:examples]:
-        console.print(f"    {rel}: {txt}", markup=False, highlight=False, soft_wrap=True)
 
 
 def _stats() -> None:
@@ -302,7 +256,7 @@ def _missing(prune, force=False) -> None:
         session.close()
 
 
-def _metadata(do_rebuild, examples, shadow) -> bool:
+def _metadata(do_rebuild, examples) -> bool:
     """Each provider's generic labels and descriptors against its source (Sononym's from
     sononym_meta, Live's auto-tags from samples.ableton_tags). The scan keeps them in step;
     rebuild does it by hand. True when every provider matches exactly."""
@@ -323,17 +277,6 @@ def _metadata(do_rebuild, examples, shadow) -> bool:
                     console.print(f"  {ex}")
             else:
                 console.print(f"[green]{prov}: {rep['samples']:,} samples, parity exact[/green]")
-        if shadow:
-            from ..metadata import shadow as _sh
-            for prov in _sh.SHADOW:
-                if do_rebuild:
-                    _sh.rebuild(session, prov)
-                else:
-                    _sh.ensure_current(session)
-                a = _sh.agreement(session, prov, top=examples)
-                console.print(f"shadow {_sh.format_agreement(a)}")
-                for (ref, mine), n in a["confused"]:
-                    console.print(f"  {n:>7,}  sononym {ref}  ->  {prov} {mine}")
         counts = dict(session.execute(_text(  # type: ignore[arg-type]
             "SELECT provider, count(*) FROM labels GROUP BY provider")).all())
     console.print(f"labels by provider: {counts or 'none'}")

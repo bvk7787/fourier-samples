@@ -28,7 +28,7 @@ session to sample_select and like_any so they follow it). A sample is a candidat
 Sononym looked at it (its "analysed" descriptor): an `import scan` file nobody analysed
 never is. Features are optional.
 
-labels and descriptors are rebuilt by the importers (metadata/store.py, shadow.py).
+labels and descriptors are rebuilt by the importers (metadata/store.py).
 `ensure_current()` rebuilds a provider in use when its sample count doesn't match its
 source (a database from before they existed, a test that wrote a source directly); a
 worker process never rebuilds, it stops and says so.

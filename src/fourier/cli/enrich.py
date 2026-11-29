@@ -1460,43 +1460,6 @@ def enrich_own(workers, force, limit):
         _read_keys(keys, workers)
 
 
-@steps.command("sound")
-@click.option("--force", is_flag=True, help="Relabel samples already done")
-def enrich_sound(force):
-    """
-    The sound model's labels (provider fourier:sound, metadata/sound.py): a category and
-    one-shot or loop, each with its probability, for every sample with a CLAP embedding,
-    from the weights trained on this library (<home>/sound_model.npz, or
-    $FOURIER_SOUND_MODEL; `fourier tools train` makes them). Labelling is a matrix
-    multiply over the embeddings: new samples only, every sample when the weights changed.
-    Without weights, or for embeddings from another CLAP model than the weights', it labels
-    nothing (and removes a removed model's labels).
-
-    Runs in `fourier tools analyze` (--only sound).
-    """
-    from fourier.db.session import get_session
-
-    from ..metadata import sound
-
-    session = get_session()
-    try:
-        try:
-            mdl = sound.model()
-        except sound.SoundModelError as e:
-            raise click.ClickException(str(e)) from None
-        got = sound.label(session, mdl, force=force)
-        session.commit()
-    finally:
-        session.close()
-    if got["model"] is None:
-        console.print("No sound model: nothing to label.", markup=False, highlight=False)
-        return
-    other = (f"; not labelled: {got['other_clap']:,} with an embedding from another CLAP model "
-             f"than its weights'" if got["other_clap"] else "")
-    console.print(f"Sound model {got['model']}: {got['labelled']:,} samples labelled, "
-                  f"{got['kept']:,} already done{other}.", markup=False, highlight=False)
-
-
 @steps.command("status")
 def enrich_status():
     """
@@ -1552,19 +1515,6 @@ def enrich_status():
             "the samples Fourier calls tonal")
         row("Root notes (pYIN)", "fourier tools analyze --only own", done("own_root_at", roots), len(roots),
             "the tonal one-shots")
-        from ..metadata import sound
-        try:
-            mdl = sound.model()
-        except sound.SoundModelError:
-            mdl = None
-        if mdl is not None:            # the sound model's labels, over what its weights can read
-            readable = {int(i) for i, cm in session.execute(text(
-                "SELECT sample_id, clap_model FROM sample_features WHERE clap_embedding IS NOT NULL"))
-                if mdl.compatible(cm)} & every
-            marked = q("SELECT sample_id FROM descriptors WHERE provider = 'fourier:sound' AND name = "
-                       f"'analysed' AND value = {mdl.marker!r}")
-            row("Sound model", "fourier tools analyze --only sound", len(marked & readable), len(readable),
-                "the samples with a CLAP embedding")
         console.print(table)
         if other:
             console.print(f"{len(other):,} samples of other libraries in this database aren't counted.",
@@ -1578,7 +1528,7 @@ def enrich_status():
 # ---------------------------------------------------------------------------
 # in order: each step reads what the ones before it wrote
 ANALYZE_STEPS = ("derived", "librosa", "clap", "events", "quality", "bpm-fix", "loop-trim", "own",
-                 "key", "sound")
+                 "key")
 
 
 def step_workers(jobs=None) -> dict:
@@ -1637,9 +1587,8 @@ def analyze(ctx, only, workers, force, status, download):
     """Analyze the audio curation reads, step by step (`fourier build` does this after its
     scan). Incremental: only samples not done yet. The steps: derived features (from
     Sononym's), librosa features, CLAP embeddings and their index, sample-chain events,
-    quality, Sononym's folded tempo, loop trims, Fourier's own roots (pYIN) and keys, and the
-    sound model's labels (a report, when `fourier tools train` made one). `--only own` fills
-    in Fourier's own analysis on a library analyzed before it existed.
+    quality, Sononym's folded tempo, loop trims, and Fourier's own roots (pYIN) and keys.
+    `--only own` fills in Fourier's own analysis on a library analyzed before it existed.
     Files a cloud drive keeps only online are skipped unless --download is given.
 
     \b
@@ -1663,49 +1612,3 @@ def analyze(ctx, only, workers, force, status, download):
     stop_note("The analysis finished so far is kept: `fourier tools analyze` (or `fourier "
               "build`) carries on from there.")
     run_analysis(ctx, only, workers, force, download)
-
-
-@tools.command("train", short_help="Train the sound model on your library (it stays on this machine).")
-@click.option("--out", default=None, type=click.Path(dir_okay=False),
-              help="Where the weights go (default: <Fourier home>/sound_model.npz, where builds look)")
-@click.option("--report", default=None, type=click.Path(dir_okay=False),
-              help="Where the training report goes (default: beside the weights)")
-@click.option("--clap-prior", is_flag=True, default=False,
-              help="Pull the weights toward the taxonomy's CLAP prompts instead of zero")
-@click.option("--keep", is_flag=True, default=False,
-              help="Keep the model even when it isn't reliable on the packs it didn't learn from")
-def train_sound(out, report, clap_prior, keep):
-    """Train the sound model on your library: a small classifier over each sample's CLAP
-    embedding and Fourier's own measurements, taught by how your sample makers named their
-    files and folders (and your ratings), never by Sononym's or Live's analysis. About a
-    minute; it reads the database only. Its labels are a report (`fourier why`): Sononym
-    routes. A model is kept only when it's reliable on the
-    packs it didn't learn from (--keep keeps it anyway). The weights and the report stay in
-    your Fourier home: they're learned from your library, whose licences are yours.
-
-    \b
-      fourier tools train
-      fourier tools analyze --only sound    # label the library with it (a build does this)
-    """
-    from fourier.db.session import get_session
-
-    from ..metadata.train import summary_lines, train_and_keep
-
-    say = lambda m: console.print(m, markup=False, highlight=False, soft_wrap=True)
-    session = get_session()
-    try:
-        say("Training the sound model on your library (about a minute)...")
-        try:
-            got = train_and_keep(session, out, keep_anyway=keep, report=report, clap_prior_=clap_prior)
-        except SystemExit as e:
-            raise click.ClickException(f"no sound model: {e}") from None
-    finally:
-        session.close()
-    for line in summary_lines(got):
-        say(line)
-    if not got["kept"]:
-        return
-    if out:
-        say(f"Builds use {out} when $FOURIER_SOUND_MODEL names it.")
-    else:
-        say("The next build (or `fourier tools analyze --only sound`) labels the library with it.")

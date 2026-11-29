@@ -64,7 +64,7 @@ def test_setup_takes_a_dragged_folder_and_a_device_number(tmp_path, monkeypatch)
                          "1", "2", "BLIPS, 16",           # starter size, as-is, two left out
                          "y"]) + "\n"
     r = CliRunner().invoke(main, ["setup", "--to", str(target), "--no-clap", "--no-llm",
-                                  "--no-build", "--no-sound-model"], input=answers)
+                                  "--no-build"], input=answers)
     text = target.read_text() if target.exists() else ""
     assert str(lib) in text, r.output
     assert "digitakt_2" in text, r.output

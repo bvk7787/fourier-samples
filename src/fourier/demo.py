@@ -170,7 +170,7 @@ def features(sample_id: int, f, duration_s: float, sononym: bool = True):
                           spectral_flatness_mean=f.noisiness,
                           chroma_concentration=round(1.0 + 1.5 * f.harmonicity, 3),
                           onset_rate_hz=(f.bpm / 30.0) if f.bpm else 1.0,
-                          # the event count enrich measures (the audio provider reads it);
+                          # the event count enrich measures (names.audio_label reads it);
                           # only without Sononym, so the golden's DB stays as it was
                           n_events=(None if sononym else
                                     max(4, round(duration_s * (f.bpm or 120) / 60))

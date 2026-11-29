@@ -166,17 +166,11 @@ def _row_facts(sample: Sample) -> tuple:
 
 
 def forget_analysis(session: Session, sample_id: int) -> None:
-    """Drop what Fourier measured and read of a sample's audio (sample_features, the audio
-    provider's and the sound model's labels), so the analysis steps redo it. Sononym's and
-    Live's rows, the path labels and the ratings stay. (The CLAP index drops the sample's
-    vector when it's next rebuilt: curate.index_stale compares the samples it holds.)"""
+    """Drop what Fourier measured of a sample's audio (sample_features), so the analysis
+    steps redo it. Sononym's and Live's rows and the ratings stay. (The CLAP index drops the
+    sample's vector when it's next rebuilt: curate.index_stale compares the samples it holds.)"""
     from ..db.models import SampleFeatures
-    from ..metadata.shadow import AUDIO
-    from ..metadata.sound import PROVIDER as SOUND
     session.query(SampleFeatures).filter_by(sample_id=sample_id).delete(synchronize_session=False)
-    for table in ("labels", "descriptors"):
-        session.execute(text(f"DELETE FROM {table} WHERE sample_id = :s AND provider IN (:a, :b)"),
-                        {"s": sample_id, "a": AUDIO, "b": SOUND})
 
 
 def _refresh_changed(session: Session, sample: Sample, path, st, hashes, info: dict) -> None:
@@ -1056,7 +1050,7 @@ def scan_filesystem(
     Walk a library folder (ingest/walk.py) and import the audio files the DB doesn't have yet.
     Used when Sononym doesn't index the library (or beside it, `tools scan --walk`). Each new
     sample gets its path under root (rel_path, as Sononym's rows have), what its header says
-    (file_info) and a quick content hash, so the built-in providers can classify it and later
+    (file_info) and a quick content hash, so the name rules can read it and later
     scans can match it. A sample an earlier walk added without them gets them now; a sample
     with a rel_path (a Sononym row, or one already filled) is left as it is.
 

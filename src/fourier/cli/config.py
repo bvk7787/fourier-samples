@@ -322,6 +322,14 @@ def config_explain(ctx, key, detail):
     if key in KNOBS:
         _explain_knob(key, detail)
         return
+    name = key.rsplit(".", 1)[-1]
+    gone = layers.RETIRED.get(name)
+    if gone is not None:
+        now = ("no longer does anything" if gone.value is layers.ANY else
+               f"is retired (builds always use {gone.value!r})")
+        console.print(f"{name} {now}: {gone.why}. A config that sets it loads with a warning; "
+                      f"delete the line.", markup=False, highlight=False)
+        return
     known = layers.defaults()
     try:
         k = layers.qualify(key, known)

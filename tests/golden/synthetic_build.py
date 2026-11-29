@@ -14,10 +14,6 @@
 4. Runs `fourier build --all --no-scan` with small budgets from
    tests/golden/synthetic.toml (scale = "off"), into <work>/out/FourierCurated.
 
---sound trains a sound model (fourier/metadata/train.py) on the filled database with the
-stand-in CLAP, and labels every sample with it (`fourier tools analyze --only sound`) before
-the build: with Sononym it routes nothing (--check: the golden still).
-
 --schema-v1 fills the database as the code before schema 2 made it (tests/data/schema_v1:
 that code's tables, at version 1), so the build migrates it first; --duckdb uses a DuckDB
 database; --own then reads Fourier's own analysis (`fourier tools analyze --only own`) and
@@ -111,21 +107,6 @@ def fill_db_v1(db_path, lib_root, files, without=()) -> int:
         build_index(s)
     eng.dispose()
     return len(files)
-
-
-def sound_model(work: Path, db: Path) -> Path:
-    """Train a sound model on the database (the trainer reads it only) and use it:
-    $FOURIER_SOUND_MODEL names it for the rest of the run."""
-    from fourier.db import session as DS
-    from fourier.metadata import train
-    if DS._engine is not None:             # the fill's connection: closed, so a DuckDB file
-        DS._engine.dispose()               # opens read only beside it
-    DS.use_db(db)
-    out = work / "sound_model.npz"
-    train.main(["--db", str(db), "--ratings", "none", "--out", str(out),
-              "--report", str(work / "sound_model_report.md")], log=lambda m: None)
-    os.environ["FOURIER_SOUND_MODEL"] = str(out)
-    return out
 
 
 def golden_path() -> Path:
@@ -231,9 +212,6 @@ def main(argv=None) -> int:
     ap.add_argument("--schema-v1", action="store_true",
                     help="fill the database as the code before schema 2 made it; the build migrates it")
     ap.add_argument("--duckdb", action="store_true", help="a DuckDB database (else SQLite)")
-    ap.add_argument("--sound", action="store_true",
-                    help="train a sound model on the filled database and label the samples with it "
-                         "before the build; with --check the build must still equal the golden")
     ap.add_argument("--own", action="store_true",
                     help="then read Fourier's own analysis (tools analyze --only own) and build again; "
                          "with --check both builds must equal the golden")
@@ -260,7 +238,7 @@ def main(argv=None) -> int:
     os.environ.update(FOURIER_HOME=str(home), FOURIER_CURATED_DIR=str(out),
                       FOURIER_LOCK_DIR=str(work / "locks"), FOURIER_CONFIG=str(config),
                       FOURIER_LIBRARY=str(lib))
-    for k in ("FOURIER_RATINGS", "FOURIER_RESOLVED_CONFIG", "FOURIER_NO_STICKY", "FOURIER_SOUND_MODEL"):
+    for k in ("FOURIER_RATINGS", "FOURIER_RESOLVED_CONFIG", "FOURIER_NO_STICKY"):
         os.environ.pop(k, None)
     os.environ["FOURIER_NO_STICKY"] = "1"          # nothing to stick to: a fresh build
     import fourier.analysis.clap_features as CF
@@ -272,9 +250,6 @@ def main(argv=None) -> int:
     db = home / ("library.duckdb" if a.duckdb else "library.db")
     (fill_db_v1 if a.schema_v1 else fill_db)(db, lib, files, without)
     from fourier.cli import main as cli
-    if a.sound:
-        sound_model(work, db)
-        cli(["--db", str(db), "tools", "analyze", "--only", "sound"], standalone_mode=False)
     build = ["--db", str(db), "build", "--all", "--no-scan", "-j", str(a.jobs),
              "--out", str(out), "--no-describe"]
     if a.interrupt:

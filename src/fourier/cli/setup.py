@@ -136,9 +136,6 @@ def turn_on_describe(path: Path) -> None:
     set_advanced(path, "DESCRIBE", True, DESCRIBE_LINE)
 
 
-SOUND_OFF_LINE = "SOUND_TRAIN = false   # no sound model trained on this library\n"
-
-
 def set_advanced(path: Path, key: str, value, line: str) -> None:
     """`key` = value in the config's [advanced] table (made when it has none), as `line`."""
     import tomllib
@@ -979,9 +976,6 @@ class _Wizard:
                    "with --yes)")
 @click.option("--llm/--no-llm", "llm", default=None,
               help="Set up folder descriptions with a local LLM (default: ask; no with --yes)")
-@click.option("--sound-model/--no-sound-model", "sound_model", default=None,
-              help="A sound model on your library's names, a report beside Sononym's "
-                   "(default: on; --no-sound-model writes SOUND_TRAIN = false to the config)")
 @click.option("--size", default=None,
               help="How big a set: starter (about 1 GB), standard (about 3 GB), full (the style's "
                    "own size; the default), or a card size like 4GB")
@@ -994,7 +988,7 @@ class _Wizard:
               help="Ask nothing: the options given, defaults for the rest")
 @click.pass_context
 def setup(ctx, library, devices, preset, master, renders, publish, path, force, clap, llm,
-          build, yes, sound_model=None, size=None, processing=None, sononym=None):
+          build, yes, size=None, processing=None, sononym=None):
     """Set Fourier Samples up for your library, step by step: where your samples are and
     Sononym's database for them, your devices and style, the config file, the CLAP model a
     build needs, an optional local LLM, and a check of everything. Each step says what it's
@@ -1040,9 +1034,6 @@ def setup(ctx, library, devices, preset, master, renders, publish, path, force, 
     from .. import places
     places.reset()
     _clap_step(w, clap)
-    from .enrich import clap_extra_missing
-    _sound_model_note(sound_model, target if target.exists() else None, shown,
-                      clap_ready=not clap_extra_missing())
     _llm_step(w, llm, target if target.exists() else None)
     _check_step(ctx, w, build, target if path else None)
 
@@ -1414,32 +1405,6 @@ def _clap_step(w: _Wizard, clap) -> None:
         return
     if _install_clap(w, reinstall_torch=cuda):
         _model_ready(cached)
-
-
-def _sound_model_note(sound_model, config: Path | None, shown: str,
-                      clap_ready: bool = True) -> None:
-    """After the CLAP step: what the first build does with it, the sound model (trained on the
-    library's own names by `fourier tools train`), and
-    --no-sound-model / --sound-model writing SOUND_TRAIN to the config. With CLAP skipped
-    (not clap_ready), no word on what a build does with it: the step said a build needs it."""
-    import tomllib
-    off = False
-    if config is not None:
-        try:
-            off = (tomllib.loads(config.read_text()).get("advanced") or {}).get("SOUND_TRAIN") is False
-        except (OSError, tomllib.TOMLDecodeError):
-            off = False
-    if sound_model is False and config is not None:
-        set_advanced(config, "SOUND_TRAIN", False, SOUND_OFF_LINE)
-        _say(f"The sound model is off: SOUND_TRAIN = false in {shown}.")
-        return
-    if sound_model is True and off and config is not None:
-        set_advanced(config, "SOUND_TRAIN", True, "SOUND_TRAIN = true\n")
-        off = False
-    if off:
-        _say(f"The sound model is off (SOUND_TRAIN = false in {shown}; `fourier setup "
-             f"--sound-model` turns it on).")
-        return
 
 
 def _model_ready(cached: bool) -> None:

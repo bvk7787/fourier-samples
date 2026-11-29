@@ -418,7 +418,7 @@ def main(ctx, db, config_path, sets, verbose):
         pass
 
 
-@main.group("tools", short_help="Power tools: scan, analyze, train, audit, imports and the database.")
+@main.group("tools", short_help="Power tools: scan, analyze, audit, imports and the database.")
 def tools():
     """Power tools for the steps `fourier build` runs for you, and for looking after the
     library and its database.
@@ -426,7 +426,6 @@ def tools():
     \b
       fourier tools scan               # bring new and changed files into the database
       fourier tools analyze --status   # how far each analysis step has got
-      fourier tools train              # train the sound model on your library
       fourier tools audit              # what the master leaves out of the library
       fourier tools import-folder ~/Downloads/new-pack
     """

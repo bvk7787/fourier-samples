@@ -803,7 +803,7 @@ NAME_TAGS = _tunable("NAME_TAGS", {
 })
 # Words a library names its sounds with that the path rules don't know (the `words` knob,
 # fourier/knobs.py): {CATEGORY: [word, ...]}, each a strong path word for the category's first
-# canonical label (metadata/shadow.path_words): "bombo" for KICKS, "nappe" for PADS. Sononym
+# canonical label (metadata/names.path_words): "bombo" for KICKS, "nappe" for PADS. Sononym
 # classifies, so they vote for no category; the name rules read them (curate._name_tags).
 PATH_WORDS = _tunable("PATH_WORDS", {})
 ABLETON_TAGS_BY_CATEGORY = {}
@@ -1228,23 +1228,6 @@ NAMES = _tunable("NAMES", "canonical")
 # Folder descriptions written by a local LLM (Ollama, curate.DEFAULT_MODEL) into the manifest:
 # off unless asked (fourier build --describe, or DESCRIBE = true in [advanced]).
 DESCRIBE = _tunable("DESCRIBE", False)
-# The sound model trained on this library (metadata/train.py): without Sononym, the analysis's
-# sound step trains one when there's none yet and the library's own names label at least
-# SOUND_TRAIN_MIN_LABELS samples across SOUND_TRAIN_MIN_PACKS packs, and trains it again when
-# the labelled samples have grown by SOUND_RETRAIN_GROWTH (and by 500 more). Off: SOUND_TRAIN =
-# false in [advanced] (fourier setup --no-sound-model), or $FOURIER_SOUND_MODEL set.
-SOUND_TRAIN = _tunable("SOUND_TRAIN", True)
-SOUND_TRAIN_MIN_LABELS = _tunable("SOUND_TRAIN_MIN_LABELS", 1000)
-SOUND_TRAIN_MIN_PACKS = _tunable("SOUND_TRAIN_MIN_PACKS", 8)
-SOUND_RETRAIN_GROWTH = _tunable("SOUND_RETRAIN_GROWTH", 0.25)
-# ...and keeps it only when it's reliable on the packs it didn't learn from: at least
-# SOUND_KEEP_MIN_ACCURACY of its calls at SOUND_MODEL_MIN or more agree with the names, those
-# calls are at least SOUND_KEEP_MIN_COVERAGE of the held-out samples, and at least
-# SOUND_KEEP_MIN_HELD were held out. Otherwise it's discarded (the report says why) and tried
-# again when the library has grown as much as a retrain needs.
-SOUND_KEEP_MIN_ACCURACY = _tunable("SOUND_KEEP_MIN_ACCURACY", 0.80)
-SOUND_KEEP_MIN_COVERAGE = _tunable("SOUND_KEEP_MIN_COVERAGE", 0.10)
-SOUND_KEEP_MIN_HELD = _tunable("SOUND_KEEP_MIN_HELD", 200)
 # Pack boilerplate stripped from file names, in order (exporter._strip_boilerplate): regexes,
 # case-insensitive. Vendor names and codes go in a library overlay.
 NAME_BOILERPLATE = _tunable("NAME_BOILERPLATE", [r"[ _-]*sample[ _-]?pack(?=[ _-]|$)"])

@@ -1,9 +1,9 @@
-# The path provider (src/fourier/metadata/shadow.py): canonical labels from folder and file
-# names. Each label lists regexes matched, case-insensitively, against the sample's
-# library-relative path with separators turned into spaces; the file's name and folder
-# speak first, the folders above only when those give no category; class.oneshot and class.loop
-# count only in the file's name and its folder (shadow.shape_labels). With Sononym these
-# labels are only scored against its own; without it they classify (metadata/providers.py).
+# The words of folder and file names (src/fourier/metadata/names.py): canonical labels that
+# curation's name rules read. Each label lists regexes matched, case-insensitively, against
+# the sample's library-relative path with separators turned into spaces; the file's name and
+# folder speak first, the folders above only when those give no category; class.oneshot and
+# class.loop count only in the file's name and its folder (names.shape_labels). Sononym
+# classifies (metadata/providers.py).
 # Generic words only: never a vendor, pack or person. Sections below the labels:
 #   weak       words that describe as often as they name ("Noise Clap", "Metal Lead",
 #              "Voice 3" of a synth): their label counts only when no other word gives one

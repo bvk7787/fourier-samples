@@ -210,13 +210,6 @@ def _build(ctx, category, out_dir, per_family, clap_z, no_transcode, describe, d
         console.print(f"[red]{e}[/red]")
         raise SystemExit(2) from None
     _un = {prov: u for prov, u in _un.items() if u}
-    # the built-in providers run in shadow: recorded and scored against Sononym
-    from ..metadata.shadow import SHADOW, agreement, format_agreement
-    from ..metadata.shadow import ensure_current as _shadow_current
-    with session_scope() as _s:
-        _shadow_current(_s, log=lambda m: console.print(f"[dim]{m}[/dim]"))
-        for _prov in SHADOW:
-            console.print(f"[dim]shadow {format_agreement(agreement(_s, _prov))}[/dim]")
     if _un:   # a label the taxonomy can't see would drop its samples from every category
         for prov, u in _un.items():
             names = ", ".join(f"{k}:{lab} ({n:,})" for (k, lab), n in sorted(u.items()))

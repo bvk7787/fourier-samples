@@ -8551,43 +8551,11 @@
   "type": "float",
   "value": 20.0
  },
- "curate.SOUND_MODEL_MIN": {
-  "type": "float",
-  "value": 0.7
- },
  "curate_config.INSTRUMENT_ROOTS": {
   "type": "tuple",
   "value": {
    "$tuple": []
   }
- },
- "curate_config.SOUND_TRAIN": {
-  "type": "bool",
-  "value": true
- },
- "curate_config.SOUND_TRAIN_MIN_LABELS": {
-  "type": "int",
-  "value": 1000
- },
- "curate_config.SOUND_TRAIN_MIN_PACKS": {
-  "type": "int",
-  "value": 8
- },
- "curate_config.SOUND_RETRAIN_GROWTH": {
-  "type": "float",
-  "value": 0.25
- },
- "curate_config.SOUND_KEEP_MIN_ACCURACY": {
-  "type": "float",
-  "value": 0.8
- },
- "curate_config.SOUND_KEEP_MIN_COVERAGE": {
-  "type": "float",
-  "value": 0.1
- },
- "curate_config.SOUND_KEEP_MIN_HELD": {
-  "type": "int",
-  "value": 200
  },
  "sets.KIT_TAKE_RE": {
   "type": "Pattern",

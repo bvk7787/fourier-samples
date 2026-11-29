@@ -2118,23 +2118,6 @@
    },
    {
     "default": "None",
-    "help": "A sound model on your library's names, a report beside Sononym's (default: on; --no-sound-model writes SOUND_TRAIN = false to the config)",
-    "hidden": false,
-    "is_flag": true,
-    "kind": "Option",
-    "multiple": false,
-    "name": "sound_model",
-    "nargs": 1,
-    "opts": [
-     "--sound-model",
-     "--no-sound-model"
-    ],
-    "required": false,
-    "show_default": false,
-    "type": "boolean"
-   },
-   {
-    "default": "None",
     "help": "How big a set: starter (about 1 GB), standard (about 3 GB), full (the style's own size; the default), or a card size like 4GB",
     "hidden": false,
     "is_flag": false,
@@ -2320,14 +2303,14 @@
  },
  "fourier tools": {
   "group": true,
-  "help": "Power tools for the steps `fourier build` runs for you, and for looking after the\nlibrary and its database.\n\n\b\n  fourier tools scan               # bring new and changed files into the database\n  fourier tools analyze --status   # how far each analysis step has got\n  fourier tools train              # train the sound model on your library\n  fourier tools audit              # what the master leaves out of the library\n  fourier tools import-folder ~/Downloads/new-pack",
+  "help": "Power tools for the steps `fourier build` runs for you, and for looking after the\nlibrary and its database.\n\n\b\n  fourier tools scan               # bring new and changed files into the database\n  fourier tools analyze --status   # how far each analysis step has got\n  fourier tools audit              # what the master leaves out of the library\n  fourier tools import-folder ~/Downloads/new-pack",
   "hidden": false,
   "params": [],
-  "short_help": "Power tools: scan, analyze, train, audit, imports and the database."
+  "short_help": "Power tools: scan, analyze, audit, imports and the database."
  },
  "fourier tools analyze": {
   "group": false,
-  "help": "Analyze the audio curation reads, step by step (`fourier build` does this after its\nscan). Incremental: only samples not done yet. The steps: derived features (from\nSononym's), librosa features, CLAP embeddings and their index, sample-chain events,\nquality, Sononym's folded tempo, loop trims, Fourier's own roots (pYIN) and keys, and the\nsound model's labels (a report, when `fourier tools train` made one). `--only own` fills\nin Fourier's own analysis on a library analyzed before it existed.\nFiles a cloud drive keeps only online are skipped unless --download is given.\n\n\b\n  fourier tools analyze\n  fourier tools analyze --only clap\n  fourier tools analyze --only own\n  fourier tools analyze --status",
+  "help": "Analyze the audio curation reads, step by step (`fourier build` does this after its\nscan). Incremental: only samples not done yet. The steps: derived features (from\nSononym's), librosa features, CLAP embeddings and their index, sample-chain events,\nquality, Sononym's folded tempo, loop trims, and Fourier's own roots (pYIN) and keys.\n`--only own` fills in Fourier's own analysis on a library analyzed before it existed.\nFiles a cloud drive keeps only online are skipped unless --download is given.\n\n\b\n  fourier tools analyze\n  fourier tools analyze --only clap\n  fourier tools analyze --only own\n  fourier tools analyze --status",
   "hidden": false,
   "params": [
    {
@@ -2340,8 +2323,7 @@
      "bpm-fix",
      "loop-trim",
      "own",
-     "key",
-     "sound"
+     "key"
     ],
     "default": "None",
     "help": "Just this step (repeatable)",
@@ -2483,7 +2465,7 @@
  },
  "fourier tools db-stats": {
   "group": false,
-  "help": "Show what the library database holds: samples, favorites, and with Sononym's data its\ncategories (count, average length, brightness and noisiness; the names `fourier search\n--categories` takes). --missing lists samples whose files are gone (--prune removes\nthem); --metadata checks the classifiers' labels against their sources;\n--disagreements lists where Sononym's readings and Fourier's own differ, a place to look\nfor misfiled samples.\n\n\b\n  fourier tools db-stats\n  fourier tools db-stats --missing --prune\n  fourier tools db-stats --metadata --shadow\n  fourier tools db-stats --disagreements --examples 30",
+  "help": "Show what the library database holds: samples, favorites, and with Sononym's data its\ncategories (count, average length, brightness and noisiness; the names `fourier search\n--categories` takes). --missing lists samples whose files are gone (--prune removes\nthem); --metadata checks the classifiers' labels against their sources;\n--disagreements lists where Sononym's readings and Fourier's own differ, a place to look\nfor misfiled samples.\n\n\b\n  fourier tools db-stats\n  fourier tools db-stats --missing --prune\n  fourier tools db-stats --metadata\n  fourier tools db-stats --disagreements --examples 30",
   "hidden": false,
   "params": [
    {
@@ -2568,23 +2550,7 @@
    },
    {
     "default": "False",
-    "help": "With --metadata: also score the path and audio providers against Sononym",
-    "hidden": false,
-    "is_flag": true,
-    "kind": "Option",
-    "multiple": false,
-    "name": "shadow",
-    "nargs": 1,
-    "opts": [
-     "--shadow"
-    ],
-    "required": false,
-    "show_default": false,
-    "type": "boolean"
-   },
-   {
-    "default": "False",
-    "help": "Also list samples where Sononym and Fourier's own analysis disagree (one-shot or loop, tempo beyond an octave, pitched, root note, and the sound model's category): a report, nothing changes",
+    "help": "Also list samples where Sononym and Fourier's own analysis disagree (one-shot or loop, tempo beyond an octave, pitched, root note): a report, nothing changes",
     "hidden": false,
     "is_flag": true,
     "kind": "Option",
@@ -2840,78 +2806,6 @@
    }
   ],
   "short_help": "Bring new and changed library files into the database."
- },
- "fourier tools train": {
-  "group": false,
-  "help": "Train the sound model on your library: a small classifier over each sample's CLAP\nembedding and Fourier's own measurements, taught by how your sample makers named their\nfiles and folders (and your ratings), never by Sononym's or Live's analysis. About a\nminute; it reads the database only. Its labels are a report (`fourier why`): Sononym\nroutes. A model is kept only when it's reliable on the\npacks it didn't learn from (--keep keeps it anyway). The weights and the report stay in\nyour Fourier home: they're learned from your library, whose licences are yours.\n\n\b\n  fourier tools train\n  fourier tools analyze --only sound    # label the library with it (a build does this)",
-  "hidden": false,
-  "params": [
-   {
-    "default": "None",
-    "help": "Where the weights go (default: <Fourier home>/sound_model.npz, where builds look)",
-    "hidden": false,
-    "is_flag": false,
-    "kind": "Option",
-    "multiple": false,
-    "name": "out",
-    "nargs": 1,
-    "opts": [
-     "--out"
-    ],
-    "required": false,
-    "show_default": false,
-    "type": "file"
-   },
-   {
-    "default": "None",
-    "help": "Where the training report goes (default: beside the weights)",
-    "hidden": false,
-    "is_flag": false,
-    "kind": "Option",
-    "multiple": false,
-    "name": "report",
-    "nargs": 1,
-    "opts": [
-     "--report"
-    ],
-    "required": false,
-    "show_default": false,
-    "type": "file"
-   },
-   {
-    "default": "False",
-    "help": "Pull the weights toward the taxonomy's CLAP prompts instead of zero",
-    "hidden": false,
-    "is_flag": true,
-    "kind": "Option",
-    "multiple": false,
-    "name": "clap_prior",
-    "nargs": 1,
-    "opts": [
-     "--clap-prior"
-    ],
-    "required": false,
-    "show_default": false,
-    "type": "boolean"
-   },
-   {
-    "default": "False",
-    "help": "Keep the model even when it isn't reliable on the packs it didn't learn from",
-    "hidden": false,
-    "is_flag": true,
-    "kind": "Option",
-    "multiple": false,
-    "name": "keep",
-    "nargs": 1,
-    "opts": [
-     "--keep"
-    ],
-    "required": false,
-    "show_default": false,
-    "type": "boolean"
-   }
-  ],
-  "short_help": "Train the sound model on your library (it stays on this machine)."
  },
  "fourier verify": {
   "group": false,

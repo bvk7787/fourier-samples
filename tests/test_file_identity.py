@@ -16,7 +16,7 @@ from sqlalchemy import create_engine, text
 from fourier import places
 from fourier.db import migrations as M
 from fourier.db import session as S
-from fourier.db.models import Descriptor, Label, Sample, SampleFeatures
+from fourier.db.models import Label, Sample, SampleFeatures
 from fourier.ingest import importer as IMP
 from fourier.metadata import rows as R
 from fourier.synthlib import write_sononym_db
@@ -107,12 +107,11 @@ def test_a_rating_covers_only_its_own_files_bytes(lib, tmp_path):
 
 
 def _analyzed(sid):
-    """Stand-ins for what the analysis wrote of a sample: its features, an audio label."""
+    """Stand-ins for what the analysis wrote of a sample (its features), beside a label of
+    Sononym's."""
     with S.session_scope() as s:
         s.add(SampleFeatures(sample_id=sid, tempo_bpm=120.0, clap_model="m"))
-        s.add(Label(sample_id=sid, provider="audio", kind="canonical", label="class.oneshot", rank=0))
-        s.add(Descriptor(sample_id=sid, provider="audio", name="duration_s", value=1.0))
-        s.add(Label(sample_id=sid, provider="path", kind="canonical", label="clap", rank=0))
+        s.add(Label(sample_id=sid, provider="sononym", kind="canonical", label="kick", rank=0))
 
 
 def _analysis(sid):
@@ -132,7 +131,7 @@ def test_a_file_changed_at_its_path_is_analyzed_again(lib, tmp_path):
     new = _facts(tmp_path)["Qzv Kick 03.wav"]
     assert got.get("changed") == 1 and new["id"] == sid
     assert new["dur"] == pytest.approx(3.0) and new["hash"] != old["hash"] and new["size"] != old["size"]
-    assert _analysis(sid) == (0, ["path"])                             # redone; the path's labels stay
+    assert _analysis(sid) == (0, ["sononym"])                          # redone; Sononym's labels stay
 
 
 def test_a_same_size_edit_after_the_first_8_kb_is_seen(lib, tmp_path):
@@ -153,7 +152,7 @@ def test_a_file_only_touched_keeps_its_analysis(lib, tmp_path):
     st = os.stat(p)
     os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns + 5_000_000_000))  # a copy that kept no times
     got = IMP.scan_filesystem(lib)
-    assert not got.get("changed") and _analysis(sid) == (1, ["audio", "path"])
+    assert not got.get("changed") and _analysis(sid) == (1, ["sononym"])
     assert _facts(tmp_path)["Qzv Kick 04.wav"]["mtime"] == st.st_mtime_ns + 5_000_000_000
 
 

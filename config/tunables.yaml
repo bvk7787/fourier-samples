@@ -251,13 +251,6 @@ curate_config:
   NAMES: knob:names
   NAME_BOILERPLATE: library
   DESCRIBE: engine
-  SOUND_TRAIN: engine
-  SOUND_TRAIN_MIN_LABELS: engine
-  SOUND_TRAIN_MIN_PACKS: engine
-  SOUND_RETRAIN_GROWTH: engine
-  SOUND_KEEP_MIN_ACCURACY: engine
-  SOUND_KEEP_MIN_COVERAGE: engine
-  SOUND_KEEP_MIN_HELD: engine
   STEM_MAX: device
   FAMILY_NAME_MAX: device
   END_HOT_DB: correctness
@@ -310,7 +303,6 @@ curate_config:
 
 curate:
   MERGE_COS: engine
-  SOUND_MODEL_MIN: engine
   RELEASE_QUIET_DB: engine
   NAME_SHARE: engine
   DEFAULT_PER_FAMILY: knob:size

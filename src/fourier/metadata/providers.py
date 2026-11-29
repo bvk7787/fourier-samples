@@ -3,10 +3,6 @@
   sononym   the classifier: classes (one-shot / loop), categories and measurements, from
             Sononym's analysis (`fourier tools scan`)
   ableton   tags: Live's auto-tags (`fourier tools scan --only ableton`), extra category votes
-  path, audio  the built-in providers (metadata/shadow.py): their labels are recorded and
-            scored against Sononym's, and route nothing
-  fourier:sound  the sound model (metadata/sound.py): a report only, on whenever its
-            weights are, not named here
 
 Sononym is required: `fourier tools scan` and `fourier build` stop without its database
 (cli/ingest.require_sononym). By default a build uses Sononym and Live when the library has
@@ -21,7 +17,6 @@ from dataclasses import dataclass
 from sqlalchemy import text
 
 SONONYM, ABLETON = "sononym", "ableton"
-SOUND = "fourier:sound"         # metadata/sound.py: on with its weights, never in `providers`
 CONFIGURABLE = (SONONYM, ABLETON)          # what fourier.toml's providers may name
 
 

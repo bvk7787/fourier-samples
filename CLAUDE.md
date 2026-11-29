@@ -38,7 +38,7 @@ order. [docs/curation.md](docs/curation.md) has the rules each stage applies.
 |------|---------------|
 | `src/fourier/cli/` | One module per command group. `_app.py` is the root group and its help sections; `setup.py` is setup, demo and doctor. |
 | `src/fourier/packs/` | Curation and everything after it: curate, curate_config (most of the settings), rules, naming, sets, verify, why, releases, render, device_lock, ratings. |
-| `src/fourier/metadata/` | The providers (sononym, ableton, path, audio, the sound model), the resolver and the rows curation reads. |
+| `src/fourier/metadata/` | The providers (sononym, ableton), the name and shape words (`names.py`), the resolver and the rows curation reads. |
 | `src/fourier/ingest/`, `analysis/`, `db/`, `devices/` | The scan, the analysis, the database and its migrations, device profiles and export. |
 | `src/fourier/places.py`, `layers.py`, `knobs.py`, `platforms.py` | Where things are, the config layers, the settings users see, what differs between macOS and Linux. |
 | `config/` | `taxonomy.yaml`, `tunables.yaml`, `devices/`, `presets/`, `providers/`. |
@@ -62,13 +62,11 @@ order. [docs/curation.md](docs/curation.md) has the rules each stage applies.
   (`tests/test_tunables_inventory.py`), and `tests/data/tunables_snapshot.json` pins the
   defaults. Layers resolve as defaults < preset < overlay < `fourier.toml [advanced]` <
   `--set` (`layers.py`). `fourier config show` and `fourier config explain KEY` say what
-  resolved and from where.
+  resolved and from where. A removed setting goes in `layers.RETIRED`, so a config that
+  still sets it loads with one warning.
 - **Metadata comes through providers.** Curation reads `metadata/rows.py`; nothing in `packs/`
   names a provider's tables. Each database column has one source (`db/models.py`,
-  `rows.field_source`). Sononym classifies; the built-in path and audio providers and the sound
-  model route nothing (a report), so a change to them can't move a build.
-- **The sound model** learns only from pack names and the user's ratings, never from Sononym's
-  or Live's data (`sound.FORBIDDEN`). Weights are never committed.
+  `rows.field_source`). Sononym classifies.
 - **CLAP is pinned** to one revision (`CLAP_REVISION`: embeddings compare only within one) and
   loads offline once it's downloaded.
 - **Database changes** are a nullable column that `init_db` adds, or a numbered, additive

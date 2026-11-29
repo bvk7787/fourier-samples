@@ -81,4 +81,3 @@ def test_setup_without_clap_says_nothing_of_what_a_build_does_with_it(lib, monke
              "--preset", "balanced")
     out = _flat(r.output)
     assert "Skipped. A build needs it" in out, out
-    assert "trains a sound model" not in out, out
