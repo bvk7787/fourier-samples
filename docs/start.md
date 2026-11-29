@@ -172,8 +172,8 @@ New master in place at /Users/you/Music/FourierCurated
 That one is from a single small pack; a big library gets several thousand files. **verify:
 PASS** means no check failed. WARN lines under it point at something worth a look, such as a
 category short of its budget, and stop nothing. A category left empty means your packs have few
-sounds Fourier recognizes for it. `fourier why --unrecognized` lists the ones it couldn't name,
-and step 7 shows how to teach it your packs' word. To see the result:
+sounds for it; `fourier why "<file>"` says why a file you expected there was left out. To see
+the result:
 
 ```bash
 fourier open report

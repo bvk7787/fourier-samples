@@ -38,7 +38,7 @@ def test_a_worker_reads_the_vectors_its_parent_embedded(monkeypatch):
 def test_the_parent_embeds_every_prompt_a_category_build_uses(monkeypatch):
     """Each embed_text call in curation embeds prompts text_prompts() names, so a worker
     finds them all. A new call site fails here until text_prompts() covers it."""
-    known = {"ph", "cfg['phrases']", "anti", "ps", "FX_BAND_PHRASES[b]", "cfg['anti']",
+    known = {"ph", "cfg['phrases']", "FX_BAND_PHRASES[b]", "cfg['anti']",
              "cfg['exclude_phrases']", "cfg['exclude_anti']", "cfg['clap_anti']", "phrases"}
     tree = ast.parse((ROOT / "src" / "fourier" / "packs" / "curate.py").read_text())
     sources = set()

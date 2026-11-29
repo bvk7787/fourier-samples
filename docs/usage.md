@@ -19,7 +19,7 @@ Terminal. [curation.md](curation.md) has the rules a build follows.
 | Releases | `publish` | Cuts an immutable release from the master (`--dry-run` shows what it would change) |
 | | `releases` | Lists the releases on disk and which is latest (`recorded`, `import vN`) |
 | Look inside | `open` | Opens the master, a device's render, the releases or the build logs in your file browser (`--print`: the path). `open report` opens a page in your web browser to listen, see why and rate |
-| | `why` | Says where a sample landed and why, in one line (`--detail`: every rule, vote and score; `--rules`; `--unrecognized`) |
+| | `why` | Says where a sample landed and why, in one line (`--detail`: every rule, vote and score; `--rules`) |
 | | `verify` | Checks every curation rule on the master (`--render DEVICE`, `--quick`; `--detail` lists each category short of candidates, which a small library has many of) |
 | | `diff` | Shows what changed between two builds |
 | | `search` | Searches the library by sound (words or a reference file) or by filters |
@@ -284,7 +284,7 @@ retune = "detect"                           # tonal one-shots to C: off | named 
 stereo = "fold-near-mono"                   # keep | fold-near-mono | mono
 names = "canonical"                         # canonical | keep (the source names)
 vendors = "auto"                            # a library's layout decides its vendors; "first-folder"
-words = { KICKS = ["bombo"], PADS = ["nappe"] }   # your own words for a category (no Sononym)
+words = { KICKS = ["bombo"], PADS = ["nappe"] }   # your own words for a category's sounds
 sources = { home = { "Acme Pads" = "PADS" }, favor = ["Acme"] }   # a pack's one home; a nudge
 sets = "on"                                 # 00_KITS and 00_SLICE; "off" for the folders only
 ```
@@ -335,35 +335,22 @@ master grows toward. `files = N` is an exact size and turns library scaling off,
 **Which packs.** Fourier reads every folder in `library`. To use only some, list just those:
 `library = ["~/Samples/Drums", "~/Samples/Acme"]`. There is no per-pack exclude.
 
-**Names Fourier doesn't know.** Without Sononym, a file's category comes from the words in its
-name and folders (`kick`, `BD`, `SD`, `CH`, `HiHat58`, `808s`, `pad`, `FX`, `vox`, ...; see
-config/providers/path.yaml). A file with no such word (`001.wav`, `bombo_3.wav`) is placed by
-sound when CLAP clearly hears one category, and `fourier why` says "placed by sound (CLAP), no
-name rule matched". `fourier why --unrecognized` lists what no rule recognized and the folders
-holding it. Usually the fix is a word: packs name things their own way, and `words = { KICKS =
-["bombo"] }` teaches Fourier one. `words` takes the one-shot categories and the loop-free ones;
-DRUMLOOPS, PHRASES, PIANO, WAVES and ACOUSTIC go by tempo, sound and tags. A pack that's all one
-kind of sound can go to one category with `sources = { home = { "Acme Pads" = "PADS" } }`.
+**Names Fourier doesn't know.** Sononym classifies each file by its sound, so a file needs no
+particular name. Fourier still reads the words in names and folders (`kick`, `BD`, `SD`, `CH`,
+`HiHat58`, `808s`, `pad`, `FX`, `vox`, ...; see config/providers/path.yaml): without Live they
+stand in for its tags, and they tell a named drum hit from a loop. `words = { KICKS = ["bombo"] }`
+adds your packs' word to them. `words` takes the one-shot categories and the loop-free ones. A
+pack that's all one kind of sound can go to one category with `sources = { home = { "Acme Pads"
+= "PADS" } }`.
 
-**A sound model trained on your library** (without Sononym). Your first build trains a small
-model on your library, in about a minute. It learns from your sample makers' file and folder
-names and your ratings, never from Sononym's or Live's analysis. It trains once your names label
-1,000 samples or more across 8 packs, and again when your library has grown a lot. It keeps a
-model only when it's reliable on packs it didn't learn from, which a library of a few packs
-usually isn't. `fourier tools train` trains it any time.
-
-It places a file no rule recognized when it's confident (0.70 or more), and a file only its
-pack's name or a vague word ("FX", "Perc") describes when it's sure (0.90 or more). `fourier why`
-then says, for example, "sound model: PADS 0.86". Drums are its strength. Synths, pads and basses
-are harder, which is why it places only confident calls. The weights stay in your Fourier home.
-They're learned from your samples, under your licenses, so Fourier ships none and you shouldn't
-share yours.
-
-With Sononym, it trains only when asked and places nothing: `fourier why` shows its call beside
-Sononym's, and `fourier tools db-stats --disagreements` lists where they differ. `fourier setup
---no-sound-model` turns it off. The [curation
-reference](https://github.com/bvk7787/fourier-samples/blob/main/docs/curation.md#23-the-sound-model)
-has the details and how accurate it was on a large library.
+**A sound model trained on your library.** `fourier tools train` trains a small model on your
+library, in about a minute. It learns from your sample makers' file and folder names and your
+ratings, never from Sononym's or Live's analysis, and it's kept only when it's reliable on packs
+it didn't learn from. It places nothing: `fourier why` shows its call beside Sononym's ("sound
+model: PADS 0.86"). The weights stay in your Fourier home. They're learned from your samples,
+under your licenses, so Fourier ships none and you shouldn't share yours. The [curation
+reference](https://github.com/bvk7787/fourier-samples/blob/main/docs/curation.md#22-the-sound-model)
+has the details.
 
 **An overlay.** Rules for your own packs, and categories only your library needs, go in a
 private YAML file that fourier.toml names (`overlay = "my-library.yaml"`; a relative path is
@@ -467,7 +454,7 @@ The message says which files and what to run.
   such as no CLAP install, no library, or a folder it can't read) or INFO (nothing to do). Each
   FAIL says what to do, and doctor exits non-zero only on a FAIL.
 - **Reading a build.** On a terminal a build shows its progress, then a summary: the files in
-  each category, any category left empty, how many samples no rule recognized, verify's result,
+  each category, any category left empty, verify's result,
   and where the master and the full log are (`fourier open logs`). `fourier build --verbose`
   prints everything. verify PASS with WARN lines is normal; the warnings say what to look at.
 - **A sample is in the wrong place.** `fourier why "<part of its name>"` says which rule put it
@@ -491,16 +478,11 @@ stopped command names. The [contributing guide](../CONTRIBUTING.md) says what he
 
 | What you see | Why, and what to do |
 |--------------|---------------------|
-| My kicks aren't showing up | Without Sononym, a file is a kick by the words in its name or folder (`kick`, `kik`, `kck`, `BD`, `Kick01`). `fourier why "<file>"` shows the words it found. Add yours with `words = { KICKS = ["bombo"] }`, or rename the folder `Kicks`. A file CLAP clearly hears as a kick is placed anyway. |
-| A category is empty: "too few samples the rules recognize" | The library has the files, but no rule recognized them. The build prints how many and their folders, and `fourier why --unrecognized` lists them. Use `words`, rename the folders, or give a whole pack one home: `sources = { home = { "Acme Pads" = "PADS" } }`. |
-| Everything ended up in FX | A folder named `FX` or `SFX` above your files puts them in FX when nothing nearer names them. Name the sounds in the folders below (`Kicks`, `Pads`) or with `words`. `fourier why "<file>"` shows which word decided. |
-| My loops are in the wrong tempo folder | A loop's tempo comes from its name (`120bpm`, `_120_`, `bpm120`), then (without Sononym) the WAV's ACID chunk, then the analysis, then a folder named only by a number (`Loops/174/`). It then folds into the top octave of your `tempo` range. Set `tempo` to your style's range, pick a preset for it, or set `fold = "off"`. |
+| My loops are in the wrong tempo folder | A loop's tempo comes from its name (`120bpm`, `_120_`) or a folder that states one (`Loops 126 BPM`), then Sononym's analysis, then Fourier's own. It then folds into the top octave of your `tempo` range. Set `tempo` to your style's range, pick a preset for it, or set `fold = "off"`. |
 | My 8-bar loops are missing | Drum loops are at most 16 s by default (8 bars at 120 BPM). `preset = "hiphop-lofi"` allows up to 28 s (advanced setting `DRUMLOOP_DUR_MAX`). |
-| My lo-fi drum loops are missing | Filtered drums, or drums under a chord, read as tonal: `fourier why` says "too harmonic". `hiphop-lofi`, `trap` and `ambient-cinematic` take more tonal drum loops. Without Sononym, a loop named like a phrase that CLAP hears as drums goes to the drum loops anyway, and the other way round ("fell back to ... by sound"). Busy loops in a folder named only by a tempo (`Loops/85/loop_17.wav`) count as drums. |
-| My loops have no tempo | A loop needs a whole-bar tempo. Without Sononym, when nothing names one and the analysis reads a little off (89.1 for an 8-bar loop at 88), Fourier uses the tempo the loop's length implies, and `fourier why` says "tempo from length (8 bars)". Otherwise, put the tempo in the name or folder (`Loops/88/`). |
-| Some files are in no category | `fourier why --unrecognized` lists files no word Fourier knows names. It also lists recognized files the last build placed nowhere ("recognized as lead, but no category took it"), because a rule kept them out or the category is off. `fourier why "<file>"` says which rule. |
-| My keys aren't in PIANO | Without Sononym, keys are known by name or folder: `piano`, `rhodes`, `wurli`, `e-piano`, `EP`, `organ`, `clav`, or a `Keys` folder. PIANO takes single notes, and chords only as short stabs. `fourier why "<file>"` says which. |
-| My 808 is called C but was an F | Tonal one-shots are retuned to C and renamed for the note they now play ("808_F" becomes "808_C"). A second C in the folder keeps the note it was ("808_C_from-f"). `retune = "off"` keeps every pitch and name. |
+| My lo-fi drum loops are missing | Filtered drums, or drums under a chord, read as tonal: `fourier why` says "too harmonic". `hiphop-lofi`, `trap` and `ambient-cinematic` take more tonal drum loops. |
+| Some files are in no category | `fourier why "<file>"` says which rule kept it out, or that the last build left it out of its category (a gate, the budget, a near-duplicate). |
+| My bass is called C but was an F | Tonal one-shots are retuned to C and renamed for the note they now play ("Bass_F1" becomes "Bass_C1"). `retune = "off"` keeps every pitch and name. |
 | My trap loops are missing | `breaks-acid`, and the styles built on it except `trap` and `hiphop-lofi`, leave trap, dubstep and future bass folders out of the drum loops (`fourier why`: "an off-style loop"). `balanced` and `trap` take them. |
 | My sounds came out at a different pitch, level or name | The default prepares them for hardware: melodic one-shots tuned to C, loops evened out, near-mono files made mono, tidy names. Setup's as-is settings keep them as they are (see [Knobs](#knobs)). |
 | The set is too big for my card or takes too long to load | `size = "1GB"` (or a card's size) makes it fit. `fourier build --dry-run` shows the size per category first. |
@@ -511,5 +493,4 @@ stopped command names. The [contributing guide](../CONTRIBUTING.md) says what he
 | I don't want the kits and slice folders | `sets = "off"` builds the category folders only. |
 | My second library's build stopped: "holds another library's build" | Its config has no `[output] master` of its own, so it uses the first library's master. Set one in its config; `fourier setup --to` gives a new config its own. Nothing was changed. |
 | A render cut my folder names | The device isn't in `devices`, so the master's names weren't sized for its path limit. Render and `render --check` say how many names were cut, one per folder. Add the device to `devices` and build again for names that fit. |
-| My pads from an unsorted folder aren't in PADS | Without Sononym, a held, tonal sound with slow chord changes and no stated tempo is offered the one-shot categories and placed by sound. A pad with silences between its chords reads as several sounds (a sample chain) and is left out. |
 | A copy of a file is "not in the master" | Byte-identical copies are kept once. `fourier why "<copy>"` names the file the master holds. |

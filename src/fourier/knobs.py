@@ -9,7 +9,7 @@ into the tunables it stands for (docs/design-history.md, "How it became configur
                                                 # loops fold by octaves into its top octave
     fold = "auto"                               # auto (as tempo says) | off (no octave folding)
     vendors = "auto"                            # auto (each library's layout) | first-folder
-    words = { KICKS = ["bombo"] }               # your words for a category (without Sononym)
+    words = { KICKS = ["bombo"] }               # your words for a category's sounds
     sets = "on"                                 # on | off (00_KITS and 00_SLICE)
     size = "auto"                               # auto (fits the devices, pools' surplus moves), fixed, "5GB"
     scale = "library"                           # the master follows the library's size (or "off")
@@ -438,8 +438,9 @@ def vendors(value, known) -> dict:
 def words(value, known) -> dict:
     """{CATEGORY: [word, ...]}: words your library names a category's sounds with that
     Fourier doesn't know ("bombo" for KICKS, "nappe" for PADS), matched as whole words in
-    file and folder names, added to the built-in words (config/providers/path.yaml). They
-    route only without Sononym, which classifies by sound."""
+    file and folder names, added to the built-in words (config/providers/path.yaml). Sononym
+    classifies, so they vote for no category themselves: the name rules read them (a drum
+    hit's name, the words that stand in for Live's tags in a build without Live)."""
     if not isinstance(value, dict):
         raise ConfigError('words: a table of CATEGORY = ["word", ...]')
     cats = known["curate_config.CATEGORIES"]

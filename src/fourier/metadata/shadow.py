@@ -1,8 +1,9 @@
 """The built-in providers, path and audio: they label samples from what any library has
-(folder and file names, Fourier's own audio measurements), without Sononym or Live. When
-the build uses Sononym (metadata/providers.py) their labels are only recorded and scored
-against its own (the agreement report) and route nothing; without Sononym they are the
-classifier, the fallback that lets a stranger's library be curated.
+(folder and file names, Fourier's own audio measurements), without Sononym or Live. Sononym
+classifies (metadata/providers.py): their labels are recorded and scored against its own
+(the agreement report) and route nothing. The name and shape predicates here (path_labels,
+near_labels, shape_labels, names_a_sound, drum_hit_named, ...) are what curation's name rules
+read.
 
   path    canonical labels from the library-relative path (config/providers/path.yaml), and
           a tempo written in the name ("174bpm") as the descriptor "bpm". One-shot / loop

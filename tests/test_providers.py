@@ -1,5 +1,5 @@
 """Which metadata providers a build uses (fourier/metadata/providers.py), and how the sample
-rows follow them: Sononym classifies when it's there, else the fallback (path and audio)."""
+rows follow them: Sononym classifies, Live's tags vote when they're there."""
 import pytest
 from sqlalchemy import text
 
@@ -48,22 +48,23 @@ def test_auto_uses_sononym_and_live_when_they_have_data(tmp_path, monkeypatch):
     s = _db(tmp_path, monkeypatch)
     a = P.active(s)
     assert (a.names, a.classifiers, a.tags, a.source) == (("sononym", "ableton"), ("sononym",), ("ableton",), "auto")
-    assert not a.fallback
     assert P.describe(a) == "providers: sononym, ableton [auto]"
 
 
-def test_auto_falls_back_to_path_and_audio_without_sononym(tmp_path, monkeypatch):
+def test_without_sononym_rows_sononym_still_classifies_and_nothing_is_a_candidate(tmp_path, monkeypatch):
+    """No fallback: a database without Sononym's rows has no candidates (scan and build stop
+    before this, cli/ingest.require_sononym)."""
     s = _db(tmp_path, monkeypatch, sononym=False, ableton=False)
     a = P.active(s)
-    assert a.classifiers == ("path", "audio") and a.tags == () and a.fallback
-    assert "no Sononym" in P.describe(a)
+    assert (a.names, a.classifiers, a.tags) == (("sononym",), ("sononym",), ())
+    assert R.fetch(s, R.sample_select("id", "classes", session=s)) == []
 
 
 def test_config_names_them(tmp_path, monkeypatch):
     """fourier.toml wins over what the database has: Live's tags are there, but unused."""
     s = _db(tmp_path, monkeypatch, config='providers = ["sononym"]\n')
     a = P.active(s)
-    assert a.source == "fourier.toml" and not a.fallback and a.tags == ()
+    assert a.source == "fourier.toml" and a.tags == ()
     assert a.names == ("sononym",)
 
 
@@ -77,40 +78,6 @@ def test_bad_config(tmp_path, monkeypatch, body, msg):
     monkeypatch.setenv("FOURIER_CONFIG", str(cfg))
     with pytest.raises(P.ProviderError, match=msg):
         P.configured()
-
-
-def test_fallback_rows(tmp_path, monkeypatch):
-    s = _db(tmp_path, monkeypatch, sononym=False, ableton=False)
-    q = R.sample_select("id", "classes", "categories", "canonical", "ableton_tags", session=s)
-    got = {r.id: r for r in R.fetch(s, q.order_by(text("id")))}
-    assert set(got) == {1, 2, 3, 4}                         # every file is a candidate
-    assert got[1].canonical == ["class.oneshot", "kick"] and got[1].classes == ["OneShot"]
-    assert got[2].canonical == ["class.loop"] and got[2].classes == ["Loop"]   # path's shape first
-    assert got[3].canonical == ["class.oneshot", "pad"]     # one long event: audio says one-shot
-    assert got[4].canonical == [] and got[4].classes == []  # nothing says anything
-    assert all(r.categories == [] and r.ableton_tags is None for r in got.values())
-
-
-def test_fallback_filters(tmp_path, monkeypatch):
-    s = _db(tmp_path, monkeypatch, sononym=False, ableton=False)
-
-    def ids(field, values):
-        sql, p = R.like_any(field, values, "x", quoted=True, session=s)
-        q = R.sample_select("id", session=s).where(text(sql).bindparams(**p))
-        return sorted(r.id for r in R.fetch(s, q))
-
-    assert ids("classes", ["OneShot"]) == [1, 3]           # the fallback's shape, by Sononym's name
-    assert ids("canonical", ["pad"]) == [3]
-    assert ids("categories", ["Perc Kicks"]) == []         # Sononym's own names: nobody gives them
-    assert ids("ableton_tags", ["Kick"]) == []              # Live isn't in use
-
-
-def test_live_without_sononym_still_votes(tmp_path, monkeypatch):
-    s = _db(tmp_path, monkeypatch, sononym=False, ableton=True)
-    assert P.active(s).names == ("path", "audio", "ableton")
-    sql, p = R.like_any("ableton_tags", ["Kick"], "t", quoted=True, session=s)
-    q = R.sample_select("id", "ableton_tags", session=s).where(text(sql).bindparams(**p))
-    assert [(r.id, r.ableton_tags) for r in R.fetch(s, q)] == [(1, ["Kick"])]
 
 
 def test_sononym_rows_are_as_before(tmp_path, monkeypatch):

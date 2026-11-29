@@ -1051,7 +1051,7 @@ def test_why_limit_help_and_rated_when():
     from fourier.packs.why import _rated_when
     res = CliRunner().invoke(main, ["why", "--help"])
     flat = _flat(res.output)
-    assert "(default 5)" in flat and "--unrecognized (default 20)" in flat
+    assert "(default 5)" in flat and "--unrecognized" not in flat
     assert _rated_when({"rated_at": "2026-01-02T03:04:05+00:00", "source": "cli"}) == \
         " (on 2026-01-02, by fourier review rate)"
     assert _rated_when({"source": "tag"}) == " (by a Live tag)"

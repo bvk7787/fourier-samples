@@ -12,33 +12,26 @@ Sources:
   fourier:audio    Fourier's own analysis of the audio (sample_features: librosa's tempo,
                    onsets and harmonic share, the events, the pYIN root, the key; the audio
                    provider's one-shot / loop)
-  fourier:name     Fourier's reading of the file's name and folders (a tempo written in it;
-                   the path provider's labels)
-  fourier:folder   a folder named only by a tempo ("Loops/174/")
-  fourier:length   the whole-bar tempo a loop's length implies near a measured one
-  acid             the WAV's ACID chunk (its tempo)
+  fourier:name     Fourier's reading of the file's name and folders (a tempo written in it)
+  fourier:folder   a folder that states a tempo ("Loops 126 BPM/")
+  acid             the WAV's ACID chunk (its tempo and beats)
   chunk            the WAV's own root note (its ACID root, else its smpl chunk's unity note)
 
-The build's choices (with Sononym: exactly what curation chose before this module existed;
-without it: the fallback chain, unchanged):
+The build's choices (exactly what curation chose before this module existed):
 
   tempo, a loop's  curation's chain (packs/curate._resolve_tempo): a tempo the filename states
                    when the length agrees (or snapped to it within 3%);
-                   else the classifier's tempo (Sononym's; without Sononym the tempo written
-                   in the path), else Fourier's own, each tried at x1, x2 and x0.5 and taken
-                   when the loop is then whole bars; without Sononym then the WAV's ACID
-                   tempo, the name's other tempo forms, a tempo folder and the loop's length
-  tempo_reliable   Sononym's flag (bpm_confidence over 0.6); never set without Sononym
+                   else Sononym's tempo, else Fourier's own, each tried at x1, x2 and x0.5
+                   and taken when the loop is then whole bars
+  tempo_reliable   Sononym's flag (bpm_confidence over 0.6)
   tempo, a one-shot's  Fourier's own tempo, where Sononym's tempo is reliable
-  shape            Sononym's class; without Sononym the path provider's (the file's own name
-                   or folder), else the audio provider's
-  root             Sononym's base note when its confidence is over 0.4 (MIDI 12-84); without
-                   Sononym the WAV's own root note (12-108). Curation's retune then takes a
-                   note in the name, or pYIN at build time, and records which (root_src)
+  shape            Sononym's class
+  root             Sononym's base note when its confidence is over 0.4 (MIDI 12-84).
+                   Curation's retune then takes a note in the name, or pYIN at build time,
+                   and records which (root_src)
 
-Fourier's own readings (own_*) are computed whether or not Sononym is there, and reported
-(`fourier why`, `fourier tools db-stats --disagreements`), not used to pick: a build with
-Sononym picks as it always has.
+Fourier's own readings (own_*) are computed and reported (`fourier why`, `fourier tools
+db-stats --disagreements`), not used to pick.
 """
 from __future__ import annotations
 
@@ -49,26 +42,23 @@ SONONYM = "sononym"
 AUDIO = "fourier:audio"
 NAME = "fourier:name"
 FOLDER = "fourier:folder"
-LENGTH = "fourier:length"
 ACID = "acid"
 CHUNK = "chunk"
-SOURCES = (SONONYM, AUDIO, NAME, FOLDER, LENGTH, ACID, CHUNK)
+SOURCES = (SONONYM, AUDIO, NAME, FOLDER, ACID, CHUNK)
 
 # how `fourier why` names a source
 SAID_BY = {SONONYM: "Sononym", AUDIO: "Fourier's own analysis", NAME: "its name",
-           FOLDER: "its folder's name", LENGTH: "its length", ACID: "the WAV's ACID chunk",
+           FOLDER: "its folder's name", ACID: "the WAV's ACID chunk",
            CHUNK: "the WAV's root note"}
 
 # curation's tempo chain names its steps as the manifest's bpm_src does; their sources
-_CHAIN = {"name": NAME, "librosa": AUDIO, "acid": ACID, "folder": FOLDER, "length": LENGTH}
+_CHAIN = {"name": NAME, "librosa": AUDIO, "folder": FOLDER}
 # curation's retune names where a root came from (root_src); their sources
 _ROOT_SRC = {"name": NAME, "pyin": AUDIO, "chunk": CHUNK}
 
-# the build's root note: Sononym's base note above this confidence, in this MIDI range; the
-# WAV's own root note (without Sononym) in the wider range
+# the build's root note: Sononym's base note above this confidence, in this MIDI range
 SONONYM_ROOT_CONF = 0.4
 SONONYM_ROOT_RANGE = (12, 84)
-CHUNK_ROOT_RANGE = (12, 108)
 
 # Fourier's own readings. Pitched: pYIN found one clear pitch (when it ran), else mostly
 # harmonic (HPSS share) and focused on one pitch class (chroma concentration)
@@ -104,35 +94,27 @@ class Reading:
     source: str | None = None
 
 
-def measured_by(fallback: bool) -> str:
-    """Whose measurements the classifier's descriptor fields (brightness, harmonicity, bpm,
-    ...) hold: Sononym's, else Fourier's own (rows.field_source has each field's)."""
-    return AUDIO if fallback else SONONYM
-
-
 # ---------------------------------------------------------------------------
 # What the build uses
 # ---------------------------------------------------------------------------
 
-def tempo_source(chain_src: str | None, fallback: bool) -> str | None:
-    """The source of curation's tempo chain's step (the manifest's bpm_src): its "sononym"
-    step reads the classifier's tempo, which without Sononym is the one written in the path."""
+def tempo_source(chain_src: str | None) -> str | None:
+    """The source of curation's tempo chain's step (the manifest's bpm_src)."""
     if chain_src is None:
         return None
     if chain_src == "sononym":
-        return NAME if fallback else SONONYM
+        return SONONYM
     return _CHAIN.get(chain_src, chain_src)
 
 
-def loop_tempo(r, fallback: bool) -> tuple[Reading, str | None]:
+def loop_tempo(r) -> tuple[Reading, str | None]:
     """(the tempo a loop is filed at, as Reading, and the chain's own step name, which the
     manifest records as bpm_src): curation's chain, unchanged."""
     from ..packs import curate as C
     bpm, src = C._resolve_tempo(getattr(r, "filename", None), getattr(r, "duration_s", None),
                                 getattr(r, "bpm", None), getattr(r, "tempo_bpm", None),
-                                C._fallback_tempos(r) if fallback else None,
                                 path=getattr(r, "path", None))
-    return Reading(bpm, tempo_source(src, fallback) if bpm is not None else None), src
+    return Reading(bpm, tempo_source(src) if bpm is not None else None), src
 
 
 def tempo_reliable(r) -> Reading:
@@ -149,42 +131,26 @@ def oneshot_tempo(r) -> Reading:
     return Reading()
 
 
-def root(r, fallback: bool) -> Reading:
+def root(r) -> Reading:
     """The root note curation retunes from before its name and pYIN steps: Sononym's base
-    note when sure enough, else (without Sononym) the WAV's own root note."""
+    note when sure enough."""
     bn, conf = getattr(r, "base_note", None), getattr(r, "base_note_confidence", None)
     if (bn is not None and conf is not None and conf > SONONYM_ROOT_CONF
             and SONONYM_ROOT_RANGE[0] <= bn <= SONONYM_ROOT_RANGE[1]):
-        return Reading(bn, measured_by(fallback))
-    rn = getattr(r, "root_note", None)
-    if fallback and rn is not None and CHUNK_ROOT_RANGE[0] <= rn <= CHUNK_ROOT_RANGE[1]:
-        return Reading(float(rn), CHUNK)
+        return Reading(bn, SONONYM)
     return Reading()
 
 
-def shape(r, fallback: bool) -> Reading:
-    """One-shot or loop ("oneshot", "loop", None) as the classifier calls it."""
-    classes = getattr(r, "classes", None) or []
-    got = "loop" if "Loop" in classes else "oneshot" if "OneShot" in classes else None
-    if got is None:
-        return Reading()
-    if not fallback:
-        return Reading(got, SONONYM)
-    from .shadow import shape_labels
-    named = shape_labels(getattr(r, "rel_path", None) or getattr(r, "path", None) or "")
-    return Reading(got, NAME if named else AUDIO)
-
-
-def recorded(rec: dict, fallback: bool) -> dict:
+def recorded(rec: dict) -> dict:
     """What the why log keeps for a picked file (curation's record of it): the source of its
     tempo and its root, when it has them."""
     out = {}
     if rec.get("bpm") is not None:
-        out["tempo"] = (tempo_source(rec.get("bpm_src"), fallback) if rec.get("bpm_src")
+        out["tempo"] = (tempo_source(rec.get("bpm_src")) if rec.get("bpm_src")
                         else AUDIO)          # a one-shot's tempo (oneshot_tempo)
     rs = rec.get("root_src")
     if rs is not None and rec.get("retune") is not None:
-        out["root"] = measured_by(fallback) if rs == "detect" else _ROOT_SRC.get(rs, rs)
+        out["root"] = SONONYM if rs == "detect" else _ROOT_SRC.get(rs, rs)
     return out
 
 
@@ -217,11 +183,6 @@ def own_pitched(hpr, chroma, root_midi=None, root_at=None) -> bool | None:
     if hpr is None or chroma is None:
         return None
     return hpr >= OWN_PITCHED_HPR and chroma >= OWN_PITCHED_CHROMA
-
-
-def own_tonal(hpr, chroma) -> bool:
-    """Fourier's own tonal call (OWN_TONAL_HPR, OWN_TONAL_CHROMA): what the key step reads."""
-    return hpr is not None and chroma is not None and hpr >= OWN_TONAL_HPR and chroma >= OWN_TONAL_CHROMA
 
 
 def sononym_pitched(harmonicity, pitch_confidence) -> bool | None:

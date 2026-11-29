@@ -310,3 +310,13 @@ def test_a_users_shape_folder_rules_rebuild_the_labels(monkeypatch):
     monkeypatch.undo()
     monkeypatch.setattr(SH, "GRID_MIN_BEATS", SH.GRID_MIN_BEATS + 4)
     assert SH.rules_version(SH.AUDIO) != before[SH.AUDIO]
+
+
+def test_shaken_percussion_is_labeled_percussion():
+    """Shaken percussion reads as hand percussion (PERC's label) by its path words, as congas
+    and bongos do; a hi-hat stays a hat."""
+    from fourier.metadata import shadow as SH
+    for rel in ("Perc/Grain Shaker.wav", "Acme/Tambourine B.wav", "Northwind/Cabasa C.wav",
+                "Acme/Maraca Pair D.wav", "Acme/Conga D.wav", "Northwind/Bongo Pair Q.wav"):
+        assert "perc.hand" in SH.path_labels(rel) and "hat" not in SH.path_labels(rel), rel
+    assert "hat" in SH.path_labels("Hats/Closed Hat 01.wav")

@@ -3,7 +3,6 @@ index and its unit rows, the analysis steps' writes, the CQT filters and the pYI
 does the same arithmetic as before, so picks and audio don't move."""
 import numpy as np
 import pytest
-from click.testing import CliRunner
 from sqlalchemy import event, text
 
 from fourier.analysis import clap_features as CF
@@ -195,30 +194,6 @@ def test_analysis_steps_write_a_batch_with_one_query(db, feature_selects):
         rows = s.execute(text("SELECT count(*), count(onset_rate_hz), count(clap_embedding), "
                               "count(n_events), count(is_clipped) FROM sample_features")).one()
     assert tuple(rows) == (60, 60, 60, 30, 60)
-
-
-def test_the_derived_step_computes_nothing_without_sononym(db, feature_selects):
-    """Without Sononym the derived step's columns stay empty: it says so and marks every
-    sample done in a few statements (a query and a write a sample before)."""
-    from fourier.cli import main
-    with S.session_scope() as s:
-        for i in range(1, 201):
-            s.add(Sample(id=i, path=f"/l/Acme/{i}.wav", filename=f"{i}.wav", duration_s=0.5))
-        s.add(SampleFeatures(sample_id=7, n_events=1))
-    S._engine = S._SessionLocal = None
-    seen = feature_selects
-    seen.clear()
-    r = CliRunner().invoke(main, ["--db", str(db), "tools", "analyze", "--only", "derived"])
-    assert r.exit_code == 0, r.output
-    out = " ".join(r.output.split())
-    assert "none to compute without Sononym" in out and "200 samples marked done (199 new rows)" in out
-    assert len(seen) < 50, len(seen)                    # a few counts, none a sample
-    with S.session_scope() as s:
-        got = s.execute(text("SELECT count(*), count(derived_computed_at), count(sub_weight), "
-                             "count(n_events) FROM sample_features")).one()
-    assert tuple(got) == (200, 200, 0, 1)
-    r = CliRunner().invoke(main, ["--db", str(db), "tools", "analyze", "--only", "derived"])
-    assert "All samples already have derived features" in r.output
 
 
 def test_chroma_builds_its_filters_once(monkeypatch):

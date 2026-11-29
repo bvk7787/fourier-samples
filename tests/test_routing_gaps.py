@@ -152,7 +152,7 @@ def test_a_slot_passes_over_a_take_far_under_its_role_level(tmp_path):
     ("Acme/Kit/Vqx/sd_zq050.wav", None, "SNARES"),                             # no drum in the folder: the prefix
 ])
 def test_a_prefix_in_a_folder_naming_two_drums(rel, canon, want):
-    assert C._drum_named_in(rel.rsplit("/", 1)[-1], rel, False, canon, None) == want, rel
+    assert C._drum_named_in(rel.rsplit("/", 1)[-1], rel, canon, None) == want, rel
 
 
 # --- frame chains -----------------------------------------------------------------------------

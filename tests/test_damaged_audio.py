@@ -64,6 +64,16 @@ def test_the_scan_leaves_a_damaged_file_out_and_names_why(lib):
     assert c["error_files"] == [f"{lib / 'Acme' / 'Snare 02.wav'} ({WHY})"]
 
 
+def _sononym_rows():
+    """A Sononym row for every scanned sample: the analysis steps cover what Sononym analyzed."""
+    from sqlalchemy import text
+
+    from fourier.db.models import SononymMeta
+    with S.session_scope() as s:
+        for (i,) in s.execute(text("SELECT id FROM samples")).all():
+            s.add(SononymMeta(sample_id=i, classes=["OneShot"], categories=["Perc Snares"]))
+
+
 def _stand_in(path):
     """A CLAP stand-in that reads the audio as CLAP does: zeros when it can't."""
     try:
@@ -85,6 +95,7 @@ def test_a_damaged_file_scanned_before_is_left_out_once_and_holds_no_note(lib, t
     with monkeypatch.context() as mp:
         mp.setattr(IMP, "not_finite", lambda path: False, raising=False)   # an older version's scan
         assert IMP.scan_filesystem(lib)["created"] == 2
+    _sononym_rows()
     monkeypatch.setattr(CF, "embed_audio_file", _stand_in)
     db = str(tmp_path / "t.db")
     S._engine = S._SessionLocal = None
@@ -174,6 +185,7 @@ def test_librosa_leaves_out_a_file_damaged_past_claps_window(lib, tmp_path, monk
     with monkeypatch.context() as mp:
         mp.setattr(IMP, "not_finite", lambda path: False, raising=False)
         assert IMP.scan_filesystem(lib)["created"] == 1
+    _sononym_rows()
     db = str(tmp_path / "t.db")
     S._engine = S._SessionLocal = None
     res = CliRunner().invoke(main, ["--db", db, "tools", "analyze", "--only", "librosa"])

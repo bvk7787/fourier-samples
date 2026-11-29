@@ -518,9 +518,9 @@ def test_a_small_three_vendor_library_fills_its_drums_and_loops(tmp_path):
     out = _flat(b.run("build", "--dry-run"))
     assert "Nothing was written" in out and not (b.home / "run").exists(), list((b.home / "run").iterdir())
 
-    # before any scan, why says so (not "every sample is recognized")
-    out = _flat(b.run("why", "--detail", "--unrecognized"))
-    assert "No samples in the database yet" in out, out
+    # before any scan, why says so
+    out = _flat(b.run("why", "Kick 01", ok=False))
+    assert "nothing is scanned yet" in out, out
     out = b.run("build")                               # no CATEGORY: the whole build, as --all
     flat = _flat(out)
     assert "UserWarning" not in out and "warnings.warn" not in out and "n_fft" not in out

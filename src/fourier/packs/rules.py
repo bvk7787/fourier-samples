@@ -485,13 +485,13 @@ def _drum_named_first(text, canon=None, ab_tags=None):
     return min(at, key=lambda c: (at[c], c))
 
 
-def _drum_name_wins(name, canon, ab_tags, rel=None, fallback=False):
+def _drum_name_wins(name, canon, ab_tags, rel=None):
     """The drum category a one-shot's name names (_drum_named_in) when a classifier also files
     it with a drum (a DRUM_NAME_RULES category, by its canonical labels or Live's tags) and
     not with VOX, else None. Such a file is the drum rule's, ahead of the acoustic and organ
     reservations (a "Bell Kick 3", a "Brass Rim 2", an organ maker's drum machine "Snare"),
     except in an orchestra library's section folders (ORCH_PATH_RE)."""
-    dn = _drum_named_in(name, rel, fallback, canon, ab_tags)
+    dn = _drum_named_in(name, rel, canon, ab_tags)
     if not dn or _orch_path(rel) is not None:
         return None
     from .curate_config import ABLETON_TAGS_BY_CATEGORY, CATEGORIES
@@ -577,12 +577,6 @@ def _key_noise_named(name, rel=None) -> bool:
     return False
 
 
-_SHAKEN_RE = re.compile(r"(?<![a-z])(?:shaker|tambourine|tamb|cabasa|maraca)s?(?![a-z])", re.I)
-_HAT_WORD_RE = re.compile(r"hi-?hats?|hihats?|(?<![a-z])(?:hat|hats)(?![a-z])"
-                          r"|(?<![a-z])(?:hh|ch)" + _ABBR_END + r"|(?<![a-z+])oh" + _ABBR_END, re.I)
-_PERC_FOLDER_RE = re.compile(r"(?<![a-z])(?:percs?|percussions?)(?![a-z])", re.I)
-
-
 # a two-letter drum abbreviation, "_" and a letters+digits code opening a name: a pack's prefix
 # ("sd_qz030"), and the abbreviations alone (what a name says with them blanked out)
 _DRUM_PREFIX_RE = re.compile(r"^(?:bds?|sd|hh|ch|oh|cy)_[a-z]+\d+(?![a-z])", re.I)
@@ -600,15 +594,13 @@ def _not_drum_votes(canon, ab_tags) -> bool:
     return bool(son) and bool(ab) and not (son | ab) & {cat for _rx, cat in DRUM_NAME_RULES}
 
 
-def _drum_named_in(name, rel=None, fallback=False, canon=None, ab_tags=None):
+def _drum_named_in(name, rel=None, canon=None, ab_tags=None):
     """_drum_named, read with the file's folder and, given them, its classifier labels and
     Live's tags (DRUM_NAME_FROM's notes): a pack's prefix ("sd_qz030") yields to a folder
     that names a drum; a drum named only by an abbreviation in a folder named for voices
     (DRUM_ABBR_NOT_FOLDER_RE) is none; a drum word beside a tonal sound's word
     (DRUM_NAME_TONAL_RE) is none when the name carries a note, or when both classifiers speak
-    and neither says drum. Without Sononym (fallback) a shaker or tambourine (HATS by its
-    name) in a percussion folder ("Perc/...") is PERC's, as its folder says, unless its name
-    also says hi-hat."""
+    and neither says drum."""
     dn = _drum_named(name)
     if not dn:
         return dn
@@ -629,12 +621,6 @@ def _drum_named_in(name, rel=None, fallback=False, canon=None, ab_tags=None):
         from .curate import _NOTE_TOKEN
         if _NOTE_TOKEN.search(stem) or _not_drum_votes(canon, ab_tags):
             return None
-    if not (fallback and dn == "HATS" and folder):
-        return dn
-    from .curate_config import CATEGORIES
-    if _SHAKEN_RE.search(stem) and not _HAT_WORD_RE.search(stem) and _PERC_FOLDER_RE.search(folder) \
-            and "PERC" in CATEGORIES:
-        return "PERC"
     return dn
 
 

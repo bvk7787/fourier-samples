@@ -2,7 +2,6 @@
 number an analyzer agrees with), a folder's ("126_BPM", "Loops (126BPM)"); names that mark a
 phrase by a key then a tempo or a leading tempo; and a late start on silence moved to the
 front, for phrases too (packs/curate._resolve_tempo, BPM_NAME_RE, _rotate_and_slice)."""
-from collections import namedtuple
 from types import SimpleNamespace
 
 import numpy as np
@@ -55,7 +54,7 @@ def test_a_decimal_name_tempo_is_explicit():
     ("Acme 128 bpm/Loops/90 BPM", [90.0, 128.0]),          # the nearest first
     ("Drum Loops/70 - 95 bpm", []),                         # a range
     ("Loops/120-130 BPM", []),
-    ("Loops/174", []),                                       # number-only: the fallback's
+    ("Loops/174", []),                                       # number-only: no "BPM"
     ("Qx 300 BPM", []),
 ])
 def test_folder_tempos(folder, want):
@@ -73,14 +72,7 @@ def test_a_folder_tempo_wins_at_whole_beats():
     assert C._resolve_tempo("Qx 100bpm.wav", _beats(8, 100), None, None, path=p) == (100.0, "name")
     assert C._resolve_tempo("Qx_31_F.wav", _beats(16, 100), 100.0, None, path=p) == (100.0, "sononym")
     from fourier.metadata.resolve import FOLDER, tempo_source
-    assert tempo_source("folder", False) == FOLDER
-
-
-def test_a_number_only_folder_without_sononym_takes_whole_beats_too():
-    Row = namedtuple("Row", "filename rel_path path duration_s acid_bpm acid_beats tempo_bpm")
-    r = Row("Qx Seq.wav", "Acme/Loops/120/Qx Seq.wav", "/l/SampleLibrary/Acme/Loops/120/Qx Seq.wav",
-            _beats(20, 120), None, None, None)
-    assert C._resolve_tempo(r.filename, r.duration_s, None, None, C._fallback_tempos(r)) == (120.0, "folder")
+    assert tempo_source("folder") == FOLDER
 
 
 def test_why_says_when_the_bars_are_odd(tmp_path):

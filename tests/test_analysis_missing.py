@@ -24,6 +24,7 @@ def db(tmp_path, monkeypatch, request):
             s.add(Sample(id=i, path=p, rel_path=p.split("SampleLibrary/")[1],
                          filename=f"Kick {i:02d}.wav", duration_s=0.4))
             s.add(SampleFeatures(sample_id=i))
+            s.add(SononymMeta(sample_id=i, classes=["Loop"], categories=["Perc Loops"]))
         s.add(MissingFile(sample_id=GONE, path="/lib/SampleLibrary/Acme/Qxvwz/Kick 02.wav"))
         s.add(MissingFile(sample_id=REUSED, path="/lib/SampleLibrary/Acme/Old/Gone.wav"))
     yield path
@@ -49,27 +50,13 @@ def test_no_step_reads_a_missing_file(db, monkeypatch, step):
         return iter(())
     monkeypatch.setattr(E, "_results", results)
     monkeypatch.setattr(E, "_on_this_machine", lambda items: items)
-    args = ["--db", str(db), "tools", "analyze", "--only", step]
-    if step == "loop-trim":
-        monkeypatch.setattr(E, "_fallback_loop", lambda smp: True)
-    CliRunner().invoke(main, args)
+    if step == "loop-trim":          # (every class: the step's own loop filter aside)
+        CliRunner().invoke(E.enrich_loop_trim, ["--all-classes"])
+    else:
+        CliRunner().invoke(main, ["--db", str(db), "tools", "analyze", "--only", step])
     assert read, f"{step} read nothing"
     assert not [r for r in read if "Kick 02" in r], read
     assert [r for r in read if "Kick 04" in r]
-
-
-def test_derived_reads_no_missing_file(db, monkeypatch):
-    from fourier.cli import enrich as E
-    from fourier.cli import main
-    with S.session_scope() as s:              # no header facts yet: the step reads the files
-        s.query(Sample).update({Sample.duration_s: None})
-    seen = []
-    real = E.fill_file_info
-    monkeypatch.setattr(E, "fill_file_info", lambda s, samples: seen.extend(x.id for x in samples)
-                        or real(s, samples))
-    r = CliRunner().invoke(main, ["--db", str(db), "tools", "analyze", "--only", "derived"])
-    assert r.exit_code == 0, r.output
-    assert sorted(seen) == [1, 3, 4]
 
 
 def test_missing_samples_arent_left_to_analyze(db):

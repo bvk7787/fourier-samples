@@ -98,14 +98,18 @@ def test_the_ratings_csv_takes_an_optional_scope(tmp_path, monkeypatch):
 
 def test_rating_reach_reads_hashes_lengths_and_numbered_sets(tmp_path):
     from fourier.db import session as sess
-    from fourier.db.models import Sample
+    from fourier.db.models import Sample, SononymMeta
+    from fourier.metadata.rows import forget_current
     sess._engine = sess._SessionLocal = None
     sess.init_db(tmp_path / "library.db")
+    forget_current()
     s = sess.get_session()
     rows = [(LEAD[0], 59, None, 1.0), (LEAD[1], 61, None, 1.0), (LEAD[2], 62, None, 1.0),
             (WAV, None, "h1", 4.0), (p("Vqx/Other/Copy Of Brk.wav"), None, "h1", 4.0)]
-    for path, root, h, d in rows:
-        s.add(Sample(path=path, filename=path.rsplit("/", 1)[1], root_note=root, file_hash=h, duration_s=d))
+    for i, (path, root, h, d) in enumerate(rows, 1):
+        s.add(Sample(id=i, path=path, filename=path.rsplit("/", 1)[1], file_hash=h, duration_s=d))
+        s.add(SononymMeta(sample_id=i, classes=["OneShot"], categories=[], base_note=root,
+                          base_note_confidence=0.9 if root is not None else None))
     s.commit()
     s.close()
     try:
@@ -116,6 +120,7 @@ def test_rating_reach_reads_hashes_lengths_and_numbered_sets(tmp_path):
         assert reach.dropped(p("Vqx/Other/Copy Of Brk.wav"), "h1", 4.0) == WAV
     finally:
         C._REACH.clear()
+        forget_current()
         sess._engine = sess._SessionLocal = None
 
 

@@ -1,24 +1,18 @@
 """Which metadata providers a build uses.
 
-  sononym   a classifier: classes (one-shot / loop), categories and measurements, from
+  sononym   the classifier: classes (one-shot / loop), categories and measurements, from
             Sononym's analysis (`fourier tools scan`)
   ableton   tags: Live's auto-tags (`fourier tools scan --only ableton`), extra category votes
-  path      fallback classifier: labels from folder and file names (metadata/shadow.py)
-  audio     fallback classifier: one-shot or loop from Fourier's own measurements
-  fourier:sound  the sound model (metadata/sound.py): a category and a shape from the CLAP
-            embedding and Fourier's own measurements, when there are weights trained on this
-            library (metadata/train.py).
-            Without Sononym it places what the names leave open (curate.compute_homes); with
-            Sononym it is a report. It is on whenever its weights are, not named here
+  path, audio  the built-in providers (metadata/shadow.py): their labels are recorded and
+            scored against Sononym's, and route nothing
+  fourier:sound  the sound model (metadata/sound.py): a report only, on whenever its
+            weights are, not named here
 
 Sononym is required: `fourier tools scan` and `fourier build` stop without its database
 (cli/ingest.require_sononym). By default a build uses Sononym and Live when the library has
 their data. fourier.toml can name them instead, and the list must include sononym:
 
     providers = ["sononym", "ableton"]      # or ["sononym"]: Live's tags left out
-
-A database with no Sononym rows (one an older version filled from a walk) still builds with
-path and audio as the classifier until that fallback is removed.
 """
 from __future__ import annotations
 
@@ -26,11 +20,9 @@ from dataclasses import dataclass
 
 from sqlalchemy import text
 
-SONONYM, ABLETON, PATH, AUDIO = "sononym", "ableton", "path", "audio"
+SONONYM, ABLETON = "sononym", "ableton"
 SOUND = "fourier:sound"         # metadata/sound.py: on with its weights, never in `providers`
-KNOWN = (SONONYM, ABLETON, PATH, AUDIO)
 CONFIGURABLE = (SONONYM, ABLETON)          # what fourier.toml's providers may name
-FALLBACK = (PATH, AUDIO)
 
 
 class ProviderError(RuntimeError):
@@ -40,13 +32,9 @@ class ProviderError(RuntimeError):
 @dataclass(frozen=True)
 class Active:
     names: tuple            # every provider in use
-    classifiers: tuple      # the ones whose labels and measurements route samples, in priority order
+    classifiers: tuple      # the one whose labels and measurements route samples: (sononym,)
     tags: tuple             # tag providers (extra category votes)
     source: str             # "fourier.toml" or "auto"
-
-    @property
-    def fallback(self) -> bool:
-        return SONONYM not in self.classifiers
 
 
 def configured() -> list[str] | None:
@@ -84,11 +72,9 @@ def active(session) -> Active:
         source = "fourier.toml"
         if names is None:
             source = "auto"
-            names = [p for p in (SONONYM, ABLETON) if has_data(session, p)]
-        classifiers = (SONONYM,) if SONONYM in names else FALLBACK
+            names = [SONONYM, *([ABLETON] if has_data(session, ABLETON) else [])]
         tags = (ABLETON,) if ABLETON in names else ()
-        _CACHE[key] = Active(tuple(dict.fromkeys([*classifiers, *tags, *names])), classifiers, tags,
-                             source)
+        _CACHE[key] = Active(tuple(dict.fromkeys([SONONYM, *tags, *names])), (SONONYM,), tags, source)
     return _CACHE[key]
 
 
@@ -98,5 +84,4 @@ def forget() -> None:
 
 
 def describe(a: Active) -> str:
-    fb = " (no Sononym: file names and audio classify)" if a.fallback else ""
-    return f"providers: {', '.join(a.names)} [{a.source}]{fb}"
+    return f"providers: {', '.join(a.names)} [{a.source}]"

@@ -310,16 +310,8 @@ curate_config:
 
 curate:
   MERGE_COS: engine
-  CLAP_FALLBACK_MIN: engine
-  CLAP_FALLBACK_MARGIN: engine
-  CLAP_FALLBACK_PREFER: engine
-  CLAP_FALLBACK_PREFER_MARGIN: engine
   SOUND_MODEL_MIN: engine
-  SOUND_MODEL_OVERRIDE_MIN: engine
-  CLAP_REHOME_MARGIN: engine
-  ANON_LOOP_HAR_MAX: engine
   RELEASE_QUIET_DB: engine
-  ANON_LOOP_ONSET_MIN_HZ: engine
   NAME_SHARE: engine
   DEFAULT_PER_FAMILY: knob:size
   MIN_PER_FAMILY: knob:size
@@ -379,21 +371,13 @@ curate:
   LOOP_PAD_DBFS: correctness
   LOOP_SILENT_SHARE_MAX: taste
   LOOP_SILENT_DB: correctness
-  DERIVED_BAR_COUNTS: correctness
   TEMPO_DERIVE_TOL: correctness
-  GRID_MAX_HARMONIC: correctness
-  GRID_MIN_ONSETS_PER_BAR: correctness
-  GRID_FIT_MIN: correctness
-  GRID_TOL: correctness
-  GRID_LAG_MAX_S: correctness
-  GRID_MAX_S: correctness
   STICKY_SHARE: engine
   SIBLING_COS: engine
 
 naming:
   NAME_CAP: taste
   NAME_MAX_CHARS: taste
-  MUSICAL_HAR_MIN: taste
   CLAP_Z: taste
   CLAP_Z_FALLBACK: taste
   TRAIT_MIN_Z: taste

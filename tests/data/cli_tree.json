@@ -885,7 +885,7 @@
  },
  "fourier doctor": {
   "group": false,
-  "help": "Check what a build needs: the config, the library and its database (and how many of\nits files a cloud drive keeps only online), the providers (Sononym, Live, the built-in\nfallback), the analysis, the CLAP model and index, and the devices, and estimate the\nanalysis and build time (from this machine's last runs, else built-in reference rates).\nOK is ready, WARN worth a look, NEXT what the first build does itself (scan, analyze, index,\ndownload the model) and FAIL what would stop a build; it exits non-zero only on a FAIL.\n\n\b\n  fourier doctor",
+  "help": "Check what a build needs: the config, the library and its database (and how many of\nits files a cloud drive keeps only online), the providers (Sononym, Live), the analysis, the CLAP model and index, and the devices, and estimate the\nanalysis and build time (from this machine's last runs, else built-in reference rates).\nOK is ready, WARN worth a look, NEXT what the first build does itself (scan, analyze, index,\ndownload the model) and FAIL what would stop a build; it exits non-zero only on a FAIL.\n\n\b\n  fourier doctor",
   "hidden": false,
   "params": [],
   "short_help": "Check what a build needs and estimate how long it takes."
@@ -2327,7 +2327,7 @@
  },
  "fourier tools analyze": {
   "group": false,
-  "help": "Analyze the audio curation reads, step by step (`fourier build` does this after its\nscan). Incremental: only samples not done yet. The steps: derived features (from\nSononym's), librosa features, CLAP embeddings and their index, sample-chain events,\nquality, Sononym's folded tempo, loop trims, Fourier's own roots (pYIN) and keys, and the\nsound model's labels (without Sononym, trained on the library first when it has none).\nFourier's own analysis runs with or without Sononym; `--only own` fills it in on a\nlibrary analyzed before it existed.\nFiles a cloud drive keeps only online are skipped unless --download is given.\n\n\b\n  fourier tools analyze\n  fourier tools analyze --only clap\n  fourier tools analyze --only own\n  fourier tools analyze --status",
+  "help": "Analyze the audio curation reads, step by step (`fourier build` does this after its\nscan). Incremental: only samples not done yet. The steps: derived features (from\nSononym's), librosa features, CLAP embeddings and their index, sample-chain events,\nquality, Sononym's folded tempo, loop trims, Fourier's own roots (pYIN) and keys, and the\nsound model's labels (a report, when `fourier tools train` made one). `--only own` fills\nin Fourier's own analysis on a library analyzed before it existed.\nFiles a cloud drive keeps only online are skipped unless --download is given.\n\n\b\n  fourier tools analyze\n  fourier tools analyze --only clap\n  fourier tools analyze --only own\n  fourier tools analyze --status",
   "hidden": false,
   "params": [
    {
@@ -2843,7 +2843,7 @@
  },
  "fourier tools train": {
   "group": false,
-  "help": "Train the sound model on your library: a small classifier over each sample's CLAP\nembedding and Fourier's own measurements, taught by how your sample makers named their\nfiles and folders (and your ratings), never by Sononym's or Live's analysis. About a\nminute; it reads the database only. Without Sononym a build trains one by itself once\nyour library's names label enough samples, and places with it what no name rule\nrecognizes; this trains it now (or again). A model is kept only when it's reliable on the\npacks it didn't learn from (--keep keeps it anyway). The weights and the report stay in\nyour Fourier home: they're learned from your library, whose licences are yours.\n\n\b\n  fourier tools train\n  fourier tools analyze --only sound    # label the library with it (a build does this)",
+  "help": "Train the sound model on your library: a small classifier over each sample's CLAP\nembedding and Fourier's own measurements, taught by how your sample makers named their\nfiles and folders (and your ratings), never by Sononym's or Live's analysis. About a\nminute; it reads the database only. Its labels are a report (`fourier why`): Sononym\nroutes. A model is kept only when it's reliable on the\npacks it didn't learn from (--keep keeps it anyway). The weights and the report stay in\nyour Fourier home: they're learned from your library, whose licences are yours.\n\n\b\n  fourier tools train\n  fourier tools analyze --only sound    # label the library with it (a build does this)",
   "hidden": false,
   "params": [
    {
@@ -3035,7 +3035,7 @@
  },
  "fourier why": {
   "group": false,
-  "help": "Where a sample landed and which routing rule put it there, or, for one the master left\nout, why the last build left it out (the per-vendor share, a near-duplicate of which\nfile, a category's gate, the budget, or a category the library can't fill). QUERY is a\nfull source path or a piece of a file name / library path.\n\n\b\n  fourier why \"Kick Round 03\"\n  fourier why --rules\n  fourier why --unrecognized",
+  "help": "Where a sample landed and which routing rule put it there, or, for one the master left\nout, why the last build left it out (the per-vendor share, a near-duplicate of which\nfile, a category's gate, the budget, or a category the library can't fill). QUERY is a\nfull source path or a piece of a file name / library path.\n\n\b\n  fourier why \"Kick Round 03\"\n  fourier why --rules",
   "hidden": false,
   "params": [
    {
@@ -3084,7 +3084,7 @@
    },
    {
     "default": "None",
-    "help": "Most samples to explain (default 5), or to list with --unrecognized (default 20).",
+    "help": "Most samples to explain (default 5).",
     "hidden": false,
     "is_flag": false,
     "kind": "Option",
@@ -3100,23 +3100,7 @@
    },
    {
     "default": "False",
-    "help": "List the samples no name rule recognized, and those recognized that no category took (without Sononym), and what to do about them.",
-    "hidden": false,
-    "is_flag": true,
-    "kind": "Option",
-    "multiple": false,
-    "name": "unrecognized",
-    "nargs": 1,
-    "opts": [
-     "--unrecognized"
-    ],
-    "required": false,
-    "show_default": false,
-    "type": "boolean"
-   },
-   {
-    "default": "False",
-    "help": "Every rule that matched, the classifiers' votes and labels, and the scores",
+    "help": "Every rule that matched, the classifiers' votes, and the scores",
     "hidden": false,
     "is_flag": true,
     "kind": "Option",

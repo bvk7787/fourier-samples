@@ -5,7 +5,6 @@ routes nothing, and the synthetic golden is unchanged (synthetic_build.py --chec
 from __future__ import annotations
 
 import ast
-import dataclasses
 import inspect
 import json
 from pathlib import Path
@@ -258,7 +257,7 @@ def test_the_provider_labels_every_sample_once(tmp_path, monkeypatch):
     r = CliRunner().invoke(main, args, catch_exceptions=False)
     out = " ".join(r.output.split())
     assert "No sound model: nothing to label" in out                     # no weights: nothing
-    assert "No sound model yet: your library's own names label 143 samples across 24 packs" in out   # (one embedded by another CLAP model)
+    assert "Training" not in out and "No sound model yet" not in out      # the analysis never trains
     monkeypatch.setenv("FOURIER_SOUND_MODEL", str(tmp_path / "m.npz"))
     r = CliRunner().invoke(main, args, catch_exceptions=False)
     out = " ".join(r.output.split())
@@ -323,11 +322,11 @@ def _homes(db):
 WEAK = [(f"Acme/Snare Pack/Misc/one {i + 1:02d}.wav", "hat") for i in range(4)]      # hats in a snare pack
 
 
-def test_why_says_sound_model(tmp_path, monkeypatch):
+def test_why_shows_the_sound_model_as_a_report(tmp_path, monkeypatch):
     from fourier.metadata.providers import active
     from fourier.packs import why as W
     plan = _plan(dump=1)
-    db = _fill(tmp_path / "t.db", plan)
+    db = _fill(tmp_path / "t.db", plan, sononym=True)
     _train(db, tmp_path / "m.npz")
     monkeypatch.setenv("FOURIER_SOUND_MODEL", str(tmp_path / "m.npz"))
     S._engine = S._SessionLocal = None
@@ -338,13 +337,10 @@ def test_why_says_sound_model(tmp_path, monkeypatch):
     s.commit()
     r = W._rows(s, f"{LIB}/Dump/001.wav")[0]
     got = SM.current(s, ids=[r.id])[r.id]
-    docs = {"KICKS": {"sound_homed": {str(r.id): 0.86}}}
-    w = W.explain_row(r, act=active(s), why_docs=docs.get, sound=got)
+    w = W.explain_row(r, act=active(s), why_docs={}.get, sound=got)
     out = "\n".join(W.format_why(w))
-    assert w.decided == ("sound", "KICKS")
-    assert "sound model: KICKS 0.86, no name rule matched" in out
-    assert f"  sound model: {SM.describe_label(got)}" in out and "a report" not in out
-    assert "sound" in W.RULE_IDS
+    assert f"  sound model: {SM.describe_label(got)} (a report: Sononym routes)" in out
+    assert "sound" not in W.RULE_IDS
     s.close()
 
 
@@ -383,15 +379,6 @@ def test_the_synthetic_golden_is_unchanged_with_a_sound_model(tmp_path):
 
 # --- trained on the user's own library ---------------------------------------------------------
 
-def _analyze_sound(db):
-    from fourier.cli import main
-    S._engine = S._SessionLocal = None
-    SM.forget()
-    r = CliRunner().invoke(main, ["--db", str(db), "tools", "analyze", "--only", "sound"],
-                           catch_exceptions=False)
-    return " ".join(r.output.split())
-
-
 def test_the_weights_are_looked_for_in_the_home_then_the_package(tmp_path, monkeypatch):
     home = tmp_path / "fourier-home"
     assert SM.model_path() is None                                       # none anywhere
@@ -410,35 +397,6 @@ def test_the_weights_are_looked_for_in_the_home_then_the_package(tmp_path, monke
     assert SM.model_path() == other
 
 
-def test_no_model_is_trained_when_it_shouldnt_be(tmp_path, monkeypatch):
-    """Not with Sononym (the model would route nothing), not when training is off or
-    $FOURIER_SOUND_MODEL names weights, not below the gate (it says what's missing), and a
-    model the user made by hand in the home is left alone."""
-    home = tmp_path / "fourier-home" / SM.HOME_NAME
-    plan = _plan()
-    db = _fill(tmp_path / "t.db", plan)
-    out = _analyze_sound(db)                                             # 144 < 1,000
-    assert "No sound model yet" in out and "needs 1,000 across 8" in out and not home.exists()
-    monkeypatch.setattr(CC, "SOUND_TRAIN_MIN_LABELS", 100)
-    monkeypatch.setattr(CC, "SOUND_TRAIN_MIN_PACKS", 30)                 # 24 packs < 30
-    assert "across 24 packs" in _analyze_sound(db) and not home.exists()
-    monkeypatch.setattr(CC, "SOUND_TRAIN_MIN_PACKS", 8)
-    monkeypatch.setattr(CC, "SOUND_TRAIN", False)
-    assert "Training" not in _analyze_sound(db) and not home.exists()
-    monkeypatch.setattr(CC, "SOUND_TRAIN", True)
-    monkeypatch.setenv("FOURIER_SOUND_MODEL", "off")
-    assert "Training" not in _analyze_sound(db) and not home.exists()
-    monkeypatch.delenv("FOURIER_SOUND_MODEL")
-    son = _fill(tmp_path / "s.db", plan, sononym=True)
-    assert "Training" not in _analyze_sound(son) and not home.exists()
-    # a model made by hand (no count of what it learned from) stays as it is
-    made = _train(db, tmp_path / "m.npz")
-    home.parent.mkdir(parents=True, exist_ok=True)
-    by_hand = dataclasses.replace(made, trained_on=0).save(home)
-    out = _analyze_sound(db)
-    assert "Training" not in out and SM.load(home).version == by_hand.version
-
-
 def test_tools_train_trains_now(tmp_path):
     from fourier.cli import main
     db = _fill(tmp_path / "t.db", _plan())
@@ -455,35 +413,20 @@ def test_tools_train_trains_now(tmp_path):
     assert r.exit_code == 1 and "no sound model: no sample has a CLAP embedding yet" in " ".join(r.output.split())
 
 
-def test_an_unreliable_model_is_discarded_and_tried_again_only_after_growth(tmp_path, monkeypatch):
+def test_an_unreliable_model_is_discarded(tmp_path, monkeypatch):
     """A model that isn't reliable on the packs it didn't learn from isn't kept: the home
-    gets no weights, the report says why, and builds don't retrain until the library has
-    grown as much as a retrain needs; `tools train --keep` keeps one anyway."""
+    gets no weights and the report says why; `tools train --keep` keeps one anyway."""
     from fourier.cli import main
-    monkeypatch.setattr(CC, "SOUND_TRAIN_MIN_LABELS", 100)
     monkeypatch.setattr(CC, "SOUND_KEEP_MIN_ACCURACY", 1.01)            # nothing is good enough
-    plan = _plan()
-    db = _fill(tmp_path / "t.db", plan)
+    db = _fill(tmp_path / "t.db", _plan())
     home = tmp_path / "fourier-home"
-    out = _analyze_sound(db)
+    S._engine = S._SessionLocal = None
+    r = CliRunner().invoke(main, ["--db", str(db), "tools", "train"], catch_exceptions=False)
+    out = " ".join(r.output.split())
     assert "Not kept: its confident calls agreed with the names only" in out and "(101% needed)" in out
-    assert "No sound model: nothing to label" in out
     assert not (home / SM.HOME_NAME).exists() and not list(home.glob(".*trial*"))
     assert json.loads((home / T.SKIPPED_NAME).read_text())["labelled"] == 144
     assert "## Verdict" in (home / T.REPORT_NAME).read_text() and "Not kept" in (home / T.REPORT_NAME).read_text()
-    assert "Training" not in _analyze_sound(db)                         # not every build
-    monkeypatch.setattr(T, "RETRAIN_MIN_NEW", 10)
-    monkeypatch.setattr(CC, "SOUND_KEEP_MIN_ACCURACY", 0.8)
-    more = [(f"Northwind/Extra Pack/Kicks/Kick X{i:02d}.wav", "kick") for i in range(40)]
-    out = _analyze_sound(_fill(tmp_path / "t2.db", plan + more))
-    assert "Training the sound model again: 184 samples your library's names label now, 144" in out
-    assert (home / SM.HOME_NAME).is_file() and not (home / T.SKIPPED_NAME).exists()
-    # by hand: --keep keeps one that isn't reliable
-    monkeypatch.setattr(CC, "SOUND_KEEP_MIN_ACCURACY", 1.01)
-    (home / SM.HOME_NAME).unlink()
-    S._engine = S._SessionLocal = None
-    r = CliRunner().invoke(main, ["--db", str(db), "tools", "train"], catch_exceptions=False)
-    assert "Not kept" in " ".join(r.output.split()) and not (home / SM.HOME_NAME).exists()
     S._engine = S._SessionLocal = None
     r = CliRunner().invoke(main, ["--db", str(db), "tools", "train", "--keep"], catch_exceptions=False)
     assert (home / SM.HOME_NAME).is_file() and "Kept on request" in (home / T.REPORT_NAME).read_text()

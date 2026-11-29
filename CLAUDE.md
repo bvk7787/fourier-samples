@@ -65,8 +65,8 @@ order. [docs/curation.md](docs/curation.md) has the rules each stage applies.
   resolved and from where.
 - **Metadata comes through providers.** Curation reads `metadata/rows.py`; nothing in `packs/`
   names a provider's tables. Each database column has one source (`db/models.py`,
-  `rows.field_source`). With Sononym and Live present, the fallback providers and the sound
-  model route nothing, so a change to them can't move such a build.
+  `rows.field_source`). Sononym classifies; the built-in path and audio providers and the sound
+  model route nothing (a report), so a change to them can't move a build.
 - **The sound model** learns only from pack names and the user's ratings, never from Sononym's
   or Live's data (`sound.FORBIDDEN`). Weights are never committed.
 - **CLAP is pinned** to one revision (`CLAP_REVISION`: embeddings compare only within one) and
@@ -78,8 +78,8 @@ order. [docs/curation.md](docs/curation.md) has the rules each stage applies.
   reason key in the why log.
 - **The CLI is pinned.** `tests/test_cli_tree.py` holds every command, option and help text.
   After a deliberate change, run `python tests/test_cli_tree.py --write`.
-- **The quiet build reads lines it expects.** Keep `verify: `, `WARN `, `... left empty`,
-  `no rule recognized (top folders` and `New master in place at ` as they are (`cli/quiet.py`).
+- **The quiet build reads lines it expects.** Keep `verify: `, `WARN `, `... left empty` and
+  `New master in place at ` as they are (`cli/quiet.py`).
 - **System differences live in `platforms.py`.** No platform checks anywhere else.
 - **Releases never change.** Don't use `publish --force` or `--no-verify` unless asked.
 - **No code that gets around copy protection**, here or in a plug-in.

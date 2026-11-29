@@ -79,7 +79,7 @@ SNARE = ({"class.oneshot", "snare"}, ["One Shot", "Snare Hit"])
     ("Clap Vqx Pad 2.wav", SNARE, "CLAPS"),
 ])
 def test_a_drum_word_beside_a_tonal_word(fn, votes, want):
-    assert C._drum_named_in(fn, f"Acme/Pack/Vqx/{fn}", False, *votes) == want, fn
+    assert C._drum_named_in(fn, f"Acme/Pack/Vqx/{fn}", *votes) == want, fn
 
 
 def test_why_and_verify_read_the_classifiers_as_the_build_does(tmp_path):

@@ -319,118 +319,6 @@ def _has_drum_tag(ableton_tags):
     return any(t in DRUM_LOOP_TAGS for t in ableton_tags)
 
 
-# the drums a path label names (path.yaml): a file whose own name or folder names one of
-# these is drums, for a drum-loop category's vote (_drum_loop_evidence)
-_DRUM_PATH_LABELS = ("kick", "snare", "clap", "snap", "hat", "tom", "perc.", "cymbal.")
-
-
-def _drum_loop_evidence(r, ab_tags, cfg, audio=True) -> bool:
-    """Without Sononym (the path and audio providers classify): whether a loop shows drums, so
-    a drum-loop category (drum_tag_required) may take its vote. A drum tag (Live's, or the
-    words standing in for it), a drum, break, beat or groove word in the file's own name or
-    folder (_name_tags, path.yaml's drum labels), a drum word in its pack's name for a loop
-    by its own name or folder (_pack_drum_named), or (`audio`) percussive audio: harmonicity
-    at most the category's har_max with onsets at the loop rate (shadow.ONSET_LOOP_MIN_HZ).
-    A loop by its audio alone (a sustained riser, pad or bassline has onsets and no silent
-    gap) shows none."""
-    from ..metadata.shadow import ONSET_LOOP_MIN_HZ, near_labels
-    rel = r.rel_path or r.path or ""
-    if _has_drum_tag(ab_tags) or _has_drum_tag(_name_tags(rel)):
-        return True
-    if any(lab.startswith(_DRUM_PATH_LABELS) for lab in near_labels(rel)):
-        return True
-    if _pack_drum_named(rel):
-        return True
-    har, ons = getattr(r, "harmonicity", None), getattr(r, "onset_rate_hz", None)
-    if audio and har is not None and ons is not None and _anonymous_loop(rel) \
-            and har <= ANON_LOOP_HAR_MAX and ons >= ANON_LOOP_ONSET_MIN_HZ:
-        return True             # a bare "Loops/85/loop_17" with busy, mostly percussive audio
-    return (audio and har is not None and cfg.get("har_max") is not None and har <= cfg["har_max"]
-            and (ons is None or ons >= ONSET_LOOP_MIN_HZ))
-
-
-# Without Sononym: a loop whose name and folders say nothing about its sound ("Loops/85/loop_17",
-# "Loops/loop 3 90bpm") is a drum loop by its audio when its onsets are busy (at least
-# ANON_LOOP_ONSET_MIN_HZ) and its harmonicity at most ANON_LOOP_HAR_MAX: lo-fi drums (filtered,
-# under a chord) read more tonal than a drum-loop category's har_max, and nothing else in the
-# path speaks for them. A musical loop it takes by mistake fails the drum loops' CLAP gate and
-# falls back to PHRASES by sound (_clap_rehome).
-ANON_LOOP_HAR_MAX = _tunable("ANON_LOOP_HAR_MAX", 0.80)
-ANON_LOOP_ONSET_MIN_HZ = _tunable("ANON_LOOP_ONSET_MIN_HZ", 2.0)
-_ANON_STEM_RE = re.compile(r"\d+|bpm|loops?|takes?|[\s_\-.()#]+", re.I)
-_ANON_DIR_RE = re.compile(r"^\s*(?:\d{2,3}(?:\s*bpm)?|loops?|wavs?|samples?|audio)\s*$", re.I)
-
-
-def _anonymous_loop(rel) -> bool:
-    """A loop whose file name holds nothing but a number, a tempo and a loop word, in a folder
-    named only by a tempo or a loop word, with no word anywhere in its path naming a sound
-    (path.yaml)."""
-    from ..metadata.shadow import path_labels
-    parts = [p for p in (rel or "").split("/") if p]
-    if len(parts) < 2 or not _ANON_DIR_RE.match(parts[-2]):
-        return False
-    if _ANON_STEM_RE.sub("", os.path.splitext(parts[-1])[0]):
-        return False
-    return not {lab for lab in path_labels(rel) if not lab.startswith("class.")}
-
-
-# drum words in a pack's name ("Drum Hits", "Percussion Loops", "Breaks"), genre names removed
-# ("Drum & Bass"): what kind of loop a pack's loops are (_pack_drum_named)
-_PACK_DRUM_RE = re.compile(r"(?<![a-z])(?:drums?|percussion|breaks?|breakbeats?|beats?)(?![a-z])", re.I)
-
-
-def _pack_drum_named(rel) -> bool:
-    """A loop by its own name or folder (shadow.shape_labels: "Loops/House 120 01") whose
-    vendor or pack folders name drums ("Drum Hits"): a pack's name can say what kind of loop
-    its loops are, never that a file is a loop (as _name_tags), so a riser or bassline in a
-    "Breaks" pack shows nothing by it. Without Sononym only."""
-    from ..metadata.shadow import shape_labels, shape_scope
-    rel = rel or ""
-    if "class.loop" not in shape_labels(rel):
-        return False
-    _name, folder = shape_scope(rel)
-    folders = [p for p in rel.split("/") if p][:-1]
-    above = folders[:folders.index(folder)] if folder in folders else []
-    return bool(above) and bool(_PACK_DRUM_RE.search(PHRASE_GENRE_RE.sub(" ", " ".join(above))))
-
-
-def _drum_loop_categories():
-    return [c for c, cfg in CATEGORIES.items() if cfg["kind"] == "loop" and cfg.get("drum_tag_required")]
-
-
-def _providers_drum_loop(r, ab_tags) -> bool:
-    """Without Sononym: whether the built-in providers call this file a drum loop, so the
-    phrase rule leaves it to the drum loops (_is_phrase). The classifier calls it a loop and
-    it shows drums (_drum_loop_evidence: a drum tag or word in its own name or folder, a drum
-    word in its pack's name, or percussive audio, unless its own name or folder names an
-    instrument or FX sound: a "Bass Loops/Bassline 120bpm" with plucky onsets is a phrase)."""
-    from ..metadata.shadow import names_a_sound
-    if not _row_is_loop(r):
-        return False
-    audio = not names_a_sound(r.rel_path or r.path or "")
-    return any(_drum_loop_evidence(r, ab_tags, CATEGORIES[c], audio=audio)
-               for c in _drum_loop_categories())
-
-
-_KEYS_LABEL = "keys"          # the path provider's label for keys named as such (path.yaml)
-
-
-def _keys_labeled(r) -> bool:
-    """Without Sononym: the built-in providers name this one-shot keys (rhodes, wurli,
-    e-piano, organ, piano; path.yaml's "keys") and no other sound: PIANO's (an instrument
-    category, which takes it by that name), not a vote for any other category."""
-    canon = _canonical_of(r)
-    return _KEYS_LABEL in canon and not {c for c in canon if c != _KEYS_LABEL and not c.startswith("class.")}
-
-
-def _fallback_loop_votes(cats, r, ab_tags) -> set:
-    """The classifier's votes without Sononym: a loop's vote for a drum-loop category
-    (kind loop, drum_tag_required) stands only with evidence of drums (_drum_loop_evidence):
-    class.loop alone isn't a drum loop."""
-    return {c for c in cats if not (CATEGORIES[c]["kind"] == "loop" and CATEGORIES[c].get("drum_tag_required"))
-            or _drum_loop_evidence(r, ab_tags, CATEGORIES[c])}
-
-
 # ---------------------------------------------------------------------------
 # Cross-family home veto: trust Ableton's front-end classification. A file whose
 # Ableton tags point only to one sonic family should not be homed into a category
@@ -948,16 +836,12 @@ def compute_homes(session, emb_n, id2row, log=print):
             tag2cats[t].add(cat)
 
     rows = _with_name_tags(session, fetch(session, sample_select(*HOME_FIELDS, session=session)))
-    from ..metadata.providers import active
-    fallback = active(session).fallback          # no Sononym: path and audio classify
-    snd = _sound_labels(session)                 # without Sononym: the sound model's labels
     keys_anchors = _keys_anchors()
     piano_min_chroma = CATEGORIES.get("PIANO", {}).get("min_chroma", 1.6)
     n_keys = n_keys_chords = 0
 
     homes, support, votes = {}, {}, {}
     n_multi = n_conflict = n_phrases = n_chord_stabs = n_named_drums = 0
-    n_unrec = n_clap = n_rehomed = n_sound = n_sound_over = 0
     phrases_on = PHRASES_CATEGORY in CATEGORIES
     from .ratings import misfiled_map
     misfiled = _misfiled_index(misfiled_map(), emb_n, id2row, pid={r.path: r.id for r in rows})
@@ -971,19 +855,8 @@ def compute_homes(session, emb_n, id2row, log=print):
             continue
         # a musical phrase homes in PHRASES ahead of every one-shot vote (and of the acoustic
         # reservation: a guitar riff is a phrase), unless it was rated Misfiled there
-        if phrases_on and _is_phrase(r, fallback) and PHRASES_CATEGORY not in misfiled.categories(
+        if phrases_on and _is_phrase(r) and PHRASES_CATEGORY not in misfiled.categories(
                 r.path, file_hash=r.file_hash, dur=r.duration_s) and _name_reserved(r.filename) in (None, PHRASES_CATEGORY):
-            # without Sononym: a loop that PHRASES' CLAP gate would turn away (it sounds like a
-            # drum break) and a drum-loop category's gate clearly takes is that one's
-            _rh = _clap_rehome(emb_n[id2row[r.id]], anchors, misfiled.categories(
-                r.path, file_hash=r.file_hash, dur=r.duration_s)) if fallback and _row_is_loop(r) else None
-            if _rh:
-                homes[r.id] = _rh
-                support[(r.id, _rh)] = 1
-                votes[r.id] = dict(son_labels=_as_list(r.categories), ab_tags=_as_list(r.ableton_tags),
-                                   son_cats=[], ab_cats=[], rehomed=_rh)
-                n_rehomed += 1
-                continue
             homes[r.id] = PHRASES_CATEGORY
             support[(r.id, PHRASES_CATEGORY)] = 2
             votes[r.id] = dict(son_labels=_as_list(r.categories), ab_tags=_as_list(r.ableton_tags),
@@ -1000,7 +873,7 @@ def compute_homes(session, emb_n, id2row, log=print):
         is_loop = any("Loop" in c for c in classes)
         # ...but a one-shot named as one kind of drum that a classifier also files with the
         # drums is the drum rule's (below), not the acoustic or organ reservation's
-        _drum = _drum_name_wins(_fn, _canonical_of(r), ab_tags, r.rel_path or r.path, fallback) \
+        _drum = _drum_name_wins(_fn, _canonical_of(r), ab_tags, r.rel_path or r.path) \
             if is_oneshot and not is_loop else None
         # ...and so is one only its drum-hit folder names, a drum by a classifier's vote (a
         # numbered hit Live tags "Timpani")
@@ -1028,66 +901,15 @@ def compute_homes(session, emb_n, id2row, log=print):
         # a named organ one-shot (not a stab) is PIANO's
         if not is_loop and _is_organ_named(_fn) and not _drum:
             continue
-        # ...and so is one the built-in providers name keys and nothing else (without Sononym)
-        if fallback and not is_loop and _keys_labeled(r):
-            continue
 
         son_cats, ab_cats = _classifier_votes(part, _canonical_of(r)), set()
-        if fallback:             # without Sononym, a loop votes a drum-loop category only with drums
-            son_cats = _fallback_loop_votes(son_cats, r, ab_tags)
         for t in ab_tags:
             ab_cats |= tag2cats.get(t, set())
 
         cand = son_cats | ab_cats
         if not cand and _trn_acoustic:
             cand = {"FX"}        # an acoustic-reserved transition no classifier placed
-        # without Sononym: where only a pack's or vendor's name (or a weak word) speaks, a
-        # confident sound model decides (SOUND_MODEL_OVERRIDE_MIN) when it says otherwise or
-        # picks between several candidates
-        if snd and cand and not ab_cats and r.id in snd and _weak_path(r):
-            _s = _sound_home(snd[r.id], is_oneshot and not is_loop, is_loop and not is_oneshot,
-                             misfiled.categories(r.path, file_hash=r.file_hash, dur=r.duration_s), SOUND_MODEL_OVERRIDE_MIN,
-                             pitched=getattr(r, "own_root_midi", None) is not None)
-            if _s and (_s not in cand or len(cand) > 1) and _name_reserved(_fn) in (None, _s):
-                homes[r.id] = _s
-                support[(r.id, _s)] = 1
-                votes[r.id] = dict(son_labels=son_labels, ab_tags=ab_tags, son_cats=sorted(son_cats),
-                                   ab_cats=[], sound=[_s, round(float(snd[r.id][1]), 4)])
-                n_sound_over += 1
-                continue
         if not cand:
-            if fallback:         # no name rule matched: the CLAP fallback may place it by sound
-                n_unrec += 1
-                # the sound model first, when it's confident (SOUND_MODEL_MIN); a held, tonal
-                # "loop" no stated tempo fits is offered the one-shot categories (_held_loop)
-                _hl = is_loop and not is_oneshot and bool(snd) and _held_loop(r)
-                _s = _sound_home(snd.get(r.id), (is_oneshot and not is_loop) or _hl,
-                                 is_loop and not is_oneshot and not _hl,
-                                 misfiled.categories(r.path, file_hash=r.file_hash, dur=r.duration_s),
-                                 pitched=getattr(r, "own_root_midi", None) is not None) if snd else None
-                if _s and _name_reserved(_fn) in (None, _s):
-                    homes[r.id] = _s
-                    support[(r.id, _s)] = 1
-                    votes[r.id] = dict(son_labels=son_labels, ab_tags=ab_tags, son_cats=[], ab_cats=[],
-                                       sound=[_s, round(float(snd[r.id][1]), 4)])
-                    n_sound += 1
-                    continue
-                # (no shape from the name, folder or audio, but one event or a held, tonal
-                # sound: the one-shot categories are offered, as for a one-shot; and so they
-                # are for a held, tonal "loop" no whole-bar tempo fits, _held_loop)
-                _hl = is_loop and not is_oneshot and _held_loop(r)
-                _c = _clap_home(emb_n[id2row[r.id]], anchors,
-                                (is_oneshot and not is_loop) or (not is_oneshot and not is_loop and _held(r))
-                                or _hl,
-                                is_loop and not is_oneshot and not _hl,
-                                misfiled.categories(r.path, file_hash=r.file_hash, dur=r.duration_s),
-                                pitched=getattr(r, "own_root_midi", None) is not None)
-                if _c:
-                    homes[r.id] = _c
-                    support[(r.id, _c)] = 1
-                    votes[r.id] = dict(son_labels=son_labels, ab_tags=ab_tags, son_cats=[], ab_cats=[],
-                                       clap=_c)
-                    n_clap += 1
             continue
         # trust Ableton's front-end classification: drop cross-family homes
         cand = _family_veto(cand, ab_tags)
@@ -1132,7 +954,7 @@ def compute_homes(session, emb_n, id2row, log=print):
             cand = {"FX"}
             ab_cats = ab_cats | {"FX"}
         # a file named as exactly one kind of drum homes in that drum category
-        _dn = _drum_named_in(_fn, r.rel_path or r.path, fallback, _canonical_of(r), ab_tags) \
+        _dn = _drum_named_in(_fn, r.rel_path or r.path, _canonical_of(r), ab_tags) \
             if (_oneshot and not _scr) else None
         if _dn and "VOX" not in cand and cand & DRUM_NAME_FROM and _dn not in misfiled.categories(
                 r.path, file_hash=r.file_hash, dur=r.duration_s):
@@ -1193,19 +1015,6 @@ def compute_homes(session, emb_n, id2row, log=print):
                 n_conflict += 1
         v = emb_n[id2row[r.id]]
         homes[r.id] = max(cand, key=lambda c: (sup[c], float(v @ anchors[c]), c))
-        # without Sononym: a loop homed in a drum-loop category by its words or its audio
-        # that fails that category's gates (CLAP, or too tonal for it) and clearly passes
-        # PHRASES' CLAP gate is a phrase
-        if fallback and phrases_on and _row_is_loop(r) and homes[r.id] in _drum_loop_categories() \
-                and PHRASES_CATEGORY not in _mc and _phrase_shaped(r):
-            _hm = CATEGORIES[homes[r.id]].get("har_max")
-            _rh = _clap_rehome(v, anchors, _mc, frm=homes[r.id],
-                               failed=_hm is not None and r.harmonicity is not None and r.harmonicity > _hm)
-            if _rh == PHRASES_CATEGORY:
-                homes[r.id] = _rh
-                support[(r.id, _rh)] = 1
-                votes[r.id]["rehomed"] = _rh
-                n_rehomed += 1
 
     # byte-identical copies (the same sample shipped in two packs) share one home, so the
     # same audio can't land in two categories (in-category hash dedup then keeps one)
@@ -1213,19 +1022,8 @@ def compute_homes(session, emb_n, id2row, log=print):
     log(f"Homes: {n_unified:,} duplicate copies moved to their twin's home")
     if phrases_on:
         log(f"Homes: {n_phrases:,} musical phrases routed to {PHRASES_CATEGORY}")
-    if n_rehomed:
-        log(f"Homes: {n_rehomed:,} phrase-marked loops that sound like drum loops (CLAP) routed to "
-            f"the drum loops")
     log(f"Homes: {n_chord_stabs:,} chord- or stab-named one-shots routed to STABS")
     log(f"Homes: {n_named_drums:,} drum- or scratch-named one-shots routed by their name")
-    if fallback and n_unrec:
-        # (more than `fourier why --unrecognized` counts: a sample whose name says a sound no
-        # category takes in its shape, a bass loop, is recognized there)
-        log(f"Homes: {n_unrec:,} samples no category took by their names; the CLAP fallback "
-            f"placed {n_clap:,} of them by sound (`fourier why --unrecognized` lists the rest)")
-    if n_sound or n_sound_over:
-        log(f"Homes: the sound model placed {n_sound:,} samples no name rule recognized, and "
-            f"{n_sound_over:,} only a pack's name or a weak word described")
     log(f"Homes: {len(homes):,} samples routed; {n_multi:,} multi-candidate, "
         f"{n_conflict:,} source-conflicts resolved by support+CLAP; "
         f"{n_keys:,} keys kept out of {'/'.join(sorted(KEYS_EXCLUDE))} "
@@ -1245,323 +1043,9 @@ def _roots_params() -> dict:
     return {f"iroot{i}": f"{root}/%" for i, root in enumerate(INSTRUMENT_ROOTS)}
 
 
-# The CLAP fallback (without Sononym only): a sample no name rule recognized (no category
-# from its path's words, Live's tags or the words standing in for them) but with a shape
-# (one-shot or loop) is homed at the category whose CLAP prompts it sits closest to, when it
-# clears that category's gate by CLAP_FALLBACK_MARGIN (the category's break_min, else
-# CLAP_FALLBACK_MIN, and its anti-prompts) and beats the runner-up by as much. One-shots
-# go to the one-shot categories (not STABS, which holds named stabs only), loops to the
-# drum-loop categories' gates. `fourier why` says "placed by sound (CLAP)".
-CLAP_FALLBACK_MIN = _tunable("CLAP_FALLBACK_MIN", 0.30)
-CLAP_FALLBACK_MARGIN = _tunable("CLAP_FALLBACK_MARGIN", 0.02)
-# {nearest: preferred}: a near tie (within CLAP_FALLBACK_PREFER_MARGIN) between these goes
-# to the preferred category (claps and hats are both short noise bursts to CLAP)
-CLAP_FALLBACK_PREFER = _tunable("CLAP_FALLBACK_PREFER", {"HATS": "CLAPS"})
-CLAP_FALLBACK_PREFER_MARGIN = _tunable("CLAP_FALLBACK_PREFER_MARGIN", 0.05)
-# The sound model (metadata/sound.py, provider fourier:sound; without Sononym only, and only
-# when there are weights trained on the library, metadata/train.py): a sample no name rule recognized is homed at the sound
-# model's category, ahead of the CLAP fallback, when its probability is at least
-# SOUND_MODEL_MIN; a sample whose own name and folder hold no strong category word (only
-# the folders above, a pack's or vendor's name, or a weak word gave it one) is homed there
-# when it is at least SOUND_MODEL_OVERRIDE_MIN. One-shot and drum-loop categories only (the
-# instruments, waves and phrases go by name), never STABS (named stabs only), and the shape must fit:
-# the sample's own (names, else audio), else the model's. `fourier why` says "sound model".
+# The sound model (metadata/sound.py, metadata/train.py): train.py holds its calls at
+# SOUND_MODEL_MIN or more to the names. With Sononym it routes nothing (a report).
 SOUND_MODEL_MIN = _tunable("SOUND_MODEL_MIN", 0.70)
-SOUND_MODEL_OVERRIDE_MIN = _tunable("SOUND_MODEL_OVERRIDE_MIN", 0.90)
-_CLAP_ANTI = {}
-
-
-def _clap_anti(cat):
-    """The mean of a category's anti-prompts (normalized), or None when it has none."""
-    if cat not in _CLAP_ANTI:
-        anti = CATEGORIES[cat].get("anti")
-        if anti:
-            a = np.stack([embed_text(p) for p in anti]).mean(0)
-            _CLAP_ANTI[cat] = a / (np.linalg.norm(a) + 1e-9)
-        else:
-            _CLAP_ANTI[cat] = None
-    return _CLAP_ANTI[cat]
-
-
-# Without Sononym, a loop the phrase rule homes in PHRASES whose CLAP scores fail PHRASES' gate
-# (closer to its anti-prompts, the drum breaks) is homed in the drum-loop category whose gate
-# it clears by CLAP_REHOME_MARGIN over the gate's minimum and its anti-prompts; there its
-# drum evidence is the CLAP gate, and its harmonicity (lo-fi drums under a chord read tonal)
-# is not held against it (_select_records: rehomed). The other way round too: a loop homed in
-# a drum-loop category that fails its gate and clears PHRASES' by the margin is a phrase.
-CLAP_REHOME_MARGIN = _tunable("CLAP_REHOME_MARGIN", 0.10)
-
-
-def _clap_rehome(v, anchors, misfiled=frozenset(), frm=None, failed=False):
-    """The loop category a loop homed in `frm` (PHRASES by default) is re-homed in (see
-    CLAP_REHOME_MARGIN), or None: frm's gate (its prompts above its anti-prompts, at least
-    its break_min) fails, or failed (another of its gates did: too tonal for a drum-loop
-    category), and the other side's (a drum-loop category for a phrase, PHRASES for a drum
-    loop) passes with the margin."""
-    from .curate_config import CATEGORIES_OFF
-    frm = frm or PHRASES_CATEGORY
-    fa, fanti = _clap_anchor(frm, anchors), _clap_anti(frm)
-    if fa is None or fanti is None:
-        return None
-    sf_, sa = float(v @ fa), float(v @ fanti)
-    if not failed and sf_ > sa and sf_ >= float(CATEGORIES[frm].get("break_min", 0.30)):
-        return None                      # its own gate takes it: it stays
-    targets = _drum_loop_categories() if frm == PHRASES_CATEGORY else [PHRASES_CATEGORY]
-    best = None
-    for c in targets:
-        if c == frm or c not in CATEGORIES or c in CATEGORIES_OFF or c in misfiled:
-            continue
-        a, anti = _clap_anchor(c, anchors), _clap_anti(c)
-        if a is None:
-            continue
-        sb = float(v @ a)
-        sx = float(v @ anti) if anti is not None else -1.0
-        if sb >= float(CATEGORIES[c].get("break_min", 0.30)) + CLAP_REHOME_MARGIN \
-                and sb - sx >= CLAP_REHOME_MARGIN and (best is None or sb > best[0]):
-            best = (sb, c)
-    return best[1] if best else None
-
-
-def _phrase_shaped(r) -> bool:
-    """A loop its producer marks as a phrase (_phrase_marked), PHRASE_DUR long, with a
-    whole-bar tempo (without Sononym's tempo sources too): one PHRASES could hold."""
-    path = getattr(r, "path", None) or ""
-    rel = getattr(r, "rel_path", None) or library_rel(path)
-    fn = getattr(r, "filename", None) or os.path.basename(path)
-    dur = getattr(r, "duration_s", None)
-    if not dur or not (PHRASE_DUR[0] <= dur <= PHRASE_DUR[1]) or _phrase_marked(rel, fn, True) is None:
-        return False
-    return _resolve_tempo(fn, dur, getattr(r, "bpm", None), getattr(r, "tempo_bpm", None),
-                          _fallback_tempos(r), path=path or None)[0] is not None
-
-
-def _clap_anchor(cat, anchors):
-    """A category's prompt anchor (compute_homes' anchors, else the mean of its prompts)."""
-    if cat in anchors:
-        return anchors[cat]
-    ps = CATEGORIES.get(cat, {}).get("phrases")
-    if not ps:
-        return None
-    a = np.stack([embed_text(p) for p in ps]).mean(0)
-    anchors[cat] = a / (np.linalg.norm(a) + 1e-9)
-    return anchors[cat]
-
-
-def _held(r) -> bool:
-    """A sample with no shape label that sounds like one sound: a single event between
-    silences, or a held, mostly harmonic one with slow onsets (shadow.SUSTAINED_HPR,
-    SUSTAINED_MAX_HZ: a pad's chord changes). The CLAP fallback offers it the one-shot
-    categories."""
-    from ..metadata.shadow import SUSTAINED_HPR, SUSTAINED_MAX_HZ
-    n_ev, har, ons = getattr(r, "n_events", None), getattr(r, "harmonicity", None), getattr(r, "onset_rate_hz", None)
-    if n_ev is not None and n_ev <= 1:
-        return True
-    return har is not None and har >= SUSTAINED_HPR and ons is not None and ons < SUSTAINED_MAX_HZ
-
-
-def _held_loop(r) -> bool:
-    """Without Sononym: a file the audio alone calls a loop (its onsets) that is sustained (one
-    event: no silence in it), slow in onsets (under shadow.SUSTAINED_MAX_HZ: chord changes,
-    not a beat) and tonal (Fourier's own tonal call, resolve.own_tonal), with no whole-bar
-    tempo anything states (its name, its folder, its ACID chunk): a pad changing chords,
-    which no loop category can sync. A tempo only estimated from its audio or its length
-    doesn't count: slow onsets carry no beat to estimate. The CLAP fallback offers it the
-    one-shot categories (PADS among them), as for a held sound with no shape."""
-    from ..metadata.shadow import SUSTAINED_MAX_HZ, shape_labels
-    if not _row_is_loop(r):
-        return False
-    n_ev, ons = getattr(r, "n_events", None), getattr(r, "onset_rate_hz", None)
-    if n_ev is None or n_ev > 1 or ons is None or ons >= SUSTAINED_MAX_HZ:
-        return False
-    if not _resolve.own_tonal(getattr(r, "harmonicity", None), getattr(r, "chroma_concentration", None)):
-        return False
-    if "class.loop" in shape_labels(getattr(r, "rel_path", None) or getattr(r, "path", None) or ""):
-        return False                  # a loop by its own name or folder stays one
-    got = _resolve.loop_tempo(r, True)[0]
-    return got.value is None or got.source in (_resolve.AUDIO, _resolve.LENGTH)
-
-
-# the drum categories of noise: a sample with one clear pitch (pYIN's root) is no hat, cymbal,
-# clap or snare, however CLAP hears a short bright note (_clap_home)
-_NOISE_DRUM_CATS = ("HATS", "CYMBALS", "CLAPS", "SNARES")
-
-
-def _clap_home(v, anchors, oneshot, loop, misfiled=frozenset(), pitched=False):
-    """The category the CLAP fallback homes an unrecognized sample in, or None: the nearest
-    anchor of its shape's categories (one-shot: kind oneshot, named-only STABS left out; loop:
-    the drum-loop categories), when the score clears that category's gate (break_min, else
-    CLAP_FALLBACK_MIN, plus CLAP_FALLBACK_MARGIN; above its anti-prompts by the margin) and
-    the runner-up by the margin. Categories switched off or rated Misfiled for it aren't
-    offered. With `pitched` (a clear pYIN root) a noise drum (_NOISE_DRUM_CATS) is never the
-    answer, and the sample stays out rather than take CLAP's second guess."""
-    from .curate_config import CATEGORIES_OFF
-    if oneshot:
-        cats = [c for c, cfg in CATEGORIES.items() if cfg["kind"] == "oneshot" and c in anchors
-                and not cfg.get("stab_names") and not cfg.get("scratch_names")]
-    elif loop:
-        cats = [c for c in _drum_loop_categories() if c in anchors]
-    else:
-        return None
-    cats = [c for c in cats if c not in CATEGORIES_OFF and c not in misfiled]
-    if not cats:
-        return None
-    scores = sorted(((float(v @ anchors[c]), c) for c in cats), reverse=True)
-    s1, c1 = scores[0]
-    s2 = scores[1][0] if len(scores) > 1 else -1.0
-    # a near tie the CLAP model is known to call the wrong way (a clap heard as a hat): the
-    # preferred category wins when it is the runner-up within the margin and clears its gate
-    pref = CLAP_FALLBACK_PREFER.get(c1)
-    if pref and len(scores) > 1 and scores[1][1] == pref and s1 - s2 < CLAP_FALLBACK_PREFER_MARGIN \
-            and s2 >= float(CATEGORIES[pref].get("break_min", CLAP_FALLBACK_MIN)) + CLAP_FALLBACK_MARGIN:
-        return None if pitched and pref in _NOISE_DRUM_CATS else pref
-    if pitched and c1 in _NOISE_DRUM_CATS:
-        return None
-    gate = float(CATEGORIES[c1].get("break_min", CLAP_FALLBACK_MIN))
-    anti = _clap_anti(c1)
-    if s1 < gate + CLAP_FALLBACK_MARGIN or s1 - s2 < CLAP_FALLBACK_MARGIN:
-        return None
-    if anti is not None and s1 - float(v @ anti) < CLAP_FALLBACK_MARGIN:
-        return None
-    return c1
-
-
-def _sound_labels(session) -> dict:
-    """Without Sononym: {sample id: (category, probability, loop probability)} from the sound
-    model in use (metadata/sound.current); {} with Sononym or without weights."""
-    if not _fallback(session):
-        return {}
-    from ..metadata import sound
-    return sound.current(session)
-
-
-def _sound_home(got, oneshot, loop, misfiled=frozenset(), minimum=None, pitched=False):
-    """The category the sound model homes a sample in (SOUND_MODEL_MIN, or `minimum`), or
-    None: its category clears the threshold, is a one-shot category or a drum-loop one
-    (PHRASES holds producer-marked phrases only) that is on, not STABS (named stabs only),
-    not rated Misfiled for it, not a noise drum (_NOISE_DRUM_CATS) for a sample with a clear
-    pYIN root (`pitched`), and fits the sample's shape (oneshot / loop: its own; neither: the
-    model's loop probability)."""
-    from .curate_config import CATEGORIES_OFF
-    if not got:
-        return None
-    cat, p, p_loop = got
-    if p is None or p < (SOUND_MODEL_MIN if minimum is None else minimum):
-        return None
-    cfg = CATEGORIES.get(cat)
-    if cfg is None or cat in CATEGORIES_OFF or cat in misfiled or cfg["kind"] not in ("oneshot", "loop") \
-            or cfg.get("stab_names") or cfg.get("scratch_names") or (pitched and cat in _NOISE_DRUM_CATS):
-        return None
-    if oneshot == loop:                  # no shape of its own (or both): the model's
-        if p_loop is None:
-            return None
-        oneshot, loop = p_loop < 0.5, p_loop >= 0.5
-    if cfg["kind"] == "loop" and not (loop and cat in _drum_loop_categories()):
-        return None                      # (PHRASES holds producer-marked phrases only)
-    if cfg["kind"] == "oneshot" and not oneshot:
-        return None
-    return cat
-
-
-def _weak_path(r) -> bool:
-    """No strong category word in the file's own name or folder (shadow.path_rules): the
-    path provider's category came from the folders above (a pack's or vendor's name) or from
-    a weak word (path.yaml's `weak` section)."""
-    from ..metadata.shadow import STRONG, path_rules, shape_scope, words_of
-    rel = r.rel_path or r.path or ""
-    name, folder = shape_scope(rel)
-    words = words_of(f"{os.path.splitext(name)[0]} {folder}")
-    return not any(kind == STRONG and not label.startswith("class.") and rx.search(words)
-                   for label, rx, kind in path_rules())
-
-
-def unrecognized(session) -> list:
-    """Without Sononym: the samples no name rule recognized, as compute_homes meets them: no
-    category from their path's words (the path provider), Live's tags or the words standing
-    in for them, and none of the rules that place a file by its name (a phrase, a wave, an
-    acoustic instrument, an organ or keys, an impulse response or preview), and no label from
-    their path's words either: a sample whose name says what it is (a bass loop) is recognized,
-    and when no category takes it, placed_nowhere names it. The CLAP fallback may still place
-    them by sound. With Sononym, none (it classifies every sample)."""
-    if not _fallback(session):
-        return []
-    from .curate_config import ABLETON_TAGS_BY_CATEGORY
-    part = {cat: cfg for cat, cfg in CATEGORIES.items() if cfg["kind"] in ("oneshot", "loop", "gated")}
-    tag2cats = defaultdict(set)
-    for cat in part:
-        for t in ABLETON_TAGS_BY_CATEGORY.get(cat, []):
-            tag2cats[t].add(cat)
-    out = []
-    for r in _with_name_tags(session, fetch(session, sample_select(*HOME_FIELDS, session=session))):
-        rel = r.rel_path or library_rel(r.path or "")
-        fn = os.path.basename(r.path or "")
-        pack = _pack_of(r.rel_path, r.path)
-        ab = _as_list(r.ableton_tags)
-        if (_is_wave(rel, r.duration_s) or _is_long_wavetable(rel, r.duration_s)
-                or _is_ir(r.rel_path, r.path) or _is_preview(r.rel_path, r.path)
-                or INST_ROUTED_PACKS.search(pack) or _is_phrase(r, True)):
-            continue
-        if (_acoustic_tagged(ab, fn, pack) or _is_acoustic_named(fn, ab) or _is_wind_named(fn, ab)
-                or _orch_path(r.rel_path) is not None or _is_organ_named(fn) or KEYBOARD_NAME_RE.search(fn)
-                or _keys_labeled(r)):
-            continue
-        canon = _canonical_of(r)
-        son = _fallback_loop_votes(_classifier_votes(part, canon), r, ab)
-        if son or any(tag2cats.get(t) for t in ab) or any(not c.startswith("class.") for c in canon):
-            continue
-        out.append(r)
-    return out
-
-
-def placed_nowhere(session, master_dir) -> list | None:
-    """Without Sononym: [(row, labels)] of the samples the built-in providers recognized
-    (labels other than one-shot / loop) that the last build of master_dir placed nowhere: not
-    in the master, and no category's why log names them (left out by a step, held by a
-    category too small to build, placed by sound). A rule took them out of every category
-    they voted for (keys kept out of SYNTH), or the category they'd go to is off. None
-    without a build of master_dir to read; [] with Sononym."""
-    if not _fallback(session):
-        return []
-    from .ratings import drop_set
-    man_p = os.path.join(master_dir or "", "manifest.json")
-    if not master_dir or not os.path.exists(man_p):
-        return None
-    try:
-        man = manifests.read(man_p)
-    except (OSError, ValueError):
-        return None
-    srcs = {e.get("src") for c in (man.get("categories") or {}).values() for e in (c.get("entries") or ())}
-    named = set()
-    for cat in CATEGORIES:
-        doc = why_log.read(master_dir, cat) or {}
-        for ids in (doc.get("out") or {}).values():
-            named |= {int(i) for i in ids}
-        named |= {int(i) for i in (doc.get("readmitted") or {})}
-        for key in ("clap_homed", "clap_rehomed", "held", "sound_homed"):
-            named |= {int(i) for i in (doc.get(key) or ())}
-    unrec = {r.id for r in unrecognized(session)}
-    drops, mirrors = drop_set(), _mirror_dups(session)
-    out = []
-    rows = _with_name_tags(session, fetch(session, sample_select(*HOME_FIELDS, session=session)))
-    held = {r.file_hash for r in rows if r.path in srcs and r.file_hash}     # a copy is in the master
-    for r in rows:
-        if r.id in unrec or r.id in named or r.path in srcs or r.path in drops or r.path in mirrors \
-                or (r.file_hash and r.file_hash in held):
-            continue
-        rel = r.rel_path or library_rel(r.path or "")
-        if (_is_wave(rel, r.duration_s) or _is_long_wavetable(rel, r.duration_s)
-                or _is_ir(r.rel_path, r.path) or _is_preview(r.rel_path, r.path)
-                or INST_ROUTED_PACKS.search(_pack_of(r.rel_path, r.path))):
-            continue
-        labels = sorted(c for c in _canonical_of(r) if not c.startswith("class."))
-        if labels:
-            out.append((r, labels))
-    return out
-
-
-def top_folders(rels, n=5) -> list:
-    """[(folder, files)]: the library folders (first two levels) holding most of these paths."""
-    c = Counter("/".join(x.split("/")[:-1][:2]) or "(the library folder itself)" for x in rels)
-    return c.most_common(n)
 
 
 _NOISE_RE = {c: re.compile(cfg["noise"], re.I) for c, cfg in CATEGORIES.items()
@@ -1607,13 +1091,6 @@ def _get_homes(session, emb_n, id2row, log):
 
 def _row_select(session=None):
     return sample_select(*CANDIDATE_FIELDS, session=session)
-
-
-def _fallback(session) -> bool:
-    """No Sononym: the built-in path and audio providers classify (metadata/providers.py).
-    Without a session, Sononym and Live are assumed (as metadata/rows.py does)."""
-    from ..metadata.providers import active
-    return session is not None and active(session).fallback
 
 
 def _live(session) -> bool:
@@ -1772,9 +1249,7 @@ def _fetch_rows_raw(session, cfg, category=None):
             # broaden beyond the instrument packs: single-note keys from anywhere
             # in the library (a OneShot in a keys category) OR any Ableton sample;
             # _select_records then CLAP-gates to this instrument + guards single-note.
-            # (without Sononym, also the one-shots the path words name keys: _KEYS_LABEL)
-            _pool = list(cfg["pool_labels"]) + ([_KEYS_LABEL] if _fallback(session) else [])
-            cc, pp = like_any("canonical", _pool, "p", quoted=True, session=session)
+            cc, pp = like_any("canonical", list(cfg["pool_labels"]), "p", quoted=True, session=session)
             os_sql, os_p = like_any("canonical", ["class.oneshot"], "os", quoted=True, session=session)
             pp.update(os_p)
             # ...and named organs from anywhere (they home in PIANO)
@@ -1958,7 +1433,7 @@ def _by_vendor(rec):
 
 def _tempo_apart(a, b) -> bool:
     """Two loops filed at tempos further apart than one tempo folder holds (naming's
-    SAME_TEMPO_BPM): the same groove at another tempo is no duplicate (without Sononym)."""
+    SAME_TEMPO_BPM): the same groove at another tempo is no copy (verify's copies check)."""
     ta, tb = a.get("bpm_fold") or a.get("bpm"), b.get("bpm_fold") or b.get("bpm")
     from .naming import SAME_TEMPO_BPM
     return bool(ta and tb and abs(float(ta) - float(tb)) > SAME_TEMPO_BPM)
@@ -2024,14 +1499,6 @@ def _grooves_apart(a, b) -> bool:
         c = float(np.corrcoef(x, y)[0, 1])
         best = c if best is None else max(best, c)
     return best is not None and best < GROOVE_SAME_MIN
-
-
-def _loops_apart(fallback):
-    """The near-duplicate prune's `apart` for a loop category: other grooves (_grooves_apart),
-    and without Sononym other tempo folders too (_tempo_apart)."""
-    if fallback:
-        return lambda a, b: _tempo_apart(a, b) or _grooves_apart(a, b)
-    return _grooves_apart
 
 
 def _prune_near_dups(rec, emb_n, thr, keep=0, partners=None, apart=None):
@@ -2503,12 +1970,11 @@ def _entry_roots(paths):
         return {}, {}
     try:
         with session_scope() as s:
-            fb, out = _fallback(s), {}
-            q0 = sample_select("path", "base_note", "base_note_confidence", "root_note", "own_root_midi",
-                               session=s)
+            out = {}
+            q0 = sample_select("path", "base_note", "base_note_confidence", "own_root_midi", session=s)
             for i in range(0, len(want), 500):
                 for r in fetch(s, q0.where(Sample.path.in_(want[i:i + 500]))):
-                    out[r.path] = (_resolve.root(r, fb).value, getattr(r, "own_root_midi", None))
+                    out[r.path] = (_resolve.root(r).value, getattr(r, "own_root_midi", None))
             return out, _folder_number_roots(s, want)
     except Exception:          # never a failed build: without roots, only the names' notes count
         return {}, {}
@@ -2652,15 +2118,6 @@ def _filename_tempos(filename):
 
 
 NAMED_BAR_COUNTS = _tunable("NAMED_BAR_COUNTS", (1, 2, 4, 6, 8, 12, 16, 32))
-
-
-def _whole_bars(dur, bpm):
-    """True if a loop is NAMED_BAR_COUNTS bars at bpm within BAR_TOL_BEATS: a number-only
-    folder's tempo (other bar counts need whole beats within NAME_TEMPO_TOL_MS)."""
-    if not dur or not bpm:
-        return False
-    beats = dur * bpm / 60.0
-    return any(abs(beats - 4 * n) <= BAR_TOL_BEATS for n in NAMED_BAR_COUNTS)
 
 
 # A tempo a name states is taken only when the loop's length agrees: a whole number of beats
@@ -2858,7 +2315,7 @@ def _bar_fit(dur, bpm):
     return any(abs(beats - 4 * n) <= BAR_TOL_BEATS for n in BAR_COUNTS)
 
 
-def _resolve_tempo(filename, dur, sononym_bpm, librosa_bpm, extra=None, path=None):
+def _resolve_tempo(filename, dur, sononym_bpm, librosa_bpm, path=None):
     """(bpm, source) for a loop, or (None, None). The filename is the producer's intent
     and wins as written when the loop's length agrees (_name_tempo_fits: whole beats within
     NAME_TEMPO_TOL_MS, whatever the bar count): an explicit '92bpm' or '120.0', then a
@@ -2867,11 +2324,7 @@ def _resolve_tempo(filename, dur, sononym_bpm, librosa_bpm, extra=None, path=Non
     TEMPO_DERIVE_TOL (_named_snap: a "96bpm" break cut 1% long is 95.07). Otherwise Sononym,
     then librosa, each also tried at x2 / x0.5 (octave errors), accepted only when the loop
     is then 1-16 whole bars, snapped to the length; then a bare number snapped likewise (it
-    may be a take number, so the analyzers come first). `extra` (without Sononym only:
-    _fallback_tempos): [(bpm, source, explicit)] tried when all of that finds nothing, an
-    explicit one as stated (a name's only when the length agrees, as above), the others
-    when the loop is then whole bars (or whole beats within NAME_TEMPO_TOL_MS); but the tempo the WAV's ACID chunk states comes before
-    librosa's estimate (a stated tempo beats an estimate), after the name's and the path's.
+    may be a take number, so the analyzers come first).
     `path`: the file, whose silent lead-in and padded end a name's tempo may discount
     (_name_tempo_fits; the end only when the whole file isn't exactly whole bars at the
     analyzers' tempo: a take number's loop ending on a rest); without it only its length."""
@@ -2879,172 +2332,12 @@ def _resolve_tempo(filename, dur, sononym_bpm, librosa_bpm, extra=None, path=Non
     pad = not (path and any(TEMPO_MIN <= v * m <= TEMPO_MAX
                             and _beats_in(dur, dur, v * m, BAR_TOL_BEATS, NAME_TEMPO_TOL_MS, bars=True)
                             for v in (sononym_bpm, librosa_bpm) if v for m in (1, 2, 0.5)))
-    extra = [(bpm, src, explicit) for bpm, src, explicit in (extra or ())
-             if src != "name" or not explicit or _name_tempo_fits(dur, bpm, True, path, pad)]
-    stated = [(bpm, src) for bpm, src, explicit in extra if src in ("name", "acid") and explicit]
-    if librosa_bpm and any(src == "acid" for _b, src in stated):
-        got = _resolve_tempo_chain(filename, dur, sononym_bpm, None, path, pad)
-        if got[0] is None:
-            return stated[0]          # the name's "bpm120" first, else the ACID chunk's
-    got = _resolve_tempo_chain(filename, dur, sononym_bpm, librosa_bpm, path, pad)
-    if got[0] is None and extra:
-        for bpm, src, explicit in extra:
-            if explicit or (_name_tempo_fits(dur, bpm, False, path, pad, (sononym_bpm, librosa_bpm)) if src == "name"
-                            else _whole_bars(dur, bpm) or _whole_beats(dur, bpm, NAME_TEMPO_TOL_MS)):
-                return bpm, src
-    return got
+    return _resolve_tempo_chain(filename, dur, sononym_bpm, librosa_bpm, path, pad)
 
 
-# tempos a name states in other ways than "120bpm" / "_120_" (without Sononym only): "bpm120"
-# and "BPM 120" (explicit), a number glued to a word ("Groove96", "T116": whole bars)
-_BPM_AFTER = re.compile(r"bpm[ _-]?(\d{2,3}(?:\.\d+)?)(?!\d)", re.I)
-_BPM_GLUED = re.compile(r"(?<=[a-z])(\d{2,3})(?![0-9])", re.I)
-_FOLDER_BPM = re.compile(r"^\s*(\d{2,3})\s*$")
-
-
-def _fallback_tempos(r) -> list:
-    """[(bpm, source, explicit)] a loop's own metadata states beyond what _resolve_tempo
-    reads (without Sononym only; tried when the usual chain finds nothing): the name's
-    "bpm120" (explicit) and "Groove96" / "T116" (whole beats), the WAV's ACID chunk (its tempo
-    as stated, else beats over the length), a folder named only by a number ("Loops/174/",
-    whole bars or whole beats within NAME_TEMPO_TOL_MS), and last the tempo its length implies
-    (_length_tempo, else a drum loop's _grid_tempo). Each 60-200 BPM."""
-    out = []
-    fn = getattr(r, "filename", None) or os.path.basename(getattr(r, "path", None) or "")
-    stem = os.path.splitext(os.path.basename(fn))[0]
-
-    def add(v, src, explicit):
-        v = round(float(v), 2)
-        if TEMPO_MIN <= v <= TEMPO_MAX and all(v != o[0] for o in out):
-            out.append((v, src, explicit))
-    for m in _BPM_AFTER.finditer(stem):
-        add(m.group(1), "name", True)
-    acid, beats, dur = getattr(r, "acid_bpm", None), getattr(r, "acid_beats", None), getattr(r, "duration_s", None)
-    if acid:
-        add(acid, "acid", True)
-    elif beats and dur:
-        add(beats * 60.0 / dur, "acid", True)
-    for m in _BPM_GLUED.finditer(stem):
-        add(m.group(1), "name", False)
-    rel = getattr(r, "rel_path", None) or library_rel(getattr(r, "path", None) or "")
-    for seg in reversed([x for x in rel.split("/")[:-1] if x]):
-        m = _FOLDER_BPM.match(seg)  # type: ignore[assignment]
-        if m:
-            add(m.group(1), "folder", False)
-    got = _length_tempo(dur, getattr(r, "tempo_bpm", None) or getattr(r, "bpm", None))
-    if got is None:
-        got = _grid_tempo(r)
-    if got:
-        add(got, "length", True)
-    return out
-
-
-# Without Sononym, last: the tempo a loop's length implies, when the analysis's tempo is near
-# it. A loop of DERIVED_BAR_COUNTS whole bars at T BPM lasts bars x 240 / T seconds; an
-# analyzer reads a little off (89.1 for an 8-bar loop at 88), which _bar_fit's tolerance
-# rejects. When the analyzer's tempo (or its half or double) is within TEMPO_DERIVE_TOL of
-# such a whole-bar tempo, that tempo is the loop's (source "length").
-DERIVED_BAR_COUNTS = _tunable("DERIVED_BAR_COUNTS", (1, 2, 4, 8, 16))
+# a stated tempo and an analyzer's (or a loop's length) agree within this share:
+# _name_tempo_fits, _named_snap
 TEMPO_DERIVE_TOL = _tunable("TEMPO_DERIVE_TOL", 0.03)
-
-
-def _length_tempo(dur, measured):
-    """The whole-bar tempo a loop's length implies near the measured tempo (see
-    DERIVED_BAR_COUNTS), or None: the measured tempo itself first, then its double and
-    half, the nearest when several bar counts fit."""
-    if not dur or not measured or dur <= 0 or measured <= 0:
-        return None
-    best = None
-    for k, mul in enumerate((1, 2, 0.5)):
-        m = measured * mul
-        for bars in DERIVED_BAR_COUNTS:
-            t = bars * 240.0 / dur
-            if not (TEMPO_MIN <= t <= TEMPO_MAX):
-                continue
-            d = abs(m - t) / t
-            if d <= TEMPO_DERIVE_TOL and (best is None or (k, d) < best[0]):
-                best = ((k, d), round(t, 2))
-    return best[1] if best else None
-
-
-# Without Sononym, after _length_tempo: a drum loop whose analyzer read a tempo no whole bar
-# count agrees with (a beat tracker on a one-bar break often lands a third off: 184.6 for a
-# bar at 140) takes the tempo at which its length is DERIVED_BAR_COUNTS whole bars when its
-# onsets sit on that tempo's 16th notes. Only percussive loops (harmonic share under
-# GRID_MAX_HARMONIC) with GRID_MIN_ONSETS_PER_BAR onsets a bar or more: a sparse riff of 1.5
-# or 3 bars sits on the 16ths of a wrong whole-bar tempo as well as on its own.
-GRID_MAX_HARMONIC = _tunable("GRID_MAX_HARMONIC", 0.5)
-GRID_MIN_ONSETS_PER_BAR = _tunable("GRID_MIN_ONSETS_PER_BAR", 4)
-GRID_FIT_MIN = _tunable("GRID_FIT_MIN", 0.75)      # the share of the onsets' strength within GRID_TOL of a 16th note
-GRID_TOL = _tunable("GRID_TOL", 0.15)          # of a 16th note, either way
-GRID_LAG_MAX_S = _tunable("GRID_LAG_MAX_S", 0.04)    # the onset detector reports a hit up to this late: the grid may start that late
-GRID_MAX_S = _tunable("GRID_MAX_S", 32.0)
-
-
-@lru_cache(maxsize=4096)
-def _onsets_of(path, _stamp):
-    """(onset times in seconds, their strengths) of an audio file's first GRID_MAX_S seconds;
-    ((), ()) when it can't be read."""
-    try:
-        import librosa
-        from ..audioio import load as load_audio
-        y, sr = load_audio(path, sr=22050, mono=True, duration=GRID_MAX_S)
-        env = librosa.onset.onset_strength(y=y, sr=sr, hop_length=128)
-        pk = librosa.onset.onset_detect(onset_envelope=env, sr=sr, hop_length=128, units="frames")
-    except Exception:
-        return (), ()
-    return (tuple(float(t) for t in librosa.frames_to_time(pk, sr=sr, hop_length=128)),
-            tuple(float(env[k]) for k in pk))
-
-
-def _grid_fit(times, strengths, bpm) -> float:
-    """The share of the onsets' strength on the 16th notes of `bpm` counted from the file's
-    start (within GRID_TOL of one), the grid starting up to GRID_LAG_MAX_S late (the best)."""
-    t, s = np.asarray(times, dtype="float64"), np.asarray(strengths, dtype="float64")
-    tot = float(s.sum())
-    if not len(t) or tot <= 0:
-        return 0.0
-    six = 15.0 / bpm
-    best = 0.0
-    for lag in np.arange(0.0, GRID_LAG_MAX_S + 1e-9, 0.002):
-        u = (t - lag) / six
-        best = max(best, float(s[np.abs(u - np.round(u)) <= GRID_TOL].sum()) / tot)
-    return best
-
-
-def _grid_tempo(r):
-    """The whole-bar tempo a percussive loop's onsets agree with (see GRID_MAX_HARMONIC), or
-    None: of the tempos at which its length is DERIVED_BAR_COUNTS bars (TEMPO_MIN to
-    TEMPO_MAX) with GRID_MIN_ONSETS_PER_BAR onsets a bar, those GRID_FIT_MIN or more of its
-    onsets' strength sits on (_grid_fit); of those within 0.05 of the best fit, the nearest
-    the analyzer's tempo (octaves apart), else the slowest."""
-    dur, path = getattr(r, "duration_s", None), getattr(r, "path", None)
-    har = getattr(r, "harmonicity", None)
-    if not dur or not path or dur > GRID_MAX_S or har is None or har >= GRID_MAX_HARMONIC:
-        return None
-    cands = [(bars, bars * 240.0 / dur) for bars in DERIVED_BAR_COUNTS
-             if TEMPO_MIN <= bars * 240.0 / dur <= TEMPO_MAX]
-    if not cands:
-        return None
-    from .. import platforms
-    try:
-        st = os.stat(path)
-    except (OSError, TypeError, ValueError):
-        return None
-    if platforms.cloud_only(path):
-        return None
-    times, strengths = _onsets_of(str(path), (st.st_size, st.st_mtime_ns))
-    fits = [(_grid_fit(times, strengths, t), t) for bars, t in cands
-            if len(times) >= GRID_MIN_ONSETS_PER_BAR * bars]
-    fits = [(f, t) for f, t in fits if f >= GRID_FIT_MIN]
-    if not fits:
-        return None
-    top = max(f for f, _t in fits)
-    near = sorted(t for f, t in fits if f >= top - 0.05)
-    measured = getattr(r, "tempo_bpm", None)
-    if measured and measured > 0:
-        near.sort(key=lambda t: (abs(np.log2(t / measured)), t))
-    return round(near[0], 2)
 
 
 # a folder that states a tempo with "BPM" ("126_BPM", "Loops (126BPM)", "BPM 96"), and isn't
@@ -3353,7 +2646,7 @@ def _cap_siblings(idxs, rec, cap=SIBLING_CAP, key=None, spread=None, why=None):
 
 def _number_root(r):
     """The root a numbered set's numbers are checked against (identity.number_sets): the root
-    the build retunes from (Sononym's when sure, a chunk's), else pYIN's (Fourier's own
+    the build retunes from (Sononym's when sure), else pYIN's (Fourier's own
     analysis), so a set Sononym reads with little confidence at the bottom or top of its
     range is still one set. verify.check_pitch reads the same."""
     return r.get("tune") if r.get("tune") is not None else r.get("own_root")
@@ -3368,14 +2661,14 @@ def _folder_number_roots(session, paths):
     folders = sorted({os.path.dirname(p) for p in paths if p and _id._number_key(p) is not None})
     if session is None or not folders:
         return {}
-    fb, want, out = _fallback(session), set(folders), {}
-    q0 = sample_select("path", "base_note", "base_note_confidence", "root_note", "own_root_midi", session=session)
+    want, out = set(folders), {}
+    q0 = sample_select("path", "base_note", "base_note_confidence", "own_root_midi", session=session)
     for i in range(0, len(folders), 200):
         q = q0.where(or_(*[_under_folder(f)
                            for f in folders[i:i + 200]]))
         for r in fetch(session, q):
             if os.path.dirname(r.path or "") in want:
-                out[r.path] = _number_root({"tune": _resolve.root(r, fb).value,
+                out[r.path] = _number_root({"tune": _resolve.root(r).value,
                                             "own_root": getattr(r, "own_root_midi", None)})
     return out
 
@@ -3519,22 +2812,17 @@ def _phrase_near_text(rel_path, filename):
     return PHRASE_GENRE_RE.sub(" ", "/".join(near))
 
 
-def _is_phrase(r, fallback=False):
+def _is_phrase(r):
     """True if a row (rel_path, path, filename, duration_s, ableton_tags, classes, categories,
-    bpm, tempo_bpm; harmonicity and onset_rate_hz with `fallback`) is a musical phrase: marked
-    by its producer, a whole number of bars at its tempo, PHRASE_DUR long, and musical (not
-    drums, FX, a voice or a sample chain). `fallback` (no Sononym: the built-in providers
-    classify): a file they call a drum loop isn't one (_providers_drum_loop)."""
+    bpm, tempo_bpm) is a musical phrase: marked by its producer, a whole number of bars at its
+    tempo, PHRASE_DUR long, and musical (not drums, FX, a voice or a sample chain)."""
     path = getattr(r, "path", None) or ""
     rel = getattr(r, "rel_path", None) or library_rel(path)
     fn = getattr(r, "filename", None) or os.path.basename(path)
     dur = getattr(r, "duration_s", None)
     if not dur or not (PHRASE_DUR[0] <= dur <= PHRASE_DUR[1]):
         return False
-    from ..metadata.shadow import on_path_grid
-    if _phrase_marked(rel, fn, _is_loop_row(r)) is None and not (
-            # (without Sononym: a loop cut to the grid of a tempo its folders state)
-            fallback and _is_loop_row(r) and on_path_grid(rel, dur)):
+    if _phrase_marked(rel, fn, _is_loop_row(r)) is None:
         return False
     if PHRASE_NOT_RE.search(_phrase_near_text(rel, fn)):
         return False
@@ -3545,14 +2833,12 @@ def _is_phrase(r, fallback=False):
     fams = {_AB_FAMILY[t] for t in ab if t in _AB_FAMILY}
     if _has_drum_tag(ab) or fams & {"drum", "vocal"} or fams == {"fx"}:
         return False
-    if fallback and _providers_drum_loop(r, ab):
-        return False            # path and audio call it a drum loop (without Sononym only)
     son = _as_list(getattr(r, "categories", None))
     if "tonal" not in fams and son and (not any(s.startswith("Tone") for s in son)
                                         or "Tone Voice & Acapella" in son):
         return False            # Sononym hears drums, FX or a voice, and Ableton no instrument
     bpm, _src = _resolve_tempo(fn, dur, getattr(r, "bpm", None), getattr(r, "tempo_bpm", None),
-                               _fallback_tempos(r) if fallback else None, path=path or None)
+                               path=path or None)
     return bpm is not None
 
 
@@ -3835,72 +3121,39 @@ def _namer(bpm=None):
     return canonical_stem
 
 
-def _own_names(stem, limit, namer=canonical_stem, alt=None):
-    """The names a file of this stem may carry: its stem as named, or it with _2, _3 ...
-    alt (a note name, lowercase, "as" for A#): a retuned file whose name now ends in the
-    note it plays, where "808_C_2" would read as C2: _from-as, then _from-as_2, _from-as_3 ...
-    (lowercase, so no name rule reads it as a note)."""
+def _own_names(stem, limit, namer=canonical_stem):
+    """The names a file of this stem may carry: its stem as named, or it with _2, _3 ..."""
     base = namer(stem, limit)
-    if alt:
-        sfx = f"_from-{alt}"
-
-        def kth(k):
-            tail = sfx if k == 2 else f"{sfx}_{k - 1}"
-            return f"{namer(stem, limit - len(tail))}{tail}"
-        return base, kth
     return base, lambda k: f"{namer(stem, limit - len(str(k)) - 1)}_{k}"
 
 
-def _naming_order(picks, rec, prev_names, fallback=False):
+def _naming_order(picks, rec, prev_names):
     """The order a folder's picks take their names in (_choose_outname): files the previous
     build named first, so a newcomer with the same stem gets the "_2" and a path never starts
-    holding a different sample (without Sononym, then a file already at C ahead of one
-    retuned to C: the plain name goes to the one that always played it); newcomers by source
-    path, so two of one name get the same names whatever order the picks came in."""
+    holding a different sample; newcomers by source path, so two of one name get the same
+    names whatever order the picks came in."""
     def key(i):
         new = rec[i]["path"] not in prev_names
-        return new, fallback and abs(rec[i].get("retune") or 0.0) >= 0.5, rec[i]["path"] if new else ""
+        return new, rec[i]["path"] if new else ""
     return sorted(picks, key=key)
 
 
-def _choose_outname(stem, taken, prev_name=None, limit=None, namer=canonical_stem, alt=None):
+def _choose_outname(stem, taken, prev_name=None, limit=None, namer=canonical_stem):
     """A file's name in its folder (`taken`: the names already there, lowercased; APFS and
     FAT32 cards fold case). Its previous build's name when that is still one of its own names
-    and free, else the canonical stem, else stem_2, stem_3 ... (alt: stem_from-<note>, ...).
+    and free, else the canonical stem, else stem_2, stem_3 ...
     So a name is never given to a different sample while its owner is still in the folder."""
     limit = limit or STEM_MAX
-    base, kth = _own_names(stem, limit, namer, alt)
+    base, kth = _own_names(stem, limit, namer)
     if prev_name and prev_name.lower() not in taken:
         pstem = os.path.splitext(prev_name)[0]
-        if alt:
-            if pstem == base or any(pstem == kth(k) for k in range(2, 12)):
-                return prev_name
-        else:
-            m = re.search(r"_(\d+)$", pstem)
-            if pstem == base or (m and int(m.group(1)) >= 2 and pstem == kth(int(m.group(1)))):
-                return prev_name
+        m = re.search(r"_(\d+)$", pstem)
+        if pstem == base or (m and int(m.group(1)) >= 2 and pstem == kth(int(m.group(1)))):
+            return prev_name
     out, k = f"{base}.wav", 2
     while out.lower() in taken:
         out, k = f"{kth(k)}.wav", k + 1
     return out
-
-
-def _note_word(stem, bare=False) -> str | None:
-    """The note a file's own name says ("A#" in "808_A#", "F" in "808_F" with bare), as a
-    word no name rule reads as a note: lowercase, a sharp as "s" ("as", "f", "eb")."""
-    probe = (stem or "").replace("_", " ")
-    for rx in (_NOTE_TOKEN, _CHORD_TOKEN, _KEY_TOKEN, *((_BARE_NOTE,) if bare else ())):
-        m = _note_hits(probe) if rx is _NOTE_TOKEN else list(rx.finditer(probe))
-        if not m:
-            continue
-        g = m[-1]
-        if rx is _NOTE_TOKEN:
-            letter, acc = _note_of(g)[:2]
-            letter = letter.upper()
-        else:
-            letter, acc = g.group(1), g.group(2)
-        return letter.lower() + ("s" if acc in ("#", "s") else "b" if acc == "b" else "")
-    return None
 
 
 def _name_still_true(name, c, rels, texts, category):
@@ -4262,12 +3515,11 @@ def _rated_facts(rated):
     facts, rows = {}, []
     folders = sorted({os.path.dirname(p) for p in rated})
     with session_scope() as s:
-        fb = _fallback(s)
         for i in range(0, len(rated), 900):
             for r in s.execute(select(Sample.path, Sample.file_hash, Sample.duration_s)
                                .where(Sample.path.in_(rated[i:i + 900]))):
                 facts[r[0]] = (r[1], r[2])
-        q0 = sample_select("path", "base_note", "base_note_confidence", "root_note", "own_root_midi", session=s)
+        q0 = sample_select("path", "base_note", "base_note_confidence", "own_root_midi", session=s)
         for i in range(0, len(folders), 200):
             q = q0.where(or_(*[_under_folder(f)
                                for f in folders[i:i + 200]]))
@@ -4292,7 +3544,7 @@ def _rated_facts(rated):
                 if h != facts.get(src, (None,))[0] and _id.editions(src, path, facts.get(src, (None, None))[1], dur):
                     copies[h].append(src)
     members = {p: k for p, k in _id.set_keys(
-        (r.path, _number_root({"tune": _resolve.root(r, fb).value, "own_root": getattr(r, "own_root_midi", None)}))
+        (r.path, _number_root({"tune": _resolve.root(r).value, "own_root": getattr(r, "own_root_midi", None)}))
         for r in rows).items() if k is not None}
     return facts, members, dict(copies)
 
@@ -4470,31 +3722,12 @@ def _restore_pins(rec, pinned):
     return rec + [d for d in pinned if d["id"] not in have]
 
 
-def _on_grid(r, rel):
-    """Without Sononym, a file not classed a loop that lasts whole beats of a tempo its path
-    states (shadow.on_path_grid) and that the audio alone heard as a loop, or whose path has a
-    loop or phrase word: a riff, never retuned by pYIN (_fill_roots). A note cut to whole bars
-    keeps its tuning."""
-    from ..metadata.shadow import audio_class, on_path_grid, shape_labels
-    dur = getattr(r, "duration_s", None)
-    if not on_path_grid(rel, dur):
-        return False
-    if audio_class(dur, getattr(r, "n_events", None), getattr(r, "onset_rate_hz", None),
-                   getattr(r, "harmonicity", None)) == "class.loop":
-        return True
-    return "class.loop" in shape_labels(rel) or any(PHRASE_LOOP_DIR_RE.search(f) for f in rel.split("/")[:-1])
-
-
-def _mkrec(r, pack, rel, category, support, id2row, fallback=False):
+def _mkrec(r, pack, rel, category, support, id2row):
     # the root note, tempo and their sources come from the resolver (metadata/resolve.py):
-    # Sononym's base note when sure; without Sononym, a WAV's own root note (its ACID or smpl
-    # chunk) stands for the note Sononym would have heard: a stated note, used as a name's is
-    # (any tonal category)
-    _root = _resolve.root(r, fallback)
-    tune = _root.value
-    _chunk_root = _root.source == _resolve.CHUNK
+    # Sononym's base note when sure
+    tune = _resolve.root(r).value
     if CATEGORIES.get(category, {}).get("kind") == "loop":
-        _bpm, _bsrc = _resolve.loop_tempo(r, fallback)
+        _bpm, _bsrc = _resolve.loop_tempo(r)
         _bpm = _bpm.value
         _fold = _fold_tempo(_bpm, CATEGORIES[category].get("tempo_fold")) if TEMPO_FOLDING else _bpm
         _nf = CATEGORIES[category].get("no_fold")
@@ -4529,18 +3762,10 @@ def _mkrec(r, pack, rel, category, support, id2row, fallback=False):
         row=id2row[r.id],
     )
     if category in RETUNE_CATS:
-        # without Sononym a capital letter ending the name is its note too ("808_F")
-        d["name_pc"] = _name_root_pc(r.filename, bare=fallback)
-        d["retune"], d["root_src"] = _retune_shift(category, r.filename, tune, detect=_chunk_root,
-                                                   bare=fallback)
-        if _chunk_root and d["root_src"] == "detect":
-            d["root_src"] = "chunk"
+        d["name_pc"] = _name_root_pc(r.filename)
+        d["retune"], d["root_src"] = _retune_shift(category, r.filename, tune)
     if _is_loop_row(r):
         d["loop_row"] = True        # exempt from name overrides (_row_override); recorded for verify
-    elif fallback and _on_grid(r, rel):
-        d["on_grid"] = True         # a riff on its path's grid: never pYIN-retuned (_fill_roots)
-    if fallback:                    # Fourier's own pitch focus: whether a loop folder is "musical"
-        d["chroma"] = getattr(r, "chroma_concentration", None)
     _cfg = CATEGORIES.get(category, {})
     if _cfg.get("kind") == "waves":
         d["wave_src"] = _wave_source(rel)
@@ -4561,15 +3786,14 @@ def _mkrec(r, pack, rel, category, support, id2row, fallback=False):
     return d
 
 
-def _after_gate(r, cfg, fallback=False, har=True):
+def _after_gate(r, cfg):
     """A gated category's checks after its CLAP gate: (reason, detail) for the first that
-    fails, None when all pass: "too_harmonic" ([harmonicity, har_max]; not with har=False, a
-    loop CLAP re-homed here), "tempo_range" ([lo, hi, tempo]) or "no_tempo" (no whole-bar
-    tempo)."""
+    fails, None when all pass: "too_harmonic" ([harmonicity, har_max]), "tempo_range" ([lo,
+    hi, tempo]) or "no_tempo" (no whole-bar tempo)."""
     _h = _g(r.harmonicity, .7)
-    if har and cfg.get("har_max") is not None and _h > cfg["har_max"]:
+    if cfg.get("har_max") is not None and _h > cfg["har_max"]:
         return "too_harmonic", [round(float(_h), 3), cfg["har_max"]]
-    _t = _resolve.loop_tempo(r, fallback)[0].value
+    _t = _resolve.loop_tempo(r)[0].value
     if cfg.get("bpm_min") and _t and not (cfg["bpm_min"] <= _t <= cfg["bpm_max"]):
         return "tempo_range", [cfg["bpm_min"], cfg["bpm_max"], _t]
     if cfg.get("require_tempo") and not _t:
@@ -4617,7 +3841,7 @@ def _twin(r, seen_hash, stats, out) -> None:
 
 
 def _readmit_gated(rec, held, floor, category, support, id2row, seen_hash, seen_ck, fm, stats,
-                   why, gate, fallback=False):
+                   why, gate):
     """The gates' floor: a category its CLAP gate (or a check after it, _READMIT_AFTER_GATE)
     would leave below its minimum (TooFewSamples, so a library with enough of these sounds
     never gets here) takes back its best-scoring gated loops (score less anti score), up to
@@ -4639,7 +3863,7 @@ def _readmit_gated(rec, held, floor, category, support, id2row, seen_hash, seen_
             seen_hash.add(r.file_hash, r.id)
         if _is_nameable_vendor(r.rel_path, r.path):
             fm.add(pack)
-        rec.append(_mkrec(r, pack, rel, category, support, id2row, fallback))
+        rec.append(_mkrec(r, pack, rel, category, support, id2row))
         stats[reason] -= 1
         _key = "clap_readmitted" if reason == "gated_out" else f"{reason}_readmitted"
         stats[_key] = stats.get(_key, 0) + 1
@@ -4696,8 +3920,7 @@ def _quiet_release(r, note_rms, rel=None) -> bool:
 
 def _select_records(rows, cfg, emb_n, id2row, homes=None, support=None, category=None,
                     exclude_ids=None, routed_ids=None, wave_hashes=None, mirrors=None,
-                    floor=0, why=None, gate=None, fallback=False, clap_homed=None, rehomed=None,
-                    prev=None):
+                    floor=0, why=None, gate=None, prev=None):
     """Home filter, noise filter, byte-hash + content-twin dedup, CLAP gates,
     acoustic near-duplicate prune.
 
@@ -4710,8 +3933,6 @@ def _select_records(rows, cfg, emb_n, id2row, homes=None, support=None, category
     (_readmit_gated; not in an additive build). `why`, a dict, gets the reason each of this
     category's candidates was left out: {reason: {sample id: detail}}. `gate`, a dict, gets
     each CLAP-gated candidate's scores: {sample id: [score, anti score(, 1 if readmitted)]}.
-    `clap_homed`: the ids the CLAP fallback homed here (without Sononym): a loop among them
-    cleared the drum loops' CLAP gate by a margin, which stands in for drum evidence.
     `prev`: the previous build's sources here (paths as they are now); a row that only
     routing or the category's own scope keeps out (homed_elsewhere, not_instrument, ...) is
     recorded in `why` for these only, which is what a build's changelog explains (`fourier
@@ -4862,10 +4083,8 @@ def _select_records(rows, cfg, emb_n, id2row, homes=None, support=None, category
         # phrases live in PHRASES only, and PHRASES holds phrases only (a Keep wins; a phrase
         # rated Misfiled in PHRASES may go back to a one-shot home)
         if category and phrases_on and pins.get(r.path) != category:
-            # (a loop CLAP re-homed here, without Sononym: what this category is)
-            _ph = (category == PHRASES_CATEGORY) if (rehomed and r.id in rehomed) else (
-                _is_phrase(r, fallback) and PHRASES_CATEGORY not in misfiled.categories(
-                    r.path, file_hash=r.file_hash, dur=r.duration_s))
+            _ph = _is_phrase(r) and PHRASES_CATEGORY not in misfiled.categories(
+                r.path, file_hash=r.file_hash, dur=r.duration_s)
             if _ph != (category == PHRASES_CATEGORY):
                 stats["phrase_out" if _ph else "not_phrase"] = \
                     stats.get("phrase_out" if _ph else "not_phrase", 0) + 1
@@ -4926,7 +4145,7 @@ def _select_records(rows, cfg, emb_n, id2row, homes=None, support=None, category
             if _is_nameable_vendor(r.rel_path, r.path):
                 fm.add(pack)
             stats["total"] += 1
-            _d = _mkrec(r, pack, rel, category, support, id2row, fallback)
+            _d = _mkrec(r, pack, rel, category, support, id2row)
             _d["ov"] = None if _pin else _ovi
             _d["pin"] = bool(_pin)
             rec.append(_d)
@@ -4972,13 +4191,10 @@ def _select_records(rows, cfg, emb_n, id2row, homes=None, support=None, category
             _out(r, "chain_gated")
             continue
         # drum-loop categories: require Ableton drum evidence (drops bassline/lead/
-        # vocal/FX loops that Sononym only calls a generic "Loop")
-        # (without Sononym, the drums its loop vote needed: _drum_loop_evidence), and never a
-        # bass, music or FX loop Live tags "Drum Loop" (_not_drum_loop)
-        if cfg.get("drum_tag_required") and (_not_drum_loop(r.rel_path or library_rel(r.path or "")) or (
-                not _has_drum_tag(_as_list(r.ableton_tags)) and not (
-                    fallback and (_drum_loop_evidence(r, _as_list(r.ableton_tags), cfg)
-                                  or (clap_homed and r.id in clap_homed))))):
+        # vocal/FX loops that Sononym only calls a generic "Loop"), and never a bass, music
+        # or FX loop Live tags "Drum Loop" (_not_drum_loop)
+        if cfg.get("drum_tag_required") and (_not_drum_loop(r.rel_path or library_rel(r.path or ""))
+                                             or not _has_drum_tag(_as_list(r.ableton_tags))):
             stats["nondrum_gated"] += 1
             _out(r, "nondrum_gated")
             continue
@@ -5034,7 +4250,7 @@ def _select_records(rows, cfg, emb_n, id2row, homes=None, support=None, category
         # named as another drum, or as a scratch: it belongs there (unless rated Misfiled there)
         if category in DRUM_NAME_FROM and cfg["kind"] == "oneshot":
             _dn = SCRATCH_HOME if _scratch_named(r.filename, rel) else _drum_named_in(
-                r.filename, rel, fallback, _canonical_of(r), _as_list(r.ableton_tags))
+                r.filename, rel, _canonical_of(r), _as_list(r.ableton_tags))
             if _dn and _dn != category and _dn not in misfiled.categories(r.path, file_hash=r.file_hash, dur=r.duration_s):
                 stats["named_elsewhere"] = stats.get("named_elsewhere", 0) + 1
                 _out(r, "named_elsewhere", _dn)
@@ -5043,7 +4259,7 @@ def _select_records(rows, cfg, emb_n, id2row, homes=None, support=None, category
         # reservations (_drum_name_wins, as compute_homes has it) isn't an instrument's
         elif cfg["kind"] == "instrument" and any("OneShot" in c for c in _as_list(getattr(r, "classes", None))) \
                 and not any("Loop" in c for c in _as_list(getattr(r, "classes", None))):
-            _dn = _drum_name_wins(r.filename, _canonical_of(r), _as_list(r.ableton_tags), rel, fallback)
+            _dn = _drum_name_wins(r.filename, _canonical_of(r), _as_list(r.ableton_tags), rel)
             if _dn and _dn not in misfiled.categories(r.path, file_hash=r.file_hash, dur=r.duration_s):
                 stats["named_elsewhere"] = stats.get("named_elsewhere", 0) + 1
                 _out(r, "named_elsewhere", _dn)
@@ -5065,20 +4281,11 @@ def _select_records(rows, cfg, emb_n, id2row, homes=None, support=None, category
                 continue
         if cfg["kind"] == "instrument":
             dur = r.duration_s
-            # named as keys by the built-in providers (without Sononym), or as an acoustic
-            # instrument (its name, or its path's words standing in for Live's tag): one event
-            # between silences is one note or chord, whatever its onsets (a tremolo, a chord's
-            # beating, a ringing harp string); an instrument's phrase (_phrase_named) isn't
-            _kl = fallback and ((clsrc and _keys_labeled(r)) or (category == "ACOUSTIC" and (
-                _acoustic_tagged(_as_list(r.ableton_tags), r.filename, pack)
-                or _acoustic_reserved(r.filename or "", _as_list(r.ableton_tags), rel))
-                and not _phrase_named(rel)))
             # single-note guard: a single note (short or long-sustained) has ~1
             # onset; phrases/arps/loops have many. Drops phrases, keeps notes.
             # (the analysis reads a file's first ANALYSIS_SECONDS: its onset rate is theirs)
             onc = (r.onset_rate_hz or 0.0) * min(dur or 0.0, ANALYSIS_SECONDS)
-            if cfg.get("max_onsets") is not None and onc > cfg["max_onsets"] and not (
-                    _kl and (getattr(r, "n_events", None) or 1) <= 1):
+            if cfg.get("max_onsets") is not None and onc > cfg["max_onsets"]:
                 stats["many_onsets"] = stats.get("many_onsets", 0) + 1
                 _out(r, "many_onsets", [round(onc, 1), cfg["max_onsets"]])
                 continue
@@ -5128,8 +4335,8 @@ def _select_records(rows, cfg, emb_n, id2row, homes=None, support=None, category
                 bool(cfg.get("name_any")) and _acoustic_reserved(r.filename or "", _abt, rel))
             if clsrc:
                 # named as keys, from a keys pack, or placed with the instrument by CLAP
-                ok = in_pack or _kl or bool(cfg.get("chord_band") and (KEYBOARD_NAME_RE.search(r.filename or "")
-                                                                       or _is_organ_named(r.filename)))
+                ok = in_pack or bool(cfg.get("chord_band") and (KEYBOARD_NAME_RE.search(r.filename or "")
+                                                                 or _is_organ_named(r.filename)))
                 if not ok:
                     v = emb_n[id2row[r.id]]
                     if float(v @ pia_anchor) > float(v @ pia_anti) and \
@@ -5161,7 +4368,7 @@ def _select_records(rows, cfg, emb_n, id2row, homes=None, support=None, category
             sb = float(v @ break_anchor); sa = float(v @ anti_anchor)
             if gate is not None:
                 gate[r.id] = [round(sb, 4), round(sa, 4)]
-            _af = _after_gate(r, cfg, fallback, har=not (rehomed and r.id in rehomed))
+            _af = _after_gate(r, cfg)
             if not (sb > sa and sb >= cfg.get("break_min", 0.30)):
                 stats["gated_out"] += 1
                 _out(r, "gated_out", "clap")
@@ -5201,10 +4408,10 @@ def _select_records(rows, cfg, emb_n, id2row, homes=None, support=None, category
             seen_hash.add(r.file_hash, r.id)
         if _is_nameable_vendor(r.rel_path, r.path):
             fm.add(pack)
-        rec.append(_mkrec(r, pack, rel, category, support, id2row, fallback))
+        rec.append(_mkrec(r, pack, rel, category, support, id2row))
     if held and len(rec) < floor:
         _readmit_gated(rec, held, floor, category, support, id2row, seen_hash, seen_ck, fm,
-                       stats, why, gate, fallback)
+                       stats, why, gate)
     if category in KIT_CATS:
         stats["kit_pins"] = _kit_source_pins(rec, category)
     _pinned = [d for d in rec if d.get("pin")]
@@ -5273,7 +4480,7 @@ def _select_records(rows, cfg, emb_n, id2row, homes=None, support=None, category
         _partners = {} if why is not None else None
         rec, pruned = _prune_near_dups(rec, emb_n, cfg.get("near_dup_cos", NEAR_DUP_COS), keep=_floor,
                                        partners=_partners,
-                                       apart=_loops_apart(fallback) if cfg["kind"] == "loop" else None)
+                                       apart=_grooves_apart if cfg["kind"] == "loop" else None)
         if why is not None and _partners:
             why.setdefault("near_dup", {}).update(_partners)
         stats["near_dup"] = pruned
@@ -5965,10 +5172,6 @@ _NOTE_TOKEN = re.compile(r"(?<![A-Z0-9])(?<![A-Za-z][A-Z])([A-G])(#|b|s)?(-?\d)(
 # a bare key with an accidental as its own token ("Stab C#", "Chord F# 01")
 _KEY_TOKEN = re.compile(r"(?<![A-Za-z0-9#])([A-G])(#|b)(?![A-Za-z0-9#])")
 _CHORD_TOKEN = re.compile(r"(?<![A-Za-z])([A-G])(#|b)?(?:maj|min|m(?![a-z])|dim|aug|sus\d?|add\d+|M7|6|7|9|11|13)(?![a-z])")
-# without Sononym (bare=True), a capital note letter as the name's own last token, after a
-# separator and before nothing but a take number ("808_F", "Bass G", "Sub_Eb_02"): in a tonal
-# category the note it plays. With Sononym the root comes from its analysis instead.
-_BARE_NOTE = re.compile(r"(?<=\s)([A-G])(#|b)?(?=(?:\s+\d{1,3})?\s*$)")
 
 
 def _note_of(g):
@@ -6044,11 +5247,11 @@ def _folder_played_note(recs):
     return med
 
 
-def _retuned_stem(stem, retune, bare=False):
+def _retuned_stem(stem, retune):
     """A file name that says the note the file now plays: after retuning by `retune`
-    semitones to C, its named note ("Pad_A2", "warmpadF#3", "Stab C#", "Dbmaj7", and with
-    bare=True "808_F") reads C ("Pad_C3", "warmpadC4", "Stab C", "Cmaj7", "808_C"), so a
-    retuned file never names a note it no longer plays. Names without a note are kept."""
+    semitones to C, its named note ("Pad_A2", "warmpadF#3", "Stab C#", "Dbmaj7") reads C
+    ("Pad_C3", "warmpadC4", "Stab C", "Cmaj7"), so a retuned file never names a note it no
+    longer plays. Names without a note are kept."""
     if retune is None or not stem:
         return stem
     probe = stem.replace("_", " ")
@@ -6057,8 +5260,7 @@ def _retuned_stem(stem, retune, bare=False):
         letter, acc, octv, a, b = _note_of(m[-1])
         midi = _note_midi(letter, acc, octv) + int(round(retune))
         return stem[:a] + _note_text(midi, lower=letter.islower()) + stem[b:]
-    m = list(_CHORD_TOKEN.finditer(probe)) or list(_KEY_TOKEN.finditer(probe)) or (
-        list(_BARE_NOTE.finditer(probe)) if bare else [])
+    m = list(_CHORD_TOKEN.finditer(probe)) or list(_KEY_TOKEN.finditer(probe))
     if m:
         g = m[-1]
         return stem[:g.start(1)] + "C" + stem[g.end(2) if g.group(2) else g.end(1):]
@@ -6093,12 +5295,11 @@ def _renamed_detected_note(stem, retune, root_midi):
     return stem[:g.start(1)] + f"C{midi // 12 - 1}" + stem[g.end(3):]
 
 
-def _name_root_pc(name, bare=False):
+def _name_root_pc(name):
     """Pitch class (0 = C) a filename names: its last note with an octave ("C#3", "Cs4",
     "Bb1"), else a chord root ("Dbmaj7", "Em"); None when it names none. Letters must be
     capitals with an octave, accidental or chord quality, so a bare letter ("Kit B", a
-    pack's "C" prefix) doesn't count; with bare=True (without Sononym, in a tonal category)
-    a capital letter as the name's last token does ("808_F", _BARE_NOTE)."""
+    pack's "C" prefix) doesn't count."""
     stem = os.path.splitext(os.path.basename(name or ""))[0].replace("_", " ")
     if _name_multi_note(name):
         return None
@@ -6107,22 +5308,21 @@ def _name_root_pc(name, bare=False):
         letter, acc = _note_of(m[-1])[:2]
         letter = letter.upper()
     else:
-        m = list(_CHORD_TOKEN.finditer(stem)) or list(_KEY_TOKEN.finditer(stem)) or (
-            list(_BARE_NOTE.finditer(stem)) if bare else [])
+        m = list(_CHORD_TOKEN.finditer(stem)) or list(_KEY_TOKEN.finditer(stem))
         if not m:
             return None
         letter, acc = m[-1].group(1), m[-1].group(2)
     return (_PC[letter] + (1 if acc in ("#", "s") else -1 if acc == "b" else 0)) % 12
 
 
-def _retune_shift(category, filename, tune, detect=False, bare=False):
+def _retune_shift(category, filename, tune, detect=False):
     """(semitones, source) that take a tonal one-shot's root to the nearest C, or (None,
     None). The filename's note first, the detected pitch in RETUNE_DETECT_CATS (any tonal
     category with detect=True: a pYIN pitch, _fill_roots); a detected pitch that agrees
     with the name adds its fine tuning."""
     if category not in RETUNE_CATS or _name_multi_note(filename):
         return None, None
-    pc, src = _name_root_pc(filename, bare), "name"
+    pc, src = _name_root_pc(filename), "name"
     if pc is None:
         if (category not in RETUNE_DETECT_CATS and not detect) or tune is None:
             return None, None
@@ -6368,18 +5568,6 @@ def left_out_doc(category, status, n, floor, stats, why, **extra) -> dict:
                 **extra)
 
 
-def _clap_doc(ids, rehomed=(), sound=None) -> dict:
-    """The why log's record of the samples the CLAP fallback homed in a category (none with
-    Sononym): {"clap_homed": [ids], "clap_rehomed": [ids]}, and those the sound model homed
-    there, with its probability: {"sound_homed": {id: p}}; or nothing."""
-    out = {"clap_homed": sorted(int(i) for i in ids)} if ids else {}
-    if rehomed:
-        out["clap_rehomed"] = sorted(int(i) for i in rehomed)
-    if sound:
-        out["sound_homed"] = {str(int(i)): float(p) for i, p in sorted(sound.items())}  # type: ignore[assignment]
-    return out
-
-
 def too_few_line(doc) -> str:
     """'6 found; 5 near-duplicates, 0 over the per-vendor share; need 6': what took a
     category's candidates below its minimum."""
@@ -6464,33 +5652,19 @@ def build_taxonomy(session, category, out_dir, per_family=DEFAULT_PER_FAMILY,
     else:
         _extra = []
     _xs = set(_extra)
-    # samples the CLAP fallback homed here (without Sononym: no name rule matched them)
-    _clap_ids = {sid for sid in _xs if (votes.get(sid) or {}).get("clap") == category}
-    # samples the sound model homed here (without Sononym): {id: its probability}
-    _sound = {sid: vt["sound"][1] for sid, vt in votes.items() if (vt or {}).get("sound")
-              and vt["sound"][0] == category and homes.get(sid) == category}
-    # loops CLAP re-homed here (without Sononym: _clap_rehome, either way between the loop categories)
-    _rehomed = {sid for sid, vt in votes.items() if (vt or {}).get("rehomed") == category
-                and homes.get(sid) == category}
     # the previous build's files here, whose leaving the why log explains (sticky or not)
     _prev_all = _previous_sources(category)
     rec, fm, stats = _select_records(rows, cfg, emb_n, id2row, homes, support, category,
-                                     # (chord stabs are STABS' own, not a routed share; nor
-                                     # are the CLAP fallback's homes)
-                                     routed_ids={r.id for r in rows if r.id in _xs and r.id not in _clap_ids
-                                                 and r.id not in _sound
-                                                 and not (
+                                     # (chord stabs are STABS' own, not a routed share)
+                                     routed_ids={r.id for r in rows if r.id in _xs and not (
                                          (category == "STABS" and _stab_named(r.filename))
                                          or (category == SCRATCH_HOME and _scratch_named(r.filename, r.rel_path))
-                                         or _drum_named_in(r.filename, r.rel_path or r.path,
-                                                           _fallback(session), _canonical_of(r),
+                                         or _drum_named_in(r.filename, r.rel_path or r.path, _canonical_of(r),
                                                            _as_list(r.ableton_tags)) == category)},
-                                     clap_homed=_clap_ids | _rehomed | set(_sound), rehomed=_rehomed,
                                      exclude_ids=exclude_ids,
                                      wave_hashes=_wave_hashes(session),
                                      mirrors=_mirror_dups(session),
-                                     floor=floor, why=_why, gate=_gate,
-                                     fallback=_fallback(session), prev=set(_prev_all.values()))
+                                     floor=floor, why=_why, gate=_gate, prev=set(_prev_all.values()))
     n = len(rec)
     # each CLAP-gated candidate's scores, for `fourier why` (a gated category only)
     _gate_doc = dict(gate={str(k): v for k, v in _gate.items()},
@@ -6498,11 +5672,7 @@ def build_taxonomy(session, category, out_dir, per_family=DEFAULT_PER_FAMILY,
     if n < floor:
         _prev_ids = _why_prev(session, category, _prev_all, rows, _why, homes)
         _why_doc = left_out_doc(category, "too_few", n, floor, stats, _why, **_gate_doc,
-                                **({"prev": _prev_ids} if _prev_ids else {}),
-                                **_clap_doc(_clap_ids, _rehomed, _sound),
-                                # (without Sononym: the candidates it had, which `fourier why
-                                # --unrecognized` doesn't count as placed nowhere)
-                                **({"held": sorted(int(x["id"]) for x in rec)} if _fallback(session) else {}))
+                                **({"prev": _prev_ids} if _prev_ids else {}))
         why_log.write(out_dir, category, _why_doc)
         raise TooFewSamples(f"{category}: {too_few_line(_why_doc)}")
     if _f is not None:
@@ -6667,10 +5837,6 @@ def build_taxonomy(session, category, out_dir, per_family=DEFAULT_PER_FAMILY,
         _dv = [rec[i].get("dur") for i in idxs if rec[i].get("dur") is not None]
         c["med"] = dict(atk=float(np.median([rec[i]["atk"] for i in idxs])),
                         dur=float(np.median(_dv)) if _dv else None)
-        if cfg["kind"] == "loop" and _fallback(session):     # "musical" in absolute terms too
-            c["med"]["har"] = float(np.median([rec[i]["har"] for i in idxs]))
-            _ch = [rec[i]["chroma"] for i in idxs if rec[i].get("chroma") is not None]
-            c["med"]["chroma"] = float(np.median(_ch)) if _ch else None
         bpms = [rec[i].get("bpm_fold") or rec[i]["bpm"] for i in idxs if rec[i]["bpm"] is not None]
         c["bpm"] = float(np.median(bpms)) if len(bpms) >= (1 if cfg.get("tempo_bands") else 4) else None
         c["bpm_range"] = [int(round(min(bpms))), int(round(max(bpms)))] if bpms else None
@@ -6873,23 +6039,19 @@ def build_taxonomy(session, category, out_dir, per_family=DEFAULT_PER_FAMILY,
     norm_mode, (trim_lead, trim_tail) = _export_policy(cfg["kind"])
 
     _cache_hits = [0]                           # processed-audio cache hits (timings.py)
-    _fb = _fallback(session)                    # without Sononym: names read with bare notes
 
     def export_one(src, dest, pinned=False, retune=None, root_src=None, prev_name=None, root_midi=None,
                    bpm=None, renote=None, cap=None):
         b = os.path.basename(src); stem, ext = os.path.splitext(b)
-        _was = _note_word(stem, bare=_fb) if (_fb and root_src is not None and retune is not None) else None
         if renote is not None:
             stem = _renoted_stem(stem, renote)     # a mislabelled note says the one it plays
         elif root_src == "name":
-            stem = _retuned_stem(stem, retune, bare=_fb)   # the name says the note it now plays
+            stem = _retuned_stem(stem, retune)   # the name says the note it now plays
         elif retune is not None and root_midi is not None:
             stem = _renamed_detected_note(stem, retune, root_midi)
-        # the one name this file carries in the build and on every device (without Sononym, a
-        # retuned file whose name now says C, beside another C, says the note it was: "_from-as",
-        # not a number that reads as an octave)
+        # the one name this file carries in the build and on every device
         taken = {p.name.lower() for p in dest.iterdir()} if dest.exists() else set()
-        out = dest / _choose_outname(stem, taken, prev_name, namer=_namer(bpm), alt=_was)
+        out = dest / _choose_outname(stem, taken, prev_name, namer=_namer(bpm))
 
         try:
             _nch = sf.info(src).channels           # more than 2: folded to stereo (exporter.fold_to_stereo)
@@ -6993,7 +6155,7 @@ def build_taxonomy(session, category, out_dir, per_family=DEFAULT_PER_FAMILY,
     for c, want in zip(clusters, _allocs):
         dest = kroot / c["name"]; dest.mkdir(parents=True, exist_ok=True)
         cop = 0
-        for i in _naming_order(c["_pick"], rec, _prev_names, _fb):
+        for i in _naming_order(c["_pick"], rec, _prev_names):
             src = rec[i]["path"]
             try:
                 outp = export_one(src, dest, pinned=rec[i].get("pin") is True, retune=rec[i].get("retune"),
@@ -7017,8 +6179,6 @@ def build_taxonomy(session, category, out_dir, per_family=DEFAULT_PER_FAMILY,
                     family=c["name"], out=str(outp.relative_to(kroot)), src=src,
                     out_md5=_md5(outp), support=rec[i]["sup"], band=rec[i].get("band"),
                     **({"loop_row": True} if rec[i].get("loop_row") else {}),
-                    # a phrase-marked loop CLAP heard as a drum loop (without Sononym: _clap_rehome)
-                    **({"rehomed": True} if vt.get("rehomed") == category else {}),
                     sononym=vt.get("son_labels", []), ableton=vt.get("ab_tags") or rec[i].get("ab", []),
                     son_cats=vt.get("son_cats", []), ab_cats=vt.get("ab_cats", []),
                     labels=rec[i].get("labels", []),       # canonical (manifest v2)
@@ -7038,7 +6198,7 @@ def build_taxonomy(session, category, out_dir, per_family=DEFAULT_PER_FAMILY,
                        if rec[i].get("retune") is not None else {}),
                     **({"root_midi": round(float(rec[i].get("root_midi") if rec[i].get("root_midi") is not None
                                                  else rec[i]["tune"]), 2)}
-                       if rec[i].get("retune") is not None and rec[i].get("root_src") in ("pyin", "detect", "chunk")
+                       if rec[i].get("retune") is not None and rec[i].get("root_src") in ("pyin", "detect")
                        and (rec[i].get("root_midi") is not None or rec[i].get("tune") is not None) else {}),
                     **({"pitch_conflict": rec[i]["pitch_conflict"]} if rec[i].get("pitch_conflict") else {}),
                     # a mirror-folder file here has no twin elsewhere (its twins were left out)
@@ -7101,15 +6261,13 @@ def build_taxonomy(session, category, out_dir, per_family=DEFAULT_PER_FAMILY,
         _why["too_quiet"] = {i: QUIET_RMS_DB for i in sorted(_quiet_ids)}
     _prev_ids = _why_prev(session, category, _prev_all, rows, _why, homes, _picked)
     # the source of each picked file's tempo and root (metadata/resolve.py), for `fourier why`
-    _fb = _fallback(session)
     _src = {str(r["id"]): got for r in rec if r["path"] in _picked
-            for got in [_resolve.recorded(r, _fb)] if got}
+            for got in [_resolve.recorded(r)] if got}
     # counts beside out: each reason's count, these two included
     _counts = dict(stats, over_budget=len(_why["over_budget"]), too_quiet=len(_quiet_ids))
     why_log.write(out_dir, category, left_out_doc(category, "built", n, floor, _counts, _why,
                                                   files=total, budget=budget, **_gate_doc,
                                                   **({"prev": _prev_ids} if _prev_ids else {}),
-                                                  **_clap_doc(_clap_ids, _rehomed, _sound),
                                                   **({"sources": _src} if _src else {})))
     if return_entries:
         return summary, file_entries
@@ -7871,7 +7029,7 @@ def _fill_roots(category, idxs, rec, roots=None):
     for i in idxs:
         r = rec[i]
         if r.get("retune") is not None or r.get("pitch_conflict") or r.get("name_pc") is not None \
-                or r.get("loop_row") or r.get("on_grid") or not r.get("path") \
+                or r.get("loop_row") or not r.get("path") \
                 or _name_multi_note(os.path.basename(r["path"])):
             continue
         heard[i] = _detect_pitch(r["path"])

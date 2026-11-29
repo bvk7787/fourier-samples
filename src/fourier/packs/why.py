@@ -33,9 +33,6 @@ PRECEDENCE = [
     ("organ", "a named organ one-shot (not a stab): PIANO, unless a classifier agrees with a drum name or "
               "a drum-hit folder", "homes"),
     ("override", "a NAME_OVERRIDES word (kalimba, cowbell, ...): that category", "selection"),
-    ("sound", "the sound model (without Sononym; trained on pack makers' names and your ratings): a "
-              "file no name rule recognized, or one only its pack's name or a weak word describes, "
-              "where it is confident", "homes"),
     ("keys", "keys (by name here; CLAP in the build): never SYNTH / SUB / FX / STABS or a drum category", "homes"),
     ("scratch", "a named scratch: FX", "homes"),
     ("fx_transition", "a named riser / downlifter / sweep: FX", "homes"),
@@ -46,10 +43,8 @@ PRECEDENCE = [
     ("stab", "named as a stab or chord, short: STABS; STABS holds named stabs only", "homes"),
     ("misfiled", "rated Misfiled in X (or auto-detected): never X", "homes + selection"),
     ("reserved", "a NAME_RESERVED word: that category only", "homes + selection"),
-    ("votes", "the classifier (Sononym, else the path and audio providers) and Live's tags (else "
-              "path words) vote; most votes wins, CLAP breaks ties", "homes"),
-    ("clap", "no name rule matched (without Sononym): placed by sound, at the category whose CLAP "
-             "prompts it sits closest to, when it clears that category's gate by a margin", "homes"),
+    ("votes", "Sononym and Live's tags (else path words) vote; most votes wins, CLAP breaks ties",
+              "homes"),
 ]
 RULE_IDS = [r[0] for r in PRECEDENCE]
 
@@ -60,46 +55,16 @@ class Why:
     matched: list = field(default_factory=list)     # [(rule id, detail)]
     decided: tuple | None = None                     # (rule id, category or None)
     votes: dict = field(default_factory=dict)       # {provider: [categories]}, e.g. {"sononym": [...], "ableton": [...]}
-    labels: dict = field(default_factory=dict)      # without Sononym: {"path": [...], "audio": [...]} canonical labels
     rating: dict | None = None
     in_master: list = field(default_factory=list)   # [(category, out)]
     left_out: list = field(default_factory=list)    # [(category, why the last build left it out)]
     gate: list = field(default_factory=list)        # [(category, its CLAP gate result)] for a file in the master
     recorded: bool = False                           # the last build recorded its reasons
     tempo: tuple | None = None                       # a loop's (bpm or None, source, measured, bars, beats)
-    unrecognized: bool = False                       # no rule recognized it, nor did the CLAP fallback place it
     differ: list = field(default_factory=list)       # [(what, "174 (Sononym) / 87 (Fourier's own analysis)")]
     sources: dict = field(default_factory=dict)      # {what: source} the last build took (why log)
     twin: tuple | None = None                        # (its byte-identical copy, where the master holds it)
-    sound: tuple | None = None                       # the sound model's (category, p, loop p), routing or not
-    sound_routes: bool = False                       # ...and whether it routes (without Sononym)
-
-
-def _clap_homed(sid, why_docs, key="clap_homed"):
-    """The category the last build's CLAP fallback homed a sample in (its why log), or None;
-    key="clap_rehomed": the loop category a loop fell back to by sound (a phrase-marked loop
-    in a drum-loop category, a drum loop in PHRASES)."""
-    if why_docs is None:
-        return None
-    from .curate_config import CATEGORIES
-    for cat in CATEGORIES:
-        doc = why_docs(cat) or {}
-        if int(sid) in (doc.get(key) or ()):
-            return cat
-    return None
-
-
-def _sound_homed(sid, why_docs):
-    """(category, probability) the last build's sound model homed a sample in (its why log),
-    or None."""
-    if why_docs is None:
-        return None
-    from .curate_config import CATEGORIES
-    for cat in CATEGORIES:
-        p = ((why_docs(cat) or {}).get("sound_homed") or {}).get(str(int(sid)))
-        if p is not None:
-            return cat, float(p)
-    return None
+    sound: tuple | None = None                       # the sound model's (category, p, loop p): a report
 
 
 def _rows(session, query, limit=5):
@@ -119,8 +84,7 @@ def _rows(session, query, limit=5):
 # where a loop's tempo came from (metadata/resolve.py's source of curate._resolve_tempo's
 # step), in words
 _TEMPO_FROM = {"sononym": "Sononym's analysis", "fourier:audio": "Fourier's own analysis",
-               "fourier:name": "its name", "acid": "the WAV's ACID chunk",
-               "fourier:folder": "its folder's name", "fourier:length": "its length"}
+               "fourier:name": "its name", "fourier:folder": "its folder's name"}
 
 # where a stored rating came from (ratings.json's "source"), in words
 _RATED_BY = {"tag": "a Live tag", "favorite": "a Live Favorite", "cli": "fourier review rate",
@@ -143,14 +107,14 @@ def explain_row(r, manifest=None, store_path=None, mirrors=frozenset(), act=None
     readings: the sample's readings by source (metadata/resolve.readings), whose
     disagreements are shown. twin_of: row -> (name, place) of a byte-identical copy the
     master holds, or None. sound: the sound model's (category, probability, loop
-    probability) for it (metadata/sound.current), shown whether or not it routes."""
+    probability) for it (metadata/sound.current), shown as a report."""
     from . import curate as C
     from .curate_config import (CATEGORIES, DRUM_NAME_FROM, FX_TRANSITION_FROM, INST_ROUTED_PACKS,
                                 KEYBOARD_NAME_RE, KEYS_EXCLUDE, ORCH_PACK_EXCLUDE, PACK_HOME,
                                 PHRASES_CATEGORY, SCRATCH_FROM, SCRATCH_HOME, STAB_CHORD_FROM)
     from .curate_config import ABLETON_TAGS_BY_CATEGORY
     from .ratings import load_store
-    w = Why(path=r.path, sound=sound, sound_routes=act is not None and act.fallback)
+    w = Why(path=r.path, sound=sound)
     fn = os.path.basename(r.path or "")
     pack = C._pack_of(r.rel_path, r.path)
     classes, ab = C._as_list(r.classes), C._as_list(r.ableton_tags)
@@ -166,7 +130,7 @@ def explain_row(r, manifest=None, store_path=None, mirrors=frozenset(), act=None
     v = (w.rating or {}).get("verdict")
     if C._is_loop_row(r):
         from ..metadata.resolve import loop_tempo
-        got, _chain = loop_tempo(r, act is not None and act.fallback)
+        got, _chain = loop_tempo(r)
         bpm = got.value
         bars = int(round(bpm * r.duration_s / 240.0)) if bpm and r.duration_s else None
         beats = int(round(bpm * r.duration_s / 60.0)) if bpm and r.duration_s else None
@@ -196,19 +160,10 @@ def explain_row(r, manifest=None, store_path=None, mirrors=frozenset(), act=None
         hit("pack_home", f"pack {pack}", PACK_HOME[pack])
     if INST_ROUTED_PACKS.search(pack):
         hit("inst_pack", f"pack {pack}")
-    _rh = _clap_homed(r.id, why_docs, "clap_rehomed") if act is not None and act.fallback else None
-    if PHRASES_CATEGORY in CATEGORIES and C._is_phrase(r, act is not None and act.fallback):
-        if _rh:
-            hit("phrase", f"producer-marked phrase, whole bars, but it sounds like a drum loop: "
-                          f"fell back to {_rh} by sound (CLAP)", _rh)
-        else:
-            hit("phrase", "producer-marked phrase, whole bars", PHRASES_CATEGORY)
-    elif _rh == PHRASES_CATEGORY:
-        hit("phrase", f"a drum loop by its words or audio, but it sounds like a musical phrase: fell "
-                      f"back to {PHRASES_CATEGORY} by sound (CLAP)", PHRASES_CATEGORY)
+    if PHRASES_CATEGORY in CATEGORIES and C._is_phrase(r):
+        hit("phrase", "producer-marked phrase, whole bars", PHRASES_CATEGORY)
     # (a drum name a classifier agrees on goes ahead of both reservations, as in compute_homes)
-    drum = C._drum_name_wins(fn, C._canonical_of(r), ab, r.rel_path or r.path,
-                             act is not None and act.fallback) if oneshot else None
+    drum = C._drum_name_wins(fn, C._canonical_of(r), ab, r.rel_path or r.path) if oneshot else None
     # (or its drum-hit folder and a classifier: _drum_folder_wins)
     dfold = C._drum_folder_wins(fn, C._canonical_of(r), ab, r.rel_path or r.path) \
         if oneshot and not drum else None
@@ -227,9 +182,6 @@ def explain_row(r, manifest=None, store_path=None, mirrors=frozenset(), act=None
         hit("acoustic", "acoustic instrument by tag / name / folder", "ACOUSTIC")
     if not drum and not is_loop and C._is_organ_named(fn):
         hit("organ", "organ-named", "PIANO")
-    elif act is not None and act.fallback and not is_loop and C._keys_labeled(r) and "PIANO" in CATEGORIES:
-        hit("keys", "named as keys (rhodes, wurli, e-piano, organ, piano: the path label \"keys\"): "
-                    "PIANO takes it by that name", "PIANO")
     oi, ocat = C._row_override(r)
     if ocat:
         hit("override", f"NAME_OVERRIDES rule {oi}", ocat)
@@ -240,18 +192,11 @@ def explain_row(r, manifest=None, store_path=None, mirrors=frozenset(), act=None
         for t in ABLETON_TAGS_BY_CATEGORY.get(cat, []):
             tag2cats.setdefault(t, set()).add(cat)
     son_cats, ab_cats = C._classifier_votes(CATEGORIES, C._canonical_of(r)), set()
-    if act is not None and act.fallback:
-        son_cats = C._fallback_loop_votes(son_cats, r, ab)
     for t in ab:
         ab_cats |= tag2cats.get(t, set())
-    w.votes, w.labels = _credit(r, act, son_cats, ab_cats)
+    w.votes = _credit(act, son_cats, ab_cats)
     # (an FX folder's file the classifier hears as FX only is no pad, as compute_homes has it)
     cand = C._fx_folder_veto(son_cats | ab_cats, C._canonical_of(r), r.rel_path or library_rel(r.path or ""))
-    snd = _sound_homed(r.id, why_docs) if act is not None and act.fallback else None
-    if snd and w.decided is None:
-        hit("sound", f"sound model: {snd[0]} {snd[1]:.2f}, "
-                     + ("no name rule matched" if not cand else
-                        "only its pack's name or a weak word named a category"), snd[0])
 
     if KEYBOARD_NAME_RE.search(fn) and cand & (KEYS_EXCLUDE | C.KIT_CATS):
         hit("keys", "keys-named: kept out of " + "/".join(sorted(cand & (KEYS_EXCLUDE | C.KIT_CATS))),
@@ -261,7 +206,7 @@ def explain_row(r, manifest=None, store_path=None, mirrors=frozenset(), act=None
         hit("scratch", "scratch-named", SCRATCH_HOME)
     if trn and not scr and (cand & FX_TRANSITION_FROM or trn_acoustic):
         hit("fx_transition", "riser / downlifter / sweep by name", "FX")
-    dn = C._drum_named_in(fn, r.rel_path or r.path, act is not None and act.fallback, C._canonical_of(r), ab) \
+    dn = C._drum_named_in(fn, r.rel_path or r.path, C._canonical_of(r), ab) \
         if (oneshot and not scr) else None
     if dn and "VOX" not in cand and cand & DRUM_NAME_FROM:
         hit("drum_name", f"named as {dn}", dn)
@@ -284,12 +229,6 @@ def explain_row(r, manifest=None, store_path=None, mirrors=frozenset(), act=None
     if cand:
         hit("votes", "votes: " + ", ".join(
             f"{c} {(c in son_cats) + (c in ab_cats)}" for c in sorted(cand)), None)
-    elif act is not None and act.fallback and w.decided is None:
-        clap = _clap_homed(r.id, why_docs)
-        if clap:
-            hit("clap", "placed by sound (CLAP), no name rule matched", clap)
-        elif not _named(w):
-            w.unrecognized = True
     for cat, cd in ((manifest or {}).get("categories") or {}).items():
         for e in cd.get("entries", []):
             if e.get("src") == r.path:
@@ -345,28 +284,16 @@ def _left_out(w, sid, cats, why_docs, name_of, place_of=None):
             w.left_out.append((cat, own))
 
 
-_SOURCE = {"sononym": "sononym", "ableton": "Live tags", "path+audio": "path + audio",
-           "path words": "path words (no Live)"}
+_SOURCE = {"sononym": "sononym", "ableton": "Live tags", "path words": "path words (no Live)"}
 
 
-def _credit(r, act, son_cats, ab_cats):
-    """The votes under the names of the providers that cast them, and without Sononym the
-    labels each built-in provider gave: ({source: [categories]}, {provider: [labels]})."""
-    if act is None or not act.fallback:
-        cls_name, labels = "sononym", {}
-    else:
-        from ..metadata.shadow import audio_label, path_labels
-        cls_name = "+".join(act.classifiers)
-        a = audio_label(r.rel_path or r.path or "", getattr(r, "duration_s", None),
-                        getattr(r, "n_events", None), getattr(r, "onset_rate_hz", None),
-                        getattr(r, "harmonicity", None))
-        labels = {"path": sorted(path_labels(r.rel_path or r.path or "")), "audio": [a] if a else []}
-        labels = {p: labs for p, labs in labels.items() if p in act.classifiers}
+def _credit(act, son_cats, ab_cats):
+    """The votes under the names of the providers that cast them: {source: [categories]}."""
     if act is None or "ableton" in act.names:
         tag_name = "ableton"
     else:
         tag_name = "path words"          # without Live, path words stand in for its tags
-    return {cls_name: sorted(son_cats), tag_name: sorted(ab_cats)}, labels
+    return {"sononym": sorted(son_cats), tag_name: sorted(ab_cats)}
 
 
 # each rule in plain words, for the one-line answer `fourier why` starts with
@@ -381,7 +308,6 @@ PLAIN = {
     "acoustic": "it's an acoustic instrument",
     "organ": "it's an organ",
     "override": "its name has a word that always goes there",
-    "sound": "the sound model recognized it",
     "keys": "it's keys",
     "scratch": "it's a scratch",
     "fx_transition": "it's a riser, downlifter or sweep",
@@ -392,7 +318,6 @@ PLAIN = {
     "misfiled": "you rated it misfiled in another category",
     "reserved": "its name has a word kept for that category",
     "votes": "its name, folders and sound point there",
-    "clap": "it sounds most like that category (no name said what it is)",
 }
 
 
@@ -404,12 +329,6 @@ def _plain_reason(why: str) -> str:
     if m:
         return "it doesn't sound enough like the category (CLAP)" + why[m.end():]
     return why
-
-
-def _named(w: Why) -> list[str]:
-    """What the built-in providers read in its name and folders (labels other than one-shot
-    or loop): a sample with one is recognized, even when no category takes it."""
-    return sorted({lab for labs in w.labels.values() for lab in labs if not lab.startswith("class.")})
 
 
 def headline(w: Why) -> str:
@@ -435,12 +354,6 @@ def headline(w: Why) -> str:
     if w.left_out:
         cat, why = w.left_out[0]
         return f"Not in the master: left out of {cat}, {_plain_reason(why)}."
-    if w.unrecognized:
-        return "Not in the master: nothing in its name or folders said what it is, and it didn't sound enough like any category."
-    named = _named(w)
-    if named and not any(w.votes.values()):
-        return (f"Not in the master: its name or folders say {', '.join(named)}, but no category "
-                f"takes it as it is.")
     return "Not in the master."
 
 
@@ -454,9 +367,6 @@ def format_short(w: Why) -> list[str]:
         out.append(f"  tempo: {w.tempo[0]:g} BPM")
     for cat, why in w.left_out[1:]:
         out.append(f"  also left out of {cat}: {_plain_reason(why)}")
-    if w.unrecognized and not w.in_master and not w.twin:
-        out.append("  To place files like it, add your packs' word for the sound to fourier.toml "
-                   "(`fourier config edit`): words = { KICKS = [\"bombo\"] }.")
     return out
 
 
@@ -472,14 +382,9 @@ def format_why(w: Why) -> list[str]:
         out.append(f"  rating: {r.get('verdict')} in {r.get('category')}"
                    + (f" -> {r['target']}" if r.get("target") else "") + _rated_when(r))
     if w.tempo:
-        bpm, src, measured = w.tempo[:3]
+        bpm, src = w.tempo[:2]
         if bpm is None:
             out.append("  tempo: none that makes it whole bars (a drum loop needs one to sync)")
-        elif src == "fourier:length":
-            bars = f"{w.tempo[3]} bar{'' if w.tempo[3] == 1 else 's'}" if len(w.tempo) > 3 and w.tempo[3] \
-                else "whole bars"
-            out.append(f"  tempo: {bpm:g} BPM, tempo from length ({bars}; the analysis read "
-                       f"{measured:g})")
         else:
             # a stated tempo is taken at whole beats, whatever the bar count: say when it's odd
             from .curate import BAR_COUNTS
@@ -501,12 +406,9 @@ def format_why(w: Why) -> list[str]:
         out.append(f"  decided by: {rule}" + (f" -> {cat}" if cat else "") + f"  ({desc})")
     out.append("  votes: " + " | ".join(f"{_SOURCE.get(p, p)}: {', '.join(cats) or '-'}"
                                          for p, cats in w.votes.items()))
-    if w.labels:
-        out.append("  labels: " + "; ".join(f"{p}: {', '.join(labs) or '-'}" for p, labs in w.labels.items()))
     if w.sound:
         from ..metadata.sound import describe_label
-        out.append(f"  sound model: {describe_label(w.sound)}"
-                   + ("" if w.sound_routes else " (a report: Sononym routes)"))
+        out.append(f"  sound model: {describe_label(w.sound)} (a report: Sononym routes)")
     for rule, detail in w.matched:
         out.append(f"    {RULE_IDS.index(rule) + 1:2d}. {rule:<14} {detail}")
     for cat, why in w.left_out:
@@ -516,17 +418,6 @@ def format_why(w: Why) -> list[str]:
     home = w.decided[1] if w.decided else None
     if w.twin and not w.in_master:
         out.append(f"  a byte-identical copy of {w.twin[0]}, which the master holds ({w.twin[1]})")
-    named = _named(w)
-    if named and not any(w.votes.values()) and not w.in_master and not w.twin and not w.left_out:
-        out.append(f"  recognized as {', '.join(named)}, but no category takes it as it is: no "
-                   f"category's rules take that sound in this shape (a bass loop, say), or the "
-                   f"category for it is off. A rename or the `words` knob in fourier.toml can "
-                   f"point it at another category.")
-    if w.unrecognized and not w.in_master and not w.twin:
-        out.append("  no rule recognized it: no category word in its name or folders (path labels "
-                   "above), and the CLAP fallback didn't place it by sound. Add your word with the "
-                   "`words` knob in fourier.toml (words = { KICKS = [\"bombo\"] }), rename the "
-                   "folder, or set a pack's home in a library overlay.")
     # a reason already given above (a Drop rating, a mirror copy, an impulse response or
     # preview, a byte-identical copy): no list of possible ones after it
     specific = w.twin or any(rule in ("drop", "mirror", "ir_preview") for rule, _d in w.matched)
