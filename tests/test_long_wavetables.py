@@ -1,7 +1,6 @@
 """Wave folders: a multi-frame wavetable over WAVE_MAX_DUR is in no category (out of scope,
 like an impulse response), and a single small cycle in a wavetable pack's kit folder is a
 wave, while the kit's real drum hits still home as drums."""
-from fourier.metadata import sound
 from fourier.packs import curate as C
 from fourier.packs import why as W
 
@@ -46,9 +45,7 @@ def test_long_wavetable_out_of_selection_even_as_a_keep(monkeypatch):
     assert wt.path not in got and len(got) == len(rows) - 1
 
 
-def test_long_wavetable_gives_no_training_label_and_why_says_so():
-    assert sound.training_label(TABLE, TABLE_S) == (None, None)
-    assert sound.training_label(KIT + "07 BD4.wav", 264 / 44100)[0] == "WAVES"
+def test_why_says_a_long_wavetable_is_out_of_scope():
     assert "long wavetable" in W.PLAIN["ir_preview"]
 
 

@@ -1057,29 +1057,6 @@ def test_why_limit_help_and_rated_when():
     assert _rated_when({"source": "tag"}) == " (by a Live tag)"
 
 
-def test_setup_turns_the_sound_model_off_and_on(tmp_path, monkeypatch):
-    """--no-sound-model writes SOUND_TRAIN = false to [advanced], and --sound-model turns it
-    back on."""
-    import tomllib
-
-    import fourier.cli.enrich as E
-    monkeypatch.setattr(S, "_clap_step", lambda w, clap: None)      # CLAP installed
-    monkeypatch.setattr(E, "clap_extra_missing", lambda: False)
-    cfg = tmp_path / "fourier.toml"
-    res = _run(tmp_path, monkeypatch, "setup", "--yes", "--to", str(cfg), "--library", str(_lib(tmp_path)))
-    out = _flat(res.output)
-    assert res.exit_code == 0, res.output
-    assert "SOUND_TRAIN" not in cfg.read_text() and "sound model" not in out
-    res = _run(tmp_path, monkeypatch, "setup", "--yes", "--to", str(cfg), "--no-sound-model")
-    assert res.exit_code == 0, res.output
-    assert "The sound model is off: SOUND_TRAIN = false in" in _flat(res.output)
-    assert tomllib.loads(cfg.read_text())["advanced"]["SOUND_TRAIN"] is False
-    res = _run(tmp_path, monkeypatch, "setup", "--yes", "--to", str(cfg))
-    assert "The sound model is off (SOUND_TRAIN = false" in _flat(res.output)
-    res = _run(tmp_path, monkeypatch, "setup", "--yes", "--to", str(cfg), "--sound-model")
-    assert tomllib.loads(cfg.read_text())["advanced"]["SOUND_TRAIN"] is True
-
-
 # --- a shell pointed at another config or home ------------------------------------------------
 def test_setup_stops_in_a_shell_pointed_at_the_demo(tmp_path, monkeypatch):
     """After `. demo.env` the check and the first build would use the demo's home and config:

@@ -48,6 +48,8 @@ more than one module. Plain TOML/YAML values are converted to each default's kin
 becomes a tuple or set where the default is one, a string becomes a regex (with the
 default's flags), dict keys take the default's key type.
 
+A setting that's gone is in RETIRED: a config that still sets it loads, with one warning.
+
 resolve() returns the overrides and where each came from; write() puts them in a
 resolved.json under $FOURIER_HOME/run and returns its path for $FOURIER_RESOLVED_CONFIG.
 (docs/design-history.md, "How it became configurable".)
@@ -74,6 +76,50 @@ USER_CONFIG = Path("~/.config/fourier/fourier.toml")
 MAX_EXTENDS = 8
 ADDED = "curate_config.ADDED_CATEGORIES"
 DEFAULT_PRESET = "balanced"       # for a fourier.toml that names none
+
+
+ANY = object()          # Retired.value: whatever the config sets it to
+
+
+@dataclass(frozen=True)
+class Retired:
+    """A setting that's gone. why: what to tell the user. value: ANY when no value changes a
+    pick any more (any value warns and is ignored); else the value builds always use now (that
+    value warns, any other is a ConfigError, since the build would differ from what was asked)."""
+    why: str
+    value: object = ANY
+
+
+_NEEDS_SONONYM = "Fourier needs Sononym now"
+# Retired settings, by name: [advanced] and overlay advanced: keys (a bare NAME or
+# "<module>.NAME"), --set keys, and knob keys of fourier.toml and the overlay.
+RETIRED: dict[str, Retired] = {
+    **{name: Retired(_NEEDS_SONONYM) for name in (
+        # the sound model and its trainer
+        "SOUND_TRAIN", "SOUND_TRAIN_MIN_LABELS", "SOUND_TRAIN_MIN_PACKS", "SOUND_RETRAIN_GROWTH",
+        "SOUND_KEEP_MIN_ACCURACY", "SOUND_KEEP_MIN_COVERAGE", "SOUND_KEEP_MIN_HELD", "SOUND_MODEL_MIN",
+        # the routing without Sononym
+        "CLAP_FALLBACK_MIN", "CLAP_FALLBACK_MARGIN", "CLAP_FALLBACK_PREFER",
+        "CLAP_FALLBACK_PREFER_MARGIN", "SOUND_MODEL_OVERRIDE_MIN", "CLAP_REHOME_MARGIN",
+        "ANON_LOOP_HAR_MAX", "ANON_LOOP_ONSET_MIN_HZ", "DERIVED_BAR_COUNTS", "GRID_MAX_HARMONIC",
+        "GRID_MIN_ONSETS_PER_BAR", "GRID_FIT_MIN", "GRID_TOL", "GRID_LAG_MAX_S", "GRID_MAX_S",
+        "MUSICAL_HAR_MIN")},
+}
+
+
+def retired(key: str, value, where: str) -> str | None:
+    """The warning for a retired setting (RETIRED) set to value in `where` (a file, or
+    "--set"), or None when key isn't retired. Raises ConfigError when the retired setting
+    asks for something builds no longer do."""
+    name = str(key).rsplit(".", 1)[-1]
+    got = RETIRED.get(name)
+    if got is None:
+        return None
+    fix = "leave it out" if where == "--set" else "delete the line"
+    if got.value is not ANY and value != got.value:
+        raise ConfigError(f"`{name}` in {where} is gone ({got.why}), and builds always use "
+                          f"{got.value!r} now; {fix}")
+    return f"`{name}` in {where} no longer does anything: {got.why}; {fix}"
 
 
 @dataclass
@@ -315,7 +361,7 @@ def unknown_keys(doc: dict, where: str, preset: bool = False) -> list[str]:
     known = sorted({*(PRESET_KEYS if preset else CONFIG_KEYS), *KNOBS})
     out = []
     for key in doc:
-        if key in known:
+        if key in known or key in RETIRED:          # (a retired knob warns in resolve)
             continue
         close = difflib.get_close_matches(str(key).lower(), known, n=1, cutoff=0.6)
         out.append(f"{where}: {key!r} isn't a setting Fourier reads, so it's ignored"
@@ -378,12 +424,16 @@ def resolve(config: str | None = None, sets: tuple = (), known: dict | None = No
     r = Resolved()
     presets_in_use: set = set()     # the names in the preset chain (an added category's `presets`)
 
-    def apply(table: dict | None, label: str):
+    def apply(table: dict | None, label: str, where: str):
         if table is not None and not isinstance(table, dict):
             where = r.config if label.startswith("config:") else label
             raise ConfigError(f"{where}: advanced = {table!r}: it's a table of NAME = value lines "
                               f"([advanced] in fourier.toml, advanced: in a preset)")
         for key, value in (table or {}).items():
+            said = retired(key, value, where)
+            if said:
+                r.warnings.append(said)
+                continue
             k = qualify(key, known)
             r.values[k] = from_plain(k, value, known[k])
             r.sources[k] = label
@@ -412,14 +462,17 @@ def resolve(config: str | None = None, sets: tuple = (), known: dict | None = No
             r.values[k] = v
             r.sources[k] = f"{label} ({as_ or name})"
 
-    def layer(ldoc: dict, label: str):
+    def layer(ldoc: dict, label: str, where: str):
         """One file: its add_categories, its knobs (fourier/knobs.py), then its [advanced] table."""
         if ldoc.get("add_categories"):
             said = add_categories(ldoc["add_categories"], label)
             if said:
                 knobs_({"categories": said}, label, "add_categories presets")
-        knobs_(ldoc, label)
-        apply(ldoc.get("advanced"), label)
+        gone = [k for k in ldoc if k not in CONFIG_KEYS and k not in PRESET_KEYS and k in RETIRED]
+        for k in gone:                       # a retired knob: warned and left out
+            r.warnings.append(retired(k, ldoc[k], where))
+        knobs_({k: v for k, v in ldoc.items() if k not in gone}, label)
+        apply(ldoc.get("advanced"), label, where)
 
     path = find_config(config)
     doc = _read(path) if path else {}
@@ -439,10 +492,10 @@ def resolve(config: str | None = None, sets: tuple = (), known: dict | None = No
                 r.files.append(str(p))
                 if label == "overlay" or not str(p).startswith(str(PRESETS_DIR.resolve())):
                     r.warnings += unknown_keys(pdoc, str(p), preset=True)
-                layer(pdoc, f"{label}:{p.stem}")
+                layer(pdoc, f"{label}:{p.stem}", str(p))
     if path:
         r.files.append(str(path))
-        layer(doc, f"config:{path.name}")
+        layer(doc, f"config:{path.name}", str(path))
     for s in sets:
         key, sep, raw = s.partition("=")
         if not sep:
@@ -451,7 +504,7 @@ def resolve(config: str | None = None, sets: tuple = (), known: dict | None = No
             value = tomllib.loads(f"v = {raw}")["v"]
         except tomllib.TOMLDecodeError:
             value = raw                      # a bare word: a string
-        apply({key.strip(): value}, "--set")
+        apply({key.strip(): value}, "--set", "--set")
     for k, v in list(r.values.items()):     # the final kind check, as the modules will do it
         from .settings import _coerce
         r.values[k] = _coerce(k, v, known[k])

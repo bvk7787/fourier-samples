@@ -58,7 +58,7 @@ def mode() -> str:
 
 
 def _words(name: str) -> list[str]:
-    from ..metadata.shadow import words_of
+    from ..metadata.names import words_of
     return re.findall(r"[a-z0-9&]+", words_of(name).lower())
 
 
@@ -66,7 +66,7 @@ def is_type_folder(name: str) -> bool:
     """A folder named for a kind of sound ("Kicks", "One Shots", "Drum Loops", "808s", "FX"),
     not a vendor or a pack: every word is a sound-type word, or the path rules give it a
     label."""
-    from ..metadata.shadow import _matches
+    from ..metadata.names import _matches
     ws = [w for w in _words(name) if not w.isdigit()]
     return bool(ws) and all(w in TYPE_WORDS or _matches(w, True) for w in ws)
 

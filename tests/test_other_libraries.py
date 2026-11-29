@@ -11,7 +11,7 @@ import pytest
 import soundfile as sf
 
 from fourier import knobs, layers
-from fourier.metadata import shadow as SH
+from fourier.metadata import names as SH
 from fourier.packs import vendors as V
 from fourier.settings import ConfigError
 
@@ -58,12 +58,10 @@ def test_words_knob(known, monkeypatch):
         with pytest.raises(ConfigError, match="words"):
             knobs.apply({"words": bad}, known)
     from fourier.packs import curate_config as cc
-    before = SH.rules_version(SH.PATH)
     assert SH.path_labels("Muestras/Bombo 01.wav") == set()
     monkeypatch.setattr(cc, "PATH_WORDS", {"KICKS": ["bombo"], "PADS": ["nappe"]})
     assert SH.path_labels("Muestras/Bombo 01.wav") == {"kick"}
     assert SH.path_labels("Nappes/Nappe Douce.wav") == {"pad"}       # plural and the folder too
-    assert SH.rules_version(SH.PATH) != before                         # the labels rebuild
 
 
 # --- vendors -------------------------------------------------------------------------------

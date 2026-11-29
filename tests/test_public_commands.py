@@ -15,7 +15,7 @@ from fourier.cli import releases as R
 
 TOP = {"setup", "demo", "doctor", "build", "render", "sync", "publish", "releases", "open", "why", "verify",
        "diff", "search", "config", "devices", "review", "tools"}
-TOOLS = {"scan", "analyze", "train", "audit", "dedup", "import-folder", "resolve", "db-stats"}
+TOOLS = {"scan", "analyze", "audit", "dedup", "import-folder", "resolve", "db-stats"}
 REMOVED = ("init", "plan", "scan", "analyze", "pack", "import", "enrich", "db", "library",
            "categories", "play")
 

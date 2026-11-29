@@ -162,22 +162,6 @@ def test_bpm_fix_folds_sononyms_tempo_only(db):
     assert "No Sononym tempos to fold" in _cli(db, "tools", "analyze", "--only", "bpm-fix")
 
 
-def test_the_audio_provider_has_no_tempo_of_sononyms(db):
-    """The audio provider's descriptors are Fourier's own: no librosa tempo gated by
-    Sononym's confidence in its own tempo."""
-    from fourier.db.models import Sample, SampleFeatures
-    from fourier.metadata import shadow
-    with S.session_scope() as s:
-        s.add(Sample(id=1, path="/l/SampleLibrary/V/Loops/L.wav", rel_path="V/Loops/L.wav",
-                     filename="L.wav", duration_s=4.0))
-        s.add(SampleFeatures(sample_id=1, tempo_bpm=120.0, bpm_reliable=1, n_events=8,
-                             harmonic_percussive_ratio=0.3))
-    with S.session_scope() as s:
-        shadow.rebuild(s, shadow.AUDIO)
-        names = {n for (n,) in s.execute(text("SELECT name FROM descriptors WHERE provider = 'audio'"))}
-    assert names == {"analysed", "inputs", "duration_s", "harmonicity"}      # (inputs: the stamp)
-
-
 # --- Fourier's own analysis, with Sononym there ---
 
 def _wav(path, y, sr=22050):

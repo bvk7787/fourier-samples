@@ -64,7 +64,6 @@ class Why:
     differ: list = field(default_factory=list)       # [(what, "174 (Sononym) / 87 (Fourier's own analysis)")]
     sources: dict = field(default_factory=dict)      # {what: source} the last build took (why log)
     twin: tuple | None = None                        # (its byte-identical copy, where the master holds it)
-    sound: tuple | None = None                       # the sound model's (category, p, loop p): a report
 
 
 def _rows(session, query, limit=5):
@@ -100,21 +99,20 @@ def _rated_when(r: dict) -> str:
 
 
 def explain_row(r, manifest=None, store_path=None, mirrors=frozenset(), act=None, why_docs=None,
-                name_of=str, place_of=None, readings=None, twin_of=None, sound=None):
+                name_of=str, place_of=None, readings=None, twin_of=None):
     """Why for one DB row (the columns compute_homes reads). act: the providers in use
     (metadata/providers.py Active), which name the votes; None: Sononym and Live. why_docs:
     category -> the last build's left-out reasons (why_log), for a file not in the master.
     readings: the sample's readings by source (metadata/resolve.readings), whose
     disagreements are shown. twin_of: row -> (name, place) of a byte-identical copy the
-    master holds, or None. sound: the sound model's (category, probability, loop
-    probability) for it (metadata/sound.current), shown as a report."""
+    master holds, or None."""
     from . import curate as C
     from .curate_config import (CATEGORIES, DRUM_NAME_FROM, FX_TRANSITION_FROM, INST_ROUTED_PACKS,
                                 KEYBOARD_NAME_RE, KEYS_EXCLUDE, ORCH_PACK_EXCLUDE, PACK_HOME,
                                 PHRASES_CATEGORY, SCRATCH_FROM, SCRATCH_HOME, STAB_CHORD_FROM)
     from .curate_config import ABLETON_TAGS_BY_CATEGORY
     from .ratings import load_store
-    w = Why(path=r.path, sound=sound)
+    w = Why(path=r.path)
     fn = os.path.basename(r.path or "")
     pack = C._pack_of(r.rel_path, r.path)
     classes, ab = C._as_list(r.classes), C._as_list(r.ableton_tags)
@@ -406,9 +404,6 @@ def format_why(w: Why) -> list[str]:
         out.append(f"  decided by: {rule}" + (f" -> {cat}" if cat else "") + f"  ({desc})")
     out.append("  votes: " + " | ".join(f"{_SOURCE.get(p, p)}: {', '.join(cats) or '-'}"
                                          for p, cats in w.votes.items()))
-    if w.sound:
-        from ..metadata.sound import describe_label
-        out.append(f"  sound model: {describe_label(w.sound)} (a report: Sononym routes)")
     for rule, detail in w.matched:
         out.append(f"    {RULE_IDS.index(rule) + 1:2d}. {rule:<14} {detail}")
     for cat, why in w.left_out:
@@ -494,13 +489,8 @@ def explain(session, query, master_dir=None, store_path=None, limit=5):
         rd = {x.sample_id: x for x in readings(session, [r.id for r in rows])}
     except Exception:                 # a database the readings can't be read from: none shown
         rd = {}
-    try:
-        from ..metadata.sound import current
-        snd = current(session, ids=[r.id for r in rows]) if rows else {}
-    except Exception:                 # no weights, or ones this code can't read: none shown
-        snd = {}
     return [explain_row(r, man, store_path, mirrors, act, why_docs, name_of,
-                        place_of if man is not None else None, rd.get(r.id), twin_of, snd.get(r.id))
+                        place_of if man is not None else None, rd.get(r.id), twin_of)
             for r in rows]
 
 

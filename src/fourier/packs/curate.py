@@ -1043,11 +1043,6 @@ def _roots_params() -> dict:
     return {f"iroot{i}": f"{root}/%" for i, root in enumerate(INSTRUMENT_ROOTS)}
 
 
-# The sound model (metadata/sound.py, metadata/train.py): train.py holds its calls at
-# SOUND_MODEL_MIN or more to the names. With Sononym it routes nothing (a report).
-SOUND_MODEL_MIN = _tunable("SOUND_MODEL_MIN", 0.70)
-
-
 _NOISE_RE = {c: re.compile(cfg["noise"], re.I) for c, cfg in CATEGORIES.items()
              if cfg.get("noise") and cfg["noise"] != r"(?!x)x"}
 
@@ -1140,10 +1135,10 @@ def _phrase_named(rel) -> bool:
 
 def _name_tags(rel, loop=False) -> list:
     """The Live tags a path's words stand in for (NAME_TAGS), for a build without Live: whole
-    words of the file's name or its folder (shadow.shape_scope; a "WAV" folder hands over to
+    words of the file's name or its folder (names.shape_scope; a "WAV" folder hands over to
     the one above), not of the vendor's or pack's name. A file whose own name names a drum
     hit ("Kick 01") takes no tag from its folder ("Breaks"). A loop (`loop`: the classifier
-    says so) whose own name or folder has a loop word (shadow.shape_labels: "Loops/Loop 05")
+    says so) whose own name or folder has a loop word (names.shape_labels: "Loops/Loop 05")
     may take a loop tag (a NAME_TAGS key naming a loop, "Drum Loop") from the folders above
     too: a pack's name can say what kind of loop its loops are, never that a file is a loop,
     and a loop by its audio alone (a riser with onsets) takes nothing from it.
@@ -1153,9 +1148,9 @@ def _name_tags(rel, loop=False) -> list:
     here), never to a file whose name or folder says synth or keys (ACOUSTIC_NAME_EXCLUDE: a
     patch named for what it imitates), and never from a vendor's or pack's folder
     (vendors.pack_depth). A one-shot whose own name and folder name no sound
-    (shadow.near_labels) and no drums or hits may take one from the folder just above its own
+    (names.near_labels) and no drums or hits may take one from the folder just above its own
     ("Tenor Saxophone/Vibrato/Note C3.wav"): the file's own words speak first."""
-    from ..metadata.shadow import drum_hit_named, near_labels, path_bpm, shape_labels, shape_scope
+    from ..metadata.names import drum_hit_named, near_labels, path_bpm, shape_labels, shape_scope
     from .curate_config import ACOUSTIC_ABLETON_TAGS, ACOUSTIC_NAME_EXCLUDE, NAME_TAGS
     from .vendors import pack_depth
     name, folder = shape_scope(rel)
@@ -3815,9 +3810,9 @@ def _clap_sane(sb, sa) -> bool:
 
 
 def _gate_belongs(r, cfg) -> bool:
-    """A loop category's gated candidate that its own name or folder (shadow.shape_labels)
-    or its audio (shadow.audio_class) calls a loop: one the floor may readmit."""
-    from ..metadata.shadow import audio_class, shape_labels
+    """A loop category's gated candidate that its own name or folder (names.shape_labels)
+    or its audio (names.audio_class) calls a loop: one the floor may readmit."""
+    from ..metadata.names import audio_class, shape_labels
     if cfg["kind"] != "loop":
         return False
     return ("class.loop" in shape_labels(r.rel_path or r.path or "")

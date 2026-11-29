@@ -87,12 +87,11 @@ agreement may be closed.
 - **The CLI tree.** A command, option or help-text change updates the snapshot
   (`python tests/test_cli_tree.py --write`).
 - **Settings.** A new tunable gets a class line in `config/tunables.yaml` and a snapshot
-  update. A setting users should reach is a knob, not only an `[advanced]` key.
+  update. A setting users should reach is a knob, not only an `[advanced]` key. A removed
+  setting gets an entry in `layers.RETIRED`, so configs that still set it keep loading.
 - **No one's library.** Code, tests and docs name no real sample pack or vendor. Rules that
   match particular packs belong in a user's overlay (class `library`, empty in the code). Tests
-  use invented names (Acme, Northwind, ...). Sound-model weights are never committed: they're
-  learned from someone's licensed samples, so each user trains their own (`fourier tools
-  train`).
+  use invented names (Acme, Northwind, ...).
 
 ## Device profiles
 

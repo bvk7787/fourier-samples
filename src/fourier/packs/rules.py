@@ -510,7 +510,7 @@ def _drum_folder_wins(name, canon, ab_tags, rel=None):
     VOX: a numbered "017" in a "Drum Hits" folder is a drum, whatever Live's "Timpani" says,
     ahead of the acoustic and organ reservations. None elsewhere, and in an orchestra
     library's section folders (ORCH_PATH_RE)."""
-    from ..metadata.shadow import shape_scope
+    from ..metadata.names import shape_scope
     from .curate_config import ABLETON_TAGS_BY_CATEGORY, CATEGORIES, DRUM_HITS_FOLDER_RE
     folder = re.sub(r"[_-]+", " ", shape_scope(rel or "")[1]).strip()
     if not folder or not DRUM_HITS_FOLDER_RE.search(folder) or _orch_path(rel) is not None:
@@ -604,7 +604,7 @@ def _drum_named_in(name, rel=None, canon=None, ab_tags=None):
     dn = _drum_named(name)
     if not dn:
         return dn
-    from ..metadata.shadow import shape_scope
+    from ..metadata.names import shape_scope
     base = os.path.splitext(os.path.basename(name or ""))[0]
     stem = base.replace("_", " ")
     folder = shape_scope(rel)[1] if rel else ""
@@ -673,7 +673,7 @@ def _not_drum_loop(rel) -> bool:
     its name says a key and a bass, or its folder holds bass, music or synth loops and its
     name says either, or its folder is an FX folder that, with the one above it, names no
     drums. Genre names ("Drum & Bass") aren't read."""
-    from ..metadata.shadow import shape_scope
+    from ..metadata.names import shape_scope
     from .curate_config import PHRASE_GENRE_RE
     name, folder = shape_scope(rel or "")
     stem = PHRASE_GENRE_RE.sub(" ", os.path.splitext(name)[0].replace("_", " "))

@@ -26,7 +26,7 @@ Terminal. [curation.md](curation.md) has the rules a build follows.
 | Settings | `config` | Your settings: `edit` (opens fourier.toml in a text editor), `show`, `explain NAME` (`--detail`: the exact rule) |
 | | `devices` | The device profiles: `list`, `show ID`, and `new` for a profile of your own device |
 | Listen and rate | `review` | The listening loop: `rate` and `import` (no Live needed), `queue`, `score`, `misfiles`, and `ratings` (harvests Live's tags) |
-| Advanced | `tools` | `scan` and `analyze` (the steps a build runs), `train` (the sound model), `audit` (what the master leaves out), `import-folder` (copies a folder of audio into the library), `dedup`, `resolve`, `db-stats` (the database, `--missing`, `--metadata`) |
+| Advanced | `tools` | `scan` and `analyze` (the steps a build runs), `audit` (what the master leaves out), `import-folder` (copies a folder of audio into the library), `dedup`, `resolve`, `db-stats` (the database, `--missing`, `--metadata`) |
 
 ## Words used here
 
@@ -214,8 +214,8 @@ what a render does with each value, and how to check a profile against the devic
 ## Listening and rating
 
 Rate the master's files and every later build follows: a **Keep** stays, a **Drop** goes, and
-a **Misfiled** moves to the category you name. Rated files also teach the sound model. Every
-way of rating writes the same store, `~/.fourier/ratings.json`.
+a **Misfiled** moves to the category you name. Every way of rating writes the same store,
+`~/.fourier/ratings.json`.
 
 The easiest is `fourier open report`. Listen in your web browser and press K, D or M beside a
 file; Misfiled asks which category. **Export ratings** saves a `ratings.csv`, and `fourier
@@ -253,6 +253,8 @@ Your settings are plain lines in `fourier.toml`, and `fourier config edit` opens
 set, each with the layer that set it (`--all` adds every other tunable). `fourier config explain
 <name>` says what one does, and `--detail` adds the exact rule and the advanced settings behind
 it. `fourier build --dry-run` shows files, disk space and time per category before you build.
+A setting that's been retired (`SOUND_TRAIN`, for one) still loads: Fourier prints one line
+saying it no longer does anything, and you can delete it.
 
 ### Styles
 
@@ -342,15 +344,6 @@ stand in for its tags, and they tell a named drum hit from a loop. `words = { KI
 adds your packs' word to them. `words` takes the one-shot categories and the loop-free ones. A
 pack that's all one kind of sound can go to one category with `sources = { home = { "Acme Pads"
 = "PADS" } }`.
-
-**A sound model trained on your library.** `fourier tools train` trains a small model on your
-library, in about a minute. It learns from your sample makers' file and folder names and your
-ratings, never from Sononym's or Live's analysis, and it's kept only when it's reliable on packs
-it didn't learn from. It places nothing: `fourier why` shows its call beside Sononym's ("sound
-model: PADS 0.86"). The weights stay in your Fourier home. They're learned from your samples,
-under your licenses, so Fourier ships none and you shouldn't share yours. The [curation
-reference](https://github.com/bvk7787/fourier-samples/blob/main/docs/curation.md#22-the-sound-model)
-has the details.
 
 **An overlay.** Rules for your own packs, and categories only your library needs, go in a
 private YAML file that fourier.toml names (`overlay = "my-library.yaml"`; a relative path is

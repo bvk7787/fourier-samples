@@ -82,9 +82,7 @@ file's first 10 seconds.
 
 ### 2.1 Classifier and tags
 
-- **Classifier**: Sononym's class and category. The built-in `path` and `audio` providers
-  (`config/providers/path.yaml`, Fourier's own measurements) are recorded and scored against
-  it (the build log's `shadow` lines) and route nothing.
+- **Classifier**: Sononym's class and category.
 - **Folder walk**: `fourier tools scan --walk` also walks the library folders; a file the last
   walk didn't find is marked missing and is no candidate.
 - **Live's tags**: each auto-tag votes for its category (`ABLETON_TAG_CATEGORY`: Kick for KICKS,
@@ -92,26 +90,13 @@ file's first 10 seconds.
   name and folder stand in (`NAME_TAGS`).
 - **Path words**: names split on separators, digits and camelCase; `path.yaml` knows common
   abbreviations (BD, SD, CH, OH), and the `words` knob adds yours (`words = { KICKS = ["bombo"] }`).
+  The name rules read them (`src/fourier/metadata/names.py`).
 
-### 2.2 The sound model
-
-A small classifier trained on your library (`src/fourier/metadata/sound.py`, `train.py`) over
-CLAP embeddings and Fourier's own measurements. It gives each sample a category and one-shot or
-loop, with probabilities.
-
-- It learns from pack makers' file and folder names and your ratings, never from Sononym's or
-  Live's data (`sound.FORBIDDEN`, `tests/test_sound_model.py`).
-- `fourier tools train` trains it. It's kept only if it agrees with the names on held-out packs
-  `SOUND_KEEP_MIN_ACCURACY` (80%) of the time.
-- Weights go to `<home>/sound_model.npz` and never ship; `$FOURIER_SOUND_MODEL=off` turns them
-  off.
-- It routes nothing: `fourier why` shows its call as a report.
-
-### 2.3 Sources and resolution
+### 2.2 Sources and resolution
 
 Every stored value has one source (`src/fourier/db/models.py`): `sononym`, `fourier:audio`
 (Fourier's own analysis), `fourier:name` (a tempo in the name), `fourier:folder` (a tempo in a
-folder's name), `fourier:sound`, or `acid` / `chunk` (a WAV's own chunks: the scan records them,
+folder's name), or `acid` / `chunk` (a WAV's own chunks: the scan records them,
 the build doesn't read them). The resolver (`src/fourier/metadata/resolve.py`) picks each value
 and records its source:
 

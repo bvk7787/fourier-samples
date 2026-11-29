@@ -17,11 +17,6 @@ unless the owners of a source give permission for other uses
 dataset's terms are its own; Fourier Samples does not download or ship the dataset, its audio
 or the model's weights.
 
-Fourier Samples ships no sound-model weights. Its sound model (`src/fourier/metadata/sound.py`)
-is trained on each user's own machine, from their own library (`fourier tools train`, or a
-build without Sononym), and its weights stay in their Fourier home: they are learned from that
-library's samples, whose licenses are the user's.
-
 ## Rubber Band (the `[stretch]` extra)
 
 Time-stretching can use `pyrubberband` (ISC license), which runs the `rubberband`

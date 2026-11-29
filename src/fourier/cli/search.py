@@ -239,9 +239,9 @@ def search(query, cls, categories, min_dur, max_dur, brightness_min, brightness_
                 _ = s.sononym, s.features  # trigger load (the table reads both)
                 id_to_sample[s.id] = s
         samples_ordered = [id_to_sample[sid] for sid in ids_ordered if sid in id_to_sample]
-        # without Sononym's category, the built-in path provider's label
-        path_label = _path_labels(session, [x.id for x in samples_ordered[:top]
-                                            if not (x.sononym and x.sononym.categories)])
+        # without Sononym's category, the label its path names
+        path_label = _path_labels([x for x in samples_ordered[:top]
+                                   if not (x.sononym and x.sononym.categories)])
         tempos = _loop_tempos(session, _from, [x.id for x in samples_ordered[:top]])
 
     finally:
@@ -343,8 +343,8 @@ LOOP_BPM_MIN_S = 2.0       # without features or a class, a file this long may b
 def _is_loop(classes, rel, duration_s, n_events, onset_rate_hz) -> bool:
     """Whether a sample is a loop, so its tempo means something (a snare's detected 117 BPM
     doesn't): Sononym's class, a loop word in its own name or folder, or its audio
-    (metadata/shadow.py); with none of those, its length."""
-    from ..metadata.shadow import audio_label, shape_labels
+    (metadata/names.py); with none of those, its length."""
+    from ..metadata.names import audio_label, shape_labels
     classes = classes if isinstance(classes, str) else " ".join(map(str, classes or ()))
     if "Loop" in classes:
         return True
@@ -417,18 +417,14 @@ def _short_folder(rel: str, width: int = 28) -> str:
     return d if len(d) <= width else "…" + d[-(width - 1):]
 
 
-def _path_labels(session, ids) -> dict:
-    """{sample id: the path provider's first category label} (metadata/shadow.py)."""
-    from sqlalchemy import text
-    if not ids:
-        return {}
+def _path_labels(samples) -> dict:
+    """{sample id: the first category label its path names} (metadata/names.path_labels)."""
+    from ..metadata.names import path_labels
     out = {}
-    rows = session.execute(text(
-        "SELECT sample_id, label FROM labels WHERE provider = 'path' AND kind = 'canonical' "
-        f"AND sample_id IN ({', '.join(str(int(i)) for i in ids)}) ORDER BY sample_id, rank"))
-    for sid, label in rows:
-        if not label.startswith("class.") and sid not in out:
-            out[sid] = label
+    for x in samples:
+        labs = sorted(lab for lab in path_labels(x.rel_path or x.path or "") if not lab.startswith("class."))
+        if labs:
+            out[x.id] = labs[0]
     return out
 
 

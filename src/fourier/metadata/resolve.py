@@ -159,8 +159,8 @@ def recorded(rec: dict) -> dict:
 # ---------------------------------------------------------------------------
 
 def own_shape(rel_path, duration_s, n_events, onset_rate_hz=None, hpr=None) -> str | None:
-    """Fourier's own one-shot / loop: the audio provider's (metadata/shadow.audio_label)."""
-    from .shadow import audio_label
+    """Fourier's own one-shot / loop: the shape from the audio (metadata/names.audio_label)."""
+    from .names import audio_label
     lab = audio_label(rel_path or "", duration_s, n_events, onset_rate_hz, hpr)
     return {"class.loop": "loop", "class.oneshot": "oneshot"}.get(lab)  # type: ignore[arg-type]
 

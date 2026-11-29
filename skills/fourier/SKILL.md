@@ -30,8 +30,6 @@ so check it before suggesting an option you aren't sure of.
   permanent release. Say what it will do and let the user start it.
 - **Device facts come from the manual.** In a device profile, cite the manual's page for each
   limit or mark it unverified. Don't state a sampler's limits from memory.
-- **The sound model is the user's.** It's learned from their samples and stays in their Fourier
-  home. Never suggest sharing or committing it.
 
 ## Reading what Fourier says
 

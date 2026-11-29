@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from fourier.metadata import shadow as SH
+from fourier.metadata import names as SH
 from fourier.packs import curate as C
 from fourier.packs.curate_config import CATEGORIES
 from fourier.packs import manifests
@@ -351,7 +351,7 @@ def test_the_phrase_rule_reads_the_producers_marks():
 
 def test_a_note_cut_to_whole_bars_keeps_its_tuning(monkeypatch):
     """A single note bounced at exactly 8 beats of its pack's tempo is no grid-cut riff to the
-    path provider under a one-shot folder ("Pack 124bpm/One Shots/Synths"), its audio label
+    path rules under a one-shot folder ("Pack 124bpm/One Shots/Synths"), its audio label
     stays a one-shot, and it is retuned by its pYIN pitch like any note."""
     monkeypatch.delenv("FOURIER_NO_PITCH_CHECK", raising=False)
     monkeypatch.setattr(C, "_detect_pitch", lambda q: 64.0)
