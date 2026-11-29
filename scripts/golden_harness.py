@@ -128,7 +128,7 @@ def build_env(work: Path, no_sticky: bool, audio_cache: str, config: Path | None
     env.update(FOURIER_HOME=str(work / "home"),
                FOURIER_CURATED_DIR=str(work / "out" / "FourierCurated"),
                FOURIER_LOCK_DIR=str(work / "locks"),
-               # the given config layers, or none: no fourier.toml, preset or overlay
+               # the given config layers, or none: no fourier.toml or overlay
                FOURIER_CONFIG=str(config) if config else "none")
     if no_sticky:
         env["FOURIER_NO_STICKY"] = "1"

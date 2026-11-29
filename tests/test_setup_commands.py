@@ -76,7 +76,7 @@ def test_setup_yes_writes_the_answers(tmp_path, monkeypatch):
     music, tag = tmp_path / "home" / "Music", tmp_path.name      # a fourier.toml: its folder's name
     assert tomllib.loads(cfg.read_text()) == {
         "library": [str(lib)], "sononym_db": str(lib / "sononym.db"),
-        "devices": ["m8_tracker", "generic_48k"], "preset": "balanced", "vendors": "auto", "fold": "auto",
+        "devices": ["m8_tracker", "generic_48k"], "vendors": "auto", "fold": "auto",
         "output": {"master": str(music / f"FourierCurated-{tag}"), "renders": str(music / f"FourierRenders-{tag}"),
                    "publish": str(music / f"Fourier-{tag}")}}
     out = _flat(res.output)
@@ -118,7 +118,8 @@ def test_setup_refuses_to_overwrite_a_config(tmp_path, monkeypatch):
     base = ("setup", "--yes", "--to", str(cfg), "--library", str(lib), "--device", "m8_tracker", "--no-clap")
     assert _run(tmp_path, monkeypatch, *base).exit_code == 0
     before = cfg.read_text()
-    res = _run(tmp_path, monkeypatch, *base, "--preset", "breaks-acid")
+    other = str(tmp_path / "Other")
+    res = _run(tmp_path, monkeypatch, *base, "--master", other)
     out = _flat(res.output)
     assert res.exit_code == 1 and cfg.read_text() == before
     assert _has(out, f"A config exists at {cfg}; pass --force to replace it, or drop the options to keep it")
@@ -127,15 +128,15 @@ def test_setup_refuses_to_overwrite_a_config(tmp_path, monkeypatch):
     assert res.exit_code == 0 and cfg.read_text() == before and "Kept the config at" in _flat(res.output)
     # asked: no, keep it
     res = _run(tmp_path, monkeypatch, "setup", "--to", str(cfg), "--library", str(lib),
-               "--device", "m8_tracker", "--preset", "breaks-acid", "--no-clap",
+               "--device", "m8_tracker", "--no-clap",
                input="\n\n\ny\nn\n")                 # size, processing, categories as they are
     assert res.exit_code == 0 and "Replace it?" in res.output and cfg.read_text() == before, res.output
     # --yes with nothing to change keeps it and runs the other steps
     res = _run(tmp_path, monkeypatch, "setup", "--yes", "--to", str(cfg), "--no-clap")
     assert res.exit_code == 0 and cfg.read_text() == before and "2/5" not in res.output
     assert _has(res.output, f"Kept the config at {cfg}")
-    res = _run(tmp_path, monkeypatch, *base, "--preset", "breaks-acid", "--force")
-    assert res.exit_code == 0 and tomllib.loads(cfg.read_text())["preset"] == "breaks-acid"
+    res = _run(tmp_path, monkeypatch, *base, "--master", other, "--force")
+    assert res.exit_code == 0 and tomllib.loads(cfg.read_text())["output"]["master"] == other
 
 
 def test_setup_names_the_config_as_given(tmp_path, monkeypatch):
@@ -147,20 +148,19 @@ def test_setup_names_the_config_as_given(tmp_path, monkeypatch):
     cfg = tmp_path / "home" / "cfg" / "fourier.toml"
     res = _run(tmp_path, monkeypatch, *base, config=cfg)
     assert res.exit_code == 0 and "Wrote ~/cfg/fourier.toml." in res.output and cfg.exists()
-    res = _run(tmp_path, monkeypatch, *base, "--preset", "breaks-acid", config=cfg)
+    res = _run(tmp_path, monkeypatch, *base, "--master", str(tmp_path / "Other"), config=cfg)
     assert res.exit_code == 1 and "A config exists at ~/cfg/fourier.toml; pass --force" in res.output
     deep = tmp_path / ("a-rather-long-folder-name-" * 4) / "fourier.toml"
     base = ("setup", "--yes", "--to", str(deep), "--library", str(lib), "--device", "m8_tracker", "--no-clap")
     _run(tmp_path, monkeypatch, *base, config=deep)
-    res = _run(tmp_path, monkeypatch, *base, "--preset", "breaks-acid", config=deep)
+    res = _run(tmp_path, monkeypatch, *base, "--master", str(tmp_path / "Other"), config=deep)
     assert _has(res.output, f"A config exists at {deep}; pass --force")
 
 
 def test_setup_refuses_what_it_cant_use(tmp_path, monkeypatch):
     lib, cfg = _lib(tmp_path), tmp_path / "fourier.toml"
     for args, why in (([f"--library={tmp_path}/nope", "--device=m8_tracker"], "not folders"),
-                      ([f"--library={lib}", "--device=walkman"], "unknown devices"),
-                      ([f"--library={lib}", "--device=m8_tracker", "--preset=polka"], "unknown preset")):
+                      ([f"--library={lib}", "--device=walkman"], "unknown devices")):
         res = _run(tmp_path, monkeypatch, "setup", "--yes", "--to", str(cfg), "--no-clap", *args)
         assert res.exit_code == 1 and why in res.output
         assert not cfg.exists()
@@ -172,7 +172,6 @@ def test_setup_asks_and_asks_again(tmp_path, monkeypatch):
     lib, cfg = _lib(tmp_path), tmp_path / "fourier.toml"
     answers = [f"{tmp_path}/nope", str(lib),          # not a folder, then one
                "walkman", "m8_tracker, generic_48k",  # not a device, then two
-               "",                                    # the default style
                "", "", "",                            # the full size, prepared, every category
                "n", str(tmp_path / "Curated"), "", "",  # change the master, keep the others
                "n"]                                   # no CLAP for now
@@ -180,15 +179,15 @@ def test_setup_asks_and_asks_again(tmp_path, monkeypatch):
     assert res.exit_code == 0, res.output
     out = _flat(res.output)
     assert "not folders" in out and "unknown devices: walkman" in out
-    assert "balanced" in out and "breaks-acid" in out and "Elektron Digitakt 2" in out
+    assert "Elektron Digitakt 2" in out
     doc = tomllib.loads(cfg.read_text())
     music, tag = tmp_path / "home" / "Music", tmp_path.name      # the others: named after the config
     assert doc == {"library": [str(lib)], "sononym_db": str(lib / "sononym.db"),
-                   "devices": ["m8_tracker", "generic_48k"], "preset": "balanced",
+                   "devices": ["m8_tracker", "generic_48k"],
                    "vendors": "auto", "fold": "auto",
                    "output": {"master": str(tmp_path / "Curated"), "renders": str(music / f"FourierRenders-{tag}"),
                               "publish": str(music / f"Fourier-{tag}")}}
-    assert "What do you make?" in out and "hiphop-lofi" in out and "fourier devices new" in out
+    assert "fourier devices new" in out
 
 
 def test_setup_asks_for_sononyms_database(tmp_path, monkeypatch):
@@ -202,7 +201,7 @@ def test_setup_asks_for_sononyms_database(tmp_path, monkeypatch):
     sdb = write_sononym_db(elsewhere / "sononym.db", lib, [])
     (tmp_path / "broken.db").write_bytes(b"not a database")
     answers = [str(lib), f"{tmp_path}/nope.db", str(tmp_path / "broken.db"), str(elsewhere).replace(" ", "\\ "),
-               "m8_tracker", "", "", "", "", "", "n"]
+               "m8_tracker", "", "", "", "", "n"]          # size, processing, categories, folders; no CLAP
     res = _run(tmp_path, monkeypatch, "setup", "--to", str(cfg), input="\n".join(answers) + "\n")
     assert res.exit_code == 0, res.output
     out = _flat(res.output)
@@ -732,14 +731,14 @@ def test_doctor_passes_a_fresh_install_and_fails_what_blocks_a_build(tmp_path, m
     monkeypatch.setattr(S, "clap_model_cached", lambda: True)
     cfg = tmp_path / "fourier.toml"
     monkeypatch.setenv("FOURIER_CURATED_DIR", str(tmp_path / "out" / "master"))
-    cfg.write_text(f'library = ["{lib}"]\ndevices = ["generic_48k"]\npreset = "balanced"\n'
+    cfg.write_text(f'library = ["{lib}"]\ndevices = ["generic_48k"]\n'
                    f'[output]\npublish = "{tmp_path}/pub"\n')
     res = _run(tmp_path, monkeypatch, "doctor")
     out = _flat(res.output)
     # what the first build does itself is NEXT, not a failure: doctor passes
     assert res.exit_code == 0, res.output
     assert "OK    config:" in res.output and "OK    library folder" in res.output
-    assert "style balanced" in out and "tunables differ" not in out
+    assert f"OK config: {cfg} (`fourier config show` prints what it sets)" in out and "tunables differ" not in out
     # a new machine: doctor says there's no database yet, and doesn't create one
     assert "NEXT samples in the database: none yet" in out and "NEXT CLAP index: none yet" in out
     assert not (tmp_path / "t.duckdb").exists() and "FAIL" not in out
@@ -912,7 +911,7 @@ def test_unreadable_files_are_errors_not_files_waiting_for_analysis(tmp_path, mo
     (lib / "Kicks" / "Kick Empty.wav").write_bytes(b"")
     (lib / "Kicks" / "Kick Broken.wav").write_bytes(b"RIFF....WAVEjunk")
     cfg = tmp_path / "fourier.toml"
-    cfg.write_text(f'library = ["{lib}"]\ndevices = ["generic_48k"]\npreset = "balanced"\n')
+    cfg.write_text(f'library = ["{lib}"]\ndevices = ["generic_48k"]\n')
     from fourier.synthlib import write_sononym_db
     write_sononym_db(lib / "sononym.db", lib, [])           # a Sononym that hasn't indexed them
     monkeypatch.setattr(E, "clap_extra_missing", lambda: False)
@@ -965,13 +964,13 @@ def test_the_layout_line_is_the_same_before_and_after_the_scan(tmp_path, monkeyp
 def test_a_dry_run_before_the_first_scan_sizes_from_the_files(tmp_path, monkeypatch):
     lib = _lib(tmp_path, n=5)
     cfg = tmp_path / "fourier.toml"
-    cfg.write_text(f'library = ["{lib}"]\ndevices = ["generic_48k"]\npreset = "balanced"\n')
+    cfg.write_text(f'library = ["{lib}"]\ndevices = ["generic_48k"]\n')
     out = _flat(_run(tmp_path, monkeypatch, "build", "--dry-run").output)
     assert "Your library has 5 audio files: the master will hold up to about" in out
     assert "from the files in the library folders" in out and "11,388" not in out
     empty = tmp_path / "Empty"
     empty.mkdir()
-    cfg.write_text(f'library = ["{empty}"]\ndevices = ["generic_48k"]\npreset = "balanced"\n')
+    cfg.write_text(f'library = ["{empty}"]\ndevices = ["generic_48k"]\n')
     monkeypatch.delenv("FOURIER_RESOLVED_CONFIG", raising=False)   # (the dry run above removed its own)
     out = _flat(_run(tmp_path, monkeypatch, "build", "--dry-run").output)
     assert "Can't size the master before the first scan" in out

@@ -1,8 +1,8 @@
 """Libraries that aren't laid out vendor/pack/... with English names: the path words and
 their tokenizer, the `words` knob, vendor detection (`vendors`), tempo folding from the tempo
-range (`tempo`, `fold`), the genre presets, tempos from names and WAV chunks, the `sets` knob
-and the device-driven caps. Each is gated so a library with
-Sononym and Live, on breaks-acid with first-folder vendors, builds as before (the synthetic
+range (`tempo`, `fold`), tempos from names and WAV chunks, the `sets` knob and the
+device-driven caps. Each is gated so a library with Sononym and Live, on the defaults with
+first-folder vendors, builds as before (the synthetic
 golden proves it end to end)."""
 from collections import namedtuple
 
@@ -122,11 +122,11 @@ def test_vendors_knob(known):
 
 # --- tempo folding --------------------------------------------------------------------------
 def test_the_tempo_range_folds_breaks_acid_as_before(known):
-    assert knobs.apply({"tempo": "70-180", "fold": "auto"}, known) == []          # balanced's: nothing set
-    got = dict((k, v) for _, k, v in knobs.apply({"tempo": "85-180"}, known))
-    assert set(got) == {"curate_config.TEMPO_BANDS"}                               # breaks-acid: its bands only
+    assert knobs.apply({"tempo": "85-180", "fold": "auto"}, known) == []          # the defaults: nothing set
+    got = dict((k, v) for _, k, v in knobs.apply({"tempo": "70-180"}, known))
+    assert set(got) == {"curate_config.TEMPO_BANDS"}                               # 70-180: its bands only
     assert knobs.fold_window(85, 180) == ((90.0, 180.0), None)
-    assert knobs.fold_window(70, 180) == ((90.0, 180.0), None)                    # balanced's too
+    assert knobs.fold_window(70, 180) == ((90.0, 180.0), None)                    # the same fold
     got = dict((k, v) for _, k, v in knobs.apply({"tempo": "118-140"}, known))
     assert got["curate_config.TEMPO_FOLD"] == (70.0, 140.0)
     assert got["curate_config.TEMPO_FOLD_RANGE"] == (118.0, 140.0)
@@ -145,44 +145,6 @@ def test_folds_stay_in_the_range(monkeypatch, rng, bpm, filed):
     monkeypatch.setattr(C, "TEMPO_FOLD_RANGE", rng)
     hi = rng[1] if rng else 180.0
     assert C._fold_in_range(bpm, C._fold_tempo(bpm, (hi / 2, hi))) == filed
-
-
-# --- presets --------------------------------------------------------------------------------
-@pytest.fixture
-def resolve(tmp_path, monkeypatch):
-    monkeypatch.delenv(layers.ENV_CONFIG, raising=False)
-    monkeypatch.setattr(layers, "USER_CONFIG", tmp_path / "none.toml")
-
-    def run(text):
-        p = tmp_path / "fourier.toml"
-        p.write_text(text)
-        return layers.resolve(config=str(p))
-    return run
-
-
-@pytest.mark.parametrize("name", ["balanced", "hiphop-lofi", "house-techno", "ambient-cinematic", "trap"])
-def test_genre_presets(resolve, name):
-    from fourier.cli.setup import preset_line, presets
-    v = resolve(f'preset = "{name}"\n').values
-    assert name in presets() and preset_line(name)
-    ex = v.get("curate_config.DRUMLOOP_STYLE_EXCLUDE", layers.defaults()["curate_config.DRUMLOOP_STYLE_EXCLUDE"])
-    if name in ("balanced", "trap", "hiphop-lofi"):            # no breaks-only exclusions
-        assert not ex.search("Trap Drums/Loops/Trap Loop 01.wav") and ex.search("FX Loops/Riser.wav")
-    if name == "hiphop-lofi":
-        assert v["curate_config.DRUMLOOP_DUR_MAX"] >= 8 * 4 * 60 / 85              # 8 bars at 85 BPM
-        assert v["curate_config.TEMPO_FOLD_RANGE"] == (70.0, 100.0)
-    if name == "ambient-cinematic":
-        assert v["curate_config.DUR_CAP"]["PADS"] > layers.defaults()["curate_config.DUR_CAP"]["PADS"]
-
-
-def test_balanced_resolves_to_nothing_and_breaks_acid_to_its_own(resolve):
-    from fourier.cli.setup import preset_line
-    assert resolve('preset = "balanced"\n').values == {}                           # the code's defaults
-    ba = resolve('preset = "breaks-acid"\n').values
-    assert set(ba) == {f"curate_config.{n}" for n in
-                       ("BUDGETS", "TEMPO_BANDS", "POOL_SURPLUS", "DRUMLOOP_STYLE_EXCLUDE")}
-    assert ba["curate_config.BUDGETS"]["DRUMLOOPS"] == 1900 and ba["curate_config.POOL_SURPLUS"] is False
-    assert preset_line("breaks-acid").startswith("breaks, jungle")
 
 
 # --- tempo from names, folders and WAV chunks ---------------------------------------------------

@@ -890,23 +890,23 @@
    "$dict": [
     [
      "DRUMLOOPS",
-     1140
+     1900
     ],
     [
      "PHRASES",
-     720
+     600
     ],
     [
      "KICKS",
-     660
+     825
     ],
     [
      "SNARES",
-     600
+     750
     ],
     [
      "HATS",
-     600
+     750
     ],
     [
      "PERC",
@@ -914,7 +914,7 @@
     ],
     [
      "SUB",
-     630
+     900
     ],
     [
      "TOMS",
@@ -934,27 +934,27 @@
     ],
     [
      "SYNTH",
-     800
+     1000
     ],
     [
      "PADS",
-     720
+     600
     ],
     [
      "STABS",
-     390
+     325
     ],
     [
      "BLIPS",
-     270
+     225
     ],
     [
      "VOX",
-     488
+     375
     ],
     [
      "PIANO",
-     455
+     350
     ],
     [
      "WAVES",
@@ -962,7 +962,7 @@
     ],
     [
      "ACOUSTIC",
-     455
+     350
     ]
    ]
   }
@@ -2063,9 +2063,7 @@
         {
          "$tuple": [
           60,
-          70,
           75,
-          80,
           85,
           90,
           95,
@@ -2107,7 +2105,7 @@
        [
         "path_exclude",
         {
-         "$re": "(?<![a-z])(?:fx[ _-]?loops?|impact[ _-]?fx|synth[ _-]?bass|brass[ _-]?stab)(?![a-z])",
+         "$re": "(?<![a-z])(?:dubstep|brostep|trap|future[ _-]?bass|fx[ _-]?loops?|impact[ _-]?fx|synth[ _-]?bass|brass[ _-]?stab)(?![a-z])",
          "flags": 34
         }
        ],
@@ -3020,7 +3018,7 @@
  "curate_config.DRUMLOOP_STYLE_EXCLUDE": {
   "type": "Pattern",
   "value": {
-   "$re": "(?<![a-z])(?:fx[ _-]?loops?|impact[ _-]?fx|synth[ _-]?bass|brass[ _-]?stab)(?![a-z])",
+   "$re": "(?<![a-z])(?:dubstep|brostep|trap|future[ _-]?bass|fx[ _-]?loops?|impact[ _-]?fx|synth[ _-]?bass|brass[ _-]?stab)(?![a-z])",
    "flags": 34
   }
  },
@@ -4797,7 +4795,7 @@
  },
  "curate_config.POOL_SURPLUS": {
   "type": "bool",
-  "value": true
+  "value": false
  },
  "curate_config.LIBRARY_SCALE": {
   "type": "bool",
@@ -5166,9 +5164,7 @@
   "value": {
    "$tuple": [
     60,
-    70,
     75,
-    80,
     85,
     90,
     95,

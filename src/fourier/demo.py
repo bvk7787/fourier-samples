@@ -7,7 +7,7 @@ builds the master and renders it for the Digitakt 2 and the M8, all inside PATH:
 
     PATH/
       .fourier-demo     the marker: a later `fourier demo --dir PATH` may replace what's here
-      fourier.toml      the demo's own config (library, devices, preset, [output], budgets)
+      fourier.toml      the demo's own config (library, devices, [output], budgets)
       demo.env          `. PATH/demo.env` points fourier at the demo in this shell
       demo.log          everything the build and renders printed
       library/          the synthetic library (280 generated WAVs) and its stand-in sononym.db
@@ -36,7 +36,6 @@ from pathlib import Path
 MARKER = ".fourier-demo"
 DEVICES = ("digitakt_2", "m8_tracker")
 DEFAULT_DIR = "fourier-demo"
-PRESET = "breaks-acid"
 SCALE = "off"          # the budgets below as they are, not scaled to the small library
 
 # budgets sized to the synthetic library (12 to 24 files per category); the same as
@@ -262,7 +261,6 @@ def config_text(where: dict[str, Path]) -> str:
     return ("# The config `fourier demo` wrote for this demo; your own is elsewhere (fourier setup).\n"
             f"library = [{q(where['library'])}]\n"
             f"devices = [{', '.join(q(d) for d in DEVICES)}]\n"
-            f"preset = {q(PRESET)}        # the style the CI golden build uses\n"
             f"scale = {q(SCALE)}           # the budgets below, not scaled to the library\n\n"
             "[output]\n"
             f"master = {q(where['master'])}\n"

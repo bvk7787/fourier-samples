@@ -10,7 +10,7 @@ Terminal. [curation.md](curation.md) has the rules a build follows.
 
 | Section | Command | What it does |
 |---------|---------|--------------|
-| Get started | `setup` | Sets up for your library, step by step: samples, devices, style, size (`--size`), prepared or as-is (`--processing`), categories to leave out, the CLAP model, a check |
+| Get started | `setup` | Sets up for your library, step by step: samples, devices, size (`--size`), prepared or as-is (`--processing`), categories to leave out, the CLAP model, a check |
 | | `demo` | Runs the whole pipeline on a generated library, in a sandbox folder |
 | | `doctor` | Shows what a build needs, what's missing, and how long analysis and the build take |
 | Build and load | `build` | Scans the library, analyzes what's new, builds the master and verifies it (`--all`, `CATEGORY`, `--dry-run`, `--resume`, `--base vN`, `--no-scan`) |
@@ -40,7 +40,6 @@ Terminal. [curation.md](curation.md) has the rules a build follows.
 | render | a folder of the master or a release converted for one device |
 | release | an immutable copy of the master, `releases/vN` |
 | path lock | the record of the paths a released render put on a device. Later releases keep them |
-| preset | a style: `balanced`, `breaks-acid`, `hiphop-lofi`, `house-techno`, `ambient-cinematic` or `trap` |
 | knob | one of fifteen plain settings in `fourier.toml` (`categories`, `tempo`, `size`, `scale`, `words`, ...) |
 | tunable | any of the 200 or so settings underneath, reachable with `[advanced]` or `--set` |
 | overlay | a private YAML file with rules for your own packs and categories |
@@ -57,7 +56,7 @@ Apple Silicon, Intel Macs are untested, and Windows doesn't work yet
   downloads the model once, about 800 MB in all: PyTorch about 200 MB (about 750 MB installed)
   and the model about 600 MB. On Linux with an NVIDIA GPU, PyTorch's CUDA build is several GB.
   The demo needs none of this.
-- **Disk.** About 25 GB free for a large library. The master is 5 to 7 GB, less for a smaller
+- **Disk.** About 25 GB free for a large library. The master is about 7 GB, less for a smaller
   library or with `size`. Each device render and release takes up to as much again, plus the
   downloads and the caches in `~/.fourier`.
 - **Time.** The first build analyzes every sample, which takes hours on a large library, and
@@ -254,26 +253,22 @@ it. `fourier build --dry-run` shows files, disk space and time per category befo
 A setting that's been retired (`SOUND_TRAIN`, for one) still loads: Fourier prints one line
 saying it no longer does anything, and you can delete it.
 
-### Styles
+### The style
 
-A preset decides what the master holds. `fourier setup` asks "What do you make?" and lists them,
-and `fourier config show` prints each one's line:
+Fourier builds one style: breaks, jungle, drum and bass and acid first, house and techno after.
+Drum loops get the biggest budget, in 5-BPM folders from 85 to 180 BPM with half time folded
+up, then synths and basses. Trap, dubstep and future bass folders stay out of the drum loops.
+`tempo` and `categories` adjust it (below).
 
-| Preset | For |
-|--------|-----|
-| `balanced` | every category, budgets spread evenly, drum loops of every style from 70 to 180 BPM. The default, and what a `fourier.toml` without a `preset` line gets |
-| `breaks-acid` | breaks, jungle, drum and bass and acid first, house after. Drum loops get the biggest budget (85-180 BPM, half time folded up), then synths and basses |
-| `hiphop-lofi` | hip hop, boom bap and lo-fi: drum loops at 70-100 BPM, 8-bar loops up to 28 s, keys, vocals and textures |
-| `house-techno` | house and techno: four-on-the-floor drum loops at 118-140 BPM, no breakbeat folding, stabs, chords and basses |
-| `ambient-cinematic` | pads, textures, drones and FX first (pads up to 60 s), few drum loops |
-| `trap` | 808s and hard drums, drum loops at 130-160 BPM (half time at 65-80 folded up), vocals and FX |
+An older config's `preset = "breaks-acid"` line prints one line saying it does nothing, and you
+can delete it. Any other `preset` stops with an error until you delete the line, since the
+build would differ from what it asked for.
 
 ### Knobs
 
-The knobs adjust any style:
+The knobs adjust the style:
 
 ```toml
-preset = "breaks-acid"
 categories = { WAVES = "off", VOX = 1.5 }   # off, on, or a budget weight
 tempo = "85-180"                            # where the 5-BPM loop folders lie, and where loops fold
 fold = "auto"                               # half and double time fold into the tempo range; "off"
@@ -295,8 +290,8 @@ pitch, level, channels and name.
 
 **Tempo folding.** Half and double time are one tempo on a sampler, so a loop's tempo folds by
 octaves into the top octave of the `tempo` range: with `85-180`, an 86 BPM break is filed at 172.
-A fold never takes a loop out of a narrower range. With `house-techno`'s 118-140, a 174 BPM break
-stays at 174, and with `hiphop-lofi`'s 70-100, a 120 BPM loop stays at 120.
+A fold never takes a loop out of a narrower range. With `tempo = "118-140"`, a 174 BPM break
+stays at 174, and with `"70-100"`, a 120 BPM loop stays at 120.
 `fold = "off"` files every loop at its own tempo.
 
 **Vendors.** No vendor may supply more than 40% of a category (`sources.vendor_max`). With
@@ -311,7 +306,7 @@ decides the vendor:
 `fourier doctor` and setup print the layout in one line. `vendors = "first-folder"` always takes
 the first folder.
 
-**Library scaling.** The master scales with the library and stops growing at the style's size.
+**Library scaling.** The master scales with the library and stops growing at the full budgets.
 
 - With fewer than 8 usable samples for each file the budgets add up to, every budget is scaled
   by the library's share of that.
@@ -371,7 +366,6 @@ The one thing a build needs is your library:
 ```toml
 library = ["~/Samples", "/Volumes/Archive/Drums"]   # your sample folder(s); or $FOURIER_LIBRARY
 devices = ["digitakt_2"]                             # what you render for
-preset = "balanced"
 [output]
 master = "~/Music/FourierCurated"                    # the default
 ```
@@ -469,12 +463,12 @@ stopped command names. The [contributing guide](../CONTRIBUTING.md) says what he
 
 | What you see | Why, and what to do |
 |--------------|---------------------|
-| My loops are in the wrong tempo folder | A loop's tempo comes from its name (`120bpm`, `_120_`) or a folder that states one (`Loops 126 BPM`), then Sononym's analysis, then Fourier's own. It then folds into the top octave of your `tempo` range. Set `tempo` to your style's range, pick a preset for it, or set `fold = "off"`. |
-| My 8-bar loops are missing | Drum loops are at most 16 s by default (8 bars at 120 BPM). `preset = "hiphop-lofi"` allows up to 28 s (advanced setting `DRUMLOOP_DUR_MAX`). |
-| My lo-fi drum loops are missing | Filtered drums, or drums under a chord, read as tonal: `fourier why` says "too harmonic". `hiphop-lofi`, `trap` and `ambient-cinematic` take more tonal drum loops. |
+| My loops are in the wrong tempo folder | A loop's tempo comes from its name (`120bpm`, `_120_`) or a folder that states one (`Loops 126 BPM`), then Sononym's analysis, then Fourier's own. It then folds into the top octave of your `tempo` range. Set `tempo` to the range you play, or set `fold = "off"`. |
+| My 8-bar loops are missing | Drum loops are at most 16 s (8 bars at 120 BPM). The advanced setting `DRUMLOOP_DUR_MAX` raises it: 28 s holds 8 bars at 70 BPM. |
+| My lo-fi drum loops are missing | Filtered drums, or drums under a chord, read as tonal: `fourier why` says "too harmonic". The advanced setting `DRUMLOOP_HAR_MAX` (0.68) takes more of them at 0.75 to 0.78. |
 | Some files are in no category | `fourier why "<file>"` says which rule kept it out, or that the last build left it out of its category (a gate, the budget, a near-duplicate). |
 | My bass is called C but was an F | Tonal one-shots are retuned to C and renamed for the note they now play ("Bass_F1" becomes "Bass_C1"). `retune = "off"` keeps every pitch and name. |
-| My trap loops are missing | `breaks-acid`, and the styles built on it except `trap` and `hiphop-lofi`, leave trap, dubstep and future bass folders out of the drum loops (`fourier why`: "an off-style loop"). `balanced` and `trap` take them. |
+| My trap loops are missing | Trap, dubstep and future bass folders stay out of the drum loops (`fourier why`: "an off-style loop"). The advanced setting `DRUMLOOP_STYLE_EXCLUDE` lists them. |
 | My sounds came out at a different pitch, level or name | The default prepares them for hardware: melodic one-shots tuned to C, loops evened out, near-mono files made mono, tidy names. Setup's as-is settings keep them as they are (see [Knobs](#knobs)). |
 | The set is too big for my card or takes too long to load | `size = "1GB"` (or a card's size) makes it fit. `fourier build --dry-run` shows the size per category first. |
 | I only want some of my packs | List just those folders in `library` (see [Your packs](#your-packs)). For a sample service's downloads, add its download folder to `library`. |

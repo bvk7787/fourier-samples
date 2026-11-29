@@ -166,7 +166,9 @@ class Taxonomy:
 
 # An added category's entry (a library overlay's add_categories; docs/curation.md, "Adding a
 # category"): its taxonomy entry, where it goes, its engine settings and its share of the
-# per-category tunables.
+# per-category tunables. Its `presets` ({breaks-acid: off | on | weight}) is read for
+# breaks-acid only (layers.PRESETS_IN_USE), the style the code builds; other names are
+# ignored.
 ADDED_TAXONOMY_KEYS = ("kind", "labels", "noun", "roles", "prompts", "anti")
 ADDED_KEYS = ADDED_TAXONOMY_KEYS + ("after", "engine", "budget", "avg_file_mb", "rms_ceiling_db",
                                     "folder_words", "name_words", "carve_from", "family", "presets")

@@ -6,10 +6,9 @@
 2. Fills a fresh SQLite library DB in <work>/home with a Sample, a Sononym-style row and a
    stand-in CLAP embedding per file, and builds the CLAP index from it. With
    --without ableton Live's tags are left out, and the build must still fill every category
-   (the file names stand in for them). With --preset NAME the
-   build uses that style preset under the synthetic budgets, and must pass verify. With
-   --scale it uses the style's own budgets and scales them to the library (scale =
-   "library"): every category must build, within its scaled budget, and pass verify.
+   (the file names stand in for them). With --scale it uses the code's own budgets and
+   scales them to the library (scale = "library"): every category must build, within its
+   scaled budget, and pass verify.
 3. Replaces the CLAP text encoder with a deterministic stand-in (no torch, no model).
 4. Runs `fourier build --all --no-scan` with small budgets from
    tests/golden/synthetic.toml (scale = "off"), into <work>/out/FourierCurated.
@@ -199,13 +198,11 @@ def main(argv=None) -> int:
                     help="how worker processes start (else the platform's default)")
     ap.add_argument("--check", action="store_true", help="compare with the golden for this OS")
     ap.add_argument("--update", action="store_true", help="write the golden for this OS")
-    ap.add_argument("--preset", help="build with this style preset (config/presets/) over the "
-                                     "synthetic budgets; it must build and pass verify; no golden")
     ap.add_argument("--without", default="", choices=("", "ableton"),
                     help="ableton: leave Live's tags out of the DB and check the build still "
                          "fills its categories (the names stand in for them); no golden")
     ap.add_argument("--scale", action="store_true",
-                    help="the style's own budgets, scaled to the synthetic library (scale = \"library\"); "
+                    help="the code's own budgets, scaled to the synthetic library (scale = \"library\"); "
                          "every category must build and pass verify; no golden")
     ap.add_argument("--interrupt", metavar="CAT,CAT", help="fail these categories in a first build, "
                     "then resume it (serial: -j 1); compare as usual")
@@ -220,21 +217,16 @@ def main(argv=None) -> int:
         import multiprocessing
         multiprocessing.set_start_method(a.start_method, force=True)
     without = tuple(x for x in a.without.split(",") if x)
-    if (without or a.preset or a.scale) and (a.check or a.update):
-        ap.error("--without, --preset and --scale builds have no golden; drop --check/--update")
+    if (without or a.scale) and (a.check or a.update):
+        ap.error("--without and --scale builds have no golden; drop --check/--update")
     work = Path(a.work).resolve()
     home, lib, out = work / "home", work / "lib" / "SampleLibrary", work / "out" / "FourierCurated"
     for d in (home, lib, out.parent, work / "locks"):
         d.mkdir(parents=True, exist_ok=True)
     config = HERE / "synthetic.toml"
-    if a.scale:                   # the style's budgets, scaled to the library
+    if a.scale:                   # the code's budgets, scaled to the library
         config = work / "fourier.toml"
-        config.write_text(f'preset = "{a.preset or "breaks-acid"}"\nscale = "library"\n')
-    elif a.preset:                # the preset, then the synthetic budgets over it
-        config = work / "fourier.toml"
-        budgets = [ln for ln in (HERE / "synthetic.toml").read_text().splitlines()
-                   if not ln.startswith("preset =")]
-        config.write_text(f'preset = "{a.preset}"\n' + "\n".join(budgets) + "\n")
+        config.write_text('scale = "library"\n')
     os.environ.update(FOURIER_HOME=str(home), FOURIER_CURATED_DIR=str(out),
                       FOURIER_LOCK_DIR=str(work / "locks"), FOURIER_CONFIG=str(config),
                       FOURIER_LIBRARY=str(lib))
@@ -312,10 +304,6 @@ def main(argv=None) -> int:
     manifest = manifests.read(out / "manifest.json")
     if a.scale:                   # it built, so verify passed
         return check_scaled(manifest)
-    if a.preset:                  # it built, so verify passed
-        print(f"synthetic --preset {a.preset}: {len(manifest['categories'])} categories, "
-              f"{sum(len(v.get('entries') or ()) for v in manifest['categories'].values())} files, verify passed")
-        return 0
     if without:
         return check_fallback(manifest, without)
     if a.update:

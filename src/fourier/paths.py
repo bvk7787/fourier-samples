@@ -23,7 +23,7 @@ def fourier_home() -> Path:
 
 
 def config_dir() -> Path:
-    """The shipped configuration (devices, presets, providers, taxonomy, tunables): <repo>/config
+    """The shipped configuration (devices, providers, taxonomy, tunables): <repo>/config
     in a source checkout, fourier/_config in an installed wheel."""
     here = Path(__file__).resolve()
     repo = here.parents[2] / "config"

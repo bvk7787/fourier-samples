@@ -265,7 +265,7 @@ def test_a_device_whose_limit_leaves_no_room_fails_doctor_not_every_command(tmp_
     lib = tmp_path / "SampleLibrary"
     (lib / "Acme" / "Kicks").mkdir(parents=True)
     cfg = tmp_path / "fourier.toml"
-    cfg.write_text(f'library = ["{lib}"]\ndevices = ["zz_tight", "m8_tracker"]\npreset = "balanced"\n')
+    cfg.write_text(f'library = ["{lib}"]\ndevices = ["zz_tight", "m8_tracker"]\n')
     monkeypatch.setenv("FOURIER_DEVICES", str(mine))
     monkeypatch.setenv("FOURIER_CONFIG", str(cfg))
     run = lambda *a: CliRunner().invoke(main, ["--db", str(tmp_path / "t.duckdb"), *a], terminal_width=300)

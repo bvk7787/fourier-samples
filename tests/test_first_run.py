@@ -471,7 +471,7 @@ def test_config_show_is_readable(tmp_path):
     out = b.run("config", "show")
     assert "$dict" not in out and "$tuple" not in out
     flat = _flat(out)
-    assert "preset: balanced (the default:" in flat           # a config naming none gets balanced
+    assert "preset" not in flat                                # one style: nothing to name
     assert "tempo = 80-170 (your fourier.toml)" in flat
     # the internal values the tempo knob stands for are counted; --all lists them
     assert "TEMPO_BANDS" not in flat and "(--all lists them)" in flat
@@ -505,10 +505,10 @@ def test_a_small_three_vendor_library_fills_its_drums_and_loops(tmp_path):
     out = _flat(b.run("setup", "--yes", "--library", str(b.lib), "--device", "m8_tracker",
                       "--no-clap"))
     assert "WARN library size: a small library (48 audio files in 3 pack folders)" in out
-    # the style's budgets and minimum (6), not scaled to the library: the floors that fill a
+    # the full budgets and minimum (6), not scaled to the library: the floors that fill a
     # category to its minimum are what this test is about (the next test scales it)
     toml = b.user / ".config" / "fourier" / "fourier.toml"
-    toml.write_text(re.sub(r"^(preset = .*)$", r'\1\nscale = "off"', toml.read_text(), count=1, flags=re.M))
+    toml.write_text(re.sub(r"^(devices = .*)$", r'\1\nscale = "off"', toml.read_text(), count=1, flags=re.M))
     assert 'scale = "off"' in toml.read_text()
     assert "for the first build to do" in out and "nothing that would stop a build" in out
     assert "WARN build time" not in out and "can't estimate" not in out

@@ -52,30 +52,6 @@ def demo(root):
 OUTPUTS = ("master", "renders", "publish")
 
 
-def presets() -> list[str]:
-    """The shipped styles, balanced (the default) first."""
-    from ..layers import DEFAULT_PRESET, PRESETS_DIR
-    names = sorted(p.stem for p in PRESETS_DIR.glob("*.yaml"))
-    return sorted(names, key=lambda n: n != DEFAULT_PRESET)
-
-
-def preset_line(name: str) -> str:
-    """One line saying what a preset is for: its `description`, else its first comment."""
-    from ..layers import PRESETS_DIR, _preset_path, _read
-    try:
-        p = _preset_path(name, None)
-        doc = _read(p)
-    except Exception:
-        return ""
-    if isinstance(doc, dict) and isinstance(doc.get("description"), str):
-        return doc["description"].strip()
-    try:
-        first = next(ln for ln in p.read_text().splitlines() if ln.startswith("#"))
-    except (OSError, StopIteration):
-        return ""
-    return first.lstrip("# ").split(": ", 1)[-1].split(". ")[0] if p.parent == PRESETS_DIR else ""
-
-
 def default_outputs(target: Path | None = None) -> dict[str, str]:
     """Where the master, renders and releases go when the config doesn't say. For a config
     setup writes somewhere else than the default config (`--to`: a second library), folders
@@ -107,8 +83,7 @@ def config_tag(target: Path) -> str | None:
     return tag or "other"
 
 
-def config_text(library: list[str], devices: list[str], preset: str,
-                output: dict | None = None,
+def config_text(library: list[str], devices: list[str], output: dict | None = None,
                 extra: list[str] | None = None, sononym_db: str | None = None) -> str:
     q = lambda xs: "[" + ", ".join(json.dumps(x) for x in xs) + "]"
     text = (f"# Fourier config, written by fourier setup on {date.today().isoformat()}.\n"
@@ -117,9 +92,8 @@ def config_text(library: list[str], devices: list[str], preset: str,
             + (f"sononym_db = {json.dumps(sononym_db)}     # Sononym's database for that library (required)\n"
                if sononym_db else "") +
             f"devices = {q(devices)}     # fourier devices list; fourier devices show <id>\n"
-            f'preset = "{preset}"        # the style: {", ".join(presets())}, or a file\n'
             'vendors = "auto"         # a library\'s layout decides its vendors (first-folder: vendor/pack/...)\n'
-            'fold = "auto"            # half- and double-time loops fold into the style\'s tempo range (or "off")\n')
+            'fold = "auto"            # half- and double-time loops fold into the tempo range (or "off")\n')
     text += "".join(ln + "\n" for ln in extra or ())
     if output:
         text += "\n[output]\n" + "".join(f"{k} = {json.dumps(v)}\n" for k, v in output.items())
@@ -200,8 +174,7 @@ def _one_answer(raw: str) -> list[str]:
 SIZES = (
     ("starter", 'size = "1GB"', "about 1,500 sounds, about 1 GB: quick to load, the best of each kind"),
     ("standard", 'size = "3GB"', "about 4,500 sounds, about 3 GB"),
-    ("full", None, "the style's full set: about 8,000 to 11,500 sounds, 5 to 7 GB (fewer from a "
-                   "smaller library)"),
+    ("full", None, "the full set: about 11,500 sounds, about 7 GB (fewer from a smaller library)"),
 )
 GB_PER_TRANSFER_HOUR = 2            # Elektron Transfer over USB, roughly (for the estimate only)
 AS_IS = ('retune = "off"           # melodic one-shots keep their own pitch',
@@ -211,7 +184,7 @@ AS_IS = ('retune = "off"           # melodic one-shots keep their own pitch',
 
 
 def size_line(answer: str | None) -> tuple[str | None, str]:
-    """(the line setup writes, or None for the style's own size; the name) for a size
+    """(the line setup writes, or None for the full size; the name) for a size
     answer: a number in the list, starter / standard / full, or a card size ("4GB")."""
     a = (answer or "").strip().lower()
     if not a or a in ("3", "full"):
@@ -875,9 +848,6 @@ class _Wizard:
               help="A folder of samples (repeatable, or comma-separated)")
 @click.option("--device", "devices", multiple=True,
               help="A device id (repeatable, or comma-separated; fourier devices list)")
-@click.option("--preset", default=None,
-              help="The style: balanced (the default), breaks-acid, hiphop-lofi, house-techno, "
-                   "ambient-cinematic, trap, or a preset file")
 @click.option("--master", default=None, help="Where the master goes (default: ~/Music/FourierCurated; "
                                             "FourierCurated-<config name> for a config --to puts elsewhere)")
 @click.option("--renders", default=None, help="Where device renders go (default: beside the master)")
@@ -895,8 +865,8 @@ class _Wizard:
                    "when it's installed, update PyTorch and Transformers (default: ask; no "
                    "with --yes)")
 @click.option("--size", default=None,
-              help="How big a set: starter (about 1 GB), standard (about 3 GB), full (the style's "
-                   "own size; the default), or a card size like 4GB")
+              help="How big a set: starter (about 1 GB), standard (about 3 GB), full (the "
+                   "default), or a card size like 4GB")
 @click.option("--processing", type=click.Choice(["prepared", "as-is"]), default=None,
               help="prepared: melodic one-shots tuned to C, loops levelled, tidy names (the "
                    "default); as-is: every sound as it is, with its own name")
@@ -905,16 +875,16 @@ class _Wizard:
 @click.option("--yes", "-y", is_flag=True, default=False,
               help="Ask nothing: the options given, defaults for the rest")
 @click.pass_context
-def setup(ctx, library, devices, preset, master, renders, publish, path, force, clap,
+def setup(ctx, library, devices, master, renders, publish, path, force, clap,
           build, yes, size=None, processing=None, sononym=None):
     """Set Fourier Samples up for your library, step by step: where your samples are and
-    Sononym's database for them, your devices and style, the config file, the CLAP model a
+    Sononym's database for them, your devices, the config file, the CLAP model a
     build needs, and a check of everything. Each step says what it's for and can be skipped;
     run it again any time.
 
     \b
       fourier setup
-      fourier setup --yes --library ~/Samples --device digitakt_2 --preset balanced
+      fourier setup --yes --library ~/Samples --device digitakt_2
       fourier setup --yes --force --library ~/Samples --device m8_tracker   # replace a config
     """
     from ..layers import USER_CONFIG
@@ -927,11 +897,11 @@ def setup(ctx, library, devices, preset, master, renders, publish, path, force, 
     if elsewhere:
         _say(elsewhere, style="red")
         raise SystemExit(1)
-    given = bool(library or devices or preset or master or renders or publish or size or processing
+    given = bool(library or devices or master or renders or publish or size or processing
                  or sononym)
     outputs = {"master": master, "renders": renders, "publish": publish}
     if yes and target.exists() and given and not force:
-        if not _same_answers(target, library, devices, preset, outputs, sononym):
+        if not _same_answers(target, library, devices, outputs, sononym):
             _say(f"A config exists at {shown}; pass --force to replace it, or drop the options "
                  f"to keep it.", style="red")
             raise SystemExit(1)
@@ -946,7 +916,7 @@ def setup(ctx, library, devices, preset, master, renders, publish, path, force, 
         raise click.UsageError("setup --yes needs --library: where your samples are")
     if not keep:
         # declining to keep it is the go-ahead to replace it
-        _config_steps(w, target, library, devices, preset, outputs,
+        _config_steps(w, target, library, devices, outputs,
                       replace=force or (target.exists() and not given), shown=shown,
                       size=size, processing=processing, sononym=sononym)
     from .. import places
@@ -995,7 +965,7 @@ def _pointed_elsewhere(ctx, target: Path, to: bool = False) -> str | None:
             f"`fourier setup` again.")
 
 
-def _same_answers(target: Path, library, devices, preset, outputs: dict, sononym=None) -> bool:
+def _same_answers(target: Path, library, devices, outputs: dict, sononym=None) -> bool:
     """Whether a config already says what these setup options would write (the options
     given; the ones left out don't count)."""
     import tomllib
@@ -1007,8 +977,6 @@ def _same_answers(target: Path, library, devices, preset, outputs: dict, sononym
     if library and norm(folder_answers(library)) != norm(doc.get("library") or []):
         return False
     if devices and _split(devices) != list(doc.get("devices") or []):
-        return False
-    if preset and preset.strip() != doc.get("preset"):
         return False
     if sononym and str(sononym_answer(sononym)) != str(Path(doc.get("sononym_db") or "").expanduser()):
         return False
@@ -1025,7 +993,7 @@ def _say(text: str, **kw) -> None:
 
 def _choice_steps(w: _Wizard, devs: list[str], size, processing) -> list[str]:
     """How big a set, prepared or as-is, and categories to leave out: the lines they add to
-    the config (none for the defaults: the style's size, prepared for hardware, every
+    the config (none for the defaults: the full size, prepared for hardware, every
     category)."""
     lines: list[str] = []
     transfer = "digitakt_2" in devs
@@ -1093,9 +1061,9 @@ def _choice_steps(w: _Wizard, devs: list[str], size, processing) -> list[str]:
     return lines
 
 
-def _config_steps(w: _Wizard, target: Path, library, devices, preset, outputs: dict, replace: bool,
+def _config_steps(w: _Wizard, target: Path, library, devices, outputs: dict, replace: bool,
                   shown: str | None = None, size=None, processing=None, sononym=None):
-    """Steps 1 to 3: the library, the devices and style, the config file. Returns the answers
+    """Steps 1 to 3: the library, the devices, the config file. Returns the answers
     written, or None when skipped. `shown`: the config's path as the user gave it."""
     shown = shown or str(target)
     from ..devices.loader import DeviceLoader
@@ -1151,9 +1119,8 @@ def _config_steps(w: _Wizard, target: Path, library, devices, preset, outputs: d
 
     loader = DeviceLoader()
     known = loader.list_devices()
-    w.step(2, "Devices and style", "Fourier renders the master for each of your samplers, in "
-                                   "the format and folder rules of each. The style decides "
-                                   "what the master holds.")
+    w.step(2, "Devices", "Fourier renders the master for each of your samplers, in "
+                         "the format and folder rules of each.")
     console.print("Devices:", highlight=False)
     names = {}
     for i, d in enumerate(known, 1):
@@ -1178,25 +1145,6 @@ def _config_steps(w: _Wizard, target: Path, library, devices, preset, outputs: d
         if w.yes:
             raise SystemExit(1)
         devs, bad = [], []
-    names = presets()  # type: ignore[assignment]
-    console.print("What do you make? Each style decides how much of each kind of sound the "
-                  "master holds and the drum loops' tempos:", highlight=False)
-    width = max(len(p) for p in names) + 2
-    for i, p in enumerate(names, 1):
-        console.print(f"  {i:>2}  {p:<{width}} {preset_line(p)}", markup=False, highlight=False)
-    while True:
-        if preset is None:
-            preset = w.ask("What do you make? (a number or a style's name)", default="balanced")
-        preset = (preset or "").strip() or "balanced"
-        if preset.isdigit() and 1 <= int(preset) <= len(names):
-            preset = names[int(preset) - 1]  # type: ignore[index]
-        if preset in names or Path(preset).expanduser().is_file():
-            break
-        console.print(f"unknown preset {preset!r} (known: {', '.join(names)})", style="red",
-                      markup=False, highlight=False)
-        if w.yes:
-            raise SystemExit(1)
-        preset = None
     extra = _choice_steps(w, devs, size, processing)
     defaults = default_outputs(target)
     own = config_tag(target) is not None       # not the default config: folders of its own
@@ -1223,7 +1171,7 @@ def _config_steps(w: _Wizard, target: Path, library, devices, preset, outputs: d
         _say(f"Kept {shown} as it was.")
         return None
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(config_text(libs, devs, preset, {k: chosen[k] for k in OUTPUTS if k in chosen},
+    target.write_text(config_text(libs, devs, {k: chosen[k] for k in OUTPUTS if k in chosen},
                                   extra=extra, sononym_db=sdb))
     _say(f"Wrote {shown}.")
     from ..layers import find_config
@@ -1236,7 +1184,7 @@ def _config_steps(w: _Wizard, target: Path, library, devices, preset, outputs: d
         console.print(f"Note: Fourier reads {found or 'no config'} first ($FOURIER_CONFIG or a "
                       f"fourier.toml in this folder), not this file.", style="yellow",
                       markup=False, highlight=False)
-    return dict(library=libs, devices=devs, preset=preset, output=chosen, sononym_db=sdb)
+    return dict(library=libs, devices=devs, output=chosen, sononym_db=sdb)
 
 
 def _sononym_step(w: _Wizard, libs: list[str], given=None) -> str | None:
@@ -1430,7 +1378,7 @@ def _master_files(budgets: dict, n: int) -> dict:
 def master_size_row(n: int, analyzed: bool = True) -> tuple:
     """The doctor line on how big the master will be for a library of n samples (analyzed,
     else audio files counted before any analysis): scaled down to a small library (scale =
-    "library", packs/scale.py), else the style's budgets."""
+    "library", packs/scale.py), else the budgets."""
     from ..packs import scale
     budgets = scale.live_budgets()
     f = scale.factor(n)
@@ -1525,14 +1473,13 @@ def check_config() -> list[tuple]:
     except ConfigError as e:
         return [(FAIL, "config", f"{path}: {e}")]
     doc = layers._read(path)
-    preset = doc.get("preset") or f"{layers.DEFAULT_PRESET} (named by none: the default)"
-    known = {"library", "devices", "preset", "overlay", "providers", "sononym_db",
+    known = {"library", "devices", "overlay", "providers", "sononym_db",
              "output", "advanced", "add_categories"} | set(__import__("fourier.knobs", fromlist=["KNOBS"]).KNOBS)
     extra = sorted(set(doc) - known - set(layers.RETIRED))     # (a retired key warns in resolve)
-    own = sum(1 for src in r.sources.values() if not str(src).startswith("preset"))
-    out = [(OK, "config", f"{path} (style {preset}"
-                          + (f", and {own} setting{'' if own == 1 else 's'} of your own" if own else "")
-                          + "; `fourier config show` prints what it sets)")]
+    own = len(r.sources)
+    out = [(OK, "config", f"{path} ("
+                          + (f"{own} setting{'' if own == 1 else 's'} of your own; " if own else "")
+                          + "`fourier config show` prints what it sets)")]
     if extra:
         out.append((WARN, "config keys", f"not keys fourier reads: {', '.join(extra)}"))
     return out

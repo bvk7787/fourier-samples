@@ -92,15 +92,18 @@ def test_an_overlay_adds_a_category_the_later_knobs_see(resolve):
         resolve('categories = { FIELD = "off" }\n')                        # not without the overlay
 
 
-def test_what_the_preset_in_use_says_about_it(resolve):
-    r = resolve('preset = "balanced"\noverlay = "mine.yaml"\n')
+def test_its_breaks_acid_entry_applies(resolve, tmp_path):
+    """An entry's `presets` is read for breaks-acid, the style the code builds; FIELD's names
+    only balanced, which is ignored."""
+    assert "curate_config.CATEGORIES_OFF" not in resolve('overlay = "mine.yaml"\n').values
+    import yaml
+    (tmp_path / "mine.yaml").write_text(yaml.safe_dump(
+        {"add_categories": {"FIELD": {**FIELD, "presets": {"breaks-acid": "off"}}}}))
+    r = resolve('overlay = "mine.yaml"\n')
     assert r.values["curate_config.CATEGORIES_OFF"] == {"FIELD"}
     assert r.sources["curate_config.CATEGORIES_OFF"] == "overlay:mine (add_categories presets)"
-    r = resolve('preset = "balanced"\noverlay = "mine.yaml"\ncategories = { FIELD = "on" }\n')
+    r = resolve('overlay = "mine.yaml"\ncategories = { FIELD = "on" }\n')
     assert r.values["curate_config.CATEGORIES_OFF"] == set()
-    assert "curate_config.CATEGORIES_OFF" not in resolve('preset = "breaks-acid"\noverlay = "mine.yaml"\n').values
-    # a config naming no preset uses balanced, and the entry's word for it
-    assert resolve('overlay = "mine.yaml"\n').values["curate_config.CATEGORIES_OFF"] == {"FIELD"}
 
 
 def test_a_bad_entry_is_a_config_error(resolve, tmp_path):

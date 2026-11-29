@@ -143,7 +143,6 @@ def _build(ctx, category, out_dir, per_family, clap_z, no_transcode, do_all, reb
     else:
         console.print(f"[red]Give a known category or --all. Known: {', '.join(CATEGORIES)}[/red]")
         raise SystemExit(1)
-    _preset_note()
     if dry_run:
         from ..db.session import read_only
         read_only()                  # the database too (unless it's new, or its schema is behind)
@@ -627,16 +626,6 @@ def _stop_partial(build_dir, out_dir, why=None):
         _remove_partial(build_dir)
         console.print(f"Nothing in {out_dir} changed.", style="red", markup=False, highlight=False)
     raise SystemExit(1)
-
-
-def _preset_note() -> None:
-    """Say once when the config names no preset, so the default one is used."""
-    ctx = click.get_current_context(silent=True)
-    r = (ctx.find_root().obj or {}).get("resolved") if ctx is not None else None
-    if r is not None and getattr(r, "preset_default", False):
-        console.print(f"{r.config} names no preset: building with {r.preset} (set preset = \"...\" "
-                      f"in it to choose; `fourier config show` lists the presets).",
-                      style="yellow", markup=False, highlight=False)
 
 
 def _preflight() -> None:

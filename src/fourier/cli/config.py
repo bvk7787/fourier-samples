@@ -97,8 +97,8 @@ def _explain_categories():
 @main.group("config", short_help="Show, explain or edit your settings (fourier.toml).")
 @click.pass_context
 def config_cmd(ctx):
-    """Your settings: what the config layers resolve to (preset, overlay, fourier.toml,
-    --set), what each setting does, and `config edit` to change them.
+    """Your settings: what the config layers resolve to (overlay, fourier.toml, --set),
+    what each setting does, and `config edit` to change them.
 
     \b
       fourier config edit              # open fourier.toml in your text editor
@@ -167,8 +167,6 @@ def _knob_settings(r) -> list[tuple[str, str, str]]:
             continue
         if r.config and p == Path(r.config):
             label = f"config:{p.name}"
-        elif p.parent == layers.PRESETS_DIR.resolve() or p.parent == layers.PRESETS_DIR:
-            label = f"preset:{p.stem}"
         else:
             label = f"file:{p.name}"
         for k in KNOBS:
@@ -177,14 +175,14 @@ def _knob_settings(r) -> list[tuple[str, str, str]]:
     return [got[k] for k in KNOBS if k in got]
 
 
-@config_cmd.command("show", short_help="Show the preset, knobs and tunables the config sets.")
+@config_cmd.command("show", short_help="Show the knobs and tunables the config sets.")
 @click.option("--all", "show_all", is_flag=True,
-              help="Every tunable with its class, the style's and the settings' included")
+              help="Every tunable with its class, the settings' included")
 @click.pass_context
 def config_show(ctx, show_all):
-    """The preset, the settings (knobs) the config files set, and the advanced settings
-    your own files set directly, with where each came from (--all: every tunable, the ones
-    the style and the settings stand for included)."""
+    """The settings (knobs) the config files set, and the advanced settings your own files
+    set directly, with where each came from (--all: every tunable, the ones the settings
+    stand for included)."""
     import os as _os
 
     from .. import layers
@@ -198,25 +196,10 @@ def config_show(ctx, show_all):
                             sources={k: f"${ENV}" for k in doc["values"]}, files=[envf])
     r = r or layers.Resolved()
     say = lambda m: console.print(m, markup=False, highlight=False)   # noqa: E731
-    from pathlib import Path as _P
-
-    def _file(f):
-        p = _P(f)
-        if p.parent in (layers.PRESETS_DIR, layers.PRESETS_DIR.resolve()):
-            return f"the {p.stem} style"
-        return f
-    say(f"config files: {', '.join(_file(f) for f in r.files) or '(none: the code defaults)'}")
-    from .setup import preset_line, presets
-    if r.preset:
-        say(f"preset: {r.preset}" + (f" (the default: {r.config} names none)" if r.preset_default else ""))
-    say("presets:")
-    names = presets()
-    width = max((len(n) for n in names), default=0) + 2
-    for n in names:
-        say(f"  {n:<{width}}{preset_line(n)}")
+    say(f"config files: {', '.join(r.files) or '(none: the code defaults)'}")
     knobs = _knob_settings(r)
     if knobs:
-        say("settings (fourier.toml, the style, the overlay):")
+        say("settings (fourier.toml, the overlay):")
         for name, value, where in knobs:
             say(f"  {name} = {value}    ({_source_words(where)})")
     say(_scale_line(r))
@@ -225,12 +208,12 @@ def config_show(ctx, show_all):
         keys = sorted(meta)
     else:
         # by default only what your own files set directly ([advanced], --set); the values the
-        # style and the settings above stand for are counted, and --all lists them
+        # settings above stand for are counted, and --all lists them
         keys = sorted(k for k in r.values if _yours(r.sources.get(k, "")))
         rest = len(r.values) - len(keys)
         if not keys:
             say("advanced settings: none set in your files" + (
-                f"; the style and the settings above set {rest} (--all lists them)" if rest
+                f"; the settings above set {rest} (--all lists them)" if rest
                 else " (--all lists every one)"))
             return
     say("advanced settings (every one, with its class):" if show_all else
@@ -245,25 +228,23 @@ def config_show(ctx, show_all):
         say(f"  {name} = {_short(v, 100)}    ({src}" + (f", the {knob} knob" if knob else "")
             + f"{tail})")
     if not show_all and rest:
-        say(f"  ... and {rest} more that the style and the settings above set (--all lists them)")
+        say(f"  ... and {rest} more that the settings above set (--all lists them)")
 
 
 def _yours(src: str) -> bool:
     """A value one of the user's own files sets as an advanced setting: fourier.toml's or the
-    overlay's [advanced] table, or --set (a style's, or one a setting stands for, is not)."""
+    overlay's [advanced] table, or --set (one a setting stands for is not)."""
     kind = src.partition(":")[0]
     return (src == "--set" or kind in ("config", "overlay")) and not src.endswith(")")
 
 
 def _source_words(src: str) -> str:
-    """config:fourier.toml -> your fourier.toml; preset:balanced -> the balanced style."""
+    """config:fourier.toml -> your fourier.toml; file:mine.yaml -> mine.yaml."""
     kind, _, rest = src.partition(":")
     name, _, extra = rest.partition(" ")
     extra = f" {extra}" if extra else ""
     if kind == "config":
         return f"your {name}{extra}"
-    if kind == "preset":
-        return f"the {name} style{extra}"
     if kind == "file":
         return f"{name}{extra}"
     return src
@@ -276,9 +257,9 @@ def _scale_line(r) -> str:
     on = r.values[k] if k in r.values else layers.defaults()[k]
     per = r.values.get("curate_config.LIBRARY_PER_MASTER", layers.defaults()["curate_config.LIBRARY_PER_MASTER"])
     if on:
-        return (f"scale: library (the master follows the library's size and reaches the style's "
+        return (f"scale: library (the master follows the library's size and reaches its full "
                 f"budgets at {per} usable samples a file; `fourier doctor` says how big it will be)")
-    return "scale: off (the style's budgets whatever the library's size)"
+    return "scale: off (the full budgets whatever the library's size)"
 
 
 def _explain_knob(name, detail=False) -> None:

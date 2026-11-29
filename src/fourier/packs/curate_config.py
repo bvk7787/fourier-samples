@@ -136,7 +136,9 @@ TEMPO_FOLD = _tunable("TEMPO_FOLD", (90.0, 180.0))
 # as 85-180 does). TEMPO_FOLDING off (the fold knob): no loop is folded at all.
 TEMPO_FOLD_RANGE = _tunable("TEMPO_FOLD_RANGE", None)
 TEMPO_FOLDING = _tunable("TEMPO_FOLDING", True)
-TEMPO_BANDS = _tunable("TEMPO_BANDS", (60, 70, 75, 80, 85, 90, 95, 100, 105, 110, 115, 120, 125, 130, 135, 140,
+# The bands are the tempo knob's default range, 85-180 (fourier/knobs.tempo_bands): 5-BPM
+# bands from 85 to 180, two coarse ones below (60, 75) and one above (190).
+TEMPO_BANDS = _tunable("TEMPO_BANDS", (60, 75, 85, 90, 95, 100, 105, 110, 115, 120, 125, 130, 135, 140,
                145, 150, 155, 160, 165, 170, 175, 180, 190, 201))
 # (180-200: a tempo the filename states isn't folded, so 180-193 dnb loops stay fast)
 # (5-BPM bands throughout, so a folder's tempo label fits every loop in it, and 60-90 for
@@ -233,8 +235,7 @@ FX_SCRATCH_PHRASES = _tunable("FX_SCRATCH_PHRASES", ["turntable scratch", "baby 
 # gating or anchoring (the per-category `phrases` lists above also anchor selection, so
 # they must not grow for naming's sake). A second tier: a family is named by the
 # category's own phrases when one fits (what a sound IS beats a genre guess), by these
-# otherwise. The default (preset breaks-acid) leans toward breaks, jungle/dnb, acid,
-# house, techno, rave.
+# otherwise. It leans toward breaks, jungle/dnb, acid, house, techno, rave.
 # Words a category's folders may not be named with, though its anchor phrases use them:
 # STABS holds the named stabs, so a SYNTH folder called "...-stab-..." would point to the
 # wrong place.
@@ -540,13 +541,12 @@ ORCH_PATH_INSTRUMENT_RE = _re.compile(
 STRING_NAME_RE = _re.compile(r"violin|viola|cello|contrabass|double ?bass|upright ?bass|acoustic ?bass"
                              r"|string|pizz|bowed|(?<![a-z])arco(?![a-z])|erhu", _re.I)
 
-# Loops from styles the default taste isn't for, by path word (dubstep and trap loops
-# would crowd the 140-150 BPM breaks and tops). A style preset for those styles names only
-# the folders below (config/presets/: balanced, trap, ...).
+# Loops from styles Fourier isn't for, by path word (dubstep, trap and future bass loops
+# would crowd the 140-150 BPM breaks and tops), and folders that hold no drum loops ("FX
+# Loops", "Impact FX", "Synth Bass", spaced, "_" or "-").
 DRUMLOOP_STYLE_EXCLUDE = _tunable("DRUMLOOP_STYLE_EXCLUDE", _re.compile(
-    r"(?<![a-z])(?:fx[ _-]?loops?|impact[ _-]?fx|synth[ _-]?bass|brass[ _-]?stab)(?![a-z])", _re.I))
-# (folders that hold no drum loops: "FX Loops", "Impact FX", "Synth Bass", spaced, "_" or "-";
-# preset breaks-acid also leaves out dubstep, trap and future bass folders)
+    r"(?<![a-z])(?:dubstep|brostep|trap|future[ _-]?bass|fx[ _-]?loops?|impact[ _-]?fx|synth[ _-]?bass"
+    r"|brass[ _-]?stab)(?![a-z])", _re.I))
 # A style word doesn't hold out a loop whose own name, folder or the folder above says drums
 # (DRUMLOOP_STYLE_SPARE_RE: "Vqx Trap/Drum Loops/Kick Snare 3", "Dubstep Drum Loops Qzv/..._hats";
 # "Full" in a drum folder is the full kit) unless they or one of the words the exclusion
@@ -813,19 +813,17 @@ for _t, _c in ABLETON_TAG_CATEGORY.items():
 # Per-category file BUDGET: total curated files aimed for, distributed across a
 # category's families by cluster size (per folder: floor FOLDER_MIN_FILES, or
 # curate.MIN_PER_FAMILY for tempo-banded categories; ceiling curate.MAX_PER_FAMILY, 120), so fewer
-# families => fuller folders and the total tracks the budget. The default (preset
-# breaks-acid) is weighted toward breakbeat and acid material, and toward sounds a
-# sampler can't make itself (pads and chords, poly stabs, washy drones and atmospheres).
-# Tonal categories and FX get room in proportion to their large pools, and folders are
-# few and full (FOLDER_MAX 12, up to 120 files a folder): fewer folders to read on the
-# device, more to choose from inside each.
-BUDGETS = _tunable("BUDGETS", {     # the balanced style's (every preset scales these)
-    "DRUMLOOPS": 1140, "PHRASES": 720, "KICKS": 660, "SNARES": 600, "HATS": 600, "PERC": 600,
-    "SUB": 630, "TOMS": 340, "CLAPS": 360, "CYMBALS": 300, "FX": 660,
+# families => fuller folders and the total tracks the budget. They're weighted toward
+# breakbeat and acid material: drum loops get the biggest budget, then SYNTH and SUB.
+# Folders are few and full (FOLDER_MAX 12, up to 120 files a folder): fewer folders to
+# read on the device, more to choose from inside each. The categories knob scales them.
+BUDGETS = _tunable("BUDGETS", {
+    "DRUMLOOPS": 1900, "PHRASES": 600, "KICKS": 825, "SNARES": 750, "HATS": 750, "PERC": 600,
+    "SUB": 900, "TOMS": 340, "CLAPS": 360, "CYMBALS": 300, "FX": 660,
     # (scratches are FX's "scratch" band; FX's types have fixed shares, FX_BAND_SHARE)
-    "SYNTH": 800, "PADS": 720, "STABS": 390, "BLIPS": 270, "VOX": 488,
-    # (PIANO and STABS: what their pools can usually fill; PIANO holds the organs too)
-    "PIANO": 455, "WAVES": 350, "ACOUSTIC": 455,
+    "SYNTH": 1000, "PADS": 600, "STABS": 325, "BLIPS": 225, "VOX": 375,
+    # (PIANO holds the organs too)
+    "PIANO": 350, "WAVES": 350, "ACOUSTIC": 350,
 })
 BUDGETS = _tax.add_values(BUDGETS, "budget")   # ...and an added category's own
 # What one exported file weighs on a card, on average, per category (MB; 16-bit WAV; rough
@@ -844,9 +842,9 @@ SETS_SHARE = _tunable("SETS_SHARE", 0.12)
 # its sets fits this share of the smallest configured device's storage, and one surplus round:
 # the files a category's pool couldn't fill go to the categories that filled theirs, which
 # are rebuilt with the larger budget (curate.surplus_budgets). Off by default (the budgets
-# as the preset sets them).
+# as they are).
 STORAGE_SHARE = _tunable("STORAGE_SHARE", 0.5)
-POOL_SURPLUS = _tunable("POOL_SURPLUS", True)
+POOL_SURPLUS = _tunable("POOL_SURPLUS", False)
 # scale = "library" (fourier/knobs.py, packs/scale.py): the master's size follows the analyzed
 # library. A library with fewer than LIBRARY_PER_MASTER usable samples for each file the
 # budgets add up to gets a master scaled by f = samples / (LIBRARY_PER_MASTER x budgets), with

@@ -31,15 +31,10 @@ def cfg(tmp_path, monkeypatch):
     monkeypatch.delenv(layers.ENV_CONFIG, raising=False)
     monkeypatch.setattr(layers, "USER_CONFIG", tmp_path / "no-user-config.toml")   # not the real one
     monkeypatch.chdir(tmp_path)
-    presets = tmp_path / "presets"
-    presets.mkdir()
-    (presets / "base.yaml").write_text("advanced:\n  LOOP_LIMIT_DB: 1.0\n  TEMPO_BANDS: [60, 90]\n")
-    (presets / "style.yaml").write_text("extends: base.yaml\nadvanced:\n  LOOP_LIMIT_DB: 2.0\n")
-    (presets / "mine.yaml").write_text("advanced:\n  MONO_CATS: [KICKS]\n  TEMPO_BANDS: [70]\n")
-    (presets / "none.yaml").write_text("")
-    # a config naming no preset gets DEFAULT_PRESET: here one that sets nothing, so each test
-    # sees only its own layers (test_a_config_naming_no_preset_gets_balanced: the real one)
-    monkeypatch.setattr(layers, "DEFAULT_PRESET", str(presets / "none.yaml"))
+    overlays = tmp_path / "overlays"
+    overlays.mkdir()
+    (overlays / "mine.yaml").write_text("advanced:\n  LOOP_LIMIT_DB: 2.0\n  MONO_CATS: [KICKS]\n"
+                                        "  TEMPO_BANDS: [70]\n")
     return tmp_path
 
 
@@ -54,19 +49,18 @@ def test_no_config_resolves_nothing(cfg):
     assert r.values == {} and r.files == []
 
 
-def test_precedence_default_preset_overlay_config_set(cfg):
-    _write(cfg, 'preset = "presets/style.yaml"\noverlay = "presets/mine.yaml"\n'
-                '[advanced]\nMONO_CATS = ["SUB"]\n')
+def test_precedence_default_overlay_config_set(cfg):
+    _write(cfg, 'overlay = "overlays/mine.yaml"\n[advanced]\nMONO_CATS = ["SUB"]\n')
     r = layers.resolve(known=KNOWN)
-    assert r.values["curate_config.LOOP_LIMIT_DB"] == 2.0          # style over base
-    assert r.sources["curate_config.LOOP_LIMIT_DB"] == "preset:style"
-    assert r.values["curate_config.TEMPO_BANDS"] == (70,)          # overlay over preset, a tuple
+    assert r.values["curate_config.LOOP_LIMIT_DB"] == 2.0          # overlay over the default
+    assert r.sources["curate_config.LOOP_LIMIT_DB"] == "overlay:mine"
+    assert r.values["curate_config.TEMPO_BANDS"] == (70,)          # a tuple, as the default
     assert r.values["curate_config.MONO_CATS"] == {"SUB"}          # fourier.toml over overlay, a set
     assert r.sources["curate_config.MONO_CATS"] == "config:fourier.toml"
     r2 = layers.resolve(sets=("LOOP_LIMIT_DB=4.5", "curate_config.MONO_CATS=['KICKS']"), known=KNOWN)
     assert r2.values["curate_config.LOOP_LIMIT_DB"] == 4.5 and r2.sources["curate_config.LOOP_LIMIT_DB"] == "--set"
     assert r2.values["curate_config.MONO_CATS"] == {"KICKS"}
-    assert [Path(f).name for f in r2.files] == ["base.yaml", "style.yaml", "mine.yaml", "fourier.toml"]
+    assert [Path(f).name for f in r2.files] == ["mine.yaml", "fourier.toml"]
 
 
 def test_conversions_follow_the_default(cfg):
@@ -85,8 +79,9 @@ def test_conversions_follow_the_default(cfg):
     ("[advanced]\nNOTE_LEAD_CATS = []\n", "in 2 modules"),
     ("[advanced]\nLOOP_LIMIT_DB = \"hot\"\n", "expected a float"),
     ("[advanced]\nNO_FOLD_RE = \"(\"\n", "bad regex"),
-    ('preset = "nope"\n', "not a file"),
-    ("preset = [1\n", "fourier.toml"),
+    ('overlay = "nope.yaml"\n', "no such file"),
+    ("overlay = 3\n", "give a path in quotes"),
+    ("overlay = [1\n", "fourier.toml"),
 ])
 def test_bad_configs_fail_loudly(cfg, text, message):
     _write(cfg, text)
@@ -94,32 +89,13 @@ def test_bad_configs_fail_loudly(cfg, text, message):
         layers.resolve(known=KNOWN)
 
 
-def test_a_config_naming_no_preset_gets_balanced(cfg, monkeypatch):
-    monkeypatch.setattr(layers, "DEFAULT_PRESET", "balanced")
+def test_a_config_sets_only_what_it_says(cfg, monkeypatch):
     _write(cfg, "[advanced]\nLOOP_LIMIT_DB = 2.5\n")
     r = layers.resolve()
-    assert r.preset == "balanced" and r.preset_default
-    # balanced: the code's defaults, nothing more
-    assert not any(src.startswith("preset:") for src in r.sources.values()), r.sources
-    assert r.values["curate_config.LOOP_LIMIT_DB"] == 2.5
-    _write(cfg, 'preset = "breaks-acid"\n[advanced]\nLOOP_LIMIT_DB = 2.5\n')
-    r = layers.resolve()
-    assert r.preset == "breaks-acid" and not r.preset_default
-    assert r.sources["curate_config.BUDGETS"] == "preset:breaks-acid"
-    assert r.values["curate_config.BUDGETS"]["DRUMLOOPS"] == 1900
-    assert r.values["curate_config.LOOP_LIMIT_DB"] == 2.5
-    _write(cfg, "")
+    assert r.values == {"curate_config.LOOP_LIMIT_DB": 2.5}       # the code's defaults, and this
     monkeypatch.setenv(layers.ENV_CONFIG, "none")
     r = layers.resolve()                       # no config at all: the code's defaults untouched
-    assert r.values == {} and r.preset is None
-
-
-def test_extends_loop(cfg):
-    (cfg / "presets" / "a.yaml").write_text("extends: b.yaml\n")
-    (cfg / "presets" / "b.yaml").write_text("extends: a.yaml\n")
-    _write(cfg, 'preset = "presets/a.yaml"\n')
-    with pytest.raises(ConfigError, match="loop"):
-        layers.resolve(known=KNOWN)
+    assert r.values == {} and r.files == []
 
 
 def test_config_lookup_order(cfg, monkeypatch, tmp_path):
@@ -189,18 +165,17 @@ def test_cli_without_config_changes_nothing(tmp_path):
     assert not (tmp_path / "home" / "run").exists()
 
 
-def test_config_show_lists_your_settings_and_counts_the_styles(tmp_path):
+def test_config_show_lists_your_settings_and_counts_the_rest(tmp_path):
     """By default config show lists the advanced settings your own files set; the raw values
-    a style or a knob stands for (budgets, a regex) are counted, and --all lists them."""
-    (tmp_path / "fourier.toml").write_text('preset = "breaks-acid"\nloudness = "hot"\n'
-                                           "[advanced]\nCLAP_Z = 2.5\n")
+    a knob stands for are counted, and --all lists them."""
+    (tmp_path / "fourier.toml").write_text('loudness = "hot"\n[advanced]\nCLAP_Z = 2.5\n')
     r = _cli(["config", "show"], tmp_path, {"COLUMNS": "200"})
     assert r.returncode == 0, r.stderr + r.stdout
     out = " ".join(r.stdout.split())
     assert "loudness = hot (your fourier.toml)" in out
     assert "CLAP_Z = 2.5 (your fourier.toml)" in out
     assert "BUDGETS" not in out and "DRUMLOOP_STYLE_EXCLUDE" not in out and "LOOP_LIMIT_DB" not in out
-    assert "more that the style and the settings above set (--all lists them)" in out
+    assert "more that the settings above set (--all lists them)" in out
     r = _cli(["config", "show", "--all"], tmp_path, {"COLUMNS": "200"})
     out = " ".join(r.stdout.split())
     assert "curate_config.BUDGETS = {" in out and "DRUMLOOP_STYLE_EXCLUDE" in out

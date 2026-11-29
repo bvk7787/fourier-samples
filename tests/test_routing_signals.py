@@ -4,10 +4,8 @@ word beside a tonal sound's word (rules._drum_named_in: compute_homes, why and v
 bass, music or effects that Live tags "Drum Loop", and sample chains, out of the drum loops
 (rules._not_drum_loop, SAMPLE_CHAIN_PATH_RE); an FX folder's lasers and noise out of PADS
 (rules._fx_folder_veto); and a Live Set's recordings as demo paths."""
-import re
 
 import pytest
-import yaml
 
 from fourier.packs import curate as C
 from fourier.packs.curate_config import CATEGORIES, DEMO_PATH, DRUMLOOP_STYLE_EXCLUDE, SAMPLE_CHAIN_PATH_RE
@@ -146,16 +144,11 @@ def test_the_drum_loops_leave_out_bass_loops_and_sample_chains(monkeypatch):
 
 
 def test_style_exclusions_read_any_separator():
-    from pathlib import Path
-    root = Path(__file__).resolve().parents[1] / "config" / "presets"
-    pats = [DRUMLOOP_STYLE_EXCLUDE] + [
-        re.compile(yaml.safe_load((root / f"{p}.yaml").read_text())["advanced"]["DRUMLOOP_STYLE_EXCLUDE"], re.I)
-        for p in ("breaks-acid", "trap", "hiphop-lofi")]
-    for ex in pats:
-        for rel in ("Acme/Qzv/Loops/Vqx_Synth_Bass_A.wav", "Acme/Qzv/Vqx_FX_Loops/Vqx 3.wav",
-                    "Acme/Pack/Synth-Bass/Qzv.wav", "Acme/Pack/FX Loops/Riser.wav"):
-            assert ex.search(rel), (ex.pattern, rel)
-        assert not ex.search("Acme/Qzv/Drum Loops/Vqx Synthesis Bassline Break.wav")
+    ex = DRUMLOOP_STYLE_EXCLUDE
+    for rel in ("Acme/Qzv/Loops/Vqx_Synth_Bass_A.wav", "Acme/Qzv/Vqx_FX_Loops/Vqx 3.wav",
+                "Acme/Pack/Synth-Bass/Qzv.wav", "Acme/Pack/FX Loops/Riser.wav"):
+        assert ex.search(rel), (ex.pattern, rel)
+    assert not ex.search("Acme/Qzv/Drum Loops/Vqx Synthesis Bassline Break.wav")
 
 
 # --- an FX folder's sounds out of PADS ---------------------------------------------------------

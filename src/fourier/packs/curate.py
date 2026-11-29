@@ -5607,7 +5607,7 @@ def build_taxonomy(session, category, out_dir, per_family=DEFAULT_PER_FAMILY,
     _fmin, _bmf = FOLDER_MIN_FILES, int(cfg.get("band_min_folders", 1))
     if _f is not None:
         from .curate_config import SCALED_FOLDER_MIN_FILES, SCALED_MIN_FILES
-        _preset_budget = budget
+        _style_budget = budget
         floor = min(floor, SCALED_MIN_FILES)
         _fmin, _bmf = SCALED_FOLDER_MIN_FILES, 1
         alloc_floor = floor if cfg.get("tempo_bands") else max(floor, _fmin)
@@ -5709,7 +5709,7 @@ def build_taxonomy(session, category, out_dir, per_family=DEFAULT_PER_FAMILY,
     else:
         from .scale import family_count, tempo_band_min
         kmax = kmin = fmax = family_count(budget, len(rec), kmax)
-        log(f"{category}: budget {budget} (the style's {_preset_budget} at library scale "
+        log(f"{category}: budget {budget} (the style's {_style_budget} at library scale "
             f"{_f:.2g}), minimum {floor}, {kmax} folder{'s' if kmax != 1 else ''}")
     if cfg.get("band") == "fx":
         _resolve_misc_fx(rec, emb_n)

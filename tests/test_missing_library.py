@@ -54,8 +54,7 @@ def _sources(b):
 @pytest.fixture(scope="module")
 def built(tmp_path_factory):
     b = Sandbox(tmp_path_factory.mktemp("missing"))
-    _run(b, "setup", "--yes", "--library", str(b.lib), "--device", "digitakt_2", "--preset",
-         "balanced", "--no-clap")
+    _run(b, "setup", "--yes", "--library", str(b.lib), "--device", "digitakt_2", "--no-clap")
     _run(b, "build", "--all")
     assert (b.master / "manifest.json").exists()
     return b

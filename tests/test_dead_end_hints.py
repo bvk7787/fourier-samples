@@ -77,7 +77,6 @@ def test_setup_without_clap_says_nothing_of_what_a_build_does_with_it(lib, monke
     monkeypatch.setattr(E, "clap_extra_missing", lambda: True)
     target = lib / "fourier.toml"
     r = _run(lib, "setup", "--to", str(target), "--yes", "--no-clap", "--no-build",
-             "--library", str(lib / "SampleLibrary"), "--device", "digitakt_2",
-             "--preset", "balanced")
+             "--library", str(lib / "SampleLibrary"), "--device", "digitakt_2")
     out = _flat(r.output)
     assert "Skipped. A build needs it" in out, out

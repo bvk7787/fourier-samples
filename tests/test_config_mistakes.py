@@ -24,15 +24,15 @@ def _resolve(cfg, text):
 
 
 def test_a_misspelled_setting_is_named_with_the_one_it_resembles(cfg):
-    r = _resolve(cfg, 'prest = "breaks-acid"\nloudnes = "hot"\ntempo = "85-180"\n')
+    r = _resolve(cfg, 'overlya = "mine.yaml"\nloudnes = "hot"\ntempo = "85-180"\n')
     said = " ".join(r.warnings)
-    assert "'prest'" in said and "did you mean preset?" in said
+    assert "'overlya'" in said and "did you mean overlay?" in said
     assert "'loudnes'" in said and "did you mean loudness?" in said
-    assert "tempo" not in said.replace("'prest'", "")       # a known knob is no warning
+    assert "tempo" not in said                              # a known knob is no warning
 
 
 def test_every_key_fourier_reads_is_known(cfg):
-    r = _resolve(cfg, 'preset = "balanced"\nlibrary = ["/x"]\ndevices = ["m8_tracker"]\n'
+    r = _resolve(cfg, 'library = ["/x"]\ndevices = ["m8_tracker"]\n'
                       'sononym_db = "/x.db"\nproviders = ["path"]\n'
                       'loudness = "hot"\n[output]\nmaster = "/m"\n[sources]\nvendor_max = 0.5\n'
                       '[advanced]\nLOOP_LIMIT_DB = 2.0\n')
@@ -40,14 +40,14 @@ def test_every_key_fourier_reads_is_known(cfg):
 
 
 def test_an_overlay_key_nothing_reads_is_named(cfg):
-    (cfg / "mine.yaml").write_text("extend: balanced\nadvanced:\n  LOOP_LIMIT_DB: 2.0\n")
+    (cfg / "mine.yaml").write_text("tempo: 85-180\nadvance:\n  LOOP_LIMIT_DB: 2.0\n")
     r = _resolve(cfg, 'overlay = "mine.yaml"\n')
-    assert any("mine.yaml" in w and "did you mean extends?" in w for w in r.warnings), r.warnings
+    assert any("mine.yaml" in w and "did you mean advanced?" in w for w in r.warnings), r.warnings
 
 
 @pytest.mark.parametrize("text, said", [
-    ("preset = 7\n", 'preset = 7: give a name or a path in quotes'),
-    ("overlay = [\"a.yaml\"]\n", "overlay = ['a.yaml']: give a name or a path in quotes"),
+    ("preset = 7\n", "`preset = 7` in"),
+    ("overlay = [\"a.yaml\"]\n", "overlay = ['a.yaml']: give a path in quotes"),
     ("advanced = 7\n", "advanced = 7: it's a table"),
     ("[advanced]\nBUDGETS = {KICKS = -5}\n", "KICKS = -5: a number of files, 0 or more"),
     ("[advanced]\nBUDGETS = {SNARES = \"many\"}\n", "SNARES = 'many': a number of files"),
@@ -63,7 +63,7 @@ def test_a_value_of_the_wrong_kind_is_a_config_error(cfg, text, said):
 
 def test_an_overlay_that_is_a_list_is_a_config_error(cfg):
     (cfg / "mine.yaml").write_text("- KICKS\n- SNARES\n")
-    with pytest.raises(ConfigError, match="mine.yaml: a preset or overlay holds name: value lines"):
+    with pytest.raises(ConfigError, match="mine.yaml: an overlay holds name: value lines"):
         _resolve(cfg, 'overlay = "mine.yaml"\n')
 
 
