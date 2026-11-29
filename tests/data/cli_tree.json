@@ -384,7 +384,7 @@
  },
  "fourier config": {
   "group": true,
-  "help": "Your settings: what the config layers resolve to (preset, overlay, fourier.toml,\n--set), what each setting does, and `config edit` to change them.\n\n\b\n  fourier config edit              # open fourier.toml in your text editor\n  fourier config show              # what's in effect, and where each value came from\n  fourier config explain words     # what one setting does",
+  "help": "Your settings: what the config layers resolve to (overlay, fourier.toml, --set),\nwhat each setting does, and `config edit` to change them.\n\n\b\n  fourier config edit              # open fourier.toml in your text editor\n  fourier config show              # what's in effect, and where each value came from\n  fourier config explain words     # what one setting does",
   "hidden": false,
   "params": [],
   "short_help": "Show, explain or edit your settings (fourier.toml)."
@@ -434,12 +434,12 @@
  },
  "fourier config show": {
   "group": false,
-  "help": "The preset, the settings (knobs) the config files set, and the advanced settings\nyour own files set directly, with where each came from (--all: every tunable, the ones\nthe style and the settings stand for included).",
+  "help": "The settings (knobs) the config files set, and the advanced settings your own files\nset directly, with where each came from (--all: every tunable, the ones the settings\nstand for included).",
   "hidden": false,
   "params": [
    {
     "default": "False",
-    "help": "Every tunable with its class, the style's and the settings' included",
+    "help": "Every tunable with its class, the settings' included",
     "hidden": false,
     "is_flag": true,
     "kind": "Option",
@@ -454,7 +454,7 @@
     "type": "boolean"
    }
   ],
-  "short_help": "Show the preset, knobs and tunables the config sets."
+  "short_help": "Show the knobs and tunables the config sets."
  },
  "fourier demo": {
   "group": false,
@@ -1918,7 +1918,7 @@
  },
  "fourier setup": {
   "group": false,
-  "help": "Set Fourier Samples up for your library, step by step: where your samples are and\nSononym's database for them, your devices and style, the config file, the CLAP model a\nbuild needs, and a check of everything. Each step says what it's for and can be skipped;\nrun it again any time.\n\n\b\n  fourier setup\n  fourier setup --yes --library ~/Samples --device digitakt_2 --preset balanced\n  fourier setup --yes --force --library ~/Samples --device m8_tracker   # replace a config",
+  "help": "Set Fourier Samples up for your library, step by step: where your samples are and\nSononym's database for them, your devices, the config file, the CLAP model a\nbuild needs, and a check of everything. Each step says what it's for and can be skipped;\nrun it again any time.\n\n\b\n  fourier setup\n  fourier setup --yes --library ~/Samples --device digitakt_2\n  fourier setup --yes --force --library ~/Samples --device m8_tracker   # replace a config",
   "hidden": false,
   "params": [
    {
@@ -1948,22 +1948,6 @@
     "nargs": 1,
     "opts": [
      "--device"
-    ],
-    "required": false,
-    "show_default": false,
-    "type": "text"
-   },
-   {
-    "default": "None",
-    "help": "The style: balanced (the default), breaks-acid, hiphop-lofi, house-techno, ambient-cinematic, trap, or a preset file",
-    "hidden": false,
-    "is_flag": false,
-    "kind": "Option",
-    "multiple": false,
-    "name": "preset",
-    "nargs": 1,
-    "opts": [
-     "--preset"
     ],
     "required": false,
     "show_default": false,
@@ -2084,7 +2068,7 @@
    },
    {
     "default": "None",
-    "help": "How big a set: starter (about 1 GB), standard (about 3 GB), full (the style's own size; the default), or a card size like 4GB",
+    "help": "How big a set: starter (about 1 GB), standard (about 3 GB), full (the default), or a card size like 4GB",
     "hidden": false,
     "is_flag": false,
     "kind": "Option",

@@ -7,9 +7,8 @@ and releases. Users start with the [README](../README.md); the reasons behind th
 Each rule's exceptions live in the code and its tests; `fourier why <name>` shows which rule
 applied to a file. Settings are in `src/fourier/packs/curate_config.py` (`fourier config explain
 <setting>` says what one resolved to), the pipeline in `curate.py` and its neighbors. Where this
-page and the code disagree, the code wins. Numbers are the code's defaults, preset `balanced`'s;
-`breaks-acid`, the style the goldens build, differs in its budgets, its 85-180 BPM `tempo`, the
-drum loops' style exclusions and having no surplus round.
+page and the code disagree, the code wins. Numbers are the code's defaults: the one style
+Fourier builds (breaks-acid's), which the goldens build too.
 
 **Sections:** [1 The master](#1-the-master) · [2 Classifiers](#2-classifiers-and-providers) ·
 [3 Build pipeline](#3-build-pipeline) · [4 Categories](#4-category-rules) ·
@@ -151,7 +150,8 @@ home.
 `_select_records` checks each candidate in this order; the first gate it fails drops it.
 
 1. The category's `noise` filter, mirror copies and `path_exclude` (for DRUMLOOPS,
-   `DRUMLOOP_STYLE_EXCLUDE`; `breaks-acid` adds dubstep, trap and future bass folders).
+   `DRUMLOOP_STYLE_EXCLUDE`: dubstep, trap and future bass folders, and folders that hold no
+   drum loops).
 2. A soft velocity layer: peak under -19 dBFS while a sibling peaks 6 dB louder.
 3. Impulse responses, previews, long wavetables, clipped sources, files over 60 s, and Drops.
 4. Files already in the base release (additive builds).
@@ -234,15 +234,12 @@ folder per 45 files (`FOLDER_TARGET_FILES`). Cluster counts per category live in
 
 ### 3.4 Budgets and allocation
 
-`BUDGETS` (`balanced`): KICKS 660, SNARES 600, CLAPS 360, HATS 600, CYMBALS 300, TOMS 340, PERC
-600, DRUMLOOPS 1140, PHRASES 720, SUB 630, SYNTH 800, STABS 390, PADS 720, PIANO 455, ACOUSTIC
-455, WAVES 350, FX 660, BLIPS 270, VOX 488. `breaks-acid` raises DRUMLOOPS to 1900, SYNTH to 1000,
-SUB to 900, KICKS to 825 and SNARES and HATS to 750, and lowers PHRASES and PADS to 600, VOX to
-375, PIANO and ACOUSTIC to 350, STABS to 325 and BLIPS to 225. The other genre presets weight
-`breaks-acid`'s budgets.
+`BUDGETS`: KICKS 825, SNARES 750, CLAPS 360, HATS 750, CYMBALS 300, TOMS 340, PERC 600,
+DRUMLOOPS 1900, PHRASES 600, SUB 900, SYNTH 1000, STABS 325, PADS 600, PIANO 350, ACOUSTIC 350,
+WAVES 350, FX 660, BLIPS 225, VOX 375.
 
 `categories` weights or switches off a category (`categories = { BLIPS = "off", PADS = 1.5 }`),
-`files = N` sets the total, and `size = "4GB"` fits a card. `size = "auto"` (`balanced`'s) fits
+`files = N` sets the total, and `size = "4GB"` fits a card. `size = "auto"` fits
 half the smallest device's storage and moves what a short pool can't fill to the categories that
 filled theirs (`POOL_SURPLUS`).
 
@@ -271,12 +268,12 @@ no surplus round. `files = N` or `scale = "off"` turns scaling off; additive bui
 
 - **Gate**: drum evidence, CLAP nearer its break-loop prompts (`BREAK_PHRASES`) than to their
   anti-prompts and at least `DRUMLOOP_BREAK_MIN` (0.30), and harmonicity at most
-  `DRUMLOOP_HAR_MAX` (0.68; `hiphop-lofi` 0.78, `trap` and `ambient-cinematic` 0.75).
-- **Length**: 1 s to `DRUMLOOP_DUR_MAX` (16 s; `hiphop-lofi` 28 s), with a whole-bar tempo.
+  `DRUMLOOP_HAR_MAX` (0.68).
+- **Length**: 1 s to `DRUMLOOP_DUR_MAX` (16 s), with a whole-bar tempo.
 - **Silence**: a loop more than 45% silence (`LOOP_SILENT_SHARE_MAX`) is left out, in PHRASES too.
-- **Tempo bands** (`TEMPO_BANDS`): 5 BPM wide across the `tempo` range, coarse outside it, and
-  wider for tops (`TOPS_TEMPO_BANDS`). A band under 40 candidates (`TEMPO_BAND_MIN`) merges into
-  its smaller neighbor, and a band gets one folder per 110 files.
+- **Tempo bands** (`TEMPO_BANDS`): 5 BPM wide across the `tempo` range (85-180), coarse outside
+  it, and wider for tops (`TOPS_TEMPO_BANDS`). A band under 40 candidates (`TEMPO_BAND_MIN`)
+  merges into its smaller neighbor, and a band gets one folder per 110 files.
 - **Folder names** lead with the tempo (`124bpm-...`), or a range (`090-095bpm-...`) when files
   differ by more than 2 BPM.
 
@@ -295,11 +292,11 @@ A loop nothing gives a tempo is left out.
 
 #### Tempo folding
 
-Tempos fold by octaves into the top octave of the `tempo` range (`TEMPO_FOLD`: [90, 180) for
-`balanced` and `breaks-acid`), so half- and double-time loops file at the tempo they'd play at.
+Tempos fold by octaves into the top octave of the `tempo` range (`TEMPO_FOLD`: [90, 180)), so
+half- and double-time loops file at the tempo they'd play at.
 A filename tempo never folds, except a half-time break from a jungle, dnb or break path
 (`FOLD_ANYWAY_RE`) doubles. A slow loop from a hip-hop, downtempo or dub path (`NO_FOLD_RE`)
-stays slow, a fold never leaves a narrow range (`house-techno` keeps a 174 at 174), and
+stays slow, a fold never leaves a narrow range (`tempo = "118-140"` keeps a 174 at 174), and
 `fold = "off"` folds nothing.
 
 #### Drum-loop bands
@@ -366,7 +363,7 @@ add_categories:
     folder_words: [field]        # NOUN_DROP
     name_words: {rain: rain|drizzle}   # INSTRUMENT_WORDS: words its folder names may carry
     family: fx                   # the review queue's mix (drum, tonal, vocal, fx)
-    presets: {balanced: "off"}   # what a preset in use says about it (off, on, a weight)
+    presets: {breaks-acid: "off"}   # off, on or a weight for the style Fourier builds
 ```
 
 | Key | Rule |
@@ -378,7 +375,7 @@ add_categories:
 | `engine` | engine settings (`dims`, `noise`, `break_min`, `dur_min`, `dur_max`, `no_vendor_cap`, `trim_lead_db`) |
 | Per-category values | `budget`, `avg_file_mb`, `rms_ceiling_db`, `folder_words` and `name_words` join those settings; an explicit override of the setting wins |
 | `carve_from` | {CATEGORY: min}: that category leaves out files closer to these prompts than to the anti prompts (needs `anti`) |
-| `presets` | {preset: off, on or a weight}, applied as the `categories` knob when that preset is in use |
+| `presets` | {breaks-acid: off, on or a weight}, applied as the `categories` knob; other names are ignored |
 | Knobs | later knobs see it: `categories = { FIELD = "off" }`, `files`, `size`, `devices` |
 
 A later layer's entry of the same name replaces an earlier one. `fourier config show --all` lists

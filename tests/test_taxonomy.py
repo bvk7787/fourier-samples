@@ -491,7 +491,7 @@ def test_acoustic_band_shares():
     cfg = CATEGORIES["ACOUSTIC"]
     assert abs(sum(cfg["band_share"].values()) - 1.0) < 1e-9 and cfg["band_min_folders"] == 2
     from fourier.packs.curate_config import BUDGETS
-    assert BUDGETS["ACOUSTIC"] == 455
+    assert BUDGETS["ACOUSTIC"] == 350
     # a small string pool still gets its share of the budget; pool size doesn't decide
     sizes = [300, 300, 40, 40, 60, 60, 50, 50]
     keys = ["plucked", "plucked", "string", "string", "wind", "wind", "mallet", "mallet"]
@@ -555,7 +555,7 @@ def test_phrases_config_and_order():
     cfg = CATEGORIES["PHRASES"]
     assert cfg["kind"] == "loop" and cfg["band"] == "phrase" and cfg["tempo_bands"] == (60, 90, 120, 140, 201)
     assert CATEGORY_ORDER.index("PHRASES") == CATEGORY_ORDER.index("DRUMLOOPS") + 1
-    assert category_dir("PHRASES") == "09_PHRASES" and BUDGETS["PHRASES"] == 720
+    assert category_dir("PHRASES") == "09_PHRASES" and BUDGETS["PHRASES"] == 600
     assert C.BAND_ORDER["phrase"] == PHRASE_ROLES == ("acid", "bass", "chords", "lead", "live")
     assert abs(sum(PHRASE_ROLE_SHARE.values()) - 1.0) < 1e-9 and set(PHRASE_ROLE_SHARE) == set(PHRASE_ROLES)
     allp = [p for ps in PHRASE_ROLE_PHRASES.values() for p in ps]

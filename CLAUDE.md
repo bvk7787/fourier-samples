@@ -41,7 +41,7 @@ order. [docs/curation.md](docs/curation.md) has the rules each stage applies.
 | `src/fourier/metadata/` | The providers (sononym, ableton), the name and shape words (`names.py`), the resolver and the rows curation reads. |
 | `src/fourier/ingest/`, `analysis/`, `db/`, `devices/` | The scan, the analysis, the database and its migrations, device profiles and export. |
 | `src/fourier/places.py`, `layers.py`, `knobs.py`, `platforms.py` | Where things are, the config layers, the settings users see, what differs between macOS and Linux. |
-| `config/` | `taxonomy.yaml`, `tunables.yaml`, `devices/`, `presets/`, `providers/`. |
+| `config/` | `taxonomy.yaml`, `tunables.yaml`, `devices/`, `providers/`. |
 | `tests/` | The suite; `tests/golden/` holds the synthetic build and its golden. |
 | `scripts/` | The golden harness for a real library, manifest diffs, the render audit. |
 
@@ -60,11 +60,12 @@ order. [docs/curation.md](docs/curation.md) has the rules each stage applies.
 - **Settings.** A setting in the curation modules is `NAME = _tunable("NAME", default)`
   with a class line in `config/tunables.yaml` (knob, taste, library, vendor, taxonomy,
   device; `tests/test_tunables_inventory.py`), and `tests/data/tunables_snapshot.json` pins
-  the defaults. Every other value there is a plain constant. Layers resolve as defaults <
-  preset < overlay < `fourier.toml [advanced]` < `--set` (`layers.py`). `fourier config
-  show` and `fourier config explain KEY` say what resolved and from where. A removed setting
-  goes in `layers.RETIRED`, so a config that still sets it loads with one warning; a former
-  setting that's a constant now is in `layers.CONSTANTS`, and setting it is an error.
+  the defaults, which are the one style Fourier builds (breaks-acid's; there are no presets).
+  Every other value there is a plain constant. Layers resolve as defaults < overlay <
+  `fourier.toml [advanced]` < `--set` (`layers.py`). `fourier config show` and `fourier
+  config explain KEY` say what resolved and from where. A removed setting goes in
+  `layers.RETIRED`, so a config that still sets it loads with one warning; a former setting
+  that's a constant now is in `layers.CONSTANTS`, and setting it is an error.
 - **Metadata comes through providers.** Curation reads `metadata/rows.py`; nothing in `packs/`
   names a provider's tables. Each database column has one source (`db/models.py`,
   `rows.field_source`). Sononym classifies.
@@ -98,9 +99,9 @@ pytest -q -n auto tests                                  # everything
 python tests/golden/synthetic_build.py /tmp/syn --check  # 280 generated files vs tests/golden/synthetic-<os>.json
 ```
 
-The golden also runs `--without ableton`, `--preset balanced`, `--scale`,
-`--interrupt KICKS,PADS` and `--schema-v1 --own`. A change meant to alter the output
-regenerates it with `--update` and says what moved. On a real library,
+The golden also runs `--without ableton`, `--scale`, `--interrupt KICKS,PADS` and
+`--schema-v1 --own`. A change meant to alter the output regenerates it with `--update` and
+says what moved. On a real library,
 `scripts/golden_harness.py --reference <releases/vN>` rebuilds a release from frozen copies
 and compares it exactly, without touching the real home, master or locks.
 

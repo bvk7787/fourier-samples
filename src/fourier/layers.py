@@ -1,30 +1,26 @@
-"""Config layers: presets, an overlay, fourier.toml and --set flags, resolved once.
+"""Config layers: an overlay, fourier.toml and --set flags, resolved once.
 
 Precedence, lowest to highest:
-  1. built-in defaults (the code)
-  2. the preset named in fourier.toml, with every preset it `extends`
-  3. the overlay named in fourier.toml (a private preset, e.g. your library rules)
-  4. fourier.toml's own knobs and [advanced] table
-  5. --set KEY=VALUE on the command line
+  1. built-in defaults (the code: Fourier builds one style, breaks-acid's)
+  2. the overlay named in fourier.toml (e.g. your library rules)
+  3. fourier.toml's own knobs and [advanced] table
+  4. --set KEY=VALUE on the command line
 Within a file, its add_categories table comes first (below), then its knobs (categories,
 tempo, loudness, ...: fourier/knobs.py), then its [advanced] table.
 
 Where fourier.toml is found: --config PATH, else $FOURIER_CONFIG, else ./fourier.toml,
 else ~/.config/fourier/fourier.toml. FOURIER_CONFIG=none turns every layer off (the
 golden harness uses it). With no file and no --set, nothing is resolved and the code's
-defaults apply untouched. A fourier.toml that names no preset gets DEFAULT_PRESET
-(balanced, the style for a first run); name one to choose (breaks-acid is the code's
-defaults).
+defaults apply untouched.
 
     # fourier.toml
-    preset = "breaks-acid"              # a name in config/presets/, or a path
-    overlay = "~/.config/fourier/presets/my-library.yaml"
+    overlay = "~/.config/fourier/my-library.yaml"
     tempo = "85-180"                    # Tier 1 knobs (fourier/knobs.py), in any layer
     [advanced]
     LOOP_LIMIT_DB = 3.0                 # or "curate_config.LOOP_LIMIT_DB"
 
-    # a preset or overlay (YAML)
-    extends: balanced
+    # an overlay (YAML)
+    tempo: 85-180
     advanced:
       TEMPO_BANDS: [60, 75, 85]
 
@@ -40,16 +36,17 @@ defaults).
 add_categories sets curate_config.ADDED_CATEGORIES (a later layer's entry of the same name
 replaces an earlier one). The knobs of that layer and every later one already see the
 added categories (their folder numbers, budgets and file sizes), and an entry's `presets`
-({preset: off | on | weight}) is what the presets in use say about it, applied as that
-layer's categories knob.
+({breaks-acid: off | on | weight}) is applied as that layer's categories knob
+(PRESETS_IN_USE; other names there are ignored).
 
 Keys are tunable names (config/tunables.yaml), module-qualified when a name exists in
 more than one module. Plain TOML/YAML values are converted to each default's kind: a list
 becomes a tuple or set where the default is one, a string becomes a regex (with the
 default's flags), dict keys take the default's key type.
 
-A setting that's gone is in RETIRED: a config that still sets it loads, with one warning.
-One that became a constant in the code is in CONSTANTS: setting it is a ConfigError.
+A setting that's gone is in RETIRED: a config that still sets it loads, with one warning
+(`preset = "breaks-acid"` among them). One that became a constant in the code is in
+CONSTANTS: setting it is a ConfigError.
 
 resolve() returns the overrides and where each came from; write() puts them in a
 resolved.json under $FOURIER_HOME/run and returns its path for $FOURIER_RESOLVED_CONFIG.
@@ -68,15 +65,13 @@ import yaml
 
 from .settings import TUNABLE_MODULES, ConfigError, config_hash, write_resolved
 
-from .paths import config_dir  # noqa: E402
-
 REPO_ROOT = Path(__file__).resolve().parents[2]
-PRESETS_DIR = config_dir() / "presets"
 ENV_CONFIG = "FOURIER_CONFIG"
 USER_CONFIG = Path("~/.config/fourier/fourier.toml")
-MAX_EXTENDS = 8
 ADDED = "curate_config.ADDED_CATEGORIES"
-DEFAULT_PRESET = "balanced"       # for a fourier.toml that names none
+# the style the code's defaults build: an added category's `presets: {breaks-acid: ...}`
+# entry still applies (other names there are ignored)
+PRESETS_IN_USE = frozenset({"breaks-acid"})
 
 
 ANY = object()          # Retired.value: whatever the config sets it to
@@ -86,9 +81,11 @@ ANY = object()          # Retired.value: whatever the config sets it to
 class Retired:
     """A setting that's gone. why: what to tell the user. value: ANY when no value changes a
     pick any more (any value warns and is ignored); else the value builds always use now (that
-    value warns, any other is a ConfigError, since the build would differ from what was asked)."""
+    value warns, any other is a ConfigError, since the build would differ from what was asked).
+    error: that ConfigError's own words, with {fix} for "delete the line" (else a generic one)."""
     why: str
     value: object = ANY
+    error: str | None = None
 
 
 _NEEDS_SONONYM = "Fourier needs Sononym now"
@@ -109,6 +106,13 @@ RETIRED: dict[str, Retired] = {
     **{name: Retired("folder descriptions are gone") for name in ("DESCRIBE", "DEFAULT_MODEL")},
     # the preparer plug-ins (a fourier.toml key)
     "preparers": Retired("preparer plug-ins are gone; Fourier reads what soundfile reads"),
+    # style presets (a fourier.toml key): the code's defaults are breaks-acid's
+    "preset": Retired("Fourier builds one style (breaks-acid's) now", "breaks-acid",
+                      "presets are gone and builds use one style now (breaks-acid's), so this "
+                      "config would pick differently; {fix} (`tempo` and `categories` adjust the "
+                      "style; docs/usage.md, \"The style\")"),
+    # an overlay's description line (overlays were private presets)
+    "description": Retired("presets are gone"),
 }
 
 
@@ -186,6 +190,9 @@ def retired(key: str, value, where: str) -> str | None:
         return None
     fix = "leave it out" if where == "--set" else "delete the line"
     if got.value is not ANY and value != got.value:
+        if got.error:
+            shown = f'"{value}"' if isinstance(value, str) else repr(value)
+            raise ConfigError(f"`{name} = {shown}` in {where}: {got.error.format(fix=fix)}")
         raise ConfigError(f"`{name}` in {where} is gone ({got.why}), and builds always use "
                           f"{got.value!r} now; {fix}")
     return f"`{name}` in {where} no longer does anything: {got.why}; {fix}"
@@ -197,8 +204,6 @@ class Resolved:
     sources: dict = field(default_factory=dict)    # "<module>.<NAME>" -> layer label
     files: list = field(default_factory=list)      # the files read, in order
     config: str | None = None                      # the fourier.toml, if any
-    preset: str | None = None                      # the preset in use, if any
-    preset_default: bool = False                   # True: the config named none (DEFAULT_PRESET)
     warnings: list = field(default_factory=list)   # what loads but is ignored (unknown_keys)
 
     @property
@@ -395,7 +400,7 @@ def plain_error(err, text: str) -> str:
                 break
         what = "a list [ ] or table { } that isn't closed"
     elif "Invalid value" in msg or "Invalid initial character" in msg:
-        what = 'a value that needs quotes, like preset = "balanced"'
+        what = 'a value that needs quotes, like tempo = "85-180"'
     elif "Expected '=' after a key" in msg:
         what = "a line that isn't name = value"
     else:
@@ -404,33 +409,21 @@ def plain_error(err, text: str) -> str:
     return f"line {n}" + (f" ({shown})" if shown else "") + f": {what}"
 
 
-def _preset_path(ref: str, base: Path | None) -> Path:
-    p = Path(ref).expanduser()
-    if p.suffix in (".yaml", ".yml", ".toml") and not p.is_absolute() and base is not None:
-        p = base.parent / p
-    if p.exists():
-        return p
-    named = PRESETS_DIR / f"{ref}.yaml"
-    if named.exists():
-        return named
-    raise ConfigError(f"preset {ref!r}: not a file and not in {PRESETS_DIR}")
-
-
 # the keys a fourier.toml holds besides the knobs (fourier/knobs.py): what layers, places
-# and providers read from it; and the ones a preset or an overlay holds
-CONFIG_KEYS = ("preset", "overlay", "library", "devices", "output", "sononym_db", "providers",
+# and providers read from it; and the ones an overlay holds
+CONFIG_KEYS = ("overlay", "library", "devices", "output", "sononym_db", "providers",
                "advanced", "add_categories")
-PRESET_KEYS = ("extends", "description", "advanced", "add_categories")
+OVERLAY_KEYS = ("advanced", "add_categories")
 
 
-def unknown_keys(doc: dict, where: str, preset: bool = False) -> list[str]:
-    """One line for each key of a fourier.toml (or, preset=True, a preset or overlay) that no
-    part of Fourier reads, with the known key it is closest to: a typo there would otherwise
-    be ignored without a word (an unknown [advanced] key is an error: qualify)."""
+def unknown_keys(doc: dict, where: str, overlay: bool = False) -> list[str]:
+    """One line for each key of a fourier.toml (or, overlay=True, an overlay) that no part
+    of Fourier reads, with the known key it is closest to: a typo there would otherwise be
+    ignored without a word (an unknown [advanced] key is an error: qualify)."""
     import difflib
 
     from .knobs import KNOBS
-    known = sorted({*(PRESET_KEYS if preset else CONFIG_KEYS), *KNOBS})
+    known = sorted({*(OVERLAY_KEYS if overlay else CONFIG_KEYS), *KNOBS})
     out = []
     for key in doc:
         if key in known or key in RETIRED:          # (a retired knob warns in resolve)
@@ -442,35 +435,28 @@ def unknown_keys(doc: dict, where: str, preset: bool = False) -> list[str]:
     return out
 
 
-def _ref(value, what: str, where) -> str | None:
-    """A preset or overlay reference as written: a name or a path (text)."""
+def _overlay(value, config: Path) -> tuple[Path, dict] | None:
+    """(path, doc) of the overlay fourier.toml names (a path; a relative one is read from the
+    config's folder), or None."""
     if value is None or value == "":
         return None
     if not isinstance(value, str):
-        example = '"my-library.yaml"' if what == "overlay" else '"balanced"'
-        raise ConfigError(f"{where}: {what} = {value!r}: give a name or a path in quotes, like "
-                          f"{what} = {example}")
-    return value
-
-
-def _preset_chain(ref: str, base: Path | None) -> list[tuple[Path, dict]]:
-    """[(path, doc)] from the root preset down to ref."""
-    chain, seen = [], set()
-    while ref:
-        p = _preset_path(ref, base).resolve()
-        if p in seen or len(chain) >= MAX_EXTENDS:
-            raise ConfigError(f"preset {ref!r}: an extends loop")
-        seen.add(p)
-        doc = _read(p)
-        if not isinstance(doc, dict):
-            raise ConfigError(f"{p}: a preset or overlay holds name: value lines (a YAML "
-                              f"mapping); this file holds a {type(doc).__name__}")
-        chain.append((p, doc))
-        nxt = _ref(doc.get("extends"), "extends", p)
-        if nxt is None:
-            break
-        ref, base = nxt, p
-    return list(reversed(chain))
+        raise ConfigError(f"{config}: overlay = {value!r}: give a path in quotes, like "
+                          f'overlay = "my-library.yaml"')
+    p = Path(value).expanduser()
+    if not p.is_absolute():
+        p = config.parent / p
+    if not p.exists():
+        raise ConfigError(f"{config}: overlay = {value!r}: no such file")
+    p = p.resolve()
+    doc = _read(p)
+    if not isinstance(doc, dict):
+        raise ConfigError(f"{p}: an overlay holds name: value lines (a YAML mapping); this "
+                          f"file holds a {type(doc).__name__}")
+    if "extends" in doc:
+        raise ConfigError(f"{p}: `extends` is gone (presets are gone, so there's nothing to "
+                          f"extend); delete the line")
+    return p, doc
 
 
 def known_with_added(values: dict) -> dict:
@@ -494,13 +480,12 @@ def resolve(config: str | None = None, sets: tuple = (), known: dict | None = No
     """Every layer applied in order. known: the defaults (tests pass their own)."""
     known = defaults() if known is None else known
     r = Resolved()
-    presets_in_use: set = set()     # the names in the preset chain (an added category's `presets`)
 
     def apply(table: dict | None, label: str, where: str):
         if table is not None and not isinstance(table, dict):
             where = r.config if label.startswith("config:") else label
             raise ConfigError(f"{where}: advanced = {table!r}: it's a table of NAME = value lines "
-                              f"([advanced] in fourier.toml, advanced: in a preset)")
+                              f"([advanced] in fourier.toml, advanced: in an overlay)")
         for key, value in (table or {}).items():
             said = retired(key, value, where)
             if said:
@@ -514,8 +499,8 @@ def resolve(config: str | None = None, sets: tuple = (), known: dict | None = No
             r.sources[k] = label
 
     def add_categories(table, label: str) -> dict:
-        """An add_categories table into ADDED_CATEGORIES; returns what the presets in use say
-        about the new categories ({CATEGORY: off | on | weight})."""
+        """An add_categories table into ADDED_CATEGORIES; returns what its `presets` entries
+        say about the new categories for the style in use ({CATEGORY: off | on | weight})."""
         from .taxonomy import TaxonomyError, with_added
         if ADDED not in known:
             raise ConfigError(f"{label}: add_categories: this version has no {ADDED}")
@@ -529,7 +514,7 @@ def resolve(config: str | None = None, sets: tuple = (), known: dict | None = No
         r.values[ADDED] = added
         r.sources[ADDED] = f"{label} (add_categories)"
         return {c: v for c, e in table.items() for p, v in (e.get("presets") or {}).items()
-                if p in presets_in_use}
+                if p in PRESETS_IN_USE}
 
     def knobs_(ldoc: dict, label: str, as_: str | None = None):
         from . import knobs
@@ -543,7 +528,7 @@ def resolve(config: str | None = None, sets: tuple = (), known: dict | None = No
             said = add_categories(ldoc["add_categories"], label)
             if said:
                 knobs_({"categories": said}, label, "add_categories presets")
-        gone = [k for k in ldoc if k not in CONFIG_KEYS and k not in PRESET_KEYS and k in RETIRED]
+        gone = [k for k in ldoc if k not in CONFIG_KEYS and k not in OVERLAY_KEYS and k in RETIRED]
         for k in gone:                       # a retired knob: warned and left out
             r.warnings.append(retired(k, ldoc[k], where))
         knobs_({k: v for k, v in ldoc.items() if k not in gone}, label)
@@ -554,20 +539,12 @@ def resolve(config: str | None = None, sets: tuple = (), known: dict | None = No
     r.config = str(path) if path else None
     if path:
         r.warnings += unknown_keys(doc, str(path))
-    preset = _ref(doc.get("preset"), "preset", path)
-    if path and not preset:
-        preset, r.preset_default = DEFAULT_PRESET, True
-    r.preset = preset or None
-    for ref, label in ((preset, "preset"), (_ref(doc.get("overlay"), "overlay", path), "overlay")):
-        if ref:
-            chain = _preset_chain(ref, path)
-            if label == "preset":
-                presets_in_use = {p.stem for p, _ in chain}
-            for p, pdoc in chain:
-                r.files.append(str(p))
-                if label == "overlay" or not str(p).startswith(str(PRESETS_DIR.resolve())):
-                    r.warnings += unknown_keys(pdoc, str(p), preset=True)
-                layer(pdoc, f"{label}:{p.stem}", str(p))
+        over = _overlay(doc.get("overlay"), path)
+        if over:
+            p, odoc = over
+            r.files.append(str(p))
+            r.warnings += unknown_keys(odoc, str(p), overlay=True)
+            layer(odoc, f"overlay:{p.stem}", str(p))
     if path:
         r.files.append(str(path))
         layer(doc, f"config:{path.name}", str(path))

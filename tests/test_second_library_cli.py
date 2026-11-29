@@ -46,10 +46,9 @@ def two(tmp_path_factory):
     b.n_other = make_other(b.other)
     b.master_b = b.tmp / "out-b" / "FourierCurated"
     b.cfg_b = b.tmp / "b.toml"
-    b.cfg_b.write_text(f'library = ["{b.other}"]\ndevices = ["generic_folder"]\npreset = "balanced"\n'
+    b.cfg_b.write_text(f'library = ["{b.other}"]\ndevices = ["generic_folder"]\n'
                        f'[output]\nmaster = "{b.master_b}"\n')
-    b.run("setup", "--yes", "--library", str(b.lib), "--device", "digitakt_2", "--preset", "balanced",
-          "--no-clap")
+    b.run("setup", "--yes", "--library", str(b.lib), "--device", "digitakt_2", "--no-clap")
     return b
 
 
@@ -136,7 +135,7 @@ def test_setup_to_another_config_gives_it_its_own_folders_and_reads_nothing_of_t
     n = make_other(third)
     cfg = b.tmp / "second.toml"
     out = _flat(b.run("setup", "--yes", "--to", str(cfg), "--library", str(third), "--device",
-                      "generic_folder", "--preset", "balanced", "--no-clap", "--no-build"))
+                      "generic_folder", "--no-clap", "--no-build"))
     assert "isn't the default config" in out and "folders of their own" in out
     doc = tomllib.loads(cfg.read_text())
     music = b.user / "Music"
@@ -168,7 +167,7 @@ def test_a_build_into_another_librarys_master_stops_before_anything_changes(two)
     assert man["library"]["folders"] == [str(b.lib)]           # recorded by the build
     before = (b.master / "manifest.json").read_bytes()
     cfg = b.tmp / "shared.toml"
-    cfg.write_text(f'library = ["{b.other}"]\ndevices = ["generic_folder"]\npreset = "balanced"\n'
+    cfg.write_text(f'library = ["{b.other}"]\ndevices = ["generic_folder"]\n'
                    f'[output]\nmaster = "{b.master}"\n')
     out = _flat(_run_c(b, cfg, "doctor", ok=False))
     assert "FAIL output: master" in out and "holds another library's build" in out

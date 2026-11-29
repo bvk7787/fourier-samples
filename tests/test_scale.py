@@ -162,16 +162,15 @@ def test_the_scale_knob(known):
     assert "curate_config.LIBRARY_SCALE" not in got
 
 
-def test_the_presets_scale_by_default(tmp_path, monkeypatch):
-    """Both presets leave scaling on, and a fourier.toml can turn it off."""
+def test_scaling_is_on_by_default(tmp_path, monkeypatch):
+    """The defaults scale, and a fourier.toml can turn it off."""
     monkeypatch.delenv(layers.ENV_CONFIG, raising=False)
     monkeypatch.setattr(layers, "USER_CONFIG", tmp_path / "none.toml")
     p = tmp_path / "fourier.toml"
     assert layers.defaults()["curate_config.LIBRARY_SCALE"] is True
-    for preset in ("breaks-acid", "balanced"):
-        p.write_text(f'preset = "{preset}"\n')
-        assert "curate_config.LIBRARY_SCALE" not in layers.resolve(config=str(p)).values
-    p.write_text('preset = "balanced"\nscale = "off"\n')
+    p.write_text('vendors = "auto"\n')
+    assert "curate_config.LIBRARY_SCALE" not in layers.resolve(config=str(p)).values
+    p.write_text('scale = "off"\n')
     assert layers.resolve(config=str(p)).values["curate_config.LIBRARY_SCALE"] is False
 
 

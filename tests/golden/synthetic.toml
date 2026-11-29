@@ -1,7 +1,6 @@
 # The synthetic golden build (tests/golden/synthetic_build.py): budgets sized to the
 # synthetic library (12 to 24 files per category), not scaled to it, everything else the
-# preset breaks-acid's (the reference; the code's own defaults are balanced's).
-preset = "breaks-acid"
+# code's defaults.
 # the synthetic library is small, so the master would scale to it (scale = "library"): the
 # golden builds the budgets below as they are (synthetic_build.py --scale builds it scaled)
 scale = "off"

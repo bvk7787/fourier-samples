@@ -35,7 +35,7 @@ def env(tmp_path, monkeypatch):
     write_sononym_db(lib / "sononym.db", lib, [])          # Sononym is required
     pub = tmp_path / "Pub"
     cfg = tmp_path / "fourier.toml"
-    cfg.write_text(f'preset = "balanced"\nlibrary = ["{lib}"]\n[output]\nmaster = "{home}/Music/FourierCurated"\n'
+    cfg.write_text(f'library = ["{lib}"]\n[output]\nmaster = "{home}/Music/FourierCurated"\n'
                    f'publish = "{pub}"\n')
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "fourier-home"))
@@ -862,7 +862,7 @@ def _config(env, **output):
     """fourier.toml with these [output] folders (the master and publish root as the env's)."""
     from fourier import places
     out = dict(master=str(env.master), publish=str(env.pub), **output)
-    (env.tmp / "fourier.toml").write_text(f'preset = "balanced"\nlibrary = ["{env.lib}"]\n[output]\n'
+    (env.tmp / "fourier.toml").write_text(f'library = ["{env.lib}"]\n[output]\n'
                                          + "".join(f'{k} = "{v}"\n' for k, v in out.items()))
     places.reset()
 

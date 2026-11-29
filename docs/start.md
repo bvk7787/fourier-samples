@@ -5,7 +5,8 @@ have never used Terminal. It goes from nothing to a set of sounds on your Digita
 or another sampler), one step at a time, saying what you should see after each step.
 
 Fourier Samples reads your sample packs and picks several thousand of the best sounds: about
-8,000 to 11,500 from a big library, depending on the style, and fewer from a few packs. It sorts
+11,500 from a big library, fewer from a few packs. Breaks, jungle, drum and bass and acid come
+first, house and techno after. It sorts
 them into folders named for what they sound like (kicks, snares, drum loops by tempo, pads, and
 so on) and converts them for your sampler. **Your sample packs are never changed, moved or
 renamed.** Fourier only reads them and writes its own folders next to your music.
@@ -104,18 +105,15 @@ again if there are none. Then it looks for Sononym's database, `sononym.db`, in 
 it isn't there, setup asks for it: drag the file (or the folder that holds it) in and press
 Return. Setup saves where it is as `sononym_db` in your settings.
 
-**2/5 Devices and style.**
+**2/5 Devices.**
 
 - **Which devices?** A numbered list. Type the number next to your sampler (or its name, such
   as `digitakt 2` or `m8`) and press Return. For both, separate them with a comma, as `1, 6`.
   For a sampler that isn't listed, pick `generic_sd_card` if it reads an SD card, or else
   `generic_folder`.
-- **What do you make?** This is the style. It decides how much of each kind of sound you get
-  and the drum loops' tempos. Type its number. `balanced` is a good start. The others are for
-  ambient, breaks and acid, hip hop, house and techno, and trap.
 - **How big a set?** `starter` (about 1,500 sounds, about 1 GB, quick to load), `standard`
-  (about 4,500 sounds, 3 GB) or `full` (the style's whole set, about 8,000 to 11,500 sounds,
-  5 to 7 GB). For a Digitakt 2 it says how long each takes to load with Transfer. Starting with
+  (about 4,500 sounds, 3 GB) or `full` (the whole set, about 11,500 sounds, about
+  7 GB). For a Digitakt 2 it says how long each takes to load with Transfer. Starting with
   `starter` is fine, since a bigger set later is one line in your settings.
 - **Prepared or as-is?** `prepared` (the default) tunes melodic one-shots to C so they play in
   key across the keys. It also evens out loop levels, makes almost-mono files mono to save
@@ -268,7 +266,7 @@ as `[output]`: a line below one belongs to that section. Keep the quotes and bra
 as shown:
 
 ```toml
-preset = "house-techno"            # the style
+tempo = "120-140"                  # the drum-loop tempos you play at
 size = "4GB"                       # make the set fit a card or a drive
 categories = { BLIPS = "off" }     # leave a category out
 words = { KICKS = ["bombo"] }      # your packs' own word for a kick
@@ -328,7 +326,6 @@ drag the folder to the Trash:
 | **render** | The master converted for one sampler (its sample rate, folders and name lengths). |
 | **release** | A saved copy of the master that never changes (`v1`, `v2`, ...): what you load onto a device. |
 | **CLAP** | An AI model that listens to a sound and describes it, so Fourier can sort sounds by how they sound as well as by their names. It runs on your Mac. |
-| **style** (preset) | Which kinds of sound and which tempos the master favors. |
 | **`~`** | Your home folder (the one with your name, holding Music, Documents, ...). |
 | **`fourier.toml`** | Your settings file. `fourier config edit` opens it. |
 

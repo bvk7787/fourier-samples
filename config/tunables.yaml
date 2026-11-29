@@ -9,7 +9,7 @@
 # Classes:
 #   knob         the mechanism behind a knob (loudness, retune, stereo, tempo, fold, size,
 #                scale, sources, names, categories, vendors, words, sets); advanced can still override it
-#   taste        what a style preset decides (budgets, prompts, naming dimensions, kit recipe)
+#   taste        the style Fourier builds (budgets, prompts, naming dimensions, kit recipe)
 #   taxonomy     which categories exist and how they relate: taxonomy.yaml
 #   vendor       Sononym or Ableton vocabulary: provider mapping files
 #   library      rules that only match one person's packs: their private overlay

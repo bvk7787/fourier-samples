@@ -1,5 +1,5 @@
 # The taxonomy: which folders a build makes and what goes in each (docs/design-history.md,
-# "How it became configurable"). A style (a preset) decides how much of each and which files; this file decides what
+# "How it became configurable"). The budgets and rules decide how much of each and which files; this file decides what
 # the folders are. The code reads it once (src/fourier/taxonomy.py) into the tunables it has
 # always had (CATEGORY_ORDER, KICK_PHRASES, KIT_CATS, ...), so [advanced] overrides by those
 # names still work. `fourier config explain categories` prints it with example files.

@@ -271,8 +271,8 @@ def describe(reason: str, detail, doc: dict, name_of=lambda sid: str(sid), place
         return f"no single clear pitch ({cat} takes single notes, or chords as stabs)"
     if reason == "style_excluded":
         said = f" (\"{detail}\")" if detail else ""
-        return (f"an off-style loop: its path names a style or folder this preset leaves out of {cat}"
-                f"{said}, DRUMLOOP_STYLE_EXCLUDE; a preset for that style (trap, balanced) takes it")
+        return (f"an off-style loop: its path names a style or folder Fourier leaves out of {cat}"
+                f"{said}, DRUMLOOP_STYLE_EXCLUDE")
     if reason == "too_quiet":
         lvl = f" (RMS under {detail:g} dBFS)" if isinstance(detail, (int, float)) else ""
         return (f"too quiet: near-silent once trimmed{lvl}, so it was skipped at export; a louder "

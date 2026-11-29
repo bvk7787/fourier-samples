@@ -1,8 +1,7 @@
-"""Knobs: the plain settings in fourier.toml (and in presets and overlays), each turned
+"""Knobs: the plain settings in fourier.toml (and in an overlay), each turned
 into the tunables it stands for (docs/design-history.md, "How it became configurable").
 
     # fourier.toml
-    preset = "balanced"
     devices = ["m8_tracker"]                    # also sizes the names for the tightest path limit
     categories = { WAVES = "off", VOX = 0.5 }   # off, on, or a budget weight
     tempo = "85-180"                            # the 5-BPM loop bands span this range, and
@@ -23,7 +22,7 @@ into the tunables it stands for (docs/design-history.md, "How it became configur
     home = { "one-shot drums" = "KICKS" }           # pack -> its only category
     vendor_max = 0.4
 
-In each layer (the preset chain, the overlay, fourier.toml) the knobs apply first and its
+In each layer (the overlay, fourier.toml) the knobs apply first and its
 [advanced] table after, so an [advanced] tunable beats a knob in the same file. A knob at
 its default value sets nothing. `fourier config show` names the knob behind each value.
 """
@@ -245,7 +244,7 @@ def fold_window(lo: int, hi: int) -> tuple:
     the range itself when it doesn't hold that whole octave (lo above hi / 2): a fold that
     would leave the range doesn't happen, so a loop stays at its own tempo (a 174 BPM loop
     in a 118-140 style isn't halved to 87; in 70-100 a 120 isn't halved to 60). A range that
-    holds the octave (85-180, 70-180) folds exactly as the window says, and gives no range."""
+    holds the octave (85-180, the default; 70-180) folds exactly as the window says, and gives no range."""
     window = (hi / 2.0, float(hi))
     return window, ((float(lo), float(hi)) if lo > hi / 2.0 else None)
 
@@ -353,9 +352,9 @@ def storage_limit_mb(known) -> tuple[float, str] | None:
 
 @knob("size")
 def size(value, known) -> dict:
-    """"auto": the preset's budgets, scaled down (never up) so the master fits STORAGE_SHARE
+    """"auto": the budgets, scaled down (never up) so the master fits STORAGE_SHARE
     of the smallest configured device's storage, and a category its pool can't fill hands
-    its surplus to the others (POOL_SURPLUS); "fixed": the preset's budgets as they are; or a
+    its surplus to the others (POOL_SURPLUS); "fixed": the budgets as they are; or a
     card size ("5GB", "800MB"): the budgets keep their proportions and are scaled so the
     master, with its derived sets, fits (AVG_FILE_MB per category, SETS_SHARE for 00_KITS
     and 00_SLICE)."""
@@ -508,7 +507,7 @@ def sources(value, known) -> dict:
 def apply(doc: dict, known: dict) -> list[tuple[str, str, object]]:
     """[(knob, qualified tunable, value)] for the knobs a config document sets. known: the
     values so far (the defaults, with the earlier layers' overrides), which a knob adjusts
-    (a category weight scales the budget the preset set) or compares with."""
+    (a category weight scales the budget an earlier layer set) or compares with."""
     if "files" in doc and "size" in doc and doc["size"] not in ("auto", "fixed"):
         raise ConfigError("files and size both set: give one")
     out, now = [], dict(known)
@@ -526,18 +525,18 @@ PLAIN_HELP = {
     "devices": ('The samplers you build for, by profile name (`fourier devices list`). File and '
                 'folder names are cut to fit the strictest one.', 'devices = ["digitakt_2", "m8_tracker"]'),
     "categories": ("Leave a category out, bring one back, or give it more or fewer files than the "
-                   "style does (1.5 is half as many again).", 'categories = { BLIPS = "off", PADS = 1.5 }'),
-    "tempo": ("The drum-loop tempos you play at. Loops are sorted into 5-BPM folders across this "
+                   "default (1.5 is half as many again).", 'categories = { BLIPS = "off", PADS = 1.5 }'),
+    "tempo": ("The drum-loop tempos you play at (85-180 unless you set it). Loops are sorted into 5-BPM folders across this "
               "range, and half- or double-time loops are filed at the tempo they'd play at in it.",
               'tempo = "120-140"'),
     "fold": ('Whether a half- or double-time loop is filed at the tempo it would play at in your '
              'range ("auto") or at its own ("off").', 'fold = "off"'),
     "scale": ('"library": a small library gets a smaller set, in proportion, so every category '
-              'still has a fair share. "off": the style\'s full size whatever the library.',
+              'still has a fair share. "off": the full size whatever the library.',
               'scale = "off"'),
-    "files": ("Make the whole set this many files, keeping the style's proportions.", "files = 3000"),
+    "files": ("Make the whole set this many files, keeping the default proportions.", "files = 3000"),
     "size": ('Make the whole set fit a card or a drive ("4GB", "800MB"). "auto" fits half of your '
-             'smallest device\'s storage; "fixed" keeps the style\'s size.', 'size = "4GB"'),
+             'smallest device\'s storage; "fixed" keeps the full size.', 'size = "4GB"'),
     "loudness": ('How hard loops are pushed toward an even level: "gentle" (not at all), "standard", '
                  'or "hot".', 'loudness = "gentle"'),
     "retune": ('Tune melodic one-shots to C so they play in key across the keyboard: "detect" '

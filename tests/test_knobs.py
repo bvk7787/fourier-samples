@@ -11,13 +11,13 @@ def known():
 
 
 def test_the_defaults_are_the_knobs_standard_values(known):
-    doc = {"tempo": "70-180", "loudness": "standard", "retune": "detect", "stereo": "fold-near-mono",
+    doc = {"tempo": "85-180", "size": "fixed", "loudness": "standard", "retune": "detect", "stereo": "fold-near-mono",
            "categories": {"KICKS": "on"}, "sources": {"vendor_max": 0.4}}
     assert knobs.apply(doc, known) == []
 
 
 def test_tempo(known):
-    assert knobs.tempo_bands(70, 180) == known["curate_config.TEMPO_BANDS"]   # balanced's
+    assert knobs.tempo_bands(85, 180) == known["curate_config.TEMPO_BANDS"]   # the default
     got = dict((k, v) for _, k, v in knobs.apply({"tempo": "70-170"}, known))
     assert got["curate_config.TEMPO_BANDS"][:4] == (60, 70, 75, 80)
     assert got["curate_config.TEMPO_BANDS"][-3:] == (170, 180, 201)
@@ -71,14 +71,14 @@ def test_knobs_in_the_layers(tmp_path, monkeypatch, known):
     monkeypatch.delenv(layers.ENV_CONFIG, raising=False)
     monkeypatch.setattr(layers, "USER_CONFIG", tmp_path / "none.toml")
     monkeypatch.chdir(tmp_path)
-    (tmp_path / "style.yaml").write_text("tempo: 70-170\nloudness: hot\nstereo: keep\n")
+    (tmp_path / "mine.yaml").write_text("tempo: 70-170\nloudness: hot\nstereo: keep\n")
     (tmp_path / "fourier.toml").write_text(
-        'preset = "style.yaml"\nloudness = "gentle"\n[advanced]\nMONO_CATS = ["KICKS"]\n')
+        'overlay = "mine.yaml"\nloudness = "gentle"\n[advanced]\nMONO_CATS = ["KICKS"]\n')
     r = layers.resolve(known=known)
     assert r.values["curate_config.LOOP_LIMIT_DB"] == 0.0                     # fourier.toml's knob
     assert r.sources["curate_config.LOOP_LIMIT_DB"] == "config:fourier.toml (loudness)"
-    assert r.values["curate_config.TEMPO_BANDS"][1] == 70                      # the preset's
-    assert r.sources["curate_config.TEMPO_BANDS"] == "preset:style (tempo)"
+    assert r.values["curate_config.TEMPO_BANDS"][1] == 70                      # the overlay's
+    assert r.sources["curate_config.TEMPO_BANDS"] == "overlay:mine (tempo)"
     assert r.values["curate_config.MONO_CATS"] == {"KICKS"}                    # [advanced] wins
     assert r.values["curate_config.NEAR_MONO_SIDE_DB"] == -200.0
 
@@ -88,8 +88,8 @@ def test_a_weight_scales_the_budget_an_earlier_layer_set(tmp_path, monkeypatch, 
     monkeypatch.setattr(layers, "USER_CONFIG", tmp_path / "none.toml")
     monkeypatch.chdir(tmp_path)
     budgets = dict(known["curate_config.BUDGETS"], VOX=100)
-    (tmp_path / "style.yaml").write_text("advanced:\n  BUDGETS: " + repr(budgets).replace("'", '"') + "\n")
-    (tmp_path / "fourier.toml").write_text('preset = "style.yaml"\ncategories = { VOX = 0.5 }\n')
+    (tmp_path / "mine.yaml").write_text("advanced:\n  BUDGETS: " + repr(budgets).replace("'", '"') + "\n")
+    (tmp_path / "fourier.toml").write_text('overlay = "mine.yaml"\ncategories = { VOX = 0.5 }\n')
     r = layers.resolve(known=known)
     assert r.values["curate_config.BUDGETS"]["VOX"] == 50
 
@@ -105,10 +105,10 @@ def test_files_and_size(known):
     b, b0 = got["curate_config.BUDGETS"], known["curate_config.BUDGETS"]
     assert sum(b.values()) == 6000 and abs(b["DRUMLOOPS"] / b["KICKS"] - b0["DRUMLOOPS"] / b0["KICKS"]) < 0.02
     seven = dict((k, v) for _, k, v in knobs.apply({"size": "7GB"}, known))["curate_config.BUDGETS"]
-    assert 10500 < sum(seven.values()) < 12500                  # the preset's budgets
+    assert 10500 < sum(seven.values()) < 12500                  # about the full budgets
     two = dict((k, v) for _, k, v in knobs.apply({"size": "2000MB"}, known))["curate_config.BUDGETS"]
     assert sum(two.values()) < sum(seven.values()) / 3
-    assert knobs.apply({"size": "fixed"}, known) == [("size", "curate_config.POOL_SURPLUS", False)]
+    assert knobs.apply({"size": "fixed"}, known) == []          # the default
     for bad in ({"size": "big"}, {"size": "1MB"}, {"files": 5}, {"files": 5000, "size": "5GB"}):
         with pytest.raises(ConfigError):
             knobs.apply(bad, known)
@@ -126,7 +126,7 @@ def test_size_after_the_category_weights_in_one_file(known):
 
 def test_size_auto_fits_the_devices_and_moves_the_pools_surplus(known, monkeypatch):
     monkeypatch.setattr(knobs, "storage_limit_mb", lambda known: None)
-    assert knobs.apply({"size": "auto"}, known) == []          # the surplus round is the default
+    assert knobs.apply({"size": "auto"}, known) == [("size", "curate_config.POOL_SURPLUS", True)]
     monkeypatch.setattr(knobs, "storage_limit_mb", lambda known: (3000.0, "tiny"))
     got = dict((k, v) for _, k, v in knobs.apply({"size": "auto"}, known))
     b, b0 = got["curate_config.BUDGETS"], known["curate_config.BUDGETS"]
@@ -174,7 +174,7 @@ def test_dry_run_plan(monkeypatch):
     assert [r["category"] for r in p["rows"]] == ["KICKS", "PADS"]
     assert p["files"] == BUDGETS["KICKS"] + BUDGETS["PADS"] and p["total_mb"] > p["mb"]
     assert p["rows"][0]["homes"] == 5 and p["rows"][1]["homes"] is None
-    assert p["limit"] == (500.0, "tiny") and p["surplus"] is True
+    assert p["limit"] == (500.0, "tiny") and p["surplus"] is False      # POOL_SURPLUS off by default
     # what a library fills at most: a category with fewer home samples than its minimum (6)
     # fills none, as a build leaves it empty (scale = "off"; tests/test_scale.py has the
     # scaled plan)

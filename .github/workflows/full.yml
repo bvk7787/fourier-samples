@@ -63,16 +63,10 @@ jobs:
         if: ${{ matrix.part == 'build variants' }}
         shell: bash
         run: python tests/golden/synthetic_build.py "$RUNNER_TEMP/no-live" --without ableton
-      - name: Two presets (breaks-acid and balanced) build and pass verify
-        if: ${{ matrix.part == 'build variants' }}
-        shell: bash
-        run: |
-          python tests/golden/synthetic_build.py "$RUNNER_TEMP/breaks-acid" --preset breaks-acid
-          python tests/golden/synthetic_build.py "$RUNNER_TEMP/balanced" --preset balanced
       - name: A small library's master scales to it
         if: ${{ matrix.part == 'build variants' }}
         shell: bash
-        run: python tests/golden/synthetic_build.py "$RUNNER_TEMP/scaled" --scale --preset balanced
+        run: python tests/golden/synthetic_build.py "$RUNNER_TEMP/scaled" --scale
       - name: An interrupted build resumes to the same result
         if: ${{ matrix.part == 'build variants' }}
         shell: bash

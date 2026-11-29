@@ -46,8 +46,10 @@ Northwind Loops/                             DRUMLOOPS/                 08_DRUML
   your computer, listens to each sample. Drum loops go into 5-BPM tempo folders.
 - **Drum kits and slice-ready loops** built from the picks (`KITS`, `SLICE`).
 - **A manifest** recording where every file came from and why it's there (`fourier why <name>`).
-- **A master the size of your library.** A large library gets the style's full set, about 8,000
-  to 11,500 sounds. A few packs get a master in proportion.
+- **One style.** Breaks, jungle, drum and bass and acid first, house and techno after: drum
+  loops get the biggest share, filed at 85 to 180 BPM. `tempo` and `categories` adjust it.
+- **A master the size of your library.** A large library gets the full set, about 11,500
+  sounds. A few packs get a master in proportion.
 
 **For** anyone with a large library of sample packs and a hardware sampler (a Digitakt 2, an
 M8, or anything that loads WAV folders) who wants several thousand good, consistently named
@@ -89,7 +91,7 @@ installing from main are in [usage.md](https://github.com/bvk7787/fourier-sample
 ## Quick start on your own library
 
 ```bash
-fourier setup                           # your samples, Sononym's database, devices and style; the CLAP model
+fourier setup                           # your samples, Sononym's database and devices; the CLAP model
 fourier build                           # scan, analyze what's new, build and verify (resumable)
 fourier open report                     # a page in your web browser: listen, see why, rate
 fourier publish --notes "first set"     # save it as releases/v1, which never changes
@@ -108,7 +110,7 @@ anything. A render of a release locks its paths on the device and later releases
 your projects keep working. A render without `--release` is a preview whose paths can change.
 
 [docs/usage.md](https://github.com/bvk7787/fourier-samples/blob/main/docs/usage.md) covers what
-comes next: releases and adding packs, loading each device, rating, styles and settings, and
+comes next: releases and adding packs, loading each device, rating, settings, and
 what to do when something goes wrong. Working with a coding assistant?
 [skills/fourier/SKILL.md](https://github.com/bvk7787/fourier-samples/blob/main/skills/fourier/SKILL.md)
 teaches it the safe commands and how to read a build. Save it as

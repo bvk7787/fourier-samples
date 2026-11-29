@@ -60,7 +60,6 @@ def test_setup_takes_a_dragged_folder_and_a_device_number(tmp_path, monkeypatch)
     drag = (lambda p: _esc(p) if os.name != "nt" else str(p))
     answers = "\n".join([drag(empty), drag(lib),         # an empty folder is asked again
                          "", "1",                         # no device default: asked again
-                         "1",                             # the first style
                          "1", "2", "BLIPS, 16",           # starter size, as-is, two left out
                          "y"]) + "\n"
     r = CliRunner().invoke(main, ["setup", "--to", str(target), "--no-clap",
@@ -87,17 +86,17 @@ def _wav(path):
 def test_a_config_typed_with_smart_quotes_still_loads(tmp_path):
     from fourier import layers
     p = tmp_path / "fourier.toml"
-    p.write_text('preset = “balanced”\nwords = { KICKS = [“bombo”] }\n')
+    p.write_text('vendors = “auto”\nwords = { KICKS = [“bombo”] }\n')
     doc = layers._read(p)
-    assert doc["preset"] == "balanced" and doc["words"] == {"KICKS": ["bombo"]}
+    assert doc["vendors"] == "auto" and doc["words"] == {"KICKS": ["bombo"]}
 
 
 def test_a_broken_config_names_config_edit(tmp_path):
     from fourier import layers
     from fourier.settings import ConfigError
     p = tmp_path / "fourier.toml"
-    p.write_text("preset = balanced\n")
-    with pytest.raises(ConfigError, match=r'line 1 \(preset = balanced\): a value that needs quotes'):
+    p.write_text("vendors = auto\n")
+    with pytest.raises(ConfigError, match=r'line 1 \(vendors = auto\): a value that needs quotes'):
         layers._read(p)
     p.write_text('words = { KICKS = ["bombo" }\n')
     with pytest.raises(ConfigError, match=r"line 1 .*isn't closed"):
@@ -113,7 +112,7 @@ def _recording_editor(tmp_path) -> tuple[str, Path]:
 
 def test_config_edit_opens_the_file_even_when_it_doesnt_load(tmp_path, monkeypatch):
     cfg = tmp_path / "fourier.toml"
-    cfg.write_text("preset = balanced\n")                      # not valid TOML
+    cfg.write_text("vendors = auto\n")                         # not valid TOML
     monkeypatch.setenv("FOURIER_CONFIG", str(cfg))
     editor, log = _recording_editor(tmp_path)
     monkeypatch.setenv("EDITOR", editor)

@@ -12,7 +12,7 @@ from fourier import layers
 from fourier.settings import ConfigError
 
 ROOT = Path(__file__).resolve().parents[1]
-BASE = 'preset = "breaks-acid"\nvendors = "first-folder"\n'
+BASE = 'vendors = "first-folder"\n'
 
 
 @pytest.fixture

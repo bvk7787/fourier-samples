@@ -154,7 +154,7 @@ def test_missing_reference(setup):
 def _config(s):
     (s["tmp"] / "mine.yaml").write_text("advanced:\n  LOOP_LIMIT_DB: 2.5\n")
     cfg = s["tmp"] / "fourier.toml"
-    cfg.write_text('preset = "balanced"\noverlay = "mine.yaml"\n')          # the code's defaults + mine
+    cfg.write_text('overlay = "mine.yaml"\n')          # the code's defaults + mine
     return cfg
 
 

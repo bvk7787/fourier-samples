@@ -30,7 +30,7 @@ uv run mypy                                                       # types (setti
 
 The golden build generates 280 samples, builds them end to end with a stand-in CLAP (no model,
 no download) and compares the result field by field with `tests/golden/synthetic-<os>.json`.
-`--without ableton`, `--preset NAME`, `--scale` and `--interrupt KICKS,PADS,VOX` run
+`--without ableton`, `--scale` and `--interrupt KICKS,PADS,VOX` run
 the variants CI runs. Only the golden and the interrupted build are compared with the stored
 result; the others must pass verify. `tests/test_first_run.py` is a first run end to end, one
 process per command, with a stand-in Sononym database and without Live.
@@ -86,8 +86,7 @@ agreement may be closed.
   and why.
 - **The CLI tree.** A command, option or help-text change updates the snapshot
   (`python tests/test_cli_tree.py --write`).
-- **Settings.** A new value is a plain constant unless a knob, a preset or a user's overlay
-  sets it. A new tunable gets a class line in `config/tunables.yaml` and a snapshot update.
+- **Settings.** A new value is a plain constant unless a knob or a user's overlay sets it. A new tunable gets a class line in `config/tunables.yaml` and a snapshot update.
   A setting users should reach is a knob, not only an `[advanced]` key. A removed setting
   gets an entry in `layers.RETIRED`, so configs that still set it keep loading.
 - **No one's library.** Code, tests and docs name no real sample pack or vendor. Rules that
@@ -103,13 +102,11 @@ hardware. A profile made with `fourier devices new` and tried on the hardware, b
 cited, is welcome in Discussions (Show and tell), so others with that sampler can use it and
 help cite it.
 
-## Presets
+## The style
 
-A preset (`config/presets/<name>.yaml`) is a set of knobs and, if needed, `[advanced]` values.
-It can `extends` another. A new preset should build the synthetic library and pass verify
-(`python tests/golden/synthetic_build.py /tmp/syn --preset <name>`). A comment at its top says
-what music it's for and what it changes from `balanced`, the code's defaults. A genre style can
-`extends: breaks-acid` and weight its budgets, as the others do.
+Fourier builds one style, breaks-acid's, and the code's defaults are that style. There are no
+presets. Another taste goes in your own overlay or `fourier.toml` (`tempo`, `categories`,
+`[advanced]`). A change to a default that moves picks regenerates the golden and says why.
 
 ## Releases
 
