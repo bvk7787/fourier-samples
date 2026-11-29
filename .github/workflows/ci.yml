@@ -1,15 +1,12 @@
 name: CI
 
 # A pull request waits on two checks: `gate` (lint, types, the fast tests and the synthetic
-# golden on Linux, about 6-9 minutes) and `package`. Everything else (macOS, the oldest and
-# newest Python, the end-to-end runs, the golden's variants) runs on each push to main, every
-# Monday and by hand, and a failure there opens or updates one "CI failing on main" issue.
+# golden on Linux, about 6-9 minutes) and `package`. Everything else runs after the merge, in
+# full.yml.
 on:
   push:
     branches: [main]
   pull_request:
-  schedule:
-    - cron: "17 9 * * 1"
   workflow_dispatch:
 
 permissions:
@@ -53,94 +50,6 @@ jobs:
       - name: Synthetic golden build
         shell: bash
         run: python tests/golden/synthetic_build.py "$RUNNER_TEMP/synthetic" --check
-
-  # after a merge: the platforms and Pythons the gate doesn't cover, as parallel parts
-  full:
-    name: ${{ matrix.part }} (${{ matrix.os }}, ${{ matrix.python-version }})
-    if: ${{ !github.event.repository.private && github.event_name != 'pull_request' }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    # Windows isn't supported yet (paths in fourier.toml, rsync, SQLite file locks): its run
-    # is by hand, in windows.yml, until it passes
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - {part: fast, os: ubuntu-latest, python-version: "3.11"}
-          - {part: fast, os: ubuntu-latest, python-version: "3.14"}
-          - {part: fast, os: macos-latest, python-version: "3.12"}
-          - {part: end-to-end, os: ubuntu-latest, python-version: "3.11"}
-          - {part: end-to-end, os: ubuntu-latest, python-version: "3.12"}
-          - {part: end-to-end, os: ubuntu-latest, python-version: "3.14"}
-          - {part: end-to-end, os: macos-latest, python-version: "3.12"}
-          # the variants test the pipeline, not the Python version: three platforms run them
-          - {part: build variants, os: ubuntu-latest, python-version: "3.11"}
-          - {part: build variants, os: ubuntu-latest, python-version: "3.12"}
-          - {part: build variants, os: macos-latest, python-version: "3.12"}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/locked-venv
-        with:
-          python-version: ${{ matrix.python-version }}
-      - name: Tests
-        if: ${{ matrix.part != 'build variants' }}
-        shell: bash
-        run: pytest -q -n auto -m "${{ matrix.part == 'fast' && 'not slow' || 'slow' }}" tests
-      - name: Synthetic golden build
-        if: ${{ matrix.part == 'fast' }}
-        shell: bash
-        run: python tests/golden/synthetic_build.py "$RUNNER_TEMP/synthetic" --check
-      - name: Without Sononym, without Live, without both
-        if: ${{ matrix.part == 'build variants' }}
-        shell: bash
-        run: |
-          python tests/golden/synthetic_build.py "$RUNNER_TEMP/no-sononym" --without sononym
-          python tests/golden/synthetic_build.py "$RUNNER_TEMP/no-live" --without ableton
-          python tests/golden/synthetic_build.py "$RUNNER_TEMP/neither" --without sononym,ableton
-      - name: Two presets (breaks-acid and balanced) build and pass verify
-        if: ${{ matrix.part == 'build variants' }}
-        shell: bash
-        run: |
-          python tests/golden/synthetic_build.py "$RUNNER_TEMP/breaks-acid" --preset breaks-acid
-          python tests/golden/synthetic_build.py "$RUNNER_TEMP/balanced" --preset balanced
-      - name: A small library's master scales to it
-        if: ${{ matrix.part == 'build variants' }}
-        shell: bash
-        run: python tests/golden/synthetic_build.py "$RUNNER_TEMP/scaled" --scale --preset balanced
-      - name: An interrupted build resumes to the same result
-        if: ${{ matrix.part == 'build variants' }}
-        shell: bash
-        run: python tests/golden/synthetic_build.py "$RUNNER_TEMP/resume" --check --interrupt KICKS,PADS,VOX
-
-  # a failure after a merge (or on Monday's run) is one open issue, commented on each time
-  report:
-    name: report a failure on main
-    needs: [gate, full, package]
-    # a job that hits its timeout ends cancelled, not failed: count it (a hand-cancelled run isn't)
-    if: >-
-      ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-      && !github.event.repository.private
-      && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      issues: write
-    steps:
-      - name: Open or update the issue
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          EVENT: ${{ github.event_name }}
-          SHA: ${{ github.sha }}
-        run: |
-          body="CI failed on \`${SHA:0:7}\` (${EVENT}): ${RUN}"
-          gh label create ci-main --color B60205 --description "CI failing on main" 2>/dev/null || true
-          n=$(gh issue list --label ci-main --state open --json number -q '.[0].number')
-          if [ -n "$n" ]; then gh issue comment "$n" --body "$body"
-          else gh issue create --title "CI failing on main" --label ci-main --body "$body"; fi
 
   package:
     # what `pip install` gives a user: the sdist and wheel build, their metadata passes twine,
