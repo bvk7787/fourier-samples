@@ -109,22 +109,6 @@
    ]
   }
  },
- "curate.BAR_COUNTS": {
-  "type": "tuple",
-  "value": {
-   "$tuple": [
-    1,
-    2,
-    4,
-    8,
-    16
-   ]
-  }
- },
- "curate.BAR_TOL_BEATS": {
-  "type": "float",
-  "value": 0.15
- },
  "curate.CATEGORY_AB_FAMILY": {
   "type": "dict",
   "value": {
@@ -184,47 +168,6 @@
    ]
   }
  },
- "curate.CHAIN_GUARD_REGULAR": {
-  "type": "set",
-  "value": {
-   "$set": [
-    "FX",
-    "VOX"
-   ]
-  }
- },
- "curate.CHAIN_GUARD_STRICT": {
-  "type": "set",
-  "value": {
-   "$set": [
-    "ACOUSTIC",
-    "CLAPS",
-    "CYMBALS",
-    "HATS",
-    "KICKS",
-    "PADS",
-    "PERC",
-    "PIANO",
-    "SNARES",
-    "STABS",
-    "SUB",
-    "SYNTH",
-    "TOMS"
-   ]
-  }
- },
- "curate.CHAIN_REGULAR_CV": {
-  "type": "float",
-  "value": 0.2
- },
- "curate.DC_FIX": {
-  "type": "float",
-  "value": 0.015
- },
- "curate.DC_HPF_HZ": {
-  "type": "float",
-  "value": 5.0
- },
  "curate.DEFAULT_PER_FAMILY": {
   "type": "int",
   "value": 25
@@ -266,28 +209,6 @@
   "type": "float",
   "value": 0.1
  },
- "curate.INSTR_TAIL_FLOOR_DB": {
-  "type": "float",
-  "value": -60.0
- },
- "curate.KEYS_FAMILY_SHARE": {
-  "type": "float",
-  "value": 0.5
- },
- "curate.KEYS_PHRASE_WORDS": {
-  "type": "set",
-  "value": {
-   "$set": [
-    "clav",
-    "clavinet",
-    "key",
-    "keys",
-    "piano",
-    "rhodes",
-    "wurlitzer"
-   ]
-  }
- },
  "curate.KIT_CATS": {
   "type": "set",
   "value": {
@@ -302,137 +223,17 @@
    ]
   }
  },
- "curate.LOOP_GUARD_ONSET": {
-  "type": "int",
-  "value": 7
- },
- "curate.LOOP_GUARD_TAG_AND_ONSET": {
-  "type": "set",
-  "value": {
-   "$set": [
-    "CYMBALS",
-    "PERC",
-    "TOMS"
-   ]
-  }
- },
- "curate.LOOP_GUARD_TAG_OR_ONSET": {
-  "type": "set",
-  "value": {
-   "$set": [
-    "CLAPS",
-    "HATS",
-    "KICKS",
-    "SNARES"
-   ]
-  }
- },
  "curate.LOOP_RMS_DB": {
   "type": "float",
   "value": -20.0
- },
- "curate.MAX_GAIN_DB": {
-  "type": "float",
-  "value": 18.0
  },
  "curate.MAX_PER_FAMILY": {
   "type": "int",
   "value": 120
  },
- "curate.MERGE_COS": {
-  "type": "float",
-  "value": 0.8
- },
  "curate.MIN_PER_FAMILY": {
   "type": "int",
   "value": 6
- },
- "curate.NAMED_BAR_COUNTS": {
-  "type": "tuple",
-  "value": {
-   "$tuple": [
-    1,
-    2,
-    4,
-    6,
-    8,
-    12,
-    16,
-    32
-   ]
-  }
- },
- "curate.NAME_SHARE": {
-  "type": "float",
-  "value": 0.4
- },
- "curate.NEAR_DUP_COS": {
-  "type": "float",
-  "value": 0.985
- },
- "curate.GROOVE_SAME_MIN": {
-  "type": "float",
-  "value": 0.9
- },
- "curate.GROOVE_MAX_S": {
-  "type": "float",
-  "value": 32.0
- },
- "curate.GROOVE_MAX_LAG_S": {
-  "type": "float",
-  "value": 0.07
- },
- "curate.GROOVE_HOP": {
-  "type": "int",
-  "value": 128
- },
- "curate.GROOVE_PAD": {
-  "type": "int",
-  "value": 2048
- },
- "curate.INSTRUMENT_COPY_COS": {
-  "type": "float",
-  "value": 0.95
- },
- "curate.CROSS_COPY_COS": {
-  "type": "float",
-  "value": 0.88
- },
- "curate.COPY_XCORR": {
-  "type": "float",
-  "value": 0.99
- },
- "curate.COPY_SECONDS": {
-  "type": "float",
-  "value": 10.0
- },
- "curate.COPY_SHARE": {
-  "type": "float",
-  "value": 0.5
- },
- "curate.CATEGORY_COPY_COS": {
-  "type": "float",
-  "value": 0.75
- },
- "curate.EDITION_COPY_COS": {
-  "type": "float",
-  "value": 0.85
- },
- "curate.COPY_GATE_XCORR": {
-  "type": "float",
-  "value": 0.9
- },
- "curate.COPY_GATE_SECONDS": {
-  "type": "float",
-  "value": 1.0
- },
- "curate.COPY_GATE_RATE": {
-  "type": "int",
-  "value": 8000
- },
- "curate.NOTE_CONF": {
-  "type": "float",
-  "value": 0.4
  },
  "curate.NOTE_WINDOW": {
   "type": "dict",
@@ -512,38 +313,6 @@
     96
    ]
   }
- },
- "curate.PEAK_CEILING_DB": {
-  "type": "float",
-  "value": -1.0
- },
- "curate.QUAL_WEIGHT": {
-  "type": "float",
-  "value": 0.06
- },
- "curate.SIBLING_COS": {
-  "type": "float",
-  "value": 0.75
- },
- "curate.STICKY_SHARE": {
-  "type": "float",
-  "value": 0.5
- },
- "curate.TAIL_FADE_MS": {
-  "type": "float",
-  "value": 5.0
- },
- "curate.TAIL_PEAK_FLOOR_DB": {
-  "type": "float",
-  "value": -50.0
- },
- "curate.TRIM_FLOOR_DB": {
-  "type": "float",
-  "value": -50.0
- },
- "curate.TRIM_PAD_MS": {
-  "type": "float",
-  "value": 3.0
  },
  "curate.WAVES_CATEGORY": {
   "type": "str",
@@ -940,36 +709,6 @@
    ]
   }
  },
- "curate_config.ACOUSTIC_NAME_EXCLUDE": {
-  "type": "Pattern",
-  "value": {
-   "$re": "piano|rhodes|wurli|clavinet|\\bclav\\b|harpsichord|(?<![a-z])(?:fm|synth\\w*|saw(?:tooth)?|square|pwm|303|moog|juno)(?![a-z])",
-   "flags": 34
-  }
- },
- "curate_config.ACOUSTIC_NAME_RE": {
-  "type": "Pattern",
-  "value": {
-   "$re": "guitar|zither|(?<![a-z])lyre|(?<![a-z])harp(?!si)|banjo|sitar|koto|mandolin|ukulele|cigar ?box|bouzouki|(?<![a-z])oud(?![a-z])|balalaika|dulcimer|(?<![a-z])lute(?![a-z])|violin|viola|cello|contrabass|double ?bass|upright ?bass|acoustic ?bass|string|pizz|bowed|(?<![a-z])arco(?![a-z])|flute|clarinet|oboe|bassoon|(?<![a-z])sax|recorder|harmonica|accordion|melodica|ocarina|kazoo|pan ?pipe|trumpet|trombone|tuba|(?<![a-z])horns?(?![a-z])|brass|woodwind|(?<![a-z])timpani(?![a-z])|(?<![a-z])gong(?![a-z])|erhu|(?<![a-z])kora(?![a-z])|xylo|marimba|vibraphone|(?<![a-z])vibes(?![a-z])|glock|kalimba|thumb ?piano|mbira|music ?box|toy ?piano|steel ?(?:drum|pan)|celest|gamelan|chimes?(?![a-z])|tubular|church ?bell|hand ?bell|singing ?bowl|tibetan|bell ?tree|handpan|hang ?drum",
-   "flags": 34
-  }
- },
- "curate_config.ACOUSTIC_SOURCE_MIN": {
-  "type": "float",
-  "value": 0.4
- },
- "curate_config.ADD_ALLOWANCE": {
-  "type": "float",
-  "value": 0.15
- },
- "curate_config.ADD_ROUTE_MIN": {
-  "type": "float",
-  "value": 0.8
- },
- "curate_config.ATTACK_START_FRAC": {
-  "type": "float",
-  "value": 0.1
- },
  "curate_config.AVG_FILE_MB": {
   "type": "dict",
   "value": {
@@ -1087,35 +826,6 @@
    "cursor tick",
    "radar ping"
   ]
- },
- "curate_config.BPM_NAME_GUARD": {
-  "type": "set",
-  "value": {
-   "$set": [
-    "ACOUSTIC",
-    "BLIPS",
-    "CLAPS",
-    "CYMBALS",
-    "HATS",
-    "KICKS",
-    "PADS",
-    "PERC",
-    "PIANO",
-    "SNARES",
-    "STABS",
-    "SUB",
-    "SYNTH",
-    "TOMS",
-    "VOX"
-   ]
-  }
- },
- "curate_config.BPM_NAME_RE": {
-  "type": "Pattern",
-  "value": {
-   "$re": "\\d{2,3}\\s*[_-]?\\s*bpm|bpm\\s*[_-]?\\s*\\d{2,3}|(?<![0-9a-z])(?:[6-9]\\d|1\\d\\d|200)[ _-]+[a-g](?:#|b)?(?:maj|min|m)(?![a-z])(?!.*[ _-][a-g](?:#|b|s)?-?\\d(?:[ _-]\\d+)?(?:\\.\\w+)?$)|(?<![0-9a-z#])(?-i:[A-G](?:#|b)?(?:maj|min|m|Maj|Min))[ _-]+(?:[6-9]\\d|1\\d\\d|200)(?![0-9a-z])|^(?:[6-9]\\d|1\\d\\d|200) +- +",
-   "flags": 34
-  }
  },
  "curate_config.BREAK_ANTI_PHRASES": {
   "type": "list",
@@ -3257,17 +2967,6 @@
    "flags": 34
   }
  },
- "curate_config.CURATION_SEED": {
-  "type": "int",
-  "value": 0
- },
- "curate_config.CYMBAL_CRASH_RE": {
-  "type": "Pattern",
-  "value": {
-   "$re": "(?<![a-z])(?:crash(?:es)?|splash|china)(?![a-z])",
-   "flags": 34
-  }
- },
  "curate_config.CYMBAL_PHRASES": {
   "type": "list",
   "value": [
@@ -3303,20 +3002,6 @@
    "hand cymbal"
   ]
  },
- "curate_config.CYMBAL_RIDE_RE": {
-  "type": "Pattern",
-  "value": {
-   "$re": "(?<![a-z])rides?(?![a-z])|(?<![a-z])rd(?![a-z])",
-   "flags": 34
-  }
- },
- "curate_config.DEMO_PATH": {
-  "type": "Pattern",
-  "value": {
-   "$re": "(ableton folder info/previews|/demos?/|[/ _-]demo[s]?[ _.)\\-]|\\bpreview\\b|full[ _-]?(mix|track|song)|construction[ _-]?kit|(?:^|/)samples/processed/(?:crop|consolidate|reverse|freeze)/|(?:^|/)samples/recorded/)",
-   "flags": 34
-  }
- },
  "curate_config.DERIVED_DIRS": {
   "type": "dict",
   "value": {
@@ -3336,63 +3021,6 @@
   "type": "Pattern",
   "value": {
    "$re": "(?<![a-z])(?:fx[ _-]?loops?|impact[ _-]?fx|synth[ _-]?bass|brass[ _-]?stab)(?![a-z])",
-   "flags": 34
-  }
- },
- "curate_config.DRUMLOOP_STYLE_SPARE_RE": {
-  "type": "Pattern",
-  "value": {
-   "$re": "(?<![a-z])(?:drums?|drm|beats?|breaks?|breakbeats?|tops?|hats?|hi[ -]?hats?|hihats?|percs?|percussions?|kicks?|snares?|grooves?|kit[ -]?loops?)(?![a-z])",
-   "flags": 34
-  }
- },
- "curate_config.DRUMLOOP_STYLE_CONTENT_RE": {
-  "type": "Pattern",
-  "value": {
-   "$re": "(?<![a-z])(?:s?fx|effects?|impacts?|synths?|stabs?|brass|music(?:al)?|melod(?:y|ic|ies)|chords?|keys|leads?|pads?|vocals?|vox|full[ -]?mix(?:es)?)(?![a-z])|(?<![a-z])(?<!future )bass(?:lines?)?(?![a-z])(?! ?drum)",
-   "flags": 34
-  }
- },
- "curate_config.DRUMLOOP_MUSIC_DIR_RE": {
-  "type": "Pattern",
-  "value": {
-   "$re": "(?<![a-z])(?:bass|music(?:al)?|melod(?:y|ic|ies)|synths?|chords?|keys|leads?|pads?|vocals?|vox)[ _-]*loops?(?![a-z])",
-   "flags": 34
-  }
- },
- "curate_config.DRUMLOOP_KEY_NAME_RE": {
-  "type": "Pattern",
-  "value": {
-   "$re": "(?<![A-Za-z0-9#])[A-G](?:#|b)?(?i:major|minor|maj|min|m)?(?![A-Za-z0-9#])",
-   "flags": 32
-  }
- },
- "curate_config.DRUMLOOP_BASS_NAME_RE": {
-  "type": "Pattern",
-  "value": {
-   "$re": "(?<![a-z])(?:sub ?)?bass(?:lines?|loops?)?(?![a-z])(?! ?drum)",
-   "flags": 34
-  }
- },
- "curate_config.FX_FOLDER_RE": {
-  "type": "Pattern",
-  "value": {
-   "$re": "(?<![a-z])(?:s?fx|effects?|sound ?design|risers?|uplifters?|downlifters?|sweeps?|lasers?|lazers?|whoosh(?:es)?|noises?|impacts?|transitions?)(?![a-z])",
-   "flags": 34
-  }
- },
- "curate_config.FX_FOLDER_NOT": {
-  "type": "set",
-  "value": {
-   "$set": [
-    "PADS"
-   ]
-  }
- },
- "curate_config.SAMPLE_CHAIN_PATH_RE": {
-  "type": "Pattern",
-  "value": {
-   "$re": "(?<![a-z])(?:slice[ _-]?grids?|sliced[ _-]?librar(?:y|ies)|sample[ _-]?chains?)(?![a-z])|(?:^|/)grids?/|(?<![a-z0-9])g(?:16|32|64)(?![a-z0-9])",
    "flags": 34
   }
  },
@@ -3539,144 +3167,6 @@
    ]
   }
  },
- "curate_config.DRUM_NAME_FROM": {
-  "type": "set",
-  "value": {
-   "$set": [
-    "BLIPS",
-    "CLAPS",
-    "CYMBALS",
-    "FX",
-    "HATS",
-    "KICKS",
-    "PADS",
-    "PERC",
-    "SNARES",
-    "SUB",
-    "SYNTH",
-    "TOMS"
-   ]
-  }
- },
- "curate_config.DRUM_ABBR_NOT_FOLDER_RE": {
-  "type": "Pattern",
-  "value": {
-   "$re": "(?<![a-z])(?:speech|spoken|vocals?|vox|voices?|acapellas?|words|dialog(?:ue)?s?)(?![a-z])",
-   "flags": 34
-  }
- },
- "curate_config.DRUM_NAME_TONAL_RE": {
-  "type": "Pattern",
-  "value": {
-   "$re": "(?<![a-z])(?:bass(?:line)?s?|pads?|strings?|leads?|chords?)(?![a-z])",
-   "flags": 34
-  }
- },
- "curate_config.DRUM_HITS_FOLDER_RE": {
-  "type": "Pattern",
-  "value": {
-   "$re": "^(?!.*(?:steel|tongue|hand ?pans?|(?<![a-z])(?:hang|slit|log|tank)(?![a-z])))(?:.*(?<![a-z])drum ?(?:hits?|one ?shots?|shots|sounds|kits?)(?![a-z])|.*(?<![a-z])one ?shots? drums?$|(?:\\d+\\W*)?drums?$)",
-   "flags": 34
-  }
- },
- "curate_config.KEY_NOISE_NAME_RE": {
-  "type": "Pattern",
-  "value": {
-   "$re": "(?<![a-z])key ?(?:releases?|rels?|press(?:es)?|offs?|clicks?|noises?)(?![a-z])|(?<![a-z])(?:release|rel|pedal|damper|hammer|key|mech(?:anical)?)s? ?noises?(?![a-z])",
-   "flags": 34
-  }
- },
- "curate_config.KEY_NOISE_CATS": {
-  "type": "set",
-  "value": {
-   "$set": [
-    "ACOUSTIC",
-    "PADS",
-    "PIANO",
-    "STABS",
-    "SUB",
-    "SYNTH",
-    "VOX"
-   ]
-  }
- },
- "curate_config.DRUM_NAME_RULES": {
-  "type": "list",
-  "value": [
-   {
-    "$tuple": [
-     {
-      "$re": "(?<![a-z])(?:kicks?|kiks?|bass ?drums?)(?![a-z])|(?<![a-z])bds?(?![a-z])(?!\\d+[a-z])|(?<![a-z])bass(?= ?sds ?800)|(?-i:(?<=[a-z])Kick)",
-      "flags": 34
-     },
-     "KICKS"
-    ]
-   },
-   {
-    "$tuple": [
-     {
-      "$re": "(?<![a-z])(?:snares?|rims?|rimshots?|sidesticks?|side ?stick)(?![a-z])|(?<![a-z])(?:snrs?|sd)(?![a-z])(?!\\d+[a-z])|^rs(?= )|(?-i:(?<=[a-z])Snare)",
-      "flags": 34
-     },
-     "SNARES"
-    ]
-   },
-   {
-    "$tuple": [
-     {
-      "$re": "(?<![a-z])(?:clap|claps|handclap|snaps?|finger ?snaps?)(?![a-z])",
-      "flags": 34
-     },
-     "CLAPS"
-    ]
-   },
-   {
-    "$tuple": [
-     {
-      "$re": "hi-?hats?|hihats?|(?<![a-z])(?:hat|hats|shakers?|tambourines?)(?![a-z])|(?<![a-z])(?:hh|ch)(?![a-z])(?!\\d+[a-z])|(?<![a-z+])(?-i:OH|oh)(?![a-z])(?!\\d+[a-z])",
-      "flags": 34
-     },
-     "HATS"
-    ]
-   },
-   {
-    "$tuple": [
-     {
-      "$re": "(?<![A-Za-z])(?:Tom|tom|Toms|toms)(?![a-z])",
-      "flags": 32
-     },
-     "TOMS"
-    ]
-   },
-   {
-    "$tuple": [
-     {
-      "$re": "cymbal|(?<![a-z])(?:crash|ride|splash|china)(?![a-z])|(?<![a-z])(?:cy|cymbs?)(?![a-z])(?!\\d+[a-z])|(?-i:(?<=[a-z])Cymb)",
-      "flags": 34
-     },
-     "CYMBALS"
-    ]
-   },
-   {
-    "$tuple": [
-     {
-      "$re": "(?<![a-z])(?:conga|bongo|cowbell|clave|woodblock|timbale|agogo)s?(?![a-z])",
-      "flags": 34
-     },
-     "PERC"
-    ]
-   },
-   {
-    "$tuple": [
-     {
-      "$re": "(?<![a-z])zaps?(?![a-z])",
-      "flags": 34
-     },
-     "BLIPS"
-    ]
-   }
-  ]
- },
  "curate_config.DUR_CAP": {
   "type": "dict",
   "value": {
@@ -3739,22 +3229,6 @@
     ]
    ]
   }
- },
- "curate_config.EDGE_FADE_MS": {
-  "type": "float",
-  "value": 0.5
- },
- "curate_config.EDGE_HOT_DB": {
-  "type": "float",
-  "value": -40.0
- },
- "curate_config.END_FADE_MS": {
-  "type": "float",
-  "value": 10.0
- },
- "curate_config.END_HOT_DB": {
-  "type": "float",
-  "value": -40.0
  },
  "curate_config.FAMILY_NAME_MAX": {
   "type": "int",
@@ -4026,13 +3500,6 @@
    ]
   }
  },
- "curate_config.FX_FALL_NAME_RE": {
-  "type": "Pattern",
-  "value": {
-   "$re": "(?<![a-z])(?:down ?lift(?:er)?s?|falls?|falling|fx ?down|sweep ?down|down ?sweep)(?![a-z])",
-   "flags": 34
-  }
- },
  "curate_config.FX_PHRASES": {
   "type": "list",
   "value": [
@@ -4077,13 +3544,6 @@
    "dark drone"
   ]
  },
- "curate_config.FX_RISE_NAME_RE": {
-  "type": "Pattern",
-  "value": {
-   "$re": "(?<![a-z])(?:up ?lift(?:er)?s?|risers?|rise|rising|fx ?up|build ?ups?|sweep ?up|up ?sweep)(?![a-z])",
-   "flags": 34
-  }
- },
  "curate_config.FX_SCRATCH_PHRASES": {
   "type": "list",
   "value": [
@@ -4109,34 +3569,6 @@
     "Tone Stabs",
     "Perc Zaps"
    ]
-  }
- },
- "curate_config.FX_TRANSITION_FROM": {
-  "type": "set",
-  "value": {
-   "$set": [
-    "ACOUSTIC",
-    "BLIPS",
-    "PADS",
-    "STABS",
-    "SUB",
-    "SYNTH",
-    "VOX"
-   ]
-  }
- },
- "curate_config.FX_TRANSITION_NAME_RE": {
-  "type": "Pattern",
-  "value": {
-   "$re": "(?<![a-z])(?:up ?lift(?:er)?s?|down ?lift(?:er)?s?|risers?|sweep(?:s|ing)?|build ?ups?|fx ?up|fx ?down)(?![a-z])",
-   "flags": 34
-  }
- },
- "curate_config.FX_TRANSITION_NOT_RE": {
-  "type": "Pattern",
-  "value": {
-   "$re": "(?<![a-z])pads?(?![a-z])",
-   "flags": 34
   }
  },
  "curate_config.GENERIC_ACOUSTIC_TAGS": {
@@ -4347,24 +3779,6 @@
    ]
   }
  },
- "curate_config.HAT_CLOSED_RE": {
-  "type": "Pattern",
-  "value": {
-   "$re": "closed|clsd|(?<![a-z])c\\.?h(?:h)?(?![a-z])(?!\\d+[a-z])|(?<![a-z])cl[ _.-]?(?:hi[ _-]?)?(?:hat|hh)|pedal|(?<![a-z])p\\.?h(?![a-z])(?!\\d+[a-z])|(?<![a-z])foot(?![a-z])|tight",
-   "flags": 34
-  }
- },
- "curate_config.HAT_OPEN_MIN_S": {
-  "type": "float",
-  "value": 0.35
- },
- "curate_config.HAT_OPEN_RE": {
-  "type": "Pattern",
-  "value": {
-   "$re": "open|(?<![a-z+])o\\.?h(?:h)?(?![a-z])(?!\\d+[a-z])|sizzl|washy",
-   "flags": 34
-  }
- },
  "curate_config.HAT_PHRASES": {
   "type": "list",
   "value": [
@@ -4410,10 +3824,6 @@
    "tape hat"
   ]
  },
- "curate_config.HIT_LEAD_FLOOR_DB": {
-  "type": "float",
-  "value": -40.0
- },
  "curate_config.INSTRUMENT_CAP": {
   "type": "int",
   "value": 20
@@ -4432,229 +3842,6 @@
  "curate_config.INSTRUMENT_PACK_MAX_SHARE": {
   "type": "float",
   "value": 0.2
- },
- "curate_config.INSTRUMENT_WORDS": {
-  "type": "dict",
-  "value": {
-   "$dict": [
-    [
-     "agogo",
-     "agogo"
-    ],
-    [
-     "bongo",
-     "bongo"
-    ],
-    [
-     "cabasa",
-     "cabasa"
-    ],
-    [
-     "cajon",
-     "cajon"
-    ],
-    [
-     "castanet",
-     "castanet"
-    ],
-    [
-     "china",
-     "china"
-    ],
-    [
-     "clave",
-     "clave"
-    ],
-    [
-     "conga",
-     "conga|tumba|quinto"
-    ],
-    [
-     "cowbell",
-     "cow ?bell|(?<![a-z])cb(?![a-z])"
-    ],
-    [
-     "djembe",
-     "djembe"
-    ],
-    [
-     "guiro",
-     "guiro"
-    ],
-    [
-     "pedal",
-     "pedal|(?<![a-z])ph(?![a-z])|foot"
-    ],
-    [
-     "rimshot",
-     "rim|(?<![a-z])rs(?![a-z])|side ?stick"
-    ],
-    [
-     "rim",
-     "rim|(?<![a-z])rs(?![a-z])|side ?stick"
-    ],
-    [
-     "ride",
-     "ride"
-    ],
-    [
-     "rototom",
-     "roto"
-    ],
-    [
-     "tabla",
-     "tabla"
-    ],
-    [
-     "taiko",
-     "taiko"
-    ],
-    [
-     "tambourine",
-     "tamb"
-    ],
-    [
-     "timbale",
-     "timbal"
-    ],
-    [
-     "triangle",
-     "triang"
-    ],
-    [
-     "udu",
-     "(?<![a-z])udu"
-    ],
-    [
-     "woodblock",
-     "wood ?block|(?<![a-z])wb(?![a-z])"
-    ],
-    [
-     "anvil",
-     "anvil"
-    ],
-    [
-     "shaker",
-     "shak|maraca|cabasa"
-    ],
-    [
-     "clav",
-     "clav"
-    ],
-    [
-     "clavinet",
-     "clav"
-    ],
-    [
-     "rhodes",
-     "rhodes|fender|e-?piano|electric piano|(?<![a-z])ep(?![a-z])|suitcase"
-    ],
-    [
-     "wurlitzer",
-     "wurli"
-    ],
-    [
-     "piano",
-     "piano|grand|upright|(?<![a-z])keys?(?![a-z])"
-    ],
-    [
-     "organ",
-     "organ|hammond|b-?3|drawbar"
-    ],
-    [
-     "flute",
-     "flute|piccolo"
-    ],
-    [
-     "piccolo",
-     "piccolo"
-    ],
-    [
-     "sitar",
-     "sitar"
-    ],
-    [
-     "guitar",
-     "guitar|gtr"
-    ],
-    [
-     "marimba",
-     "marimba"
-    ],
-    [
-     "brass",
-     "brass|horn|trumpet|trombone|tuba|sax"
-    ],
-    [
-     "horn",
-     "horn"
-    ],
-    [
-     "choir",
-     "choir|choral|(?<![a-z])(?:aah|ooh)(?![a-z])"
-    ],
-    [
-     "female",
-     "female|(?<![a-z])fem|girl|woman|lady|diva|soprano"
-    ],
-    [
-     "male",
-     "(?<![a-z])(?:male|man|guy|baritone)(?![a-z])"
-    ],
-    [
-     "diva",
-     "diva|female|soul"
-    ],
-    [
-     "reese",
-     "reese"
-    ],
-    [
-     "hoover",
-     "hoover"
-    ],
-    [
-     "supersaw",
-     "super ?saw|jp-?8000"
-    ],
-    [
-     "donk",
-     "donk"
-    ],
-    [
-     "talkbox",
-     "talk ?box|vocoder"
-    ],
-    [
-     "vocoder",
-     "vocoder"
-    ],
-    [
-     "beatbox",
-     "beat ?box|human ?beat"
-    ],
-    [
-     "cardboard",
-     "cardboard|box"
-    ],
-    [
-     "modular",
-     "modular|eurorack|buchla|serge"
-    ],
-    [
-     "slap",
-     "slap"
-    ],
-    [
-     "vinyl",
-     "vinyl|record|dusty|crackle"
-    ],
-    [
-     "tape",
-     "tape|cassette"
-    ]
-   ]
-  }
  },
  "curate_config.INSTR_DIMS": {
   "type": "list",
@@ -4714,13 +3901,6 @@
    "flags": 34
   }
  },
- "curate_config.IR_PATH_RE": {
-  "type": "Pattern",
-  "value": {
-   "$re": "(?:^|/)(?:irs?|impulse ?responses?|impulses|convolution reverb[^/]*)/",
-   "flags": 34
-  }
- },
  "curate_config.JUNGLE_BPM": {
   "type": "tuple",
   "value": {
@@ -4734,53 +3914,9 @@
   "type": "str",
   "value": "@jt@"
  },
- "curate_config.KEYBOARD_NAME_RE": {
-  "type": "Pattern",
-  "value": {
-   "$re": "piano|rhodes|wurli|clavinet|\\bclav\\b|harpsichord",
-   "flags": 34
-  }
- },
  "curate_config.KEYS_CHORD_HOME": {
   "type": "NoneType",
   "value": null
- },
- "curate_config.KEYS_CHORD_MAX_DUR": {
-  "type": "float",
-  "value": 4.0
- },
- "curate_config.KEYS_CHORD_NAME_RE": {
-  "type": "Pattern",
-  "value": {
-   "$re": "chord|(?<![a-z])(?:maj|min|major|minor|m7|maj7|min7|sus[24]?|dim|aug|add9)(?![a-z])|(?-i:(?<![A-Za-z])[A-G](?:#|s|b)?(?:m|maj|min|dim|aug|sus)\\d*(?![A-Za-z]))",
-   "flags": 34
-  }
- },
- "curate_config.KEYS_CLAP_MARGIN": {
-  "type": "float",
-  "value": 0.1
- },
- "curate_config.KEYS_EXCLUDE": {
-  "type": "set",
-  "value": {
-   "$set": [
-    "FX",
-    "STABS",
-    "SUB",
-    "SYNTH"
-   ]
-  }
- },
- "curate_config.KEYS_MIN_HARMONICITY": {
-  "type": "float",
-  "value": 0.5
- },
- "curate_config.KEYS_PHRASE_NAME_RE": {
-  "type": "Pattern",
-  "value": {
-   "$re": "\\d+\\s*bpm|progression|\\bprog\\b|\\bloop|\\bpt\\s*\\d",
-   "flags": 34
-  }
  },
  "curate_config.KICK_PHRASES": {
   "type": "list",
@@ -4857,28 +3993,9 @@
   "type": "float",
   "value": 5.0
  },
- "curate_config.LOOP_DIR_ONESHOT_CATS": {
-  "type": "set",
-  "value": {
-   "$set": [
-    "PADS",
-    "STABS",
-    "SUB",
-    "SYNTH",
-    "VOX"
-   ]
-  }
- },
  "curate_config.LOOP_DIR_ONESHOT_MAX_S": {
   "type": "float",
   "value": 4.0
- },
- "curate_config.LOOP_FULL_RE": {
-  "type": "Pattern",
-  "value": {
-   "$re": "break|full|(?<![a-z])beat|drum ?loop|kit",
-   "flags": 34
-  }
  },
  "curate_config.LOOP_KIT_TAGS": {
   "type": "tuple",
@@ -4892,13 +4009,6 @@
  "curate_config.LOOP_LIMIT_DB": {
   "type": "float",
   "value": 3.0
- },
- "curate_config.LOOP_TOPS_RE": {
-  "type": "Pattern",
-  "value": {
-   "$re": "(?<![a-z])tops?(?![a-z])|hi-?hats?|(?<![a-z])hats?(?![a-z])|shaker|perc(ussion)?[ _-]*loop|conga|bongo|tambourine|(?<![a-z])ride(?![a-z])",
-   "flags": 34
-  }
  },
  "curate_config.MACHINE_SHARE": {
   "type": "float",
@@ -4915,162 +4025,6 @@
    "Bell Chromatic",
    "Chime"
   ]
- },
- "curate_config.MALLET_INSTRUMENTS": {
-  "type": "list",
-  "value": [
-   {
-    "$tuple": [
-     {
-      "$re": "toy ?piano",
-      "flags": 34
-     },
-     "toy-piano"
-    ]
-   },
-   {
-    "$tuple": [
-     {
-      "$re": "music ?box",
-      "flags": 34
-     },
-     "music-box"
-    ]
-   },
-   {
-    "$tuple": [
-     {
-      "$re": "xylo",
-      "flags": 34
-     },
-     "xylophone"
-    ]
-   },
-   {
-    "$tuple": [
-     {
-      "$re": "marimba|(?<![a-z])arimba",
-      "flags": 34
-     },
-     "marimba"
-    ]
-   },
-   {
-    "$tuple": [
-     {
-      "$re": "vibraphone|(?<![a-z])vibes?(?![a-z])|(?<![a-z])vibra(?![a-z])",
-      "flags": 34
-     },
-     "vibraphone"
-    ]
-   },
-   {
-    "$tuple": [
-     {
-      "$re": "glock",
-      "flags": 34
-     },
-     "glockenspiel"
-    ]
-   },
-   {
-    "$tuple": [
-     {
-      "$re": "kalimba|thumb ?piano|mbira",
-      "flags": 34
-     },
-     "kalimba"
-    ]
-   },
-   {
-    "$tuple": [
-     {
-      "$re": "steel ?(drum|pan)",
-      "flags": 34
-     },
-     "steel-drum"
-    ]
-   },
-   {
-    "$tuple": [
-     {
-      "$re": "celest",
-      "flags": 34
-     },
-     "celesta"
-    ]
-   },
-   {
-    "$tuple": [
-     {
-      "$re": "gamelan",
-      "flags": 34
-     },
-     "gamelan"
-    ]
-   },
-   {
-    "$tuple": [
-     {
-      "$re": "singing ?bowl|tibetan",
-      "flags": 34
-     },
-     "singing-bowl"
-    ]
-   },
-   {
-    "$tuple": [
-     {
-      "$re": "handpan|hang ?drum",
-      "flags": 34
-     },
-     "handpan"
-    ]
-   },
-   {
-    "$tuple": [
-     {
-      "$re": "chime",
-      "flags": 34
-     },
-     "chimes"
-    ]
-   },
-   {
-    "$tuple": [
-     {
-      "$re": "triangle",
-      "flags": 34
-     },
-     "triangle"
-    ]
-   },
-   {
-    "$tuple": [
-     {
-      "$re": "bell",
-      "flags": 34
-     },
-     "bell"
-    ]
-   },
-   {
-    "$tuple": [
-     {
-      "$re": "mallet",
-      "flags": 34
-     },
-     "mallet"
-    ]
-   }
-  ]
- },
- "curate_config.MALLET_NAME_RE": {
-  "type": "Pattern",
-  "value": {
-   "$re": "xylo|marimba|(?<![a-z])arimba|vibraphone|(?<![a-z])vibes(?![a-z])|glock|kalimba|thumb ?piano|mbira|music ?box|toy ?piano|steel ?(?:drum|pan)|celest|gamelan|chimes?(?![a-z])|tubular|church ?bell|hand ?bell|singing ?bowl|tibetan|bell ?tree|handpan|hang ?drum",
-   "flags": 34
-  }
  },
  "curate_config.MIRROR_ROOT_RE": {
   "type": "Pattern",
@@ -5141,192 +4095,6 @@
      }
     ]
    ]
-  }
- },
- "curate_config.NAME_OVERRIDES": {
-  "type": "list",
-  "value": [
-   {
-    "$tuple": [
-     {
-      "$tuple": [
-       "music box"
-      ]
-     },
-     "ACOUSTIC"
-    ]
-   },
-   {
-    "$tuple": [
-     {
-      "$tuple": [
-       "thumb piano",
-       "mbira"
-      ]
-     },
-     "ACOUSTIC"
-    ]
-   },
-   {
-    "$tuple": [
-     {
-      "$tuple": [
-       "kalimba"
-      ]
-     },
-     "ACOUSTIC"
-    ]
-   },
-   {
-    "$tuple": [
-     {
-      "$tuple": [
-       "church bell"
-      ]
-     },
-     "ACOUSTIC"
-    ]
-   },
-   {
-    "$tuple": [
-     {
-      "$tuple": [
-       "marimba"
-      ]
-     },
-     "ACOUSTIC"
-    ]
-   },
-   {
-    "$tuple": [
-     {
-      "$tuple": [
-       "xylophone"
-      ]
-     },
-     "ACOUSTIC"
-    ]
-   },
-   {
-    "$tuple": [
-     {
-      "$tuple": [
-       "vibraphone"
-      ]
-     },
-     "ACOUSTIC"
-    ]
-   },
-   {
-    "$tuple": [
-     {
-      "$tuple": [
-       "glockenspiel"
-      ]
-     },
-     "ACOUSTIC"
-    ]
-   },
-   {
-    "$tuple": [
-     {
-      "$tuple": [
-       "steel drum",
-       "steelpan",
-       "steel pan"
-      ]
-     },
-     "ACOUSTIC"
-    ]
-   },
-   {
-    "$tuple": [
-     {
-      "$tuple": [
-       "celesta",
-       "celeste"
-      ]
-     },
-     "ACOUSTIC"
-    ]
-   },
-   {
-    "$tuple": [
-     {
-      "$tuple": [
-       "gamelan"
-      ]
-     },
-     "ACOUSTIC"
-    ]
-   },
-   {
-    "$tuple": [
-     {
-      "$tuple": [
-       "toy piano"
-      ]
-     },
-     "ACOUSTIC"
-    ]
-   },
-   {
-    "$tuple": [
-     {
-      "$tuple": [
-       "cowbell",
-       "agogo"
-      ]
-     },
-     "PERC"
-    ]
-   },
-   {
-    "$tuple": [
-     {
-      "$tuple": [
-       "cello harmonics"
-      ]
-     },
-     "ACOUSTIC"
-    ]
-   },
-   {
-    "$tuple": [
-     {
-      "$tuple": [
-       "clavinet",
-       "the clav"
-      ]
-     },
-     "PIANO"
-    ]
-   },
-   {
-    "$tuple": [
-     {
-      "$tuple": [
-       "ah vox"
-      ]
-     },
-     "VOX"
-    ]
-   }
-  ]
- },
- "curate_config.NAME_OVERRIDE_SKIP": {
-  "type": "tuple",
-  "value": {
-   "$tuple": [
-    "synth"
-   ]
-  }
- },
- "curate_config.NAME_OVERRIDE_VETO": {
-  "type": "Pattern",
-  "value": {
-   "$re": "(?<![a-z])claves?(?![a-z])",
-   "flags": 32
   }
  },
  "curate_config.NAME_PHRASES": {
@@ -5480,176 +4248,6 @@
   "type": "float",
   "value": 0.4
  },
- "curate_config.NAME_TAGS": {
-  "type": "dict",
-  "value": {
-   "$dict": [
-    [
-     "Drum Loop",
-     [
-      "drum loop",
-      "drumloop",
-      "drum_loop",
-      "break",
-      "breakbeat",
-      "beat",
-      "groove"
-     ]
-    ],
-    [
-     "Violin",
-     [
-      "violin",
-      "fiddle"
-     ]
-    ],
-    [
-     "Viola",
-     [
-      "viola"
-     ]
-    ],
-    [
-     "Cello",
-     [
-      "cello"
-     ]
-    ],
-    [
-     "Double Bass",
-     [
-      "contrabass",
-      "double bass",
-      "upright bass"
-     ]
-    ],
-    [
-     "String Ensemble",
-     [
-      "string ensemble",
-      "string section",
-      "string quartet"
-     ]
-    ],
-    [
-     "Harp",
-     [
-      "harp"
-     ]
-    ],
-    [
-     "Sitar",
-     [
-      "sitar"
-     ]
-    ],
-    [
-     "Classical Guitar",
-     [
-      "classical guitar"
-     ]
-    ],
-    [
-     "Acoustic Guitar",
-     [
-      "acoustic guitar"
-     ]
-    ],
-    [
-     "Flute",
-     [
-      "flute"
-     ]
-    ],
-    [
-     "Clarinet",
-     [
-      "clarinet"
-     ]
-    ],
-    [
-     "Oboe",
-     [
-      "oboe"
-     ]
-    ],
-    [
-     "Bassoon",
-     [
-      "bassoon"
-     ]
-    ],
-    [
-     "English Horn",
-     [
-      "english horn",
-      "cor anglais"
-     ]
-    ],
-    [
-     "Sax",
-     [
-      "sax",
-      "saxophone"
-     ]
-    ],
-    [
-     "Trumpet",
-     [
-      "trumpet"
-     ]
-    ],
-    [
-     "Trombone",
-     [
-      "trombone"
-     ]
-    ],
-    [
-     "Tuba",
-     [
-      "tuba"
-     ]
-    ],
-    [
-     "French Horn",
-     [
-      "french horn"
-     ]
-    ],
-    [
-     "Timpani",
-     [
-      "timpani"
-     ]
-    ],
-    [
-     "Xylophone",
-     [
-      "xylophone"
-     ]
-    ],
-    [
-     "Vibraphone",
-     [
-      "vibraphone"
-     ]
-    ],
-    [
-     "Marimba",
-     [
-      "marimba"
-     ]
-    ],
-    [
-     "Glockenspiel",
-     [
-      "glockenspiel"
-     ]
-    ]
-   ]
-  }
- },
  "curate_config.NAME_TOPK": {
   "type": "int",
   "value": 3
@@ -5744,10 +4342,6 @@
    ]
   }
  },
- "curate_config.ONESHOT_TAIL_RMS": {
-  "type": "bool",
-  "value": true
- },
  "curate_config.ORCH_ABLETON_TAGS": {
   "type": "list",
   "value": [
@@ -5796,13 +4390,6 @@
    "flags": 34
   }
  },
- "curate_config.ORCH_PATH_INSTRUMENT_RE": {
-  "type": "Pattern",
-  "value": {
-   "$re": "violin|viola|cello|contrabass|harp|horn|trombone|trumpet|tuba|bassoon|clarinet|flute|oboe|piccolo",
-   "flags": 34
-  }
- },
  "curate_config.ORCH_PATH_RE": {
   "type": "Pattern",
   "value": {
@@ -5815,17 +4402,6 @@
   "value": {
    "$tuple": []
   }
- },
- "curate_config.ORGAN_NAME_RE": {
-  "type": "Pattern",
-  "value": {
-   "$re": "(?<![a-z])organs?(?![a-z])|hammond|drawbar|farfisa|(?<![a-z])leslie(?![a-z])",
-   "flags": 34
-  }
- },
- "curate_config.OVERRIDE_MAX_SHARE": {
-  "type": "float",
-  "value": 0.1
  },
  "curate_config.PACK_HOME": {
   "type": "dict",
@@ -5910,13 +4486,6 @@
    "glassy perc"
   ]
  },
- "curate_config.PERC_SOURCE_NOT_RE": {
-  "type": "Pattern",
-  "value": {
-   "$re": "synth",
-   "flags": 34
-  }
- },
  "curate_config.PERC_SOURCE_RE": {
   "type": "Pattern",
   "value": {
@@ -5924,58 +4493,9 @@
    "flags": 34
   }
  },
- "curate_config.PHASE_FIX_CORR": {
-  "type": "float",
-  "value": -0.8
- },
- "curate_config.PHASE_FIX_LOSS_DB": {
-  "type": "float",
-  "value": 10.0
- },
- "curate_config.PHASE_WARN_CORR": {
-  "type": "float",
-  "value": -0.3
- },
- "curate_config.PHASE_FIX_DRUM_CATS": {
-  "type": "set",
-  "value": {
-   "$set": [
-    "CLAPS",
-    "CYMBALS",
-    "DRUMLOOPS",
-    "HATS",
-    "KICKS",
-    "PERC",
-    "SNARES",
-    "TOMS"
-   ]
-  }
- },
- "curate_config.PHASE_FIX_DRUM_CORR": {
-  "type": "float",
-  "value": -0.3
- },
- "curate_config.PHASE_FIX_DRUM_LOSS_DB": {
-  "type": "float",
-  "value": 4.5
- },
  "curate_config.PHRASES_CATEGORY": {
   "type": "str",
   "value": "PHRASES"
- },
- "curate_config.PHRASE_ACID_RE": {
-  "type": "Pattern",
-  "value": {
-   "$re": "303|(?<![A-Za-z])(?i:acid)|(?<=[a-z])Acid|(?<![A-Za-z])(?i:tb-?3)",
-   "flags": 32
-  }
- },
- "curate_config.PHRASE_BASS_RE": {
-  "type": "Pattern",
-  "value": {
-   "$re": "bass|(?<![a-z])sub(?![a-z])|303|acid|(?<![a-z])reese|wobble",
-   "flags": 34
-  }
  },
  "curate_config.PHRASE_BASS_TAGS": {
   "type": "tuple",
@@ -5988,13 +4508,6 @@
     "Acoustic Bass",
     "Double Bass"
    ]
-  }
- },
- "curate_config.PHRASE_CHORDS_RE": {
-  "type": "Pattern",
-  "value": {
-   "$re": "chords?|(?<![a-z])keys?(?![a-z])|piano|rhodes|organ|wurli|clav|e-?piano|(?<![a-z])pads?(?![a-z])|progressions?|(?<![a-z])prog(?![a-z])|stabs?|(?<![a-z])m1(?![a-z])",
-   "flags": 34
   }
  },
  "curate_config.PHRASE_CHORDS_TAGS": {
@@ -6051,13 +4564,6 @@
    }
   ]
  },
- "curate_config.PHRASE_DIR_STRONG_RE": {
-  "type": "Pattern",
-  "value": {
-   "$re": "(?<![a-z])(?:progressions?|phrases?|riffs?|basslines?)(?![a-z])",
-   "flags": 34
-  }
- },
  "curate_config.PHRASE_DUR": {
   "type": "tuple",
   "value": {
@@ -6065,219 +4571,6 @@
     1.0,
     20.0
    ]
-  }
- },
- "curate_config.PHRASE_GENRE_RE": {
-  "type": "Pattern",
-  "value": {
-   "$re": "drum ?(?:&|and|n|'n'|\\u2019n\\u2019)? ?bass|(?<![a-z])d ?& ?b(?![a-z])",
-   "flags": 34
-  }
- },
- "curate_config.PHRASE_INSTRUMENTS": {
-  "type": "list",
-  "value": [
-   {
-    "$tuple": [
-     {
-      "$re": "guitar|gtr|(?<![a-z])git(?![a-z])",
-      "flags": 34
-     },
-     "guitar"
-    ]
-   },
-   {
-    "$tuple": [
-     {
-      "$re": "cello",
-      "flags": 34
-     },
-     "cello"
-    ]
-   },
-   {
-    "$tuple": [
-     {
-      "$re": "pizz",
-      "flags": 34
-     },
-     "pizzicato"
-    ]
-   },
-   {
-    "$tuple": [
-     {
-      "$re": "violin|viola|string",
-      "flags": 34
-     },
-     "strings"
-    ]
-   },
-   {
-    "$tuple": [
-     {
-      "$re": "brass|horns?(?![a-z])|trumpet|trombone",
-      "flags": 34
-     },
-     "brass"
-    ]
-   },
-   {
-    "$tuple": [
-     {
-      "$re": "(?<![a-z])sax",
-      "flags": 34
-     },
-     "sax"
-    ]
-   },
-   {
-    "$tuple": [
-     {
-      "$re": "flute",
-      "flags": 34
-     },
-     "flute"
-    ]
-   },
-   {
-    "$tuple": [
-     {
-      "$re": "(?<![a-z])harp(?!si)",
-      "flags": 34
-     },
-     "harp"
-    ]
-   },
-   {
-    "$tuple": [
-     {
-      "$re": "sitar",
-      "flags": 34
-     },
-     "sitar"
-    ]
-   },
-   {
-    "$tuple": [
-     {
-      "$re": "rhodes|e-?piano|electric piano|wurli",
-      "flags": 34
-     },
-     "rhodes"
-    ]
-   },
-   {
-    "$tuple": [
-     {
-      "$re": "piano",
-      "flags": 34
-     },
-     "piano"
-    ]
-   },
-   {
-    "$tuple": [
-     {
-      "$re": "organ",
-      "flags": 34
-     },
-     "organ"
-    ]
-   },
-   {
-    "$tuple": [
-     {
-      "$re": "(?<![a-z])clav",
-      "flags": 34
-     },
-     "clav"
-    ]
-   },
-   {
-    "$tuple": [
-     {
-      "$re": "(?<![a-z])pads?(?![a-z])",
-      "flags": 34
-     },
-     "pad"
-    ]
-   },
-   {
-    "$tuple": [
-     {
-      "$re": "(?<![a-z])arp(?:eggio|s)?(?![a-z])|(?-i:Arp)|arpeggiat",
-      "flags": 34
-     },
-     "arp"
-    ]
-   },
-   {
-    "$tuple": [
-     {
-      "$re": "acid|303",
-      "flags": 34
-     },
-     "acid"
-    ]
-   },
-   {
-    "$tuple": [
-     {
-      "$re": "reese",
-      "flags": 34
-     },
-     "reese"
-    ]
-   },
-   {
-    "$tuple": [
-     {
-      "$re": "slap",
-      "flags": 34
-     },
-     "slap-bass"
-    ]
-   },
-   {
-    "$tuple": [
-     {
-      "$re": "pluck",
-      "flags": 34
-     },
-     "pluck"
-    ]
-   },
-   {
-    "$tuple": [
-     {
-      "$re": "bells?(?![a-z])",
-      "flags": 34
-     },
-     "bell"
-    ]
-   }
-  ]
- },
- "curate_config.PHRASE_LOOP_DIR_RE": {
-  "type": "Pattern",
-  "value": {
-   "$re": "(?<![a-z])(?:loops?|lps|phrases?|riffs?|bass[ _-]?lines?|lines|grooves?|patterns?|progressions?|sequences?)(?![a-z])",
-   "flags": 34
-  }
- },
- "curate_config.PHRASE_NOT_RE": {
-  "type": "Pattern",
-  "value": {
-   "$re": "drum|perc(?:ussion|s)?(?![a-z])|(?<![a-z])(?:beats?|breaks?|breakbeats?|tops?|hats?|hi-?hats?|kicks?|snares?|claps?|rides?|shakers?|congas?|bongos?|toms?|cymbals?|fills?)(?![a-z])|(?<![a-z])(?:s?fx|risers?|uplifters?|downlifters?|sweeps?|impacts?|noises?|foley|whoosh\\w*|atmos\\w*|ambien\\w*|textures?|drones?|soundscapes?|crackle\\w*)(?![a-z])|(?<![a-z])(?:vox|vocals?|voices?|acapellas?|a ?cappella|chants?|choirs?|speech|spoken|rap|shouts?|adlibs?|sung|singing)(?![a-z])|combined|multi[ _-]?samples?|(?<![a-z])chains?(?![a-z])|velocity|round ?robin",
-   "flags": 34
-  }
- },
- "curate_config.PHRASE_ONESHOT_DIR_RE": {
-  "type": "Pattern",
-  "value": {
-   "$re": "one[ _-]?shots?|(?<![a-z])(?:hits?|stabs?|chords?|notes?|single|multi[ _-]?samples?|kits?)(?![a-z])",
-   "flags": 34
   }
  },
  "curate_config.PHRASE_PHRASES": {
@@ -6502,21 +4795,6 @@
    "stab"
   ]
  },
- "curate_config.PITCH_SPREAD_MAX": {
-  "type": "float",
-  "value": 0.5
- },
- "curate_config.PITCH_VOICED_MIN": {
-  "type": "float",
-  "value": 0.5
- },
- "curate_config.PLUCKED_NAME_RE": {
-  "type": "Pattern",
-  "value": {
-   "$re": "(?<!bass )(?<!bass)guitar|zither|(?<![a-z])lyre|(?<![a-z])harp(?!si)|banjo|sitar|koto|mandolin|ukulele|cigar ?box|bouzouki|(?<![a-z])oud(?![a-z])|balalaika|dulcimer|(?<![a-z])lute(?![a-z])|nylon[ _-]?(?:string|gtr)|(?:string|gtr)[ _-]?nylon|steel[ _-]?string",
-   "flags": 34
-  }
- },
  "curate_config.POOL_SURPLUS": {
   "type": "bool",
   "value": true
@@ -6544,17 +4822,6 @@
  "curate_config.SCALED_FOLDER_MIN_FILES": {
   "type": "int",
   "value": 3
- },
- "curate_config.PREVIEW_PATH_RE": {
-  "type": "Pattern",
-  "value": {
-   "$re": "ableton folder info/previews/|(?:^|/)\\[?previews?\\]?/|\\.(?:adg|adv|agr|alc|als|xpm|xpj)\\.(?:wav|aif|aiff|mp3|flac|ogg)$",
-   "flags": 34
-  }
- },
- "curate_config.QUIET_RMS_DB": {
-  "type": "float",
-  "value": -38.0
  },
  "curate_config.RENAMED_CATEGORIES": {
   "type": "dict",
@@ -6622,90 +4889,9 @@
    ]
   }
  },
- "curate_config.ROTATE_AGREE": {
-  "type": "float",
-  "value": 0.75
- },
- "curate_config.ROTATE_MAX_MS": {
-  "type": "float",
-  "value": 45.0
- },
- "curate_config.ROTATE_MAX_SIXTEENTH": {
-  "type": "float",
-  "value": 0.3
- },
- "curate_config.ROTATE_MIN_MS": {
-  "type": "float",
-  "value": 12.0
- },
- "curate_config.ROTATE_ON_GRID_MAX": {
-  "type": "float",
-  "value": 0.25
- },
- "curate_config.ROTATE_PREROLL_MS": {
-  "type": "float",
-  "value": 1.0
- },
- "curate_config.ROTATE_QUIET_HEAD_DB": {
-  "type": "float",
-  "value": 24.0
- },
- "curate_config.ROTATE_SEAM_MS": {
-  "type": "float",
-  "value": 1.5
- },
- "curate_config.ROTATE_SKIP_RE": {
-  "type": "Pattern",
-  "value": {
-   "$re": "(?<![a-z])(fill|fills|roll|rolls|intro|outro|reverse|rev)(?![a-z])",
-   "flags": 34
-  }
- },
- "curate_config.ROTATE_TOL_MS": {
-  "type": "float",
-  "value": 8.0
- },
- "curate_config.ROUTED_MAX_SHARE": {
-  "type": "float",
-  "value": 0.35
- },
- "curate_config.SCRATCH_FROM": {
-  "type": "set",
-  "value": {
-   "$set": [
-    "BLIPS",
-    "CLAPS",
-    "CYMBALS",
-    "FX",
-    "HATS",
-    "KICKS",
-    "PADS",
-    "PERC",
-    "SNARES",
-    "STABS",
-    "SUB",
-    "SYNTH",
-    "TOMS"
-   ]
-  }
- },
  "curate_config.SCRATCH_HOME": {
   "type": "str",
   "value": "FX"
- },
- "curate_config.SCRATCH_NAME_EXCLUDE": {
-  "type": "Pattern",
-  "value": {
-   "$re": "piano|perc|kick|snare|(?<![a-z])(?:hh|hats?|hihat|toms?|claps?|cymbals?)(?![a-z])|noise|foley|texture|shaker|guiro|cabasa|washboard|scrape",
-   "flags": 34
-  }
- },
- "curate_config.SCRATCH_NAME_RE": {
-  "type": "Pattern",
-  "value": {
-   "$re": "(?<![a-z])(?:scratch(?:es|ed)?|scrtch|scr)(?![a-z])|transformer|turntabl|scribble|(?:chirp|crab|flare|baby|tear|stab|orbit|drag|forward|backward)[ _-]?scratch|record ?stop|spin ?back|back ?spin|(?<![a-z])rewind",
-   "flags": 34
-  }
  },
  "curate_config.SETS_SHARE": {
   "type": "float",
@@ -6775,25 +4961,6 @@
    ]
   }
  },
- "curate_config.EDITION_SUFFIX_RE": {
-  "type": "Pattern",
-  "value": {
-   "$re": "^(?:cleanup|clean|dirty|tube)$",
-   "flags": 34
-  }
- },
- "curate_config.EDITION_DUR_TOL": {
-  "type": "float",
-  "value": 0.05
- },
- "curate_config.NUMBER_NOTE_TOL": {
-  "type": "float",
-  "value": 0.5
- },
- "curate_config.NUMBER_SET_MAJORITY": {
-  "type": "float",
-  "value": 0.6666666666666666
- },
  "curate_config.SET_SPREAD_RANGE": {
   "type": "tuple",
   "value": {
@@ -6848,55 +5015,6 @@
    "punchy snare"
   ]
  },
- "curate_config.SOFT_LAYER_GAP_DB": {
-  "type": "float",
-  "value": 6.0
- },
- "curate_config.SOFT_LAYER_PEAK_DB": {
-  "type": "float",
-  "value": -19.0
- },
- "curate_config.STAB_CHORD_FROM": {
-  "type": "set",
-  "value": {
-   "$set": [
-    "BLIPS",
-    "FX",
-    "PADS",
-    "PERC",
-    "SUB",
-    "SYNTH"
-   ]
-  }
- },
- "curate_config.STAB_CHORD_NAME_RE": {
-  "type": "Pattern",
-  "value": {
-   "$re": "(?<![a-z])chords?(?![a-z])|(?<![a-z])(?:maj7|maj9|min7|min9|m7|m9|7th|sus(?:[24]|(?!\\d))|dim7?|aug|add9)(?![a-z])(?!\\d+[a-z])|(?-i:(?<![A-Za-z])[A-G](?:#|b)?(?:maj7|maj9|m7|m9|min7|dim|aug|sus(?:[24]|(?!\\d))|add9)(?![A-Za-z])(?!\\d+[A-Za-z]))",
-   "flags": 34
-  }
- },
- "curate_config.STAB_MOVE_EXCLUDE": {
-  "type": "Pattern",
-  "value": {
-   "$re": "bass|(?<![a-z])(?:vox|vocals?|voices?)(?![a-z])",
-   "flags": 34
-  }
- },
- "curate_config.STAB_NAME_EXCLUDE": {
-  "type": "Pattern",
-  "value": {
-   "$re": "kick|snare|percussion|(?<![a-z])(?:hats?|toms?|percs?|claps?|cymbals?|rims?|zaps?)(?![a-z])|(?<![a-z])(?:hh|bd|sd|cy)(?![a-z])(?!\\d+[a-z])",
-   "flags": 34
-  }
- },
- "curate_config.STAB_NAME_RE": {
-  "type": "Pattern",
-  "value": {
-   "$re": "(?<![a-z])(?:stabs?|stb)(?![a-z])|orch(?:estra(?:l)?)?[ _-]?hits?|orchhit|(?<![a-z])(?:brass|string|horn|organ|choir|synth|chord|rave)[ _-]?hits?(?![a-z])|hoover",
-   "flags": 34
-  }
- },
  "curate_config.STAB_PHRASES": {
   "type": "list",
   "value": [
@@ -6939,13 +5057,6 @@
  "curate_config.STORAGE_SHARE": {
   "type": "float",
   "value": 0.5
- },
- "curate_config.STRING_NAME_RE": {
-  "type": "Pattern",
-  "value": {
-   "$re": "violin|viola|cello|contrabass|double ?bass|upright ?bass|acoustic ?bass|string|pizz|bowed|(?<![a-z])arco(?![a-z])|erhu",
-   "flags": 34
-  }
  },
  "curate_config.SUB_PHRASES": {
   "type": "list",
@@ -7168,13 +5279,6 @@
   "type": "float",
   "value": 0.4
  },
- "curate_config.VOX_CHOIR_RE": {
-  "type": "Pattern",
-  "value": {
-   "$re": "choir|choral|(?<![a-z])(?:aah|ahh|ooh|oohs)(?![a-z])|vp-?330|(?:vox|voice|vocal) ?pad|vocoder ?choir",
-   "flags": 34
-  }
- },
  "curate_config.VOX_CHOIR_SHARE": {
   "type": "float",
   "value": 0.25
@@ -7252,32 +5356,6 @@
    }
   ]
  },
- "curate_config.WAVE_KIT_CYCLE_MAX_S": {
-  "type": "float",
-  "value": 0.012
- },
- "curate_config.WAVE_MAX_DUR": {
-  "type": "float",
-  "value": 1.0
- },
- "curate_config.WAVE_MIN_SAMPLES": {
-  "type": "int",
-  "value": 256
- },
- "curate_config.WAVE_NOT_PATH_RE": {
-  "type": "Pattern",
-  "value": {
-   "$re": "(?:^|/)drum ?kits?(?:/|$)",
-   "flags": 34
-  }
- },
- "curate_config.WAVE_PATH_RE": {
-  "type": "Pattern",
-  "value": {
-   "$re": "wave ?tables?|single[ _-]?cycles?",
-   "flags": 34
-  }
- },
  "curate_config.WAVE_PHRASES": {
   "type": "list",
   "value": [
@@ -7294,24 +5372,6 @@
    "bell-like tone",
    "gritty bitcrushed tone"
   ]
- },
- "curate_config.WAVE_SINGLE_MAX_SAMPLES": {
-  "type": "int",
-  "value": 4097
- },
- "curate_config.WIND_NAME_RE": {
-  "type": "Pattern",
-  "value": {
-   "$re": "flute|clarinet|oboe|bassoon|(?<![a-z])sax|recorder|harmonica|accordion|kazoo|melodica|ocarina|pan ?pipe|trumpet|trombone|tuba|(?<![a-z])horns?(?![a-z])|brass|woodwind|whistle",
-   "flags": 34
-  }
- },
- "curate_config.WIND_RESERVE_NOT_RE": {
-  "type": "Pattern",
-  "value": {
-   "$re": "synth|air ?horn|fog ?horn|car ?horn|whistle|siren|(?<![a-z])fx(?![a-z])|riser|sweep",
-   "flags": 34
-  }
  },
  "curate_config.WIND_RESERVE_NOT_TAGS": {
   "type": "tuple",
@@ -8217,10 +6277,6 @@
    ]
   }
  },
- "sets.KIT_LEVEL_TOL_DB": {
-  "type": "float",
-  "value": 0.5
- },
  "sets.KIT_UNDER_DB": {
   "type": "float",
   "value": 6.0
@@ -8283,10 +6339,6 @@
     "perc"
    ]
   }
- },
- "sets.ONSET_MIN_RISE_DB": {
-  "type": "float",
-  "value": 3.0
  },
  "sets.ROLE_NAME": {
   "type": "dict",
@@ -8406,43 +6458,9 @@
    ]
   }
  },
- "sets.SLICE_BARS": {
-  "type": "tuple",
-  "value": {
-   "$tuple": [
-    1,
-    2,
-    4
-   ]
-  }
- },
- "sets.SLICE_BAR_ERR": {
-  "type": "float",
-  "value": 0.1
- },
  "sets.SLICE_MAX": {
   "type": "int",
   "value": 64
- },
- "sets.SLICE_MIN_HITS": {
-  "type": "float",
-  "value": 0.125
- },
- "sets.SLICE_READY": {
-  "type": "float",
-  "value": 0.8
- },
- "sets.SLICE_STEP": {
-  "type": "int",
-  "value": 16
- },
- "sets.SLICE_TOL_S": {
-  "type": "float",
-  "value": 0.01
- },
- "sets.SWING_FLAG": {
-  "type": "float",
-  "value": 56.0
  },
  "curate_config.ACOUSTIC_MALLET_PACKS": {
   "type": "Pattern",
@@ -8515,33 +6533,9 @@
   "type": "float",
   "value": 0.68
  },
- "curate.TEMPO_DERIVE_TOL": {
-  "type": "float",
-  "value": 0.03
- },
- "curate.NAME_TEMPO_TOL_MS": {
-  "type": "float",
-  "value": 10.0
- },
- "curate.LOOP_QUIET_DB": {
-  "type": "float",
-  "value": -60.0
- },
- "curate.LOOP_PAD_DBFS": {
-  "type": "float",
-  "value": -90.0
- },
  "curate.LOOP_SILENT_SHARE_MAX": {
   "type": "float",
   "value": 0.45
- },
- "curate.LOOP_SILENT_DB": {
-  "type": "float",
-  "value": -40.0
- },
- "curate.RELEASE_QUIET_DB": {
-  "type": "float",
-  "value": 20.0
  },
  "curate_config.INSTRUMENT_ROOTS": {
   "type": "tuple",

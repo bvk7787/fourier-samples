@@ -1,5 +1,6 @@
 """Retired settings (fourier/layers.py RETIRED): a config that still sets one loads, with one
-warning, and resolves to what it would without the line, so the build is the same."""
+warning, and resolves to what it would without the line, so the build is the same. A former
+setting that's a constant now (layers.CONSTANTS) is an error instead."""
 import os
 import subprocess
 import sys
@@ -108,3 +109,66 @@ def test_the_cli_says_it_once_and_goes_on(tmp_path):
     r = subprocess.run([sys.executable, "-m", "fourier.cli", "config", "explain", "SOUND_TRAIN"],
                        cwd=tmp_path, env=env, capture_output=True, text=True, check=False, timeout=120)
     assert r.returncode == 0 and "SOUND_TRAIN no longer does anything" in r.stdout, r.stdout
+
+
+# Former settings that are constants now (layers.CONSTANTS): setting one is an error, since
+# the build would ignore it.
+
+def _constant_line(name, where):
+    fix = "leave it out" if where == "--set" else "delete the line"
+    return f"`{name}` in {where} is no longer a setting (it's a constant in the code); {fix}"
+
+
+@pytest.mark.parametrize("text, name, file", [
+    ("[advanced]\nNEAR_DUP_COS = 0.97\n", "NEAR_DUP_COS", "fourier.toml"),
+    ('[advanced]\n"curate.NEAR_DUP_COS" = 0.97\n', "NEAR_DUP_COS", "fourier.toml"),
+    ('[advanced]\n"naming.NEAR_DUP_COS" = 0.97\n', "NEAR_DUP_COS", "fourier.toml"),
+    ('[advanced]\nDEMO_PATH = "demo"\n', "DEMO_PATH", "fourier.toml"),
+    ('overlay = "mine.yaml"\n', "EDGE_FADE_MS", "mine.yaml"),
+])
+def test_setting_a_constant_fails_with_one_line(cfg, text, name, file):
+    (cfg / "mine.yaml").write_text("advanced:\n  EDGE_FADE_MS: 1.0\n")
+    with pytest.raises(ConfigError) as e:
+        _resolve(cfg, BASE + text)
+    assert str(e.value) == _constant_line(name, str((cfg / file).resolve()))
+
+
+def test_set_of_a_constant_fails_with_one_line(cfg):
+    with pytest.raises(ConfigError) as e:
+        _resolve(cfg, BASE, sets=("SLICE_MIN_HITS=0.2",))
+    assert str(e.value) == _constant_line("SLICE_MIN_HITS", "--set")
+
+
+def test_a_retired_name_warns_before_the_constant_check(cfg, monkeypatch):
+    monkeypatch.setitem(layers.RETIRED, "NEAR_DUP_COS", layers.Retired("one style now"))
+    got = _resolve(cfg, BASE + "[advanced]\nNEAR_DUP_COS = 0.97\n")
+    assert got.values == _resolve(cfg, BASE).values
+    assert got.warnings == [f"`NEAR_DUP_COS` in {cfg / 'fourier.toml'} no longer does anything: "
+                            f"one style now; delete the line"]
+
+
+def test_no_constant_is_a_setting_or_retired():
+    """CONSTANTS names only values that are no longer settings, and none that is retired."""
+    from fourier.knobs import KNOBS
+    live = set(layers.defaults())
+    assert not live & layers.CONSTANTS
+    names = {k.rsplit(".", 1)[-1] for k in layers.CONSTANTS}
+    assert not names & {k.rsplit(".", 1)[-1] for k in live}
+    assert not names & (set(layers.RETIRED) | set(KNOBS))
+
+
+def test_the_cli_stops_on_a_constant(tmp_path):
+    (tmp_path / "fourier.toml").write_text(BASE)
+    env = {k: v for k, v in os.environ.items() if not k.startswith("FOURIER_")}
+    env.update(FOURIER_HOME=str(tmp_path / "home"), FOURIER_CONFIG=str(tmp_path / "fourier.toml"),
+               PYTHONPATH=str(ROOT / "src"), COLUMNS="200")
+    r = subprocess.run([sys.executable, "-m", "fourier.cli", "--set", "NEAR_DUP_COS=0.9", "config",
+                        "show"], cwd=tmp_path, env=env, capture_output=True, text=True, check=False,
+                       timeout=120)
+    assert r.returncode == 2
+    said = [ln for ln in r.stdout.splitlines() if "NEAR_DUP_COS" in ln]
+    assert said == ["config: " + _constant_line("NEAR_DUP_COS", "--set")], r.stdout
+    r = subprocess.run([sys.executable, "-m", "fourier.cli", "config", "explain", "NEAR_DUP_COS"],
+                       cwd=tmp_path, env=env, capture_output=True, text=True, check=False, timeout=120)
+    assert r.returncode == 2 and ("`NEAR_DUP_COS` is a constant in the code now; it's no longer a "
+                                  "setting") in " ".join(r.stdout.split())

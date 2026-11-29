@@ -42,7 +42,7 @@ Terminal. [curation.md](curation.md) has the rules a build follows.
 | path lock | the record of the paths a released render put on a device. Later releases keep them |
 | preset | a style: `balanced`, `breaks-acid`, `hiphop-lofi`, `house-techno`, `ambient-cinematic` or `trap` |
 | knob | one of fifteen plain settings in `fourier.toml` (`categories`, `tempo`, `size`, `scale`, `words`, ...) |
-| tunable | any of the 300+ settings underneath, reachable with `[advanced]` or `--set` |
+| tunable | any of the 200 or so settings underneath, reachable with `[advanced]` or `--set` |
 | overlay | a private YAML file with rules for your own packs and categories |
 | provider | a source of labels: Sononym, Live, or the built-in path and audio classifiers |
 

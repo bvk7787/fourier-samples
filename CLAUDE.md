@@ -57,13 +57,14 @@ order. [docs/curation.md](docs/curation.md) has the rules each stage applies.
   `FOURIER_MANUALS_DIR` has it. See docs/device-profiles.md.
 - **No one's library in the code.** Rules for particular packs are class `library`: empty in
   the code, set in a user's overlay. Tests use invented names (Acme, Northwind, Zorbl).
-- **Settings.** A module-level setting in the curation modules is
-  `NAME = _tunable("NAME", default)` with a class line in `config/tunables.yaml`
-  (`tests/test_tunables_inventory.py`), and `tests/data/tunables_snapshot.json` pins the
-  defaults. Layers resolve as defaults < preset < overlay < `fourier.toml [advanced]` <
-  `--set` (`layers.py`). `fourier config show` and `fourier config explain KEY` say what
-  resolved and from where. A removed setting goes in `layers.RETIRED`, so a config that
-  still sets it loads with one warning.
+- **Settings.** A setting in the curation modules is `NAME = _tunable("NAME", default)`
+  with a class line in `config/tunables.yaml` (knob, taste, library, vendor, taxonomy,
+  device; `tests/test_tunables_inventory.py`), and `tests/data/tunables_snapshot.json` pins
+  the defaults. Every other value there is a plain constant. Layers resolve as defaults <
+  preset < overlay < `fourier.toml [advanced]` < `--set` (`layers.py`). `fourier config
+  show` and `fourier config explain KEY` say what resolved and from where. A removed setting
+  goes in `layers.RETIRED`, so a config that still sets it loads with one warning; a former
+  setting that's a constant now is in `layers.CONSTANTS`, and setting it is an error.
 - **Metadata comes through providers.** Curation reads `metadata/rows.py`; nothing in `packs/`
   names a provider's tables. Each database column has one source (`db/models.py`,
   `rows.field_source`). Sononym classifies.
