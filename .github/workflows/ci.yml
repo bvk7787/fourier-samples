@@ -1,8 +1,8 @@
 name: CI
 
-# A pull request waits on two checks: `gate` (lint, types, the fast tests and the synthetic
-# golden on Linux, about 6-9 minutes) and `package`. Everything else runs after the merge, in
-# full.yml.
+# A pull request waits on three checks, side by side: `gate` (lint, types, the fast tests and
+# the synthetic golden on Linux), `acceptance` (every line of docs/acceptance.md) and `package`.
+# Everything else runs after the merge, in full.yml.
 on:
   push:
     branches: [main]
@@ -50,6 +50,24 @@ jobs:
       - name: Synthetic golden build
         shell: bash
         run: python tests/golden/synthetic_build.py "$RUNNER_TEMP/synthetic" --check
+
+  # docs/acceptance.md, line by line: the tests marked acceptance, end-to-end runs included
+  acceptance:
+    name: acceptance
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/locked-venv
+        with:
+          python-version: "3.12"
+      - name: Every acceptance line has its check
+        run: pytest -q tests/test_acceptance.py
+      - name: The acceptance tests
+        run: pytest -q -n auto -m acceptance tests
 
   package:
     # what `pip install` gives a user: the sdist and wheel build, their metadata passes twine,

@@ -256,8 +256,9 @@ an app update can break the reading. The only command that writes into a library
   posting. The CLAP model was trained on public audio datasets, and
   [THIRD_PARTY_NOTICES.md](https://github.com/bvk7787/fourier-samples/blob/main/THIRD_PARTY_NOTICES.md)
   summarizes their terms.
-- **How it's tested.** Every pull request runs lint, mypy, the fast tests and the synthetic
-  build on Linux. Each merge, and a weekly run, adds macOS, Python 3.11, 3.12 and 3.14, and the
+- **How it's tested.** Every pull request runs lint, mypy, the fast tests, the synthetic build
+  and the [acceptance tests](https://github.com/bvk7787/fourier-samples/blob/main/docs/acceptance.md)
+  on Linux. Each merge, and a weekly run, adds macOS, Python 3.11, 3.12 and 3.14, and the
   end-to-end runs. The suite includes a first run end to end
   without Sononym or Live, and a synthetic library built and compared against a stored result.
   Both check that the library is unchanged afterward
@@ -288,7 +289,10 @@ are yours to keep: they're plain WAV folders.
 ## Contributing and license
 
 Issues and pull requests are welcome: see
-[CONTRIBUTING.md](https://github.com/bvk7787/fourier-samples/blob/main/CONTRIBUTING.md), the
+[CONTRIBUTING.md](https://github.com/bvk7787/fourier-samples/blob/main/CONTRIBUTING.md),
+[the principles](https://github.com/bvk7787/fourier-samples/blob/main/docs/principles.md) every
+change keeps, [the acceptance list](https://github.com/bvk7787/fourier-samples/blob/main/docs/acceptance.md)
+every pull request is checked against, the
 [code of conduct](https://github.com/bvk7787/fourier-samples/blob/main/CODE_OF_CONDUCT.md),
 the [security policy](https://github.com/bvk7787/fourier-samples/blob/main/SECURITY.md) and the
 [changelog](https://github.com/bvk7787/fourier-samples/blob/main/CHANGELOG.md).

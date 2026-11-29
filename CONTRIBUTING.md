@@ -35,10 +35,11 @@ the variants CI runs. Only the golden and the interrupted build are compared wit
 result; the others must pass verify. `tests/test_first_run.py` is a first run end to end, one
 process per command, without Sononym or Live.
 
-In CI a pull request waits on two checks: `gate` (lint, mypy, the fast tests and the synthetic
-golden on Linux, Python 3.12) and `package (build, install, run)` (the wheel installs and runs). The rest (macOS,
-Python 3.11 and 3.14, the end-to-end tests and the golden's variants) runs after each merge to
-main and every Monday. A failure there opens or updates one "CI failing on main" issue, and
+In CI a pull request waits on three checks that run side by side: `gate` (lint, mypy, the fast
+tests and the synthetic golden on Linux, Python 3.12), `acceptance` (every line of
+[docs/acceptance.md](docs/acceptance.md)) and `package (build, install, run)` (the wheel
+installs and runs). The rest (macOS, Python 3.11 and 3.14, the end-to-end tests and the
+golden's variants) runs after each merge to main and every Monday. A failure there opens or updates one "CI failing on main" issue, and
 the fix goes in as the next pull request. Run `pytest -m slow` yourself when a change touches a
 whole build, the CLI or the sync and render paths.
 
@@ -51,6 +52,24 @@ end-to-end tests are marked `slow`.
 
 [CLAUDE.md](CLAUDE.md) describes the architecture and the rules the code keeps. Read it before
 a larger change.
+
+## How a change is made
+
+The same steps whether a person or a coding agent writes it:
+
+1. **An issue says what the user gets.** For a bug, the issue names what went wrong and on
+   what.
+2. **The acceptance line first.** A change users will notice adds or edits a line in
+   [docs/acceptance.md](docs/acceptance.md). Its test is written next and fails on main.
+3. **The change, small.** One idea per pull request. It keeps
+   [docs/principles.md](docs/principles.md); changing a principle is its own pull request.
+4. **Checks before review.** The pull request shows the test output, and for a curation change
+   the synthetic golden (and, on the maintainer's library, `scripts/golden_harness.py`) says
+   what moved.
+5. **Review to match the risk.** Sync and delete, the master swap, releases and locks, database
+   migrations, publishing and CI get the maintainer's own read. Other code gets one review.
+   Docs, tests and dependency updates merge once CI passes.
+6. **After the merge,** the full matrix runs. A failure there is the next pull request.
 
 ## Before you start
 

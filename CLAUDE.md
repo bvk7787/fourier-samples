@@ -300,6 +300,7 @@ home, temp folders and numba cache (`WORKER` in conftest.py), and `-n` distribut
 pytest -q -n auto tests                                  # the suite in parallel (no library needed; serially without -n)
 pytest -q -n auto -m "not slow" tests                    # ...without the end-to-end runs
 pytest -q tests/test_first_run.py                        # a first run, setup to publish, without Sononym or Live
+pytest -q -n auto -m acceptance tests                    # every line of docs/acceptance.md
 python tests/golden/synthetic_build.py /tmp/syn --check  # the pipeline on 280 generated files vs tests/golden/synthetic-<os>.json
 python tests/golden/synthetic_build.py /tmp/syn2 --without sononym,ableton  # without either provider: every category fills
 python tests/golden/synthetic_build.py /tmp/syn3 --preset balanced          # a preset builds and passes verify
