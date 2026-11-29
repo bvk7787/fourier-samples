@@ -221,7 +221,7 @@ _OUTSIDE: dict = {}
 def outside_library(session) -> frozenset:
     """Ids of the samples under none of the configured library folders: another library
     whose config (`fourier --config`) shares this home's database. Curation, the library
-    scale, doctor, `build --dry-run` and search leave them out. Empty
+    scale, doctor and `build --dry-run` leave them out. Empty
     (nothing left out) unless the database holds samples under a configured folder and
     others under none: a database whose every sample is under the configured folders is
     read exactly as before, and so is one whose library isn't configured (no `library`).

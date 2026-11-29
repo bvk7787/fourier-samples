@@ -228,8 +228,7 @@ It copies into `/Samples/Fourier` on the card. Eject the card in Finder before y
 
 **Another sampler:** `fourier render generic_sd_card --release v1` (or `generic_folder`),
 then `fourier open renders generic_sd_card` and copy the folders the way your sampler expects.
-`fourier devices new` makes a profile that fits it better ([your own
-device](usage.md#your-own-device)).
+A profile of your own fits it better ([your own device](usage.md#your-own-device)).
 
 **Later, to update it:** a release on your sampler stays as it is. Changes (new packs, new
 settings, your ratings) go into the next release, v2. It keeps every sound v1 put on the

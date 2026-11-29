@@ -2,39 +2,31 @@
 
 Fourier Samples renders for a device from its profile. A profile is only as good as its facts,
 so every value either cites a page of the device's manual or says it's a convention or
-unverified. Part 1 makes a profile for your own device in a minute, marked unverified. Part 2
+unverified. Part 1 makes a profile for your own device from a copy, marked unverified. Part 2
 checks one against the manual, which is how a profile joins `config/devices/` in the package.
 Until a device has a profile, `generic_44k`, `generic_48k`, `generic_sd_card` or
 `generic_folder` renders a usable library with no limits claimed.
 
 ## Part 1: making your own device
 
-`fourier devices new` asks for:
+Copy the package profile closest to your device into `~/.config/fourier/devices/<id>.yaml` (or
+the first folder in `$FOURIER_DEVICES`): `generic_sd_card.yaml` for a sampler that reads an SD
+card, `generic_folder.yaml` for one you copy files to yourself. Change its `id`, `name` and
+`description`, and set what it takes:
 
-- the device's name;
-- how samples get on it: `card` (an SD card or drive that `fourier sync` copies to), `transfer`
-  (its maker's app, which never overwrites a file) or `folder` (you copy the render yourself).
-  The profile file stores these as `load: card-sync`, `transfer` and `copy`;
-- its sample rate (44.1 or 48 kHz) and bit depth (16, 24, or 8 if it takes 8-bit files);
-- mono or stereo, and WAV or AIFF;
-- the folder on the card;
-- folder levels: 2 for `CATEGORY/family`, or 1 for `CATEGORY` with the family in the file name;
-- the most files in one folder;
-- the longest file path, file or folder name, and file length it takes (0 for no limit);
-- its storage;
-- whether its screen shows only plain-ASCII names.
+- `load`: `card-sync` (an SD card or drive that `fourier sync` copies to), `transfer` (its
+  maker's app, which never overwrites a file) or `copy` (you copy the render yourself);
+- `audio`: sample rate (44.1 or 48 kHz), bit depth (16, 24, or 8 if it takes 8-bit files),
+  mono or stereo, WAV or AIFF, and the longest file it takes;
+- `paths`: the folder on the card, folder levels (2 for `CATEGORY/family`, or 1 for `CATEGORY`
+  with the family in the file name), the most files in one folder, the longest file path and
+  file or folder name, and whether its screen shows only plain-ASCII names;
+- `storage_mb`: its storage.
 
-Each question has an option (`fourier devices new --help`), and `--yes` takes the default for
-anything not given:
-
-```bash
-fourier devices new --name "My Sampler" --load card --card-dir /SAMPLES \
-    --sample-rate 48000 --bit-depth 16 --files-per-folder 64 --max-path 255 --yes
-```
-
-It writes `~/.config/fourier/devices/<id>.yaml` (or into the first folder in `$FOURIER_DEVICES`)
-with every value `status: unverified` and a comment on citing the manual, then loads it to check
-it. Next:
+The copy may not have the limit keys yet. Add the ones your device has, each written as
+`{value: N, status: unverified}`: `paths.max_path_length`, `paths.max_name_length`,
+`audio.max_duration_s` and `storage_mb`. Mark every value `status: unverified` until you cite
+the manual (Part 2). Next:
 
 ```bash
 fourier devices show my_sampler     # each value and where it comes from
@@ -42,14 +34,14 @@ fourier render my_sampler           # the master, converted for it
 ```
 
 Add it to `devices = [...]` in `fourier.toml` so builds size the master's names for its path
-limit. Use the manual's numbers when you have them, and leave a limit you don't know at 0 rather
+limit. Use the manual's numbers when you have them, and leave out a limit you don't know rather
 than guess.
 
 **Path limits.** Take the card folder, the longest category folder (`08_DRUMLOOPS/`), ".wav" and
 a "_2" off the path limit. What's left must give the family folder and the file name at least 12
-characters each. `devices new` refuses a smaller limit and says the least that works; a shorter
-card folder leaves more room. It also refuses a name limit under 14. `fourier doctor` FAILs a
-profile whose limit is too tight and names it. A build stops on it; every other command runs.
+characters each, and a name limit must be 14 or more; a shorter card folder leaves more room.
+`fourier doctor` FAILs a profile whose limit is too tight, names it and says the least that
+works. A build stops on it; every other command runs.
 
 ### Where profiles come from
 
@@ -128,14 +120,14 @@ Look each one up in the manual. For every answer, note:
 | `paths.ascii_names` | Does its screen or file system show only plain-ASCII names? |
 | `paths.folder_depth`, `files_per_folder` | How deep can folders go; how many files does the browser handle? |
 | `storage_mb` | How much storage does it have for samples? |
-| `load` | How do samples get onto it: an SD card (`card-sync`), a transfer app that never overwrites (`transfer`), or copying into a project (`copy`)? `devices new --load` calls these `card`, `transfer` and `folder`. |
+| `load` | How do samples get onto it: an SD card (`card-sync`), a transfer app that never overwrites (`transfer`), or copying into a project (`copy`)? |
 
 When the manual doesn't say, the value is a Fourier Samples choice. Mark it `status: convention`
 and say why in a comment. Mark a value nobody has checked `status: unverified`.
 
 ### 3. Write the profile
 
-Start from the file `fourier devices new` wrote, or from `config/devices/m8_tracker.yaml` (an
+Start from your own profile (Part 1), or from `config/devices/m8_tracker.yaml` (an
 SD-card device with a path limit) or `digitakt_2.yaml` (a transfer-app device). Values look like
 this:
 

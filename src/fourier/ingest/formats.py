@@ -1,5 +1,5 @@
 """The audio file extensions Fourier reads, in one place: the library walk (`fourier tools
-scan`), setup's survey and doctor, Live's tags and `fourier tools import-folder`.
+scan`), setup's survey and doctor, and Live's tags.
 
 AUDIO_EXTS names every format a sample library ships in. A format counts as readable when the
 installed soundfile (libsndfile) reads it, since every later step (the header, the analysis,
@@ -18,11 +18,6 @@ AUDIO_EXTS = (".wav", ".aif", ".aiff", ".aifc", ".flac", ".mp3", ".ogg", ".opus"
 _SF_FORMAT = {".wav": ("WAV", None), ".aif": ("AIFF", None), ".aiff": ("AIFF", None),
               ".aifc": ("AIFF", None), ".flac": ("FLAC", None), ".mp3": ("MP3", None),
               ".ogg": ("OGG", "VORBIS"), ".opus": ("OGG", "OPUS"), ".caf": ("CAF", None)}
-
-# copied into a library folder as they are by import-folder; the other readable formats are
-# decoded to WAV there (".oga" is Ogg audio under another name)
-COPY_EXTS = frozenset({".wav", ".aif", ".aiff", ".aifc", ".flac"})
-EXTRA_CONVERT_EXTS = frozenset({".oga"})
 
 # Live's tag step matches Live's index to the samples by path, by folder and name, and by
 # a file's stem when only one tag set has it. With Sononym it keeps this list: another
@@ -51,11 +46,6 @@ def unreadable_exts() -> tuple[str, ...]:
     """The AUDIO_EXTS soundfile doesn't read here: known audio the walk skips and counts."""
     have = set(readable_exts())
     return tuple(e for e in AUDIO_EXTS if e not in have)
-
-
-def convert_exts() -> frozenset:
-    """What import-folder decodes to WAV: the readable formats it doesn't copy as they are."""
-    return frozenset(e for e in readable_exts() if e not in COPY_EXTS) | EXTRA_CONVERT_EXTS
 
 
 def is_audio(name: str) -> bool:

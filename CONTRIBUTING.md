@@ -99,7 +99,7 @@ agreement may be closed.
 New devices are welcome. [docs/device-profiles.md](docs/device-profiles.md) walks through
 drafting a profile from the manual, with a page citation for every value, and checking the
 quotes against the PDF (`FOURIER_MANUALS_DIR`). Say in the pull request what you checked on the
-hardware. A profile made with `fourier devices new` and tried on the hardware, but not yet
+hardware. A profile of your own tried on the hardware, but not yet
 cited, is welcome in Discussions (Show and tell), so others with that sampler can use it and
 help cite it.
 

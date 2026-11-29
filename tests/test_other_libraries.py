@@ -54,7 +54,7 @@ def test_only_the_built_in_words():
     """The words setting is retired: the built-in words (config/providers/path.yaml) are the
     ones the name rules read."""
     from fourier.packs import curate_config as cc
-    assert cc.PATH_WORDS == {} and SH.path_words() == ()
+    assert not hasattr(cc, "PATH_WORDS") and not hasattr(SH, "path_words")
     assert SH.path_labels("Muestras/Bombo 01.wav") == set()
 
 

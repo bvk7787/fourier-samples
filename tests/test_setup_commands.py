@@ -187,7 +187,7 @@ def test_setup_asks_and_asks_again(tmp_path, monkeypatch):
                    "vendors": "auto",
                    "output": {"master": str(tmp_path / "Curated"), "renders": str(music / f"FourierRenders-{tag}"),
                               "publish": str(music / f"Fourier-{tag}")}}
-    assert "fourier devices new" in out
+    assert "Your device isn't listed? Pick generic_sd_card" in out
 
 
 def test_setup_asks_for_sononyms_database(tmp_path, monkeypatch):

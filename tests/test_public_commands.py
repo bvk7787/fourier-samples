@@ -14,10 +14,11 @@ from fourier.cli import ingest as I
 from fourier.cli import releases as R
 
 TOP = {"setup", "demo", "doctor", "build", "render", "sync", "publish", "releases", "open", "why", "verify",
-       "diff", "search", "config", "devices", "review", "tools"}
-TOOLS = {"scan", "analyze", "audit", "dedup", "import-folder", "resolve", "db-stats"}
+       "diff", "config", "devices", "review", "tools"}
+TOOLS = {"scan", "analyze", "audit", "db-stats"}
+DEVICES = {"list", "show"}
 REMOVED = ("init", "plan", "scan", "analyze", "pack", "import", "enrich", "db", "library",
-           "categories", "play")
+           "categories", "play", "search")
 
 
 def _walk(cmd, path="fourier"):
@@ -30,6 +31,7 @@ def _walk(cmd, path="fourier"):
 def test_the_top_level_and_tools():
     assert set(main.commands) == TOP
     assert set(main.commands["tools"].commands) == TOOLS
+    assert set(main.commands["devices"].commands) == DEVICES
     assert [p for p, c in _walk(main) if c.hidden] == []           # no hidden aliases
 
 
@@ -76,24 +78,6 @@ def test_version():
 def test_help_examples_keep_their_lines():
     r = CliRunner().invoke(main, ["render", "--help"], terminal_width=80)
     assert "\n    fourier render m8_tracker --check" in r.output
-
-
-def test_resolve_before_a_build_says_the_next_step(monkeypatch, tmp_path):
-    monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "home"))
-    monkeypatch.setenv("FOURIER_CLAP_INDEX", str(tmp_path / "no-index.npz"))
-    r = CliRunner().invoke(main, ["--db", str(tmp_path / "t.duckdb"), "tools", "resolve"])
-    assert r.exit_code == 1 and "needs the CLAP index" in r.output, r.output
-    assert "bug report" not in r.output
-    assert not list((tmp_path / "home").rglob("error-*.txt"))
-
-
-def test_search_takes_a_free_text_query(monkeypatch, tmp_path):
-    db = ["--db", str(tmp_path / "t.duckdb")]
-    monkeypatch.setenv("FOURIER_CLAP_INDEX", str(tmp_path / "no-index.npz"))
-    r = CliRunner().invoke(main, [*db, "search", "dark", "kick"])
-    assert r.exit_code == 1 and "needs the CLAP index" in r.output, r.output
-    r = CliRunner().invoke(main, [*db, "search", "kick", "--like", "snare"])
-    assert r.exit_code == 2 and "not both" in r.output
 
 
 def _record(monkeypatch, module, name, result=None):

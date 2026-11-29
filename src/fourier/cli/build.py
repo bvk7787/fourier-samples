@@ -28,10 +28,6 @@ ESTIMATE_FROM = 200
 @click.argument("category", required=False)
 @click.option("--out", "out_dir", default=None,
               help="Output root (default: the master, $FOURIER_CURATED_DIR or [output] master)")
-@click.option("--per-family", default=25, show_default=True, type=int,
-              help="Samples per family folder")
-@click.option("--clap-z", default=1.0, show_default=True, type=float,
-              help="Min CLAP phrase z-score for a phrase to lead a folder name")
 @click.option("--no-transcode", is_flag=True, default=False,
               help="Copy aif/mp3 verbatim instead of converting to 16-bit WAV")
 @click.option("--all", "do_all", is_flag=True, default=False,
@@ -65,7 +61,7 @@ ESTIMATE_FROM = 200
               help="Everything the Build and Verify stages say (default: on when the output isn't "
                    "a terminal); --quiet: a summary, with the rest in a log file")
 @click.pass_context
-def build(ctx, category, out_dir, per_family, clap_z, no_transcode, do_all, rebuild_index, base,
+def build(ctx, category, out_dir, no_transcode, do_all, rebuild_index, base,
           jobs, no_loudness, only_pack, since, allowance, resume=False, dry_run=False, no_scan=False,
           allow_missing=False, verbose=None):
     """Build the master, one step after another: scan the library for new and changed files
@@ -108,7 +104,7 @@ def build(ctx, category, out_dir, per_family, clap_z, no_transcode, do_all, rebu
                 console.print(line, markup=False, highlight=False, soft_wrap=True)
 
 
-def _build(ctx, category, out_dir, per_family, clap_z, no_transcode, do_all, rebuild_index, base,
+def _build(ctx, category, out_dir, no_transcode, do_all, rebuild_index, base,
           jobs, no_loudness, only_pack, since, allowance, resume=False, dry_run=False, no_scan=False,
           allow_missing=False):
     """`fourier build` itself (build() decides whether its Build and Verify stages print
@@ -253,9 +249,8 @@ def _build(ctx, category, out_dir, per_family, clap_z, no_transcode, do_all, reb
             _sh.rmtree(build_dir)
         try:
             with session_scope() as session:
-                got = additive_build(session, base, build_dir, per_family=per_family,
-                                     transcode=not no_transcode, clap_z=clap_z, categories=cats,
-                                     loudness=not no_loudness,
+                got = additive_build(session, base, build_dir, transcode=not no_transcode,
+                                     categories=cats, loudness=not no_loudness,
                                      only_pack=only_pack, since=since, allowance=allowance,
                                      log=lambda m: console.print(m))
         except CloudOnlySources as e:
@@ -289,8 +284,7 @@ def _build(ctx, category, out_dir, per_family, clap_z, no_transcode, do_all, reb
         import time as _time
         _t_build = _time.perf_counter()
         build_dir = out_dir.rstrip("/") + ".next"
-        opts = dict(per_family=per_family, clap_z=clap_z, transcode=not no_transcode,
-                    loudness=not no_loudness)
+        opts = dict(transcode=not no_transcode, loudness=not no_loudness)
         if _os.path.exists(build_dir):
             _check_own(build_dir)
         _preflight()
@@ -386,8 +380,7 @@ def _build(ctx, category, out_dir, per_family, clap_z, no_transcode, do_all, reb
         for cat in cats:
             console.print(f"[cyan]Curating {cat}...[/cyan]")
             try:
-                summary = build_taxonomy(session, cat, out_dir, per_family=per_family, clap_z=clap_z,
-                                         transcode=not no_transcode,
+                summary = build_taxonomy(session, cat, out_dir, transcode=not no_transcode,
                                          rebuild_index=rebuild_index, loudness=not no_loudness,
                                          **({"scale": _scaled} if _scaled else {}),
                                          log=lambda m: console.print(m))
@@ -961,12 +954,8 @@ def _post_build_ratings(master_dir, live_dir=None):
     master or in live_dir, the master this build replaces), print the scorecard, verify.
     Returns verify's verdict (True when nothing FAILed, or when verify couldn't run)."""
     try:
-        from ..packs.sets import SETS_ON, build_sets
-        if SETS_ON:
-            build_sets(master_dir, log=lambda m: console.print(m))
-        else:
-            console.print("sets: off (sets = \"off\"): no 00_KITS or 00_SLICE", markup=False,
-                          highlight=False)
+        from ..packs.sets import build_sets
+        build_sets(master_dir, log=lambda m: console.print(m))
     except Exception as e:
         console.print(f"[yellow]sets skipped: {e}[/yellow]")
     try:

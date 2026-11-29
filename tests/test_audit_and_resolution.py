@@ -1,15 +1,11 @@
-"""`fourier tools audit` (packs/audit.py) and `fourier tools resolve`
-(analysis/resolution.py), which no test reached, plus the edges of manifests.py and
-vendors.py the other tests leave out. The CLAP index and the homes are stand-ins."""
-import json
+"""`fourier tools audit` (packs/audit.py), which no test reached, plus the edges of
+manifests.py and vendors.py the other tests leave out. The CLAP index is a stand-in."""
 
 import numpy as np
 import pytest
-from sqlalchemy import text
 
 from fourier.db import session as S
 from fourier.db.models import Sample, SononymMeta
-from fourier.packs import curate as C
 from fourier.packs import manifests
 from fourier.packs import vendors as V
 
@@ -35,24 +31,6 @@ def _samples(n, cats=("Perc Kicks", "Tone Pads & Textures", "Perc Snares")):
             s.add(SononymMeta(sample_id=i, classes=["OneShot"], categories=[cats[i % len(cats)]]))
 
 
-def test_resolve_writes_one_row_per_home_with_conflicts(db, monkeypatch):
-    from fourier.analysis.resolution import persist_resolution
-    _samples(3)
-    monkeypatch.setattr(C, "load_index", lambda: (np.array([1, 2, 3]), np.eye(3, dtype="float32")))
-    votes = {1: {"son_cats": ["KICKS"], "ab_cats": ["KICKS"], "son_labels": ["kick"]},
-             2: {"son_cats": ["SNARES"], "ab_cats": ["CLAPS"]},
-             3: {"son_cats": ["PADS"]}}
-    monkeypatch.setattr(C, "compute_homes", lambda session, emb_n, id2row, log=print: (
-        {1: "KICKS", 2: "SNARES", 3: "PADS"}, {(1, "KICKS"): 2}, votes))
-    with S.session_scope() as s:
-        assert persist_resolution(s, log=lambda m: None) == 3
-        rows = {r[0]: r[1:] for r in s.execute(text(
-            "SELECT sample_id, home, support, conflict, son_labels FROM sample_resolution"))}
-    assert rows[1] == ("KICKS", 2, 0, json.dumps(["kick"]))
-    assert rows[2][:3] == ("SNARES", 1, 1)               # the two classifiers disagree
-    assert rows[3][:3] == ("PADS", 1, 0)                 # one classifier only: no conflict
-
-
 def _master(root, n, name):
     """A master holding library samples 1..n under the file names a build gives them, with
     the manifest that names each one's source."""
@@ -68,9 +46,9 @@ def _master(root, n, name):
     return root
 
 
-# canonical names (the default) and kept names made safe for a card: neither is the source name
+# the manifest maps a master file to its source, whatever the file's name
 @pytest.mark.parametrize("name", [lambda i: f"kick_{i:02d}.wav", lambda i: f"Qxvwz_{i:03d}.wav"],
-                         ids=["canonical", "keep"])
+                         ids=["canonical", "other"])
 def test_audit_maps_the_master_through_its_manifest(db, monkeypatch, tmp_path, name):
     from fourier.packs import audit as A
     n = 60
@@ -132,3 +110,19 @@ def test_vendor_layout_edges(monkeypatch):
     from fourier.packs import curate_config as cc
     monkeypatch.setattr(cc, "VENDORS", "auto")
     assert V.layouts(Broken(), ["r"]) == {"r": "from the files"}
+
+
+def test_deleting_samples_clears_an_old_homes_resolution_rows(db):
+    """`fourier tools resolve` is gone, but an older home still has its `sample_resolution`
+    table; removing a sample removes its rows there too (db/session._SAMPLE_TABLES)."""
+    from sqlalchemy import text
+    _samples(2)
+    with S.session_scope() as s:
+        s.execute(text("CREATE TABLE sample_resolution (sample_id INTEGER REFERENCES samples(id), "
+                       "home TEXT)"))
+        s.execute(text("INSERT INTO sample_resolution VALUES (1, 'KICKS'), (2, 'PADS')"))
+    with S.session_scope() as s:
+        assert S.delete_samples(s, [1]) == 1
+    with S.session_scope() as s:
+        left = s.execute(text("SELECT sample_id FROM sample_resolution")).scalars().all()
+    assert left == [2]

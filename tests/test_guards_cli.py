@@ -810,24 +810,6 @@ def test_sync_wants_a_card(env, monkeypatch):
     assert not plat.is_volume_root(env.home) and not plat.is_volume_root("/")
 
 
-# ---------------------------------------------------------------------------
-# fourier tools import-folder --to
-# ---------------------------------------------------------------------------
-def test_import_folder_never_writes_into_a_release_the_master_or_a_library_root(env):
-    src = env.tmp / "Downloads" / "Kit"
-    src.mkdir(parents=True)
-    (src / "x.txt").write_text("x")
-    rel = _master(env.tmp / "Else" / "releases" / "v2")
-    (rel.parent / "LATEST.txt").write_text("v2\n")
-    m = _master(env.master)
-    tree = lambda: {k: v for k, v in _files(env.tmp).items() if not k.startswith("lib.db")}
-    for dest in (rel / "Imported", m / "Imported", env.lib):
-        before = tree()
-        res = _run(env, "tools", "import-folder", str(src), "--to", str(dest))
-        assert res.exit_code == 2, (dest, res.output)
-        assert tree() == before and not (dest / ".fourier-import").exists()
-
-
 def test_swap_in_never_replaces_a_prev_that_isnt_a_build(env):
     from fourier.cli.build import _swap_in
     m = _master(env.master)

@@ -5,7 +5,7 @@ description: >
   For a folder on a computer, such as a DAW's sample folder: 44100 Hz / 24-bit WAV that keeps
   each file's channels, in CATEGORY/family folders, with no folder, name, path or storage
   limit. It describes no device and cites no manual; copy the render where you want it.
-  For a sampler, start from `fourier devices new` (docs/device-profiles.md).
+  For a sampler, start from a copy of generic_sd_card.yaml (docs/device-profiles.md).
 load: copy
 sample_refs: path
 

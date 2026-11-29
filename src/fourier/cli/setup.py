@@ -1105,8 +1105,7 @@ def _config_steps(w: _Wizard, target: Path, library, devices, outputs: dict, rep
             names[d] = "?"
         console.print(f"  {i:>2}  {d:<16} {names[d]}", markup=False, highlight=False)
     console.print("Your device isn't listed? Pick generic_sd_card if it reads an SD card, "
-                  "generic_folder otherwise, or run `fourier devices new` later.",
-                  markup=False, highlight=False)
+                  "generic_folder otherwise.", markup=False, highlight=False)
     devs, bad = pick_devices(devices or (), known, names)
     while True:
         if not devs and not bad:
@@ -1526,7 +1525,7 @@ def check_library(session) -> list[tuple]:
         out.append((INFO, "other libraries",
                     f"{other:,} more sample{'' if other == 1 else 's'} in this home's database "
                     f"{'is' if other == 1 else 'are'} under none of this config's library folders "
-                    f"(another config's library): builds, these counts and search leave them out"))
+                    f"(another config's library): builds and these counts leave them out"))
     return out
 
 

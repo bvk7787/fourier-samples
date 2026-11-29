@@ -55,10 +55,9 @@ SONONYM_HINTS = {
               help="With --metadata or --disagreements: differences to print (of each kind)")
 def db_stats(missing, prune, metadata, do_rebuild, disagreements, examples, force=False):
     """Show what the library database holds: samples, favorites, and with Sononym's data its
-    categories (count, average length, brightness and noisiness; the names `fourier search
-    --categories` takes). --missing lists samples whose files are gone (--prune removes
-    them); --metadata checks the classifiers' labels against their sources;
-    --disagreements lists where Sononym's readings and Fourier's own differ, a place to look
+    categories (count, average length, brightness and noisiness). --missing lists samples
+    whose files are gone (--prune removes them); --metadata checks the classifiers' labels
+    against their sources; --disagreements lists where Sononym's readings and Fourier's own differ, a place to look
     for misfiled samples.
 
     \b
@@ -168,7 +167,6 @@ def _stats() -> None:
     if loops:
         table.add_row("Loop (class)", f"{loops:,}", "", "", "", "breakbeats / drum loops")
     console.print(table)
-    console.print('[dim]Use these names with: fourier search --categories "Cat Name"[/dim]')
 
 
 # the most of the database's samples --prune removes without --force (from PRUNE_MIN_ASKED

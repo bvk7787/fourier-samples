@@ -31,9 +31,7 @@ from . import manifests
 
 _tunable = _for_module("sets")   # overridable: fourier/settings.py, config/tunables.yaml
 
-# a build adds 00_KITS and 00_SLICE (off would build the category folders only: no 00_KITS,
-# 00_SLICE, loops.csv or phrases.csv)
-SETS_ON = True
+# a build always adds 00_KITS and 00_SLICE
 SLICE_STEP = 16            # slices per bar (16ths)
 SLICE_MAX = _tunable("SLICE_MAX", 64)             # the Digitakt 2's largest grid (p.99)
 SLICE_TOL_S = 0.010        # an onset this close to a slice start counts as on it

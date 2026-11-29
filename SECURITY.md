@@ -17,7 +17,6 @@ no listening port and sends no telemetry. It reads your sample library and write
   config (`~/.config/fourier`), and the master, renders and releases;
 - the CLAP model in the Hugging Face cache (`~/.cache/huggingface`);
 - the device card you name to `fourier sync`;
-- the copies `fourier tools import-folder` adds to a library folder;
 - scratch folders in the system's temp folder, removed when the command ends.
 
 It uses the network only for:

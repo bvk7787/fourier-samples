@@ -22,11 +22,10 @@ Terminal. [curation.md](curation.md) has the rules a build follows.
 | | `why` | Says where a sample landed and why, in one line (`--detail`: every rule, vote and score; `--rules`) |
 | | `verify` | Checks every curation rule on the master (`--render DEVICE`, `--quick`; `--detail` lists each category short of candidates, which a small library has many of) |
 | | `diff` | Shows what changed between two builds |
-| | `search` | Searches the library by sound (words or a reference file) or by filters |
 | Settings | `config` | Your settings: `edit` (opens fourier.toml in a text editor), `show`, `explain NAME` (`--detail`: the exact rule) |
-| | `devices` | The device profiles: `list`, `show ID`, and `new` for a profile of your own device |
+| | `devices` | The device profiles: `list` and `show ID` |
 | Listen and rate | `review` | The listening loop: `rate` and `import` (no Live needed), `queue`, `score`, `misfiles`, and `ratings` (harvests Live's tags) |
-| Advanced | `tools` | `scan` and `analyze` (the steps a build runs), `audit` (what the master leaves out), `import-folder` (copies a folder of audio into the library), `dedup`, `resolve`, `db-stats` (the database, `--missing`, `--metadata`) |
+| Advanced | `tools` | `scan` and `analyze` (the steps a build runs), `audit` (what the master leaves out), `db-stats` (the database, `--missing`, `--metadata`) |
 
 ## Words used here
 
@@ -184,28 +183,28 @@ render or sync puts the finished one in place (or the previous one back) and say
 | A sampler that reads WAV from an SD card (MPC, SP-404, 1010music Blackbox, Synthstrom Deluge, Teenage Engineering samplers, ...) | `generic_sd_card`, or better, a profile of your own (below) |
 | Any other sampler, with files you copy over yourself | `generic_44k` or `generic_48k`, for the rate it plays: 16-bit stereo WAV, no limits claimed |
 | A DAW or a computer folder | `generic_folder` |
-| The first Elektron Digitakt, Model:Samples and other Elektron samplers | not profiled yet: `fourier devices new`. They hold less, so set `size` |
+| The first Elektron Digitakt, Model:Samples and other Elektron samplers | not profiled yet: a profile of your own (below). They hold less, so set `size` |
 
-`fourier devices list` shows the profiles. For a sampler without one, `fourier devices new`
-fits better than a generic profile: it takes the device's sample rate, folder depth and name
+`fourier devices list` shows the profiles. For a sampler without one, a profile of your own
+fits better than a generic one: it sets the device's sample rate, folder depth and name
 limits. Share the profile in Discussions.
 
 ### Your own device
 
-`fourier devices new` asks what the device plays and how it organizes files. It writes
-`~/.config/fourier/devices/<id>.yaml` with every value marked unverified until you cite the
+Copy a package profile close to your device (`generic_sd_card.yaml` for a card sampler; the
+package's `config/devices` folder, or [on
+GitHub](https://github.com/bvk7787/fourier-samples/tree/main/config/devices)) to
+`~/.config/fourier/devices/<id>.yaml`, change its `id` and `name`, and set what the device
+plays and how it organizes files. Mark each value `status: unverified` until you cite the
 manual. From then on, `fourier render <id>` and `devices = ["<id>"]` in `fourier.toml` use it.
-Each answer can be given as an option instead (`fourier devices new --name "My Sampler" --load
-card --sample-rate 48000 --yes`).
 
 ```bash
-fourier devices new
-fourier devices show my_sampler
+fourier devices show my_sampler     # loads it and shows where each value comes from; `fourier doctor` checks its limits
 fourier render my_sampler
 ```
 
 Your profiles survive an update of Fourier Samples. The [device profile
-guide](device-profiles.md) covers the questions, path limits, where profiles are loaded from,
+guide](device-profiles.md) covers the fields, path limits, where profiles are loaded from,
 what a render does with each value, and how to check a profile against the device's manual.
 
 ## Listening and rating
@@ -389,7 +388,7 @@ other config its own home: `FOURIER_HOME=~/.fourier-other fourier --config ~/oth
 **Two sets from one library**, such as a breaks set and a house set, work the same way: a
 second config with its own `[output]` folders (`fourier setup --to ~/house.toml`, then `fourier
 --config ~/house.toml build`). On an SD card both would sync into the same folder, so give the
-second device profile its own card folder (`fourier devices new --card-dir /Samples/House`).
+second device profile its own card folder (`paths.card_dir`, [your own device](#your-own-device)).
 
 **A cloud-synced library** (iCloud Drive, OneDrive, Dropbox) works best kept downloaded. If it
 isn't, `fourier setup` and `fourier doctor` count the cloud-only files, and a build's analysis

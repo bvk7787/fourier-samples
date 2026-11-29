@@ -138,15 +138,14 @@ has pipx, reinstalls and updating PyTorch.
 | `generic_sd_card` | a sampler that reads WAV from an SD card | `/Fourier/NN_CATEGORY/family`, 44.1 kHz / 16-bit, 128 files a folder, plain-ASCII names; unverified defaults |
 
 Every value in a profile cites the device's manual or says it's a convention or unverified.
-Your device isn't listed? `fourier devices new` writes a profile in a few questions ([your own
-device](https://github.com/bvk7787/fourier-samples/blob/main/docs/usage.md#your-own-device)).
+Your device isn't listed? Copy `generic_sd_card.yaml` into `~/.config/fourier/devices` and edit
+it ([your own device](https://github.com/bvk7787/fourier-samples/blob/main/docs/usage.md#your-own-device)).
 
 ## Safety and trust
 
 **Your library is read-only.** Fourier Samples reads your sample folders and, when they're
 there, the Sononym and Live databases (read-only, and not official APIs, so an app update can
-break the reading). Only `fourier tools import-folder` writes into a library folder, adding
-copies. Everything else it writes:
+break the reading). It never writes into a library folder. What it writes:
 
 | What | Where, by default | Moved by |
 |------|-------------------|----------|

@@ -133,9 +133,8 @@ TEMPO_FOLD = _tunable("TEMPO_FOLD", (90.0, 180.0))
 # octaves' worth (a low edge above half the high one: house 118-140, hip hop 70-100), never
 # out of the range: a fold that would land outside (lo, hi) leaves the loop at its own tempo
 # (fourier/knobs.fold_window). None: no such limit (a range that holds its whole top octave,
-# as 85-180 does). TEMPO_FOLDING: loops fold (always; a build without folding is gone).
+# as 85-180 does). Loops always fold.
 TEMPO_FOLD_RANGE = _tunable("TEMPO_FOLD_RANGE", None)
-TEMPO_FOLDING = True
 # The bands are the tempo knob's default range, 85-180 (fourier/knobs.tempo_bands): 5-BPM
 # bands from 85 to 180, two coarse ones below (60, 75) and one above (190).
 TEMPO_BANDS = _tunable("TEMPO_BANDS", (60, 75, 85, 90, 95, 100, 105, 110, 115, 120, 125, 130, 135, 140,
@@ -800,10 +799,6 @@ NAME_TAGS = {
     "Timpani": ["timpani"], "Xylophone": ["xylophone"], "Vibraphone": ["vibraphone"],
     "Marimba": ["marimba"], "Glockenspiel": ["glockenspiel"],
 }
-# Extra path words, {CATEGORY: [word, ...]}, each a strong path word for the category's first
-# canonical label (metadata/names.path_words). Empty: the built-in words
-# (config/providers/path.yaml) are the ones the name rules read (curate._name_tags).
-PATH_WORDS = {}
 ABLETON_TAGS_BY_CATEGORY = {}
 for _t, _c in ABLETON_TAG_CATEGORY.items():
     ABLETON_TAGS_BY_CATEGORY.setdefault(_c, []).append(_t)
@@ -1217,10 +1212,8 @@ CYMBAL_CRASH_RE = _re.compile(r"(?<![a-z])(?:crash(?:es)?|splash|china)(?![a-z])
 # the tightest path: the M8's 127 (manual p.74) = "/Samples/Fourier/" (17) + "08_DRUMLOOPS/"
 # (13) + a family name of up to FAMILY_NAME_MAX + "/" + STEM_MAX + ".wav" + 2 for a "_2".
 STEM_MAX = _tunable("STEM_MAX", 46)
-# Names: "canonical", a file's source name minus vendor boilerplate, cut in the middle to
-# STEM_MAX (exporter.canonical_stem). ("keep", the source name as it is, only made FAT-safe and
-# cut to STEM_MAX, with a loop's BPM added, is what the retired names setting chose.)
-NAMES = "canonical"
+# Names are canonical: a file's source name minus vendor boilerplate, cut in the middle to
+# STEM_MAX (exporter.canonical_stem).
 # Pack boilerplate stripped from file names, in order (exporter._strip_boilerplate): regexes,
 # case-insensitive. Vendor names and codes go in a library overlay.
 NAME_BOILERPLATE = _tunable("NAME_BOILERPLATE", [r"[ _-]*sample[ _-]?pack(?=[ _-]|$)"])

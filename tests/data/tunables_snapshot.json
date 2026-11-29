@@ -168,10 +168,6 @@
    ]
   }
  },
- "curate.DEFAULT_PER_FAMILY": {
-  "type": "int",
-  "value": 25
- },
  "curate.DRUM_LOOP_TAGS": {
   "type": "tuple",
   "value": {
