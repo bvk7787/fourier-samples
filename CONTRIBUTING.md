@@ -35,6 +35,13 @@ the variants CI runs. Only the golden and the interrupted build are compared wit
 result; the others must pass verify. `tests/test_first_run.py` is a first run end to end, one
 process per command, without Sononym or Live.
 
+In CI a pull request waits on two checks: `gate` (lint, mypy, the fast tests and the synthetic
+golden on Linux, Python 3.12) and `package (build, install, run)` (the wheel installs and runs). The rest (macOS,
+Python 3.11 and 3.14, the end-to-end tests and the golden's variants) runs after each merge to
+main and every Monday. A failure there opens or updates one "CI failing on main" issue, and
+the fix goes in as the next pull request. Run `pytest -m slow` yourself when a change touches a
+whole build, the CLI or the sync and render paths.
+
 `-n auto` runs one worker per CPU (pytest-xdist, in the dev extra). Drop it to run serially,
 which `--pdb` needs. `conftest.py` gives each worker its own `$HOME`, Fourier home, temp folders
 and numba cache, and distributes with `--dist loadgroup`. The end-to-end modules that share one

@@ -79,7 +79,7 @@ installed from.
 
 `uv tool install --reinstall` drops PyTorch and Transformers, so run `fourier setup` afterwards
 to put CLAP back (`fourier doctor` reminds you). uv picks Python 3.11 or later for the tool,
-downloading one if needed. The suite runs on 3.11 to 3.14. An upgrade doesn't touch your config,
+downloading one if needed. CI tests 3.11, 3.12 and 3.14; 3.13 isn't run there. An upgrade doesn't touch your config,
 home, master or releases.
 
 ## Rating files

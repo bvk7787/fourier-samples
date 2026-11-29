@@ -4,7 +4,7 @@ DIAGNOSTIC RETRY, to remove once the flake stays gone: CI on macOS runners faile
 (2026-10-06 on 3.12, 2026-10-06 on 3.14, 2026-10-12 on 3.14) in such a child, which couldn't
 import an installed package ("No module named 'click'", "'click.exceptions'" raised from
 click/types.py, setuptools' "_distutils_hack"); a rerun always passed, Linux never failed. CI
-now precompiles the venv and runs with PYTHONDONTWRITEBYTECODE (ci.yml), the first suspect. On
+now precompiles the venv and runs with PYTHONDONTWRITEBYTECODE (.github/actions/locked-venv), the first suspect. On
 such a failure `run_child` runs the same interpreter with the same env and cwd to report what
 the child sees (its prefix, sys.path, where the missing module resolves, the package folder the
 parent imports it from), warns with that (the pytest summary shows it) and runs the command

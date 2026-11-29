@@ -3,7 +3,7 @@
 Turn a big, messy sample library into small, well-organized folders for your hardware sampler.
 
 [![CI](https://github.com/bvk7787/fourier-samples/actions/workflows/ci.yml/badge.svg)](https://github.com/bvk7787/fourier-samples/actions/workflows/ci.yml)
-![Python 3.11 | 3.12 | 3.13 | 3.14](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13%20%7C%203.14-blue)
+![Python 3.11 to 3.14](https://img.shields.io/badge/python-3.11%20to%203.14-blue)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](https://github.com/bvk7787/fourier-samples/blob/main/LICENSE)
 ![Status: alpha](https://img.shields.io/badge/status-alpha-orange)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/bvk7787/fourier-samples/badge)](https://scorecard.dev/viewer/?uri=github.com/bvk7787/fourier-samples)
@@ -256,8 +256,9 @@ an app update can break the reading. The only command that writes into a library
   posting. The CLAP model was trained on public audio datasets, and
   [THIRD_PARTY_NOTICES.md](https://github.com/bvk7787/fourier-samples/blob/main/THIRD_PARTY_NOTICES.md)
   summarizes their terms.
-- **How it's tested.** The test suite runs in CI on Linux and macOS with Python 3.11 to 3.14.
-  Coverage is measured and mypy checks the source. The suite includes a first run end to end
+- **How it's tested.** Every pull request runs lint, mypy, the fast tests and the synthetic
+  build on Linux. Each merge, and a weekly run, adds macOS, Python 3.11, 3.12 and 3.14, and the
+  end-to-end runs. The suite includes a first run end to end
   without Sononym or Live, and a synthetic library built and compared against a stored result.
   Both check that the library is unchanged afterward
   ([CONTRIBUTING.md](https://github.com/bvk7787/fourier-samples/blob/main/CONTRIBUTING.md)).
