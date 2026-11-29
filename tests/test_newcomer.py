@@ -47,6 +47,7 @@ def test_devices_by_number_or_name():
     assert pick_devices(["9, polysampler"], known, names) == ([], ["9", "polysampler"])
 
 
+@pytest.mark.acceptance("A4")
 def test_setup_takes_a_dragged_folder_and_a_device_number(tmp_path, monkeypatch):
     empty = tmp_path / "Empty"
     empty.mkdir()

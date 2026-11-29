@@ -33,6 +33,7 @@ def _write_master(tmp_path):
     return tmp_path
 
 
+@pytest.mark.acceptance("A15")
 def test_render_converts_format_and_layout(tmp_path):
     master = _write_master(tmp_path / "master")
     out = tmp_path / "out"
@@ -62,6 +63,7 @@ def test_render_deeper_layout_keeps_family_folder(tmp_path):
     assert (out / "SAMPLES" / "01_KICKS" / "909-house-dark").is_dir()
 
 
+@pytest.mark.acceptance("A15")
 def test_card_paths_match_render_layout_and_flag_long_paths(tmp_path):
     master = _write_master(tmp_path / "master")
     dev = _fake_device(folder_depth=3, max_path_length=40)

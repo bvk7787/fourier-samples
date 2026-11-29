@@ -78,6 +78,7 @@ def fake_clap(monkeypatch):
     return calls
 
 
+@pytest.mark.acceptance("A18")
 def test_a_downloaded_model_loads_offline(hf_cache, fake_clap, no_network):
     snap = _snapshot(hf_cache)
     assert CF.cached_snapshot() == snap

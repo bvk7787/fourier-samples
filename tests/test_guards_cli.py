@@ -81,6 +81,7 @@ def _master(root, files=(("KICKS", "fam", "k1.wav"),), user=()):
 # ---------------------------------------------------------------------------
 # fourier build --out
 # ---------------------------------------------------------------------------
+@pytest.mark.acceptance("A13")
 @pytest.mark.parametrize("args", [["build", "KICKS"], ["build", "--all"], ["build", "--base", "v1"]])
 def test_build_refuses_a_master_holding_a_user_file(env, args):
     m = _master(env.master, user=["KICKS/fam/my_resample.wav", "MY SET/live.wav"])
@@ -104,6 +105,7 @@ def _says_release(text: str) -> bool:
     return "a release" in t or "the releases" in t
 
 
+@pytest.mark.acceptance("A13")
 def test_build_refuses_a_release(env):
     rel = _master(env.pub / "releases" / "v1")
     (env.pub / "releases" / "LATEST.txt").write_text("v1\n")
@@ -145,6 +147,7 @@ def test_a_release_published_elsewhere_stays_protected(env, monkeypatch):
     assert (_files(v1), _files(moved)) == before
 
 
+@pytest.mark.acceptance("A13")
 def test_build_refuses_the_library(env):
     before = _files(env.home)
     for out in (env.lib / "Curated", env.lib, env.lib.parent):
@@ -622,6 +625,7 @@ def _device_edit(card, rel):
     return p.read_bytes()
 
 
+@pytest.mark.acceptance("A17")
 @pytest.mark.parametrize("marker", [None, "m8_tracker\n", "m8_tracker (unfinished)\n", "changed"])
 def test_sync_refuses_a_render_that_didnt_finish(env, no_rsync, marker):
     r, vol, card = _synced(env)
@@ -638,6 +642,7 @@ def test_sync_refuses_a_render_that_didnt_finish(env, no_rsync, marker):
     assert _files(card) == before
 
 
+@pytest.mark.acceptance("A17")
 def test_sync_keeps_a_file_the_device_changed(env, no_rsync):
     r, vol, card = _synced(env)
     edited = _device_edit(card, "01_KICKS/a.wav")
@@ -712,6 +717,7 @@ def test_sync_delete_refuses_a_new_only_folder_or_another_devices_render(env, no
     assert res.exit_code == 0 and set(_files(card)) == set(before) | {"02_SNARES/d.wav"}, res.output
 
 
+@pytest.mark.acceptance("A17")
 def test_sync_delete_removes_only_unchanged_files_a_sync_wrote(env, no_rsync):
     r, vol, card = _synced(env, files=("01_KICKS/a.wav", "01_KICKS/b.wav", "02_SNARES/c.wav"))
     edited = _device_edit(card, "01_KICKS/b.wav")

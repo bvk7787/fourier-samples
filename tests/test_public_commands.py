@@ -118,6 +118,7 @@ def test_verify_quick_runs_the_invariants(monkeypatch, tmp_path):
     assert ver[0][0][1] == ("m8_tracker",) and len(ver) == 1
 
 
+@pytest.mark.acceptance("A16")
 def test_render_check_dry_run_and_release(monkeypatch, tmp_path):
     from fourier.packs import render as PR
     chk = _record(monkeypatch, R, "_check_paths")

@@ -31,7 +31,7 @@ VENDORS = ("Vendor A", "Vendor B", "Vendor C")      # three, so no vendor cap em
 FILLED = ("KICKS", "SNARES", "HATS", "CLAPS", "DRUMLOOPS", "SUB", "PADS")
 
 # Runs one fourier command with the stand-in CLAP; FAIL_CATEGORIES=KICKS,PADS (or ALL) makes
-# those categories' builds fail, as a crash part way through would.
+# those categories' builds fail, as a crash part way through would; FAIL_VERIFY=1 fails verify.
 RUNNER = """
 import os, sys
 sys.path[:0] = [{src!r}, {golden!r}]
@@ -63,6 +63,9 @@ if fail:
             raise RuntimeError("stopped for the test")
         return real(session, category, *a, **kw)
     curate.build_taxonomy = build_taxonomy
+if os.environ.get("FAIL_VERIFY"):             # every category builds, then verify fails
+    import fourier.cli.build as B
+    B._run_verify = lambda *a, **kw: False
 from fourier.cli import main
 if __name__ == "__main__":      # macOS spawns worker processes, which import this file
     main(sys.argv[1:], prog_name="fourier")
@@ -294,6 +297,7 @@ def _has(out, text):
     return "".join(text.split()) in "".join(out.split())
 
 
+@pytest.mark.acceptance("A4", "A5", "A8", "A9", "A10", "A11", "A12", "A14")
 @pytest.mark.slow
 def test_a_first_run_without_sononym_or_live(box):
     b = box
@@ -393,6 +397,33 @@ def test_a_first_run_without_sononym_or_live(box):
     out = _flat(b.run("render", "digitakt_2", "--dry-run"))
     assert "locked paths" in out and "SAFE: every path on the device keeps its audio" in out
 
+    # the next builds. Nothing changed: nothing moves
+    def picks():
+        man = manifests.read(b.master / "manifest.json")
+        return {e["src"]: (c, e["out"], e.get("out_md5")) for c, cd in man["categories"].items()
+                for e in cd.get("entries") or ()}
+    before = picks()
+    b.run("build", "--all", "--no-scan")
+    assert picks() == before
+    # a build whose verify fails leaves the master as it was
+    raw = (b.master / "manifest.json").read_bytes()
+    out = _flat(b.run("build", "--all", "--no-scan", ok=False, FAIL_VERIFY="1"))
+    assert "verify failed: the master at" in out and "is unchanged" in out, out
+    assert (b.master / "manifest.json").read_bytes() == raw
+    # a rating takes effect at the next build: a Drop leaves, a Misfiled moves
+    kick = next(src for src, (c, _, _) in sorted(before.items()) if c == "KICKS")
+    snare = next(src for src, (c, _, _) in sorted(before.items()) if c == "SNARES")
+    b.run("review", "rate", str(b.master / "KICKS" / before[kick][1]), "drop")
+    b.run("review", "rate", str(b.master / "SNARES" / before[snare][1]), "misfiled", "--to", "CLAPS")
+    b.run("build", "--all", "--no-scan")
+    after = picks()
+    assert kick not in after and after[snare][0] == "CLAPS", (after.get(kick), after.get(snare))
+    # a release is never overwritten: not without --force, and not one a device's lock uses
+    out = _flat(b.run("publish", "--as-version", "1", ok=False))
+    assert "release v1 already exists" in out
+    out = _flat(b.run("publish", "--as-version", "1", "--force", ok=False))
+    assert "v1 is referenced by device locks (digitakt_2); not overwriting" in out
+
 
 def test_sync_before_any_render_says_to_render(tmp_path):
     b = Sandbox(tmp_path)
@@ -420,6 +451,7 @@ def test_config_show_is_readable(tmp_path):
     assert "TEMPO_BANDS = [" in flat and "your fourier.toml (tempo)" in flat
 
 
+@pytest.mark.acceptance("A3")
 def test_help_and_doctor_create_no_database(tmp_path):
     b = Sandbox(tmp_path)
     b.run("--help")
@@ -554,6 +586,7 @@ def test_a_small_three_vendor_library_fills_its_drums_and_loops(tmp_path):
     assert "Errno" not in out and "manifest.json" not in out and "FX: FX:" not in out
 
 
+@pytest.mark.acceptance("A6")
 @pytest.mark.slow
 def test_a_small_library_gets_a_master_its_size(tmp_path):
     """The same small library with the master scaled to it (scale = "library", the default):
