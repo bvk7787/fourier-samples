@@ -1,0 +1,42 @@
+name: Locked venv
+description: Python, a venv on PATH with the uv.lock versions (core + dev), precompiled
+inputs:
+  python-version:
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+      with:
+        python-version: ${{ inputs.python-version }}
+        cache: pip
+    # the versions in uv.lock: the synthetic golden's audio holds only for these (CLAP and torch
+    # left out: the tests use a stand-in). The venv goes on PATH for every later step, so the
+    # tests' subprocesses find the same packages as pytest (on a macOS runner a child of the
+    # runner's Python once didn't)
+    - name: Install (locked versions; core + dev)
+      shell: bash
+      run: |
+        python -m venv "$RUNNER_TEMP/venv"
+        echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+        . "$RUNNER_TEMP/venv/bin/activate"
+        python -m pip install --upgrade pip uv
+        uv export --frozen --no-hashes --extra dev --no-emit-project > "$RUNNER_TEMP/requirements.lock.txt"
+        python -m pip install -r "$RUNNER_TEMP/requirements.lock.txt"
+        python -m pip install -e . --no-deps
+    # a package may ship a file that doesn't compile (an old example, a template): a warning
+    - name: Precompile the venv and the checkout
+      shell: bash
+      run: python -m compileall -q -j 0 "$RUNNER_TEMP/venv" src tests || echo "::warning::compileall left some files uncompiled"
+    - name: The venv is the Python every step uses, and its children's
+      shell: bash
+      run: |
+        python - <<'EOF'
+        import os, subprocess, sys
+        code = ("import os, sys, click, fourier; "
+                "venv = os.path.realpath(os.path.join(os.environ['RUNNER_TEMP'], 'venv')); "
+                "assert os.path.realpath(sys.prefix) == venv != os.path.realpath(sys.base_prefix), "
+                "(sys.prefix, sys.base_prefix, venv); print(sys.executable, sys.prefix)")
+        exec(code)
+        subprocess.run([sys.executable, "-c", code], check=True)
+        EOF
