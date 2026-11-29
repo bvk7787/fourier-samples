@@ -1,11 +1,12 @@
-"""Library scale: the master's size follows the analyzed library (scale = "library", the
-default; scale = "off" builds the budgets whatever the library's size).
+"""Library scale: the master's size follows the analyzed library (curate_config.LIBRARY_SCALE,
+on; the synthetic golden and the demo turn it off in [advanced] to build their budgets
+whatever the library's size).
 
     f = min(1, samples / (LIBRARY_PER_MASTER x budgets))
 
 samples: the samples a build can place (those with a CLAP embedding, as doctor and `build
 --dry-run` count them); budgets: the total of the categories a build makes (BUDGETS less
-CATEGORIES_OFF, after the categories, files and size knobs). A library with at least
+CATEGORIES_OFF, after the categories and size knobs). A library with at least
 LIBRARY_PER_MASTER usable samples for each file the budgets add up to gets f = 1, and its
 build is exactly what it was before scaling existed. Below 1, per category
 (curate.build_taxonomy, its `scale` argument), with n its usable pool after the filters:
@@ -34,7 +35,7 @@ def live_budgets() -> dict:
 
 
 def factor(samples: int | None, total: int | None = None) -> float:
-    """The library scale factor f in (0, 1]: 1.0 with scale = "off", for an unknown or empty
+    """The library scale factor f in (0, 1]: 1.0 with LIBRARY_SCALE off, for an unknown or empty
     library, and for a library of at least LIBRARY_PER_MASTER x total samples (total: the
     budgets' total, by default that of every category a build makes)."""
     from .curate_config import LIBRARY_PER_MASTER, LIBRARY_SCALE
@@ -117,7 +118,7 @@ def describe(samples: int, files: float, categories: int | None = None, f: float
         cats = f" in up to {categories} categor{'y' if categories == 1 else 'ies'}" if categories is not None else ""
         return (f"Your library has {samples:,} usable samples: the master will hold up to about "
                 f"{round(files):,} files{cats}, fewer once near-duplicates and the categories' "
-                f"gates are taken out (scale = \"library\": it grows with the library up to the "
-                f"style's budgets, reached at {LIBRARY_PER_MASTER} usable samples a file)")
-    why = "scale = \"off\"" if not LIBRARY_SCALE else f"{samples:,} usable samples, enough for them"
+                f"gates are taken out (it grows with the library up to the style's budgets, "
+                f"reached at {LIBRARY_PER_MASTER} usable samples a file)")
+    why = "library scale off" if not LIBRARY_SCALE else f"{samples:,} usable samples, enough for them"
     return f"The style's budgets: about {round(files):,} files ({why})"

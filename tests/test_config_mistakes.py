@@ -24,23 +24,24 @@ def _resolve(cfg, text):
 
 
 def test_a_misspelled_setting_is_named_with_the_one_it_resembles(cfg):
-    r = _resolve(cfg, 'overlya = "mine.yaml"\nloudnes = "hot"\ntempo = "85-180"\n')
+    r = _resolve(cfg, 'overlya = "mine.yaml"\nsise = "4GB"\ntempo = "85-180"\n')
     said = " ".join(r.warnings)
     assert "'overlya'" in said and "did you mean overlay?" in said
-    assert "'loudnes'" in said and "did you mean loudness?" in said
+    assert "'sise'" in said and "did you mean size?" in said
     assert "tempo" not in said                              # a known knob is no warning
 
 
 def test_every_key_fourier_reads_is_known(cfg):
     r = _resolve(cfg, 'library = ["/x"]\ndevices = ["m8_tracker"]\n'
                       'sononym_db = "/x.db"\nproviders = ["path"]\n'
-                      'loudness = "hot"\n[output]\nmaster = "/m"\n[sources]\nvendor_max = 0.5\n'
-                      '[advanced]\nLOOP_LIMIT_DB = 2.0\n')
+                      'size = "fixed"\ntempo = "85-180"\nvendors = "auto"\ncategories = { VOX = 1 }\n'
+                      '[output]\nmaster = "/m"\n[sources]\nvendor_max = 0.5\n'
+                      '[advanced]\nSTORAGE_SHARE = 0.4\n')
     assert r.warnings == []
 
 
 def test_an_overlay_key_nothing_reads_is_named(cfg):
-    (cfg / "mine.yaml").write_text("tempo: 85-180\nadvance:\n  LOOP_LIMIT_DB: 2.0\n")
+    (cfg / "mine.yaml").write_text("tempo: 85-180\nadvance:\n  STORAGE_SHARE: 0.4\n")
     r = _resolve(cfg, 'overlay = "mine.yaml"\n')
     assert any("mine.yaml" in w and "did you mean advanced?" in w for w in r.warnings), r.warnings
 

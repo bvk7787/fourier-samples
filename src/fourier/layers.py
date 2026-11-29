@@ -6,7 +6,7 @@ Precedence, lowest to highest:
   3. fourier.toml's own knobs and [advanced] table
   4. --set KEY=VALUE on the command line
 Within a file, its add_categories table comes first (below), then its knobs (categories,
-tempo, loudness, ...: fourier/knobs.py), then its [advanced] table.
+tempo, size, ...: fourier/knobs.py), then its [advanced] table.
 
 Where fourier.toml is found: --config PATH, else $FOURIER_CONFIG, else ./fourier.toml,
 else ~/.config/fourier/fourier.toml. FOURIER_CONFIG=none turns every layer off (the
@@ -17,7 +17,7 @@ defaults apply untouched.
     overlay = "~/.config/fourier/my-library.yaml"
     tempo = "85-180"                    # Tier 1 knobs (fourier/knobs.py), in any layer
     [advanced]
-    LOOP_LIMIT_DB = 3.0                 # or "curate_config.LOOP_LIMIT_DB"
+    VENDOR_MAX_SHARE = 0.3              # or "curate_config.VENDOR_MAX_SHARE"
 
     # an overlay (YAML)
     tempo: 85-180
@@ -45,7 +45,7 @@ becomes a tuple or set where the default is one, a string becomes a regex (with 
 default's flags), dict keys take the default's key type.
 
 A setting that's gone is in RETIRED: a config that still sets it loads, with one warning
-(`preset = "breaks-acid"` among them). One that became a constant in the code is in
+(`preset = "breaks-acid"` and the retired knobs at their defaults among them). One that became a constant in the code is in
 CONSTANTS: setting it is a ConfigError.
 
 resolve() returns the overrides and where each came from; write() puts them in a
@@ -75,6 +75,7 @@ PRESETS_IN_USE = frozenset({"breaks-acid"})
 
 
 ANY = object()          # Retired.value: whatever the config sets it to
+NONE = object()         # Retired.value: no value builds the same now (every one is an error)
 
 
 @dataclass(frozen=True)
@@ -82,10 +83,22 @@ class Retired:
     """A setting that's gone. why: what to tell the user. value: ANY when no value changes a
     pick any more (any value warns and is ignored); else the value builds always use now (that
     value warns, any other is a ConfigError, since the build would differ from what was asked).
-    error: that ConfigError's own words, with {fix} for "delete the line" (else a generic one)."""
+    error: that ConfigError's own words, with {fix} for "delete the line" (else a generic one).
+    uses: what builds always use now, in words, when repr(value) doesn't say it."""
     why: str
     value: object = ANY
     error: str | None = None
+    uses: str | None = None
+
+    def using(self) -> str:
+        return self.uses or repr(self.value)
+
+
+def _knob(name: str, default, uses: str | None = None) -> Retired:
+    """A retired knob (fourier/knobs.py): its default value warns, any other is a ConfigError."""
+    using = uses or f'{name} = "{default}"'
+    return Retired(f"builds always use {using}", default,
+                   f"the {name} setting is gone and builds always use {using}; {{fix}}", using)
 
 
 _NEEDS_SONONYM = "Fourier needs Sononym now"
@@ -113,54 +126,93 @@ RETIRED: dict[str, Retired] = {
                       "style; docs/usage.md, \"The style\")"),
     # an overlay's description line (overlays were private presets)
     "description": Retired("presets are gone"),
+    # knobs (fourier.toml and overlay keys): builds use what was their default
+    "loudness": _knob("loudness", "standard"),
+    "retune": _knob("retune", "detect"),
+    "stereo": _knob("stereo", "fold-near-mono"),
+    "names": _knob("names", "canonical"),
+    "sets": _knob("sets", "on"),
+    "fold": _knob("fold", "auto"),
+    "words": _knob("words", {}, "the built-in words"),
+    "scale": _knob("scale", "library", 'scale = "library" (`[advanced] LIBRARY_SCALE = false` '
+                   'builds the full budgets on a small library)'),
+    "files": _knob("files", NONE, "the budgets, scaled to the library (`size` fits the master to a card)"),
 }
 
 
-# Settings that became plain constants in the curation modules (their classes were correctness,
-# engine and rules: values nobody tuned). A config that still sets one fails with
+# Settings that became plain constants in the curation modules: values nobody tuned (classes
+# correctness, engine and rules), the style's own values (taste) and what the retired knobs
+# set (loudness, retune, stereo, names, sets, fold, words). A config that still sets one fails with
 # constant_error(), so a value the build would ignore never goes unnoticed. RETIRED is
 # checked first.
 _CONSTANTS_BY_MODULE = {
     "curate_config": """
-        ACOUSTIC_NAME_EXCLUDE ACOUSTIC_NAME_RE ACOUSTIC_SOURCE_MIN ADD_ALLOWANCE ADD_ROUTE_MIN
-        ATTACK_START_FRAC BPM_NAME_GUARD BPM_NAME_RE CURATION_SEED CYMBAL_CRASH_RE CYMBAL_RIDE_RE
-        DEMO_PATH DRUMLOOP_BASS_NAME_RE DRUMLOOP_KEY_NAME_RE DRUMLOOP_MUSIC_DIR_RE
-        DRUMLOOP_STYLE_CONTENT_RE DRUMLOOP_STYLE_SPARE_RE DRUM_ABBR_NOT_FOLDER_RE
-        DRUM_HITS_FOLDER_RE DRUM_NAME_FROM DRUM_NAME_RULES DRUM_NAME_TONAL_RE EDGE_FADE_MS
-        EDGE_HOT_DB EDITION_DUR_TOL EDITION_SUFFIX_RE END_FADE_MS END_HOT_DB FX_FALL_NAME_RE
-        FX_FOLDER_NOT FX_FOLDER_RE FX_RISE_NAME_RE FX_TRANSITION_FROM FX_TRANSITION_NAME_RE
-        FX_TRANSITION_NOT_RE HAT_CLOSED_RE HAT_OPEN_MIN_S HAT_OPEN_RE HIT_LEAD_FLOOR_DB
-        INSTRUMENT_WORDS IR_PATH_RE KEYBOARD_NAME_RE KEYS_CHORD_MAX_DUR KEYS_CHORD_NAME_RE
-        KEYS_CLAP_MARGIN KEYS_EXCLUDE KEYS_MIN_HARMONICITY KEYS_PHRASE_NAME_RE KEY_NOISE_CATS
-        KEY_NOISE_NAME_RE LOOP_DIR_ONESHOT_CATS LOOP_FULL_RE LOOP_TOPS_RE MALLET_INSTRUMENTS
-        MALLET_NAME_RE NAME_OVERRIDES NAME_OVERRIDE_SKIP NAME_OVERRIDE_VETO NAME_TAGS
-        NUMBER_NOTE_TOL NUMBER_SET_MAJORITY ONESHOT_TAIL_RMS ORCH_PATH_INSTRUMENT_RE ORGAN_NAME_RE
-        OVERRIDE_MAX_SHARE PERC_SOURCE_NOT_RE PHASE_FIX_CORR PHASE_FIX_DRUM_CATS PHASE_FIX_DRUM_CORR
-        PHASE_FIX_DRUM_LOSS_DB PHASE_FIX_LOSS_DB PHASE_WARN_CORR PHRASE_ACID_RE PHRASE_BASS_RE
-        PHRASE_CHORDS_RE PHRASE_DIR_STRONG_RE PHRASE_GENRE_RE PHRASE_INSTRUMENTS PHRASE_LOOP_DIR_RE
-        PHRASE_NOT_RE PHRASE_ONESHOT_DIR_RE PITCH_SPREAD_MAX PITCH_VOICED_MIN PLUCKED_NAME_RE
-        PREVIEW_PATH_RE QUIET_RMS_DB ROTATE_AGREE ROTATE_MAX_MS ROTATE_MAX_SIXTEENTH ROTATE_MIN_MS
-        ROTATE_ON_GRID_MAX ROTATE_PREROLL_MS ROTATE_QUIET_HEAD_DB ROTATE_SEAM_MS ROTATE_SKIP_RE
-        ROTATE_TOL_MS ROUTED_MAX_SHARE SAMPLE_CHAIN_PATH_RE SCRATCH_FROM SCRATCH_NAME_EXCLUDE
-        SCRATCH_NAME_RE SOFT_LAYER_GAP_DB SOFT_LAYER_PEAK_DB STAB_CHORD_FROM STAB_CHORD_NAME_RE
-        STAB_MOVE_EXCLUDE STAB_NAME_EXCLUDE STAB_NAME_RE STRING_NAME_RE VOX_CHOIR_RE
+        ACOUSTIC_NAME_EXCLUDE ACOUSTIC_NAME_RE ACOUSTIC_SOURCE_MIN ADD_ALLOWANCE
+        ADD_ROUTE_MIN ATTACK_START_FRAC BLIP_PHRASES BPM_NAME_GUARD BPM_NAME_RE
+        BREAK_ANTI_PHRASES BREAK_PHRASES CLAP_PHRASES CURATION_SEED CYMBAL_CRASH_RE
+        CYMBAL_PHRASES CYMBAL_RIDE_RE DEMO_PATH DRUMLOOP_BASS_NAME_RE DRUMLOOP_BREAK_MIN
+        DRUMLOOP_DUR_MAX DRUMLOOP_HAR_MAX DRUMLOOP_KEY_NAME_RE DRUMLOOP_MUSIC_DIR_RE
+        DRUMLOOP_STYLE_CONTENT_RE DRUMLOOP_STYLE_EXCLUDE DRUMLOOP_STYLE_SPARE_RE
+        DRUM_ABBR_NOT_FOLDER_RE DRUM_HITS_FOLDER_RE DRUM_LEVEL_CATS DRUM_LEVEL_OVER_DB
+        DRUM_MACHINES DRUM_MACHINE_CATS DRUM_NAME_FROM DRUM_NAME_RULES DRUM_NAME_TONAL_RE
+        DUR_CAP EDGE_FADE_MS EDGE_HOT_DB EDITION_DUR_TOL EDITION_SUFFIX_RE END_FADE_MS
+        END_HOT_DB FOLD_ANYWAY_RE FX_BAND_PHRASES FX_BAND_SHARE FX_FALL_NAME_RE
+        FX_FOLDER_NOT FX_FOLDER_RE FX_PHRASES FX_RISE_NAME_RE FX_SCRATCH_PHRASES
+        FX_TRANSITION_FROM FX_TRANSITION_NAME_RE FX_TRANSITION_NOT_RE GENRE_SUPPORT_MIN
+        GENRE_WORDS HAT_CLOSED_RE HAT_OPEN_MIN_S HAT_OPEN_RE HAT_PHRASES HIT_LEAD_FLOOR_DB
+        INSTRUMENT_CAP INSTRUMENT_WORDS INSTR_DIMS INSTR_PHRASES IR_PATH_RE JUNGLE_BPM
+        JUNGLE_TEMPO_TOKEN KEYBOARD_NAME_RE KEYS_CHORD_MAX_DUR KEYS_CHORD_NAME_RE
+        KEYS_CLAP_MARGIN KEYS_EXCLUDE KEYS_MIN_HARMONICITY KEYS_PHRASE_NAME_RE
+        KEY_NOISE_CATS KEY_NOISE_NAME_RE KICK_PHRASES LEVEL_CATS LEVEL_MAX_UP_DB
+        LEVEL_TOL_DB LEVEL_WINDOW_MS LIBRARY_PER_MASTER LIMIT_MS LOOP_DIR_ONESHOT_CATS
+        LOOP_DIR_ONESHOT_MAX_S LOOP_FULL_RE LOOP_LIMIT_DB LOOP_TOPS_RE MACHINE_SHARE
+        MALLET_INSTRUMENTS MALLET_NAME_RE MONO_CATS NAMES NAME_EXCLUDE_WORDS NAME_OVERRIDES
+        NAME_OVERRIDE_SKIP NAME_OVERRIDE_VETO NAME_PHRASES NAME_SUPPORT_FULL
+        NAME_SUPPORT_MIN NAME_TAGS NAME_TOPK NEAR_MONO_SIDE_DB NO_FOLD_RE NUMBER_NOTE_TOL
+        NUMBER_SET_MAJORITY ONESHOT_RMS_CEIL_DB ONESHOT_TAIL_RMS ORCH_PATH_INSTRUMENT_RE
+        ORGAN_NAME_RE OVERRIDE_MAX_SHARE PAD_PHRASES PATH_WORDS PERC_PHRASES
+        PERC_SOURCE_NOT_RE PHASE_FIX_CORR PHASE_FIX_DRUM_CATS PHASE_FIX_DRUM_CORR
+        PHASE_FIX_DRUM_LOSS_DB PHASE_FIX_LOSS_DB PHASE_WARN_CORR PHRASE_ACID_RE
+        PHRASE_BASS_RE PHRASE_CHORDS_RE PHRASE_DIMS PHRASE_DIR_STRONG_RE PHRASE_DUR
+        PHRASE_GENRE_RE PHRASE_INSTRUMENTS PHRASE_LOOP_DIR_RE PHRASE_NOT_RE
+        PHRASE_ONESHOT_DIR_RE PHRASE_ROLE_PHRASES PHRASE_ROLE_SHARE PIANO_ANCHOR PIANO_ANTI
+        PITCH_SPREAD_MAX PITCH_VOICED_MIN PLUCKED_NAME_RE PREVIEW_PATH_RE QUIET_RMS_DB
+        RETUNE_CATS RETUNE_DETECT_CATS RETUNE_MAX_SEMIS ROTATE_AGREE ROTATE_MAX_MS
+        ROTATE_MAX_SIXTEENTH ROTATE_MIN_MS ROTATE_ON_GRID_MAX ROTATE_PREROLL_MS
+        ROTATE_QUIET_HEAD_DB ROTATE_SEAM_MS ROTATE_SKIP_RE ROTATE_TOL_MS ROUTED_MAX_SHARE
+        SAMPLE_CHAIN_PATH_RE SCALED_FOLDER_FILES SCALED_FOLDER_MIN_FILES SCALED_KEEP_ALL
+        SCALED_MIN_FILES SCRATCH_FROM SCRATCH_NAME_EXCLUDE SCRATCH_NAME_RE SET_SPREAD_RANGE
+        SIBLING_CAP SIBLING_CAP_BY_CAT SIBLING_CAP_CATS SIBLING_SETS_ONLY SNARE_PHRASES
+        SOFT_LAYER_GAP_DB SOFT_LAYER_PEAK_DB STAB_CHORD_FROM STAB_CHORD_NAME_RE
+        STAB_MOVE_EXCLUDE STAB_NAME_EXCLUDE STAB_NAME_RE STAB_PHRASES STRING_NAME_RE
+        SUB_PHRASES SYNTH_MACHINES SYNTH_MACHINE_CATS SYNTH_PHRASES TEMPO_FOLDING
+        TOM_PHRASES TOPS_PHRASES VOX_CHOIR_RE VOX_CHOIR_SHARE VOX_PHRASES WAVE_DIMS
         WAVE_KIT_CYCLE_MAX_S WAVE_MAX_DUR WAVE_MIN_SAMPLES WAVE_NOT_PATH_RE WAVE_PATH_RE
-        WAVE_SINGLE_MAX_SAMPLES WIND_NAME_RE WIND_RESERVE_NOT_RE
+        WAVE_PHRASES WAVE_SINGLE_MAX_SAMPLES WIND_NAME_RE WIND_RESERVE_NOT_RE
     """,
     "curate": """
         BAR_COUNTS BAR_TOL_BEATS CATEGORY_COPY_COS CHAIN_GUARD_REGULAR CHAIN_GUARD_STRICT
-        CHAIN_REGULAR_CV COPY_GATE_RATE COPY_GATE_SECONDS COPY_GATE_XCORR COPY_SECONDS COPY_SHARE
-        COPY_XCORR CROSS_COPY_COS DC_FIX DC_HPF_HZ EDITION_COPY_COS GROOVE_HOP GROOVE_MAX_LAG_S
-        GROOVE_MAX_S GROOVE_PAD GROOVE_SAME_MIN INSTRUMENT_COPY_COS INSTR_TAIL_FLOOR_DB
-        KEYS_FAMILY_SHARE KEYS_PHRASE_WORDS LOOP_GUARD_ONSET LOOP_GUARD_TAG_AND_ONSET
-        LOOP_GUARD_TAG_OR_ONSET LOOP_PAD_DBFS LOOP_QUIET_DB LOOP_SILENT_DB MAX_GAIN_DB MERGE_COS
-        NAMED_BAR_COUNTS NAME_SHARE NAME_TEMPO_TOL_MS NEAR_DUP_COS NOTE_CONF PEAK_CEILING_DB
-        QUAL_WEIGHT RELEASE_QUIET_DB SIBLING_COS STICKY_SHARE TAIL_FADE_MS TAIL_PEAK_FLOOR_DB
-        TEMPO_DERIVE_TOL TRIM_FLOOR_DB TRIM_PAD_MS
+        CHAIN_REGULAR_CV COPY_GATE_RATE COPY_GATE_SECONDS COPY_GATE_XCORR COPY_SECONDS
+        COPY_SHARE COPY_XCORR CROSS_COPY_COS DC_FIX DC_HPF_HZ EDITION_COPY_COS FAVOR_WEIGHT
+        GROOVE_HOP GROOVE_MAX_LAG_S GROOVE_MAX_S GROOVE_PAD GROOVE_SAME_MIN
+        INSTRUMENT_COPY_COS INSTR_TAIL_FLOOR_DB KEYS_FAMILY_SHARE KEYS_PHRASE_WORDS
+        LOOP_GUARD_ONSET LOOP_GUARD_TAG_AND_ONSET LOOP_GUARD_TAG_OR_ONSET LOOP_PAD_DBFS
+        LOOP_QUIET_DB LOOP_RMS_DB LOOP_SILENT_DB LOOP_SILENT_SHARE_MAX MAX_GAIN_DB MERGE_COS
+        NAMED_BAR_COUNTS NAME_SHARE NAME_TEMPO_TOL_MS NEAR_DUP_COS NOTE_CONF NOTE_WINDOW
+        NOTE_WINDOW_DEFAULT PEAK_CEILING_DB QUAL_WEIGHT RELEASE_QUIET_DB SIBLING_COS
+        STICKY_SHARE TAIL_FADE_MS TAIL_PEAK_FLOOR_DB TEMPO_DERIVE_TOL TRIM_FLOOR_DB
+        TRIM_PAD_MS
+    """,
+    "naming": """
+        BAND_DEFAULT CATEGORY_NOUN CLAP_Z CLAP_Z_FALLBACK DIM_SIGNALS DIM_WEIGHT LOOP_DIMS
+        NAME_CAP NAME_MAX_CHARS NOUN_DROP NO_TUNE_CATS ONESHOT_DIMS SUB_WORD TONAL_DIMS
+        TRAIT_CONFLICTS TRAIT_GATES TRAIT_MIN_Z
     """,
     "sets": """
-        KIT_LEVEL_TOL_DB ONSET_MIN_RISE_DB SLICE_BARS SLICE_BAR_ERR SLICE_MIN_HITS SLICE_READY
-        SLICE_STEP SLICE_TOL_S SWING_FLAG
+        KIT_ACOUSTIC_MAX KIT_COUNT KIT_GENERIC KIT_LEVEL_DB KIT_LEVEL_TOL_DB KIT_MACHINE_MAX
+        KIT_NAME_DROP KIT_PER_ROLE KIT_REQUIRED KIT_ROLES KIT_TAKE_RE KIT_UNDER_DB
+        ONSET_MIN_RISE_DB ROLE_NAME SETS_ON SLICE_BARS SLICE_BAR_ERR SLICE_MIN_HITS
+        SLICE_READY SLICE_STEP SLICE_TOL_S SWING_FLAG
     """,
 }
 CONSTANTS = frozenset(f"{m}.{n}" for m, names in _CONSTANTS_BY_MODULE.items()
@@ -194,7 +246,7 @@ def retired(key: str, value, where: str) -> str | None:
             shown = f'"{value}"' if isinstance(value, str) else repr(value)
             raise ConfigError(f"`{name} = {shown}` in {where}: {got.error.format(fix=fix)}")
         raise ConfigError(f"`{name}` in {where} is gone ({got.why}), and builds always use "
-                          f"{got.value!r} now; {fix}")
+                          f"{got.using()} now; {fix}")
     return f"`{name}` in {where} no longer does anything: {got.why}; {fix}"
 
 

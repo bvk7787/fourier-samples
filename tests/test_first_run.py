@@ -353,7 +353,7 @@ def test_a_first_run_with_sononym_without_live(box):
     out = _flat(b.run("doctor"))
     assert "NEXT samples in the database" in out and "NEXT CLAP index" in out and "FAIL" not in out
     assert "OK build time: about 2 min for the first" in out and "can't estimate" not in out
-    # a small library's master scales down to it (scale = "library", the default)
+    # a small library's master scales down to it (the default)
     assert f"OK master size: Your library has {b.n_files} audio files: the master will hold up to about" in out
 
     out = _flat(b.run("tools", "scan"))
@@ -499,7 +499,6 @@ def test_a_small_three_vendor_library_fills_its_drums_and_loops(tmp_path):
     stay out of the drum loops without Live, the CLAP gate's floor fills the drum loops to
     their minimum, what the library can't fill is named with its reasons, and the audio
     libraries' warnings stay out of the output."""
-    import re
     b = Sandbox(tmp_path, make=make_small_library)
     assert b.n_files == 48
     out = _flat(b.run("setup", "--yes", "--library", str(b.lib), "--device", "m8_tracker",
@@ -508,8 +507,8 @@ def test_a_small_three_vendor_library_fills_its_drums_and_loops(tmp_path):
     # the full budgets and minimum (6), not scaled to the library: the floors that fill a
     # category to its minimum are what this test is about (the next test scales it)
     toml = b.user / ".config" / "fourier" / "fourier.toml"
-    toml.write_text(re.sub(r"^(devices = .*)$", r'\1\nscale = "off"', toml.read_text(), count=1, flags=re.M))
-    assert 'scale = "off"' in toml.read_text()
+    assert "[advanced]" not in toml.read_text()
+    toml.write_text(toml.read_text() + "\n[advanced]\nLIBRARY_SCALE = false\n")
     assert "for the first build to do" in out and "nothing that would stop a build" in out
     assert "WARN build time" not in out and "can't estimate" not in out
     # a dry run (every category, without --all) writes nothing, not even the resolved config
@@ -616,16 +615,16 @@ def test_a_small_three_vendor_library_fills_its_drums_and_loops(tmp_path):
 @pytest.mark.acceptance("A6")
 @pytest.mark.slow
 def test_a_small_library_gets_a_master_its_size(tmp_path):
-    """The same small library with the master scaled to it (scale = "library", the default):
+    """The same small library with the master scaled to it (the default):
     every category with a few usable samples builds, each keeps what it has (no floor needs to
     readmit a gated loop), folders are few and small, verify holds the build to its recorded
     budgets, and doctor, setup, the dry run and the build say how big the master will be."""
     b = Sandbox(tmp_path, make=make_small_library)
     out = _flat(b.run("setup", "--yes", "--library", str(b.lib), "--device", "m8_tracker",
                       "--no-clap"))
-    assert "the master scales down to it (scale = \"library\"), and a category builds from 2 usable" in out
+    assert "the master scales down to it, and a category builds from 2 usable" in out
     assert "OK master size: Your library has 48 audio files: the master will hold up to about" in out
-    assert "scale: library (the master follows the library's size" in _flat(b.run("config", "show"))
+    assert "library scale: on (the master follows the library's size" in _flat(b.run("config", "show"))
     out = _flat(b.run("build", "--all"))
     assert "Your library has 48 usable samples: the master will hold up to about" in out
     assert "KICKS: budget 6 (the style's" in out and "minimum 2, 1 folder" in out

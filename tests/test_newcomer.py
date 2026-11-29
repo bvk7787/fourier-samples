@@ -60,7 +60,7 @@ def test_setup_takes_a_dragged_folder_and_a_device_number(tmp_path, monkeypatch)
     drag = (lambda p: _esc(p) if os.name != "nt" else str(p))
     answers = "\n".join([drag(empty), drag(lib),         # an empty folder is asked again
                          "", "1",                         # no device default: asked again
-                         "1", "2", "BLIPS, 16",           # starter size, as-is, two left out
+                         "1", "BLIPS, 16",                # starter size, two left out
                          "y"]) + "\n"
     r = CliRunner().invoke(main, ["setup", "--to", str(target), "--no-clap",
                                   "--no-build"], input=answers)
@@ -69,7 +69,8 @@ def test_setup_takes_a_dragged_folder_and_a_device_number(tmp_path, monkeypatch)
     assert "digitakt_2" in text, r.output
     import tomllib
     doc = tomllib.loads(text)
-    assert doc["size"] == "1GB" and doc["retune"] == "off" and doc["names"] == "keep"
+    from fourier import layers
+    assert doc["size"] == "1GB" and not set(doc) & set(layers.RETIRED)     # no retired setting
     assert doc["sononym_db"] == str(lib / "sononym.db")
     assert doc["categories"] == {"BLIPS": "off", "WAVES": "off"}
     assert "minutes to load with Transfer" in " ".join(r.output.split())
@@ -86,9 +87,9 @@ def _wav(path):
 def test_a_config_typed_with_smart_quotes_still_loads(tmp_path):
     from fourier import layers
     p = tmp_path / "fourier.toml"
-    p.write_text('vendors = “auto”\nwords = { KICKS = [“bombo”] }\n')
+    p.write_text('vendors = “auto”\nsources = { favor = [“bombo”] }\n')
     doc = layers._read(p)
-    assert doc["vendors"] == "auto" and doc["words"] == {"KICKS": ["bombo"]}
+    assert doc["vendors"] == "auto" and doc["sources"] == {"favor": ["bombo"]}
 
 
 def test_a_broken_config_names_config_edit(tmp_path):
@@ -98,7 +99,7 @@ def test_a_broken_config_names_config_edit(tmp_path):
     p.write_text("vendors = auto\n")
     with pytest.raises(ConfigError, match=r'line 1 \(vendors = auto\): a value that needs quotes'):
         layers._read(p)
-    p.write_text('words = { KICKS = ["bombo" }\n')
+    p.write_text('sources = { favor = ["bombo" }\n')
     with pytest.raises(ConfigError, match=r"line 1 .*isn't closed"):
         layers._read(p)
 

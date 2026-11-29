@@ -384,7 +384,7 @@
  },
  "fourier config": {
   "group": true,
-  "help": "Your settings: what the config layers resolve to (overlay, fourier.toml, --set),\nwhat each setting does, and `config edit` to change them.\n\n\b\n  fourier config edit              # open fourier.toml in your text editor\n  fourier config show              # what's in effect, and where each value came from\n  fourier config explain words     # what one setting does",
+  "help": "Your settings: what the config layers resolve to (overlay, fourier.toml, --set),\nwhat each setting does, and `config edit` to change them.\n\n\b\n  fourier config edit              # open fourier.toml in your text editor\n  fourier config show              # what's in effect, and where each value came from\n  fourier config explain tempo     # what one setting does",
   "hidden": false,
   "params": [],
   "short_help": "Show, explain or edit your settings (fourier.toml)."
@@ -398,7 +398,7 @@
  },
  "fourier config explain": {
   "group": false,
-  "help": "One tunable: its class, the knob that sets it, its default and current value. A knob\n(scale, size, tempo, ...): what it does and the tunables behind it. `categories`\ninstead: every folder the taxonomy makes, with example files.",
+  "help": "One tunable: its class, the knob that sets it, its default and current value. A knob\n(size, tempo, ...): what it does and the tunables behind it. `categories`\ninstead: every folder the taxonomy makes, with example files.",
   "hidden": false,
   "params": [
    {
@@ -2081,26 +2081,6 @@
     "required": false,
     "show_default": false,
     "type": "text"
-   },
-   {
-    "choices": [
-     "prepared",
-     "as-is"
-    ],
-    "default": "None",
-    "help": "prepared: melodic one-shots tuned to C, loops levelled, tidy names (the default); as-is: every sound as it is, with its own name",
-    "hidden": false,
-    "is_flag": false,
-    "kind": "Option",
-    "multiple": false,
-    "name": "processing",
-    "nargs": 1,
-    "opts": [
-     "--processing"
-    ],
-    "required": false,
-    "show_default": false,
-    "type": "choice"
    },
    {
     "default": "None",

@@ -51,7 +51,7 @@ def test_the_synthetic_library_scaled_builds_every_category(tmp_path):
     """The scaled path end to end (synthetic_build.py --scale): the style's own budgets (about
     11,600 files) scaled to the 280-file library, so every category keeps what it has in one
     or two folders (a folder per tempo range for the loops), kits and slices are made, and
-    verify passes against the recorded budgets. The golden above builds with scale = "off"."""
+    verify passes against the recorded budgets. The golden above builds with LIBRARY_SCALE off."""
     r = run_child([sys.executable, str(ROOT / "tests" / "golden" / "synthetic_build.py"),
                    str(tmp_path / "work"), "--scale"])
     assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]

@@ -7,9 +7,9 @@
 # tests/test_tunables_inventory.py fails when a tunable is added or removed without a line here.
 #
 # Classes:
-#   knob         the mechanism behind a knob (loudness, retune, stereo, tempo, fold, size,
-#                scale, sources, names, categories, vendors, words, sets); advanced can still override it
-#   taste        the style Fourier builds (budgets, prompts, naming dimensions, kit recipe)
+#   knob         the mechanism behind a knob (devices, categories, tempo, size, sources,
+#                vendors); advanced can still override it
+#   taste        the style Fourier builds; the rest of it is constants in the code
 #   taxonomy     which categories exist and how they relate: taxonomy.yaml
 #   vendor       Sononym or Ableton vocabulary: provider mapping files
 #   library      rules that only match one person's packs: their private overlay
@@ -22,7 +22,6 @@ curate_config:
   ADDED_CATEGORIES: library
   MACHINE_ALIASES: library
   INSTRUMENT_PACKS: library
-  INSTRUMENT_CAP: taste
   INSTRUMENT_LABELS_EXTRA: library
   VENDOR_MAX_SHARE: knob:sources
   VENDORS: knob:vendors
@@ -35,63 +34,27 @@ curate_config:
   ORCH_PACK_EXCLUDE: library
   TEMPO_FOLD: knob:tempo
   TEMPO_FOLD_RANGE: knob:tempo
-  TEMPO_FOLDING: knob:fold
   TEMPO_BANDS: knob:tempo
-  NO_FOLD_RE: taste
-  FOLD_ANYWAY_RE: taste
   CLASSIC_BREAK_RE: library
   CLASSIC_BREAK_PATH_RE: library
   TEMPO_BAND_MIN: knob:tempo
   TOPS_TEMPO_BANDS: knob:tempo
   INST_ROUTED_PACKS: library
-  INSTR_PHRASES: taste
-  INSTR_DIMS: taste
-  PIANO_ANCHOR: taste
-  PIANO_ANTI: taste
   PIANO_POOL_LABELS: taxonomy
-  KICK_PHRASES: taste
-  SNARE_PHRASES: taste
-  HAT_PHRASES: taste
-  SUB_PHRASES: taste
-  SYNTH_PHRASES: taste
-  CLAP_PHRASES: taste
-  TOM_PHRASES: taste
-  PERC_PHRASES: taste
-  CYMBAL_PHRASES: taste
   FX_PROMPTS_EXTRA: library
-  FX_PHRASES: taste
-  VOX_PHRASES: taste
   CLASSIC_BREAK_PROMPTS: library
-  BREAK_PHRASES: taste
-  BREAK_ANTI_PHRASES: taste
-  TOPS_PHRASES: taste
-  FX_BAND_SHARE: taste
-  FX_SCRATCH_PHRASES: taste
-  NAME_EXCLUDE_WORDS: taste
-  NAME_PHRASES: taste
   WAVE_PATH_WORDS: library
-  WAVE_PHRASES: taste
-  WAVE_DIMS: taste
-  DUR_CAP: taste
   PHRASES_CATEGORY: taxonomy
-  PHRASE_DUR: taste
   PHRASE_TEMPO_BANDS: knob:tempo
   PHRASE_BASS_TAGS: vendor
   PHRASE_CHORDS_TAGS: vendor
   PHRASE_ROLES: taxonomy
-  PHRASE_ROLE_SHARE: taste
-  PHRASE_ROLE_PHRASES: taste
   PHRASE_PHRASES: internal
-  PHRASE_DIMS: taste
   FX_BANDS: vendor
   FX_AB_BANDS: vendor
   FX_SYNTH_SON: vendor
   FX_DRUM_SON: vendor
-  FX_BAND_PHRASES: taste
   LOOP_KIT_TAGS: vendor
-  PAD_PHRASES: taste
-  STAB_PHRASES: taste
-  BLIP_PHRASES: taste
   ORCH_ABLETON_TAGS: vendor
   MALLET_ABLETON_TAGS: vendor
   ACOUSTIC_ABLETON_TAGS: vendor
@@ -100,10 +63,6 @@ curate_config:
   PERC_SOURCE_RE: library
   ORCH_PATH_RE: library
   ORCH_ROOTS: library
-  DRUMLOOP_STYLE_EXCLUDE: taste
-  DRUMLOOP_DUR_MAX: taste
-  DRUMLOOP_BREAK_MIN: taste
-  DRUMLOOP_HAR_MAX: taste
   CATEGORIES: taxonomy
   KEYS_CHORD_HOME: taxonomy
   PACK_HOME: library
@@ -114,70 +73,30 @@ curate_config:
   NAMEABLE_VENDORS: library
   NAMEABLE_EXTRA: library
   ABLETON_TAG_CATEGORY: vendor
-  PATH_WORDS: knob:words
   ABLETON_TAGS_BY_CATEGORY: internal
   BUDGETS: taste:categories
   AVG_FILE_MB: knob:size
   SETS_SHARE: knob:size
   STORAGE_SHARE: knob:size
   POOL_SURPLUS: knob:size
-  LIBRARY_SCALE: knob:scale
-  LIBRARY_PER_MASTER: taste:scale
-  SCALED_KEEP_ALL: taste:scale
-  SCALED_MIN_FILES: taste:scale
-  SCALED_FOLDER_FILES: taste:scale
-  SCALED_FOLDER_MIN_FILES: taste:scale
+  LIBRARY_SCALE: taste    # on; the golden and the demo turn it off to build their budgets as they are
   CATEGORY_ORDER: taxonomy
   CATEGORIES_OFF: knob:categories
   DERIVED_DIRS: taxonomy
   FOLDER_MAX: knob:size
   FOLDER_TARGET_FILES: knob:size
   FOLDER_MIN: knob:size
-  NAME_TOPK: taste
-  NAME_SUPPORT_MIN: taste
-  NAME_SUPPORT_FULL: taste
-  GENRE_SUPPORT_MIN: taste
-  JUNGLE_BPM: taste
-  JUNGLE_TEMPO_TOKEN: taste
-  GENRE_WORDS: taste
   GENRE_WORDS_EXTRA: library
-  SIBLING_CAP: taste
-  SIBLING_CAP_CATS: taste
-  SIBLING_CAP_BY_CAT: taste
-  SIBLING_SETS_ONLY: taste
-  SET_SPREAD_RANGE: taste
   NOTE_LEAD_CATS: taxonomy
   SCRATCH_HOME: taxonomy
-  RETUNE_CATS: knob:retune
-  RETUNE_DETECT_CATS: knob:retune
-  RETUNE_MAX_SEMIS: knob:retune
-  MONO_CATS: knob:stereo
-  NEAR_MONO_SIDE_DB: knob:stereo
   VOX_CHOIR_EXTRA: library
-  VOX_CHOIR_SHARE: taste
-  NAMES: knob:names
   NAME_BOILERPLATE: library
   STEM_MAX: device
   FAMILY_NAME_MAX: device
-  LOOP_LIMIT_DB: knob:loudness
-  LIMIT_MS: knob:loudness
-  DRUM_LEVEL_CATS: knob:loudness
-  DRUM_LEVEL_OVER_DB: knob:loudness
   MIRROR_ROOT_RE: library
-  ONESHOT_RMS_CEIL_DB: knob:loudness
   FOLDER_MIN_FILES: knob:size
-  LEVEL_CATS: knob:loudness
-  LEVEL_WINDOW_MS: knob:loudness
-  LEVEL_TOL_DB: knob:loudness
-  LEVEL_MAX_UP_DB: knob:loudness
   SET_TOGETHER_SKIP: taxonomy
-  MACHINE_SHARE: taste
-  DRUM_MACHINES: taste
   DRUM_MACHINES_EXTRA: library
-  DRUM_MACHINE_CATS: taste
-  SYNTH_MACHINES: taste
-  SYNTH_MACHINE_CATS: taste
-  LOOP_DIR_ONESHOT_MAX_S: taste
   NAME_RESERVED: library
   INSTRUMENT_PACK_MAX_SHARE: knob:sources
 
@@ -186,54 +105,19 @@ curate:
   MIN_PER_FAMILY: knob:size
   MAX_PER_FAMILY: knob:size
   FAMILY_HEADROOM: knob:size
-  FAVOR_WEIGHT: taste
-  LOOP_RMS_DB: knob:loudness
-  NOTE_WINDOW_DEFAULT: knob:retune
-  NOTE_WINDOW: knob:retune
   ABLETON_LOOP_TAGS: vendor
   DRUM_LOOP_TAGS: vendor
   CATEGORY_AB_FAMILY: vendor
   WAVES_CATEGORY: taxonomy
   KIT_CATS: taxonomy
   BAND_ORDER: taxonomy
-  LOOP_SILENT_SHARE_MAX: taste
 
 naming:
-  NAME_CAP: taste
-  NAME_MAX_CHARS: taste
-  CLAP_Z: taste
-  CLAP_Z_FALLBACK: taste
-  TRAIT_MIN_Z: taste
-  TRAIT_GATES: taste
-  ONESHOT_DIMS: taste
-  DIM_WEIGHT: taste
-  LOOP_DIMS: taste
-  TONAL_DIMS: taste
   MELODIC_CATS: taxonomy
   NOTE_LEAD_CATS: taxonomy
   TONAL_CATS: taxonomy
-  SUB_WORD: taste
-  NO_TUNE_CATS: knob:retune
-  CATEGORY_NOUN: taste
-  NOUN_DROP: taste
-  DIM_SIGNALS: taste
-  TRAIT_CONFLICTS: taste
   SAME_TEMPO_BPM: knob:tempo
-  BAND_DEFAULT: taste
 
 sets:
-  SETS_ON: knob:sets
   SLICE_MAX: device
-  KIT_COUNT: taste
   KIT_ACOUSTIC_PACKS: library
-  KIT_ACOUSTIC_MAX: taste
-  KIT_MACHINE_MAX: taste
-  KIT_NAME_DROP: taste
-  KIT_GENERIC: taste
-  KIT_ROLES: taste
-  KIT_REQUIRED: taste
-  KIT_PER_ROLE: taste
-  KIT_LEVEL_DB: knob:loudness
-  KIT_UNDER_DB: taste
-  ROLE_NAME: taste
-  KIT_TAKE_RE: taste

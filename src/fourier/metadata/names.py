@@ -1,7 +1,7 @@
 """What a sample's path and Fourier's own measurements say about it, for curation's name
 rules (packs/rules.py, packs/curate.py) and the resolver's one-shot / loop
 (metadata/resolve.py). Sononym classifies; these read the words of a file's name and folders
-(config/providers/path.yaml and the `words` knob) and its shape from the audio.
+(config/providers/path.yaml) and its shape from the audio.
 
   path_labels    canonical labels from the library-relative path. The file's own name and
                  folder speak first; the folders above them (pack and vendor names) only when
@@ -58,7 +58,7 @@ _SECTIONS = {"weak": WEAK, "near_only": NEAR}
 
 
 def path_words() -> tuple:
-    """The `words` knob's words (curate_config.PATH_WORDS: {CATEGORY: [word, ...]}) as
+    """The extra path words (curate_config.PATH_WORDS: {CATEGORY: [word, ...]}) as
     ((canonical label, (word, ...)), ...): each category's first label, in a stable order."""
     from ..packs.curate_config import CATEGORIES, PATH_WORDS
     out = []
@@ -70,7 +70,7 @@ def path_words() -> tuple:
 
 
 def _word_pattern(word: str) -> str:
-    """A `words` knob entry as a whole-word pattern ("kck" also matches "kcks"); a word of
+    """An extra path word as a whole-word pattern ("kck" also matches "kcks"); a word of
     several parts matches with any separator between them."""
     parts = [re.escape(p) for p in re.split(r"[\s_\-.]+", word) if p]
     return r"\b" + r" ?".join(parts) + r"s?\b"
@@ -78,7 +78,7 @@ def _word_pattern(word: str) -> str:
 
 def path_rules() -> tuple:
     """((canonical label, compiled regex, kind), ...) from config/providers/path.yaml and
-    the `words` knob (path_words, strong): kind "strong" (the label's own list), "weak"
+    the extra path words (path_words, strong): kind "strong" (the label's own list), "weak"
     (under `weak:`, a word that describes as often as it names: it gives its label only when
     no strong word in the same place gives one) or "near" (under `near_only:`, a weak word
     that counts in the file's name and folder but not in the folders above, where it's

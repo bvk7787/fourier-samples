@@ -7,11 +7,11 @@
    stand-in CLAP embedding per file, and builds the CLAP index from it. With
    --without ableton Live's tags are left out, and the build must still fill every category
    (the file names stand in for them). With --scale it uses the code's own budgets and
-   scales them to the library (scale = "library"): every category must build, within its
+   scales them to the library (the default): every category must build, within its
    scaled budget, and pass verify.
 3. Replaces the CLAP text encoder with a deterministic stand-in (no torch, no model).
 4. Runs `fourier build --all --no-scan` with small budgets from
-   tests/golden/synthetic.toml (scale = "off"), into <work>/out/FourierCurated.
+   tests/golden/synthetic.toml (LIBRARY_SCALE = false), into <work>/out/FourierCurated.
 
 --schema-v1 fills the database as the code before schema 2 made it (tests/data/schema_v1:
 that code's tables, at version 1), so the build migrates it first; --duckdb uses a DuckDB
@@ -202,7 +202,7 @@ def main(argv=None) -> int:
                     help="ableton: leave Live's tags out of the DB and check the build still "
                          "fills its categories (the names stand in for them); no golden")
     ap.add_argument("--scale", action="store_true",
-                    help="the code's own budgets, scaled to the synthetic library (scale = \"library\"); "
+                    help="the code's own budgets, scaled to the synthetic library (the default); "
                          "every category must build and pass verify; no golden")
     ap.add_argument("--interrupt", metavar="CAT,CAT", help="fail these categories in a first build, "
                     "then resume it (serial: -j 1); compare as usual")
@@ -226,7 +226,7 @@ def main(argv=None) -> int:
     config = HERE / "synthetic.toml"
     if a.scale:                   # the code's budgets, scaled to the library
         config = work / "fourier.toml"
-        config.write_text('scale = "library"\n')
+        config.write_text("# the code's defaults: budgets scaled to the library\n")
     os.environ.update(FOURIER_HOME=str(home), FOURIER_CURATED_DIR=str(out),
                       FOURIER_LOCK_DIR=str(work / "locks"), FOURIER_CONFIG=str(config),
                       FOURIER_LIBRARY=str(lib))

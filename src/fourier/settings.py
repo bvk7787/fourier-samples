@@ -2,15 +2,15 @@
 
 Every tunable in the curation modules (config/tunables.yaml) is defined as
 
-    LOOP_LIMIT_DB = _t("LOOP_LIMIT_DB", 3.0)
+    VENDOR_MAX_SHARE = _t("VENDOR_MAX_SHARE", 0.4)
 
 where _t = for_module("curate_config"). With no resolved config the default comes back
 unchanged, so behavior is exactly the code's. With $FOURIER_RESOLVED_CONFIG pointing at a
-resolved.json, an override for "curate_config.LOOP_LIMIT_DB" replaces the default at the
+resolved.json, an override for "curate_config.VENDOR_MAX_SHARE" replaces the default at the
 moment it is defined. So everything computed from it afterwards follows: derived values
 (ACOUSTIC_ABLETON_TAGS from ORCH_ABLETON_TAGS), default arguments bound at def time
-(_limit(ms=LIMIT_MS)), names other modules import, and spawned workers, which inherit the
-environment variable.
+(_family_kmin(floor=MIN_PER_FAMILY)), names other modules import, and spawned workers, which
+inherit the environment variable.
 
 resolved.json is {"version": 1, "values": {"<module>.<NAME>": <encoded value>}}. The
 encoding keeps Python types JSON loses (tuples, sets, regexes, dict key types and order);

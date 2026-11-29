@@ -103,7 +103,7 @@ def config_cmd(ctx):
     \b
       fourier config edit              # open fourier.toml in your text editor
       fourier config show              # what's in effect, and where each value came from
-      fourier config explain words     # what one setting does
+      fourier config explain tempo     # what one setting does
     """
     if ctx.invoked_subcommand != "edit":         # edit is how a broken config gets fixed
         from ._app import config_error_stop
@@ -251,15 +251,16 @@ def _source_words(src: str) -> str:
 
 
 def _scale_line(r) -> str:
-    """What the scale knob resolved to, and what it means for the master's size."""
+    """Whether the master follows the library's size (packs/scale.py), and what that means."""
     from .. import layers
+    from ..packs.curate_config import LIBRARY_PER_MASTER
     k = "curate_config.LIBRARY_SCALE"
     on = r.values[k] if k in r.values else layers.defaults()[k]
-    per = r.values.get("curate_config.LIBRARY_PER_MASTER", layers.defaults()["curate_config.LIBRARY_PER_MASTER"])
     if on:
-        return (f"scale: library (the master follows the library's size and reaches its full "
-                f"budgets at {per} usable samples a file; `fourier doctor` says how big it will be)")
-    return "scale: off (the full budgets whatever the library's size)"
+        return (f"library scale: on (the master follows the library's size and reaches its full "
+                f"budgets at {LIBRARY_PER_MASTER} usable samples a file; `fourier doctor` says how "
+                f"big it will be)")
+    return "library scale: off (the full budgets whatever the library's size)"
 
 
 def _explain_knob(name, detail=False) -> None:
@@ -292,7 +293,7 @@ def _explain_knob(name, detail=False) -> None:
 @click.pass_context
 def config_explain(ctx, key, detail):
     """One tunable: its class, the knob that sets it, its default and current value. A knob
-    (scale, size, tempo, ...): what it does and the tunables behind it. `categories`
+    (size, tempo, ...): what it does and the tunables behind it. `categories`
     instead: every folder the taxonomy makes, with example files."""
     from .. import layers
     from ..knobs import KNOBS
@@ -306,10 +307,16 @@ def config_explain(ctx, key, detail):
     name = key.rsplit(".", 1)[-1]
     gone = layers.RETIRED.get(name)
     if gone is not None:
-        now = ("no longer does anything" if gone.value is layers.ANY else
-               f"is retired (builds always use {gone.value!r})")
-        console.print(f"{name} {now}: {gone.why}. A config that sets it loads with a warning; "
-                      f"delete the line.", markup=False, highlight=False)
+        if gone.value is layers.ANY:
+            said = (f"{name} no longer does anything: {gone.why}. A config that sets it loads "
+                    f"with a warning")
+        elif gone.value is layers.NONE:
+            said = (f"{name} is retired: builds always use {gone.using()}. A config that sets "
+                    f"it stops with an error")
+        else:
+            said = (f"{name} is retired: builds always use {gone.using()}. A config that sets "
+                    f"it to that loads with a warning, and to anything else stops with an error")
+        console.print(f"{said}; delete the line.", markup=False, highlight=False)
         return
     known = layers.defaults()
     try:

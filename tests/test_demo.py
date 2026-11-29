@@ -62,9 +62,9 @@ def test_the_demo_config_names_only_the_sandbox(tmp_path):
     where = D.layout(tmp_path)
     cfg = tomllib.loads(D.config_text(where))
     assert cfg["library"] == [str(tmp_path / "library")]
-    assert cfg["devices"] == list(D.DEVICES) and cfg["scale"] == D.SCALE and "preset" not in cfg
+    assert cfg["devices"] == list(D.DEVICES) and "preset" not in cfg and "scale" not in cfg
     assert all(Path(v).parent == tmp_path for v in cfg["output"].values())
-    assert cfg["advanced"]["BUDGETS"] == D.BUDGETS
+    assert cfg["advanced"] == {"LIBRARY_SCALE": False, "BUDGETS": D.BUDGETS}
     env = D.env_text(where)
     assert f"FOURIER_HOME={where['home']}" in env and f"FOURIER_CONFIG={where['config']}" in env
 
@@ -73,8 +73,8 @@ def test_the_demo_builds_what_the_ci_golden_builds():
     """The demo's budgets are the synthetic golden's, so CI's golden build covers it."""
     golden = tomllib.loads((ROOT / "tests" / "golden" / "synthetic.toml").read_text())
     assert golden["advanced"]["BUDGETS"] == D.BUDGETS
-    assert "preset" not in golden
-    assert golden["scale"] == D.SCALE == "off"
+    assert "preset" not in golden and "scale" not in golden
+    assert golden["advanced"]["LIBRARY_SCALE"] is False
 
 
 def test_the_sandbox_environment_is_put_back(tmp_path, monkeypatch):

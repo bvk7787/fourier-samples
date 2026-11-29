@@ -8,7 +8,7 @@ smallest configured device) and whether a short category's surplus moves (POOL_S
 With the analysed library's size, also what it can fill at most: each category's budget or its
 home count, whichever is smaller (none where the home count is under the category's minimum,
 which a build leaves empty), and no more in all than the samples there are. A library small
-enough for its master to scale down (scale = "library", packs/scale.py) shows the scaled
+enough for its master to scale down (packs/scale.py) shows the scaled
 budgets instead: each category's budget for its home samples at the library's scale factor.
 """
 from __future__ import annotations

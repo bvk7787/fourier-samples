@@ -1437,8 +1437,8 @@ def _dry_run(cats, jobs=1):
         size = (f"{p['total_mb']:,.0f} MB" if p["total_mb"] < 1000 else f"{p['total_mb'] / 1000:,.1f} GB")
         console.print(f"Budgets, scaled to this library: {p['files']:,} files, about {size} with the kit "
                       f"and slice sets (+{p['sets_share']:.0%}); "
-                      f"the style's own add up to {sum(r['style_budget'] for r in p['rows']):,} "
-                      f"(scale = \"off\" builds those).", highlight=False)
+                      f"the style's own add up to {sum(r['style_budget'] for r in p['rows']):,}.",
+                      highlight=False)
     else:
         console.print(f"Budgets: {p['files']:,} files, about {p['total_mb'] / 1000:,.1f} GB with the kit and "
                       f"slice sets (+{p['sets_share']:.0%}).", highlight=False)

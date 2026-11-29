@@ -10,7 +10,7 @@ Terminal. [curation.md](curation.md) has the rules a build follows.
 
 | Section | Command | What it does |
 |---------|---------|--------------|
-| Get started | `setup` | Sets up for your library, step by step: samples, devices, size (`--size`), prepared or as-is (`--processing`), categories to leave out, the CLAP model, a check |
+| Get started | `setup` | Sets up for your library, step by step: samples, devices, size (`--size`), categories to leave out, the CLAP model, a check |
 | | `demo` | Runs the whole pipeline on a generated library, in a sandbox folder |
 | | `doctor` | Shows what a build needs, what's missing, and how long analysis and the build take |
 | Build and load | `build` | Scans the library, analyzes what's new, builds the master and verifies it (`--all`, `CATEGORY`, `--dry-run`, `--resume`, `--base vN`, `--no-scan`) |
@@ -40,8 +40,8 @@ Terminal. [curation.md](curation.md) has the rules a build follows.
 | render | a folder of the master or a release converted for one device |
 | release | an immutable copy of the master, `releases/vN` |
 | path lock | the record of the paths a released render put on a device. Later releases keep them |
-| knob | one of fifteen plain settings in `fourier.toml` (`categories`, `tempo`, `size`, `scale`, `words`, ...) |
-| tunable | any of the 200 or so settings underneath, reachable with `[advanced]` or `--set` |
+| knob | one of six plain settings in `fourier.toml`: `devices`, `categories`, `tempo`, `size`, `vendors`, `sources` |
+| tunable | any of the 90 or so settings underneath, reachable with `[advanced]` or `--set` |
 | overlay | a private YAML file with rules for your own packs and categories |
 | provider | a source of labels: Sononym, Live, or the built-in path and audio classifiers |
 
@@ -266,33 +266,33 @@ build would differ from what it asked for.
 
 ### Knobs
 
-The knobs adjust the style:
+Six settings adjust the style:
 
 ```toml
+devices = ["digitakt_2", "m8_tracker"]      # what you build for; names fit the strictest one
 categories = { WAVES = "off", VOX = 1.5 }   # off, on, or a budget weight
 tempo = "85-180"                            # where the 5-BPM loop folders lie, and where loops fold
-fold = "auto"                               # half and double time fold into the tempo range; "off"
-size = "auto"                               # fit the devices; "fixed", "5GB", or files = 6000
-scale = "library"                           # the master follows the library's size; "off"
-loudness = "standard"                       # gentle | standard | hot
-retune = "detect"                           # tonal one-shots to C: off | named | detect
-stereo = "fold-near-mono"                   # keep | fold-near-mono | mono
-names = "canonical"                         # canonical | keep (the source names)
+size = "fixed"                              # the budgets (the default; a small library scales down); "auto" fits the devices; "5GB"
 vendors = "auto"                            # a library's layout decides its vendors; "first-folder"
-words = { KICKS = ["bombo"], PADS = ["nappe"] }   # your own words for a category's sounds
 sources = { home = { "Acme Pads" = "PADS" }, favor = ["Acme"] }   # a pack's one home; a nudge
-sets = "on"                                 # 00_KITS and 00_SLICE; "off" for the folders only
 ```
 
-`size = "1GB"` is setup's starter and `"3GB"` its standard. Setup's as-is is `retune = "off"`,
-`loudness = "gentle"`, `stereo = "keep"` and `names = "keep"`, which keep every sound at its own
-pitch, level, channels and name.
+`size = "1GB"` is setup's starter and `"3GB"` its standard.
+
+The rest is fixed, because it's what playing from a sampler needs. Melodic one-shots are tuned
+to C. Loops are limited up to 3 dB toward an even level. Near-mono files, kicks and subs are made
+mono, and names are tidied. Half- and double-time loops fold into the tempo range, a build makes
+00_KITS and 00_SLICE, and the master follows the library's size.
+
+The settings that used to change those are retired: `loudness`, `retune`, `stereo`, `names`,
+`sets`, `fold`, `words`, `scale` and `files`. A config that sets one to the value builds use
+anyway (`retune = "detect"`, say) loads with one line saying to delete it. Any other value stops
+with one line, since the build would differ from what it asks for.
 
 **Tempo folding.** Half and double time are one tempo on a sampler, so a loop's tempo folds by
 octaves into the top octave of the `tempo` range: with `85-180`, an 86 BPM break is filed at 172.
 A fold never takes a loop out of a narrower range. With `tempo = "118-140"`, a 174 BPM break
 stays at 174, and with `"70-100"`, a 120 BPM loop stays at 120.
-`fold = "off"` files every loop at its own tempo.
 
 **Vendors.** No vendor may supply more than 40% of a category (`sources.vendor_max`). With
 `vendors = "auto"`, the default (and what `fourier setup` writes), each library folder's layout
@@ -322,8 +322,7 @@ gate turns away and categories under their minimum take some out, so doctor, set
 With `breaks-acid`, a 40-sample library gets a master of about 30 files, 400 samples about 340,
 4,000 about 900 and 40,000 about 5,400, depending on how the sounds spread over the categories.
 A large library's build is unchanged. `size` and the category weights still set the budgets the
-master grows toward. `files = N` is an exact size and turns library scaling off, as
-`scale = "off"` does.
+master grows toward.
 
 ### Your packs
 
@@ -333,10 +332,8 @@ master grows toward. `files = N` is an exact size and turns library scaling off,
 **Names Fourier doesn't know.** Sononym classifies each file by its sound, so a file needs no
 particular name. Fourier still reads the words in names and folders (`kick`, `BD`, `SD`, `CH`,
 `HiHat58`, `808s`, `pad`, `FX`, `vox`, ...; see config/providers/path.yaml): without Live they
-stand in for its tags, and they tell a named drum hit from a loop. `words = { KICKS = ["bombo"] }`
-adds your packs' word to them. `words` takes the one-shot categories and the loop-free ones. A
-pack that's all one kind of sound can go to one category with `sources = { home = { "Acme Pads"
-= "PADS" } }`.
+stand in for its tags, and they tell a named drum hit from a loop. A pack that's all one kind of
+sound can go to one category with `sources = { home = { "Acme Pads" = "PADS" } }`.
 
 **An overlay.** Rules for your own packs, and categories only your library needs, go in a
 private YAML file that fourier.toml names (`overlay = "my-library.yaml"`; a relative path is
@@ -463,19 +460,18 @@ stopped command names. The [contributing guide](../CONTRIBUTING.md) says what he
 
 | What you see | Why, and what to do |
 |--------------|---------------------|
-| My loops are in the wrong tempo folder | A loop's tempo comes from its name (`120bpm`, `_120_`) or a folder that states one (`Loops 126 BPM`), then Sononym's analysis, then Fourier's own. It then folds into the top octave of your `tempo` range. Set `tempo` to the range you play, or set `fold = "off"`. |
-| My 8-bar loops are missing | Drum loops are at most 16 s (8 bars at 120 BPM). The advanced setting `DRUMLOOP_DUR_MAX` raises it: 28 s holds 8 bars at 70 BPM. |
-| My lo-fi drum loops are missing | Filtered drums, or drums under a chord, read as tonal: `fourier why` says "too harmonic". The advanced setting `DRUMLOOP_HAR_MAX` (0.68) takes more of them at 0.75 to 0.78. |
+| My loops are in the wrong tempo folder | A loop's tempo comes from its name (`120bpm`, `_120_`) or a folder that states one (`Loops 126 BPM`), then Sononym's analysis, then Fourier's own. It then folds into the top octave of your `tempo` range. Set `tempo` to the range you play. |
+| My 8-bar loops are missing | Drum loops are at most 16 s (8 bars at 120 BPM). Longer ones stay out. |
+| My lo-fi drum loops are missing | Filtered drums, or drums under a chord, read as tonal: `fourier why` says "too harmonic". The style keeps them out of the drum loops. |
 | Some files are in no category | `fourier why "<file>"` says which rule kept it out, or that the last build left it out of its category (a gate, the budget, a near-duplicate). |
-| My bass is called C but was an F | Tonal one-shots are retuned to C and renamed for the note they now play ("Bass_F1" becomes "Bass_C1"). `retune = "off"` keeps every pitch and name. |
-| My trap loops are missing | Trap, dubstep and future bass folders stay out of the drum loops (`fourier why`: "an off-style loop"). The advanced setting `DRUMLOOP_STYLE_EXCLUDE` lists them. |
-| My sounds came out at a different pitch, level or name | The default prepares them for hardware: melodic one-shots tuned to C, loops evened out, near-mono files made mono, tidy names. Setup's as-is settings keep them as they are (see [Knobs](#knobs)). |
+| My bass is called C but was an F | Tonal one-shots are retuned to C and renamed for the note they now play ("Bass_F1" becomes "Bass_C1"), so they play in key across the keyboard. |
+| My trap loops are missing | Trap, dubstep and future bass folders stay out of the drum loops (`fourier why`: "an off-style loop"). |
+| My sounds came out at a different pitch, level or name | Fourier prepares them for hardware: melodic one-shots tuned to C, loops evened out, near-mono files made mono, tidy names (see [Knobs](#knobs)). |
 | The set is too big for my card or takes too long to load | `size = "1GB"` (or a card's size) makes it fit. `fourier build --dry-run` shows the size per category first. |
 | I only want some of my packs | List just those folders in `library` (see [Your packs](#your-packs)). For a sample service's downloads, add its download folder to `library`. |
 | Builds are slow | `fourier build -j 4` (or more) builds categories in parallel. The first build's analysis is the long part, and it runs once, on one worker per CPU. |
 | A file is "too quiet" | It is near-silent once trimmed, or a soft velocity layer of a louder take, so export skipped it. |
 | One pack fills a whole category | The vendor cap is reading the wrong folder. With `vendors = "first-folder"`, a library organized by sound type has one "vendor" per type folder, so the cap can't tell your packs apart. `vendors = "auto"` detects the layout. |
-| I don't want the kits and slice folders | `sets = "off"` builds the category folders only. |
 | My second library's build stopped: "holds another library's build" | Its config has no `[output] master` of its own, so it uses the first library's master. Set one in its config; `fourier setup --to` gives a new config its own. Nothing was changed. |
 | A render cut my folder names | The device isn't in `devices`, so the master's names weren't sized for its path limit. Render and `render --check` say how many names were cut, one per folder. Add the device to `devices` and build again for names that fit. |
 | A copy of a file is "not in the master" | Byte-identical copies are kept once. `fourier why "<copy>"` names the file the master holds. |

@@ -19,7 +19,7 @@ so check it before suggesting an option you aren't sure of.
 ## Ground rules
 
 - **The library is only read.** Don't move, rename or delete the user's samples to fix a build.
-  A rating, a `words` entry or an overlay fixes a misplaced sample.
+  A rating or an overlay fixes a misplaced sample.
 - **Releases never change.** Don't run `fourier publish --force` or `--no-verify`, don't edit
   `releases/` or the device lock files, and don't delete a release a device render came from.
   Changes go into the next release. For a set the user will make music with, render a release

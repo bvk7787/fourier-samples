@@ -227,7 +227,7 @@ def _family_kmin(budget, ceil, kmin, kmax, n=None, floor=MIN_PER_FAMILY,
 
 # --- Selection / export tuning (deterministic; per-category overridable via cfg) ---
 QUAL_WEIGHT = 0.06        # medoid nudge toward higher measured quality (breaks near-ties)
-FAVOR_WEIGHT = _tunable("FAVOR_WEIGHT", 0.10)       # medoid nudge toward favored sources (curate_config.FAVORED_SOURCES)
+FAVOR_WEIGHT = 0.10       # medoid nudge toward favored sources (curate_config.FAVORED_SOURCES)
 NEAR_DUP_COS = 0.985      # CLAP cosine above which two samples are treated as near-identical
 # the instrument categories (PIANO, ACOUSTIC) skip that prune, since a multisample's notes sit
 # above it; pairs above this are compared as audio (COPY_XCORR), and one recording under two
@@ -263,7 +263,7 @@ COPY_GATE_RATE = 8000
 TRIM_FLOOR_DB = -50.0     # silence floor (dBFS below peak) for edge trimming
 TRIM_PAD_MS = 3.0         # lead-in kept before the first non-silent sample (avoids clicks)
 PEAK_CEILING_DB = -1.0    # one-shot / instrument peak-normalization target (dBFS)
-LOOP_RMS_DB = _tunable("LOOP_RMS_DB", -20.0)       # loop RMS target (dBFS), plain gain under the -1 dBFS peak ceiling.
+LOOP_RMS_DB = -20.0       # loop RMS target (dBFS), plain gain under the -1 dBFS peak ceiling.
                           # A target most loops can reach under the peak cap, so swapping
                           # breaks doesn't drop the level (LOOP_LIMIT_DB helps the rest)
 MAX_GAIN_DB = 18.0        # never amplify a quiet sample by more than this
@@ -281,8 +281,8 @@ TAIL_FADE_MS = 5.0            # ...with a short fade (the cut is at -60 dB: 5 ms
 # note_min / note_max. Fires on Sononym's note when its confidence > NOTE_CONF, else on
 # pYIN's (Fourier's own analysis, sample_features.own_root_midi) when there is one.
 NOTE_CONF = 0.4
-NOTE_WINDOW_DEFAULT = _tunable("NOTE_WINDOW_DEFAULT", (24, 96))    # C1..C7
-NOTE_WINDOW = _tunable("NOTE_WINDOW", {
+NOTE_WINDOW_DEFAULT = (24, 96)    # C1..C7
+NOTE_WINDOW = {
     "SUB": (12, 64),      # C0..E4 -- it's bass, not a lead
     "SYNTH": (24, 96),    # C1..C7
     "STABS": (24, 96),
@@ -290,7 +290,7 @@ NOTE_WINDOW = _tunable("NOTE_WINDOW", {
     "VOX": (36, 96),      # C2..C7
     "PIANO": (21, 100),   # A0..E7
     "ACOUSTIC": (24, 100),
-})
+}
 
 # Mislabeled-loop guard: a loop Sononym mis-classed as OneShot leaks into a
 # percussion hit folder and breaks slot-locked play (p-lock/LFO per step). Ableton
@@ -2133,7 +2133,7 @@ LOOP_PAD_DBFS = -90.0
 # 10 dB further down between frames 10 dB above it. Over LOOP_SILENT_SHARE_MAX of its length,
 # it is left out (_silent_share; `fourier why`: mostly_silent). A sparse groove's rests (an
 # offbeat hat's eighth before the first hit, a half-time break's space) stay well under it.
-LOOP_SILENT_SHARE_MAX = _tunable("LOOP_SILENT_SHARE_MAX", 0.45)
+LOOP_SILENT_SHARE_MAX = 0.45
 LOOP_SILENT_DB = -40.0
 
 
@@ -3108,7 +3108,7 @@ def _kept_stem(stem, limit, bpm=None):
 
 
 def _namer(bpm=None):
-    """How a file's name is made from its source stem (the names knob, NAMES)."""
+    """How a file's name is made from its source stem (NAMES)."""
     if NAMES == "keep":
         return lambda stem, limit: _kept_stem(stem, limit, bpm)
     return canonical_stem
@@ -5581,7 +5581,7 @@ def build_taxonomy(session, category, out_dir, per_family=DEFAULT_PER_FAMILY,
     """Build one CATEGORY/family/file tree under out_dir.
 
     scale: {"factor": f, "samples": n} for a library-scaled build (packs/scale.py), only ever
-    given when f < 1; without it (f = 1, scale = "off", an additive build) nothing below
+    given when f < 1; without it (f = 1, LIBRARY_SCALE off, an additive build) nothing below
     changes. Returns a summary dict, or (summary, file_entries) when return_entries is True
     (parallel builds collect entries so the parent writes the manifest once)."""
     import soundfile as sf

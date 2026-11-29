@@ -50,18 +50,12 @@ def test_path_words_and_tokenizer(rel, labels):
     assert SH.path_labels(rel) == labels
 
 
-def test_words_knob(known, monkeypatch):
-    got = dict((k, v) for _, k, v in knobs.apply({"words": {"kicks": ["Bombo", "kck"], "PADS": "nappe"}}, known))
-    assert got == {"curate_config.PATH_WORDS": {"KICKS": ["bombo", "kck"], "PADS": ["nappe"]}}
-    assert knobs.apply({"words": {}}, known) == []
-    for bad in ({"DRUMLOOPS": ["groove"]}, {"NOPE": ["x"]}, {"KICKS": []}, ["bombo"]):
-        with pytest.raises(ConfigError, match="words"):
-            knobs.apply({"words": bad}, known)
+def test_only_the_built_in_words():
+    """The words setting is retired: the built-in words (config/providers/path.yaml) are the
+    ones the name rules read."""
     from fourier.packs import curate_config as cc
+    assert cc.PATH_WORDS == {} and SH.path_words() == ()
     assert SH.path_labels("Muestras/Bombo 01.wav") == set()
-    monkeypatch.setattr(cc, "PATH_WORDS", {"KICKS": ["bombo"], "PADS": ["nappe"]})
-    assert SH.path_labels("Muestras/Bombo 01.wav") == {"kick"}
-    assert SH.path_labels("Nappes/Nappe Douce.wav") == {"pad"}       # plural and the folder too
 
 
 # --- vendors -------------------------------------------------------------------------------
@@ -122,7 +116,7 @@ def test_vendors_knob(known):
 
 # --- tempo folding --------------------------------------------------------------------------
 def test_the_tempo_range_folds_breaks_acid_as_before(known):
-    assert knobs.apply({"tempo": "85-180", "fold": "auto"}, known) == []          # the defaults: nothing set
+    assert knobs.apply({"tempo": "85-180"}, known) == []                          # the default: nothing set
     got = dict((k, v) for _, k, v in knobs.apply({"tempo": "70-180"}, known))
     assert set(got) == {"curate_config.TEMPO_BANDS"}                               # 70-180: its bands only
     assert knobs.fold_window(85, 180) == ((90.0, 180.0), None)
@@ -131,7 +125,6 @@ def test_the_tempo_range_folds_breaks_acid_as_before(known):
     assert got["curate_config.TEMPO_FOLD"] == (70.0, 140.0)
     assert got["curate_config.TEMPO_FOLD_RANGE"] == (118.0, 140.0)
     assert got["curate_config.TEMPO_BANDS"][:4] == (60, 75, 118, 120)              # 5-BPM inner edges
-    assert dict((k, v) for _, k, v in knobs.apply({"fold": "off"}, known)) == {"curate_config.TEMPO_FOLDING": False}
 
 
 @pytest.mark.parametrize("rng, bpm, filed", [
@@ -174,11 +167,6 @@ def test_the_name_still_wins():
 
 
 # --- sets and the devices' caps ------------------------------------------------------------------
-def test_sets_knob(known):
-    assert knobs.apply({"sets": "on"}, known) == []
-    assert knobs.apply({"sets": "off"}, known) == [("sets", "sets.SETS_ON", False)]
-
-
 def test_device_caps_only_from_a_profile_that_sets_them(known, tmp_path, monkeypatch):
     assert knobs.apply({"devices": ["m8_tracker", "digitakt_2"]}, known) == []      # as before
     d = tmp_path / "devices"
