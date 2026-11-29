@@ -25,7 +25,7 @@ def _resolve_config(ctx, config_path, sets):
     from ..settings import ENV, ConfigError, load_all_and_check
     try:
         if config_path:
-            # the keys that aren't tunables (providers, preparers) are read wherever they're
+            # the keys that aren't tunables (providers) are read wherever they're
             # needed, workers included, from the fourier.toml find_config() names
             from .. import layers
             _os.environ[layers.ENV_CONFIG] = str(layers.find_config(config_path).resolve())
@@ -228,16 +228,14 @@ def stopped_by_user() -> None:
 
 def user_errors() -> tuple:
     """The errors that mean a setting or a file of the user's is wrong (a config, a device
-    profile, a provider or preparer named there): each says what and where, so it ends in its
+    profile, a provider named there): each says what and where, so it ends in its
     own message, with no bug report."""
     from ..devices.loader import DeviceProfileError
     from ..metadata.providers import ProviderError
     from ..places import PlacesError
-    from ..preparers import PreparerError
     from ..settings import ConfigError
     from ..taxonomy import TaxonomyError
-    return (ConfigError, DeviceProfileError, PlacesError, ProviderError, PreparerError,
-            TaxonomyError)
+    return (ConfigError, DeviceProfileError, PlacesError, ProviderError, TaxonomyError)
 
 
 def _command(ctx, e: BaseException) -> str:

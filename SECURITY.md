@@ -24,9 +24,7 @@ It uses the network only for:
 
 - `fourier setup` installing PyTorch and Transformers when you say yes (from PyPI, or PyTorch's
   own index for a CPU-only build), and offering `uv self update` when uv is too old for that;
-- downloading the CLAP model from Hugging Face once, pinned to one revision;
-- a local Ollama server on `localhost`, when you turn folder descriptions on or run `fourier
-  tools audit`, and the model setup asks it to download when you say yes.
+- downloading the CLAP model from Hugging Face once, pinned to one revision.
 
 The report page (`fourier open report`) is a local file that plays the master's own files. It
 loads nothing from the network.

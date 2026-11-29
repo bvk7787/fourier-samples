@@ -108,7 +108,7 @@ def config_tag(target: Path) -> str | None:
 
 
 def config_text(library: list[str], devices: list[str], preset: str,
-                output: dict | None = None, describe: bool = False,
+                output: dict | None = None,
                 extra: list[str] | None = None, sononym_db: str | None = None) -> str:
     q = lambda xs: "[" + ", ".join(json.dumps(x) for x in xs) + "]"
     text = (f"# Fourier config, written by fourier setup on {date.today().isoformat()}.\n"
@@ -123,37 +123,7 @@ def config_text(library: list[str], devices: list[str], preset: str,
     text += "".join(ln + "\n" for ln in extra or ())
     if output:
         text += "\n[output]\n" + "".join(f"{k} = {json.dumps(v)}\n" for k, v in output.items())
-    if describe:
-        text += "\n[advanced]\n" + DESCRIBE_LINE
     return text
-
-
-DESCRIBE_LINE = "DESCRIBE = true     # folder descriptions from a local LLM (Ollama)\n"
-
-
-def turn_on_describe(path: Path) -> None:
-    """DESCRIBE = true in the config's [advanced] table (made when it has none)."""
-    set_advanced(path, "DESCRIBE", True, DESCRIBE_LINE)
-
-
-def set_advanced(path: Path, key: str, value, line: str) -> None:
-    """`key` = value in the config's [advanced] table (made when it has none), as `line`."""
-    import tomllib
-    text = path.read_text()
-    adv = tomllib.loads(text).get("advanced") or {}
-    if key in adv and adv[key] == value and type(adv[key]) is type(value):
-        return
-    lines = text.splitlines(keepends=True)
-    if key in adv:
-        lines = [line if re.match(rf"\s*{key}\s*=", ln) else ln for ln in lines]
-    elif any(ln.strip() == "[advanced]" for ln in lines):
-        at = next(i for i, ln in enumerate(lines) if ln.strip() == "[advanced]")
-        lines.insert(at + 1, line)
-    else:
-        if lines and not lines[-1].endswith("\n"):
-            lines[-1] += "\n"
-        lines += ["\n[advanced]\n", line]
-    path.write_text("".join(lines))
 
 
 def _split(values) -> list[str]:
@@ -875,56 +845,6 @@ def load_clap_model() -> None:
     CF._load_model_and_processor()
 
 
-# --- the local LLM -------------------------------------------------------------------------
-OLLAMA = "http://localhost:11434"
-
-
-def ollama_status() -> tuple[bool, bool, list[str]]:
-    """(the ollama program is on PATH, its server answers on localhost, the models it has)."""
-    from ..net import local_opener
-    binary = shutil.which("ollama") is not None
-    try:
-        with local_opener().open(f"{OLLAMA}/api/tags", timeout=2) as r:
-            models = [m.get("name") or m.get("model") for m in json.loads(r.read()).get("models") or ()]
-        return binary, True, [m for m in models if m]
-    except (OSError, ValueError):
-        return binary, False, []
-
-
-def ollama_pull(model: str, progress=None) -> None:
-    """Pull a model through Ollama's local API; progress(done_bytes, total_bytes, status)
-    after each update. Raises RuntimeError when Ollama reports an error."""
-    import urllib.request
-
-    from ..net import local_opener
-    req = urllib.request.Request(f"{OLLAMA}/api/pull", method="POST",
-                                 data=json.dumps({"model": model, "name": model, "stream": True}).encode(),
-                                 headers={"Content-Type": "application/json"})
-    sizes: dict[str, tuple[int, int]] = {}
-    with local_opener().open(req, timeout=60) as r:
-        for line in r:
-            if not line.strip():
-                continue
-            d = json.loads(line)
-            if d.get("error"):
-                raise RuntimeError(d["error"])
-            if d.get("digest") and d.get("total"):
-                sizes[d["digest"]] = (d.get("completed") or 0, d["total"])
-            if progress:
-                progress(sum(c for c, _t in sizes.values()), sum(t for _c, t in sizes.values()),
-                         d.get("status") or "")
-
-
-def describe_model() -> str:
-    """The model folder descriptions use (the DEFAULT_MODEL tunable, as the config sets it)."""
-    from .. import layers
-    try:
-        r = layers.resolve()
-        return r.values.get("curate.DEFAULT_MODEL") or layers.defaults()["curate.DEFAULT_MODEL"]
-    except Exception:
-        return "qwen3.5:9b"
-
-
 # --- setup -------------------------------------------------------------------------------
 BIG_BUILD_S = 15 * 60    # a first build estimated longer than this isn't started by default
 
@@ -936,7 +856,7 @@ class _Wizard:
         self.yes = yes
 
     def step(self, n: int, title: str, why: str) -> None:
-        console.print(f"\n[bold]{n}/6  {title}[/bold]", highlight=False)
+        console.print(f"\n[bold]{n}/5  {title}[/bold]", highlight=False)
         console.print(why, highlight=False)
 
     def ask(self, text: str, default=None, **kw):
@@ -974,8 +894,6 @@ class _Wizard:
               help="Install the CLAP model a build needs (default: ask; yes with --yes); "
                    "when it's installed, update PyTorch and Transformers (default: ask; no "
                    "with --yes)")
-@click.option("--llm/--no-llm", "llm", default=None,
-              help="Set up folder descriptions with a local LLM (default: ask; no with --yes)")
 @click.option("--size", default=None,
               help="How big a set: starter (about 1 GB), standard (about 3 GB), full (the style's "
                    "own size; the default), or a card size like 4GB")
@@ -987,12 +905,12 @@ class _Wizard:
 @click.option("--yes", "-y", is_flag=True, default=False,
               help="Ask nothing: the options given, defaults for the rest")
 @click.pass_context
-def setup(ctx, library, devices, preset, master, renders, publish, path, force, clap, llm,
+def setup(ctx, library, devices, preset, master, renders, publish, path, force, clap,
           build, yes, size=None, processing=None, sononym=None):
     """Set Fourier Samples up for your library, step by step: where your samples are and
     Sononym's database for them, your devices and style, the config file, the CLAP model a
-    build needs, an optional local LLM, and a check of everything. Each step says what it's
-    for and can be skipped; run it again any time.
+    build needs, and a check of everything. Each step says what it's for and can be skipped;
+    run it again any time.
 
     \b
       fourier setup
@@ -1034,7 +952,6 @@ def setup(ctx, library, devices, preset, master, renders, publish, path, force, 
     from .. import places
     places.reset()
     _clap_step(w, clap)
-    _llm_step(w, llm, target if target.exists() else None)
     _check_step(ctx, w, build, target if path else None)
 
 
@@ -1460,50 +1377,6 @@ def _install_clap(w: _Wizard, reinstall_torch: bool = False) -> bool:
     return True
 
 
-def _llm_step(w: _Wizard, llm, config: Path | None) -> None:
-    """Step 5: an optional local LLM (Ollama) for folder descriptions and the audit."""
-    w.step(5, "A local LLM (optional)", "A local LLM only writes a short description of each "
-                                        "folder into the manifest and powers `fourier tools "
-                                        "audit`. Builds don't need it.")
-    binary, running, models = ollama_status()
-    if not (binary or running):
-        console.print("Ollama isn't installed, and that's fine. To add it later, get it from "
-                      "https://ollama.com, then run `fourier setup` again.", highlight=False)
-        return
-    model = describe_model()
-    if llm is None:
-        llm = w.confirm(f"Ollama is here. Use it for folder descriptions (model {model}, a few "
-                        f"GB the first time)?", default=False)
-    if not llm:
-        console.print("Skipped.", highlight=False)
-        return
-    if not running:
-        console.print(f"Ollama is installed but not running: start it (open the app, or run "
-                      f"`ollama serve`), then `ollama pull {model}` and `fourier setup` again.",
-                      markup=False, highlight=False)
-        return
-    if model not in models:
-        from rich.progress import BarColumn, DownloadColumn, Progress, TextColumn
-        try:
-            with Progress(TextColumn("{task.description}"), BarColumn(), DownloadColumn(),
-                          console=console) as bar:
-                task = bar.add_task(f"ollama pull {model}", total=None)
-                ollama_pull(model, lambda done, total, status: bar.update(
-                    task, completed=done, total=total or None))
-        except (OSError, RuntimeError, ValueError) as e:
-            console.print(f"The pull didn't finish: {e}. Try `ollama pull {model}` yourself.",
-                          style="red", markup=False, highlight=False)
-            return
-    if config is None:
-        console.print("No config of yours to turn descriptions on in: set DESCRIBE = true under "
-                      "[advanced] in your fourier.toml, or build with --describe.", markup=False,
-                      highlight=False)
-        return
-    turn_on_describe(config)
-    console.print(f"Folder descriptions are on (DESCRIBE = true in {config}).", markup=False,
-                  highlight=False)
-
-
 def setup_jobs() -> int:
     """The -j setup starts the first build with: every CPU but one."""
     return max(1, (os.cpu_count() or 2) - 1)
@@ -1572,14 +1445,14 @@ def master_size_row(n: int, analyzed: bool = True) -> tuple:
 
 
 def _check_step(ctx, w: _Wizard, build, target: Path | None = None) -> None:
-    """Step 6: doctor's checks, then the first build if everything it needs is there."""
+    """Step 5: doctor's checks, then the first build if everything it needs is there."""
     from ..db.session import db_exists, session_scope
     from ..places import PlacesError, library_roots
     from ..settings import ConfigError
     from ..timings import human
     from ._app import _resolve_config
     from .enrich import clap_extra_missing
-    w.step(6, "Check", "What a build needs, and what's still missing.")
+    w.step(5, "Check", "What a build needs, and what's still missing.")
     root = ctx.find_root()
     cfg_path, sets = (root.obj or {}).get("config_args", (None, ()))
     if target is not None and target.exists() and not cfg_path:
@@ -1653,9 +1526,9 @@ def check_config() -> list[tuple]:
         return [(FAIL, "config", f"{path}: {e}")]
     doc = layers._read(path)
     preset = doc.get("preset") or f"{layers.DEFAULT_PRESET} (named by none: the default)"
-    known = {"library", "devices", "preset", "overlay", "providers", "preparers", "sononym_db",
+    known = {"library", "devices", "preset", "overlay", "providers", "sononym_db",
              "output", "advanced", "add_categories"} | set(__import__("fourier.knobs", fromlist=["KNOBS"]).KNOBS)
-    extra = sorted(set(doc) - known)
+    extra = sorted(set(doc) - known - set(layers.RETIRED))     # (a retired key warns in resolve)
     own = sum(1 for src in r.sources.values() if not str(src).startswith("preset"))
     out = [(OK, "config", f"{path} (style {preset}"
                           + (f", and {own} setting{'' if own == 1 else 's'} of your own" if own else "")

@@ -280,27 +280,23 @@ def _ableton_tags(db_path=None) -> None:
               help="Destination (default: <library>/<the source folder's name>)")
 @click.option("--no-convert-ogg", is_flag=True, default=False,
               help="Copy .ogg as-is instead of decoding it to WAV")
-@click.option("--no-preparers", is_flag=True, default=False,
-              help="Don't offer files to the preparers fourier.toml enables (fourier/preparers.py)")
 @click.option("--max-mb", type=float, default=0.0,
               help="Skip source files larger than N MB (0 = no cap).")
 @click.option("--clean", is_flag=True, default=False,
               help="Wipe the destination first (default: incremental, skip unchanged)")
 @click.option("--adopt", is_flag=True, default=False,
               help="Use an existing destination that holds only earlier imports (marks it as one)")
-def import_folder(src, dest_root, no_convert_ogg, no_preparers, max_mb, clean, adopt):
+def import_folder(src, dest_root, no_convert_ogg, max_mb, clean, adopt):
     """Copy a folder of audio into a library folder (with several library folders, pass
     --to). The only command that writes into the library, and it only adds copies.
 
-    Copies WAV/AIFF/FLAC verbatim and decodes OGG/Opus/MP3/CAF to WAV. A file whose extension an
-    enabled preparer names (a codec soundfile lacks) is written as WAV. The source folder
+    Copies WAV/AIFF/FLAC verbatim and decodes OGG/Opus/MP3/CAF to WAV. The source folder
     is never modified. Re-runnable: incremental by default, --clean wipes and reloads.
 
     \b
       fourier tools import-folder ~/Downloads/new-pack
     """
     from ..ingest.folder import ingest_folder
-    from ..preparers import PreparerError
 
     if not dest_root:
         from ..places import library_roots
@@ -310,9 +306,9 @@ def import_folder(src, dest_root, no_convert_ogg, no_preparers, max_mb, clean, a
         dest_root = str(library_roots()[0] / Path(src).expanduser().resolve().name)
     try:
         ingest_folder(src, dest_root, convert_ogg=not no_convert_ogg, max_mb=max_mb,
-                      clean=clean, prepare=not no_preparers, adopt=adopt,
+                      clean=clean, adopt=adopt,
                       log=lambda m: console.print(m))
-    except (PreparerError, ValueError, FileNotFoundError) as e:
+    except (ValueError, FileNotFoundError) as e:
         console.print(f"[red]{e}[/red]")
         raise SystemExit(2) from None
     console.print("[green]Done.[/green] Next: `fourier build` scans and analyzes it.")

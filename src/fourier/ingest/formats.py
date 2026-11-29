@@ -5,8 +5,7 @@ AUDIO_EXTS names every format a sample library ships in. A format counts as read
 installed soundfile (libsndfile) reads it, since every later step (the header, the analysis,
 the export, which writes WAV) reads through soundfile: `readable_exts()`. The rest are known
 audio Fourier can't read here (AAC in .m4a, for one: libsndfile has no AAC decoder); the walk
-skips them and says how many by extension, and a preparer (fourier/preparers.py) or a
-conversion to WAV brings them in.
+skips them and says how many by extension, and a conversion to WAV brings them in.
 """
 from __future__ import annotations
 

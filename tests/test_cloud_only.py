@@ -135,7 +135,7 @@ def _kicks(monkeypatch, tmp_path, n=8):
 
     def build(out, msgs):
         return curate.build_taxonomy(None, "KICKS", str(out), homes={}, support={}, votes={},
-                                     describe=False, loudness=False, return_entries=True,
+                                     loudness=False, return_entries=True,
                                      log=msgs.append)
     return paths, build
 

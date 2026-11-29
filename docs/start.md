@@ -95,16 +95,16 @@ it's done. Then, in Terminal:
 fourier setup
 ```
 
-Setup goes through six steps, numbered on screen (1/6 to 6/6). Each question says what it's
+Setup goes through five steps, numbered on screen (1/5 to 5/5). Each question says what it's
 for; pressing **Return** takes the suggested answer shown in `[brackets]`, when there is one.
 
-**1/6 Your samples.** Drag your sample folder from Finder into the Terminal window and press
+**1/5 Your samples.** Drag your sample folder from Finder into the Terminal window and press
 Return. To add several folders, drag them in together. It counts the audio files it finds, and asks
 again if there are none. Then it looks for Sononym's database, `sononym.db`, in that folder. If
 it isn't there, setup asks for it: drag the file (or the folder that holds it) in and press
 Return. Setup saves where it is as `sononym_db` in your settings.
 
-**2/6 Devices and style.**
+**2/5 Devices and style.**
 
 - **Which devices?** A numbered list. Type the number next to your sampler (or its name, such
   as `digitakt 2` or `m8`) and press Return. For both, separate them with a comma, as `1, 6`.
@@ -127,17 +127,14 @@ Return. Setup saves where it is as `sononym_db` in your settings.
   folder: `FourierCurated` (the curated set), `FourierRenders` (its copies converted for
   each sampler) and `Fourier` (your saved releases).
 
-**3/6 The config file.** Your answers are saved. There's nothing to do.
+**3/5 The config file.** Your answers are saved. There's nothing to do.
 
-**4/6 The CLAP model.** CLAP is an AI model that listens to each sample and describes what it
+**4/5 The CLAP model.** CLAP is an AI model that listens to each sample and describes what it
 sounds like, so Fourier can sort a sound even when its file name says nothing (`Untitled
 12.wav`). It runs on your Mac. Say yes. It downloads about 800 MB (about 1.4 GB
 once installed), which takes a few minutes.
 
-**5/6 A local LLM.** This step asks something only if you have Ollama installed. If it does,
-type `n` and press Return. It's optional and only writes folder descriptions.
-
-**6/6 Check.** Every line is **OK** (fine), **WARN** (worth a look), **NEXT** (the first build
+**5/5 Check.** Every line is **OK** (fine), **WARN** (worth a look), **NEXT** (the first build
 will do it) or **FAIL** (would stop a build, with what to do). **INFO** lines need nothing from
 you. A WARN doesn't stop anything, so read it and carry on. Then setup offers to start the first
 build. Unless your library is small (a few thousand files), type `n` and press Return. Then

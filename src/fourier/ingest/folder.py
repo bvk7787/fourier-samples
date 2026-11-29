@@ -5,9 +5,6 @@ Walks a source folder (never modified) and writes into <dest>/, keeping its layo
   - .wav / .aif / .aiff / .aifc / .flac   copied verbatim when soundfile can read them
   - .ogg / .oga / .opus / .mp3 / .caf     decoded to WAV (those soundfile reads here;
                                           ingest/formats.py, the list the walk uses)
-  - a file whose extension an enabled preparer names (fourier/preparers.py) and that the
-    preparer claims is loaded by it and written as WAV (as "<name>.<ext>.wav" when the
-    folder also has a "<name>.wav" or similar)
 
 A file in an open format that soundfile can't read is counted as unreadable and left out;
 anything else (documents, presets, images) is ignored. Re-runnable: incremental by default
@@ -84,41 +81,32 @@ def _readable(path) -> bool:
 
 
 def new_stats() -> dict:
-    return dict(copied=0, converted=0, prepared=0, up_to_date=0, unreadable=0, too_big=0, failed=0)
+    return dict(copied=0, converted=0, up_to_date=0, unreadable=0, too_big=0, failed=0)
 
 
-def import_file(src: Path, out_base: Path, rel: Path, st: dict, *, preps=(), convert_ogg=True,
+def import_file(src: Path, out_base: Path, rel: Path, st: dict, *, convert_ogg=True,
                 clean=False, cap=0) -> bool:
-    """One source file into out_base/rel (as .wav when it's converted or prepared). True if
-    it was written."""
+    """One source file into out_base/rel (as .wav when it's converted). True if it was
+    written."""
     import soundfile as sf
 
-    from ..preparers import claim
     ext = src.suffix.lower()
-    prep = claim(src, preps) if preps else None
-    if ext not in COPY_EXTS and ext not in CONVERT_EXTS and prep is None:
+    if ext not in COPY_EXTS and ext not in CONVERT_EXTS:
         return False
     if cap and src.stat().st_size > cap:
         st["too_big"] += 1
         return False
-    to_wav = prep is not None or (ext in CONVERT_EXTS and convert_ogg)
-    out_rel = rel.with_suffix(".wav") if to_wav else rel
-    if prep is not None and any(src.with_suffix(e).exists() for e in COPY_EXTS | CONVERT_EXTS):
-        out_rel = rel.with_name(rel.name + ".wav")          # hit.toy beside hit.wav: hit.toy.wav
-    out = out_base / out_rel
+    to_wav = ext in CONVERT_EXTS and convert_ogg
+    out = out_base / (rel.with_suffix(".wav") if to_wav else rel)
     if not clean and out.exists() and out.stat().st_mtime >= src.stat().st_mtime:
         st["up_to_date"] += 1
         return False
-    if prep is None and not _readable(src):
+    if not _readable(src):
         st["unreadable"] += 1
         return False
     out.parent.mkdir(parents=True, exist_ok=True)
     try:
-        if prep is not None:
-            sig, sr, subtype = prep.load(str(src))  # type: ignore[attr-defined]
-            sf.write(str(out), sig, sr, subtype=subtype)
-            st["prepared"] += 1
-        elif ext in CONVERT_EXTS and convert_ogg:
+        if to_wav:
             data, sr = sf.read(str(src))
             sf.write(str(out), data, sr, subtype="PCM_24")
             st["converted"] += 1
@@ -132,19 +120,14 @@ def import_file(src: Path, out_base: Path, rel: Path, st: dict, *, preps=(), con
 
 
 def summary(st: dict) -> str:
-    return (f"{st['copied']} copied, {st['converted']} ogg->wav, {st['prepared']} prepared->wav, "
+    return (f"{st['copied']} copied, {st['converted']} ogg->wav, "
             f"{st['up_to_date']} up-to-date, {st['unreadable']} unreadable, "
             f"{st['too_big']} over-cap, {st['failed']} failed")
 
 
-def ingest_folder(src_root, dest_root, convert_ogg=True, clean=False, max_mb=0, prepare=True,
-                  preparers=None, adopt=False, log=print):
-    """Copy the audio under src_root into dest_root. Returns a summary dict.
-    preparers: the preparers to offer files to (default: the ones fourier.toml enables)."""
-    from ..preparers import check, enabled
-    preps = (enabled() if preparers is None else list(preparers)) if prepare else []
-    for p in preps:
-        check(p)
+def ingest_folder(src_root, dest_root, convert_ogg=True, clean=False, max_mb=0, adopt=False,
+                  log=print):
+    """Copy the audio under src_root into dest_root. Returns a summary dict."""
     if not Path(src_root).expanduser().is_dir():
         raise FileNotFoundError(f"{src_root} is not a folder")
     src, dest = check_paths(src_root, dest_root)
@@ -153,7 +136,7 @@ def ingest_folder(src_root, dest_root, convert_ogg=True, clean=False, max_mb=0, 
     st = new_stats()
     for f in sorted(src.rglob("*")):
         if f.is_file() and not f.name.startswith(".") and not f.is_symlink():
-            import_file(f, dest, f.relative_to(src), st, preps=preps, convert_ogg=convert_ogg,
-                        clean=clean, cap=cap)
+            import_file(f, dest, f.relative_to(src), st, convert_ogg=convert_ogg, clean=clean,
+                        cap=cap)
     log(f"DONE folder import: {src} -> {dest}\n  {summary(st)}")
     return st

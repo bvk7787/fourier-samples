@@ -170,23 +170,6 @@
     "type": "boolean"
    },
    {
-    "default": "None",
-    "help": "Folder descriptions from a local LLM (Ollama); default: DESCRIBE, off",
-    "hidden": false,
-    "is_flag": true,
-    "kind": "Option",
-    "multiple": false,
-    "name": "describe",
-    "nargs": 1,
-    "opts": [
-     "--describe",
-     "--no-describe"
-    ],
-    "required": false,
-    "show_default": false,
-    "type": "boolean"
-   },
-   {
     "default": "False",
     "help": "Build every category (what `fourier build` does when no CATEGORY is given)",
     "hidden": false,
@@ -1935,7 +1918,7 @@
  },
  "fourier setup": {
   "group": false,
-  "help": "Set Fourier Samples up for your library, step by step: where your samples are and\nSononym's database for them, your devices and style, the config file, the CLAP model a\nbuild needs, an optional local LLM, and a check of everything. Each step says what it's\nfor and can be skipped; run it again any time.\n\n\b\n  fourier setup\n  fourier setup --yes --library ~/Samples --device digitakt_2 --preset balanced\n  fourier setup --yes --force --library ~/Samples --device m8_tracker   # replace a config",
+  "help": "Set Fourier Samples up for your library, step by step: where your samples are and\nSononym's database for them, your devices and style, the config file, the CLAP model a\nbuild needs, and a check of everything. Each step says what it's for and can be skipped;\nrun it again any time.\n\n\b\n  fourier setup\n  fourier setup --yes --library ~/Samples --device digitakt_2 --preset balanced\n  fourier setup --yes --force --library ~/Samples --device m8_tracker   # replace a config",
   "hidden": false,
   "params": [
    {
@@ -2094,23 +2077,6 @@
     "opts": [
      "--clap",
      "--no-clap"
-    ],
-    "required": false,
-    "show_default": false,
-    "type": "boolean"
-   },
-   {
-    "default": "None",
-    "help": "Set up folder descriptions with a local LLM (default: ask; no with --yes)",
-    "hidden": false,
-    "is_flag": true,
-    "kind": "Option",
-    "multiple": false,
-    "name": "llm",
-    "nargs": 1,
-    "opts": [
-     "--llm",
-     "--no-llm"
     ],
     "required": false,
     "show_default": false,
@@ -2409,7 +2375,7 @@
  },
  "fourier tools audit": {
   "group": false,
-  "help": "Audit the master against the whole library for blind spots: kinds of sound the\nlibrary has plenty of and the master barely covers.\n\nThree lenses: the classifier's categories the master leaves uncovered, CLAP\nnearest-neighbor coverage (regions far from every pick, clustered and named by a local\nLLM when Ollama runs), and packs big in the library but thin in the master.\n\n\b\n  fourier tools audit\n  fourier tools audit --out ~/audit.md",
+  "help": "Audit the master against the whole library for blind spots: kinds of sound the\nlibrary has plenty of and the master barely covers.\n\nThree lenses: the classifier's categories the master leaves uncovered, CLAP\nnearest-neighbor coverage (regions far from every pick, clustered and named by their\ntop filename words), and packs big in the library but thin in the master.\n\n\b\n  fourier tools audit\n  fourier tools audit --out ~/audit.md",
   "hidden": false,
   "params": [
    {
@@ -2625,7 +2591,7 @@
  },
  "fourier tools import-folder": {
   "group": false,
-  "help": "Copy a folder of audio into a library folder (with several library folders, pass\n--to). The only command that writes into the library, and it only adds copies.\n\nCopies WAV/AIFF/FLAC verbatim and decodes OGG/Opus/MP3/CAF to WAV. A file whose extension an\nenabled preparer names (a codec soundfile lacks) is written as WAV. The source folder\nis never modified. Re-runnable: incremental by default, --clean wipes and reloads.\n\n\b\n  fourier tools import-folder ~/Downloads/new-pack",
+  "help": "Copy a folder of audio into a library folder (with several library folders, pass\n--to). The only command that writes into the library, and it only adds copies.\n\nCopies WAV/AIFF/FLAC verbatim and decodes OGG/Opus/MP3/CAF to WAV. The source folder\nis never modified. Re-runnable: incremental by default, --clean wipes and reloads.\n\n\b\n  fourier tools import-folder ~/Downloads/new-pack",
   "hidden": false,
   "params": [
    {
@@ -2667,22 +2633,6 @@
     "nargs": 1,
     "opts": [
      "--no-convert-ogg"
-    ],
-    "required": false,
-    "show_default": false,
-    "type": "boolean"
-   },
-   {
-    "default": "False",
-    "help": "Don't offer files to the preparers fourier.toml enables (fourier/preparers.py)",
-    "hidden": false,
-    "is_flag": true,
-    "kind": "Option",
-    "multiple": false,
-    "name": "no_preparers",
-    "nargs": 1,
-    "opts": [
-     "--no-preparers"
     ],
     "required": false,
     "show_default": false,

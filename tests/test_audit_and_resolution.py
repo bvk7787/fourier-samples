@@ -1,7 +1,6 @@
 """`fourier tools audit` (packs/audit.py) and `fourier tools resolve`
 (analysis/resolution.py), which no test reached, plus the edges of manifests.py and
-vendors.py the other tests leave out. The CLAP index, the homes and the local LLM are
-stand-ins."""
+vendors.py the other tests leave out. The CLAP index and the homes are stand-ins."""
 import json
 
 import numpy as np
@@ -78,7 +77,6 @@ def test_audit_maps_the_master_through_its_manifest(db, monkeypatch, tmp_path, n
     _samples(n)
     monkeypatch.setattr(A, "load_index", lambda: (np.arange(1, n + 1),
                                                   np.random.default_rng(0).normal(size=(n, 8))))
-    monkeypatch.setattr(A, "_llm_label", lambda profiles, model: {})
     master = _master(tmp_path / "master", 12, name)
     with S.session_scope() as s:
         got = A.run_audit(s, master, log=lambda m: None)
@@ -93,16 +91,14 @@ def test_audit_reports_coverage_and_names_the_blindspots(db, monkeypatch, tmp_pa
     emb = rng.normal(size=(n, 16)).astype("float32")
     monkeypatch.setattr(A, "load_index", lambda: (np.arange(1, n + 1), emb))
     master = _master(tmp_path / "master", 20, lambda i: f"Qxvwz {i:03d}.wav")   # the first 20
-    asked = []
-    monkeypatch.setattr(A, "_llm_label", lambda profiles, model: asked.append(profiles) or {"0": "invented label"})
     out = tmp_path / "audit.md"
     with S.session_scope() as s:
         got = A.run_audit(s, master, out_path=out, log=lambda m: None)
     assert got["curated_mapped"] == 20 and got["poorly_covered"] > 50
-    assert got["blindspot_clusters"] and asked and len(asked[0]) == len(got["blindspot_clusters"])
+    assert got["blindspot_clusters"]
     report = out.read_text()
     assert "## 1. Taxonomy coverage" in report and "## 3. Provenance coverage" in report
-    assert "**invented label**" in report and "cluster 1" in report      # unlabeled: by number
+    assert "- **qxvwz** - " in report                     # named by the top filename words
 
 
 def test_audit_needs_a_master_it_can_map(db, monkeypatch, tmp_path):

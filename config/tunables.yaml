@@ -250,7 +250,6 @@ curate_config:
   CYMBAL_CRASH_RE: rules
   NAMES: knob:names
   NAME_BOILERPLATE: library
-  DESCRIBE: engine
   STEM_MAX: device
   FAMILY_NAME_MAX: device
   END_HOT_DB: correctness
@@ -309,7 +308,6 @@ curate:
   MIN_PER_FAMILY: knob:size
   MAX_PER_FAMILY: knob:size
   FAMILY_HEADROOM: knob:size
-  DEFAULT_MODEL: engine
   QUAL_WEIGHT: engine
   FAVOR_WEIGHT: taste
   NEAR_DUP_COS: correctness

@@ -38,7 +38,6 @@ import os
 import re
 import shutil
 import threading
-import urllib.request
 from collections import Counter, defaultdict
 from contextlib import nullcontext
 from functools import lru_cache
@@ -225,7 +224,6 @@ def _family_kmin(budget, ceil, kmin, kmax, n=None, floor=MIN_PER_FAMILY,
     if n is not None:
         need = min(need, n // max(floor, 1))
     return int(min(kmax, max(kmin, need)))
-DEFAULT_MODEL = _tunable("DEFAULT_MODEL", "qwen3.5:9b")
 
 # --- Selection / export tuning (deterministic; per-category overridable via cfg) ---
 QUAL_WEIGHT = _tunable("QUAL_WEIGHT", 0.06)        # medoid nudge toward higher measured quality (breaks near-ties)
@@ -5576,7 +5574,7 @@ def too_few_line(doc) -> str:
 
 
 def build_taxonomy(session, category, out_dir, per_family=DEFAULT_PER_FAMILY,
-                   clap_z=CLAP_Z, transcode=True, describe=True, model=DEFAULT_MODEL,
+                   clap_z=CLAP_Z, transcode=True,
                    rebuild_index=False, homes=None, support=None, votes=None,
                    exclude_ids=None, loudness=True, return_entries=False, budget_override=None,
                    scale=None, log=print):
@@ -6029,8 +6027,6 @@ def build_taxonomy(session, category, out_dir, per_family=DEFAULT_PER_FAMILY,
         _q = phrases.index(c["clap_phrase"]) if c.get("clap_phrase") else None
         c["clap_support"] = round(c["_support"].get(_q, 0.0), 2) if _q is not None else None
 
-    descriptions = _describe(clusters, category, model) if describe else {}
-
     norm_mode, (trim_lead, trim_tail) = _export_policy(cfg["kind"])
 
     _cache_hits = [0]                           # processed-audio cache hits (timings.py)
@@ -6216,7 +6212,7 @@ def build_taxonomy(session, category, out_dir, per_family=DEFAULT_PER_FAMILY,
                           tol_db=DRUM_LEVEL_OVER_DB, up=False)
         total += cop
         manifest.append(dict(
-            family=c["name"], desc=descriptions.get(c["name"], ""), source=c["source"],
+            family=c["name"], desc="", source=c["source"],
             share=round(c["share"], 2), clap=c["clap_phrase"], clap_z=c.get("clap_z"),
             clap_support=c.get("clap_support"),
             band=c.get("band"),
@@ -6719,45 +6715,6 @@ def _sample_ids(srcs) -> dict:
         return {}
     return out
 
-def _describe(clusters, category, model):
-    prof = "\n".join(
-        "%s: source=%s(%d%%), clap=%s, traits=%s" % (
-            c["name"], c["source"] or "mixed", int(c["share"] * 100),
-            c["clap_phrase"] or "-", ", ".join(c["traits"][:4]))
-        for c in clusters)
-    prompt = (f"Write a 6-10 word description for each {category} folder, using ONLY its "
-              f"clap phrase and traits. Invent nothing.\n{prof}\n\n"
-              'Reply ONLY JSON: {"d": {"folder": "desc", ...}}')
-    # cached by (model, prompt): an unchanged category costs no LLM call (a local model call
-    # per category is slow), and a seed keeps the text the same across runs
-    key = hashlib.sha256(f"{model}\n{prompt}".encode()).hexdigest()
-    cpath = _describe_cache_dir() / f"{key}.json"
-    try:
-        return json.loads(cpath.read_text())
-    except (OSError, ValueError):
-        pass
-    try:
-        payload = {"model": model, "prompt": prompt, "stream": False, "think": False,
-                   "format": "json", "options": {"temperature": 0.2, "seed": CURATION_SEED}}
-        req = urllib.request.Request(
-            "http://localhost:11434/api/generate", data=json.dumps(payload).encode(),
-            headers={"Content-Type": "application/json"})
-        from ..net import local_opener                  # localhost: never through a proxy
-        raw = json.loads(local_opener().open(req, timeout=300).read()).get("response", "{}")
-        out = json.loads(raw).get("d", {})
-    except Exception:
-        return {}
-    if out:
-        try:
-            cpath.parent.mkdir(parents=True, exist_ok=True)
-            tmp = cpath.with_suffix(f".{os.getpid()}.tmp")
-            tmp.write_text(json.dumps(out))
-            os.replace(tmp, cpath)
-        except OSError:
-            pass
-    return out
-
-
 def _pitch_cache_dir():
     from .ratings import default_store
     return Path(os.environ.get("FOURIER_PITCH_CACHE")
@@ -7062,7 +7019,3 @@ def _fill_roots(category, idxs, rec, roots=None):
     return n
 
 
-def _describe_cache_dir():
-    from .ratings import default_store
-    return Path(os.environ.get("FOURIER_DESCRIBE_CACHE")
-                or os.path.join(os.path.dirname(default_store()), "cache", "describe"))

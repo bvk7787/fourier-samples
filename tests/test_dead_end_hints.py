@@ -76,7 +76,7 @@ def test_setup_without_clap_says_nothing_of_what_a_build_does_with_it(lib, monke
     import fourier.cli.enrich as E
     monkeypatch.setattr(E, "clap_extra_missing", lambda: True)
     target = lib / "fourier.toml"
-    r = _run(lib, "setup", "--to", str(target), "--yes", "--no-clap", "--no-llm", "--no-build",
+    r = _run(lib, "setup", "--to", str(target), "--yes", "--no-clap", "--no-build",
              "--library", str(lib / "SampleLibrary"), "--device", "digitakt_2",
              "--preset", "balanced")
     out = _flat(r.output)

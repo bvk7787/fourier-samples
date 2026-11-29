@@ -51,10 +51,9 @@ numbered migrations, a pinned model) and this public repository.
 - **Every device fact cites the manual.** A limit written from memory can be wrong, so
   profiles carry a verbatim quote and page for each value, and a test checks them against the
   manual. A built-in manual search was removed in favor of citing pages directly.
-- **Open formats.** The tool reads what soundfile reads (WAV, AIFF, FLAC, OGG, MP3). A preparer
-  plug-in (entry-point group `fourier.preparers`) can add another open or openly documented
-  format for files with their own extensions. Fourier Samples doesn't accept code that circumvents
-  copy protection.
+- **Open formats.** The tool reads what soundfile reads (WAV, AIFF, FLAC, OGG, MP3). Fourier
+  Samples doesn't accept code that circumvents copy protection. (A preparer plug-in hook for
+  other formats was removed in November 2026: nothing used it.)
 - **CLAP as an extra, pinned.** Clustering and naming use CLAP embeddings; the model is one
   pinned revision so every install embeds the same way.
 

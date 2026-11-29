@@ -1,5 +1,5 @@
 """fourier setup (the wizard) and fourier doctor (fourier/cli/setup.py). Nothing here touches
-the network: the installers, the model download and Ollama are stand-ins."""
+the network: the installers and the model download are stand-ins."""
 import os
 import sys
 import tomllib
@@ -13,18 +13,16 @@ from fourier.cli import main
 from fourier.cli import setup as S
 
 PY = sys.executable
-REAL_OLLAMA_STATUS = S.ollama_status
 REAL_UV_TOOL_RECEIPT = S.uv_tool_receipt
 REAL_TORCH_HAS_CUDA = S.torch_has_cuda
 
 
 @pytest.fixture(autouse=True)
-def no_ollama(monkeypatch, tmp_path):
-    """The same machine everywhere: no Ollama, no CLAP extra or model, and a home folder of
+def same_machine(monkeypatch, tmp_path):
+    """The same machine everywhere: no CLAP extra or model, and a home folder of
     the test's own (so Live's index, the default output folders and anything else under ~
     come from the test, not from the machine running it)."""
     from fourier.cli import enrich as E
-    monkeypatch.setattr(S, "ollama_status", lambda: (False, False, []))
     monkeypatch.setattr(E, "clap_extra_missing", lambda: ["torch", "transformers"])
     monkeypatch.setattr(S, "clap_model_cached", lambda: False)
     monkeypatch.setattr(S, "uv_tool_receipt", lambda prefix=None: None)    # not a uv tool
@@ -83,9 +81,9 @@ def test_setup_yes_writes_the_answers(tmp_path, monkeypatch):
                    "publish": str(music / f"Fourier-{tag}")}}
     out = _flat(res.output)
     assert "isn't the default config" in out
-    assert "Found 3 audio files." in out and "1/6 Your samples" in out and "6/6 Check" in out
+    assert "Found 3 audio files." in out and "1/5 Your samples" in out and "5/5 Check" in out
     assert f"Sononym's database: {lib / 'sononym.db'}" in out
-    assert "Skipped. A build needs it" in out and "https://ollama.com" in out
+    assert "Skipped. A build needs it" in out
     assert "CLAP model" in out and "would stop a build" in out       # no model: no build offered
     assert "fourier devices show <id>" in cfg.read_text() and "config/devices" not in cfg.read_text()
 
@@ -134,7 +132,7 @@ def test_setup_refuses_to_overwrite_a_config(tmp_path, monkeypatch):
     assert res.exit_code == 0 and "Replace it?" in res.output and cfg.read_text() == before, res.output
     # --yes with nothing to change keeps it and runs the other steps
     res = _run(tmp_path, monkeypatch, "setup", "--yes", "--to", str(cfg), "--no-clap")
-    assert res.exit_code == 0 and cfg.read_text() == before and "2/6" not in res.output
+    assert res.exit_code == 0 and cfg.read_text() == before and "2/5" not in res.output
     assert _has(res.output, f"Kept the config at {cfg}")
     res = _run(tmp_path, monkeypatch, *base, "--preset", "breaks-acid", "--force")
     assert res.exit_code == 0 and tomllib.loads(cfg.read_text())["preset"] == "breaks-acid"
@@ -230,7 +228,7 @@ def test_setup_keeps_a_config_when_asked(tmp_path, monkeypatch):
     cfg = tmp_path / "fourier.toml"
     cfg.write_text(f'library = ["{_lib(tmp_path)}"]\n')
     res = _run(tmp_path, monkeypatch, "setup", "--to", str(cfg), input="y\nn\n")
-    assert res.exit_code == 0 and "Keep it" in res.output and "1/6" not in res.output, res.output
+    assert res.exit_code == 0 and "Keep it" in res.output and "1/5" not in res.output, res.output
     assert cfg.read_text().startswith("library = ")
     # blank for the library skips writing a config at all
     other = tmp_path / "other.toml"
@@ -393,7 +391,7 @@ def test_setup_prints_the_command_when_nothing_can_install(tmp_path, monkeypatch
     assert clap_env["ran"] == [] and clap_env["downloaded"] == 0
     out = _flat(res.output)
     assert "Neither uv nor pip" in out and _has(out, f"uv pip install --python {PY} --torch-backend cpu")
-    assert "install.sh" in out and "6/6 Check" in out
+    assert "install.sh" in out and "5/5 Check" in out
 
 
 # what uv 0.8 printed for `uv tool install --index <PyTorch CPU index>` (no --index-strategy):
@@ -638,7 +636,7 @@ def test_setup_again_updates_a_pinned_pytorch(tmp_path, monkeypatch, clap_env):
     assert clap_env["downloaded"] == 0 and clap_env["loaded"] == 1 and "The CLAP model is ready." in out
     # asked, and declined
     clap_env["ran"] = []
-    res = _run(tmp_path, monkeypatch, "setup", "--to", str(cfg), "--no-llm", "--no-build",
+    res = _run(tmp_path, monkeypatch, "setup", "--to", str(cfg), "--no-build",
                input="y\nn\n")
     assert "Update PyTorch and Transformers to their newest now?" in res.output and clap_env["ran"] == []
 
@@ -725,74 +723,6 @@ def test_setup_starts_the_first_build_when_asked(tmp_path, monkeypatch, clap_env
     clap_env["ran"].clear()
     res = _run(tmp_path, monkeypatch, "setup", "--to", str(tmp_path / "fourier.toml"), input="y\n\n")
     assert res.exit_code == 0 and "Start it now? [Y/n]" in res.output and len(clap_env["ran"]) == 1, res.output
-
-
-# --- the local LLM ------------------------------------------------------------------------
-def test_setup_llm_with_ollama_turns_descriptions_on(tmp_path, monkeypatch):
-    cfg = tmp_path / "fourier.toml"
-    pulled = []
-    monkeypatch.setattr(S, "ollama_status", lambda: (True, True, []))
-    monkeypatch.setattr(S, "describe_model", lambda: "tiny:1b")
-    monkeypatch.setattr(S, "ollama_pull", lambda model, progress=None: pulled.append(model) or
-                        (progress and progress(5, 10, "pulling")))
-    res = _run(tmp_path, monkeypatch, "setup", "--yes", "--llm", "--no-clap", "--to", str(cfg),
-               "--library", str(_lib(tmp_path)))
-    assert res.exit_code == 0, res.output
-    assert pulled == ["tiny:1b"] and tomllib.loads(cfg.read_text())["advanced"] == {"DESCRIBE": True}
-    assert "Folder descriptions are on" in res.output
-    # the model there already: no pull; asked, the default is no
-    pulled.clear()
-    monkeypatch.setattr(S, "ollama_status", lambda: (True, True, ["tiny:1b"]))
-    res = _run(tmp_path, monkeypatch, "setup", "--to", str(cfg), "--no-clap", input="y\n\n")
-    assert res.exit_code == 0 and "[y/N]" in res.output and "Skipped." in res.output and pulled == []
-
-
-def test_setup_llm_installed_but_not_running(tmp_path, monkeypatch):
-    monkeypatch.setattr(S, "ollama_status", lambda: (True, False, []))
-    monkeypatch.setattr(S, "describe_model", lambda: "tiny:1b")
-    cfg = tmp_path / "fourier.toml"
-    res = _run(tmp_path, monkeypatch, "setup", "--yes", "--llm", "--no-clap", "--to", str(cfg),
-               "--library", str(_lib(tmp_path)))
-    assert res.exit_code == 0 and "not running" in res.output and "ollama pull tiny:1b" in _flat(res.output)
-    assert "advanced" not in tomllib.loads(cfg.read_text())
-
-
-def test_ollama_status(monkeypatch):
-    import io
-    import json
-
-    from fourier import net
-
-    class Opener:
-        def __init__(self, models=None):
-            self.models = models
-
-        def open(self, url, timeout=None):
-            assert url == "http://localhost:11434/api/tags"
-            if self.models is None:
-                raise ConnectionRefusedError("refused")
-            return io.BytesIO(json.dumps({"models": [{"name": m} for m in self.models]}).encode())
-    _which(monkeypatch)
-    monkeypatch.setattr(net, "local_opener", lambda: Opener())
-    assert REAL_OLLAMA_STATUS() == (False, False, [])
-    _which(monkeypatch, ollama="/bin/ollama")
-    assert REAL_OLLAMA_STATUS() == (True, False, [])
-    monkeypatch.setattr(net, "local_opener", lambda: Opener(["tiny:1b"]))
-    assert REAL_OLLAMA_STATUS() == (True, True, ["tiny:1b"])
-
-
-def test_turn_on_describe_keeps_the_rest(tmp_path):
-    p = tmp_path / "f.toml"
-    p.write_text('library = ["/x"]\n[advanced]\nCLAP_Z = 1.5\n')
-    S.turn_on_describe(p)
-    assert tomllib.loads(p.read_text()) == {"library": ["/x"], "advanced": {"DESCRIBE": True, "CLAP_Z": 1.5}}
-    p.write_text('library = ["/x"]\n[advanced]\nDESCRIBE = false\n')
-    S.turn_on_describe(p)
-    assert tomllib.loads(p.read_text())["advanced"] == {"DESCRIBE": True}
-    p.write_text('library = ["/x"]\n[output]\nmaster = "/m"')
-    S.turn_on_describe(p)
-    assert tomllib.loads(p.read_text()) == {"library": ["/x"], "output": {"master": "/m"},
-                                            "advanced": {"DESCRIBE": True}}
 
 
 # --- doctor ------------------------------------------------------------------------------

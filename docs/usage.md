@@ -10,7 +10,7 @@ Terminal. [curation.md](curation.md) has the rules a build follows.
 
 | Section | Command | What it does |
 |---------|---------|--------------|
-| Get started | `setup` | Sets up for your library, step by step: samples, devices, style, size (`--size`), prepared or as-is (`--processing`), categories to leave out, the CLAP model, an optional local LLM, a check |
+| Get started | `setup` | Sets up for your library, step by step: samples, devices, style, size (`--size`), prepared or as-is (`--processing`), categories to leave out, the CLAP model, a check |
 | | `demo` | Runs the whole pipeline on a generated library, in a sandbox folder |
 | | `doctor` | Shows what a build needs, what's missing, and how long analysis and the build take |
 | Build and load | `build` | Scans the library, analyzes what's new, builds the master and verifies it (`--all`, `CATEGORY`, `--dry-run`, `--resume`, `--base vN`, `--no-scan`) |
@@ -71,8 +71,6 @@ Apple Silicon, Intel Macs are untested, and Windows doesn't work yet
   `fourier doctor` FAILs. `sononym_db` in fourier.toml names it (setup writes it).
 - **Optional: Ableton Live.** When its file index is there, a build reads Live's auto-tags.
   Rating works without Live (`fourier review rate`).
-- **Optional: Ollama**, for folder descriptions from a local LLM. `fourier setup` offers it
-  when it's there.
 
 **Other ways to install.** With Python 3.11 or later already there, `pipx install
 fourier-samples` works, or `pip install fourier-samples` in a virtual environment. These docs

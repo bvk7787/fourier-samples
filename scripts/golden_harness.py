@@ -24,7 +24,7 @@ What it does, in order:
    device locks are copied to <work>/locks.
 4. Builds with FOURIER_HOME=<work>/home, FOURIER_CURATED_DIR=<work>/out/FourierCurated,
    FOURIER_LOCK_DIR=<work>/locks, FOURIER_CONFIG=none (no config layers) or the --config
-   file, every narrower override and any resolved config unset, and --no-describe.
+   file, and every narrower override and any resolved config unset.
    Nothing is read from or written to the real home, master, releases or locks.
 5. Compares the new manifest to the reference (fourier.packs.golden) and checks that the
    build saw the reference's ratings and used exactly the overrides --config resolves to
@@ -55,7 +55,7 @@ from fourier.paths import fourier_home
 # overrides that would pull a piece of state out of the frozen home
 NARROW_OVERRIDES = ("FOURIER_RATINGS", "FOURIER_AUDIO_CACHE", "FOURIER_NO_AUDIO_CACHE",
                     "FOURIER_RENDER_CACHE", "FOURIER_CLAP_TEXT_CACHE", "FOURIER_CLAP_INDEX",
-                    "FOURIER_PITCH_CACHE", "FOURIER_DESCRIBE_CACHE", "FOURIER_STAGING_DIR",
+                    "FOURIER_PITCH_CACHE", "FOURIER_STAGING_DIR",
                     "FOURIER_NO_STICKY", "FOURIER_RESOLVED_CONFIG",
                     "FOURIER_CONFIG")
 CLAP_FILES = ("clap_index.npz", "clap_index.ids.npy", "clap_index.emb.npy")
@@ -151,7 +151,7 @@ def build_cmd(work: Path, jobs: int) -> list[str]:
     exe = str(exe) if exe.exists() else (shutil.which("fourier") or "fourier")
     # --no-scan: the frozen database as it is, never scanned or analyzed
     return [exe, "--db", str(db_file(work / "home")), "build", "--all", "--no-scan",
-            "-j", str(jobs), "--out", str(work / "out" / "FourierCurated"), "--no-describe"]
+            "-j", str(jobs), "--out", str(work / "out" / "FourierCurated")]
 
 
 def default_lock_dir(config: Path | None) -> Path:

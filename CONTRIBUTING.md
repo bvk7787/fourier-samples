@@ -119,9 +119,5 @@ PyPI with Trusted Publishing, so no token is stored.
 
 ## What we won't take
 
-Fourier Samples doesn't accept code that circumvents copy protection or DRM, in this repository
-or as a plug-in, and requests for it are closed.
-
-We do take preparer plug-ins (`fourier.preparers`) for open or openly documented formats that
-soundfile doesn't read, such as WavPack, for files with their own extensions (`fourier tools
-import-folder`). A preparer must not read encrypted or access-controlled audio.
+Fourier Samples doesn't accept code that circumvents copy protection or DRM, and requests for
+it are closed. It reads the open formats soundfile reads.

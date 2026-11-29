@@ -7,7 +7,7 @@ import pytest
 # the narrower overrides that would otherwise pin a piece somewhere else
 _OVERRIDES = ("FOURIER_HOME", "FOURIER_RATINGS", "FOURIER_AUDIO_CACHE", "FOURIER_RENDER_CACHE",
               "FOURIER_NO_RENDER_CACHE", "FOURIER_CLAP_TEXT_CACHE", "FOURIER_CLAP_INDEX",
-              "FOURIER_STAGING_DIR", "FOURIER_PITCH_CACHE", "FOURIER_DESCRIBE_CACHE")
+              "FOURIER_STAGING_DIR", "FOURIER_PITCH_CACHE")
 
 
 @pytest.fixture
@@ -31,7 +31,6 @@ def _all_state_paths():
         "audio_cache": audiocache.cache_dir(),
         "render_cache": render._render_cache_dir(),
         "pitch_cache": curate._pitch_cache_dir(),
-        "describe_cache": curate._describe_cache_dir(),
         "clap_text_cache": clap_features._text_cache_path("kick").parent,
         "clap_index": clap_features._index_path(),
         "staging": Path(cli._release_staging(str(Path(ratings.default_store()).parent

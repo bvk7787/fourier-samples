@@ -43,7 +43,7 @@ def box(tmp_path_factory):
     b = Sandbox(tmp_path_factory.mktemp("copies-moves"), make=make)
     b.run("setup", "--yes", "--library", str(b.lib), "--device", "digitakt_2", "--preset", "balanced",
           "--no-clap")
-    b.build_log = _flat(b.run("build", "--all", "-j", "1", "--no-describe"))
+    b.build_log = _flat(b.run("build", "--all", "-j", "1"))
     return b
 
 
@@ -80,7 +80,7 @@ def test_a_renamed_library_folder_moves_files_and_the_master_keeps_them(box):
     assert f"{on_disk} new" in out and f"{on_disk} removed from Sononym, {on_disk} pruned" in out, out
     out = _flat(b.run("tools", "db-stats", "--missing"))
     assert f"All {b.n_files} files present" in out and "Missing files" not in out, out
-    b.run("build", "--all", "-j", "1", "--no-describe")
+    b.run("build", "--all", "-j", "1")
     assert moved and _entries(b) == before              # the same files, names and audio
     log = (b.master / "CHANGELOG.md").read_text()
     assert f"{moved} files moved in the library, master unchanged." in log, log

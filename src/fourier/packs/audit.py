@@ -3,7 +3,7 @@
 Finds blindspots three ways:
   1. Taxonomy   - Sononym categories with library samples no curated category covers.
   2. CLAP       - library samples far (low cosine) from every curated sample; the
-                  poorly-covered ones are clustered and named by the local LLM.
+                  poorly-covered ones are clustered and named by their top filename words.
   3. Provenance - packs well represented in the library but thin in the curated set.
 
 `run_audit()` returns a summary dict and optionally writes a markdown report.
@@ -11,9 +11,7 @@ Exposed as `fourier tools audit`.
 """
 from __future__ import annotations
 
-import json
 import re
-import urllib.request
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -22,7 +20,6 @@ import numpy as np
 from .curate import load_index, _pack_of
 from .curate_config import CATEGORIES
 
-DEFAULT_MODEL = "qwen3.5:9b"
 _MACHINES = {"808", "909", "606", "707", "101", "303", "727", "555"}
 
 
@@ -31,26 +28,7 @@ def _toks(fn):
             if (len(t) >= 2 and not t.isdigit()) or t in _MACHINES]
 
 
-def _llm_label(profiles, model):
-    prof = "\n".join(profiles)
-    try:
-        payload = {"model": model, "think": False, "stream": False, "format": "json",
-                   "options": {"temperature": 0.2},
-                   "prompt": "Each item is a cluster of samples our curated pack UNDER-represents. "
-                             "Give a short 3-7 word label naming what KIND of sound each is, from its "
-                             "categories, pack names and filename words. Invent nothing.\n" + prof +
-                             '\n\nReply ONLY JSON: {"d": {"0": "label", ...}}'}
-        req = urllib.request.Request("http://localhost:11434/api/generate",
-                                     data=json.dumps(payload).encode(),
-                                     headers={"Content-Type": "application/json"})
-        from ..net import local_opener                  # localhost: never through a proxy
-        return json.loads(json.loads(local_opener().open(req, timeout=300).read())
-                          .get("response", "{}")).get("d", {})
-    except Exception:
-        return {}
-
-
-def run_audit(session, master_dir, model=DEFAULT_MODEL, far=0.55, out_path=None, log=print):
+def run_audit(session, master_dir, far=0.55, out_path=None, log=print):
     from sklearn.cluster import KMeans
 
     master = Path(master_dir)
@@ -137,7 +115,7 @@ def run_audit(session, master_dir, model=DEFAULT_MODEL, far=0.55, out_path=None,
         w(f"| {p} | {n:,} | {c} |")
     w("")
 
-    # 2) CLAP blindspot clusters, named by the local LLM
+    # 2) CLAP blindspot clusters, named by their top filename words
     poor_rows = np.where(nn < far)[0]
     w(f"## 2. CLAP blindspot clusters ({len(poor_rows):,} poorly-covered)\n")
     clusters = []
@@ -149,17 +127,12 @@ def run_audit(session, master_dir, model=DEFAULT_MODEL, far=0.55, out_path=None,
             sids = [row2id[int(r)] for r in rws if int(r) in row2id]
             cats = Counter(p for s in sids for p in meta[s]["cats"])
             packs = Counter(meta[s]["pack"] for s in sids)
-            tk = Counter(t for s in sids for t in _toks(meta[s]["fn"]))
+            tk = Counter(t for s in sids for t in _toks(Path(meta[s]["fn"]).stem))
             clusters.append(dict(id=c, n=len(sids), cats=cats.most_common(3),
                                  packs=packs.most_common(3), toks=[t for t, _ in tk.most_common(8)],
-                                 ex=[meta[s]["fn"] for s in sids[:6]], avgcos=float(nn[rws].mean())))
-        names = _llm_label(
-            ["%d: categories=%s; packs=%s; words=%s; examples=%s" % (
-                c["id"], ", ".join(f"{a}({b})" for a, b in c["cats"]),
-                ", ".join(f"{a}({b})" for a, b in c["packs"]),
-                ", ".join(c["toks"]), " | ".join(c["ex"])) for c in clusters], model)
+                                 avgcos=float(nn[rws].mean())))
         for c in sorted(clusters, key=lambda x: -x["n"]):
-            label = names.get(str(c["id"]), "") or f"cluster {c['id']}"
+            label = " ".join(c["toks"][:3]) or f"cluster {c['id']}"
             w(f"- **{label}** - {c['n']:,} samples, avg cos {c['avgcos']:.2f}. "
               f"categories: {', '.join(a for a, _ in c['cats'])}; "
               f"packs: {', '.join(a for a, _ in c['packs'])}; words: {', '.join(c['toks'][:6])}")
