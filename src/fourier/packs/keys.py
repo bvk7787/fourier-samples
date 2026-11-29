@@ -2,7 +2,7 @@
 library path that names one, else (when its own name holds no note letter) the files beside it
 when every one of them that names a key names the same one. Never from the audio: on loops whose names state a key, the detectors
 tried (Fourier's own, essentia's, madmom's CNN, and one trained on the library) agreed with
-the stated key on at most 56% of them (docs/curation.md, section 13).
+the stated key on at most 56% of them (docs/design-history.md, "Key detection").
 
 Used for phrases.csv (packs/sets.py).
 """

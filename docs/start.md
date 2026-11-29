@@ -124,7 +124,7 @@ again if there are none.
 
 **4/6 The CLAP model.** CLAP is an AI model that listens to each sample and describes what it
 sounds like, so Fourier can sort a sound even when its file name says nothing (`Untitled
-12.wav`). It runs on your Mac, not online. Say yes. It downloads about 800 MB (about 1.4 GB
+12.wav`). It runs on your Mac. Say yes. It downloads about 800 MB (about 1.4 GB
 once installed), which takes a few minutes.
 
 **5/6 A local LLM.** This step asks something only if you have Ollama installed. If it does,
@@ -164,8 +164,9 @@ New master in place at /Users/you/Music/FourierCurated
 
 That one is from a single small pack; a big library gets several thousand files. **verify:
 PASS** means no check failed. WARN lines under it point at something worth a look, such as a
-category short of its budget, and stop nothing. A category left empty just means your packs have
-few sounds of that kind. To see the result:
+category short of its budget, and stop nothing. A category left empty means your packs have few
+sounds Fourier recognizes for it. `fourier why --unrecognized` lists the ones it couldn't name,
+and step 7 shows how to teach it your packs' word. To see the result:
 
 ```bash
 fourier open report
@@ -203,7 +204,9 @@ select the numbered folders and press Ctrl-Cmd-I for one summary.) Compare it wi
 space Transfer shows on the +Drive: 20 GB in all, shared with whatever is on it already.
 
 Then connect the Digitakt 2 over USB, open Elektron Transfer, make a folder on the +Drive (such
-as `/fourier`) and drag all the numbered folders (`00_KITS`, `01_KICKS`, ...) into it.
+as `/fourier`) and drag all the numbered folders (`00_KITS`, `01_KICKS`, ...) into it. Transfer
+never overwrites a file of the same name, so to replace a load, delete that folder in Transfer
+first.
 
 Transfer copies over USB slowly, and a full set of several GB takes hours. The Mac must not
 sleep until it finishes. In a Terminal window, run `caffeinate -i`. It shows nothing while it
@@ -213,7 +216,7 @@ On the Digitakt 2 the folders are in the +Drive's sample browser. `01_KICKS` to 
 the categories, each split into families of similar sounds. `00_KITS` holds drum kits (a kick,
 snare, hats and more that go together). `00_SLICE` holds drum loops cut to an even length,
 ready for slicing. Load sounds into a project as you would any sample. A project holds up to
-400 MB of samples (the Digitakt 2 manual, p.17), so you load the ones you use, not the whole set.
+400 MB of samples (the Digitakt 2 manual, p.17), so you load the ones you use.
 
 **M8:** put the M8 in disk mode so its card shows up in Finder's sidebar. In the second line
 below, replace `M8` in `/Volumes/M8` with the card's name as Finder shows it:
@@ -227,6 +230,8 @@ It copies into `/Samples/Fourier` on the card. Eject the card in Finder before y
 
 **Another sampler:** `fourier render generic_sd_card --release v1` (or `generic_folder`),
 then `fourier open renders generic_sd_card` and copy the folders the way your sampler expects.
+`fourier devices new` makes a profile that fits it better ([your own
+device](usage.md#your-own-device)).
 
 **Later, to update it:** a release on your sampler stays as it is. Changes (new packs, new
 settings, your ratings) go into the next release, v2. It keeps every sound v1 put on the
@@ -242,8 +247,8 @@ fourier open renders digitakt_2-new-in-v2
 `--new-only` also puts just the files v2 adds into a folder of their own, laid out in the same
 folders as on the device. Drag those into the same `/fourier` folder in Transfer, so you never
 copy the whole set again. On the M8, `fourier sync m8_tracker /Volumes/M8` copies only what
-changed.
-[The guide](guide.md#3-releases-keeping-your-projects-working) has more.
+changed. [Releases](usage.md#releases-keeping-your-projects-working) has more, including how to
+add a pack and change nothing else.
 
 ## 7. Change things
 
@@ -281,6 +286,7 @@ lists the settings in effect. To get the changes onto your sampler, publish the 
 - **A sound in the wrong folder:** `fourier why "part of its name"` says why it's there, and
   `fourier review rate "part of its name" misfiled --to SNARES` moves it in the next build.
 - **Every command explains itself:** `fourier --help`, or `fourier build --help` for one.
+  [Common fixes](usage.md#common-fixes) covers specific symptoms.
 - **Stuck?** Ask in [Discussions](https://github.com/bvk7787/fourier-samples/discussions)
   with what you ran and what `fourier doctor` says. Something broken? Open an
   [issue](https://github.com/bvk7787/fourier-samples/issues). If a command stopped with "The
@@ -314,9 +320,9 @@ drag the folder to the Trash:
 | **family** | A folder of similar-sounding samples inside a category (`KICKS/tight-punchy`). |
 | **render** | The master converted for one sampler (its sample rate, folders and name lengths). |
 | **release** | A saved copy of the master that never changes (`v1`, `v2`, ...): what you load onto a device. |
-| **CLAP** | An AI model that listens to a sound and describes it, so Fourier can sort sounds by how they sound, not just their names. It runs on your Mac. |
+| **CLAP** | An AI model that listens to a sound and describes it, so Fourier can sort sounds by how they sound as well as by their names. It runs on your Mac. |
 | **style** (preset) | Which kinds of sound and which tempos the master favors. |
 | **`~`** | Your home folder (the one with your name, holding Music, Documents, ...). |
 | **`fourier.toml`** | Your settings file. `fourier config edit` opens it. |
 
-Next: [the guide](guide.md) covers adding packs to a release, rating sounds, and more.
+Next: [usage.md](usage.md) covers releases, rating sounds, your own settings and every command.

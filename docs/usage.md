@@ -1,7 +1,8 @@
 # Using Fourier Samples
 
-Reference for every command and setting. For step-by-step tasks, see [the guide](guide.md); for
-an overview, the [README](../README.md).
+Everything after the first build, and every command and setting. To install and make a first
+build, see the [README](../README.md), or [getting started on a Mac](start.md) if you're new to
+Terminal. [curation.md](curation.md) has the rules a build follows.
 
 ## Commands
 
@@ -45,13 +46,158 @@ an overview, the [README](../README.md).
 | overlay | a private YAML file with rules for your own packs and categories |
 | provider | a source of labels: Sononym, Live, or the built-in path and audio classifiers |
 
-## Your own device
+## Installing and updating
+
+**What it needs.** macOS or Linux with Python 3.11 or later; uv picks one for the tool and
+downloads it if needed. CI tests 3.11, 3.12 and 3.14 (3.13 isn't run there). It's tested on
+Apple Silicon, Intel Macs are untested, and Windows doesn't work yet
+([#9](https://github.com/bvk7787/fourier-samples/issues/9)).
+
+- **The CLAP model**, for a real build. `fourier setup` installs PyTorch and Transformers and
+  downloads the model once, about 800 MB in all: PyTorch about 200 MB (about 750 MB installed)
+  and the model about 600 MB. On Linux with an NVIDIA GPU, PyTorch's CUDA build is several GB.
+  The demo needs none of this.
+- **Disk.** About 25 GB free for a large library. The master is 5 to 7 GB, less for a smaller
+  library or with `size`. Each device render and release takes up to as much again, plus the
+  downloads and the caches in `~/.fourier`.
+- **Time.** The first build analyzes every sample, which takes hours on a large library, and
+  longer where PyTorch runs on the CPU alone (an Intel Mac without an AMD graphics card, Linux
+  without an NVIDIA GPU). `fourier setup` and `fourier doctor` estimate it first. Later builds
+  only analyze what's new.
+- **Any library layout.** Maker or pack folders, folders by sound type, or one flat folder.
+- **Optional: Sononym and Ableton Live.** When their data is there, a build reads Sononym's
+  classification and Live's auto-tags. Without them, built-in classifiers read file names,
+  folders and the audio, and on a large enough library a sound model trained on it places what
+  names don't. Rating works without Live (`fourier review rate`).
+- **Optional: Ollama**, for folder descriptions from a local LLM. `fourier setup` offers it
+  when it's there.
+
+**Other ways to install.** With Python 3.11 or later already there, `pipx install
+fourier-samples` works, or `pip install fourier-samples` in a virtual environment. These docs
+follow the code on main, and the release on PyPI can be behind it (CHANGELOG.md lists what main
+has under Unreleased). To install main:
+
+```bash
+uv tool install --reinstall "fourier-samples @ git+https://github.com/bvk7787/fourier-samples"
+fourier setup      # puts back the CLAP software a reinstall leaves out
+```
+
+**Updating.**
+
+```bash
+uv tool upgrade fourier-samples       # keeps your setup: PyTorch, Transformers and their build
+fourier doctor                        # then check
+```
+
+`fourier setup` installs PyTorch and Transformers into the uv tool as `--with` requirements,
+which `uv tool upgrade` keeps. On Linux without an NVIDIA GPU, it pins the CPU build from
+PyTorch's CPU index, so an upgrade never pulls the CUDA build (several GB the machine can't use).
+To update PyTorch, run `fourier setup` again; it asks, then pins the new version. With pipx, run
+`pipx upgrade fourier-samples`. In a virtual environment, `pip install -U` the address you
+installed from.
+
+`uv tool install --reinstall` drops PyTorch and Transformers, so run `fourier setup` afterwards
+to put CLAP back (`fourier doctor` reminds you). An upgrade doesn't touch your config, home,
+master or releases.
+
+## Releases: keeping your projects working
+
+A later build can move, rename or drop files. On the M8 a song finds its samples by path, so a
+moved file goes missing from it. A Digitakt 2 project finds its samples by their content, so a
+moved or renamed file is still found, but a file deleted from the +Drive drops out of every
+project (manual p.29). A release keeps both safe.
+
+```bash
+fourier publish --notes "first set"        # releases/v1: a copy of the master that never changes
+fourier render digitakt_2 --release v1     # render it, and lock its paths on that device
+```
+
+```mermaid
+flowchart LR
+    b1["fourier build"] --> v1["publish v1"] --> r1["render --release v1"] --> dev[("Your device")]
+    b2["later build<br/>new packs, ratings"] --> v2["publish v2"] --> r2["render --release v2<br/>keeps v1's paths, adds files"] --> dev
+    r1 -. "path lock" .-> r2
+```
+
+The lock records every path the render put on the device. Every later release keeps those
+paths with their names and audio, and never reuses a retired one. `fourier render digitakt_2`
+without `--release` renders the master itself: a preview to try a set on the device, whose
+files the next build can move. `fourier releases` lists what you've published and which is
+latest. To roll a device back, render an earlier release.
+
+**The next release.** New packs, new settings and your ratings go into the next release. Build,
+publish v2 and render it. The render keeps every path v1 put on the device and adds the new
+files beside them. `--new-only` also copies just the new files into a folder of their own
+(`<render>-new-in-v2`), in the same folders as on the device, so you load only those:
+
+```bash
+fourier build
+fourier publish --notes "new packs"
+fourier render digitakt_2 --release v2 --dry-run   # what changes on the device
+fourier render digitakt_2 --release v2 --new-only
+fourier open renders digitakt_2-new-in-v2          # drag these into the same +Drive folder
+```
+
+`fourier publish --dry-run` shows what a release would change against the last one, and exits
+non-zero when it would move, change or remove a released file. `fourier render <device>
+--dry-run` shows what a render would change on the device, and exits non-zero when a path there
+would lose its audio.
+
+**Only adding, nothing else changing.** An additive build copies a release as it is and adds
+new samples without touching anything already in it:
+
+```bash
+fourier build --base v1 --only-pack "New Pack"   # or --since 2026-10-01; --allowance sets how much it may grow
+fourier publish --dry-run --base v1              # what v2 would change
+fourier publish --notes "new pack"
+```
+
+### Loading a device
+
+**Digitakt 2.** `fourier open renders digitakt_2` shows the render in Finder. In Elektron
+Transfer, make a folder on the +Drive (such as `/fourier`) and drag the render's category
+folders into it. Transfer adds them beside what's on the +Drive and never overwrites a file of
+the same name (its manual, pp. 10-11). To replace a load, delete that folder in Transfer first.
+A large load takes a while, so keep the Mac awake (`caffeinate -i`) until it finishes.
+
+**M8 and other SD cards.** Render for the M8 (`fourier render m8_tracker --release v1`), put the
+M8 in disk mode, then run `fourier sync m8_tracker /Volumes/M8`. Sync copies into the profile's card folder (`/Samples/Fourier` on the M8),
+without the `._` files macOS leaves, and later syncs copy only what changed.
+
+- A file the device changed since the last sync (slice points the M8 saved in the WAV) is kept
+  and listed. `--overwrite-changed` replaces it.
+- `--delete` also removes files the render no longer has. It removes only unchanged files a
+  sync put there, and a file neither the render nor an earlier sync made stops it.
+- It copies only a finished render made for that device. With `--delete`, only a full render;
+  a `--new-only` folder syncs without it.
+- `--dry-run` shows what it would copy.
+
+A render writes only its own folder. It's written beside the previous one and replaces it once
+it finishes, so it needs room for both. If a render is stopped while it swaps the two, the next
+render or sync puts the finished one in place (or the previous one back) and says so.
+
+## Other samplers
+
+| Sampler | Profile to use |
+|---------|----------------|
+| Elektron Digitakt 2 | `digitakt_2` |
+| Dirtywave M8 | `m8_tracker` |
+| A sampler that reads WAV from an SD card (MPC, SP-404, 1010music Blackbox, Synthstrom Deluge, Teenage Engineering samplers, ...) | `generic_sd_card`, or better, a profile of your own (below) |
+| Any other sampler, with files you copy over yourself | `generic_44k` or `generic_48k`, for the rate it plays: 16-bit stereo WAV, no limits claimed |
+| A DAW or a computer folder | `generic_folder` |
+| The first Elektron Digitakt, Model:Samples and other Elektron samplers | not profiled yet: `fourier devices new`. They hold less, so set `size` |
+
+`fourier devices list` shows the profiles. For a sampler without one, `fourier devices new`
+fits better than a generic profile: it takes the device's sample rate, folder depth and name
+limits. Share the profile in Discussions.
+
+### Your own device
 
 `fourier devices new` asks what the device plays and how it organizes files. It writes
-`~/.config/fourier/devices/<id>.yaml` with every value marked unverified. From then on,
-`fourier render <id>` and `devices = ["<id>"]` in `fourier.toml` use it. Each answer can be
-given as an option instead (`fourier devices new --name "My Sampler" --load card --sample-rate
-48000 --yes`).
+`~/.config/fourier/devices/<id>.yaml` with every value marked unverified until you cite the
+manual. From then on, `fourier render <id>` and `devices = ["<id>"]` in `fourier.toml` use it.
+Each answer can be given as an option instead (`fourier devices new --name "My Sampler" --load
+card --sample-rate 48000 --yes`).
 
 ```bash
 fourier devices new
@@ -63,54 +209,178 @@ Your profiles survive an update of Fourier Samples. The [device profile
 guide](device-profiles.md) covers the questions, path limits, where profiles are loaded from,
 what a render does with each value, and how to check a profile against the device's manual.
 
-## Installing and updating
+## Listening and rating
 
-```bash
-uv tool upgrade fourier-samples       # keeps your setup: PyTorch, Transformers and their build
-fourier doctor                        # then check
-```
+Rate the master's files and every later build follows: a **Keep** stays, a **Drop** goes, and
+a **Misfiled** moves to the category you name. Rated files also teach the sound model. Every
+way of rating writes the same store, `~/.fourier/ratings.json`.
 
-`fourier setup` installs PyTorch and Transformers into the uv tool as `--with` requirements,
-which `uv tool upgrade` keeps. On Linux without an NVIDIA GPU, it pins the CPU build from
-PyTorch's CPU index, so an upgrade never pulls the CUDA build (several GB the machine can't use).
-To update PyTorch, run `fourier setup` again. It asks, then pins the new version. With pipx, run
-`pipx upgrade fourier-samples`. In a virtual environment, `pip install -U` the address you
-installed from.
-
-`uv tool install --reinstall` drops PyTorch and Transformers, so run `fourier setup` afterwards
-to put CLAP back (`fourier doctor` reminds you). uv picks Python 3.11 or later for the tool,
-downloading one if needed. CI tests 3.11, 3.12 and 3.14; 3.13 isn't run there. An upgrade doesn't touch your config,
-home, master or releases.
-
-## Rating files
-
-Rate the master's files and the next build follows: a **Keep** stays, a **Drop** goes, and a
-**Misfiled** moves to another category. Three ways write the same ratings
-(`~/.fourier/ratings.json`):
+The easiest is `fourier open report`. Listen in your web browser and press K, D or M beside a
+file; Misfiled asks which category. **Export ratings** saves a `ratings.csv`, and `fourier
+review import ~/Downloads/ratings.csv` hands it to the next build. From the command line:
 
 ```bash
 fourier review rate "Kick 01" keep                       # a name, a library path or KICKS/family/file.wav
 fourier review rate "Snare Tight 03" misfiled --to CLAPS
-fourier review rate "Pad C3" drop --set                  # every note of the instrument, not one
+fourier review rate "Pad C3" drop --set                  # every note of the instrument
+fourier review rate "Kick 01" clear                      # remove a rating
 fourier review import ratings.csv                        # header: path (or name), rating, category, scope
+fourier review queue                                     # the files whose rating teaches most, in <master>/_REVIEW
+fourier review score                                     # a build against your ratings
 ```
 
 `review rate` takes what `fourier why` takes, and asks which file you mean when a name matches
 several. `review import` reads a CSV with a `path` or `name` column, a `rating` column (keep,
 drop, misfiled), an optional `category` column for a misfiled file and an optional `scope`
 column (`set` for a drop or misfiled that covers the file's whole set). It lists the rows it
-couldn't match. A rating covers its file's byte copies and editions (a `.wav` and its `.aif`, a
-pack shipped twice); a drop is one note of a multisample set unless `--set`, and a misfiled covers
-its set.
+couldn't match.
 
-With Ableton Live, tag files in its browser instead (Fourier|Keep, Fourier|Drop,
-Fourier|Misfiled, Fourier|Move-CLAPS). `fourier review ratings` and every build harvest the tags.
-`fourier review queue` puts the files whose rating teaches the most in `<master>/_REVIEW`, and
-`fourier review score` scores a build against your ratings. Neither needs Live.
-
-`fourier review rate "Kick 01" clear` removes a rating; change a Live tag's rating in Live.
+A rating covers its file's byte copies and editions (a `.wav` and its `.aif`, a pack shipped
+twice). A drop is one note of a multisample set unless `--set`, and a misfiled covers its set.
 Ratings follow a file the library walk sees moved, such as after a folder rename. A Keep whose
 file is gone is passed over with a warning until you clear it.
+
+With Ableton Live you can tag files in its browser instead (Fourier|Keep, Fourier|Drop,
+Fourier|Misfiled, Fourier|Move-CLAPS). `fourier review ratings` and every build harvest the
+tags. Change a Live tag's rating in Live. `queue` and `score` don't need Live.
+
+## Making it yours
+
+Your settings are plain lines in `fourier.toml`, and `fourier config edit` opens it.
+`fourier config show` prints the knobs the config sets and the advanced settings your own files
+set, each with the layer that set it (`--all` adds every other tunable). `fourier config explain
+<name>` says what one does, and `--detail` adds the exact rule and the advanced settings behind
+it. `fourier build --dry-run` shows files, disk space and time per category before you build.
+
+### Styles
+
+A preset decides what the master holds. `fourier setup` asks "What do you make?" and lists them,
+and `fourier config show` prints each one's line:
+
+| Preset | For |
+|--------|-----|
+| `balanced` | every category, budgets spread evenly, drum loops of every style from 70 to 180 BPM. The default, and what a `fourier.toml` without a `preset` line gets |
+| `breaks-acid` | breaks, jungle, drum and bass and acid first, house after. Drum loops get the biggest budget (85-180 BPM, half time folded up), then synths and basses |
+| `hiphop-lofi` | hip hop, boom bap and lo-fi: drum loops at 70-100 BPM, 8-bar loops up to 28 s, keys, vocals and textures |
+| `house-techno` | house and techno: four-on-the-floor drum loops at 118-140 BPM, no breakbeat folding, stabs, chords and basses |
+| `ambient-cinematic` | pads, textures, drones and FX first (pads up to 60 s), few drum loops |
+| `trap` | 808s and hard drums, drum loops at 130-160 BPM (half time at 65-80 folded up), vocals and FX |
+
+### Knobs
+
+The knobs adjust any style:
+
+```toml
+preset = "breaks-acid"
+categories = { WAVES = "off", VOX = 1.5 }   # off, on, or a budget weight
+tempo = "85-180"                            # where the 5-BPM loop folders lie, and where loops fold
+fold = "auto"                               # half and double time fold into the tempo range; "off"
+size = "auto"                               # fit the devices; "fixed", "5GB", or files = 6000
+scale = "library"                           # the master follows the library's size; "off"
+loudness = "standard"                       # gentle | standard | hot
+retune = "detect"                           # tonal one-shots to C: off | named | detect
+stereo = "fold-near-mono"                   # keep | fold-near-mono | mono
+names = "canonical"                         # canonical | keep (the source names)
+vendors = "auto"                            # a library's layout decides its vendors; "first-folder"
+words = { KICKS = ["bombo"], PADS = ["nappe"] }   # your own words for a category (no Sononym)
+sources = { home = { "Acme Pads" = "PADS" }, favor = ["Acme"] }   # a pack's one home; a nudge
+sets = "on"                                 # 00_KITS and 00_SLICE; "off" for the folders only
+```
+
+`size = "1GB"` is setup's starter and `"3GB"` its standard. Setup's as-is is `retune = "off"`,
+`loudness = "gentle"`, `stereo = "keep"` and `names = "keep"`, which keep every sound at its own
+pitch, level, channels and name.
+
+**Tempo folding.** Half and double time are one tempo on a sampler, so a loop's tempo folds by
+octaves into the top octave of the `tempo` range: with `85-180`, an 86 BPM break is filed at 172.
+A fold never takes a loop out of a narrower range. With `house-techno`'s 118-140, a 174 BPM break
+stays at 174, and with `hiphop-lofi`'s 70-100, a 120 BPM loop stays at 120.
+`fold = "off"` files every loop at its own tempo.
+
+**Vendors.** No vendor may supply more than 40% of a category (`sources.vendor_max`). With
+`vendors = "auto"`, the default (and what `fourier setup` writes), each library folder's layout
+decides the vendor:
+
+- vendor or pack folders: the first folder;
+- folders by sound type (`Drums/Kicks`, `Loops`): no vendor, so no cap;
+- an umbrella folder of packs (`Downloads/`): the folder below it;
+- a flat folder of files: no cap.
+
+`fourier doctor` and setup print the layout in one line. `vendors = "first-folder"` always takes
+the first folder.
+
+**Library scaling.** The master scales with the library and stops growing at the style's size.
+
+- With fewer than 8 usable samples for each file the budgets add up to, every budget is scaled
+  by the library's share of that.
+- A category keeps up to 24 of its usable files and about 1 in 8 beyond, or its scaled budget if
+  that's more.
+- A category builds from at least 2 usable samples.
+- Folders hold about 24 files.
+
+"Usable" is counted before the near-duplicate prune and the gates. Near-identical takes, files a
+gate turns away and categories under their minimum take some out, so doctor, setup and `build
+--dry-run` give the master's size as "up to about N files".
+
+With `breaks-acid`, a 40-sample library gets a master of about 30 files, 400 samples about 340,
+4,000 about 900 and 40,000 about 5,400, depending on how the sounds spread over the categories.
+A large library's build is unchanged. `size` and the category weights still set the budgets the
+master grows toward. `files = N` is an exact size and turns library scaling off, as
+`scale = "off"` does.
+
+### Your packs
+
+**Which packs.** Fourier reads every folder in `library`. To use only some, list just those:
+`library = ["~/Samples/Drums", "~/Samples/Acme"]`. There is no per-pack exclude.
+
+**Names Fourier doesn't know.** Without Sononym, a file's category comes from the words in its
+name and folders (`kick`, `BD`, `SD`, `CH`, `HiHat58`, `808s`, `pad`, `FX`, `vox`, ...; see
+config/providers/path.yaml). A file with no such word (`001.wav`, `bombo_3.wav`) is placed by
+sound when CLAP clearly hears one category, and `fourier why` says "placed by sound (CLAP), no
+name rule matched". `fourier why --unrecognized` lists what no rule recognized and the folders
+holding it. Usually the fix is a word: packs name things their own way, and `words = { KICKS =
+["bombo"] }` teaches Fourier one. `words` takes the one-shot categories and the loop-free ones;
+DRUMLOOPS, PHRASES, PIANO, WAVES and ACOUSTIC go by tempo, sound and tags. A pack that's all one
+kind of sound can go to one category with `sources = { home = { "Acme Pads" = "PADS" } }`.
+
+**A sound model trained on your library** (without Sononym). Your first build trains a small
+model on your library, in about a minute. It learns from your sample makers' file and folder
+names and your ratings, never from Sononym's or Live's analysis. It trains once your names label
+1,000 samples or more across 8 packs, and again when your library has grown a lot. It keeps a
+model only when it's reliable on packs it didn't learn from, which a library of a few packs
+usually isn't. `fourier tools train` trains it any time.
+
+It places a file no rule recognized when it's confident (0.70 or more), and a file only its
+pack's name or a vague word ("FX", "Perc") describes when it's sure (0.90 or more). `fourier why`
+then says, for example, "sound model: PADS 0.86". Drums are its strength. Synths, pads and basses
+are harder, which is why it places only confident calls. The weights stay in your Fourier home.
+They're learned from your samples, under your licenses, so Fourier ships none and you shouldn't
+share yours.
+
+With Sononym, it trains only when asked and places nothing: `fourier why` shows its call beside
+Sononym's, and `fourier tools db-stats --disagreements` lists where they differ. `fourier setup
+--no-sound-model` turns it off. The [curation
+reference](https://github.com/bvk7787/fourier-samples/blob/main/docs/curation.md#23-the-sound-model)
+has the details and how accurate it was on a large library.
+
+**An overlay.** Rules for your own packs, and categories only your library needs, go in a
+private YAML file that fourier.toml names (`overlay = "my-library.yaml"`; a relative path is
+read from fourier.toml's folder). Keys are tunable names. Most overlays set a few of the
+`library` tunables, which ship empty:
+
+```yaml
+# my-library.yaml   (fourier.toml: overlay = "my-library.yaml")
+advanced:
+  PIANO_PACKS: "^(Acme Grand|Qxvwz Uprights)$"   # packs whose files go to PIANO, and only there
+  FAVORED_SOURCES: "Acme Breaks"                 # a nudge toward these sources (matched on the path)
+  NAME_BOILERPLATE:                              # cut from file names; the list replaces the default
+    - '[ _-]*sample[ _-]?pack(?=[ _-]|$)'
+    - '[ _-]*acme(?=[ _-]|$)'
+```
+
+`fourier config show` lists what the overlay's `advanced` section set (`--all`: everything it
+set). A whole new category goes in the same file: see "Adding a category" in the [curation
+reference](https://github.com/bvk7787/fourier-samples/blob/main/docs/curation.md).
 
 ## Configuration
 
@@ -145,6 +415,11 @@ library's build made stops before changing anything, and doctor FAILs it. Give e
 own `[output] master`. To separate the database, CLAP index, caches and ratings too, give the
 other config its own home: `FOURIER_HOME=~/.fourier-other fourier --config ~/other.toml build`.
 
+**Two sets from one library**, such as a breaks set and a house set, work the same way: a
+second config with its own `[output]` folders (`fourier setup --to ~/house.toml`, then `fourier
+--config ~/house.toml build`). On an SD card both would sync into the same folder, so give the
+second device profile its own card folder (`fourier devices new --card-dir /Samples/House`).
+
 **A cloud-synced library** (iCloud Drive, OneDrive, Dropbox) works best kept downloaded. If it
 isn't, `fourier setup` and `fourier doctor` count the cloud-only files, and a build's analysis
 skips them (`fourier tools analyze --download` fetches them). A build downloads its picks first,
@@ -152,7 +427,8 @@ and stops without writing anything if one won't download.
 
 **What the scan reads.** Without Sononym, or with `fourier tools scan --walk` beside it, a build's
 scan walks the library folders for `.wav .aif .aiff .aifc .flac .mp3 .ogg .opus .caf` files,
-whichever the installed soundfile reads (not `.m4a`). It reports what it skipped, by extension.
+whichever the installed soundfile reads. `.m4a` isn't read. It reports what it skipped, by
+extension.
 
 - A corrupt or empty audio file is listed as an error and left out. `fourier doctor` lists them,
   and a scan reads them again only once they change.
@@ -182,154 +458,32 @@ whichever the installed soundfile reads (not `.m4a`). It reports what it skipped
 
 The message says which files and what to run.
 
-Rules for your own packs, and categories only your library needs, go in a private overlay: a
-YAML file that fourier.toml names (a relative path is read from fourier.toml's folder). Keys are
-tunable names (`fourier config explain <name>` says what one does). Most overlays set a few of
-the `library` tunables, which ship empty:
+## When something goes wrong
 
-```yaml
-# my-library.yaml   (fourier.toml: overlay = "my-library.yaml")
-advanced:
-  PIANO_PACKS: "^(Acme Grand|Qxvwz Uprights)$"   # packs whose files go to PIANO, and only there
-  FAVORED_SOURCES: "Acme Breaks"                 # a nudge toward these sources (matched on the path)
-  NAME_BOILERPLATE:                              # cut from file names; the list replaces the default
-    - '[ _-]*sample[ _-]?pack(?=[ _-]|$)'
-    - '[ _-]*acme(?=[ _-]|$)'
-```
+- **`fourier doctor` first.** Each line is OK (fine), WARN (worth a look), NEXT (the first
+  build does it itself: scan, analyze, index, download the model), FAIL (it would stop a build,
+  such as no CLAP install, no library, or a folder it can't read) or INFO (nothing to do). Each
+  FAIL says what to do, and doctor exits non-zero only on a FAIL.
+- **Reading a build.** On a terminal a build shows its progress, then a summary: the files in
+  each category, any category left empty, how many samples no rule recognized, verify's result,
+  and where the master and the full log are (`fourier open logs`). `fourier build --verbose`
+  prints everything. verify PASS with WARN lines is normal; the warnings say what to look at.
+- **A sample is in the wrong place.** `fourier why "<part of its name>"` says which rule put it
+  there (`--detail` for every rule, vote and score). Rate it Misfiled and the next build moves
+  it.
+- **A build stopped.** It prints the last lines of its log and where the rest is. The master is
+  unchanged until a whole build has verified, and `fourier build --resume` picks up where it
+  left off. A one-category build (`fourier build KICKS`) writes into the master directly, so run
+  `fourier verify` after it.
+- **Undo a build.** The previous master is kept beside it as `<master>.prev` until the next
+  build. Rename the master to something else, then rename the `.prev` folder to the master's
+  name. `fourier open` shows the master in Finder. Releases aren't touched by a build.
+- **A command stopped** with "The details, for a bug report: <file>". That file has what
+  happened, and `fourier -v <command>` shows it on screen.
 
-`fourier config show` lists what the overlay's `advanced` section set (`--all`: everything
-it set). A whole new category goes in the same file:
-see "Adding a category" in the
-[curation reference](https://github.com/bvk7787/fourier-samples/blob/main/docs/curation.md).
-
-## Styles and knobs
-
-A preset decides what the master holds. `fourier setup` asks "What do you make?" and lists them,
-and `fourier config show` prints each one's line:
-
-| Preset | For |
-|--------|-----|
-| `balanced` | every category, budgets spread evenly, drum loops of every style from 70 to 180 BPM. The default, and what a `fourier.toml` without a `preset` line gets |
-| `breaks-acid` | breaks, jungle, drum and bass and acid first, house after. Drum loops get the biggest budget (85-180 BPM, half time folded up), then synths and basses |
-| `hiphop-lofi` | hip hop, boom bap and lo-fi: drum loops at 70-100 BPM, 8-bar loops up to 28 s, keys, vocals and textures |
-| `house-techno` | house and techno: four-on-the-floor drum loops at 118-140 BPM, no breakbeat folding, stabs, chords and basses |
-| `ambient-cinematic` | pads, textures, drones and FX first (pads up to 60 s), few drum loops |
-| `trap` | 808s and hard drums, drum loops at 130-160 BPM (half time at 65-80 folded up), vocals and FX |
-
-The knobs adjust any of them:
-
-```toml
-preset = "breaks-acid"
-categories = { WAVES = "off", VOX = 1.5 }   # off, on, or a budget weight
-tempo = "85-180"                            # where the 5-BPM loop folders lie, and where loops fold
-fold = "auto"                               # half and double time fold into the tempo range; "off"
-size = "auto"                               # fit the devices; "fixed", "5GB", or files = 6000
-scale = "library"                           # the master follows the library's size; "off"
-loudness = "standard"                       # gentle | standard | hot
-retune = "detect"                           # tonal one-shots to C: off | named | detect
-stereo = "fold-near-mono"                   # keep | fold-near-mono | mono
-names = "canonical"                         # canonical | keep (the source names)
-vendors = "auto"                            # a library's layout decides its vendors; "first-folder"
-words = { KICKS = ["bombo"], PADS = ["nappe"] }   # your own words for a category (no Sononym)
-sets = "on"                                 # 00_KITS and 00_SLICE; "off" for the folders only
-```
-
-**Tempo folding.** Half and double time are one tempo on a sampler, so a loop's tempo folds by
-octaves into the top octave of the `tempo` range: with `85-180`, an 86 BPM break is filed at 172.
-A fold never takes a loop out of a narrower range. With `house-techno`'s 118-140, a 174 BPM break
-stays at 174 rather than 87, and with `hiphop-lofi`'s 70-100, a 120 BPM loop stays at 120.
-`fold = "off"` files every loop at its own tempo.
-
-**Vendors.** No vendor may supply more than 40% of a category (`sources.vendor_max`). With
-`vendors = "auto"`, the default (and what `fourier setup` writes), each library folder's layout
-decides the vendor:
-
-- vendor or pack folders: the first folder;
-- folders by sound type (`Drums/Kicks`, `Loops`): no vendor, so no cap;
-- an umbrella folder of packs (`Downloads/`): the folder below it;
-- a flat folder of files: no cap.
-
-`fourier doctor` and setup print the layout in one line. `vendors = "first-folder"` always takes
-the first folder.
-
-**Names Fourier doesn't know.** Without Sononym, a file's category comes from the words in its
-name and folders (`kick`, `BD`, `SD`, `CH`, `HiHat58`, `808s`, `pad`, `FX`, `vox`, ...; see
-config/providers/path.yaml). A file with no such word (`001.wav`, `bombo_3.wav`) is placed by
-sound when CLAP clearly hears one category, and `fourier why` says "placed by sound (CLAP), no
-name rule matched". `words` adds your own words. `fourier why --unrecognized` lists what no rule
-recognized.
-
-**Without Sononym: a sound model trained on your library.** Your first build trains a small model
-on your library, in about a minute. It learns from your sample makers' file and folder names and
-your ratings, never from Sononym's or Live's analysis. It trains once your names label 1,000
-samples or more across 8 packs, and again when your library has grown a lot. It keeps a model
-only when it's reliable on packs it didn't learn from, which a library of a few packs usually
-isn't. `fourier tools train` trains it any time.
-
-It places a file no rule recognized when it's confident (0.70 or more), and a file only its
-pack's name or a vague word ("FX", "Perc") describes when it's sure (0.90 or more). `fourier why`
-then says, for example, "sound model: PADS 0.86". Drums are its strength. Synths, pads and basses
-are harder, which is why it places only confident calls. The weights stay in your Fourier home.
-They're learned from your samples, under your licenses, so Fourier ships none and you shouldn't
-share yours.
-
-With Sononym, it trains only when asked and places nothing: `fourier why` shows its call beside
-Sononym's, and `fourier tools db-stats --disagreements` lists where they differ. `fourier setup
---no-sound-model` turns it off. The [curation
-reference](https://github.com/bvk7787/fourier-samples/blob/main/docs/curation.md#23-the-sound-model)
-has the details and how accurate it was on a large library.
-
-**Library scaling.** The master scales with the library and stops growing at the style's size.
-
-- With fewer than 8 usable samples for each file the budgets add up to, every budget is scaled
-  by the library's share of that.
-- A category keeps up to 24 of its usable files and about 1 in 8 beyond, or its scaled budget if
-  that's more.
-- A category builds from at least 2 usable samples.
-- Folders hold about 24 files.
-
-"Usable" is counted before the near-duplicate prune and the gates. Near-identical takes, files a
-gate turns away and categories under their minimum take some out, so doctor, setup and `build
---dry-run` give the master's size as "up to about N files".
-
-With `breaks-acid`, a 40-sample library gets a master of about 30 files, 400 samples about 340,
-4,000 about 900 and 40,000 about 5,400, depending on how the sounds spread over the categories.
-A large library's build is unchanged. `size` and the category weights still set the budgets the
-master grows toward. `files = N` is an exact size and turns library scaling off, as
-`scale = "off"` does.
-
-`fourier config show` prints the knobs the config sets and the advanced settings your own files
-set, each with the layer that set it; `--all` adds every other tunable, the ones a style or a knob
-stands for included. `fourier config explain
-NAME` explains one setting (`fourier config explain scale`), and `--detail` adds the exact rule
-and the advanced settings behind it. `words` takes the one-shot categories and the loop-free
-ones. DRUMLOOPS, PHRASES, PIANO, WAVES and ACOUSTIC go by tempo, sound and tags.
-
-### Other samplers
-
-| Sampler | Profile to use |
-|---------|----------------|
-| Elektron Digitakt 2 | `digitakt_2` |
-| Dirtywave M8 | `m8_tracker` |
-| A sampler that reads WAV from an SD card (MPC, SP-404, 1010music Blackbox, Synthstrom Deluge, Teenage Engineering samplers, ...) | `generic_sd_card`, or better, a profile of your own (below) |
-| Any other sampler, with files you copy over yourself | `generic_44k` or `generic_48k`, for the rate it plays: 16-bit stereo WAV, no limits claimed |
-| A DAW or a computer folder | `generic_folder` |
-| The first Elektron Digitakt, Model:Samples and other Elektron samplers | not profiled yet: `fourier devices new`. They hold less, so set `size` |
-
-For a sampler without a profile, `fourier devices new` fits better than a generic one: it takes
-the device's sample rate, folder depth and name limits, each marked unverified until you cite the
-manual. Share the profile in Discussions.
-
-A render writes only its own folder and never touches other samples on the device. On an SD
-card, `fourier sync` copies into its own folder (`/Samples/Fourier` on the M8), keeps a file the
-device changed since the last sync (`--overwrite-changed` replaces it), and `--delete` removes
-only files it put there that are unchanged. It copies only a render that finished, made for that device; with `--delete`, only a full render (a `--new-only` folder can be synced without it). A render is written beside the previous one and replaces it once it finishes, so it needs room for both. If a render is stopped while it swaps the two, the next render or sync puts the finished one in place (or the previous one back) and says so. On the Digitakt 2, Transfer adds the folders you drag in beside
-what's on the +Drive.
-
-**Two sets from one library**, such as a breaks set and a house set: give each its own config
-with its own `[output]` folders (`fourier setup --to ~/house.toml`, then `fourier --config
-~/house.toml build`). On an SD card both would sync into the same folder, so give the second
-device profile its own card folder (`fourier devices new --card-dir /Samples/House`).
+Something still odd? Ask in [Discussions](https://github.com/bvk7787/fourier-samples/discussions)
+with `fourier doctor`'s output. Or open an issue with it and the build log, or the error file a
+stopped command names. The [contributing guide](../CONTRIBUTING.md) says what helps.
 
 ### Common fixes
 
@@ -346,9 +500,9 @@ device profile its own card folder (`fourier devices new --card-dir /Samples/Hou
 | My keys aren't in PIANO | Without Sononym, keys are known by name or folder: `piano`, `rhodes`, `wurli`, `e-piano`, `EP`, `organ`, `clav`, or a `Keys` folder. PIANO takes single notes, and chords only as short stabs. `fourier why "<file>"` says which. |
 | My 808 is called C but was an F | Tonal one-shots are retuned to C and renamed for the note they now play ("808_F" becomes "808_C"). A second C in the folder keeps the note it was ("808_C_from-f"). `retune = "off"` keeps every pitch and name. |
 | My trap loops are missing | `breaks-acid`, and the styles built on it except `trap` and `hiphop-lofi`, leave trap, dubstep and future bass folders out of the drum loops (`fourier why`: "an off-style loop"). `balanced` and `trap` take them. |
-| My sounds came out at a different pitch, level or name | The default prepares them for hardware: melodic one-shots tuned to C, loops evened out, near-mono files made mono, tidy names. `retune = "off"`, `loudness = "gentle"`, `stereo = "keep"` and `names = "keep"` keep them as they are (setup's "as-is"). |
+| My sounds came out at a different pitch, level or name | The default prepares them for hardware: melodic one-shots tuned to C, loops evened out, near-mono files made mono, tidy names. Setup's as-is settings keep them as they are (see [Knobs](#knobs)). |
 | The set is too big for my card or takes too long to load | `size = "1GB"` (or a card's size) makes it fit. `fourier build --dry-run` shows the size per category first. |
-| I only want some of my packs | Fourier reads every folder in `library`, so list just the ones you want (`library = ["~/Samples/Drums", "~/Samples/Acme"]`). There is no per-pack exclude. For Splice or Loopcloud downloads, add their sample folder (`~/Splice/sounds`) to `library`. |
+| I only want some of my packs | List just those folders in `library` (see [Your packs](#your-packs)). For a sample service's downloads, add its download folder to `library`. |
 | Builds are slow | `fourier build -j 4` (or more) builds categories in parallel. The first build's analysis is the long part, and it runs once, on one worker per CPU. |
 | A file is "too quiet" | It is near-silent once trimmed, or a soft velocity layer of a louder take, so export skipped it. |
 | One pack fills a whole category | The vendor cap is reading the wrong folder. With `vendors = "first-folder"`, a library organized by sound type has one "vendor" per type folder, so the cap can't tell your packs apart. `vendors = "auto"` detects the layout. |
