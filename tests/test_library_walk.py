@@ -69,9 +69,6 @@ def test_one_list_of_audio_formats_by_what_soundfile_reads():
         assert e in readable
     assert ".m4a" in formats.unreadable_exts()             # no AAC in libsndfile
     assert set(readable) | set(formats.unreadable_exts()) == set(formats.AUDIO_EXTS)
-    # import-folder copies the lossless ones and decodes the rest it can read
-    assert formats.COPY_EXTS <= set(readable) | {".aifc"}
-    assert ".mp3" in formats.convert_exts() or ".mp3" not in readable
     # Live's tag step keeps its own list while Sononym indexes the library
     assert formats.LIVE_TAG_EXTS == (".aif", ".aiff", ".wav", ".ogg", ".flac", ".mp3")
 
@@ -494,24 +491,6 @@ def test_live_tags_keep_their_list_when_sononym_indexes_the_library(lib, tmp_pat
     assert seen[-1] == formats.LIVE_TAG_EXTS
 
 
-# --- import-folder -----------------------------------------------------------------------
-
-def test_import_folder_decodes_the_formats_it_reads_but_does_not_copy(tmp_path, monkeypatch):
-    from fourier.ingest.folder import CONVERT_EXTS, ingest_folder
-    if ".caf" not in formats.readable_exts():
-        pytest.skip("this soundfile doesn't read CAF")
-    assert ".caf" in CONVERT_EXTS and ".flac" not in CONVERT_EXTS
-    monkeypatch.setenv("FOURIER_LIBRARY", str(tmp_path / "lib"))
-    places.reset()
-    src = tmp_path / "new-pack"
-    _wav(src / "Kick 01.caf", format="CAF")
-    _wav(src / "Kick 02.flac")
-    st = ingest_folder(src, tmp_path / "lib" / "new-pack", log=lambda m: None)
-    places.reset()
-    assert st["converted"] == 1 and st["copied"] == 1
-    assert (tmp_path / "lib" / "new-pack" / "Kick 01.wav").exists()
-
-
 # --- very long files: what the analysis reads ---------------------------------------------
 
 def test_clap_hears_the_start_of_a_file_longer_than_any_category_takes(tmp_path, monkeypatch):
@@ -627,49 +606,3 @@ def test_a_dangling_folder_link_is_unavailable_and_a_dangling_file_link_is_not(l
     os.symlink(gone / "notes.pdf", lib / "notes.pdf")
     w = W.walk(str(lib), formats.AUDIO_EXTS)
     assert [os.path.basename(link) for _k, link, _t in w.unavailable] == ["Linked Pack"]
-
-
-# --- import-folder's --clean and its destinations ------------------------------------------
-@pytest.fixture
-def import_src(tmp_path):
-    src = tmp_path / "src" / "Kit"
-    src.mkdir(parents=True)
-    sf.write(str(src / "plain.wav"), np.zeros(100, np.float32), 44100)
-    (src / "notes.txt").write_text("not audio")
-    (src / "hit.unknownfmt").write_bytes(b"????")
-    return tmp_path
-
-
-def test_clean_only_wipes_what_an_import_made_and_folders_cant_overlap(import_src):
-    from fourier.ingest.folder import ingest_folder
-    folder, out = import_src, import_src / "out"
-    st = ingest_folder(str(folder / "src"), str(out), log=lambda *_: None)
-    assert st["copied"] == 1 and not st.get("unreadable")      # an unknown extension is skipped
-    ingest_folder(str(folder / "src"), str(out), clean=True, log=lambda *_: None)
-    assert (out / "Kit" / "plain.wav").exists()
-    mine = folder / "mine"
-    mine.mkdir()
-    (mine / "keep.wav").write_bytes(b"x")
-    for clean in (False, True):                  # someone's own folder: never adopted silently
-        with pytest.raises(ValueError, match="isn't an import folder"):
-            ingest_folder(str(folder / "src"), str(mine), clean=clean, log=lambda *_: None)
-    with pytest.raises(ValueError, match="adopt it first without --clean"):
-        ingest_folder(str(folder / "src"), str(mine), clean=True, adopt=True, log=lambda *_: None)
-    assert (mine / "keep.wav").exists() and not (mine / ".fourier-import").exists()
-    ingest_folder(str(folder / "src"), str(mine), adopt=True, log=lambda *_: None)
-    assert (mine / "keep.wav").exists() and (mine / ".fourier-import").exists()
-    for dest in (folder / "src", folder / "src" / "Kit" / "x", folder):
-        with pytest.raises(ValueError, match="can't overlap"):
-            ingest_folder(str(folder / "src"), str(dest), clean=True, log=lambda *_: None)
-    assert (folder / "src" / "Kit" / "plain.wav").exists()
-
-
-def test_a_library_root_is_never_the_import_destination(import_src, monkeypatch):
-    import fourier.places as P
-    from fourier.ingest.folder import ingest_folder
-    monkeypatch.setattr(P, "library_roots", lambda: [import_src / "lib"])
-    with pytest.raises(ValueError, match="is a library folder"):
-        ingest_folder(str(import_src / "src"), str(import_src / "lib"), log=lambda *_: None)
-    st = ingest_folder(str(import_src / "src"), str(import_src / "lib" / "Kit Import"),
-                       log=lambda *_: None)
-    assert st["copied"] == 1

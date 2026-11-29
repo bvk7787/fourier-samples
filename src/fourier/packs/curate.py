@@ -55,13 +55,13 @@ from ..metadata import resolve as _resolve      # which source each value the bu
 from ..devices.exporter import FOLD_VERSION, canonical_stem, fold_sides, fold_to_stereo
 from ..settings import for_module as _for_module
 from . import manifests
-from .curate_config import NAMES, STEM_MAX, FAMILY_NAME_MAX  # noqa: F401
+from .curate_config import STEM_MAX, FAMILY_NAME_MAX  # noqa: F401
 from .curate_config import NAME_PHRASES, NAME_EXCLUDE_WORDS, NAME_SUPPORT_FULL, PACK_HOME, FOLDER_MAX
 from .curate_config import INSTRUMENT_ROOTS, FX_FOLDER_NOT
 from .curate_config import VOX_CHOIR_RE, VOX_CHOIR_SHARE
 from .curate_config import SET_TOGETHER_SKIP, LEVEL_CATS, DRUM_LEVEL_CATS, DRUM_LEVEL_OVER_DB, LOOP_LIMIT_DB
 from .curate_config import RETUNE_CATS, RETUNE_DETECT_CATS, RETUNE_MAX_SEMIS, NOTE_LEAD_CATS
-from .curate_config import MONO_CATS, NEAR_MONO_SIDE_DB, FOLD_ANYWAY_RE, TEMPO_FOLD_RANGE, TEMPO_FOLDING
+from .curate_config import MONO_CATS, NEAR_MONO_SIDE_DB, FOLD_ANYWAY_RE, TEMPO_FOLD_RANGE
 from .curate_config import (FX_BAND_PHRASES, TOPS_PHRASES)
 from .curate_config import (GENERIC_ACOUSTIC_TAGS, ACOUSTIC_NAME_RE, ORCH_PACKS, ACOUSTIC_ABLETON_TAGS, WIND_NAME_RE, STRING_NAME_RE)
 from .curate_config import (WAVE_PATH_RE, WAVE_MAX_DUR, WAVE_MIN_SAMPLES, DUR_CAP,
@@ -201,7 +201,6 @@ _tunable = _for_module("curate")   # overridable: fourier/settings.py, config/tu
 
 MERGE_COS = 0.80
 NAME_SHARE = 0.40
-DEFAULT_PER_FAMILY = _tunable("DEFAULT_PER_FAMILY", 25)
 # Budget model: a category's file BUDGET (curate_config.BUDGETS) is distributed
 # across its families proportional to cluster size, each folder clamped to
 # [MIN_PER_FAMILY, MAX_PER_FAMILY]. So fewer families => fuller folders and the
@@ -3095,29 +3094,10 @@ def _previous_outnames(category):
             for e in ((doc.get("categories") or {}).get(category) or {}).get("entries", [])}
 
 
-_BPM_IN_NAME = re.compile(r"(?<!\d)(?:[6-9]\d|1\d\d|2[0-4]\d)(?!\d)")
-
-
-def _kept_stem(stem, limit, bpm=None):
-    """names = "keep": the source name as it is (FAT-safe, cut in the middle to limit), with
-    a loop's BPM added when the name has no tempo-like number."""
-    from ..devices.exporter import _balance_brackets, _sanitize_filename
-    if bpm and not _BPM_IN_NAME.search(stem):
-        stem = f"{stem} {int(round(float(bpm)))}bpm"
-    return _balance_brackets(_sanitize_filename(stem, limit))
-
-
-def _namer(bpm=None):
-    """How a file's name is made from its source stem (NAMES)."""
-    if NAMES == "keep":
-        return lambda stem, limit: _kept_stem(stem, limit, bpm)
-    return canonical_stem
-
-
-def _own_names(stem, limit, namer=canonical_stem):
-    """The names a file of this stem may carry: its stem as named, or it with _2, _3 ..."""
-    base = namer(stem, limit)
-    return base, lambda k: f"{namer(stem, limit - len(str(k)) - 1)}_{k}"
+def _own_names(stem, limit):
+    """The names a file of this stem may carry: its canonical stem, or it with _2, _3 ..."""
+    base = canonical_stem(stem, limit)
+    return base, lambda k: f"{canonical_stem(stem, limit - len(str(k)) - 1)}_{k}"
 
 
 def _naming_order(picks, rec, prev_names):
@@ -3131,13 +3111,13 @@ def _naming_order(picks, rec, prev_names):
     return sorted(picks, key=key)
 
 
-def _choose_outname(stem, taken, prev_name=None, limit=None, namer=canonical_stem):
+def _choose_outname(stem, taken, prev_name=None, limit=None):
     """A file's name in its folder (`taken`: the names already there, lowercased; APFS and
     FAT32 cards fold case). Its previous build's name when that is still one of its own names
     and free, else the canonical stem, else stem_2, stem_3 ...
     So a name is never given to a different sample while its owner is still in the folder."""
     limit = limit or STEM_MAX
-    base, kth = _own_names(stem, limit, namer)
+    base, kth = _own_names(stem, limit)
     if prev_name and prev_name.lower() not in taken:
         pstem = os.path.splitext(prev_name)[0]
         m = re.search(r"_(\d+)$", pstem)
@@ -3722,7 +3702,7 @@ def _mkrec(r, pack, rel, category, support, id2row):
     if CATEGORIES.get(category, {}).get("kind") == "loop":
         _bpm, _bsrc = _resolve.loop_tempo(r)
         _bpm = _bpm.value
-        _fold = _fold_tempo(_bpm, CATEGORIES[category].get("tempo_fold")) if TEMPO_FOLDING else _bpm
+        _fold = _fold_tempo(_bpm, CATEGORIES[category].get("tempo_fold"))
         _nf = CATEGORIES[category].get("no_fold")
         if _nf and _bpm and _fold and _fold > _bpm and _nf.search(rel) and not FOLD_ANYWAY_RE.search(rel):
             _fold = _bpm                  # a slow groove from a non-breakbeat style stays slow
@@ -5573,9 +5553,7 @@ def too_few_line(doc) -> str:
     return f"{doc.get('found', 0)} found; {', '.join(parts)}; need {doc.get('need')}"
 
 
-def build_taxonomy(session, category, out_dir, per_family=DEFAULT_PER_FAMILY,
-                   clap_z=CLAP_Z, transcode=True,
-                   rebuild_index=False, homes=None, support=None, votes=None,
+def build_taxonomy(session, category, out_dir, transcode=True, rebuild_index=False, homes=None, support=None, votes=None,
                    exclude_ids=None, loudness=True, return_entries=False, budget_override=None,
                    scale=None, log=print):
     """Build one CATEGORY/family/file tree under out_dir.
@@ -6018,7 +5996,7 @@ def build_taxonomy(session, category, out_dir, per_family=DEFAULT_PER_FAMILY,
     if category in RETUNE_CATS:
         for c in clusters:
             c["tune"] = _folder_played_note([rec[i] for i in c["_pick"] or c["idxs"]])
-    name_families(clusters, category, cfg, Zp, phrases, clap_z=clap_z, dims=dims,
+    name_families(clusters, category, cfg, Zp, phrases, dims=dims,
                   n_primary=len(primary))
     n_sticky = _apply_sticky_names(clusters, category, rec, cfg)
     if n_sticky:
@@ -6032,7 +6010,7 @@ def build_taxonomy(session, category, out_dir, per_family=DEFAULT_PER_FAMILY,
     _cache_hits = [0]                           # processed-audio cache hits (timings.py)
 
     def export_one(src, dest, pinned=False, retune=None, root_src=None, prev_name=None, root_midi=None,
-                   bpm=None, renote=None, cap=None):
+                   renote=None, cap=None):
         b = os.path.basename(src); stem, ext = os.path.splitext(b)
         if renote is not None:
             stem = _renoted_stem(stem, renote)     # a mislabelled note says the one it plays
@@ -6042,7 +6020,7 @@ def build_taxonomy(session, category, out_dir, per_family=DEFAULT_PER_FAMILY,
             stem = _renamed_detected_note(stem, retune, root_midi)
         # the one name this file carries in the build and on every device
         taken = {p.name.lower() for p in dest.iterdir()} if dest.exists() else set()
-        out = dest / _choose_outname(stem, taken, prev_name, namer=_namer(bpm))
+        out = dest / _choose_outname(stem, taken, prev_name)
 
         try:
             _nch = sf.info(src).channels           # more than 2: folded to stereo (exporter.fold_to_stereo)
@@ -6153,7 +6131,6 @@ def build_taxonomy(session, category, out_dir, per_family=DEFAULT_PER_FAMILY,
                                   root_src=rec[i].get("root_src"), prev_name=_prev_names.get(src),
                                   root_midi=rec[i].get("root_midi") if rec[i].get("root_midi") is not None
                                   else rec[i].get("tune"),
-                                  bpm=rec[i].get("bpm") if cfg["kind"] == "loop" else None,
                                   renote=rec[i].get("renote"),
                                   # a sustained note past the instrument's length cap: cut to it
                                   cap=cfg["dur_max"] if cfg["kind"] == "instrument" and cfg.get("dur_max")

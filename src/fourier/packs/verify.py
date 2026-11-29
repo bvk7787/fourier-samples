@@ -404,20 +404,17 @@ def check_naming(ctx):
                  f"tempos within {N.SAME_TEMPO_BPM} BPM the same)", _fmt(dup))
     # one name per file on every device: master names are canonical and sized for the
     # tightest device path, family names too
-    from ..devices.exporter import _sanitize_filename, canonical_stem
-    from .curate_config import NAMES, STEM_MAX, FAMILY_NAME_MAX
+    from ..devices.exporter import canonical_stem
+    from .curate_config import STEM_MAX, FAMILY_NAME_MAX
     longfam = sorted({(c, n) for c, n in names if len(n) > FAMILY_NAME_MAX})
     yield Result(FAIL if longfam else PASS, f"folder names within {FAMILY_NAME_MAX} characters", _fmt(longfam))
     badname = []
     for c, e in ctx.entries:
         st = os.path.splitext(os.path.basename(e["out"]))[0]
         base = re.sub(r"_\d+$", "", st) if len(st) > STEM_MAX else st
-        # names = "keep" leaves the source's words; either way a name is FAT-safe and short
-        ok = _sanitize_filename(base, STEM_MAX) == base if NAMES == "keep" \
-            else canonical_stem(base, STEM_MAX) == base
-        if len(st) > STEM_MAX + 3 or not ok:
+        if len(st) > STEM_MAX + 3 or canonical_stem(base, STEM_MAX) != base:
             badname.append((c, e["out"]))
-    yield Result(FAIL if badname else PASS, f"file names {NAMES} and within {STEM_MAX} characters "
+    yield Result(FAIL if badname else PASS, f"file names canonical and within {STEM_MAX} characters "
                  "(the same on every device)", _fmt(badname))
     from .curate_config import NAME_EXCLUDE_WORDS
     xw = [(c, n) for c, n in names if set(n.split("-")) & NAME_EXCLUDE_WORDS.get(c, set())]

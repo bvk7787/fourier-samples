@@ -101,7 +101,6 @@ curate_config:
   INSTRUMENT_PACK_MAX_SHARE: knob:sources
 
 curate:
-  DEFAULT_PER_FAMILY: knob:size
   MIN_PER_FAMILY: knob:size
   MAX_PER_FAMILY: knob:size
   FAMILY_HEADROOM: knob:size

@@ -57,37 +57,13 @@ STRONG, WEAK, NEAR = "strong", "weak", "near"
 _SECTIONS = {"weak": WEAK, "near_only": NEAR}
 
 
-def path_words() -> tuple:
-    """The extra path words (curate_config.PATH_WORDS: {CATEGORY: [word, ...]}) as
-    ((canonical label, (word, ...)), ...): each category's first label, in a stable order."""
-    from ..packs.curate_config import CATEGORIES, PATH_WORDS
-    out = []
-    for cat, words in sorted((PATH_WORDS or {}).items()):
-        labels = (CATEGORIES.get(cat) or {}).get("labels") or ()
-        if labels and words:
-            out.append((labels[0], tuple(sorted({str(w).strip().lower() for w in words if str(w).strip()}))))
-    return tuple(out)
-
-
-def _word_pattern(word: str) -> str:
-    """An extra path word as a whole-word pattern ("kck" also matches "kcks"); a word of
-    several parts matches with any separator between them."""
-    parts = [re.escape(p) for p in re.split(r"[\s_\-.]+", word) if p]
-    return r"\b" + r" ?".join(parts) + r"s?\b"
-
-
-def path_rules() -> tuple:
-    """((canonical label, compiled regex, kind), ...) from config/providers/path.yaml and
-    the extra path words (path_words, strong): kind "strong" (the label's own list), "weak"
-    (under `weak:`, a word that describes as often as it names: it gives its label only when
-    no strong word in the same place gives one) or "near" (under `near_only:`, a weak word
-    that counts in the file's name and folder but not in the folders above, where it's
-    usually a pack name)."""
-    return _path_rules(path_words())
-
-
 @lru_cache(maxsize=None)
-def _path_rules(words: tuple) -> tuple:
+def path_rules() -> tuple:
+    """((canonical label, compiled regex, kind), ...) from config/providers/path.yaml: kind
+    "strong" (the label's own list), "weak" (under `weak:`, a word that describes as often as
+    it names: it gives its label only when no strong word in the same place gives one) or
+    "near" (under `near_only:`, a weak word that counts in the file's name and folder but not
+    in the folders above, where it's usually a pack name)."""
     doc = yaml.safe_load((PROVIDERS_DIR / "path.yaml").read_text()) or {}
     out = []
 
@@ -102,8 +78,6 @@ def _path_rules(words: tuple) -> tuple:
                 add(label, pats, _SECTIONS[key])
         elif key != "not_words":
             add(key, val, STRONG)
-    for label, ws in words:
-        add(label, [_word_pattern(w) for w in ws], STRONG)
     return tuple(out)
 
 

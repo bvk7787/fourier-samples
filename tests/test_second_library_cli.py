@@ -88,10 +88,6 @@ def test_a_second_library_shares_the_home_and_stays_out(two):
     out = _flat(b.run("build", "--dry-run"))
     assert f"{b.n_other} samples from other libraries left out" in out
     assert f"Your library has {b.n_files} usable samples" in out
-    out = b.run("search", "--min-dur", "0.01", "--top", "200")
-    assert OTHER not in out
-    out = _run_b(b, "search", "--min-dur", "0.01", "--top", "200")
-    assert OTHER in out and "Vendor A" not in out
 
 
 def test_each_library_keeps_its_own_build_history(two):

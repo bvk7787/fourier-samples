@@ -811,16 +811,16 @@ def _upsert_librosa_batch(session, batch: list[tuple[int, dict]]) -> None:
 @click.option("--category", "category_filter", default=None, help="Only enrich samples in this category")
 @click.option("--workers", default=1, type=int, help="Parallel threads (CPU-only; MPS/CUDA auto-detected)")
 @click.option("--force", is_flag=True, help="Re-compute even if already enriched")
-@click.option("--build-index", "build_index_flag", is_flag=True, help="Build/rebuild search index after enrichment")
+@click.option("--build-index", "build_index_flag", is_flag=True, help="Build/rebuild the CLAP index after enrichment")
 def enrich_clap(limit, category_filter, workers, force, build_index_flag):
     """
-    Compute Tier 3 CLAP audio embeddings (semantic search).
+    Compute Tier 3 CLAP audio embeddings.
 
     Downloads laion/clap-htsat-unfused (about 600 MB) on first use unless `fourier setup`
     already has; after that it loads offline. Encodes each audio file into a 512-dim
     embedding stored as a BLOB in the database.
 
-    With --build-index it then writes the search index `fourier search` reads.
+    With --build-index it then writes the CLAP index builds read.
 
     Runs in `fourier tools analyze` (--only clap). Needs the CLAP model (`fourier setup`
     installs it).

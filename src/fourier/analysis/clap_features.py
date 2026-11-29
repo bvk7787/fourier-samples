@@ -2,14 +2,11 @@
 Tier 3 — CLAP semantic audio embeddings.
 
 Uses laion/clap-htsat-unfused (via HuggingFace transformers) to produce 512-dim
-float32 embeddings for both audio files and text queries, enabling:
+float32 embeddings for both audio files and text prompts. `fourier tools analyze --only clap`
+embeds the samples; curation compares them with its text prompts.
 
-  fourier tools analyze --only clap         # embed all samples
-  fourier search --like "dark kick" # text → audio cosine search
-  fourier search --like-file ref.wav # audio → audio similarity
-
-The search index is cached at ~/.fourier/clap_index.npz as a dense
-(N, 512) float32 matrix + matching ID array for fast in-process cosine search.
+The index is cached at ~/.fourier/clap_index.npz as a dense (N, 512) float32 matrix and
+the matching ID array.
 
 Optional dependency group [clap] (`fourier setup` installs it; in a checkout of the source: uv sync --extra clap)
   - transformers>=4.40
@@ -612,46 +609,6 @@ def load_index() -> tuple[np.ndarray, np.ndarray]:
         FileNotFoundError if the index hasn't been built yet.
     """
     return load_index_fast()
-
-
-def search_index(
-    query_embedding: np.ndarray,
-    top_k: int = 20,
-    *,
-    allowed_ids: set[int] | None = None,
-) -> list[tuple[int, float]]:
-    """
-    Cosine-similarity search over the pre-built index.
-
-    Args:
-        query_embedding: (512,) float32, already L2-normalised.
-        top_k:           Number of results to return.
-        allowed_ids:     If given, restrict results to this set of sample IDs.
-
-    Returns:
-        List of (sample_id, cosine_score) sorted descending by score.
-    """
-    ids, embeddings = load_index()
-
-    if allowed_ids is not None:
-        mask = np.isin(ids, list(allowed_ids))
-        ids = ids[mask]
-        embeddings = embeddings[mask]
-
-    if len(ids) == 0:
-        return []
-
-    # embeddings are already L2-normalised; dot product == cosine similarity
-    q = _normalise(query_embedding)
-    scores = embeddings @ q  # (N,) — fast matmul
-
-    if top_k >= len(scores):
-        idx = np.argsort(scores)[::-1]
-    else:
-        idx = np.argpartition(scores, -top_k)[-top_k:]
-        idx = idx[np.argsort(scores[idx])[::-1]]
-
-    return [(int(ids[i]), float(scores[i])) for i in idx]
 
 
 # ---------------------------------------------------------------------------

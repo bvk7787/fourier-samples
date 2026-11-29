@@ -1,4 +1,4 @@
-"""fourier render, sync, publish and releases, and fourier tools resolve: releases and devices."""
+"""fourier render, sync, publish and releases: releases and devices."""
 from __future__ import annotations
 
 
@@ -548,8 +548,6 @@ def _release_problems(reldir):
 @click.option("--notes", default="", help="Release notes")
 @click.option("--as-version", "as_version", default=None, type=int, help="Force this release version number")
 @click.option("--force", is_flag=True, default=False, help="Overwrite an existing release version")
-@click.option("--release", "as_release", is_flag=True, default=False, hidden=True,
-              help="(deprecated; publish always cuts a release now)")
 @click.option("--dry-run", is_flag=True, default=False,
               help="Preview what the release would change against the last one (or --base); copy "
                    "nothing. Exits non-zero when it would move, change or remove a released file")
@@ -557,7 +555,7 @@ def _release_problems(reldir):
               help="With --dry-run: the release to compare with (default: the latest)")
 @click.option("--no-verify", is_flag=True, default=False,
               help="Publish even if `fourier verify` fails (a release is permanent: avoid)")
-def publish(src, root, notes, as_version, force, as_release, dry_run, base, no_verify):
+def publish(src, root, notes, as_version, force, dry_run, base, no_verify):
     """Cut an immutable release from the master (releases/v<N> under the publish root).
 
     Your working draft is the master ([output] master, ~/Music/FourierCurated by default):
@@ -786,26 +784,6 @@ def _list_releases(root):
         except Exception:
             pass
         console.print(f"  {v}{' *LATEST' if v == latest else ''}{meta}", highlight=False)
-
-
-@tools.command("resolve", short_help="Store each sample's resolved category for queries.")
-def resolve():
-    """Store each sample's resolution between the two classifiers (Sononym and Live's tags)
-    in the sample_resolution table: its home category, how well they agree, and both
-    classifiers' labels, so the second opinion can be queried across the library.
-
-    \b
-      fourier tools resolve
-    """
-    from ..paths import clap_index_path
-    if not clap_index_path().exists():
-        console.print("Resolving categories needs the CLAP index: run `fourier build` first.",
-                      style="red", markup=False, highlight=False, soft_wrap=True)
-        raise SystemExit(1)
-    from ..analysis.resolution import persist_resolution
-    with session_scope() as session:
-        persist_resolution(session, log=lambda m: console.print(m))
-    console.print("[green]Done.[/green] Query it via the sample_resolution table.")
 
 
 @releases.command("import", short_help="Record a published release in the database.")

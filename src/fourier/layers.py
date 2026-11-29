@@ -137,6 +137,18 @@ RETIRED: dict[str, Retired] = {
     "scale": _knob("scale", "library", 'scale = "library" (`[advanced] LIBRARY_SCALE = false` '
                    'builds the full budgets on a small library)'),
     "files": _knob("files", NONE, "the budgets, scaled to the library (`size` fits the master to a card)"),
+    # what the retired names, sets, fold and words knobs set, gone from the code with them
+    "NAMES": Retired("file names are always canonical", "canonical",
+                     "file names are always canonical now; {fix}"),
+    "SETS_ON": Retired("builds always make 00_KITS and 00_SLICE", True,
+                       "builds always make 00_KITS and 00_SLICE now; {fix}", "00_KITS and 00_SLICE"),
+    "TEMPO_FOLDING": Retired("loops always fold", True, "loops always fold now; {fix}",
+                             "folded loops"),
+    "PATH_WORDS": Retired("the built-in path words are the only ones", {},
+                          "the built-in path words are the only ones now; {fix}",
+                          "the built-in path words"),
+    # what the old --per-family option set; build_taxonomy never read it
+    "DEFAULT_PER_FAMILY": Retired("nothing read it", 25, None, "25"),
 }
 
 
@@ -166,11 +178,11 @@ _CONSTANTS_BY_MODULE = {
         KEY_NOISE_CATS KEY_NOISE_NAME_RE KICK_PHRASES LEVEL_CATS LEVEL_MAX_UP_DB
         LEVEL_TOL_DB LEVEL_WINDOW_MS LIBRARY_PER_MASTER LIMIT_MS LOOP_DIR_ONESHOT_CATS
         LOOP_DIR_ONESHOT_MAX_S LOOP_FULL_RE LOOP_LIMIT_DB LOOP_TOPS_RE MACHINE_SHARE
-        MALLET_INSTRUMENTS MALLET_NAME_RE MONO_CATS NAMES NAME_EXCLUDE_WORDS NAME_OVERRIDES
+        MALLET_INSTRUMENTS MALLET_NAME_RE MONO_CATS NAME_EXCLUDE_WORDS NAME_OVERRIDES
         NAME_OVERRIDE_SKIP NAME_OVERRIDE_VETO NAME_PHRASES NAME_SUPPORT_FULL
         NAME_SUPPORT_MIN NAME_TAGS NAME_TOPK NEAR_MONO_SIDE_DB NO_FOLD_RE NUMBER_NOTE_TOL
         NUMBER_SET_MAJORITY ONESHOT_RMS_CEIL_DB ONESHOT_TAIL_RMS ORCH_PATH_INSTRUMENT_RE
-        ORGAN_NAME_RE OVERRIDE_MAX_SHARE PAD_PHRASES PATH_WORDS PERC_PHRASES
+        ORGAN_NAME_RE OVERRIDE_MAX_SHARE PAD_PHRASES PERC_PHRASES
         PERC_SOURCE_NOT_RE PHASE_FIX_CORR PHASE_FIX_DRUM_CATS PHASE_FIX_DRUM_CORR
         PHASE_FIX_DRUM_LOSS_DB PHASE_FIX_LOSS_DB PHASE_WARN_CORR PHRASE_ACID_RE
         PHRASE_BASS_RE PHRASE_CHORDS_RE PHRASE_DIMS PHRASE_DIR_STRONG_RE PHRASE_DUR
@@ -185,7 +197,7 @@ _CONSTANTS_BY_MODULE = {
         SIBLING_CAP SIBLING_CAP_BY_CAT SIBLING_CAP_CATS SIBLING_SETS_ONLY SNARE_PHRASES
         SOFT_LAYER_GAP_DB SOFT_LAYER_PEAK_DB STAB_CHORD_FROM STAB_CHORD_NAME_RE
         STAB_MOVE_EXCLUDE STAB_NAME_EXCLUDE STAB_NAME_RE STAB_PHRASES STRING_NAME_RE
-        SUB_PHRASES SYNTH_MACHINES SYNTH_MACHINE_CATS SYNTH_PHRASES TEMPO_FOLDING
+        SUB_PHRASES SYNTH_MACHINES SYNTH_MACHINE_CATS SYNTH_PHRASES
         TOM_PHRASES TOPS_PHRASES VOX_CHOIR_RE VOX_CHOIR_SHARE VOX_PHRASES WAVE_DIMS
         WAVE_KIT_CYCLE_MAX_S WAVE_MAX_DUR WAVE_MIN_SAMPLES WAVE_NOT_PATH_RE WAVE_PATH_RE
         WAVE_PHRASES WAVE_SINGLE_MAX_SAMPLES WIND_NAME_RE WIND_RESERVE_NOT_RE
@@ -211,7 +223,7 @@ _CONSTANTS_BY_MODULE = {
     "sets": """
         KIT_ACOUSTIC_MAX KIT_COUNT KIT_GENERIC KIT_LEVEL_DB KIT_LEVEL_TOL_DB KIT_MACHINE_MAX
         KIT_NAME_DROP KIT_PER_ROLE KIT_REQUIRED KIT_ROLES KIT_TAKE_RE KIT_UNDER_DB
-        ONSET_MIN_RISE_DB ROLE_NAME SETS_ON SLICE_BARS SLICE_BAR_ERR SLICE_MIN_HITS
+        ONSET_MIN_RISE_DB ROLE_NAME SLICE_BARS SLICE_BAR_ERR SLICE_MIN_HITS
         SLICE_READY SLICE_STEP SLICE_TOL_S SWING_FLAG
     """,
 }

@@ -1,7 +1,6 @@
-"""Device profiles of your own: where they're read from, which one wins, `extends`, the new
-profile fields' checks, and `fourier devices new`."""
+"""Device profiles of your own: where they're read from, which one wins, `extends`, and the
+new profile fields' checks."""
 import pytest
-import yaml
 from click.testing import CliRunner
 
 from fourier.cli import main
@@ -177,46 +176,6 @@ def test_the_package_profiles_set_none_of_the_new_rules():
         assert p.formats == ["wav"] and p.bit_depth == 16 and p.max_slices >= 64
 
 
-def _new(tmp_path, *args, input=None):
-    out = tmp_path / "devs"
-    r = CliRunner().invoke(main, ["devices", "new", "--dir", str(out), *args], input=input)
-    return r, out
-
-
-def test_devices_new_from_options(tmp_path):
-    r, out = _new(tmp_path, "--name", "Zz Box Two", "--load", "card", "--card-dir", "SAMPLES/",
-                  "--sample-rate", "48000", "--bit-depth", "8", "--channels", "mono",
-                  "--format", "aiff", "--files-per-folder", "0", "--max-path", "200",
-                  "--max-name", "24", "--max-seconds", "20", "--storage-gb", "16", "--yes")
-    assert r.exit_code == 0, r.output
-    text = (out / "zz_box_two.yaml").read_text()
-    assert "status: unverified" in text and "docs/device-profiles.md" in text
-    raw = yaml.safe_load(text)
-    assert raw["load"] == "card-sync" and raw["paths"]["card_dir"]["value"] == "/SAMPLES"
-    p = DeviceLoader(user_dirs=[out]).load("zz_box_two")
-    assert (p.sample_rate, p.bit_depth, p.channels, p.formats) == (48000, 8, "mono", ["aiff"])
-    assert (p.files_per_folder, p.max_path_length, p.max_name_length) == (None, 200, 24)
-    assert (p.max_duration_s, p.storage_mb, p.ascii_names) == (20.0, 16000, True)
-    assert all(s == {"status": "unverified"} for s in p.sources.values())
-    # the same id again needs --force; a package id never
-    r, _ = _new(tmp_path, "--name", "Zz Box Two", "--yes")
-    assert r.exit_code == 1 and "--force" in r.output
-    r, _ = _new(tmp_path, "--name", "Zz Box Two", "--yes", "--force")
-    assert r.exit_code == 0 and DeviceLoader(user_dirs=[out]).load("zz_box_two").bit_depth == 16
-    r, _ = _new(tmp_path, "--name", "x", "--id", "m8_tracker", "--yes")
-    assert r.exit_code == 1 and "package profile" in r.output
-
-
-def test_devices_new_asks(tmp_path):
-    answers = "\n".join(["Zz Folder Thing", "", "folder", "44100", "24", "stereo", "wav",
-                         "2", "0", "0", "0", "0", "0", "n"]) + "\n"
-    r, out = _new(tmp_path, input=answers)
-    assert r.exit_code == 0, r.output
-    p = DeviceLoader(user_dirs=[out]).load("zz_folder_thing")
-    assert (p.load, p.bit_depth, p.card_dir, p.files_per_folder, p.ascii_names) == ("copy", 24, "", None, None)
-    assert "card_dir" not in (out / "zz_folder_thing.yaml").read_text()
-
-
 def test_devices_list_names_yours_and_a_skipped_one(tmp_path, monkeypatch):
     mine = tmp_path / "mine"
     _write(mine, "a.yaml", id="zz_listed")
@@ -224,7 +183,7 @@ def test_devices_list_names_yours_and_a_skipped_one(tmp_path, monkeypatch):
     monkeypatch.setenv("FOURIER_DEVICES", str(mine))
     r = CliRunner().invoke(main, ["devices", "list"], terminal_width=200)
     assert r.exit_code == 0 and "zz_listed" in r.output and "yours" in r.output
-    assert "skipped" in r.output and "devices new" in r.output
+    assert "skipped" in r.output and "Your device isn't listed?" in r.output
     r = CliRunner().invoke(main, ["devices", "show", "zz_nowhere"])
     assert r.exit_code == 1 and "No device profile" in r.output
 
@@ -234,24 +193,6 @@ def test_the_package_folder_is_where_the_package_profiles_are():
 
 
 # --- path limits a device's names can't fit -------------------------------------------------
-def test_devices_new_refuses_a_path_limit_that_leaves_no_room_for_names(tmp_path):
-    from fourier.cli.devices import DEVICE_DOCS_URL, _path_limit_needed
-    need = _path_limit_needed("/Samples")
-    for limit in (40, need - 1):
-        r, out = _new(tmp_path, "--name", "Zz Tight", "--load", "card", "--card-dir", "/Samples",
-                      "--max-path", str(limit), "--yes")
-        assert r.exit_code == 1 and f"use at least {need}" in r.output, r.output
-        assert not (out / "zz_tight.yaml").exists()
-    # a shorter card folder leaves more room
-    assert _path_limit_needed("") < need
-    r, out = _new(tmp_path, "--name", "Zz Tight", "--load", "card", "--card-dir", "/Samples",
-                  "--max-path", str(need), "--yes")
-    assert r.exit_code == 0, r.output
-    assert DEVICE_DOCS_URL in r.output and DEVICE_DOCS_URL.startswith("https://github.com/")
-    r, _ = _new(tmp_path, "--name", "Zz Short Names", "--max-name", "10", "--yes")
-    assert r.exit_code == 1 and "use at least 14" in r.output
-
-
 def test_a_device_whose_limit_leaves_no_room_fails_doctor_not_every_command(tmp_path, monkeypatch):
     """A profile whose path limit can't hold the master's names is a doctor FAIL naming the
     device and the fix, and a build stops on it; the other commands still run."""

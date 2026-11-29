@@ -194,7 +194,7 @@ SECTIONS = (
     ("Get started", ("setup", "demo", "doctor")),
     ("Build and load", ("build", "render", "sync")),
     ("Releases", ("publish", "releases")),
-    ("Look inside", ("open", "why", "verify", "diff", "search")),
+    ("Look inside", ("open", "why", "verify", "diff")),
     ("Settings", ("config", "devices")),
     ("Listen and rate", ("review",)),
     ("Advanced", ("tools",)),
@@ -416,7 +416,7 @@ def main(ctx, db, config_path, sets, verbose):
         pass
 
 
-@main.group("tools", short_help="Power tools: scan, analyze, audit, imports and the database.")
+@main.group("tools", short_help="Power tools: scan, analyze, audit and the database.")
 def tools():
     """Power tools for the steps `fourier build` runs for you, and for looking after the
     library and its database.
@@ -425,5 +425,5 @@ def tools():
       fourier tools scan               # bring new and changed files into the database
       fourier tools analyze --status   # how far each analysis step has got
       fourier tools audit              # what the master leaves out of the library
-      fourier tools import-folder ~/Downloads/new-pack
+      fourier tools db-stats           # what the database holds
     """

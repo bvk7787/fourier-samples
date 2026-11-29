@@ -60,18 +60,6 @@ def test_without_clap_a_build_offers_no_scan_only_with_something_to_build_from(l
     assert "(or build from the database as it is with --no-scan)" in out, out
 
 
-def test_a_sononym_filter_on_a_library_without_sononym_says_why_nothing_matched(lib):
-    from fourier.ingest import importer as IMP
-    S._engine = S._SessionLocal = None
-    S.init_db(lib / "t.db")
-    IMP.scan_filesystem(lib / "SampleLibrary")
-    out = _flat(_run(lib, "search", "--class", "Loop", "--harmonicity-min", "0.5").output)
-    assert ("No samples found: --class, --harmonicity-min read Sononym's analysis, and this "
-            "library has none.") in out, out
-    out = _flat(_run(lib, "search", "--min-dur", "100").output)
-    assert "Try relaxing your filters" in out and "Sononym" not in out, out
-
-
 def test_setup_without_clap_says_nothing_of_what_a_build_does_with_it(lib, monkeypatch):
     import fourier.cli.enrich as E
     monkeypatch.setattr(E, "clap_extra_missing", lambda: True)

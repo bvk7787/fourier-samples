@@ -585,24 +585,6 @@ def test_a_small_three_vendor_library_fills_its_drums_and_loops(tmp_path):
     assert "DRUMLOOPS: passed its CLAP gate (score" in out
     out = _flat(b.run("why", "--detail", "Kick 01"))
     assert "in the master: KICKS/" in out and "votes: sononym: KICKS" in out
-    # search tells same-named files apart by folder, and shows Sononym's category
-    out = b.run("search", "--min-dur", "0.3", "--max-dur", "0.36", "--top", "3")
-    assert "Kick 01.wav" in out and "Acme Breaks and Hits/Kicks" in out and "Perc Kicks" in out, out
-    # a tempo only where it means something: loops, not one-shots
-    out = b.run("search", "--min-dur", "0.24", "--max-dur", "0.26", "--top", "12")
-    assert "Snare 0" in out and " 117 " not in out, out
-    out = b.run("search", "--min-dur", "5.5", "--max-dur", "5.6", "--top", "2")
-    assert "Jungle 0" in out and "—" not in out, out             # each loop shows its tempo
-    # the tempo a build resolves, loops only: the 120 BPM grooves show and filter at 120, and
-    # the basslines never match
-    out = b.run("search", "--bpm-min", "115", "--bpm-max", "125", "--top", "20")
-    assert "Groove 01" in out and "House 120" in out and "Four Floor" in out, out
-    assert "Bass 0" not in out and "Jungle" not in out and " 60 " not in out
-    assert "8 candidates found" in _flat(out)
-    out = b.run("search", "--bpm-min", "55", "--bpm-max", "65", "--top", "20")
-    assert "No samples found" in out, out
-    out = b.run("search", "--bpm-min", "85", "--bpm-max", "90", "--bpm-octave", "--top", "20")
-    assert "Jungle 01" in out and "Groove" not in out, out
     # a second build keeps the first as <master>.prev and writes what changed
     out = _flat(b.run("build", "--all", "--no-scan"))
     assert "previous kept at" in out and "CHANGELOG.md says what changed" in out

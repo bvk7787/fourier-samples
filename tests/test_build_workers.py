@@ -131,7 +131,7 @@ def test_workers_build_under_every_start_method(tmp_path, monkeypatch, method, s
     try:
         res = curate.build_all_parallel(
             str(db), ["KICKS", "SNARES"], str(out), 2,
-            dict(per_family=25, clap_z=1.0, transcode=False, loudness=False),
+            dict(transcode=False, loudness=False),
             log=lambda m: lines.append(str(m)))
     finally:
         multiprocessing.set_start_method(was, force=True)

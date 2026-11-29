@@ -48,9 +48,9 @@ order. [docs/curation.md](docs/curation.md) has the rules each stage applies.
 ## Rules the code keeps
 
 - **The library is only read.** Fourier writes the master, renders, releases and its home
-  (`$FOURIER_HOME`, default `~/.fourier`). Only `fourier tools import-folder` adds copies to a
-  library folder. Run in-progress code with its own home (`FOURIER_HOME=~/.fourier-dev`) when
-  you have a library you care about.
+  (`$FOURIER_HOME`, default `~/.fourier`), and nothing in a library folder. Run in-progress
+  code with its own home (`FOURIER_HOME=~/.fourier-dev`) when you have a library you care
+  about.
 - **Device facts cite the manual.** Every value in `config/devices/*.yaml` is
   `{value, cite: <id>}` or `{value, status: convention | unverified}`.
   `tests/test_device_citations.py` checks each quote against its PDF when

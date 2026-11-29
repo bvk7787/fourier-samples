@@ -51,6 +51,20 @@ def test_an_overlay_and_set_with_retired_keys_build_the_same(cfg):
     assert got.warnings[-1].endswith("; leave it out")
 
 
+@pytest.mark.parametrize("same, other, name", [('"canonical"', '"keep"', "NAMES"),
+                                               ("true", "false", "SETS_ON"),
+                                               ("true", "false", "TEMPO_FOLDING"),
+                                               ("{}", '{ KICKS = ["bd"] }', "PATH_WORDS")])
+def test_a_removed_switch_warns_at_what_builds_use_and_stops_otherwise(cfg, same, other, name):
+    """Constants whose code is gone (the names, sets, fold and words knobs' switches): what
+    builds use warns and builds the same; anything else stops."""
+    without = _resolve(cfg, BASE)
+    got = _resolve(cfg, BASE + f"[advanced]\n{name} = {same}\n")
+    assert got.values == without.values and [w for w in got.warnings if name in w]
+    with pytest.raises(ConfigError, match=f"`{name} = .*` in .*now; delete the line"):
+        _resolve(cfg, BASE + f"[advanced]\n{name} = {other}\n")
+
+
 @pytest.mark.parametrize("value", ["true", "false"])
 def test_describe_warns_once_and_builds_the_same(cfg, value):
     """The owner's config turns folder descriptions on: they only filled the manifest's

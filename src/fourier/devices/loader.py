@@ -28,9 +28,9 @@ with `status: unverified` at the top (the generic ones) makes no claim about any
 
 Where profiles come from: the package's config/devices, then your own: each folder in
 $FOURIER_DEVICES (os.pathsep-separated; `none` turns your own off), then
-~/.config/fourier/devices (`fourier devices new` writes there). A profile of your own
-never shadows a package id by accident: it takes a package id only with `override: true`
-at the top, and is otherwise reported (`fourier devices list`) and skipped. Among your own
+~/.config/fourier/devices. A profile of your own never shadows a package id by accident: it
+takes a package id only with `override: true` at the top, and is otherwise reported
+(`fourier devices list`) and skipped. Among your own
 folders the first one wins. `extends: <id>` starts a profile from another one (its manual,
 citations and values) and changes only what it sets (docs/device-profiles.md).
 """
@@ -61,13 +61,6 @@ def user_devices_dirs() -> list[Path]:
     dirs = [Path(x).expanduser() for x in (env or "").split(os.pathsep) if x.strip()]
     default = USER_DEVICES_DIR.expanduser()
     return dirs + ([default] if default not in dirs else [])
-
-
-def user_devices_dir() -> Path:
-    """Where `fourier devices new` writes: the first of $FOURIER_DEVICES, else
-    ~/.config/fourier/devices."""
-    dirs = user_devices_dirs()
-    return dirs[0] if dirs else USER_DEVICES_DIR.expanduser()
 
 
 LOADS = ("card-sync", "transfer", "copy")
@@ -401,8 +394,7 @@ class DeviceLoader:
                     raise DeviceProfileError(f"{p}: {why}. Fix it there (`fourier devices show "
                                              f"{device_id}` checks it again).")
             raise ValueError(f"No device profile {device_id!r}. The profiles: {', '.join(index)}; "
-                             f"`fourier devices list` describes them, and `fourier devices new` "
-                             f"makes one for your sampler.")
+                             f"`fourier devices list` describes them.")
         p, origin = index[device_id]
         raw = self._read(p)
         if not isinstance(raw, dict):
