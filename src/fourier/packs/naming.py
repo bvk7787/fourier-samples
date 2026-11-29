@@ -28,22 +28,22 @@ from ..settings import for_module as _for_module
 from .curate_config import taxonomy_view as _tax   # config/taxonomy.yaml + an overlay's added categories
 _tunable = _for_module("naming")   # overridable: fourier/settings.py, config/tunables.yaml
 
-NAME_CAP = _tunable("NAME_CAP", 5)            # max units in a name (lead, each body word, each whole trait)
-NAME_MAX_CHARS = _tunable("NAME_MAX_CHARS", 40)     # a trait is added only while the name stays within this
-CLAP_Z = _tunable("CLAP_Z", 1.0)            # a phrase names a cluster when its z across clusters is >= this
-CLAP_Z_FALLBACK = _tunable("CLAP_Z_FALLBACK", 0.5)   # weaker match, used only for otherwise feature-only clusters and
+NAME_CAP = 5            # max units in a name (lead, each body word, each whole trait)
+NAME_MAX_CHARS = 40     # a trait is added only while the name stays within this
+CLAP_Z = 1.0            # a phrase names a cluster when its z across clusters is >= this
+CLAP_Z_FALLBACK = 0.5   # weaker match, used only for otherwise feature-only clusters and
                         # only with a phrase no other family in the category carries
-TRAIT_MIN_Z = _tunable("TRAIT_MIN_Z", 0.3)       # a measured dimension becomes a trait past this |z|
+TRAIT_MIN_Z = 0.3       # a measured dimension becomes a trait past this |z|
 # Envelope words must also be true in absolute terms, on the folder's medians (attack in ms,
 # source length in s): relative to the category they mislead on a small screen (a "soft"
 # folder of fast attacks, a "short" pad that runs for seconds, a "long-tail" folder of
 # short hits).
-TRAIT_GATES = _tunable("TRAIT_GATES", {
+TRAIT_GATES = {
     "soft": ("atk", ">=", 30.0), "snappy": ("atk", "<=", 15.0),
     "plucky": ("atk", "<=", 50.0), "swelling": ("atk", ">=", 100.0),
     "short": ("dur", "<=", 1.5), "sustained": ("dur", ">=", 1.0),
     "long-tail": ("dur", ">=", 0.5), "gated": ("dur", "<=", 1.0),
-})
+}
 
 
 def trait_ok(word, c):
@@ -57,20 +57,20 @@ def trait_ok(word, c):
     return v >= g[2] if g[1] == ">=" else v <= g[2]
 
 # measured feature dimensions (key -> (low word, high word)); None = say nothing that side
-ONESHOT_DIMS = _tunable("ONESHOT_DIMS", [
+ONESHOT_DIMS = [
     ("tune", ("low-tuned", "high-tuned")), ("br", ("dark", "bright")), ("noi", ("clean", "gritty")),
     ("har", ("clicky", "tonal")), ("atk", ("snappy", "soft")), ("dec", ("gated", "long-tail")),
     ("sub", ("thin", "sub-heavy")), ("cr", ("squashed", "punchy")),
-])
-DIM_WEIGHT = _tunable("DIM_WEIGHT", {"cr": 0.4})
+]
+DIM_WEIGHT = {"cr": 0.4}
 # drum loops: low harmonicity is just "drums" (the whole category) — only say "musical"
-LOOP_DIMS = _tunable("LOOP_DIMS", [("br", ("dark", "bright")), ("noi", ("clean", "gritty")), ("har", (None, "musical"))])
+LOOP_DIMS = [("br", ("dark", "bright")), ("noi", ("clean", "gritty")), ("har", (None, "musical"))]
 # pitched one-shots: the note lead carries register, so no tune/sub words; envelope words
 # are the synth ones, not drum ones
-TONAL_DIMS = _tunable("TONAL_DIMS", [
+TONAL_DIMS = [
     ("br", ("dark", "bright")), ("noi", ("clean", "gritty")),
     ("atk", ("plucky", "swelling")), ("dec", ("short", "sustained")),
-])
+]
 
 MELODIC_CATS = _tunable("MELODIC_CATS", _tax.with_role("melodic"))
 # the note lead ("c4-") only where a folder is one instrument across its range (in the
@@ -80,26 +80,26 @@ NOTE_LEAD_CATS = _tunable("NOTE_LEAD_CATS", _tax.with_role("note_lead"))
 TONAL_CATS = _tunable("TONAL_CATS", _tax.with_role("tonal"))   # the one-shot melodic ones
 # weight word per drum/fx category; categories absent here get no weight trait (a
 # "sub-heavy" hat or cymbal is a measurement artefact, not a character)
-SUB_WORD = _tunable("SUB_WORD", {"KICKS": "sub-heavy", "FX": "sub-heavy", "SNARES": "full", "TOMS": "full",
-            "PERC": "full", "BLIPS": "full"})
+SUB_WORD = {"KICKS": "sub-heavy", "FX": "sub-heavy", "SNARES": "full", "TOMS": "full",
+            "PERC": "full", "BLIPS": "full"}
 # noise-based sounds: a detected "pitch" is unreliable and not how anyone picks them (a
 # snare's rests on the few confident roots of a noise burst; a kick's or a tom's holds)
-NO_TUNE_CATS = _tunable("NO_TUNE_CATS", {"HATS", "CYMBALS", "CLAPS", "SNARES"})
+NO_TUNE_CATS = {"HATS", "CYMBALS", "CLAPS", "SNARES"}
 
-CATEGORY_NOUN = _tunable("CATEGORY_NOUN", _tax.nouns())
+CATEGORY_NOUN = _tax.nouns()
 
 # the category's own noun, left out of its folder names:
 # KICKS/tight-punchy-gritty, not tight-punchy-kick-gritty. The category folder says
 # it already. PIANO / ACOUSTIC / WAVES keep theirs: there the word tells piano from organ,
 # or names the instrument or wave type.
-NOUN_DROP = _tunable("NOUN_DROP", {
+NOUN_DROP = {
     "KICKS": {"kick", "kicks"}, "SNARES": {"snare", "snares"}, "CLAPS": {"clap", "claps"},
     "HATS": {"hat", "hats", "hihat", "hihats", "hi"}, "CYMBALS": {"cymbal", "cymbals"},
     "TOMS": {"tom", "toms"}, "PERC": {"perc", "percussion"}, "SUB": {"bass"},
     "SYNTH": {"synth"}, "STABS": {"stab", "stabs"}, "PADS": {"pad", "pads"},
     "FX": {"fx"}, "BLIPS": {"blip", "blips"}, "VOX": {"vox"},
     "DRUMLOOPS": {"loop", "loops"}, "PHRASES": {"loop", "loops"},
-})
+}
 NOUN_DROP = _tax.add_values(NOUN_DROP, "folder_words", set)   # ...and an added category's own
 
 
@@ -118,7 +118,7 @@ def drop_noun(body, category):
 
 # body words that already speak to a dimension: a trait on that dimension would repeat
 # it ("soft-round-kick-soft") or contradict it ("bright-thin-kick" + "sub-heavy")
-DIM_SIGNALS = _tunable("DIM_SIGNALS", {
+DIM_SIGNALS = {
     "br": {"dark", "bright", "dull"},
     "noi": {"clean", "gritty", "noisy", "noise", "distorted", "crunchy", "dirty", "lo", "dusty",
             "bitcrush", "airy"},
@@ -129,15 +129,15 @@ DIM_SIGNALS = _tunable("DIM_SIGNALS", {
     "tune": {"high", "low", "deep", "tuned", "pitched"},
     "sub": {"thin", "sub", "full", "fat", "boomy", "rumble", "heavy"},
     "cr": {"punchy", "squashed", "tight"},
-})
+}
 
 # body words that rule out one side of a dimension: a "stab" or "hit" is by definition
 # not slow to start, a "staccato" sound not long
-TRAIT_CONFLICTS = _tunable("TRAIT_CONFLICTS", {
+TRAIT_CONFLICTS = {
     "stab": {"swelling"}, "hit": {"swelling"}, "pluck": {"swelling"}, "plucked": {"swelling"},
     "staccato": {"swelling", "sustained", "long-tail"}, "shot": {"swelling"},
     "drone": {"plucky", "short", "gated"}, "wash": {"plucky", "snappy"},
-})
+}
 
 _NOTE = ["C", "Cs", "D", "Ds", "E", "F", "Fs", "G", "Gs", "A", "As", "B"]
 
@@ -400,7 +400,7 @@ def unique_name(nm, seen, traits, used):
     return f"{nm}-{i}"
 
 
-BAND_DEFAULT = _tunable("BAND_DEFAULT", {"wave": "cycle", "hat": "closed", "fx": "misc", "cymbal": "cymbal"})
+BAND_DEFAULT = {"wave": "cycle", "hat": "closed", "fx": "misc", "cymbal": "cymbal"}
 
 
 def _body_and_lead(c, category, cfg, phrase, noun):

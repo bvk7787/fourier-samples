@@ -76,7 +76,7 @@ def test_setup_yes_writes_the_answers(tmp_path, monkeypatch):
     music, tag = tmp_path / "home" / "Music", tmp_path.name      # a fourier.toml: its folder's name
     assert tomllib.loads(cfg.read_text()) == {
         "library": [str(lib)], "sononym_db": str(lib / "sononym.db"),
-        "devices": ["m8_tracker", "generic_48k"], "vendors": "auto", "fold": "auto",
+        "devices": ["m8_tracker", "generic_48k"], "vendors": "auto",
         "output": {"master": str(music / f"FourierCurated-{tag}"), "renders": str(music / f"FourierRenders-{tag}"),
                    "publish": str(music / f"Fourier-{tag}")}}
     out = _flat(res.output)
@@ -129,7 +129,7 @@ def test_setup_refuses_to_overwrite_a_config(tmp_path, monkeypatch):
     # asked: no, keep it
     res = _run(tmp_path, monkeypatch, "setup", "--to", str(cfg), "--library", str(lib),
                "--device", "m8_tracker", "--no-clap",
-               input="\n\n\ny\nn\n")                 # size, processing, categories as they are
+               input="\n\ny\nn\n")                     # size, categories as they are
     assert res.exit_code == 0 and "Replace it?" in res.output and cfg.read_text() == before, res.output
     # --yes with nothing to change keeps it and runs the other steps
     res = _run(tmp_path, monkeypatch, "setup", "--yes", "--to", str(cfg), "--no-clap")
@@ -172,7 +172,7 @@ def test_setup_asks_and_asks_again(tmp_path, monkeypatch):
     lib, cfg = _lib(tmp_path), tmp_path / "fourier.toml"
     answers = [f"{tmp_path}/nope", str(lib),          # not a folder, then one
                "walkman", "m8_tracker, generic_48k",  # not a device, then two
-               "", "", "",                            # the full size, prepared, every category
+               "", "",                                # the full size, every category
                "n", str(tmp_path / "Curated"), "", "",  # change the master, keep the others
                "n"]                                   # no CLAP for now
     res = _run(tmp_path, monkeypatch, "setup", "--to", str(cfg), input="\n".join(answers) + "\n")
@@ -184,7 +184,7 @@ def test_setup_asks_and_asks_again(tmp_path, monkeypatch):
     music, tag = tmp_path / "home" / "Music", tmp_path.name      # the others: named after the config
     assert doc == {"library": [str(lib)], "sononym_db": str(lib / "sononym.db"),
                    "devices": ["m8_tracker", "generic_48k"],
-                   "vendors": "auto", "fold": "auto",
+                   "vendors": "auto",
                    "output": {"master": str(tmp_path / "Curated"), "renders": str(music / f"FourierRenders-{tag}"),
                               "publish": str(music / f"Fourier-{tag}")}}
     assert "fourier devices new" in out
@@ -201,7 +201,7 @@ def test_setup_asks_for_sononyms_database(tmp_path, monkeypatch):
     sdb = write_sononym_db(elsewhere / "sononym.db", lib, [])
     (tmp_path / "broken.db").write_bytes(b"not a database")
     answers = [str(lib), f"{tmp_path}/nope.db", str(tmp_path / "broken.db"), str(elsewhere).replace(" ", "\\ "),
-               "m8_tracker", "", "", "", "", "n"]          # size, processing, categories, folders; no CLAP
+               "m8_tracker", "", "", "", "n"]              # size, categories, folders; no CLAP
     res = _run(tmp_path, monkeypatch, "setup", "--to", str(cfg), input="\n".join(answers) + "\n")
     assert res.exit_code == 0, res.output
     out = _flat(res.output)

@@ -115,10 +115,6 @@ Return. Setup saves where it is as `sononym_db` in your settings.
   (about 4,500 sounds, 3 GB) or `full` (the whole set, about 11,500 sounds, about
   7 GB). For a Digitakt 2 it says how long each takes to load with Transfer. Starting with
   `starter` is fine, since a bigger set later is one line in your settings.
-- **Prepared or as-is?** `prepared` (the default) tunes melodic one-shots to C so they play in
-  key across the keys. It also evens out loop levels, makes almost-mono files mono to save
-  space and tidies the names. `as-is` keeps every sound at its own pitch, level and channels,
-  with its original name.
 - **Leave any kinds of sound out?** Press Return to keep them all, or type the numbers of any
   you never use.
 - **Keep these folders?** Press Return (yes). Fourier's three folders go in your Music
@@ -269,7 +265,7 @@ as shown:
 tempo = "120-140"                  # the drum-loop tempos you play at
 size = "4GB"                       # make the set fit a card or a drive
 categories = { BLIPS = "off" }     # leave a category out
-words = { KICKS = ["bombo"] }      # your packs' own word for a kick
+vendors = "first-folder"           # each top folder is one sample maker
 ```
 
 Save it (Cmd-S), then run `fourier build` again. If a line has a mistake, the next command

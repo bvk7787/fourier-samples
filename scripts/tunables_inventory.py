@@ -28,8 +28,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 MODULES = ("curate_config", "curate", "naming", "sets")
 CLASSES = ("knob", "taste", "taxonomy", "vendor", "library", "device", "internal")
-KNOBS = ("loudness", "retune", "stereo", "tempo", "fold", "size", "scale", "sources", "names", "categories",
-         "vendors", "words", "sets")
+KNOBS = ("devices", "categories", "tempo", "size", "sources", "vendors")
 CLASSES_FILE = ROOT / "config" / "tunables.yaml"
 NAME_RE = re.compile(r"[A-Z][A-Z0-9_]*")
 FIELDS = ("module", "name", "line", "class", "knob", "dsp", "type", "value")

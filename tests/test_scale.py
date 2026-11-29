@@ -1,5 +1,5 @@
-"""Library scale (packs/scale.py, the scale knob): the master's size follows the analyzed
-library, and a library large enough for the style's budgets builds exactly as before."""
+"""Library scale (packs/scale.py, curate_config.LIBRARY_SCALE): the master's size follows the
+analyzed library, and a library large enough for the style's budgets builds exactly as before."""
 import pytest
 
 from fourier import knobs, layers
@@ -41,10 +41,10 @@ def test_a_large_library_is_far_from_scaling():
     assert all(S.category_budget(b, 1.0, pool) == b for b in (6, 825, 1900) for pool in (0, 3, 10 ** 6))
 
 
-def test_scale_off_or_files_keep_the_budgets(monkeypatch):
+def test_scale_off_keeps_the_budgets(monkeypatch):
     monkeypatch.setattr(cc, "LIBRARY_SCALE", False)
     assert S.factor(40) == 1.0
-    assert S.describe(40, TOTAL).startswith(f"The style's budgets: about {TOTAL:,} files (scale = \"off\")")
+    assert S.describe(40, TOTAL).startswith(f"The style's budgets: about {TOTAL:,} files (library scale off)")
 
 
 @pytest.mark.parametrize("n", SIZES)
@@ -149,32 +149,33 @@ def known():
     return layers.defaults()
 
 
-def test_the_scale_knob(known):
-    assert knobs.apply({"scale": "library"}, known) == []               # the default
-    assert knobs.apply({"scale": "off"}, known) == [("scale", "curate_config.LIBRARY_SCALE", False)]
-    with pytest.raises(ConfigError, match="scale"):
-        knobs.apply({"scale": "auto"}, known)
-    # files = N is an explicit size: library scaling off, even with scale = "library" beside it
-    got = dict((k, v) for _, k, v in knobs.apply({"files": 3000, "scale": "library"}, known))
-    assert got["curate_config.LIBRARY_SCALE"] is False and sum(got["curate_config.BUDGETS"].values()) == 3000
-    # size caps from above and scaling stays on (the factor is taken against the capped budgets)
+def test_size_keeps_library_scaling_on(known):
+    """size caps from above and scaling stays on (the factor is taken against the capped
+    budgets)."""
     got = dict((k, v) for _, k, v in knobs.apply({"size": "2000MB"}, known))
-    assert "curate_config.LIBRARY_SCALE" not in got
+    assert "curate_config.LIBRARY_SCALE" not in got and "curate_config.BUDGETS" in got
 
 
 def test_scaling_is_on_by_default(tmp_path, monkeypatch):
-    """The defaults scale, and a fourier.toml can turn it off."""
+    """The defaults scale. The scale setting is retired: "library" warns and builds the same,
+    "off" is an error. [advanced] LIBRARY_SCALE = false (the golden and the demo) turns it off."""
     monkeypatch.delenv(layers.ENV_CONFIG, raising=False)
     monkeypatch.setattr(layers, "USER_CONFIG", tmp_path / "none.toml")
     p = tmp_path / "fourier.toml"
     assert layers.defaults()["curate_config.LIBRARY_SCALE"] is True
     p.write_text('vendors = "auto"\n')
     assert "curate_config.LIBRARY_SCALE" not in layers.resolve(config=str(p)).values
+    p.write_text('scale = "library"\n')
+    r = layers.resolve(config=str(p))
+    assert r.values == {} and len(r.warnings) == 1
     p.write_text('scale = "off"\n')
+    with pytest.raises(ConfigError, match='builds always use scale = "library"'):
+        layers.resolve(config=str(p))
+    p.write_text("[advanced]\nLIBRARY_SCALE = false\n")
     assert layers.resolve(config=str(p)).values["curate_config.LIBRARY_SCALE"] is False
 
 
-def test_config_explains_the_scale_knob():
+def test_config_explains_library_scale():
     import os
     import subprocess
     import sys
@@ -182,13 +183,12 @@ def test_config_explains_the_scale_knob():
     out = subprocess.run([sys.executable, "-m", "fourier", "config", "explain", "scale"], env=env,
                          capture_output=True, text=True, check=True).stdout
     flat = " ".join(out.split())
-    assert "scale a setting for fourier.toml" in flat and 'For example: scale = "off"' in flat
-    out = subprocess.run([sys.executable, "-m", "fourier", "config", "explain", "scale", "--detail"],
+    assert 'scale is retired: builds always use scale = "library"' in flat
+    out = subprocess.run([sys.executable, "-m", "fourier", "config", "explain", "LIBRARY_SCALE"],
                          env=env, capture_output=True, text=True, check=True).stdout
     flat = " ".join(out.split())
-    assert '"off": the budgets whatever the library\'s size' in flat
-    assert "sets curate_config.LIBRARY_SCALE (default True)" in flat
-    assert "uses curate_config.LIBRARY_PER_MASTER (default 8)" in flat
+    assert "curate_config.LIBRARY_SCALE class taste" in flat and "default True" in flat
     out = subprocess.run([sys.executable, "-m", "fourier", "config", "show"], env=env,
                          capture_output=True, text=True, check=True).stdout
-    assert "scale: library (the master follows the library's size" in " ".join(out.split())
+    assert ("library scale: on (the master follows the library's size and reaches its full "
+            "budgets at 8 usable samples a file") in " ".join(out.split())

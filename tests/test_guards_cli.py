@@ -304,10 +304,9 @@ def test_a_swap_that_stopped_while_copying_to_prev_never_points_at_prev(env, mon
 @pytest.mark.parametrize("left_out", [("loops.csv", "phrases.csv"), ("CHANGELOG.md",)])
 @pytest.mark.parametrize("stage", ["snapshot", "sync"])
 def test_a_swap_whose_build_doesnt_write_a_file_the_master_has_is_finished(env, monkeypatch, stage, left_out):
-    """A build may leave out files the master has from an earlier build (sets = "off" writes
-    no loops.csv or phrases.csv; a home with no archived build writes no CHANGELOG.md). A
-    swap of it that stopped is finished: only a file the build held when its swap began
-    counts as lost."""
+    """A build may leave out files the master has from an earlier build (loops.csv and
+    phrases.csv; a home with no archived build writes no CHANGELOG.md). A swap of it that
+    stopped is finished: only a file the build held when its swap began counts as lost."""
     import shutil
     from fourier.cli.build import _swap_in, pending_swap
     m, nxt, old, new = _old_and_new(env)

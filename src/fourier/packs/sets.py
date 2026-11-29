@@ -31,8 +31,9 @@ from . import manifests
 
 _tunable = _for_module("sets")   # overridable: fourier/settings.py, config/tunables.yaml
 
-# the sets knob: "off" builds the category folders only (no 00_KITS, 00_SLICE, loops.csv or phrases.csv)
-SETS_ON = _tunable("SETS_ON", True)
+# a build adds 00_KITS and 00_SLICE (off would build the category folders only: no 00_KITS,
+# 00_SLICE, loops.csv or phrases.csv)
+SETS_ON = True
 SLICE_STEP = 16            # slices per bar (16ths)
 SLICE_MAX = _tunable("SLICE_MAX", 64)             # the Digitakt 2's largest grid (p.99)
 SLICE_TOL_S = 0.010        # an onset this close to a slice start counts as on it
@@ -41,31 +42,31 @@ SLICE_MIN_HITS = 0.125     # ...and at least this share start on a hit: 2 a bar 
 SLICE_BARS = (1, 2, 4)     # 16ths on the Digitakt's largest grid (64) need 4 bars or fewer
 SLICE_BAR_ERR = 0.1        # ...and whole bars (beats off), so the grid lines up
 SWING_FLAG = 56.0          # swing % (MPC-style) from which a loop is "swung"
-KIT_COUNT = _tunable("KIT_COUNT", 24)             # kits kept: acoustic kits, then drum machines, then the most complete packs
+KIT_COUNT = 24             # kits kept: acoustic kits, then drum machines, then the most complete packs
 # Kits (so the sets don't lean too hard on particular drum machines, the library's
 # acoustic kits come first): every acoustic kit
 # pack that has the parts comes first (each gets its slots pinned into the build, see
 # curate._kit_source_pins), then at most KIT_MACHINE_MAX drum machines, then pack kits.
 KIT_ACOUSTIC_PACKS = _tunable("KIT_ACOUSTIC_PACKS", re.compile(r"(?!)", re.I))   # library: acoustic kit packs (none by default)
-KIT_ACOUSTIC_MAX = _tunable("KIT_ACOUSTIC_MAX", 10)
-KIT_MACHINE_MAX = _tunable("KIT_MACHINE_MAX", 10)
-KIT_NAME_DROP = _tunable("KIT_NAME_DROP", {"the", "sample", "samples", "pack", "kit", "kits", "by"})
-KIT_GENERIC = _tunable("KIT_GENERIC", {"presets", "samples", "sample-pack", "kits", "drums", "one-shots", "oneshots", "wav"})
-KIT_ROLES = _tunable("KIT_ROLES", ("kick", "snare", "clap", "hat_closed", "hat_open", "cymbal", "tom", "perc"))
-KIT_REQUIRED = _tunable("KIT_REQUIRED", ("kick", "snare", "hat_closed", "hat_open"))
-KIT_PER_ROLE = _tunable("KIT_PER_ROLE", {"tom": 2, "perc": 2})
+KIT_ACOUSTIC_MAX = 10
+KIT_MACHINE_MAX = 10
+KIT_NAME_DROP = {"the", "sample", "samples", "pack", "kit", "kits", "by"}
+KIT_GENERIC = {"presets", "samples", "sample-pack", "kits", "drums", "one-shots", "oneshots", "wav"}
+KIT_ROLES = ("kick", "snare", "clap", "hat_closed", "hat_open", "cymbal", "tom", "perc")
+KIT_REQUIRED = ("kick", "snare", "hat_closed", "hat_open")
+KIT_PER_ROLE = {"tom": 2, "perc": 2}
 # Kit levelling (kits play at one common level): every drum one-shot is
 # peak-normalized, so a kit's short-term level depends on the pack, and a kick can sit as
 # loud as the loops' peaks. Each kit slot is turned down to its role's
 # loudness (the loudest 75 ms window, curate's LEVEL_WINDOW_MS; set low, so most slots are
 # turned down to it), so every kit plays at one level with one balance. Only down: the files
 # already peak at -1 dBFS, so a slot quieter than its target stays as it is.
-KIT_LEVEL_DB = _tunable("KIT_LEVEL_DB", {"kick": -9.0, "snare": -13.0, "clap": -14.0, "hat_closed": -16.0,
-                "hat_open": -15.0, "cymbal": -16.0, "tom": -11.0, "perc": -15.0})
+KIT_LEVEL_DB = {"kick": -9.0, "snare": -13.0, "clap": -14.0, "hat_closed": -16.0,
+                "hat_open": -15.0, "cymbal": -16.0, "tom": -11.0, "perc": -15.0}
 KIT_LEVEL_TOL_DB = 0.5
 # ...and a slot can't be turned up: a candidate more than this under its role's level (a soft
 # velocity layer, a quiet take) fills the slot only when the pack has no louder one
-KIT_UNDER_DB = _tunable("KIT_UNDER_DB", 6.0)
+KIT_UNDER_DB = 6.0
 
 
 # ---------------------------------------------------------------------------
@@ -258,7 +259,7 @@ def kit_name(pack, mach):
 # what a file's name must say to fill a kit slot (when the pack has such a file; else any
 # file of the role's category): no tom as the kick, no tambourine as the closed hat
 _W = lambda p: re.compile(p, re.I)
-ROLE_NAME = _tunable("ROLE_NAME", {
+ROLE_NAME = {
     "kick": (_W(r"kick|(?<![a-z])bd|bass ?drum"), _W(r"(?<![a-z])(lt|mt|ht|tom|toms)(?![a-z])|low ?tune")),
     "snare": (_W(r"snare|(?<![a-z])sd(?![a-z])|(?<![a-z])sn"), _W(r"rim|(?<![a-z])rs(?![a-z])|stick|perc")),
     "clap": (_W(r"clap|(?<![a-z])cp(?![a-z])|handclap"), None),
@@ -271,7 +272,7 @@ ROLE_NAME = _tunable("ROLE_NAME", {
     "cymbal": (_W(r"crash|ride|cym"), _W(r"(?<![a-z])rev|reverse")),
     "tom": (_W(r"tom"), None),
     "perc": (None, _W(r"fx|synth|flute|pad")),
-})
+}
 
 
 def _slot_candidates(role, cands):
@@ -288,7 +289,7 @@ def _slot_candidates(role, cands):
 
 # a name's last token when it numbers a take, velocity or round robin ("_4", "_p2", "_t3", " v2",
 # "_5b"): a kit's two toms (two percs) aren't two takes of one drum when the pack has another
-KIT_TAKE_RE = _tunable("KIT_TAKE_RE", re.compile(r"[ _.-]+[a-z]{0,2}\d+[a-z]?$", re.I))
+KIT_TAKE_RE = re.compile(r"[ _.-]+[a-z]{0,2}\d+[a-z]?$", re.I)
 
 
 def _stem(ce):

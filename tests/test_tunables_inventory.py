@@ -39,7 +39,7 @@ def test_dsp_tunables_are_knobs_or_taste():
            if n in dsp and c not in ("knob", "taste")]
     assert not bad, bad
     assert {"EDGE_FADE_MS", "LOOP_LIMIT_DB", "PEAK_CEILING_DB"} <= dsp
-    assert not {n for _, n in classes} & {"EDGE_FADE_MS", "PEAK_CEILING_DB"}    # constants
+    assert not {n for _, n in classes} & {"EDGE_FADE_MS", "LOOP_LIMIT_DB", "PEAK_CEILING_DB"}    # constants
 
 
 def test_csv_has_a_row_per_tunable(capsys):
@@ -48,10 +48,10 @@ def test_csv_has_a_row_per_tunable(capsys):
     rows = list(csv.DictReader(io.StringIO(capsys.readouterr().out)))
     assert len(rows) == sum(len(inv.tunables(m)) for m in inv.MODULES)
     assert all(r["class"] for r in rows)
-    limit = next(r for r in rows if r["name"] == "LOOP_LIMIT_DB")
-    assert (limit["class"], limit["knob"]) == ("knob", "loudness")
-    assert limit["dsp"] == "yes" and limit["type"] == "float"
-    assert not any(r["name"] == "EDGE_FADE_MS" for r in rows)          # a constant now
+    share = next(r for r in rows if r["name"] == "STORAGE_SHARE")
+    assert (share["class"], share["knob"]) == ("knob", "size")
+    assert share["type"] == "float"
+    assert not any(r["name"] in ("EDGE_FADE_MS", "LOOP_LIMIT_DB") for r in rows)     # constants now
 
 
 def test_constants_are_not_tunables():

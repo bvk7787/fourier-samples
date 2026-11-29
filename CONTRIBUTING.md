@@ -87,8 +87,9 @@ agreement may be closed.
 - **The CLI tree.** A command, option or help-text change updates the snapshot
   (`python tests/test_cli_tree.py --write`).
 - **Settings.** A new value is a plain constant unless a knob or a user's overlay sets it. A new tunable gets a class line in `config/tunables.yaml` and a snapshot update.
-  A setting users should reach is a knob, not only an `[advanced]` key. A removed setting
-  gets an entry in `layers.RETIRED`, so configs that still set it keep loading.
+  The six knobs are the settings users see; a new one needs a reason the style can't decide
+  for them. A removed setting gets an entry in `layers.RETIRED`, so configs that still set it
+  keep loading.
 - **No one's library.** Code, tests and docs name no real sample pack or vendor. Rules that
   match particular packs belong in a user's overlay (class `library`, empty in the code). Tests
   use invented names (Acme, Northwind, ...).
@@ -105,8 +106,9 @@ help cite it.
 ## The style
 
 Fourier builds one style, breaks-acid's, and the code's defaults are that style. There are no
-presets. Another taste goes in your own overlay or `fourier.toml` (`tempo`, `categories`,
-`[advanced]`). A change to a default that moves picks regenerates the golden and says why.
+presets. `tempo`, `categories` and `size` adjust it in `fourier.toml`, and your own packs'
+rules go in an overlay. A change to a default that moves picks regenerates the golden and says
+why.
 
 ## Releases
 

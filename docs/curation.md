@@ -88,8 +88,7 @@ file's first 10 seconds.
   Pad for PADS, Drum Loop for DRUMLOOPS) as the classifier's equal. Without Live, words in the
   name and folder stand in (`NAME_TAGS`).
 - **Path words**: names split on separators, digits and camelCase; `path.yaml` knows common
-  abbreviations (BD, SD, CH, OH), and the `words` knob adds yours (`words = { KICKS = ["bombo"] }`).
-  The name rules read them (`src/fourier/metadata/names.py`).
+  abbreviations (BD, SD, CH, OH). The name rules read them (`src/fourier/metadata/names.py`).
 
 ### 2.2 Sources and resolution
 
@@ -239,8 +238,8 @@ DRUMLOOPS 1900, PHRASES 600, SUB 900, SYNTH 1000, STABS 325, PADS 600, PIANO 350
 WAVES 350, FX 660, BLIPS 225, VOX 375.
 
 `categories` weights or switches off a category (`categories = { BLIPS = "off", PADS = 1.5 }`),
-`files = N` sets the total, and `size = "4GB"` fits a card. `size = "auto"` fits
-half the smallest device's storage and moves what a short pool can't fill to the categories that
+and `size = "4GB"` fits a card. `size = "fixed"`, the default, builds the budgets as they are;
+`size = "auto"` fits half the smallest device's storage and moves what a short pool can't fill to the categories that
 filled theirs (`POOL_SURPLUS`).
 
 `_allocate_budget` spreads the budget over folders by cluster size. Each folder picks the file
@@ -251,8 +250,7 @@ only the files it touches (`FOURIER_NO_STICKY=1` builds fresh).
 
 ### 3.5 Library scale
 
-`scale = "library"` (the default, `LIBRARY_SCALE`) sizes the master to the library
-(`packs/scale.py`):
+The master is sized to the library (`LIBRARY_SCALE`, `packs/scale.py`):
 
     f = min(1, samples / (LIBRARY_PER_MASTER x budgets' total))
 
@@ -260,7 +258,8 @@ only the files it touches (`FOURIER_NO_STICKY=1` builds fresh).
 category with a usable pool of n gets the scaled budget or `keep(n)` (every file up to
 `SCALED_KEEP_ALL`, 24, plus one in 8 beyond), whichever is larger. `SCALED_MIN_FILES` (2) files
 build a category, folders hold about `SCALED_FOLDER_FILES` (24) files and at least 3, and there's
-no surplus round. `files = N` or `scale = "off"` turns scaling off; additive builds never scale.
+no surplus round. Additive builds never scale. The synthetic golden and the demo turn it off
+(`[advanced] LIBRARY_SCALE = false`) to build their budgets as they are.
 
 ## 4. Category rules
 
@@ -296,8 +295,7 @@ Tempos fold by octaves into the top octave of the `tempo` range (`TEMPO_FOLD`: [
 half- and double-time loops file at the tempo they'd play at.
 A filename tempo never folds, except a half-time break from a jungle, dnb or break path
 (`FOLD_ANYWAY_RE`) doubles. A slow loop from a hip-hop, downtempo or dub path (`NO_FOLD_RE`)
-stays slow, a fold never leaves a narrow range (`tempo = "118-140"` keeps a 174 at 174), and
-`fold = "off"` folds nothing.
+stays slow, and a fold never leaves a narrow range (`tempo = "118-140"` keeps a 174 at 174).
 
 #### Drum-loop bands
 
@@ -373,10 +371,10 @@ add_categories:
 | `after` | its place in the build order; default last |
 | Taxonomy | `kind` and `noun` required; `labels`, `roles`, `prompts`, `anti` as in `config/taxonomy.yaml` |
 | `engine` | engine settings (`dims`, `noise`, `break_min`, `dur_min`, `dur_max`, `no_vendor_cap`, `trim_lead_db`) |
-| Per-category values | `budget`, `avg_file_mb`, `rms_ceiling_db`, `folder_words` and `name_words` join those settings; an explicit override of the setting wins |
+| Per-category values | `budget`, `avg_file_mb`, `rms_ceiling_db`, `folder_words` and `name_words` join those values; an explicit `BUDGETS` or `AVG_FILE_MB` override wins |
 | `carve_from` | {CATEGORY: min}: that category leaves out files closer to these prompts than to the anti prompts (needs `anti`) |
 | `presets` | {breaks-acid: off, on or a weight}, applied as the `categories` knob; other names are ignored |
-| Knobs | later knobs see it: `categories = { FIELD = "off" }`, `files`, `size`, `devices` |
+| Knobs | later knobs see it: `categories = { FIELD = "off" }`, `size`, `devices` |
 
 A later layer's entry of the same name replaces an earlier one. `fourier config show --all` lists
 `ADDED_CATEGORIES` with the layer that set it.
@@ -402,7 +400,7 @@ A folder name is **lead + body + traits** (`naming.py`), at most 5 units and 44 
 
 A file's name is decided once, in the master (`exporter.canonical_stem`): pack boilerplate
 stripped (`NAME_BOILERPLATE`), FAT-safe, cut in the middle to 46 characters (`STEM_MAX`), with
-`_2`, `_3` on clashes. `names = "keep"` keeps the source names. A file retuned to C says C
+`_2`, `_3` on clashes. A file retuned to C says C
 (`Pad_A2` +3 becomes `Pad_C3`). A file the previous build kept claims its old name first, and
 every render copies the name unchanged.
 
@@ -417,13 +415,13 @@ in order:
 
 1. **Retune** tonal one-shots to C ([Retune](#retune)).
 2. **Mono**: KICKS and SUB always (`MONO_CATS`), and stereo whose side sits 30 dB under its mid
-   (`NEAR_MONO_SIDE_DB`); the `stereo` knob picks `keep`, `fold-near-mono` or `mono`.
+   (`NEAR_MONO_SIDE_DB`).
 3. **DC** removed when a channel's mean exceeds 1.5% of peak (`DC_FIX`).
 4. **Trim** the lead at -50 dB of peak (KICKS, SNARES, CLAPS, TOMS at -40 dB,
    `HIT_LEAD_FLOOR_DB`) and the tail at -50 dB (instruments -60 dB).
 5. **Fades**: 10 ms on a one-shot that ends loud, 0.5 ms on a file that starts loud.
 6. **Normalize**, gain capped at +18 dB (`MAX_GAIN_DB`). Loops may have up to 3 dB of peaks
-   limited (`LOOP_LIMIT_DB`; the `loudness` knob: `gentle` 0, `standard` 3, `hot` 6).
+   limited (`LOOP_LIMIT_DB`).
 
 Then:
 
@@ -443,8 +441,7 @@ Tonal one-shots in `RETUNE_CATS` are resampled tape-style to the nearest C, at m
 or 3 in VOX, PIANO and ACOUSTIC (`RETUNE_MAX_SEMIS`). The root is the note in the filename, else
 a chord root, else the detected pitch in SYNTH, PIANO and VOX (`RETUNE_DETECT_CATS`). A file is
 retuned only when two readings (name, Sononym, pYIN) agree within half a semitone, or one has
-nothing against it; a named note pYIN contradicts keeps its pitch (`pitch_conflict`). The
-`retune` knob: `detect` (default), `named` (by the name only) or `off`.
+nothing against it; a named note pYIN contradicts keeps its pitch (`pitch_conflict`).
 
 ### Rotation
 
@@ -509,7 +506,7 @@ changed since (the M8 writes slice markers) unless `--overwrite-changed`.
 
 ## 9. Derived sets
 
-Built after every build from the manifest (`sets.py`) unless `sets = "off"`. Set files are
+Built after every build from the manifest (`sets.py`). Set files are
 hardlinks to the curated files, except leveled kit files.
 
 **SLICE** (`00_SLICE`) holds drum loops of 1, 2 or 4 whole bars (`SLICE_BARS`) where 80% of the

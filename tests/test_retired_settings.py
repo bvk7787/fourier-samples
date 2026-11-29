@@ -172,3 +172,54 @@ def test_the_cli_stops_on_a_constant(tmp_path):
                        cwd=tmp_path, env=env, capture_output=True, text=True, check=False, timeout=120)
     assert r.returncode == 2 and ("`NEAR_DUP_COS` is a constant in the code now; it's no longer a "
                                   "setting") in " ".join(r.stdout.split())
+
+
+# Knobs that are gone (loudness, retune, stereo, names, sets, fold, words, scale, files): at
+# the value builds always use, one warning and the same build; at any other, one line.
+
+KNOB_DEFAULTS = [("loudness", '"standard"', '"gentle"'), ("retune", '"detect"', '"off"'),
+                 ("stereo", '"fold-near-mono"', '"keep"'), ("names", '"canonical"', '"keep"'),
+                 ("sets", '"on"', '"off"'), ("fold", '"auto"', '"off"'),
+                 ("words", "{}", '{ KICKS = ["bombo"] }'), ("scale", '"library"', '"off"')]
+
+
+@pytest.mark.parametrize("name, default, other", KNOB_DEFAULTS)
+def test_a_retired_knob_at_its_default_warns_and_builds_the_same(cfg, name, default, other):
+    without = _resolve(cfg, BASE)
+    got = _resolve(cfg, BASE + f"{name} = {default}\n")
+    assert got.values == without.values and got.hash == without.hash
+    assert len(got.warnings) == 1 and got.warnings[0].startswith(
+        f"`{name}` in {cfg / 'fourier.toml'} no longer does anything: builds always use ")
+    (cfg / "mine.yaml").write_text(f"{name}: {default.replace(' = ', ': ')}\n")
+    got = _resolve(cfg, BASE + 'overlay = "mine.yaml"\n')
+    assert got.values == without.values and len(got.warnings) == 1
+
+
+@pytest.mark.parametrize("name, default, other", KNOB_DEFAULTS + [("files", None, "3000")])
+def test_a_retired_knob_at_another_value_fails_with_one_line(cfg, name, default, other):
+    with pytest.raises(ConfigError) as e:
+        _resolve(cfg, BASE + f"{name} = {other}\n")
+    said = str(e.value)
+    assert "\n" not in said and said.startswith(f"`{name} = ")
+    assert f"the {name} setting is gone and builds always use " in said
+    assert said.endswith("; delete the line")
+    (cfg / "mine.yaml").write_text(f"{name}: {other.replace(' = ', ': ')}\n")
+    with pytest.raises(ConfigError, match=f"the {name} setting is gone"):
+        _resolve(cfg, BASE + 'overlay = "mine.yaml"\n')
+
+
+def test_the_retired_knobs_are_the_ones_the_plan_names():
+    from fourier.knobs import KNOBS
+    knobs = {"loudness", "retune", "stereo", "names", "sets", "fold", "words", "scale", "files"}
+    assert knobs <= set(layers.RETIRED) and not knobs & set(KNOBS)
+    assert layers.RETIRED["files"].value is layers.NONE          # no count builds the same
+
+
+def test_the_cli_explains_a_retired_knob(tmp_path):
+    env = {k: v for k, v in os.environ.items() if not k.startswith("FOURIER_")}
+    env.update(FOURIER_HOME=str(tmp_path / "home"), FOURIER_CONFIG="none",
+               PYTHONPATH=str(ROOT / "src"), COLUMNS="200")
+    r = subprocess.run([sys.executable, "-m", "fourier.cli", "config", "explain", "loudness"],
+                       cwd=tmp_path, env=env, capture_output=True, text=True, check=False, timeout=120)
+    out = " ".join(r.stdout.split())
+    assert r.returncode == 0 and 'loudness is retired: builds always use loudness = "standard"' in out, out

@@ -6,17 +6,8 @@ into the tunables it stands for (docs/design-history.md, "How it became configur
     categories = { WAVES = "off", VOX = 0.5 }   # off, on, or a budget weight
     tempo = "85-180"                            # the 5-BPM loop bands span this range, and
                                                 # loops fold by octaves into its top octave
-    fold = "auto"                               # auto (as tempo says) | off (no octave folding)
+    size = "fixed"                              # fixed (the default; small libraries scale down), auto, "5GB"
     vendors = "auto"                            # auto (each library's layout) | first-folder
-    words = { KICKS = ["bombo"] }               # your words for a category's sounds
-    sets = "on"                                 # on | off (00_KITS and 00_SLICE)
-    size = "auto"                               # auto (fits the devices, pools' surplus moves), fixed, "5GB"
-    scale = "library"                           # the master follows the library's size (or "off")
-    files = 6000                                # or a file count (instead of size; scale off)
-    loudness = "standard"                       # gentle | standard | hot
-    retune = "detect"                           # off | named | detect
-    stereo = "fold-near-mono"                   # keep | fold-near-mono | mono
-    names = "canonical"                         # canonical | keep
     [sources]
     favor = ["classic breaks", "(?:^|/)my kits/"]   # regexes on the file path
     home = { "one-shot drums" = "KICKS" }           # pack -> its only category
@@ -25,6 +16,8 @@ into the tunables it stands for (docs/design-history.md, "How it became configur
 In each layer (the overlay, fourier.toml) the knobs apply first and its
 [advanced] table after, so an [advanced] tunable beats a knob in the same file. A knob at
 its default value sets nothing. `fourier config show` names the knob behind each value.
+The knobs that are gone (loudness, retune, stereo, names, sets, fold, files, words, scale)
+are in layers.RETIRED: builds always use their defaults.
 """
 from __future__ import annotations
 
@@ -253,7 +246,7 @@ def fold_window(lo: int, hi: int) -> tuple:
 def tempo(value, known) -> dict:
     """"lo-hi" (BPM): where the 5-BPM drum-loop tempo bands lie (outside it, coarse bands),
     and where loop tempos fold by octaves (half and double time): into the range's top octave,
-    never out of the range (fold_window; the fold knob turns folding off)."""
+    never out of the range (fold_window)."""
     m = re.fullmatch(r"\s*(\d{2,3})\s*-\s*(\d{2,3})\s*", str(value))
     if not m:
         raise ConfigError(f"tempo = {value!r}: a range like \"85-180\"")
@@ -273,15 +266,6 @@ def tempo(value, known) -> dict:
     return out
 
 
-@knob("fold")
-def fold(value, known) -> dict:
-    """auto (loop tempos fold by octaves as the tempo range says: half and double time are
-    one tempo) or off (every loop keeps the tempo it has, its own name's or its measured
-    one)."""
-    on = _choice("fold", value, ("auto", "off")) == "auto"
-    return {} if on == known["curate_config.TEMPO_FOLDING"] else {"curate_config.TEMPO_FOLDING": on}
-
-
 def _scaled(budgets: dict, total: int) -> dict:
     """The budgets in the same proportions, summing to total (largest remainders)."""
     s = sum(budgets.values())
@@ -295,30 +279,6 @@ def _scaled(budgets: dict, total: int) -> dict:
 def _live_budgets(known) -> dict:
     off = known["curate_config.CATEGORIES_OFF"]
     return {c: b for c, b in known["curate_config.BUDGETS"].items() if c not in off}
-
-
-@knob("scale")
-def scale(value, known) -> dict:
-    """"library": the master's size follows the analyzed library (a library with fewer than
-    LIBRARY_PER_MASTER usable samples for each file the budgets add up to gets a smaller
-    master, with smaller and fewer folders; a larger one the budgets as they are); "off": the
-    budgets whatever the library's size. files = N turns it off (packs/scale.py)."""
-    on = _choice("scale", value, ("library", "off")) == "library"
-    return {} if on == known["curate_config.LIBRARY_SCALE"] else {"curate_config.LIBRARY_SCALE": on}
-
-
-@knob("files")
-def files(value, known) -> dict:
-    """The master's file count: the budgets keep their proportions and sum to this (the
-    categories switched off left out), whatever the library's size (library scaling off)."""
-    if not isinstance(value, int) or isinstance(value, bool) or value < 100:
-        raise ConfigError(f"files = {value!r}: a file count, at least 100")
-    live = _live_budgets(known)
-    new = {**known["curate_config.BUDGETS"], **_scaled(live, value)}
-    out: dict[str, Any] = {} if new == known["curate_config.BUDGETS"] else {"curate_config.BUDGETS": new}
-    if known["curate_config.LIBRARY_SCALE"]:
-        out["curate_config.LIBRARY_SCALE"] = False
-    return out
 
 
 def master_mb(budgets: dict, known) -> float:
@@ -352,9 +312,10 @@ def storage_limit_mb(known) -> tuple[float, str] | None:
 
 @knob("size")
 def size(value, known) -> dict:
-    """"auto": the budgets, scaled down (never up) so the master fits STORAGE_SHARE
-    of the smallest configured device's storage, and a category its pool can't fill hands
-    its surplus to the others (POOL_SURPLUS); "fixed": the budgets as they are; or a
+    """"fixed", the default: the budgets as they are, scaled down for a small library
+    (LIBRARY_SCALE, packs/scale.py); "auto": the budgets, scaled down
+    (never up) so the master fits STORAGE_SHARE of the smallest configured device's storage,
+    and a category its pool can't fill hands its surplus to the others (POOL_SURPLUS); or a
     card size ("5GB", "800MB"): the budgets keep their proportions and are scaled so the
     master, with its derived sets, fits (AVG_FILE_MB per category, SETS_SHARE for 00_KITS
     and 00_SLICE)."""
@@ -379,49 +340,6 @@ def size(value, known) -> dict:
     return {} if new == known["curate_config.BUDGETS"] else {"curate_config.BUDGETS": new}
 
 
-LOUDNESS_LIMIT_DB = {"gentle": 0.0, "standard": 3.0, "hot": 6.0}
-
-
-@knob("loudness")
-def loudness(value, known) -> dict:
-    """How hard loops are limited toward their RMS target: gentle (not at all), standard
-    (up to 3 dB), hot (up to 6 dB)."""
-    db = LOUDNESS_LIMIT_DB[_choice("loudness", value, tuple(LOUDNESS_LIMIT_DB))]
-    return {} if db == known["curate_config.LOOP_LIMIT_DB"] else {"curate_config.LOOP_LIMIT_DB": db}
-
-
-@knob("retune")
-def retune(value, known) -> dict:
-    """Tonal one-shots to C: off, named (only when the file name says the note), detect
-    (also by pitch detection)."""
-    _choice("retune", value, ("off", "named", "detect"))
-    if value == "off":
-        return {"curate_config.RETUNE_CATS": set(), "curate_config.RETUNE_DETECT_CATS": set()}
-    if value == "named":
-        return {"curate_config.RETUNE_DETECT_CATS": set()}
-    return {}
-
-
-@knob("stereo")
-def stereo(value, known) -> dict:
-    """keep (every file's channels), fold-near-mono (stereo files with almost no width, and
-    KICKS / SUB, to mono), mono (everything)."""
-    _choice("stereo", value, ("keep", "fold-near-mono", "mono"))
-    if value == "keep":
-        return {"curate_config.MONO_CATS": set(), "curate_config.NEAR_MONO_SIDE_DB": -200.0}
-    if value == "mono":
-        return {"curate_config.MONO_CATS": set(known["curate_config.CATEGORY_ORDER"])}
-    return {}
-
-
-@knob("names")
-def names(value, known) -> dict:
-    """canonical (the source name minus vendor boilerplate, cut to the name limit) or keep
-    (the source name as it is, FAT-safe, with a loop's BPM when the name lacks it)."""
-    _choice("names", value, ("canonical", "keep"))
-    return {} if value == known["curate_config.NAMES"] else {"curate_config.NAMES": value}
-
-
 @knob("vendors")
 def vendors(value, known) -> dict:
     """auto, the default (each library folder's layout decides: vendor/pack folders, folders by
@@ -431,43 +349,6 @@ def vendors(value, known) -> dict:
     from .packs.vendors import MODES
     v = _choice("vendors", value, MODES)
     return {} if v == known["curate_config.VENDORS"] else {"curate_config.VENDORS": v}
-
-
-@knob("words")
-def words(value, known) -> dict:
-    """{CATEGORY: [word, ...]}: words your library names a category's sounds with that
-    Fourier doesn't know ("bombo" for KICKS, "nappe" for PADS), matched as whole words in
-    file and folder names, added to the built-in words (config/providers/path.yaml). Sononym
-    classifies, so they vote for no category themselves: the name rules read them (a drum
-    hit's name, the words that stand in for Live's tags in a build without Live)."""
-    if not isinstance(value, dict):
-        raise ConfigError('words: a table of CATEGORY = ["word", ...]')
-    cats = known["curate_config.CATEGORIES"]
-    added = known.get("curate_config.ADDED_CATEGORIES") or {}
-    order = known["curate_config.CATEGORY_ORDER"]
-    got = {}
-    for cat, ws in value.items():
-        c = str(cat).upper()
-        if c not in order:
-            raise ConfigError(f"words: {cat!r} is not a category ({', '.join(order)})")
-        labels = (cats.get(c) or {}).get("labels") or (added.get(c) or {}).get("labels")
-        if not labels:
-            raise ConfigError(f"words: {c} is chosen by other rules (loops, instruments, waves), "
-                              f"not by name words")
-        ws = [ws] if isinstance(ws, str) else ws
-        if not isinstance(ws, (list, tuple)) or not ws or not all(isinstance(w, str) and w.strip() for w in ws):
-            raise ConfigError(f"words: {c} = {ws!r}: a list of words")
-        got[c] = sorted({w.strip().lower() for w in ws})
-    new = {**known["curate_config.PATH_WORDS"], **got}
-    return {} if new == known["curate_config.PATH_WORDS"] else {"curate_config.PATH_WORDS": new}
-
-
-@knob("sets")
-def sets(value, known) -> dict:
-    """on (a build adds 00_KITS, ready drum kits, and 00_SLICE, loops ready to slice, beside
-    the categories) or off (only the category folders)."""
-    on = _choice("sets", value, ("on", "off")) == "on"
-    return {} if on == known["sets.SETS_ON"] else {"sets.SETS_ON": on}
 
 
 @knob("sources")
@@ -508,10 +389,8 @@ def apply(doc: dict, known: dict) -> list[tuple[str, str, object]]:
     """[(knob, qualified tunable, value)] for the knobs a config document sets. known: the
     values so far (the defaults, with the earlier layers' overrides), which a knob adjusts
     (a category weight scales the budget an earlier layer set) or compares with."""
-    if "files" in doc and "size" in doc and doc["size"] not in ("auto", "fixed"):
-        raise ConfigError("files and size both set: give one")
     out, now = [], dict(known)
-    for name, fn in KNOBS.items():           # in order: categories' weights before size, scale before files
+    for name, fn in KNOBS.items():           # in order: categories' weights before size
         if name in doc:
             for k, v in fn(doc[name], now).items():
                 out.append((name, k, v))
@@ -529,31 +408,10 @@ PLAIN_HELP = {
     "tempo": ("The drum-loop tempos you play at (85-180 unless you set it). Loops are sorted into 5-BPM folders across this "
               "range, and half- or double-time loops are filed at the tempo they'd play at in it.",
               'tempo = "120-140"'),
-    "fold": ('Whether a half- or double-time loop is filed at the tempo it would play at in your '
-             'range ("auto") or at its own ("off").', 'fold = "off"'),
-    "scale": ('"library": a small library gets a smaller set, in proportion, so every category '
-              'still has a fair share. "off": the full size whatever the library.',
-              'scale = "off"'),
-    "files": ("Make the whole set this many files, keeping the default proportions.", "files = 3000"),
-    "size": ('Make the whole set fit a card or a drive ("4GB", "800MB"). "auto" fits half of your '
-             'smallest device\'s storage; "fixed" keeps the full size.', 'size = "4GB"'),
-    "loudness": ('How hard loops are pushed toward an even level: "gentle" (not at all), "standard", '
-                 'or "hot".', 'loudness = "gentle"'),
-    "retune": ('Tune melodic one-shots to C so they play in key across the keyboard: "detect" '
-               '(listens for the note), "named" (only when the file name says the note), or "off" '
-               '(as they are).', 'retune = "off"'),
-    "stereo": ('"keep" every file as it is, fold almost-mono files (and kicks and subs) to mono '
-               '("fold-near-mono", saves space), or make everything "mono".', 'stereo = "keep"'),
-    "names": ('"canonical": tidy names (the pack maker\'s prefixes taken off, cut to fit the '
-              'device). "keep": the original file names.', 'names = "keep"'),
+    "size": ('Make the whole set fit a card or a drive ("4GB", "800MB"). "fixed", the default, '
+             'keeps the full budgets, scaled down for a small library; "auto" fits half of your smallest device\'s storage.', 'size = "4GB"'),
     "vendors": ("How Fourier tells which sample maker a file comes from, so no one maker fills a "
                 'category: "auto" works it out from your folders.', 'vendors = "auto"'),
-    "words": ("Your packs' own words for a kind of sound, when Fourier doesn't know them. Matched "
-              "as whole words in file and folder names. Not for the loop, piano, acoustic and "
-              "wavetable categories, which go by sound and tags.",
-              'words = { KICKS = ["bombo"], PADS = ["nappe"] }'),
-    "sets": ('Whether a build also makes 00_KITS (ready drum kits) and 00_SLICE (loops ready to '
-             'slice).', 'sets = "off"'),
     "sources": ("Favor some packs, send a whole pack to one category, or change how much of a "
                 "category one maker may supply (0 to 1).",
                 'sources = { favor = ["Acme"], home = { "Acme Pads" = "PADS" }, vendor_max = 0.5 }'),

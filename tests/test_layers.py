@@ -14,15 +14,15 @@ from childproc import run_child
 
 ROOT = Path(__file__).resolve().parents[1]
 KNOWN = {
-    "curate_config.LOOP_LIMIT_DB": 3.0,
+    "curate_config.STORAGE_SHARE": 0.5,
     "curate_config.TEMPO_BANDS": (60, 75, 85),
-    "curate_config.MONO_CATS": {"KICKS", "SUB"},
-    "curate_config.NO_FOLD_RE": re.compile("reggae", re.IGNORECASE),
+    "curate_config.CATEGORIES_OFF": {"KICKS", "SUB"},
+    "curate_config.PERC_SOURCE_RE": re.compile("perc", re.IGNORECASE),
     "curate_config.NOTE_LEAD_CATS": {"PIANO"},
     "naming.NOTE_LEAD_CATS": {"PIANO"},
-    "curate.NOTE_WINDOW": {"SUB": (24, 60)},
-    "sets.KIT_PER_ROLE": {"tom": 2},
-    "curate_config.DRUM_MACHINES": [("909", r"909")],
+    "curate.CATEGORY_AB_FAMILY": {"SUB": (24, 60)},
+    "curate_config.AVG_FILE_MB": {"TOMS": 0.1},
+    "curate_config.DRUM_MACHINES_EXTRA": [("909", r"909")],
 }
 
 
@@ -33,7 +33,7 @@ def cfg(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     overlays = tmp_path / "overlays"
     overlays.mkdir()
-    (overlays / "mine.yaml").write_text("advanced:\n  LOOP_LIMIT_DB: 2.0\n  MONO_CATS: [KICKS]\n"
+    (overlays / "mine.yaml").write_text("advanced:\n  STORAGE_SHARE: 0.2\n  CATEGORIES_OFF: [KICKS]\n"
                                         "  TEMPO_BANDS: [70]\n")
     return tmp_path
 
@@ -50,35 +50,35 @@ def test_no_config_resolves_nothing(cfg):
 
 
 def test_precedence_default_overlay_config_set(cfg):
-    _write(cfg, 'overlay = "overlays/mine.yaml"\n[advanced]\nMONO_CATS = ["SUB"]\n')
+    _write(cfg, 'overlay = "overlays/mine.yaml"\n[advanced]\nCATEGORIES_OFF = ["SUB"]\n')
     r = layers.resolve(known=KNOWN)
-    assert r.values["curate_config.LOOP_LIMIT_DB"] == 2.0          # overlay over the default
-    assert r.sources["curate_config.LOOP_LIMIT_DB"] == "overlay:mine"
+    assert r.values["curate_config.STORAGE_SHARE"] == 0.2          # overlay over the default
+    assert r.sources["curate_config.STORAGE_SHARE"] == "overlay:mine"
     assert r.values["curate_config.TEMPO_BANDS"] == (70,)          # a tuple, as the default
-    assert r.values["curate_config.MONO_CATS"] == {"SUB"}          # fourier.toml over overlay, a set
-    assert r.sources["curate_config.MONO_CATS"] == "config:fourier.toml"
-    r2 = layers.resolve(sets=("LOOP_LIMIT_DB=4.5", "curate_config.MONO_CATS=['KICKS']"), known=KNOWN)
-    assert r2.values["curate_config.LOOP_LIMIT_DB"] == 4.5 and r2.sources["curate_config.LOOP_LIMIT_DB"] == "--set"
-    assert r2.values["curate_config.MONO_CATS"] == {"KICKS"}
+    assert r.values["curate_config.CATEGORIES_OFF"] == {"SUB"}     # fourier.toml over overlay, a set
+    assert r.sources["curate_config.CATEGORIES_OFF"] == "config:fourier.toml"
+    r2 = layers.resolve(sets=("STORAGE_SHARE=0.45", "curate_config.CATEGORIES_OFF=['KICKS']"), known=KNOWN)
+    assert r2.values["curate_config.STORAGE_SHARE"] == 0.45 and r2.sources["curate_config.STORAGE_SHARE"] == "--set"
+    assert r2.values["curate_config.CATEGORIES_OFF"] == {"KICKS"}
     assert [Path(f).name for f in r2.files] == ["mine.yaml", "fourier.toml"]
 
 
 def test_conversions_follow_the_default(cfg):
-    _write(cfg, '[advanced]\nNO_FOLD_RE = "(?:dub|reggae)"\n"curate.NOTE_WINDOW" = {SUB = [20, 50]}\n'
-                'KIT_PER_ROLE = {tom = 3}\nDRUM_MACHINES = [["808", "808"]]\n')
+    _write(cfg, '[advanced]\nPERC_SOURCE_RE = "(?:perc|foley)"\n"curate.CATEGORY_AB_FAMILY" = {SUB = [20, 50]}\n'
+                'AVG_FILE_MB = {TOMS = 0.2}\nDRUM_MACHINES_EXTRA = [["808", "808"]]\n')
     v = layers.resolve(known=KNOWN).values
-    assert v["curate_config.NO_FOLD_RE"].pattern == "(?:dub|reggae)"
-    assert v["curate_config.NO_FOLD_RE"].flags & re.IGNORECASE                # the default's flags kept
-    assert v["curate.NOTE_WINDOW"] == {"SUB": (20, 50)}
-    assert v["sets.KIT_PER_ROLE"] == {"tom": 3}
-    assert v["curate_config.DRUM_MACHINES"] == [("808", "808")]
+    assert v["curate_config.PERC_SOURCE_RE"].pattern == "(?:perc|foley)"
+    assert v["curate_config.PERC_SOURCE_RE"].flags & re.IGNORECASE            # the default's flags kept
+    assert v["curate.CATEGORY_AB_FAMILY"] == {"SUB": (20, 50)}
+    assert v["curate_config.AVG_FILE_MB"] == {"TOMS": 0.2}
+    assert v["curate_config.DRUM_MACHINES_EXTRA"] == [("808", "808")]
 
 
 @pytest.mark.parametrize("text, message", [
     ("[advanced]\nLOOP_LIMIT = 3.0\n", "unknown tunable"),
     ("[advanced]\nNOTE_LEAD_CATS = []\n", "in 2 modules"),
-    ("[advanced]\nLOOP_LIMIT_DB = \"hot\"\n", "expected a float"),
-    ("[advanced]\nNO_FOLD_RE = \"(\"\n", "bad regex"),
+    ("[advanced]\nSTORAGE_SHARE = \"hot\"\n", "expected a float"),
+    ("[advanced]\nPERC_SOURCE_RE = \"(\"\n", "bad regex"),
     ('overlay = "nope.yaml"\n', "no such file"),
     ("overlay = 3\n", "give a path in quotes"),
     ("overlay = [1\n", "fourier.toml"),
@@ -90,9 +90,9 @@ def test_bad_configs_fail_loudly(cfg, text, message):
 
 
 def test_a_config_sets_only_what_it_says(cfg, monkeypatch):
-    _write(cfg, "[advanced]\nLOOP_LIMIT_DB = 2.5\n")
+    _write(cfg, "[advanced]\nSTORAGE_SHARE = 0.25\n")
     r = layers.resolve()
-    assert r.values == {"curate_config.LOOP_LIMIT_DB": 2.5}       # the code's defaults, and this
+    assert r.values == {"curate_config.STORAGE_SHARE": 0.25}      # the code's defaults, and this
     monkeypatch.setenv(layers.ENV_CONFIG, "none")
     r = layers.resolve()                       # no config at all: the code's defaults untouched
     assert r.values == {} and r.files == []
@@ -112,7 +112,7 @@ def test_config_lookup_order(cfg, monkeypatch, tmp_path):
 
 
 def test_write_names_the_file_by_hash(cfg):
-    r = layers.Resolved(values={"curate_config.LOOP_LIMIT_DB": 2.0})
+    r = layers.Resolved(values={"curate_config.STORAGE_SHARE": 0.2})
     p = layers.write(r, cfg / "run")
     assert p.name == f"resolved-{r.hash}.json" and json.loads(p.read_text())["version"] == 1
 
@@ -128,13 +128,13 @@ def _cli(args, cwd, extra_env=None):
 
 def test_cli_resolves_once_and_workers_see_it(tmp_path):
     """--set reaches this process's modules and a spawned worker, through the env var."""
-    (tmp_path / "fourier.toml").write_text("[advanced]\nKIT_COUNT = 12\n")
-    r = _cli(["--set", "LOOP_LIMIT_DB=4.5", "config", "show"], tmp_path)
+    (tmp_path / "fourier.toml").write_text("[advanced]\nSLICE_MAX = 32\n")
+    r = _cli(["--set", "STORAGE_SHARE=0.25", "config", "show"], tmp_path)
     assert r.returncode == 0, r.stderr + r.stdout
-    assert "LOOP_LIMIT_DB" in r.stdout and "--set" in r.stdout
-    assert "KIT_COUNT" in r.stdout and "your fourier.toml" in r.stdout
+    assert "STORAGE_SHARE" in r.stdout and "--set" in r.stdout
+    assert "SLICE_MAX" in r.stdout and "your fourier.toml" in r.stdout
     assert not (tmp_path / "home" / "run").exists()      # config only reads: nothing left behind
-    r = _cli(["--set", "LOOP_LIMIT_DB=4.5", "devices", "list"], tmp_path)
+    r = _cli(["--set", "STORAGE_SHARE=0.25", "devices", "list"], tmp_path)
     assert r.returncode == 0, r.stderr + r.stdout
     resolved = sorted((tmp_path / "home" / "run").glob("resolved-*.json"))
     assert len(resolved) == 1
@@ -143,15 +143,15 @@ def test_cli_resolves_once_and_workers_see_it(tmp_path):
         "import sys, multiprocessing as mp\n"
         "sys.path.insert(0, sys.argv[1])\n"
         "from fourier.packs import curate_config as cc\n"
-        "def f(_):\n    from fourier.packs import sets\n    return sets.KIT_COUNT\n"
+        "def f(_):\n    from fourier.packs import sets\n    return sets.SLICE_MAX\n"
         "if __name__ == '__main__':\n"
         "    with mp.get_context('spawn').Pool(1) as p:\n"
-        "        print(cc.LOOP_LIMIT_DB, p.map(f, [0])[0])\n")
+        "        print(cc.STORAGE_SHARE, p.map(f, [0])[0])\n")
     env = {k: v for k, v in os.environ.items() if k != "FOURIER_CONFIG"}
     env["FOURIER_RESOLVED_CONFIG"] = str(resolved[0])
     out = subprocess.run([sys.executable, str(probe), str(ROOT / "src")], env=env,
                          capture_output=True, text=True, check=False, timeout=120)
-    assert out.stdout.split() == ["4.5", "12"], out.stderr
+    assert out.stdout.split() == ["0.25", "32"], out.stderr
 
 
 def test_cli_bad_config_exits_2(tmp_path):
@@ -168,15 +168,16 @@ def test_cli_without_config_changes_nothing(tmp_path):
 def test_config_show_lists_your_settings_and_counts_the_rest(tmp_path):
     """By default config show lists the advanced settings your own files set; the raw values
     a knob stands for are counted, and --all lists them."""
-    (tmp_path / "fourier.toml").write_text('loudness = "hot"\n[advanced]\nCLAP_Z = 2.5\n')
+    (tmp_path / "fourier.toml").write_text('tempo = "70-170"\n[advanced]\nVENDOR_MAX_SHARE = 0.25\n')
     r = _cli(["config", "show"], tmp_path, {"COLUMNS": "200"})
     assert r.returncode == 0, r.stderr + r.stdout
     out = " ".join(r.stdout.split())
-    assert "loudness = hot (your fourier.toml)" in out
-    assert "CLAP_Z = 2.5 (your fourier.toml)" in out
-    assert "BUDGETS" not in out and "DRUMLOOP_STYLE_EXCLUDE" not in out and "LOOP_LIMIT_DB" not in out
+    assert "tempo = 70-170 (your fourier.toml)" in out
+    assert "VENDOR_MAX_SHARE = 0.25 (your fourier.toml, the sources knob)" in out
+    assert "BUDGETS" not in out and "TEMPO_BANDS" not in out
     assert "more that the settings above set (--all lists them)" in out
     r = _cli(["config", "show", "--all"], tmp_path, {"COLUMNS": "200"})
     out = " ".join(r.stdout.split())
-    assert "curate_config.BUDGETS = {" in out and "DRUMLOOP_STYLE_EXCLUDE" in out
-    assert "LOOP_LIMIT_DB = 6.0 (your fourier.toml (loudness), the loudness knob" in out
+    assert "curate_config.BUDGETS = {" in out and "DRUMLOOP_STYLE_EXCLUDE" not in out     # a constant
+    assert "curate_config.TEMPO_BANDS = [60, 70, 75" in out
+    assert "(your fourier.toml (tempo), the tempo knob" in out

@@ -92,8 +92,7 @@ def config_text(library: list[str], devices: list[str], output: dict | None = No
             + (f"sononym_db = {json.dumps(sononym_db)}     # Sononym's database for that library (required)\n"
                if sononym_db else "") +
             f"devices = {q(devices)}     # fourier devices list; fourier devices show <id>\n"
-            'vendors = "auto"         # a library\'s layout decides its vendors (first-folder: vendor/pack/...)\n'
-            'fold = "auto"            # half- and double-time loops fold into the tempo range (or "off")\n')
+            'vendors = "auto"         # a library\'s layout decides its vendors (first-folder: vendor/pack/...)\n')
     text += "".join(ln + "\n" for ln in extra or ())
     if output:
         text += "\n[output]\n" + "".join(f"{k} = {json.dumps(v)}\n" for k, v in output.items())
@@ -177,10 +176,6 @@ SIZES = (
     ("full", None, "the full set: about 11,500 sounds, about 7 GB (fewer from a smaller library)"),
 )
 GB_PER_TRANSFER_HOUR = 2            # Elektron Transfer over USB, roughly (for the estimate only)
-AS_IS = ('retune = "off"           # melodic one-shots keep their own pitch',
-         'loudness = "gentle"      # loops aren\'t pushed louder',
-         'stereo = "keep"          # every file keeps its channels',
-         'names = "keep"           # the original file names')
 
 
 def size_line(answer: str | None) -> tuple[str | None, str]:
@@ -320,7 +315,7 @@ def check_thin(roots) -> list[tuple]:
     lib = f"a small library ({files:,} audio files{_folders_phrase(layout, rels, packs)})"
     if LIBRARY_SCALE:
         return [(WARN, "library size",
-                 f"{lib}: the master scales down to it (scale = \"library\"), and a category builds "
+                 f"{lib}: the master scales down to it, and a category builds "
                  f"from {SCALED_MIN_FILES} usable samples; the build names the categories it leaves "
                  f"empty, and `fourier why <file>` says why a sample was left out. More packs fill "
                  f"more categories.")]
@@ -867,16 +862,13 @@ class _Wizard:
 @click.option("--size", default=None,
               help="How big a set: starter (about 1 GB), standard (about 3 GB), full (the "
                    "default), or a card size like 4GB")
-@click.option("--processing", type=click.Choice(["prepared", "as-is"]), default=None,
-              help="prepared: melodic one-shots tuned to C, loops levelled, tidy names (the "
-                   "default); as-is: every sound as it is, with its own name")
 @click.option("--build/--no-build", "build", default=None,
               help="Start `fourier build` at the end (default: ask; no with --yes)")
 @click.option("--yes", "-y", is_flag=True, default=False,
               help="Ask nothing: the options given, defaults for the rest")
 @click.pass_context
 def setup(ctx, library, devices, master, renders, publish, path, force, clap,
-          build, yes, size=None, processing=None, sononym=None):
+          build, yes, size=None, sononym=None):
     """Set Fourier Samples up for your library, step by step: where your samples are and
     Sononym's database for them, your devices, the config file, the CLAP model a
     build needs, and a check of everything. Each step says what it's for and can be skipped;
@@ -897,8 +889,7 @@ def setup(ctx, library, devices, master, renders, publish, path, force, clap,
     if elsewhere:
         _say(elsewhere, style="red")
         raise SystemExit(1)
-    given = bool(library or devices or master or renders or publish or size or processing
-                 or sononym)
+    given = bool(library or devices or master or renders or publish or size or sononym)
     outputs = {"master": master, "renders": renders, "publish": publish}
     if yes and target.exists() and given and not force:
         if not _same_answers(target, library, devices, outputs, sononym):
@@ -918,7 +909,7 @@ def setup(ctx, library, devices, master, renders, publish, path, force, clap,
         # declining to keep it is the go-ahead to replace it
         _config_steps(w, target, library, devices, outputs,
                       replace=force or (target.exists() and not given), shown=shown,
-                      size=size, processing=processing, sononym=sononym)
+                      size=size, sononym=sononym)
     from .. import places
     places.reset()
     _clap_step(w, clap)
@@ -991,10 +982,9 @@ def _say(text: str, **kw) -> None:
     console.print(text, markup=False, highlight=False, soft_wrap=True, **kw)
 
 
-def _choice_steps(w: _Wizard, devs: list[str], size, processing) -> list[str]:
-    """How big a set, prepared or as-is, and categories to leave out: the lines they add to
-    the config (none for the defaults: the full size, prepared for hardware, every
-    category)."""
+def _choice_steps(w: _Wizard, devs: list[str], size) -> list[str]:
+    """How big a set and categories to leave out: the lines they add to the config (none for
+    the defaults: the full size, every category)."""
     lines: list[str] = []
     transfer = "digitakt_2" in devs
     if size is None and not w.yes:
@@ -1018,21 +1008,6 @@ def _choice_steps(w: _Wizard, devs: list[str], size, processing) -> list[str]:
             raise click.UsageError(f"--size {e}: starter, standard, full or a size like 4GB") from None
     if line:
         lines.append(f"{line:<24} # the set's size (setup's {name}): a card size, \"auto\" or \"fixed\"")
-    if processing is None and not w.yes:
-        console.print("Prepare the sounds for playing on hardware, or keep them as they are?",
-                      highlight=False)
-        console.print("  1  prepared  melodic one-shots tuned to C, loops at an even level, near-mono "
-                      "files made mono, tidy names (the default)", markup=False, highlight=False,
-                      soft_wrap=True)
-        console.print("  2  as-is     every sound at its own pitch, level and channels, with its "
-                      "original name", markup=False, highlight=False, soft_wrap=True)
-        while True:
-            a = (w.ask("Prepared or as-is? (1 or 2)", default="1") or "1").strip().lower()
-            if a in ("1", "prepared", "2", "as-is", "as is", "asis"):
-                processing = "as-is" if a in ("2", "as-is", "as is", "asis") else "prepared"
-                break
-    if processing == "as-is":
-        lines += list(AS_IS)
     if not w.yes:
         from ..packs.curate_config import CATEGORY_ORDER
         cats = list(CATEGORY_ORDER)
@@ -1062,7 +1037,7 @@ def _choice_steps(w: _Wizard, devs: list[str], size, processing) -> list[str]:
 
 
 def _config_steps(w: _Wizard, target: Path, library, devices, outputs: dict, replace: bool,
-                  shown: str | None = None, size=None, processing=None, sononym=None):
+                  shown: str | None = None, size=None, sononym=None):
     """Steps 1 to 3: the library, the devices, the config file. Returns the answers
     written, or None when skipped. `shown`: the config's path as the user gave it."""
     shown = shown or str(target)
@@ -1145,7 +1120,7 @@ def _config_steps(w: _Wizard, target: Path, library, devices, outputs: dict, rep
         if w.yes:
             raise SystemExit(1)
         devs, bad = [], []
-    extra = _choice_steps(w, devs, size, processing)
+    extra = _choice_steps(w, devs, size)
     defaults = default_outputs(target)
     own = config_tag(target) is not None       # not the default config: folders of its own
     chosen = {k: str(Path(v).expanduser()) for k, v in outputs.items() if v}

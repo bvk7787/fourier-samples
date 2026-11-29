@@ -27,7 +27,8 @@ def test_the_defaults_are_breaks_acid():
     assert known["curate_config.BUDGETS"]["DRUMLOOPS"] == 1900
     assert known["curate_config.TEMPO_BANDS"][:3] == (60, 75, 85)
     assert known["curate_config.POOL_SURPLUS"] is False
-    assert "trap" in known["curate_config.DRUMLOOP_STYLE_EXCLUDE"].pattern
+    from fourier.packs import curate_config as cc          # a constant in the code now
+    assert "trap" in cc.DRUMLOOP_STYLE_EXCLUDE.pattern
 
 
 def test_the_tempo_default_is_what_85_180_makes():
@@ -54,14 +55,14 @@ def test_any_other_preset_is_an_error(resolve, name):
 
 
 def test_an_overlay_description_warns(resolve, tmp_path):
-    (tmp_path / "mine.yaml").write_text("description: my library\nadvanced:\n  LOOP_LIMIT_DB: 2.0\n")
+    (tmp_path / "mine.yaml").write_text("description: my library\nadvanced:\n  STORAGE_SHARE: 0.4\n")
     r = resolve('overlay = "mine.yaml"\n')
     assert r.warnings == [f"`description` in {(tmp_path / 'mine.yaml').resolve()} no longer does "
                           f"anything: presets are gone; delete the line"]
 
 
 def test_extends_in_an_overlay_is_an_error(resolve, tmp_path):
-    (tmp_path / "mine.yaml").write_text("extends: breaks-acid\nadvanced:\n  LOOP_LIMIT_DB: 2.0\n")
+    (tmp_path / "mine.yaml").write_text("extends: breaks-acid\nadvanced:\n  STORAGE_SHARE: 0.4\n")
     with pytest.raises(ConfigError, match=r"mine.yaml: `extends` is gone .*; delete the line"):
         resolve('overlay = "mine.yaml"\n')
 
