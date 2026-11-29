@@ -139,7 +139,7 @@ class Box(Sandbox):
         def make(lib):
             holder.update(make_library(lib))
             return len(holder)
-        super().__init__(tmp, make=make)
+        super().__init__(tmp, make=make, sononym=False)
         (tmp / "hears.json").write_text(json.dumps(holder))
         self.runner.write_text(RUNNER.format(src=str(ROOT / "src"), golden=str(ROOT / "tests" / "golden"),
                                              concepts=str(tmp / "hears.json")))

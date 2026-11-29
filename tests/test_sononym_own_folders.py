@@ -11,6 +11,7 @@ from fourier import places
 from fourier.db import session as S
 from fourier.db.models import Sample
 from fourier.ingest import importer as I
+from fourier.synthlib import write_sononym_db
 
 
 @pytest.fixture
@@ -31,33 +32,13 @@ def test_own_folders_inside_the_library_are_named(outputs, tmp_path, monkeypatch
     assert not I._is_own("Fourier Pack/Kick 01.wav", ("Fourier/",))      # a pack that merely starts so
 
 
-def _sononym_db(path, rel_paths):
-    duckdb = pytest.importorskip("duckdb")
-    c = duckdb.connect(str(path))
-    c.execute("""CREATE TABLE assets (id INTEGER, filename VARCHAR, modtime INTEGER, status VARCHAR,
-        basename VARCHAR, file_type_S VARCHAR, file_size_R INTEGER, file_length_R FLOAT,
-        file_sample_rate_R INTEGER, file_channel_count_R INTEGER, file_bit_depth_R INTEGER,
-        classes_VS VARCHAR[], class_strengths_VR FLOAT[], categories_VS VARCHAR[],
-        category_strengths_VR FLOAT[], pitch_class_S VARCHAR, base_note_R FLOAT,
-        base_note_confidence_R FLOAT, peak_db_R FLOAT, rms_db_R FLOAT, crest_factor_R FLOAT,
-        bpm_R FLOAT, bpm_confidence_R FLOAT, brightness_R FLOAT, noisiness_R FLOAT,
-        harmonicity_R FLOAT, is_favorite INTEGER, is_hidden INTEGER)""")
-    c.execute("""CREATE TABLE assets_extended (asset_id INTEGER, class_signature_VR FLOAT[],
-        category_signature_VR FLOAT[], pitch_confidence_R FLOAT)""")
-    for i, rel in enumerate(rel_paths, 1):
-        c.execute("INSERT INTO assets VALUES (?, ?, 1, 'succeeded', ?, 'wav', 100, 0.5, 44100, 1, 16, "
-                  "['OneShot'], [0.1, 0.9], ['Perc Kicks'], [0.9], NULL, NULL, NULL, -1.0, -12.0, 4.0, "
-                  "NULL, NULL, 0.3, 0.2, 0.4, 0, 0)", [i, rel, rel.rsplit("/", 1)[-1]])
-    c.close()
-
-
 @pytest.mark.parametrize("how", ["sync", "import"])
 def test_the_sononym_scan_skips_fouriers_own_folders(outputs, tmp_path, monkeypatch, how):
     rels = ["Acme/Kicks/Kick 01.wav", "Fourier/releases/v1/KICKS/kick/Kick_01.wav"]
     for rel in rels:
         (outputs / rel).parent.mkdir(parents=True, exist_ok=True)
         sf.write(outputs / rel, np.zeros(22050, dtype="float32"), 44100)
-    _sononym_db(outputs / "sononym.db", rels)
+    write_sononym_db(outputs / "sononym.db", outputs, rels)
     old = (S._engine, S._SessionLocal)
     S._engine = S._SessionLocal = None
     try:

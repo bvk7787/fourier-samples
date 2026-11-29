@@ -1,6 +1,7 @@
-"""A first run end to end, the way a newcomer runs it: no Sononym, no Ableton Live, a plain
-folder of WAVs. The real CLI, one process per command (as from a shell), in a sandboxed home,
-config, master, publish root and device locks:
+"""A first run end to end, the way a newcomer runs it: a plain folder of WAVs that Sononym has
+analyzed (a stand-in database in Sononym's own schema, sononym.db in the library folder), no
+Ableton Live, and the default style. The real CLI, one process per command (as from a
+shell), in a sandboxed home, config, master, publish root and device locks:
 
     fourier setup (--yes), doctor, tools scan, build --all (--dry-run; --no-scan; one that
     scans, analyzes and fails before any category, one that fails part way and --resume),
@@ -20,6 +21,7 @@ import pytest
 import soundfile as sf
 
 from fourier.packs import manifests
+from fourier.synthlib import write_sononym_db
 from childproc import run_child
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -237,8 +239,34 @@ def make_small_library(root: Path) -> int:
     return n
 
 
+# what the stand-in Sononym hears in each file, by the folder the test wrote it to: its
+# category and whether it's a loop (its tempo is the one in its name)
+SONONYM_KINDS = (("/Kicks/", "Perc Kicks"), ("/Snares/", "Perc Snares"), ("/Hats/", "Perc Hats & Shakers"),
+                 ("/Claps/", "Perc Claps"), ("/FX/", "XFX Sweeps & Lasers"), ("/Pads/", "Tone Pads & Textures"),
+                 ("/Bass/", "Tone Bass & LowKeys"), ("/Loops/", "Perc Kicks"), ("/Beats/", "Perc Kicks"))
+
+
+def sononym_entries(lib: Path) -> list[dict]:
+    """The library's assets as Sononym's analysis would list them (synthlib.write_sononym_db)."""
+    import re
+    out = []
+    for p in sorted(lib.rglob("*.wav")):
+        rel = p.relative_to(lib).as_posix()
+        cat = next(c for folder, c in SONONYM_KINDS if folder in "/" + rel)
+        loop = "/Loops/" in "/" + rel or "/Beats/" in "/" + rel
+        bpm = re.search(r"(\d+) ?bpm| (\d+) Loop", p.name)
+        out.append(dict(rel=rel, categories=[cat], classes=["Loop" if loop else "OneShot"],
+                        bpm=float(next(g for g in bpm.groups() if g)) if loop and bpm else None,
+                        bpm_confidence=0.9 if loop and bpm else None,
+                        base_note=36.0 if cat.startswith("Tone Bass") else None))
+    return out
+
+
 class Sandbox:
-    def __init__(self, tmp: Path, make=None):
+    """A first run's folders, with a library made by make (make_library by default) and, with
+    sononym, a stand-in Sononym database in it (sononym.db, as Sononym keeps one in the
+    library folder it analyzes)."""
+    def __init__(self, tmp: Path, make=None, sononym: bool = True):
         self.tmp = tmp
         self.lib = tmp / "lib" / "SampleLibrary"
         self.home = tmp / "home"                       # $FOURIER_HOME
@@ -250,6 +278,8 @@ class Sandbox:
         self.runner = tmp / "run_fourier.py"
         self.runner.write_text(RUNNER.format(src=str(ROOT / "src"), golden=str(ROOT / "tests" / "golden")))
         self.n_files = (make or make_library)(self.lib)
+        if sononym:
+            write_sononym_db(self.lib / "sononym.db", self.lib, sononym_entries(self.lib))
         self.print = library_fingerprint(self.lib)
         self.log = []
 
@@ -299,7 +329,7 @@ def _has(out, text):
 
 @pytest.mark.acceptance("A4", "A5", "A8", "A9", "A10", "A11", "A12", "A14")
 @pytest.mark.slow
-def test_a_first_run_without_sononym_or_live(box):
+def test_a_first_run_with_sononym_without_live(box):
     b = box
     assert b.n_files == 48
     # before anything: help and doctor read nothing and say what's missing
@@ -308,7 +338,7 @@ def test_a_first_run_without_sononym_or_live(box):
     assert "FAIL" in out and "fourier setup" in out
     # the CLAP stand-in counts as installed; the model download is skipped (--no-clap)
     out = _flat(b.run("setup", "--yes", "--library", str(b.lib), "--device", "digitakt_2",
-                      "--preset", "balanced", "--no-clap"))
+                      "--no-clap"))
     assert (b.user / ".config" / "fourier" / "fourier.toml").exists()
     assert f"Found {b.n_files} audio files" in out and "Ready to build" in out, out
     assert f"analyzes {b.n_files} new samples" in out and "Next: fourier build (it can stop" in out
@@ -327,7 +357,7 @@ def test_a_first_run_without_sononym_or_live(box):
 
     out = _flat(b.run("tools", "scan"))
     assert f"{b.n_files} new" in out
-    # the walk records what each file's header says, and its path under the library
+    # the scan records what Sononym says of each file, its path under the library and its hash
     rows = b.db("SELECT rel_path, duration_s, sample_rate, channels, file_format, file_hash FROM samples")
     assert len(rows) == b.n_files
     assert all(r[0] and not r[0].startswith("/") and r[1] > 0 and r[2] == SR and r[3] == 1
@@ -357,7 +387,7 @@ def test_a_first_run_without_sononym_or_live(box):
     assert nxt.is_dir() and "`fourier build --resume` continues it, or delete it" in out
     raw = b.run("doctor")
     out = _flat(raw)
-    assert "FAIL" not in out and "path and audio" in out
+    assert "FAIL" not in out and "OK classifier: sononym" in out
     assert str(b.master) in raw and str(b.lib) in raw, raw   # check lines aren't hard-wrapped
     out = _flat(b.run("build", "--all", "--dry-run"))
     assert f"Your library has {b.n_files} usable samples: the master will hold up to about" in out
@@ -367,13 +397,13 @@ def test_a_first_run_without_sononym_or_live(box):
     man = manifests.read(b.master / "manifest.json")
     per = {c: len(cd.get("entries") or ()) for c, cd in man["categories"].items()}
     assert all(per.get(c, 0) >= 6 for c in FILLED), per
-    assert set(man["providers"]) == {"path", "audio"}, man["providers"]
+    assert set(man["providers"]) == {"sononym"}, man["providers"]
     assert 0 < man["scale"]["factor"] < 1 and man["scale"]["samples"] == b.n_files
     assert "left empty" in out and "TOMS" in out                 # what the library can't fill
 
     b.run("verify")
     out = _flat(b.run("why", "--detail", "Kick 01"))
-    assert "in the master: KICKS/" in out and "path + audio" in out and "sononym" not in out.lower()
+    assert "in the master: KICKS/" in out and "votes: sononym: KICKS" in out and "ableton" not in out.lower()
 
     raw = b.run("render", "digitakt_2")
     out = _flat(raw)
@@ -427,8 +457,7 @@ def test_a_first_run_without_sononym_or_live(box):
 
 def test_sync_before_any_render_says_to_render(tmp_path):
     b = Sandbox(tmp_path)
-    b.run("setup", "--yes", "--library", str(b.lib), "--device", "m8_tracker", "--preset", "balanced",
-          "--no-clap")
+    b.run("setup", "--yes", "--library", str(b.lib), "--device", "m8_tracker", "--no-clap")
     out = _flat(b.run("sync", "m8_tracker", str(tmp_path / "card"), ok=False))
     assert "no render yet: run `fourier render m8_tracker`" in out
 
@@ -464,19 +493,21 @@ def test_help_and_doctor_create_no_database(tmp_path):
 def test_a_small_three_vendor_library_fills_its_drums_and_loops(tmp_path):
     """A small library a newcomer might try first: three vendors, each kind of drum from one
     of them, pack names that say the opposite of some files. The drum categories and the
-    loops fill (no per-vendor cap on a pool from one or two vendors), the pack names decide
-    nothing, sustained sounds in a breaks pack stay out of the drum loops, the CLAP gate's
-    floor fills the drum loops to their minimum, what the library can't fill is named with
-    its reasons, and the audio libraries' warnings stay out of the output."""
+    loops fill (no per-vendor cap on a pool from one or two vendors), Sononym's categories
+    decide where a file goes whatever its pack is called, loops with no drum in their path
+    stay out of the drum loops without Live, the CLAP gate's floor fills the drum loops to
+    their minimum, what the library can't fill is named with its reasons, and the audio
+    libraries' warnings stay out of the output."""
+    import re
     b = Sandbox(tmp_path, make=make_small_library)
     assert b.n_files == 48
     out = _flat(b.run("setup", "--yes", "--library", str(b.lib), "--device", "m8_tracker",
-                      "--preset", "balanced", "--no-clap"))
+                      "--no-clap"))
     assert "WARN library size: a small library (48 audio files in 3 pack folders)" in out
     # the style's budgets and minimum (6), not scaled to the library: the floors that fill a
     # category to its minimum are what this test is about (the next test scales it)
     toml = b.user / ".config" / "fourier" / "fourier.toml"
-    toml.write_text(toml.read_text().replace('preset = "balanced"', 'preset = "balanced"\nscale = "off"', 1))
+    toml.write_text(re.sub(r"^(preset = .*)$", r'\1\nscale = "off"', toml.read_text(), count=1, flags=re.M))
     assert 'scale = "off"' in toml.read_text()
     assert "for the first build to do" in out and "nothing that would stop a build" in out
     assert "WARN build time" not in out and "can't estimate" not in out
@@ -492,7 +523,7 @@ def test_a_small_three_vendor_library_fills_its_drums_and_loops(tmp_path):
     out = b.run("build")                               # no CATEGORY: the whole build, as --all
     flat = _flat(out)
     assert "UserWarning" not in out and "warnings.warn" not in out and "n_fft" not in out
-    assert f"metadata: updating the path labels ({b.n_files} of {b.n_files} samples new or changed)" in flat
+    assert f"Sync complete: {b.n_files} new" in flat and "providers: sononym" in flat
     # a first build: no previous master kept, no changelog, and it says neither
     assert "New master in place at" in flat and "previous kept" not in flat and "CHANGELOG" not in flat
     # a dry run on a built library opens the database read-only: not even its time changes;
@@ -507,68 +538,63 @@ def test_a_small_three_vendor_library_fills_its_drums_and_loops(tmp_path):
     per = {c: sum(1 for x in where.values() if x == c) for c in set(where.values())}
     assert all(per.get(c, 0) >= 6 for c in ("KICKS", "SNARES", "HATS", "CLAPS", "DRUMLOOPS")), per
     # pack names decide nothing: a "Breaks" pack's kick is a kick, a "Jungle Breaks" riser no
-    # loop, a "Drum Hits" pack's grooves are loops (and so are grooves with no silent gap)
+    # loop, a "Drum Hits" pack's grooves are loops
     assert where["Acme Audio/Acme Breaks and Hits/Kicks/Kick 01.wav"] == "KICKS"
     assert where["Acme Audio/Acme Breaks and Hits/Snares/Snare 01.wav"] == "SNARES"
     assert "Northwind Loops/Jungle Breaks 174/FX/Riser 01.wav" not in where
     assert where["Vendor C/Drum Hits/Loops/Groove 01 120bpm.wav"] == "DRUMLOOPS"
-    # a "Drum Hits" pack's house loops, named only by a tempo, are drum loops, not phrases
-    assert where["Vendor C/Drum Hits/Loops/WAV/House 120 Loop 01.wav"] == "DRUMLOOPS"
-    assert "PHRASES" not in per and "PHRASES: none found" in flat
     assert where["Northwind Loops/Jungle Breaks 174/Loops/Jungle 01 174bpm.wav"] == "DRUMLOOPS"
-    # a breaks pack's riser, pad and bassline (onsets, no silent gap) are what their names
-    # say, not drum loops: the basslines fill SUB, the risers and pads are FX and PADS candidates
+    # without Live, a drum loop needs a drum in its path (Live's tags' stand-in): the house
+    # loops, in Loops/WAV and named only by a tempo, are left out as loops without drums
+    assert not [p for p in where if "/House " in p] and "PHRASES" not in per
+    assert "PHRASES: none found" in flat
+    # a breaks pack's riser, pad and bassline are what Sononym says they are, not drum loops:
+    # the basslines fill SUB, the risers and pads are FX and PADS candidates
     nw = "Northwind Loops/Jungle Breaks 174/"
     assert not [p for p, c in where.items() if c == "DRUMLOOPS" and "/Loops/" not in p
                 and "/Beats/" not in p], where
     assert where[nw + "Bass/Bass 05.wav"] == "SUB" and where[nw + "Bass/Bass 06.wav"] == "SUB"
-    # five loops pass every gate; the house loops pass the CLAP gate but are too harmonic, the
-    # four-on-the-floor beats fail it: the floor readmits the best-scoring house loop to reach
-    # DRUMLOOPS' minimum of 6, and no more
+    # five loops pass every gate; the four-on-the-floor beats fail the CLAP gate: the floor
+    # readmits the best-scoring one to reach DRUMLOOPS' minimum of 6, and no more
     beats = sorted(p for p, c in where.items() if c == "DRUMLOOPS" and "/Beats/" in p)
-    house = sorted(p for p, c in where.items() if c == "DRUMLOOPS" and "/House " in p)
-    assert per["DRUMLOOPS"] == 6 and not beats and len(house) == 1, where
-    assert "3 loops gated out, 2 too harmonic" in flat, flat
-    assert "1 too-harmonic loops readmitted to reach the minimum of 6" in flat
-    assert "gated loops readmitted" not in flat
+    assert per["DRUMLOOPS"] == 6 and len(beats) == 1, where
+    assert "3 non-drum loops dropped, 2 loops gated out, 1 gated loops readmitted to reach the minimum of 6" in flat
+    assert "too harmonic" not in flat
     # what's left empty says why, once, with its counts
     assert "FX: 5 found; 0 near-duplicates, 0 over the per-vendor share; need 6: left empty" in flat
     assert "PADS: 2 found" in flat
     assert "FX: FX:" not in flat and "TOMS: none found; need 6" in flat
     out = _flat(b.run("why", "--detail", "Riser 01"))
-    assert "left out of FX: FX was left empty: 5 found" in out and "path: fx.sweep" in out
+    assert "left out of FX: FX was left empty: 5 found" in out and "votes: sononym: FX" in out
     out = _flat(b.run("why", "--detail", "Riser 04"))
-    assert "votes: path + audio: FX" in out and "labels: path: fx.sweep; audio: class.oneshot" in out
-    assert "DRUMLOOPS" not in out
+    assert "votes: sononym: FX" in out and "DRUMLOOPS" not in out
     out = _flat(b.run("why", "--detail", "Pad 01"))
-    assert "votes: path + audio: PADS" in out and "left out of PADS: PADS was left empty: 2 found" in out
-    # why shows each loop's gates: passed, readmitted past the harmonicity gate (its value and
-    # the threshold), failed one (with its score or value)
-    out = _flat(b.run("why", "--detail", house[0].rsplit("/", 1)[-1]))
+    assert "votes: sononym: PADS" in out and "left out of PADS: PADS was left empty: 2 found" in out
+    # why shows each loop's gates: passed, readmitted below the CLAP gate (its score and the
+    # threshold), failed one (with its score), left out for its path
+    out = _flat(b.run("why", "--detail", "House 120 Loop 01"))
+    assert "votes: sononym: DRUMLOOPS" in out and "left out by nondrum_gated (loops without drums)" in out
+    out = _flat(b.run("why", "--detail", beats[0].rsplit("/", 1)[-1]))
     assert "decided by: votes -> DRUMLOOPS" in out and "phrase" not in out
-    assert "DRUMLOOPS: passed its CLAP gate (score" in out
-    assert "DRUMLOOPS: readmitted past DRUMLOOPS's harmonicity gate (harmonicity 0.8" in out
-    assert "> 0.68: too tonal) to reach the minimum of 6: a loop by its own name" in out
-    other = next(f"House 120 Loop {i:02d}" for i in (1, 2, 3) if f"Loop {i:02d}" not in house[0])
+    assert "DRUMLOOPS: readmitted below its CLAP gate (score 0." in out
+    assert "< 0.30) to reach the minimum of 6: a loop by its own name" in out
+    other = next(f"Four Floor {i:02d}" for i in (1, 2, 3) if f"Floor {i:02d}" not in beats[0])
     out = _flat(b.run("why", "--detail", other))
-    assert "left out of DRUMLOOPS: passed its CLAP gate (score" in out
-    assert "left out because failed DRUMLOOPS's harmonicity gate (harmonicity 0.8" in out
-    out = _flat(b.run("why", "--detail", "Four Floor 01"))
     assert "left out of DRUMLOOPS: failed its CLAP gate (score 0." in out and "< 0.30)" in out
     out = _flat(b.run("why", "--detail", "Groove 01"))
     assert "DRUMLOOPS: passed its CLAP gate (score" in out
     out = _flat(b.run("why", "--detail", "Kick 01"))
-    assert "in the master: KICKS/" in out and "labels: path: kick; audio: class.oneshot" in out
-    # search tells same-named files apart by folder, and labels them without Sononym
+    assert "in the master: KICKS/" in out and "votes: sononym: KICKS" in out
+    # search tells same-named files apart by folder, and shows Sononym's category
     out = b.run("search", "--min-dur", "0.3", "--max-dur", "0.36", "--top", "3")
-    assert "Kick 01.wav" in out and "Acme Breaks and Hits/Kicks" in out and " kick " in out, out
+    assert "Kick 01.wav" in out and "Acme Breaks and Hits/Kicks" in out and "Perc Kicks" in out, out
     # a tempo only where it means something: loops, not one-shots
     out = b.run("search", "--min-dur", "0.24", "--max-dur", "0.26", "--top", "12")
     assert "Snare 0" in out and " 117 " not in out, out
     out = b.run("search", "--min-dur", "5.5", "--max-dur", "5.6", "--top", "2")
     assert "Jungle 0" in out and "—" not in out, out             # each loop shows its tempo
-    # the tempo a build resolves (the name's, whole bars), loops only: the 120 BPM grooves the
-    # analysis reads at 60 show and filter at 120, and the basslines never match
+    # the tempo a build resolves, loops only: the 120 BPM grooves show and filter at 120, and
+    # the basslines never match
     out = b.run("search", "--bpm-min", "115", "--bpm-max", "125", "--top", "20")
     assert "Groove 01" in out and "House 120" in out and "Four Floor" in out, out
     assert "Bass 0" not in out and "Jungle" not in out and " 60 " not in out
@@ -595,7 +621,7 @@ def test_a_small_library_gets_a_master_its_size(tmp_path):
     budgets, and doctor, setup, the dry run and the build say how big the master will be."""
     b = Sandbox(tmp_path, make=make_small_library)
     out = _flat(b.run("setup", "--yes", "--library", str(b.lib), "--device", "m8_tracker",
-                      "--preset", "balanced", "--no-clap"))
+                      "--no-clap"))
     assert "the master scales down to it (scale = \"library\"), and a category builds from 2 usable" in out
     assert "OK master size: Your library has 48 audio files: the master will hold up to about" in out
     assert "scale: library (the master follows the library's size" in _flat(b.run("config", "show"))

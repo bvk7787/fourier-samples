@@ -6,6 +6,7 @@ known case with the metadata a classifier would give it, so a build over it exer
 whole pipeline: routing, clustering, naming, the export DSP, kits, slices and verify.
 
     files = generate(root)            # writes WAVs under root, returns [SynthFile]
+    write_sononym_db(root / "sononym.db", root, files)    # a stand-in for Sononym's analysis
 
 Each SynthFile carries its library-relative path and the metadata the fake Sononym rows
 use (categories, classes, bpm, base note, descriptors). The defect cases (a phase-flipped
@@ -323,3 +324,76 @@ def generate(root, seed: int = 0) -> list[SynthFile]:
         files.append(SynthFile(rel=rel, duration_s=len(y) / SR, channels=1 if y.ndim == 1 else y.shape[1],
                                **meta))
     return files
+
+
+# --- a stand-in Sononym database --------------------------------------------
+
+# Sononym 1.6+'s own tables, the columns the scan reads (ingest/sononym.SononymReader)
+SONONYM_SCHEMA = (
+    """CREATE TABLE assets (id INTEGER, filename VARCHAR, modtime INTEGER, status VARCHAR,
+        basename VARCHAR, file_type_S VARCHAR, file_size_R INTEGER, file_length_R FLOAT,
+        file_sample_rate_R INTEGER, file_channel_count_R INTEGER, file_bit_depth_R INTEGER,
+        classes_VS VARCHAR[], class_strengths_VR FLOAT[], categories_VS VARCHAR[],
+        category_strengths_VR FLOAT[], pitch_class_S VARCHAR, base_note_R FLOAT,
+        base_note_confidence_R FLOAT, peak_db_R FLOAT, rms_db_R FLOAT, crest_factor_R FLOAT,
+        bpm_R FLOAT, bpm_confidence_R FLOAT, brightness_R FLOAT, noisiness_R FLOAT,
+        harmonicity_R FLOAT, is_favorite INTEGER, is_hidden INTEGER)""",
+    """CREATE TABLE assets_extended (asset_id INTEGER, class_signature_VR FLOAT[],
+        category_signature_VR FLOAT[], pitch_confidence_R FLOAT)""",
+)
+
+# what an asset gets when its entry doesn't say
+SONONYM_DEFAULTS = dict(modtime=None, size=None, length=None, sample_rate=44100, channels=1,
+                        bit_depth=16, classes=["OneShot"], class_strengths=[0.9],
+                        categories=["Perc Kicks"], category_strengths=[0.8], base_note=None,
+                        base_note_confidence=None, peak_db=-1.0, rms_db=-14.0, crest_factor=10.0,
+                        bpm=None, bpm_confidence=None, brightness=0.3, noisiness=0.2,
+                        harmonicity=0.4)
+
+
+def sononym_entry(f: SynthFile) -> dict:
+    """What Sononym's analysis would say about a synthetic file: its labels and readings
+    (the same values demo.add_rows gives the golden's rows)."""
+    return dict(rel=f.rel, classes=list(f.classes), categories=list(f.categories),
+                base_note=f.note, base_note_confidence=0.8 if f.note is not None else None,
+                bpm=f.bpm, bpm_confidence=0.9 if f.bpm else None, brightness=f.brightness,
+                noisiness=f.noisiness, harmonicity=f.harmonicity)
+
+
+def write_sononym_db(path, lib_root, entries) -> Path:
+    """A database in Sononym's own schema at path (a new file), as Sononym 1.6+ writes it
+    for a library folder lib_root: one analyzed asset per entry, in order. An entry is a
+    library-relative path, a SynthFile, or a dict with "rel" and any of SONONYM_DEFAULTS'
+    keys. The size, length and modtime it doesn't give are the file's own (size 100,
+    length 0.5 and modtime 1 for a file that isn't there)."""
+    import duckdb
+    lib_root, path = Path(lib_root), Path(path)
+    con = duckdb.connect(str(path))
+    try:
+        for stmt in SONONYM_SCHEMA:
+            con.execute(stmt)
+        for i, e in enumerate(entries, 1):
+            e = {"rel": e} if isinstance(e, str) else sononym_entry(e) if isinstance(e, SynthFile) else e
+            a = {**SONONYM_DEFAULTS, **e}
+            rel = a["rel"]
+            p = lib_root / rel
+            if p.is_file() and None in (a["size"], a["length"], a["modtime"]):
+                import soundfile as sf
+                st = p.stat()
+                a["size"] = st.st_size if a["size"] is None else a["size"]
+                a["modtime"] = int(st.st_mtime) if a["modtime"] is None else a["modtime"]
+                if a["length"] is None:
+                    info = sf.info(str(p))
+                    a["length"], a["channels"] = info.duration, e.get("channels", info.channels)
+            a = {**a, **{k: v for k, v in (("size", 100), ("length", 0.5), ("modtime", 1)) if a[k] is None}}
+            con.execute("INSERT INTO assets VALUES (?, ?, ?, 'succeeded', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "
+                        "NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)",
+                        [i, rel, a["modtime"], rel.rsplit("/", 1)[-1], p.suffix.lower().lstrip(".") or "wav",
+                         a["size"], a["length"], a["sample_rate"], a["channels"], a["bit_depth"],
+                         a["classes"], a["class_strengths"], a["categories"], a["category_strengths"],
+                         a["base_note"], a["base_note_confidence"], a["peak_db"], a["rms_db"],
+                         a["crest_factor"], a["bpm"], a["bpm_confidence"], a["brightness"],
+                         a["noisiness"], a["harmonicity"]])
+    finally:
+        con.close()
+    return path
