@@ -230,13 +230,16 @@ def test_a_symlinked_library_folder_gives_the_same_library_paths(tmp_path, monke
 # --- missing files ------------------------------------------------------------------------
 
 def _analysed(tmp_path):
-    """Give every sample the fallback classifier's mark and a CLAP embedding, as analysis
-    would, so sample_select and the scale count see them."""
+    """Give every sample a Sononym row and a CLAP embedding, as a scan and analysis would, so
+    sample_select and the scale count see them."""
     with S.session_scope() as s:
         from sqlalchemy import text
         for (sid,) in s.execute(text("SELECT id FROM samples")).all():
             s.execute(text("INSERT OR IGNORE INTO sample_features (sample_id, clap_embedding) "
                            "VALUES (:i, :e)"), {"i": sid, "e": b"\0" * 8})
+            if not s.execute(text("SELECT 1 FROM sononym_meta WHERE sample_id = :i"), {"i": sid}).first():
+                s.execute(text("INSERT INTO sononym_meta (sample_id, classes, categories) "
+                               "VALUES (:i, '[\"OneShot\"]', '[]')"), {"i": sid})
 
 
 def test_a_renamed_folder_marks_the_old_rows_missing_and_curation_leaves_them_out(lib, tmp_path):

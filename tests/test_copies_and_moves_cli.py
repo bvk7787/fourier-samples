@@ -1,8 +1,8 @@
 """Byte-identical copies, a renamed library folder and the read-only commands, through the real
 CLI (the sandbox, stand-in Sononym and stand-in CLAP of tests/test_first_run.py), without Live:
 
-- a byte-identical copy of a file the master holds: `why` names the file it repeats, `why
-  --unrecognized` never lists it as placed nowhere, and the build log counts it;
+- a byte-identical copy of a file the master holds: `why` names the file it repeats, and the
+  build log counts it;
 - a library folder renamed and Sononym rescanned: `tools scan --prune` takes the files at their
   new paths and drops the old rows, `db-stats --missing` finds every file, and the next build
   keeps the same files (the master doesn't churn; its CHANGELOG says the library moved,
@@ -65,8 +65,6 @@ def test_a_byte_identical_copy_is_named_and_counted(box):
     kept = held[0].split("SampleLibrary/")[1]
     assert f"a byte-identical copy of {kept}, which the master holds (KICKS/" in out, out
     assert "a duplicate copy, clipped, too long, or rated Drop" not in out
-    out = _flat(b.run("why", "--detail", "--unrecognized"))
-    assert other.rsplit("/", 1)[1] not in out, out
 
 
 def test_a_renamed_library_folder_moves_files_and_the_master_keeps_them(box):

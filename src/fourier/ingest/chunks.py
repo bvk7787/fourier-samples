@@ -7,9 +7,8 @@ loop's tempo) and the sampler chunk's (smpl) MIDI unity note.
 
 Only the chunk headers are read: each chunk's id and size, then the two small chunks
 themselves, seeking past everything else (the audio data included). A file that isn't a
-RIFF/RF64 WAVE, or whose chunks don't parse, says nothing. The values are only used without
-Sononym, and only where the file's name and its measured tempo say nothing
-(curate._fallback_tempos, curate._mkrec's root note).
+RIFF/RF64 WAVE, or whose chunks don't parse, says nothing. The scan records them
+(samples.acid_bpm, acid_beats, root_note); curation reads Sononym's tempo and root instead.
 """
 from __future__ import annotations
 

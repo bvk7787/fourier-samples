@@ -192,31 +192,12 @@ def clap_model_missing() -> bool:
     return CF.cached_snapshot() is None
 
 
-def sononym_classifies(session) -> bool:
-    """Whether the build classifies with Sononym (metadata/providers.py). With it, the
-    analysis steps cover the samples Sononym analyzed (the candidates); without it the
-    built-in providers make every sample in the database a candidate, so every one is
-    analyzed."""
-    from ..metadata.providers import SONONYM, ProviderError, active, has_data
-    try:
-        return not active(session).fallback
-    except ProviderError:
-        return has_data(session, SONONYM)
-
-
 def _candidates(session, Sample, SononymMeta, category_filter=None):
-    """The samples an audio step covers (before its own "not done yet" filter): those with
-    a Sononym row when Sononym classifies, else every sample, in id order, less the ones
-    marked missing (present). --category
-    matches Sononym's categories, so it narrows to samples Sononym analyzed either way."""
+    """The samples an audio step covers (before its own "not done yet" filter): those Sononym
+    analyzed (a Sononym row), less the ones marked missing (present). --category matches
+    Sononym's categories."""
     from sqlalchemy import String, cast
-    if sononym_classifies(session):
-        q = session.query(Sample).join(SononymMeta)
-    else:
-        q = session.query(Sample)
-        if category_filter:
-            q = q.join(SononymMeta)
-        q = q.order_by(Sample.id)
+    q = session.query(Sample).join(SononymMeta)
     if category_filter:
         q = q.filter(cast(SononymMeta.categories, String).like(f"%{category_filter}%"))
     return present(q)
@@ -239,41 +220,9 @@ def require_samples(session) -> None:
                                    "which scans first)")
 
 
-def _fallback_loop(sample) -> bool:
-    """Whether the built-in providers call a sample a loop (metadata/shadow.py): its path
-    says so, or its length and event count do."""
-    from ..metadata.shadow import audio_class, path_labels
-    if "class.loop" in path_labels(sample.rel_path or sample.path or ""):
-        return True
-    feats = sample.features
-    return audio_class(sample.duration_s, feats.n_events if feats else None,
-                       feats.onset_rate_hz if feats else None,
-                       feats.harmonic_percussive_ratio if feats else None) == "class.loop"
-
-
 # the derived step's columns: legacy, computed from a Sononym row only (db/models.py)
 DERIVED_COLUMNS = ("sub_weight", "transient_score", "loop_confidence", "is_pitched", "bpm_reliable",
                    "timbral_norm", "spectral_balance", "pitch_stability", "attack_class", "drum_subtype")
-
-
-def fill_file_info(session, samples) -> int:
-    """Duration, sample rate, channels, bit depth and format, from the file's header
-    (soundfile.info), for samples that don't have them yet (a file walk from before the scan
-    recorded them). Returns how many it filled."""
-    from ..ingest.importer import file_info
-    n = 0
-    for s in samples:
-        if s.duration_s is not None:
-            continue
-        info = file_info(s.path)
-        if info:
-            for k, v in info.items():
-                if getattr(s, k) is None:
-                    setattr(s, k, v)
-            n += 1
-    if n:
-        session.commit()
-    return n
 
 
 # not a command of its own: the steps' options and defaults, in one place
@@ -290,8 +239,6 @@ def enrich_derived(limit, force):
     Computes sub_weight, transient_score, loop_confidence, is_pitched, bpm_reliable,
     timbral_norm, spectral_balance, pitch_stability, attack_class and drum_subtype (legacy
     columns, Sononym's: db/models.py) for every sample with a Sononym row not done yet.
-    Without Sononym every sample is marked done with those columns empty: they never hold
-    a stand-in for Sononym's reading.
 
     Runs in seconds even for a large library. Safe to re-run.
 
@@ -303,7 +250,7 @@ def enrich_derived(limit, force):
     from sqlalchemy import text
 
     from fourier.analysis.derived import compute_derived
-    from fourier.db.models import Sample, SampleFeatures, SononymMeta
+    from fourier.db.models import SampleFeatures, SononymMeta
     from fourier.db.session import get_session
 
     session = get_session()
@@ -353,36 +300,18 @@ def enrich_derived(limit, force):
         # joinedload(SononymMeta.sample) avoids N+1 queries when accessing
         # meta.sample.duration_s for attack_class and drum_subtype computation.
         from sqlalchemy.orm import joinedload as _joinedload
-        if sononym_classifies(session):
-            q = present(session.query(SononymMeta).options(_joinedload(SononymMeta.sample)),
-                        "sononym_meta.sample_id")
-            if not force:
-                q = (
-                    q.outerjoin(SampleFeatures, SononymMeta.sample_id == SampleFeatures.sample_id)
-                    .filter(
-                        (SampleFeatures.id == None)  # noqa: E711
-                        | (SampleFeatures.derived_computed_at == None)  # noqa: E711
-                    )
+        q = present(session.query(SononymMeta).options(_joinedload(SononymMeta.sample)),
+                    "sononym_meta.sample_id")
+        if not force:
+            q = (
+                q.outerjoin(SampleFeatures, SononymMeta.sample_id == SampleFeatures.sample_id)
+                .filter(
+                    (SampleFeatures.id == None)  # noqa: E711
+                    | (SampleFeatures.derived_computed_at == None)  # noqa: E711
                 )
-            metas = q.limit(limit).all() if limit else q.all()
-            todo = [(m.sample_id, m, m.sample) for m in metas]
-        elif not force and not session.query(SononymMeta.sample_id).first():
-            # no Sononym rows: nothing to compute (the columns are Sononym's). Every sample is
-            # marked done, with its header facts filled in, in a few statements
-            _derived_none(session, limit)
-            return
-        else:
-            # the built-in providers classify: every sample, with its Sononym row when it has one
-            q = present(session.query(Sample, SononymMeta)
-                        .outerjoin(SononymMeta, SononymMeta.sample_id == Sample.id))
-            if not force:
-                q = (q.outerjoin(SampleFeatures, Sample.id == SampleFeatures.sample_id)
-                     .filter((SampleFeatures.id == None)  # noqa: E711
-                             | (SampleFeatures.derived_computed_at == None)))  # noqa: E711
-            q = q.order_by(Sample.id)
-            rows = q.limit(limit).all() if limit else q.all()
-            fill_file_info(session, [s for s, _m in rows])
-            todo = [(s.id, m, s) for s, m in rows]
+            )
+        metas = q.limit(limit).all() if limit else q.all()
+        todo = [(m.sample_id, m, m.sample) for m in metas]
 
         if not todo:
             console.print("[green]All samples already have derived features.[/green]")
@@ -440,49 +369,6 @@ def enrich_derived(limit, force):
 
     finally:
         session.close()
-
-
-def _derived_none(session, limit: int = 0) -> None:
-    """The derived step on a database without Sononym rows: its columns stay empty, so it
-    computes nothing. It fills in the header facts of samples that lack them (fill_file_info)
-    and marks every sample done (a sample_features row with derived_computed_at), as the
-    per-sample path did, in a few statements."""
-    from datetime import datetime
-
-    from sqlalchemy import text
-
-    from fourier.db.models import Sample
-    lim = f" LIMIT {int(limit)}" if limit else ""
-    todo = [int(i) for (i,) in session.execute(text(
-        "SELECT s.id FROM samples s LEFT JOIN sample_features f ON f.sample_id = s.id "
-        f"WHERE f.id IS NULL OR f.derived_computed_at IS NULL ORDER BY s.id{lim}"))]
-    if not todo:
-        console.print("[green]All samples already have derived features.[/green]")
-        return
-    keep = set(todo)
-    from fourier.metadata.rows import not_missing
-    blank = [int(i) for (i,) in session.execute(text(     # a file marked missing isn't read
-        f"SELECT s.id FROM samples s WHERE s.duration_s IS NULL AND {not_missing('s.id')} ORDER BY s.id"))
-        if int(i) in keep]
-    if blank:
-        fill_file_info(session, [smp for k in range(0, len(blank), 1000)
-                                 for smp in session.query(Sample).filter(Sample.id.in_(blank[k:k + 1000]))
-                                 .order_by(Sample.id)])
-    now = datetime.utcnow()
-    have = {int(i) for (i,) in session.execute(text("SELECT sample_id FROM sample_features"))}
-    new = [i for i in todo if i not in have]
-    old = [i for i in todo if i in have]
-    for k in range(0, len(new), 5000):
-        session.execute(text("INSERT INTO sample_features (sample_id, derived_computed_at) "
-                             "SELECT id, :now FROM samples WHERE id IN (" + ",".join(map(str, new[k:k + 5000]))
-                             + ") ORDER BY id"), {"now": now})
-    for k in range(0, len(old), 5000):
-        session.execute(text("UPDATE sample_features SET derived_computed_at = :now WHERE sample_id IN ("
-                             + ",".join(map(str, old[k:k + 5000])) + ")"), {"now": now})
-    session.commit()
-    console.print(f"Derived features: none to compute without Sononym (they come from its analysis); "
-                  f"{len(todo):,} samples marked done ({len(new):,} new rows).",
-                  markup=False, highlight=False)
 
 
 def fold_tempo(bpm: float, lo: float = 60.0, hi: float = 200.0) -> float:
@@ -1168,17 +1054,11 @@ def enrich_loop_trim(workers, force, limit, threshold_db, min_silence_s, all_cla
                 )
         session.commit()
 
-        fallback = not sononym_classifies(session)
-        if fallback:
-            # the built-in providers' call: a loop by its name or folder, or by its length
-            # and event count (events runs before this step)
-            q = present(session.query(Sample)).order_by(Sample.id)
-        else:
-            q = present(session.query(Sample).join(
-                SononymMeta, Sample.id == SononymMeta.sample_id
-            ))
-            if not all_classes:
-                q = q.filter(SononymMeta.classes.like('%Loop%'))
+        q = present(session.query(Sample).join(
+            SononymMeta, Sample.id == SononymMeta.sample_id
+        ))
+        if not all_classes:
+            q = q.filter(SononymMeta.classes.like('%Loop%'))
         if not force:
             q = (
                 q.outerjoin(SampleFeatures, Sample.id == SampleFeatures.sample_id)
@@ -1187,13 +1067,9 @@ def enrich_loop_trim(workers, force, limit, threshold_db, min_silence_s, all_cla
                     | (SampleFeatures.trim_computed_at == None)  # noqa: E711
                 )
             )
-        if fallback and not all_classes:
-            samples = [s for s in q.all() if _fallback_loop(s)]
-            samples = samples[:limit] if limit else samples
-        else:
-            if limit:
-                q = q.limit(limit)
-            samples = q.all()
+        if limit:
+            q = q.limit(limit)
+        samples = q.all()
         if not samples:
             console.print("[green]All eligible loop samples already have trim data.[/green]")
             return
@@ -1591,9 +1467,7 @@ def enrich_sound(force):
     The sound model's labels (provider fourier:sound, metadata/sound.py): a category and
     one-shot or loop, each with its probability, for every sample with a CLAP embedding,
     from the weights trained on this library (<home>/sound_model.npz, or
-    $FOURIER_SOUND_MODEL). Without Sononym it first trains them when there are none yet and
-    the library's own names label enough samples, or again when those have grown a lot
-    (metadata/train.maybe_train; off with SOUND_TRAIN = false). Labelling is a matrix
+    $FOURIER_SOUND_MODEL; `fourier tools train` makes them). Labelling is a matrix
     multiply over the embeddings: new samples only, every sample when the weights changed.
     Without weights, or for embeddings from another CLAP model than the weights', it labels
     nothing (and removes a removed model's labels).
@@ -1603,12 +1477,9 @@ def enrich_sound(force):
     from fourier.db.session import get_session
 
     from ..metadata import sound
-    from ..metadata.train import maybe_train
 
-    say = lambda m: console.print(m, markup=False, highlight=False, soft_wrap=True)
     session = get_session()
     try:
-        maybe_train(session, log=say)
         try:
             mdl = sound.model()
         except sound.SoundModelError as e:
@@ -1651,14 +1522,8 @@ def enrich_status():
         base = ("SELECT s.id FROM samples s LEFT JOIN sample_features f ON f.sample_id = s.id "
                 "WHERE 1 = 1" + scope)
         every = q(base)
-        with_son = sononym_classifies(session)
-        derived_of = q(base + " AND s.id IN (SELECT sample_id FROM sononym_meta)") if with_son else every
-        if with_son:
-            loops = q(base + " AND s.id IN (SELECT sample_id FROM sononym_meta WHERE classes LIKE '%Loop%')")
-        else:
-            from fourier.db.models import Sample
-            loops = {smp.id for smp in session.query(Sample).filter(Sample.id.in_(every))
-                     if _fallback_loop(smp)} if every else set()
+        derived_of = q(base + " AND s.id IN (SELECT sample_id FROM sononym_meta)")
+        loops = q(base + " AND s.id IN (SELECT sample_id FROM sononym_meta WHERE classes LIKE '%Loop%')")
         tonal = q(base + f" AND {KEY_CANDIDATE_SQL}")
         roots = q(base + f" AND {ROOT_CANDIDATE_SQL}")
 
@@ -1676,7 +1541,7 @@ def enrich_status():
             table.add_row(step, cmd, f"{n:,} of {of:,}", f"{100 * n / of:.0f}%" if of else "-", covers)
 
         row("Derived features", "fourier tools analyze --only derived", done("derived_computed_at", derived_of),
-            len(derived_of), "the samples Sononym analyzed" if with_son else "every sample")
+            len(derived_of), "the samples Sononym analyzed")
         row("Audio features", "fourier tools analyze --only librosa", done("mfcc_mean", every), len(every),
             "every sample")
         row("CLAP embeddings", "fourier tools analyze --only clap", done("clap_embedding", every), len(every),
@@ -1773,9 +1638,8 @@ def analyze(ctx, only, workers, force, status, download):
     scan). Incremental: only samples not done yet. The steps: derived features (from
     Sononym's), librosa features, CLAP embeddings and their index, sample-chain events,
     quality, Sononym's folded tempo, loop trims, Fourier's own roots (pYIN) and keys, and the
-    sound model's labels (without Sononym, trained on the library first when it has none).
-    Fourier's own analysis runs with or without Sononym; `--only own` fills it in on a
-    library analyzed before it existed.
+    sound model's labels (a report, when `fourier tools train` made one). `--only own` fills
+    in Fourier's own analysis on a library analyzed before it existed.
     Files a cloud drive keeps only online are skipped unless --download is given.
 
     \b
@@ -1814,9 +1678,8 @@ def train_sound(out, report, clap_prior, keep):
     """Train the sound model on your library: a small classifier over each sample's CLAP
     embedding and Fourier's own measurements, taught by how your sample makers named their
     files and folders (and your ratings), never by Sononym's or Live's analysis. About a
-    minute; it reads the database only. Without Sononym a build trains one by itself once
-    your library's names label enough samples, and places with it what no name rule
-    recognizes; this trains it now (or again). A model is kept only when it's reliable on the
+    minute; it reads the database only. Its labels are a report (`fourier why`): Sononym
+    routes. A model is kept only when it's reliable on the
     packs it didn't learn from (--keep keeps it anyway). The weights and the report stay in
     your Fourier home: they're learned from your library, whose licences are yours.
 

@@ -803,8 +803,8 @@ NAME_TAGS = _tunable("NAME_TAGS", {
 })
 # Words a library names its sounds with that the path rules don't know (the `words` knob,
 # fourier/knobs.py): {CATEGORY: [word, ...]}, each a strong path word for the category's first
-# canonical label (metadata/shadow.path_words): "bombo" for KICKS, "nappe" for PADS. The path
-# provider classifies only without Sononym, so with Sononym these route nothing.
+# canonical label (metadata/shadow.path_words): "bombo" for KICKS, "nappe" for PADS. Sononym
+# classifies, so they vote for no category; the name rules read them (curate._name_tags).
 PATH_WORDS = _tunable("PATH_WORDS", {})
 ABLETON_TAGS_BY_CATEGORY = {}
 for _t, _c in ABLETON_TAG_CATEGORY.items():

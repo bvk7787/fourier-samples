@@ -46,24 +46,10 @@ TRAIT_GATES = _tunable("TRAIT_GATES", {
 })
 
 
-# a loop folder is "musical" only when its loops are harmonic in absolute terms, not merely
-# more than their siblings (a folder of drums alone isn't): its median harmonicity, which a
-# build without Sononym records (c["med"]["har"], the harmonic share of the audio's energy),
-# and, when recorded, its median pitch focus (c["med"]["chroma"]) at Fourier's own pitched
-# call (metadata/resolve.OWN_PITCHED_CHROMA): drums alone, filtered, can read half harmonic,
-# but they focus on no pitch class as a chord or a line does
-MUSICAL_HAR_MIN = _tunable("MUSICAL_HAR_MIN", 0.5)
-
-
 def trait_ok(word, c):
-    """Does a folder's median (c["med"]) bear out an envelope word (TRAIT_GATES), or
-    "musical" (MUSICAL_HAR_MIN, and Fourier's own pitched call on the median pitch focus,
-    when they're recorded)? Words without a gate, or folders without medians, pass."""
+    """Does a folder's median (c["med"]) bear out an envelope word (TRAIT_GATES)? Words
+    without a gate, or folders without medians, pass."""
     med = c.get("med") or {}
-    if word == "musical" and med.get("har") is not None:
-        from ..metadata.resolve import OWN_PITCHED_CHROMA
-        return med["har"] >= MUSICAL_HAR_MIN and (med.get("chroma") is None
-                                                  or med["chroma"] >= OWN_PITCHED_CHROMA)
     g = TRAIT_GATES.get(word)
     if not g or med.get(g[0]) is None:
         return True

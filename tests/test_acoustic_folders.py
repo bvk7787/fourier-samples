@@ -97,21 +97,6 @@ def no_ratings(monkeypatch):
     monkeypatch.setattr(C, "_misfiled_index", lambda m, *a, **k: C._MisfiledIndex(m))
 
 
-def test_a_ringing_note_of_a_named_instrument_is_one_note(no_ratings):
-    """A vibraphone's tremolo or a harp's ring gives a dozen onsets on one note: without
-    Sononym, one event between silences of an instrument named by its path is one note; the
-    same sound whose path names no instrument still meets the single-note gate."""
-    rows = [_row(1, "Acme/Mallets/Vibraphone/Hard Mallets/Qzv_C3_v2_rr1.wav"),
-            _row(2, "Acme/Mallets/Qzv/Hard Mallets/Qzv_D3_v2_rr1.wav")]
-    rows = [r.__class__(**{**vars(r), "ableton_tags": C._name_tags(r.rel_path)}) for r in rows]
-    E = np.eye(2, 8, dtype="float32")
-    why: dict = {}
-    rec, _fm, _st = C._select_records(rows, CATEGORIES["ACOUSTIC"], E, {1: 0, 2: 1}, category="ACOUSTIC",
-                                      why=why, fallback=True)
-    assert [r["id"] for r in rec] == [1]
-    assert set(why.get("many_onsets", {})) == {2}
-
-
 PHRASES = (  # (path, the audio's label, onsets): played phrases named for an instrument
     ("Qzv Harp Textures/Harp/Harp Gliss C3.wav", "loop", 9),
     ("Acme Studio/Qzv Strings 2/Harp/Phrases/Rising Figure C3.wav", "loop", 15),
@@ -124,8 +109,7 @@ PHRASES = (  # (path, the audio's label, onsets): played phrases named for an in
 def test_a_phrase_named_for_an_instrument_is_no_ringing_note(no_ratings):
     """A glissando, a figure in a phrases folder, a sax line, an arpeggio: one event between
     silences, many onsets. A phrase word in the name or a folder keeps them out of the
-    ringing-note exception, the one-note exemption and an instrument's name override, so the
-    single-note gate drops them; a ringing note with the same onsets still goes in."""
+    one-note exemption and an instrument's name override, so the single-note gate drops them."""
     for rel, label, _n in PHRASES:
         if label == "loop":
             assert C._name_tags(rel, loop=True) == [], rel
@@ -133,9 +117,7 @@ def test_a_phrase_named_for_an_instrument_is_no_ringing_note(no_ratings):
                  classes=["Loop" if label == "loop" else "OneShot"], canonical=[f"class.{label}"],
                  ableton_tags=C._name_tags(rel, loop=label == "loop"))
             for i, (rel, label, n) in enumerate(PHRASES, 1)]
-    note = "Acme/Qzv Mallets/Vibraphone/Qzv C4.wav"
-    rows.append(_row(9, note, onset_rate_hz=2.0, ableton_tags=C._name_tags(note)))
     E = np.eye(len(rows), 8, dtype="float32")
     rec, _fm, _st = C._select_records(rows, CATEGORIES["ACOUSTIC"], E, {r.id: k for k, r in enumerate(rows)},
-                                      category="ACOUSTIC", why={}, fallback=True)
-    assert [r["id"] for r in rec] == [9]
+                                      category="ACOUSTIC", why={})
+    assert rec == []

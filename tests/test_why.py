@@ -198,12 +198,21 @@ def test_a_loop_tagged_riser_chord_is_fx(tmp_path):
 
 
 def test_the_votes_name_the_providers_that_cast_them(tmp_path):
-    from fourier.metadata.providers import FALLBACK, Active
+    from fourier.metadata.providers import Active
     r = _row("/lib/SampleLibrary/V/P/Kick 1.wav")
-    r.canonical = ["class.oneshot", "kick"]           # the built-in providers' labels, merged
+    r.canonical = ["class.oneshot", "kick"]           # Sononym's labels, canonical
     w = W.explain_row(r, store_path=str(tmp_path / "n.json"),
-                      act=Active(FALLBACK, FALLBACK, (), "auto"))
-    assert w.votes == {"path+audio": ["KICKS"], "path words": []}
-    assert w.labels["path"] == ["kick"] and w.labels["audio"] == ["class.oneshot"]
+                      act=Active(("sononym",), ("sononym",), (), "auto"))
+    assert w.votes == {"sononym": ["KICKS"], "path words": []}
     text = "\n".join(W.format_why(w))
-    assert "votes: path + audio: KICKS | path words (no Live): -" in text and "sononym" not in text
+    assert "votes: sononym: KICKS | path words (no Live): -" in text
+
+
+def test_why_names_many_onsets_chords_and_chains():
+    from fourier.packs.why_log import describe
+    doc = {"category": "PIANO"}
+    assert "not a single note" in describe("many_onsets", [12.0, 2.0], doc)
+    assert "a chord" in describe("chord_not_stab", None, doc)
+    said = describe("chain_gated", None, {"category": "SUB"})
+    assert said == "it reads as a chain of separate sounds (a sample chain), and SUB takes one " \
+                   "sound per file" and "chain_gated" not in said

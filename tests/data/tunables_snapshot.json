@@ -8515,14 +8515,6 @@
    "$dict": []
   }
  },
- "curate.CLAP_FALLBACK_MIN": {
-  "type": "float",
-  "value": 0.3
- },
- "curate.CLAP_FALLBACK_MARGIN": {
-  "type": "float",
-  "value": 0.02
- },
  "sets.SETS_ON": {
   "type": "bool",
   "value": true
@@ -8531,64 +8523,9 @@
   "type": "float",
   "value": 0.68
  },
- "curate.CLAP_FALLBACK_PREFER": {
-  "type": "dict",
-  "value": {
-   "$dict": [
-    [
-     "HATS",
-     "CLAPS"
-    ]
-   ]
-  }
- },
- "curate.CLAP_FALLBACK_PREFER_MARGIN": {
-  "type": "float",
-  "value": 0.05
- },
- "curate.CLAP_REHOME_MARGIN": {
-  "type": "float",
-  "value": 0.1
- },
- "curate.DERIVED_BAR_COUNTS": {
-  "type": "tuple",
-  "value": {
-   "$tuple": [
-    1,
-    2,
-    4,
-    8,
-    16
-   ]
-  }
- },
  "curate.TEMPO_DERIVE_TOL": {
   "type": "float",
   "value": 0.03
- },
- "curate.GRID_MAX_HARMONIC": {
-  "type": "float",
-  "value": 0.5
- },
- "curate.GRID_MIN_ONSETS_PER_BAR": {
-  "type": "int",
-  "value": 4
- },
- "curate.GRID_FIT_MIN": {
-  "type": "float",
-  "value": 0.75
- },
- "curate.GRID_TOL": {
-  "type": "float",
-  "value": 0.15
- },
- "curate.GRID_LAG_MAX_S": {
-  "type": "float",
-  "value": 0.04
- },
- "curate.GRID_MAX_S": {
-  "type": "float",
-  "value": 32.0
  },
  "curate.NAME_TEMPO_TOL_MS": {
   "type": "float",
@@ -8610,29 +8547,13 @@
   "type": "float",
   "value": -40.0
  },
- "naming.MUSICAL_HAR_MIN": {
-  "type": "float",
-  "value": 0.5
- },
- "curate.ANON_LOOP_HAR_MAX": {
-  "type": "float",
-  "value": 0.8
- },
  "curate.RELEASE_QUIET_DB": {
   "type": "float",
   "value": 20.0
  },
- "curate.ANON_LOOP_ONSET_MIN_HZ": {
-  "type": "float",
-  "value": 2.0
- },
  "curate.SOUND_MODEL_MIN": {
   "type": "float",
   "value": 0.7
- },
- "curate.SOUND_MODEL_OVERRIDE_MIN": {
-  "type": "float",
-  "value": 0.9
  },
  "curate_config.INSTRUMENT_ROOTS": {
   "type": "tuple",

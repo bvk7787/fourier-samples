@@ -1,8 +1,7 @@
 """A second library in the same home, through the real CLI (the sandbox, stand-in Sononym and
 stand-in CLAP of tests/test_first_run.py): another config (`--config`) with its own library and master scans
-into the same database; each config's builds, library scale, doctor, `build --dry-run`, `why
---unrecognized`, search and build history read only the samples under its own library
-folders."""
+into the same database; each config's builds, library scale, doctor, `build --dry-run`,
+search and build history read only the samples under its own library folders."""
 from __future__ import annotations
 
 import sys
@@ -90,8 +89,6 @@ def test_a_second_library_shares_the_home_and_stays_out(two):
     out = _flat(b.run("build", "--dry-run"))
     assert f"{b.n_other} samples from other libraries left out" in out
     assert f"Your library has {b.n_files} usable samples" in out
-    out = b.run("why", "--unrecognized")
-    assert OTHER not in out and "Unsorted" not in out
     out = b.run("search", "--min-dur", "0.01", "--top", "200")
     assert OTHER not in out
     out = _run_b(b, "search", "--min-dur", "0.01", "--top", "200")
@@ -130,7 +127,7 @@ def test_setup_to_another_config_gives_it_its_own_folders_and_reads_nothing_of_t
     """`setup --to` a config other than the default one: its master, renders and releases are
     named after it (two libraries never share a master), and until its first scan it reads
     none of the other library's samples: doctor says the first build scans it, `build
-    --dry-run` sizes it from its files, `why --unrecognized` says it isn't scanned yet."""
+    --dry-run` sizes it from its files."""
     import tomllib
     b = two
     if not (b.master / "manifest.json").exists():
@@ -154,8 +151,6 @@ def test_setup_to_another_config_gives_it_its_own_folders_and_reads_nothing_of_t
     out = _flat(_run_c(b, cfg, "build", "--dry-run"))
     assert "This config's library isn't scanned yet" in out
     assert f"Your library has {n} audio files" in out and "from the files in the library folders" in out, out
-    out = _flat(_run_c(b, cfg, "why", "--unrecognized"))
-    assert "Sononym classifies this library" in out and "Vendor A" not in out and OTHER not in out
     out = _flat(_run_c(b, cfg, "tools", "analyze", "--status"))
     assert "Analysis of this library (0 samples)" in out
     out = _flat(_run_c(b, cfg, "build", "--all", "--no-scan", ok=False))

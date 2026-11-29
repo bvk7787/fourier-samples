@@ -91,15 +91,6 @@ def test_the_tolerance_is_in_milliseconds_and_beats():
     assert not C._whole_beats(_beats(0.5, 120), 120.0)                        # under one beat
 
 
-def test_a_stated_bpm_word_without_sononym_needs_the_length_too():
-    from collections import namedtuple
-    Row = namedtuple("Row", "filename rel_path path duration_s acid_bpm acid_beats")
-    ok = Row("Beat bpm124.wav", "Acme/Beat bpm124.wav", "/l/Acme/Beat bpm124.wav", _beats(8, 124), None, None)
-    off = Row("Beat bpm124.wav", "Acme/Beat bpm124.wav", "/l/Acme/Beat bpm124.wav", 5.0, None, None)
-    assert C._resolve_tempo(ok.filename, ok.duration_s, None, None, C._fallback_tempos(ok)) == (124.0, "name")
-    assert C._resolve_tempo(off.filename, off.duration_s, None, None, C._fallback_tempos(off)) == (None, None)
-
-
 def test_folding_never_leaves_half_a_beat():
     assert C._fold_keeps_beats(_beats(4, 180), 180.0, 90.0)          # one bar halved: 2 beats
     assert not C._fold_keeps_beats(_beats(3, 180), 180.0, 90.0)      # 1.5 beats

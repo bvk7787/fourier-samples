@@ -38,13 +38,13 @@ so check it before suggesting an option you aren't sure of.
 - **`fourier doctor`**: one line per check. OK is fine, WARN is worth a look, NEXT is something
   the first build does itself, INFO needs nothing. Only FAIL stops a build, and each FAIL says
   what to do. Start here when something's wrong.
-- **A build** prints a summary: files per category, categories left empty, how many samples no
-  rule recognized, verify's result and the path of the full log (`~/.fourier/logs/build-*.log`).
+- **A build** prints a summary: files per category, categories left empty, verify's result and
+  the path of the full log (`~/.fourier/logs/build-*.log`).
   verify PASS with WARN lines is normal. A build that stopped leaves the master unchanged;
   `fourier build --resume` continues.
 - **`fourier why "<name>"`** says in one line where a sample landed or why it was left out (a
   gate, the budget, a near-duplicate, the per-vendor share). `--detail` gives every rule, vote
-  and score, and `--unrecognized` lists what no rule recognized.
+  and score.
 - **"The details, for a bug report: <file>"** means a command hit something unexpected. The file
   is a Python traceback; `fourier -v <command>` shows it on screen.
 
@@ -54,7 +54,7 @@ These read or preview and change nothing:
 
 ```bash
 fourier doctor
-fourier why "<name>"                       # also --detail, --unrecognized
+fourier why "<name>"                       # also --detail
 fourier config show                        # settings in effect and where each came from
 fourier config explain <setting>
 fourier build --dry-run                    # files, disk space and time per category

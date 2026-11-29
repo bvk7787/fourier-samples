@@ -13,7 +13,7 @@ from sqlalchemy import text
 
 from fourier.cli import enrich
 from fourier.db import session as S
-from fourier.db.models import Sample, SampleFeatures
+from fourier.db.models import Sample, SampleFeatures, SononymMeta
 
 
 @pytest.fixture
@@ -44,10 +44,12 @@ def _files(tmp_path):
 
 
 def _samples(paths, features=True):
+    """The samples, each with a Sononym row (the analysis steps cover what Sononym analyzed)."""
     with S.session_scope() as s:
         for i, p in paths.items():
             s.add(Sample(id=i, path=p, rel_path=os.path.relpath(p, os.path.dirname(os.path.dirname(p))),
                          filename=os.path.basename(p), duration_s=0.6))
+            s.add(SononymMeta(sample_id=i, classes=["Loop"], categories=["Perc Loops"]))
             if features:
                 s.add(SampleFeatures(sample_id=i))
 

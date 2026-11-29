@@ -82,34 +82,18 @@ file's first 10 seconds.
 
 ### 2.1 Classifier and tags
 
-- **Classifier**: Sononym's class and category when the library has its data. Otherwise the
-  `path` provider reads generic words in names (`config/providers/path.yaml`) and the `audio`
-  provider calls one-shot or loop from Fourier's own measurements.
-- **Folder walk**: without Sononym (or with `fourier tools scan --walk`) the scan walks the
-  library folders; a file the last walk didn't find is marked missing and is no candidate.
+- **Classifier**: Sononym's class and category. The built-in `path` and `audio` providers
+  (`config/providers/path.yaml`, Fourier's own measurements) are recorded and scored against
+  it (the build log's `shadow` lines) and route nothing.
+- **Folder walk**: `fourier tools scan --walk` also walks the library folders; a file the last
+  walk didn't find is marked missing and is no candidate.
 - **Live's tags**: each auto-tag votes for its category (`ABLETON_TAG_CATEGORY`: Kick for KICKS,
   Pad for PADS, Drum Loop for DRUMLOOPS) as the classifier's equal. Without Live, words in the
   name and folder stand in (`NAME_TAGS`).
 - **Path words**: names split on separators, digits and camelCase; `path.yaml` knows common
   abbreviations (BD, SD, CH, OH), and the `words` knob adds yours (`words = { KICKS = ["bombo"] }`).
 
-### 2.2 Routing without Sononym
-
-- **Drum loops need drums**: a loop votes DRUMLOOPS only with a drum tag, a drum word in its
-  path, or percussive audio (harmonicity at most DRUMLOOPS' `har_max`).
-- **Held sounds are one-shots**: mostly harmonic with slow onsets (`SUSTAINED_HPR` 0.8,
-  `SUSTAINED_MAX_HZ` 2 a second), however long.
-- **Sound model** (2.3): a sample no name rule recognized goes to its category at
-  `SOUND_MODEL_MIN` (0.70) or more, and one only a pack name or weak word describes at
-  `SOUND_MODEL_OVERRIDE_MIN` (0.90). It places only one-shot categories and DRUMLOOPS.
-- **CLAP fallback**: what's left goes to the category whose CLAP prompts it sits closest to, when
-  it clears that gate (`CLAP_FALLBACK_MIN` 0.30) by `CLAP_FALLBACK_MARGIN` (0.02).
-- **Re-homing by sound**: a "phrase" that sounds like drums moves to DRUMLOOPS, and the reverse,
-  when CLAP is clear by `CLAP_REHOME_MARGIN` (0.10).
-- **Unrecognized**: the rest stay out; `fourier why --unrecognized` lists them. Add your word
-  with `words`, or send a pack with `sources = { home = { "Acme Pads" = "PADS" } }`.
-
-### 2.3 The sound model
+### 2.2 The sound model
 
 A small classifier trained on your library (`src/fourier/metadata/sound.py`, `train.py`) over
 CLAP embeddings and Fourier's own measurements. It gives each sample a category and one-shot or
@@ -117,25 +101,24 @@ loop, with probabilities.
 
 - It learns from pack makers' file and folder names and your ratings, never from Sononym's or
   Live's data (`sound.FORBIDDEN`, `tests/test_sound_model.py`).
-- Without Sononym it trains on the first build once names label `SOUND_TRAIN_MIN_LABELS` (1,000)
-  samples across `SOUND_TRAIN_MIN_PACKS` (8) packs, and retrains after 25% growth. It's kept only
-  if it agrees with the names on held-out packs `SOUND_KEEP_MIN_ACCURACY` (80%) of the time.
-- Weights go to `<home>/sound_model.npz` and never ship. `fourier tools train` trains now;
-  `SOUND_TRAIN = false` (`fourier setup --no-sound-model`) or `$FOURIER_SOUND_MODEL=off` stops it.
-- With Sononym it routes nothing, and `fourier why` shows its call as a report. It never places
-  the instrument, waves, stabs or phrases categories, where it's weakest.
+- `fourier tools train` trains it. It's kept only if it agrees with the names on held-out packs
+  `SOUND_KEEP_MIN_ACCURACY` (80%) of the time.
+- Weights go to `<home>/sound_model.npz` and never ship; `$FOURIER_SOUND_MODEL=off` turns them
+  off.
+- It routes nothing: `fourier why` shows its call as a report.
 
-### 2.4 Sources and resolution
+### 2.3 Sources and resolution
 
 Every stored value has one source (`src/fourier/db/models.py`): `sononym`, `fourier:audio`
-(Fourier's own analysis), `fourier:name` (the path provider), `fourier:sound`, or `acid` /
-`chunk` (a WAV's own chunks). The resolver (`src/fourier/metadata/resolve.py`) picks each value
+(Fourier's own analysis), `fourier:name` (a tempo in the name), `fourier:folder` (a tempo in a
+folder's name), `fourier:sound`, or `acid` / `chunk` (a WAV's own chunks: the scan records them,
+the build doesn't read them). The resolver (`src/fourier/metadata/resolve.py`) picks each value
 and records its source:
 
-- **Loop tempo**: the filename's when the length agrees, else the classifier's, else Fourier's
-  own ([Drum-loop tempo](#drum-loop-tempo)).
-- **One-shot or loop**: Sononym's class, else the path provider's, else the audio's.
-- **Root**: Sononym's base note when it's sure, else the WAV's root chunk ([Retune](#retune)).
+- **Loop tempo**: the filename's when the length agrees, else Sononym's, else Fourier's own
+  ([Drum-loop tempo](#drum-loop-tempo)).
+- **One-shot or loop**: Sononym's class.
+- **Root**: Sononym's base note when it's sure ([Retune](#retune)).
 
 `fourier tools db-stats --disagreements` lists where Sononym and Fourier's own analysis differ.
 
@@ -162,19 +145,17 @@ one file (`packs/why.py`).
 8. **acoustic**: an acoustic instrument by tag, name or orchestra folder goes to ACOUSTIC.
 9. **organ**: a named organ one-shot goes to PIANO.
 10. **override**: a `NAME_OVERRIDES` word (kalimba, cowbell) sends a file to its category.
-11. **sound**: the sound model's confident call, without Sononym (2.2).
-12. **keys**: keys (by name, or CLAP's piano anchor) never go to SYNTH, SUB, FX, STABS or drums.
-13. **scratch**: FX takes a named scratch.
-14. **fx_transition**: FX takes a named riser, downlifter or sweep.
-15. **drum_name**: named as exactly one kind of drum (`DRUM_NAME_RULES`) goes to that drum.
-16. **drum_folder**: an unnamed hit in a drum-hit folder that a classifier files with a drum.
-17. **perc_source**: PERC takes a SYNTH candidate from a percussion folder or pack.
-18. **stab**: a short stab- or chord-named one-shot goes to STABS.
-19. **misfiled**: never the category it was rated Misfiled in.
-20. **reserved**: a `NAME_RESERVED` word keeps a file to one category.
-21. **votes**: the classifier and Live's tags vote; most votes wins, the closest CLAP anchor
-    breaks ties.
-22. **clap**: without Sononym, nothing above matched: the CLAP fallback (2.2).
+11. **keys**: keys (by name, or CLAP's piano anchor) never go to SYNTH, SUB, FX, STABS or drums.
+12. **scratch**: FX takes a named scratch.
+13. **fx_transition**: FX takes a named riser, downlifter or sweep.
+14. **drum_name**: named as exactly one kind of drum (`DRUM_NAME_RULES`) goes to that drum.
+15. **drum_folder**: an unnamed hit in a drum-hit folder that a classifier files with a drum.
+16. **perc_source**: PERC takes a SYNTH candidate from a percussion folder or pack.
+17. **stab**: a short stab- or chord-named one-shot goes to STABS.
+18. **misfiled**: never the category it was rated Misfiled in.
+19. **reserved**: a `NAME_RESERVED` word keeps a file to one category.
+20. **votes**: Sononym and Live's tags vote; most votes wins, the closest CLAP anchor breaks
+    ties.
 
 Before the votes, Live's tag family (drum, tonal, vocal, fx) vetoes a candidate from another
 family, and a category's `noise` filename filter vetoes its own. Byte-identical copies share one
@@ -325,8 +306,7 @@ no surplus round. `files = N` or `scale = "off"` turns scaling off; additive bui
 4. Sononym's, then librosa's tempo, at x1, x2 or x0.5, at 1 to 16 bars, snapped.
 5. A bare number snapped like (3).
 
-Without Sononym a WAV's ACID chunk comes before the estimate, and the length at 1 to 16 bars is
-the last resort (`bpm_src` "length"). A loop nothing gives a tempo is left out.
+A loop nothing gives a tempo is left out.
 
 #### Tempo folding
 
@@ -618,8 +598,6 @@ marked WARN, and each lists the first 10 files it catches.
 
 - **Gain and dither copies**: CLAP hears a level change plus a little noise as a different sound,
   so the near-duplicate prune keeps both. Byte-identical and same-named copies still collapse.
-- **Harmonicity without Sononym** reads a drum loop with a bassline under it as tonal, so such
-  loops fail `har_max` and return only through the readmission floor (3.2).
 - **Keys from audio**: a phrase's key in `phrases.csv` is only ever the one its pack states
   (`packs/keys.py`), since detected keys were too unreliable
   ([design-history.md](design-history.md#key-detection)). The `key` analysis step still stores

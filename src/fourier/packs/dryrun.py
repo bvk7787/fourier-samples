@@ -40,7 +40,7 @@ def home_counts(session, log=lambda m: None) -> dict | None:
 
 def _instrument_pools(session, emb_n, id2row, homes, support) -> dict:
     """{instrument category: candidates its selection keeps}, as a build selects them."""
-    from .curate import (_fallback, _fetch_rows, _mirror_dups, _select_records, _wave_hashes)
+    from .curate import _fetch_rows, _mirror_dups, _select_records, _wave_hashes
     from .curate_config import CATEGORIES, CATEGORIES_OFF
     out = {}
     for cat, cfg in CATEGORIES.items():
@@ -50,7 +50,7 @@ def _instrument_pools(session, emb_n, id2row, homes, support) -> dict:
             rows = _fetch_rows(session, cfg, cat)
             rec, _fm, _st = _select_records(rows, cfg, emb_n, id2row, homes, support, cat,
                                             wave_hashes=_wave_hashes(session),
-                                            mirrors=_mirror_dups(session), fallback=_fallback(session))
+                                            mirrors=_mirror_dups(session))
             out[cat] = len(rec)
         except Exception:
             continue

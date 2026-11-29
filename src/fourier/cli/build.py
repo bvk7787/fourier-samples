@@ -210,14 +210,13 @@ def _build(ctx, category, out_dir, per_family, clap_z, no_transcode, describe, d
         console.print(f"[red]{e}[/red]")
         raise SystemExit(2) from None
     _un = {prov: u for prov, u in _un.items() if u}
-    # with Sononym in use, the fallback providers run in shadow: recorded and scored against it
-    if not _act.fallback:
-        from ..metadata.shadow import SHADOW, agreement, format_agreement
-        from ..metadata.shadow import ensure_current as _shadow_current
-        with session_scope() as _s:
-            _shadow_current(_s, log=lambda m: console.print(f"[dim]{m}[/dim]"))
-            for _prov in SHADOW:
-                console.print(f"[dim]shadow {format_agreement(agreement(_s, _prov))}[/dim]")
+    # the built-in providers run in shadow: recorded and scored against Sononym
+    from ..metadata.shadow import SHADOW, agreement, format_agreement
+    from ..metadata.shadow import ensure_current as _shadow_current
+    with session_scope() as _s:
+        _shadow_current(_s, log=lambda m: console.print(f"[dim]{m}[/dim]"))
+        for _prov in SHADOW:
+            console.print(f"[dim]shadow {format_agreement(agreement(_s, _prov))}[/dim]")
     if _un:   # a label the taxonomy can't see would drop its samples from every category
         for prov, u in _un.items():
             names = ", ".join(f"{k}:{lab} ({n:,})" for (k, lab), n in sorted(u.items()))
@@ -337,14 +336,9 @@ def _build(ctx, category, out_dir, per_family, clap_z, no_transcode, describe, d
             raise
         except Exception as e:      # before or between categories: nothing a resume needs, or a resume
             _stop_partial(build_dir, out_dir, f"build stopped: {e}")
-        unrec = _unrecognized_note(build_dir) if (empty or not res) else []
         if empty:
             console.print(f"[yellow]{len(empty)} categor{'y' if len(empty) == 1 else 'ies'} left empty: "
-                          + ("too few samples the rules recognize for them" if unrec else
-                             "the library has too few samples for them")
-                          + f" ({', '.join(sorted(empty))}).[/yellow]")
-        for line in unrec:
-            console.print(line, style="yellow", markup=False, highlight=False, soft_wrap=True)
+                          f"the library has too few samples for them ({', '.join(sorted(empty))}).[/yellow]")
         if not res and not failed:
             _remove_partial(build_dir)
             console.print("[red]Nothing to build: no category has enough samples for a folder. Add "
@@ -419,9 +413,6 @@ def _build(ctx, category, out_dir, per_family, clap_z, no_transcode, describe, d
             except Exception as e:
                 console.print(str(e) if str(e).startswith(cat) else f"{cat}: {e}", style="red",
                               markup=False, highlight=False)
-    if len(built) < len(cats):
-        for line in _unrecognized_note(out_dir):
-            console.print(line, style="yellow", markup=False, highlight=False, soft_wrap=True)
     if not built:
         console.print(f"Nothing built: {out_dir} is as it was.", style="red", markup=False,
                       highlight=False)
@@ -789,12 +780,10 @@ def _stop_cloud_only(e, out_dir, build_dir=None):
 @click.option("--master", "master_dir", default=None, help="Master to look in (default: your master).")
 @click.option("--rules", is_flag=True, help="Print the routing precedence table and exit.")
 @click.option("--limit", type=click.IntRange(1), default=None,
-              help="Most samples to explain (default 5), or to list with --unrecognized (default 20).")
-@click.option("--unrecognized", is_flag=True,
-              help="List the samples no name rule recognized, and those recognized that no category took (without Sononym), and what to do about them.")
+              help="Most samples to explain (default 5).")
 @click.option("--detail", is_flag=True,
-              help="Every rule that matched, the classifiers' votes and labels, and the scores")
-def why(query, master_dir, rules, limit, unrecognized, detail):
+              help="Every rule that matched, the classifiers' votes, and the scores")
+def why(query, master_dir, rules, limit, detail):
     """Where a sample landed and which routing rule put it there, or, for one the master left
     out, why the last build left it out (the per-vendor share, a near-duplicate of which
     file, a category's gate, the budget, or a category the library can't fill). QUERY is a
@@ -803,17 +792,12 @@ def why(query, master_dir, rules, limit, unrecognized, detail):
     \b
       fourier why "Kick Round 03"
       fourier why --rules
-      fourier why --unrecognized
     """
     import os as _os
     from ._app import read_only_config
     read_only_config()
     from ..packs.ratings import live_master_dir
     from ..packs.why import explain, format_why, precedence_table
-    if unrecognized:
-        _why_unrecognized(limit or 20, master_dir or _os.environ.get("FOURIER_CURATED_DIR")
-                          or live_master_dir())
-        return
     if rules or not query:
         for line in precedence_table():
             console.print(line, markup=False, highlight=False)
@@ -849,172 +833,6 @@ def why(query, master_dir, rules, limit, unrecognized, detail):
     if not detail:
         console.print("`fourier why --detail` shows every rule, vote and score behind it.",
                       style="dim", markup=False, highlight=False)
-
-
-def _clap_placed(master_dir) -> dict:
-    """{sample id: category} the CLAP fallback or the sound model homed in a build of
-    master_dir (its why logs)."""
-    from ..packs.curate_config import CATEGORIES
-    from ..packs.why_log import read
-    out = {}
-    if not master_dir:
-        return out
-    for cat in CATEGORIES:
-        doc = read(master_dir, cat) or {}
-        for sid in [*(doc.get("clap_homed") or ()), *(doc.get("sound_homed") or {})]:
-            out[int(sid)] = cat
-    return out
-
-
-def _unrecognized_note(master_dir=None) -> list[str]:
-    """Without Sononym, when a build left categories empty: how many samples no rule
-    recognized and the CLAP fallback didn't place either, and what to do about it (none with
-    Sononym, or when there are none)."""
-    try:
-        from ..metadata.providers import active
-        from ..packs.curate import unrecognized
-        with session_scope() as s:
-            if not active(s).fallback:
-                return []
-            rows = unrecognized(s)
-            twins = _master_twins(s, rows, master_dir)
-    except Exception:
-        return []
-    placed = _clap_placed(master_dir)
-    if all(r.id in placed or r.id in twins for r in rows):
-        return []
-    # the same count and words as `fourier why --unrecognized` (unrecognized_lines)
-    return unrecognized_lines(rows, placed=placed, twins=twins) + [
-        "`fourier why --unrecognized` lists them."]
-
-
-def _master_twins(session, rows, master_dir) -> dict:
-    """{sample id: category} of the rows not in the master whose bytes a master file's source
-    has (a byte-identical copy: the master holds one of them)."""
-    import os as _os
-
-    from sqlalchemy import text
-    try:
-        from ..packs import manifests
-        man = manifests.read(_os.path.join(master_dir or "", "manifest.json"))
-    except (OSError, ValueError, TypeError):
-        return {}
-    cat_of = {e.get("src"): c for c, cd in (man.get("categories") or {}).items()
-              for e in (cd.get("entries") or ()) if e.get("src")}
-    want = sorted({r.file_hash for r in rows if getattr(r, "file_hash", None) and r.path not in cat_of})
-    if not want or not cat_of:
-        return {}
-    held = {}
-    for i in range(0, len(want), 500):
-        part = want[i:i + 500]
-        params = {f"h{j}": h for j, h in enumerate(part)}
-        for path, h in session.execute(text(
-                f"SELECT path, file_hash FROM samples WHERE file_hash IN ({', '.join(':' + k for k in params)})"),
-                params):
-            if path in cat_of:
-                held.setdefault(h, cat_of[path])
-    return {r.id: held[r.file_hash] for r in rows
-            if r.path not in cat_of and getattr(r, "file_hash", None) in held}
-
-
-def unrecognized_lines(rows, limit=0, placed=None, twins=None) -> list[str]:
-    """What `fourier why --unrecognized` and a build say about the samples no name rule
-    recognized: how many (and how many of them the last build's sound model or CLAP fallback
-    placed by sound, `placed`: {sample id: category}; how many are byte-identical copies of a file the
-    master holds, `twins`: {sample id: category}, never listed as unplaced), the folders
-    holding most of them, the first `limit` of them and the next step."""
-    from ..packs.curate import top_folders
-    from ..places import library_rel
-    placed, twins = placed or {}, twins or {}
-    rels = {r.id: r.rel_path or library_rel(r.path or "") for r in rows}
-    if not rels:
-        return []
-    n_placed = sum(1 for i in rels if i in placed and i not in twins)
-    n_twins = sum(1 for i in rels if i in twins)
-    rest = [x for i, x in rels.items() if i not in placed and i not in twins]
-    tops = ", ".join(f"{f} ({n:,})" for f, n in top_folders(rest))
-    what = f"{len(rels):,} sample{'' if len(rels) == 1 else 's'} no rule recognized"
-    if n_placed or n_twins:
-        what += ": " + ", ".join(
-            ([f"the sound model or the CLAP fallback placed {n_placed:,} by sound"] if n_placed else [])
-            + ([f"{n_twins:,} {'is a byte-identical copy' if n_twins == 1 else 'are byte-identical copies'} "
-                f"of files the master holds"] if n_twins else [])) \
-            + f", and {len(rest):,} {'is' if len(rest) == 1 else 'are'} in no category"
-    # (a build's quiet summary takes this line up to " (top folders": quiet.Quiet.summary)
-    out = [what + (f" (top folders: {tops})" if rest else "") + "."]
-    for sid, x in sorted(rels.items(), key=lambda t: t[1])[:limit]:
-        out.append(f"  {x}" + (f"  (a byte-identical copy of a file the master holds in {twins[sid]})"
-                               if sid in twins else
-                               f"  (placed by sound in {placed[sid]})" if sid in placed else ""))
-    if limit and len(rels) > limit:
-        out.append(f"  ... and {len(rels) - limit:,} more")
-    out.append("Their names and folders hold no word Fourier knows for a category. The CLAP "
-               "fallback places the ones that clearly sound like one category; for the rest, add "
-               "your words with the `words` knob in fourier.toml (words = { KICKS = [\"bombo\"] }), "
-               "rename the folders (Kicks, Snares, Pads, ...), or give a pack its home in a library "
-               "overlay (sources.home).")
-    return out
-
-
-def _why_unrecognized(limit, master_dir=None):
-    from ..metadata.providers import active
-    from sqlalchemy import text as _sql
-
-    from ..packs.curate import placed_nowhere, unrecognized
-    with session_scope() as session:
-        if not session.execute(_sql("SELECT COUNT(*) FROM samples")).scalar():
-            console.print("No samples in the database yet: `fourier build` scans the library "
-                          "first, then this lists what no rule recognized.", markup=False,
-                          highlight=False)
-            return
-        if not active(session).fallback:
-            console.print("Sononym classifies this library: every sample it analyzed has its "
-                          "labels, so no name rule is needed.", markup=False, highlight=False)
-            return
-        rows = unrecognized(session)
-        nowhere = placed_nowhere(session, master_dir)
-        twins = _master_twins(session, rows, master_dir)
-    say = lambda line: console.print(line, markup=False, highlight=False, soft_wrap=True)
-    from ..metadata.rows import library_unscanned
-    with session_scope() as session:
-        unscanned = library_unscanned(session)
-    if unscanned:
-        say("This config's library isn't scanned yet (the database holds only other libraries' "
-            "samples): `fourier tools scan`, or a build, reads it; then this lists what no rule "
-            "recognized.")
-        return
-    if not rows:
-        say("Every sample is recognized by a name rule (or is a phrase, a wave or an instrument by "
-            "its name).")
-    for line in unrecognized_lines(rows, limit, _clap_placed(master_dir), twins):
-        say(line)
-    for line in placed_nowhere_lines(nowhere, limit):
-        say(line)
-
-
-def placed_nowhere_lines(nowhere, limit=0) -> list[str]:
-    """What `fourier why --unrecognized` says about the samples recognized by a name rule that
-    the last build placed nowhere (curate.placed_nowhere): how many, by label, the first
-    `limit`, and the next step. None (no build to read) says so."""
-    from collections import Counter
-
-    from ..places import library_rel
-    if nowhere is None:
-        return ["(Build first to see which recognized samples no category took.)"]
-    if not nowhere:
-        return []
-    by = Counter(lab for _r, labs in nowhere for lab in labs)
-    out = ["", f"{len(nowhere):,} recognized sample{'' if len(nowhere) == 1 else 's'} the last build placed "
-               f"nowhere (labels: {', '.join(f'{k} {n:,}' for k, n in by.most_common(6))}):"]
-    rows = sorted(((r.rel_path or library_rel(r.path or ""), labs) for r, labs in nowhere))
-    for rel, labs in rows[:limit]:
-        out.append(f"  {rel}  (recognized as {', '.join(labs)}, but no category took it)")
-    if limit and len(rows) > limit:
-        out.append(f"  ... and {len(rows) - limit:,} more")
-    out.append("A rule kept them out of the categories their labels name (keys out of SYNTH, a "
-               "drum word on a loop), or that category is off. `fourier why \"<name>\"` says which "
-               "rules each one met; a rename or the `words` knob can point it at another category.")
-    return out
 
 
 @main.command("diff", short_help="Show what changed between two builds.")
@@ -1672,17 +1490,6 @@ def _dry_run(cats, jobs=1):
     else:
         console.print("Time and what this library fills: can't estimate before the library is "
                       "analyzed (a build without --dry-run does it first).", highlight=False)
-    if n:
-        with session_scope() as session:
-            from ..metadata.providers import active
-            if active(session).fallback:
-                from ..packs.curate import unrecognized
-                un = unrecognized(session)
-                if un:
-                    for line in unrecognized_lines(un)[:1]:
-                        console.print(line + " The CLAP fallback places the ones that clearly sound like "
-                                      "one category; `fourier why --unrecognized` lists them.",
-                                      markup=False, highlight=False, soft_wrap=True)
     console.print("Home samples: the samples that call a category home, before its filters (an "
                   "instrument category: the candidates its own rules keep; wave categories have "
                   "none). Nothing was written.", highlight=False)

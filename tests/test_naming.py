@@ -252,3 +252,18 @@ def test_hats_named_by_a_long_phrase_pass_the_half_trait_rule():
     names = _name("HATS", cl, [[2.0, 0], [0, 2.0]], ["long hat", "washy hat"])
     assert names[0].startswith("open-long-tail"), names
     assert not any(n.split("-")[-1] in {"long", "tail"} and not n.endswith("long-tail") for n in names)
+
+
+def test_family_names_fit_a_device_set_cap(monkeypatch):
+    from fourier.packs import curate_config as cc
+    from fourier.packs import naming as N
+    assert N.family_cap() is None                                           # the M8's 44: as before
+    monkeypatch.setattr(cc, "FAMILY_NAME_MAX", 15)
+    assert N.family_cap() == 15
+    used = set()
+    a = N.fit_name("open-analog-clicky", 15, used)
+    assert len(a) <= 15 and a == "open-analog"
+    used.add(a)
+    b = N.fit_name("open-analog-dark", 15, used)
+    assert len(b) <= 15 and b != a and b.lower() not in used
+    assert len(N.fit_name("supercalifragilistic", 15, set())) <= 15

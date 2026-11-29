@@ -49,20 +49,6 @@ def test_with_sononym_the_steps_take_the_samples_it_analysed(db):
     assert _derived(db) == [1, 3]
 
 
-def test_without_sononym_every_sample_is_analysed(db):
-    from fourier.cli.enrich import _candidates, sononym_classifies
-    with S.session_scope() as s:
-        for i in (3, 1, 2):
-            _add(s, i, sononym=False)
-    with S.session_scope() as s:
-        assert not sononym_classifies(s)
-        assert [x.id for x in _candidates(s, Sample, SononymMeta).all()] == [1, 2, 3]
-    assert _derived(db) == [1, 2, 3]
-    r = CliRunner().invoke(__import__("fourier.cli", fromlist=["main"]).main,
-                           ["--db", str(db), "tools", "analyze", "--only", "derived"])
-    assert "All samples already have derived features" in r.output       # true now
-
-
 def test_nothing_scanned_is_one_line(db):
     from fourier.cli import main
     r = CliRunner().invoke(main, ["--db", str(db), "tools", "analyze", "--only", "derived"])

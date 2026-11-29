@@ -1,7 +1,7 @@
 """Libraries that aren't laid out vendor/pack/... with English names: the path words and
-their tokenizer, the `words` knob, the CLAP fallback, vendor detection (`vendors`), tempo
-folding from the tempo range (`tempo`, `fold`), the genre presets, tempos from folders, names
-and WAV chunks, the `sets` knob and the device-driven caps. Each is gated so a library with
+their tokenizer, the `words` knob, vendor detection (`vendors`), tempo folding from the tempo
+range (`tempo`, `fold`), the genre presets, tempos from names and WAV chunks, the `sets` knob
+and the device-driven caps. Each is gated so a library with
 Sononym and Live, on breaks-acid with first-folder vendors, builds as before (the synthetic
 golden proves it end to end)."""
 from collections import namedtuple
@@ -64,45 +64,6 @@ def test_words_knob(known, monkeypatch):
     assert SH.path_labels("Muestras/Bombo 01.wav") == {"kick"}
     assert SH.path_labels("Nappes/Nappe Douce.wav") == {"pad"}       # plural and the folder too
     assert SH.rules_version(SH.PATH) != before                         # the labels rebuild
-
-
-# --- the CLAP fallback ------------------------------------------------------------------------
-def test_clap_fallback_homes_only_a_clear_match(monkeypatch):
-    from fourier.packs import curate as C
-    rng = np.random.default_rng(0)
-    cats = [c for c, cfg in C.CATEGORIES.items() if cfg["kind"] in ("oneshot", "loop")]
-    anchors = {c: (lambda v: v / np.linalg.norm(v))(rng.standard_normal(16)) for c in cats}
-    monkeypatch.setattr(C, "_clap_anti", lambda cat: None)
-    kick = anchors["KICKS"]
-    assert C._clap_home(kick, anchors, oneshot=True, loop=False) == "KICKS"
-    assert C._clap_home(kick, anchors, oneshot=True, loop=False, misfiled={"KICKS"}) != "KICKS"
-    halfway = (anchors["KICKS"] + anchors["SNARES"]) / np.linalg.norm(anchors["KICKS"] + anchors["SNARES"])
-    assert C._clap_home(halfway, anchors, oneshot=True, loop=False) is None     # no clear winner
-    assert C._clap_home(anchors["STABS"], anchors, oneshot=True, loop=False) != "STABS"   # named only
-    assert C._clap_home(np.zeros(16), anchors, oneshot=True, loop=False) is None   # like nothing
-    assert C._clap_home(anchors["DRUMLOOPS"], anchors, oneshot=False, loop=True) == "DRUMLOOPS"
-    assert C._clap_home(kick, anchors, oneshot=False, loop=False) is None       # no shape, no home
-
-
-def test_clap_fallback_keeps_a_pitched_note_out_of_the_noise_drums(monkeypatch):
-    """A sample with one clear pitch (pYIN's root) that CLAP hears as a hat, cymbal, clap or
-    snare (a short bright FM note) isn't homed there, nor in CLAP's second guess, and the
-    sound model doesn't home it there either; a pitched kick or tom still is."""
-    from fourier.packs import curate as C
-    rng = np.random.default_rng(1)
-    cats = [c for c, cfg in C.CATEGORIES.items() if cfg["kind"] in ("oneshot", "loop")]
-    anchors = {c: (lambda v: v / np.linalg.norm(v))(rng.standard_normal(16)) for c in cats}
-    monkeypatch.setattr(C, "_clap_anti", lambda cat: None)
-    for cat in ("HATS", "CYMBALS", "CLAPS", "SNARES"):
-        assert C._clap_home(anchors[cat], anchors, oneshot=True, loop=False) == cat
-        assert C._clap_home(anchors[cat], anchors, oneshot=True, loop=False, pitched=True) is None
-        assert C._sound_home((cat, 0.99, 0.0), True, False) == cat
-        assert C._sound_home((cat, 0.99, 0.0), True, False, pitched=True) is None
-    for cat in ("KICKS", "TOMS"):
-        assert C._clap_home(anchors[cat], anchors, oneshot=True, loop=False, pitched=True) == cat
-        assert C._sound_home((cat, 0.99, 0.0), True, False, pitched=True) == cat
-    from fourier.metadata.rows import HOME_FIELDS
-    assert "own_root_midi" in HOME_FIELDS                  # the routing rows carry pYIN's root
 
 
 # --- vendors -------------------------------------------------------------------------------
@@ -246,26 +207,10 @@ def test_wav_chunks(tmp_path):
 Row = namedtuple("Row", "filename rel_path path duration_s acid_bpm acid_beats")
 
 
-@pytest.mark.parametrize("row, want", [
-    (Row("Beat bpm120.wav", "A/Beat bpm120.wav", "/l/A/Beat bpm120.wav", 3.5, None, None), (120.0, "name")),
-    (Row("Beat bpm125.wav", "A/Beat bpm125.wav", "/l/A/Beat bpm125.wav", 3.5, None, None), (None, None)),  # 7.29 beats
-    (Row("Groove96.wav", "A/Groove96.wav", "/l/A/Groove96.wav", 10.0, None, None), (96.0, "name")),
-    (Row("T120.wav", "A/T120.wav", "/l/A/T120.wav", 7.0, None, None), (None, None)),   # not whole bars
-    (Row("Groove 01.wav", "Loops/174/Groove 01.wav", "/l/Loops/174/Groove 01.wav", 4 * 4 * 60 / 174, None, None),
-     (174.0, "folder")),
-    (Row("Beat A.wav", "Loops/Beat A.wav", "/l/Loops/Beat A.wav", 7.5, 128.0, 16), (128.0, "acid")),
-    (Row("Beat B.wav", "Loops/Beat B.wav", "/l/Loops/Beat B.wav", 8.0, None, 16), (120.0, "acid")),
-])
-def test_tempo_sources_without_sononym(row, want):
-    from fourier.packs import curate as C
-    assert C._resolve_tempo(row.filename, row.duration_s, None, None, C._fallback_tempos(row)) == want
-    assert C._resolve_tempo(row.filename, row.duration_s, None, None) == (None, None)   # with Sononym: as before
-
-
 def test_the_name_still_wins():
     from fourier.packs import curate as C
     row = Row("Beat 125bpm.wav", "Loops/174/Beat 125bpm.wav", "/l/x", 7.68, 128.0, 16)
-    assert C._resolve_tempo(row.filename, row.duration_s, None, None, C._fallback_tempos(row)) == (125.0, "name")
+    assert C._resolve_tempo(row.filename, row.duration_s, 128.0, None) == (125.0, "name")
 
 
 # --- sets and the devices' caps ------------------------------------------------------------------

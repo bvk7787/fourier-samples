@@ -1418,8 +1418,8 @@ def _clap_step(w: _Wizard, clap) -> None:
 
 def _sound_model_note(sound_model, config: Path | None, shown: str,
                       clap_ready: bool = True) -> None:
-    """After the CLAP step: what the first build does with it, the sound model (without
-    Sononym: trained on the library's own names, metadata/train.maybe_train), and
+    """After the CLAP step: what the first build does with it, the sound model (trained on the
+    library's own names by `fourier tools train`), and
     --no-sound-model / --sound-model writing SOUND_TRAIN to the config. With CLAP skipped
     (not clap_ready), no word on what a build does with it: the step said a build needs it."""
     import tomllib
@@ -1823,8 +1823,7 @@ def check_providers(session) -> list[tuple]:
         return out
     try:
         a = P.active(session)
-        out.append((OK, "classifier", "the built-in path and audio providers" if a.fallback
-                    else ", ".join(a.classifiers)))
+        out.append((OK, "classifier", ", ".join(a.classifiers)))
     except Exception as e:           # a provider named in fourier.toml without its data
         out.append((FAIL, "providers", str(e)))
     return out
@@ -2122,8 +2121,7 @@ def doctor_rows() -> list[tuple]:
 @click.pass_context
 def doctor(ctx):
     """Check what a build needs: the config, the library and its database (and how many of
-    its files a cloud drive keeps only online), the providers (Sononym, Live, the built-in
-    fallback), the analysis, the CLAP model and index, and the devices, and estimate the
+    its files a cloud drive keeps only online), the providers (Sononym, Live), the analysis, the CLAP model and index, and the devices, and estimate the
     analysis and build time (from this machine's last runs, else built-in reference rates).
     OK is ready, WARN worth a look, NEXT what the first build does itself (scan, analyze, index,
     download the model) and FAIL what would stop a build; it exits non-zero only on a FAIL.

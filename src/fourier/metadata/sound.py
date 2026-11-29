@@ -23,15 +23,11 @@ labels and descriptors of the "sononym" and "ableton" providers, sononym_meta, t
 sample_features columns computed from Sononym's readings, samples.ableton_tags). FORBIDDEN
 names them; tests/test_sound_model.py checks this module and the trainer never read them.
 
-Routing (packs/curate.py compute_homes) reads the labels only without Sononym: a sample no
-name rule recognized, or one only the folders above its own (a pack's or vendor's name)
-describe, is homed where the model is confident (curate.SOUND_MODEL_MIN,
-SOUND_MODEL_OVERRIDE_MIN). With Sononym the labels are a report (`fourier why`, `fourier
-tools db-stats --disagreements`) and route nothing.
+The labels are a report (`fourier why`, `fourier tools db-stats --disagreements`) and route
+nothing: Sononym classifies.
 
-The weights are the user's own: trained on their library (the analysis's sound step trains
-them without Sononym when the names label enough samples, metadata/train.maybe_train; or
-`fourier tools train`) into the Fourier home (<home>/sound_model.npz), since a sample
+The weights are the user's own: trained on their library (`fourier tools train`) into the
+Fourier home (<home>/sound_model.npz), since a sample
 library's licence is its owner's and Fourier ships none. $FOURIER_SOUND_MODEL names another
 file, or "off" for none. Without weights, or for a sample whose embedding came from another
 CLAP model than the one the weights were trained on, the provider labels nothing and

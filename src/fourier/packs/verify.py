@@ -134,7 +134,6 @@ class _Ctx:
         self.prof = prof          # {src path: (n_events, regularity, echo, file_hash)} or None
         self.extra = None         # {src path: (chroma_concentration, harmonicity)} or None
         self.phrase = None        # {src paths that curate._is_phrase calls a phrase} or None
-        self.fallback = False     # the build classified without Sononym (names read bare notes)
         self.copies = None        # [((cat, src), (cat, src))] one recording in two categories, or None (no DB)
         self.hat_s = None         # {src path: how long it sounds (rules._hat_seconds)} or None (no DB)
         self.copies_within = None  # [((cat, src), (cat, src))] one recording twice in one category, or None
@@ -698,7 +697,7 @@ def check_pitch(ctx):
     # warning too.
     off, alone, fifth, bare = [], [], [], []
     for c, e in tonal:
-        if e.get("retune") is None and C._name_root_pc(os.path.basename(e["out"]), bare=ctx.fallback) != 0:
+        if e.get("retune") is None and C._name_root_pc(os.path.basename(e["out"])) != 0:
             continue
         rs, rt = e.get("root_src"), float(e.get("retune") or 0.0)
         py = (ctx.pyin or {}).get(e["src"])
@@ -836,7 +835,7 @@ def check_routing(ctx):
         if e.get("loop_row") or "class.loop" in lab or "class.oneshot" not in lab:
             return None
         fn = os.path.basename(e["src"])
-        return C._drum_name_wins(fn, lab, e.get("ableton"), _rel(e["src"]), ctx.fallback) \
+        return C._drum_name_wins(fn, lab, e.get("ableton"), _rel(e["src"])) \
             or C._drum_folder_wins(fn, lab, e.get("ableton"), _rel(e["src"]))
     # loops are exempt, as in the build (_row_override): by Sononym's class (recorded as
     # loop_row) or Ableton's "Loop" tag
@@ -1022,8 +1021,7 @@ def check_routing(ctx):
         fn = os.path.basename(e["src"])
         # (in ACOUSTIC and PIANO only a drum a classifier agrees on, as the build has it)
         want = drum_wins(e) if kind == "instrument" else SCRATCH_HOME if C._scratch_named(
-            fn, _rel(e["src"])) else C._drum_named_in(fn, _rel(e["src"]), ctx.fallback, e.get("labels"),
-                                                       e.get("ableton"))
+            fn, _rel(e["src"])) else C._drum_named_in(fn, _rel(e["src"]), e.get("labels"), e.get("ableton"))
         # (a name override wins, as in the build: "Kick_Cowbell_02" is a cowbell)
         if want and want != c and ctx.misf.get(e["src"]) != want \
                 and want not in _reach.misfiled(e["src"], _hash_of(ctx, e["src"]),
@@ -1066,14 +1064,12 @@ def check_routing(ctx):
         else:
             # the build's own test (curate._is_phrase) on each source row; a Keep is exempt, and
             # a phrase rated Misfiled in PHRASES may live in a one-shot folder
-            # (a phrase-marked loop CLAP heard as a drum loop, without Sononym, is the drum loops')
             out = [(c, e["out"]) for c, e in ctx.entries if c != PH and not ctx.pinned(c, e)
-                   and e["src"] in ctx.phrase and ctx.misf.get(e["src"]) != PH and not e.get("rehomed")]
+                   and e["src"] in ctx.phrase and ctx.misf.get(e["src"]) != PH]
             yield Result(FAIL if out else PASS, "no musical phrases outside PHRASES "
                          "(one-shot folders hold one-shots)", _fmt(out))
-            # (a drum-loop candidate CLAP heard as a phrase, without Sononym, is PHRASES')
             non = [e["out"] for c, e in ctx.entries if c == PH and not ctx.pinned(c, e)
-                   and e["src"] not in ctx.phrase and not e.get("rehomed")]
+                   and e["src"] not in ctx.phrase]
             yield Result(FAIL if non else PASS, "PHRASES holds only musical phrases", _fmt(non))
         notempo = [e["out"] for c, e in ctx.entries if c == PH and not ctx.pinned(c, e) and not e.get("bpm")]
         yield Result(FAIL if notempo else PASS, "every phrase has a whole-bar tempo", _fmt(notempo))
@@ -1358,13 +1354,13 @@ def check_audio(ctx):
     from .curate_config import RETUNE_CATS, RETUNE_MAX_SEMIS
     rt = [(c, e["out"], e.get("retune")) for c, e in ctx.entries if c in RETUNE_CATS and not e.get("loop_row")
           and (e.get("retune") is None and not e.get("pitch_conflict")
-               and C._retune_shift(c, os.path.basename(e["src"]), None, bare=ctx.fallback)[0] is not None
+               and C._retune_shift(c, os.path.basename(e["src"]), None)[0] is not None
                or (e.get("retune") is not None and abs(e["retune"]) > _retune_limit(c) + 1e-6))]
     yield Result(FAIL if rt else PASS, "tonal one-shots with a named root retuned to C (at most 6 semitones, "
                  "3 in " + "/".join(sorted(RETUNE_MAX_SEMIS)) + ")", _list(rt))
     stale = [(c, e["out"]) for c, e in ctx.entries if c in RETUNE_CATS and e.get("retune") is not None
              and e.get("root_src") == "name"
-             and C._name_root_pc(os.path.basename(e["out"]), bare=ctx.fallback) not in (0, None)]
+             and C._name_root_pc(os.path.basename(e["out"])) not in (0, None)]
     for c, e in ctx.entries:          # ...and a detected root's note left in the name ("Saw2D1")
         if c in RETUNE_CATS and e.get("retune") is not None and e.get("root_midi") is not None:
             pc = int(round(e["root_midi"])) % 12
@@ -1481,8 +1477,8 @@ def _pyin_readings(ctx, session=None):
 
 def _son_roots(ctx, session):
     """{source: the root the build retunes from} of the master's tonal one-shots
-    (metadata.resolve.root: Sononym's base note when sure enough, else a chunk's without
-    Sononym), or None without the database."""
+    (metadata.resolve.root: Sononym's base note when sure enough), or None without the
+    database."""
     if session is None:
         return None
     from ..metadata import resolve as _resolve
@@ -1491,9 +1487,9 @@ def _son_roots(ctx, session):
     want = {e["src"] for c, e in ctx.entries if c in RETUNE_CATS and not e.get("loop_row")}
     if not want:
         return {}
-    rows = fetch(session, sample_select("path", "base_note", "base_note_confidence", "root_note", session=session))
+    rows = fetch(session, sample_select("path", "base_note", "base_note_confidence", session=session))
     return {r.path: v for r in rows if r.path in want
-            and (v := _resolve.root(r, ctx.fallback).value) is not None}
+            and (v := _resolve.root(r).value) is not None}
 
 
 def verify_master(master_dir, session=None, audio=True, store_path=None, log=print, detail=False):
@@ -1519,9 +1515,7 @@ def verify_master(master_dir, session=None, audio=True, store_path=None, log=pri
             "path", "rel_path", "filename", "duration_s", "ableton_tags",
             "classes", "categories", "bpm", "tempo_bpm", "harmonicity", "onset_rate_hz",
             "attack_time_ms", "decay_time_ms", session=session)))
-        _fb = C._fallback(session)
-        ctx.fallback = _fb
-        ctx.phrase = {r.path for r in rows if r.path in srcs and C._is_phrase(r, _fb)}
+        ctx.phrase = {r.path for r in rows if r.path in srcs and C._is_phrase(r)}
         ctx.dur = {r.path: r.duration_s for r in rows if r.path in srcs and r.duration_s is not None}
         ctx.hat_s = {r.path: C._hat_seconds(r.duration_s, r.attack_time_ms, r.decay_time_ms)
                      for r in rows if r.path in srcs}

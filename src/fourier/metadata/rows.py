@@ -23,18 +23,15 @@ value the build uses came from.
 A sample the last walk of its library folder marked missing (moved, renamed, deleted or
 unreadable: table missing_files) is no candidate: sample_select leaves it out.
 
-The classifier is Sononym when the build uses it, else the fallback providers, path and
-audio (metadata/providers.py decides; pass the session to sample_select and like_any so
-they follow it). A sample is a candidate only if the classifier looked at it (its
-"analysed" descriptor): with Sononym an `import scan` file nobody analysed never is; with
-the fallback every file is. Features are optional. Without Sononym, "classes" is the
-fallback's shape ("OneShot" / "Loop") and "categories" (Sononym's own names) is empty.
+The classifier is Sononym (metadata/providers.py says which providers are in use; pass the
+session to sample_select and like_any so they follow it). A sample is a candidate only if
+Sononym looked at it (its "analysed" descriptor): an `import scan` file nobody analysed
+never is. Features are optional.
 
 labels and descriptors are rebuilt by the importers (metadata/store.py, shadow.py).
 `ensure_current()` rebuilds a provider in use when its sample count doesn't match its
-source (a database from before they existed, a test that wrote a source directly), and
-labels again the built-in providers' new and changed samples (shadow.plan); a worker
-process never rebuilds, it stops and says so.
+source (a database from before they existed, a test that wrote a source directly); a
+worker process never rebuilds, it stops and says so.
 """
 from __future__ import annotations
 
@@ -46,14 +43,12 @@ from sqlalchemy import Select, and_, func, literal, select, text
 from sqlalchemy.orm import aliased
 
 from ..db.models import Descriptor, MissingFile, Sample, SampleFeatures
-from . import shadow
 from .providers import Active, active
 from .store import ABLETON, ANALYSED, CANONICAL_KIND, SONONYM, SOURCES, covered_count, rebuild
 from . import resolve as _res
 
 CLASSIFIER = "classifier"   # LABEL_FIELDS role: whichever providers classify (providers.py)
 _SONONYM_ONLY = Active((SONONYM, ABLETON), (SONONYM,), (ABLETON,), "default")
-_SHAPE = {"class.oneshot": "OneShot", "class.loop": "Loop"}    # canonical class -> "classes"
 
 _SAMPLE = {
     "id": Sample.id, "rel_path": Sample.rel_path, "path": Sample.path, "filename": Sample.filename,
@@ -95,28 +90,24 @@ FIELDS = (*_SAMPLE, *LABEL_FIELDS, *DESCRIPTOR_FIELDS, *_FEATURES, *PINNED_DESCR
 _FILE = "file"                      # the file itself: its path, header and hash
 _SAMPLE_SOURCE = {"acid_bpm": _res.ACID, "acid_beats": _res.ACID, "root_note": _res.CHUNK}
 _SONONYM_FEATURES = {"sub_weight", "bpm_reliable"}     # legacy, computed from Sononym's
-# without Sononym, the fallback providers' descriptors: harmonicity is the audio provider's
-# (HPSS), bpm the path provider's (a tempo written in the path); the rest none gives
-_FALLBACK_DESCRIPTOR = {"harmonicity": _res.AUDIO, "bpm": _res.NAME}
 
 
 def field_source(f: str, act: Active | None = None) -> str | None:
     """Where a field's value comes from, for these providers (None: Sononym and Live): one
-    source per field ("file", "ableton", or a resolve.py source; "fourier:name+audio" for
-    the fallback's labels, the name's where it has one, else the audio's). None: no
-    provider in use gives it."""
+    source per field ("file", "ableton", or a resolve.py source). None: no provider in use
+    gives it."""
     act = act or _SONONYM_ONLY
     if f in _SAMPLE:
         return _SAMPLE_SOURCE.get(f, _FILE)
     if f in LABEL_FIELDS:
         prov, _kind = LABEL_FIELDS[f]
         if prov == CLASSIFIER:
-            return _res.SONONYM if not act.fallback else f"{_res.NAME}+audio"
+            return _res.SONONYM
         if prov not in act.names:
             return None
         return _res.SONONYM if prov == SONONYM else prov
     if f in DESCRIPTOR_FIELDS:
-        return _res.SONONYM if not act.fallback else _FALLBACK_DESCRIPTOR.get(f)
+        return _res.SONONYM
     if f in PINNED_DESCRIPTORS:
         return _res.SONONYM if PINNED_DESCRIPTORS[f][0] in act.names else None
     if f in _FEATURES:
@@ -230,7 +221,7 @@ _OUTSIDE: dict = {}
 def outside_library(session) -> frozenset:
     """Ids of the samples under none of the configured library folders: another library
     whose config (`fourier --config`) shares this home's database. Curation, the library
-    scale, doctor, `build --dry-run`, `why --unrecognized` and search leave them out. Empty
+    scale, doctor, `build --dry-run` and search leave them out. Empty
     (nothing left out) unless the database holds samples under a configured folder and
     others under none: a database whose every sample is under the configured folders is
     read exactly as before, and so is one whose library isn't configured (no `library`).
@@ -387,25 +378,16 @@ def fetch(session, query: Select) -> list:
     pk = set()
     for k in lab:
         prov, kind = LABEL_FIELDS[k]
-        if prov != CLASSIFIER:
-            pk.add((prov, kind))
-        elif not act.fallback:
-            pk.add((SONONYM, kind))
-        else:                                 # fallback: everything comes from canonical labels
-            pk |= {(c, CANONICAL_KIND) for c in act.classifiers}
+        pk.add((SONONYM if prov == CLASSIFIER else prov, kind))
     sid_at = keys.index("id") if "id" in keys else keys.index(_SID)
     got = _labels(session, [r[sid_at] for r in raw], sorted(pk))
     out = []
     for r in raw:
         d = dict(zip(keys, r))
         mine = got.get(r[sid_at], {})
-        canon = _fallback_canonical(mine, act.classifiers) if act.fallback else None
         for k in lab:
             prov, kind = LABEL_FIELDS[k]
-            if prov == CLASSIFIER and act.fallback:
-                d[k] = (canon if kind == CANONICAL_KIND
-                        else [_SHAPE[c] for c in canon if c in _SHAPE] if kind == "class" else [])  # type: ignore[union-attr]
-            elif prov == CLASSIFIER:
+            if prov == CLASSIFIER:
                 d[k] = list(mine.get((SONONYM, kind), ()))
             elif prov not in act.names:
                 d[k] = None                           # a provider this build doesn't use
@@ -415,18 +397,6 @@ def fetch(session, query: Select) -> list:
                 d[k] = list(mine.get((prov, kind), ()))
         out.append(rowtype(*(d[k] for k in want)))
     return out
-
-
-def _fallback_canonical(mine, classifiers) -> list:
-    """The fallback classifiers' labels merged: every category label any of them gives, and
-    the shape (one-shot / loop) from the first that has one."""
-    labels, shape = set(), None
-    for prov in classifiers:
-        got = mine.get((prov, CANONICAL_KIND), ())
-        labels |= {x for x in got if x not in _SHAPE}
-        if shape is None:
-            shape = [x for x in got if x in _SHAPE] or None
-    return sorted(labels | set(shape or ()))
 
 
 def _labels(session, ids, pk) -> dict:
@@ -465,14 +435,7 @@ def like_any(field: str, values, prefix: str, quoted: bool = False, session=None
     prov, kind = LABEL_FIELDS[field]
     provs = [prov]
     if prov == CLASSIFIER:
-        provs = [SONONYM] if not act.fallback else list(act.classifiers)
-        if act.fallback:                     # the fallback has only canonical labels
-            if kind == "category":
-                return "1 = 0", {}
-            if kind == "class":
-                back = {v: k for k, v in _SHAPE.items()}
-                values = [back.get(v, v) for v in values]
-            kind = CANONICAL_KIND
+        provs = [SONONYM]
     elif prov not in act.names:
         return "1 = 0", {}
     params = {f"{prefix}{i}": (v if quoted else f"%{v}%") for i, v in enumerate(values)}
@@ -492,30 +455,17 @@ _CURRENT: set = set()
 
 def ensure_current(session, log=lambda m: None) -> bool:
     """Rebuild a provider's labels and descriptors if they don't cover its source (sample
-    counts differ); a built-in provider's only for its new and changed samples (shadow.plan).
-    Returns True when it rebuilt. Checked once per database per process."""
+    counts differ). Returns True when it rebuilt. Checked once per database per process."""
     key = str(session.get_bind().url)
     if key in _CURRENT:
         return False
     import multiprocessing as mp
     act = active(session)
     rebuilt = False
-    todo: list[tuple[str, Any, Any]] = [(p, covered_count, rebuild) for p in SOURCES if p in act.names]
-    if act.fallback:
-        todo += [(p, shadow.covered_count, None) for p in act.classifiers]
     from ..db.session import is_read_only
     worker = mp.parent_process() is not None
-    for prov, count, build in todo:
-        if build is None and not worker and not is_read_only():
-            # a built-in provider: only its new and changed samples are labelled again
-            pl = shadow.plan(session, prov)
-            if pl:
-                log(pl.said())
-                shadow.update(session, prov, pl)
-                session.commit()
-                rebuilt = True
-            continue
-        need, have = count(session, prov)
+    for prov in (p for p in SOURCES if p in act.names):
+        need, have = covered_count(session, prov)
         if have == need:
             continue
         if is_read_only():           # build --dry-run: estimates from the labels as they are
@@ -529,7 +479,7 @@ def ensure_current(session, log=lambda m: None) -> bool:
         log(f"metadata: updating the {prov} labels ({need - have:,} of {need:,} samples new or "
             f"changed)" if have < need else
             f"metadata: updating the {prov} labels ({have - need:,} samples gone)")
-        build(session, prov)
+        rebuild(session, prov)
         session.commit()
         rebuilt = True
     _CURRENT.add(key)

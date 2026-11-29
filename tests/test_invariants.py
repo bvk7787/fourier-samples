@@ -407,12 +407,11 @@ def test_a_pyin_fill_never_lands_on_a_c_its_numbered_set_plays(monkeypatch):
 
 
 def test_a_bare_c_the_build_cant_check_warns(tmp_path):
-    """A name's note without an octave ("Qzv Bass 01 C", read without Sononym) isn't checked
-    against the audio by the build: a pitch reading elsewhere warns instead of failing."""
+    """A name's note without an octave ("Qzv Bass 01 C") isn't checked against the audio by
+    the build: a pitch reading elsewhere warns instead of failing."""
     files = [dict(cat="SUB", fam="bass", fn="Qzv_Bass_01_C.wav", y=_tone(), src="Acme/Bass/Qzv Bass 01 C.wav",
                   retune=0.0, root_src="name")]
     ctx = _ctx(tmp_path, files)
-    ctx.fallback = True
     ctx.pyin = {f"{LIB}/Acme/Bass/Qzv Bass 01 C.wav": 33.0}
     res = list(check_pitch(ctx))
     assert _level(res, "files retuned to C or named for it play C") == PASS

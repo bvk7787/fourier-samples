@@ -4,11 +4,9 @@
     python -m fourier.metadata.train --db <database> [--ratings ratings.json] [--index clap_index.npz]
         [--out sound_model.npz] [--report sound_model_report.md]
 
-Without Sononym, the analysis's sound step trains one by itself (maybe_train): when there's
-none yet and the library's own names label enough samples across enough packs
-(curate_config.SOUND_TRAIN_MIN_LABELS, SOUND_TRAIN_MIN_PACKS), and again when the labelled
-samples have grown (SOUND_RETRAIN_GROWTH). The weights stay in the Fourier home: they are
-learned from the user's own library, whose licences are the user's, so Fourier ships none.
+The weights stay in the Fourier home: they are learned from the user's own library, whose
+licences are the user's, so Fourier ships none. With Sononym the model routes nothing: its
+labels are a report (`fourier why`).
 
 What it learns from (its labels): the pack makers' own folder and file names, read by the path
 provider's rules (sound.training_label: a category word in the file's own name or folder), and
@@ -619,9 +617,7 @@ def summary_lines(got: dict) -> list:
     if got.get("kept", True):
         out.append(f"Weights: {got['out']} (they stay on this machine); report: {got['report']}.")
     else:
-        out.append(f"Not kept: {got['why']}. The CLAP fallback places what no name rule "
-                   f"recognizes; a build tries again once your library has grown. Report: "
-                   f"{got['report']}.")
+        out.append(f"Not kept: {got['why']}. Report: {got['report']}.")
     return out
 
 
@@ -673,61 +669,6 @@ def train_and_keep(session, out=None, keep_anyway=False, log=lambda m: None, **k
         verdict = f"Not kept: {why}."
     with report.open("a") as f:
         f.write(f"\n## Verdict\n\n{verdict}\n")
-    return got
-
-
-def maybe_train(session, log=print) -> dict | None:
-    """Train when a build should (the analysis's sound step): without Sononym, with training
-    on (SOUND_TRAIN) and no $FOURIER_SOUND_MODEL, when the Fourier home has no weights yet
-    and the library's own names label SOUND_TRAIN_MIN_LABELS samples across
-    SOUND_TRAIN_MIN_PACKS packs, or when the labelled samples have grown by
-    SOUND_RETRAIN_GROWTH (and by RETRAIN_MIN_NEW) since the home's weights were trained, or
-    since a model was last discarded as unreliable. It keeps a model only when it's reliable
-    (train_and_keep). Returns the summary, or None (and says why when it matters)."""
-    from ..packs import curate_config as C
-    from .providers import active
-    if os.environ.get(S.MODEL_ENV, "").strip() or not C.SOUND_TRAIN:
-        return None
-    if not active(session).fallback:            # Sononym classifies: the model routes nothing
-        return None
-    import json
-    have = default_out()
-    trained_on = None
-    if have.is_file():
-        try:
-            trained_on = S.load(have).trained_on
-        except S.SoundModelError:
-            trained_on = None                    # unreadable: train a new one
-        if trained_on is not None and not trained_on:
-            return None                          # made by hand (no count): left alone
-    try:                                         # the last model discarded as unreliable
-        tried = int(json.loads(have.with_name(SKIPPED_NAME).read_text())["labelled"])
-    except (OSError, ValueError, KeyError, TypeError):
-        tried = 0
-    base = max(trained_on or 0, tried)
-    n, packs, n_emb = label_counts(session)
-    if not n_emb:
-        return None
-    if base:
-        if n < max(base * (1 + C.SOUND_RETRAIN_GROWTH), base + RETRAIN_MIN_NEW):
-            return None
-        log(f"Training the sound model again: {n:,} samples your library's names label now, "
-            f"{base:,} when it was last trained.")
-    elif n < C.SOUND_TRAIN_MIN_LABELS or packs < C.SOUND_TRAIN_MIN_PACKS:
-        log(f"No sound model yet: your library's own names label {n:,} samples across {packs:,} "
-            f"packs, and training needs {C.SOUND_TRAIN_MIN_LABELS:,} across "
-            f"{C.SOUND_TRAIN_MIN_PACKS}. The CLAP fallback places what no name rule recognizes.")
-        return None
-    else:
-        log(f"Training a sound model on your library ({n:,} samples its own names label, "
-            f"{packs:,} packs): about a minute, once.")
-    try:
-        got = train_and_keep(session)
-    except SystemExit as e:
-        log(f"No sound model: {e}")
-        return None
-    for line in summary_lines(got):
-        log(line)
     return got
 
 
