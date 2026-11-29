@@ -54,6 +54,7 @@ def test_no_config_resolves_nothing(cfg):
     assert r.values == {} and r.files == []
 
 
+@pytest.mark.spec("YOURS-2.2")
 def test_precedence_default_preset_overlay_config_set(cfg):
     _write(cfg, 'preset = "presets/style.yaml"\noverlay = "presets/mine.yaml"\n'
                 '[advanced]\nMONO_CATS = ["SUB"]\n')

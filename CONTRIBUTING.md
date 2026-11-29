@@ -54,6 +54,9 @@ agreement may be closed.
 
 ## What a pull request needs
 
+- **Specs.** A change to what users do or see changes its spec in `specs/` in the same pull
+  request, and the tests that prove a scenario carry its ID (`@pytest.mark.spec("BUILD-1.3")`).
+  [specs/README.md](specs/README.md) says how; `pytest tests/test_specs.py` checks it.
 - **Tests.** A behavior change comes with a test. Curation changes also run the synthetic
   golden (`python tests/golden/synthetic_build.py /tmp/syn --check`). If the change is meant to
   alter the output, regenerate the golden with `--update` and say in the pull request what moved

@@ -318,6 +318,7 @@ def test_the_floor_readmits_loops_only_their_harmonicity_keeps_out(monkeypatch):
     assert len(rec) == 1 and "too_harmonic_readmitted" not in st
 
 
+@pytest.mark.spec("UPDATE-2.2")
 def test_too_few_counts_each_gate_apart():
     """A category left empty says how many each gate took: the CLAP gate and the harmonicity
     gate are counted apart."""

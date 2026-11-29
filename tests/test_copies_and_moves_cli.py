@@ -67,6 +67,7 @@ def test_a_byte_identical_copy_is_named_and_counted(box):
     assert other.rsplit("/", 1)[1] not in out, out
 
 
+@pytest.mark.spec("UPDATE-1.4")
 def test_a_renamed_library_folder_moves_files_and_the_master_keeps_them(box):
     b = box
     before = {s.replace("/Vendor C/", "/Vendor C Audio/"): v for s, v in _entries(b).items()}

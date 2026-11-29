@@ -53,6 +53,7 @@ def built(tmp_path_factory):
     return b
 
 
+@pytest.mark.spec("BUILD-4.1")
 def test_a_missing_or_empty_library_folder_stops_the_build(built):
     b = built
     before = _manifest(b)
@@ -75,6 +76,7 @@ def test_a_missing_or_empty_library_folder_stops_the_build(built):
     assert b.db("SELECT COUNT(*) FROM missing_files")[0][0] == 0
 
 
+@pytest.mark.spec("BUILD-4.2")
 def test_sources_gone_from_disk_stop_the_build_until_scanned(built):
     b = built
     before = _manifest(b)
@@ -145,6 +147,7 @@ def _store(b):
     return json.loads(p.read_text()).get("ratings", {}) if p.exists() else {}
 
 
+@pytest.mark.spec("UPDATE-1.4")
 def test_a_renamed_folder_takes_its_keep_ratings_along(built):
     """The walk sees the same content at a new path with the old path gone: a move. Its
     analysis and its ratings follow it, so the Keep stays a Keep of the file where it is now,
@@ -189,6 +192,7 @@ def test_a_keep_whose_file_is_gone_warns_and_can_be_cleared(built):
     assert "Keep rating cleared" in out and gone not in _store(b)
 
 
+@pytest.mark.spec("BUILD-4.3")
 def test_an_unplugged_linked_pack_stops_the_build(built):
     """A folder symlink whose target isn't there (a drive not plugged in) is reported like a
     missing library folder: the build stops before anything changes, unless --allow-missing."""

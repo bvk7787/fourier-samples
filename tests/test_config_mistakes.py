@@ -67,6 +67,7 @@ def test_an_overlay_that_is_a_list_is_a_config_error(cfg):
         _resolve(cfg, 'overlay = "mine.yaml"\n')
 
 
+@pytest.mark.spec("YOURS-2.3")
 def test_a_yaml_mistake_names_its_line_in_plain_words(cfg):
     (cfg / "mine.yaml").write_text("advanced:\n  TEMPO_BANDS: [60, 75\n  X: [\n")
     with pytest.raises(ConfigError) as e:

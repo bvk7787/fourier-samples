@@ -49,6 +49,7 @@ def test_unchanged_category_is_left_out_of_the_changelog():
     assert "0 files added, 0 removed, 0 folders renamed." in md and "## " not in md
 
 
+@pytest.mark.spec("UPDATE-2.1")
 def test_archive_then_changelog_against_the_last_build(tmp_path):
     assert B.write_changelog(_master(tmp_path / "m0", OLD), log=lambda *a: None) is None   # nothing archived yet
     dest = B.archive_build(_master(tmp_path / "m1", OLD))

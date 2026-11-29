@@ -50,6 +50,7 @@ def test_path_words_and_tokenizer(rel, labels):
     assert SH.path_labels(rel) == labels
 
 
+@pytest.mark.spec("YOURS-3.1")
 def test_words_knob(known, monkeypatch):
     got = dict((k, v) for _, k, v in knobs.apply({"words": {"kicks": ["Bombo", "kck"], "PADS": "nappe"}}, known))
     assert got == {"curate_config.PATH_WORDS": {"KICKS": ["bombo", "kck"], "PADS": ["nappe"]}}

@@ -61,6 +61,7 @@ def _scan(monkeypatch, tmp_path):
     return r, ran
 
 
+@pytest.mark.spec("SAFE-3.1")
 def test_a_second_writer_stops_and_names_the_first(other_scan, monkeypatch, tmp_path):
     r, ran = _scan(monkeypatch, tmp_path)
     out = " ".join(r.output.split())
@@ -71,6 +72,7 @@ def test_a_second_writer_stops_and_names_the_first(other_scan, monkeypatch, tmp_
     assert "run this again once it finishes" in out
 
 
+@pytest.mark.spec("SAFE-3.1")
 def test_a_build_stops_too(other_scan, monkeypatch, tmp_path):
     from fourier.cli import enrich as E
     monkeypatch.setattr(E, "run_analysis", lambda *a, **k: pytest.fail("analysis ran"))
@@ -112,6 +114,7 @@ sys.stdin.read()
 """
 
 
+@pytest.mark.spec("SAFE-3.1")
 @pytest.mark.skipif(not hasattr(os, "fork"), reason="no fork")
 def test_a_worker_left_by_a_killed_run_doesnt_keep_the_lock(monkeypatch, tmp_path):
     """A run killed outright (kill -9, the OOM killer) can leave forked pool workers behind;

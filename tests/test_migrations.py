@@ -1,4 +1,5 @@
 """Numbered database migrations (fourier/db/migrations.py)."""
+import pytest
 from sqlalchemy import create_engine, text
 
 from fourier.db import migrations as M
@@ -11,6 +12,7 @@ def test_a_new_database_is_at_the_latest_version(tmp_path):
     assert M.current(e) == M.LATEST and M.migrate(e) == []
 
 
+@pytest.mark.spec("UPDATE-4.2")
 def test_a_migration_runs_once_after_a_backup(tmp_path, monkeypatch):
     db = tmp_path / "lib.db"
     e = create_engine(f"sqlite:///{db}")

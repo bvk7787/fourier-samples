@@ -294,6 +294,7 @@ def _has(out, text):
     return "".join(text.split()) in "".join(out.split())
 
 
+@pytest.mark.spec("BUILD-1.1", "BUILD-1.2", "BUILD-1.3", "LOAD-1.1", "SAFE-1.1", "SETUP-3.2", "UPDATE-1.3", "BUILD-1.5", "LOAD-1.3")
 @pytest.mark.slow
 def test_a_first_run_without_sononym_or_live(box):
     b = box
@@ -402,6 +403,7 @@ def test_sync_before_any_render_says_to_render(tmp_path):
     assert "no render yet: run `fourier render m8_tracker`" in out
 
 
+@pytest.mark.spec("YOURS-2.2")
 def test_config_show_is_readable(tmp_path):
     b = Sandbox(tmp_path)
     toml = b.user / ".config" / "fourier" / "fourier.toml"
@@ -420,14 +422,17 @@ def test_config_show_is_readable(tmp_path):
     assert "TEMPO_BANDS = [" in flat and "your fourier.toml (tempo)" in flat
 
 
+@pytest.mark.spec("DEMO-1.3")
 def test_help_and_doctor_create_no_database(tmp_path):
     b = Sandbox(tmp_path)
     b.run("--help")
     b.run("doctor", "--help")
     b.run("doctor", ok=False)
-    assert not b.home.exists() or not any(b.home.glob("library.*")), list(b.home.iterdir())
+    assert not b.home.exists(), list(b.home.iterdir())
+    assert not (b.user / ".config").exists()         # nor a config
 
 
+@pytest.mark.spec("BUILD-2.2")
 @pytest.mark.slow
 def test_a_small_three_vendor_library_fills_its_drums_and_loops(tmp_path):
     """A small library a newcomer might try first: three vendors, each kind of drum from one
@@ -554,6 +559,7 @@ def test_a_small_three_vendor_library_fills_its_drums_and_loops(tmp_path):
     assert "Errno" not in out and "manifest.json" not in out and "FX: FX:" not in out
 
 
+@pytest.mark.spec("BUILD-2.1")
 @pytest.mark.slow
 def test_a_small_library_gets_a_master_its_size(tmp_path):
     """The same small library with the master scaled to it (scale = "library", the default):

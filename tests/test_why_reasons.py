@@ -63,6 +63,7 @@ def test_a_clipped_file_is_said_in_its_homes_why_log_on_a_first_build(ratings):
     assert why["hygiene"] == {2: "clipped"}
 
 
+@pytest.mark.spec("RATE-2.3")
 def test_a_keep_wins_over_the_clipping_flag(ratings, monkeypatch):
     """A file rated Keep in this category stays though the quality step flags it clipped
     (clipped and then normalized, which the flat-top rule flags, can sound as meant): verify's
@@ -275,6 +276,7 @@ def _master(root, doc):
     return root
 
 
+@pytest.mark.spec("UPDATE-2.1")
 def test_the_changelog_lists_every_file_that_left_or_joined_with_its_reason(home):
     B.archive_build(_master(home / "m1", OLD))
     new = _master(home / "m2", NEW)

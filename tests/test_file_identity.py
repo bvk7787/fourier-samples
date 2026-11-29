@@ -144,6 +144,7 @@ def test_a_same_size_edit_after_the_first_8_kb_is_seen(lib, tmp_path):
     assert IMP.scan_filesystem(lib).get("changed") == 1 and _analysis(sid)[0] == 0
 
 
+@pytest.mark.spec("UPDATE-1.3")
 def test_a_file_only_touched_keeps_its_analysis(lib, tmp_path):
     p = _hit(lib / "Acme" / "Kicks" / "Qzv Kick 04.wav", 60.0, seconds=0.5)
     IMP.scan_filesystem(lib)

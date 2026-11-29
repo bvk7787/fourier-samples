@@ -33,6 +33,7 @@ def _write_master(tmp_path):
     return tmp_path
 
 
+@pytest.mark.spec("LOAD-2.1")
 def test_render_converts_format_and_layout(tmp_path):
     master = _write_master(tmp_path / "master")
     out = tmp_path / "out"
@@ -62,6 +63,7 @@ def test_render_deeper_layout_keeps_family_folder(tmp_path):
     assert (out / "SAMPLES" / "01_KICKS" / "909-house-dark").is_dir()
 
 
+@pytest.mark.spec("LOAD-2.1")
 def test_card_paths_match_render_layout_and_flag_long_paths(tmp_path):
     master = _write_master(tmp_path / "master")
     dev = _fake_device(folder_depth=3, max_path_length=40)
@@ -80,6 +82,7 @@ def test_card_paths_match_render_layout_and_flag_long_paths(tmp_path):
     assert ["/Samples/Fourier/" + r for r in rel] == paths
 
 
+@pytest.mark.spec("LOAD-2.1")
 def test_render_keeps_master_names_within_the_limit_and_cuts_only_what_is_over(tmp_path):
     """A path within the device's limit keeps the master's names (one name per file on every
     device the master was sized for); a device it wasn't sized for gets its family folder and
@@ -146,6 +149,7 @@ def test_a_device_the_master_wasnt_sized_for_gets_one_name_per_folder(tmp_path):
     assert a.shortened == (0, 0) and R.shortened_note(dev, a.shortened) is None
 
 
+@pytest.mark.spec("LOAD-2.2")
 def test_names_match_across_devices():
     from fourier.devices.exporter import canonical_stem
     from fourier.packs.curate_config import STEM_MAX, FAMILY_NAME_MAX
@@ -188,6 +192,7 @@ def test_digitakt_profile_keeps_stereo():
     assert _render_fmt(DeviceLoader().load("digitakt_2"))["mono"] is False
 
 
+@pytest.mark.spec("LOAD-4.1")
 def test_card_sync_copies_clean(tmp_path, monkeypatch):
     import os
     from click.testing import CliRunner
@@ -292,6 +297,7 @@ def _failing_convert(monkeypatch, fail_on, exc=RuntimeError):
     monkeypatch.setattr(R, "_convert_and_copy", convert)
 
 
+@pytest.mark.spec("LOAD-2.3")
 def test_a_failed_render_leaves_the_previous_one_as_it_was(tmp_path, monkeypatch):
     monkeypatch.setenv("FOURIER_NO_RENDER_CACHE", "1")
     master = _write_master(tmp_path / "master")
@@ -309,6 +315,7 @@ def test_a_failed_render_leaves_the_previous_one_as_it_was(tmp_path, monkeypatch
     assert sorted(p.name for p in out.iterdir()) == ["SAMPLES"]   # no staging folder left
 
 
+@pytest.mark.spec("LOAD-2.3")
 @pytest.mark.parametrize("how", ["errno", "full disk"])
 def test_a_render_out_of_room_says_the_previous_one_can_go(tmp_path, monkeypatch, how):
     """A render needs room for the previous render and the new one: when the disk runs out,
@@ -346,6 +353,7 @@ def test_a_failed_render_with_room_left_says_nothing_about_room(tmp_path, monkey
     assert s["failed"] == 1 and "no_room" not in s
 
 
+@pytest.mark.spec("LOAD-2.3")
 def test_a_stopped_render_leaves_the_previous_one_as_it_was(tmp_path, monkeypatch):
     import pytest
     monkeypatch.setenv("FOURIER_NO_RENDER_CACHE", "1")
@@ -406,6 +414,7 @@ class _Killed(BaseException):
     """The process ends here (nothing after it runs)."""
 
 
+@pytest.mark.spec("LOAD-2.3")
 @pytest.mark.parametrize("new_finished", [True, False])
 def test_a_render_stopped_between_its_renames_is_recovered_by_the_next(tmp_path, monkeypatch, new_finished):
     """A kill between put_render_in_place's renames leaves no render at base: the next render

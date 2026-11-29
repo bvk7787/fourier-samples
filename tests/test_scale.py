@@ -74,6 +74,7 @@ def test_category_budgets_minimums_and_folders(n):
         assert files == TOTAL
 
 
+@pytest.mark.spec("BUILD-2.1")
 def test_what_each_library_size_gets():
     """The master grows with the library: more files, more categories, more folders."""
     rows = []

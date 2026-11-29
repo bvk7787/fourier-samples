@@ -174,6 +174,7 @@ def test_editions_are_copies_within_a_category():
     assert C._copies_within(srcs, W2, durs=[0.63, 0.60, 0.6], cos=0.95) == []
 
 
+@pytest.mark.spec("RATE-2.4")
 def test_a_stereo_sounds_two_channels_are_editions():
     """Mono files of a stereo sound's two channels (a standalone L / R token, one folder, a
     name stating a note) are one recording, whatever their lengths; a copy prune keeps one

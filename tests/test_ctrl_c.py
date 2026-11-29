@@ -23,6 +23,7 @@ def library(monkeypatch, tmp_path):
     places.reset()
 
 
+@pytest.mark.spec("SAFE-5.2")
 def test_a_stop_during_the_analysis_says_the_master_is_unchanged(library, monkeypatch, tmp_path):
     monkeypatch.setattr(I, "run_scan", lambda *a, **k: None)
     monkeypatch.setattr(E, "run_analysis", _stop)
@@ -35,6 +36,7 @@ def test_a_stop_during_the_analysis_says_the_master_is_unchanged(library, monkey
     assert "`fourier build` carries on from there" in out
 
 
+@pytest.mark.spec("SAFE-5.2")
 def test_a_stop_during_a_render_says_the_previous_render_stays(monkeypatch, tmp_path):
     from fourier.cli import releases as R
     from fourier.packs import render as PR
@@ -47,6 +49,7 @@ def test_a_stop_during_a_render_says_the_previous_render_stays(monkeypatch, tmp_
     assert "The previous render in" in out and "`fourier render m8_tracker` renders again" in out
 
 
+@pytest.mark.spec("SAFE-5.2")
 def test_a_stop_during_a_scan_says_to_scan_again(monkeypatch, tmp_path):
     monkeypatch.setattr(I, "run_scan", _stop)
     r = CliRunner().invoke(main, ["--db", str(tmp_path / "t.duckdb"), "tools", "scan"])

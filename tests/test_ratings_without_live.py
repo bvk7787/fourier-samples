@@ -56,6 +56,7 @@ def test_find_rateable_takes_what_why_takes(env):
     assert paths("nothing like it") == []
 
 
+@pytest.mark.spec("RATE-2.3")
 def test_rate_stores_what_a_build_reads(env):
     m, store = env
     r = _cli("rate", "Tone Kick 01", "keep", "--from", str(m))
@@ -80,6 +81,7 @@ def test_rate_stores_what_a_build_reads(env):
     assert not list(m.rglob("Ableton Folder Info"))
 
 
+@pytest.mark.spec("RATE-2.2")
 def test_rate_refuses_what_it_cannot_store(env):
     m, store = env
     r = _cli("rate", "Tone Kick 01", "keep", "--to", "CLAPS", "--from", str(m))
@@ -91,6 +93,7 @@ def test_rate_refuses_what_it_cannot_store(env):
     assert not os.path.exists(store)
 
 
+@pytest.mark.spec("RATE-2.2")
 def test_rate_asks_which_file_when_a_name_matches_several(env, monkeypatch):
     m, store = env
     r = _cli("rate", "tone kick", "keep", "--from", str(m))
@@ -101,6 +104,7 @@ def test_rate_asks_which_file_when_a_name_matches_several(env, monkeypatch):
     assert list(load_store(store)["ratings"]) == [f"{LIB}/Tone Kick 02.wav"]
 
 
+@pytest.mark.spec("RATE-2.1")
 def test_import_a_csv(env, tmp_path):
     m, store = env
     csv = tmp_path / "r.csv"
@@ -127,6 +131,7 @@ def test_import_a_csv(env, tmp_path):
     assert r.exit_code == 2 and "header row" in r.output
 
 
+@pytest.mark.spec("RATE-3.1")
 def test_with_live_the_tags_follow_a_rating_given_here(env):
     """A master Live has tagged: a rating given on the command line rewrites the file's tag,
     so the next harvest (every build runs one) doesn't bring the old verdict back."""

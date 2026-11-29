@@ -300,6 +300,7 @@ home, temp folders and numba cache (`WORKER` in conftest.py), and `-n` distribut
 pytest -q -n auto tests                                  # the suite in parallel (no library needed; serially without -n)
 pytest -q -n auto -m "not slow" tests                    # ...without the end-to-end runs
 pytest -q tests/test_first_run.py                        # a first run, setup to publish, without Sononym or Live
+pytest -q tests/test_specs.py                            # every acceptance scenario in specs/ is checked (--report: the table)
 python tests/golden/synthetic_build.py /tmp/syn --check  # the pipeline on 280 generated files vs tests/golden/synthetic-<os>.json
 python tests/golden/synthetic_build.py /tmp/syn2 --without sononym,ableton  # without either provider: every category fills
 python tests/golden/synthetic_build.py /tmp/syn3 --preset balanced          # a preset builds and passes verify
@@ -380,6 +381,8 @@ docs/           start.md (getting started on a Mac, for someone new to Terminal)
                 device-profiles.md (drafting a profile), design-history.md, images/ (the
                 README's capture: scripts/capture_demo.py)
 skills/fourier/ SKILL.md: a skill for a user's coding assistant (using Fourier, not changing it)
+specs/          constitution.md (the principles), NNN-*/spec.md (user journeys: stories, acceptance
+                scenarios, requirements), readiness/tasks.md; tests/test_specs.py ties tests to them
 scripts/        golden harness and compare, render audit, manifest diff, tunables inventory,
                 the README's demo capture
 tests/          the suite; golden/ holds the synthetic build and its goldens

@@ -165,6 +165,7 @@ def test_surplus_budgets_shares_what_the_short_categories_left():
     assert odd == {"A": 101}                             # 1 file short: the largest remainder
 
 
+@pytest.mark.spec("BUILD-1.5")
 def test_dry_run_plan(monkeypatch):
     from fourier import knobs as K
     from fourier.packs import dryrun

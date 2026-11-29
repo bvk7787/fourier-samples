@@ -13,6 +13,7 @@ import pytest
 from fourier.cli import quiet as Q
 
 
+@pytest.mark.spec("BUILD-3.1")
 def test_quiet_only_on_a_terminal_unless_asked(monkeypatch):
     assert Q.wants_quiet(True) is False and Q.wants_quiet(False) is True
     monkeypatch.setattr(sys, "stdout", io.StringIO())
@@ -34,6 +35,7 @@ def _master(tmp_path):
     return m
 
 
+@pytest.mark.spec("BUILD-2.2", "BUILD-3.1")
 def test_the_detail_goes_to_the_log_and_the_summary_reads_it(tmp_path, monkeypatch):
     seen = io.StringIO()
     monkeypatch.setattr(sys, "stdout", seen)
@@ -90,6 +92,7 @@ def test_the_log_is_plain_text_when_the_terminal_has_colours(tmp_path, monkeypat
     assert console._color_system == ColorSystem.TRUECOLOR
 
 
+@pytest.mark.spec("BUILD-3.2")
 def test_a_stopped_build_shows_the_logs_last_lines(tmp_path, monkeypatch):
     monkeypatch.setattr(sys, "stdout", io.StringIO())
     q = Q.Quiet(tmp_path / "build.log")

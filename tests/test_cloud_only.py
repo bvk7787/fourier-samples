@@ -88,6 +88,7 @@ def test_ensure_local_costs_nothing_without_cloud_only_files(monkeypatch):
     assert reads == [] and msgs == []
 
 
+@pytest.mark.spec("BUILD-4.4")
 def test_ensure_local_downloads_then_stops_on_what_stays_online(monkeypatch):
     _cloud(monkeypatch, ["a", "b"])
     msgs = []
@@ -140,6 +141,7 @@ def _kicks(monkeypatch, tmp_path, n=8):
     return paths, build
 
 
+@pytest.mark.spec("BUILD-4.4")
 def test_a_build_downloads_its_cloud_only_picks_first(monkeypatch, tmp_path):
     paths, build = _kicks(monkeypatch, tmp_path)
     reads = _cloud(monkeypatch, paths[:2])
@@ -268,6 +270,7 @@ def test_analyze_download_fetches_them_first(library_db, monkeypatch):
 
 
 # --- doctor ---------------------------------------------------------------------------------
+@pytest.mark.spec("SETUP-3.4")
 def test_doctor_warns_about_cloud_only_library_files(tmp_path, monkeypatch):
     from fourier.cli import main
     from fourier.cli.setup import check_cloud_only

@@ -13,6 +13,7 @@ def _own_home(tmp_path, monkeypatch):
     monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "fourier-home"))
 
 
+@pytest.mark.spec("SAFE-1.2")
 def test_the_home_folder_and_a_root_are_never_a_master(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     (tmp_path / "home").mkdir()
@@ -34,6 +35,7 @@ def test_a_master_must_be_new_empty_or_a_fourier_master(tmp_path):
     safety.check_master_dir(mine)
 
 
+@pytest.mark.spec("SAFE-1.2")
 def test_a_master_never_overlaps_the_fourier_home_or_a_library(tmp_path, monkeypatch):
     monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "fhome"))
     with pytest.raises(safety.UnsafePath, match="the Fourier home"):
@@ -44,6 +46,7 @@ def test_a_master_never_overlaps_the_fourier_home_or_a_library(tmp_path, monkeyp
         safety.check_master_dir(lib / "Vendor A" / "out")
 
 
+@pytest.mark.spec("LOAD-4.3")
 def test_sync_needs_a_card_folder_and_prunes_only_its_own(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     (tmp_path / "home").mkdir()
@@ -133,6 +136,7 @@ def test_the_guards_fail_closed(tmp_path, monkeypatch):
         safety.check_master_dir(tmp_path / "out")
 
 
+@pytest.mark.spec("SAFE-1.2")
 def test_a_release_is_never_a_master(tmp_path):
     rel = tmp_path / "Somewhere" / "releases" / "v3"
     (rel / "KICKS").mkdir(parents=True)
@@ -170,6 +174,7 @@ def _master(root, entries=("KICKS/fam/k1.wav",), sets=("KITS/kit/k1.wav",)):
     return root
 
 
+@pytest.mark.spec("SAFE-2.3")
 def test_a_master_holds_only_what_fourier_made(tmp_path):
     m = _master(tmp_path / "M")
     for f in ("CHANGELOG.md", "loops.csv", "KICKS/_manifest.json", ".DS_Store", "KICKS/fam/._k1.wav",

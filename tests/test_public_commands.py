@@ -118,6 +118,7 @@ def test_verify_quick_runs_the_invariants(monkeypatch, tmp_path):
     assert ver[0][0][1] == ("m8_tracker",) and len(ver) == 1
 
 
+@pytest.mark.spec("LOAD-3.2")
 def test_render_check_dry_run_and_release(monkeypatch, tmp_path):
     from fourier.packs import render as PR
     chk = _record(monkeypatch, R, "_check_paths")
@@ -140,6 +141,7 @@ def _master(root):
     return root
 
 
+@pytest.mark.spec("LOAD-1.3")
 def test_publish_dry_run_previews_against_the_latest_release(monkeypatch, tmp_path):
     from fourier.packs import releases as PRel
     master = _master(tmp_path / "master")
@@ -239,6 +241,7 @@ def _build(tmp_path, *args):
                                      "--out", str(tmp_path / "m")])
 
 
+@pytest.mark.spec("BUILD-1.1")
 @pytest.mark.parametrize("args", [["--all"], ["KICKS"], ["--base", "v1"]])
 def test_build_scans_and_analyzes_first(stages, tmp_path, args):
     r = _build(tmp_path, *args)
@@ -253,12 +256,14 @@ def test_build_no_scan_builds_the_database_as_it_is(stages, tmp_path, args):
     assert stages == [] and "1/2  Build" in r.output, r.output
 
 
+@pytest.mark.spec("BUILD-1.5")
 def test_build_dry_run_reads_only(stages, tmp_path):
     r = _build(tmp_path, "--all", "--dry-run")
     assert r.exit_code == 0 and stages == [], r.output
     assert not (tmp_path / "t.duckdb").exists() and not (tmp_path / "m").exists()
 
 
+@pytest.mark.spec("BUILD-1.4")
 def test_build_without_the_clap_model_stops_before_scanning(stages, monkeypatch, tmp_path):
     monkeypatch.setattr(E, "clap_extra_missing", lambda: True)
     r = _build(tmp_path, "--all")
@@ -266,6 +271,7 @@ def test_build_without_the_clap_model_stops_before_scanning(stages, monkeypatch,
     assert "run `fourier setup`" in " ".join(r.output.split())
 
 
+@pytest.mark.spec("SETUP-3.3")
 def test_build_estimates_a_big_analysis(stages, monkeypatch, tmp_path):
     from fourier.cli import setup as S
     monkeypatch.setattr(S, "pending_analysis", lambda session=None: {"derived": 1200, "librosa": 1200,

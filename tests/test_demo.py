@@ -28,6 +28,7 @@ def _tree(root: Path) -> dict:
             for p in sorted(root.rglob("*"))}
 
 
+@pytest.mark.spec("DEMO-2.3")
 def test_prepare_refuses_a_folder_that_isnt_a_demo(tmp_path):
     (tmp_path / "mine").mkdir()
     (tmp_path / "mine" / "song.wav").write_bytes(b"x")
@@ -47,6 +48,7 @@ def test_prepare_takes_a_new_or_empty_folder_and_marks_it(tmp_path):
         assert [p.name for p in root.iterdir()] == [D.MARKER]
 
 
+@pytest.mark.spec("DEMO-2.3")
 def test_a_rerun_replaces_the_demo_and_leaves_anything_else(tmp_path):
     root = D.prepare(tmp_path / "demo")
     for name in ("library", "master", "renders/m8_tracker", "home/cache"):
@@ -58,6 +60,7 @@ def test_a_rerun_replaces_the_demo_and_leaves_anything_else(tmp_path):
     assert sorted(p.name for p in root.iterdir()) == sorted([D.MARKER, "my notes.txt"])
 
 
+@pytest.mark.spec("DEMO-2.2")
 def test_the_demo_config_names_only_the_sandbox(tmp_path):
     where = D.layout(tmp_path)
     cfg = tomllib.loads(D.config_text(where))
@@ -69,6 +72,7 @@ def test_the_demo_config_names_only_the_sandbox(tmp_path):
     assert f"FOURIER_HOME={where['home']}" in env and f"FOURIER_CONFIG={where['config']}" in env
 
 
+@pytest.mark.spec("DEMO-2.1")
 def test_the_demo_builds_what_the_ci_golden_builds():
     """The demo's budgets and preset are the synthetic golden's, so CI's golden build covers it."""
     golden = tomllib.loads((ROOT / "tests" / "golden" / "synthetic.toml").read_text())
@@ -77,6 +81,7 @@ def test_the_demo_builds_what_the_ci_golden_builds():
     assert golden["scale"] == D.SCALE == "off"
 
 
+@pytest.mark.spec("DEMO-2.2")
 def test_the_sandbox_environment_is_put_back(tmp_path, monkeypatch):
     monkeypatch.setenv("FOURIER_LIBRARY", "/somewhere/else")
     monkeypatch.setenv("FOURIER_NO_AUDIO_CACHE", "1")
@@ -90,6 +95,7 @@ def test_the_sandbox_environment_is_put_back(tmp_path, monkeypatch):
     assert dict(os.environ) == before
 
 
+@pytest.mark.spec("DEMO-2.2")
 def test_the_stand_in_clap_is_put_back():
     from fourier.analysis import clap_features as CF
     real = CF.embed_text
@@ -121,6 +127,7 @@ def test_a_shell_pointed_at_a_demo_gets_the_stand_in_text_encoder(tmp_path, monk
     assert not (where["home"] / "cache").exists()
 
 
+@pytest.mark.spec("DEMO-2.3")
 def test_demo_refuses_a_foreign_folder_without_opening_the_users_home(tmp_path, monkeypatch):
     home = tmp_path / "fourier-home"
     monkeypatch.setenv("FOURIER_HOME", str(home))
@@ -132,6 +139,7 @@ def test_demo_refuses_a_foreign_folder_without_opening_the_users_home(tmp_path, 
     assert [p.name for p in (tmp_path / "mine").iterdir()] == ["keep.txt"]
 
 
+@pytest.mark.spec("DEMO-2.1", "DEMO-2.2", "DEMO-2.5")
 @pytest.mark.slow
 def test_demo_builds_and_renders_inside_its_folder_only(tmp_path):
     """The real thing, in a fresh process with a fake HOME: a user config and a ./fourier.toml
@@ -140,7 +148,10 @@ def test_demo_builds_and_renders_inside_its_folder_only(tmp_path):
     (home / ".config" / "fourier").mkdir(parents=True)
     (home / ".config" / "fourier" / "fourier.toml").write_text('library = ["/no/such/library"]\n'
                                                                 "[advanced]\nNOT_A_TUNABLE = 1\n")
-    (home / "Music").mkdir()
+    (home / "Music" / "FourierCurated").mkdir(parents=True)     # a master of the user's own
+    (home / "Music" / "FourierCurated" / "manifest.json").write_text("{}")
+    (home / ".fourier").mkdir()                                  # and a Fourier home
+    (home / ".fourier" / "ratings.json").write_text("{}")
     cwd.mkdir()
     (cwd / "fourier.toml").write_text("[advanced]\nNOT_A_TUNABLE = 1\n")
     home_before, cwd_before = _tree(home), _tree(cwd)
@@ -150,6 +161,8 @@ def test_demo_builds_and_renders_inside_its_folder_only(tmp_path):
     assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
     assert "stand-in" in r.stdout and "4/4" in r.stdout
     assert _has(r.stdout, str(root / "master")) and _has(r.stdout, f". {root / 'demo.env'}")
+    assert all(_has(r.stdout, str(root / "renders" / d)) for d in D.DEVICES)
+    assert "On your own library" in r.stdout and "fourier setup" in r.stdout   # the next step
     assert (root / "master" / "manifest.json").exists()
     assert any((root / "master" / "KICKS").rglob("*.wav"))
     for device in D.DEVICES:

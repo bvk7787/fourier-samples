@@ -78,6 +78,7 @@ def fake_clap(monkeypatch):
     return calls
 
 
+@pytest.mark.spec("SAFE-4.1")
 def test_a_downloaded_model_loads_offline(hf_cache, fake_clap, no_network):
     snap = _snapshot(hf_cache)
     assert CF.cached_snapshot() == snap
@@ -110,6 +111,7 @@ def test_an_incomplete_download_is_not_a_cached_model(hf_cache):
     assert CF.cached_snapshot() is None
 
 
+@pytest.mark.spec("SAFE-4.1")
 def test_setup_and_doctor_find_the_model_without_the_hub(hf_cache, no_network, monkeypatch):
     from fourier.cli import enrich as E
     from fourier.cli import setup as S

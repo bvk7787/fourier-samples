@@ -89,6 +89,7 @@ include = ["src/", "config/", "tests/", "scripts/", "docs/*.md", "README.md", "L
 # each worker its own home, temp folders and numba cache, and makes `--dist loadgroup` the default
 markers = [
     "slow: an end-to-end run (CLI subprocesses or whole builds); -m 'not slow' leaves them out",
+    "spec(*ids): the acceptance scenarios in specs/ this test proves (tests/test_specs.py)",
 ]
 # librosa imports audioread, whose import warns about modules Python 3.13 removed (aifc, sunau,
 # audioop); Fourier never decodes through it (fourier/audioio.py)

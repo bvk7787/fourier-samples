@@ -74,6 +74,7 @@ def fresh_engine():
     S._engine, S._SessionLocal = old
 
 
+@pytest.mark.spec("UPDATE-4.2")
 @pytest.mark.parametrize("name", ["lib.db", "lib.duckdb"])
 def test_an_older_database_migrates_and_keeps_every_value(tmp_path, fresh_engine, name):
     db = tmp_path / name
@@ -234,6 +235,7 @@ def _two_readings(db):
         store.rebuild(s, store.SONONYM)
 
 
+@pytest.mark.spec("RATE-1.4")
 def test_why_shows_both_readings_where_they_differ(db):
     _two_readings(db)
     out = " ".join(_cli(db, "why", "--detail", "Groove 01").split())
@@ -279,6 +281,7 @@ def _synthetic(tmp_path, *args):
     return r.stdout
 
 
+@pytest.mark.spec("UPDATE-4.2")
 @pytest.mark.slow
 def test_a_migrated_database_builds_the_golden_before_and_after_own_analysis(tmp_path):
     """The golden's database (Sononym simulated) as the code before schema 2 made it: the build

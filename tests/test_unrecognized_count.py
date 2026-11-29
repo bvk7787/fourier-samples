@@ -67,6 +67,7 @@ def test_a_sample_named_for_its_sound_is_recognized(lib):
     assert "Boos A-01" not in out, out
 
 
+@pytest.mark.spec("BUILD-3.3")
 def test_the_build_and_why_count_the_unrecognized_alike(lib, monkeypatch):
     import fourier.cli.build as B
     from fourier.cli import quiet as Q

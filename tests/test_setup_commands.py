@@ -65,6 +65,7 @@ def _lib(tmp_path, n=3):
     return lib
 
 
+@pytest.mark.spec("SETUP-1.2")
 def test_setup_yes_writes_the_answers(tmp_path, monkeypatch):
     lib, cfg = _lib(tmp_path), tmp_path / "fourier.toml"
     res = _run(tmp_path, monkeypatch, "setup", "--yes", "--to", str(cfg), "--library", str(lib),
@@ -109,6 +110,7 @@ def test_the_default_config_keeps_the_default_folders_and_another_gets_its_own(t
     assert res.exit_code == 0 and "Kept the config" in _flat(res.output), res.output
 
 
+@pytest.mark.spec("SETUP-1.4")
 def test_setup_refuses_to_overwrite_a_config(tmp_path, monkeypatch):
     lib, cfg = _lib(tmp_path), tmp_path / "fourier.toml"
     base = ("setup", "--yes", "--to", str(cfg), "--library", str(lib), "--device", "m8_tracker", "--no-clap")
@@ -152,6 +154,7 @@ def test_setup_names_the_config_as_given(tmp_path, monkeypatch):
     assert _has(res.output, f"A config exists at {deep}; pass --force")
 
 
+@pytest.mark.spec("SETUP-1.3")
 def test_setup_refuses_what_it_cant_use(tmp_path, monkeypatch):
     lib, cfg = _lib(tmp_path), tmp_path / "fourier.toml"
     for args, why in (([f"--library={tmp_path}/nope", "--device=m8_tracker"], "not folders"),
@@ -164,6 +167,7 @@ def test_setup_refuses_what_it_cant_use(tmp_path, monkeypatch):
     assert res.exit_code == 2 and "needs --library" in res.output and not cfg.exists()
 
 
+@pytest.mark.spec("SETUP-1.3")
 def test_setup_asks_and_asks_again(tmp_path, monkeypatch):
     lib, cfg = _lib(tmp_path), tmp_path / "fourier.toml"
     answers = [f"{tmp_path}/nope", str(lib),          # not a folder, then one
@@ -186,6 +190,7 @@ def test_setup_asks_and_asks_again(tmp_path, monkeypatch):
     assert "What do you make?" in out and "hiphop-lofi" in out and "fourier devices new" in out
 
 
+@pytest.mark.spec("SETUP-1.4")
 def test_setup_keeps_a_config_when_asked(tmp_path, monkeypatch):
     cfg = tmp_path / "fourier.toml"
     cfg.write_text(f'library = ["{_lib(tmp_path)}"]\n')
@@ -198,6 +203,7 @@ def test_setup_keeps_a_config_when_asked(tmp_path, monkeypatch):
     assert res.exit_code == 0 and "no config written" in res.output and not other.exists()
 
 
+@pytest.mark.spec("SETUP-3.4")
 def test_setup_warns_about_cloud_only_files(tmp_path, monkeypatch):
     from fourier import platforms
     lib = _lib(tmp_path)
@@ -219,6 +225,7 @@ def test_clap_requirements_are_the_extras():
     assert sorted(S.clap_requirements()) == sorted(extra) == sorted(S.CLAP_REQUIREMENTS)
 
 
+@pytest.mark.spec("SETUP-2.2")
 def test_cpu_index_on_linux_without_nvidia(monkeypatch):
     monkeypatch.setattr(S.sys, "platform", "linux")
     monkeypatch.setattr(S, "installed_from_url", lambda: True)
@@ -243,6 +250,7 @@ def test_cpu_index_on_linux_without_nvidia(monkeypatch):
     assert cmds == [[PY, "-m", "pip", "install", *S.clap_requirements()]]
 
 
+@pytest.mark.spec("SETUP-2.1")
 def test_clap_install_in_a_uv_tool_reinstalls_the_tool_with_it(monkeypatch, tmp_path):
     """In a uv tool environment the [clap] requirements go in as --with on a reinstall from
     the receipt's source, so `uv tool upgrade` keeps them."""
@@ -271,6 +279,7 @@ def test_clap_install_in_a_uv_tool_reinstalls_the_tool_with_it(monkeypatch, tmp_
     assert S._requirement({"name": "fourier-samples", "directory": "/src/fs"}) == ["fourier-samples @ file:///src/fs"]
 
 
+@pytest.mark.spec("SETUP-2.3")
 def test_setup_says_only_what_it_downloads(tmp_path, monkeypatch, clap_env):
     """The model already downloaded: setup says so, installs only PyTorch and Transformers,
     and loads the model without downloading it."""
@@ -285,6 +294,7 @@ def test_setup_says_only_what_it_downloads(tmp_path, monkeypatch, clap_env):
     assert clap_env["downloaded"] == 0 and clap_env["loaded"] == 1 and "The CLAP model is ready." in out
 
 
+@pytest.mark.spec("SETUP-2.1")
 def test_clap_install_from_an_index_installs_the_package(monkeypatch):
     monkeypatch.setattr(S.sys, "platform", "darwin")
     monkeypatch.setattr(S, "installed_from_url", lambda: False)
@@ -327,6 +337,7 @@ def clap_env(monkeypatch):
     return state
 
 
+@pytest.mark.spec("SETUP-2.3")
 def test_setup_installs_clap_and_downloads_the_model(tmp_path, monkeypatch, clap_env):
     _which(monkeypatch)
     monkeypatch.setattr(S, "has_pip", lambda: True)
@@ -343,6 +354,7 @@ def test_setup_installs_clap_and_downloads_the_model(tmp_path, monkeypatch, clap
     assert nxt.index("fourier publish") < nxt.index("fourier render <device> --release v1")  # the docs' order
 
 
+@pytest.mark.spec("SETUP-2.4")
 def test_setup_prints_the_command_when_nothing_can_install(tmp_path, monkeypatch, clap_env):
     _which(monkeypatch)
     monkeypatch.setattr(S, "has_pip", lambda: False)
@@ -373,6 +385,7 @@ UV_FAILED = """Resolved 3 packages in 1.20s
 """
 
 
+@pytest.mark.spec("SETUP-2.4")
 def test_setup_says_so_when_the_install_fails(tmp_path, monkeypatch, clap_env):
     """A failed install: what the installer said that matters (its error and hint, not the
     whole log), and the exact command to retry."""
@@ -443,6 +456,7 @@ def test_an_old_uv_is_offered_an_update(monkeypatch, tmp_path):
     assert S.uv_too_old("uv tool") is None
 
 
+@pytest.mark.spec("SETUP-2.3")
 def test_setup_yes_never_updates_uv(tmp_path, monkeypatch, clap_env):
     """--yes never updates uv (a tool on the machine): it says how, and installs PyTorch's CPU
     build from its index; install.json records that setup installed it."""
@@ -522,6 +536,7 @@ def test_cpu_build_commands_for_old_and_new_uv(monkeypatch, tmp_path, version, t
     assert (old is None) == (tool_args[0] == "--torch-backend")
 
 
+@pytest.mark.spec("SETUP-2.4")
 def test_a_failed_install_with_an_old_uv_says_to_update_it(tmp_path, monkeypatch, clap_env):
     """With a uv older than the known-good one, the one next step is updating uv (not the
     command that just failed)."""
@@ -543,6 +558,7 @@ def _tool_receipt(tmp_path, monkeypatch, *extra):
     monkeypatch.setattr(S, "uv_tool_receipt", lambda prefix=None: REAL_UV_TOOL_RECEIPT(tmp_path))
 
 
+@pytest.mark.spec("SETUP-2.2")
 def test_setup_pins_the_cpu_build_in_a_uv_tool(tmp_path, monkeypatch, clap_env):
     """uv's receipt keeps no --torch-backend, so once a newer PyTorch is out `uv tool upgrade`
     would bring the CUDA build: after the install, setup pins the CPU build it got (the exact
@@ -603,6 +619,7 @@ def test_setup_again_updates_a_pinned_pytorch(tmp_path, monkeypatch, clap_env):
     assert "Update PyTorch and Transformers to their newest now?" in res.output and clap_env["ran"] == []
 
 
+@pytest.mark.spec("SETUP-2.2")
 def test_setup_switches_a_cuda_build_to_the_cpu_build(tmp_path, monkeypatch, clap_env):
     """A CUDA build of PyTorch on Linux without an NVIDIA GPU (doctor WARNs): setup reinstalls
     PyTorch's CPU build."""
@@ -625,6 +642,7 @@ def test_setup_switches_a_cuda_build_to_the_cpu_build(tmp_path, monkeypatch, cla
         PY, "-m", "pip", "install", "--index-url", S.TORCH_CPU_INDEX, "--force-reinstall", "torch>=2.2"]
 
 
+@pytest.mark.spec("SETUP-2.5")
 def test_doctor_says_a_reinstall_removed_clap(monkeypatch, tmp_path):
     """`uv tool install --reinstall` with only the package drops the --with requirements setup
     gave it: doctor names that, and the one command that puts them back."""
@@ -643,6 +661,7 @@ def test_torch_pin_reads_the_receipt():
     assert S.torch_pin({"requirements": [{"name": "fourier-samples"}]}) is None and S.torch_pin(None) is None
 
 
+@pytest.mark.spec("SETUP-2.2")
 def test_doctor_warns_about_a_cuda_build_without_a_gpu(monkeypatch):
     monkeypatch.setattr(E, "clap_extra_missing", lambda: False)
     monkeypatch.setattr(S, "clap_model_cached", lambda: True)
@@ -756,6 +775,7 @@ def test_turn_on_describe_keeps_the_rest(tmp_path):
 
 
 # --- doctor ------------------------------------------------------------------------------
+@pytest.mark.spec("SETUP-3.1", "SETUP-3.2", "SETUP-3.3")
 def test_doctor_passes_a_fresh_install_and_fails_what_blocks_a_build(tmp_path, monkeypatch):
     lib = _lib(tmp_path)
     monkeypatch.setattr(E, "clap_extra_missing", lambda: False)        # a correct, fresh install
@@ -789,6 +809,7 @@ def test_doctor_passes_a_fresh_install_and_fails_what_blocks_a_build(tmp_path, m
     assert res.exit_code == 0 and "NEXT CLAP model: the software is installed; the model" in _flat(res.output)
 
 
+@pytest.mark.spec("SETUP-3.1", "SETUP-3.2")
 def test_doctor_fails_what_blocks_a_build(tmp_path, monkeypatch):
     lib = tmp_path / "Samples"
     lib.mkdir()
@@ -988,6 +1009,7 @@ def test_the_layout_line_is_the_same_before_and_after_the_scan(tmp_path, monkeyp
     assert "a small library (6 audio files in 3 sound-type folders)" in out
 
 
+@pytest.mark.spec("SETUP-3.3")
 def test_a_dry_run_before_the_first_scan_sizes_from_the_files(tmp_path, monkeypatch):
     lib = _lib(tmp_path, n=5)
     cfg = tmp_path / "fourier.toml"
@@ -1040,6 +1062,7 @@ def test_setup_says_the_first_build_trains_a_sound_model_and_can_turn_it_off(tmp
 
 
 # --- a shell pointed at another config or home ------------------------------------------------
+@pytest.mark.spec("SETUP-1.5")
 def test_setup_stops_in_a_shell_pointed_at_the_demo(tmp_path, monkeypatch):
     """After `. demo.env` the check and the first build would use the demo's home and config:
     setup stops before writing anything and says how to get back to your own."""
@@ -1088,6 +1111,7 @@ def test_setup_tells_a_shell_profile_user_how_to_set_that_file_up(tmp_path, monk
     assert "shell profile" in out, out
 
 
+@pytest.mark.spec("SETUP-1.5")
 def test_setup_stops_in_a_folder_holding_another_fourier_toml(tmp_path, monkeypatch):
     """Without $FOURIER_CONFIG the check reads ./fourier.toml before the user's config, so
     setup run from a folder holding one (a demo folder, a project) would write the user's
@@ -1120,6 +1144,7 @@ def test_setup_stops_in_a_folder_holding_another_fourier_toml(tmp_path, monkeypa
     assert res.exit_code == 0 and home_cfg.exists(), res.output
 
 
+@pytest.mark.spec("SETUP-1.5")
 def test_setup_in_a_demo_folder_says_to_run_it_from_another(tmp_path, monkeypatch):
     """The folder most likely to hold a fourier.toml is a demo's: the way out never offers to
     set up the demo's own config."""

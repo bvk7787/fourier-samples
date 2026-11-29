@@ -1,4 +1,5 @@
 """fourier why: the routing precedence table and per-sample explanations."""
+import pytest
 from types import SimpleNamespace
 
 from fourier.packs import why as W
@@ -76,6 +77,7 @@ def test_why_says_what_the_build_recorded(tmp_path):
     assert "not among the candidates the last build's gates saw" in _why(tmp_path, _doc())
 
 
+@pytest.mark.spec("UPDATE-2.2")
 def test_why_gives_each_files_clap_gate_result(tmp_path):
     """A gated category records each candidate's CLAP scores: why says the file failed (and
     by what), passed and was left out later (and why), or was readmitted to fill the minimum."""
@@ -150,6 +152,7 @@ def test_keys_name_is_reported_but_never_decides(tmp_path):
     assert "keys" in [m[0] for m in w.matched] and w.decided == ("votes", None)
 
 
+@pytest.mark.spec("RATE-2.3")
 def test_drop_and_move_ratings(tmp_path):
     from fourier.packs.ratings import save_store
     p = "/lib/SampleLibrary/V/P/Snare 04.wav"

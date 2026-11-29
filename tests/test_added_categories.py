@@ -79,6 +79,7 @@ def resolve(tmp_path, monkeypatch):
     return run
 
 
+@pytest.mark.spec("YOURS-3.2")
 def test_an_overlay_adds_a_category_the_later_knobs_see(resolve):
     r = resolve('overlay = "mine.yaml"\ncategories = { FIELD = 2 }\n')
     assert r.values["curate_config.ADDED_CATEGORIES"] == {"FIELD": FIELD}
@@ -126,6 +127,7 @@ print(json.dumps(dict(
 """
 
 
+@pytest.mark.spec("YOURS-3.2")
 def test_the_curation_modules_take_it(tmp_path):
     path = tmp_path / "resolved.json"
     write_resolved(path, {"curate_config.ADDED_CATEGORIES": {"FIELD": FIELD}})

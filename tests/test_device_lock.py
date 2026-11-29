@@ -43,6 +43,7 @@ def _mf(key, master, md5=None):
     return L.MasterFile(key, master, md5, cat, fam, name[:-4])
 
 
+@pytest.mark.spec("LOAD-3.1")
 def test_assign_keeps_locked_paths_and_avoids_them_case_insensitively():
     lock = L.Lock("d", "/S", files={
         "src/kick.wav": dict(path="KICKS/fam/Kick.wav", master="KICKS/fam/Kick.wav", md5="1"),
@@ -71,6 +72,7 @@ def test_suffix_respects_path_limit():
     assert len(out) <= 30 and out.endswith("_2.wav") and out.lower() not in taken
 
 
+@pytest.mark.spec("LOAD-3.1", "LOAD-3.2")
 def test_release_render_locks_and_rebuilds_never_move_device_paths(tmp_path, monkeypatch):
     rel_root = tmp_path / "releases"
     monkeypatch.setattr(releases, "RELEASES_ROOT", str(rel_root))
@@ -109,6 +111,7 @@ def test_release_render_locks_and_rebuilds_never_move_device_paths(tmp_path, mon
                                   log=lambda m: None, lock=lock)
 
 
+@pytest.mark.spec("LOAD-3.2")
 def test_plan_is_unsafe_when_original_audio_is_gone(tmp_path, monkeypatch):
     monkeypatch.setattr(releases, "RELEASES_ROOT", str(tmp_path / "no_releases"))
     lock = L.Lock("m8_test", "/Samples/Fourier", files={
@@ -150,6 +153,7 @@ def test_uppercase_wav_and_cross_category_moves(tmp_path, monkeypatch):
     assert names == ["11_SYNTH/keys/EP_C3.wav", "14_PIANO/grand/EP_C3.wav", "15_ACOUSTIC/str/Cello.wav"]
 
 
+@pytest.mark.spec("LOAD-3.1", "LOAD-3.2")
 def test_lock_pins_the_audio_format(tmp_path, monkeypatch):
     """Changing the profile's rate/depth/mono would silently change every locked file's audio."""
     rel_root = tmp_path / "releases"
@@ -174,6 +178,7 @@ def _moved(files: dict, old: str, new: str) -> dict:
     return {rel: (src.replace(old, new, 1), *rest) for rel, (src, *rest) in files.items()}
 
 
+@pytest.mark.spec("LOAD-3.4")
 def test_library_root_change_keeps_every_locked_path(tmp_path, monkeypatch):
     rel_root = tmp_path / "releases"
     monkeypatch.setattr(releases, "RELEASES_ROOT", str(rel_root))
@@ -211,6 +216,7 @@ def _files(files: dict) -> list:
     return [_mf(f"{m.split('/')[0]}|{src}", m, md5) for m, (src, md5) in files.items()]
 
 
+@pytest.mark.spec("LOAD-3.4")
 def test_renamed_pack_folder_keeps_its_paths_and_new_files_get_new_ones():
     lock = _lock_of({"KICKS/dark/BD_1.wav": (f"{OLD_LIB}/Acme/Qxvwz Kit/Qk 1.wav", "a"),
                      "SNARES/dry/SD_1.wav": (f"{OLD_LIB}/Acme/Qxvwz Kit/Qs 1.wav", "b")})
@@ -228,6 +234,7 @@ def test_renamed_pack_folder_keeps_its_paths_and_new_files_get_new_ones():
     assert all("Qxvwz Kit Zq/" in k for k in rec.files)
 
 
+@pytest.mark.spec("LOAD-3.4")
 def test_renamed_library_folder_follows_the_library_path(monkeypatch):
     """The library folder itself renamed (and fourier.toml with it), the audio re-processed:
     the same vendor/pack/file keeps its path, flagged changed, as when nothing moved."""
@@ -260,6 +267,7 @@ def test_a_library_path_two_locked_sources_share_is_not_guessed():
     assert not a.kept and len(a.new) == 1 and len(a.retired) == 2
 
 
+@pytest.mark.spec("LOAD-3.2")
 def test_plan_is_unsafe_when_a_new_file_repeats_locked_audio(tmp_path, monkeypatch):
     """A source the lock can't follow (pack renamed and re-homed to another family at once)
     would go on the card twice: render --dry-run says so instead of SAFE."""

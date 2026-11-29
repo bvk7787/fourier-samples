@@ -22,6 +22,7 @@ NOTES = [p(f"Acme/Str/vqxP_{n}_v2.wav") for n in ("C1", "E1", "G1")]
 TAKES = [p(f"Acme/Fx/Drop/Qzv Drop Zap {v}.wav") for v in ("A 01", "B 03", "C 05")]
 
 
+@pytest.mark.spec("RATE-2.4")
 def test_a_drop_reaches_its_editions_and_byte_copies():
     reach = I.Reach({WAV, NOTES[0]}, facts={WAV: ("h1", 4.0)})
     assert reach.dropped(AIF, None, 4.0) == WAV                         # the .aif edition
@@ -53,6 +54,7 @@ def test_a_dropped_notes_slot_never_refills_from_its_set():
     assert I.Reach({LEAD[0]}, drop_cats={LEAD[0]: "SUB"}).refill_of(LEAD[2], "SUB") is None
 
 
+@pytest.mark.spec("RATE-2.4")
 def test_a_misfiled_covers_its_set_editions_and_with_set_its_patch():
     idx = C._MisfiledIndex({NOTES[0]: "PIANO", WAV: "PHRASES", TAKES[0]: "BLIPS"})
     assert idx.categories(NOTES[2]) == {"PIANO"}
@@ -159,6 +161,7 @@ EDITION_ROWS = [(RATED, "hR", 0.6), (EDITION, "hE", 0.6), (COPY, "hE", 0.6), (CO
                 (p("Northwind/Hits/Qzv Hit 9.wav"), "hH", 0.6)]
 
 
+@pytest.mark.spec("RATE-2.4")
 def test_rating_reach_reads_the_hashes_of_the_rated_files_editions(tmp_path):
     from fourier.db import session as sess
     _library_db(tmp_path, EDITION_ROWS + [(p("Acme/Zap Kit/Short/Qzv Boom Thud Lo.wav"), "hS", 0.3),

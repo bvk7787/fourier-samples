@@ -119,6 +119,7 @@ def test_new_fields_are_checked(section, key, value, match):
     ({"max_name_length": 300}, "paths.max_name_length 300: a whole number of characters from 8 to 255"),
     ({"files_per_folder": 0}, "paths.files_per_folder 0: a whole number of files, 1 or more"),
 ])
+@pytest.mark.spec("YOURS-4.2")
 def test_a_limit_out_of_range_names_the_key_and_the_range(paths, match):
     raw = {"id": "x", "status": "unverified",
            "paths": {k: {"value": v, "status": "unverified"} for k, v in paths.items()}}
@@ -126,6 +127,7 @@ def test_a_limit_out_of_range_names_the_key_and_the_range(paths, match):
         DeviceProfile.from_dict(raw)
 
 
+@pytest.mark.spec("YOURS-4.2")
 def test_a_mistake_in_a_profile_of_your_own_names_its_file_and_the_keys_it_takes(tmp_path, monkeypatch):
     mine = tmp_path / "mine"
     _write(mine, "box.yaml", id="zz_box")
@@ -183,6 +185,7 @@ def _new(tmp_path, *args, input=None):
     return r, out
 
 
+@pytest.mark.spec("YOURS-4.1")
 def test_devices_new_from_options(tmp_path):
     r, out = _new(tmp_path, "--name", "Zz Box Two", "--load", "card", "--card-dir", "SAMPLES/",
                   "--sample-rate", "48000", "--bit-depth", "8", "--channels", "mono",
@@ -207,6 +210,7 @@ def test_devices_new_from_options(tmp_path):
     assert r.exit_code == 1 and "package profile" in r.output
 
 
+@pytest.mark.spec("YOURS-4.1")
 def test_devices_new_asks(tmp_path):
     answers = "\n".join(["Zz Folder Thing", "", "folder", "44100", "24", "stereo", "wav",
                          "2", "0", "0", "0", "0", "0", "n"]) + "\n"
@@ -217,6 +221,7 @@ def test_devices_new_asks(tmp_path):
     assert "card_dir" not in (out / "zz_folder_thing.yaml").read_text()
 
 
+@pytest.mark.spec("YOURS-4.1")
 def test_devices_list_names_yours_and_a_skipped_one(tmp_path, monkeypatch):
     mine = tmp_path / "mine"
     _write(mine, "a.yaml", id="zz_listed")

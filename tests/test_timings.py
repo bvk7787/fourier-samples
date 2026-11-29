@@ -4,6 +4,7 @@ import pytest
 from fourier import timings as T
 
 
+@pytest.mark.spec("SETUP-3.3")
 def test_estimates_from_defaults_then_from_this_machine(tmp_path, monkeypatch):
     monkeypatch.setenv("FOURIER_HOME", str(tmp_path))
     secs, basis = T.estimate_build({"KICKS": 100, "PADS": 100}, jobs=2)

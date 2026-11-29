@@ -70,6 +70,7 @@ def test_read_folder_tags(tmp_path):
     assert read_folder_tags(m) == {os.path.join("KICKS", "808-sub", "BD 808.wav"): ["Fourier|Keep"]}
 
 
+@pytest.mark.spec("RATE-3.1")
 def test_harvest_lifecycle_untag_clears_rebuild_does_not(tmp_path):
     store = str(tmp_path / "ratings.json")
     m = _master(tmp_path / "m", "t1", ENTRIES, {
@@ -351,6 +352,7 @@ def test_rekey_by_hash_follows_moved_file(tmp_path):
     assert R[str(new)]["verdict"] == "keep"
 
 
+@pytest.mark.spec("RATE-2.5")
 def test_a_rated_file_whose_audio_was_replaced_is_named_once(tmp_path):
     """A kick rated Keep, then replaced by other audio at the same path: the rating stays (the
     path is what was rated) and the build says so once, naming the file to listen to again."""

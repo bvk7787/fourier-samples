@@ -22,6 +22,7 @@ def _esc(p) -> str:
     return s + " "
 
 
+@pytest.mark.spec("SETUP-1.1")
 @pytest.mark.skipif(os.name == "nt", reason="a POSIX terminal's escaping")
 def test_a_dragged_folder_is_the_folder(tmp_path):
     a = tmp_path / "Sample Packs (Bought)"
@@ -37,6 +38,7 @@ def test_a_dragged_folder_is_the_folder(tmp_path):
     assert folder_answers(["", "  "]) == []
 
 
+@pytest.mark.spec("SETUP-1.1")
 def test_devices_by_number_or_name():
     known = ["digitakt_2", "m8_tracker", "generic_48k"]
     names = {"digitakt_2": "Elektron Digitakt 2", "m8_tracker": "Dirtywave M8",
@@ -47,6 +49,7 @@ def test_devices_by_number_or_name():
     assert pick_devices(["9, polysampler"], known, names) == ([], ["9", "polysampler"])
 
 
+@pytest.mark.spec("SETUP-1.1")
 def test_setup_takes_a_dragged_folder_and_a_device_number(tmp_path, monkeypatch):
     empty = tmp_path / "Empty"
     empty.mkdir()
@@ -88,6 +91,7 @@ def test_a_config_typed_with_smart_quotes_still_loads(tmp_path):
     assert doc["preset"] == "balanced" and doc["words"] == {"KICKS": ["bombo"]}
 
 
+@pytest.mark.spec("YOURS-2.3")
 def test_a_broken_config_names_config_edit(tmp_path):
     from fourier import layers
     from fourier.settings import ConfigError
@@ -107,6 +111,7 @@ def _recording_editor(tmp_path) -> tuple[str, Path]:
     return f"{sys.executable} {script}", log
 
 
+@pytest.mark.spec("YOURS-2.3")
 def test_config_edit_opens_the_file_even_when_it_doesnt_load(tmp_path, monkeypatch):
     cfg = tmp_path / "fourier.toml"
     cfg.write_text("preset = balanced\n")                      # not valid TOML
@@ -155,6 +160,7 @@ def test_open_platforms(monkeypatch, tmp_path):
     assert platforms.open_path(tmp_path) is None
 
 
+@pytest.mark.spec("YOURS-2.1")
 def test_every_setting_has_plain_help():
     from fourier.knobs import KNOBS, PLAIN_HELP
     assert set(PLAIN_HELP) == set(KNOBS)
@@ -177,6 +183,7 @@ def _master(tmp_path):
     return m
 
 
+@pytest.mark.spec("RATE-1.1")
 def test_the_report_lists_every_file_with_a_player(tmp_path, monkeypatch):
     from fourier.packs.report import build_report
     monkeypatch.setenv("FOURIER_LIBRARY", str(tmp_path / "lib"))
@@ -190,6 +197,7 @@ def test_the_report_lists_every_file_with_a_player(tmp_path, monkeypatch):
     assert 'data-path="KICKS/punchy/Kick_01.wav"' in page and "fourier review import" in page
 
 
+@pytest.mark.spec("RATE-2.1")
 def test_a_report_csv_imports(tmp_path, monkeypatch):
     """What the report's Export button writes is what `review import` reads."""
     from fourier.packs.ratings import read_ratings_csv
@@ -202,6 +210,7 @@ def test_a_report_csv_imports(tmp_path, monkeypatch):
     assert not skipped and len(rated) == 2
 
 
+@pytest.mark.spec("LOAD-3.3")
 def test_new_only_copies_what_the_release_added(tmp_path, monkeypatch):
     from types import SimpleNamespace
 
