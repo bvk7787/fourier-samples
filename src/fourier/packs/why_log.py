@@ -1,7 +1,7 @@
 """Why a build left each candidate out, kept beside the build for `fourier why`.
 
 A build writes one small JSON file per category into its home
-(`$FOURIER_HOME/why/<master key>/<CATEGORY>.json`, packs/curate.left_out_doc): how many
+(`$FOURIER_HOME/why/<master key>/<CATEGORY>.json`, curate.category.left_out_doc): how many
 candidates the category found and kept, its minimum, and for each candidate it left out
 the step that did it (the per-vendor share, a near-duplicate and which file it repeats, a
 CLAP gate, the budget, ...), by sample id, and the sample id of each file the previous
@@ -84,7 +84,7 @@ FILTER_WORDS = {
     "missing": "gone from the library",
     "not_candidate": "no longer offered to {cat}",
 }
-# the why dict's key (curate._readmit_gated) for candidates the floor readmitted past a check
+# the why dict's key (curate.gate._readmit_gated) for candidates the floor readmitted past a check
 # after the CLAP gate: {sample id: [reason, detail]}; a doc's "readmitted"
 READMITTED = "_readmitted"
 

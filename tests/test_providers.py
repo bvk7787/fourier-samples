@@ -107,33 +107,33 @@ def test_cli_config_reaches_the_providers(tmp_path, monkeypatch):
 def test_without_live_path_words_stand_in_for_its_tags(tmp_path, monkeypatch):
     """DRUMLOOPS needs a drum tag and ACOUSTIC's pool bowed-string tags: without Live, the
     path's words supply them (curate_config.NAME_TAGS); with Live, rows are left alone."""
-    from fourier.packs import curate as C
-    assert C._name_tags("Loops/Drum Loops/Break 170.wav") == ["Drum Loop"]
-    assert C._name_tags("Strings/Cello Sustain C2.wav") == ["Cello"]
-    assert C._name_tags("Leads/Saw 1.wav") == []
+    from fourier.packs.curate import fetch
+    assert fetch._name_tags("Loops/Drum Loops/Break 170.wav") == ["Drum Loop"]
+    assert fetch._name_tags("Strings/Cello Sustain C2.wav") == ["Cello"]
+    assert fetch._name_tags("Leads/Saw 1.wav") == []
     # whole words of the file's name and folder, never the vendor's or pack's name: a breaks
     # pack's kicks and risers get no drum-loop tag, and "Beatbox" isn't "beat"
-    assert C._name_tags("Acme/Acme Breaks and Hits/Kicks/Kick 01.wav") == []
-    assert C._name_tags("Northwind/Jungle Breaks 174/FX/Riser 01.wav") == []
-    assert C._name_tags("Acme/Pack/Beatbox/Vox 01.wav") == []
-    assert C._name_tags("Acme/Pack/Breaks/Kick 01.wav") == []          # a drum name beats its folder
-    assert C._name_tags("Acme/Breakbeats/WAV/Amen 01.wav") == ["Drum Loop"]   # WAV hands over
+    assert fetch._name_tags("Acme/Acme Breaks and Hits/Kicks/Kick 01.wav") == []
+    assert fetch._name_tags("Northwind/Jungle Breaks 174/FX/Riser 01.wav") == []
+    assert fetch._name_tags("Acme/Pack/Beatbox/Vox 01.wav") == []
+    assert fetch._name_tags("Acme/Pack/Breaks/Kick 01.wav") == []          # a drum name beats its folder
+    assert fetch._name_tags("Acme/Breakbeats/WAV/Amen 01.wav") == ["Drum Loop"]   # WAV hands over
     # a file already a loop may take the loop tag from its pack's name
-    assert C._name_tags("Northwind/Jungle Breaks 174/Loops/Roller 01.wav", loop=True) == ["Drum Loop"]
-    assert C._name_tags("Northwind/Jungle Breaks 174/FX/Riser 01.wav", loop=False) == []
+    assert fetch._name_tags("Northwind/Jungle Breaks 174/Loops/Roller 01.wav", loop=True) == ["Drum Loop"]
+    assert fetch._name_tags("Northwind/Jungle Breaks 174/FX/Riser 01.wav", loop=False) == []
     # ...only when its own name or folder has a loop word: a riser, pad or bassline the audio
     # alone calls a loop (onsets, no silent gap) takes nothing from a breaks pack's name
-    assert C._name_tags("Northwind/Jungle Breaks 174/FX/Riser 04.wav", loop=True) == []
-    assert C._name_tags("Northwind/Jungle Breaks 174/Pads/Pad 01.wav", loop=True) == []
-    assert C._name_tags("Northwind/Jungle Breaks 174/Roller 01 174bpm.wav", loop=True) == ["Drum Loop"]
+    assert fetch._name_tags("Northwind/Jungle Breaks 174/FX/Riser 04.wav", loop=True) == []
+    assert fetch._name_tags("Northwind/Jungle Breaks 174/Pads/Pad 01.wav", loop=True) == []
+    assert fetch._name_tags("Northwind/Jungle Breaks 174/Roller 01 174bpm.wav", loop=True) == ["Drum Loop"]
     s = _db(tmp_path, monkeypatch, ableton=False)                   # Sononym only
-    rows = C._with_name_tags(s, R.fetch(s, R.sample_select("id", "rel_path", "ableton_tags", session=s)))
+    rows = fetch._with_name_tags(s, R.fetch(s, R.sample_select("id", "rel_path", "ableton_tags", session=s)))
     assert {r.rel_path: r.ableton_tags for r in rows}["A/Loops/Break 170bpm.wav"] == ["Drum Loop"]
-    sql, p = C._name_tag_sql(["Cello", "Misc Plucked"], "n")
+    sql, p = fetch._name_tag_sql(["Cello", "Misc Plucked"], "n")
     assert "LIKE" in sql and set(p.values()) == {"%cello%"}
-    assert C._name_tag_sql(["Misc Plucked"], "n") == ("1 = 0", {})
+    assert fetch._name_tag_sql(["Misc Plucked"], "n") == ("1 = 0", {})
     P.forget()
     (tmp_path / "live").mkdir()
     s2 = _db(tmp_path / "live", monkeypatch)                         # Sononym and Live
     rows = R.fetch(s2, R.sample_select("id", "rel_path", "ableton_tags", session=s2))
-    assert C._with_name_tags(s2, rows) is rows
+    assert fetch._with_name_tags(s2, rows) is rows

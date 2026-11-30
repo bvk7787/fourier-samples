@@ -69,7 +69,7 @@ VENDOR_MAX_SHARE = _setting("VENDOR_MAX_SHARE", 0.40)  # per-vendor cap per cate
 # folders, folders by sound type, an umbrella folder of packs, or a flat folder of files) or
 # "first-folder" (the first folder is always the vendor: a vendor/pack/... library).
 VENDORS = _setting("VENDORS", "auto")
-# Favored sources get a selection nudge (curate.py FAVOR_WEIGHT); matched on the path.
+# Favored sources get a selection nudge (curate/families.py FAVOR_WEIGHT); matched on the path.
 FAVORED_SOURCES = _setting("FAVORED_SOURCES", _re.compile(_NEVER, _re.I))   # library
 
 # Instrument multisample libraries routed into their own PIANO / ACOUSTIC
@@ -125,7 +125,7 @@ PLUCKED_NAME_RE = _re.compile(
 
 # Loop tempo: DRUMLOOPS families are clustered by sound WITHIN tempo bands [lo, hi),
 # so a folder's BPM label is true for everything in it. Tempos come from
-# curate._resolve_tempo (filename > Sononym > librosa, each accepted only if the loop is
+# curate.tempo._resolve_tempo (filename > Sononym > librosa, each accepted only if the loop is
 # then a whole number of bars). A band with fewer than TEMPO_BAND_MIN candidates merges
 # into its smaller neighbor. DRUMLOOPS leaves out loops with no confirmable tempo
 # (require_tempo); only a pinned or name-overridden one still lands in a "freetempo"
@@ -220,7 +220,7 @@ TOPS_PHRASES = ["hi-hat loop", "shaker loop", "ride cymbal loop", "conga and bon
                 "tambourine loop", "percussion top loop", "909 hi-hat loop", "open hat groove"]
 
 # FX types by share of the FX budget: transitions first. A band
-# whose pool runs short spills to the others (curate._allocate_banded).
+# whose pool runs short spills to the others (curate.families._allocate_banded).
 FX_BAND_SHARE = {"riser": 0.15, "downlifter": 0.06, "sweep": 0.08, "impact": 0.19, "noise": 0.14,
                  "synth": 0.14, "foley": 0.10, "ambience": 0.05, "whoosh": 0.05, "scratch": 0.04}
 # Risers and downlifters by name get their own FX bands, split from the sweeps, so each
@@ -272,7 +272,7 @@ NAME_PHRASES = {
 # Digitakt II's FORWARD LOOP (manual p. 70). A wave is a file under a wavetable /
 # single-cycle folder (or one named for a single-cycle waveform collection,
 # WAVE_PATH_WORDS) no longer than WAVE_MAX_DUR; it may live nowhere else.
-# Matched against the FOLDERS only (curate._is_wave), not the filename: a bare "cycle"
+# Matched against the FOLDERS only (rules._is_wave), not the filename: a bare "cycle"
 # in a pack title doesn't make its drums waves, and a one-shot named "... Wavetable.wav"
 # isn't one. Wave sources sit in wave folders.
 WAVE_PATH_RE = _re.compile(r"wave ?tables?|single[ _-]?cycles?", _re.I)
@@ -325,12 +325,12 @@ BPM_NAME_GUARD = {"KICKS", "SNARES", "CLAPS", "HATS", "TOMS", "PERC", "CYMBALS",
 
 # --- PHRASES: musical loops, kept apart from the one-shots ---
 # A phrase is a bassline, chord progression, riff, arpeggio or string swell, ready to play
-# at a tempo: what a producer made as a loop. A file is one (curate._is_phrase) when:
+# at a tempo: what a producer made as a loop. A file is one (curate.homes._is_phrase) when:
 #   - the producer marks it: a tempo in the name (BPM_NAME_RE), or a loop folder
 #     (PHRASE_LOOP_DIR_RE: "Bass Loops", "Music Loops", "LPS", "Grooves")
 #     not narrowed below by a one-shot folder ("Loops/Chords/..."), and Sononym
 #     or Ableton class it as a loop (a tempo in the name is enough on its own);
-#   - it is a whole number of bars at that tempo (curate._resolve_tempo), 1-20 s long;
+#   - it is a whole number of bars at that tempo (curate.tempo._resolve_tempo), 1-20 s long;
 #   - it is musical: no drum or vocal tag from Ableton, not FX alone, not a Sononym
 #     drum / FX label alone, and no drum, FX, vocal or sample-chain word in its name, the
 #     folder it sits in or a loop folder above it ("vox loops/100 bpm/..."; PHRASE_NOT_RE;
@@ -487,7 +487,7 @@ ORCH_ABLETON_TAGS = ["Violin", "Viola", "Cello", "Double Bass", "Upright Bass", 
                      "Trumpet", "Trombone", "Tuba", "French Horn", "Brass Ensemble",
                      "Timpani", "Gong", "Classical Guitar", "Acoustic Guitar", "Electric Guitar"]
 # Tuned-percussion instrument words, for naming ACOUSTIC's mallet folders by instrument
-# (curate._mallet_label), so a folder is named for what it holds. First match wins.
+# (rules._mallet_label), so a folder is named for what it holds. First match wins.
 MALLET_INSTRUMENTS: list = [          # (pattern, name), compiled below
     (r"toy ?piano", "toy-piano"), (r"music ?box", "music-box"), (r"xylo", "xylophone"),
     (r"marimba|(?<![a-z])arimba", "marimba"), (r"vibraphone|(?<![a-z])vibes?(?![a-z])|(?<![a-z])vibra(?![a-z])", "vibraphone"),
@@ -506,7 +506,7 @@ ACOUSTIC_NAME_EXCLUDE = _re.compile(
 MALLET_ABLETON_TAGS = ["Xylophone", "Vibraphone", "Marimba", "Glockenspiel", "Misc Mallets",
                        "Bell Chromatic", "Chime"]
 ACOUSTIC_ABLETON_TAGS = ORCH_ABLETON_TAGS + MALLET_ABLETON_TAGS
-# ACOUSTIC bands (curate._acoustic_band): name first, then Ableton tag, then pack
+# ACOUSTIC bands (rules._acoustic_band): name first, then Ableton tag, then pack
 ACOUSTIC_BAND_TAGS = {
     "mallet": set(MALLET_ABLETON_TAGS) | {"Timpani", "Gong"},
     "plucked": {"Harp", "Sitar", "Misc Plucked", "Classical Guitar", "Acoustic Guitar", "Electric Guitar"},
@@ -578,7 +578,7 @@ DRUMLOOP_BASS_NAME_RE = _re.compile(
     r"(?<![a-z])(?:sub ?)?bass(?:lines?|loops?)?(?![a-z])(?! ?drum)", _re.I)
 # A folder of sound effects, by its words ("FX", "Effects", "Risers", "Noise"): with nothing
 # but FX from the classifier (or nothing), a file under one isn't a pad, whatever Live's
-# "Atmosphere" tag says (FX_FOLDER_NOT: curate.compute_homes), and a loop in one that names no
+# "Atmosphere" tag says (FX_FOLDER_NOT: curate.homes.compute_homes), and a loop in one that names no
 # drums isn't a drum loop (above).
 FX_FOLDER_RE = _re.compile(
     r"(?<![a-z])(?:s?fx|effects?|sound ?design|risers?|uplifters?|downlifters?|sweeps?|lasers?|lazers?"
@@ -645,7 +645,7 @@ CATEGORIES = _tax.with_taxonomy({   # kind and labels: config/taxonomy.yaml
                    no_fold=NO_FOLD_RE, keep_all_bands=("classic",),
                    tempo_folder_files=110,),   # a 5-BPM band is one folder unless it will hold 110+ files  # drum loops (breaks + electronic)
     # musical loops (basslines, chord progressions, riffs, string swells): see PHRASES above.
-    # Homed ahead of the one-shots (curate.compute_homes), gated musical-over-drum-break by
+    # Homed ahead of the one-shots (curate.homes.compute_homes), gated musical-over-drum-break by
     # CLAP, and folded by tempo into role x tempo-range folders ("chords-120-135bpm-...").
     "PHRASES": dict(phrases=PHRASE_PHRASES, anti=BREAK_PHRASES,
                    # the gate is contrastive only: closer to the musical phrases than to the
@@ -783,7 +783,7 @@ ABLETON_TAG_CATEGORY = {
     "Drum Loop": "DRUMLOOPS",
 }
 # Without Live (metadata/providers.py), the few Live tags a category needs as evidence come
-# from the file's name and its folder instead (curate._name_tags; never a vendor's or pack's
+# from the file's name and its folder instead (curate.fetch._name_tags; never a vendor's or pack's
 # name): a word here, as whole words (a plural too), stands in for the tag. DRUMLOOPS keeps
 # a loop only with a drum tag; the ACOUSTIC pool takes acoustic instruments by their tag. An
 # instrument tag may come from a folder above too, for a one-shot whose own name and folder
@@ -808,7 +808,7 @@ for _t, _c in ABLETON_TAG_CATEGORY.items():
 
 # Per-category file BUDGET: total curated files aimed for, distributed across a
 # category's families by cluster size (per folder: floor FOLDER_MIN_FILES, or
-# curate.MIN_PER_FAMILY for tempo-banded categories; ceiling curate.MAX_PER_FAMILY, 120), so fewer
+# curate.families.MIN_PER_FAMILY for tempo-banded categories; ceiling limits.MAX_PER_FAMILY, 120), so fewer
 # families => fuller folders and the total tracks the budget. They're weighted toward
 # breakbeat and acid material: drum loops get the biggest budget, then SYNTH and SUB.
 # Folders are few and full (FOLDER_MAX 12, up to 120 files a folder): fewer folders to
@@ -837,7 +837,7 @@ SETS_SHARE = 0.12
 # size = "auto" (fourier/knobs.py): budgets scaled down (never up) so the curated build with
 # its sets fits this share of the smallest configured device's storage, and one surplus round:
 # the files a category's pool couldn't fill go to the categories that filled theirs, which
-# are rebuilt with the larger budget (curate.surplus_budgets). Off by default (the budgets
+# are rebuilt with the larger budget (curate.parallel.surplus_budgets). Off by default (the budgets
 # as they are).
 STORAGE_SHARE = 0.5
 POOL_SURPLUS = _setting("POOL_SURPLUS", False)
@@ -902,7 +902,7 @@ def category_dir(category: str) -> str:
 NAME_OVERRIDES = [
     # tuned percussion is ACOUSTIC's (its mallet band; MALLETS was folded in),
     # cowbells and agogos PERC's. A synth-pack patch or a "Synth ..."-tagged file keeps
-    # its own home (curate._row_override).
+    # its own home (curate.gate._row_override).
     (("music box",), "ACOUSTIC"),
     (("thumb piano", "mbira"), "ACOUSTIC"),
     (("kalimba",), "ACOUSTIC"),
@@ -927,7 +927,7 @@ NAME_OVERRIDE_SKIP = ("synth",)
 NAME_OVERRIDE_VETO = _re.compile(r"(?<![a-z])claves?(?![a-z])")
 
 # Folders per category (dozens in one category is a lot to scroll on a small device).
-# Clustering asks for at most FOLDER_MAX families (a category's kmax is capped by it) and each folder may hold up to curate.MAX_PER_FAMILY (120) files, so the
+# Clustering asks for at most FOLDER_MAX families (a category's kmax is capped by it) and each folder may hold up to limits.MAX_PER_FAMILY (120) files, so the
 # budget fits. Banded categories merge a band's nearest folders when rounding overshoots.
 # DRUMLOOPS keeps its tempo ranges (one or more folders each), so it gets more.
 # FOLDER_MAX (12): limits.py
@@ -1064,7 +1064,7 @@ LOOP_DIR_ONESHOT_CATS = {"SUB", "SYNTH", "PADS", "STABS", "VOX"}
 # plays only in parallel, so it's used like a stab, not a lead or a bassline. By name
 # only: the chroma test for "chord" also fired on cymbals and toms. A bare key ("Bass Fm")
 # labels a single note, so it doesn't count; vocal chords stay in VOX and keys chords in
-# PIANO. Short and single-hit as for keys (curate._is_stab: <= KEYS_CHORD_MAX_DUR s).
+# PIANO. Short and single-hit as for keys (rules._is_stab: <= KEYS_CHORD_MAX_DUR s).
 # A quality glued to a number and more letters, or a "sus" to another number, is part of a
 # random ID token ("..._C1-M93Q" reads no m9, "..._C4-SUS7" no sus): _ABBR_END.
 STAB_CHORD_NAME_RE = _re.compile(

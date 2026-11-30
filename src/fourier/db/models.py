@@ -378,7 +378,7 @@ class SampleFeatures(Base):
 
     # ── Fourier's own root note (pYIN; `fourier tools analyze --only own`) ──────────────────
 
-    # MIDI pitch of a tonal one-shot's steady part by pYIN (packs/curate._detect_pitch), NULL
+    # MIDI pitch of a tonal one-shot's steady part by pYIN (curate.notes._detect_pitch), NULL
     # when it isn't clearly one pitch. Sononym's reading is sononym_meta.base_note.
     own_root_midi: Mapped[float | None] = mapped_column(Float, nullable=True)
     # When pYIN ran on it (own_root_midi NULL then means: no clear pitch). NULL: not yet, or

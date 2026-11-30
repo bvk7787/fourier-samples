@@ -1,7 +1,7 @@
 """`fourier why <file>`: where a sample landed and which rule put it there.
 
-PRECEDENCE is the order the routing rules apply in (curate.compute_homes for the home,
-curate._select_records for what a category accepts); the first rule that matches a file
+PRECEDENCE is the order the routing rules apply in (curate.homes.compute_homes for the home,
+curate.gate._select_records for what a category accepts); the first rule that matches a file
 decides it, and a later rule can't undo it. `explain` walks the table for one sample
 and reports every rule that matched, the one that decided, the classifier votes behind
 the rest, and where the current master holds the file.
@@ -80,7 +80,7 @@ def _rows(session, query, limit=5):
         session, q.where(or_(Sample.filename.ilike(like), Sample.rel_path.ilike(like))).limit(limit)))
 
 
-# where a loop's tempo came from (metadata/resolve.py's source of curate._resolve_tempo's
+# where a loop's tempo came from (metadata/resolve.py's source of curate.tempo._resolve_tempo's
 # step), in words
 _TEMPO_FROM = {"sononym": "Sononym's analysis", "fourier:audio": "Fourier's own analysis",
                "fourier:name": "its name", "fourier:folder": "its folder's name"}

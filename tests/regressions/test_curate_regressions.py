@@ -8,9 +8,12 @@ import numpy as np
 import pytest
 
 from fourier.packs import curate
-from fourier.packs.curate import (
-    _resolve_tempo, _fold_tempo, _tempo_band_groups, _name_override, _MisfiledIndex,
-)
+from fourier.packs.curate import category as curate_category, gate, prompts
+from fourier.packs import curate_config
+from fourier.packs.curate.tempo import _resolve_tempo, _fold_tempo
+from fourier.packs.curate.families import _tempo_band_groups
+from fourier.packs.curate.fetch import _name_override
+from fourier.packs.curate.reach import _MisfiledIndex
 from fourier.packs.curate_config import TEMPO_FOLD, TEMPO_BANDS
 
 
@@ -83,10 +86,10 @@ def _run_select(monkeypatch, rows, category, homes, keeps, misfiled, emb):
     monkeypatch.setattr(ratings, "misfiled_map", lambda *a, **k: dict(misfiled))
     # the real _misfiled_index looks sample ids up in the DB; skip only that glue
     # (vec_of -> None means the name alone decides sibling-ness)
-    monkeypatch.setattr(curate, "_misfiled_index",
+    monkeypatch.setattr(gate, "_misfiled_index",
                         lambda m, e, i, pid=None: _MisfiledIndex(m))
     id2row = {r.id: j for j, r in enumerate(rows)}
-    rec, _, _ = curate._select_records(rows, curate.CATEGORIES[category], emb, id2row,
+    rec, _, _ = gate._select_records(rows, curate_config.CATEGORIES[category], emb, id2row,
                                        homes=homes, support={}, category=category)
     return {d["path"] for d in rec}
 
@@ -160,12 +163,12 @@ def test_three_same_named_files_in_one_family_all_exported(monkeypatch, tmp_path
                         bpm=None, bpm_src=None, bpm_fold=None, sup=1, qual=1.0, fav=0,
                         ab=[], vendor=vendor))
 
-    monkeypatch.setattr(curate, "index_stale", lambda s: (False, n, n))
-    monkeypatch.setattr(curate, "load_index", lambda: (ids, emb))
-    monkeypatch.setattr(curate, "_fetch_rows", lambda *a, **k: [])
-    monkeypatch.setattr(curate, "_select_records",
+    monkeypatch.setattr(curate_category, "index_stale", lambda s: (False, n, n))
+    monkeypatch.setattr(curate_category, "load_index", lambda: (ids, emb))
+    monkeypatch.setattr(curate_category, "_fetch_rows", lambda *a, **k: [])
+    monkeypatch.setattr(curate_category, "_select_records",
                         lambda *a, **k: (list(rec), set(), dict(twins=0)))
-    monkeypatch.setattr(curate, "embed_text",
+    monkeypatch.setattr(prompts, "embed_text",
                         lambda t: np.random.default_rng(abs(hash(t)) % 2**32)
                         .standard_normal(dim).astype("float32"))
 
@@ -215,21 +218,21 @@ def test_routed_rows_are_capped(monkeypatch):
     import fourier.packs.ratings as ratings
     monkeypatch.setattr(ratings, "keep_pins", lambda *a, **k: {})
     monkeypatch.setattr(ratings, "misfiled_map", lambda *a, **k: {})
-    monkeypatch.setattr(curate, "_misfiled_index", lambda m, e, i, pid=None: _MisfiledIndex(m))
+    monkeypatch.setattr(gate, "_misfiled_index", lambda m, e, i, pid=None: _MisfiledIndex(m))
     rows = _pool(n_vendors=5, per=4)                              # 20 native
     routed = [_row(200 + i, f"K{i % 5}", f"Piano Chord {i}.wav") for i in range(30)]
     rows += routed
     homes = {r.id: "STABS" for r in rows}
     id2row = {r.id: j for j, r in enumerate(rows)}
     # (the routed-share mechanism; STABS' own named-stabs gate is tested in test_taxonomy)
-    cfg = dict(curate.CATEGORIES["STABS"], stab_names=False)
-    rec, _, stats = curate._select_records(rows, cfg, _emb(len(rows)),
+    cfg = dict(curate_config.CATEGORIES["STABS"], stab_names=False)
+    rec, _, stats = gate._select_records(rows, cfg, _emb(len(rows)),
                                            id2row, homes=homes, support={}, category="STABS",
                                            routed_ids={r.id for r in routed})
     got = {d["id"] for d in rec}
     n_routed = len(got & {r.id for r in routed})
     pool = len(rec) + stats["routed_capped"]
-    assert n_routed == int(np.ceil(curate.ROUTED_MAX_SHARE * pool))
+    assert n_routed == int(np.ceil(curate_config.ROUTED_MAX_SHARE * pool))
     assert n_routed < 30 and len(got - {r.id for r in routed}) == 20
 
 
@@ -267,7 +270,7 @@ def test_a_name_override_holds_the_length_cap_on_the_exported_length(monkeypatch
         r = _row(100 + i, "V9", name)
         r.path, r.duration_s = str(p), len(y) / sr
         rows.append(r)
-    assert curate._row_override(rows[-1])[1] == "PERC" and curate._row_override(rows[-2])[1] == "PERC"
+    assert gate._row_override(rows[-1])[1] == "PERC" and gate._row_override(rows[-2])[1] == "PERC"
     got = _run_select(monkeypatch, rows, "PERC", {r.id: "PERC" for r in rows}, keeps={},
                       misfiled={}, emb=_emb(len(rows)))
     assert rows[-2].path not in got                    # 15.1 s exported: over PERC's 4 s cap

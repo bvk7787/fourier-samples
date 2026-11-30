@@ -8,7 +8,7 @@ from sqlalchemy import text
 from fourier.analysis import clap_features as CF
 from fourier.db import session as S
 from fourier.db.models import Sample, SampleFeatures
-from fourier.packs import curate as C
+from fourier.packs.curate import copies, notes, prompts as curate_prompts
 
 
 def _old_prune(rec, emb_n, thr, keep=0, apart=None):
@@ -70,9 +70,9 @@ def test_the_prune_keeps_what_it_kept_without_a_matrix_per_candidate(monkeypatch
     for ap in (None, apart):
         want, n_want, partners_want = _old_prune(rec, emb_n, 0.9, keep=keep, apart=ap)
         counting = _CountingNumpy()
-        monkeypatch.setattr(C, "np", counting)
-        got, n_got = C._prune_near_dups(rec, emb_n, 0.9, keep=keep, partners=(partners := {}), apart=ap)
-        monkeypatch.setattr(C, "np", np)
+        monkeypatch.setattr(copies, "np", counting)
+        got, n_got = copies._prune_near_dups(rec, emb_n, 0.9, keep=keep, partners=(partners := {}), apart=ap)
+        monkeypatch.setattr(copies, "np", np)
         assert n_want > 0 and [r["id"] for r in got] == [r["id"] for r in want] and n_got == n_want
         assert partners == partners_want
         assert counting.lists == 0
@@ -127,15 +127,15 @@ def test_unit_rows_follow_the_matrix_they_were_computed_from(db):
     _embedded(20)
     with S.session_scope() as s:
         CF.build_index(s)
-    ids, old = C.load_index()
+    ids, old = curate_prompts.load_index()
     unit = lambda e: e.astype("float32") / (np.linalg.norm(e.astype("float32"), axis=1, keepdims=True) + 1e-9)
     want_old = unit(np.asarray(old))
-    assert C.unit_rows(old).tobytes() == want_old.tobytes()
+    assert curate_prompts.unit_rows(old).tobytes() == want_old.tobytes()
     other = np.asarray(old)[::-1].copy()                  # same shape, other values
     CF._write_fast_index(CF._index_path(), ids, other)
-    _, new = C.load_index()
-    assert C.unit_rows(new).tobytes() == unit(other).tobytes()
-    assert C.unit_rows(old).tobytes() == want_old.tobytes()
+    _, new = curate_prompts.load_index()
+    assert curate_prompts.unit_rows(new).tobytes() == unit(other).tobytes()
+    assert curate_prompts.unit_rows(old).tobytes() == want_old.tobytes()
     files = list(CF._index_path().parent.glob(f"{CF._index_path().stem}.unit.*.npy"))
     assert len(files) == 1
 
@@ -172,7 +172,7 @@ def test_pyin_readings_go_into_one_file(tmp_path, monkeypatch):
     import librosa
     import soundfile as sf
     monkeypatch.setenv("FOURIER_PITCH_CACHE", str(tmp_path / "pitch"))
-    monkeypatch.setattr(C, "_PITCH_DB", {}, raising=False)
+    monkeypatch.setattr(notes, "_PITCH_DB", {}, raising=False)
     t = np.arange(22050) / 22050
     srcs = []
     for i in range(4):
@@ -182,15 +182,15 @@ def test_pyin_readings_go_into_one_file(tmp_path, monkeypatch):
     calls = []
     real = librosa.pyin
     monkeypatch.setattr(librosa, "pyin", lambda *a, **k: (calls.append(1), real(*a, **k))[1])
-    got = [C._detect_pitch(p) for p in srcs[:3]]
+    got = [notes._detect_pitch(p) for p in srcs[:3]]
     assert all(g is not None and abs(g - 57.0) < 0.3 for g in got) and len(calls) == 3
-    assert [C._detect_pitch(p) for p in srcs[:3]] == got and len(calls) == 3      # cached
-    assert [C.cached_pitch(p) for p in srcs[:3]] == got
+    assert [notes._detect_pitch(p) for p in srcs[:3]] == got and len(calls) == 3      # cached
+    assert [notes.cached_pitch(p) for p in srcs[:3]] == got
     files = sorted(p.name for p in (tmp_path / "pitch").rglob("*") if p.is_file())
     assert not [f for f in files if f.endswith(".json")] and "readings.sqlite" in files
-    legacy = C._pitch_cache_file(srcs[3])                  # an older version's own file
+    legacy = notes._pitch_cache_file(srcs[3])                  # an older version's own file
     legacy.parent.mkdir(parents=True, exist_ok=True)
     legacy.write_text(json.dumps({"midi": 61.25}))
-    assert C.cached_pitch(srcs[3]) == 61.25 and C._detect_pitch(srcs[3]) == 61.25 and len(calls) == 3
+    assert notes.cached_pitch(srcs[3]) == 61.25 and notes._detect_pitch(srcs[3]) == 61.25 and len(calls) == 3
     legacy.unlink()
-    assert C.cached_pitch(srcs[3]) == 61.25                 # moved into the table
+    assert notes.cached_pitch(srcs[3]) == 61.25                 # moved into the table

@@ -4,7 +4,7 @@ A whole build re-reads and re-processes every source file it exports (trim, fade
 mono, retune) even when only routing or naming changed. The cache keeps each processed
 result under ~/.fourier/cache/audio, keyed by the source file (path, size, mtime), every
 processing argument, and a fingerprint of the DSP code itself (the source of
-curate._process_audio and every function and constant it reaches), so any DSP change
+curate.audio._process_audio and every function and constant it reaches), so any DSP change
 misses the cache on its own. A hit is hardlinked into the build (same volume: no copy, no
 extra space); a "too quiet" verdict is cached too.
 
@@ -71,7 +71,7 @@ def dsp_fingerprint() -> str:
     """Hash of the DSP code a processed file depends on (cached per process)."""
     global _FP
     if _FP is None:
-        from . import curate as C
+        from .curate import audio as C
         parts = []
         seen = set()
         for f in (C._process_audio, C._clamp_rms, C._rms_db):

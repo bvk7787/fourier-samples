@@ -44,7 +44,7 @@ def test_the_root_and_a_one_shots_tempo_are_what_curation_chose():
 
 
 def test_a_loops_tempo_is_curations_chain_with_its_source():
-    from fourier.packs import curate as C
+    from fourier.packs.curate import tempo
     cases = [
         (_row(filename="Break 174bpm.wav", duration_s=16 * 60 / 174), (174.0, "name", R.NAME)),
         (_row(bpm=87.0, duration_s=11.034), None),           # Sononym's, doubled to whole bars
@@ -53,7 +53,7 @@ def test_a_loops_tempo_is_curations_chain_with_its_source():
     ]
     for r, want in cases:
         got, chain = R.loop_tempo(r)
-        old = C._resolve_tempo(r.filename, r.duration_s, r.bpm, r.tempo_bpm)
+        old = tempo._resolve_tempo(r.filename, r.duration_s, r.bpm, r.tempo_bpm)
         assert (got.value, chain) == old
         if want:
             assert (got.value, chain, got.source) == want

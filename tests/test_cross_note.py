@@ -5,7 +5,7 @@ import json
 
 import pytest
 
-from fourier.packs import curate as C
+from fourier.packs.curate import notes, parallel
 from fourier.packs import why_log
 from fourier.packs.verify import FAIL, PASS
 from fourier.packs.verify.master import Master, check_why
@@ -15,13 +15,13 @@ LIB = "/l/SampleLibrary"
 
 def _e(name, folder="Acme/Qzv Strings", **kw):
     """A retuned pick of a name-rooted note (the shift _retune_shift gives it)."""
-    rt, src = C._retune_shift("SYNTH", name, None)
+    rt, src = notes._retune_shift("SYNTH", name, None)
     return dict({"family": "x", "out": f"x/{name}", "src": f"{LIB}/{folder}/{name}", "retune": rt,
                  "root_src": src}, **kw)
 
 
 def _cross(results, pins=None, prev=None):
-    return C._cross_one_note(results, pins=pins, roots=({}, {}), prev=prev or {})
+    return parallel._cross_one_note(results, pins=pins, roots=({}, {}), prev=prev or {})
 
 
 @pytest.mark.acceptance("A23")
@@ -74,7 +74,7 @@ def test_numbers_that_track_the_pitch_are_a_set():
     ents = [dict(_e(f"Qzv Lead {n:03d}.wav"), retune=float(-(n % 12) if n % 12 <= 6 else 12 - n % 12),
                  root_src="detect", root_midi=float(n)) for n in (58, 59, 61, 62)]
     roots = ({e["src"]: (e["root_midi"], None) for e in ents}, {})
-    got = C._cross_one_note([("SYNTH", {}, ents[:2]), ("PADS", {}, ents[2:])], roots=roots, prev={})
+    got = parallel._cross_one_note([("SYNTH", {}, ents[:2]), ("PADS", {}, ents[2:])], roots=roots, prev={})
     # 058 +2 and 059 +1 (SYNTH), 061 -1 and 062 -2 (PADS) all play C4 (60): SYNTH's 059 and
     # PADS' 061 tie on a semitone, so the lower root breaks it; the other category's notes leave
     assert set(got) == {"PADS"} and len(got["PADS"]) == 2
@@ -88,12 +88,12 @@ def test_the_dedupe_drops_the_note_and_logs_it(tmp_path, monkeypatch):
         (d / e["out"].split("/")[1]).write_bytes(b"x")
         (tmp_path / cat / "_manifest.json").write_text(json.dumps([{"family": "x", "copied": 1, "n": 1}]))
     why_log.write(tmp_path, "SUB", {"category": "SUB", "kept": 9, "files": 1, "out": {}, "counts": {}})
-    monkeypatch.setattr(C, "_sample_ids", lambda srcs: {sub["src"]: 7} if sub["src"] in srcs else {})
-    monkeypatch.setattr(C, "_entry_roots", lambda paths: ({}, {}))
-    monkeypatch.setattr(C, "_previous_families", lambda c: {})
+    monkeypatch.setattr(parallel, "_sample_ids", lambda srcs: {sub["src"]: 7} if sub["src"] in srcs else {})
+    monkeypatch.setattr(parallel, "_entry_roots", lambda paths: ({}, {}))
+    monkeypatch.setattr(parallel, "_previous_families", lambda c: {})
     res = [("SUB", {"files": 1}, [sub]), ("SYNTH", {"files": 1}, [syn])]
     said = []
-    assert C._dedupe_across(tmp_path, res, log=said.append) == 1
+    assert parallel._dedupe_across(tmp_path, res, log=said.append) == 1
     assert res[0][2] == [] and res[0][1]["files"] == 0 and len(res[1][2]) == 1
     assert not (tmp_path / "SUB" / sub["out"]).exists() and (tmp_path / "SYNTH" / syn["out"]).exists()
     assert json.loads((tmp_path / "SUB" / "_manifest.json").read_text())[0]["copied"] == 0
@@ -109,7 +109,7 @@ def test_the_dedupe_drops_the_note_and_logs_it(tmp_path, monkeypatch):
 def test_a_copy_on_its_way_out_keeps_no_note_from_leaving():
     sub, syn = _e("Qzv Strings F#1.wav"), _e("Qzv Strings D#2.wav")
     res = [("SUB", {}, [sub]), ("SYNTH", {}, [syn])]
-    assert C._cross_one_note(res, skip={("SYNTH", syn["src"])}, roots=({}, {}), prev={}) == {}
+    assert parallel._cross_one_note(res, skip={("SYNTH", syn["src"])}, roots=({}, {}), prev={}) == {}
 
 
 # --- verify ---------------------------------------------------------------------------------
@@ -151,11 +151,11 @@ def _dedupe(tmp_path, monkeypatch, res, docs, ids, copies=None):
         (tmp_path / cat / "_manifest.json").write_text(json.dumps([{"family": "x", "copied": len(es), "n": 1}]))
     for cat, doc in docs.items():
         why_log.write(tmp_path, cat, doc)
-    monkeypatch.setattr(C, "_sample_ids", lambda srcs: {s: i for s, i in ids.items() if s in srcs})
-    monkeypatch.setattr(C, "_entry_roots", lambda paths: ({}, {}))
-    monkeypatch.setattr(C, "_previous_families", lambda c: {})
-    monkeypatch.setattr(C, "_cross_copies", lambda results, skip=(), pins=None: (copies or {}, {}))
-    C._dedupe_across(tmp_path, res)
+    monkeypatch.setattr(parallel, "_sample_ids", lambda srcs: {s: i for s, i in ids.items() if s in srcs})
+    monkeypatch.setattr(parallel, "_entry_roots", lambda paths: ({}, {}))
+    monkeypatch.setattr(parallel, "_previous_families", lambda c: {})
+    monkeypatch.setattr(parallel, "_cross_copies", lambda results, skip=(), pins=None: (copies or {}, {}))
+    parallel._dedupe_across(tmp_path, res)
     return {cat: why_log.read(tmp_path, cat) for cat in docs}
 
 
@@ -199,7 +199,7 @@ def test_a_keeper_another_category_keeps_hands_its_copies_on_to_the_end_of_the_c
                 ("STABS", {"files": 1}, [{"family": "x", "out": "x/b.wav", "src": y}]),
                 ("SYNTH", {"files": 1}, [{"family": "x", "out": "x/c.wav", "src": x}])]
     res = picks()
-    win = C._dup_winner(x, ["PADS", "SYNTH"])
+    win = parallel._dup_winner(x, ["PADS", "SYNTH"])
     lose = ({"PADS", "SYNTH"} - {win}).pop()
     docs = {c: {"category": c, "files": 1, "out": {}, "counts": {}} for c in ("PADS", "STABS", "SYNTH")}
     docs[lose] = {"category": lose, "files": 1, "counts": {"copy": 1}, "out": {"copy": {"21": 20}}}

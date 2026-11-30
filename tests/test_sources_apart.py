@@ -181,7 +181,7 @@ def test_why_names_the_source_of_a_picks_tempo(tmp_path):
     from types import SimpleNamespace
 
     from fourier.packs import why as W
-    from fourier.packs.curate import left_out_doc
+    from fourier.packs.curate.category import left_out_doc
     p = "/lib/SampleLibrary/V/Loops/Break 01.wav"
     doc = left_out_doc("DRUMLOOPS", "built", 6, 6, {"total": 6}, {}, sources={"1": {"tempo": "sononym"}})
     r = SimpleNamespace(id=1, rel_path="V/Loops/Break 01.wav", path=p, filename="Break 01.wav",

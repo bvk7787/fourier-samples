@@ -1,4 +1,4 @@
-"""Build workers (packs/curate.py build_all_parallel): the database shared read-only, the CLAP
+"""Build workers (packs/curate/parallel.py build_all_parallel): the database shared read-only, the CLAP
 text prompts embedded once in the parent, every start method."""
 import ast
 import multiprocessing
@@ -10,7 +10,7 @@ import pytest
 from fourier.analysis import clap_features as CF
 from fourier.db import session as S
 from fourier.demo import fake_embed_text
-from fourier.packs import curate
+from fourier.packs.curate import parallel, prompts as curate_prompts
 
 ROOT = Path(__file__).resolve().parents[1]
 METHODS = [m for m in ("fork", "spawn", "forkserver") if m in multiprocessing.get_all_start_methods()]
@@ -26,13 +26,13 @@ def _not_in_a_worker(text):
 
 def test_a_worker_reads_the_vectors_its_parent_embedded(monkeypatch):
     vec = np.arange(4, dtype=np.float32)
-    monkeypatch.setattr(curate, "_TEXT_VECS", {"acme kick": vec})
-    monkeypatch.setattr(curate, "_TEXT_MISSES", set())
+    monkeypatch.setattr(curate_prompts, "_TEXT_VECS", {"acme kick": vec})
+    monkeypatch.setattr(curate_prompts, "_TEXT_MISSES", set())
     monkeypatch.setattr(CF, "embed_text", lambda t: np.zeros(4, dtype=np.float32))
-    got = curate.embed_text("acme kick")
+    got = curate_prompts.embed_text("acme kick")
     assert np.array_equal(got, vec) and got is not vec
-    assert not curate.embed_text("qxvwz pad").any()            # not prepared: the encoder, noted
-    assert curate._TEXT_MISSES == {"qxvwz pad"}
+    assert not curate_prompts.embed_text("qxvwz pad").any()            # not prepared: the encoder, noted
+    assert curate_prompts._TEXT_MISSES == {"qxvwz pad"}
 
 
 def test_the_parent_embeds_every_prompt_a_category_build_uses(monkeypatch):
@@ -40,14 +40,14 @@ def test_the_parent_embeds_every_prompt_a_category_build_uses(monkeypatch):
     finds them all. A new call site fails here until text_prompts() covers it."""
     known = {"ph", "cfg['phrases']", "FX_BAND_PHRASES[b]", "cfg['anti']",
              "cfg['exclude_phrases']", "cfg['exclude_anti']", "cfg['clap_anti']", "phrases"}
-    tree = ast.parse((ROOT / "src" / "fourier" / "packs" / "curate.py").read_text())
     sources = set()
-    for node in ast.walk(tree):
-        if isinstance(node, (ast.ListComp, ast.GeneratorExp)) and isinstance(node.elt, ast.Call) \
-                and getattr(node.elt.func, "id", None) == "embed_text":
-            sources.add(ast.unparse(node.generators[0].iter))
+    for path in sorted((ROOT / "src" / "fourier" / "packs" / "curate").glob("*.py")):
+        for node in ast.walk(ast.parse(path.read_text())):      # embed_text(p) or prompts.embed_text(p)
+            if isinstance(node, (ast.ListComp, ast.GeneratorExp)) and isinstance(node.elt, ast.Call) \
+                    and "embed_text" in (getattr(node.elt.func, "id", None), getattr(node.elt.func, "attr", None)):
+                sources.add(ast.unparse(node.generators[0].iter))
     assert sources == known
-    prompts = set(curate.text_prompts())
+    prompts = set(curate_prompts.text_prompts())
     from fourier.packs.curate_config import CATEGORIES, FX_BAND_PHRASES, NAME_PHRASES, PIANO_ANCHOR, PIANO_ANTI
     for cfg in CATEGORIES.values():
         for key in ("phrases", "anti", "exclude_phrases", "exclude_anti", "clap_anti"):
@@ -55,7 +55,7 @@ def test_the_parent_embeds_every_prompt_a_category_build_uses(monkeypatch):
     for group in (*NAME_PHRASES.values(), *FX_BAND_PHRASES.values(), PIANO_ANCHOR, PIANO_ANTI):
         assert set(group) <= prompts
     monkeypatch.setattr(CF, "embed_text", fake_embed_text)
-    assert set(curate._prompt_vectors()) == prompts
+    assert set(parallel._prompt_vectors()) == prompts
 
 
 def _library(tmp_path, monkeypatch):
@@ -126,7 +126,7 @@ def test_workers_build_under_every_start_method(tmp_path, monkeypatch, method):
     out.mkdir()
     lines: list[str] = []
     try:
-        res = curate.build_all_parallel(
+        res = parallel.build_all_parallel(
             str(db), ["KICKS", "SNARES"], str(out), 2,
             dict(loudness=False),
             log=lambda m: lines.append(str(m)))
@@ -199,7 +199,7 @@ def test_an_unsafe_category_ends_the_running_ones():
                 futs = [ex.submit(_unsafe_or_a_minute, x) for x in range(4)]
                 for fut in as_completed(futs):
                     procs = list(ex._processes.values())
-                    curate._stop_on_unsafe(ex, fut.result())
+                    parallel._stop_on_unsafe(ex, fut.result())
         assert procs and _ended(procs)
     finally:
         for p in procs:

@@ -161,7 +161,7 @@ def test_storage_limit_reads_the_configured_devices(known, tmp_path, monkeypatch
 
 
 def test_surplus_budgets_shares_what_the_short_categories_left():
-    from fourier.packs.curate import surplus_budgets
+    from fourier.packs.curate.parallel import surplus_budgets
     s = lambda n: {"files": n}
     budgets = {"A": 100, "B": 50, "C": 30, "D": 20}
     res = [("A", s(100), []), ("B", s(50), []), ("C", s(20), []), ("D", s(15), []), ("E", s(9), [])]

@@ -11,6 +11,8 @@ import pytest
 
 from fourier.packs import builddiff as B
 from fourier.packs import curate as C
+from fourier.packs.curate import category, families, gate, notes, reach, sticky, prompts as curate_prompts
+from fourier.packs import curate_config
 from fourier.packs import why_log
 from fourier.packs.curate_config import CATEGORIES
 
@@ -44,8 +46,8 @@ def ratings(monkeypatch):
     monkeypatch.setattr(R, "drop_categories", lambda *a, **k: {p: None for p in got["drops"]})
     monkeypatch.setattr(R, "rating_scopes", lambda *a, **k: {})
     monkeypatch.setattr(R, "misfiled_map", lambda *a, **k: got["misfiled"])
-    C._REACH.clear()
-    monkeypatch.setattr(C, "_misfiled_index", lambda m, *a, **k: C._MisfiledIndex(m))
+    reach._REACH.clear()
+    monkeypatch.setattr(gate, "_misfiled_index", lambda m, *a, **k: reach._MisfiledIndex(m))
     return got
 
 
@@ -57,7 +59,7 @@ def test_a_clipped_file_is_said_in_its_homes_why_log_on_a_first_build(ratings):
     rows = [_row(1, "Kick 01.wav"), _row(2, "Kick 02.wav", is_clipped=1), _row(3, "Kick 03.wav", is_clipped=1)]
     homes = {1: "KICKS", 2: "KICKS", 3: "SNARES"}
     why = {}
-    rec, _fm, _st = C._select_records(rows, CATEGORIES["KICKS"], _emb(3), {i + 1: i for i in range(3)},
+    rec, _fm, _st = gate._select_records(rows, CATEGORIES["KICKS"], _emb(3), {i + 1: i for i in range(3)},
                                       homes=homes, category="KICKS", why=why, prev=None)
     assert [r["id"] for r in rec] == [1]
     assert why["hygiene"] == {2: "clipped"}
@@ -75,7 +77,7 @@ def test_a_keep_wins_over_the_clipping_flag(ratings, monkeypatch):
     monkeypatch.setattr(R, "keep_pins", lambda *a, **k: pins)
     homes = {1: "KICKS", 2: "KICKS", 3: "KICKS"}
     why = {}
-    rec, _fm, st = C._select_records(rows, CATEGORIES["KICKS"], _emb(3), {i + 1: i for i in range(3)},
+    rec, _fm, st = gate._select_records(rows, CATEGORIES["KICKS"], _emb(3), {i + 1: i for i in range(3)},
                                      homes=homes, category="KICKS", why=why, prev=None)
     assert [r["id"] for r in rec] == [1]
     assert why["hygiene"] == {2: "clipped", 3: "clipped"}
@@ -94,13 +96,13 @@ def test_ratings_wavetables_and_routing_each_write_their_reason(ratings):
     ratings["misfiled"] = {rows[2].path: "KICKS", "/l/Acme/Kicks/Qxvwz Kick C1.wav": "KICKS"}
     homes = {r.id: "KICKS" for r in rows} | {6: "SNARES", 7: "SNARES"}
     why = {}
-    rec, _fm, _st = C._select_records(rows, CATEGORIES["KICKS"], _emb(7), {i + 1: i for i in range(7)},
+    rec, _fm, _st = gate._select_records(rows, CATEGORIES["KICKS"], _emb(7), {i + 1: i for i in range(7)},
                                       homes=homes, category="KICKS", why=why,
                                       prev={rows[5].path, rows[0].path})
     assert [r["id"] for r in rec] == [1]
     assert why["rated_drop"] == {2: None}
     assert why["rated_misfiled"] == {3: None, 4: "Qxvwz Kick C1.wav"}
-    assert why["long_wavetable"] == {5: [2.0, C.WAVE_MAX_DUR]}
+    assert why["long_wavetable"] == {5: [2.0, curate_config.WAVE_MAX_DUR]}
     # routing is recorded for the previous build's files (what a changelog explains) only
     assert why["homed_elsewhere"] == {6: "SNARES"}
     doc = {"category": "KICKS"}
@@ -115,7 +117,7 @@ def test_an_fx_folders_sound_says_it_never_goes_to_pads(ratings):
     rows = [_row(1, "Qzlaser 01.wav", folder="Acme/FX/Lasers", canonical=["class.oneshot", "fx.sci_fi"]),
             _row(2, "Warm Pad.wav", folder="Acme/Pads", canonical=["class.oneshot", "synth.pad"])]
     why = {}
-    C._select_records(rows, CATEGORIES["PADS"], _emb(2), {1: 0, 2: 1}, homes={1: "FX", 2: "SYNTH"},
+    gate._select_records(rows, CATEGORIES["PADS"], _emb(2), {1: 0, 2: 1}, homes={1: "FX", 2: "SYNTH"},
                       category="PADS", why=why)
     assert why == {"fx_folder": {1: "FX"}}                  # the pad just went elsewhere: not recorded
     assert "never PADS (FX_FOLDER_NOT); it went to FX" in why_log.describe("fx_folder", "FX", {"category": "PADS"})
@@ -124,7 +126,7 @@ def test_an_fx_folders_sound_says_it_never_goes_to_pads(ratings):
 def test_a_content_twin_is_recorded():
     rows = [_row(1, "BD 808.wav"), _row(2, "BD 808.aif")]
     why = {}
-    C._select_records(rows, CATEGORIES["KICKS"], _emb(2), {1: 0, 2: 1}, category="KICKS", why=why)
+    gate._select_records(rows, CATEGORIES["KICKS"], _emb(2), {1: 0, 2: 1}, category="KICKS", why=why)
     assert why == {"twins": {2: None}}
 
 
@@ -135,24 +137,24 @@ def test_the_set_cap_names_the_notes_it_kept():
            for k, (n, t) in enumerate((("C2", 36), ("C3", 48), ("C4", 60), ("C5", 72), ("C6", 84)))]
     rec.append(dict(id=99, path="/l/Acme/P/Kick.wav", tune=None, pin=False))
     why = {}
-    assert C._cap_siblings(list(range(6)), rec, cap=3, why=why) == [0, 2, 4, 5]
+    assert families._cap_siblings(list(range(6)), rec, cap=3, why=why) == [0, 2, 4, 5]
     kept = ["Qxvwz Pad C2.wav", "Qxvwz Pad C4.wav", "Qxvwz Pad C6.wav"]
     assert why == {11: [3, kept], 13: [3, kept]}
     line = why_log.describe("sibling_capped", why[11], {"category": "PADS"})
     assert line.startswith("over its multisample set's cap: at most 3 notes of one set in a PADS folder")
     assert "the folder keeps Qxvwz Pad C2.wav" in line
-    assert C._cap_siblings(list(range(6)), rec, cap=3) == [0, 2, 4, 5]      # without why: as before
+    assert families._cap_siblings(list(range(6)), rec, cap=3) == [0, 2, 4, 5]      # without why: as before
 
 
 def test_one_note_per_c_names_the_note_it_keeps_and_the_c():
     names = ["Qxvwz Chord A#2.wav", "Qxvwz Chord C3.wav", "Qxvwz Chord D3.wav"]
     rec = []
     for k, n in enumerate(names):
-        rt, src = C._retune_shift("STABS", n, None)
+        rt, src = notes._retune_shift("STABS", n, None)
         rec.append(dict(id=k + 1, path=f"/x/Acme/Keys/{n}", tune=None, retune=rt, root_src=src,
-                        name_pc=C._name_root_pc(n)))
+                        name_pc=notes._name_root_pc(n)))
     why = {}
-    groups, n = C._one_per_retune_target([[0, 1, 2]], rec, why=why)
+    groups, n = notes._one_per_retune_target([[0, 1, 2]], rec, why=why)
     assert n == 2 and groups == [[1]]
     assert set(why) == {1, 3} and why[1][0] == "Qxvwz Chord C3.wav" and why[1][1].startswith("C")
     line = why_log.describe("one_note_per_c", why[1], {"category": "STABS"})
@@ -173,11 +175,11 @@ def _pads(monkeypatch, tmp_path, n=8):
         rec.append(dict(id=i, row=i, path=str(p), pack="Acme", clip=0, br=0.5, atk=10.0,
                         dec=300.0, sub=0.1, noi=0.3, har=0.7, cr=4.0, tune=None, bpm=None,
                         bpm_src=None, bpm_fold=None, sup=1, qual=1.0, fav=0, ab=[], vendor="Acme"))
-    monkeypatch.setattr(C, "index_stale", lambda s: (False, n, n))
-    monkeypatch.setattr(C, "load_index", lambda: (np.arange(n), emb))
-    monkeypatch.setattr(C, "_fetch_rows", lambda *a, **k: [])
-    monkeypatch.setattr(C, "_select_records", lambda *a, **k: (list(rec), set(), dict(twins=0)))
-    monkeypatch.setattr(C, "embed_text", lambda t: np.random.default_rng(abs(hash(t)) % 2**32)
+    monkeypatch.setattr(category, "index_stale", lambda s: (False, n, n))
+    monkeypatch.setattr(category, "load_index", lambda: (np.arange(n), emb))
+    monkeypatch.setattr(category, "_fetch_rows", lambda *a, **k: [])
+    monkeypatch.setattr(category, "_select_records", lambda *a, **k: (list(rec), set(), dict(twins=0)))
+    monkeypatch.setattr(curate_prompts, "embed_text", lambda t: np.random.default_rng(abs(hash(t)) % 2**32)
                         .standard_normal(dim).astype("float32"))
     from .test_cloud_only import _cloud
     _cloud(monkeypatch, [])
@@ -199,14 +201,14 @@ def test_a_build_logs_and_counts_the_set_cap_apart_from_the_budget(monkeypatch, 
 # --- the previous build's files -------------------------------------------------------------
 
 def test_previous_files_the_category_never_saw_get_a_reason(monkeypatch):
-    monkeypatch.setattr(C, "_sample_ids", lambda srcs: {"/l/a.wav": 1, "/l/b.wav": 2, "/l/c.wav": 3})
-    monkeypatch.setattr(C, "_missing_ids", lambda s, ids: {3})
+    monkeypatch.setattr(sticky, "_sample_ids", lambda srcs: {"/l/a.wav": 1, "/l/b.wav": 2, "/l/c.wav": 3})
+    monkeypatch.setattr(sticky, "_missing_ids", lambda s, ids: {3})
     monkeypatch.setattr("fourier.packs.ratings.keep_pins", lambda *a, **k: {})
     prev = {"/l/old/a.wav": "/l/a.wav", "/l/b.wav": "/l/b.wav", "/l/c.wav": "/l/c.wav",
             "/l/d.wav": "/l/d.wav", "/l/e.wav": "/l/e.wav", "/l/f.wav": "/l/f.wav"}
     rows = [SimpleNamespace(id=5, path="/l/e.wav"), SimpleNamespace(id=6, path="/l/f.wav")]
     why = {"over_budget": {5: None}}
-    got = C._why_prev(None, "KICKS", prev, rows, why, homes={1: "SNARES", 2: "KICKS"},
+    got = sticky._why_prev(None, "KICKS", prev, rows, why, homes={1: "SNARES", 2: "KICKS"},
                       picked={"/l/f.wav"})
     assert got == {"/l/old/a.wav": 1, "/l/b.wav": 2, "/l/c.wav": 3, "/l/d.wav": None,
                    "/l/e.wav": 5, "/l/f.wav": 6}

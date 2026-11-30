@@ -2,7 +2,7 @@
 import numpy as np
 
 from fourier.analysis import clap_features as CF
-from fourier.packs import curate as C
+from fourier.packs.curate import prompts as curate_prompts
 
 
 def test_text_embeddings_cached_on_disk(tmp_path, monkeypatch):
@@ -47,9 +47,9 @@ def test_a_builds_prompts_are_encoded_in_batches_first(tmp_path, monkeypatch):
         return [np.full(512, (hash(t) % 97) / 97, np.float32) for t in texts]
     monkeypatch.setattr(CF, "_embed_text_batch", stand_in)
     said = []
-    prompts = C.text_prompts()
+    prompts = curate_prompts.text_prompts()
     assert len(prompts) > 100
-    assert C.prepare_prompts(log=said.append) == len(prompts)
+    assert curate_prompts.prepare_prompts(log=said.append) == len(prompts)
     assert len(batches) == -(-len(prompts) // CF.TEXT_BATCH)
     assert all(1 <= len(b) <= CF.TEXT_BATCH for b in batches)
     assert sorted(t for b in batches for t in b) == sorted(prompts)
@@ -58,9 +58,9 @@ def test_a_builds_prompts_are_encoded_in_batches_first(tmp_path, monkeypatch):
     assert CF.TEXT_PROGRESS["total"] == 0                 # the spinner's line is cleared
     monkeypatch.setattr(CF, "_embed_text_batch", lambda texts: 1 / 0)    # no model from here on
     CF._embed_text_cached.cache_clear()
-    v = C.embed_text(prompts[0])
+    v = curate_prompts.embed_text(prompts[0])
     assert v.dtype == np.float32 and v.shape == (512,)
-    assert C.prepare_prompts(log=said.append) == 0
+    assert curate_prompts.prepare_prompts(log=said.append) == 0
 
 
 def test_prompts_encoded_where_the_cache_cant_be_written_are_kept(tmp_path, monkeypatch):
@@ -74,10 +74,10 @@ def test_prompts_encoded_where_the_cache_cant_be_written_are_kept(tmp_path, monk
     CF._embed_text_cached.cache_clear()
     monkeypatch.setattr(CF, "_embed_text_batch",
                         lambda texts: [np.full(512, 0.5, np.float32) for _ in texts])
-    prompts = C.text_prompts()[:40]
+    prompts = curate_prompts.text_prompts()[:40]
     assert CF.embed_texts(prompts) == 40
     monkeypatch.setattr(CF, "_embed_text_batch", lambda texts: 1 / 0)    # no model from here on
-    v = C.embed_text(prompts[0])
+    v = curate_prompts.embed_text(prompts[0])
     assert v.shape == (512,) and float(v[0]) == 0.5
     assert CF.embed_texts(prompts) == 0
     CF._embed_text_cached.cache_clear()
@@ -85,9 +85,9 @@ def test_prompts_encoded_where_the_cache_cant_be_written_are_kept(tmp_path, monk
 
 def test_a_stand_in_text_encoder_has_no_prompts_to_prepare(tmp_path, monkeypatch):
     monkeypatch.setenv("FOURIER_CLAP_TEXT_CACHE", str(tmp_path))
-    monkeypatch.setattr(C, "embed_text", lambda t: np.ones(512, dtype="float32"))
+    monkeypatch.setattr(curate_prompts, "embed_text", lambda t: np.ones(512, dtype="float32"))
     monkeypatch.setattr(CF, "_embed_text_batch", lambda texts: 1 / 0)
-    assert C.prepare_prompts(log=lambda m: None) == 0 and not any(tmp_path.iterdir())
+    assert curate_prompts.prepare_prompts(log=lambda m: None) == 0 and not any(tmp_path.iterdir())
 
 
 def test_the_build_spinner_shows_the_prompts_being_encoded(monkeypatch):

@@ -19,7 +19,7 @@ from collections import Counter
 def home_counts(session, log=lambda m: None) -> dict | None:
     """{category: samples whose home it is}, or None without a CLAP index or model. An
     instrument category (PIANO, ACOUSTIC) homes nothing: its count is the candidates its own
-    selection takes (curate._select_records, as a build runs it), so the plan doesn't
+    selection takes (curate.gate._select_records, as a build runs it), so the plan doesn't
     promise it samples its rules leave out."""
     try:
         import numpy as np

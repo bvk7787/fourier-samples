@@ -4,7 +4,7 @@ dropped note's slot; a Misfiled covers its multisample set; `--set` (or a `scope
 widens either to the set or patch. Invented names only."""
 import pytest
 
-from fourier.packs import curate as C
+from fourier.packs.curate import reach as curate_reach
 from fourier.packs import identity as I
 from fourier.packs import ratings as R
 
@@ -54,12 +54,12 @@ def test_a_dropped_notes_slot_never_refills_from_its_set():
 
 
 def test_a_misfiled_covers_its_set_editions_and_with_set_its_patch():
-    idx = C._MisfiledIndex({NOTES[0]: "PIANO", WAV: "PHRASES", TAKES[0]: "BLIPS"})
+    idx = curate_reach._MisfiledIndex({NOTES[0]: "PIANO", WAV: "PHRASES", TAKES[0]: "BLIPS"})
     assert idx.categories(NOTES[2]) == {"PIANO"}
     assert idx.categories(AIF, dur=4.0) == {"PHRASES"}
     assert idx.categories(TAKES[1]) == set()                            # a patch's take: not its set
     reach = I.Reach(misfiled={TAKES[0]: "BLIPS"}, scopes={TAKES[0]: "set"})
-    assert C._MisfiledIndex({TAKES[0]: "BLIPS"}, reach).category(TAKES[1]) == "BLIPS"
+    assert curate_reach._MisfiledIndex({TAKES[0]: "BLIPS"}, reach).category(TAKES[1]) == "BLIPS"
 
 
 # --- the store and the CSV --------------------------------------------------------------------------
@@ -113,13 +113,13 @@ def test_rating_reach_reads_hashes_lengths_and_numbered_sets(tmp_path):
     s.commit()
     s.close()
     try:
-        C._REACH.clear()
-        reach = C._rating_reach(misfiled={}, drops={LEAD[0]: "SUB", WAV: "DRUMLOOPS"}, scopes={})
+        curate_reach._REACH.clear()
+        reach = curate_reach._rating_reach(misfiled={}, drops={LEAD[0]: "SUB", WAV: "DRUMLOOPS"}, scopes={})
         assert reach.facts[WAV] == ("h1", 4.0)
         assert reach.refill_of(LEAD[1], "SUB") == LEAD[0]               # 059/061/062 rooted 59/61/62
         assert reach.dropped(p("Vqx/Other/Copy Of Brk.wav"), "h1", 4.0) == WAV
     finally:
-        C._REACH.clear()
+        curate_reach._REACH.clear()
         forget()
         sess._engine = sess._SessionLocal = None
 
@@ -139,7 +139,7 @@ def test_a_rating_reaches_byte_copies_of_its_editions_only_one_step():
     assert reach.dropped(COPY_ED, "hD", 0.6) is None                    # the copy's own edition: not
     assert reach.dropped(COPY, "hX", 0.6) is None                       # an unrated source's hash
     assert I.Reach({RATED}).dropped(COPY, "hE", 0.6) is None            # no copies read: names only
-    idx = C._MisfiledIndex({RATED: "KICKS"}, I.Reach(misfiled={RATED: "KICKS"}, copies={"hE": [RATED]}))
+    idx = curate_reach._MisfiledIndex({RATED: "KICKS"}, I.Reach(misfiled={RATED: "KICKS"}, copies={"hE": [RATED]}))
     assert idx.categories(COPY, file_hash="hE") == {"KICKS"}
     assert idx.rated_by(COPY, "KICKS", "hE", 0.6) == "Qzv Boom Thud Lo.wav"
     assert idx.categories(COPY_ED, file_hash="hD") == set()
@@ -169,18 +169,18 @@ def test_rating_reach_reads_the_hashes_of_the_rated_files_editions(tmp_path):
     _library_db(tmp_path, EDITION_ROWS + [(p("Acme/Zap Kit/Short/Qzv Boom Thud Lo.wav"), "hS", 0.3),
                                           (p("Vqx/Short Copy.wav"), "hS", 0.3)])
     try:
-        C._REACH.clear()
-        assert C._rated_facts([RATED])[2] == {"hE": [RATED]}            # another length: no edition
-        reach = C._rating_reach(misfiled={}, drops={RATED: "STABS"}, scopes={})
+        curate_reach._REACH.clear()
+        assert curate_reach._rated_facts([RATED])[2] == {"hE": [RATED]}            # another length: no edition
+        reach = curate_reach._rating_reach(misfiled={}, drops={RATED: "STABS"}, scopes={})
         assert reach.dropped(COPY, "hE", 0.6) == RATED
         assert reach.dropped(COPY_ED, "hD", 0.6) is None
         assert reach.dropped(p("Northwind/Hits/Qzv Hit 9.wav"), "hH", 0.6) is None
         assert reach.dropped(p("Vqx/Short Copy.wav"), "hS", 0.3) is None
-        C._REACH.clear()
-        reach = C._rating_reach(misfiled={RATED: "KICKS"}, drops={}, scopes={}, auto=())
+        curate_reach._REACH.clear()
+        reach = curate_reach._rating_reach(misfiled={RATED: "KICKS"}, drops={}, scopes={}, auto=())
         assert reach.misfiled(COPY, "hE", 0.6) == {"KICKS"}
     finally:
-        C._REACH.clear()
+        curate_reach._REACH.clear()
         sess._engine = sess._SessionLocal = None
 
 

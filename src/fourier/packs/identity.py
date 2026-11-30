@@ -1,7 +1,7 @@
 """What counts as "the same sound", in four tiers with one meaning wherever the build asks
 (docs/curation.md, "Identity"):
 
-- **recording**: the same audio. A file's bytes (its hash), or curate._same_recording's
+- **recording**: the same audio. A file's bytes (its hash), or curate.copies._same_recording's
   correlation over the start of the sound. Never asked of synthetic single cycles (a waves
   category, `comparable`): a sine and a triangle cycle correlate at 0.99.
 - **edition**: one recording released more than once (`editions`): a .wav and an .aif of one
@@ -83,12 +83,12 @@ def vendor_of(path):
 
 def _generic(words):
     """True when the words left of a name can't name a patch on their own (one generic or
-    short word: "Kick", "Pad", "Dim"), as curate._sibling_key has it."""
+    short word: "Kick", "Pad", "Dim"), as curate.notes._sibling_key has it."""
     return len(words) < 2 and (not words or len(words[0]) < 4 or words[0] in _C()._SIB_GENERIC)
 
 
 def _parts(path):
-    """curate._sib_tokens's tokens of a name (notes marked) less a last processing word, and
+    """curate.notes._sib_tokens's tokens of a name (notes marked) less a last processing word, and
     which of them state a velocity (a dynamics word after the first: "MP_Kick" is a prefix)."""
     toks, note = _C()._sib_tokens(path)
     if len(toks) > 1 and EDITION_SUFFIX_RE.match(toks[-1]):
@@ -489,7 +489,7 @@ class Reach:
     members: {path: set key} of the files in the rated files' folders, read with their roots
     (set_keys), so numbers that track the pitch count; a path missing from it is keyed by its
     name (set_key). copies: {file hash: [rated sources]}, the hashes of the library's editions
-    of the rated files (curate._rated_facts).
+    of the rated files (curate.reach._rated_facts).
 
     - A rating covers its file's recording (the same bytes) and every edition of it, and the
       byte copies of those editions under any name (the same recording; an edition of such a

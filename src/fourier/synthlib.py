@@ -298,7 +298,7 @@ def _plan():
                 categories=["Tone Bass & LowKeys"], classes=["Loop"], bpm=float(bpm), note=36.0,
                 harmonicity=0.8)
     # defect cases the export DSP must fix (each its own recording: a copy of another file
-    # would leave the master as one, curate._drop_copies)
+    # would leave the master as one, curate.copies._drop_copies)
     add("Synth Tones/Leads/Flat Lead C.wav", lambda r: tone(r, 60, 0.8, "saw", 0.4, detune=-40),
         categories=["Tone Leads & MidHiKeys"], classes=["OneShot"], note=59.6, harmonicity=0.8)
     add("Synth Drums/Kit/Kicks/Hot Start Kick.wav", lambda r: np.concatenate([[0.9], kick(r, 4)[1:]]).astype(np.float32),

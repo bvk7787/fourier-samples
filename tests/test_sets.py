@@ -227,7 +227,7 @@ def test_slice_ready_needs_whole_short_bars():
 
 
 def test_kit_slots_turned_down_to_their_role_level(tmp_path):
-    from fourier.packs.curate import _short_term_db
+    from fourier.packs.curate.audio import _short_term_db
     from fourier.packs.verify import FAIL, PASS
     from fourier.packs.verify.master import Master, check_sets
     root = _master(tmp_path)
@@ -262,7 +262,7 @@ def test_wide_kit_slot_levelled_as_the_m8_plays_it(tmp_path):
     """A wide stereo hat is levelled by what the M8's level-keeping mono downmix plays, not
     by the plain L+R average, which reads it up to 3 dB quiet."""
     from fourier.devices.exporter import _mono_downmix
-    from fourier.packs.curate import _short_term_db
+    from fourier.packs.curate.audio import _short_term_db
     n = 4000
     rng = np.random.default_rng(1)
     env = np.exp(-np.arange(n) / 4000.0)

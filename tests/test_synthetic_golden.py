@@ -48,7 +48,7 @@ def test_the_golden_plays_in_tune_and_keeps_its_folders_in_bounds(os_name):
     category runs over its folder bounds. (The manifest's root_midi is Sononym's while the build
     fine-tunes by pYIN's cents, so the cents are checked by
     test_a_name_backed_by_pyin_takes_pyins_cents.)"""
-    from fourier.packs.curate import MAX_PER_FAMILY
+    from fourier.packs.limits import MAX_PER_FAMILY
     from fourier.packs.curate_config import CATEGORIES, FOLDER_MAX
     from fourier.packs.verify.master import retune_cap
     man = json.loads((ROOT / "tests" / "golden" / f"synthetic-{os_name}.json").read_text())["manifest"]

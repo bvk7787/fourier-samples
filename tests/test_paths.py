@@ -22,7 +22,8 @@ def _all_state_paths():
     from fourier import cli
     from fourier.analysis import clap_features
     from fourier.db import session
-    from fourier.packs import audiocache, builddiff, curate, ratings, render
+    from fourier.packs import audiocache, builddiff, ratings, render
+    from fourier.packs.curate import notes
     return {
         "db": session.get_db_path(),
         "ratings": Path(ratings.default_store()),
@@ -30,7 +31,7 @@ def _all_state_paths():
         "builds": builddiff.builds_dir(),
         "audio_cache": audiocache.cache_dir(),
         "render_cache": render._render_cache_dir(),
-        "pitch_cache": curate._pitch_cache_dir(),
+        "pitch_cache": notes._pitch_cache_dir(),
         "clap_text_cache": clap_features._text_cache_path("kick").parent,
         "clap_index": clap_features._index_path(),
         "staging": Path(cli._release_staging(str(Path(ratings.default_store()).parent

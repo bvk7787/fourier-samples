@@ -11,26 +11,29 @@ made", is the process, and [docs/review.md](docs/review.md) is how it's reviewed
 ## The pipeline
 
 ```
-scan       ingest/          Sononym's sync (required); Live's tags
-analyze    analysis/        librosa, events, quality, CLAP embeddings, Fourier's own pitch and key
-resolve    metadata/        the rows curation reads, straight from Sononym, Live and Fourier's own
-                            analysis (rows.py); resolve.py picks tempo, root and one-shot/loop,
-                            and records each one's source
-route      packs/curate     compute_homes: which category each sample belongs to (rules.py)
-select     packs/curate     _select_records: the gates (length, clipping, copies, tempo, CLAP)
-shape      packs/curate     build_taxonomy: budgets, clusters into families, names, picks
-export     packs/curate     _process_audio: tune, mono, DC, trim, fades, loudness;
-                            devices/exporter.py: conversion and file names
-verify     packs/verify     outcomes of the finished master, measured anew; no build rules
-swap       cli/build        <master>.next replaces the master only when verify passed
-publish    packs/releases   releases/vN, which never changes
-render     packs/render     the master or a release for one device profile; locks its paths
-sync       cli/releases     a render copied onto an SD card
+scan       ingest/                Sononym's sync (required); Live's tags
+analyze    analysis/              librosa, events, quality, CLAP embeddings, Fourier's own pitch and key
+resolve    metadata/              the rows curation reads, straight from Sononym, Live and Fourier's
+                                  own analysis (rows.py); resolve.py picks tempo, root and
+                                  one-shot/loop, and records each one's source
+route      packs/curate/homes     compute_homes: which category each sample belongs to (rules.py)
+select     packs/curate/gate      _select_records: the gates (length, clipping, copies, tempo, CLAP)
+shape      packs/curate/category  build_taxonomy: budgets, clusters into families (families.py),
+                                  names, picks
+export     packs/curate/audio     _process_audio: tune, mono, DC, trim, fades, loudness;
+                                  devices/exporter.py: conversion and file names
+verify     packs/verify           outcomes of the finished master, measured anew; no build rules
+swap       cli/build              <master>.next replaces the master only when verify passed
+publish    packs/releases         releases/vN, which never changes
+render     packs/render           the master or a release for one device profile; locks its paths
+sync       cli/releases           a render copied onto an SD card
 ```
 
 `_select_records` and `build_taxonomy` are short lists of named steps that share one state
 object (`_Gate`, `_Category`). A new rule goes inside the step that decides it, at its place in
-the order: moving a gate or a loop changes picks.
+the order: moving a gate or a loop changes picks. Its code goes in the module of that stage:
+routing in `homes.py`, a gate in `gate.py` or `guards.py`, families and picks in `families.py`,
+DSP in `audio.py` (the list is in `packs/curate/__init__.py`).
 
 [docs/curation.md](docs/curation.md) has the rules each stage applies; `fourier why <name>`
 replays them for one file from the why log (`packs/why_log.py`).
@@ -41,6 +44,7 @@ replays them for one file from the why log (`packs/why_log.py`).
 |------|---------------|
 | `src/fourier/cli/` | One module per command group. `_app.py` is the root group; `setup.py` is setup, demo and doctor. |
 | `src/fourier/packs/` | Curation and everything after it: curate, curate_config, rules, naming, sets, verify, why, releases, render, device_lock, ratings. |
+| `src/fourier/packs/curate/` | Curation, one module per stage: text, tempo, notes, audio, fetch, reach, guards, homes, families, copies, sticky, gate, category, parallel. |
 | `src/fourier/metadata/` | The providers (sononym, ableton), name words (`names.py`), the resolver and the rows curation reads. |
 | `src/fourier/ingest/`, `analysis/`, `db/`, `devices/` | The scan, the analysis, the database and its migrations, device profiles and export. |
 | `src/fourier/settings.py`, `layers.py`, `knobs.py`, `places.py`, `platforms.py` | Settings, config layers, knobs, paths, OS differences. |

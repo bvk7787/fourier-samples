@@ -3,14 +3,14 @@
 note, and FX keeps two notes of a set a folder. Invented names only."""
 import os
 
-from fourier.packs import curate as C
+from fourier.packs.curate import families, notes
 from fourier.packs import curate_config as CC
 
 PACK = "/x/Acme/Qxvwz Synths"
 
 
 def k(name):
-    return C._sibling_key(os.path.join(PACK, name))
+    return notes._sibling_key(os.path.join(PACK, name))
 
 
 # --- 1. the sibling key -------------------------------------------------------------------------
@@ -58,14 +58,14 @@ def test_numbered_one_shots_and_chords_as_before():
 
 def _rec(name, category="SUB", tune=None, **kw):
     path = os.path.join(PACK, name)
-    rt, src = C._retune_shift(category, name, tune)
-    return dict(path=path, tune=tune, retune=rt, root_src=src, name_pc=C._name_root_pc(name), **kw)
+    rt, src = notes._retune_shift(category, name, tune)
+    return dict(path=path, tune=tune, retune=rt, root_src=src, name_pc=notes._name_root_pc(name), **kw)
 
 
 def test_glued_notes_on_one_c_keep_one():
     rec = [_rec("Qzv GlorbF#2-QZ12.wav"), _rec("Qzv GlorbC3-ZXQV.wav"), _rec("Qzv GlorbD#3-1QZV.wav")]
     assert [r["retune"] for r in rec] == [6, 0, -3]
-    groups, n = C._one_per_retune_target([[0], [1, 2]], rec)
+    groups, n = notes._one_per_retune_target([[0], [1, 2]], rec)
     assert n == 2 and groups == [[1]]
 
 
@@ -73,17 +73,17 @@ def test_a_detected_root_counts_when_the_name_states_the_note():
     rec = [_rec("Frobnik_f#34b00ff.wav", "SYNTH", tune=54.0), _rec("Frobnik_d#44b00ff.wav", "SYNTH", tune=63.0)]
     # the name's own note is read now (before a sampler's hex code): the retune is the name's
     assert [(r["retune"], r["root_src"]) for r in rec] == [(6, "name"), (-3, "name")]
-    groups, n = C._one_per_retune_target([[0, 1]], rec)
+    groups, n = notes._one_per_retune_target([[0, 1]], rec)
     assert n == 1 and groups == [[1]]                       # -3 over +6, both on C4
     # numbered takes with a measured root may be other patches: untouched (as before)
     rec = [_rec("Qzv Saw Lead 02.wav", "SYNTH", tune=54.0), _rec("Qzv Saw Lead 05.wav", "SYNTH", tune=63.0)]
-    assert C._one_per_retune_target([[0, 1]], rec) == ([[0, 1]], 0)
+    assert notes._one_per_retune_target([[0, 1]], rec) == ([[0, 1]], 0)
 
 
 def test_a_candidate_without_a_root_never_hides_its_folders_root():
     """A numbered set is read on its folder's roots (_folder_number_roots); a candidate whose
     own record has no root keeps the root the folder's read gave it."""
-    assert C._number_items([("a", None), ("b", 61.0), ("c", None)], {"a": 60.0, "b": 61.5}) == \
+    assert notes._number_items([("a", None), ("b", 61.0), ("c", None)], {"a": 60.0, "b": 61.5}) == \
         [("a", 60.0), ("b", 61.0), ("c", None)]
 
 
@@ -94,8 +94,8 @@ def test_a_pyin_fill_never_puts_two_notes_of_a_numbered_set_on_one_c(monkeypatch
     roots = {os.path.join(PACK, f"Qzv Lead {n:02d}.wav"): 59.01 + n for n in (1, 5, 9)}
     rec = [dict(path=os.path.join(PACK, f"Qzv Lead {n:02d}.wav"), tune=None, own_root=None, retune=None,
                 root_src=None, name_pc=None) for n in (1, 5)]
-    monkeypatch.setattr(C, "_detect_pitch", lambda q: roots[q])
-    assert C._fill_roots("SYNTH", [0, 1], rec, roots=roots) == 1
+    monkeypatch.setattr(notes, "_detect_pitch", lambda q: roots[q])
+    assert notes._fill_roots("SYNTH", [0, 1], rec, roots=roots) == 1
     assert round(rec[0]["retune"], 2) == -0.01 and rec[1]["retune"] is None
 
 
@@ -104,17 +104,17 @@ def test_a_numbered_set_with_no_stored_roots_is_read_at_the_pitches_heard(monkey
     at the pitches the build hears, as verify reads it, so 05 keeps its pitch beside 01 on C4."""
     heard = {os.path.join(PACK, f"Qzv Lead {n:02d}.wav"): 59.01 + n for n in (1, 5, 9)}
     rec = [dict(path=q, tune=None, own_root=None, retune=None, root_src=None, name_pc=None) for q in heard]
-    monkeypatch.setattr(C, "_detect_pitch", lambda q: heard[q])
-    assert C._fill_roots("SYNTH", [0, 1, 2], rec) == 2
+    monkeypatch.setattr(notes, "_detect_pitch", lambda q: heard[q])
+    assert notes._fill_roots("SYNTH", [0, 1, 2], rec) == 2
     assert [None if r["retune"] is None else round(r["retune"], 2) for r in rec] == [-0.01, None, 3.99]
 
 
 def test_a_pyin_root_never_retunes_onto_a_c_its_set_plays(monkeypatch):
     pitch = {"Frobnik_c34b00ff.wav": 47.99, "Frobnik_f#24b00ff.wav": 42.01, "Frobnik_a44b00ff.wav": 69.0,
              "Qzv Saw Lead 02.wav": 42.0, "Qzv Saw Lead 05.wav": 48.0}
-    monkeypatch.setattr(C, "_detect_pitch", lambda p: pitch[os.path.basename(p)])
+    monkeypatch.setattr(notes, "_detect_pitch", lambda p: pitch[os.path.basename(p)])
     rec = [dict(path=os.path.join(PACK, n), tune=None, retune=None, root_src=None, name_pc=None) for n in pitch]
-    assert C._fill_roots("SUB", list(range(5)), rec) == 4
+    assert notes._fill_roots("SUB", list(range(5)), rec) == 4
     # c3 (+0.01) takes C3 first; f#2 (+5.99) would play it too and keeps its pitch; a4 goes to C5
     assert [r["retune"] for r in rec] == [0.01, None, 3.0, 6.0, 0.0]
 
@@ -123,11 +123,11 @@ def test_a_pyin_root_never_retunes_onto_a_c_its_set_plays(monkeypatch):
 
 def test_a_detected_root_retunes_only_a_steady_voiced_note(monkeypatch):
     heard = {"Vqx Yell Back.wav": None, "Vqx Ooh 03.wav": 57.02, "Vqx Phrase.wav": None}
-    monkeypatch.setattr(C, "_detect_pitch", lambda p: heard[os.path.basename(p)])
+    monkeypatch.setattr(notes, "_detect_pitch", lambda p: heard[os.path.basename(p)])
     rec = [dict(path=os.path.join(PACK, "Vqx Yell Back.wav"), retune=2.83, root_src="detect"),
            dict(path=os.path.join(PACK, "Vqx Ooh 03.wav"), retune=3.0, root_src="detect"),
            dict(path=os.path.join(PACK, "Vqx Phrase.wav"), retune=-1.0, root_src="name")]
-    assert C._check_detected_roots([0, 1, 2], rec) == 1
+    assert notes._check_detected_roots([0, 1, 2], rec) == 1
     assert [(r["retune"], r["root_src"]) for r in rec] == [(None, None), (3.0, "detect"), (-1.0, "name")]
 
 
@@ -137,4 +137,4 @@ def test_fx_caps_sets_at_two():
     assert "FX" in CC.SIBLING_CAP_CATS and CC.sibling_cap("FX") == 2 and CC.sibling_cap("SYNTH") == 3
     rec = [dict(path=os.path.join(PACK, f"Qzv Laser Zap {n}.wav"), tune=t, pin=False)
            for n, t in (("C2", 36), ("C3", 48), ("C4", 60), ("C5", 72))]
-    assert C._cap_siblings(list(range(4)), rec, cap=CC.sibling_cap("FX")) == [0, 3]
+    assert families._cap_siblings(list(range(4)), rec, cap=CC.sibling_cap("FX")) == [0, 3]

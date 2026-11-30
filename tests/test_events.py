@@ -6,7 +6,7 @@ import tempfile
 import numpy as np
 
 from fourier.analysis.events import envelope_db, find_events, profile
-from fourier.packs import curate as C
+from fourier.packs.curate import guards
 
 SR = 48000
 
@@ -65,19 +65,19 @@ def test_faint_blip_after_the_hit_is_not_an_event():
 
 
 def test_chain_guard_modes():
-    assert C._chain_guard_mode("SNARES", {}) == "strict"
-    assert C._chain_guard_mode("VOX", {}) == "regular"
-    assert C._chain_guard_mode("DRUMLOOPS", {}) is None
-    assert C._chain_guard_mode("BLIPS", {}) is None
-    assert C._chain_guard_mode("SNARES", {"chain_guard": False}) is None
+    assert guards._chain_guard_mode("SNARES", {}) == "strict"
+    assert guards._chain_guard_mode("VOX", {}) == "regular"
+    assert guards._chain_guard_mode("DRUMLOOPS", {}) is None
+    assert guards._chain_guard_mode("BLIPS", {}) is None
+    assert guards._chain_guard_mode("SNARES", {"chain_guard": False}) is None
     s, r = "strict", "regular"
-    assert C._is_sample_chain(s, 2, None, 0)
-    assert not C._is_sample_chain(s, 1, None, 0)
-    assert not C._is_sample_chain(s, 5, 0.0, 1)            # echo tail
-    assert not C._is_sample_chain(s, None, None, None)     # not profiled yet
-    assert C._is_sample_chain(r, 11, 0.1, 0)               # evenly spaced chain
-    assert not C._is_sample_chain(r, 11, 0.8, 0)           # performed phrase
-    assert not C._is_sample_chain(r, 2, None, 0)
+    assert guards._is_sample_chain(s, 2, None, 0)
+    assert not guards._is_sample_chain(s, 1, None, 0)
+    assert not guards._is_sample_chain(s, 5, 0.0, 1)            # echo tail
+    assert not guards._is_sample_chain(s, None, None, None)     # not profiled yet
+    assert guards._is_sample_chain(r, 11, 0.1, 0)               # evenly spaced chain
+    assert not guards._is_sample_chain(r, 11, 0.8, 0)           # performed phrase
+    assert not guards._is_sample_chain(r, 2, None, 0)
 
 
 def test_old_database_gets_new_columns():

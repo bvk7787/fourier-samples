@@ -7,7 +7,8 @@ import re
 import numpy as np
 import pytest
 
-from fourier.packs import curate as C
+from fourier.packs.curate import gate, prompts
+from fourier.packs import rules
 from fourier.packs.curate_config import CATEGORIES, DRUM_HITS_FOLDER_RE
 
 from .test_curate import _row as _srow
@@ -29,7 +30,7 @@ def test_drum_hit_folders(folder, hit):
 
 
 def test_a_drum_hit_named_by_its_folder_only():
-    W = C._drum_folder_wins
+    W = rules._drum_folder_wins
     canon, tags = TOM
     assert W("017_QXV.WAV", canon, tags, "Acme/Qzv Loops/Drumhit/017_QXV.WAV") == "TOMS"
     assert W("017.wav", canon, tags, "Acme/Qzv/Drum_Hits/WAV/017.wav") == "TOMS"    # above a generic folder
@@ -44,7 +45,7 @@ def test_a_drum_hit_named_by_its_folder_only():
 
 
 def test_acoustic_and_piano_leave_a_folder_named_drum_hit(monkeypatch):
-    monkeypatch.setattr(C, "embed_text", lambda t: np.ones(512, dtype="float32"))     # no CLAP model
+    monkeypatch.setattr(prompts, "embed_text", lambda t: np.ones(512, dtype="float32"))     # no CLAP model
     canon, tags = TOM
     rows = [_srow(id=1, rel_path="Acme/Qzv/Drum Hits/017_QXV.WAV", path="/lib/Acme/Qzv/Drum Hits/017_QXV.WAV",
                   filename="017_QXV.WAV", classes=["OneShot"], categories=[], canonical=sorted(canon),
@@ -52,7 +53,7 @@ def test_acoustic_and_piano_leave_a_folder_named_drum_hit(monkeypatch):
     E = np.ones((1, 512), dtype="float32") / np.sqrt(512)
     for cat in ("ACOUSTIC", "PIANO"):
         why = {}
-        C._select_records(rows, CATEGORIES[cat], E, {1: 0}, category=cat, why=why)
+        gate._select_records(rows, CATEGORIES[cat], E, {1: 0}, category=cat, why=why)
         assert why.get("drum_folder") == {1: "TOMS"}, why
 
 
@@ -87,18 +88,18 @@ def test_why_homes_a_folder_named_drum_hit_with_the_drums(tmp_path):
     ("Monkey Press.wav", False), ("Key Lead C3.wav", False), ("Qzv Release C4.wav", False),
 ])
 def test_key_noise_names(fn, noise):
-    assert C._key_noise_named(fn) is noise, fn
+    assert rules._key_noise_named(fn) is noise, fn
 
 
 def test_the_tonal_categories_leave_a_key_noise(monkeypatch):
-    monkeypatch.setattr(C, "embed_text", lambda t: np.ones(512, dtype="float32"))     # no CLAP model
+    monkeypatch.setattr(prompts, "embed_text", lambda t: np.ones(512, dtype="float32"))     # no CLAP model
     rows = [_srow(id=1, rel_path="Acme/Qzv/Vqx Keyreleases 3.wav",
                   path="/lib/Acme/Qzv/Vqx Keyreleases 3.wav", filename="Vqx Keyreleases 3.wav",
                   classes=["OneShot"], categories=[], canonical=["class.oneshot"], ableton_tags=["Organ"],
                   n_events=1, duration_s=0.5)]
     E = np.ones((1, 512), dtype="float32") / np.sqrt(512)
     why = {}
-    C._select_records(rows, CATEGORIES["PIANO"], E, {1: 0}, category="PIANO", why=why)
+    gate._select_records(rows, CATEGORIES["PIANO"], E, {1: 0}, category="PIANO", why=why)
     assert why.get("key_noise") == {1: None}, why
     from fourier.packs.why_log import FILTER_WORDS, describe
     assert "key_noise" in FILTER_WORDS and "drum_folder" in FILTER_WORDS
@@ -123,13 +124,13 @@ def test_the_tonal_categories_leave_a_key_noise(monkeypatch):
     ("Qzv_vl1_rr1_B3.wav", "Acme/Upright Qzv/Releases/Qzv_vl1_rr1_B3.wav", False),
 ])
 def test_release_takes_in_their_folder_are_key_noise(fn, rel, noise):
-    assert C._key_noise_named(fn, rel) is noise, rel
+    assert rules._key_noise_named(fn, rel) is noise, rel
 
 
 def test_a_release_take_far_under_its_folders_notes_is_key_noise(monkeypatch):
     """Beside the notes, a release take 20 dB or more under its folder's notes is the key's
     or damper's noise and stays out of PIANO; one at the notes' level is a note."""
-    monkeypatch.setattr(C, "embed_text", lambda t: np.ones(512, dtype="float32"))
+    monkeypatch.setattr(prompts, "embed_text", lambda t: np.ones(512, dtype="float32"))
     notes = [_srow(id=i, rel_path=f"Acme/Qzv/Qzv_vl1_{n}.wav", path=f"/lib/Acme/Qzv/Qzv_vl1_{n}.wav",
                    filename=f"Qzv_vl1_{n}.wav", rms_mean=0.1, classes=["OneShot"], categories=[],
                    canonical=["class.oneshot"], ableton_tags=["Piano"], n_events=1, duration_s=2.0)
@@ -142,7 +143,7 @@ def test_a_release_take_far_under_its_folders_notes_is_key_noise(monkeypatch):
     rows = notes + [quiet, loud]
     E = np.ones((5, 512), dtype="float32") / np.sqrt(512)
     why = {}
-    C._select_records(rows, CATEGORIES["PIANO"], E, {i: i - 1 for i in range(1, 6)}, category="PIANO", why=why)
+    gate._select_records(rows, CATEGORIES["PIANO"], E, {i: i - 1 for i in range(1, 6)}, category="PIANO", why=why)
     assert why.get("key_noise") == {4: None}, why
 
 
@@ -150,7 +151,7 @@ def test_pedal_and_noise_folders_go_by_the_notes_beside_them(monkeypatch):
     """A take in a "Pedal" or "Noise" folder is key noise only when it's far under the notes
     of the folders beside that one: a piano's pedal noises leave PIANO, an organ's pedal
     notes (as loud as its manual's) and a synth's noise patch stay."""
-    monkeypatch.setattr(C, "embed_text", lambda t: np.ones(512, dtype="float32"))
+    monkeypatch.setattr(prompts, "embed_text", lambda t: np.ones(512, dtype="float32"))
 
     def row(i, rel, rms):
         return _srow(id=i, rel_path=rel, path=f"/lib/{rel}", filename=rel.rsplit("/", 1)[1],
@@ -164,7 +165,7 @@ def test_pedal_and_noise_folders_go_by_the_notes_beside_them(monkeypatch):
     rows += [row(12, "Acme/Qzv Synth/Noise/Noise Lead C4.wav", 0.09)]
     E = np.ones((len(rows), 512), dtype="float32") / np.sqrt(512)
     why = {}
-    C._select_records(rows, CATEGORIES["PIANO"], E, {r.id: r.id - 1 for r in rows}, category="PIANO", why=why)
+    gate._select_records(rows, CATEGORIES["PIANO"], E, {r.id: r.id - 1 for r in rows}, category="PIANO", why=why)
     assert why.get("key_noise") == {4: None}, why
 
 

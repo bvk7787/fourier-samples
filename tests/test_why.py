@@ -47,7 +47,7 @@ def test_not_selected_is_said(tmp_path):
 
 
 def _doc(status="built", **out):
-    from fourier.packs.curate import left_out_doc
+    from fourier.packs.curate.category import left_out_doc
     return left_out_doc("KICKS", status, 6 if status == "built" else 1, 6,
                         dict(total=8, near_dup=1, vendor_capped=0, gated_out=1),
                         {k: {1: v} for k, v in out.items()}, files=6, budget=825)
@@ -94,7 +94,7 @@ def test_why_gives_each_files_clap_gate_result(tmp_path):
     assert "KICKS was left empty: 8 found;" in doc(0.1, 0.2, {}, status="too_few")
     assert "need 6; this file failed its CLAP gate (score 0.10 < 0.30)" in doc(0.1, 0.2, {}, status="too_few")
     # in the master: how it got past the gate
-    from fourier.packs.curate import left_out_doc
+    from fourier.packs.curate.category import left_out_doc
     d = left_out_doc("KICKS", "built", 6, 6, dict(total=8), {}, gate={"1": [0.1, 0.2, 1]}, gate_min=0.3)
     p = "/lib/SampleLibrary/V/P/Kick 1.wav"
     w = W.explain_row(_row(p, cats='["Perc Kicks"]'), store_path=str(tmp_path / "n.json"),
@@ -118,7 +118,7 @@ def test_why_names_the_near_duplicates_kept_partner_and_where_it_is(tmp_path):
 def test_why_gives_a_files_own_reason_in_a_category_left_empty(tmp_path):
     """A category left empty: its counts (each gate apart), then this file's own gates, with
     the value and threshold of the one that left it out."""
-    from fourier.packs.curate import left_out_doc
+    from fourier.packs.curate.category import left_out_doc
     d = left_out_doc("DRUMLOOPS", "too_few", 3, 6, dict(total=5, gated_out=2, too_harmonic=3),
                      {"too_harmonic": {1: [0.74, 0.68]}}, gate={"1": [0.85, 0.5]}, gate_min=0.3)
     w = W.explain_row(_row("/lib/SampleLibrary/V/Loops/Loop 1.wav", classes='["Loop"]', dur=8.0),

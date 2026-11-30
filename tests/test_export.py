@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from fourier.packs.curate import LOOP_RMS_DB, _trim_edges, _normalize, _export_policy, _amp_from_db
+from fourier.packs.curate.audio import LOOP_RMS_DB, _trim_edges, _normalize, _export_policy, _amp_from_db
 
 
 def _oneshot(sr=48000):
@@ -77,7 +77,7 @@ def test_loops_land_on_minus_20_dbfs_rms():
 
 @pytest.mark.acceptance("A25")
 def test_a_loop_a_few_db_of_limiting_brings_to_the_target_gets_there():
-    from fourier.packs.curate import LOOP_LIMIT_DB
+    from fourier.packs.curate_config import LOOP_LIMIT_DB
     assert LOOP_LIMIT_DB == 3.0
     t = np.arange(48000) / 48000
     y = 0.0447 * np.sin(2 * np.pi * 110 * t)                # -30 dBFS RMS
@@ -136,7 +136,7 @@ def test_mono_downmix_keeps_level_of_wide_files():
 
 def test_short_hit_gets_an_end_fade():
     import numpy as np
-    from fourier.packs.curate import _end_fade
+    from fourier.packs.curate.audio import _end_fade
     sr = 44100
     y = np.sin(np.arange(1240) * 0.3)[:, None] * np.array([[0.6, 0.5]])   # 28 ms, ends hot
     z = _end_fade(y, sr)
@@ -145,7 +145,7 @@ def test_short_hit_gets_an_end_fade():
 
 def test_tiny_click_ends_below_the_verify_threshold():
     import numpy as np
-    from fourier.packs.curate import _end_fade
+    from fourier.packs.curate.audio import _end_fade
     from fourier.packs.curate_config import END_HOT_DB
     y = 0.6 * np.cos(np.arange(36) * 0.9) * np.exp(-np.arange(36) / 12.0)   # a 36-sample click
     y[-6:] = [0.2, -0.1, 0.06, -0.05, 0.04, -0.03]                           # cut off, not decayed
@@ -250,6 +250,7 @@ def test_the_master_export_folds_more_than_two_channels(tmp_path, monkeypatch):
     sf = pytest.importorskip("soundfile")
     pytest.importorskip("sklearn")
     from fourier.packs import curate
+    from fourier.packs.curate import category, prompts
     monkeypatch.setenv("FOURIER_AUDIO_CACHE", str(tmp_path / "acache"))
     n, dim = 6, 16
     rng = np.random.default_rng(3)
@@ -264,11 +265,11 @@ def test_the_master_export_folds_more_than_two_channels(tmp_path, monkeypatch):
         rec.append(dict(id=i, row=i, path=str(p), pack=f"Acme{i}", clip=0, br=0.5, atk=10.0,
                         dec=300.0, sub=0.1, noi=0.3, har=0.7, cr=4.0, tune=None, bpm=None,
                         bpm_src=None, bpm_fold=None, sup=1, qual=1.0, fav=0, ab=[], vendor=f"Acme{i}"))
-    monkeypatch.setattr(curate, "index_stale", lambda s: (False, n, n))
-    monkeypatch.setattr(curate, "load_index", lambda: (np.arange(n), emb))
-    monkeypatch.setattr(curate, "_fetch_rows", lambda *a, **k: [])
-    monkeypatch.setattr(curate, "_select_records", lambda *a, **k: (list(rec), set(), dict(twins=0)))
-    monkeypatch.setattr(curate, "embed_text",
+    monkeypatch.setattr(category, "index_stale", lambda s: (False, n, n))
+    monkeypatch.setattr(category, "load_index", lambda: (np.arange(n), emb))
+    monkeypatch.setattr(category, "_fetch_rows", lambda *a, **k: [])
+    monkeypatch.setattr(category, "_select_records", lambda *a, **k: (list(rec), set(), dict(twins=0)))
+    monkeypatch.setattr(prompts, "embed_text",
                         lambda t: np.random.default_rng(abs(hash(t)) % 2**32).standard_normal(dim)
                         .astype("float32"))
     for loudness in (True, False):                 # processed, and copied as they are

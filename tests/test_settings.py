@@ -50,16 +50,17 @@ _PROBE = r"""
 import json, re, sys
 sys.path.insert(0, sys.argv[1])
 from fourier import settings
-from fourier.packs import curate, curate_config as cc, naming, sets, audiocache
+from fourier.packs import curate_config as cc, naming, sets, audiocache
+from fourier.packs.curate import category, gate, sticky
 settings.load_all_and_check()
 print(json.dumps(dict(
-    vendor_max=[cc.VENDOR_MAX_SHARE, type(cc.VENDOR_MAX_SHARE).__name__, curate.VENDOR_MAX_SHARE],
+    vendor_max=[cc.VENDOR_MAX_SHARE, type(cc.VENDOR_MAX_SHARE).__name__, gate.VENDOR_MAX_SHARE],
     machines=list(next(reversed(cc.DRUM_MACHINES))),
-    pattern_default=curate._cap_instrument_packs.__defaults__[0].pattern,
-    slice_max=sets.SLICE_MAX, stem_max=curate.STEM_MAX,
+    pattern_default=gate._cap_instrument_packs.__defaults__[0].pattern,
+    slice_max=sets.SLICE_MAX, stem_max=sticky.STEM_MAX,
     perc_source=[cc.PERC_SOURCE_RE.pattern, bool(cc.PERC_SOURCE_RE.flags & re.I)],
     fp=audiocache.dsp_fingerprint(), th=settings.tunables_hash(),
-    meta=curate._build_meta()["overrides"],
+    meta=category._build_meta()["overrides"],
 )))
 """
 

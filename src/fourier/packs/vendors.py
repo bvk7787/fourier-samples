@@ -1,5 +1,5 @@
 """Which folder of a sample's library path is its vendor: what the per-vendor cap
-(curate._cap_vendor_share, VENDOR_MAX_SHARE) and the instrument categories' per-pack cap
+(curate.gate._cap_vendor_share, VENDOR_MAX_SHARE) and the instrument categories' per-pack cap
 count by.
 
 The `vendors` knob (curate_config.VENDORS):

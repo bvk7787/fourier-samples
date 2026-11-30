@@ -253,7 +253,7 @@ def survey(roots, cap: int, packs: set | None = None, rels: list | None = None) 
 CLOUD_HINT = ('Finder: "Keep Downloaded" on the library folder; OneDrive: "Always keep on this '
               'device"')
 # a library this small (files, or packs) fills only some categories: each needs at least a
-# folder's minimum of usable samples (curate.MIN_PER_FAMILY, or SCALED_MIN_FILES when the
+# folder's minimum of usable samples (curate.families.MIN_PER_FAMILY, or SCALED_MIN_FILES when the
 # master scales to the library), and one or two packs rarely cover more than a few kinds of
 # sound
 THIN_FILES, THIN_PACKS = 300, 3

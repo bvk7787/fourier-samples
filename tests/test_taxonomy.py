@@ -9,7 +9,9 @@ import numpy as np
 
 import pytest
 
-from fourier.packs import curate as C
+from fourier.packs.curate import audio, category, copies, families, fetch, gate, homes as curate_homes, notes, parallel, sticky, tempo as curate_tempo, prompts
+from fourier.packs import limits
+from fourier.packs import rules
 from fourier.packs import naming as N
 from fourier.packs.curate_config import CATEGORIES, RENAMED_CATEGORIES
 
@@ -27,72 +29,72 @@ def test_renamed_categories():
 def test_tuned_percussion_overrides_to_acoustic_and_cowbell_to_perc():
     for fn in ("Marimba C3.wav", "Xylophone_A4.wav", "Vibraphone Soft.wav", "Glockenspiel 01.wav",
                "Steel Drum G.wav", "Celesta C5.wav", "Gamelan Gong.wav", "Toy Piano E4.wav"):
-        assert C._name_override(fn) == "ACOUSTIC", fn
+        assert fetch._name_override(fn) == "ACOUSTIC", fn
     for fn in ("Cowbell 808.wav", "Agogo Hi.wav"):
-        assert C._name_override(fn) == "PERC", fn
-    assert C._name_override("Synth Marimba.wav") is None          # a synth patch keeps its home
+        assert fetch._name_override(fn) == "PERC", fn
+    assert fetch._name_override("Synth Marimba.wav") is None          # a synth patch keeps its home
 
 
 def test_plucked_strings_by_name():
     for fn in ("Guitar Pluck C3.wav", "Zither A2.wav", "Lyre 04.wav", "Harp Gliss.wav",
                "Cigar Box Pluck C2.wav", "Banjo Roll.wav", "Koto D4.wav"):
-        assert C._is_plucked(fn), fn
+        assert rules._is_plucked(fn), fn
     for fn in ("Bass Guitar E1.wav", "Harpsichord C4.wav", "Synth Guitar.wav", "Sharp Kick.wav",
                "Absolute Pad.wav"):
-        assert not C._is_plucked(fn), fn
-    assert C._plucked_label("Cigar Box Pluck C2") == "cigar-box"
-    assert C._plucked_label("Acoustic Guitar A") == "guitar"
+        assert not rules._is_plucked(fn), fn
+    assert rules._plucked_label("Cigar Box Pluck C2") == "cigar-box"
+    assert rules._plucked_label("Acoustic Guitar A") == "guitar"
 
 
 # --- bands ----------------------------------------------------------------------------------
 
 def test_hat_band_name_first_then_length():
-    assert C._hat_band("OH 909.wav", 0.1) == "open"
-    assert C._hat_band("Closed Hat 03.wav", 0.8) == "closed"
-    assert C._hat_band("Pedal Hat.wav", 0.6) == "closed"
-    assert C._hat_band("Hat 12.wav", 0.12) == "closed"
-    assert C._hat_band("Hat 12.wav", 0.6) == "open"
+    assert rules._hat_band("OH 909.wav", 0.1) == "open"
+    assert rules._hat_band("Closed Hat 03.wav", 0.8) == "closed"
+    assert rules._hat_band("Pedal Hat.wav", 0.6) == "closed"
+    assert rules._hat_band("Hat 12.wav", 0.12) == "closed"
+    assert rules._hat_band("Hat 12.wav", 0.6) == "open"
 
 
 def test_fx_band_follows_the_source_library():
-    assert C._fx_band(["XFX Explosions & Shots"], []) == "impact"
-    assert C._fx_band(["XFX Nature & Athmospheric", "XFX Sweeps & Lasers"], []) == "ambience"
-    assert C._fx_band([], ["Sweep"]) == "sweep"
-    assert C._fx_band([], []) == "misc"
+    assert rules._fx_band(["XFX Explosions & Shots"], []) == "impact"
+    assert rules._fx_band(["XFX Nature & Athmospheric", "XFX Sweeps & Lasers"], []) == "ambience"
+    assert rules._fx_band([], ["Sweep"]) == "sweep"
+    assert rules._fx_band([], []) == "misc"
 
 
 def test_loop_band_full_vs_tops():
-    assert C._loop_band("Shaker Loop 120.wav", []) == "tops"
-    assert C._loop_band("Hat Loop 03.wav", []) == "tops"
-    assert C._loop_band("Amen Break 170.wav", []) == "classic"            # the classic breaks
-    assert C._loop_band("Classic Break 03.wav", []) == "classic"
-    assert C._loop_band("Break 170.wav", []) == "full"
-    assert C._loop_band("Full Kit Hats 124.wav", []) == "full"            # "full"/"kit" wins
-    assert C._loop_band("Loop 07.wav", ["Kick", "Closed Hihat"]) == "full"
-    assert C._loop_band("Loop 07.wav", ["Conga"]) == "tops"
-    assert C._loop_band("Loop 07.wav", []) == "full"
+    assert rules._loop_band("Shaker Loop 120.wav", []) == "tops"
+    assert rules._loop_band("Hat Loop 03.wav", []) == "tops"
+    assert rules._loop_band("Amen Break 170.wav", []) == "classic"            # the classic breaks
+    assert rules._loop_band("Classic Break 03.wav", []) == "classic"
+    assert rules._loop_band("Break 170.wav", []) == "full"
+    assert rules._loop_band("Full Kit Hats 124.wav", []) == "full"            # "full"/"kit" wins
+    assert rules._loop_band("Loop 07.wav", ["Kick", "Closed Hihat"]) == "full"
+    assert rules._loop_band("Loop 07.wav", ["Conga"]) == "tops"
+    assert rules._loop_band("Loop 07.wav", []) == "full"
 
 
 def test_band_of_dispatch():
-    assert C._band_of("hat", "OH.wav") == "open"
-    assert C._band_of("fx", "x.wav", son_labels=["XFX Cracks & Rustle"]) == "foley"
-    assert C._band_of("loop", "Perc Loop.wav") == "tops"
-    assert C._band_of("wave", "SAW.wav", duration=2048 / 44100, sample_rate=44100) == "cycle"
-    assert C._band_of(None, "x.wav") is None
-    for bt, bands in C.BAND_ORDER.items():
+    assert curate_homes._band_of("hat", "OH.wav") == "open"
+    assert curate_homes._band_of("fx", "x.wav", son_labels=["XFX Cracks & Rustle"]) == "foley"
+    assert curate_homes._band_of("loop", "Perc Loop.wav") == "tops"
+    assert curate_homes._band_of("wave", "SAW.wav", duration=2048 / 44100, sample_rate=44100) == "cycle"
+    assert curate_homes._band_of(None, "x.wav") is None
+    for bt, bands in curate_homes.BAND_ORDER.items():
         assert len(bands) == len(set(bands)), bt
 
 
 def test_band_phrase_masks():
-    assert not C._band_phrase_ok("hat", "closed", "909 open hat")
-    assert not C._band_phrase_ok("hat", "open", "tight closed hat")
-    assert C._band_phrase_ok("hat", "open", "909 open hat")
-    assert C._band_phrase_ok("fx", "impact", "boom explosion")
-    assert not C._band_phrase_ok("fx", "impact", "ocean waves")
-    assert C._band_phrase_ok("fx", "misc", "ocean waves")                 # misc: any FX phrase
-    assert not C._band_phrase_ok("loop", "tops", "amen break")
-    assert C._band_phrase_ok("loop", "full", "amen break")
-    assert not C._band_phrase_ok("chord", "chord", "grand piano note")
+    assert not curate_homes._band_phrase_ok("hat", "closed", "909 open hat")
+    assert not curate_homes._band_phrase_ok("hat", "open", "tight closed hat")
+    assert curate_homes._band_phrase_ok("hat", "open", "909 open hat")
+    assert curate_homes._band_phrase_ok("fx", "impact", "boom explosion")
+    assert not curate_homes._band_phrase_ok("fx", "impact", "ocean waves")
+    assert curate_homes._band_phrase_ok("fx", "misc", "ocean waves")                 # misc: any FX phrase
+    assert not curate_homes._band_phrase_ok("loop", "tops", "amen break")
+    assert curate_homes._band_phrase_ok("loop", "full", "amen break")
+    assert not curate_homes._band_phrase_ok("chord", "chord", "grand piano note")
 
 
 def test_band_categories_configured():
@@ -172,53 +174,53 @@ def test_tops_get_wide_tempo_bands():
     from fourier.packs.curate_config import TOPS_TEMPO_BANDS
     assert CATEGORIES["DRUMLOOPS"]["band_tempo"]["tops"] == TOPS_TEMPO_BANDS
     bpms = [92, 96, 104, 112, 121, 123, 126, 128, 134, 146, 160, 172, None]
-    groups = C._tempo_band_groups(bpms, TOPS_TEMPO_BANDS, 1)
+    groups = families._tempo_band_groups(bpms, TOPS_TEMPO_BANDS, 1)
     assert [len(g) for g in groups] == [4, 2, 2, 2, 2, 1]                 # 5 tempo bands + freetempo
 
 
 def test_tops_named_only_by_tops_phrases():
-    assert C._band_phrase_ok("loop", "tops", "shaker loop")
-    assert not C._band_phrase_ok("loop", "tops", "techno drum loop")
-    assert not C._band_phrase_ok("loop", "full", "shaker loop")
-    assert C._band_phrase_ok("loop", "full", "techno drum loop")
+    assert curate_homes._band_phrase_ok("loop", "tops", "shaker loop")
+    assert not curate_homes._band_phrase_ok("loop", "tops", "techno drum loop")
+    assert not curate_homes._band_phrase_ok("loop", "full", "shaker loop")
+    assert curate_homes._band_phrase_ok("loop", "full", "techno drum loop")
 
 
 def test_fx_synth_band_and_drum_leak():
-    assert C._fx_band(["Tone Leads & MidHiKeys"], ["Sound FX"]) == "synth"
-    assert C._fx_band(["Perc Zaps & Blips"], []) == "synth"
-    assert C._fx_band(["XFX Sweeps & Lasers", "Tone Leads & MidHiKeys"], []) == "sweep"   # library type wins
-    assert C._fx_band(["Tone Pads & Textures"], ["Sound FX"]) == "misc"
-    assert C._fx_drum_leak(["Perc Cymbal Crashes"], ["Sound FX", "One Shot"])
-    assert not C._fx_drum_leak(["Perc Snares", "XFX Explosions & Shots"], [])
-    assert not C._fx_drum_leak(["Perc Snares"], ["Impact"])
-    assert not C._fx_drum_leak(["Tone Leads & MidHiKeys"], ["Sound FX"])
+    assert rules._fx_band(["Tone Leads & MidHiKeys"], ["Sound FX"]) == "synth"
+    assert rules._fx_band(["Perc Zaps & Blips"], []) == "synth"
+    assert rules._fx_band(["XFX Sweeps & Lasers", "Tone Leads & MidHiKeys"], []) == "sweep"   # library type wins
+    assert rules._fx_band(["Tone Pads & Textures"], ["Sound FX"]) == "misc"
+    assert rules._fx_drum_leak(["Perc Cymbal Crashes"], ["Sound FX", "One Shot"])
+    assert not rules._fx_drum_leak(["Perc Snares", "XFX Explosions & Shots"], [])
+    assert not rules._fx_drum_leak(["Perc Snares"], ["Impact"])
+    assert not rules._fx_drum_leak(["Tone Leads & MidHiKeys"], ["Sound FX"])
 
 
 def test_name_filter_veto_moves_the_home():
-    assert C._name_filter_veto({"SNARES", "PERC"}, "Kick 808.wav") == {"PERC"}
-    assert C._name_filter_veto({"SNARES"}, "Kick 808.wav") == {"SNARES"}              # never empty
-    assert C._name_filter_veto({"SNARES", "PERC"}, "Snare 01.wav") == {"SNARES", "PERC"}
+    assert curate_homes._name_filter_veto({"SNARES", "PERC"}, "Kick 808.wav") == {"PERC"}
+    assert curate_homes._name_filter_veto({"SNARES"}, "Kick 808.wav") == {"SNARES"}              # never empty
+    assert curate_homes._name_filter_veto({"SNARES", "PERC"}, "Snare 01.wav") == {"SNARES", "PERC"}
 
 
 def test_mallet_labels_and_acoustic_names():
-    assert C._mallet_label("Xylophone B4 v2 rr1.wav") == "xylophone"
-    assert C._mallet_label("Vibes 02 D2.wav") == "vibraphone"
-    assert C._mallet_label("Arimba G2.wav") == "marimba"
-    assert C._mallet_label("Toy Piano Gb3 v3.wav") == "toy-piano"
-    assert C._mallet_label("Thumb Piano C3.wav") == "kalimba"
-    assert C._mallet_label("Vibrato Lead.wav") is None
+    assert rules._mallet_label("Xylophone B4 v2 rr1.wav") == "xylophone"
+    assert rules._mallet_label("Vibes 02 D2.wav") == "vibraphone"
+    assert rules._mallet_label("Arimba G2.wav") == "marimba"
+    assert rules._mallet_label("Toy Piano Gb3 v3.wav") == "toy-piano"
+    assert rules._mallet_label("Thumb Piano C3.wav") == "kalimba"
+    assert rules._mallet_label("Vibrato Lead.wav") is None
     for fn in ("Xylophone A4.wav", "Kalimba Tone C4.wav", "Church Bell C3.wav",
                "Tibetan Bowl Soft.wav", "Glockenspiel F5.wav"):
-        assert C._is_acoustic_named(fn), fn
+        assert rules._is_acoustic_named(fn), fn
     for fn, tags in (("FM Bell C3.wav", []), ("Bell Lead 03.wav", []), ("Synth Marimba.wav", []),
                      ("Marimba Patch E5.wav", ["Synth Mallets"])):
-        assert not C._is_acoustic_named(fn, tags), fn
-    assert C._acoustic_name_label("Cigar Box A2") == "cigar-box"
-    assert C._acoustic_name_label("Xylophone C3") == "xylophone"
+        assert not rules._is_acoustic_named(fn, tags), fn
+    assert curate_homes._acoustic_name_label("Cigar Box A2") == "cigar-box"
+    assert curate_homes._acoustic_name_label("Xylophone C3") == "xylophone"
 
 
 def test_acoustic_bands(monkeypatch):
-    b = C._acoustic_band
+    b = rules._acoustic_band
     # a pack of mallet sounds is a library rule (ACOUSTIC_MALLET_PACKS, empty in the code)
     monkeypatch.setitem(b.__globals__, "ACOUSTIC_MALLET_PACKS", re.compile("mallet pack", re.I))
     assert b("Xylophone C3.wav") == "mallet" and b("Timpani Hit 01.wav") == "mallet"
@@ -228,16 +230,16 @@ def test_acoustic_bands(monkeypatch):
     assert b("Kalimba C4.wav", ["Acoustic Guitar"]) == "mallet"           # the name decides first
     assert b("Tile Hit B3 01.wav", [], "Mallet Pack A") == "mallet"
     assert b("Long Sustain 01.wav", [], "Brass Pack A") == "wind"
-    assert C.BAND_ORDER["acoustic"] == ("string", "wind", "plucked", "mallet")
+    assert curate_homes.BAND_ORDER["acoustic"] == ("string", "wind", "plucked", "mallet")
     assert CATEGORIES["ACOUSTIC"]["band"] == "acoustic"
 
 
 def test_acoustic_label_prefers_specific_tag_then_name_then_catch_all():
     tags = CATEGORIES["ACOUSTIC"]["ableton_any"]
-    assert C._acoustic_label({"ab": ["Misc Plucked"], "plk": "zither"}, tags) == "zither"
-    assert C._acoustic_label({"ab": ["Misc Plucked", "Harp"], "plk": "zither"}, tags) == "Harp"
-    assert C._acoustic_label({"ab": ["Misc Strings"]}, tags) == "Misc Strings"
-    assert C._acoustic_label({"ab": []}, tags) is None
+    assert rules._acoustic_label({"ab": ["Misc Plucked"], "plk": "zither"}, tags) == "zither"
+    assert rules._acoustic_label({"ab": ["Misc Plucked", "Harp"], "plk": "zither"}, tags) == "Harp"
+    assert rules._acoustic_label({"ab": ["Misc Strings"]}, tags) == "Misc Strings"
+    assert rules._acoustic_label({"ab": []}, tags) is None
 
 
 def test_instrument_named_folders_keep_a_phrase_that_names_them():
@@ -270,12 +272,12 @@ def test_impulse_responses_are_blocked(monkeypatch, tmp_path):
     for rel in ("Vendor A/Reverb Pack/IRs/Large Rooms/Hall 01.aif",
                 "Vendor B/Effects Pack/Audio Effect/Reverb/IRs/x.aif",
                 "Vendor C/Impulse Responses/Plate 01.wav", "Pack/IR/Room.wav"):
-        assert C._is_ir(rel), rel
+        assert rules._is_ir(rel), rel
     for rel in ("Vendor A/Synth Kit/WAV/Bass/Sub/Sub Bass F1-IR.wav",
                 "Vendor B/Synth Pack A/Impulse/Impulse 01.wav",
                 "Vendor A/Sampler Kit/WAV/Synths/FX/Space/Space FX E3.wav",
                 "Pack/Irish Whistle/C4.wav"):
-        assert not C._is_ir(rel), rel
+        assert not rules._is_ir(rel), rel
     # out of selection even as a Keep
     from tests.regressions.test_curate_regressions import _emb, _pool, _row, _run_select
     rows = _pool()
@@ -295,17 +297,17 @@ def test_cap_folders_merges_nearest_within_a_band():
     groups = [list(range(0, 10)), list(range(10, 12)), list(range(12, 20)),
               list(range(20, 30)), list(range(30, 40))]
     keys = ["closed", "closed", "closed", "open", "open"]
-    out = C._cap_folders(groups, keys, P, 3)
+    out = families._cap_folders(groups, keys, P, 3)
     assert len(out) == 3 and sorted(i for g in out for i in g) == list(range(40))
     assert all(set(g) <= set(range(20)) or set(g) <= set(range(20, 40)) for g in out)   # bands never mix
     # a band down to one folder and tempo folders (None) are never merged
-    assert len(C._cap_folders(groups, ["a", "b", None, None, "c"], P, 2)) == 5
+    assert len(families._cap_folders(groups, ["a", "b", None, None, "c"], P, 2)) == 5
 
 
 @pytest.mark.acceptance("A26")
 def test_folder_cap_config():
     from fourier.packs.curate_config import FOLDER_MAX
-    assert FOLDER_MAX == 12 and C.MAX_PER_FAMILY >= 80
+    assert FOLDER_MAX == 12 and limits.MAX_PER_FAMILY >= 80
     assert CATEGORIES["DRUMLOOPS"]["folder_max"] == 32          # room for every 5-BPM band
 
 
@@ -331,10 +333,10 @@ def test_preset_and_kit_previews_are_blocked(monkeypatch, tmp_path):
                 "Vendor B/Kit Pack/[Previews]/Kit 01.xpm.mp3",
                 "Vendor C/Guitar Pack/Samples/Guitar-Preset 01.adg.wav",
                 "Kit Pack 2/Preview/Demo Loop.wav"):
-        assert C._is_preview(rel), rel
+        assert rules._is_preview(rel), rel
     for rel in ("Vendor A/Orchestra Pack/Samples/Tuba/Tuba C2.wav",
                 "Pack/Previewed Hits/Kick 1.wav", "Pack/Kicks/Kick Preview Style.wav"):
-        assert not C._is_preview(rel), rel
+        assert not rules._is_preview(rel), rel
     from tests.regressions.test_curate_regressions import _emb, _pool, _row, _run_select
     rows = _pool()
     pv = _row(100, "Vendor A", "Tuba Soft.adg.wav")
@@ -348,13 +350,13 @@ def test_preset_and_kit_previews_are_blocked(monkeypatch, tmp_path):
 
 def test_waves_come_from_wave_folders_only():
     # a bare "cycle" in a pack title doesn't make its drums waves; only wave folders count
-    assert not C._is_wave("Vendor A/Breaks Pack/Samples/Loops/Cycle Drums/"
+    assert not rules._is_wave("Vendor A/Breaks Pack/Samples/Loops/Cycle Drums/"
                           "Hits/Kick/Kick 03.wav", 0.14)
-    assert not C._is_wave("Vendor B/Synth Pack A/Samples/One Shots/Misc/Glass Wavetable.wav", 0.5)
-    assert C._is_wave("Vendor B/Synth Pack B/Samples/Warm Wavetable/Warm Wavetable 01.wav", 0.05)
-    assert C._is_wave("Vendor C/Wavetable Pack/WAVETABLES/Synth A/Vox-C1.wav", 0.02)
-    assert C._is_wave("Vendor D/Wavetable Pack/Wavetable Pack/Misc/Wave_31.wav", 0.05)
-    assert C._is_wave("Free/Single Cycle Waves/Set 01/Wave 01.wav", 0.02)
+    assert not rules._is_wave("Vendor B/Synth Pack A/Samples/One Shots/Misc/Glass Wavetable.wav", 0.5)
+    assert rules._is_wave("Vendor B/Synth Pack B/Samples/Warm Wavetable/Warm Wavetable 01.wav", 0.05)
+    assert rules._is_wave("Vendor C/Wavetable Pack/WAVETABLES/Synth A/Vox-C1.wav", 0.02)
+    assert rules._is_wave("Vendor D/Wavetable Pack/Wavetable Pack/Misc/Wave_31.wav", 0.05)
+    assert rules._is_wave("Free/Single Cycle Waves/Set 01/Wave 01.wav", 0.02)
 
 
 def test_a_wave_twin_outside_a_wave_folder_stays_out(monkeypatch):
@@ -366,10 +368,10 @@ def test_a_wave_twin_outside_a_wave_folder_stays_out(monkeypatch):
     monkeypatch.setattr(ratings, "keep_pins", lambda *a, **k: {})
     monkeypatch.setattr(ratings, "misfiled_map", lambda *a, **k: {})
     from tests.regressions.test_curate_regressions import _MisfiledIndex
-    monkeypatch.setattr(C, "_misfiled_index", lambda m, e, i, pid=None: _MisfiledIndex(m))
+    monkeypatch.setattr(gate, "_misfiled_index", lambda m, e, i, pid=None: _MisfiledIndex(m))
     id2row = {r.id: j for j, r in enumerate(rows)}
     def sel(wh):
-        rec, _, _ = C._select_records(rows, CATEGORIES["BLIPS"], _emb(len(rows)), id2row,
+        rec, _, _ = gate._select_records(rows, CATEGORIES["BLIPS"], _emb(len(rows)), id2row,
                                       homes={r.id: "BLIPS" for r in rows}, support={},
                                       category="BLIPS", wave_hashes=wh)
         return {d["path"] for d in rec}
@@ -385,7 +387,7 @@ def test_acoustic_band_shares():
     # a small string pool still gets its share of the budget; pool size doesn't decide
     sizes = [300, 300, 40, 40, 60, 60, 50, 50]
     keys = ["plucked", "plucked", "string", "string", "wind", "wind", "mallet", "mallet"]
-    a = C._allocate_banded(sizes, keys, cfg["band_share"], 400, 6, 120)
+    a = families._allocate_banded(sizes, keys, cfg["band_share"], 400, 6, 120)
     got = {k: sum(x for x, kk in zip(a, keys) if kk == k) for k in set(keys)}
     assert sum(a) == 400
     assert got["string"] == 80 and got["plucked"] >= 100      # strings full (pool 80), rest spills
@@ -397,7 +399,7 @@ def test_cap_folders_keeps_the_band_minimum():
     P = rng.standard_normal((40, 8))
     groups = [list(range(i * 5, i * 5 + 5)) for i in range(8)]
     keys = ["a"] * 6 + ["b"] * 2
-    out = C._cap_folders(groups, keys, P, 4, min_per_key=2)
+    out = families._cap_folders(groups, keys, P, 4, min_per_key=2)
     assert len(out) == 4
     assert sum(1 for g in out if set(g) <= set(range(30, 40))) == 2    # band b kept both
 
@@ -413,8 +415,8 @@ def test_acoustic_keeps_synth_named_files_out():
 
 def test_nylon_string_is_plucked_and_tempo_key_names_are_phrases():
     from fourier.packs.curate_config import BPM_NAME_RE
-    assert C._acoustic_band("string_nylon_01.wav") == "plucked"
-    assert C._is_plucked("Steel String Gtr C3.wav")
+    assert rules._acoustic_band("string_nylon_01.wav") == "plucked"
+    assert rules._is_plucked("Steel String Gtr C3.wav")
     for fn in ("Strings_120_Amin.wav", "Loop_133_Dmin_Strings.wav",
                "Pad 90 F#m.wav", "Loop 120bpm.wav"):
         assert BPM_NAME_RE.search(fn), fn
@@ -424,11 +426,11 @@ def test_nylon_string_is_plucked_and_tempo_key_names_are_phrases():
 
 
 def test_name_words_name_acoustic_folders_before_catch_all_tags():
-    assert C._acoustic_name_label("Bowed Metal D1 v1") == "bowed"
-    assert C._acoustic_name_label("Strings Pizzicato F#2") == "string"
-    assert C._acoustic_name_label("Bb Clarinet Solo") == "clarinet"
+    assert curate_homes._acoustic_name_label("Bowed Metal D1 v1") == "bowed"
+    assert curate_homes._acoustic_name_label("Strings Pizzicato F#2") == "string"
+    assert curate_homes._acoustic_name_label("Bb Clarinet Solo") == "clarinet"
     tags = CATEGORIES["ACOUSTIC"]["ableton_any"]
-    assert C._acoustic_label({"ab": ["Misc Plucked"], "plk": "bowed"}, tags) == "bowed"
+    assert rules._acoustic_label({"ab": ["Misc Plucked"], "plk": "bowed"}, tags) == "bowed"
 
 
 # --- PHRASES: musical loops kept apart from the one-shots ----------------------------------
@@ -446,37 +448,37 @@ def test_phrases_config_and_order():
     assert cfg["kind"] == "loop" and cfg["band"] == "phrase" and cfg["tempo_bands"] == (60, 90, 120, 140, 201)
     assert CATEGORY_ORDER.index("PHRASES") == CATEGORY_ORDER.index("DRUMLOOPS") + 1
     assert category_dir("PHRASES") == "09_PHRASES" and BUDGETS["PHRASES"] == 600
-    assert C.BAND_ORDER["phrase"] == PHRASE_ROLES == ("acid", "bass", "chords", "lead", "live")
+    assert curate_homes.BAND_ORDER["phrase"] == PHRASE_ROLES == ("acid", "bass", "chords", "lead", "live")
     assert abs(sum(PHRASE_ROLE_SHARE.values()) - 1.0) < 1e-9 and set(PHRASE_ROLE_SHARE) == set(PHRASE_ROLES)
     allp = [p for ps in PHRASE_ROLE_PHRASES.values() for p in ps]
     assert len(allp) == len(set(allp))                  # a phrase names one role only
-    assert C._band_phrase_ok("phrase", "bass", "deep house bassline")
-    assert C._band_phrase_ok("phrase", "acid", "303 bassline")
-    assert not C._band_phrase_ok("phrase", "bass", "string swell")
-    assert not C._band_phrase_ok("phrase", "bass", "303 bassline")
-    assert not C._band_phrase_ok("phrase", "live", "303 bassline")
+    assert curate_homes._band_phrase_ok("phrase", "bass", "deep house bassline")
+    assert curate_homes._band_phrase_ok("phrase", "acid", "303 bassline")
+    assert not curate_homes._band_phrase_ok("phrase", "bass", "string swell")
+    assert not curate_homes._band_phrase_ok("phrase", "bass", "303 bassline")
+    assert not curate_homes._band_phrase_ok("phrase", "live", "303 bassline")
 
 
 def test_phrase_marked_by_name_or_loop_folder():
-    assert C._phrase_marked("V/P/One Shots/Bass 124bpm.wav", "Bass 124bpm.wav", False) == "name"
-    assert C._phrase_marked("V/P/x.wav", "Loop_120_Amin_Keys.wav", False) == "name"
-    assert C._phrase_marked("L/Music Loops/Bass Loops/riff_Am.wav", "riff_Am.wav", True) == "folder"
-    assert C._phrase_marked("L/WAV_LOOPS/MUSIC_LPS/x.wav", "x.wav", True) == "folder"
-    assert C._phrase_marked("F/Loops (120BPM)/WAV/Bass - Synth A/Bass_01.wav", "Bass_01.wav", True) == "folder"
+    assert curate_homes._phrase_marked("V/P/One Shots/Bass 124bpm.wav", "Bass 124bpm.wav", False) == "name"
+    assert curate_homes._phrase_marked("V/P/x.wav", "Loop_120_Amin_Keys.wav", False) == "name"
+    assert curate_homes._phrase_marked("L/Music Loops/Bass Loops/riff_Am.wav", "riff_Am.wav", True) == "folder"
+    assert curate_homes._phrase_marked("L/WAV_LOOPS/MUSIC_LPS/x.wav", "x.wav", True) == "folder"
+    assert curate_homes._phrase_marked("F/Loops (120BPM)/WAV/Bass - Synth A/Bass_01.wav", "Bass_01.wav", True) == "folder"
     # a loop folder narrowed below by a one-shot folder is not
-    assert C._phrase_marked("A/Sample Loops/Chords/Electric Piano/EP C7.wav", "EP C7.wav", True) is None
-    assert C._phrase_marked("A/Sample Loops/Music Loops/Keys/EP.wav", "EP.wav", True) == "folder"
-    assert C._phrase_marked("A/Loops/One Shots/Bass/B1.wav", "B1.wav", True) is None
-    assert C._phrase_marked("A/Chord Progressions/Prog 1.wav", "Prog 1.wav", True) == "folder"
+    assert curate_homes._phrase_marked("A/Sample Loops/Chords/Electric Piano/EP C7.wav", "EP C7.wav", True) is None
+    assert curate_homes._phrase_marked("A/Sample Loops/Music Loops/Keys/EP.wav", "EP.wav", True) == "folder"
+    assert curate_homes._phrase_marked("A/Loops/One Shots/Bass/B1.wav", "B1.wav", True) is None
+    assert curate_homes._phrase_marked("A/Chord Progressions/Prog 1.wav", "Prog 1.wav", True) == "folder"
     # a loop folder alone doesn't make a one-shot-classed file a phrase
-    assert C._phrase_marked("L/Music Loops/x.wav", "x.wav", False) is None
+    assert curate_homes._phrase_marked("L/Music Loops/x.wav", "x.wav", False) is None
     # synth-emulation note samples: a leading MIDI note number is not a tempo
-    assert C._phrase_marked("F/Vendor A/Synth Kit/WAV/Saw/69_Saw_A4.wav",
+    assert curate_homes._phrase_marked("F/Vendor A/Synth Kit/WAV/Saw/69_Saw_A4.wav",
                             "69_Saw_A4.wav", True) is None
 
 
 def test_phrase_roles():
-    R = C._phrase_role
+    R = curate_homes._phrase_role
     assert R("Loop_124_C_low_bass.wav") == "bass"
     # a 303 / acid line is its own role, ahead of bass
     assert R("Line_303_01.wav") == "acid" and R("Loop_125_F_DeepAcid_01.wav") == "acid"
@@ -494,7 +496,7 @@ def test_phrase_roles():
     assert R("x_120.wav", "P/Music Loops/x_120.wav", ab_tags=["Electric Piano"]) == "chords"
     assert R("x_120.wav", "P/Music Loops/x_120.wav", son_labels=["Tone Bass & LowKeys"]) == "bass"
     assert R("x_120.wav", "P/Music Loops/x_120.wav") == "lead"
-    assert C._band_of("phrase", "x_120.wav", rel="P/Bass Loops/x_120.wav") == "bass"
+    assert curate_homes._band_of("phrase", "x_120.wav", rel="P/Bass Loops/x_120.wav") == "bass"
 
 
 def test_phrase_folder_names_lead_with_role_then_tempo():
@@ -509,7 +511,7 @@ def test_phrase_folder_names_lead_with_role_then_tempo():
 
 def test_twin_of_a_phrase_homes_with_it():
     homes = {1: "SUB", 2: "PHRASES", 3: "PADS"}
-    assert C._unify_twin_homes(homes, {1: "h", 2: "h", 3: "g"}) == 1
+    assert curate_homes._unify_twin_homes(homes, {1: "h", 2: "h", 3: "g"}) == 1
     assert homes == {1: "PHRASES", 2: "PHRASES", 3: "PADS"}
 
 
@@ -534,7 +536,7 @@ def test_phrases_stay_out_of_one_shots_and_in_phrases(monkeypatch):
     assert ph.path in got
     # PHRASES takes phrases only (CLAP text anchors stubbed: every row reads as musical)
     mus, brk = np.eye(16, dtype="float32")[0], np.eye(16, dtype="float32")[1]
-    monkeypatch.setattr(C, "embed_text", lambda p: mus if p in PHRASE_PHRASES else brk)
+    monkeypatch.setattr(prompts, "embed_text", lambda p: mus if p in PHRASE_PHRASES else brk)
     emb = np.stack([mus + 0.5 * np.eye(16, dtype="float32")[2 + i % 14] for i in range(len(rows))])
     emb /= np.linalg.norm(emb, axis=1, keepdims=True)            # distinct: no near-dup prune
     got = _run_select(monkeypatch, rows, "PHRASES", {r.id: "PHRASES" for r in rows}, keeps={},
@@ -543,7 +545,7 @@ def test_phrases_stay_out_of_one_shots_and_in_phrases(monkeypatch):
 
 
 def test_phrase_folders_named_for_their_instrument(tmp_path):
-    L = C._phrase_inst_label
+    L = families._phrase_inst_label
     assert L("Loop_130_E_Gritty_Guitar_01.wav") == "guitar" and L("Loop_146_G#m_Git_Organ_01.wav") == "guitar"
     assert L("Cello Phrase Dmin 118bpm 01.wav") == "cello" and L("Loop_127_F_rhodes_01.wav") == "rhodes"
     assert L("Line_303_01.wav") == "acid" and L("Loop_122_Em_BassArp.wav") == "arp"
@@ -568,13 +570,13 @@ def test_synth_emulation_note_samples_are_not_tempo_named():
 def test_phrase_support_and_genre_backers():
     T = np.eye(4, dtype="float32")
     V = np.array([[1, .5, .1, 0], [1, .4, .2, 0], [0, .1, 1, .5]], dtype="float32")
-    sup = C._phrase_support(V, T, np.array([True, True, True, True]), topk=1)
+    sup = families._phrase_support(V, T, np.array([True, True, True, True]), topk=1)
     assert sup == {0: 2 / 3, 1: 0.0, 2: 1 / 3, 3: 0.0}
-    assert C._phrase_support(V, T, np.array([False, True, False, True]), topk=1) == {1: 2 / 3, 3: 1 / 3}
-    rx = C._genre_backers("909 house kick")
+    assert families._phrase_support(V, T, np.array([False, True, False, True]), topk=1) == {1: 2 / 3, 3: 1 / 3}
+    rx = families._genre_backers("909 house kick")
     assert len(rx) == 2 and all(r.search("Vendor A/909 Kit/House BD.wav") for r in rx)
-    assert C._genre_backers("punchy kick") == [] and C._genre_backers("soft round kick") == []
-    assert C._genre_backers("drum and bass hat")[0].search("Loops/Drum & Bass/x.wav")
+    assert families._genre_backers("punchy kick") == [] and families._genre_backers("soft round kick") == []
+    assert families._genre_backers("drum and bass hat")[0].search("Loops/Drum & Bass/x.wav")
 
 
 @pytest.mark.acceptance("A27")
@@ -582,17 +584,17 @@ def test_sibling_cap_keeps_low_mid_high_and_keeps():
     rec = [dict(path=f"/lib/SampleLibrary/V/P/Warm Pad {n}.wav", tune=t, pin=False)
            for n, t in (("C2", 36), ("C3", 48), ("C4", 60), ("C5", 72), ("C6", 84))]
     rec.append(dict(path="/lib/SampleLibrary/V/P/Kick.wav", tune=None, pin=False))   # no set: untouched
-    assert C._cap_siblings(list(range(6)), rec, cap=3) == [0, 2, 4, 5]
+    assert families._cap_siblings(list(range(6)), rec, cap=3) == [0, 2, 4, 5]
     rec[3]["pin"] = True                                                          # a Keep stays
-    assert C._cap_siblings(list(range(6)), rec, cap=3) == [0, 3, 4, 5]
+    assert families._cap_siblings(list(range(6)), rec, cap=3) == [0, 3, 4, 5]
 
 
 @pytest.mark.acceptance("A26")
 def test_small_categories_get_fewer_folders():
-    assert C._folder_kmax(12, 90, 500) == 3          # a small category
-    assert C._folder_kmax(12, 225, 500) == 5         # BLIPS
-    assert C._folder_kmax(12, 375, 285) == 6         # STABS: its pool, not its budget
-    assert C._folder_kmax(12, 900, 5000) == 12       # never above the cap
+    assert families._folder_kmax(12, 90, 500) == 3          # a small category
+    assert families._folder_kmax(12, 225, 500) == 5         # BLIPS
+    assert families._folder_kmax(12, 375, 285) == 6         # STABS: its pool, not its budget
+    assert families._folder_kmax(12, 900, 5000) == 12       # never above the cap
     assert CATEGORIES["DRUMLOOPS"]["require_tempo"] and CATEGORIES["DRUMLOOPS"]["kmin"] == 12
 
 
@@ -606,13 +608,13 @@ def test_note_leads_only_in_piano():
 def test_chord_named_one_shots_are_stabs():
     for fn in ("C Tone (Chord).wav", "28 Saw Chords E1.wav", "Chord Hit Gm 01.wav",
                "Chord Soft Dbmaj7.wav", "Pad Cm7.wav", "Synth Hit Fsus4.wav"):
-        assert C._is_named_stab(fn, 1.2, 1), fn
+        assert rules._is_named_stab(fn, 1.2, 1), fn
     for fn in ("Harpsichord_01.wav",                  # a harpsichord, not a chord
                "Bass Fm.wav", "Lead Am 02.wav",       # a bare key labels one note
                "Chord Progression 120bpm.wav"):       # a phrase
-        assert not C._is_named_stab(fn, 1.2, 1), fn
-    assert not C._is_named_stab("Soul Chord.wav", 6.0, 1)       # too long for a stab
-    assert not C._is_named_stab("Soul Chord.wav", 1.0, 3)       # several hits
+        assert not rules._is_named_stab(fn, 1.2, 1), fn
+    assert not rules._is_named_stab("Soul Chord.wav", 6.0, 1)       # too long for a stab
+    assert not rules._is_named_stab("Soul Chord.wav", 1.0, 3)       # several hits
     from fourier.packs.curate_config import STAB_CHORD_FROM
     assert STAB_CHORD_FROM == {"SYNTH", "SUB", "FX", "BLIPS", "PADS", "PERC"}
 
@@ -620,15 +622,15 @@ def test_chord_named_one_shots_are_stabs():
 def test_stabs_holds_named_stabs_only(monkeypatch, tmp_path):
     for fn in ("Synth Stab 03.wav", "Brass Stab 01.wav", "30_OrchestraHit_F#1.wav",
                "Hoover Lead C2.wav", "C Tone (Chord).wav", "Gtr Stb 01.wav", "Lead_G_Synth_Hit_01.wav"):
-        assert C._stab_named(fn), fn
+        assert rules._stab_named(fn), fn
     for fn in ("Zaps_07_03.wav", "Muted-Hit-01.wav", "Perc Stab 2.wav", "SoftKick_07.wav",
                "Sax_Growl_01.wav", "Beep Tone 01.wav", "Kick Hit.wav"):
-        assert not C._stab_named(fn), fn
+        assert not rules._stab_named(fn), fn
     # a bass or vocal stab isn't moved out of SUB / VOX; a chord is, whatever else it says
-    assert not C._is_named_stab("Bass_Stab_Short.wav", 0.5, 1)
-    assert not C._is_named_stab("Vox Stab 03.wav", 0.5, 1)
-    assert C._is_named_stab("Bass Chords 01.wav", 0.5, 1)
-    assert C._is_named_stab("Synth Stab 3.wav", 0.5, 1) and not C._is_named_stab("Synth Stab 3.wav", 6.0, 1)
+    assert not rules._is_named_stab("Bass_Stab_Short.wav", 0.5, 1)
+    assert not rules._is_named_stab("Vox Stab 03.wav", 0.5, 1)
+    assert rules._is_named_stab("Bass Chords 01.wav", 0.5, 1)
+    assert rules._is_named_stab("Synth Stab 3.wav", 0.5, 1) and not rules._is_named_stab("Synth Stab 3.wav", 6.0, 1)
     assert CATEGORIES["STABS"]["stab_names"]
     # selection drops an unnamed file Sononym calls a stab; a Keep stays
     from tests.regressions.test_curate_regressions import _emb, _pool, _row, _run_select
@@ -647,12 +649,12 @@ def test_stabs_holds_named_stabs_only(monkeypatch, tmp_path):
 
 def test_scratch_and_drum_names():
     for fn in ("Vinyl-Scratch11.wav", "Chirp Scratch 03.wav", "Transformer 01.wav", "Record Stop.wav", "Scr_04.wav"):
-        assert C._scratch_named(fn), fn
-    assert C._scratch_named("x 01.wav", "Pack/DJ Scratches/x 01.wav")          # by its folder
+        assert rules._scratch_named(fn), fn
+    assert rules._scratch_named("x 01.wav", "Pack/DJ Scratches/x 01.wav")          # by its folder
     for fn in ("piano scratch.wav", "Perc Scratch Long.wav", "Laser TOM Low.wav", "Hihat Closed Wide.wav",
                "Duck Call 01.wav"):
-        assert not C._scratch_named(fn), fn
-    D = C._drum_named
+        assert not rules._scratch_named(fn), fn
+    D = rules._drum_named
     assert D("BD Round Low Thud.wav") == "KICKS" and D("SD Tone 01.wav") == "SNARES" and D("Clap 07.wav") == "CLAPS"
     assert D("HH_SDX_Tight.wav") == "HATS" and D("Synth Tom Low.wav") == "TOMS"
     assert D("Ride 06.wav") == "CYMBALS" and D("Cowbell 808.wav") == "PERC" and D("Zaps_05_08.wav") == "BLIPS"
@@ -663,10 +665,10 @@ def test_scratch_and_drum_names():
 
 
 def test_machine_labels_and_patch_sets():
-    assert C._machine_label("/x/SampleLibrary/Vendor A/909 Kit/BD 909 01.wav") == "909"
-    assert C._machine_label("/x/SampleLibrary/Vendor B/Kit Pack 1/808/BD 1.wav") == "808"
-    assert C._machine_label("/x/SampleLibrary/V/P/Kick 1.wav") is None
-    k = C._sibling_key
+    assert curate_homes._machine_label("/x/SampleLibrary/Vendor A/909 Kit/BD 909 01.wav") == "909"
+    assert curate_homes._machine_label("/x/SampleLibrary/Vendor B/Kit Pack 1/808/BD 1.wav") == "808"
+    assert curate_homes._machine_label("/x/SampleLibrary/V/P/Kick 1.wav") is None
+    k = notes._sibling_key
     assert k("/p/marimba 47.wav") == k("/p/marimba 52.wav") is not None      # a patch and a note number
     assert k("/p/SoftPiano_12.wav") == k("/p/SoftPiano_19.wav") is not None
     assert k("/p/Kick 01.wav") is None and k("/p/Pad 3.wav") is None and k("/p/Dim_17.wav") is None
@@ -675,9 +677,9 @@ def test_machine_labels_and_patch_sets():
 def test_merge_small_groups_within_band():
     P = np.array([[1, 0], [1, 0.1], [0.9, 0.2], [0, 1], [0.1, 1], [1, 0.05]], dtype="float32")
     groups = [[0, 1], [2], [3, 4], [5]]
-    out = C._merge_small_groups(groups, ["a", "a", "b", "a"], P, 3)
+    out = families._merge_small_groups(groups, ["a", "a", "b", "a"], P, 3)
     assert sorted(map(sorted, out)) == [[0, 1, 2, 5], [3, 4]]                  # "b" has no mate: kept
-    assert C._merge_small_groups([[0], [1]], ["a", "a"], P, 3, keep_per_band=2) == [[0], [1]]
+    assert families._merge_small_groups([[0], [1]], ["a", "a"], P, 3, keep_per_band=2) == [[0], [1]]
 
 
 def test_lead_floor_trim_and_quiet_files():
@@ -686,10 +688,10 @@ def test_lead_floor_trim_and_quiet_files():
     room = 0.005 * rng.standard_normal(sr)                                       # 1 s of room, ~-41 dB
     tone = 0.8 * np.sin(2 * np.pi * 3000 * np.arange(sr // 2) / sr)
     y = np.concatenate([room, tone, 0.005 * rng.standard_normal(sr // 4)])
-    plain = C._trim_edges(y, sr, True, False)                                    # -50 dB floor: room stays
-    floored = C._trim_edges(y, sr, True, False, lead_floor_db=-30.0)             # a category's trim_lead_db
+    plain = audio._trim_edges(y, sr, True, False)                                    # -50 dB floor: room stays
+    floored = audio._trim_edges(y, sr, True, False, lead_floor_db=-30.0)             # a category's trim_lead_db
     assert len(plain) > len(y) - 100 and abs(len(y) - len(floored) - sr) < sr * 0.02
-    assert C._rms_db(np.zeros(100)) == float("-inf") and abs(C._rms_db(np.full(100, 0.1)) + 20) < 1e-6
+    assert audio._rms_db(np.zeros(100)) == float("-inf") and abs(audio._rms_db(np.full(100, 0.1)) + 20) < 1e-6
     assert CATEGORIES["KICKS"]["trim_lead_db"] == -40.0 and "SCRATCHES" not in CATEGORIES
 
 
@@ -703,54 +705,54 @@ def test_scratches_folded_into_fx():
     # read here, not at import: a fixture may reload curate_config
     from fourier.packs.curate_config import BUDGETS, CATEGORIES, CATEGORY_ORDER, FX_BAND_SHARE
     assert "SCRATCHES" not in CATEGORIES and "SCRATCHES" not in CATEGORY_ORDER and "SCRATCHES" not in BUDGETS
-    assert "scratch" in C.BAND_ORDER["fx"] and abs(sum(FX_BAND_SHARE.values()) - 1) < 1e-9
+    assert "scratch" in curate_homes.BAND_ORDER["fx"] and abs(sum(FX_BAND_SHARE.values()) - 1) < 1e-9
     assert CATEGORIES["FX"]["band_share"] is FX_BAND_SHARE and BUDGETS["FX"] == 660
-    assert C._fx_band(["XFX Sweeps & Lasers"], [], "Vinyl-Scratch11.wav") == "scratch"      # the name wins
-    assert C._fx_band(["XFX Sweeps & Lasers"], [], "Laser Beam 01.wav") == "sweep"
-    assert C._band_of("fx", "Chirp Scratch 03.wav") == "scratch"
-    assert C._band_phrase_ok("fx", "scratch", "baby scratch") and not C._band_phrase_ok("fx", "sweep", "baby scratch")
-    assert not C._scratch_named("Shaker Scratch Soft.wav") and C._drum_named("Shaker Scratch Soft.wav") == "HATS"
-    assert not C._scratch_named("scratchy_lead_Dm_120.wav")
+    assert rules._fx_band(["XFX Sweeps & Lasers"], [], "Vinyl-Scratch11.wav") == "scratch"      # the name wins
+    assert rules._fx_band(["XFX Sweeps & Lasers"], [], "Laser Beam 01.wav") == "sweep"
+    assert curate_homes._band_of("fx", "Chirp Scratch 03.wav") == "scratch"
+    assert curate_homes._band_phrase_ok("fx", "scratch", "baby scratch") and not curate_homes._band_phrase_ok("fx", "sweep", "baby scratch")
+    assert not rules._scratch_named("Shaker Scratch Soft.wav") and rules._drum_named("Shaker Scratch Soft.wav") == "HATS"
+    assert not rules._scratch_named("scratchy_lead_Dm_120.wav")
 
 
 # --- drum names and wave folders -------------------------------------------------------------
 
 def test_drum_names_machine_bass_camelcase_cymb_and_rs_rimshot():
-    assert C._drum_named("Bass SDS 800 Low.wav") == "KICKS"       # a kit that calls its kicks "Bass"
-    assert C._drum_named("Tom SDS 800 Low.wav") == "TOMS"         # "SDS" isn't a snare
-    assert C._drum_named("SoftKick_04.wav") == "KICKS"
-    assert C._drum_named("Plate Cymb3.wav") == "CYMBALS" and C._drum_named("softCymb_p_rr1.wav") == "CYMBALS"
-    assert C._drum_named("RS 09.wav") == "SNARES"              # rims live in SNARES
-    assert C._drum_named("sd_01.wav") == "SNARES" and C._drum_named("Kick Snare.wav") is None
-    assert C._drum_named("Bass Guitar C2.wav") is None and C._drum_named("Burst.wav") is None
+    assert rules._drum_named("Bass SDS 800 Low.wav") == "KICKS"       # a kit that calls its kicks "Bass"
+    assert rules._drum_named("Tom SDS 800 Low.wav") == "TOMS"         # "SDS" isn't a snare
+    assert rules._drum_named("SoftKick_04.wav") == "KICKS"
+    assert rules._drum_named("Plate Cymb3.wav") == "CYMBALS" and rules._drum_named("softCymb_p_rr1.wav") == "CYMBALS"
+    assert rules._drum_named("RS 09.wav") == "SNARES"              # rims live in SNARES
+    assert rules._drum_named("sd_01.wav") == "SNARES" and rules._drum_named("Kick Snare.wav") is None
+    assert rules._drum_named("Bass Guitar C2.wav") is None and rules._drum_named("Burst.wav") is None
 
 
 def test_drumkit_in_a_wavetable_pack_is_not_waves():
-    assert C._is_wave("Vendor A/Wavetable Pack/Synth A/Wavetables/Saw/01.wav", 0.05)
-    assert not C._is_wave("Vendor A/Wavetable Pack/Synth A/Drumkit/"
+    assert rules._is_wave("Vendor A/Wavetable Pack/Synth A/Wavetables/Saw/01.wav", 0.05)
+    assert not rules._is_wave("Vendor A/Wavetable Pack/Synth A/Drumkit/"
                           "Kit 01/Cymb 07.wav", 0.05)
 
 
 def test_hot_one_shots_turned_down():
     from fourier.packs.curate_config import ONESHOT_RMS_CEIL_DB
     sq = np.sign(np.sin(2 * np.pi * 200 * np.arange(4410) / 44100)) * 0.89
-    y = C._clamp_rms(sq, ONESHOT_RMS_CEIL_DB["HATS"])
-    assert abs(C._rms_db(y) - ONESHOT_RMS_CEIL_DB["HATS"]) < 0.01
+    y = audio._clamp_rms(sq, ONESHOT_RMS_CEIL_DB["HATS"])
+    assert abs(audio._rms_db(y) - ONESHOT_RMS_CEIL_DB["HATS"]) < 0.01
     quiet = sq * 0.01
-    assert np.array_equal(C._clamp_rms(quiet, -12.0), quiet)                        # never turned up
+    assert np.array_equal(audio._clamp_rms(quiet, -12.0), quiet)                        # never turned up
 
 
 def test_sibling_cap_prefers_loud_layers():
-    assert C._velocity_rank("Strings_A4_v1_rr2.wav") == 1 and C._velocity_rank("crash_hit_ff_short.wav") == 7
-    assert C._velocity_rank("Kick 01.wav") is None
+    assert families._velocity_rank("Strings_A4_v1_rr2.wav") == 1 and families._velocity_rank("crash_hit_ff_short.wav") == 7
+    assert families._velocity_rank("Kick 01.wav") is None
     rec = [dict(path=f"/lib/SampleLibrary/Orchestra Pack/Strings/Strings_{n}_{v}_rr1.wav", tune=t, pin=False)
            for n, t in (("C3", 48), ("C4", 60), ("C5", 72)) for v in ("v1", "v3")]
-    got = C._cap_siblings(list(range(6)), rec, cap=3)
-    assert [C._velocity_rank(rec[i]["path"]) for i in got] == [3, 3, 3]              # one loud layer a note
+    got = families._cap_siblings(list(range(6)), rec, cap=3)
+    assert [families._velocity_rank(rec[i]["path"]) for i in got] == [3, 3, 3]              # one loud layer a note
     # no velocity words: the register spread as before
     rec2 = [dict(path=f"/lib/SampleLibrary/V/P/Warm Pad {n}.wav", tune=t, pin=False)
             for n, t in (("C2", 36), ("C3", 48), ("C4", 60), ("C5", 72), ("C6", 84))]
-    assert C._cap_siblings(list(range(5)), rec2, cap=3) == [0, 2, 4]
+    assert families._cap_siblings(list(range(5)), rec2, cap=3) == [0, 2, 4]
 
 
 def test_names_collide_on_word_set_and_near_tempo():
@@ -771,8 +773,8 @@ def test_merge_small_groups_by_planned_files():
     P = np.array([[1, 0], [1, .1], [0, 1], [.1, 1], [.2, 1]], dtype="float32")
     groups = [[0, 1], [2, 3, 4]]
     # by count nothing is under 2; by planned files the first gets 1 and merges
-    assert C._merge_small_groups(groups, [None, None], P, 2) == groups
-    got = C._merge_small_groups(groups, [None, None], P, 2, measure=lambda gs, bs: [1, 3][:len(gs)] if len(gs) == 2 else [5])
+    assert families._merge_small_groups(groups, [None, None], P, 2) == groups
+    got = families._merge_small_groups(groups, [None, None], P, 2, measure=lambda gs, bs: [1, 3][:len(gs)] if len(gs) == 2 else [5])
     assert got == [[0, 1, 2, 3, 4]]
 
 
@@ -787,50 +789,50 @@ def test_fx_folder_without_phrase_is_band_and_trait():
 
 def test_tempo_snaps_to_the_length():
     dur = 32 * 60 / 140.0                                   # 32 beats at exactly 140
-    assert C._snap_tempo(dur, 140.5) == 140.0
-    assert C._snap_tempo(dur, 150.0) == 150.0               # >3% off: not snapped
-    assert C._resolve_tempo("Breaks 140.bpm.wav", dur, 140.5, None)[0] == 140.0
+    assert curate_tempo._snap_tempo(dur, 140.5) == 140.0
+    assert curate_tempo._snap_tempo(dur, 150.0) == 150.0               # >3% off: not snapped
+    assert curate_tempo._resolve_tempo("Breaks 140.bpm.wav", dur, 140.5, None)[0] == 140.0
 
 
 def test_machine_label_reads_the_filename_first():
     # a file named for one machine, in a folder named for another, is the file's machine
-    assert C._machine_label("/l/SampleLibrary/Vendor A/808 Kit/Kick 909 A.wav") == "909"
-    assert C._machine_label("/l/SampleLibrary/Vendor A/Drum Kit/Kick 01.wav") is None
+    assert curate_homes._machine_label("/l/SampleLibrary/Vendor A/808 Kit/Kick 909 A.wav") == "909"
+    assert curate_homes._machine_label("/l/SampleLibrary/Vendor A/Drum Kit/Kick 01.wav") is None
 
 
 def test_fx_transitions_by_name():
-    assert C._is_fx_transition("Uplifter 01.wav") and C._is_fx_transition("Sweep_Down_01.wav")
-    assert C._is_fx_transition("Riser_03.wav") and C._is_fx_transition("FXUP_Phase_01.wav")
-    assert not C._is_fx_transition("Sweep Pad C3.wav") and not C._is_fx_transition("Sunrise Chord.wav")
+    assert rules._is_fx_transition("Uplifter 01.wav") and rules._is_fx_transition("Sweep_Down_01.wav")
+    assert rules._is_fx_transition("Riser_03.wav") and rules._is_fx_transition("FXUP_Phase_01.wav")
+    assert not rules._is_fx_transition("Sweep Pad C3.wav") and not rules._is_fx_transition("Sunrise Chord.wav")
 
 
 def test_end_fade_only_when_the_end_is_loud():
     sr = 44100
     t = np.arange(sr) / sr
     sus = 0.8 * np.sin(2 * np.pi * 55 * t)                  # a sub cut off at full level
-    y = C._end_fade(sus, sr)
+    y = audio._end_fade(sus, sr)
     assert abs(y[-1]) < 1e-3 and np.allclose(y[:-500], sus[:-500])
     dec = 0.8 * np.exp(-20 * t) * np.sin(2 * np.pi * 55 * t)  # already decayed to silence
-    assert np.array_equal(C._end_fade(dec, sr), dec)
+    assert np.array_equal(audio._end_fade(dec, sr), dec)
 
 
 def test_edition_twins_share_a_content_key(monkeypatch):
     from fourier.packs import curate_config as cc
     monkeypatch.setattr(cc, "UMBRELLA_VENDORS", ("Vendor A",))      # one folder per pack below it
-    a = C._content_key(C._pack_of("Vendor A/Synth Pack A - 16bit/Synths/x.wav", "/x"), "Clav C3.wav", 1.0)
-    b = C._content_key(C._pack_of("Vendor A/Synth Pack A/Synths/x.wav", "/x"), "Clav C3.wav", 1.0)
-    assert a != C._content_key(C._pack_of("Vendor A/Synth Pack B/Synths/x.wav", "/x"), "Clav C3.wav", 1.0)
+    a = copies._content_key(rules._pack_of("Vendor A/Synth Pack A - 16bit/Synths/x.wav", "/x"), "Clav C3.wav", 1.0)
+    b = copies._content_key(rules._pack_of("Vendor A/Synth Pack A/Synths/x.wav", "/x"), "Clav C3.wav", 1.0)
+    assert a != copies._content_key(rules._pack_of("Vendor A/Synth Pack B/Synths/x.wav", "/x"), "Clav C3.wav", 1.0)
     assert a == b
-    assert C._content_key("808", "x.wav", 1.0) != C._content_key("909", "x.wav", 1.0)
+    assert copies._content_key("808", "x.wav", 1.0) != copies._content_key("909", "x.wav", 1.0)
 
 
 def test_cross_category_dedupe(tmp_path):
     import json as _j
     src_ch = "/l/SampleLibrary/Vendor A/Synth Pack A/C Pad (Chord) 01.wav"
     src_pp = "/l/SampleLibrary/Vendor B/Keys Pack/Samples/Piano Knock 01.wav"
-    assert C._dup_winner(src_ch, ["PIANO", "STABS"]) == "STABS"
-    assert C._dup_winner(src_pp, ["PERC", "PIANO"]) == "PIANO"
-    assert C._dup_winner("/l/SampleLibrary/X/Chorus_02.wav", ["PIANO", "SUB"]) == "SUB"
+    assert parallel._dup_winner(src_ch, ["PIANO", "STABS"]) == "STABS"
+    assert parallel._dup_winner(src_pp, ["PERC", "PIANO"]) == "PIANO"
+    assert parallel._dup_winner("/l/SampleLibrary/X/Chorus_02.wav", ["PIANO", "SUB"]) == "SUB"
     for cat, fam in (("PIANO", "chord-x"), ("STABS", "stab-x")):
         d = tmp_path / cat / fam
         d.mkdir(parents=True)
@@ -838,7 +840,7 @@ def test_cross_category_dedupe(tmp_path):
         (tmp_path / cat / "_manifest.json").write_text(_j.dumps([{"family": fam, "copied": 1, "n": 1}]))
     res = [("PIANO", {"files": 1}, [{"family": "chord-x", "out": "chord-x/a.wav", "src": src_ch}]),
            ("STABS", {"files": 1}, [{"family": "stab-x", "out": "stab-x/a.wav", "src": src_ch}])]
-    assert C._dedupe_across(tmp_path, res) == 1
+    assert parallel._dedupe_across(tmp_path, res) == 1
     assert res[0][2] == [] and res[0][1]["files"] == 0 and len(res[1][2]) == 1
     assert not (tmp_path / "PIANO" / "chord-x" / "a.wav").exists()
     assert _j.loads((tmp_path / "PIANO" / "_manifest.json").read_text())[0]["copied"] == 0
@@ -862,11 +864,11 @@ def test_verify_checks_end_fades_and_one_home(tmp_path):
 # --- names -----------------------------------------------------------------------------------
 
 def test_instrument_words_need_backing():
-    assert [r.pattern for r in C._inst_backers("djembe hit")] == ["djembe"]
-    assert C._inst_backers("punchy kick") == []
-    rx = C._inst_backers("conga groove")[0]
+    assert [r.pattern for r in families._inst_backers("djembe hit")] == ["djembe"]
+    assert families._inst_backers("punchy kick") == []
+    rx = families._inst_backers("conga groove")[0]
     assert rx.search("Vendor A/Perc Pack/Tumba 01.wav") and not rx.search("Vendor A/Perc Pack/Bongo 01.wav")
-    assert C._inst_backers("clavinet note")[0].search("Vendor A/Keys Pack/Clavinet/Clav C3.wav")
+    assert families._inst_backers("clavinet note")[0].search("Vendor A/Keys Pack/Clavinet/Clav C3.wav")
 
 
 def test_trait_gates():
@@ -886,9 +888,9 @@ def test_pairwise_tiebreak_points_the_right_way():
 
 
 def test_risers_and_downlifters_by_name():
-    assert C._fx_band(["XFX Sweeps & Lasers"], [], "Uplifter 01.wav") == "riser"
-    assert C._fx_band([], ["Sweep"], "Sweep_Down_01.wav") == "downlifter"
-    assert C._fx_band(["XFX Sweeps & Lasers"], [], "Rise and Fall 01.wav") == "sweep"   # says both
+    assert rules._fx_band(["XFX Sweeps & Lasers"], [], "Uplifter 01.wav") == "riser"
+    assert rules._fx_band([], ["Sweep"], "Sweep_Down_01.wav") == "downlifter"
+    assert rules._fx_band(["XFX Sweeps & Lasers"], [], "Rise and Fall 01.wav") == "sweep"   # says both
     from fourier.packs.curate_config import FX_BAND_SHARE
     assert abs(sum(FX_BAND_SHARE.values()) - 1.0) < 1e-9 and FX_BAND_SHARE["riser"] == 0.15
 
@@ -946,7 +948,7 @@ def test_swap_in_touches_only_what_changed(tmp_path):
 
 
 def test_build_meta_hashes_code():
-    m = C._build_meta()
+    m = category._build_meta()
     assert m.get("code_hash") and len(m["code_hash"]) == 16 and "ratings_hash" in m
 
 
@@ -967,28 +969,28 @@ def test_verify_dsp_fallback(tmp_path):
 # --- cymbal bands, rims, mono, folder splits ---------------------------------------------------
 
 def test_cymbal_bands_and_rims():
-    assert C._cymbal_band("Ride 909 Tone Test.wav") == "ride" and C._cymbal_band("Crash_01.wav") == "crash"
-    assert C._cymbal_band("Cymbal 02.wav", ["Perc Cymbal Rides"]) == "ride"
-    assert C._cymbal_band("Cym Short.wav") == "cymbal"
-    assert C._band_phrase_ok("cymbal", "ride", "bright ride") and not C._band_phrase_ok("cymbal", "ride", "crash cymbal")
-    assert C._drum_named("Rim 808 01.wav") == "SNARES" and C._drum_named("RS 808 Dry.wav") == "SNARES"
+    assert rules._cymbal_band("Ride 909 Tone Test.wav") == "ride" and rules._cymbal_band("Crash_01.wav") == "crash"
+    assert rules._cymbal_band("Cymbal 02.wav", ["Perc Cymbal Rides"]) == "ride"
+    assert rules._cymbal_band("Cym Short.wav") == "cymbal"
+    assert curate_homes._band_phrase_ok("cymbal", "ride", "bright ride") and not curate_homes._band_phrase_ok("cymbal", "ride", "crash cymbal")
+    assert rules._drum_named("Rim 808 01.wav") == "SNARES" and rules._drum_named("RS 808 Dry.wav") == "SNARES"
 
 
 def test_organs_are_piano_but_organ_stabs_stay():
-    assert C._is_organ_named("Drawbar_Organ_C3.wav") and C._is_organ_named("Hammond Slow Swell.wav")
-    assert not C._is_organ_named("Organ Stab 3.wav") and not C._is_organ_named("Piano B3.wav")
+    assert rules._is_organ_named("Drawbar_Organ_C3.wav") and rules._is_organ_named("Hammond Slow Swell.wav")
+    assert not rules._is_organ_named("Organ Stab 3.wav") and not rules._is_organ_named("Piano B3.wav")
 
 
 def test_mono_kicks_and_near_mono():
     t = np.arange(4410) / 44100
     l = np.sin(2 * np.pi * 60 * t)
     wide = np.stack([l, np.sin(2 * np.pi * 61 * t)], axis=1)
-    assert C._to_mono(wide).ndim == 2                         # real stereo stays
-    assert C._to_mono(wide, force=True).ndim == 1             # KICKS / SUB forced
+    assert audio._to_mono(wide).ndim == 2                         # real stereo stays
+    assert audio._to_mono(wide, force=True).ndim == 1             # KICKS / SUB forced
     near = np.stack([l, l * 0.9999], axis=1)
-    assert C._to_mono(near).ndim == 1                         # sides under -40 dB: mono
+    assert audio._to_mono(near).ndim == 1                         # sides under -40 dB: mono
     inv = np.stack([l, -l], axis=1)
-    assert np.allclose(C._to_mono(inv, force=True), l)        # cancelling channels: keep one
+    assert np.allclose(audio._to_mono(inv, force=True), l)        # cancelling channels: keep one
 
 
 def test_slow_non_breakbeat_loops_not_folded():
@@ -1012,42 +1014,42 @@ def test_split_capped_groups():
     rec = [{"band": None} for _ in range(len(P))]
     groups = [list(range(300)), list(range(300, 340))]
     planned = lambda gs, bs: [min(120, len(g)) for g in gs]
-    out = C._split_capped_groups(groups, P, planned, 120, 12, rec)
+    out = families._split_capped_groups(groups, P, planned, 120, 12, rec)
     assert len(out) == 3 and sorted(len(g) for g in out) == [40, 150, 150]
     # a previous build's folder, kept whole, isn't split again
     rec = [{"band": None, "prev_family": "big" if i < 300 else None} for i in range(len(P))]
-    out = C._split_capped_groups(groups, P, planned, 120, 12, rec)
+    out = families._split_capped_groups(groups, P, planned, 120, 12, rec)
     assert sorted(len(g) for g in out) == [40, 300]
 
 
 # --- retune to C -------------------------------------------------------------------------------
 
 def test_name_root_and_retune_shift():
-    assert C._name_root_pc("trombone_C#3_v2.wav") == 1 and C._name_root_pc("Cs4.wav") == 1
-    assert C._name_root_pc("Chord Soft Dbmaj7.wav") == 1 and C._name_root_pc("Em.wav") == 4
-    assert C._name_root_pc("C Pad (Chord) 01.wav") is None and C._name_root_pc("Kit B Snare.wav") is None
-    assert C._retune_shift("SUB", "Bass G1.wav", None) == (5, "name")          # G up 5 to C
-    assert C._retune_shift("SUB", "Bass A1.wav", None) == (3, "name")
-    assert C._retune_shift("SUB", "Bass E1.wav", None) == (-4, "name")
-    assert C._retune_shift("SUB", "Bass.wav", 43.0) == (None, None)           # SUB: detection not trusted
-    assert C._retune_shift("SYNTH", "Lead.wav", 43.2) == (4.8, "detect")      # G +0.2 -> up 4.8
-    assert C._retune_shift("KICKS", "BD C1.wav", 24.0) == (None, None)
+    assert notes._name_root_pc("trombone_C#3_v2.wav") == 1 and notes._name_root_pc("Cs4.wav") == 1
+    assert notes._name_root_pc("Chord Soft Dbmaj7.wav") == 1 and notes._name_root_pc("Em.wav") == 4
+    assert notes._name_root_pc("C Pad (Chord) 01.wav") is None and notes._name_root_pc("Kit B Snare.wav") is None
+    assert notes._retune_shift("SUB", "Bass G1.wav", None) == (5, "name")          # G up 5 to C
+    assert notes._retune_shift("SUB", "Bass A1.wav", None) == (3, "name")
+    assert notes._retune_shift("SUB", "Bass E1.wav", None) == (-4, "name")
+    assert notes._retune_shift("SUB", "Bass.wav", 43.0) == (None, None)           # SUB: detection not trusted
+    assert notes._retune_shift("SYNTH", "Lead.wav", 43.2) == (4.8, "detect")      # G +0.2 -> up 4.8
+    assert notes._retune_shift("KICKS", "BD C1.wav", 24.0) == (None, None)
 
 
 def test_repitch_changes_pitch_and_length():
     sr = 44100
     t = np.arange(sr) / sr
     y = np.sin(2 * np.pi * 440 * t)
-    up = C._repitch(y, sr, 12)
+    up = audio._repitch(y, sr, 12)
     assert abs(len(up) - sr / 2) < 5                                          # an octave up: half as long
     f = np.argmax(np.abs(np.fft.rfft(up))) * sr / len(up)
     assert abs(f - 880) < 5
 
 
 def test_sibling_cap_prefers_c_notes():
-    rec = [dict(path=f"/lib/SampleLibrary/V/P/Strings Pad {n}.wav", tune=t, pin=False, name_pc=C._name_root_pc(n + ".wav"))
+    rec = [dict(path=f"/lib/SampleLibrary/V/P/Strings Pad {n}.wav", tune=t, pin=False, name_pc=notes._name_root_pc(n + ".wav"))
            for n, t in (("C2", 36), ("E2", 40), ("G2", 43), ("C3", 48), ("E3", 52), ("C4", 60))]
-    got = C._cap_siblings(list(range(6)), rec, cap=3)
+    got = families._cap_siblings(list(range(6)), rec, cap=3)
     assert [rec[i]["path"].split()[-1] for i in got] == ["C2.wav", "C3.wav", "C4.wav"]
 
 
@@ -1055,12 +1057,12 @@ def test_sticky_names(monkeypatch):
     doc = {"categories": {"KICKS": {"entries": [
         {"family": "tight-punchy-gritty", "src": f"/l/SampleLibrary/V/k{i}.wav"} for i in range(10)] + [
         {"family": "soft-round", "src": f"/l/SampleLibrary/V/s{i}.wav"} for i in range(10)]}}}
-    monkeypatch.setitem(C._PREV_FAMS, "doc", doc)
+    monkeypatch.setitem(sticky._PREV_FAMS, "doc", doc)
     rec = [dict(path=f"/l/SampleLibrary/V/k{i}.wav", ab=[]) for i in range(8)] + \
           [dict(path=f"/l/SampleLibrary/V/s{i}.wav", ab=[]) for i in range(8)]
     clusters = [dict(name="bright-gritty", idxs=list(range(8)), med={"atk": 10.0, "dur": 0.3}),
                 dict(name="dark-round", idxs=list(range(8, 16)), med={"atk": 10.0, "dur": 0.3})]
-    n = C._apply_sticky_names(clusters, "KICKS", rec, {"kind": "oneshot"})
+    n = sticky._apply_sticky_names(clusters, "KICKS", rec, {"kind": "oneshot"})
     assert n == 1 and clusters[0]["name"] == "tight-punchy-gritty"
     assert clusters[1]["name"] == "dark-round"         # "soft" no longer true (10 ms attack)
 
@@ -1068,14 +1070,14 @@ def test_sticky_names(monkeypatch):
 def test_sticky_names_drop_the_category_noun(monkeypatch):
     doc = {"categories": {"KICKS": {"entries": [
         {"family": "cardboard-box-kick-gritty", "src": f"/l/SampleLibrary/V/k{i}.wav"} for i in range(10)]}}}
-    monkeypatch.setitem(C._PREV_FAMS, "doc", doc)
+    monkeypatch.setitem(sticky._PREV_FAMS, "doc", doc)
     rec = [dict(path=f"/l/SampleLibrary/V/k{i}.wav", ab=[]) for i in range(8)]
     clusters = [dict(name="cardboard-box-gritty", idxs=list(range(8)), med={"atk": 10.0, "dur": 0.3})]
-    assert C._apply_sticky_names(clusters, "KICKS", rec, {"kind": "oneshot"}) == 0
+    assert sticky._apply_sticky_names(clusters, "KICKS", rec, {"kind": "oneshot"}) == 0
 
 
 def test_gather_sets_moves_stragglers_within_band():
-    from fourier.packs.curate import _gather_sets
+    from fourier.packs.curate.notes import _gather_sets
     P = "/lib/SampleLibrary/V/Pack/"
     rec = [{"path": P + f"Glass {n}.wav"} for n in (1, 2, 3, 4)] + \
           [{"path": P + f"Other {k} Hit.wav"} for k in "abcdefgh"]
@@ -1091,7 +1093,7 @@ def test_gather_sets_moves_stragglers_within_band():
 
 
 def test_gather_sets_respects_cap_and_min_left():
-    from fourier.packs.curate import _gather_sets
+    from fourier.packs.curate.notes import _gather_sets
     P = "/lib/SampleLibrary/V/Pack/"
     rec = [{"path": P + f"Glass {n}.wav"} for n in (1, 2, 3)] + [{"path": P + "Solo Thing.wav"}]
     clusters = [dict(band=None, _pick=[0, 1], idxs=[0, 1]), dict(band=None, _pick=[2, 3], idxs=[2, 3])]
@@ -1101,7 +1103,7 @@ def test_gather_sets_respects_cap_and_min_left():
 
 
 def test_gather_sets_respects_set_cap():
-    from fourier.packs.curate import _gather_sets
+    from fourier.packs.curate.notes import _gather_sets
     P = "/lib/SampleLibrary/V/Pack/"
     rec = [{"path": P + f"Glass {n}.wav"} for n in range(1, 6)] + \
           [{"path": P + f"Filler {k} Tone.wav"} for k in "abcdef"]
@@ -1113,7 +1115,7 @@ def test_gather_sets_respects_set_cap():
 
 def test_retune_holds_length_cap():
     import numpy as np
-    from fourier.packs.curate import _process_audio
+    from fourier.packs.curate.audio import _process_audio
     sr = 8000
     y = np.sin(np.arange(sr * 2) * 0.05) * 0.5
     out = _process_audio(y, sr, "oneshot", False, False, "peak", retune=-5, dur_cap=2.0)
@@ -1123,7 +1125,7 @@ def test_retune_holds_length_cap():
 
 
 def test_name_lead_includes_tempo():
-    from fourier.packs.curate import _name_lead
+    from fourier.packs.curate.sticky import _name_lead
     assert _name_lead("live-120-135bpm-gritty") == "live-120-135bpm"
     assert _name_lead("live-120-180bpm-gritty") != _name_lead("live-120-135bpm-gritty")
     assert _name_lead("125-130bpm-tops-hi-hat-bright") == "125-130bpm-tops"
@@ -1135,7 +1137,7 @@ def test_name_lead_includes_tempo():
 
 
 def test_name_root_reads_glued_and_bare_notes():
-    f = C._name_root_pc
+    f = notes._name_root_pc
     assert f("ToneF#3-01.wav") == 6 and f("warmpadC3-4.wav") == 0    # glued to a patch name
     assert f("strings_01_g#3.wav") == 8                             # lowercase with a sharp
     assert f("Saw_Stab_C#.wav") == 1 and f("Chord_F#_01.wav") == 6      # bare key
@@ -1147,52 +1149,52 @@ def test_sticky_names_need_backed_source_words(monkeypatch):
     # "cardboard" is a source word (INSTRUMENT_WORDS): no file says box, so the old name goes
     doc = {"categories": {"KICKS": {"entries": [
         {"family": "cardboard-box-gritty", "src": f"/l/SampleLibrary/V/k{i}.wav"} for i in range(10)]}}}
-    monkeypatch.setitem(C._PREV_FAMS, "doc", doc)
+    monkeypatch.setitem(sticky._PREV_FAMS, "doc", doc)
     rec = [dict(path=f"/l/SampleLibrary/V/k{i}.wav", ab=[]) for i in range(8)]
     clusters = [dict(name="bright-gritty", idxs=list(range(8)), med={"atk": 10.0, "dur": 0.3})]
-    assert C._apply_sticky_names(clusters, "KICKS", rec, {"kind": "oneshot"}) == 0
+    assert sticky._apply_sticky_names(clusters, "KICKS", rec, {"kind": "oneshot"}) == 0
 
 
 def test_synth_machine_pattern_reads_303_sources():
-    rx = dict(C._SYNTH_MACHINE_RX)["303"]
+    rx = dict(curate_homes._SYNTH_MACHINE_RX)["303"]
     assert rx.search("Vendor A/Acid Pack/303/saw-01.wav")
     assert rx.search("Vendor A/Acid Pack/WAV/TB-3_Saw-C0.wav")
     assert not rx.search("Vendor/Pack/Bass 3033 Hz.wav") and not rx.search("Vendor B/Sub Bass 30.wav")
 
 
 def test_retuned_names_say_c():
-    r = C._retuned_stem
+    r = notes._retuned_stem
     assert r("Strings_Pizz_A2_v2", 3) == "Strings_Pizz_C3_v2"
     assert r("ToneF#3-01", 6) == "ToneC4-01"
     assert r("Saw_Stab_C#", -1) == "Saw_Stab_C"
     assert r("Chord Soft Dbmaj7", -1) == "Chord Soft Cmaj7"
     assert r("No Note Here", 2) == "No Note Here" and r("Pad_A2", None) == "Pad_A2"
-    assert C._name_root_midi("Pad_A2.wav") == 45 and C._name_root_midi("Pad.wav") is None
+    assert notes._name_root_midi("Pad_A2.wav") == 45 and notes._name_root_midi("Pad.wav") is None
 
 
 def test_note_codes_are_not_roots():
     # a vendor code after the note isn't the root, though it starts like one ("C1" before a
     # capital); nor is a model code before it (a note letter after a capital)
-    assert C._name_root_pc("Pad-D#3-127-C1ZQ.wav") == 3
-    assert C._name_root_pc("ZA7 Pad-D#3-127-C1ZQ.wav") == 3
-    assert C._name_root_pc("warmpadF#3.wav") == 6 and C._name_root_pc("ZA7 Pad.wav") is None
+    assert notes._name_root_pc("Pad-D#3-127-C1ZQ.wav") == 3
+    assert notes._name_root_pc("ZA7 Pad-D#3-127-C1ZQ.wav") == 3
+    assert notes._name_root_pc("warmpadF#3.wav") == 6 and notes._name_root_pc("ZA7 Pad.wav") is None
 
 
 def test_several_notes_no_retune():
-    assert C._name_multi_note("Vox B2-D3-E2 Amin.wav")
-    assert C._retune_shift("VOX", "Vox B2-D3-E2 Amin.wav", 52.0) == (None, None)
-    assert C._name_root_midi("Vox B2-D3-E2 Amin.wav") is None
-    assert not C._name_multi_note("Rhodes C3 v2 C3.wav")
+    assert notes._name_multi_note("Vox B2-D3-E2 Amin.wav")
+    assert notes._retune_shift("VOX", "Vox B2-D3-E2 Amin.wav", 52.0) == (None, None)
+    assert notes._name_root_midi("Vox B2-D3-E2 Amin.wav") is None
+    assert not notes._name_multi_note("Rhodes C3 v2 C3.wav")
 
 
 def test_voices_move_at_most_three_semitones():
-    assert C._retune_shift("VOX", "Vox F#2 Ah.wav", None) == (None, None)   # +6: a chipmunk
-    assert C._retune_shift("VOX", "Vox G#2 Ah.wav", None) == (None, None)   # +4
-    assert C._retune_shift("VOX", "Vox D3 Oh.wav", None) == (-2.0, "name")
-    assert C._retune_shift("PIANO", "Clavinet F#0.wav", None) == (None, None)
-    assert C._retune_shift("PIANO", "51 Clav D#3.wav", 50.894) == (-2.894, "name")   # 3 plus fine tuning
-    assert C._retune_shift("ACOUSTIC", "piccolo_A#6_01.wav", None) == (2.0, "name")
-    assert C._retune_shift("SYNTH", "warmpadF#3.wav", None) == (6.0, "name")          # a synth may move 6
+    assert notes._retune_shift("VOX", "Vox F#2 Ah.wav", None) == (None, None)   # +6: a chipmunk
+    assert notes._retune_shift("VOX", "Vox G#2 Ah.wav", None) == (None, None)   # +4
+    assert notes._retune_shift("VOX", "Vox D3 Oh.wav", None) == (-2.0, "name")
+    assert notes._retune_shift("PIANO", "Clavinet F#0.wav", None) == (None, None)
+    assert notes._retune_shift("PIANO", "51 Clav D#3.wav", 50.894) == (-2.894, "name")   # 3 plus fine tuning
+    assert notes._retune_shift("ACOUSTIC", "piccolo_A#6_01.wav", None) == (2.0, "name")
+    assert notes._retune_shift("SYNTH", "warmpadF#3.wav", None) == (6.0, "name")          # a synth may move 6
 
 
 def _pick_rec(n, inc=()):
@@ -1203,10 +1205,10 @@ def test_stable_pick_keeps_incumbents_through_a_pool_change():
     rng = np.random.default_rng(0)
     P = rng.normal(size=(200, 8))
     rec = _pick_rec(200)
-    first = C._medoids(list(range(199)), 20, rec, P)            # a pool of 199
+    first = families._medoids(list(range(199)), 20, rec, P)            # a pool of 199
     rec = _pick_rec(200, inc=set(first))
-    plain = C._medoids(list(range(200)), 20, rec, P)            # one file more: re-picked
-    stable = C._stable_pick(list(range(200)), 20, rec, P)
+    plain = families._medoids(list(range(200)), 20, rec, P)            # one file more: re-picked
+    stable = families._stable_pick(list(range(200)), 20, rec, P)
     assert len(stable) == 20 and len(set(stable)) == 20
     assert set(first) <= set(stable)
     assert len(set(first) & set(plain)) < 20                    # what it guards against
@@ -1216,10 +1218,10 @@ def test_stable_pick_fills_gaps_and_trims_to_want():
     rng = np.random.default_rng(1)
     P = np.vstack([rng.normal(0, .1, (50, 4)), rng.normal(5, .1, (50, 4))])
     rec = _pick_rec(100, inc={0, 1, 2})                         # all incumbents in one blob
-    out = C._stable_pick(list(range(100)), 6, rec, P)
+    out = families._stable_pick(list(range(100)), 6, rec, P)
     assert {0, 1, 2} <= set(out) and any(i >= 50 for i in out)  # the other blob gets a newcomer
     rec = _pick_rec(100, inc=set(range(10)))
-    out = C._stable_pick(list(range(100)), 4, rec, P)
+    out = families._stable_pick(list(range(100)), 4, rec, P)
     assert len(out) == 4 and set(out) <= set(range(10))         # more incumbents than slots
 
 
@@ -1228,12 +1230,12 @@ def test_spread_caps_keep_incumbents():
     emb = rng.normal(size=(60, 6))
     emb /= np.linalg.norm(emb, axis=1, keepdims=True)
     rec = [dict(row=i, id=i, qual=0.0, grp="a", incumbent=i in (5, 17, 42)) for i in range(60)]
-    out = C._cap_group_spread(rec, emb, lambda d: d["grp"], 8)
+    out = gate._cap_group_spread(rec, emb, lambda d: d["grp"], 8)
     assert len(out) == 8 and {5, 17, 42} <= {d["id"] for d in out}
     # a near-duplicate of an incumbent loses to it even with better quality
     emb2 = np.vstack([emb[:1], emb[:1]])
     rec2 = [dict(row=0, id=0, qual=0.0, incumbent=True), dict(row=1, id=1, qual=1.0)]
-    kept, n = C._prune_near_dups(rec2, emb2, 0.985)
+    kept, n = copies._prune_near_dups(rec2, emb2, 0.985)
     assert [d["id"] for d in kept] == [0] and n == 1
 
 
@@ -1241,7 +1243,7 @@ def test_allocations_follow_incumbents_within_a_band():
     rec = [dict(clip=0, incumbent=i < 30) for i in range(100)]
     clusters = [dict(idxs=list(range(0, 40)), band="a"), dict(idxs=list(range(40, 100)), band="a"),
                 dict(idxs=[], band="b")]
-    out = C._allocs_for_incumbents([20, 30, 5], clusters, rec, [40, 60, 0], 5, 120)
+    out = families._allocs_for_incumbents([20, 30, 5], clusters, rec, [40, 60, 0], 5, 120)
     assert out == [30, 20, 5] and sum(out) == 55              # band totals kept
 
 
@@ -1250,9 +1252,9 @@ def test_cluster_starts_from_previous_folders():
     P = np.vstack([rng.normal(0, .3, (40, 3)) + 6 * np.eye(3)[c] for c in range(3)])
     prev = [list(range(0, 40)), list(range(40, 80)), list(range(80, 120))]
     init = np.array([P[m].mean(0) for m in prev])
-    groups, k = C._cluster(P, kmax=5, kmin=2, kdiv=1, init=init)
+    groups, k = families._cluster(P, kmax=5, kmin=2, kdiv=1, init=init)
     assert k == 3 and sorted(sorted(g) for g in groups) == prev
-    _, k = C._cluster(P, kmax=2, kmin=2, kdiv=1, init=init)          # seeds that don't fit: ignored
+    _, k = families._cluster(P, kmax=2, kmin=2, kdiv=1, init=init)          # seeds that don't fit: ignored
     assert k == 2
 
 
@@ -1263,7 +1265,7 @@ def test_cluster_keeps_previous_members_together():
     fixed[:30], fixed[30:60], fixed[60:] = 0, 1, 2
     fixed[5] = 2                                   # a file the previous build put elsewhere
     init = np.array([P[fixed == k].mean(0) for k in range(3)])
-    groups, k = C._cluster(P, kmax=5, kmin=2, kdiv=1, init=(init, fixed))
+    groups, k = families._cluster(P, kmax=5, kmin=2, kdiv=1, init=(init, fixed))
     assert k == 3 and any(5 in g and 70 in g for g in groups)
 
 
@@ -1290,15 +1292,15 @@ def test_file_names_stay_with_their_samples():
     keeps it and the newcomer gets "Kick_2.wav", whichever comes first; names compare
     case-insensitively; a previous name that isn't the file's own is ignored."""
     taken = set()
-    old = C._choose_outname("Kick", taken, prev_name="Kick.wav")
+    old = sticky._choose_outname("Kick", taken, prev_name="Kick.wav")
     taken.add(old.lower())
-    new = C._choose_outname("Kick", taken)
+    new = sticky._choose_outname("Kick", taken)
     assert (old, new) == ("Kick.wav", "Kick_2.wav")
     # the previous "_2" owner keeps "_2" even when the plain name is free
-    assert C._choose_outname("Kick", set(), prev_name="Kick_2.wav") == "Kick_2.wav"
-    assert C._choose_outname("KICK", {"kick.wav"}) == "KICK_2.wav"
-    assert C._choose_outname("Kick", set(), prev_name="Snare.wav") == "Kick.wav"
-    assert C._choose_outname("Kick", {"kick.wav"}, prev_name="Kick.wav") == "Kick_2.wav"   # taken: no reuse
+    assert sticky._choose_outname("Kick", set(), prev_name="Kick_2.wav") == "Kick_2.wav"
+    assert sticky._choose_outname("KICK", {"kick.wav"}) == "KICK_2.wav"
+    assert sticky._choose_outname("Kick", set(), prev_name="Snare.wav") == "Kick.wav"
+    assert sticky._choose_outname("Kick", {"kick.wav"}, prev_name="Kick.wav") == "Kick_2.wav"   # taken: no reuse
 
 
 def test_newcomers_of_one_name_are_named_by_their_source_path():
@@ -1310,8 +1312,8 @@ def test_newcomers_of_one_name_are_named_by_their_source_path():
 
     def names(picks, prev):
         taken, out = set(), {}
-        for i in C._naming_order(picks, rec, prev):
-            n = C._choose_outname("qzv_rim0" if "rim" in rec[i]["path"] else "qzv_kick", taken,
+        for i in sticky._naming_order(picks, rec, prev):
+            n = sticky._choose_outname("qzv_rim0" if "rim" in rec[i]["path"] else "qzv_kick", taken,
                                   prev.get(rec[i]["path"]))
             taken.add(n.lower())
             out[rec[i]["path"]] = n
@@ -1324,15 +1326,15 @@ def test_newcomers_of_one_name_are_named_by_their_source_path():
 
 def test_previous_names_claim_first(monkeypatch, tmp_path):
     doc = {"categories": {"KICKS": {"entries": [{"src": "/a/Kick.wav", "out": "f/Kick.wav", "family": "f"}]}}}
-    monkeypatch.setitem(C._PREV_FAMS, "doc", doc)
-    assert C._previous_outnames("KICKS") == {"/a/Kick.wav": "Kick.wav"}
-    assert C._previous_outnames("SNARES") == {}
+    monkeypatch.setitem(sticky._PREV_FAMS, "doc", doc)
+    assert sticky._previous_outnames("KICKS") == {"/a/Kick.wav": "Kick.wav"}
+    assert sticky._previous_outnames("SNARES") == {}
 
 
 def test_breaks_at_jungle_tempo_back_jungle_only():
     """A 155-180 BPM break backs "jungle" in a folder name (a jungle break, whatever its
     path says); tops loops and slower breaks don't, and the tempo backs no other genre word."""
-    from fourier.packs.curate import _GENRE_RX, genre_evidence
+    from fourier.packs.curate.families import _GENRE_RX, genre_evidence
     j, dnb, ragga = _GENRE_RX["jungle"][1], _GENRE_RX["dnb"][1], _GENRE_RX["ragga"][1]
     ev = genre_evidence("DRUMLOOPS", "Pack/Breaks/Break_01.wav", 168.0, "full")
     assert j.search(ev) and not dnb.search(ev) and not ragga.search(ev)

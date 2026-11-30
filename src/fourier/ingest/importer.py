@@ -160,7 +160,7 @@ def _row_facts(sample: Sample) -> tuple:
 def forget_analysis(session: Session, sample_id: int) -> None:
     """Drop what Fourier measured of a sample's audio (sample_features), so the analysis
     steps redo it. Sononym's and Live's rows and the ratings stay. (The CLAP index drops the
-    sample's vector when it's next rebuilt: curate.index_stale compares the samples it holds.)"""
+    sample's vector when it's next rebuilt: curate.prompts.index_stale compares the samples it holds.)"""
     from ..db.models import SampleFeatures
     session.query(SampleFeatures).filter_by(sample_id=sample_id).delete(synchronize_session=False)
 
