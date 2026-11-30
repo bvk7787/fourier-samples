@@ -4,8 +4,8 @@ Fourier Samples renders for a device from its profile. A profile is only as good
 so every value either cites a page of the device's manual or says it's a convention or
 unverified. Part 1 makes a profile for your own device from a copy, marked unverified. Part 2
 checks one against the manual, which is how a profile joins `config/devices/` in the package.
-Until a device has a profile, `generic_44k`, `generic_48k`, `generic_sd_card` or
-`generic_folder` renders a usable library with no limits claimed.
+Until a device has a profile, `generic_sd_card` or `generic_folder` renders a usable library
+with no limits claimed.
 
 ## Part 1: making your own device
 

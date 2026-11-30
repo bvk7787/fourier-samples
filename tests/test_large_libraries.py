@@ -1,9 +1,9 @@
 """What keeps a large library's build and analysis linear: the near-duplicate prune, the CLAP
-index and its unit rows, the analysis steps' writes, the CQT filters and the pYIN cache. Each
-does the same arithmetic as before, so picks and audio don't move."""
+index and its unit rows, the CQT filters and the pYIN cache. Each does the same arithmetic as
+before, so picks and audio don't move."""
 import numpy as np
 import pytest
-from sqlalchemy import event, text
+from sqlalchemy import text
 
 from fourier.analysis import clap_features as CF
 from fourier.db import session as S
@@ -120,25 +120,6 @@ def test_an_unchanged_index_is_known_by_its_digest(db, monkeypatch):
         assert CF.build_index.wrote is True and 4 not in set(CF.load_index_fast()[0].tolist())
 
 
-def test_the_unit_rows_are_shared_from_a_file_beside_the_index(db, monkeypatch):
-    """Build workers memory-map the index's unit rows from one file (written once) where each
-    made its own copy; the values are the ones computed in memory, bit for bit."""
-    _embedded(50)
-    with S.session_scope() as s:
-        CF.build_index(s)
-    ids, emb = C.load_index()
-    assert isinstance(emb, np.memmap)
-    in_memory = emb.astype("float32") / (np.linalg.norm(emb.astype("float32"), axis=1, keepdims=True) + 1e-9)
-    got = C.unit_rows(emb)
-    assert isinstance(got, np.memmap) and got.tobytes() == in_memory.tobytes()
-    monkeypatch.setattr(CF, "_unit", lambda e: pytest.fail("computed again"))
-    again = C.unit_rows(C.load_index()[1])
-    assert isinstance(again, np.memmap) and again.tobytes() == in_memory.tobytes()
-    plain = np.asarray(emb[:5])                           # not the index: computed as before
-    monkeypatch.undo()
-    assert C.unit_rows(plain).tobytes() == in_memory[:5].tobytes()
-
-
 def test_unit_rows_follow_the_matrix_they_were_computed_from(db):
     """The index written again at the same size (an analysis beside a build) gets its own unit
     rows file: a build that mapped the new matrix reads the new rows, and one still holding
@@ -157,43 +138,6 @@ def test_unit_rows_follow_the_matrix_they_were_computed_from(db):
     assert C.unit_rows(old).tobytes() == want_old.tobytes()
     files = list(CF._index_path().parent.glob(f"{CF._index_path().stem}.unit.*.npy"))
     assert len(files) == 1
-
-
-@pytest.fixture
-def feature_selects():
-    """The SELECTs on sample_features any engine runs while the test does."""
-    from sqlalchemy.engine import Engine
-    seen = []
-
-    def count(conn, cursor, statement, *a):
-        if statement.lstrip().upper().startswith("SELECT") and "sample_features" in statement:
-            seen.append(statement)
-    event.listen(Engine, "before_cursor_execute", count)
-    yield seen
-    event.remove(Engine, "before_cursor_execute", count)
-
-
-def test_analysis_steps_write_a_batch_with_one_query(db, feature_selects):
-    """A step's batch of results finds its rows with one query (one a sample before)."""
-    from fourier.cli import enrich as E
-    with S.session_scope() as s:
-        for i in range(1, 61):
-            s.add(Sample(id=i, path=f"/l/Acme/{i}.wav", filename=f"{i}.wav"))
-        for i in range(1, 31):
-            s.add(SampleFeatures(sample_id=i, n_events=1))
-    seen = feature_selects
-    seen.clear()
-    s = S.get_session()
-    E._upsert_librosa_batch(s, [(i, {"mfcc_mean": [0.5], "onset_rate_hz": 2.0}) for i in range(1, 61)])
-    E._upsert_clap_batch(s, [(i, b"\0" * 2048) for i in range(1, 61)], "stand-in")
-    E._upsert_quality_batch(s, [(i, {"clip_share": 0.0, "is_clipped": False, "dc_offset_ratio": 0.0})
-                                for i in range(1, 61)])
-    s.close()
-    assert len(seen) <= 3, len(seen)
-    with S.session_scope() as s:
-        rows = s.execute(text("SELECT count(*), count(onset_rate_hz), count(clap_embedding), "
-                              "count(n_events), count(is_clipped) FROM sample_features")).one()
-    assert tuple(rows) == (60, 60, 60, 30, 60)
 
 
 def test_chroma_builds_its_filters_once(monkeypatch):

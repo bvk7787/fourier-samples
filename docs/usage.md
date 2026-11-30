@@ -48,8 +48,7 @@ Terminal. [curation.md](curation.md) has the rules a build follows.
 
 **What it needs.** macOS or Linux with Python 3.11 or later; uv picks one for the tool and
 downloads it if needed. CI tests 3.11, 3.12 and 3.14 (3.13 isn't run there). It's tested on
-Apple Silicon, Intel Macs are untested, and Windows doesn't work yet
-([#9](https://github.com/bvk7787/fourier-samples/issues/9)).
+Apple Silicon, and Intel Macs are untested. There's no Windows support.
 
 - **The CLAP model**, for a real build. `fourier setup` installs PyTorch and Transformers and
   downloads the model once, about 800 MB in all: PyTorch about 200 MB (about 750 MB installed)
@@ -186,8 +185,7 @@ render or sync puts the finished one in place (or the previous one back) and say
 | Elektron Digitakt 2 | `digitakt_2` |
 | Dirtywave M8 | `m8_tracker` |
 | A sampler that reads WAV from an SD card (MPC, SP-404, 1010music Blackbox, Synthstrom Deluge, Teenage Engineering samplers, ...) | `generic_sd_card`, or better, a profile of your own (below) |
-| Any other sampler, with files you copy over yourself | `generic_44k` or `generic_48k`, for the rate it plays: 16-bit stereo WAV, no limits claimed |
-| A DAW or a computer folder | `generic_folder` |
+| A DAW, a computer folder, or a sampler you copy files to yourself | `generic_folder` |
 | The first Elektron Digitakt, Model:Samples and other Elektron samplers | not profiled yet: a profile of your own (below). They hold less, so set `size` |
 
 `fourier devices list` shows the profiles. For a sampler without one, a profile of your own
@@ -235,8 +233,8 @@ fourier review score                                     # a build against your 
 `review rate` takes what `fourier why` takes, and asks which file you mean when a name matches
 several. `review import` reads a CSV with a `path` or `name` column, a `rating` column (keep,
 drop, misfiled), an optional `category` column for a misfiled file and an optional `scope`
-column (`set` for a drop or misfiled that covers the file's whole set). It lists the rows it
-couldn't match.
+column (`set` for a drop or misfiled that covers the file's whole set). Save it as CSV UTF-8.
+It lists the rows it couldn't match.
 
 A rating covers its file's byte copies and editions (a `.wav` and its `.aif`, a pack shipped
 twice). A drop is one note of a multisample set unless `--set`, and a misfiled covers its set.
@@ -383,12 +381,15 @@ Both configs share the home (`~/.fourier`) and its database. Each config's comma
 the samples under its own library folders ("N samples from other libraries left out"), and a
 sample both libraries hold is analyzed once. Before its first scan, the new library sees none of
 the other's samples: doctor says the first build scans it, and `build --dry-run` sizes the
-master from its files. Ratings and build history are kept apart by path.
+master from its files. Ratings are kept apart by path. Build history is the home's:
+CHANGELOG.md, the changes list, `fourier diff` and sticky folder names compare with the home's
+last build, whichever library made it. For a second library, give it its own home
+(`FOURIER_HOME=...`).
 
 Every build records its library in the master's manifest. A build into a master another
 library's build made stops before changing anything, and doctor FAILs it. Give each config its
-own `[output] master`. To separate the database, CLAP index, caches and ratings too, give the
-other config its own home: `FOURIER_HOME=~/.fourier-other fourier --config ~/other.toml build`.
+own `[output] master`. To separate the database, CLAP index, caches, ratings and build history
+too, give the other config its own home: `FOURIER_HOME=~/.fourier-other fourier --config ~/other.toml build`.
 
 **Two sets from one library**, such as a breaks set and a house set, work the same way: a
 second config with its own `[output]` folders (`fourier setup --to ~/house.toml`, then `fourier

@@ -23,7 +23,6 @@ Nothing here creates folders; callers do that when they write.
 from __future__ import annotations
 
 import os
-import re
 from functools import lru_cache
 from pathlib import Path
 
@@ -62,16 +61,14 @@ def _library(env: str | None, config: str | None) -> tuple[tuple[str, ...], tupl
     else:
         where, doc = config, (_config()[1] if config else {})
         entries = _entries(where, doc.get("library", []), "library")
-    seps = "/" + os.sep
-    roots = sorted({_expand(e).rstrip(seps) for e in entries if _is_folder(e)}, key=len, reverse=True)
-    names = tuple(e.strip(seps) for e in entries if not _is_folder(e.strip(seps)))
+    roots = sorted({_expand(e).rstrip("/") for e in entries if _is_folder(e)}, key=len, reverse=True)
+    names = tuple(e.strip("/") for e in entries if not _is_folder(e.strip("/")))
     return tuple(roots), names
 
 
 def _is_folder(entry: str) -> bool:
-    """A library entry that names a folder (a path, or ~), not a bare folder name. On Windows
-    a path uses backslashes and may start with a drive."""
-    return "/" in entry or os.sep in entry or entry.startswith("~") or bool(os.path.splitdrive(entry)[0])
+    """A library entry that names a folder (a path, or ~), not a bare folder name."""
+    return "/" in entry or entry.startswith("~")
 
 
 _FOUND: dict = {}
@@ -112,45 +109,10 @@ def _rel(path: str, roots: tuple, names: tuple) -> str | None:
             return path[i + len(n) + 2:]
         if path.startswith(f"{n}/"):
             return path[len(n) + 1:]
-    if _windows_shaped(path):
-        return _rel_windows(path, roots, names)
     for r, real in _real_roots(roots):          # the root's own folder, its symlinks resolved
         if path.startswith(real + "/"):
             return path[len(real) + 1:]
     return None
-
-
-_DRIVE = re.compile(r"^(?:[A-Za-z]:[\\/]|\\\\)")
-
-
-def _windows_shaped(path: str) -> bool:
-    """A Windows path: a drive ("C:\\") or a UNC share, or backslashes as separators. Only
-    asked once the "/" spellings found no library folder, so a POSIX path with a backslash
-    in a file name that sits under a library folder is matched as before."""
-    return "\\" in path or bool(_DRIVE.match(path))
-
-
-def _rel_windows(path: str, roots: tuple, names: tuple) -> str | None:
-    """_rel for a Windows path: "/" for every separator, and case ignored (Windows folds
-    it), so the library path is "Vendor/Pack/file.wav" whichever way it was spelled."""
-    p = path.replace("\\", "/")
-    fold = _fold if len(_fold(p)) == len(p) else (lambda x: x)    # keep indexes aligned
-    low = fold(p)
-    for r in roots:
-        rr = r.replace("\\", "/").rstrip("/")
-        if low.startswith(fold(rr) + "/"):
-            return p[len(rr) + 1:]
-    for n in names:
-        i = low.rfind(f"/{fold(n)}/")
-        if i >= 0:
-            return p[i + len(n) + 2:]
-        if low.startswith(f"{fold(n)}/"):
-            return p[len(n) + 1:]
-    return None
-
-
-def _fold(s: str) -> str:
-    return s.lower()
 
 
 @lru_cache(maxsize=8)
@@ -191,15 +153,10 @@ def library_root_of(path: str) -> str | None:
         i = p.rfind(f"/{n}/")
         if i >= 0:
             return p[:i + len(n) + 1]
-    if _windows_shaped(p):
-        low = _fold(p.replace("\\", "/"))
-        for r in roots:
-            if low.startswith(_fold(r.replace("\\", "/").rstrip("/")) + "/"):
-                return r
     for r, real in _real_roots(roots):
         if p.startswith(real + "/"):
             return r
-    # the same folder spelled another way (case on APFS/FAT, a symlink, backslashes): compare
+    # the same folder spelled another way (case on APFS/FAT, a symlink): compare
     # what the folders are on disk
     if roots and p:
         from .safety import _contains

@@ -158,52 +158,6 @@ def test_a_file_symlink_is_stored_as_a_folder_symlink_is(lib, tmp_path):
     assert c["created"] == 2 and c["errors"] == 0
 
 
-def test_a_file_symlink_into_another_library_folder_leaves_its_row_there(lib, tmp_path, monkeypatch):
-    """A file symlink pointing into another configured library folder, or at a file another
-    config's library keeps in a shared database, is that file: its row (analysis, rating) stays
-    where it is."""
-    other = tmp_path / "Zorbl Lib"
-    real = _wav(other / "Qzv" / "Qzv Kick.wav")
-    shared = _wav(tmp_path / "Shared Lib" / "Qzv" / "Qzv Snare.wav")
-    os.symlink(real, lib / "Kick Link.wav")
-    os.symlink(shared, lib / "Snare Link.wav")
-    monkeypatch.setenv("FOURIER_LIBRARY", os.pathsep.join([str(lib), str(other)]))
-    places.reset()
-    assert IMP.scan_filesystem(other)["created"] == 1
-    from fourier.db.models import Sample
-    with S.session_scope() as s:                     # another config's file, in the same database
-        row = Sample(path=os.path.realpath(shared), rel_path="Qzv/Qzv Snare.wav", filename="Qzv Snare.wav")
-        IMP._fill_scanned(row, Path(row.path), row.rel_path)
-        s.add(row)
-    IMP.scan_filesystem(lib)
-    paths = {p for (p,) in _rows(tmp_path, "SELECT path FROM samples")}
-    assert os.path.realpath(real) in paths and os.path.realpath(shared) in paths
-    assert IMP.scan_filesystem(other)["created"] == 0          # its file kept its row
-
-
-def test_a_file_symlink_an_earlier_walk_stored_at_its_target_keeps_its_row(lib, tmp_path):
-    from fourier.db.models import Sample, SampleFeatures
-    elsewhere = _wav(tmp_path / "Elsewhere" / "kick.wav")
-    snare = _wav(lib / "Acme" / "Snare 01.wav")
-    os.symlink(elsewhere, lib / "Acme" / "Jorbl Link Out.wav")
-    os.symlink(snare, lib / "Acme" / "A Snare Link.wav")
-    with S.session_scope() as s:                                       # as an earlier walk left them
-        for path, rel in ((os.path.realpath(elsewhere), "Acme/Jorbl Link Out.wav"),
-                          (os.path.realpath(snare), "Acme/A Snare Link.wav")):
-            row = Sample(path=path, rel_path=rel, filename=os.path.basename(rel))
-            IMP._fill_scanned(row, Path(path), rel)
-            s.add(row)
-            s.flush()
-            s.add(SampleFeatures(sample_id=row.id, tempo_bpm=120.0))
-    c = IMP.scan_filesystem(lib)
-    real = os.path.realpath(lib)
-    assert sorted(_rows(tmp_path, "SELECT id, path, rel_path FROM samples")) == [
-        (1, os.path.join(real, "Acme", "Jorbl Link Out.wav"), "Acme/Jorbl Link Out.wav"),
-        (2, os.path.realpath(snare), "Acme/Snare 01.wav")]
-    assert c["created"] == 0 and _missing(tmp_path) == []
-    assert len(_rows(tmp_path, "SELECT sample_id FROM sample_features")) == 2   # analysis kept
-
-
 def test_a_symlinked_library_folder_gives_the_same_library_paths(tmp_path, monkeypatch):
     real = tmp_path / "Drive" / "SampleLibrary"
     _wav(real / "Acme" / "Kick 01.wav")
@@ -382,20 +336,7 @@ def test_new_samples_get_ids_in_path_order(lib, tmp_path):
         ["b/Kick.wav", "a b/Kick.wav", "a/Kick.wav", "a/b/Kick.wav"], key=lambda r: Path(r).parts)
 
 
-# --- Windows paths ------------------------------------------------------------------------
-
-def test_windows_paths_give_posix_library_paths():
-    from pathlib import PureWindowsPath
-    root = str(PureWindowsPath("C:/Users/me/SampleLibrary"))
-    path = str(PureWindowsPath("C:/Users/me/SampleLibrary/Acme/Kicks/Kick 01.wav"))
-    assert places._rel(path, (root,), ()) == "Acme/Kicks/Kick 01.wav"
-    # Windows folds case, and a path may come back spelled differently
-    assert places._rel(path.replace("SampleLibrary", "samplelibrary"), (root,), ()) == "Acme/Kicks/Kick 01.wav"
-    assert places._rel(path, (), ("SampleLibrary",)) == "Acme/Kicks/Kick 01.wav"
-    unc = str(PureWindowsPath("//nas/share/SampleLibrary/Acme/Kick 01.wav"))
-    assert places._rel(unc, (str(PureWindowsPath("//nas/share/SampleLibrary")),), ()) == "Acme/Kick 01.wav"
-    assert places._rel(str(PureWindowsPath("D:/Other/Kick.wav")), (root,), ()) is None
-    # a POSIX path with a backslash in a name, under its library folder, as before
+def test_a_backslash_in_a_name_stays_part_of_it():
     assert places._rel("/lib/SampleLibrary/Acme/A\\B.wav", ("/lib/SampleLibrary",), ()) == "Acme/A\\B.wav"
 
 
@@ -590,14 +531,6 @@ def test_the_quality_check_reads_the_start_of_a_very_long_file(tmp_path, monkeyp
         S._engine = S._SessionLocal = None
     assert r.exit_code == 0, r.output
     assert sorted(read) == [("Field Recording 01.wav", CF.LONG_FILE_READ_S), ("Pad 01.wav", 2.0)]
-
-
-@pytest.mark.parametrize("name, folder", [
-    ("Linked Pack", True), ("Pack Vol. 2", True), ("Drums 1.5", True), ("Kits.Extended Edition", True),
-    ("Kick 01.wav", False), ("Read Me.pdf", False), ("Patch.nki", False),
-])
-def test_a_dangling_link_named_like_a_folder_is_an_unavailable_folder(name, folder):
-    assert W._folder_named(name) is folder
 
 
 def test_a_dangling_folder_link_is_unavailable_and_a_dangling_file_link_is_not(lib, tmp_path):

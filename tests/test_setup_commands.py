@@ -71,12 +71,12 @@ def _lib(tmp_path, n=3, sononym=True):
 def test_setup_yes_writes_the_answers(tmp_path, monkeypatch):
     lib, cfg = _lib(tmp_path), tmp_path / "fourier.toml"
     res = _run(tmp_path, monkeypatch, "setup", "--yes", "--to", str(cfg), "--library", str(lib),
-               "--device", "m8_tracker, generic_48k", "--no-clap")
+               "--device", "m8_tracker, generic_folder", "--no-clap")
     assert res.exit_code == 0, res.output
     music, tag = tmp_path / "home" / "Music", tmp_path.name      # a fourier.toml: its folder's name
     assert tomllib.loads(cfg.read_text()) == {
         "library": [str(lib)], "sononym_db": str(lib / "sononym.db"),
-        "devices": ["m8_tracker", "generic_48k"], "vendors": "auto",
+        "devices": ["m8_tracker", "generic_folder"], "vendors": "auto",
         "output": {"master": str(music / f"FourierCurated-{tag}"), "renders": str(music / f"FourierRenders-{tag}"),
                    "publish": str(music / f"Fourier-{tag}")}}
     out = _flat(res.output)
@@ -171,7 +171,7 @@ def test_setup_refuses_what_it_cant_use(tmp_path, monkeypatch):
 def test_setup_asks_and_asks_again(tmp_path, monkeypatch):
     lib, cfg = _lib(tmp_path), tmp_path / "fourier.toml"
     answers = [f"{tmp_path}/nope", str(lib),          # not a folder, then one
-               "walkman", "m8_tracker, generic_48k",  # not a device, then two
+               "walkman", "m8_tracker, generic_folder",  # not a device, then two
                "", "",                                # the full size, every category
                "n", str(tmp_path / "Curated"), "", "",  # change the master, keep the others
                "n"]                                   # no CLAP for now
@@ -183,7 +183,7 @@ def test_setup_asks_and_asks_again(tmp_path, monkeypatch):
     doc = tomllib.loads(cfg.read_text())
     music, tag = tmp_path / "home" / "Music", tmp_path.name      # the others: named after the config
     assert doc == {"library": [str(lib)], "sononym_db": str(lib / "sononym.db"),
-                   "devices": ["m8_tracker", "generic_48k"],
+                   "devices": ["m8_tracker", "generic_folder"],
                    "vendors": "auto",
                    "output": {"master": str(tmp_path / "Curated"), "renders": str(music / f"FourierRenders-{tag}"),
                               "publish": str(music / f"Fourier-{tag}")}}
@@ -731,7 +731,7 @@ def test_doctor_passes_a_fresh_install_and_fails_what_blocks_a_build(tmp_path, m
     monkeypatch.setattr(S, "clap_model_cached", lambda: True)
     cfg = tmp_path / "fourier.toml"
     monkeypatch.setenv("FOURIER_CURATED_DIR", str(tmp_path / "out" / "master"))
-    cfg.write_text(f'library = ["{lib}"]\ndevices = ["generic_48k"]\n'
+    cfg.write_text(f'library = ["{lib}"]\ndevices = ["generic_folder"]\n'
                    f'[output]\npublish = "{tmp_path}/pub"\n')
     res = _run(tmp_path, monkeypatch, "doctor")
     out = _flat(res.output)
@@ -747,7 +747,7 @@ def test_doctor_passes_a_fresh_install_and_fails_what_blocks_a_build(tmp_path, m
     assert "OK build time: about 2 min for the first" in out and "analyzes 3 new samples first" in out
     assert "can't estimate" not in out
     # a generic profile is unverified by design: for information, not a warning
-    assert "INFO  device: generic_48k" in res.output and "unverified by design" in out
+    assert "INFO  device: generic_folder" in res.output and "unverified by design" in out
     # three files in one pack: a small library, and what to expect
     assert "WARN library size: a small library (3 audio files in 1 pack folder)" in out
     assert "the master scales down to it" in out and "names the categories it leaves empty" in out
@@ -763,17 +763,17 @@ def test_doctor_fails_what_blocks_a_build(tmp_path, monkeypatch):
     lib.mkdir()
     cfg = tmp_path / "fourier.toml"
     monkeypatch.setenv("FOURIER_CURATED_DIR", str(tmp_path / "out" / "master"))
-    cfg.write_text(f'library = ["{lib}"]\ndevices = ["generic_48k"]\n')
+    cfg.write_text(f'library = ["{lib}"]\ndevices = ["generic_folder"]\n')
     res = _run(tmp_path, monkeypatch, "doctor")       # no CLAP install, no audio files
     out = _flat(res.output)
     assert res.exit_code == 1, res.output
     assert "FAIL CLAP model: not installed" in out and "FAIL audio files: none in the library" in out
-    cfg.write_text(f'library = ["{tmp_path}/gone"]\ndevices = ["generic_48k"]\nmystery = 1\n')
+    cfg.write_text(f'library = ["{tmp_path}/gone"]\ndevices = ["generic_folder"]\nmystery = 1\n')
     res = _run(tmp_path, monkeypatch, "doctor")
     assert res.exit_code == 1
     assert "FAIL  library folder" in res.output and "not keys fourier reads: mystery" in res.output
     # a folder it can't read
-    cfg.write_text(f'library = ["{_lib(tmp_path)}"]\ndevices = ["generic_48k"]\n')
+    cfg.write_text(f'library = ["{_lib(tmp_path)}"]\ndevices = ["generic_folder"]\n')
     real = S.os.access
     monkeypatch.setattr(S.os, "access", lambda p, mode: False if str(p).endswith("Samples") else real(p, mode))
     res = _run(tmp_path, monkeypatch, "doctor")
@@ -863,7 +863,6 @@ def test_run_hides_uvs_preview_notice(tmp_path, capfd):
     ("darwin", False, "PyTorch is about 200 MB (about 750 MB installed)"),
     ("linux", False, "PyTorch's CPU build is about 200 MB (about 750 MB installed)"),
     ("linux", True, "PyTorch with CUDA (for the NVIDIA GPU here) is several GB"),
-    ("win32", True, "PyTorch is about 200 MB (about 750 MB installed)"),
 ])
 def test_torch_size_per_platform(monkeypatch, platform, nvidia, says):
     monkeypatch.setattr(S.sys, "platform", platform)
@@ -886,10 +885,10 @@ def test_setup_to_checks_the_config_it_wrote(tmp_path, monkeypatch):
     other = tmp_path / "Elsewhere"
     other.mkdir()
     env_cfg = tmp_path / "fourier.toml"                      # the config the run starts with
-    env_cfg.write_text(f'library = ["{other}"]\ndevices = ["generic_48k"]\n')
+    env_cfg.write_text(f'library = ["{other}"]\ndevices = ["generic_folder"]\n')
     target = tmp_path / "new" / "fourier.toml"
     res = _run(tmp_path, monkeypatch, "setup", "--yes", "--to", str(target), "--library", str(lib),
-               "--device", "generic_48k", "--no-clap", config=env_cfg)
+               "--device", "generic_folder", "--no-clap", config=env_cfg)
     assert res.exit_code == 0 and target.exists(), res.output
     out = _flat(res.output)
     assert f"library folder: {lib}" in out and f"library folder: {other}" not in out
@@ -911,7 +910,7 @@ def test_unreadable_files_are_errors_not_files_waiting_for_analysis(tmp_path, mo
     (lib / "Kicks" / "Kick Empty.wav").write_bytes(b"")
     (lib / "Kicks" / "Kick Broken.wav").write_bytes(b"RIFF....WAVEjunk")
     cfg = tmp_path / "fourier.toml"
-    cfg.write_text(f'library = ["{lib}"]\ndevices = ["generic_48k"]\n')
+    cfg.write_text(f'library = ["{lib}"]\ndevices = ["generic_folder"]\n')
     from fourier.synthlib import write_sononym_db
     write_sononym_db(lib / "sononym.db", lib, [])           # a Sononym that hasn't indexed them
     monkeypatch.setattr(E, "clap_extra_missing", lambda: False)
@@ -946,7 +945,7 @@ def test_the_layout_line_is_the_same_before_and_after_the_scan(tmp_path, monkeyp
         for i in range(2):
             _wav(lib / kind / f"{kind[:-1]} {i}.wav")
     cfg = tmp_path / "fourier.toml"
-    cfg.write_text(f'library = ["{lib}"]\ndevices = ["generic_48k"]\n')
+    cfg.write_text(f'library = ["{lib}"]\ndevices = ["generic_folder"]\n')
     from fourier.synthlib import write_sononym_db
     write_sononym_db(lib / "sononym.db", lib, sorted(p.relative_to(lib).as_posix() for p in lib.rglob("*.wav")))
     from fourier.packs import curate_config as cc
@@ -964,13 +963,13 @@ def test_the_layout_line_is_the_same_before_and_after_the_scan(tmp_path, monkeyp
 def test_a_dry_run_before_the_first_scan_sizes_from_the_files(tmp_path, monkeypatch):
     lib = _lib(tmp_path, n=5)
     cfg = tmp_path / "fourier.toml"
-    cfg.write_text(f'library = ["{lib}"]\ndevices = ["generic_48k"]\n')
+    cfg.write_text(f'library = ["{lib}"]\ndevices = ["generic_folder"]\n')
     out = _flat(_run(tmp_path, monkeypatch, "build", "--dry-run").output)
     assert "Your library has 5 audio files: the master will hold up to about" in out
     assert "from the files in the library folders" in out and "11,388" not in out
     empty = tmp_path / "Empty"
     empty.mkdir()
-    cfg.write_text(f'library = ["{empty}"]\ndevices = ["generic_48k"]\n')
+    cfg.write_text(f'library = ["{empty}"]\ndevices = ["generic_folder"]\n')
     monkeypatch.delenv("FOURIER_RESOLVED_CONFIG", raising=False)   # (the dry run above removed its own)
     out = _flat(_run(tmp_path, monkeypatch, "build", "--dry-run").output)
     assert "Can't size the master before the first scan" in out

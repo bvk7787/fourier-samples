@@ -3017,7 +3017,7 @@ STICKY_SHARE = 0.5
 
 
 def _previous_families(category):
-    """{family: set(source path)} for a category in this library's latest archived build
+    """{family: set(source path)} for a category in the latest archived build
     (builddiff.latest_archived), or {} with none: each source where it is now when a library
     walk found it moved since (_moved_paths), so a renamed library folder keeps the same
     picks. Cached per process."""

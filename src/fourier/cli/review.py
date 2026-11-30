@@ -179,8 +179,8 @@ def import_ratings(csv_path, master_dir, dry_run):
     category it belongs in) and an optional `scope` (drop or misfiled: `set` for the file's
     whole set, as `review rate --set`; else `file`). Rows that match no file, or several, are
     listed and skipped (exit 1); the rest are stored as `review rate` stores them. Rows that
-    rate one file differently stop the import, naming their lines (exit 2). UTF-8, UTF-16
-    and Windows-1252 files all read.
+    rate one file differently stop the import, naming their lines (exit 2). The file is
+    UTF-8 (Excel's "CSV UTF-8").
 
     \b
       path,rating,category,scope

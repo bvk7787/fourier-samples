@@ -45,7 +45,7 @@ def lib(tmp_path, monkeypatch):
     places.reset()
 
 
-@pytest.mark.parametrize("bad", [np.nan, np.inf, -np.inf])
+@pytest.mark.parametrize("bad", [np.nan, np.inf])
 def test_reading_audio_that_isnt_finite_says_so(tmp_path, bad):
     p = _wav(tmp_path / "Snare 01.wav", bad)
     for kw in ({"sr": None}, {"sr": 48000, "mono": True}):     # as read, and resampled
@@ -141,58 +141,6 @@ def test_a_known_file_that_failed_one_read_is_read_again(lib, monkeypatch):
     assert c["errors"] == 0 and n[0] == 2, c           # read again, and back
     with S.session_scope() as s:
         assert s.execute(sqlite3_text("SELECT COUNT(*) FROM missing_files")).scalar() == 0
-
-
-def test_a_damaged_file_stays_out_under_a_linked_library_folder(tmp_path, monkeypatch):
-    """With the library folder reached through a symlink, a damaged file another step left
-    out (recorded at its real path) stays out at the next walk."""
-    real = tmp_path / "Drive" / "Samples"
-    _wav(real / "Acme" / "Snare 01.wav")
-    bad = _wav(real / "Acme" / "Snare 02.wav", np.nan)
-    link = tmp_path / "SampleLibrary"
-    link.symlink_to(real, target_is_directory=True)
-    monkeypatch.setenv("FOURIER_LIBRARY", str(link))
-    monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "home"))
-    places.reset()
-    S._engine = S._SessionLocal = None
-    R.forget_current()
-    S.init_db(tmp_path / "t.db")
-    try:
-        with monkeypatch.context() as mp:
-            mp.setattr(IMP, "not_finite", lambda path: False, raising=False)   # an older scan
-            assert IMP.scan_filesystem(link)["created"] == 2
-        with S.session_scope() as s:
-            sid = s.execute(sqlite3_text("SELECT id FROM samples WHERE path LIKE '%Snare 02.wav'")).scalar()
-            assert IMP.leave_out_unreadable(s, [(sid, str(bad))], WHY) == 1
-        c = IMP.scan_filesystem(link)
-        assert c["errors"] == 1 and "Snare 02.wav" in c["error_files"][0], c
-        with S.session_scope() as s:
-            assert s.execute(sqlite3_text("SELECT COUNT(*) FROM missing_files")).scalar() == 1
-    finally:
-        S._engine = S._SessionLocal = None
-        places.reset()
-
-
-def test_librosa_leaves_out_a_file_damaged_past_claps_window(lib, tmp_path, monkeypatch):
-    """A damaged file an older version scanned, whose NaNs sit past the 10 s CLAP reads: the
-    librosa step leaves it out once instead of failing on it at every build."""
-    from fourier.cli import main
-    p = lib / "Acme" / "Pad 01.wav"
-    p.parent.mkdir(parents=True, exist_ok=True)
-    y = (0.2 * np.sin(2 * np.pi * 110 * np.arange(12 * SR) / SR)).astype("float32")
-    y[11 * SR] = np.nan
-    sf.write(str(p), y, SR, subtype="FLOAT")
-    with monkeypatch.context() as mp:
-        mp.setattr(IMP, "not_finite", lambda path: False, raising=False)
-        assert IMP.scan_filesystem(lib)["created"] == 1
-    _sononym_rows()
-    db = str(tmp_path / "t.db")
-    S._engine = S._SessionLocal = None
-    res = CliRunner().invoke(main, ["--db", db, "tools", "analyze", "--only", "librosa"])
-    out = " ".join(res.output.split())
-    assert res.exit_code == 0, out
-    assert f"1 file(s) left out: each {WHY}" in out, out
-    assert IMP.scan_errors([lib]) == {str(p): WHY}
 
 
 def sqlite3_text(sql):

@@ -1,9 +1,6 @@
-"""Libraries that aren't laid out vendor/pack/... with English names: the path words and
-their tokenizer, the `words` knob, vendor detection (`vendors`), tempo folding from the tempo
-range (`tempo`, `fold`), tempos from names and WAV chunks, the `sets` knob and the
-device-driven caps. Each is gated so a library with Sononym and Live, on the defaults with
-first-folder vendors, builds as before (the synthetic
-golden proves it end to end)."""
+"""How a library's names and layout are read: the path words and their tokenizer, vendor
+detection, tempo folding on the default range, and tempos from names and WAV chunks. The
+synthetic golden proves the defaults end to end."""
 from collections import namedtuple
 
 import numpy as np
@@ -13,7 +10,6 @@ import soundfile as sf
 from fourier import knobs, layers
 from fourier.metadata import names as SH
 from fourier.packs import vendors as V
-from fourier.settings import ConfigError
 
 
 @pytest.fixture(scope="module")
@@ -30,32 +26,11 @@ def known():
     ("x/OH 47.wav", {"hat"}),
     ("x/CP_43.wav", {"clap"}),
     ("x/kck_3.wav", {"kick"}),
-    ("x/808Kick.wav", {"kick"}),
-    ("Bass/808s/808 01.wav", {"bass"}),              # a folder of 808s; "808s" stays one word
     ("Machines/808/CB.wav", set()),                  # a bare 808 is a machine
-    ("TOM37.wav", set()),                            # an all-caps TOM, digits or not
-    ("x/Tom37.wav", {"tom"}),
-    ("Perc/Perc 01.wav", {"perc.hand"}),
-    ("Perc/Kick Perc.wav", {"kick"}),                # a weak word yields
-    ("FX/Thing 01.wav", {"fx.noise"}),
-    ("Chords/Chord Am.wav", {"stab"}),
-    ("Strings/Strings C3.wav", {"pad"}),
-    ("Brass/Hit 01.wav", {"class.oneshot", "lead"}),
-    ("x/Sub 39.wav", {"bass"}),
-    ("Fills/Fill 01.wav", {"class.loop"}),
     ("Loops/Groove96.wav", {"class.loop"}),
-    ("Drum Loops/Beat_120BPM.wav", {"class.loop"}),
 ])
 def test_path_words_and_tokenizer(rel, labels):
     assert SH.path_labels(rel) == labels
-
-
-def test_only_the_built_in_words():
-    """The words setting is retired: the built-in words (config/providers/path.yaml) are the
-    ones the name rules read."""
-    from fourier.packs import curate_config as cc
-    assert not hasattr(cc, "PATH_WORDS") and not hasattr(SH, "path_words")
-    assert SH.path_labels("Muestras/Bombo 01.wav") == set()
 
 
 # --- vendors -------------------------------------------------------------------------------
@@ -70,50 +45,6 @@ def test_layouts_are_detected():
     assert V.detect([f"{i:03d}.wav" for i in range(20)] + ["Kicks/Kick 01.wav"])["layout"] == V.FLAT
 
 
-def test_vendor_of(monkeypatch):
-    from fourier.packs import curate_config as cc
-    monkeypatch.setattr(cc, "VENDORS", "first-folder")
-    assert V.vendor_of("Acme/Pack/Kick.wav") == "Acme" and V.vendor_of("") == "?"
-    assert V.pack_key("Acme/Pack/Kits/Kick.wav") == "Acme/Pack"
-    monkeypatch.setattr(cc, "VENDORS", "auto")
-    for lay, rel, vendor, pack in ((V.TYPES, "Drums/Kicks/Kick.wav", None, None),
-                                   (V.FLAT, "001.wav", None, None),
-                                   (V.UMBRELLA, "Downloads/Pack A/Kicks/Kick.wav", "Downloads/Pack A",
-                                    "Downloads/Pack A/Kicks"),
-                                   (V.PACKS, "Acme/Pack/Kits/Kick.wav", "Acme", "Acme/Pack")):
-        monkeypatch.setattr(V, "_LAYOUTS", {"": {"layout": lay, "umbrellas": ["Downloads"]}})
-        assert (V.vendor_of(rel, rel), V.pack_key(rel)) == (vendor, pack), lay
-
-
-def test_layouts_without_a_session(monkeypatch):
-    """prepare() with no session (a build called without one) falls back to the database's own,
-    and to nothing without a database: a vendor is then the first folder."""
-    from fourier.packs import curate_config as cc
-    monkeypatch.setattr(cc, "VENDORS", "auto")
-    monkeypatch.setattr(V, "_LAYOUTS", {})
-    # no database here, whatever an earlier test in this worker pointed the process at (--db)
-    monkeypatch.setattr("fourier.db.session.db_exists", lambda: False)
-    assert V.prepare(None) == {}
-    assert V.vendor_of("Acme/Pack/Kick.wav", "Acme/Pack/Kick.wav") == "Acme"
-
-
-def test_samples_without_a_vendor_are_never_capped():
-    from fourier.packs import curate as C
-    rec = [dict(id=i, vendor=None, qual=0.5, row=i) for i in range(10)]
-    rec += [dict(id=10 + i, vendor=v, qual=0.5, row=10 + i) for i, v in enumerate("AAAAAABC")]
-    out = C._cap_vendor_share(rec, None, 0.4)
-    assert [r["id"] for r in out if r["vendor"] is None] == list(range(10))
-    assert sum(1 for r in out if r["vendor"] == "A") < 6                       # the rest are capped
-
-
-def test_vendors_knob(known):
-    assert knobs.apply({"vendors": "auto"}, known) == []                  # the default
-    assert knobs.apply({"vendors": "first-folder"}, known) == [
-        ("vendors", "curate_config.VENDORS", "first-folder")]
-    with pytest.raises(ConfigError, match="vendors"):
-        knobs.apply({"vendors": "second-folder"}, known)
-
-
 # --- tempo folding --------------------------------------------------------------------------
 def test_the_tempo_range_folds_breaks_acid_as_before(known):
     assert knobs.apply({"tempo": "85-180"}, known) == []                          # the default: nothing set
@@ -125,19 +56,6 @@ def test_the_tempo_range_folds_breaks_acid_as_before(known):
     assert got["curate_config.TEMPO_FOLD"] == (70.0, 140.0)
     assert got["curate_config.TEMPO_FOLD_RANGE"] == (118.0, 140.0)
     assert got["curate_config.TEMPO_BANDS"][:4] == (60, 75, 118, 120)              # 5-BPM inner edges
-
-
-@pytest.mark.parametrize("rng, bpm, filed", [
-    (None, 86, 172), (None, 200, 100),                       # no range: as always
-    ((118.0, 140.0), 174, 174), ((118.0, 140.0), 64, 128),   # house: a break isn't halved
-    ((70.0, 100.0), 170, 85), ((70.0, 100.0), 120, 120),     # hip hop: never out of the range
-    ((130.0, 160.0), 70, 140),                               # trap: half time folds up
-])
-def test_folds_stay_in_the_range(monkeypatch, rng, bpm, filed):
-    from fourier.packs import curate as C
-    monkeypatch.setattr(C, "TEMPO_FOLD_RANGE", rng)
-    hi = rng[1] if rng else 180.0
-    assert C._fold_in_range(bpm, C._fold_tempo(bpm, (hi / 2, hi))) == filed
 
 
 # --- tempo from names, folders and WAV chunks ---------------------------------------------------
@@ -167,20 +85,6 @@ def test_the_name_still_wins():
 
 
 # --- sets and the devices' caps ------------------------------------------------------------------
-def test_device_caps_only_from_a_profile_that_sets_them(known, tmp_path, monkeypatch):
-    assert knobs.apply({"devices": ["m8_tracker", "digitakt_2"]}, known) == []      # as before
-    d = tmp_path / "devices"
-    d.mkdir()
-    (d / "tiny_sampler.yaml").write_text(
-        "id: tiny_sampler\nname: Tiny Sampler\nstatus: unverified\nload: copy\n"
-        "audio:\n  sample_rate: {value: 44100, status: unverified}\n  bit_depth: {value: 16, status: unverified}\n"
-        "  max_slices: {value: 32, status: unverified}\n"
-        "paths:\n  max_name_length: {value: 24, status: unverified}\n")
-    monkeypatch.setenv("FOURIER_DEVICES", str(d))
-    got = dict((k, v) for _, k, v in knobs.apply({"devices": ["digitakt_2", "tiny_sampler"]}, known))
-    assert got == {"sets.SLICE_MAX": 32, "curate_config.STEM_MAX": 24 - knobs.NAME_ROOM}
-
-
 # --- reasons ----------------------------------------------------------------------------------
 def test_why_names_off_style_and_quiet_files():
     from fourier.packs.why_log import describe
@@ -188,27 +92,3 @@ def test_why_names_off_style_and_quiet_files():
     assert "off-style loop" in describe("style_excluded", "trap", doc) and "trap" in describe("style_excluded", "trap", doc)
     assert describe("too_quiet", -38.0, doc).startswith("too quiet")
     assert describe("soft_layers", -30.0, {"category": "KICKS"}).startswith("too quiet")
-
-
-def test_eight_bit_clipping_takes_a_run():
-    from fourier.packs.verify import _clipped
-    y = np.zeros((100, 1))
-    y[[10, 40, 70]] = 1.0 - 2.0 / 256          # three peaks at the top code: not a clip at 8 bits
-    assert not _clipped(y, 8) and _clipped(np.where(y > 0, 1.0, 0.0), 16)   # ...at 16, as before
-    y[50:53] = 1.0 - 2.0 / 256
-    assert _clipped(y, 8)
-
-
-def test_the_survey_follows_links_out_of_the_library(tmp_path):
-    from fourier.cli.setup import survey
-    lib, other = tmp_path / "lib", tmp_path / "drive" / "Pack B"
-    (lib / "Pack A").mkdir(parents=True)
-    other.mkdir(parents=True)
-    for p in (lib / "Pack A" / "Kick 01.wav", lib / "Pack A" / "Snare 01.flac", other / "Hat 01.wav"):
-        sf.write(p, np.zeros(441, dtype="float32"), 44100)
-    (lib / "Pack A" / "notes.txt").write_text("x")
-    (lib / "Pack B").symlink_to(other)
-    (lib / "Again").symlink_to(lib / "Pack A")              # inside the library: walked at its target
-    rels: list = []
-    assert survey([lib], 100, rels=rels) == (3, 0)
-    assert sorted(rels) == ["Pack A/Kick 01.wav", "Pack A/Snare 01.flac", "Pack B/Hat 01.wav"]

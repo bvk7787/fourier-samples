@@ -3,7 +3,6 @@ name or its number in the list, edits fourier.toml in TextEdit (smart quotes on)
 folder shown in Finder rather than a path to find."""
 from __future__ import annotations
 
-import os
 import sys
 from pathlib import Path
 
@@ -22,7 +21,6 @@ def _esc(p) -> str:
     return s + " "
 
 
-@pytest.mark.skipif(os.name == "nt", reason="a POSIX terminal's escaping")
 def test_a_dragged_folder_is_the_folder(tmp_path):
     a = tmp_path / "Sample Packs (Bought)"
     b = tmp_path / "Hits, Set Two"
@@ -38,9 +36,9 @@ def test_a_dragged_folder_is_the_folder(tmp_path):
 
 
 def test_devices_by_number_or_name():
-    known = ["digitakt_2", "m8_tracker", "generic_48k"]
+    known = ["digitakt_2", "m8_tracker", "generic_folder"]
     names = {"digitakt_2": "Elektron Digitakt 2", "m8_tracker": "Dirtywave M8",
-             "generic_48k": "Generic 48 kHz"}
+             "generic_folder": "Generic folder"}
     assert pick_devices(["1"], known, names) == (["digitakt_2"], [])
     assert pick_devices(["Digitakt 2, m8"], known, names) == (["digitakt_2", "m8_tracker"], [])
     assert pick_devices(["digitakt_2"], known, names) == (["digitakt_2"], [])
@@ -57,7 +55,7 @@ def test_setup_takes_a_dragged_folder_and_a_device_number(tmp_path, monkeypatch)
     from fourier.synthlib import write_sononym_db
     write_sononym_db(lib / "sononym.db", lib, ["Kick 01.wav"])     # Sononym has analyzed it
     target = tmp_path / "fourier.toml"
-    drag = (lambda p: _esc(p) if os.name != "nt" else str(p))
+    drag = _esc
     answers = "\n".join([drag(empty), drag(lib),         # an empty folder is asked again
                          "", "1",                         # no device default: asked again
                          "1", "BLIPS, 16",                # starter size, two left out

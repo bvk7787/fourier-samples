@@ -79,7 +79,7 @@ installing from main are in [usage.md](https://github.com/bvk7787/fourier-sample
 - **Sononym** (paid). Add your library folder in Sononym and let it finish analyzing: Fourier
   reads its analysis, and `fourier setup` asks where its database is.
 - **macOS or Linux**, with Python 3.11 or later (uv brings one). Tested on Apple Silicon.
-  Windows doesn't work yet ([#9](https://github.com/bvk7787/fourier-samples/issues/9)).
+  There's no Windows support.
 - **About 800 MB of downloads** for a real build: PyTorch, Transformers and the CLAP model,
   which `fourier setup` installs once. The demo needs none of it.
 - **About 25 GB free** for a large library's master, renders and releases.
@@ -133,7 +133,6 @@ has pipx, reinstalls and updating PyTorch.
 |---------|--------|---------|
 | `digitakt_2` | Elektron Digitakt 2 | `NN_CATEGORY/family`, 48 kHz / 16-bit, stereo kept |
 | `m8_tracker` | Dirtywave M8 | `/Samples/Fourier/NN_CATEGORY/family`, 44.1 kHz / 16-bit, whole path under 128 characters |
-| `generic_44k`, `generic_48k` | anything else | `NN_CATEGORY/family`, 16-bit stereo WAV, 128 files a folder; unverified defaults |
 | `generic_folder` | a folder for a DAW or a computer | `NN_CATEGORY/family`, 44.1 kHz / 24-bit WAV, no folder or name limits |
 | `generic_sd_card` | a sampler that reads WAV from an SD card | `/Fourier/NN_CATEGORY/family`, 44.1 kHz / 16-bit, 128 files a folder, plain-ASCII names; unverified defaults |
 

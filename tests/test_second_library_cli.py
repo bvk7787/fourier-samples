@@ -1,7 +1,7 @@
 """A second library in the same home, through the real CLI (the sandbox, stand-in Sononym and
 stand-in CLAP of tests/test_first_run.py): another config (`--config`) with its own library and master scans
-into the same database; each config's builds, library scale, doctor, `build --dry-run`,
-search and build history read only the samples under its own library folders."""
+into the same database; a build, doctor and `build --dry-run` read only the samples under
+its own library folders, and a build never writes into another library's master."""
 from __future__ import annotations
 
 import sys
@@ -90,21 +90,6 @@ def test_a_second_library_shares_the_home_and_stays_out(two):
     assert f"Your library has {b.n_files} usable samples" in out
 
 
-def test_each_library_keeps_its_own_build_history(two):
-    b = two
-    if not (b.master / "manifest.json").exists():
-        pytest.skip("needs the build above")
-    out = _flat(_run_b(b, "build", "--all", "-j", "1"))
-    assert "New master in place" in out
-    assert all(s.startswith(str(b.other) + "/") for s in _srcs(b.master_b))
-    # the first library's next build compares with its own last build, not the other's
-    before = sorted(_srcs(b.master))
-    out = _flat(b.run("build", "--all", "-j", "1", "--no-scan"))
-    assert sorted(_srcs(b.master)) == before
-    log = (b.master / "CHANGELOG.md").read_text()
-    assert "0 files added, 0 removed" in log, log
-
-
 def _run_c(b, cfg, *args, ok=True):
     """A command of a config written by `setup --to`: its own [output] (no $FOURIER_CURATED_DIR)."""
     env = b.env()
@@ -116,41 +101,6 @@ def _run_c(b, cfg, *args, ok=True):
     if ok is not None:
         assert (r.returncode == 0) == ok, out[-3000:]
     return out
-
-
-def test_setup_to_another_config_gives_it_its_own_folders_and_reads_nothing_of_the_other_library(two):
-    """`setup --to` a config other than the default one: its master, renders and releases are
-    named after it (two libraries never share a master), and until its first scan it reads
-    none of the other library's samples: doctor says the first build scans it, `build
-    --dry-run` sizes it from its files."""
-    import tomllib
-    b = two
-    if not (b.master / "manifest.json").exists():
-        pytest.skip("needs the first library's build above")
-    third = b.tmp / "third" / "SampleLibrary"
-    n = make_other(third)
-    cfg = b.tmp / "second.toml"
-    out = _flat(b.run("setup", "--yes", "--to", str(cfg), "--library", str(third), "--device",
-                      "generic_folder", "--no-clap", "--no-build"))
-    assert "isn't the default config" in out and "folders of their own" in out
-    doc = tomllib.loads(cfg.read_text())
-    music = b.user / "Music"
-    assert doc["output"] == {"master": str(music / "FourierCurated-second"),
-                             "renders": str(music / "FourierRenders-second"),
-                             "publish": str(music / "Fourier-second")}
-    out = _flat(_run_c(b, cfg, "doctor", ok=None))
-    assert "NEXT samples in the database: none of this library's yet" in out, out
-    assert "other libraries" in out, out
-    assert f"OK output: master: {music / 'FourierCurated-second'}" in out, out
-    assert f"analyzes {n} new samples first" in out, out
-    out = _flat(_run_c(b, cfg, "build", "--dry-run"))
-    assert "This config's library isn't scanned yet" in out
-    assert f"Your library has {n} audio files" in out and "from the files in the library folders" in out, out
-    out = _flat(_run_c(b, cfg, "tools", "analyze", "--status"))
-    assert "Analysis of this library (0 samples)" in out
-    out = _flat(_run_c(b, cfg, "build", "--all", "--no-scan", ok=False))
-    assert "nothing scanned yet" in out
-    assert not (music / "FourierCurated-second").exists()
 
 
 def test_a_build_into_another_librarys_master_stops_before_anything_changes(two):

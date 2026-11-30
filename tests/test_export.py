@@ -56,7 +56,6 @@ def test_normalize_rms_never_clips():
     assert float(np.abs(out).max()) <= _amp_from_db(-1.0) + 1e-6
 
 
-
 def _rms_db(y):
     return 20 * np.log10(np.sqrt(np.mean(np.square(y))))
 
