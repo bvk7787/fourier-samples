@@ -394,7 +394,6 @@ def test_an_edition_of_a_drop_and_a_set_mate_of_a_misfile_fail(tmp_path):
 def test_a_pyin_fill_never_lands_on_a_c_its_numbered_set_plays(monkeypatch):
     """The build side of one note per C: a file with no root, retuned by its pYIN pitch, keeps
     its pitch where another note of its set (numbers that track the roots) already plays that C."""
-    monkeypatch.delenv("FOURIER_NO_PITCH_CHECK", raising=False)
     lead = f"{LIB}/Acme/Leads/Qzv Lead"
     rec = [dict(path=f"{lead} {n:03d}.wav", retune=round(60 - r, 3), root_src="detect", tune=r)
            for n, r in ((59, 58.8), (61, 60.8), (62, 61.8))]

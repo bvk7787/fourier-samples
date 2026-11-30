@@ -85,7 +85,6 @@ order. [docs/curation.md](docs/curation.md) has the rules each stage applies.
 - **The quiet build reads lines it expects.** Keep `verify: `, `WARN `, `... left empty` and
   `New master in place at ` as they are (`cli/quiet.py`).
 - **System differences live in `platforms.py`.** No platform checks anywhere else.
-- **Releases never change.** Don't use `publish --force` or `--no-verify` unless asked.
 - **No code that gets around copy protection**, here or in a plug-in.
 
 ## Checks

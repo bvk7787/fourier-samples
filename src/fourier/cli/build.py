@@ -28,8 +28,6 @@ ESTIMATE_FROM = 200
 @click.argument("category", required=False)
 @click.option("--out", "out_dir", default=None,
               help="Output root (default: the master, $FOURIER_CURATED_DIR or [output] master)")
-@click.option("--no-transcode", is_flag=True, default=False,
-              help="Copy aif/mp3 verbatim instead of converting to 16-bit WAV")
 @click.option("--all", "do_all", is_flag=True, default=False,
               help="Build every category (what `fourier build` does when no CATEGORY is given)")
 @click.option("--rebuild-index", is_flag=True, default=False,
@@ -40,8 +38,6 @@ ESTIMATE_FROM = 200
               help="Parallel category workers for --all (process pool; per-category output is identical "
                    "to serial); the analysis runs one worker per CPU, more with a larger -j (up to each "
                    "step's cap)")
-@click.option("--no-loudness", is_flag=True, default=False,
-              help="Skip the per-kind trim/loudness export pass (copy/transcode verbatim)")
 @click.option("--only-pack", default=None,
               help="With --base: add only samples whose library path contains this (a new pack)")
 @click.option("--since", default=None,
@@ -61,8 +57,8 @@ ESTIMATE_FROM = 200
               help="Everything the Build and Verify stages say (default: on when the output isn't "
                    "a terminal); --quiet: a summary, with the rest in a log file")
 @click.pass_context
-def build(ctx, category, out_dir, no_transcode, do_all, rebuild_index, base,
-          jobs, no_loudness, only_pack, since, allowance, resume=False, dry_run=False, no_scan=False,
+def build(ctx, category, out_dir, do_all, rebuild_index, base,
+          jobs, only_pack, since, allowance, resume=False, dry_run=False, no_scan=False,
           allow_missing=False, verbose=None):
     """Build the master, one step after another: scan the library for new and changed files
     (Sononym's analysis, which is required, and Live's tags when they're there), analyze
@@ -104,8 +100,8 @@ def build(ctx, category, out_dir, no_transcode, do_all, rebuild_index, base,
                 console.print(line, markup=False, highlight=False, soft_wrap=True)
 
 
-def _build(ctx, category, out_dir, no_transcode, do_all, rebuild_index, base,
-          jobs, no_loudness, only_pack, since, allowance, resume=False, dry_run=False, no_scan=False,
+def _build(ctx, category, out_dir, do_all, rebuild_index, base,
+          jobs, only_pack, since, allowance, resume=False, dry_run=False, no_scan=False,
           allow_missing=False):
     """`fourier build` itself (build() decides whether its Build and Verify stages print
     everything or a summary, QUIET_KEY)."""
@@ -249,8 +245,7 @@ def _build(ctx, category, out_dir, no_transcode, do_all, rebuild_index, base,
             _sh.rmtree(build_dir)
         try:
             with session_scope() as session:
-                got = additive_build(session, base, build_dir, transcode=not no_transcode,
-                                     categories=cats, loudness=not no_loudness,
+                got = additive_build(session, base, build_dir, categories=cats,
                                      only_pack=only_pack, since=since, allowance=allowance,
                                      log=lambda m: console.print(m))
         except CloudOnlySources as e:
@@ -284,7 +279,7 @@ def _build(ctx, category, out_dir, no_transcode, do_all, rebuild_index, base,
         import time as _time
         _t_build = _time.perf_counter()
         build_dir = out_dir.rstrip("/") + ".next"
-        opts = dict(transcode=not no_transcode, loudness=not no_loudness)
+        opts: dict = {}
         if _os.path.exists(build_dir):
             _check_own(build_dir)
         _preflight()
@@ -380,8 +375,7 @@ def _build(ctx, category, out_dir, no_transcode, do_all, rebuild_index, base,
         for cat in cats:
             console.print(f"[cyan]Curating {cat}...[/cyan]")
             try:
-                summary = build_taxonomy(session, cat, out_dir, transcode=not no_transcode,
-                                         rebuild_index=rebuild_index, loudness=not no_loudness,
+                summary = build_taxonomy(session, cat, out_dir, rebuild_index=rebuild_index,
                                          **({"scale": _scaled} if _scaled else {}),
                                          log=lambda m: console.print(m))
                 built.append(cat)

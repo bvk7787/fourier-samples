@@ -9,8 +9,8 @@ lists the checks that prove it.
 2. **Nothing you rely on is replaced until the new one passes.** A build replaces the master
    only after verify passes, and a render replaces the last one only when it finished. A
    release never changes, and a path a release put on a device keeps its audio in every later
-   release. The exceptions are ones you ask for: `publish --force` (never on a release a device
-   uses) and a one-category build, which skips verify.
+   release; no option gets around either. A one-category build is the one exception you can
+   ask for: it skips verify.
 3. **Every change can be explained.** Builds are deterministic and stable: a change moves only
    the files it touches. `fourier why` answers for any file, and each build's changelog says
    what left or joined, and why.

@@ -5,7 +5,8 @@ shell), in a sandboxed home, config, master, publish root and device locks:
 
     fourier setup (--yes), doctor, tools scan, build --all (--dry-run; --no-scan; one that
     scans, analyzes and fails before any category, one that fails part way and --resume),
-    verify, why, render, sync, publish (--dry-run), releases, render --release (--dry-run)
+    verify, why, render, sync, publish (--dry-run; one that fails verify), releases,
+    render --release (--dry-run)
 
 CLAP is the synthetic golden's stand-in (tests/golden/synthetic_build.py): the files' and
 prompts' words point the same way, so no torch or model is needed. The library folder must be
@@ -65,9 +66,10 @@ if fail:
             raise RuntimeError("stopped for the test")
         return real(session, category, *a, **kw)
     curate.build_taxonomy = build_taxonomy
-if os.environ.get("FAIL_VERIFY"):             # every category builds, then verify fails
+if os.environ.get("FAIL_VERIFY"):             # a build or a publish fails at verify
     import fourier.cli.build as B
-    B._run_verify = lambda *a, **kw: False
+    import fourier.cli.releases as R
+    B._run_verify = R._run_verify = lambda *a, **kw: False
 from fourier.cli import main
 if __name__ == "__main__":      # macOS spawns worker processes, which import this file
     main(sys.argv[1:], prog_name="fourier")
@@ -449,11 +451,15 @@ def test_a_first_run_with_sononym_without_live(box):
     b.run("build", "--all", "--no-scan")
     after = picks()
     assert kick not in after and after[snare][0] == "CLAPS", (after.get(kick), after.get(snare))
-    # a release is never overwritten: not without --force, and not one a device's lock uses
-    out = _flat(b.run("publish", "--as-version", "1", ok=False))
-    assert "release v1 already exists" in out
-    out = _flat(b.run("publish", "--as-version", "1", "--force", ok=False))
-    assert "v1 is referenced by device locks (digitakt_2); not overwriting" in out
+    # a release never changes: a master that fails verify isn't published, and the next
+    # publish cuts v2 beside v1
+    v1 = b.user / "Music" / "Fourier" / "releases" / "v1"
+    released = {q.relative_to(v1): q.read_bytes() for q in v1.rglob("*") if q.is_file()}
+    out = _flat(b.run("publish", ok=False, FAIL_VERIFY="1"))
+    assert "not publishing" in out and not (v1.parent / "v2").exists(), out
+    out = _flat(b.run("publish", "--notes", "second"))
+    assert "Released v2" in out, out
+    assert {q.relative_to(v1): q.read_bytes() for q in v1.rglob("*") if q.is_file()} == released
 
 
 def test_sync_before_any_render_says_to_render(tmp_path):

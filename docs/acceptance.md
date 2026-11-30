@@ -26,7 +26,7 @@ in the same pull request, with its test written first.
 | A11 | `fourier why <name>` says where a file landed and which rule put it there. | tests |
 | A12 | The library's files are byte for byte the same after every command. | tests |
 | A13 | Fourier never builds into a library, a release, or a folder holding files it didn't make. | tests |
-| A14 | `fourier publish` makes a release that's never overwritten without `--force`, and never one a device uses. | tests |
+| A14 | `fourier publish` releases only a master that passes verify, and never overwrites a release. | tests |
 | A15 | A render meets its device's sample rate, bit depth, channels and path limits. | tests |
 | A16 | A rendered release locks its paths on the device; later builds keep them with their audio, and `render --dry-run` exits non-zero on anything that would break one. | tests |
 | A17 | `fourier sync` copies only a finished render, keeps files the device changed, and `--delete` removes only unchanged files it put there. | tests |

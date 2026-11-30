@@ -83,7 +83,7 @@ def test_release_render_locks_and_rebuilds_never_move_device_paths(tmp_path, mon
         "BASS/sub/Sub_A.wav": ("src/suba", 40)})
     out1 = tmp_path / "r1"
     r1 = R.render_master_to_device(v1, dev, out1, log=lambda m: None, lock=None, release="v1",
-                                   write_lock=True, lock_dir=lock_dir)
+                                   lock_dir=lock_dir)
     lock = L.load_lock("m8_test", lock_dir)
     assert r1["new"] == 3 and len(lock.files) == 3 and lock.card_dir == "/Samples/Fourier"
     before = {p.relative_to(out1).as_posix(): p.read_bytes() for p in out1.rglob("*.wav")}
@@ -121,11 +121,12 @@ def test_plan_is_unsafe_when_original_audio_is_gone(tmp_path, monkeypatch):
     assert not plan["safe"] and plan["at_risk"] == 1
 
 
-def test_write_lock_requires_a_release(tmp_path):
+def test_a_master_render_locks_nothing(tmp_path):
+    """A render of the master is a preview the next build can move: only a release locks."""
     work = _master(tmp_path / "master", {"KICKS/dark/BD_01.wav": ("src/bd1", 60)})
-    with pytest.raises(RuntimeError, match="release"):
-        R.render_master_to_device(work, _device(), tmp_path / "out", log=lambda m: None,
-                                  write_lock=True, lock_dir=tmp_path / "locks")
+    R.render_master_to_device(work, _device(), tmp_path / "out", log=lambda m: None,
+                              lock_dir=tmp_path / "locks")
+    assert L.load_lock("m8_test", tmp_path / "locks") is None
 
 
 def test_uppercase_wav_and_cross_category_moves(tmp_path, monkeypatch):
@@ -138,7 +139,7 @@ def test_uppercase_wav_and_cross_category_moves(tmp_path, monkeypatch):
                                    "PIANO/grand/EP_C3.wav": ("src/ep", 130)})
     lock_dir = tmp_path / "locks"
     r1 = R.render_master_to_device(v1, dev, tmp_path / "r1", log=lambda m: None, release="v1",
-                                   write_lock=True, lock_dir=lock_dir)
+                                   lock_dir=lock_dir)
     assert r1["files"] == 2 and r1["new"] == 2
     lock = L.load_lock("m8_test", lock_dir)
     assert set(lock.files) == {"SYNTH|src/ep", "PIANO|src/ep"}
@@ -158,7 +159,7 @@ def test_lock_pins_the_audio_format(tmp_path, monkeypatch):
     monkeypatch.setattr(releases, "RELEASES_ROOT", str(rel_root))
     v1 = _master(rel_root / "v1", {"KICKS/dark/BD_01.wav": ("src/bd1", 60)})
     R.render_master_to_device(v1, _device(), tmp_path / "r1", log=lambda m: None, release="v1",
-                              write_lock=True, lock_dir=tmp_path / "locks")
+                              lock_dir=tmp_path / "locks")
     lock = L.load_lock("m8_test", tmp_path / "locks")
     assert lock.fmt == dict(sample_rate=44100, bit_depth=16, mono=True)
     dev = _device()
@@ -184,7 +185,7 @@ def test_library_root_change_keeps_every_locked_path(tmp_path, monkeypatch):
              for i in range(1, 6)}
     files["BASS/sub/Sub_A.wav"] = (f"{OLD_LIB}/Northwind/QX4d/Qb A.wav", 40, "ms")
     R.render_master_to_device(_master(rel_root / "v1", files), dev, tmp_path / "r1",
-                              log=lambda m: None, release="v1", write_lock=True, lock_dir=lock_dir)
+                              log=lambda m: None, release="v1", lock_dir=lock_dir)
     lock = L.load_lock("m8_test", lock_dir)
     before = {e["path"] for e in lock.files.values()}
 
@@ -193,7 +194,7 @@ def test_library_root_change_keeps_every_locked_path(tmp_path, monkeypatch):
     plan = R.device_plan(v2, dev, lock, log=lambda m: None)
     assert plan["safe"] and plan["kept"] == 6 and plan["new"] == plan["retired"] == 0
     r2 = R.render_master_to_device(v2, dev, tmp_path / "r2", log=lambda m: None, lock=lock,
-                                   release="v2", write_lock=True, lock_dir=lock_dir)
+                                   release="v2", lock_dir=lock_dir)
     assert r2["kept"] == 6 and r2["new"] == 0 and r2["files"] == 6
     assert not [p for p in (tmp_path / "r2").rglob("*_2.wav")]
     lock = L.load_lock("m8_test", lock_dir)       # re-keyed to the new sources, paths as they were
@@ -269,7 +270,7 @@ def test_plan_is_unsafe_when_a_new_file_repeats_locked_audio(tmp_path, monkeypat
     monkeypatch.setattr(releases, "RELEASES_ROOT", str(rel_root))
     v1 = _master(rel_root / "v1", {"KICKS/dark/BD_01.wav": (f"{OLD_LIB}/Acme/Qxvwz Kit/Qk 1.wav", 60, "m1")})
     R.render_master_to_device(v1, _device(), tmp_path / "r1", log=lambda m: None, release="v1",
-                              write_lock=True, lock_dir=tmp_path / "locks")
+                              lock_dir=tmp_path / "locks")
     lock = L.load_lock("m8_test", tmp_path / "locks")
     work = _master(tmp_path / "master",
                    {"KICKS/punchy/BD_01.wav": (f"{OLD_LIB}/Acme/Vqx/Qk 1.wav", 60, "m1")})

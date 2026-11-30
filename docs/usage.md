@@ -124,8 +124,10 @@ flowchart LR
 The lock records every path the render put on the device. Every later release keeps those
 paths with their names and audio, and never reuses a retired one. `fourier render digitakt_2`
 without `--release` renders the master itself: a preview to try a set on the device, whose
-files the next build can move. `fourier releases` lists what you've published and which is
-latest. To roll a device back, render an earlier release.
+files the next build can move. `fourier publish` verifies the master first and publishes only
+one that passes. Each publish takes the next number, and none overwrites a release.
+`fourier releases` lists what you've published and which is latest. To roll a device back,
+render an earlier release.
 
 **The next release.** New packs, new settings and your ratings go into the next release. Build,
 publish v2 and render it. The render keeps every path v1 put on the device and adds the new
@@ -444,6 +446,11 @@ The message says which files and what to run.
   each category, any category left empty, verify's result,
   and where the master and the full log are (`fourier open logs`). `fourier build --verbose`
   prints everything. verify PASS with WARN lines is normal; the warnings say what to look at.
+- **A release you haven't loaded is wrong.** Leave it and publish the next one: a release no
+  device rendered locks nothing. Check the new one against what a device holds with
+  `fourier render <device> --release vN --dry-run`. Don't delete a release.
+- **Publish refuses a master that fails verify.** Each FAIL names the file; `fourier why
+  "<name>"` says how it got there. A FAIL that's wrong is a bug in verify: report it.
 - **A sample is in the wrong place.** `fourier why "<part of its name>"` says which rule put it
   there (`--detail` for every rule, vote and score). Rate it Misfiled and the next build moves
   it.

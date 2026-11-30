@@ -517,7 +517,6 @@ def test_a_pyin_fill_an_octave_off_takes_the_octave_its_number_names(monkeypatch
     """A numbered set's note with no root the build retunes from, whose pYIN pitch reads an
     octave low, is judged at the octave its number names: it never lands on a C another note
     of its set already plays."""
-    monkeypatch.delenv("FOURIER_NO_PITCH_CHECK", raising=False)
     name = "Acme/Ms/Qzv Strx-{}-127.wav"
     rec = [dict(path=p(name.format(n)), tune=n - 2.0, retune=None) for n in (50, 54, 58)]
     rec.append(dict(path=p(name.format(70)), tune=68.0, retune=4.0, root_src="detect"))   # plays C (72)

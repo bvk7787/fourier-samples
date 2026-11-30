@@ -270,7 +270,7 @@ def test_cli_additive_build_reapplies_ratings(tmp_path, db, fake_rsync, monkeypa
 
 
 # ---------------------------------------------------------------------------
-# Guards against: `build CATEGORY --base` ignores CATEGORY (and --no-loudness)
+# Guards against: `build CATEGORY --base` ignores CATEGORY
 # ---------------------------------------------------------------------------
 def _setup_min_release(tmp_path, db, monkeypatch):
     root = tmp_path / "releases"
@@ -294,18 +294,6 @@ def test_cli_additive_build_honors_category(tmp_path, db, fake_rsync, monkeypatc
     assert {c["category"] for c in calls} == {"KICKS"}
 
 
-def test_cli_additive_build_honors_no_loudness(tmp_path, db, fake_rsync, monkeypatch):
-    from fourier import cli
-    for mod in (cli.build, cli.releases):                            # fake audio bytes
-        monkeypatch.setattr(mod, "_run_verify", lambda *a, **k: True)
-    calls = _setup_min_release(tmp_path, db, monkeypatch)
-    res = CliRunner().invoke(cli.main, ["--db", db.path, "build", "--all", "--no-scan",
-                                        "--base", "v2", "--no-loudness",
-                                        "--out", str(tmp_path / "m")])
-    assert res.exit_code == 0, res.output
-    assert calls and all(c.get("loudness") is False for c in calls)
-
-
 # ---------------------------------------------------------------------------
 # Guards against: additive_build into the base release dir mutates the immutable release
 # ---------------------------------------------------------------------------
@@ -318,29 +306,6 @@ def test_additive_build_refuses_to_write_into_a_release(tmp_path, db, fake_rsync
     except Exception:
         pass                                   # refusing is the fix
     assert (vdir / "manifest.json").read_bytes() == before, "immutable release v2 was rewritten"
-
-
-# ---------------------------------------------------------------------------
-# Guards against: `publish --force` over an existing version leaves stale files behind
-# ---------------------------------------------------------------------------
-def test_publish_force_does_not_leave_stale_files(tmp_path, db, fake_rsync):
-    from fourier import cli
-    root = tmp_path / "Fourier"
-    _write_tree(root / "releases" / "v1", "2000-01-01T00:00:00Z",
-                {("KICKS", "deep", "old.wav"): (b"old", "/lib/old.wav")})
-    master = _write_tree(tmp_path / "master", "2000-01-02T00:00:00Z",
-                         {("KICKS", "deep", "new.wav"): (b"new", "/lib/new.wav")})
-    res = CliRunner().invoke(cli.main, ["--db", db.path, "publish", "--from", master,
-                                        "--to", str(root), "--as-version", "1", "--force",
-                                        "--no-verify"])     # fake audio bytes: tests the copy only
-    assert res.exit_code == 0, res.output
-    v1 = root / "releases" / "v1"
-    assert (v1 / "KICKS" / "deep" / "new.wav").exists()
-    man = json.load(open(v1 / "manifest.json"))
-    on_disk = {os.path.relpath(os.path.join(dp, f), v1)
-               for dp, _, fs in os.walk(v1) for f in fs if f.endswith(".wav")}
-    in_man = {f"{c}/{e['out']}" for c, cd in man["categories"].items() for e in cd["entries"]}
-    assert on_disk == in_man, f"files not in the release manifest: {on_disk - in_man}"
 
 
 # ---------------------------------------------------------------------------
@@ -411,13 +376,13 @@ def test_verify_allows_base_plus_allowance(tmp_path):
 # ---------------------------------------------------------------------------
 # Publish is atomic and checked
 # ---------------------------------------------------------------------------
-def test_publish_checks_the_copy_and_refuses_locked_versions(tmp_path, db, fake_rsync, monkeypatch):
+def test_publish_checks_the_copy(tmp_path, db, fake_rsync, monkeypatch):
     from fourier import cli
-    from fourier.packs import device_lock
+    monkeypatch.setattr(cli.releases, "_run_verify", lambda *a, **k: True)    # fake audio bytes
     root = tmp_path / "Fourier"
     master = _write_tree(tmp_path / "master", "2000-01-02T00:00:00Z",
                          {("KICKS", "deep", "k.wav"): (b"kick", "/lib/k.wav")})
-    args = ["--db", db.path, "publish", "--from", master, "--to", str(root), "--no-verify"]
+    args = ["--db", db.path, "publish", "--from", master, "--to", str(root)]
     res = CliRunner().invoke(cli.main, args)
     assert res.exit_code == 0, res.output
     rel = root / "releases"
@@ -434,15 +399,6 @@ def test_publish_checks_the_copy_and_refuses_locked_versions(tmp_path, db, fake_
     out = " ".join(res.output.split())
     assert res.exit_code == 1 and "left by a publish that stopped" in out, out
     assert "doesn't match the manifest" in out and not (rel / "v2").exists()
-    import shutil
-    shutil.rmtree(rel / "v2.partial")
-    # --force over a version a device lock uses is refused
-    locks = tmp_path / "locks"
-    locks.mkdir()
-    (locks / "m8_tracker.lock.json").write_text(json.dumps({"files": {"k": {"release": "v1"}}}))
-    monkeypatch.setattr(device_lock, "LOCK_DIR", locks)
-    res = CliRunner().invoke(cli.main, args + ["--as-version", "1", "--force"])
-    assert res.exit_code == 1 and "device locks" in res.output
 
 
 def test_releases_folder_problems_block_publish_and_show_in_versions(tmp_path, db, fake_rsync, monkeypatch):
@@ -469,8 +425,9 @@ def test_releases_folder_problems_block_publish_and_show_in_versions(tmp_path, d
     assert "problem:" in res.output and "v1.partial" in res.output
     master = _write_tree(tmp_path / "master", "2000-01-02T00:00:00Z",
                          {("KICKS", "deep", "k.wav"): (b"kick", "/lib/k.wav")})
+    monkeypatch.setattr(cli.releases, "_run_verify", lambda *a, **k: True)    # fake audio bytes
     res = CliRunner().invoke(cli.main, ["--db", db.path, "publish", "--from", master,
-                                        "--to", str(root), "--no-verify"])
+                                        "--to", str(root)])
     assert res.exit_code == 1 and "needs fixing first" in res.output and not (rel / "v2").exists()
 
 
@@ -491,8 +448,9 @@ def test_release_staged_outside_a_cloud_synced_folder(tmp_path, db, fake_rsync, 
     root = tmp_path / "Dropbox" / "Fourier"
     master = _write_tree(tmp_path / "master", "2000-01-02T00:00:00Z",
                          {("KICKS", "deep", "k.wav"): (b"kick", "/lib/k.wav")})
+    monkeypatch.setattr(cli.releases, "_run_verify", lambda *a, **k: True)    # fake audio bytes
     res = CliRunner().invoke(cli.main, ["--db", db.path, "publish", "--from", master,
-                                        "--to", str(root), "--no-verify"])
+                                        "--to", str(root)])
     assert res.exit_code == 0, res.output
     assert (root / "releases" / "v1" / "KICKS" / "deep" / "k.wav").exists()
     assert not list(st.iterdir()) and not list((root / "releases").glob("*.partial"))

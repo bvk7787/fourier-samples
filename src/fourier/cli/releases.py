@@ -19,8 +19,6 @@ from .build import _run_verify
               help="Master dir to render from (default: the master)")
 @click.option("--release", default=None,
               help="Render an immutable release (e.g. v1) instead of the master, and lock its paths")
-@click.option("--no-lock", is_flag=True, default=False,
-              help="With --release: render without recording new paths in the device lock")
 @click.option("--out", "out_dir", default=None,
               help="Output dir (default: [output] renders, else FourierRenders beside the master)")
 @click.option("--max-mb", default=None, type=float,
@@ -35,7 +33,7 @@ from .build import _run_verify
 @click.option("--new-only", is_flag=True, default=False,
               help="With --release: also put the files this release adds to the device in a "
                    "folder of their own (<render>-new-in-vN), to copy across on their own")
-def render(device_id, master_dir, release, no_lock, out_dir, max_mb, check, card_dir, dry_run,
+def render(device_id, master_dir, release, out_dir, max_mb, check, card_dir, dry_run,
            new_only=False):
     """Render the master (or a release) for a device: its sample rate, bit depth, channels,
     folder depth and path limits. Paths already on the device (its path lock, written when
@@ -52,7 +50,7 @@ def render(device_id, master_dir, release, no_lock, out_dir, max_mb, check, card
     import os as _os
     from ..packs.releases import RELEASES_ROOT
 
-    if new_only and (not release or no_lock):
+    if new_only and not release:
         raise click.UsageError("--new-only goes with --release (and the path lock it records)")
     if check or dry_run:            # reads only
         from ._app import read_only_config
@@ -87,7 +85,7 @@ def render(device_id, master_dir, release, no_lock, out_dir, max_mb, check, card
         # a render's lines name paths: never hard-wrapped (soft_wrap; the terminal folds them)
         r = render_device(device_id, master_dir, out_dir, max_mb=max_mb,
                           log=lambda m: console.print(m, markup=False, highlight=False, soft_wrap=True),
-                          release=release, write_lock=bool(release) and not no_lock)
+                          release=release)
     except Exception as e:
         from ._app import say_unwritable
         if not say_unwritable("fourier render", e):
@@ -474,7 +472,7 @@ def _remove_own_partials(*dirs) -> None:
 
 
 def _release_problems(reldir):
-    """What's wrong with a releases folder: leftover .partial / .replaced copies, a sync
+    """What's wrong with a releases folder: leftover .partial copies, a sync
     client's duplicate folders ("vN 2"), LATEST naming a missing release, and device locks whose
     files come from a missing release (they serve locked audio from it)."""
     import os as _os
@@ -490,22 +488,10 @@ def _release_problems(reldir):
     if staging != reldir and _os.path.isdir(staging):
         places.append((staging, _os.listdir(staging)))
     for where, ds in places:
-        here = set(ds)
         for d in sorted(ds):
             p, v = _os.path.join(where, d), d.split(".")[0]
             # where vN goes: named as is in the releases folder, by its path from staging
             to_v = v if where == reldir else _os.path.join(reldir, v)
-            new_whole = (f"{v}.partial" in here and not _own_partial(_os.path.join(where, f"{v}.partial"))
-                         and "release" in (_partial_manifest(_os.path.join(where, f"{v}.partial")) or {}))
-            if v not in have and new_whole and f"{v}.replaced" in here:
-                # a publish --force stopped between its two renames: one line for the pair
-                if d == f"{v}.partial":
-                    old = _os.path.join(where, f"{v}.replaced")
-                    out.append(f"leftover copies: {p} is the new {v} and {old} the {v} it replaced "
-                               f"(a `publish --force` stopped before putting the new one in place). "
-                               f"Keep one: rename {p} to {to_v} and delete {old}, or rename {old} "
-                               f"to {to_v} and delete {p}")
-                continue
             if _re.fullmatch(r"v\d+\.partial", d):
                 if _own_partial(p):
                     out.append(f"leftover copy: {p if where != reldir else d} (a publish that "
@@ -519,11 +505,6 @@ def _release_problems(reldir):
                 else:
                     out.append(f"leftover copy: {d} (a publish that stopped before it finished; "
                                f"nothing uses it: delete {p}, then publish again)")
-            elif _re.fullmatch(r"v\d+\.replaced", d):
-                out.append(f"leftover copy: {d} (the copy of {v} a `publish --force` replaced; {v} is "
-                           f"in place, so delete {p})" if v in have else
-                           f"{p if where != reldir else d} is {v} as it was before a `publish "
-                           f"--force` that stopped: rename it back to {to_v}")
     out += [f"sync duplicate: {d!r}" for d in names if _re.fullmatch(r"v\d+ \d+", d)]
     lp = _os.path.join(reldir, "LATEST.txt")
     if _os.path.exists(lp):
@@ -546,23 +527,19 @@ def _release_problems(reldir):
               help="Master dir (default: $FOURIER_CURATED_DIR or ~/Music/FourierCurated)")
 @click.option("--to", "root", default=None, help="Publish root (default: [output] publish, else ~/Music/Fourier)")
 @click.option("--notes", default="", help="Release notes")
-@click.option("--as-version", "as_version", default=None, type=int, help="Force this release version number")
-@click.option("--force", is_flag=True, default=False, help="Overwrite an existing release version")
 @click.option("--dry-run", is_flag=True, default=False,
               help="Preview what the release would change against the last one (or --base); copy "
                    "nothing. Exits non-zero when it would move, change or remove a released file")
 @click.option("--base", default=None,
               help="With --dry-run: the release to compare with (default: the latest)")
-@click.option("--no-verify", is_flag=True, default=False,
-              help="Publish even if `fourier verify` fails (a release is permanent: avoid)")
-def publish(src, root, notes, as_version, force, dry_run, base, no_verify):
+def publish(src, root, notes, dry_run, base):
     """Cut an immutable release from the master (releases/v<N> under the publish root).
 
     Your working draft is the master ([output] master, ~/Music/FourierCurated by default):
     rebuild and iterate there freely; nothing touches the releases until you publish.
-    Publishing copies the master to <publish root>/releases/v<N>, immutable and recorded in
-    the database, for transfer to hardware. It never overwrites a release unless --force,
-    and never one a device lock uses.
+    Publishing verifies the master, then copies it to <publish root>/releases/v<N>, the next
+    number, immutable and recorded in the database, for transfer to hardware. It never
+    overwrites a release, and never publishes a master that fails verify.
 
     \b
       fourier publish --dry-run          # what the release would change, against the last one
@@ -570,7 +547,6 @@ def publish(src, root, notes, as_version, force, dry_run, base, no_verify):
     """
     import os as _os
     import re as _re
-    import json as _json
     import shutil
     src = (src or _master_dir()).rstrip("/")
     root = (root or _publish_root()).rstrip("/")
@@ -602,29 +578,17 @@ def publish(src, root, notes, as_version, force, dry_run, base, no_verify):
                        if _re.fullmatch(r"v\d+", d) and _os.path.isdir(_os.path.join(reldir, d))),
                       key=lambda d: int(d[1:]))
     latest = existing[-1] if existing else None
-    n = as_version if as_version else (int(latest[1:]) + 1 if latest else 1)
+    n = int(latest[1:]) + 1 if latest else 1
     target = _os.path.join(reldir, f"v{n}")
-    if _os.path.exists(target):
-        if not force:
-            console.print(f"[red]release v{n} already exists[/red] (releases are immutable; --force to override)")
-            raise SystemExit(1)
-        # a device lock serves locked files from their release copy: never rewrite one in use
-        from ..packs.device_lock import LOCK_DIR
-        users = []
-        for lp in sorted(LOCK_DIR.glob("*.lock.json")) if LOCK_DIR.exists() else []:
-            try:
-                if any(e.get("release") == f"v{n}" for e in _json.loads(lp.read_text()).get("files", {}).values()):
-                    users.append(lp.name.split(".")[0])
-            except Exception:
-                pass
-        if users:
-            console.print(f"[red]v{n} is referenced by device locks ({', '.join(users)}); not overwriting[/red]")
-            raise SystemExit(1)
-    if not no_verify:
-        console.print("Verifying the master before cutting a release ...")
-        if not _run_verify(src, quiet=True):
-            console.print("[red]not publishing:[/red] fix the FAILs above (or --no-verify)")
-            raise SystemExit(1)
+    if _os.path.lexists(target):            # releases are never overwritten
+        console.print(f"{target} is in the way of release v{n}: move it aside, then publish again",
+                      style="red", markup=False, highlight=False, soft_wrap=True)
+        raise SystemExit(1)
+    console.print("Verifying the master before cutting a release ...")
+    if not _run_verify(src, quiet=True):
+        console.print("[red]not publishing:[/red] fix the FAILs above (`fourier why \"<name>\"` "
+                      "for a file one names), then publish again")
+        raise SystemExit(1)
     from ..platforms import copy_tree
     # copy into v<N>.partial, check every file against the manifest, then rename: an
     # interrupted publish never leaves a half-copied "immutable" release. The review queue
@@ -679,17 +643,7 @@ def publish(src, root, notes, as_version, force, dry_run, base, no_verify):
     _mp = _os.path.join(partial, "manifest.json")
     manifests.write(_mp, dict(man, release=f"v{n}"))
     _os.remove(_os.path.join(partial, PUBLISH_MARK))
-    if _os.path.exists(target):
-        old = _os.path.join(staging, f"v{n}.replaced")
-        if _os.path.exists(old):
-            shutil.rmtree(old)
-        stop_note(f"v{n} was being replaced, and the new and the old copy may both be left "
-                  f"aside: `fourier releases` says which is which and what to keep.")
-        _os.rename(target, old)
-        _os.rename(partial, target)
-        shutil.rmtree(old)
-    else:
-        _os.rename(partial, target)
+    _os.rename(partial, target)
     stop_note(None)
     # the release must be there, whole, under its name (a sync can rename it back)
     want = sum(len(f) for d_, _d, f in _os.walk(src)
@@ -701,9 +655,7 @@ def publish(src, root, notes, as_version, force, dry_run, base, no_verify):
         raise SystemExit(1)
     from ..safety import record_release_path
     record_release_path(target, f"v{n}")
-    # LATEST only moves forward (an --as-version on an older number doesn't rewind it)
-    if not latest or n >= int(latest[1:]):
-        open(_os.path.join(reldir, "LATEST.txt"), "w").write(f"v{n}\n")
+    open(_os.path.join(reldir, "LATEST.txt"), "w").write(f"v{n}\n")
     try:
         from ..packs.releases import record_release
         with session_scope() as _s:
@@ -716,7 +668,7 @@ def publish(src, root, notes, as_version, force, dry_run, base, no_verify):
     cnt = sum(len(f) for _, _, f in _os.walk(target))
     console.print(f"[green]Released[/green] v{n}: {describe_counts(manifest_counts(man))}; {cnt:,} files "
                   f"in all with the manifest and notes. In {target}", highlight=False)
-    console.print(f"LATEST -> v{max(n, int(latest[1:]) if latest else n)}. Immutable; transfer to hardware. "
+    console.print(f"LATEST -> v{n}. Immutable; transfer to hardware. "
                   f"Working draft stays local at {src}.")
 
 

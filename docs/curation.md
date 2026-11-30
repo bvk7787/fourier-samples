@@ -543,8 +543,9 @@ any two masters or archived builds.
 
 `fourier publish` refuses while the releases folder has problems, runs verify, stages a copy,
 checks every file's `out_md5`, then moves it to `<publish root>/releases/v<N>` in one rename and
-moves `LATEST.txt` forward. Releases never change; `--force` can't replace a version a device
-lock serves. `fourier publish --dry-run [--base vN]` says whether re-transferring is safe.
+moves `LATEST.txt` forward. Releases never change: each publish cuts the next number, and no
+option overwrites one or skips verify. Rendering a release always records its paths in the
+device lock. `fourier publish --dry-run [--base vN]` says whether re-transferring is safe.
 
 ## 11. Additive builds
 
@@ -552,8 +553,8 @@ lock serves. `fourier publish --dry-run [--base vN]` says whether re-transferrin
 a release. It copies the release verbatim and adds new samples, at most `ADD_ALLOWANCE` (15%) of
 each category's budget. A new folder joins an existing one whose CLAP centroid is within cosine
 0.80 (`ADD_ROUTE_MIN`) when there's room, else it becomes a new folder; existing paths never
-move. Verify allows the extra, so publish needs no `--no-verify`. Cut a fresh full build between
-projects, when names or pruning need to change.
+move. Verify allows the extra, so such a master publishes as usual. Cut a fresh full build
+between projects, when names or pruning need to change.
 
 ## 12. Verify
 

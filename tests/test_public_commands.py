@@ -127,6 +127,15 @@ def test_render_check_dry_run_and_release(monkeypatch, tmp_path):
     assert ren[0][1]["release"] == "v1" and len(ren) == 1
 
 
+@pytest.mark.acceptance("A14", "A16")
+def test_no_option_gets_around_a_release():
+    """A release is never overwritten or published unverified, and rendering one always locks
+    its paths: no option of publish or render skips any of that."""
+    opts = {name: {o for p in main.commands[name].params for o in p.opts} for name in ("publish", "render")}
+    assert not opts["publish"] & {"--force", "--no-verify", "--as-version"}
+    assert "--no-lock" not in opts["render"]
+
+
 def _master(root):
     root.mkdir(parents=True)
     (root / "manifest.json").write_text(json.dumps({"fourier_manifest": 2, "categories": {}}))
@@ -138,7 +147,8 @@ def test_publish_dry_run_previews_against_the_latest_release(monkeypatch, tmp_pa
     master = _master(tmp_path / "master")
     pub = tmp_path / "pub"
     args = ["--db", str(tmp_path / "t.db"), "publish", "--from", str(master), "--to", str(pub),
-            "--no-verify", "--dry-run"]
+            "--dry-run"]
+    monkeypatch.setattr(R, "_run_verify", lambda *a, **k: True)
     plan = _record(monkeypatch, PRel, "plan", result={"safe": True})
     r = CliRunner().invoke(main, args)
     assert r.exit_code == 0 and "No release yet" in r.output and plan == [], r.output
