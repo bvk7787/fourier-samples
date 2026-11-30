@@ -568,8 +568,8 @@ def _export_failure_message(short: dict, out_dir) -> str:
 
 
 def _library_scale() -> dict | None:
-    """{"factor": f, "samples": n} when the master scales down for this library (scale =
-    "library" and fewer than LIBRARY_PER_MASTER usable samples a budgeted file; packs/scale.py),
+    """{"factor": f, "samples": n} when the master scales down for this library (size
+    isn't "fixed" and fewer than LIBRARY_PER_MASTER usable samples a budgeted file; packs/scale.py),
     else None; either way the build log says how big the master will be."""
     from ..metadata.rows import usable_count
     from ..packs import scale as _sc

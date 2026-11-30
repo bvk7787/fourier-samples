@@ -1,6 +1,6 @@
 """Library scale: the master's size follows the analyzed library (curate_config.LIBRARY_SCALE,
-on; the synthetic golden and the demo turn it off in [advanced] to build their budgets
-whatever the library's size).
+on for every size but "fixed"; the synthetic golden and the demo use size = "fixed" to build
+their budgets whatever the library's size).
 
     f = min(1, samples / (LIBRARY_PER_MASTER x budgets))
 
@@ -35,7 +35,7 @@ def live_budgets() -> dict:
 
 
 def factor(samples: int | None, total: int | None = None) -> float:
-    """The library scale factor f in (0, 1]: 1.0 with LIBRARY_SCALE off, for an unknown or empty
+    """The library scale factor f in (0, 1]: 1.0 with LIBRARY_SCALE off (size = "fixed"), for an unknown or empty
     library, and for a library of at least LIBRARY_PER_MASTER x total samples (total: the
     budgets' total, by default that of every category a build makes)."""
     from .curate_config import LIBRARY_PER_MASTER, LIBRARY_SCALE
@@ -120,5 +120,5 @@ def describe(samples: int, files: float, categories: int | None = None, f: float
                 f"{round(files):,} files{cats}, fewer once near-duplicates and the categories' "
                 f"gates are taken out (it grows with the library up to the style's budgets, "
                 f"reached at {LIBRARY_PER_MASTER} usable samples a file)")
-    why = "library scale off" if not LIBRARY_SCALE else f"{samples:,} usable samples, enough for them"
+    why = 'size = "fixed"' if not LIBRARY_SCALE else f"{samples:,} usable samples, enough for them"
     return f"The style's budgets: about {round(files):,} files ({why})"

@@ -1,8 +1,8 @@
 """Settings: the few curation values a config may set, applied where each is defined.
 
 SETTABLE below is the whole list: what the six knobs write (fourier/knobs.py), the library
-rules an overlay sets (pack and folder names of one person's library), the categories it
-adds, and LIBRARY_SCALE. Every other value in the curation modules is a plain constant.
+rules an overlay sets (pack and folder names of one person's library) and the categories it
+adds. Every other value in the curation modules is a plain constant.
 A setting is defined as
 
     VENDOR_MAX_SHARE = _setting("VENDOR_MAX_SHARE", 0.4)
@@ -36,8 +36,8 @@ class ConfigError(ValueError):
 
 
 # Every setting, "<module>.<NAME>" -> what sets it: a knob (fourier/knobs.py), "library" (a
-# rule about one person's packs and folders, for their overlay's advanced: table), the
-# overlay's add_categories, or [advanced]. Add one rarely: a new value is a constant unless
+# rule about one person's packs and folders, for their overlay's advanced: table) or the
+# overlay's add_categories. Add one rarely: a new value is a constant unless
 # a knob or a library overlay needs to set it (CONTRIBUTING.md).
 _LIBRARY_RULES = """
     ACOUSTIC_MALLET_PACKS CLASSIC_BREAK_PATH_RE CLASSIC_BREAK_PROMPTS CLASSIC_BREAK_RE
@@ -61,11 +61,10 @@ SETTABLE: dict[str, str] = {
     "curate_config.BUDGETS": "categories, size",
     "curate_config.CATEGORIES_OFF": "categories",
     "curate_config.POOL_SURPLUS": "size",
+    "curate_config.LIBRARY_SCALE": "size",
     "curate_config.STEM_MAX": "devices",
     "curate_config.FAMILY_NAME_MAX": "devices",
     "sets.SLICE_MAX": "devices",
-    # on; the golden and the demo turn it off to build their budgets as they are
-    "curate_config.LIBRARY_SCALE": "[advanced]",
 }
 # the library rules: what an overlay's advanced: table is for
 LIBRARY_RULES = frozenset(k for k, who in SETTABLE.items() if "library" in who.split(", "))

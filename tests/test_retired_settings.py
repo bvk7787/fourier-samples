@@ -31,7 +31,7 @@ def _resolve(tmp, text, **kw):
 def test_retired_is_what_a_real_config_can_still_hold():
     assert set(layers.RETIRED) == {"preset", "DESCRIBE", "preparers", "description", "loudness",
                                    "retune", "stereo", "names", "sets", "fold", "words", "scale",
-                                   "files"}
+                                   "files", "LIBRARY_SCALE"}
 
 
 @pytest.mark.parametrize("line, name", [("SOUND_TRAIN = false", "SOUND_TRAIN"),
@@ -80,12 +80,14 @@ def test_no_retired_name_is_a_live_setting():
     """A retired name that still had a tunable or a knob would hide it."""
     from fourier.knobs import KNOBS
     live = {k.rsplit(".", 1)[-1] for k in layers.defaults()} | set(KNOBS)
-    assert not live & set(layers.RETIRED)
+    # but LIBRARY_SCALE: the size knob sets it, and the [advanced] line is retired
+    assert live & set(layers.RETIRED) == {"LIBRARY_SCALE"}
 
 
 def test_no_retired_name_is_settable():
     from fourier import settings
-    assert not {k.split(".")[1] for k in settings.SETTABLE} & set(layers.RETIRED)
+    hidden = {k.split(".")[1] for k in settings.SETTABLE} & set(layers.RETIRED)
+    assert hidden == {"LIBRARY_SCALE"} and settings.SETTABLE["curate_config.LIBRARY_SCALE"] == "size"
 
 
 def test_a_retired_name_in_an_overlays_advanced_warns(cfg):

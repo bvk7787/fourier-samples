@@ -59,7 +59,7 @@ order. [docs/curation.md](docs/curation.md) has the rules each stage applies.
   the code, set in a user's overlay. Tests use invented names (Acme, Northwind, Zorbl).
 - **Settings.** Users see six knobs (`knobs.py`: devices, categories, tempo, size, vendors,
   sources). An overlay's `advanced:` table sets the library rules. `settings.SETTABLE` lists
-  every setting: those two, `add_categories` and `LIBRARY_SCALE`. Each is
+  every setting: those two and `add_categories`. Each is
   `NAME = _setting("NAME", default)` in `curate_config` or `sets`, and every other value in the
   curation modules is a plain constant, at the one style Fourier builds (breaks-acid's; there
   are no presets). Layers resolve as defaults < overlay < `fourier.toml` (`layers.py`); any

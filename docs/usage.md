@@ -277,22 +277,24 @@ Six settings adjust the style:
 devices = ["digitakt_2", "m8_tracker"]      # what you build for; names fit the strictest one
 categories = { WAVES = "off", VOX = 1.5 }   # off, on, or a budget weight
 tempo = "85-180"                            # where the 5-BPM loop folders lie, and where loops fold
-size = "fixed"                              # the budgets (the default; a small library scales down); "auto" fits the devices; "5GB"
+size = "library"                            # the budgets, scaled down for a small library (the default); "fixed"; "auto" fits the devices; "5GB"
 vendors = "auto"                            # a library's layout decides its vendors; "first-folder"
 sources = { home = { "Acme Pads" = "PADS" }, favor = ["Acme"] }   # a pack's one home; a nudge
 ```
 
-`size = "1GB"` is setup's starter and `"3GB"` its standard.
+`size = "1GB"` is setup's starter and `"3GB"` its standard. `size = "fixed"` builds the full
+budgets on a small library.
 
 The rest is fixed, because it's what playing from a sampler needs. Melodic one-shots are tuned
 to C. Loops are limited up to 3 dB toward an even level. Near-mono files, kicks and subs are made
 mono, and names are tidied. Half- and double-time loops fold into the tempo range, a build makes
-00_KITS and 00_SLICE, and the master follows the library's size.
+00_KITS and 00_SLICE, and the master follows the library's size unless `size = "fixed"`.
 
 The settings that used to change those are retired: `loudness`, `retune`, `stereo`, `names`,
-`sets`, `fold`, `words`, `scale` and `files`. A config that sets one to the value builds use
-anyway (`retune = "detect"`, say) loads with one line saying to delete it. Any other value stops
-with one line, since the build would differ from what it asks for.
+`sets`, `fold`, `words`, `scale` and `files`, and `[advanced] LIBRARY_SCALE`
+(`size = "fixed"` does what `false` did). A config that sets one to the value builds use anyway (`retune = "detect"`,
+say) loads with one line saying to delete it. Any other value stops with one line, since the
+build would differ from what it asks for.
 
 **Tempo folding.** Half and double time are one tempo on a sampler, so a loop's tempo folds by
 octaves into the top octave of the `tempo` range: with `85-180`, an 86 BPM break is filed at 172.

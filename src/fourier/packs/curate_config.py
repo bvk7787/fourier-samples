@@ -846,7 +846,7 @@ SETS_SHARE = 0.12
 # as they are).
 STORAGE_SHARE = 0.5
 POOL_SURPLUS = _setting("POOL_SURPLUS", False)
-# Library scale (packs/scale.py; LIBRARY_SCALE, on): the master's size follows the analyzed
+# Library scale (packs/scale.py; LIBRARY_SCALE, on unless size = "fixed"): the master's size follows the analyzed
 # library. A library with fewer than LIBRARY_PER_MASTER usable samples for each file the
 # budgets add up to gets a master scaled by f = samples / (LIBRARY_PER_MASTER x budgets), with
 # a smaller minimum, smaller folders and fewer of them; at f = 1 (a library at least that

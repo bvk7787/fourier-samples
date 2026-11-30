@@ -514,7 +514,8 @@ def test_a_small_three_vendor_library_fills_its_drums_and_loops(tmp_path):
     # category to its minimum are what this test is about (the next test scales it)
     toml = b.user / ".config" / "fourier" / "fourier.toml"
     assert "[advanced]" not in toml.read_text()
-    toml.write_text(toml.read_text() + "\n[advanced]\nLIBRARY_SCALE = false\n")
+    assert "size =" not in toml.read_text()
+    toml.write_text('size = "fixed"\n' + toml.read_text())
     assert "for the first build to do" in out and "nothing that would stop a build" in out
     assert "WARN build time" not in out and "can't estimate" not in out
     # a dry run (every category, without --all) writes nothing, not even the resolved config

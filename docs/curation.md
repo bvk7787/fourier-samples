@@ -239,7 +239,8 @@ DRUMLOOPS 1900, PHRASES 600, SUB 900, SYNTH 1000, STABS 325, PADS 600, PIANO 350
 WAVES 350, FX 660, BLIPS 225, VOX 375.
 
 `categories` weights or switches off a category (`categories = { BLIPS = "off", PADS = 1.5 }`),
-and `size = "4GB"` fits a card. `size = "fixed"`, the default, builds the budgets as they are;
+and `size = "4GB"` fits a card. `size = "library"`, the default, scales the budgets down for a
+small library (3.5); `size = "fixed"` builds them as they are whatever the library's size;
 `size = "auto"` fits half the smallest device's storage and moves what a short pool can't fill to the categories that
 filled theirs (`POOL_SURPLUS`).
 
@@ -251,7 +252,7 @@ only the files it touches (`FOURIER_NO_STICKY=1` builds fresh).
 
 ### 3.5 Library scale
 
-The master is sized to the library (`LIBRARY_SCALE`, `packs/scale.py`):
+The master is sized to the library (`packs/scale.py`) for every `size` but `"fixed"`:
 
     f = min(1, samples / (LIBRARY_PER_MASTER x budgets' total))
 
@@ -259,8 +260,8 @@ The master is sized to the library (`LIBRARY_SCALE`, `packs/scale.py`):
 category with a usable pool of n gets the scaled budget or `keep(n)` (every file up to
 `SCALED_KEEP_ALL`, 24, plus one in 8 beyond), whichever is larger. `SCALED_MIN_FILES` (2) files
 build a category, folders hold about `SCALED_FOLDER_FILES` (24) files and at least 3, and there's
-no surplus round. Additive builds never scale. The synthetic golden and the demo turn it off
-(`[advanced] LIBRARY_SCALE = false`) to build their budgets as they are.
+no surplus round. Additive builds never scale. The synthetic golden and the demo use
+`size = "fixed"` to build their budgets as they are.
 
 ## 4. Category rules
 

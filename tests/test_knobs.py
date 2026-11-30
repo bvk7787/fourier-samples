@@ -11,7 +11,7 @@ def known():
 
 
 def test_the_defaults_are_the_knobs_standard_values(known):
-    doc = {"tempo": "85-180", "size": "fixed", "vendors": "auto", "categories": {"KICKS": "on"},
+    doc = {"tempo": "85-180", "size": "library", "vendors": "auto", "categories": {"KICKS": "on"},
            "sources": {"vendor_max": 0.4}}
     assert knobs.apply(doc, known) == []
 
@@ -114,7 +114,8 @@ def test_size(known):
     assert 10500 < sum(seven.values()) < 12500                  # about the full budgets
     two = dict((k, v) for _, k, v in knobs.apply({"size": "2000MB"}, known))["curate_config.BUDGETS"]
     assert sum(two.values()) < sum(seven.values()) / 3
-    assert knobs.apply({"size": "fixed"}, known) == []          # the default
+    assert knobs.apply({"size": "library"}, known) == []        # the default
+    assert knobs.apply({"size": "fixed"}, known) == [("size", "curate_config.LIBRARY_SCALE", False)]
     for bad in ({"size": "big"}, {"size": "1MB"}):
         with pytest.raises(ConfigError):
             knobs.apply(bad, known)
@@ -145,7 +146,7 @@ def test_size_auto_fits_the_devices_and_moves_the_pools_surplus(known, monkeypat
     monkeypatch.setattr(knobs, "storage_limit_mb", lambda known: (10 ** 6, "huge"))
     assert "curate_config.BUDGETS" not in dict((k, v) for _, k, v in knobs.apply({"size": "auto"}, known))
     after_auto = {**known, "curate_config.POOL_SURPLUS": True}
-    assert knobs.apply({"size": "fixed"}, after_auto) == [("size", "curate_config.POOL_SURPLUS", False)]
+    assert knobs.apply({"size": "library"}, after_auto) == [("size", "curate_config.POOL_SURPLUS", False)]
 
 
 def test_storage_limit_reads_the_configured_devices(known, tmp_path, monkeypatch):

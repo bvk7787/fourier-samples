@@ -117,8 +117,13 @@ RETIRED: dict[str, Retired] = {
     "sets": _knob("sets", "on"),
     "fold": _knob("fold", "auto"),
     "words": _knob("words", {}, "the built-in words"),
-    "scale": _knob("scale", "library", 'scale = "library" (`[advanced] LIBRARY_SCALE = false` '
-                   'builds the full budgets on a small library)'),
+    "scale": _knob("scale", "library", 'scale = "library" (`size = "fixed"` builds the full '
+                   'budgets on a small library)'),
+    # [advanced] LIBRARY_SCALE: the size knob sets it now. true (the default) warns; false
+    # asked for the full budgets, which only `size = "fixed"` builds now, so it stops
+    "LIBRARY_SCALE": Retired('the size setting says it now', True,
+                             'use `size = "fixed"` for the full budgets and {fix}',
+                             'True unless `size = "fixed"`'),
     "files": _knob("files", NONE, "the budgets, scaled to the library (`size` fits the master to a card)"),
 }
 
