@@ -1,6 +1,5 @@
-"""Samples a library walk marked missing aren't analyzed or counted as left to analyze: their
-files aren't there (a drive unplugged, a folder moved away). A walk that finds one again
-unmarks it, and the next analysis reads it."""
+"""Samples marked missing (missing_files) aren't analyzed or counted as left to analyze:
+their files can't be read."""
 import pytest
 from click.testing import CliRunner
 

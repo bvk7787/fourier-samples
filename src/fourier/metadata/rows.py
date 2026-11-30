@@ -20,8 +20,8 @@ Every field has one source for a given set of providers: field_source() names it
 metadata/resolve.py's source names, and the resolver (resolve.py) says which source each
 value the build uses came from.
 
-A sample the last walk of its library folder marked missing (moved, renamed, deleted or
-unreadable: table missing_files) is no candidate: sample_select leaves it out.
+A sample marked missing (unreadable, or not found by an older version's library walk:
+table missing_files) is no candidate: sample_select leaves it out.
 
 The classifier is Sononym (metadata/providers.py says which providers are in use; pass the
 session to sample_select and like_any so they follow it). A sample is a candidate only if
@@ -318,8 +318,8 @@ def outside_note(session) -> str | None:
 
 
 def usable_count(session) -> int:
-    """Samples with a CLAP embedding (the ones a build can place), less the ones a walk
-    marked missing and those of other libraries (outside_library): what the library scale
+    """Samples with a CLAP embedding (the ones a build can place), less the ones marked
+    missing and those of other libraries (outside_library): what the library scale
     counts (packs/scale.py)."""
     if session is None:
         return 0
@@ -339,7 +339,7 @@ def usable_count(session) -> int:
     return n
 
 
-# the samples a walk marked missing at their current path (a reused id never matches)
+# the samples marked missing at their current path (a reused id never matches)
 MISSING_IDS_SQL = ("SELECT mf.sample_id FROM missing_files mf "
                    "JOIN samples sx ON sx.id = mf.sample_id AND sx.path = mf.path")
 
@@ -351,9 +351,9 @@ def not_missing(id_col: str) -> str:
 
 
 def missing_marked(session) -> bool:
-    """Whether a library walk marked any sample missing (ingest/importer.py: a file it didn't
-    find, or couldn't read). Only then does sample_select leave those samples out: a database
-    no walk marked (Sononym's, without `tools scan --walk`) is queried exactly as before."""
+    """Whether any sample is marked missing (missing_files: a file an analysis step couldn't
+    read, or an older version's library walk didn't find). Only then does sample_select
+    leave those samples out: a database with none marked is queried exactly as before."""
     try:
         return session.execute(text("SELECT 1 FROM missing_files LIMIT 1")).first() is not None
     except Exception:            # a database from before the table (read as it is)

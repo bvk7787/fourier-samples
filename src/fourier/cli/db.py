@@ -178,8 +178,8 @@ PRUNE_MIN_ASKED = 10
 
 def _missing(prune, force=False) -> None:
     """Samples whose files are no longer on disk; with prune, removed from the database. The
-    old rows of files a walk found moved (missing_files.moved_to) aren't missing: they're
-    counted apart, as the scan counts them, and --prune removes them too. Prune refuses
+    old rows of files an older version's library walk found moved (missing_files.moved_to)
+    aren't missing: they're counted apart, and --prune removes them too. Prune refuses
     while a library folder is missing, empty or unreadable (an unmounted drive: its files
     are only out of reach), and for more than PRUNE_MAX_SHARE of the samples (PRUNE_MIN_ASKED
     or more) without force."""
@@ -222,8 +222,7 @@ def _missing(prune, force=False) -> None:
         if len(gone) > 50:
             table.add_row("...", f"({len(gone) - 50} more)", "")
         console.print(table)
-        from ..ingest.walk import root_state
-        from ..places import library
+        from ..places import library, root_state
         bad = [(r, why) for r in library()[0] for why in [root_state(r)] if why]
         for r, why in bad:
             console.print(f"The library folder {r} is {why}: an unmounted drive or a renamed "

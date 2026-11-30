@@ -121,7 +121,7 @@ def test_a_database_measured_before_is_measured_again(db, tmp_path):
 def test_the_measure_again_line_leaves_out_files_it_cant_read(db, tmp_path):
     """A row measured before whose file is gone (or only in the cloud) is never measured, so
     the "once, after an update" line doesn't count it: it would repeat on every build; nor
-    does doctor's count, once a walk marked the file missing."""
+    does doctor's count, once the file is marked missing."""
     p = _wave(tmp_path / "SampleLibrary" / "Acme" / "Loops" / "Qzv Loop 04.wav", 0.985)
     with S.session_scope() as s:
         smp = Sample(path=str(p), filename=p.name, duration_s=1.0)
@@ -131,7 +131,7 @@ def test_the_measure_again_line_leaves_out_files_it_cant_read(db, tmp_path):
     p.unlink()
     for _ in range(2):
         assert "Measuring clipping again" not in _analyze(db, "quality").output
-    # once a walk marked it missing, doctor's count leaves it out too
+    # once it's marked missing, doctor's count leaves it out too
     from fourier.cli.setup import pending_analysis
     from fourier.db.models import MissingFile
     with S.session_scope() as s:

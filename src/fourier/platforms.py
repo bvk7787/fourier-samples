@@ -13,9 +13,6 @@
   (a Linux without rsync).
 - copy_file_whole(src, dst): one file copied through a temporary file and renamed into
   place, without extended attributes (card sync, which decides file by file what to copy).
-- dir_mtimes_reliable(path): whether the file system a folder is on updates a folder's
-  modification time whenever an entry in it is added, removed or renamed (the library walk
-  reuses an unchanged folder's listing only there).
 - open_path(path, text): a folder in the file browser (Finder), or a text file in the
   system's text editor (`fourier open`, `fourier config edit`).
 - process_pool(workers, ...): worker processes started the platform's way (fork on Linux
@@ -273,64 +270,6 @@ def copy_tree(src, dst, exclude_top=(), dry_run=False, use_rsync: bool | None = 
     except (OSError, shutil.Error) as e:
         return 1, [str(e)]
     return 0, []
-
-
-# file systems that update a folder's modification time on every entry added, removed or
-# renamed in it. FAT and exFAT (most cards and many external drives) don't reliably, and a
-# network or FUSE file system may cache it, so neither is trusted.
-RELIABLE_DIR_MTIME_FS = frozenset({"apfs", "hfs", "ext2", "ext3", "ext4", "xfs", "btrfs", "zfs",
-                                   "f2fs", "jfs", "reiserfs", "tmpfs", "overlay"})
-
-
-def _mounts() -> list[tuple[str, str]]:
-    """(mount point, file system type) for this system, longest mount point first; [] when
-    it can't be read."""
-    out = []
-    if sys.platform.startswith("linux"):
-        try:
-            with open("/proc/self/mounts") as f:
-                for line in f:
-                    parts = line.split()
-                    if len(parts) >= 3:
-                        out.append((parts[1].replace("\\040", " "), parts[2].lower()))
-        except OSError:
-            return []
-    elif sys.platform == "darwin":
-        try:
-            rr = subprocess.run(["/sbin/mount"], capture_output=True, text=True, timeout=10)
-        except (OSError, subprocess.SubprocessError):
-            return []
-        for line in rr.stdout.splitlines():     # "/dev/disk3s5 on /System/Volumes/Data (apfs, local, ...)"
-            if " on " in line and " (" in line:
-                point = line.split(" on ", 1)[1].rsplit(" (", 1)[0]
-                fs = line.rsplit(" (", 1)[1].split(",")[0].strip(" )").lower()
-                out.append((point, fs))
-    return sorted(out, key=lambda m: len(m[0]), reverse=True)
-
-
-_MOUNTS: list | None = None
-
-
-def fs_type(path) -> str | None:
-    """The file system type of the mount a folder is on ("apfs", "ext4", "exfat", ...), or
-    None when unknown."""
-    global _MOUNTS
-    if _MOUNTS is None:
-        _MOUNTS = _mounts()
-    try:
-        p = os.path.realpath(str(path))
-    except (OSError, ValueError):
-        return None
-    for point, fs in _MOUNTS:
-        if p == point or p.startswith(point.rstrip("/") + "/"):
-            return fs
-    return None
-
-
-def dir_mtimes_reliable(path) -> bool:
-    """Whether a folder's modification time changes whenever an entry in it is added,
-    removed or renamed, on the file system it's on (RELIABLE_DIR_MTIME_FS)."""
-    return fs_type(path) in RELIABLE_DIR_MTIME_FS
 
 
 def file_browser() -> str:

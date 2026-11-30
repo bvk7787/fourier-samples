@@ -180,11 +180,10 @@ def test_a_builds_estimate_uses_its_jobs(monkeypatch):
     monkeypatch.setattr(E, "clap_extra_missing", lambda: False)
     monkeypatch.setattr(E, "run_analysis", lambda ctx, **kw: None)
     monkeypatch.setattr(ingest, "run_scan", lambda **kw: None)
-    monkeypatch.setattr(ingest, "UNAVAILABLE", [])
     monkeypatch.setattr(setup, "pending_estimate", lambda: {"librosa": 5000, "events": 5000})
     seen = []
     monkeypatch.setattr(T, "estimate_analyze", lambda pending, workers: seen.append(workers) or (60.0, "x"))
-    build._scan_and_analyze(object(), None, False, 5)
+    build._scan_and_analyze(object(), None, 5)
     assert seen == [E.step_workers(5)] and seen[0]["librosa"] == 4 and seen[0]["events"] == 5
 
 

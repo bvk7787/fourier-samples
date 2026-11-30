@@ -83,8 +83,7 @@ def missing() -> str | None:
            f"analyzing, then set {CONFIG_KEY} in fourier.toml to its sononym.db (`fourier setup` "
            f"asks for it).")
     db, looked = sononym_db(), sononym_db_looked()      # (a library mistake: PlacesError)
-    from ..places import library_roots
-    from .walk import root_state
+    from ..places import library_roots, root_state
     for root in library_roots():            # its database on a drive that isn't there
         state = root_state(root)
         if state and (db is None or root in Path(db).parents):

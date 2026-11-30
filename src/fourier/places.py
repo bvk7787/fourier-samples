@@ -117,8 +117,8 @@ def _rel(path: str, roots: tuple, names: tuple) -> str | None:
 
 @lru_cache(maxsize=8)
 def _real_roots(roots: tuple) -> tuple:
-    """(root, its real path) for each root whose real path differs (a symlink in it): the
-    walk stores a file under the root's real path."""
+    """(root, its real path) for each root whose real path differs (a symlink in it): an
+    older version's library walk stored a file under the root's real path."""
     out = []
     for r in roots:
         try:
@@ -164,6 +164,57 @@ def library_root_of(path: str) -> str | None:
             if _contains(r, p) and not _contains(p, r):
                 return r
     return None
+
+
+def root_state(root) -> str | None:
+    """Why a library folder can't be read: "missing" (not there: an unmounted drive, a
+    renamed folder), "not a folder", "empty" (nothing in it: a drive's mount point with the
+    drive not mounted) or "unreadable"; None when it's fine."""
+    p = Path(os.path.expanduser(str(root)))
+    if not p.exists():
+        return "missing"
+    if not p.is_dir():
+        return "not a folder"
+    try:
+        with os.scandir(p) as it:
+            if not any(not e.name.startswith(".") for e in it):
+                return "empty"
+    except OSError:
+        return "unreadable"
+    return None
+
+
+def unplugged_links(session) -> list[tuple[str, str]]:
+    """[(link, target)]: folder symlinks in the library folders whose target isn't there (a
+    pack kept on a drive that isn't plugged in), found from the folders the database's
+    samples sit in. Only a folder that's gone is looked at, up to its library folder, so it
+    costs one query and one check per folder. A build stops on them (cli/build.py) and
+    doctor FAILs them."""
+    from sqlalchemy import text
+    prefixes = []
+    for r in library()[0]:
+        if root_state(r):
+            continue
+        prefixes += sorted({r, os.path.realpath(r)})
+    if not prefixes or session is None:
+        return []
+    try:
+        dirs = {os.path.dirname(p) for (p,) in session.execute(text("SELECT path FROM samples")) if p}
+    except Exception:              # no samples table yet
+        return []
+    found, seen = {}, set()
+    for d in sorted(dirs):
+        if d in seen or os.path.isdir(d):
+            continue
+        root = next((r for r in prefixes if d.startswith(r + "/")), None)
+        cur = d
+        while root is not None and cur.startswith(root + "/") and cur not in seen:
+            seen.add(cur)
+            if os.path.islink(cur) and not os.path.exists(cur):
+                found[cur] = os.path.realpath(cur)
+                break
+            cur = os.path.dirname(cur)
+    return sorted(found.items())
 
 
 def library_record() -> dict:

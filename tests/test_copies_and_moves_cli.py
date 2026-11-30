@@ -84,9 +84,6 @@ def test_a_renamed_library_folder_moves_files_and_the_master_keeps_them(box):
     log = (b.master / "CHANGELOG.md").read_text()
     assert f"{moved} files moved in the library, master unchanged." in log, log
     assert "new folder" not in log and "folder gone" not in log
-    # a scan again, the walk too: nothing is missing
-    out = _flat(b.run("tools", "scan", "--walk"))
-    assert "weren't found" not in out and "0 new" in out
 
 
 def test_status_and_disagreements_say_what_they_cover(box):

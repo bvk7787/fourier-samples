@@ -266,8 +266,8 @@ def harvest(master_dir=None, store_path=None, log=print):
             qid, it.get("bucket"))
     store = load_store(store_path)
     R, C = store["ratings"], store["colors"]
-    # files the library walk found moved since this master was built: a tag on the old
-    # file's copy is the moved file's rating (rekey_paths)
+    # files an older version's library walk found moved since this master was built: a tag
+    # on the old file's copy is the moved file's rating
     moved = store.get("moved") or {}
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
     seen_r, seen_c = set(), set()
@@ -676,40 +676,8 @@ def rekey_by_hash(session, store_path=None, log=print):
     return s
 
 
-def rekey_paths(moves: dict, store_path=None) -> int:
-    """Move the stored ratings, colors and automatic misfiles of these sources to their new
-    paths ({old path: new path}: files the library walk found moved, the same content at a
-    new path). A new path that already holds its own entry keeps it. Each move of a rated
-    file is remembered (the store's "moved"), so a harvest of a master built before the move
-    gives a tag on the old file's copy to the new path. Returns how many entries moved."""
-    if not moves:
-        return 0
-    path = store_path or default_store()
-    if not os.path.exists(path):
-        return 0
-    store = load_store(store_path)
-    n = 0
-    remember = store.setdefault("moved", {})
-    for sect in ("ratings", "colors", "auto_misfiled"):
-        D = store[sect]
-        for old, new in moves.items():
-            if old in D and new not in D and old != new:
-                D[new] = D.pop(old)
-                n += 1
-                remember.pop(new, None)                  # a file is there now
-                for k, v in list(remember.items()):      # moved twice: the latest place
-                    if v == old:
-                        remember[k] = new
-                remember[old] = new
-    for k in [k for k, v in remember.items() if k == v]:
-        del remember[k]
-    if n:
-        save_store(store, store_path)
-    return n
-
-
 def _moved_to(moved: dict, src: str) -> str:
-    """Where a source the walk found moved is now (moved: {old: new}), else the source."""
+    """Where a source an older walk found moved is now (moved: {old: new}), else the source."""
     seen = set()
     while src in moved and src not in seen:
         seen.add(src)
@@ -775,7 +743,7 @@ def stored_matching(query, store_path=None) -> list:
 
 def missing_keeps(session=None, store_path=None, pins=None) -> list:
     """[(source path, category)] of the Keep pins (keep_pins(), or these) whose source is
-    gone: not on disk, or marked missing by the library walk. A build can't place them, so
+    gone: not on disk, or marked missing (missing_files). A build can't place them, so
     it and verify pass over them with a warning (`fourier review rate <name> clear` removes
     the rating)."""
     pins = keep_pins(store_path) if pins is None else pins

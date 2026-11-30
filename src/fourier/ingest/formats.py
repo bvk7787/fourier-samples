@@ -1,11 +1,11 @@
-"""The audio file extensions Fourier reads, in one place: the library walk (`fourier tools
-scan`), setup's survey and doctor, and Live's tags.
+"""The audio file extensions Fourier reads, in one place: setup's survey and doctor, and
+Live's tags.
 
 AUDIO_EXTS names every format a sample library ships in. A format counts as readable when the
 installed soundfile (libsndfile) reads it, since every later step (the header, the analysis,
 the export, which writes WAV) reads through soundfile: `readable_exts()`. The rest are known
-audio Fourier can't read here (AAC in .m4a, for one: libsndfile has no AAC decoder); the walk
-skips them and says how many by extension, and a conversion to WAV brings them in.
+audio Fourier can't read here (AAC in .m4a, for one: libsndfile has no AAC decoder); a
+conversion to WAV brings them in.
 """
 from __future__ import annotations
 
@@ -40,12 +40,6 @@ def readable_exts() -> tuple[str, ...]:
         if fmt in formats and (sub is None or sub in subtypes.get(fmt, ())):
             out.append(ext)
     return tuple(out)
-
-
-def unreadable_exts() -> tuple[str, ...]:
-    """The AUDIO_EXTS soundfile doesn't read here: known audio the walk skips and counts."""
-    have = set(readable_exts())
-    return tuple(e for e in AUDIO_EXTS if e not in have)
 
 
 def is_audio(name: str) -> bool:

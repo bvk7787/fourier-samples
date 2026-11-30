@@ -50,15 +50,13 @@ ESTIMATE_FROM = 200
                    "and what size = auto does; write nothing")
 @click.option("--no-scan", is_flag=True, default=False,
               help="Skip the scan and the analysis: build from the database as it is")
-@click.option("--allow-missing", is_flag=True, default=False,
-              help="Build even when a linked folder in the library is unavailable (its samples are left out)")
 @click.option("--verbose/--quiet", "verbose", default=None,
               help="Everything the Build and Verify stages say (default: on when the output isn't "
                    "a terminal); --quiet: a summary, with the rest in a log file")
 @click.pass_context
 def build(ctx, category, out_dir, do_all, rebuild_index, base,
           jobs, only_pack, since, allowance, resume=False, dry_run=False, no_scan=False,
-          allow_missing=False, verbose=None):
+          verbose=None):
     """Build the master, one step after another: scan the library for new and changed files
     (Sononym's analysis, which is required, and Live's tags when they're there), analyze
     what's new, curate the CATEGORY/family/file folders and verify them. A whole build (no
@@ -100,8 +98,7 @@ def build(ctx, category, out_dir, do_all, rebuild_index, base,
 
 
 def _build(ctx, category, out_dir, do_all, rebuild_index, base,
-          jobs, only_pack, since, allowance, resume=False, dry_run=False, no_scan=False,
-          allow_missing=False):
+          jobs, only_pack, since, allowance, resume=False, dry_run=False, no_scan=False):
     """`fourier build` itself (build() decides whether its Build and Verify stages print
     everything or a summary, QUIET_KEY)."""
     import os as _os
@@ -173,7 +170,7 @@ def _build(ctx, category, out_dir, do_all, rebuild_index, base,
     if not no_scan:
         stop_note(f"Nothing in {out_dir} changed. The analysis finished so far is kept: "
                   f"`fourier build` carries on from there.")
-        _scan_and_analyze(ctx, out_dir, allow_missing, jobs)
+        _scan_and_analyze(ctx, out_dir, jobs)
         stop_note(None)
     _stage("Build")
     _q = ctx.meta.get(QUIET_KEY)
@@ -451,7 +448,8 @@ def _build_serial(cats, done, build_dir, progress, failed, empty, rebuild_index,
 
 # a build stops before it starts when more than this share of the previous master's sources
 # are gone from disk while the database would still pick them (a renamed folder, deleted
-# files Sononym's sync keeps); fewer are left to the export, which stops on any it can't read
+# files Sononym's sync keeps); fewer are left to the export, which stops on any it can't read.
+# These, the library folder checks and the export are how a build learns files went missing.
 MISSING_SOURCES_SHARE = 0.02
 MISSING_SOURCES_MIN = 3
 MISSING_LISTED = 10
@@ -459,21 +457,32 @@ MISSING_LISTED = 10
 
 def _check_library_roots(out_dir) -> None:
     """Stop (exit 1) when a library folder fourier.toml names is missing, empty or can't be
-    read: an unmounted drive or a renamed folder. A build would otherwise read none of its
-    samples, export nothing from it and replace the master with what's left. Folders named
-    by name only can't be checked."""
-    from ..ingest.walk import root_state
-    from ..places import library_roots
+    read (an unmounted drive or a renamed folder), or when a linked folder in one that holds
+    samples leads nowhere (a pack on a drive that isn't plugged in: places.unplugged_links).
+    A build would otherwise read none of those samples, export nothing from them and replace
+    the master with what's left. Folders named by name only can't be checked."""
+    from ..places import library_roots, root_state, unplugged_links
     bad = [(r, why) for r in library_roots() for why in [root_state(r)] if why]
-    if not bad:
-        return
+    say = lambda m: console.print(m, style="red", markup=False, highlight=False, soft_wrap=True)
     for r, why in bad:
-        console.print(f"The library folder {r} is {why}.", style="red", markup=False,
-                      highlight=False, soft_wrap=True)
-    console.print(f"An unmounted drive or a renamed folder? Reconnect it, or point library in "
-                  f"fourier.toml at where it is now, then build again. Build stopped: nothing in "
-                  f"{out_dir} changed.", style="red", markup=False, highlight=False, soft_wrap=True)
-    raise SystemExit(1)
+        say(f"The library folder {r} is {why}.")
+    if bad:
+        say(f"An unmounted drive or a renamed folder? Reconnect it, or point library in "
+            f"fourier.toml at where it is now, then build again. Build stopped: nothing in "
+            f"{out_dir} changed.")
+        raise SystemExit(1)
+    from ..db.session import db_exists
+    if not db_exists():
+        return                                  # nothing scanned yet: no samples to miss
+    with session_scope() as s:
+        links = unplugged_links(s)
+    for link, target in links:
+        say(f"A linked folder is unavailable: {link} -> {target}.")
+    if links:
+        say(f"A drive that isn't plugged in? A build without it would leave out every sample "
+            f"there. Plug it in and build again, or delete the link and then "
+            f"`fourier tools db-stats --missing --prune`. Build stopped: nothing in {out_dir} changed.")
+        raise SystemExit(1)
 
 
 def _check_master_library(out_dir) -> None:
@@ -497,7 +506,7 @@ def _check_master_library(out_dir) -> None:
 def _check_missing_sources(out_dir) -> None:
     """Stop (exit 1) when more than MISSING_SOURCES_SHARE of the master's sources (its
     manifest) are gone from disk and still in the database unmarked: the build would pick
-    them again and fail to export them. Sources a walk marked missing, or that the
+    them again and fail to export them. Sources marked missing (missing_files), or that the
     database no longer has, don't count: the build leaves them out on its own."""
     import os as _os
     from sqlalchemy import text
@@ -560,8 +569,7 @@ def _export_failure_message(short: dict, out_dir) -> str:
            f"that's gone or can't be read (an unmounted drive, a moved or corrupt file), so the "
            f"build would be short. A drive that isn't mounted? Reconnect it and build again. "
            f"`fourier tools db-stats --missing` lists samples whose files are gone; once they're "
-           f"deleted or moved on purpose, `fourier tools scan` marks them for a library Sononym "
-           f"doesn't index.")
+           f"deleted or moved on purpose, `fourier tools db-stats --missing --prune` removes them.")
     if out_dir:
         msg += f" The master at {out_dir} is unchanged."
     return msg
@@ -680,7 +688,7 @@ def _os_basename(p):
     return _os.path.basename(p)
 
 
-def _scan_and_analyze(ctx, out_dir=None, allow_missing=False, jobs=None) -> None:
+def _scan_and_analyze(ctx, out_dir=None, jobs=None) -> None:
     """A build's first two stages: the library scan (as `fourier tools scan`), then every
     analysis step on what's new (as `fourier tools analyze`), with an estimate first when a
     lot is new. Without the CLAP model it stops before scanning: a build needs it. Each step
@@ -698,16 +706,7 @@ def _scan_and_analyze(ctx, out_dir=None, allow_missing=False, jobs=None) -> None
                          else "."), style="red", markup=False, highlight=False)
         raise SystemExit(1)
     _stage("Scan the library")
-    run_scan(allow_missing=True)
-    from .ingest import UNAVAILABLE
-    if UNAVAILABLE and not allow_missing:
-        n = len(UNAVAILABLE)
-        console.print(f"{n} linked folder{'' if n == 1 else 's'} in the library {'is' if n == 1 else 'are'} "
-                      f"unavailable (above): a build without {'it' if n == 1 else 'them'} would leave "
-                      f"out every sample there. Plug the drive in and build again, or build without "
-                      f"them with --allow-missing. Build stopped: nothing in {out_dir} changed.",
-                      style="red", markup=False, highlight=False, soft_wrap=True)
-        raise SystemExit(1)
+    run_scan()
     _stage("Analyze what's new")
     pending = {k: v for k, v in pending_estimate().items() if v}
     # Fourier's own roots (pYIN) cover the tonal one-shots, not every new sample: counted apart

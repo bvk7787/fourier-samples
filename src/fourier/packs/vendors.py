@@ -243,7 +243,7 @@ def describe(layouts: dict) -> str:
 
 def detect_folders(roots, cap: int = 20000) -> dict:
     """{library folder: detect()} from the files on disk (setup, doctor before a scan): the
-    first `cap` audio files under each folder, as the walk finds them."""
+    first `cap` audio files under each folder, as setup.survey finds them."""
     from ..cli.setup import survey
     out = {}
     for r in roots:

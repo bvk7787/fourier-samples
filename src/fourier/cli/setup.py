@@ -223,11 +223,11 @@ COUNT_CAP = 100_000      # audio files setup counts before it says "more than"
 
 def survey(roots, cap: int, packs: set | None = None, rels: list | None = None) -> tuple[int, int]:
     """(audio files, how many of them a cloud drive keeps only online) under roots, the
-    first `cap` audio files at most (one lstat each), as the library walk finds them
-    (ingest/walk.py): the readable formats (ingest/formats.py), dot files and folders left
-    out, a folder symlink followed when it leads out of the library folder (each real folder
-    once). `packs`, a set, gets each file's vendor/pack folders (the first two under its
-    root); `rels`, a list, each file's path under its root ("/"-separated)."""
+    first `cap` audio files at most (one lstat each): the readable formats
+    (ingest/formats.py), dot files and folders left out, a folder symlink followed when it
+    leads out of the library folder (each real folder once). `packs`, a set, gets each
+    file's vendor/pack folders (the first two under its root); `rels`, a list, each file's
+    path under its root ("/"-separated)."""
     from .. import platforms
     from ..ingest.formats import AUDIO_EXTS, readable_exts
     exts = tuple(readable_exts() or AUDIO_EXTS)
@@ -257,7 +257,7 @@ def survey(roots, cap: int, packs: set | None = None, rels: list | None = None) 
                 if e.is_symlink() and e.is_dir():
                     target = os.path.realpath(e.path)
                     if target == real_root or target.startswith(real_root.rstrip(os.sep) + os.sep):
-                        continue                # walked at its target, inside the library
+                        continue                # counted at its target, inside the library
                     stack.append((root, real_root, e.path, sub + e.name))
                 elif e.is_dir(follow_symlinks=False):
                     stack.append((root, real_root, e.path, sub + e.name))
@@ -1331,7 +1331,7 @@ def setup_estimate(n_files: int, session=None, jobs: int | None = None) -> tuple
 
 
 def _unreadable_files() -> dict:
-    """{file: why} under the library folders the last walk couldn't read (still there)."""
+    """{file: why} under the library folders left out as unreadable (still there)."""
     try:
         from ..ingest.importer import scan_errors
         from ..places import library_roots
@@ -1479,13 +1479,13 @@ def check_library(session) -> list[tuple]:
             out.append((FAIL, "library folder", f"{r}: can't be read (its permissions)"))
         else:
             out.append((OK, "library folder", str(r)))
-    from ..ingest.importer import unavailable_links
-    for link, target in unavailable_links([r for r in roots if r.is_dir()], session):  # type: ignore[attr-defined]
-        # what the scan says, and why a build stops (cli/ingest.scan_report, cli/build.py)
+    from ..places import unplugged_links
+    for link, target in unplugged_links(session):
+        # why a build stops (cli/build._check_library_roots)
         out.append((FAIL, "linked folder",
                     f"A linked folder is unavailable: {link} -> {target} (a drive that isn't plugged "
                     f"in?). A build without it would leave out every sample there, so it stops until "
-                    f"it's back, or builds without it with --allow-missing."))
+                    f"it's back."))
     has_audio = survey(roots, 1)[0] > 0
     if not has_audio and any(r.is_dir() for r in roots):  # type: ignore[attr-defined]
         from ..ingest.formats import readable_exts
@@ -1517,8 +1517,8 @@ def check_library(session) -> list[tuple]:
     if bad:
         shown = "; ".join(f"{p} ({w})" for p, w in list(bad.items())[:3])
         out.append((WARN, "unreadable files",
-                    f"{len(bad):,} audio file{'' if len(bad) == 1 else 's'} the last scan couldn't read "
-                    f"(corrupt or empty), left out of every build: {shown}"
+                    f"{len(bad):,} audio file{'' if len(bad) == 1 else 's'} the analysis couldn't read "
+                    f"(damaged), left out of every build: {shown}"
                     + (f"; ... and {len(bad) - 3:,} more" if len(bad) > 3 else "")))
     if other:
         out.append((INFO, "other libraries",
@@ -1628,7 +1628,7 @@ def _counts(s) -> dict:
 
 
 def present_count(s) -> int:
-    """The samples in the database a walk hasn't marked missing."""
+    """The samples in the database not marked missing (missing_files)."""
     from sqlalchemy import text
 
     from ..metadata.rows import not_missing
@@ -1687,7 +1687,7 @@ def check_analysis(session) -> list[tuple]:
 
 
 def analysed_count(session) -> int:
-    """Samples with a CLAP embedding, less the ones a walk marked missing: the ones a build
+    """Samples with a CLAP embedding, less the ones marked missing: the ones a build
     can place (metadata.rows.usable_count, what the library scale counts)."""
     if session is None:
         return 0

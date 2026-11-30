@@ -1,7 +1,9 @@
 """A file's identity is every byte of it (ingest/importer.py): files that start alike are two
 files, a rating covers only its own file's bytes, a file whose bytes change at its path is
 read and analyzed again (one only touched isn't), and a database from before keeps its
-analysis and is told apart where its first 8 KB collide. Invented names only."""
+analysis and is told apart where its first 8 KB collide. Each scan is Sononym's sync of a
+stand-in Sononym database listing the library's files as they are now (_scan). Invented
+names only."""
 from __future__ import annotations
 
 import os
@@ -16,7 +18,7 @@ from sqlalchemy import create_engine, text
 from fourier import places
 from fourier.db import migrations as M
 from fourier.db import session as S
-from fourier.db.models import Label, Sample, SampleFeatures
+from fourier.db.models import Sample, SampleFeatures
 from fourier.ingest import importer as IMP
 from fourier.metadata import rows as R
 from fourier.synthlib import write_sononym_db
@@ -56,6 +58,17 @@ def lib(tmp_path, monkeypatch):
     places.reset()
 
 
+def _scan(tmp_path, lib) -> dict:
+    """Sononym rescans the library: its database lists every file under lib with the size,
+    time and length it has now, and the sync reads it."""
+    rels = sorted(p.relative_to(lib).as_posix() for p in lib.rglob("*.wav"))
+    db = tmp_path / "sononym.db"
+    if db.exists():
+        db.unlink()
+    write_sononym_db(db, lib, rels)
+    return IMP.sync_from_sononym(sononym_db=db, library_root=lib)
+
+
 def _facts(tmp_path):
     with S.session_scope() as s:
         res = s.execute(text("SELECT * FROM samples"))
@@ -79,7 +92,7 @@ def _start_alike(lib):
 
 def test_files_that_start_alike_are_two_files(lib, tmp_path):
     _start_alike(lib)
-    IMP.scan_filesystem(lib)
+    _scan(tmp_path, lib)
     f = _facts(tmp_path)
     a, b, half = f["Qzv Clap A.wav"], f["Qzv Clap B.wav"], f["Qzv Clap A half.wav"]
     assert len({a["hash"], b["hash"], half["hash"]}) == 3              # three files
@@ -95,7 +108,7 @@ def test_a_rating_covers_only_its_own_files_bytes(lib, tmp_path):
     that only starts like it."""
     from fourier.packs.identity import Reach
     _start_alike(lib)
-    IMP.scan_filesystem(lib)
+    _scan(tmp_path, lib)
     with S.session_scope() as s:
         rows = {r.path: r for r in s.query(Sample).all()}
     a = str(lib / "Acme" / "Claps" / "Qzv Clap A.wav")
@@ -106,27 +119,28 @@ def test_a_rating_covers_only_its_own_files_bytes(lib, tmp_path):
 
 
 def _analyzed(sid):
-    """Stand-ins for what the analysis wrote of a sample (its features), beside a label of
-    Sononym's."""
+    """A stand-in for what the analysis wrote of a sample (its features). Sononym's labels
+    come with the sync."""
     with S.session_scope() as s:
         s.add(SampleFeatures(sample_id=sid, tempo_bpm=120.0, clap_model="m"))
-        s.add(Label(sample_id=sid, provider="sononym", kind="canonical", label="kick", rank=0))
 
 
 def _analysis(sid):
     with S.session_scope() as s:
         return (s.query(SampleFeatures).filter_by(sample_id=sid).count(),
-                sorted(p for (p,) in s.execute(text("SELECT provider FROM labels WHERE sample_id = :i"), {"i": sid})))
+                sorted({p for (p,) in s.execute(text("SELECT provider FROM labels WHERE sample_id = :i"),
+                                                {"i": sid})}))
 
 
 def test_a_file_changed_at_its_path_is_analyzed_again(lib, tmp_path):
     p = _hit(lib / "Acme" / "Kicks" / "Qzv Kick 03.wav", 60.0, seconds=0.5)
-    IMP.scan_filesystem(lib)
+    _scan(tmp_path, lib)
     sid = _facts(tmp_path)["Qzv Kick 03.wav"]["id"]
     _analyzed(sid)
     old = _facts(tmp_path)["Qzv Kick 03.wav"]
     _hit(p, 440.0, seconds=3.0, lead=0.0)                               # a pad now, at the same path
-    got = IMP.scan_filesystem(lib)
+    _bump(p, 2)
+    got = _scan(tmp_path, lib)
     new = _facts(tmp_path)["Qzv Kick 03.wav"]
     assert got.get("changed") == 1 and new["id"] == sid
     assert new["dur"] == pytest.approx(3.0) and new["hash"] != old["hash"] and new["size"] != old["size"]
@@ -135,22 +149,22 @@ def test_a_file_changed_at_its_path_is_analyzed_again(lib, tmp_path):
 
 def test_a_same_size_edit_after_the_first_8_kb_is_seen(lib, tmp_path):
     p = _hit(lib / "Acme" / "Loops" / "Qzv Loop.wav", 300.0, seconds=2.0)
-    IMP.scan_filesystem(lib)
+    _scan(tmp_path, lib)
     sid = _facts(tmp_path)["Qzv Loop.wav"]["id"]
     _analyzed(sid)
     _hit(p, 300.0, seconds=2.0, tail=(0.5, 450.0))                     # its last half second edited
     os.utime(p, ns=(os.stat(p).st_atime_ns, os.stat(p).st_mtime_ns + 2_000_000_000))
-    assert IMP.scan_filesystem(lib).get("changed") == 1 and _analysis(sid)[0] == 0
+    assert _scan(tmp_path, lib).get("changed") == 1 and _analysis(sid)[0] == 0
 
 
 def test_a_file_only_touched_keeps_its_analysis(lib, tmp_path):
     p = _hit(lib / "Acme" / "Kicks" / "Qzv Kick 04.wav", 60.0, seconds=0.5)
-    IMP.scan_filesystem(lib)
+    _scan(tmp_path, lib)
     sid = _facts(tmp_path)["Qzv Kick 04.wav"]["id"]
     _analyzed(sid)
     st = os.stat(p)
     os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns + 5_000_000_000))  # a copy that kept no times
-    got = IMP.scan_filesystem(lib)
+    got = _scan(tmp_path, lib)
     assert not got.get("changed") and _analysis(sid) == (1, ["sononym"])
     assert _facts(tmp_path)["Qzv Kick 04.wav"]["mtime"] == st.st_mtime_ns + 5_000_000_000
 
@@ -160,16 +174,15 @@ def test_a_database_from_before_keeps_its_analysis_and_tells_files_apart(lib, tm
     no file for them but those whose first 8 KB another file shares, and redoes no analysis."""
     _start_alike(lib)
     _hit(lib / "Acme" / "Pads" / "Qzv Pad.wav", 500.0, lead=0.0)          # no other starts like it
-    IMP.scan_filesystem(lib)
+    _scan(tmp_path, lib)
     with S.session_scope() as s:                                          # as migration 3 leaves them
         s.execute(text("UPDATE samples SET file_hash = quick_hash, file_mtime_ns = NULL"))
     for f in _facts(tmp_path).values():
         _analyzed(f["id"])
-    got = IMP.scan_filesystem(lib)
+    got = _scan(tmp_path, lib)
     f = _facts(tmp_path)
     assert not got.get("changed") and got.get("read_in_full") == 6      # the claps and the loops, not the pad
     assert f["Qzv Clap A.wav"]["hash"] != f["Qzv Clap B.wav"]["hash"] != f["Qzv Clap A half.wav"]["hash"]
-    assert all(x["mtime"] is not None for x in f.values())
     assert all(_analysis(x["id"])[0] == 1 for x in f.values())
 
 
@@ -210,22 +223,22 @@ def _edit_tail(p: Path):
 
 
 def test_a_same_size_edit_on_a_row_from_before_is_seen(lib, tmp_path):
-    """A row from before has no content hash to compare: after its first scan takes its time,
-    a moved time with the same size and first 8 KB counts as a change (an edit past the first
-    8 KB can't be told from a touch), so the analysis is redone."""
+    """A row from before has no content hash to compare: a moved time with the same size and
+    first 8 KB counts as a change (an edit past the first 8 KB can't be told from a touch),
+    so the analysis is redone."""
     p = _hit(lib / "Acme" / "Kicks" / "Qzv Kick 06.wav", 60.0, seconds=1.0, lead=0.0)
     q = _hit(lib / "Acme" / "Kicks" / "Qzv Kick 07.wav", 70.0, seconds=1.0, lead=0.0)
-    IMP.scan_filesystem(lib)
+    _scan(tmp_path, lib)
     _from_before()
     ids = {n: f["id"] for n, f in _facts(tmp_path).items()}
     for sid in ids.values():
         _analyzed(sid)
-    got = IMP.scan_filesystem(lib)                                      # the first scan after the upgrade
+    got = _scan(tmp_path, lib)                                      # the first scan after the upgrade
     assert not got.get("changed") and not got.get("read_in_full")
     _edit_tail(p)
     _bump(p)
     _bump(q)                                                            # only touched
-    got = IMP.scan_filesystem(lib)
+    got = _scan(tmp_path, lib)
     f = _facts(tmp_path)
     assert got.get("changed") == 2
     assert _analysis(ids["Qzv Kick 06.wav"])[0] == 0 and _analysis(ids["Qzv Kick 07.wav"])[0] == 0
@@ -233,7 +246,7 @@ def test_a_same_size_edit_on_a_row_from_before_is_seen(lib, tmp_path):
     _bump(q)                                                            # touched again: now it can tell
     with S.session_scope() as s:
         s.add(SampleFeatures(sample_id=ids["Qzv Kick 07.wav"], tempo_bpm=120.0))
-    assert not IMP.scan_filesystem(lib).get("changed") and _analysis(ids["Qzv Kick 07.wav"])[0] == 1
+    assert not _scan(tmp_path, lib).get("changed") and _analysis(ids["Qzv Kick 07.wav"])[0] == 1
 
 
 def test_a_stored_size_that_isnt_the_files_keeps_the_analysis(lib, tmp_path):
@@ -245,7 +258,7 @@ def test_a_stored_size_that_isnt_the_files_keeps_the_analysis(lib, tmp_path):
     c = _hit(lib / "Acme" / "Hats" / "Qzv Hat Cut.wav", 7000.0, seconds=2.0, lead=0.0)
     whole = c.read_bytes()
     c.write_bytes(whole[:len(whole) // 2])                              # a cut-off download
-    IMP.scan_filesystem(lib)
+    _scan(tmp_path, lib)
     _from_before()
     with S.session_scope() as s:
         s.execute(text("UPDATE samples SET file_size_bytes = NULL WHERE filename = 'Qzv Hat Null.wav'"))
@@ -255,7 +268,9 @@ def test_a_stored_size_that_isnt_the_files_keeps_the_analysis(lib, tmp_path):
     for sid in ids.values():
         _analyzed(sid)
     c.write_bytes(whole)                                                # ... downloaded in full since
-    got = IMP.scan_filesystem(lib)
+    for x in (a, b, c):                                                 # Sononym sees their times move
+        _bump(x, 2)
+    got = _scan(tmp_path, lib)
     f = _facts(tmp_path)
     assert got.get("changed") == 1 and _analysis(ids["Qzv Hat Cut.wav"])[0] == 0
     assert f["Qzv Hat Cut.wav"]["dur"] == pytest.approx(2.0)
@@ -269,7 +284,7 @@ def test_rows_an_older_version_writes_are_read_in_full_and_keep_their_analysis(l
     in file_hash and no quick_hash: the next open moves it to quick_hash, the next scan reads
     those files in full, and a later touch keeps their analysis."""
     _start_alike(lib)
-    IMP.scan_filesystem(lib)
+    _scan(tmp_path, lib)
     older = ("Qzv Clap B.wav", "Qzv Loop Fill.wav")
     with S.session_scope() as s:                                        # as an older version writes them
         s.execute(text("UPDATE samples SET file_hash = quick_hash, quick_hash = NULL, file_mtime_ns = NULL "
@@ -283,14 +298,14 @@ def test_rows_an_older_version_writes_are_read_in_full_and_keep_their_analysis(l
     S.init_db(db)                                                       # the next open
     f = _facts(tmp_path)
     assert all(f[n]["hash"] is None and f[n]["quick"] for n in older)
-    got = IMP.scan_filesystem(lib)
+    got = _scan(tmp_path, lib)
     f = _facts(tmp_path)
     assert not got.get("changed")
     assert f["Qzv Clap A.wav"]["hash"] != f["Qzv Clap B.wav"]["hash"]
     assert f["Qzv Loop.wav"]["hash"] != f["Qzv Loop Fill.wav"]["hash"]
     for n in older:
         _bump(lib / "Acme" / ("Claps" if "Clap" in n else "Loops") / n)
-    assert not IMP.scan_filesystem(lib).get("changed")
+    assert not _scan(tmp_path, lib).get("changed")
     assert all(_analysis(ids[n])[0] == 1 for n in older)
 
 
@@ -321,7 +336,7 @@ def _sync(tmp_path, lib, rows):
 
 
 def test_a_sononym_home_is_settled_on_its_first_sync_after_the_upgrade(lib, tmp_path):
-    """Sononym mode (no walk): the first sync after the upgrade reads in full the files whose
+    """The first sync after the upgrade reads in full the files whose
     first 8 KB another shares, though nothing is new in Sononym, and keeps their analysis; a
     size Sononym stores that isn't the file's doesn't stop it."""
     rels = ["Acme/Claps/Qzv Clap A.wav", "Acme/Claps/Qzv Clap B.wav", "Acme/Pads/Qzv Pad.wav"]
@@ -407,7 +422,7 @@ def test_the_clap_index_is_stale_when_a_samples_analysis_was_dropped(lib, tmp_pa
     monkeypatch.setenv("FOURIER_CLAP_INDEX", str(tmp_path / "clap_index.npz"))
     _hit(lib / "Acme" / "Kicks" / "Qzv Kick 1.wav", 60.0)
     _hit(lib / "Acme" / "Kicks" / "Qzv Kick 2.wav", 70.0)
-    IMP.scan_filesystem(lib)
+    _scan(tmp_path, lib)
     ids = sorted(f["id"] for f in _facts(tmp_path).values())
     with S.session_scope() as s:
         for i in ids:
@@ -454,20 +469,20 @@ def _shift(p: Path, ns: int):
     os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns + ns))
 
 
-def _upgraded(lib, tmp_path, n):
-    """n rows from before (the quick hash, then the time the first scan after the upgrade
-    took), each analyzed."""
+def _upgraded(lib, tmp_path, n, frac=123_456_789):
+    """n rows from before (the quick hash and the whole seconds of their time), each
+    analyzed. frac: the files' times past the whole second."""
     paths = [_hit(lib / "Acme" / "Kicks" / f"Qzv Kick {i:02}.wav", 50.0 + i, seconds=0.3, lead=0.0)
              for i in range(n)]
-    for p in paths:                                                     # times with a fraction of a second
+    for p in paths:
         st = os.stat(p)
-        os.utime(p, ns=(st.st_atime_ns, (st.st_mtime_ns // 10**9) * 10**9 + 123_456_789))
-    IMP.scan_filesystem(lib)
+        os.utime(p, ns=(st.st_atime_ns, (st.st_mtime_ns // 10**9 // 2) * 2 * 10**9 + frac))
+    _scan(tmp_path, lib)
     _from_before()
     ids = {n: f["id"] for n, f in _facts(tmp_path).items()}
     for sid in ids.values():
         _analyzed(sid)
-    got = IMP.scan_filesystem(lib)                                      # the first scan after the upgrade
+    got = _scan(tmp_path, lib)                                      # the first scan after the upgrade
     assert not got.get("changed") and not got.get("read_in_full")
     return paths, ids
 
@@ -476,34 +491,35 @@ def test_a_library_copied_without_its_times_keeps_its_analysis(lib, tmp_path):
     """Many rows from before whose times moved with the same size, first 8 KB and header at
     once are a copy or a restore that didn't keep the times: read in full, analysis kept, and
     counted (the scan says so in one line)."""
-    from fourier.cli.ingest import scan_report
+    from fourier.cli.ingest import times_moved_line
     paths, ids = _upgraded(lib, tmp_path, IMP.MANY_TIMES_MOVED + 1)
     for p in paths:
         _shift(p, 37 * 10**9 + 1)
-    got = IMP.scan_filesystem(lib)
+    got = _scan(tmp_path, lib)
     assert not got.get("changed") and got.get("times_moved") == len(paths)
     assert all(_analysis(sid)[0] == 1 for sid in ids.values())
     f = _facts(tmp_path)
     assert all(x["hash"] != x["quick"] for x in f.values())            # exact from here
-    lines = " ".join(t for t, _style in scan_report(got))
+    lines = times_moved_line(got["times_moved"])
     assert f"{len(paths)} file(s)" in lines and "analysis kept" in lines and "--force" in lines, lines
     _shift(paths[0], 5 * 10**9)                                         # touched again: the content hash decides
-    assert not IMP.scan_filesystem(lib).get("changed")
+    assert not _scan(tmp_path, lib).get("changed")
 
 
 @pytest.mark.parametrize("shift", ["hour", "dst-on-fat", "seconds-cut"])
 def test_a_clock_shift_on_a_row_from_before_keeps_its_analysis(lib, tmp_path, shift):
     """A time moved by whole hours (a drive's time zone or daylight saving time), or cut to
     whole seconds by a copy, is the same file when the size, first 8 KB and header are: even
-    for a few files."""
-    paths, ids = _upgraded(lib, tmp_path, 2)
+    for a few files. (A row from before keeps only the whole seconds of its time, so only a
+    file whose time has no fraction can be told apart from an edit.)"""
+    paths, ids = _upgraded(lib, tmp_path, 2, frac=0)
     for p in paths:
         st = os.stat(p)
         t = st.st_mtime_ns
         new = {"hour": t + 3600 * 10**9, "seconds-cut": t // 10**9 * 10**9,
                "dst-on-fat": (t // (2 * 10**9)) * 2 * 10**9 - 3600 * 10**9}[shift]
         os.utime(p, ns=(st.st_atime_ns, new))
-    got = IMP.scan_filesystem(lib)
+    got = _scan(tmp_path, lib)
     assert not got.get("changed") and not got.get("times_moved")
     assert all(_analysis(sid)[0] == 1 for sid in ids.values())
 
@@ -514,7 +530,7 @@ def test_a_few_moved_times_on_rows_from_before_are_taken_as_edits(lib, tmp_path)
     paths, ids = _upgraded(lib, tmp_path, 3)
     for p in paths:
         _shift(p, 37 * 10**9 + 1)
-    got = IMP.scan_filesystem(lib)
+    got = _scan(tmp_path, lib)
     assert got.get("changed") == 3 and not got.get("times_moved")
     assert all(_analysis(sid)[0] == 0 for sid in ids.values())
 
