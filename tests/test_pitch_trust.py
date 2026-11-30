@@ -7,6 +7,8 @@ reads pYIN where Sononym isn't sure. Invented names only."""
 import os
 from types import SimpleNamespace
 
+import pytest
+
 from fourier.packs import curate as C
 
 PACK = "/x/Acme/Qxvwz Synths"
@@ -60,6 +62,7 @@ def test_readings_agree_within_half_a_semitone_octaves_aside():
     assert not C._pitch_conflicts(9, 81.2)
 
 
+@pytest.mark.acceptance("A21")
 def test_a_name_backed_by_pyin_takes_pyins_cents(monkeypatch):
     _heard(monkeypatch, {"Qzv Lead A2.wav": 57.3, "Qzv Lead F#2.wav": 53.8, "Qzv Lead B2.wav": 47.02})
     rec = [_rec("Qzv Lead A2.wav"), _rec("Qzv Lead F#2.wav"), _rec("Qzv Lead B2.wav")]
@@ -75,6 +78,7 @@ def test_name_and_sononym_agree_against_a_semitone_off_pyin(monkeypatch):
     assert C._check_name_pitches([0], rec, "SYNTH") == 0 and rec[0]["retune"] == -3.2
 
 
+@pytest.mark.acceptance("A21")
 def test_sononym_and_pyin_agree_on_another_note(monkeypatch):
     """A pack labelled G that plays G#: retuned by pYIN to C and named for that C."""
     _heard(monkeypatch, {"Qzv Sub G3.wav": 44.2})
@@ -87,6 +91,7 @@ def test_sononym_and_pyin_agree_on_another_note(monkeypatch):
     assert C._renoted_stem("Qzv Sub G3", r["renote"]) == "Qzv Sub C4"
 
 
+@pytest.mark.acceptance("A21")
 def test_pyin_alone_against_the_name_keeps_the_pitch_and_names_its_note(monkeypatch):
     _heard(monkeypatch, {"Qzv Pad D#4.wav": 64.1, "Qzv Bell_c3.wav": 61.0})
     rec = [_rec("Qzv Pad D#4.wav"), _rec("Qzv Bell_c3.wav", tune=55.0)]
@@ -113,6 +118,7 @@ def test_sononym_alone_against_the_name_keeps_pitch_and_name(monkeypatch):
     assert rec[1]["retune"] == 1.0                       # a name nothing contradicts stands
 
 
+@pytest.mark.acceptance("A22")
 def test_a_capped_category_names_the_note_it_keeps(monkeypatch):
     """VOX moves at most 3 semitones: Sononym and pYIN agree on an F, 5 from C, so the file
     keeps its pitch and is named F."""

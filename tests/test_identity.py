@@ -4,6 +4,7 @@ them (copy prune, set cap, one note per C, round robins, kit takes). Invented na
 import os
 
 import numpy as np
+import pytest
 import soundfile as sf
 
 from fourier.packs import curate as C
@@ -104,6 +105,7 @@ def _over_budget(n):
     return rec, (lambda idxs, want: sorted(idxs, reverse=True)[:want])
 
 
+@pytest.mark.acceptance("A20")
 def test_a_keeper_named_in_round_1_stays_through_a_later_rounds_new_pick(monkeypatch):
     """Round 1 leaves Hit 2 out for Hit 1, and Hit 1 stays over budget; round 2 leaves Hit 5
     out for Hit 0, in another folder, and the first folder picks again: Hit 1 still stays
@@ -627,6 +629,7 @@ def test_every_copy_of_a_kick_in_four_editions_left_out_points_at_a_pick(monkeyp
     assert len(clusters[0]["_pick"]) == 3
 
 
+@pytest.mark.acceptance("A20")
 def test_a_copys_keeper_stays_when_one_note_per_c_picks_its_folder_again(monkeypatch):
     """Two copy keepers held in a folder of 3; a note leaves it and the new pick holds one
     keeper and names the other last: both stay."""

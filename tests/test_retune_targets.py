@@ -4,6 +4,8 @@ import os
 
 import numpy as np
 
+import pytest
+
 from fourier.packs import curate as C
 
 PACK = "/x/Acme/Qxvwz Keys"
@@ -17,6 +19,7 @@ def _rec(name, category="STABS", tune=None, **kw):
 
 # --- 1. the shorter direction ----------------------------------------------------------------
 
+@pytest.mark.acceptance("A22")
 def test_flat_fs_goes_down_sharp_or_exact_fs_goes_up():
     assert C._retune_shift("SYNTH", "Lead.wav", 65.51) == (-5.51, "detect")       # not +6.49
     assert C._retune_shift("SYNTH", "Lead.wav", 66.3) == (5.7, "detect")
@@ -29,6 +32,7 @@ def test_flat_fs_goes_down_sharp_or_exact_fs_goes_up():
     assert C._retune_shift("VOX", "Vqx F#2 Ah.wav", 42.4) == (None, None)
 
 
+@pytest.mark.acceptance("A22")
 def test_every_shift_takes_the_nearer_way_and_other_notes_unchanged():
     for midi in np.arange(36.0, 48.0, 0.05):
         rt, _ = C._retune_shift("SYNTH", "Lead.wav", float(midi))
@@ -43,6 +47,7 @@ def test_every_shift_takes_the_nearer_way_and_other_notes_unchanged():
 
 # --- 2. one note per C a set lands on --------------------------------------------------------
 
+@pytest.mark.acceptance("A23")
 def test_set_notes_retuned_onto_one_c_keep_one():
     names = ["Qxvwz Chord F#2.wav", "Qxvwz Chord A#2.wav", "Qxvwz Chord C3.wav",
              "Qxvwz Chord D#3.wav", "Qxvwz Chord E3.wav"]
@@ -51,6 +56,7 @@ def test_set_notes_retuned_onto_one_c_keep_one():
     assert n == 4 and groups == [[2]]                          # C3 needs no shift: it stays
 
 
+@pytest.mark.acceptance("A23")
 def test_one_per_c_prefers_smallest_shift_and_keeps_other_cs():
     names = ["Qxvwz Chord A#2.wav", "Qxvwz Chord D3.wav", "Qxvwz Chord G3.wav", "Qxvwz Chord A3.wav"]
     rec = [_rec(n) for n in names]                             # A#2 +2, D3 -2 -> C3; G3 +5, A3 +3 -> C4
@@ -58,6 +64,7 @@ def test_one_per_c_prefers_smallest_shift_and_keeps_other_cs():
     assert n == 2 and groups == [[0, 3]]                       # tie at 2: the lower note (set order)
 
 
+@pytest.mark.acceptance("A23", "A27")
 def test_one_per_c_keeps_layers_of_the_kept_note_and_keeps():
     rec = [_rec("Qxvwz Chord C3 v1.wav"), _rec("Qxvwz Chord C3 v2.wav"),
            _rec("Qxvwz Chord B2 v2.wav", pin=True), _rec("Qxvwz Chord D3 v2.wav")]

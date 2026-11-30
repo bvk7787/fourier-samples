@@ -18,6 +18,7 @@ def _beats(n, bpm, extra_s=0.0):
 
 # --- the name's tempo only where the length agrees ----------------------------------------------
 
+@pytest.mark.acceptance("A24")
 @pytest.mark.parametrize("name, dur, son, lib, want", [
     ("Qxvwz Beat 120bpm.wav", _beats(16, 120), None, None, (120.0, "name")),
     ("Qzv Fill 96bpm.wav", _beats(2, 96), None, None, (96.0, "name")),            # a 2-beat fill
@@ -81,6 +82,7 @@ def test_silence_before_the_downbeat_or_after_the_loop_keeps_the_name_tempo(tmp_
     assert C._quiet_ends(str(tmp_path / "gone.wav")) == (0.0, 0.0)
 
 
+@pytest.mark.acceptance("A24")
 def test_the_tolerance_is_in_milliseconds_and_beats():
     assert C._name_tempo_fits(_beats(16, 120, 0.009), 120.0, True)
     assert not C._name_tempo_fits(_beats(16, 120, 0.012), 120.0, True)        # 12 ms over
@@ -89,6 +91,21 @@ def test_the_tolerance_is_in_milliseconds_and_beats():
     assert not C._name_tempo_fits(_beats(6, 120), 120.0, False)             # a bare number: whole bars
     assert C._name_tempo_fits(_beats(6, 120), 120.0, True)
     assert not C._whole_beats(_beats(0.5, 120), 120.0)                        # under one beat
+
+
+@pytest.mark.acceptance("A24")
+def test_a_drum_loop_with_no_tempo_its_length_fits_is_left_out():
+    """A drum loop needs a tempo it is whole beats at; PHRASES files the rest as free tempo."""
+    from types import SimpleNamespace
+
+    from fourier.packs.curate_config import CATEGORIES
+
+    def row(name, dur, son=None, lib=None):
+        return SimpleNamespace(filename=name, duration_s=dur, bpm=son, tempo_bpm=lib, harmonicity=0.1, path=None)
+    odd = row("Qxvwz Odd 101bpm.wav", 7.2, lib=136.0)              # 3 bars at 100: nothing fits
+    assert C._after_gate(odd, CATEGORIES["DRUMLOOPS"]) == ("no_tempo", None)
+    assert C._after_gate(odd, CATEGORIES["PHRASES"]) is None
+    assert C._after_gate(row("Qxvwz Beat 120bpm.wav", _beats(16, 120)), CATEGORIES["DRUMLOOPS"]) is None
 
 
 def test_folding_never_leaves_half_a_beat():
@@ -150,6 +167,7 @@ def _verify(tmp_path, loops):
     return {r.check: r for r in res}
 
 
+@pytest.mark.acceptance("A24")
 def test_verify_checks_each_loops_bar_math(tmp_path):
     good = [("DRUMLOOPS", "Qxvwz Beat 120bpm.wav", _beats(16, 120), {"bpm": 120.0, "bpm_src": "name"}),
             ("DRUMLOOPS", "Qzv Break.wav", _beats(8, 87.3, 0.008), {"bpm": 87.3, "bpm_src": "sononym",

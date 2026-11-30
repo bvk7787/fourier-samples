@@ -32,3 +32,18 @@ in the same pull request, with its test written first.
 | A17 | `fourier sync` copies only a finished render, keeps files the device changed, and `--delete` removes only unchanged files it put there. | tests |
 | A18 | Once downloaded, the CLAP model loads with no network. | tests |
 | A19 | Without a readable Sononym database, scan, build and doctor stop before writing anything, with one line on how to point at it. | tests |
+
+## The music
+
+What a musician hears, or can check, in the curated set. The numbers are the code's own limits.
+
+| ID | A musician can rely on this | Checked by |
+|----|-----------------------------|------------|
+| A20 | When a category picks one recording twice (two editions, or a shorter cut), the longer one stays, then the 24-bit one over the 16-bit, and the copy left out names its keeper, which stays in the master. | tests |
+| A21 | A tonal one-shot tuned to C lands within 5 cents of C where Fourier's own pitch reading backs its note, and a note in its name that Sononym and that reading both contradict never sets its tuning. | tests |
+| A22 | Tuning moves a one-shot at most a tritone, and vocals, piano and acoustic sounds at most 3 semitones plus fine tuning, so one of those further from C keeps its own pitch. | tests |
+| A23 | Of a multisample set's notes that tuning would put on the same C, one stays (the one moved least, with its velocity layers), within a category and across categories. | tests |
+| A24 | A loop is filed at a tempo only when it plays whole beats at that tempo, within 10 ms over the loop with its silent ends aside, and a drum loop that fits no tempo is left out. | tests |
+| A25 | A loop is brought up to -20 dBFS RMS where it can be: raised by at most 18 dB, limited by at most 3 dB, never over -1 dBFS. | tests |
+| A26 | No folder holds more than 120 files, and a category keeps to 12 folders (an additive build up to 14), apart from the drum loops and phrases, which take a folder per tempo range. | tests |
+| A27 | A file rated Keep stays where it was rated at every build, even as a copy, a second note of its set on one C or past its folder's share; only the hard limits in principle 4 override it. The 120-file folder cap is a hard limit too: verify fails a folder over it, Keeps included. | tests |
