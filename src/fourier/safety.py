@@ -177,12 +177,9 @@ def _overlaps(a, b) -> bool:
     return _contains(a, b) or _contains(b, a)
 
 
-def _root_refused(r: PurePath, allow_drive_root: bool = False) -> bool:
-    """r is a file-system root. A drive root (E:\\ on Windows) may be allowed as a card
-    volume; "/" never is."""
-    if r != type(r)(r.anchor):
-        return False
-    return not (allow_drive_root and r.drive)
+def _root_refused(r: PurePath) -> bool:
+    """r is the file-system root."""
+    return r == type(r)(r.anchor)
 
 
 # ---------------------------------------------------------------------------
@@ -259,14 +256,14 @@ def is_library_path(p) -> bool:
     r = _resolve(p)
     if any(_overlaps(r, lib) for label, lib in _places() if label == "a library folder"):
         return True
-    names = {_norm(n.strip("/\\"), True) for n in _library_names()}
+    names = {_norm(n.strip("/"), True) for n in _library_names()}
     return any(_norm(part, True) in names for part in r.parts)
 
 
-def check_not_personal(p, what: str, allow_drive_root: bool = False) -> Path:
+def check_not_personal(p, what: str) -> Path:
     """Refuse the filesystem root, the home folder and anything holding it."""
     r = _resolve(p)
-    if _root_refused(r, allow_drive_root) or _contains(r, _resolve("~")):
+    if _root_refused(r) or _contains(r, _resolve("~")):
         raise UnsafePath(f"{what} can't be {r}: pick a folder of its own")
     return r
 
@@ -716,11 +713,11 @@ def _card_layout(d: PurePath, vol: PurePath) -> None:
 
 def check_card_dest(dest, volume, render_dir, delete: bool, device_id: str | None = None) -> Path:
     """A card folder `fourier sync` may copy into (and prune with --delete): inside a volume
-    that isn't the file-system root or the home folder (a drive root like E:\\ is fine), clear
+    that isn't the file-system root or the home folder, clear
     of Fourier's own places, the master, the releases and the library, and, for --delete,
     holding no file that isn't in this render or recorded by an earlier sync to this same
     card (card_record): anything else is someone's own and is never deleted."""
-    vol = check_not_personal(volume, "the card volume", allow_drive_root=True)
+    vol = check_not_personal(volume, "the card volume")
     d = _resolve(dest)
     _card_layout(d, vol)
     if _contains(d, vol):

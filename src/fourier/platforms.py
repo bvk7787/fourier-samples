@@ -1,17 +1,16 @@
-"""What differs between macOS, Linux and Windows, in one place.
+"""What differs between macOS and Linux, in one place.
 
 - cloud_synced(path): whether a folder is kept in sync by a cloud drive (iCloud Drive, a
   macOS File Provider folder such as Dropbox, OneDrive or Google Drive, or those apps' own
   folders). A release is staged outside it and moved in with one rename (publish).
 - cloud_only(path) / materialize(paths, log): whether a file is a cloud drive's placeholder
-  whose content isn't on this machine (iCloud's "Optimize Mac Storage", OneDrive Files
-  On-Demand, Dropbox online-only), and fetching such files by reading them through. A read
+  whose content isn't on this machine (iCloud's "Optimize Mac Storage", a File Provider's
+  online-only files), and fetching such files by reading them through. A read
   that starts the download can fail or see an unreadable file, so a build fetches its
   picks first instead of letting a read do it.
-- mount_points(): where removable cards show up (/Volumes, /media/<user>, /run/media/<user>,
-  drive letters).
-- sync_tree(...) / copy_tree(...): rsync when it's installed (as before), else the same
-  copy in Python, so publish works where rsync doesn't exist (Windows).
+- mount_points(): where removable cards show up (/Volumes, /media/<user>, /run/media/<user>).
+- sync_tree(...) / copy_tree(...): rsync when it's installed, else the same copy in Python
+  (a Linux without rsync).
 - copy_file_whole(src, dst): one file copied through a temporary file and renamed into
   place, without extended attributes (card sync, which decides file by file what to copy).
 - dir_mtimes_reliable(path): whether the file system a folder is on updates a folder's
@@ -20,7 +19,7 @@
 - open_path(path, text): a folder in the file browser (Finder), or a text file in the
   system's text editor (`fourier open`, `fourier config edit`).
 - process_pool(workers, ...): worker processes started the platform's way (fork on Linux
-  before Python 3.14, spawn on macOS and Windows, forkserver on Linux from 3.14). A worker
+  before Python 3.14, spawn on macOS, forkserver on Linux from 3.14). A worker
   forked from a process that already ran torch runs it on one thread: torch's OpenMP
   threads don't survive a fork, and a second thread would wait for them forever.
 """
@@ -45,7 +44,7 @@ CLOUD_MARKERS = (
 
 def cloud_synced(path) -> str | None:
     """The cloud drive that syncs this folder, or None."""
-    p = str(path).replace("\\", "/")
+    p = str(path)
     p = p if p.endswith("/") else p + "/"
     for frag, name in CLOUD_MARKERS:
         if frag in p:
@@ -55,23 +54,14 @@ def cloud_synced(path) -> str | None:
 
 # macOS: the file's content lives only in the cloud (sys/stat.h SF_DATALESS)
 SF_DATALESS = 0x40000000
-# Windows: a placeholder the cloud provider fills on access (winnt.h)
-FILE_ATTRIBUTE_OFFLINE = 0x00001000
-FILE_ATTRIBUTE_RECALL_ON_OPEN = 0x00040000
-FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS = 0x00400000
-_WIN_CLOUD_ONLY = (FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS | FILE_ATTRIBUTE_RECALL_ON_OPEN
-                   | FILE_ATTRIBUTE_OFFLINE)
 
 
 def stat_cloud_only(st, system: str | None = None) -> bool:
     """Whether a stat result (os.lstat, DirEntry.stat(follow_symlinks=False)) is a cloud-only
-    placeholder: SF_DATALESS on macOS, a recall-on-access or offline attribute on Windows;
-    never elsewhere."""
+    placeholder: SF_DATALESS on macOS; never on Linux."""
     system = system or sys.platform
     if system == "darwin":
         return bool(getattr(st, "st_flags", 0) & SF_DATALESS)
-    if system.startswith("win"):
-        return bool(getattr(st, "st_file_attributes", 0) & _WIN_CLOUD_ONLY)
     return False
 
 
@@ -116,8 +106,6 @@ def mount_points() -> list[Path]:
     """Folders where removable volumes (SD cards, USB drives) appear on this system."""
     if sys.platform == "darwin":
         roots = [Path("/Volumes")]
-    elif sys.platform.startswith("win"):
-        return [Path(f"{c}:\\") for c in "DEFGHIJKLMNOPQRSTUVWXYZ" if os.path.exists(f"{c}:\\")]
     else:
         user = os.environ.get("USER") or ""
         roots = [Path("/media") / user, Path("/run/media") / user, Path("/media"), Path("/mnt")]
@@ -134,8 +122,6 @@ def _volume_roots() -> list[Path]:
     """The folders removable and network volumes are mounted under, most specific first."""
     if sys.platform == "darwin":
         return [Path("/Volumes")]
-    if sys.platform.startswith("win"):
-        return []
     user = os.environ.get("USER") or ""
     return ([Path("/run/media") / user, Path("/media") / user] if user else []) + \
         [Path("/media"), Path("/mnt")]
@@ -207,7 +193,7 @@ def sync_tree(src, dst, delete=False, skip_dotfiles=True, dry_run=False,
     the old one, times are kept, extended
     attributes are not (so macOS writes no "._" twins onto a FAT/exFAT card); with delete,
     files and folders dst has and src doesn't go. Returns (return code, changes)."""
-    src, dst = str(src).rstrip("/\\"), str(dst).rstrip("/\\")
+    src, dst = str(src).rstrip("/"), str(dst).rstrip("/")
     rsync = shutil.which("rsync") if use_rsync is not False else None
     if rsync:
         args = [rsync, "-rt"] + (["--exclude=.*"] if skip_dotfiles else []) \
@@ -271,7 +257,7 @@ def copy_file_whole(src, dst, tmp_suffix: str = ".fourier-tmp") -> None:
 def copy_tree(src, dst, exclude_top=(), dry_run=False, use_rsync: bool | None = None) -> tuple[int, list[str]]:
     """Copy src to dst whole, like `rsync -a --exclude=/<name>`: permissions and times kept,
     the top-level names in exclude_top left out. Returns (return code, messages)."""
-    src, dst = str(src).rstrip("/\\"), str(dst).rstrip("/\\")
+    src, dst = str(src).rstrip("/"), str(dst).rstrip("/")
     rsync = shutil.which("rsync") if use_rsync is not False else None
     if rsync:
         args = [rsync, "-a"] + (["--dry-run"] if dry_run else []) \
@@ -298,7 +284,7 @@ RELIABLE_DIR_MTIME_FS = frozenset({"apfs", "hfs", "ext2", "ext3", "ext4", "xfs",
 
 def _mounts() -> list[tuple[str, str]]:
     """(mount point, file system type) for this system, longest mount point first; [] when
-    it can't be read (Windows: never read)."""
+    it can't be read."""
     out = []
     if sys.platform.startswith("linux"):
         try:
@@ -351,23 +337,17 @@ def file_browser() -> str:
     """What this system calls its file browser, for messages."""
     if sys.platform == "darwin":
         return "Finder"
-    if sys.platform.startswith("win"):
-        return "File Explorer"
     return "your file manager"
 
 
 def open_path(path, text: bool = False) -> list[str] | None:
     """Show a folder in the file browser, or open a text file in the system's text editor
-    (macOS: Finder, or TextEdit with `open -t`; Linux: xdg-open; Windows: the associated
-    app). Returns the command run, or None when this system has no way to open it."""
+    (macOS: Finder, or TextEdit with `open -t`; Linux: xdg-open). Returns the command run, or None when this system has no way to open it."""
     p = str(path)
     if sys.platform == "darwin":
         cmd = ["open", "-t", p] if text else ["open", p]
         subprocess.run(cmd, check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         return cmd
-    if sys.platform.startswith("win"):
-        os.startfile(p)                                     # type: ignore[attr-defined]
-        return ["start", p]
     if not shutil.which("xdg-open"):
         return None
     cmd = ["xdg-open", p]

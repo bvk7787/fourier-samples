@@ -29,39 +29,14 @@ def builds_dir() -> Path:
 
 
 def archived() -> list[Path]:
-    """This library's archived builds, oldest first: the manifests in builds_dir() less those
-    whose sources all sit under none of the configured library folders (another config's
-    library sharing this home). One with no sources, or a config with no library, counts."""
-    arch = sorted(builds_dir().glob("*.json")) if builds_dir().exists() else []
-    return [p for p in arch if _of_this_library(p)]
+    """The archived builds, oldest first."""
+    return sorted(builds_dir().glob("*.json")) if builds_dir().exists() else []
 
 
 def latest_archived() -> Path | None:
-    """This library's latest archived build (archived()), or None."""
-    arch = sorted(builds_dir().glob("*.json")) if builds_dir().exists() else []
-    for p in reversed(arch):            # the newest first: usually the one
-        if _of_this_library(p):
-            return p
-    return None
-
-
-_SAMPLED = 50          # sources an archived build is judged by
-
-
-def _of_this_library(p: Path) -> bool:
-    from .. import places
-    try:
-        roots, names = places.library()
-        if not roots and not names:
-            return True
-        doc = manifests.read(p)
-    except Exception:
-        return True
-    srcs = [e.get("src") for c in (doc.get("categories") or {}).values()
-            for e in (c.get("entries") or [])[:_SAMPLED] if e.get("src")][:_SAMPLED]
-    if not srcs:
-        return True
-    return any(places.in_library(x) or places.library_root_of(x) is not None for x in srcs)
+    """The latest archived build, or None."""
+    arch = archived()
+    return arch[-1] if arch else None
 
 
 def load_manifest(ref) -> dict:
@@ -206,7 +181,7 @@ def _stamp(doc) -> str:
 
 
 def previous_build(doc) -> dict | None:
-    """The archived build before this one (doc, a manifest): this library's latest archived
+    """The archived build before this one (doc, a manifest): the home's latest archived
     build older than doc's build time, or None (none, or doc has no build time)."""
     if not doc.get("generated"):
         return None

@@ -256,10 +256,8 @@ def walk(root, exts, *, cache: dict | None = None, own: set | None = None,
 
 
 def _sort_key(rel: str) -> tuple:
-    """Path order as pathlib sorts paths under one folder: by parts (case folded on
-    Windows, as PureWindowsPath compares)."""
-    parts = rel.split("/")
-    return tuple(p.lower() for p in parts) if os.name == "nt" else tuple(parts)
+    """Path order as pathlib sorts paths under one folder: by parts."""
+    return tuple(rel.split("/"))
 
 
 def own_folders() -> set:

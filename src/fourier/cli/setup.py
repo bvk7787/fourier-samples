@@ -113,7 +113,7 @@ def _unquote(s: str) -> str:
 def _unescape(s: str) -> str:
     """A path as a terminal pastes a folder dragged into it (macOS Terminal: a backslash
     before each space and bracket, and a space after), as it is on disk."""
-    return s if os.name == "nt" else re.sub(r"\\(.)", r"\1", s).strip()
+    return re.sub(r"\\(.)", r"\1", s).strip()
 
 
 def folder_answers(values) -> list[str]:
@@ -158,13 +158,12 @@ def _one_answer(raw: str) -> list[str]:
     for cand in (raw, _unquote(raw), _unescape(_unquote(raw))):
         if is_dir(cand):
             return [cand]
-    if os.name != "nt":
-        try:
-            parts = shlex.split(raw)
-        except ValueError:
-            parts = []
-        if len(parts) > 1 and all(is_dir(p) for p in parts):
-            return parts
+    try:
+        parts = shlex.split(raw)
+    except ValueError:
+        parts = []
+    if len(parts) > 1 and all(is_dir(p) for p in parts):
+        return parts
     pieces = raw.split(",") if "," in raw else [raw]
     return [q for q in (_unescape(_unquote(x)) for x in pieces) if q]
 
@@ -714,9 +713,9 @@ def pin_cpu_torch(tool: str | None) -> None:
 
 
 def torch_size() -> str:
-    """What PyTorch takes here: the build setup installs is the CPU one on macOS, on Windows
-    (PyPI's) and on Linux without an NVIDIA GPU, about 200 MB to download; on Linux with an
-    NVIDIA GPU, the CUDA build with NVIDIA's libraries, several GB."""
+    """What PyTorch takes here: the build setup installs is the CPU one on macOS and on Linux
+    without an NVIDIA GPU, about 200 MB to download; on Linux with an NVIDIA GPU, the CUDA
+    build with NVIDIA's libraries, several GB."""
     if sys.platform.startswith("linux") and not cpu_only_torch():
         return "PyTorch with CUDA (for the NVIDIA GPU here) is several GB"
     if sys.platform.startswith("linux"):
@@ -1110,7 +1109,7 @@ def _config_steps(w: _Wizard, target: Path, library, devices, outputs: dict, rep
     while True:
         if not devs and not bad:
             devs, bad = pick_devices([w.ask("Which devices? (numbers or names, comma-separated)",
-                                            default="generic_48k" if w.yes else None)],
+                                            default="generic_folder" if w.yes else None)],
                                      known, names)
         if not bad:
             break
@@ -1780,7 +1779,7 @@ def check_clap(session) -> list[tuple]:
 
 # the package's generic profiles: unverified on purpose (no device, no manual), so doctor
 # names them as INFO, where a device's own unverified profile is a WARN
-GENERIC_PROFILES = ("generic_folder", "generic_sd_card", "generic_44k", "generic_48k")
+GENERIC_PROFILES = ("generic_folder", "generic_sd_card")
 
 
 def check_devices(devices: list[str]) -> list[tuple]:

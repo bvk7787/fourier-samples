@@ -23,17 +23,8 @@ def test_macos_dataless_flag():
     assert not P.stat_cloud_only(SimpleNamespace(), "darwin")                      # no st_flags
 
 
-@pytest.mark.parametrize("attr", [0x00400000, 0x00040000, 0x1000])
-def test_windows_placeholder_attributes(attr):
-    assert P.stat_cloud_only(SimpleNamespace(st_file_attributes=attr | 0x20), "win32")
-
-
-def test_windows_ordinary_file_and_other_systems():
-    assert not P.stat_cloud_only(SimpleNamespace(st_file_attributes=0x20), "win32")  # ARCHIVE
-    assert not P.stat_cloud_only(SimpleNamespace(st_file_attributes=0x400), "win32")  # a reparse point alone
-    # the same bits mean nothing on Linux
-    assert not P.stat_cloud_only(SimpleNamespace(st_flags=0x40000000, st_file_attributes=0x1000),
-                                 "linux")
+def test_linux_has_no_placeholders():
+    assert not P.stat_cloud_only(SimpleNamespace(st_flags=0x40000000), "linux")
 
 
 def test_cloud_only_never_raises(tmp_path, monkeypatch):
@@ -285,7 +276,7 @@ def test_doctor_warns_about_cloud_only_library_files(tmp_path, monkeypatch):
     assert "(the first 2 checked)" in detail
     assert check_cloud_only([tmp_path / "gone"]) == []
     cfg = tmp_path / "fourier.toml"
-    cfg.write_text(f'library = ["{lib}"]\ndevices = ["generic_48k"]\n')
+    cfg.write_text(f'library = ["{lib}"]\ndevices = ["generic_folder"]\n')
     monkeypatch.setenv("FOURIER_CONFIG", str(cfg))
     monkeypatch.delenv("FOURIER_LIBRARY", raising=False)
     places.reset()

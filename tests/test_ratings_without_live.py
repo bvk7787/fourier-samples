@@ -209,21 +209,28 @@ def test_a_build_writes_no_live_sidecars_without_live(env, tmp_path, monkeypatch
     assert _sidecars(m) == [f"KICKS/round/Ableton Folder Info/{LIVE_USER_XMP}"]
 
 
-@pytest.mark.parametrize("encoding, bom, newline", [
-    ("utf-8", b"", "\n"), ("utf-8", b"\xef\xbb\xbf", "\r\n"),       # Excel's "CSV UTF-8"
-    ("cp1252", b"", "\r\n"), ("latin-1", b"", "\n"),                # Excel's "CSV" on Windows
-    ("utf-16-le", b"\xff\xfe", "\r\n"), ("utf-16-be", b"\xfe\xff", "\n"),   # "Unicode text"
-    ("utf-8", b"", "\r")])                                          # old Mac line endings
-def test_import_reads_what_spreadsheets_save(env, tmp_path, encoding, bom, newline):
+@pytest.mark.parametrize("bom, newline", [
+    (b"", "\n"), (b"\xef\xbb\xbf", "\r\n"),        # Excel's "CSV UTF-8"
+    (b"", "\r")])                                    # old Mac line endings
+def test_import_reads_what_spreadsheets_save(env, tmp_path, bom, newline):
     m, store = env
     csv = tmp_path / "ratings.csv"
     rows = ["path,rating,category,note", "Tone Kick 01,keep,,café crème",
             "Tone Snare 01,misfiled,CLAPS,naïve"]
-    csv.write_bytes(bom + newline.join(rows).encode(encoding) + newline.encode(encoding))
+    csv.write_bytes(bom + newline.join(rows).encode() + newline.encode())
     r = _cli("import", str(csv), "--from", str(m))
     assert r.exit_code == 0, r.output
     assert "rated 2 files (1 keep, 0 drop, 1 misfiled)" in r.output, r.output
     assert load_store(store)["ratings"][f"{LIB}/Tone Snare 01.wav"]["target"] == "CLAPS"
+
+
+def test_import_refuses_a_file_that_isnt_utf8(env, tmp_path):
+    m, store = env
+    csv = tmp_path / "ratings.csv"
+    csv.write_bytes("path,rating\nTone Kick 01,keep,café\n".encode("cp1252"))
+    r = _cli("import", str(csv), "--from", str(m))
+    assert r.exit_code == 2 and "isn't UTF-8: save it as CSV UTF-8" in r.output, r.output
+    assert not os.path.exists(store)
 
 
 def test_import_refuses_rows_that_disagree(env, tmp_path):

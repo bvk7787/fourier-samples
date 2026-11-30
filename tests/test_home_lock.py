@@ -119,7 +119,6 @@ sys.stdin.read()
 """
 
 
-@pytest.mark.skipif(not hasattr(os, "fork"), reason="no fork")
 def test_a_worker_left_by_a_killed_run_doesnt_keep_the_lock(monkeypatch, tmp_path):
     """A run killed outright (kill -9, the OOM killer) can leave forked pool workers behind;
     they don't hold its lock, so the next run goes ahead."""
@@ -138,11 +137,9 @@ def test_a_worker_left_by_a_killed_run_doesnt_keep_the_lock(monkeypatch, tmp_pat
 
 def test_a_holder_thats_gone_is_named_as_gone(tmp_path):
     """When the lock's recorded process has ended (a worker it left holds the lock), the stop
-    line says so and how to find the leftover; another machine's holder: how to clear it."""
+    line says so and how to find the leftover."""
     gone = homelock.describe(tmp_path, {"pid": 2 ** 22 + 7, "command": "fourier build"})
     assert "has ended" in gone and "pgrep -fl fourier" in gone
-    other = homelock.describe(tmp_path, {"pid": 5, "host": "zorbl-host", "command": "fourier build"})
-    assert "on zorbl-host" in other and "fourier.lock" in other
 
 
 def test_one_run_after_another(monkeypatch, tmp_path):
@@ -151,37 +148,12 @@ def test_one_run_after_another(monkeypatch, tmp_path):
         assert r.exit_code == 0 and ran, r.output
 
 
-def _no_os_locks(monkeypatch):
+def test_a_home_that_cant_lock_stops_with_one_line(monkeypatch, tmp_path):
     def fail(fd):
         raise OSError(37, "No locks available")
     monkeypatch.setattr(homelock, "_os_lock", fail)
-
-
-def test_without_os_locks_a_dead_pid_is_taken_over(monkeypatch, tmp_path):
-    _no_os_locks(monkeypatch)
-    p = subprocess.Popen([sys.executable, "-c", "pass"])
-    p.wait()
-    home = tmp_path / "home"
-    home.mkdir()
-    (home / homelock.LOCK_NAME).write_text(json.dumps(
-        {"pid": p.pid, "host": __import__("socket").gethostname(), "command": "fourier build"}))
-    homelock.hold("fourier build", home)
-    try:
-        assert json.loads((home / homelock.LOCK_NAME).read_text())["pid"] == os.getpid()
-    finally:
-        homelock.release(home)
-
-
-def test_without_os_locks_a_live_pid_holds(monkeypatch, tmp_path):
-    _no_os_locks(monkeypatch)
-    home = tmp_path / "home"
-    home.mkdir()
-    (home / homelock.LOCK_NAME).write_text(json.dumps(
-        {"pid": os.getppid(), "host": __import__("socket").gethostname(),
-         "command": "fourier publish", "started": "2026-01-02T03:04:05"}))
-    with pytest.raises(homelock.HomeBusy) as e:
-        homelock.hold("fourier build", home)
-    assert "`fourier publish` (pid" in str(e.value) and "started 2026-01-02 03:04:05" in str(e.value)
+    with pytest.raises(homelock.NoLocks, match="No locks available.*local disk"):
+        homelock.hold("fourier build", tmp_path / "home")
 
 
 @pytest.mark.parametrize("args", [["sync", "m8_tracker", "{tmp}/card"],

@@ -973,22 +973,13 @@ CSV_SCOPE = ("scope",)
 
 
 def _csv_text(csv_path) -> str:
-    """A CSV file's text, whichever encoding a spreadsheet saved it in: UTF-16 by its byte
-    order mark, else UTF-8 (a BOM dropped), else Windows-1252 (Excel's "CSV" on Windows),
-    else Latin-1, which reads any bytes. Line endings are left to the csv module."""
+    """A CSV file's text: UTF-8, a byte order mark dropped. Line endings are left to the csv
+    module. Anything else is a ValueError of one line."""
     data = open(csv_path, "rb").read()
-    if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
-        try:
-            return data.decode("utf-16")
-        except UnicodeDecodeError as e:
-            raise ValueError(f"{csv_path}: starts as UTF-16 but isn't ({e.reason} at byte "
-                             f"{e.start}); save it as CSV UTF-8") from None
-    for enc in ("utf-8-sig", "cp1252"):
-        try:
-            return data.decode(enc)
-        except UnicodeDecodeError:
-            pass
-    return data.decode("latin-1")
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise ValueError(f"{csv_path} isn't UTF-8: save it as CSV UTF-8") from None
 
 
 def read_ratings_csv(csv_path, master_dir):
@@ -997,7 +988,7 @@ def read_ratings_csv(csv_path, master_dir):
     row, any order, case aside): `path` or `name` (what `review rate` takes), `rating` (keep,
     drop or misfiled), an optional `category` (misfiled: the category it belongs in) and an
     optional `scope` (drop or misfiled: `set` for the file's whole set, else `file`).
-    Saved as UTF-8 (with or without a BOM), UTF-16 or Windows-1252, with any line endings.
+    Saved as UTF-8 (with or without a BOM), with any line endings.
     Rows that rate one file twice alike count once; rows that rate it differently are a
     ValueError naming their lines, and nothing is rated."""
     import csv

@@ -27,6 +27,7 @@ jobs:
     if: ${{ !github.event.repository.private }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    # macOS and Linux only (docs/principles.md, 8)
     strategy:
       fail-fast: false
       matrix:

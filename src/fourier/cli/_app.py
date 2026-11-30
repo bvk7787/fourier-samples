@@ -155,7 +155,7 @@ def hold_home(ctx=None) -> None:
         command = " ".join(["fourier", *ctx.command_path.split()[1:]])
     try:
         homelock.hold(command)
-    except homelock.HomeBusy as e:
+    except (homelock.HomeBusy, homelock.NoLocks) as e:
         console.print(f"{command} stopped: {e}", style="red", markup=False, highlight=False,
                       soft_wrap=True)
         raise SystemExit(1) from None

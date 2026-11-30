@@ -12,7 +12,6 @@ def test_cloud_synced_folders():
     assert P.cloud_synced("/Users/x/Library/Mobile Documents/com~apple~CloudDocs/Samples/releases") == "iCloud Drive"
     assert P.cloud_synced("/Users/x/Library/CloudStorage/Dropbox/Fourier") is not None
     assert P.cloud_synced("/home/x/Dropbox/Fourier/releases") == "Dropbox"
-    assert P.cloud_synced("C:\\Users\\x\\OneDrive\\Music\\Fourier") == "OneDrive"
     assert P.cloud_synced("/home/x/Music/Fourier/releases") is None
 
 

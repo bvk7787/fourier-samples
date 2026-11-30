@@ -139,11 +139,11 @@ def test_size_auto_fits_the_devices_and_moves_the_pools_surplus(known, monkeypat
 def test_storage_limit_reads_the_configured_devices(known, tmp_path, monkeypatch):
     from fourier import places
     cfg = tmp_path / "fourier.toml"
-    cfg.write_text('devices = ["m8_tracker", "digitakt_2", "generic_48k"]\n')
+    cfg.write_text('devices = ["m8_tracker", "digitakt_2", "generic_folder"]\n')
     monkeypatch.setenv("FOURIER_CONFIG", str(cfg))
     places.reset()
     assert knobs.storage_limit_mb(known) == (20000 * 0.5, "digitakt_2")
-    cfg.write_text('devices = ["generic_48k"]\n')
+    cfg.write_text('devices = ["generic_folder"]\n')
     assert knobs.storage_limit_mb(known) is None
 
 
@@ -183,7 +183,7 @@ def test_dry_run_plan(monkeypatch):
 def test_devices_size_the_names_for_the_tightest_path(known, tmp_path, monkeypatch):
     from fourier.devices import loader as L
     assert knobs.apply({"devices": ["m8_tracker", "digitakt_2"]}, known) == []     # the defaults: 46 / 44
-    assert knobs.apply({"devices": ["generic_48k"]}, known) == []                  # no path limit
+    assert knobs.apply({"devices": ["generic_folder"]}, known) == []                  # no path limit
     d = tmp_path / "devices"
     d.mkdir()
     for f in L.DEFAULT_DEVICES_DIR.glob("*.yaml"):

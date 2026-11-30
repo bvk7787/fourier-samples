@@ -232,9 +232,9 @@ def outside_library(session) -> frozenset:
     say so.
 
     A sample is under a folder as places.library_rel reads it (the folder, its real path, a
-    bare folder name anywhere in the path, a Windows spelling), or, failing that, the same
-    folder on disk spelled another way (places.library_root_of). Worked out once per
-    database, library and sample count in a process."""
+    bare folder name anywhere in the path), or, failing that, the same folder on disk spelled
+    another way (places.library_root_of). Worked out once per database, library and sample
+    count in a process."""
     from .. import places
     try:
         roots, names = places.library()

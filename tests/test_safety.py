@@ -192,17 +192,14 @@ def test_a_master_holds_only_what_fourier_made(tmp_path):
         safety.check_master_contents(m)
 
 
-def test_a_card_volume_may_be_a_drive_root_but_the_card_folder_never_is():
-    from pathlib import PurePosixPath, PureWindowsPath
-    assert not safety._root_refused(PureWindowsPath("E:/"), allow_drive_root=True)
-    assert safety._root_refused(PureWindowsPath("E:/"), allow_drive_root=False)   # a master
-    assert safety._root_refused(PureWindowsPath("e:\\"), allow_drive_root=False)
-    assert safety._root_refused(PurePosixPath("/"), allow_drive_root=True)        # "/" never
-    assert not safety._root_refused(PureWindowsPath("E:/Samples"), allow_drive_root=False)
-    safety._card_layout(PureWindowsPath("E:/Samples/Fourier"), PureWindowsPath("E:/"))
-    for dest in ("E:/", "e:\\", "F:/Samples/Fourier"):
+def test_the_card_folder_is_strictly_inside_the_volume():
+    from pathlib import PurePosixPath as P
+    assert safety._root_refused(P("/"))
+    assert not safety._root_refused(P("/Volumes/CARD"))
+    safety._card_layout(P("/Volumes/CARD/Samples/Fourier"), P("/Volumes/CARD"))
+    for dest in ("/Volumes/CARD", "/Volumes/OTHER/Samples"):
         with pytest.raises(safety.UnsafePath):
-            safety._card_layout(PureWindowsPath(dest), PureWindowsPath("E:/"))
+            safety._card_layout(P(dest), P("/Volumes/CARD"))
 
 
 def _ci_stat(p):
