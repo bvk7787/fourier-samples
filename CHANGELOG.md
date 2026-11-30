@@ -22,7 +22,7 @@ Upgrading from 0.1.2: run `fourier doctor` after the upgrade. A config line that
 - **The fallbacks are gone:** the path and audio routing used without Sononym, the sound model (delete `~/.fourier/sound_model.npz`) and local-LLM folder descriptions (the manifest's `desc` is now empty). Builds with Sononym pick the same files.
 - **The library walk is gone** (`tools scan --walk`, `--only files`, `build --allow-missing`). A build, `--no-scan` included, and doctor stop on a linked folder whose drive isn't plugged in. To build without it, plug the drive in, or remove the link and run `fourier tools scan --prune`, which forgets that pack's analysis.
 - **Additive builds are gone** (`build --base`, `--only-pack`, `--since`, `--allowance`). A device keeps every file it holds through later releases by its path lock alone: `fourier render DEVICE --release vN --dry-run` shows any break, and a locked file whose release copy is missing now stops the render.
-- **Databases older than schema 3** stop with one line: move it aside and run `fourier build`. Releases are read from `releases/vN`; `publish --notes` goes in the release's manifest.json, `fourier releases recorded` and `releases import` are gone, and notes an older publish kept in the database no longer show in `fourier releases`.
+- **Databases older than schema 3** stop with one line: move it aside and run `fourier build`. Releases are read from `releases/vN`; `publish --notes` goes in the release's manifest.json, and `fourier releases recorded` and `releases import` are gone.
 - **macOS and Linux only.** Windows support and the `generic_44k` and `generic_48k` profiles are gone; use `generic_sd_card` or `generic_folder`. `review import` reads UTF-8 CSV only.
 
 ### Added
@@ -41,11 +41,13 @@ Upgrading from 0.1.2: run `fourier doctor` after the upgrade. A config line that
 - Hats are banded by how long they ring (#55); wavetables over 1 s (#53) and mostly silent loops (#57) are left out; FX keeps at most 2 notes of a set per folder (#54).
 - `fourier demo` scans a stand-in Sononym database and builds what CI's golden builds. The analysis runs one worker per CPU, up to 6 (#92).
 - CI gates a pull request on three checks and runs five more jobs after merge; the CLI snapshot is gone. The docs are about half as long.
+- `fourier publish --dry-run` exits 0 whenever it can show the plan, moves and removals included, which a rebuild nearly always makes. It exits non-zero only without a master, on a master that fails verify, on a releases folder that needs fixing or a `--base` that isn't there. `fourier render DEVICE --release vN --dry-run` stays the check for a device.
 - `fourier verify` checks outcomes: it measures the master's audio itself, and its own code imports none of the build's rules (it reads ratings through the shared ratings reader); `--quick` replaces validate and reads the master's records only; `--render` checks locked paths.
 
 ### Fixed
 
 - A build no longer leaves two notes of a set on one C, misses a loop named by tempo and key (`Qzv_130_D#`), or drops a copy's keeper in a later round. Picks change where it did.
+- `fourier releases` shows the notes of releases published before notes moved into manifest.json, read from the database's old `release` table.
 - Verify no longer fails three things the build does on purpose (organ-named wavetable frames, retuned loop-folder files past 4 s, octave-misread set notes).
 - Device safety: an interrupted master swap or publish is finished or cleaned up by the next run, render and publish refuse folders that overlap the master or a release, a failed render keeps the previous one, and `fourier sync` copies only finished renders and keeps files the device changed (#100, #101, #102).
 - Sources with more than two channels fold to stereo (#99); routing, copies and sets follow the audio more closely (#44 to #76).

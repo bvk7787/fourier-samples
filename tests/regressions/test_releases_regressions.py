@@ -165,6 +165,33 @@ def test_a_release_is_read_from_its_folder(tmp_path, db, fake_rsync, monkeypatch
     assert res.exit_code == 0 and "unchanged : 1" in out and "ADDITIVE" in out, out
 
 
+def test_older_release_notes_come_from_the_database(tmp_path, db, fake_rsync, monkeypatch):
+    """Releases published before #185 kept their notes only in the database's release table:
+    `fourier releases` shows them from there, reads the database without changing it, skips
+    the filler publish wrote when it had no notes, and a manifest's own notes win."""
+    from sqlalchemy import text
+
+    from fourier import cli
+    monkeypatch.setattr(cli.releases, "_run_verify", lambda *a, **k: True)    # fake audio bytes
+    root = tmp_path / "Fourier"
+    master = _write_tree(tmp_path / "master", "2000-01-02T00:00:00Z",
+                         {("KICKS", "deep", "k.wav"): (b"kick", "/lib/k.wav")})
+    args = ["--db", db.path, "publish", "--from", master, "--to", str(root)]
+    for notes in ([], [], ["--notes", "third set"]):
+        assert CliRunner().invoke(cli.main, args + notes).exit_code == 0
+    db.session.execute(text("CREATE TABLE release (id INTEGER PRIMARY KEY, version TEXT, notes TEXT)"))
+    db.session.execute(text("INSERT INTO release (version, notes) VALUES ('v1', 'first set'), "
+                            "('v2', 'released'), ('v3', 'an older note')"))
+    db.session.commit()
+    before = open(db.path, "rb").read()
+    res = CliRunner().invoke(cli.main, ["--db", db.path, "releases", "--to", str(root)])
+    shown = {ln.split()[0]: ln for ln in res.output.splitlines() if ln.strip()}
+    assert shown["v1"].endswith("; first set"), res.output
+    assert shown["v2"].endswith("2000-01-02"), res.output
+    assert shown["v3"].endswith("; third set") and "older" not in res.output, res.output
+    assert open(db.path, "rb").read() == before
+
+
 def test_releases_folder_problems_block_publish_and_show_in_versions(tmp_path, db, fake_rsync, monkeypatch):
     """A sync client can turn a release back into vN.partial and leave empty "vN 2" folders
     from re-cuts: versions lists them, publish refuses until they're

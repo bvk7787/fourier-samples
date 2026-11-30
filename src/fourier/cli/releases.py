@@ -528,7 +528,7 @@ def _release_problems(reldir):
 @click.option("--notes", default="", help="Release notes, kept in the release's manifest.json")
 @click.option("--dry-run", is_flag=True, default=False,
               help="Preview what the release would change against the last one (or --base); copy "
-                   "nothing. Exits non-zero when it would move, change or remove a released file")
+                   "nothing. Exits non-zero only when it can't make the plan")
 @click.option("--base", default=None,
               help="With --dry-run: the release to compare with (default: the latest)")
 def publish(src, root, notes, dry_run, base):
@@ -596,8 +596,8 @@ def publish(src, root, notes, dry_run, base):
         console.print(f"Would publish {src} as {target} (dry run: nothing written)")
         code = (copy_tree(src, target, exclude_top=("_REVIEW",), dry_run=True)[0]
                 if _os.path.isdir(reldir) else 0)        # rsync can't dry-run into a missing folder
-        safe = _release_preview(base or latest, src, reldir)
-        raise SystemExit(0 if code == 0 and safe else 1)
+        planned = _release_preview(base or latest, src, reldir)
+        raise SystemExit(0 if code == 0 and planned else 1)
     staging = _release_staging(reldir)
     partial = _os.path.join(staging, f"v{n}.partial")
     if _os.path.exists(partial):
@@ -665,13 +665,14 @@ def publish(src, root, notes, dry_run, base):
 
 def _release_preview(base, master_dir, reldir) -> bool:
     """publish --dry-run: the master against the base release in reldir (added, moved,
-    changed, removed). True when a new release would only add files."""
+    changed, removed). True when it showed the plan, moves and removals included: what a
+    device keeps is render DEVICE --release vN --dry-run's check."""
     if not base:
         console.print("No release yet: this would be the first.", highlight=False)
         return True
     from ..packs.releases import plan
     r = plan(base, master_dir, log=lambda m: console.print(m, markup=False, highlight=False), root=reldir)
-    return bool(r and r["safe"])
+    return r is not None              # None: no such base release
 
 
 @main.command("releases", short_help="List the releases on disk and which is LATEST.")
@@ -702,6 +703,7 @@ def _list_releases(root):
     if not vs:
         console.print("[yellow]no releases yet[/yellow] (fourier publish)"); return
     from ..packs.releases import describe_counts, manifest_counts
+    older = _notes_in_db()
     for v in vs:
         mp = _os.path.join(reldir, v, "manifest.json"); meta = ""
         try:
@@ -712,8 +714,25 @@ def _list_releases(root):
                                                    (d.get("git_sha") and f"code {d['git_sha']}")
                                                    or (d.get("fourier_version")
                                                        and f"version {d['fourier_version']}")) if x)
+                notes = d.get("notes") or older.get(v)
                 meta = (f"  {describe_counts(manifest_counts(d))}" + (f"; {stamp}" if stamp else "")
-                        + (f"; {d['notes']}" if d.get("notes") else ""))
+                        + (f"; {notes}" if notes else ""))
         except Exception:
             pass
         console.print(f"  {v}{' *LATEST' if v == latest else ''}{meta}", highlight=False)
+
+
+def _notes_in_db() -> dict:
+    """Notes of releases published before notes moved into manifest.json (#185). Those stayed
+    in the database's old release table; releases never change, so they're read from there.
+    One read-only query, {} when there's no such table. Publish and import filled in
+    "released", "from manifest" or "legacy scan (no source map)" when they had no notes, which
+    says nothing."""
+    import json as _json
+    from ..db.session import peek
+    try:
+        got = peek("SELECT json_group_object(version, notes) FROM release WHERE notes <> ''")
+        return {v: n for v, n in _json.loads(got or "{}").items()
+                if n not in ("released", "from manifest", "legacy scan (no source map)")}
+    except Exception:
+        return {}

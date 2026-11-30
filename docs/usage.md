@@ -102,9 +102,11 @@ fourier render digitakt_2 --release v2 --new-only
 fourier open renders digitakt_2-new-in-v2     # drag these into the same +Drive folder
 ```
 
-`publish --dry-run` exits non-zero whenever the master moved or dropped files, which is normal
-now. A dropped file stays on the device from its release, and the render's `--dry-run` is the
-check that matters. On the M8, `sync --delete` never removes a locked file.
+`publish --dry-run` shows what moved or dropped, which is normal after a rebuild, and exits 0. It
+exits non-zero only when it can't make the plan: no master, a master that fails verify, a
+releases folder that needs fixing, or a `--base` that isn't there. A dropped file stays on the device from its release, and the
+render's `--dry-run` is the check that matters. On the M8, `sync --delete` never removes a locked
+file.
 
 ### Loading a device
 
