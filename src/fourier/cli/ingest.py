@@ -35,6 +35,15 @@ def require_sononym(ctx=None) -> None:
         raise SystemExit(2)
 
 
+def files_back() -> None:
+    """Unmark the samples marked missing whose files are back at their paths (scan and build
+    run it first, importer.unmark_returned)."""
+    from ..ingest.importer import unmark_returned
+    n = unmark_returned()
+    if n:
+        console.print(f"{n:,} file(s) marked missing are back at their paths.", highlight=False)
+
+
 def run_scan(only=(), prune=False) -> None:
     """Bring the library into the database: Sononym's analysis (new and changed samples;
     the commands check it's there first, require_sononym), then Live's auto-tags when Live's
@@ -46,6 +55,7 @@ def run_scan(only=(), prune=False) -> None:
     if not any(library()):
         console.print("[red]No library folder: set library in fourier.toml (fourier setup)[/red]")
         raise SystemExit(2)
+    files_back()
     names = P.configured()
     want = set(only) if only else None
 

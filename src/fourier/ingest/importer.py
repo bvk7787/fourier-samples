@@ -372,6 +372,39 @@ def _unmark_missing(paths: set) -> None:
             session.execute(text(f"DELETE FROM missing_files WHERE sample_id IN ({ids})"))
 
 
+def unmark_returned() -> int:
+    """At the start of a scan or build: drop the missing_files rows whose file is at its
+    sample's path again (an older walk missed it, and it came back unchanged, so Sononym has
+    nothing to resync). One os.path.exists per marked row. Rows of files found moved
+    (moved_to) and of files left out as unreadable (scan_errors.json) stay. Returns how many
+    were dropped."""
+    unreadable = set(scan_errors())
+    with session_scope() as session:
+        try:
+            rows = session.execute(text(
+                "SELECT m.sample_id, m.path FROM missing_files m JOIN samples s "
+                "ON s.id = m.sample_id AND s.path = m.path WHERE m.moved_to IS NULL")).all()
+        except Exception:           # a database from before the table or its columns
+            return 0
+        back = [sid for sid, p in rows if p not in unreadable and os.path.exists(p)]
+        for i in range(0, len(back), 500):
+            ids = ", ".join(str(int(x)) for x in back[i:i + 500])
+            session.execute(text(f"DELETE FROM missing_files WHERE sample_id IN ({ids})"))
+    return len(back)
+
+
+def not_this_library(reader: SononymReader, rel_paths, total: int) -> str | None:
+    """One line when none of Sononym's assets (rel_paths, of total in its database) is a file
+    under the library folder its paths resolve against (another machine's database, or a
+    library that moved), else None. Stops at the first file found, so a library that matches
+    costs one lookup."""
+    if not rel_paths or any(os.path.exists(reader.library_root / p) for p in rel_paths):
+        return None
+    return (f"Sononym's database {reader.db_path} has {total:,} assets and none of them "
+            f"is under {reader.library_root}. Check library in fourier.toml, and the library "
+            f"location in Sononym: the database may be another machine's, or the library moved.")
+
+
 def import_from_sononym(
     sononym_db: Path | None = None,
     library_root: Path | None = None,
@@ -522,6 +555,7 @@ def sync_from_sononym(
     # --- Step 1: lightweight modtime snapshot from both sides ---------------
     log.info("Loading Sononym modtimes (lightweight scan)...")
     sononym_modtimes: dict[str, int] = reader.get_all_modtimes()
+    n_assets = len(sononym_modtimes)
     own = own_rel_prefixes(reader.library_root)
     if own:
         n_own = len(sononym_modtimes)
@@ -529,6 +563,11 @@ def sync_from_sononym(
         n_own -= len(sononym_modtimes)
         if n_own:
             log.info(f"Skipping {n_own:,} Sononym assets in Fourier's own folders ({', '.join(own)})")
+
+    wrong = not_this_library(reader, sononym_modtimes, n_assets)
+    if wrong:              # importing nothing would leave the master empty or stale
+        from ..places import PlacesError
+        raise PlacesError(wrong)
 
     log.info("Loading fourier modtimes...")
     with session_scope() as session:

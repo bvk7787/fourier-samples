@@ -34,7 +34,7 @@ from typing import Any, Protocol
 from sqlalchemy import Select, literal, select, text
 
 from ..db.models import MissingFile, Sample, SampleFeatures, SononymMeta
-from .providers import ABLETON, SONONYM, active
+from .providers import SONONYM, live
 
 _SAMPLE = {
     "id": Sample.id, "rel_path": Sample.rel_path, "path": Sample.path, "filename": Sample.filename,
@@ -104,7 +104,7 @@ class SampleRow(Protocol):
 
 def _live(session) -> bool:
     """Live's tags are in use: as the database and config say, or, with no session, yes."""
-    return session is None or ABLETON in active(session).names
+    return session is None or live(session)
 
 
 def sample_select(*fields: str, session=None) -> Select:
@@ -331,7 +331,7 @@ def fetch(session, query: Select) -> list:
     lists = [k for k in want if k in LIST_FIELDS]
     if not lists:
         return [rowtype(*r) for r in raw]
-    live = _live(session)
+    tags_on = _live(session)
     out = []
     for r in raw:
         d = dict(zip(keys, r))
@@ -345,7 +345,7 @@ def fetch(session, query: Select) -> list:
                 d[k] = canonical_labels(cls, cats)
             else:                       # ableton_tags: None when Live is left out or never tagged it
                 tags = d.get(_RAW + "tags")
-                d[k] = None if tags is None or not live else _list(tags)
+                d[k] = None if tags is None or not tags_on else _list(tags)
         out.append(rowtype(*(d[k] for k in want)))
     return out
 

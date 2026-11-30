@@ -53,6 +53,7 @@ from ..db.models import Sample
 from .curate_config import taxonomy_view as _tax   # config/taxonomy.yaml + an overlay's added categories
 from .limits import DUR_CAP_SLACK_S, MAX_PER_FAMILY, MAX_SECONDS, NAME_TEMPO_TOL_MS, PEAK_CEILING_DB   # (verify's too)
 from ..places import in_library, library_rel
+from ..metadata.providers import live      # Live's tags are in use, or NAME_TAGS stand in
 from ..metadata.rows import CANDIDATE_FIELDS, HOME_FIELDS, fetch, like_any, sample_select
 from ..metadata import resolve as _resolve      # which source each value the build uses came from
 from ..devices.exporter import FOLD_VERSION, canonical_stem, fold_sides, fold_to_stereo
@@ -1084,12 +1085,6 @@ def _row_select(session=None):
     return sample_select(*CANDIDATE_FIELDS, session=session)
 
 
-def _live(session) -> bool:
-    """Live's tags are in use for this build (metadata/providers.py)."""
-    from ..metadata.providers import ABLETON, active
-    return ABLETON in active(session).names
-
-
 def _words_text(text) -> str:
     """Lowercase words, separators and camelCase split, padded: " drum loop 01 "."""
     t = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", text or "")
@@ -1179,7 +1174,7 @@ def _name_tags(rel, loop=False) -> list:
 def _with_name_tags(session, rows):
     """Without Live, each row's ableton_tags are the ones its path stands in for (a loop by
     the classifier's shape may take a loop tag from its pack's name, _name_tags)."""
-    if _live(session):
+    if live(session):
         return rows
     return [r._replace(ableton_tags=_name_tags(r.rel_path or r.path, _row_is_loop(r))) for r in rows]
 
@@ -1254,7 +1249,7 @@ def _fetch_rows_raw(session, cfg, category=None):
             # pack files OR anything the given Ableton instrument tags cover (pulls
             # acoustic strings/winds/brass/guitar from the whole library, not one pack)
             tc, ap = like_any("ableton_tags", cfg["ableton_any"], "a", quoted=True, session=session)
-            if not _live(session):           # path words stand in for the instrument tags
+            if not live(session):            # path words stand in for the instrument tags
                 tc, ap = _name_tag_sql(cfg["ableton_any"], "a")
             if cfg.get("name_any"):
                 # plus plucked strings named in the filename (checked exactly in Python)
@@ -4770,9 +4765,9 @@ def _build_meta():
         tunables_hash, overrides = None, None
     try:        # the metadata providers the build used (metadata/providers.py)
         from ..db.session import session_scope
-        from ..metadata.providers import active
+        from ..metadata.providers import names
         with session_scope() as s:
-            providers = list(active(s).names)
+            providers = list(names(s))
     except Exception:
         providers = None
     try:        # an installed copy has no git sha: its version says what built it

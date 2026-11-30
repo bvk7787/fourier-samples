@@ -1033,10 +1033,10 @@ def writes_sidecars(*masters) -> bool:
     in Live's browser). Without Live a master gets none."""
     try:
         from ..db.session import db_exists, session_scope
-        from ..metadata.providers import ABLETON, active
+        from ..metadata.providers import live
         if db_exists():
             with session_scope() as s:
-                if ABLETON in active(s).names:
+                if live(s):
                     return True
     except Exception:  # noqa: BLE001 (no database or providers here: the masters decide)
         pass
