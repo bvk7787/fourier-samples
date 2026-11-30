@@ -50,7 +50,7 @@ def test_the_golden_plays_in_tune_and_keeps_its_folders_in_bounds(os_name):
     test_a_name_backed_by_pyin_takes_pyins_cents.)"""
     from fourier.packs.curate import MAX_PER_FAMILY
     from fourier.packs.curate_config import CATEGORIES, FOLDER_MAX
-    from fourier.packs.verify import _retune_limit
+    from fourier.packs.verify.master import retune_cap
     man = json.loads((ROOT / "tests" / "golden" / f"synthetic-{os_name}.json").read_text())["manifest"]
     tuned = 0
     for c, cd in man["categories"].items():
@@ -61,7 +61,7 @@ def test_the_golden_plays_in_tune_and_keeps_its_folders_in_bounds(os_name):
             if e.get("retune") is None or e.get("root_midi") is None or e.get("loop_row"):
                 continue
             tuned += 1
-            assert abs(e["retune"]) <= _retune_limit(c), (c, e["out"])
+            assert abs(e["retune"]) <= retune_cap(c), (c, e["out"])
     assert tuned >= 40
 
 

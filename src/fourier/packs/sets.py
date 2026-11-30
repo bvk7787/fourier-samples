@@ -27,6 +27,7 @@ from pathlib import Path
 import numpy as np
 
 from ..settings import for_module as _for_module
+from .limits import SLICE_BARS as SLICE_BARS   # (verify holds SLICE to it too)
 from . import manifests
 
 _setting = _for_module("sets")   # a setting: fourier/settings.py SETTABLE
@@ -37,7 +38,7 @@ SLICE_MAX = _setting("SLICE_MAX", 64)             # the Digitakt 2's largest gri
 SLICE_TOL_S = 0.010        # an onset this close to a slice start counts as on it
 SLICE_READY = 0.80         # share of slices that start on a hit or hold none
 SLICE_MIN_HITS = 0.125     # ...and at least this share start on a hit: 2 a bar (not a crash or FX loop)
-SLICE_BARS = (1, 2, 4)     # 16ths on the Digitakt's largest grid (64) need 4 bars or fewer
+# (SLICE_BARS, 1, 2 or 4 bars for 16ths on a 64-slice grid: limits.py)
 SLICE_BAR_ERR = 0.1        # ...and whole bars (beats off), so the grid lines up
 SWING_FLAG = 56.0          # swing % (MPC-style) from which a loop is "swung"
 KIT_COUNT = 24             # kits kept: acoustic kits, then drum machines, then the most complete packs

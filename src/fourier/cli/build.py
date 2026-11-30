@@ -784,20 +784,6 @@ def audit(master_dir, out_path, far):
         run_audit(session, master_dir, far=far, out_path=out_path, log=lambda m: console.print(m))
 
 
-def _validate(master_dir, no_db):
-    """The quick invariants (verify --quick): budgets, ceilings, vendor cap, hygiene, names."""
-    from ..packs.validate import validate_master
-    master_dir = master_dir or _master_dir()
-    _need_master(master_dir)
-    if no_db:
-        ok, _res = validate_master(master_dir, session=None, log=lambda m: console.print(m))
-    else:
-        with session_scope() as session:
-            ok, _res = validate_master(master_dir, session=session, log=lambda m: console.print(m))
-    if not ok:
-        raise SystemExit(1)
-
-
 def _need_master(master_dir) -> None:
     """Stop with one line when there's no built master to check."""
     import os as _os
@@ -807,20 +793,20 @@ def _need_master(master_dir) -> None:
         raise SystemExit(1)
 
 
-def _run_verify(master_dir, renders=(), audio=True, use_db=True, keep=None, quiet=False, detail=False):
-    """Run verify; print every line (or, quiet, only WARN/FAIL and a summary); detail: each
-    warning that the library ran short of candidates on its own line. Returns True when
-    nothing FAILed."""
+def _run_verify(master_dir, renders=(), audio=True, use_db=True, keep=None, quiet=False, detail=False,
+                quick=False):
+    """Run verify; print every line (or, quiet, only WARN/FAIL and a summary); detail: every
+    offender of a check (the first 10 otherwise). Returns True when nothing FAILed."""
     from ..packs.verify import render_and_verify, verify_master
     lines = []
     say = (lambda m: lines.append(m)) if quiet else (lambda m: console.print(m, markup=False, highlight=False))
-    if use_db:
+    if use_db and not quick:
         with session_scope() as session:
             ok, res = verify_master(master_dir, session=session, audio=audio, log=say, detail=detail)
     else:
-        ok, res = verify_master(master_dir, session=None, audio=audio, log=say, detail=detail)
+        ok, res = verify_master(master_dir, session=None, audio=audio, log=say, detail=detail, quick=quick)
     if renders:
-        ok2, res2 = render_and_verify(master_dir, list(renders), keep_dir=keep, log=say)
+        ok2, res2 = render_and_verify(master_dir, list(renders), keep_dir=keep, log=say, detail=detail)
         ok, res = ok and ok2, res + res2
     if quiet:
         for m in lines:
@@ -832,38 +818,37 @@ def _run_verify(master_dir, renders=(), audio=True, use_db=True, keep=None, quie
     return ok
 
 
-@main.command("verify", short_help="Check the master against every curation rule.")
+@main.command("verify", short_help="Check the master's outcomes: files, limits, ratings, audio.")
 @click.option("--from", "master_dir", default=None,
               help="Master to verify (default: your master)")
 @click.option("--render", "renders", multiple=True,
-              help="Also render for this device into a scratch dir and check it (repeatable)")
+              help="Also render for this device (with its path lock) into a scratch dir and check it (repeatable)")
 @click.option("--keep-renders", "keep", default=None, help="Keep the scratch renders in this dir")
 @click.option("--no-audio", is_flag=True, default=False,
               help="Skip the checks that read every file's audio")
 @click.option("--no-db", is_flag=True, default=False,
-              help="Skip DB-backed checks (sample chains, twins, hygiene)")
+              help="Skip the database (byte copies by source hash, WAVES lengths, copies' keepers)")
 @click.option("--quick", is_flag=True, default=False,
-              help="Only the quick invariants (budgets, ceilings, vendor cap, hygiene, names)")
+              help="Only the master's records: manifest, limits, sets, ratings (no audio, no database)")
 @click.option("--detail", is_flag=True, default=False,
-              help="Each category short of candidates on its own line (one line for them all otherwise)")
+              help="Every offender of a check (the first 10 otherwise)")
 def verify(master_dir, renders, keep, no_audio, no_db, quick, detail):
-    """Check the master against every curation rule (it runs after each build and before
-    publish), and with --render in scratch device renders: manifest against disk, budgets,
-    names, ratings, routing, sample chains, length caps, identical audio, DC and more. Exits
-    non-zero on any FAIL.
+    """Check the master by its outcomes (it runs after each build and before publish), and
+    with --render a scratch device render: the manifest against the disk, folder limits,
+    ratings honoured, the why logs' keepers present, peaks, clicks, whole-beat loops and the
+    pitch of tuned one-shots, and on a render the device's format and limits and every
+    locked path with its audio. Exits non-zero on any FAIL.
 
     \b
       fourier verify
       fourier verify --render m8_tracker --render digitakt_2
       fourier verify --quick
     """
-    if quick:
-        _validate(master_dir, no_db)
-        return
     from ..packs.ratings import live_master_dir
     master_dir = master_dir or live_master_dir() or _master_dir()
     _need_master(master_dir)
-    if not _run_verify(master_dir, renders, audio=not no_audio, use_db=not no_db, keep=keep, detail=detail):
+    if not _run_verify(master_dir, renders, audio=not no_audio, use_db=not no_db, keep=keep, detail=detail,
+                       quick=quick):
         raise SystemExit(1)
 
 

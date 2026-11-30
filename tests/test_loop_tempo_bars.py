@@ -137,7 +137,7 @@ def test_rotation_skips_a_loop_that_isnt_whole_beats(tmp_path, monkeypatch):
 
 SR = 44100
 LIB = "/lib/SampleLibrary"
-CHECK = "loops are whole beats at their tempo"
+CHECK = "loops are whole beats at their tempo and their folder's (within 10 ms)"
 
 
 def _loop_master(tmp_path, loops):
@@ -163,7 +163,7 @@ def _loop_master(tmp_path, loops):
 
 def _verify(tmp_path, loops):
     root, store = _loop_master(tmp_path, loops)
-    _ok, res = verify_master(root, session=None, store_path=store, audio=False, log=lambda *a: None)
+    _ok, res = verify_master(root, session=None, store_path=store, log=lambda *a: None)
     return {r.check: r for r in res}
 
 
@@ -185,7 +185,7 @@ def test_verify_checks_each_loops_bar_math(tmp_path):
     got = _verify(tmp_path / "b", bad)
     assert got[CHECK].level == FAIL and got[CHECK].detail.startswith("4: ")
     assert all(fn in got[CHECK].detail for _c, fn, _s, _e in bad), got[CHECK].detail
-    assert "16+0.00 beats at 100" not in got[CHECK].detail and "beats at 100" in got[CHECK].detail
+    assert "at 100 BPM" in got[CHECK].detail and "at 90 BPM" in got[CHECK].detail
 
 
 # --- keys: a bare note letter where packs write the key ---------------------------------------------

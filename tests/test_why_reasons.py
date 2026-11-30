@@ -315,15 +315,16 @@ def test_routing_to_a_category_that_left_it_out_says_both(monkeypatch):
 
 
 def test_verify_warns_on_a_leaver_without_a_reason(home):
-    from fourier.packs.verify import WARN, PASS, _Ctx, check_leavers
+    from fourier.packs.verify import WARN, PASS
+    from fourier.packs.verify.master import Master, check_why
     m2 = _master(home / "m2", NEW)
-    assert list(check_leavers(_Ctx(m2))) == []                 # no previous build: nothing said
+    assert list(check_why(Master(m2))) == []                   # no previous build: nothing said
     B.archive_build(_master(home / "m1", OLD))
     B.archive_build(m2)                                        # the master's own archive isn't "previous"
-    assert list(check_leavers(_Ctx(m2))) == []                 # no why logs for this master: quiet
+    assert list(check_why(Master(m2))) == []                   # no why logs for this master: quiet
     _why_logs(m2, bare=True)
-    (res,) = list(check_leavers(_Ctx(m2)))
+    (res,) = list(check_why(Master(m2)))
     assert res.level == WARN and "Pad 3.wav" in res.detail and "(2 left)" in res.check
     _why_logs(m2)
-    (res,) = list(check_leavers(_Ctx(m2)))
+    (res,) = list(check_why(Master(m2)))
     assert res.level == PASS

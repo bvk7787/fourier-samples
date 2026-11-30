@@ -1,6 +1,6 @@
 """Name, tag and path rules: what a file's name, its folders, Live's tags and the classifier
-say about it. The routing predicates the build (curate.compute_homes, _select_records),
-verify and why share; split out of curate.py, which re-exports them."""
+say about it. The routing predicates the build (curate.compute_homes, _select_records)
+and why share; split out of curate.py, which re-exports them."""
 from __future__ import annotations
 
 import json

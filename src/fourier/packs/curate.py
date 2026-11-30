@@ -49,6 +49,7 @@ from sqlalchemy import func, select, text
 
 from ..db.models import Sample
 from .curate_config import taxonomy_view as _tax   # config/taxonomy.yaml + an overlay's added categories
+from .limits import DUR_CAP_SLACK_S, MAX_PER_FAMILY, MAX_SECONDS, NAME_TEMPO_TOL_MS, PEAK_CEILING_DB   # (verify's too)
 from ..places import in_library, library_rel
 from ..metadata.rows import CANDIDATE_FIELDS, HOME_FIELDS, fetch, like_any, sample_select
 from ..metadata import resolve as _resolve      # which source each value the build uses came from
@@ -93,7 +94,7 @@ from . import why_log
 from . import identity as _id                   # what counts as the same sound (four tiers)
 from . import vendors as _vendors
 from .curate_config import POOL_SURPLUS, VENDOR_MAX_SHARE, BUDGETS, FAVORED_SOURCES, NAME_OVERRIDES, NAME_OVERRIDE_SKIP, NAME_OVERRIDE_VETO, OVERRIDE_MAX_SHARE, INSTRUMENT_PACK_MAX_SHARE, ORCH_PACK_EXCLUDE, TEMPO_BAND_MIN
-from .rules import (  # noqa: F401  (re-exported: verify, why, tests and callers use the curate names)
+from .rules import (  # noqa: F401  (re-exported: why, tests and callers use the curate names)
     _has_any_tag, _pack_of, _is_nameable_vendor, _as_list, _labels_for, _canonical_of,
     _classifier_votes, _is_wave, _is_long_wavetable, _is_fx_transition, _wave_source, _wave_band, _cymbal_band,
     _hat_band, _hat_seconds, _fx_band, _fx_drum_leak, _mallet_label, _acoustic_tagged, _loop_band,
@@ -203,8 +204,7 @@ NAME_SHARE = 0.40
 # [MIN_PER_FAMILY, MAX_PER_FAMILY]. So fewer families => fuller folders and the
 # category total tracks the budget regardless of how the clustering shook out.
 MIN_PER_FAMILY = 6
-MAX_PER_FAMILY = 120      # with FOLDER_MAX: few, full folders
-                          # (under the Digitakt II 128-files-a-folder browsing convention)
+# MAX_PER_FAMILY (120, limits.py), with FOLDER_MAX: few, full folders
 # A category gets at least ceil(FAMILY_HEADROOM x budget / ceiling) families (up to its
 # kmax). With fewer, every folder sits at the ceiling and cluster size stops mattering:
 # a small family and one many times its size would get the same number of kicks. More,
@@ -258,13 +258,13 @@ COPY_GATE_SECONDS = 1.0
 COPY_GATE_RATE = 8000
 TRIM_FLOOR_DB = -50.0     # silence floor (dBFS below peak) for edge trimming
 TRIM_PAD_MS = 3.0         # lead-in kept before the first non-silent sample (avoids clicks)
-PEAK_CEILING_DB = -1.0    # one-shot / instrument peak-normalization target (dBFS)
+# PEAK_CEILING_DB (-1 dBFS, limits.py): the one-shot / instrument peak-normalization target
 LOOP_RMS_DB = -20.0       # loop RMS target (dBFS), plain gain under the -1 dBFS peak ceiling.
                           # A target most loops can reach under the peak cap, so swapping
                           # breaks doesn't drop the level (LOOP_LIMIT_DB helps the rest)
 MAX_GAIN_DB = 18.0        # never amplify a quiet sample by more than this
 DC_FIX = 0.015            # remove DC offset when |mean| exceeds this share of the peak
-                          # (under verify's 2% so a file can't hover at the line)
+                          # (under verify's 2%, so a file can't hover at the line)
 DC_HPF_HZ = 5.0           # ...with a zero-phase high-pass this low (keeps an 808's sub)
 INSTR_TAIL_FLOOR_DB = -60.0   # instrument release tails are trimmed only below this (of the envelope's max)
 TAIL_PEAK_FLOOR_DB = -50.0    # ...and a tail is never kept under this, relative to the sample peak
@@ -942,7 +942,7 @@ def compute_homes(session, emb_n, id2row, log=print):
             ab_cats = ab_cats | {SCRATCH_HOME}
             n_named_drums += 1
         # a named riser / downlifter / sweep homes in FX (not PADS, SYNTH or ACOUSTIC); a
-        # file no classifier gave a shape counts as a one-shot here, as verify has it, and so
+        # file no classifier gave a shape counts as a one-shot here, and so
         # does one the classifier calls a one-shot as well as a loop, whatever Live's tag says
         if _trn and not _scr and (cand & FX_TRANSITION_FROM or _trn_acoustic):
             cand = {"FX"}
@@ -962,7 +962,7 @@ def compute_homes(session, emb_n, id2row, log=print):
             n_named_drums += 1
         # acoustic percussion isn't a synth: a SYNTH candidate from a drum / percussion
         # folder or an acoustic-percussion pack homes in PERC; a file no
-        # classifier gave a shape counts as a one-shot here, as verify has it
+        # classifier gave a shape counts as a one-shot here
         if not is_loop and not _scr and "SYNTH" in cand and _perc_sourced(r.rel_path, _fn) \
                 and "PERC" not in misfiled.categories(r.path, file_hash=r.file_hash, dur=r.duration_s):
             cand = {"PERC"}
@@ -1421,7 +1421,7 @@ def _by_vendor(rec):
 
 def _tempo_apart(a, b) -> bool:
     """Two loops filed at tempos further apart than one tempo folder holds (naming's
-    SAME_TEMPO_BPM): the same groove at another tempo is no copy (verify's copies check)."""
+    SAME_TEMPO_BPM): the same groove at another tempo is no copy."""
     ta, tb = a.get("bpm_fold") or a.get("bpm"), b.get("bpm_fold") or b.get("bpm")
     from .naming import SAME_TEMPO_BPM
     return bool(ta and tb and abs(float(ta) - float(tb)) > SAME_TEMPO_BPM)
@@ -1731,8 +1731,8 @@ def _drop_copies(clusters, allocs, rec, emb_n, cfg, pick, stats, why=None, log=p
     shorter cut of it) stays once (_copies_within, _copy_keepers); the near-duplicate prune
     can't see these (CLAP 0.77 to 0.98). A folder that lost a copy picks again without it
     (pick(idxs, want)), and its new picks are checked in turn. As in the instrument
-    categories' prune, a copy never comes back to fill a minimum (and verify fails on one
-    left). Each copy goes into why as "copy" (the id of the pick it repeats) and is counted
+    categories' prune, a copy never comes back to fill a minimum (and verify fails one whose
+    keeper left). Each copy goes into why as "copy" (the id of the pick it repeats) and is counted
     in stats. A copy's keeper stays through its folder's new picks, in later rounds and calls
     too: `hold`, a set the build shares with _one_note_per_c_picked, gets each keeper and
     loses one left out in turn. Synthetic single cycles (identity.comparable) are told apart
@@ -1887,7 +1887,7 @@ def _copy_vectors(srcs):
 
 def _cross_copy_pairs(members, vecs, cos=None):
     """[(i, j)] index pairs of members ((category, source) in two categories, two sources) that
-    are one recording: CLAP cosine at least cos (CROSS_COPY_COS; verify passes a looser one),
+    are one recording: CLAP cosine at least cos (CROSS_COPY_COS),
     then _same_recording. vecs is _copy_vectors' {source: (id, vector)}."""
     cos = CROSS_COPY_COS if cos is None else cos
     if cos >= 1.0:
@@ -1997,8 +1997,7 @@ def _cross_one_note(results, skip=(), pins=None, roots=None, prev=None):
         tune, pyin = own.get(e["src"], (None, None))
         old = prev.get(c, ()) if prev is not None else set().union(*_previous_families(c).values())
         groups[c].append(len(rec))
-        # (a pYIN-rooted note plays the C its exported name states: the build's renote, as
-        # verify reads it)
+        # (a pYIN-rooted note plays the C its exported name states: the build's renote)
         on = _name_root_midi(os.path.basename(e.get("out") or "")) if e.get("root_src") == "pyin" else None
         rec.append(dict(path=e["src"], cat=c, retune=e.get("retune"), root_src=e.get("root_src"),
                         root_midi=e.get("root_midi"), tune=tune, own_root=pyin, renote=on,
@@ -2120,7 +2119,7 @@ NAMED_BAR_COUNTS = (1, 2, 4, 6, 8, 12, 16, 32)
 # and NAME_TEMPO_TOL_MS milliseconds over the whole loop (sets.SLICE_TOL_S's 10 ms, the grid's
 # own "on a hit"), so a take number ("Loop_072" for a 128 loop) or a wrong label ("100bpm"
 # on 16 beats at 110) falls through to the rest of the chain.
-NAME_TEMPO_TOL_MS = 10.0
+# (NAME_TEMPO_TOL_MS, 10 ms: limits.py)
 # Silence isn't the loop's length: a name's tempo the whole file misses is judged again from
 # the first sound (a lead-in under LOOP_QUIET_DB from the peak), with a pad of digital
 # silence at the end (under LOOP_PAD_DBFS: zeros or 16-bit dither) free to hold the bar line
@@ -2211,7 +2210,7 @@ def _silent_share_of(path, _stamp):
 
 
 def silent_share_audio(y, sr):
-    """_silent_share of audio already read (frames x channels; verify's loop check)."""
+    """_silent_share of audio already read (frames x channels)."""
     y = np.asarray(y, dtype="float32")
     if y.ndim == 1:
         y = y[:, None]
@@ -2653,7 +2652,7 @@ def _number_root(r):
     """The root a numbered set's numbers are checked against (identity.number_sets): the root
     the build retunes from (Sononym's when sure), else pYIN's (Fourier's own
     analysis), so a set Sononym reads with little confidence at the bottom or top of its
-    range is still one set. verify.check_pitch reads the same."""
+    range is still one set."""
     return r.get("tune") if r.get("tune") is not None else r.get("own_root")
 
 
@@ -2661,7 +2660,7 @@ def _folder_number_roots(session, paths):
     """{path: root as _number_root reads it} of every file in the source folders of these
     numbered files (identity.number_sets): a numbered set is read on its whole folder, not
     only a category's candidates, so it's the same set whichever category's candidates hold
-    its notes, and the set verify reads. {} without a session."""
+    its notes. {} without a session."""
     from sqlalchemy import or_
     folders = sorted({os.path.dirname(p) for p in paths if p and _id._number_key(p) is not None})
     if session is None or not folders:
@@ -3581,7 +3580,7 @@ def _row_override(r):
     return _name_override_rule(r.filename or "")
 
 
-_DUR_CAP_SLACK_S = 0.05          # verify's allowance over DUR_CAP (rounding, fades)
+_DUR_CAP_SLACK_S = DUR_CAP_SLACK_S   # an allowance over DUR_CAP (rounding, fades)
 
 
 def _exported_seconds(path, category):
@@ -3786,7 +3785,7 @@ def _mkrec(r, pack, rel, category, support, id2row):
         d["name_pc"] = _name_root_pc(r.filename)
         d["retune"], d["root_src"] = _retune_shift(category, r.filename, tune)
     if _is_loop_row(r):
-        d["loop_row"] = True        # exempt from name overrides (_row_override); recorded for verify
+        d["loop_row"] = True        # exempt from name overrides (_row_override); recorded for why
     _cfg = CATEGORIES.get(category, {})
     if _cfg.get("kind") == "waves":
         d["wave_src"] = _wave_source(rel)
@@ -4058,11 +4057,11 @@ def _select_records(rows, cfg, emb_n, id2row, homes=None, support=None, category
         # the category the file is homed in, and of one the previous build had it in). A Keep
         # in this category wins over the clipping flag: you listened to it there (a file
         # clipped and then normalized, which the flat-top rule now flags, may sound as meant)
-        _kept_clipped = r.is_clipped and not (r.duration_s and r.duration_s > 60) \
+        _kept_clipped = r.is_clipped and not (r.duration_s and r.duration_s > MAX_SECONDS) \
             and pins.get(r.path) == category
         if _kept_clipped:
             stats["kept_clipped"] = stats.get("kept_clipped", 0) + 1
-        elif r.is_clipped or (r.duration_s and r.duration_s > 60):
+        elif r.is_clipped or (r.duration_s and r.duration_s > MAX_SECONDS):
             if not use_home or homes.get(r.id) == category or (prev and r.path in prev):
                 _out(r, "hygiene", "clipped" if r.is_clipped else "over 60 s")
             continue
@@ -4619,7 +4618,10 @@ def _build_meta():
                 config_hash=cfg_hash, code_hash=code_hash,
                 ratings_hash=ratings_hash, clap_model="laion/clap-htsat-unfused",
                 tunables_hash=tunables_hash, overrides=overrides, providers=providers,
-                library=library)
+                library=library,
+                # the longest file stem and folder name the build allows (one name per file on
+                # every device): verify holds the master to them
+                name_limits={"stem": int(cc.STEM_MAX), "family": int(cc.FAMILY_NAME_MAX)})
 
 
 def _level_mono(y):
@@ -5006,7 +5008,7 @@ def merge_manifest(out_dir, results):
             **({"budget": summary["budget"]} if "budget" in summary else {}),
             entries=entries,
         )
-    # a library-scaled build records its scale (verify reads the minimum and folder sizes)
+    # a library-scaled build records its scale (the minimum and folder sizes)
     scaled = [s["scale"] for _c, s, _e in results if s is not None and s.get("scale")]
     if scaled:
         doc["scale"] = scaled[0]
@@ -5049,7 +5051,7 @@ def _trim_edges(y, sr, trim_lead, trim_tail, floor_db=TRIM_FLOOR_DB, pad_ms=TRIM
         # ...and never kept below TAIL_PEAK_FLOOR_DB of the sample peak: a decay's last
         # seconds under -50 dB are inaudible and cost card streaming (a long decay can spend
         # most of its length there)
-        # (the sample peak across channels, as verify reads it, not the channel-mean's)
+        # (the sample peak across channels, not the channel-mean's)
         rel = max(_amp_from_db(tail_floor_db),
                   float(np.abs(y).max()) * _amp_from_db(TAIL_PEAK_FLOOR_DB) / max(float(env.max()), 1e-12))
         nzt = _sustained_above(env, rel, int(sr * 0.02))
@@ -5545,7 +5547,7 @@ def _export_policy(kind):
 
 def _scale_doc(scale) -> dict:
     """What a library-scaled build records in its manifest ("scale"): the factor, the library's
-    usable samples and the scaled sizes verify holds it to."""
+    usable samples and the scaled sizes."""
     from .curate_config import (LIBRARY_PER_MASTER, SCALED_FOLDER_FILES, SCALED_FOLDER_MIN_FILES,
                                 SCALED_KEEP_ALL, SCALED_MIN_FILES)
     return dict(factor=round(float(scale["factor"]), 6), samples=int(scale.get("samples") or 0),
@@ -6261,7 +6263,7 @@ def build_taxonomy(session, category, out_dir, rebuild_index=False, homes=None, 
                    cache_hits=_cache_hits[0])
     if _n_cloud:
         summary["cloud_downloaded"] = _n_cloud
-    if _f is not None:          # what verify holds a scaled category to (its budget, folders)
+    if _f is not None:          # a scaled category's budget and folders, recorded
         summary["budget"] = int(budget)
         summary["scale"] = _scale_doc(scale)
     log(f"DONE {category}: {len(clusters)} families (from {k0}), {total} files "
@@ -6625,8 +6627,8 @@ def _why_keepers(out_dir, results, drop, follow):
     then dropped from it point at the file that stays: a copy of a source another category
     keeps, or of a copy kept elsewhere, becomes a cross_copy of that file; a copy or a note whose
     keeper left as a note becomes a cross_note of the note that stays (the same recording
-    plays the same C). verify requires every keeper in the master (check_copies,
-    check_one_note_kept)."""
+    plays the same C). verify requires every keeper in the master (verify/master.py
+    check_why)."""
     srcs = {s for ss in drop.values() for s in ss}
     ends = {(c, s): follow(c, s) for c, ss in drop.items() for s in ss}
     srcs |= {e[2] for e in ends.values() if e}
@@ -6840,7 +6842,7 @@ def _pitch_write(key, midi) -> None:
 
 def cached_pitch(path):
     """The pYIN pitch _detect_pitch read for a source, from its cache only (never the audio):
-    None when it read no clear pitch or never ran on it (verify's pitch check)."""
+    None when it read no clear pitch or never ran on it."""
     return _pitch_read(path)[1]
 
 
@@ -6995,7 +6997,7 @@ def _fill_roots(category, idxs, rec, roots=None):
     sure of) is retuned by a clear pYIN pitch, within the category's cap, smallest shift
     first; never onto a C another note of its set already plays here (names that state
     their notes, or bare numbers that track the picks' roots, as _one_per_retune_target, a
-    file with no root of its own read at the pitch heard here, as verify reads it: that note
+    file with no root of its own read at the pitch heard here: that note
     keeps its pitch). Returns how many."""
     if category not in RETUNE_CATS:
         return 0
@@ -7007,7 +7009,7 @@ def _fill_roots(category, idxs, rec, roots=None):
                 or _name_multi_note(os.path.basename(r["path"])):
             continue
         heard[i] = _detect_pitch(r["path"])
-    # (a file with no root of its own is read at the pitch heard here, as verify reads it)
+    # (a file with no root of its own is read at the pitch heard here)
     implied: dict = {}
     numbered = _id.number_sets(_number_items([(rec[i]["path"], heard.get(i) if (nr := _number_root(rec[i])) is None
                                                else nr) for i in idxs if rec[i].get("path")], roots), notes=implied)

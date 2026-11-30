@@ -21,7 +21,7 @@ select     packs/curate     _select_records: the gates (length, clipping, copies
 shape      packs/curate     build_taxonomy: budgets, clusters into families, names, picks
 export     packs/curate     _process_audio: tune, mono, DC, trim, fades, loudness;
                             devices/exporter.py: conversion and file names
-verify     packs/verify     every rule checked again on the finished master
+verify     packs/verify     outcomes of the finished master, measured anew; no build rules
 swap       cli/build        <master>.next replaces the master only when verify passed
 publish    packs/releases   releases/vN, which never changes
 render     packs/render     the master or a release for one device profile; locks its paths
@@ -74,6 +74,10 @@ replays them for one file from the why log (`packs/why_log.py`).
 - **No one's library in the code.** Tests use invented names (Acme, Northwind, Zorbl, Qzv).
 - **Builds are deterministic and stable.** Earlier picks stay while eligible
   (`FOURIER_NO_STICKY=1` builds fresh), and every exclusion records its reason in the why log.
+- **verify checks outcomes.** `packs/verify`'s own code imports nothing from curate,
+  curate_config, rules, naming, sets, identity, scale or metadata.names, and reads ratings only
+  through `packs/ratings.py` (`tests/test_verify_boundary.py`); numbers both sides need go in
+  `packs/limits.py`. A rule only the build's logic can judge gets a unit test.
 - **Command names are pinned** by `tests/test_public_commands.py`; there's no CLI snapshot. The
   quiet build reads `verify: `, `WARN `, `... left empty` and `New master in place at `
   (`cli/quiet.py`).

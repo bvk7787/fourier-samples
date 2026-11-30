@@ -1,6 +1,6 @@
 """Which folder of a sample's library path is its vendor: what the per-vendor cap
-(curate._cap_vendor_share, VENDOR_MAX_SHARE), the instrument categories' per-pack cap and
-verify's vendor and pack checks count by.
+(curate._cap_vendor_share, VENDOR_MAX_SHARE) and the instrument categories' per-pack cap
+count by.
 
 The `vendors` knob (curate_config.VENDORS):
 
@@ -107,7 +107,7 @@ _LAYOUTS: dict = {}        # library folder (or "") -> detect()'s result, for th
 
 def prepare(session) -> dict:
     """Detect each library folder's layout from the database (auto mode only; first-folder
-    needs nothing). Called by a build, verify and why before they ask for a vendor."""
+    needs nothing). Called by a build and why before they ask for a vendor."""
     if mode() != AUTO:
         return {}
     if session is None:                      # a caller with no session: the database's own
@@ -197,7 +197,7 @@ def vendor_of(rel: str | None, path: str | None = None):
 
 def pack_key(path: str | None):
     """The vendor/pack the instrument categories' per-pack cap counts by (curate's
-    INSTRUMENT_PACK_MAX_SHARE, verify's pack check), or None (no cap). first-folder: the
+    INSTRUMENT_PACK_MAX_SHARE), or None (no cap). first-folder: the
     first two folders of the library path, as always."""
     from ..places import library_rel
     segs = [s for s in library_rel(path or "").split("/") if s]

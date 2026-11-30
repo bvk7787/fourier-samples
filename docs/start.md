@@ -90,7 +90,7 @@ Built 18 categories, 553 files:
   KICKS         74        SUB           26
   ...
 1 category left empty: too few samples the rules recognize for them (WAVES).
-verify: PASS -- 109 pass, 0 warn, 0 fail
+verify: PASS -- 35 pass, 0 warn, 0 fail
 New master in place at /Users/you/Music/FourierCurated
 ```
 

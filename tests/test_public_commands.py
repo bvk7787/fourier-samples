@@ -98,15 +98,14 @@ def _record(monkeypatch, module, name, result=None):
     return calls
 
 
-def test_verify_quick_runs_the_invariants(monkeypatch, tmp_path):
-    val = _record(monkeypatch, B, "_validate")
+def test_verify_quick_reads_only_the_records(monkeypatch, tmp_path):
     ver = _record(monkeypatch, B, "_run_verify", result=True)
     monkeypatch.setattr(B, "_need_master", lambda d: None)
     db = ["--db", str(tmp_path / "t.db")]
     CliRunner().invoke(main, [*db, "verify", "--quick", "--no-db"], catch_exceptions=False)
-    CliRunner().invoke(main, [*db, "verify", "--render", "m8_tracker"], catch_exceptions=False)
-    assert val == [((None, True), {})]
-    assert ver[0][0][1] == ("m8_tracker",) and len(ver) == 1
+    CliRunner().invoke(main, [*db, "verify", "--render", "m8_tracker", "--detail"], catch_exceptions=False)
+    assert ver[0][1]["quick"] and not ver[0][1]["use_db"] and ver[0][0][1] == ()
+    assert ver[1][0][1] == ("m8_tracker",) and ver[1][1]["detail"] and not ver[1][1]["quick"]
 
 
 @pytest.mark.acceptance("A16")
