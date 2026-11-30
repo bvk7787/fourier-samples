@@ -3941,18 +3941,16 @@ def _quiet_release(r, note_rms, rel=None) -> bool:
 
 
 def _select_records(rows, cfg, emb_n, id2row, homes=None, support=None, category=None,
-                    exclude_ids=None, routed_ids=None, wave_hashes=None, mirrors=None,
-                    floor=0, why=None, gate=None, prev=None):
+                    routed_ids=None, wave_hashes=None, mirrors=None, floor=0, why=None, gate=None, prev=None):
     """Home filter, noise filter, byte-hash + content-twin dedup, CLAP gates,
     acoustic near-duplicate prune.
 
     When `homes` is provided (the two-classifier resolution), oneshot/loop
     candidates not homed to `category` are dropped; without it, behaviour is the
-    pre-union single-classifier selection. `exclude_ids` drops samples already in a
-    base release (additive builds). `floor`, the category's minimum: the vendor cap and the
-    near-duplicate prune never take the pool below it, and when the CLAP gate alone would
-    leave it below (TooFewSamples), the best-scoring gated loops are readmitted up to it
-    (_readmit_gated; not in an additive build). `why`, a dict, gets the reason each of this
+    pre-union single-classifier selection. `floor`, the category's minimum: the vendor cap
+    and the near-duplicate prune never take the pool below it, and when the CLAP gate alone
+    would leave it below (TooFewSamples), the best-scoring gated loops are readmitted up to
+    it (_readmit_gated). `why`, a dict, gets the reason each of this
     category's candidates was left out: {reason: {sample id: detail}}. `gate`, a dict, gets
     each CLAP-gated candidate's scores: {sample id: [score, anti score(, 1 if readmitted)]}.
     `prev`: the previous build's sources here (paths as they are now); a row that only
@@ -4084,13 +4082,6 @@ def _select_records(rows, cfg, emb_n, id2row, homes=None, support=None, category
                 stats["drop_set_refills"] = stats.get("drop_set_refills", 0) + 1
                 _out(r, "drop_set_refill", os.path.basename(_dsrc))
                 continue                 # would refill a dropped note's slot from its own set
-        if exclude_ids and r.id in exclude_ids:
-            # already in the base release: it still claims its byte-hash / content-twin slot,
-            # so an identical copy from another pack isn't added as "new"
-            if r.file_hash:
-                seen_hash.add(r.file_hash, r.id)
-            seen_ck.add(_content_key(_pack_of(r.rel_path, r.path), r.filename, r.duration_s))
-            continue
         # rated Misfiled here (itself or a sibling, by you or the detector): never back in
         # this folder. An explicit Keep on the file itself wins over a sibling's verdict.
         if category and pins.get(r.path) != category \
@@ -4397,7 +4388,7 @@ def _select_records(rows, cfg, emb_n, id2row, homes=None, support=None, category
                 # held for the floor: a loop by its own name, folder or audio that only the
                 # CLAP gate keeps out, and that sounds more like the category than its anti-
                 # prompts (_clap_sane; _readmit_gated)
-                if exclude_ids is None and floor and _af is None and _clap_sane(sb, sa) \
+                if floor and _af is None and _clap_sane(sb, sa) \
                         and _gate_belongs(r, cfg):
                     held.append((sb - sa, r, pack, rel, "gated_out"))
                 continue
@@ -4407,7 +4398,7 @@ def _select_records(rows, cfg, emb_n, id2row, homes=None, support=None, category
                 _out(r, reason, detail)
                 # held for the floor too: one that passed the CLAP gate and only its
                 # harmonicity keeps out (_READMIT_AFTER_GATE)
-                if exclude_ids is None and floor and reason in _READMIT_AFTER_GATE \
+                if floor and reason in _READMIT_AFTER_GATE \
                         and _gate_belongs(r, cfg):
                     held.append((sb - sa, r, pack, rel, reason))
                 continue
@@ -4490,17 +4481,12 @@ def _select_records(rows, cfg, emb_n, id2row, homes=None, support=None, category
         rec = _gone(rec, _cap_instrument_packs(rec, emb_n), "instr_capped", lambda d: d["pack"])
         stats["instr_capped"] = _before - len(rec)
         _b2 = len(rec)
-        # an additive build (exclude_ids: a release's samples are out) caps as it always has:
-        # its picks join a release, and a later one must add what an earlier one would have
-        _additive = exclude_ids is not None
-        _floor = 0 if _additive else floor
         if not cfg.get("no_vendor_cap"):
-            rec = _gone(rec, _cap_vendor_share(rec, emb_n, VENDOR_MAX_SHARE, keep=_floor,
-                                               min_vendors=1 if _additive else 3),
+            rec = _gone(rec, _cap_vendor_share(rec, emb_n, VENDOR_MAX_SHARE, keep=floor),
                         "vendor_capped", lambda d: d["vendor"])
         stats["vendor_capped"] = _b2 - len(rec)
         _partners = {} if why is not None else None
-        rec, pruned = _prune_near_dups(rec, emb_n, cfg.get("near_dup_cos", NEAR_DUP_COS), keep=_floor,
+        rec, pruned = _prune_near_dups(rec, emb_n, cfg.get("near_dup_cos", NEAR_DUP_COS), keep=floor,
                                        partners=_partners,
                                        apart=_grooves_apart if cfg["kind"] == "loop" else None)
         if why is not None and _partners:
@@ -5603,14 +5589,14 @@ def too_few_line(doc) -> str:
 
 
 def build_taxonomy(session, category, out_dir, rebuild_index=False, homes=None, support=None, votes=None,
-                   exclude_ids=None, loudness=True, return_entries=False, budget_override=None,
+                   loudness=True, return_entries=False, budget_override=None,
                    scale=None, log=print):
     """Build one CATEGORY/family/file tree under out_dir.
 
     loudness=False copies each pick as it is, with none of the export's audio processing.
     Only tests pass it, for fixtures that aren't real audio.
     scale: {"factor": f, "samples": n} for a library-scaled build (packs/scale.py), only ever
-    given when f < 1; without it (f = 1, size = "fixed", an additive build) nothing below
+    given when f < 1; without it (f = 1, size = "fixed") nothing below
     changes. Returns a summary dict, or (summary, file_entries) when return_entries is True
     (parallel builds collect entries so the parent writes the manifest once)."""
     import soundfile as sf
@@ -5623,7 +5609,7 @@ def build_taxonomy(session, category, out_dir, rebuild_index=False, homes=None, 
         raise ValueError(f"unknown category {category!r}; known: {', '.join(CATEGORIES)}")
     cfg = CATEGORIES[category]
     budget = int(cfg.get("budget") or BUDGETS.get(category, 200))
-    if budget_override is not None:          # an additive build's allowance
+    if budget_override is not None:          # the budget the caller worked out (library scale)
         budget = int(budget_override)
     floor = int(cfg.get("min_per_family", MIN_PER_FAMILY))
     # a folder is allocated at least FOLDER_MIN_FILES when its pool has them (a band's
@@ -5683,7 +5669,6 @@ def build_taxonomy(session, category, out_dir, rebuild_index=False, homes=None, 
                                          or (category == SCRATCH_HOME and _scratch_named(r.filename, r.rel_path))
                                          or _drum_named_in(r.filename, r.rel_path or r.path, _canonical_of(r),
                                                            _as_list(r.ableton_tags)) == category)},
-                                     exclude_ids=exclude_ids,
                                      wave_hashes=_wave_hashes(session),
                                      mirrors=_mirror_dups(session),
                                      floor=floor, why=_why, gate=_gate, prev=set(_prev_all.values()))

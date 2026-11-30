@@ -11,7 +11,7 @@ is always current.
 | Get started | `setup` | Sets up for your library: samples, Sononym's database, devices, size (`--size`), the CLAP model, a check |
 | | `demo` | Runs the whole pipeline on a generated library, in a sandbox folder |
 | | `doctor` | Shows what a build needs, what's missing, and how long analysis and the build take |
-| Build and load | `build` | Scans, analyzes what's new, builds the master and verifies it (`CATEGORY`, `--dry-run`, `--resume`, `-j N`, `--base vN`, `--no-scan`) |
+| Build and load | `build` | Scans, analyzes what's new, builds the master and verifies it (`CATEGORY`, `--dry-run`, `--resume`, `-j N`, `--no-scan`) |
 | | `render` | Converts the master or a release for one device (`--release vN`, `--dry-run`, `--check`, `--new-only`) |
 | | `sync` | Copies a render onto a mounted SD card (`--delete`, `--dry-run`, `--overwrite-changed`) |
 | Releases | `publish` | Cuts an immutable release from the master (`--dry-run`) |
@@ -88,28 +88,22 @@ without `--release` is a preview of the master, whose files the next build can m
 device back, render an earlier release.
 
 **The next release.** Add new packs in Sononym and let it finish analyzing; a build uses only
-what Sononym has analyzed. Then build, publish and render it. `--new-only` also copies just the
-files v2 adds into a folder of their own, laid out as on the device, so you load only those:
+what Sononym has analyzed. Then build, check, publish and render it. `--new-only` also copies
+just the files v2 adds into a folder of their own, laid out as on the device, so you load only
+those:
 
 ```bash
 fourier build
-fourier publish --dry-run                           # what v2 would change against v1
+fourier publish --dry-run                     # what v2 would change against v1
+fourier render digitakt_2 --dry-run           # what the master changes on the device: must say SAFE
 fourier publish --notes "new packs"
-fourier render digitakt_2 --release v2 --dry-run    # what changes on the device
 fourier render digitakt_2 --release v2 --new-only
-fourier open renders digitakt_2-new-in-v2           # drag these into the same +Drive folder
+fourier open renders digitakt_2-new-in-v2     # drag these into the same +Drive folder
 ```
 
-Both `--dry-run`s exit non-zero when a released or locked file would move, change or lose its
-audio.
-
-**Only adding.** An additive build copies a release as it is and adds new samples, up to 15% of
-each category's budget, without touching anything in it:
-
-```bash
-fourier build --base v1 --only-pack "New Pack"   # or --since 2026-10-01; --allowance sets the growth
-fourier publish --notes "new pack"
-```
+`publish --dry-run` exits non-zero whenever the master moved or dropped files, which is normal
+now. A dropped file stays on the device from its release, and the render's `--dry-run` is the
+check that matters. On the M8, `sync --delete` never removes a locked file.
 
 ### Loading a device
 

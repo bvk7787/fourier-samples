@@ -45,5 +45,5 @@ What a musician hears, or can check, in the curated set. The numbers are the cod
 | A23 | Of a multisample set's notes that tuning would put on the same C, one stays (the one moved least, with its velocity layers), within a category and across categories. | tests |
 | A24 | A loop is filed at a tempo only when it plays whole beats at that tempo, within 10 ms over the loop with its silent ends aside, and a drum loop that fits no tempo is left out. | tests |
 | A25 | A loop is brought up to -20 dBFS RMS where it can be: raised by at most 18 dB, limited by at most 3 dB, never over -1 dBFS. | tests |
-| A26 | No folder holds more than 120 files, and a category keeps to 12 folders (an additive build up to 14), apart from the drum loops and phrases, which take a folder per tempo range. | tests |
+| A26 | No folder holds more than 120 files, and a category keeps to 12 folders, apart from the drum loops and phrases, which take a folder per tempo range. | tests |
 | A27 | A file rated Keep stays where it was rated at every build, even as a copy, a second note of its set on one C or past its folder's share; only the hard limits in principle 4 override it. The 120-file folder cap is a hard limit too: verify fails a folder over it, Keeps included. | tests |

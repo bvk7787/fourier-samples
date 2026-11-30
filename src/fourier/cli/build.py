@@ -31,18 +31,10 @@ ESTIMATE_FROM = 200
               help="Build every category (what `fourier build` does when no CATEGORY is given)")
 @click.option("--rebuild-index", is_flag=True, default=False,
               help="Rebuild the CLAP index from the DB first if it is stale")
-@click.option("--base", default=None,
-              help="Build ADDITIVELY as a superset of this published version (e.g. v2): copy it verbatim, add only new samples, never move/remove existing paths")
 @click.option("--jobs", "-j", default=DEFAULT_JOBS, show_default=True, type=int,
               help="Parallel category workers for --all (process pool; per-category output is identical "
                    "to serial); the analysis runs one worker per CPU, more with a larger -j (up to each "
                    "step's cap)")
-@click.option("--only-pack", default=None,
-              help="With --base: add only samples whose library path contains this (a new pack)")
-@click.option("--since", default=None,
-              help="With --base: add only samples scanned on or after this date (YYYY-MM-DD)")
-@click.option("--allowance", default=None, type=float,
-              help="With --base: share of each category's budget it may grow by (default 0.15)")
 @click.option("--resume", is_flag=True, default=False,
               help="--all: keep the categories an unfinished build already made, if nothing changed")
 @click.option("--dry-run", is_flag=True, default=False,
@@ -54,9 +46,8 @@ ESTIMATE_FROM = 200
               help="Everything the Build and Verify stages say (default: on when the output isn't "
                    "a terminal); --quiet: a summary, with the rest in a log file")
 @click.pass_context
-def build(ctx, category, out_dir, do_all, rebuild_index, base,
-          jobs, only_pack, since, allowance, resume=False, dry_run=False, no_scan=False,
-          verbose=None):
+def build(ctx, category, out_dir, do_all, rebuild_index,
+          jobs, resume=False, dry_run=False, no_scan=False, verbose=None):
     """Build the master, one step after another: scan the library for new and changed files
     (Sononym's analysis, which is required, and Live's tags when they're there), analyze
     what's new, curate the CATEGORY/family/file folders and verify them. A whole build (no
@@ -97,8 +88,8 @@ def build(ctx, category, out_dir, do_all, rebuild_index, base,
                 console.print(line, markup=False, highlight=False, soft_wrap=True)
 
 
-def _build(ctx, category, out_dir, do_all, rebuild_index, base,
-          jobs, only_pack, since, allowance, resume=False, dry_run=False, no_scan=False):
+def _build(ctx, category, out_dir, do_all, rebuild_index,
+           jobs, resume=False, dry_run=False, no_scan=False):
     """`fourier build` itself (build() decides whether its Build and Verify stages print
     everything or a summary, QUIET_KEY)."""
     import os as _os
@@ -120,10 +111,10 @@ def _build(ctx, category, out_dir, do_all, rebuild_index, base,
     out_dir = out_dir or live_master_dir() or _master_dir()
     if not dry_run:
         out_dir = _check_build_target(out_dir)
-    # no category builds them all (as --all does); an additive build and a dry run too
-    if not category and not base and not dry_run:
+    # no category builds them all (as --all does); a dry run too
+    if not category and not dry_run:
         do_all = True
-    if do_all or (base and not category) or (dry_run and not category):
+    if do_all or (dry_run and not category):
         from ..packs.curate_config import CATEGORIES_OFF
         cats = [c for c in CATEGORIES if c not in CATEGORIES_OFF]      # the categories knob
     elif category and category.upper() in CATEGORIES:
@@ -155,7 +146,7 @@ def _build(ctx, category, out_dir, do_all, rebuild_index, base,
         console.print(f"device {_d}: {_why}.", style="red", markup=False, highlight=False, soft_wrap=True)
     if device_problems():
         raise SystemExit(2)
-    if (base or do_all) and _os.path.exists(out_dir.rstrip("/") + ".next"):
+    if do_all and _os.path.exists(out_dir.rstrip("/") + ".next"):
         _check_own(out_dir.rstrip("/") + ".next")     # before a scan that can take a while
     _check_library_roots(out_dir)
     _check_master_library(out_dir)
@@ -230,45 +221,9 @@ def _build(ctx, category, out_dir, do_all, rebuild_index, base,
     except Exception as e:
         console.print(f"[yellow]ratings rekey skipped: {e}[/yellow]")
     _warn_gone_keeps()
-    if base:
-        # like a whole build: into <out>.next, swapped in only when verify passes
-        import shutil as _sh
-        from ..packs.builddiff import archive_build, write_changelog
-        from ..packs.releases import additive_build
-        build_dir = out_dir.rstrip("/") + ".next"
-        if _os.path.exists(build_dir):
-            _check_own(build_dir)
-            _sh.rmtree(build_dir)
-        try:
-            with session_scope() as session:
-                got = additive_build(session, base, build_dir, categories=cats,
-                                     only_pack=only_pack, since=since, allowance=allowance,
-                                     log=lambda m: console.print(m))
-        except CloudOnlySources as e:
-            _stop_cloud_only(e, out_dir, build_dir)
-        short = (got or {}).get("failed") or {} if isinstance(got, dict) else {}
-        if short:                       # a pick it couldn't export: the master stays as it was
-            console.print(_export_failure_message(short, out_dir) + f" The additive build is in {build_dir}.",
-                          style="red", markup=False, highlight=False, soft_wrap=True)
-            raise SystemExit(1)
-        ok = _post_build_ratings(build_dir, out_dir)
-        write_changelog(build_dir, log=lambda m: console.print(m))
-        if not ok:
-            console.print(f"[red]verify failed: the master at {out_dir} is unchanged; the additive "
-                          f"build is in {build_dir}.[/red]")
-            raise SystemExit(1)
-        stop_note(None)                 # the swap says what a stop there leaves
-        prev = _swap_in(build_dir, out_dir)
-        stop_note(f"The new master is in place at {out_dir}.")
-        archive_build(out_dir)
-        console.print(f"Additive build on {base} in place at {out_dir}{_kept_note(prev, out_dir)}. "
-                      f"Preview: fourier publish --dry-run --base {base}", style="green", markup=False,
-                      highlight=False, soft_wrap=True)
-        return
     if do_all:
         # a whole build goes into <out>.next and replaces the master only when every
         # category built and verify passes; the old master is kept as <out>.prev
-        import shutil as _sh
         from ..packs.builddiff import archive_build, write_changelog
         from pathlib import Path
         from ..packs.progress import PROGRESS_DIR, Progress, fingerprint, resumable
@@ -728,15 +683,12 @@ def _scan_and_analyze(ctx, out_dir=None, jobs=None) -> None:
     run_analysis(ctx, jobs=jobs)
 
 
-def _stop_cloud_only(e, out_dir, build_dir=None):
+def _stop_cloud_only(e, out_dir):
     """Stop a build whose picks include cloud-only files that wouldn't download."""
     console.print(str(e), style="red", markup=False, highlight=False)
-    console.print(f"Build stopped: nothing in {out_dir} changed"
-                  + (f"; the partial build is in {build_dir}." if build_dir else "."),
-                  style="red", markup=False, highlight=False)
+    console.print(f"Build stopped: nothing in {out_dir} changed.", style="red", markup=False,
+                  highlight=False)
     raise SystemExit(1)
-
-
 
 
 @main.command("why", short_help="Show where a sample landed and which rule put it there.")

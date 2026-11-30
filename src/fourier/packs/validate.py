@@ -53,11 +53,6 @@ def validate_master(master_dir, budgets=None, floor=6, ceil=None, vendor_max=Non
     from . import manifests
     _doc = manifests.read(mp)
     cats = _doc.get("categories", {})
-    if _doc.get("base") and budgets is BUDGETS:
-        # an additive build: its base release plus the add allowance (releases.additive_build)
-        from .curate_config import ADD_ALLOWANCE
-        _a = float(_doc.get("add_allowance", ADD_ALLOWANCE))
-        budgets = {c: b + max(1, int(round(b * _a))) for c, b in BUDGETS.items()}
     # a category rebuilt with a surplus (size = "auto"), or scaled to a small library (scale =
     # "library"), records its budget
     budgets = {**budgets, **{c: cd["budget"] for c, cd in cats.items() if "budget" in cd}}

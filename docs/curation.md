@@ -9,8 +9,8 @@ applied to a file, and [acceptance.md](acceptance.md) lists what the tests prove
 [3 Build pipeline](#3-build-pipeline) · [4 Categories](#4-category-rules) ·
 [5 Naming](#5-naming) · [6 Export DSP](#6-export-dsp-chain) · [7 Ratings](#7-ratings) ·
 [8 Renders and locks](#8-renders-and-locks) · [9 Sets](#9-derived-sets) ·
-[10 Swap and publish](#10-swap-and-publish) · [11 Additive builds](#11-additive-builds) ·
-[12 Verify](#12-verify) · [13 Limitations](#13-known-limitations)
+[10 Swap and publish](#10-swap-and-publish) · [11 Verify](#11-verify) ·
+[12 Limitations](#12-known-limitations)
 
 ## 1. The master
 
@@ -125,28 +125,27 @@ home.
    loops).
 2. A soft velocity layer: peak under -19 dBFS while a sibling peaks 6 dB louder.
 3. Impulse responses, previews, long wavetables, clipped sources, files over 60 s, and Drops.
-4. Files already in the base release (additive builds).
-5. Rated Misfiled here, name-reserved elsewhere, or a phrase outside PHRASES (and vice versa).
-6. **Keep, Move or name override**: taken, skipping the gates below. An override is still held
+4. Rated Misfiled here, name-reserved elsewhere, or a phrase outside PHRASES (and vice versa).
+5. **Keep, Move or name override**: taken, skipping the gates below. An override is still held
    to WAVES, the length cap and the silence rule.
-7. Home filter: the sample's home must be this category.
-8. Pitch window (`NOTE_WINDOW`): SUB C0-E4, SYNTH and STABS C1-C7, PADS C1-A6, VOX C2-C7, PIANO
+6. Home filter: the sample's home must be this category.
+7. Pitch window (`NOTE_WINDOW`): SUB C0-E4, SYNTH and STABS C1-C7, PADS C1-A6, VOX C2-C7, PIANO
    A0-E7, ACOUSTIC C1-E7.
-9. Mislabeled loops: KICKS, SNARES, HATS and CLAPS drop a file Live tags as a loop or with 7+
+8. Mislabeled loops: KICKS, SNARES, HATS and CLAPS drop a file Live tags as a loop or with 7+
    onsets at a reliable tempo; TOMS, PERC and CYMBALS need both.
-10. Sample chains: several sounds laid end to end, or a slice-grid folder in a loop category.
-11. DRUMLOOPS needs drum evidence; demo folders (`DEMO_PATH`) are out; waves only in WAVES.
-12. A file over 4 s from a loop folder is out of SUB, SYNTH, PADS, STABS and VOX.
-13. Length caps (`DUR_CAP`, section 4); a tempo in the name keeps a file out of the one-shot
+9. Sample chains: several sounds laid end to end, or a slice-grid folder in a loop category.
+10. DRUMLOOPS needs drum evidence; demo folders (`DEMO_PATH`) are out; waves only in WAVES.
+11. A file over 4 s from a loop folder is out of SUB, SYNTH, PADS, STABS and VOX.
+12. Length caps (`DUR_CAP`, section 4); a tempo in the name keeps a file out of the one-shot
     categories but FX; key and pedal noises are out of the tonal categories.
-14. Instrument categories: single-note and chord tests, `dur_max`, pack and name exclusions.
-15. `exclude_phrases`: a category an added category carves from leaves out its sounds.
-16. CLAP gate (DRUMLOOPS, PHRASES, and any category with `anti` prompts): closer to its prompts
+13. Instrument categories: single-note and chord tests, `dur_max`, pack and name exclusions.
+14. `exclude_phrases`: a category an added category carves from leaves out its sounds.
+15. CLAP gate (DRUMLOOPS, PHRASES, and any category with `anti` prompts): closer to its prompts
     than its anti-prompts and at least `break_min`, in its duration window, harmonicity at most
     `har_max`, a tempo in range.
-17. Dedup by byte hash, then by pack, name stem and duration.
+16. Dedup by byte hash, then by pack, name stem and duration.
 
-When gate 16 would leave a category under its folder minimum, the best loops that failed only
+When gate 15 would leave a category under its folder minimum, the best loops that failed only
 it come back (`_readmit_gated`). Then the pool caps, each keeping a CLAP-spread subset:
 
 | Cap | Rule |
@@ -217,8 +216,8 @@ For every `size` but `"fixed"`, the master is sized to the library (`packs/scale
 `samples` counts samples with a CLAP embedding; `LIBRARY_PER_MASTER` is 8. Below f = 1, a
 category with a usable pool of n gets the scaled budget or `keep(n)` (every file up to
 `SCALED_KEEP_ALL`, 24, plus one in 8 beyond), whichever is larger. `SCALED_MIN_FILES` (2) files
-build a category; folders hold about `SCALED_FOLDER_FILES` (24). Additive builds never scale, and
-the golden and the demo use `size = "fixed"`.
+build a category; folders hold about `SCALED_FOLDER_FILES` (24). The golden and the demo use
+`size = "fixed"`.
 
 ## 4. Category rules
 
@@ -459,14 +458,7 @@ changed files, so Live's indexer sees only the changes. The manifest is archived
 `fourier publish` runs verify, stages a copy, checks every `out_md5`, then renames it to
 `<publish root>/releases/v<N>` and moves `LATEST.txt` forward.
 
-## 11. Additive builds
-
-`fourier build --base vN` copies a release verbatim and adds new samples, at most
-`ADD_ALLOWANCE` (15%) of each category's budget. A new file's folder joins an existing one within
-CLAP cosine 0.80 (`ADD_ROUTE_MIN`) when there's room, else it's a new folder; existing paths never
-move.
-
-## 12. Verify
+## 11. Verify
 
 `fourier verify` runs after every build and before every publish, with the build's config, and
 checks the rules on this page again on the finished master: the manifest against disk and every
@@ -475,7 +467,7 @@ tuned files at their C, routing, bands, whole-beat loops, kits and SLICE, the au
 DC-free, trimmed, loudness, real stereo, no `dsp_fallback`) and, with `--render`, the device
 format and path limits. Checks FAIL unless marked WARN, and each lists the first 10 files.
 
-## 13. Known limitations
+## 12. Known limitations
 
 - **Gain and dither copies**: CLAP hears a level change plus a little noise as a different sound,
   so the near-duplicate prune keeps both. Byte-identical and same-named copies still collapse.

@@ -9,8 +9,8 @@
   that starts the download can fail or see an unreadable file, so a build fetches its
   picks first instead of letting a read do it.
 - mount_points(): where removable cards show up (/Volumes, /media/<user>, /run/media/<user>).
-- sync_tree(...) / copy_tree(...): rsync when it's installed, else the same copy in Python
-  (a Linux without rsync).
+- copy_tree(...): rsync when it's installed, else the same copy in Python (a Linux without
+  rsync).
 - copy_file_whole(src, dst): one file copied through a temporary file and renamed into
   place, without extended attributes (card sync, which decides file by file what to copy).
 - open_path(path, text): a folder in the file browser (Finder), or a text file in the
@@ -169,66 +169,6 @@ def is_volume_root(path) -> bool:
         return os.path.ismount(p)
     except OSError:
         return False
-
-
-def _files(root: Path, skip) -> dict[str, Path]:
-    out = {}
-    for dp, dns, fns in os.walk(root):
-        rel_dir = os.path.relpath(dp, root)
-        dns[:] = sorted(d for d in dns if not skip(os.path.normpath(os.path.join(rel_dir, d))))
-        for f in sorted(fns):
-            rel = os.path.normpath(os.path.join(rel_dir, f))
-            if not skip(rel):
-                out[rel.replace(os.sep, "/")] = Path(dp) / f
-    return out
-
-
-def sync_tree(src, dst, delete=False, skip_dotfiles=True, dry_run=False,
-              use_rsync: bool | None = None) -> tuple[int, list[str]]:
-    """Copy src's files into dst the way `rsync -rt [--delete] --exclude=.*` does: a file
-    is copied when it's new or its size or time differ, into a temporary file renamed over
-    the old one, times are kept, extended
-    attributes are not (so macOS writes no "._" twins onto a FAT/exFAT card); with delete,
-    files and folders dst has and src doesn't go. Returns (return code, changes)."""
-    src, dst = str(src).rstrip("/"), str(dst).rstrip("/")
-    rsync = shutil.which("rsync") if use_rsync is not False else None
-    if rsync:
-        args = [rsync, "-rt"] + (["--exclude=.*"] if skip_dotfiles else []) \
-            + (["--delete"] if delete else []) + (["--dry-run", "--itemize-changes"] if dry_run else []) \
-            + [src + "/", dst + "/"]
-        rr = subprocess.run(args, capture_output=True, text=True)
-        return rr.returncode, (rr.stdout if rr.returncode == 0 else rr.stderr).splitlines()
-    skip = (lambda rel: any(part.startswith(".") for part in Path(rel).parts)) if skip_dotfiles \
-        else (lambda rel: False)
-    have = _files(Path(src), skip)
-    there = _files(Path(dst), skip) if os.path.isdir(dst) else {}
-    changes = []
-    for rel, p in have.items():
-        q = Path(dst) / rel
-        st = p.stat()
-        old = there.get(rel)
-        if old is not None:
-            o = old.stat()
-            if o.st_size == st.st_size and int(o.st_mtime) == int(st.st_mtime):
-                continue
-        changes.append(f">f {rel}")
-        if not dry_run:
-            # through a temporary file renamed over q, as rsync does: a q that is a hardlink
-            # (a master's files link into the audio cache) is replaced, never written
-            # through, and a copy that stops leaves the old file
-            copy_file_whole(p, q)
-    if delete:
-        for rel in sorted(set(there) - set(have), reverse=True):
-            changes.append(f"*deleting {rel}")
-            if not dry_run:
-                (Path(dst) / rel).unlink()
-        if not dry_run and os.path.isdir(dst):
-            for dp, dns, fns in os.walk(dst, topdown=False):
-                rel = os.path.relpath(dp, dst)
-                if rel != "." and not skip(rel) and not os.listdir(dp) \
-                        and not os.path.isdir(os.path.join(src, rel)):
-                    os.rmdir(dp)
-    return 0, changes
 
 
 def copy_file_whole(src, dst, tmp_suffix: str = ".fourier-tmp") -> None:

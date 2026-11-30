@@ -234,7 +234,7 @@ def _build(tmp_path, *args):
                                      "--out", str(tmp_path / "m")])
 
 
-@pytest.mark.parametrize("args", [["--all"], ["KICKS"], ["--base", "v1"]])
+@pytest.mark.parametrize("args", [["--all"], ["KICKS"]])
 def test_build_scans_and_analyzes_first(stages, tmp_path, args):
     r = _build(tmp_path, *args)
     assert stages == ["scan", "analyze"], r.output
@@ -242,7 +242,7 @@ def test_build_scans_and_analyzes_first(stages, tmp_path, args):
     assert "1/4 Scan the library" in out and "2/4 Analyze what's new" in out and "3/4 Build" in out
 
 
-@pytest.mark.parametrize("args", [["--all"], ["KICKS"], ["--base", "v1"]])
+@pytest.mark.parametrize("args", [["--all"], ["KICKS"]])
 def test_build_no_scan_builds_the_database_as_it_is(stages, tmp_path, args):
     r = _build(tmp_path, *args, "--no-scan")
     assert stages == [] and "1/2  Build" in r.output, r.output

@@ -56,7 +56,9 @@ replays them for one file from the why log (`packs/why_log.py`).
   There are no presets and no `--set` config override (`review rate --set` is unrelated).
 - **Releases have no escape hatches.** A release is never overwritten, is cut only from a master
   that passes verify, and always locks its paths when rendered. There is no `--force`,
-  `--no-verify` or `--no-lock` on publish or render; don't add one.
+  `--no-verify` or `--no-lock` on publish or render; don't add one. The device lock
+  (`packs/device_lock.py`) alone keeps a device whole across releases, so a build never has to
+  extend an earlier release.
 - **SQLite only** (`<home>/library.db`). A DuckDB home stops with one line
   (`db/session.check_sqlite`); the `duckdb` package stays only to read Sononym's database.
   A schema change is a nullable column `init_db` adds, or a numbered, additive migration in

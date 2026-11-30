@@ -217,28 +217,6 @@ def test_kit_slots_follow_names():
     assert len(S._slot_candidates("clap", [C("Swipe")])) == 1
 
 
-def test_additive_build_keeps_the_release_sets(tmp_path):
-    root = _master(tmp_path)
-    S.build_sets(root, log=lambda *a: None)
-    man = manifests.read(root / "manifest.json")
-    kits_before = sorted(e["out"] for e in man["sets"]["KITS"]["entries"])
-    # an additive build: one more kick, one new loop
-    man["base"] = "v1"
-    d = root / "KICKS" / "fam"
-    sf.write(str(d / "909 kZ.wav"), np.random.default_rng(9).normal(0, .1, 2000), SR)
-    man["categories"]["KICKS"]["entries"].append(dict(family="fam", out="fam/909 kZ.wav",
-                                                      src="/x/SampleLibrary/Vendor/Pack909/909 kZ.wav",
-                                                      added_over="v1"))
-    _loop(root / "DRUMLOOPS" / "120bpm" / "new.wav")
-    man["categories"]["DRUMLOOPS"]["entries"].append(dict(
-        family="120bpm", out="120bpm/new.wav", src="/x/new.wav", bpm=120, added_over="v1",
-        **S.slice_metrics(root / "DRUMLOOPS" / "120bpm" / "new.wav", 120)))
-    (root / "manifest.json").write_text(json.dumps(man))
-    s = S.build_sets(root, log=lambda *a: None)
-    assert sorted(e["out"] for e in s["KITS"]["entries"]) == kits_before
-    assert sorted(e["out"] for e in s["SLICE"]["entries"]) == ["120bpm/new.wav", "120bpm/straight.wav"]
-
-
 def test_slice_ready_needs_whole_short_bars():
     ok = dict(slice_clean=0.9, swing=50.0, bars=4, bar_err=0.02)
     assert S.slice_ready(ok)

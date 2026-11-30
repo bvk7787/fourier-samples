@@ -20,7 +20,7 @@ build is exactly what it was before scaling existed. Below 1, per category
 So a small pool keeps nearly all its usable files, a large one about one in LIBRARY_PER_MASTER
 or its scaled budget, whichever is more, and the master tracks the library rather than a
 fraction of a fraction of it. There's no surplus round (size = "auto") in a scaled build: the
-scaled budgets already follow the pools. An additive build (--base) never scales.
+scaled budgets already follow the pools.
 """
 from __future__ import annotations
 
