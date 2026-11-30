@@ -149,8 +149,6 @@ def test_an_old_why_log_still_reads(tmp_path, monkeypatch):
     doc = why_log.read(tmp_path, "PIANO")
     assert "files" not in doc and doc["kept"] == 5 and doc["out"]["dup_source"] == {"3": "STABS"}
     assert "over budget" in why_log.describe("over_budget", None, doc)
-    from fourier.packs.report import _left_out
-    assert "picked by another category too" in _left_out(tmp_path, "PIANO")
 
 
 def test_a_build_counts_what_it_left_over_budget(monkeypatch, tmp_path):

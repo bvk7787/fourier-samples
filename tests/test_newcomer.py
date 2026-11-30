@@ -58,10 +58,8 @@ def test_setup_takes_a_dragged_folder_and_a_device_number(tmp_path, monkeypatch)
     drag = _esc
     answers = "\n".join([drag(empty), drag(lib),         # an empty folder is asked again
                          "", "1",                         # no device default: asked again
-                         "1", "BLIPS, 16",                # starter size, two left out
-                         "y"]) + "\n"
-    r = CliRunner().invoke(main, ["setup", "--to", str(target), "--no-clap",
-                                  "--no-build"], input=answers)
+                         "1"]) + "\n"                    # the starter size
+    r = CliRunner().invoke(main, ["--config", str(target), "setup", "--no-clap"], input=answers)
     text = target.read_text() if target.exists() else ""
     assert str(lib) in text, r.output
     assert "digitakt_2" in text, r.output
@@ -70,9 +68,7 @@ def test_setup_takes_a_dragged_folder_and_a_device_number(tmp_path, monkeypatch)
     from fourier import layers
     assert doc["size"] == "1GB" and not set(doc) & set(layers.RETIRED)     # no retired setting
     assert doc["sononym_db"] == str(lib / "sononym.db")
-    assert doc["categories"] == {"BLIPS": "off", "WAVES": "off"}
-    assert "minutes to load with Transfer" in " ".join(r.output.split())
-    assert "Drag the folder" in r.output
+    assert "Drag your sample folder" in r.output
     assert "No audio files there" in r.output
 
 
@@ -179,21 +175,8 @@ def _master(tmp_path):
     return m
 
 
-def test_the_report_lists_every_file_with_a_player(tmp_path, monkeypatch):
-    from fourier.packs.report import build_report
-    monkeypatch.setenv("FOURIER_LIBRARY", str(tmp_path / "lib"))
-    m = _master(tmp_path)
-    r = build_report(m, tmp_path / "r.html")
-    page = (tmp_path / "r.html").read_text()
-    assert r["files"] == 2 and r["categories"] == 2
-    assert (m / "KICKS" / "punchy" / "Kick_01.wav").as_uri() in page
-    assert page.index('id="KICKS"') < page.index('id="DRUMLOOPS"')        # play order
-    assert "122 BPM, 4 bars" in page and "from Acme/Kick 01.wav" in page
-    assert 'data-path="KICKS/punchy/Kick_01.wav"' in page and "fourier review import" in page
-
-
-def test_a_report_csv_imports(tmp_path, monkeypatch):
-    """What the report's Export button writes is what `review import` reads."""
+def test_a_csv_of_master_paths_imports(tmp_path, monkeypatch):
+    """`review import` reads rows that name files by their path in the master."""
     from fourier.packs.ratings import read_ratings_csv
     monkeypatch.setenv("FOURIER_LIBRARY", str(tmp_path / "lib"))
     m = _master(tmp_path)

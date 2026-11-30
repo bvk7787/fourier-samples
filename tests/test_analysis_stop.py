@@ -237,8 +237,7 @@ def test_the_process_steps_start_one_worker_per_cpu(db, monkeypatch):
 def _no_counts(monkeypatch):
     """No database behind the analysis's sample counts."""
     import fourier.cli.setup as setup
-    for name in ("pending_analysis", "pending_estimate"):
-        monkeypatch.setattr(setup, name, lambda *a, **k: {}, raising=False)
+    monkeypatch.setattr(setup, "pending_analysis", lambda *a, **k: {})
 
 
 class _Ctx:
@@ -259,8 +258,8 @@ CAPPED = ("librosa", "events", "quality", "own", "key")
     (2, 1, dict.fromkeys(CAPPED, 2)),
     (2, 3, {"librosa": 3, "quality": 3, "key": 3, "events": 3, "own": 3}),
 ])
-def test_setups_build_runs_the_analysis_on_capped_workers(monkeypatch, cpus, jobs, want):
-    """Setup starts the first build with -j <CPUs - 1>, a category worker count. The analysis
+def test_a_builds_analysis_runs_on_capped_workers(monkeypatch, cpus, jobs, want):
+    """A build's -j is a category worker count. The analysis
     steps keep one worker per CPU (two on two CPUs) and never more than their own caps (six
     pYIN processes on sixteen CPUs); the CLAP step keeps its own."""
     import fourier.cli.ingest as ingest

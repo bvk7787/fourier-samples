@@ -1312,16 +1312,12 @@ def step_workers(jobs=None) -> dict:
 
 def run_analysis(ctx, only=(), workers=None, force=False, download=False, jobs=None) -> None:
     """Every analysis step in order (or only these), each on the samples it hasn't done yet
-    (all of them with force), recording each step's rate for the estimates. workers
+    (all of them with force). workers
     (--workers) goes to every step that takes it, the CLAP step too; else each step runs
     as step_workers(jobs) says: one worker per CPU up to its cap, raised up to the cap by a
     build's -j, and the CLAP step on its own default."""
-    import time
-
-    from ..timings import record_analyze
-    from .setup import pending_analysis
     ctx.meta[DOWNLOAD_KEY] = download
-    planned = step_workers(jobs)          # what the estimates assume too
+    planned = step_workers(jobs)
     for step in ANALYZE_STEPS:
         if only and step not in only:
             continue
@@ -1335,12 +1331,7 @@ def run_analysis(ctx, only=(), workers=None, force=False, download=False, jobs=N
         if step == "clap":
             kw["build_index_flag"] = True
         console.print(f"[bold]{step}[/bold]")
-        before, t0 = pending_analysis().get(step), time.perf_counter()
         ctx.invoke(cmd, **kw)
-        after = pending_analysis().get(step)
-        if before is not None and after is not None and not force:
-            used = kw.get("workers") or planned.get(step, 1)
-            record_analyze(step, time.perf_counter() - t0, before - after, used)
 
 
 @tools.command("analyze", short_help="Analyze the library's audio (incremental).")

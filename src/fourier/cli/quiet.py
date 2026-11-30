@@ -190,7 +190,8 @@ class Quiet:
         placed = [ln for ln in log if ln.startswith("New master in place at ")]
         out += placed
         if placed:
-            out.append("Listen to it, see why each sound is there and rate it: `fourier open report`.")
+            out.append("`fourier why <name>` says why a sound is there; `fourier review rate "
+                       "\"<name>\" keep|drop|misfiled` rates it.")
         out.append(f"Everything the build said: {self.path}")
         return out
 

@@ -405,7 +405,7 @@ def summary(r: dict) -> list[str]:
         "",
         "On your own library, in a new Terminal window:",
         *(f"  {cmd:<38}  # {what}" for cmd, what in (
-            ("fourier setup", "your samples, devices and style; the CLAP model"),
+            ("fourier setup", "your samples, Sononym, devices and size; the CLAP model"),
             ("fourier build", "scan, analyze, build and verify (resumable)"),
             ("fourier publish", "save it as release v1, which never changes"),
             (f"fourier render {DEVICES[0]} --release v1", "the folders to load with Elektron Transfer"),

@@ -1,8 +1,8 @@
 # Getting started on a Mac
 
 This page is the first hour: from nothing to a set of sounds on your Digitakt 2 or M8, one step
-at a time, with what you should see after each. It's written for someone at home in a DAW and
-Elektron Transfer who has never used Terminal. Linux works too, with the same commands.
+at a time, with what you should see after each. It's written for someone at home in a DAW,
+Elektron Transfer and Terminal. Linux works too, with the same commands.
 
 Fourier reads your sample packs, picks several thousand of the best sounds and sorts them into
 folders named for what they sound like. **Your sample packs are never changed, moved or
@@ -16,16 +16,13 @@ renamed.** [Usage](usage.md) is the reference for everything after this page, an
 | **A Mac with Apple Silicon** | That's what it's tested on. Intel Macs are untested. |
 | **Sononym** (paid) | Fourier reads Sononym's analysis of your samples (step 4). |
 | **Free disk space** | About 25 GB for the full set from a large library, about 5 GB for the starter set. |
-| **An internet connection** for setup | About 800 MB, once. After that it works offline. |
-| **Time** | 10 to 20 minutes to set up. The first build takes hours on a large library; setup tells you how long. |
+| **An internet connection** for setup | PyTorch and Transformers (about 1 GB installed) and the CLAP model (about 600 MB), once. After that it works offline. |
+| **Time** | 10 to 20 minutes to set up. The first build takes hours on a large library; setup's check says roughly how long. |
 | **Your samples on this Mac** | On its own disk or an external drive. In iCloud Drive, right-click the folder and choose **Keep Downloaded** first. |
 
 ## 1. Open Terminal
 
-Open **Applications > Utilities > Terminal**, or press **Cmd-Space**, type `Terminal` and press
-**Return**. A window opens with a line ending in `%`. To run a command from this page, copy it,
-paste it into Terminal (Cmd-V) and press **Return**. It's finished when the `%` line comes back.
-Anything after a `#` is a note you don't need to type. **Ctrl-C** stops a running command.
+Open Terminal (Cmd-Space, `Terminal`). Anything after a `#` is a note you don't need to type.
 
 ## 2. Install it
 
@@ -63,23 +60,20 @@ Then:
 fourier setup
 ```
 
-Setup goes through five numbered steps. Pressing **Return** takes the suggested answer in
-`[brackets]`.
+Pressing **Return** takes the suggested answer in `[brackets]`. Setup asks for:
 
-1. **Your samples.** Drag your sample folder from Finder into Terminal and press Return. Setup
-   looks for Sononym's database, `sononym.db`, in that folder, and asks you to drag it in if it
-   isn't there.
-2. **Devices.** Type the number next to your sampler and press Return; for both, separate the
-   numbers with a comma. Then **How big a set?**: `starter` (about 1,500 sounds, 1 GB, quick to
-   load), `standard` (about 4,500, 3 GB) or `full` (about 11,500, 7 GB). Starting small is fine.
-   Press Return to keep every kind of sound, and Return again to keep the suggested folders in
-   your Music folder.
-3. **The config file.** Your answers are saved to `~/.config/fourier/fourier.toml`.
-4. **The CLAP model.** CLAP listens to each sample so Fourier can sort a sound even when its
-   name says nothing. Say yes. It downloads about 800 MB.
-5. **Check.** Each line is **OK**, **WARN** (worth a look), **NEXT** (the first build does it),
-   **FAIL** (would stop a build, with what to do) or **INFO**. Setup then offers to start the
-   first build: unless your library is small, type `n` and start it as in step 5 below.
+- **Your samples.** Drag your sample folder from Finder into Terminal and press Return. Setup
+  looks for Sononym's database, `sononym.db`, in that folder, and asks you to drag it in if it
+  isn't there.
+- **Devices.** Type the number next to your sampler; for both, separate the numbers with a comma.
+- **How big a set.** `starter` (about 1,500 sounds, 1 GB, quick to load), `standard` (about
+  4,500, 3 GB) or `full` (about 11,500, 7 GB). Starting small is fine.
+
+It saves the answers to `~/.config/fourier/fourier.toml`, then offers to install CLAP, which
+listens to each sample so Fourier can sort a sound even when its name says nothing. Say yes:
+PyTorch and Transformers take about 1 GB installed, and the model about 600 MB. Last comes the
+check: each line is **OK**, **WARN** (worth a look), **NEXT** (the first build does it),
+**FAIL** (would stop a build, with what to do) or **INFO**.
 
 ## 5. The first build
 
@@ -88,7 +82,7 @@ caffeinate -i fourier build
 ```
 
 `caffeinate -i` keeps the Mac awake; keep it plugged in with the lid open. The build says
-how long it expects to take, then listens to every sample (the long part) and builds and checks
+how many samples are new, then listens to every sample (the long part) and builds and checks
 the set. Ctrl-C stops it, and `fourier build --resume` carries on later. It ends with a summary:
 
 ```
@@ -101,14 +95,8 @@ New master in place at /Users/you/Music/FourierCurated
 ```
 
 **verify: PASS** means no check failed; WARN lines point at something worth a look and stop
-nothing. Then:
-
-```bash
-fourier open report
-```
-
-This opens a page in your browser with every category, family and file, a play button for each,
-and what the build left out and why. **K**, **D** and **M** rate a file Keep, Drop or Misfiled
+nothing. `fourier open` shows the set in Finder. `fourier why "Kick 01"` says where a file landed
+and why, and `fourier review rate` rates it Keep, Drop or Misfiled
 ([rating](usage.md#listening-and-rating)).
 
 ## 6. Put it on your sampler

@@ -54,7 +54,7 @@ fourier doctor
 fourier why "<name>"                       # also --detail
 fourier config show                        # settings in effect and where each came from
 fourier config explain <setting>
-fourier build --dry-run                    # files, disk space and time per category
+fourier build --dry-run                    # files and disk space per category
 fourier publish --dry-run
 fourier render <device> --dry-run          # what would change on the device
 fourier sync <device> <volume> --dry-run
@@ -63,7 +63,7 @@ fourier devices list
 fourier open <master|renders|releases|logs|home> --print   # a folder's path
 ```
 
-`fourier open report` opens a page in the user's browser to listen and rate, and `fourier config
-edit` opens fourier.toml in their editor. Both are safe to suggest.
+`fourier open` shows the master in the user's file browser, and `fourier config edit` opens
+fourier.toml in their editor. Both are safe to suggest.
 
 For a change to Fourier's own code, read `CLAUDE.md` and `AGENTS.md` in the repository first.

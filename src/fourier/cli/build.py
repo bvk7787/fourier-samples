@@ -16,11 +16,10 @@ from ..safety import CloudOnlySources, rmtree_own, unwritable
 # ---------------------------------------------------------------------------
 # fourier build: scan, analyze, curate CATEGORY/family/file trees, verify
 # ---------------------------------------------------------------------------
-# the stages a build prints a header for (ctx.meta), and new samples worth an up-front estimate
+# the stages a build prints a header for (ctx.meta)
 STAGES_KEY = "fourier.build_stages"
-DEFAULT_JOBS = 1                       # `fourier build`'s -j, which the estimates assume
+DEFAULT_JOBS = 1                       # `fourier build`'s -j
 QUIET_KEY = "fourier.build_quiet"     # a quiet build's capture (cli/quiet.py), started at Build
-ESTIMATE_FROM = 200
 
 
 @main.command("build", short_help="Scan and analyze what's new, build the master and verify it.")
@@ -125,7 +124,7 @@ def _build(ctx, category, out_dir, do_all, rebuild_index,
     if dry_run:
         from ..db.session import read_only
         read_only()                  # the database too (unless it's new, or its schema is behind)
-        _dry_run(cats, jobs)
+        _dry_run(cats)
         return
     # curation reads each sample's path under the library (vendor/pack/...), and verify reads
     # the master's sources the same way: without a library they disagree about every pack rule
@@ -227,8 +226,6 @@ def _build(ctx, category, out_dir, do_all, rebuild_index,
         from ..packs.builddiff import archive_build, write_changelog
         from pathlib import Path
         from ..packs.progress import PROGRESS_DIR, Progress, fingerprint, resumable
-        import time as _time
-        _t_build = _time.perf_counter()
         build_dir = out_dir.rstrip("/") + ".next"
         opts: dict = {}
         if _os.path.exists(build_dir):
@@ -307,9 +304,6 @@ def _build(ctx, category, out_dir, do_all, rebuild_index,
         prev = _swap_in(build_dir, out_dir)
         stop_note(f"The new master is in place at {out_dir}.")
         archive_build(out_dir)
-        if not done:                    # a resumed build's wall time says little
-            from ..timings import record_build
-            record_build(res, jobs if len(cats) > 1 else 1, _time.perf_counter() - _t_build)
         try:
             from ..packs.audiocache import prune
             prune(log=lambda m: console.print(m))
@@ -645,13 +639,13 @@ def _os_basename(p):
 
 def _scan_and_analyze(ctx, out_dir=None, jobs=None) -> None:
     """A build's first two stages: the library scan (as `fourier tools scan`), then every
-    analysis step on what's new (as `fourier tools analyze`), with an estimate first when a
-    lot is new. Without the CLAP model it stops before scanning: a build needs it. Each step
+    analysis step on what's new (as `fourier tools analyze`), saying first how many samples
+    are new. Without the CLAP model it stops before scanning: a build needs it. Each step
     runs on one worker per CPU, raised by a larger -j (jobs), at most its own cap
     (enrich._workers, WORKER_CAPS); the CLAP step on its own default."""
     from .enrich import clap_extra_missing, run_analysis
     from .ingest import run_scan
-    from .setup import pending_estimate
+    from .setup import pending_analysis
     if clap_extra_missing():
         from ..db.session import peek
         # --no-scan builds from what's analyzed already: only a database with CLAP embeddings
@@ -663,22 +657,9 @@ def _scan_and_analyze(ctx, out_dir=None, jobs=None) -> None:
     _stage("Scan the library")
     run_scan()
     _stage("Analyze what's new")
-    pending = {k: v for k, v in pending_estimate().items() if v}
-    # Fourier's own roots (pYIN) cover the tonal one-shots, not every new sample: counted apart
-    own = pending.get("own", 0)
+    pending = pending_analysis()
     new = max((pending.get(k, 0) for k in ("derived", "librosa", "clap")), default=0)
-    if new >= ESTIMATE_FROM or own >= ESTIMATE_FROM:
-        from ..timings import estimate_analyze, human
-        from .enrich import step_workers
-        secs, basis = estimate_analyze(pending, step_workers(jobs))
-        roots = f"Fourier's own roots (pYIN) for {own:,} tonal one-shot{'s' if own != 1 else ''}"
-        if new:
-            console.print(f"{new:,} new samples to analyze, {human(secs)} (from {basis})"
-                          + (f"; with {roots}." if own else "."), highlight=False)
-        else:
-            console.print(f"{roots} to read, {human(secs)} (from {basis}): once, then only new "
-                          f"samples.", highlight=False)
-    elif new:
+    if new:
         console.print(f"{new:,} new sample{'s' if new != 1 else ''} to analyze.", highlight=False)
     run_analysis(ctx, jobs=jobs)
 
@@ -1322,7 +1303,7 @@ def _library_files() -> int:
         return 0
 
 
-def _dry_run(cats, jobs=1):
+def _dry_run(cats):
     from ..db.session import db_exists
     from ..packs.curate_config import CATEGORY_ORDER, LIBRARY_PER_MASTER
     from ..metadata.rows import usable_count
@@ -1394,14 +1375,9 @@ def _dry_run(cats, jobs=1):
         console.print("A category short of its budget hands the rest to the others (size = \"auto\")."
                       if p["surplus"] else "A category short of its budget stays short (size = \"fixed\").",
                       highlight=False)
-    if n:
-        from ..timings import estimate_build, human
-        secs, basis = estimate_build({r["category"]: r["picks"] for r in p["rows"]}, jobs, samples=n)
-        console.print(f"Time: {human(secs)} with {jobs} worker{'s' if jobs != 1 else ''} (-j), from {basis}.",
-                      highlight=False)
-    else:
-        console.print("Time and what this library fills: can't estimate before the library is "
-                      "analyzed (a build without --dry-run does it first).", highlight=False)
+    if not n:
+        console.print("What this library fills: known once it's analyzed (a build without "
+                      "--dry-run does it first).", highlight=False)
     console.print("Home samples: the samples that call a category home, before its filters (an "
                   "instrument category: the candidates its own rules keep; wave categories have "
                   "none). Nothing was written.", highlight=False)

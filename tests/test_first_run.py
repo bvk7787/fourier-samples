@@ -344,8 +344,8 @@ def test_a_first_run_with_sononym_without_live(box):
     out = _flat(b.run("setup", "--yes", "--library", str(b.lib), "--device", "digitakt_2",
                       "--no-clap"))
     assert (b.user / ".config" / "fourier" / "fourier.toml").exists()
-    assert f"Found {b.n_files} audio files" in out and "Ready to build" in out, out
-    assert f"analyzes {b.n_files} new samples" in out and "Next: fourier build (it can stop" in out
+    assert f"Found {b.n_files} audio files" in out and "Next: fourier build (it can stop" in out, out
+    assert f"INFO first build: a first build of {b.n_files} samples takes" in out
 
     # nothing scanned: one line saying what to run, no traceback
     out = _flat(b.run("tools", "analyze", ok=False))
@@ -355,7 +355,7 @@ def test_a_first_run_with_sononym_without_live(box):
     # what the first build does itself is NEXT, not a failure: a fresh, correct install passes
     out = _flat(b.run("doctor"))
     assert "NEXT samples in the database" in out and "NEXT CLAP index" in out and "FAIL" not in out
-    assert "OK build time: about 2 min for the first" in out and "can't estimate" not in out
+    assert "INFO first build: a first build of" in out
     # a small library's master scales down to it (the default)
     assert f"OK master size: Your library has {b.n_files} audio files: the master will hold up to about" in out
 
@@ -369,7 +369,7 @@ def test_a_first_run_with_sononym_without_live(box):
     out = _flat(b.run("build", "--all", "--no-scan", ok=False))
     assert "no CLAP embeddings yet: run `fourier build` without --no-scan" in out
     out = _flat(b.run("build", "--all", "--dry-run"))
-    assert "can't estimate before the library is analyzed" in out
+    assert "What this library fills: known once it's analyzed" in out
     assert b.db("SELECT COUNT(*) FROM sample_features")[0][0] == 0      # a dry run reads only
 
     # a build scans and analyzes first; one that fails before any category is done leaves no
@@ -395,7 +395,7 @@ def test_a_first_run_with_sononym_without_live(box):
     assert str(b.master) in raw and str(b.lib) in raw, raw   # check lines aren't hard-wrapped
     out = _flat(b.run("build", "--all", "--dry-run"))
     assert f"Your library has {b.n_files} usable samples: the master will hold up to about" in out
-    assert "Budgets, scaled to this library" in out and "can't estimate" not in out
+    assert "Budgets, scaled to this library" in out and "known once it's analyzed" not in out
     out = _flat(b.run("build", "--all", "--resume"))
     assert "resuming:" in out and not nxt.exists() and "4/4 Verify" in out
     man = manifests.read(b.master / "manifest.json")
@@ -534,8 +534,7 @@ def test_a_small_three_vendor_library_fills_its_drums_and_loops(tmp_path):
     assert "[advanced]" not in toml.read_text()
     assert "size =" not in toml.read_text()
     toml.write_text('size = "fixed"\n' + toml.read_text())
-    assert "for the first build to do" in out and "nothing that would stop a build" in out
-    assert "WARN build time" not in out and "can't estimate" not in out
+    assert "Nothing would stop a build" in out
     # a dry run (every category, without --all) writes nothing, not even the resolved config
     import shutil
     shutil.rmtree(b.home / "run", ignore_errors=True)
