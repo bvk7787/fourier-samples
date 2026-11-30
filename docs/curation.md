@@ -1,34 +1,29 @@
 # Fourier Samples curation reference
 
-The rules `fourier build` follows, from the analyzed library to the master, its device renders
-and releases. Users start with the [README](../README.md); the reasons behind the rules are in
-[design-history.md](design-history.md#curation-decisions).
-
-Each rule's exceptions live in the code and its tests; `fourier why <name>` shows which rule
-applied to a file. Settings are in `src/fourier/packs/curate_config.py` and `packs/sets.py`
-(`fourier config explain <setting>` says what one resolved to), the pipeline in `curate.py` and
-its neighbors. Where this page and the code disagree, the code wins. Numbers are the code's
-defaults: the one style Fourier builds (breaks-acid's), which the goldens build too.
+The rules `fourier build` follows, from the analyzed library to the master, its renders and
+releases. The numbers are constants in `src/fourier/packs/curate_config.py` and `packs/sets.py`;
+where this page and the code disagree, the code wins. `fourier why <name>` shows which rule
+applied to a file, and [acceptance.md](acceptance.md) lists what the tests prove.
 
 **Sections:** [1 The master](#1-the-master) · [2 Classifiers](#2-classifiers-and-providers) ·
 [3 Build pipeline](#3-build-pipeline) · [4 Categories](#4-category-rules) ·
 [5 Naming](#5-naming) · [6 Export DSP](#6-export-dsp-chain) · [7 Ratings](#7-ratings) ·
-[8 Renders](#8-device-renders) · [9 Sets](#9-derived-sets) ·
-[10 Build safety](#10-build-safety-and-history) · [11 Additive builds](#11-additive-builds) ·
+[8 Renders and locks](#8-renders-and-locks) · [9 Sets](#9-derived-sets) ·
+[10 Swap and publish](#10-swap-and-publish) · [11 Additive builds](#11-additive-builds) ·
 [12 Verify](#12-verify) · [13 Limitations](#13-known-limitations)
 
 ## 1. The master
 
-The master is a local folder: `[output] master` in `fourier.toml`, or `$FOURIER_CURATED_DIR`,
-which wins (default `~/Music/FourierCurated`). Keep it out of cloud-synced folders: a build
-rewrites many files at once.
+The master is `[output] master` in `fourier.toml`, or `$FOURIER_CURATED_DIR`, which wins
+(default `~/Music/FourierCurated`). Keep it out of cloud-synced folders: a build rewrites many
+files at once, and a sync client can leave conflict copies.
 
 | Path | What |
 |---|---|
 | `<CATEGORY>/<family>/<file>.wav` | curated files, one folder level per family |
 | `<CATEGORY>/_manifest.json` | per folder: sources, CLAP phrase, band, traits, tempo, base note, pool size |
 | `KITS/`, `SLICE/` | derived sets (section 9) |
-| `manifest.json` | the build manifest (below) |
+| `manifest.json` | what the build read (`config_hash`, `code_hash`, `clap_model`, ...) and every entry's source, `out_md5`, band, tempo and DSP fields (`packs/manifests.py`) |
 | `loops.csv`, `phrases.csv` | every drum loop (tempo, bars, swing, slice readiness) and phrase (tempo, the key its pack states) |
 | `CHANGELOG.md` | what changed since the previous archived build, with counts per reason |
 | `_REVIEW/` | the review queue (hard links; never published or rendered) |
@@ -61,57 +56,34 @@ names. Derived sets render as `00_KITS` and `00_SLICE`.
 | 19 | VOX | oneshot | vocal shots (choirs capped) |
 
 Categories an overlay adds are numbered from 20 in the order it adds them, so adding or removing
-one never renumbers another's device folder ([Adding a category](#adding-a-category)).
-
-No category takes reverb impulse responses, preset and kit previews, or wavetables longer than
-`WAVE_MAX_DUR` (1 s), Keeps included. Retired names (BELLS, ORCHESTRAL, MALLETS, SCRATCHES) map
-to their new homes through `RENAMED_CATEGORIES`, so old ratings still land.
-
-`manifest.json` records what the build read (`seed`, `git_sha`, `config_hash`, `code_hash`,
-`clap_model`) and each category's budget and entries (`family`, `out`, `src` relative to its
-library folder, `out_md5`, band, labels, loop tempo, DSP fields). Readers go through
-`packs/manifests.py`.
+one never renumbers another's device folder. No category takes reverb impulse responses, preset
+and kit previews, or wavetables longer than `WAVE_MAX_DUR` (1 s), Keeps included.
+`RENAMED_CATEGORIES` maps the old names BELLS, ORCHESTRAL, MALLETS and SCRATCHES to their homes,
+so ratings given under them still land.
 
 ## 2. Classifiers and providers
 
-A build reads labels through providers (`src/fourier/metadata/providers.py`). Sononym is
-required and Ableton Live is optional; `fourier.toml` can name the providers, and the list
-must include sononym (`providers = ["sononym"]` leaves Live's tags out). CLAP embeds each
-file's first 10 seconds.
+Labels come through providers (`metadata/providers.py`): Sononym's class and category for every
+file, and Live's auto-tags when Live is there, each voting for its category
+(`ABLETON_TAG_CATEGORY`) as Sononym's equal. Without Live, words in the name and folder stand in
+(`NAME_TAGS`; abbreviations such as BD and CH in `config/providers/path.yaml`). A `providers`
+list in `fourier.toml` must include `sononym`. CLAP embeds each file's first 10 seconds, since
+its feature extractor crops a longer clip at a random offset.
 
-### 2.1 Classifier and tags
+### Sources and resolution
 
-- **Classifier**: Sononym's class and category.
-- **Folder walk**: `fourier tools scan --walk` also walks the library folders; a file the last
-  walk didn't find is marked missing and is no candidate.
-- **Live's tags**: each auto-tag votes for its category (`ABLETON_TAG_CATEGORY`: Kick for KICKS,
-  Pad for PADS, Drum Loop for DRUMLOOPS) as the classifier's equal. Without Live, words in the
-  name and folder stand in (`NAME_TAGS`).
-- **Path words**: names split on separators, digits and camelCase; `path.yaml` knows common
-  abbreviations (BD, SD, CH, OH). The name rules read them (`src/fourier/metadata/names.py`).
-
-### 2.2 Sources and resolution
-
-Every stored value has one source (`src/fourier/db/models.py`): `sononym`, `fourier:audio`
-(Fourier's own analysis), `fourier:name` (a tempo in the name), `fourier:folder` (a tempo in a
-folder's name), or `acid` / `chunk` (a WAV's own chunks: the scan records them,
-the build doesn't read them). The resolver (`src/fourier/metadata/resolve.py`) picks each value
-and records its source:
-
-- **Loop tempo**: the filename's when the length agrees, else Sononym's, else Fourier's own
-  ([Drum-loop tempo](#drum-loop-tempo)).
-- **One-shot or loop**: Sononym's class.
-- **Root**: Sononym's base note when it's sure ([Retune](#retune)).
-
-`fourier tools db-stats --disagreements` lists where Sononym and Fourier's own analysis differ.
+Every stored value has one source (`db/models.py`): `sononym`, `fourier:audio`, `fourier:name`,
+`fourier:folder`, or `acid` / `chunk` (a WAV's own chunks, not read by the build). The resolver
+(`metadata/resolve.py`) records which it used: a loop's tempo from the filename when the length
+agrees, else Sononym's, else Fourier's own; one-shot or loop from Sononym's class; the root from
+Sononym's base note when it's sure.
 
 ## 3. Build pipeline
 
-Homes are computed once (`compute_homes`, 3.1). Then per category: fetch its rows
-(`_fetch_rows`), select (`_select_records`, 3.2), cluster (PCA, then KMeans per band; clusters
-closer than `MERGE_COS` 0.80 merge), shape folders (3.3), allocate and pick (3.4), name (section
-5) and export (section 6). Builds are deterministic on one machine, and `--jobs N` builds
-categories in parallel, each matching a serial build.
+Homes are computed once (`compute_homes`, 3.1). Then per category: select (`_select_records`,
+3.2), cluster (PCA, then KMeans per band; clusters closer than `MERGE_COS` 0.80 merge), shape
+folders (3.3), allocate and pick (3.4), name (5) and export (6). Builds are deterministic, and
+`--jobs N` matches a serial build.
 
 ### 3.1 Homes and routing precedence
 
@@ -149,8 +121,8 @@ home.
 `_select_records` checks each candidate in this order; the first gate it fails drops it.
 
 1. The category's `noise` filter, mirror copies and `path_exclude` (for DRUMLOOPS,
-   `DRUMLOOP_STYLE_EXCLUDE`: dubstep, trap and future bass folders, and folders that hold no
-   drum loops).
+   `DRUMLOOP_STYLE_EXCLUDE`: dubstep, trap and future bass folders, and folders with no drum
+   loops).
 2. A soft velocity layer: peak under -19 dBFS while a sibling peaks 6 dB louder.
 3. Impulse responses, previews, long wavetables, clipped sources, files over 60 s, and Drops.
 4. Files already in the base release (additive builds).
@@ -175,8 +147,7 @@ home.
 17. Dedup by byte hash, then by pack, name stem and duration.
 
 When gate 16 would leave a category under its folder minimum, the best loops that failed only
-it come back up to the minimum (`_readmit_gated`). Then the pool caps, each keeping a CLAP-spread
-subset:
+it come back (`_readmit_gated`). Then the pool caps, each keeping a CLAP-spread subset:
 
 | Cap | Rule |
 |---|---|
@@ -184,84 +155,70 @@ subset:
 | VOX choirs | at most 25% of the VOX budget (`VOX_CHOIR_SHARE`) |
 | PHRASES folder | at most 30 candidates from one source folder (`dir_cap`) |
 | Instrument packs | in PIANO and ACOUSTIC, each pack at most 20% (`INSTRUMENT_PACK_MAX_SHARE`) |
-| Vendor | one vendor at most 40% (`VENDOR_MAX_SHARE`, the `sources.vendor_max` knob) |
+| Vendor | one vendor at most 40% (`VENDOR_MAX_SHARE`, the `sources.vendor_max` knob); a pool from fewer than three vendors isn't capped |
 | Near-duplicates | CLAP cosine over 0.985 (`NEAR_DUP_COS`), the better one kept |
 | Routed rows | rows routed in from another bucket at most 35% (`ROUTED_MAX_SHARE`) |
 
-No cap or prune takes a category below its folder minimum; a category whose pool still ends
-under it is left empty, and the build says what each step took. Every rule that leaves a file
-out writes its reason to the why log (`$FOURIER_HOME/why/`, `packs/why_log.py`).
-
-#### Vendor cap
-
-The vendor comes from `packs/vendors.py`. With `vendors = "auto"` (the default) each library
-folder's layout decides: vendor/pack folders give the top folder, an umbrella of packs the one
-below, sound-type or flat folders none. `"first-folder"` always takes the top folder. A pool
-from fewer than three vendors isn't capped.
+No cap or prune takes a category below its folder minimum; a pool still under it leaves the
+category empty. Every rule that leaves a file out writes its reason to the why log
+(`packs/why_log.py`). The vendor comes from `packs/vendors.py`, by the `vendors` knob.
 
 #### Identity
 
-`packs/identity.py` says what counts as the same sound. A **recording** is the same audio (byte
-hash, or cross-correlation of 0.99 or more, `COPY_XCORR`). An **edition** is one recording
-released twice, told by names within a pack. A **set** is one instrument in one folder whose
-names differ only by note, velocity or round robin. A **series** is a numbered batch of
-different sounds ("Hit 01" to "Hit 24") and never a set.
+`packs/identity.py`: a **recording** is the same audio (byte hash, or cross-correlation of 0.99
+or more, `COPY_XCORR`; CLAP alone can't tell two chords of one pack apart). An **edition** is one
+recording released twice, told by names within a pack. A **set** is one instrument in one folder
+whose names differ only by note, velocity or round robin. A **series** ("Hit 01" to "Hit 24") is
+never a set.
 
 #### Near-duplicate prune
 
 The CLAP prune skips WAVES, never pairs loops more than `SAME_TEMPO_BPM` (2 BPM) apart, and in
-PIANO and ACOUSTIC removes only true copies. After the picks, one recording picked twice stays
-once (`_drop_copies`, the Keep or the longer sound), across categories too (`_cross_copies`,
-`_dup_winner`: the earlier category in play order unless a Keep or its name says otherwise).
-Copies that leave aren't refilled.
+PIANO and ACOUSTIC removes only true copies, since a multisample's notes sit above 0.985. After
+the picks, one recording picked twice stays once (`_drop_copies`), across categories too
+(`_cross_copies`, `_dup_winner`: the earlier category in play order unless a Keep or its name
+says otherwise). Copies that leave aren't refilled.
 
 ### 3.3 Families, bands and folder shaping
 
 A category gets at most `FOLDER_MAX` (12) folders (DRUMLOOPS 32) of 15 to 120 files
-(`FOLDER_MIN_FILES`, `MAX_PER_FAMILY`; tempo-banded folders from 6), and a small one about one
-folder per 45 files (`FOLDER_TARGET_FILES`). Cluster counts per category live in `CATEGORIES`.
+(`FOLDER_MIN_FILES`, `MAX_PER_FAMILY`; tempo-banded folders from 6), about one per 45 files
+(`FOLDER_TARGET_FILES`). 120 stays under both devices' 128-file browsing limit.
 
-- **Bands** cluster alone, so a folder never mixes bands; bands get folders by `band_share`.
+- **Bands** cluster alone and get folders by `band_share`.
 - **Merges and splits**: a folder under 15 files merges into its nearest same-band folder; one
   filled to 120 from a pool of 240 or more splits in two while there's room.
 - **Sibling cap**: at most 3 files of one set per folder (FX 2, `SIBLING_CAP_BY_CAT`), C notes
-  first, spread across MIDI 24-96; round-robin twins count once.
-- **One note per C**: two notes of a set that retune onto one C are one sound; the smaller
-  shift stays. It runs again after the pitch checks, which can move a pick onto a set-mate's C,
-  and that pass doesn't refill.
-- **Sets kept together** in one folder, outside `SET_TOGETHER_SKIP` (DRUMLOOPS, PHRASES, PIANO,
-  ACOUSTIC, WAVES).
+  first; round-robin twins count once.
+- **One note per C**: two notes of a set that tune onto one C keep the smaller shift. It runs
+  again after the pitch checks, without refilling.
+- **Sets stay together** in one folder, except in DRUMLOOPS, PHRASES, PIANO, ACOUSTIC and WAVES.
 
 ### 3.4 Budgets and allocation
 
 `BUDGETS`: KICKS 825, SNARES 750, CLAPS 360, HATS 750, CYMBALS 300, TOMS 340, PERC 600,
 DRUMLOOPS 1900, PHRASES 600, SUB 900, SYNTH 1000, STABS 325, PADS 600, PIANO 350, ACOUSTIC 350,
-WAVES 350, FX 660, BLIPS 225, VOX 375.
-
-`categories` weights or switches off a category (`categories = { BLIPS = "off", PADS = 1.5 }`),
-and `size = "4GB"` fits a card. `size = "library"`, the default, scales the budgets down for a
-small library (3.5); `size = "fixed"` builds them as they are whatever the library's size;
-`size = "auto"` fits half the smallest device's storage and moves what a short pool can't fill to the categories that
-filled theirs (`POOL_SURPLUS`).
+WAVES 350, FX 660, BLIPS 225, VOX 375. The `categories` knob weights them and `size` scales them
+(3.5); `size = "auto"` also moves what a short pool can't fill to categories that filled theirs
+(`POOL_SURPLUS`).
 
 `_allocate_budget` spreads the budget over folders by cluster size. Each folder picks the file
-nearest each sub-cluster's center, nudged by votes, quality (`QUAL_WEIGHT`) and favored sources
-(`sources.favor`), with pins first. **Stable picks**: files the latest archived build kept stay
-while still in the pool, and folders start from the previous build's, so a rule change moves
-only the files it touches (`FOURIER_NO_STICKY=1` builds fresh).
+nearest each sub-cluster's center, nudged by votes, quality (`QUAL_WEIGHT`) and `sources.favor`,
+with pins first. **Stable picks**: files and folders of the latest archived build stay while
+still in the pool, so a rule change moves only the files it touches (`FOURIER_NO_STICKY=1`
+builds fresh).
 
 ### 3.5 Library scale
 
-The master is sized to the library (`packs/scale.py`) for every `size` but `"fixed"`:
+For every `size` but `"fixed"`, the master is sized to the library (`packs/scale.py`):
 
     f = min(1, samples / (LIBRARY_PER_MASTER x budgets' total))
 
 `samples` counts samples with a CLAP embedding; `LIBRARY_PER_MASTER` is 8. Below f = 1, a
 category with a usable pool of n gets the scaled budget or `keep(n)` (every file up to
 `SCALED_KEEP_ALL`, 24, plus one in 8 beyond), whichever is larger. `SCALED_MIN_FILES` (2) files
-build a category, folders hold about `SCALED_FOLDER_FILES` (24) files and at least 3, and there's
-no surplus round. Additive builds never scale. The synthetic golden and the demo use
-`size = "fixed"` to build their budgets as they are.
+build a category; folders hold about `SCALED_FOLDER_FILES` (24). Additive builds never scale, and
+the golden and the demo use `size = "fixed"`.
 
 ## 4. Category rules
 
@@ -284,7 +241,8 @@ no surplus round. Additive builds never scale. The synthetic golden and the demo
 
 1. A tempo in the filename ("92bpm") when the loop is then whole beats within 10 ms
    (`NAME_TEMPO_TOL_MS`), lead-in silence aside.
-2. A tempo a parent folder states with "BPM", then a bare number in the name at whole bars.
+2. A tempo a parent folder states with "BPM", then a bare number in the name at whole bars (a
+   take number fits whole beats by chance far more often).
 3. A named tempo the length misses by up to 3%, snapped to the length.
 4. Sononym's, then librosa's tempo, at x1, x2 or x0.5, at 1 to 16 bars, snapped.
 5. A bare number snapped like (3).
@@ -293,17 +251,17 @@ A loop nothing gives a tempo is left out.
 
 #### Tempo folding
 
-Tempos fold by octaves into the top octave of the `tempo` range (`TEMPO_FOLD`: [90, 180)), so
-half- and double-time loops file at the tempo they'd play at.
-A filename tempo never folds, except a half-time break from a jungle, dnb or break path
+Tempos fold by octaves into the top octave of the `tempo` range (`TEMPO_FOLD`: [90, 180)). A
+filename tempo never folds, except a half-time break from a jungle, dnb or break path
 (`FOLD_ANYWAY_RE`) doubles. A slow loop from a hip-hop, downtempo or dub path (`NO_FOLD_RE`)
 stays slow, and a fold never leaves a narrow range (`tempo = "118-140"` keeps a 174 at 174).
 
 #### Drum-loop bands
 
 `classic` holds loops named or foldered as classic breaks (`CLASSIC_BREAK_RE`,
-`CLASSIC_BREAK_PATH_RE`, extended by an overlay) in one folder over every tempo, all kept.
-`tops` holds hat, shaker, perc, conga and ride loops; `full` everything else.
+`CLASSIC_BREAK_PATH_RE`, extended by an overlay) in one folder over every tempo, all kept. The
+band is a label for what the user calls classic, and says nothing about a loop's origin or
+license. `tops` holds hat, shaker, perc, conga and ride loops; `full` everything else.
 
 ### PHRASES
 
@@ -340,9 +298,9 @@ and agogo to PERC, clavinet to PIANO, and "ah vox" to VOX.
 
 ### Adding a category
 
-A library overlay (or any config layer) can add whole categories with an `add_categories` table,
-for sounds only its library holds. The build treats one exactly like the code's
-(`curate_config.ADDED_CATEGORIES`, `taxonomy.with_added`, `layers.resolve`):
+A library overlay can add whole categories with an `add_categories` table, for sounds only its
+library holds. The build treats one exactly like the code's (`curate_config.ADDED_CATEGORIES`,
+`taxonomy.with_added`, `layers.resolve`):
 
 ```yaml
 # my-library.yaml (fourier.toml: overlay = "my-library.yaml")
@@ -363,30 +321,18 @@ add_categories:
     folder_words: [field]        # NOUN_DROP
     name_words: {rain: rain|drizzle}   # INSTRUMENT_WORDS: words its folder names may carry
     family: fx                   # the review queue's mix (drum, tonal, vocal, fx)
-    presets: {breaks-acid: "off"}   # off, on or a weight for the style Fourier builds
 ```
 
-| Key | Rule |
-|---|---|
-| Name | capitals, and not one of the code's categories |
-| Folder number | after the code's categories, in the order the layers add them |
-| `after` | its place in the build order; default last |
-| Taxonomy | `kind` and `noun` required; `labels`, `roles`, `prompts`, `anti` as in `config/taxonomy.yaml` |
-| `engine` | engine settings (`dims`, `noise`, `break_min`, `dur_min`, `dur_max`, `no_vendor_cap`, `trim_lead_db`) |
-| Per-category values | `budget`, `avg_file_mb`, `rms_ceiling_db`, `folder_words` and `name_words` join those values; an explicit `BUDGETS` override wins |
-| `carve_from` | {CATEGORY: min}: that category leaves out files closer to these prompts than to the anti prompts (needs `anti`) |
-| `presets` | {breaks-acid: off, on or a weight}, applied as the `categories` knob; other names are ignored |
-| Knobs | later knobs see it: `categories = { FIELD = "off" }`, `size`, `devices` |
-
-A later layer's entry of the same name replaces an earlier one. `fourier config show --all` lists
-`ADDED_CATEGORIES` with the layer that set it.
+The name is in capitals and new. `kind` and `noun` are required; the rest work as in
+`config/taxonomy.yaml`, and `carve_from` needs `anti`. The knobs see it
+(`categories = { FIELD = "off" }`), and `fourier config show --all` lists it.
 
 ## 5. Naming
 
 ### 5.1 Folders
 
 A folder name is **lead + body + traits** (`naming.py`), at most 5 units and 44 characters
-(`FAMILY_NAME_MAX`); a device with a tighter path limit (the `devices` knob) lowers it.
+(`FAMILY_NAME_MAX`); a device with a tighter path limit in `devices` lowers it.
 
 | Part | Rule |
 |---|---|
@@ -402,10 +348,8 @@ A folder name is **lead + body + traits** (`naming.py`), at most 5 units and 44 
 
 A file's name is decided once, in the master (`exporter.canonical_stem`): pack boilerplate
 stripped (`NAME_BOILERPLATE`), FAT-safe, cut in the middle to 46 characters (`STEM_MAX`), with
-`_2`, `_3` on clashes. A file retuned to C says C
-(`Pad_A2` +3 becomes `Pad_C3`). A file the previous build kept claims its old name first, and
-every render copies the name unchanged.
-
+`_2`, `_3` on clashes. A file tuned to C says C (`Pad_A2` +3 becomes `Pad_C3`). A file the
+previous build kept claims its old name first, and every render copies the name unchanged.
 `STEM_MAX` and `FAMILY_NAME_MAX` fit the M8's 127-character path: `/Samples/Fourier/` +
 `08_DRUMLOOPS/` + family + `/` + name + `_2` + `.wav`.
 
@@ -415,9 +359,9 @@ One-shots and instruments are trimmed and peak-normalized to -1 dBFS. Loops keep
 length and go to -20 dBFS RMS under a -1 dBFS peak. WAVES are never trimmed. `_process_audio`,
 in order:
 
-1. **Retune** tonal one-shots to C ([Retune](#retune)).
+1. **Tune** tonal one-shots to C ([Tuning](#tuning)).
 2. **Mono**: KICKS and SUB always (`MONO_CATS`), and stereo whose side sits 30 dB under its mid
-   (`NEAR_MONO_SIDE_DB`).
+   (`NEAR_MONO_SIDE_DB`), which has no audible width and doubles Digitakt RAM.
 3. **DC** removed when a channel's mean exceeds 1.5% of peak (`DC_FIX`).
 4. **Trim** the lead at -50 dB of peak (KICKS, SNARES, CLAPS, TOMS at -40 dB,
    `HIT_LEAD_FLOOR_DB`) and the tail at -50 dB (instruments -60 dB).
@@ -431,19 +375,25 @@ Then:
 |---|---|
 | Too quiet | a one-shot under -38 dBFS RMS after normalizing is skipped (`QUIET_RMS_DB`; Keeps exempt) |
 | RMS ceiling | a one-shot's RMS is capped, gain down only (`ONESHOT_RMS_CEIL_DB`: KICKS -6 to CYMBALS -16 dBFS) |
-| Format | integer PCM depth kept; float sources become 24-bit |
+| Format | integer PCM depth kept; float sources become 24-bit; more than two channels fold to stereo |
 | Fallback | a file whose processing throws is copied verbatim as `dsp_fallback`, which fails verify |
-| Phase | stereo that cancels in mono (L/R correlation under -0.8, or 10 dB lost) keeps its louder channel; drums at -0.3 or 4.5 dB |
+| Phase | stereo that cancels in mono (L/R correlation under -0.8, or 10 dB lost) keeps its louder channel; drums at -0.3 or 4.5 dB. Partly out of phase is a listening call, so verify only warns |
 | Leveling | in melodic folders (`LEVEL_CATS`) a file more than 3 dB off the median moves toward it (up at most 6 dB); in drum folders loud hits only come down |
 | Rotation | drum loops and late-starting phrases ([Rotation](#rotation)) |
 
-### Retune
+Processed files are cached in `~/.fourier/cache/audio` (`audiocache.py`), keyed by source,
+arguments and the DSP code, and hardlinked into the master; `FOURIER_NO_AUDIO_CACHE=1` turns the
+cache off.
+
+### Tuning
 
 Tonal one-shots in `RETUNE_CATS` are resampled tape-style to the nearest C, at most 6 semitones,
-or 3 in VOX, PIANO and ACOUSTIC (`RETUNE_MAX_SEMIS`). The root is the note in the filename, else
-a chord root, else the detected pitch in SYNTH, PIANO and VOX (`RETUNE_DETECT_CATS`). A file is
-retuned only when two readings (name, Sononym, pYIN) agree within half a semitone, or one has
-nothing against it; a named note pYIN contradicts keeps its pitch (`pitch_conflict`).
+or 3 in VOX, PIANO and ACOUSTIC (`RETUNE_MAX_SEMIS`), where further sounds chipmunk or synthetic.
+The root is the note in the filename, else a chord root, else the detected pitch in SYNTH, PIANO
+and VOX (`RETUNE_DETECT_CATS`). A file is tuned only when two readings (name, Sononym, pYIN)
+agree within half a semitone, or one has nothing against it. A named note pYIN contradicts keeps
+its pitch (`pitch_conflict`); a pYIN reading a fifth over the named note is usually its third
+harmonic.
 
 ### Rotation
 
@@ -452,16 +402,7 @@ is rotated onto the grid, keeping its length (`rotate_ms`); fills, swung loops a
 on the grid keep their feel. A loop or phrase that opens on 12-45 ms of silence moves to its
 first sound, by a cut when that leaves it whole beats (`trim_ms`).
 
-### Audio cache
-
-Processed files are cached in `~/.fourier/cache/audio` (`audiocache.py`), keyed by source,
-arguments and a fingerprint of the DSP code, and hardlinked into the master. Unused entries go
-after 14 days; `FOURIER_NO_AUDIO_CACHE=1` turns it off.
-
 ## 7. Ratings
-
-Rate with `fourier review rate` (or `fourier review import`), or tag files in Live's browser with
-a "Fourier" tag group (`Fourier|Keep`). Builds without ratings run the same.
 
 | Rating | Effect on the next build |
 |---|---|
@@ -469,112 +410,70 @@ a "Fourier" tag group (`Fourier|Keep`). Builds without ratings run the same.
 | Drop | out of every category, with its byte copies and editions |
 | Misfiled | never back in that category, with its copies, editions and set; it re-homes to its next candidate |
 | Move-`<CAT>` | Misfiled where rated, pinned in `<CAT>` |
-| `--set` | the rating covers the whole set (`fourier review rate <file> drop --set`) |
+| `--set` | the rating covers the whole set |
 
-Drop beats Misfiled beats Keep, and a Keep on the file itself beats a sibling's Misfiled. A file
-in Live's Favorites with no Fourier tag counts as Keep.
+Drop beats Misfiled beats Keep, and a Keep on the file itself beats a sibling's Misfiled. A Live
+Favorite with no Fourier tag counts as Keep. Each build harvests Live's tags first (a failed
+harvest stops it) and writes ratings back after, changing only `Fourier|` keywords.
+`fourier review misfiles` marks files whose CLAP vector sits more than 0.4 closer to another
+category (`AUTO_MISFILE_MARGIN`); they act as Misfiled until you rate them.
 
-Ratings live in `~/.fourier/ratings.json` and follow a file that moved. Each build first
-harvests Live's tags from the master's sidecars (a failed harvest stops it) and, with Live in
-use, writes ratings back afterwards, changing only `Fourier|` keywords. `fourier review score`
-prints the scorecard, `fourier review queue` links about 40 files to check into `_REVIEW/`, and
-`fourier review misfiles` marks files whose CLAP vector sits closer to another category by more
-than 0.4 (`AUTO_MISFILE_MARGIN`), which act as Misfiled until you rate them.
+## 8. Renders and locks
 
-## 8. Device renders
+`fourier render <id>` converts the master or a release to the profile's format and layout
+([usage](usage.md#devices)), cached in `~/.fourier/cache/render` (`FOURIER_NO_RENDER_CACHE=1`
+turns it off). Names are the same on every device in `devices`; elsewhere an over-long folder
+gets a shorter name. WAVES are relabeled and never resampled, so the Digitakt plays them 1.47
+semitones above the M8. A render moves in only when every file converted.
 
-`fourier render <id>` renders the master (or `--release vN`) into `[output] renders`, by default
-`FourierRenders/<id>` beside the master. Converted files are cached in `~/.fourier/cache/render`
-(`FOURIER_NO_RENDER_CACHE=1` turns it off).
-
-| | Dirtywave M8 | Digitakt 2 |
-|---|---|---|
-| Format | 44.1 kHz, 16-bit, the file's channels | 48 kHz, 16-bit, the file's channels |
-| Card folder | `/Samples/Fourier` | a folder you make on the +Drive |
-| Layout | `NN_CATEGORY/family/name.wav`, 128 files a folder | same |
-| Path limit | 127 characters (manual p.74) | none stated |
-| Loading | `fourier sync m8_tracker /Volumes/M8 --delete` | Elektron Transfer, which never overwrites a file of the same name: delete the old folder first |
-
-Names are the same on every device the master is sized for (`devices`); elsewhere an over-long
-folder gets a shorter name, and a path that can't fit stops the render. WAVES are relabeled and
-never resampled, so the Digitakt plays them 1.47 semitones above the M8. A render is written
-beside its folder and moves in only when every file converted.
-
-**Path locks**: rendering a release records each file's device path in
-`<publish root>/devices/<id>.lock.json`. Later builds keep locked paths and their audio, and
-retired files stay on the card; `fourier render <id> --dry-run` says whether an update is SAFE.
-`fourier sync <id> <volume>` copies a finished render file by file and keeps a file the device
-changed since (the M8 writes slice markers) unless `--overwrite-changed`.
+Rendering a release records each device path in `<publish root>/devices/<id>.lock.json`. Later
+builds keep locked paths and their audio, retired files stay on the card, and a retired path is
+never reused.
 
 ## 9. Derived sets
 
-Built after every build from the manifest (`sets.py`). Set files are
-hardlinks to the curated files, except leveled kit files.
+Built after every build from the manifest (`sets.py`). Set files are hardlinks to the curated
+files, except leveled kit files.
 
 **SLICE** (`00_SLICE`) holds drum loops of 1, 2 or 4 whole bars (`SLICE_BARS`) where 80% of the
 16th slices start on a hit or hold none (`SLICE_READY`), one in eight starts on a hit
 (`SLICE_MIN_HITS`), and swing is under 56% (`SWING_FLAG`, MPC-style, 50 = straight). The grid is
 at most `SLICE_MAX` (64) slices, lowered by the `devices` knob.
 
-### Kits
+**Kits.** Up to 24 kits (`KIT_COUNT`): acoustic kit packs first (`KIT_ACOUSTIC_PACKS`, at most
+10), then up to 10 drum machines (`KIT_MACHINE_MAX`), then the most complete packs. Slots
+(`KIT_ROLES`) are kick, snare, clap, closed hat, open hat, cymbal, two toms and two percs,
+picked by name; a kit needs kick, snare and both hats (`KIT_REQUIRED`) and 6 of the 8 roles.
+Each slot is turned down to its role's loudness (`KIT_LEVEL_DB`: kick -9, snare -13, closed hat
+-16 dBFS), so kits swap without a jump, and a pick more than 6 dB under it (`KIT_UNDER_DB`) gives
+way to a louder one.
 
-Up to 24 kits (`KIT_COUNT`): acoustic kit packs first (`KIT_ACOUSTIC_PACKS`, at most 10), then up
-to 10 drum machines (`KIT_MACHINE_MAX`), then the most complete packs. Slots (`KIT_ROLES`) are
-kick, snare, clap, closed hat, open hat, cymbal, two toms and two percs, picked by name; a kit
-needs kick, snare and both hats (`KIT_REQUIRED`) and 6 of the 8 roles. Each slot is turned down
-to its role's loudness (`KIT_LEVEL_DB`: kick -9, snare -13, closed hat -16 dBFS), so kits swap
-without a jump, and a pick more than 6 dB under it (`KIT_UNDER_DB`) gives way to a louder one.
+## 10. Swap and publish
 
-## 10. Build safety and history
+`fourier build --all` builds every category into `<master>.next`, then the sets, verify and
+`CHANGELOG.md` (`builddiff.py`). A failed category or a verify FAIL exits 1 and leaves the master
+untouched. Otherwise the master is kept as `<master>.prev` and synced in place, replacing only
+changed files, so Live's indexer sees only the changes. The manifest is archived to
+`~/.fourier/builds/<stamp>.json`, with the change list in `<stamp>.changes.csv`.
 
-`fourier build --all`:
-
-1. Harvests ratings, then builds every category into `<master>.next`.
-2. Any failed category exits 1 with the master untouched.
-3. Builds sets, writes back tags, prints the scorecard, runs verify and writes `CHANGELOG.md`.
-4. A verify FAIL exits 1 and leaves the new build in `.next`.
-5. Syncs in place: snapshots the master as `<master>.prev`, leaves identical files untouched and
-   replaces changed ones atomically, so Live's indexer sees only the changes. The manifest is
-   archived to `~/.fourier/builds/<stamp>.json`.
-
-A single-category build writes straight into the master. `CHANGELOG.md` (`builddiff.py`) lists
-folders renamed, new and gone and files added, removed or moved, with counts per reason; the
-full list goes to `~/.fourier/builds/<stamp>.changes.csv`. `fourier diff [OLD] [NEW]` compares
-any two masters or archived builds.
-
-`fourier publish` refuses while the releases folder has problems, runs verify, stages a copy,
-checks every file's `out_md5`, then moves it to `<publish root>/releases/v<N>` in one rename and
-moves `LATEST.txt` forward. Releases never change: each publish cuts the next number, and no
-option overwrites one or skips verify. Rendering a release always records its paths in the
-device lock. `fourier publish --dry-run [--base vN]` says whether re-transferring is safe.
+`fourier publish` runs verify, stages a copy, checks every `out_md5`, then renames it to
+`<publish root>/releases/v<N>` and moves `LATEST.txt` forward.
 
 ## 11. Additive builds
 
-`fourier build --base vN [--only-pack "<pack>"] [--since YYYY-MM-DD]` builds a strict superset of
-a release. It copies the release verbatim and adds new samples, at most `ADD_ALLOWANCE` (15%) of
-each category's budget. A new folder joins an existing one whose CLAP centroid is within cosine
-0.80 (`ADD_ROUTE_MIN`) when there's room, else it becomes a new folder; existing paths never
-move. Verify allows the extra, so such a master publishes as usual. Cut a fresh full build
-between projects, when names or pruning need to change.
+`fourier build --base vN` copies a release verbatim and adds new samples, at most
+`ADD_ALLOWANCE` (15%) of each category's budget. A new file's folder joins an existing one within
+CLAP cosine 0.80 (`ADD_ROUTE_MIN`) when there's room, else it's a new folder; existing paths never
+move.
 
 ## 12. Verify
 
-`fourier verify` runs after every build and before every publish, with the build's config; any
-FAIL fails it. `--quick` runs only the quick invariants, `--no-db` skips database checks,
-`--no-audio` skips audio, and `--render <device>` checks a scratch render. Checks FAIL unless
-marked WARN, and each lists the first 10 files it catches.
-
-| Group | Checks |
-|---|---|
-| Structure | manifest matches disk and every `out_md5`; kits complete and leveled; SLICE holds only clean loops on a straight grid |
-| Budgets, folders | no category over budget, no folder over 120, folder counts within the cap; small folders WARN |
-| Naming | the naming rules hold; names unique and within 44 and 46 characters; no retired category folders |
-| Ratings | no Drop or its copies; no Misfiled file back where it was rated; every Keep present |
-| Copies, pitch | every file left out as a copy has its keeper in the master; one note of a set per C; retuned files play their C |
-| Routing | the routing rules replayed: one category per source, keys and organs only in PIANO, waves only in WAVES, phrases only in PHRASES, loops whole beats at their tempo, no sample chains |
-| Bands | each banded folder holds one band; shares near target (WARN) |
-| Audio | readable, DC-free, trimmed, within loudness bounds, stereo only where real, no `dsp_fallback`, no mostly silent or late-starting loops |
-| Renders | device format, card paths within the limit, folders within 128 files |
+`fourier verify` runs after every build and before every publish, with the build's config, and
+checks the rules on this page again on the finished master: the manifest against disk and every
+`out_md5`, budgets and folder bounds, names, ratings, copies and their keepers, one note per C,
+tuned files at their C, routing, bands, whole-beat loops, kits and SLICE, the audio (readable,
+DC-free, trimmed, loudness, real stereo, no `dsp_fallback`) and, with `--render`, the device
+format and path limits. Checks FAIL unless marked WARN, and each lists the first 10 files.
 
 ## 13. Known limitations
 
@@ -582,5 +481,4 @@ marked WARN, and each lists the first 10 files it catches.
   so the near-duplicate prune keeps both. Byte-identical and same-named copies still collapse.
 - **Keys from audio**: a phrase's key in `phrases.csv` is only ever the one its pack states
   (`packs/keys.py`), since detected keys were too unreliable
-  ([design-history.md](design-history.md#key-detection)). The `key` analysis step still stores
-  its reading, which nothing curates by.
+  ([design-history.md](design-history.md#key-detection)).

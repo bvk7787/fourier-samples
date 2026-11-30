@@ -30,7 +30,7 @@ loads nothing from the network.
 
 Issues worth reporting privately include:
 
-- a way for a crafted audio file, config file, device profile or plug-in setting to run code,
+- a way for a crafted audio file, config file or device profile to run code,
   read or write outside the folders above, or delete or change files in a library;
 - a path a build, render, publish or sync would write that escapes its target folder.
 

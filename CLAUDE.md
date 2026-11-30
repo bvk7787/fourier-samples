@@ -1,13 +1,12 @@
 # Fourier Samples
 
-The `fourier` command curates a large sample library into one **master** of
-`CATEGORY/family/file.wav` folders, then renders it for each hardware sampler. This file is for
-whoever changes the code, people and coding agents alike. Users read [README.md](README.md),
-[docs/start.md](docs/start.md) and [docs/usage.md](docs/usage.md).
+The `fourier` command curates a large Sononym-analyzed sample library into one **master** of
+`CATEGORY/family/file.wav` folders, then renders it for the Digitakt 2 and the M8. This file is
+for whoever changes the code, people and coding agents alike.
 
 Every change keeps [docs/principles.md](docs/principles.md) and is checked against
 [docs/acceptance.md](docs/acceptance.md). [CONTRIBUTING.md](CONTRIBUTING.md), "How a change is
-made", is the process.
+made", is the process, and [docs/review.md](docs/review.md) is how it's reviewed.
 
 ## The pipeline
 
@@ -19,7 +18,7 @@ resolve    metadata/        providers -> the rows curation reads (rows.py); reso
 route      packs/curate     compute_homes: which category each sample belongs to (rules.py)
 select     packs/curate     _select_records: the gates (length, clipping, copies, tempo, CLAP)
 shape      packs/curate     build_taxonomy: budgets, clusters into families, names, picks
-export     packs/curate     _process_audio: retune, mono, DC, trim, fades, loudness;
+export     packs/curate     _process_audio: tune, mono, DC, trim, fades, loudness;
                             devices/exporter.py: conversion and file names
 verify     packs/verify     every rule checked again on the finished master
 swap       cli/build        <master>.next replaces the master only when verify passed
@@ -28,99 +27,72 @@ render     packs/render     the master or a release for one device profile; lock
 sync       cli/releases     a render copied onto an SD card
 ```
 
-`fourier why <name>` explains any file from what the build recorded in
-`$FOURIER_HOME/why/<master key>/` (packs/why_log.py). `fourier why --rules` prints the routing
-order. [docs/curation.md](docs/curation.md) has the rules each stage applies.
+[docs/curation.md](docs/curation.md) has the rules each stage applies; `fourier why <name>`
+replays them for one file from the why log (`packs/why_log.py`).
 
 ## Where things are
 
 | Path | What it holds |
 |------|---------------|
-| `src/fourier/cli/` | One module per command group. `_app.py` is the root group and its help sections; `setup.py` is setup, demo and doctor. |
-| `src/fourier/packs/` | Curation and everything after it: curate, curate_config (most of the settings), rules, naming, sets, verify, why, releases, render, device_lock, ratings. |
-| `src/fourier/metadata/` | The providers (sononym, ableton), the name and shape words (`names.py`), the resolver and the rows curation reads. |
+| `src/fourier/cli/` | One module per command group. `_app.py` is the root group; `setup.py` is setup, demo and doctor. |
+| `src/fourier/packs/` | Curation and everything after it: curate, curate_config, rules, naming, sets, verify, why, releases, render, device_lock, ratings. |
+| `src/fourier/metadata/` | The providers (sononym, ableton), name words (`names.py`), the resolver and the rows curation reads. |
 | `src/fourier/ingest/`, `analysis/`, `db/`, `devices/` | The scan, the analysis, the database and its migrations, device profiles and export. |
-| `src/fourier/places.py`, `layers.py`, `knobs.py`, `platforms.py` | Where things are, the config layers, the settings users see, what differs between macOS and Linux. |
+| `src/fourier/settings.py`, `layers.py`, `knobs.py`, `places.py`, `platforms.py` | Settings, config layers, knobs, paths, OS differences. |
 | `config/` | `taxonomy.yaml`, `devices/`, `providers/`. |
-| `tests/` | The suite; `tests/golden/` holds the synthetic build and its golden. |
+| `tests/`, `tests/golden/` | The suite; the synthetic build and its golden. |
 | `scripts/` | The golden harness for a real library, manifest diffs, the render audit. |
 
 ## Rules the code keeps
 
 - **The library is only read.** Fourier writes the master, renders, releases and its home
-  (`$FOURIER_HOME`, default `~/.fourier`), and nothing in a library folder. Run in-progress
-  code with its own home (`FOURIER_HOME=~/.fourier-dev`) when you have a library you care
-  about.
-- **Device facts cite the manual.** Every value in `config/devices/*.yaml` is
-  `{value, cite: <id>}` or `{value, status: convention | unverified}`.
-  `tests/test_device_citations.py` checks each quote against its PDF when
-  `FOURIER_MANUALS_DIR` has it. See docs/device-profiles.md.
-- **No one's library in the code.** Rules for particular packs are library rules: empty in
-  the code, set in a user's overlay. Tests use invented names (Acme, Northwind, Zorbl).
-- **Settings.** Users see six knobs (`knobs.py`: devices, categories, tempo, size, vendors,
-  sources). An overlay's `advanced:` table sets the library rules. `settings.SETTABLE` lists
-  every setting: those two and `add_categories`. Each is
-  `NAME = _setting("NAME", default)` in `curate_config` or `sets`, and every other value in the
-  curation modules is a plain constant, at the one style Fourier builds (breaks-acid's; there
-  are no presets). Layers resolve as defaults < overlay < `fourier.toml` (`layers.py`); any
-  other name in `[advanced]` or `advanced:` stops with one line. `fourier config show` and
-  `fourier config explain KEY` say what resolved and from where. `layers.RETIRED` holds the
-  gone settings a real config may still have (`preset`, `DESCRIBE`, the retired knobs): they
-  load with one warning.
-- **Metadata comes through providers.** Curation reads `metadata/rows.py`; nothing in `packs/`
-  names a provider's tables. Each database column has one source (`db/models.py`,
-  `rows.field_source`). Sononym classifies.
-- **CLAP is pinned** to one revision (`CLAP_REVISION`: embeddings compare only within one) and
-  loads offline once it's downloaded.
-- **The database is SQLite** (`<home>/library.db`), his home's too. A DuckDB file stops with one
-  line (`db/session.check_sqlite`); the `duckdb` package stays only to read Sononym's own
-  database. Changes are a nullable column that `init_db` adds, or a numbered, additive migration
-  in `db/migrations.py`.
-- **Builds are deterministic and stable.** The previous build's picks stay while they're
-  eligible (`FOURIER_NO_STICKY=1` builds fresh). A rule that leaves a file out records its own
-  reason key in the why log.
-- **The command names are pinned.** `tests/test_public_commands.py` lists every command and
-  subcommand. Adding, renaming or removing one updates it.
-- **The quiet build reads lines it expects.** Keep `verify: `, `WARN `, `... left empty` and
-  `New master in place at ` as they are (`cli/quiet.py`).
-- **System differences live in `platforms.py`.** No platform checks anywhere else.
-- **No code that gets around copy protection**, here or in a plug-in.
+  (`$FOURIER_HOME`); run in-progress code with `FOURIER_HOME=~/.fourier-dev`.
+- **Six knobs and library rules.** `settings.SETTABLE` lists every setting: the knobs
+  (`knobs.py`: devices, categories, tempo, size, vendors, sources), the library rules an overlay's
+  `advanced:` sets, and `add_categories`. Each is `NAME = _setting("NAME", default)` in
+  `curate_config` or `sets`; every other value is a plain constant. Layers resolve as defaults <
+  overlay < `fourier.toml`, and any other name stops with one line. `layers.RETIRED` holds gone
+  settings a real config may still have; they load with one warning or stop with one line.
+  There are no presets and no `--set` config override (`review rate --set` is unrelated).
+- **Releases have no escape hatches.** A release is never overwritten, is cut only from a master
+  that passes verify, and always locks its paths when rendered. There is no `--force`,
+  `--no-verify` or `--no-lock` on publish or render; don't add one.
+- **SQLite only** (`<home>/library.db`). A DuckDB home stops with one line
+  (`db/session.check_sqlite`); the `duckdb` package stays only to read Sononym's database.
+  A schema change is a nullable column `init_db` adds, or a numbered, additive migration in
+  `db/migrations.py`.
+- **Metadata comes through providers.** Curation reads `metadata/rows.py`, never a provider's
+  tables; each database column has one source (`db/models.py`).
+- **Device facts cite the manual**: `{value, cite: <id>}` or `{value, status: convention | unverified}`.
+- **No one's library in the code.** Tests use invented names (Acme, Northwind, Zorbl, Qzv).
+- **Builds are deterministic and stable.** Earlier picks stay while eligible
+  (`FOURIER_NO_STICKY=1` builds fresh), and every exclusion records its reason in the why log.
+- **Command names are pinned** by `tests/test_public_commands.py`; there's no CLI snapshot. The
+  quiet build reads `verify: `, `WARN `, `... left empty` and `New master in place at `
+  (`cli/quiet.py`).
+- **macOS and Linux only**, with the differences in `platforms.py`.
 
 ## Checks
-
-The suite never reads the machine it runs on: `conftest.py` clears the `FOURIER_*` variables
-and gives each pytest-xdist worker its own `$HOME` and Fourier home. macOS and Linux run the
-same tests. End-to-end modules that share one sandbox are marked
-`pytestmark = [pytest.mark.slow, pytest.mark.xdist_group("<module>")]`.
 
 ```bash
 ruff check src tests && mypy
 pytest -q -n auto -m "not slow" tests                    # the fast tests (CI's gate)
-pytest -q -n auto -m acceptance tests                    # every line of docs/acceptance.md (CI's acceptance)
-pytest -q -n auto tests                                  # everything
-python tests/golden/synthetic_build.py /tmp/syn --check  # 280 generated files vs tests/golden/synthetic-<os>.json
+pytest -q -n auto -m acceptance tests                    # docs/acceptance.md (CI's acceptance)
+python tests/golden/synthetic_build.py /tmp/syn --check  # 280 generated files vs the golden
 ```
 
-CI runs the gate, acceptance and package on every pull request. After a merge and every Monday,
-`full.yml` runs the end-to-end tests on Linux and macOS, the fast tests on Python 3.11 and 3.14,
-and the golden's variants: `--without ableton`, `--scale` and `--interrupt KICKS,PADS`. A change
-meant to alter the output regenerates the golden with `--update` and says what moved. On a real
-library, `scripts/golden_harness.py --reference <releases/vN>` rebuilds a release from frozen
-copies and compares it exactly, without touching the real home, master or locks.
+A change meant to alter picks regenerates the golden with `--update` and says what moved. On the
+maintainer's library, `scripts/golden_harness.py --reference <releases/vN>` rebuilds a release
+from frozen copies and compares it exactly. The suite never reads the machine it runs on (`conftest.py`).
 
 ## The workflow
 
 ```bash
-fourier setup && fourier doctor          # config and the CLAP model; then what's ready (OK/WARN/NEXT/FAIL)
-fourier build [--dry-run | --resume]     # scan, analyze what's new, build into <master>.next, verify, swap
+fourier setup && fourier doctor          # config and the CLAP model; then what's ready
+fourier build [--dry-run | --resume]     # scan, analyze, build into <master>.next, verify, swap
 fourier why "<name>"                     # where a sample landed, or why it was left out
 fourier review rate "<name>" keep|drop|misfiled [--to CATEGORY]
 fourier publish --notes "..."            # releases/vN
 fourier render <device> --release vN     # a device folder; locks its paths
 fourier sync <device> <volume>           # an SD-card device
 ```
-
-A release rendered for a device locks each file's path there. Later builds keep locked paths
-and their audio, and never reuse a retired path. `fourier render <device> --dry-run` exits
-non-zero on anything that would break one. Changes after a version is on a device go into the
-next version (`fourier build --base vN` only adds).
