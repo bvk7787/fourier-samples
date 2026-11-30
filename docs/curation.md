@@ -5,10 +5,10 @@ and releases. Users start with the [README](../README.md); the reasons behind th
 [design-history.md](design-history.md#curation-decisions).
 
 Each rule's exceptions live in the code and its tests; `fourier why <name>` shows which rule
-applied to a file. Settings are in `src/fourier/packs/curate_config.py` (`fourier config explain
-<setting>` says what one resolved to), the pipeline in `curate.py` and its neighbors. Where this
-page and the code disagree, the code wins. Numbers are the code's defaults: the one style
-Fourier builds (breaks-acid's), which the goldens build too.
+applied to a file. Settings are in `src/fourier/packs/curate_config.py` and `packs/sets.py`
+(`fourier config explain <setting>` says what one resolved to), the pipeline in `curate.py` and
+its neighbors. Where this page and the code disagree, the code wins. Numbers are the code's
+defaults: the one style Fourier builds (breaks-acid's), which the goldens build too.
 
 **Sections:** [1 The master](#1-the-master) · [2 Classifiers](#2-classifiers-and-providers) ·
 [3 Build pipeline](#3-build-pipeline) · [4 Categories](#4-category-rules) ·
@@ -357,7 +357,7 @@ add_categories:
     engine: {dims: [[br, [dark, bright]]], break_min: 0.3, dur_max: 30.0, trim_lead_db: -30.0}
     carve_from: {FX: 0.25}       # keep its sounds out of FX (FX's exclude_phrases)
     budget: 60                   # BUDGETS
-    avg_file_mb: 2.0             # AVG_FILE_MB (the size knobs)
+    avg_file_mb: 2.0             # its file size, for the size knob
     rms_ceiling_db: -18.0        # ONESHOT_RMS_CEIL_DB
     folder_words: [field]        # NOUN_DROP
     name_words: {rain: rain|drizzle}   # INSTRUMENT_WORDS: words its folder names may carry
@@ -372,7 +372,7 @@ add_categories:
 | `after` | its place in the build order; default last |
 | Taxonomy | `kind` and `noun` required; `labels`, `roles`, `prompts`, `anti` as in `config/taxonomy.yaml` |
 | `engine` | engine settings (`dims`, `noise`, `break_min`, `dur_min`, `dur_max`, `no_vendor_cap`, `trim_lead_db`) |
-| Per-category values | `budget`, `avg_file_mb`, `rms_ceiling_db`, `folder_words` and `name_words` join those values; an explicit `BUDGETS` or `AVG_FILE_MB` override wins |
+| Per-category values | `budget`, `avg_file_mb`, `rms_ceiling_db`, `folder_words` and `name_words` join those values; an explicit `BUDGETS` override wins |
 | `carve_from` | {CATEGORY: min}: that category leaves out files closer to these prompts than to the anti prompts (needs `anti`) |
 | `presets` | {breaks-acid: off, on or a weight}, applied as the `categories` knob; other names are ignored |
 | Knobs | later knobs see it: `categories = { FIELD = "off" }`, `size`, `devices` |

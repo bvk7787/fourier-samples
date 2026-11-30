@@ -1,12 +1,12 @@
 """config/taxonomy.yaml (fourier/taxonomy.py): the folders a build makes, read into the
-curation tunables they always were."""
+curation constants they always were."""
 import pytest
 import yaml
 
 from fourier import taxonomy as T
 
 
-def test_the_taxonomy_feeds_the_tunables():
+def test_the_taxonomy_feeds_the_constants():
     from fourier.packs import curate as C
     from fourier.packs import curate_config as cc
     from fourier.packs import naming as N

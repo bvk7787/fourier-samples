@@ -94,7 +94,7 @@ jobs:
       - name: Check what the wheel holds
         run: |
           python -m zipfile -l dist/*.whl > "$RUNNER_TEMP/wheel.txt"
-          for f in fourier/__main__.py fourier/demo.py fourier/_config/tunables.yaml \
+          for f in fourier/__main__.py fourier/demo.py fourier/_config/taxonomy.yaml \
                    fourier/_config/devices/m8_tracker.yaml licenses/LICENSE licenses/NOTICE; do
             grep -q "$f" "$RUNNER_TEMP/wheel.txt" || { echo "missing from the wheel: $f"; exit 1; }
           done

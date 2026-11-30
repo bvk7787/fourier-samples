@@ -53,7 +53,6 @@ from ..places import in_library, library_rel
 from ..metadata.rows import CANDIDATE_FIELDS, HOME_FIELDS, fetch, like_any, sample_select
 from ..metadata import resolve as _resolve      # which source each value the build uses came from
 from ..devices.exporter import FOLD_VERSION, canonical_stem, fold_sides, fold_to_stereo
-from ..settings import for_module as _for_module
 from . import manifests
 from .curate_config import STEM_MAX, FAMILY_NAME_MAX  # noqa: F401
 from .curate_config import NAME_PHRASES, NAME_EXCLUDE_WORDS, NAME_SUPPORT_FULL, PACK_HOME, FOLDER_MAX
@@ -197,22 +196,20 @@ def index_stale(session):
         text("SELECT sample_id FROM sample_features WHERE clap_embedding IS NOT NULL"))}
     return (bool(db) and db != idx, len(idx), len(db))
 
-_tunable = _for_module("curate")   # overridable: fourier/settings.py, config/tunables.yaml
-
 MERGE_COS = 0.80
 NAME_SHARE = 0.40
 # Budget model: a category's file BUDGET (curate_config.BUDGETS) is distributed
 # across its families proportional to cluster size, each folder clamped to
 # [MIN_PER_FAMILY, MAX_PER_FAMILY]. So fewer families => fuller folders and the
 # category total tracks the budget regardless of how the clustering shook out.
-MIN_PER_FAMILY = _tunable("MIN_PER_FAMILY", 6)
-MAX_PER_FAMILY = _tunable("MAX_PER_FAMILY", 120)      # with FOLDER_MAX: few, full folders
+MIN_PER_FAMILY = 6
+MAX_PER_FAMILY = 120      # with FOLDER_MAX: few, full folders
                           # (under the Digitakt II 128-files-a-folder browsing convention)
 # A category gets at least ceil(FAMILY_HEADROOM x budget / ceiling) families (up to its
 # kmax). With fewer, every folder sits at the ceiling and cluster size stops mattering:
 # a small family and one many times its size would get the same number of kicks. More,
 # smaller families keep folders browsable on the hardware and let the budget follow cluster size.
-FAMILY_HEADROOM = _tunable("FAMILY_HEADROOM", 1.5)
+FAMILY_HEADROOM = 1.5
 
 
 def _family_kmin(budget, ceil, kmin, kmax, n=None, floor=MIN_PER_FAMILY,
@@ -297,7 +294,7 @@ NOTE_WINDOW = {
 # Tight-transient drums drop on either signal; hand percussion (resonant single-hit
 # articulations that Ableton sometimes mis-tags Loop) require BOTH. Per-category
 # overridable via cfg loop_guard ("tag_or_onset" | "tag_and_onset" | False).
-ABLETON_LOOP_TAGS = _tunable("ABLETON_LOOP_TAGS", ("Loop", "Drum Loop"))
+ABLETON_LOOP_TAGS = ("Loop", "Drum Loop")
 LOOP_GUARD_ONSET = 7
 LOOP_GUARD_TAG_OR_ONSET = {"KICKS", "SNARES", "HATS", "CLAPS"}
 LOOP_GUARD_TAG_AND_ONSET = {"TOMS", "PERC", "CYMBALS"}
@@ -306,10 +303,10 @@ LOOP_GUARD_TAG_AND_ONSET = {"TOMS", "PERC", "CYMBALS"}
 # generic "Loop" class also covers bassline/lead/vocal/FX loops, and har_max + the
 # CLAP gate miss the low-harmonicity ones (a sweep or a repeating synth riff), so a
 # loop that carries no drum tag is dropped when cfg sets drum_tag_required.
-DRUM_LOOP_TAGS = _tunable("DRUM_LOOP_TAGS", ("Drum Loop", "Kick", "Snare Hit", "Closed Hihat", "Open Hihat", "Clap",
+DRUM_LOOP_TAGS = ("Drum Loop", "Kick", "Snare Hit", "Closed Hihat", "Open Hihat", "Clap",
                   "Rim", "Ride", "Crash", "Low Tom", "Mid Tom", "High Tom", "Conga",
                   "Cowbell", "Shaker", "Tambourine", "Bongo", "Timbale", "Pedal Hihat",
-                  "Splash", "Snare Articulation", "Misc Percussion"))
+                  "Splash", "Snare Articulation", "Misc Percussion")
 
 
 def _has_drum_tag(ableton_tags):
@@ -355,12 +352,12 @@ for _t in ("Sound FX", "Sweep", "Impact", "Noise", "Field & Foley"):
 # Exempt (never vetoed): the categories Ableton's vocabulary handles coarsely --
 # gated categories, SCRATCHES, MALLETS (lumped as Solo Voice / Field & Foley / Sound FX) -- plus FX
 # itself, the intended catch-all sink.
-CATEGORY_AB_FAMILY = _tunable("CATEGORY_AB_FAMILY", {
+CATEGORY_AB_FAMILY = {
     "KICKS": "drum", "SNARES": "drum", "HATS": "drum", "CLAPS": "drum",
     "TOMS": "drum", "PERC": "drum", "CYMBALS": "drum",
     "SUB": "tonal", "SYNTH": "tonal", "PADS": "tonal", "STABS": "tonal", "BLIPS": "tonal",
     "VOX": "vocal",
-})
+}
 
 
 def _family_veto(cand, ableton_tags):
@@ -579,7 +576,7 @@ _MANIFEST_VERSION = manifests.FORMAT
 # ---------------------------------------------------------------------------
 # WAVES: single-cycle waveforms / wavetable frames -- see curate_config WAVE_*
 # ---------------------------------------------------------------------------
-WAVES_CATEGORY = _tunable("WAVES_CATEGORY", _tax.home("waves"))
+WAVES_CATEGORY = _tax.home("waves")
 
 
 def _not_here_as_wave(r, rel, category, wave_hashes=None):
@@ -616,7 +613,7 @@ def _wave_hashes(session):
 
 
 _MIRRORS = {}
-KIT_CATS = _tunable("KIT_CATS", _tax.with_role("kit"))
+KIT_CATS = _tax.with_role("kit")
 
 
 def _not_missing(session, q):
@@ -658,7 +655,7 @@ def _mirror_dups(session):
 # ---------------------------------------------------------------------------
 # Bands (curate_config: HAT_*, FX_*, LOOP_*): sub-groups clustered on their own
 # ---------------------------------------------------------------------------
-BAND_ORDER = _tunable("BAND_ORDER", {**_tax.bands(), "phrase": PHRASE_ROLES})
+BAND_ORDER = {**_tax.bands(), "phrase": PHRASE_ROLES}
 
 
 def _band_of(btype, filename, duration=None, sample_rate=None, son_labels=(), ab_tags=(),
@@ -4608,7 +4605,7 @@ def _build_meta():
         ratings_hash = hashlib.sha256(Path(default_store()).read_bytes()).hexdigest()[:16]
     except OSError:
         ratings_hash = None
-    # every tunable's effective value (defaults plus any resolved config), and the overrides
+    # every setting's value in use (defaults plus any resolved config), and the overrides
     # themselves, so a manifest says exactly which settings built it (fourier/settings.py)
     try:
         from .. import settings

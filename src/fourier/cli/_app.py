@@ -16,7 +16,7 @@ def _table_cols(table_name: str) -> set[str]:
     return table_columns(get_engine(), table_name) or set()
 
 
-def _resolve_config(ctx, config_path, sets):
+def _resolve_config(ctx, config_path):
     """Resolve the config layers once, before any curation module is imported, and hand
     them to this process and its workers as $FOURIER_RESOLVED_CONFIG (fourier/layers.py).
     A resolved config already in the environment (the golden harness, a parent process)
@@ -25,17 +25,17 @@ def _resolve_config(ctx, config_path, sets):
     from ..settings import ENV, ConfigError, load_all_and_check
     try:
         if config_path:
-            # the keys that aren't tunables (providers) are read wherever they're
+            # the keys that aren't settings (providers) are read wherever they're
             # needed, workers included, from the fourier.toml find_config() names
             from .. import layers
             _os.environ[layers.ENV_CONFIG] = str(layers.find_config(config_path).resolve())
         if _os.environ.get(ENV):
-            if config_path or sets:
-                console.print(f"[yellow]${ENV} is set, so --config and --set are ignored[/yellow]")
+            if config_path:
+                console.print(f"[yellow]${ENV} is set, so --config is ignored[/yellow]")
         else:
             from .. import layers
-            if config_path or sets or layers.find_config() is not None:
-                r = layers.resolve(config_path, sets)
+            if config_path or layers.find_config() is not None:
+                r = layers.resolve(config_path)
                 ctx.obj["resolved"] = r
                 for w in r.warnings:
                     console.print(w, style="yellow", markup=False, highlight=False, soft_wrap=True)
@@ -358,12 +358,10 @@ class SectionedGroup(click.Group):
 @click.option("--config", "config_path", default=None,
               help="fourier.toml to use (default: $FOURIER_CONFIG, ./fourier.toml, "
                    "~/.config/fourier/fourier.toml; FOURIER_CONFIG=none for none)")
-@click.option("--set", "sets", multiple=True, metavar="KEY=VALUE",
-              help="Override one tunable for this run, over every config layer (repeatable)")
 @click.option("--verbose", "-v", is_flag=True,
               help="Debug logging, and the audio libraries' warnings (librosa, numba)")
 @click.pass_context
-def main(ctx, db, config_path, sets, verbose):
+def main(ctx, db, config_path, verbose):
     """Fourier Samples: curate a sample library into device-ready folders for hardware samplers.
 
     New here? `fourier demo` tries it on a generated library, and `fourier setup` sets it up
@@ -380,14 +378,14 @@ def main(ctx, db, config_path, sets, verbose):
         quiet_library_warnings(False)
     ctx.ensure_object(dict)
     if ctx.invoked_subcommand in SELF_CONTAINED:
-        if db or config_path or sets:
+        if db or config_path:
             console.print(f"[yellow]fourier {ctx.invoked_subcommand} uses its own database and "
-                          f"config: --db, --config and --set are ignored[/yellow]")
+                          f"config: --db and --config are ignored[/yellow]")
         return
     _check_home()
     if ctx.invoked_subcommand not in WRITES_CONFIG:
-        _resolve_config(ctx, config_path, sets)
-    ctx.obj["config_args"] = (config_path, sets)
+        _resolve_config(ctx, config_path)
+    ctx.obj["config_args"] = (config_path,)
     from ..db.session import db_exists, use_db
     use_db(db)                # opened on first use: --help and doctor leave no database behind
     try:

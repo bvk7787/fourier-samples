@@ -101,7 +101,8 @@ fourier render m8_tracker --release v1 && fourier sync m8_tracker /Volumes/M8   
 ```
 
 Setup asks a few questions, one step at a time, and writes `~/.config/fourier/fourier.toml`
-(`fourier config edit` opens it). `fourier setup --yes --library ~/Samples --device digitakt_2`
+(`fourier config edit` opens it). It has six settings (`fourier config explain` lists them);
+rules for your own packs go in an optional overlay. `fourier setup --yes --library ~/Samples --device digitakt_2`
 answers them up front. Run setup again and it keeps the config it wrote; `--force` replaces it. Its last step is `fourier doctor`, which marks each line OK, WARN, NEXT
 (the first build does it), FAIL (it would stop a build) or INFO, and says what to do.
 

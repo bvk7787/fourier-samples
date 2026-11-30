@@ -12,7 +12,6 @@ from rich.table import Table
 from ._app import _table_cols, console, log, main, tools  # noqa: F401
 from ..places import master_dir as _master_dir
 from ..safety import CloudOnlySources, rmtree_own, unwritable
-from .config import _tunable_meta
 
 # ---------------------------------------------------------------------------
 # fourier build: scan, analyze, curate CATEGORY/family/file trees, verify
@@ -205,9 +204,9 @@ def _build(ctx, category, out_dir, do_all, rebuild_index, base,
                           f"config/providers/{prov}.yaml.[/red]")
         raise SystemExit(2)
     # the library rules (pack and folder names) ship empty: say so when no overlay set any
+    from ..settings import LIBRARY_RULES
     from ..settings import overrides as _overrides
-    library = [k for k, (cls, _) in _tunable_meta().items() if cls == "library"]
-    if library and not any(k in _overrides() for k in library):
+    if not any(k in _overrides() for k in (*LIBRARY_RULES, "curate_config.ADDED_CATEGORIES")):
         console.print("No library overlay: no rules for your own packs (optional; docs/usage.md "
                       "shows one).", style="dim", markup=False, highlight=False, soft_wrap=True)
     # harvest Ableton "Fourier|..." ratings BEFORE a rebuild replaces the folders holding

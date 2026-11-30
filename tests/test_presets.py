@@ -55,14 +55,14 @@ def test_any_other_preset_is_an_error(resolve, name):
 
 
 def test_an_overlay_description_warns(resolve, tmp_path):
-    (tmp_path / "mine.yaml").write_text("description: my library\nadvanced:\n  STORAGE_SHARE: 0.4\n")
+    (tmp_path / "mine.yaml").write_text("description: my library\nadvanced:\n  VENDOR_MAX_SHARE: 0.4\n")
     r = resolve('overlay = "mine.yaml"\n')
     assert r.warnings == [f"`description` in {(tmp_path / 'mine.yaml').resolve()} no longer does "
                           f"anything: presets are gone; delete the line"]
 
 
 def test_extends_in_an_overlay_is_an_error(resolve, tmp_path):
-    (tmp_path / "mine.yaml").write_text("extends: breaks-acid\nadvanced:\n  STORAGE_SHARE: 0.4\n")
+    (tmp_path / "mine.yaml").write_text("extends: breaks-acid\nadvanced:\n  VENDOR_MAX_SHARE: 0.4\n")
     with pytest.raises(ConfigError, match=r"mine.yaml: `extends` is gone .*; delete the line"):
         resolve('overlay = "mine.yaml"\n')
 

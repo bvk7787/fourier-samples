@@ -87,12 +87,13 @@ agreement may be closed.
   and why.
 - **Command names.** Adding, renaming or removing a command updates the lists in
   `tests/test_public_commands.py`.
-- **Settings.** A new value is a plain constant unless a knob or a user's overlay sets it. A new tunable gets a class line in `config/tunables.yaml` and a snapshot update.
-  The six knobs are the settings users see; a new one needs a reason the style can't decide
-  for them. A removed setting gets an entry in `layers.RETIRED`, so configs that still set it
-  keep loading.
+- **Settings.** Add one rarely. A new value is a plain constant unless a knob writes it or it
+  names a user's own packs and folders (a library rule). A setting is `_setting("NAME",
+  default)` in `curate_config` or `sets` plus a line in `settings.SETTABLE`. The six knobs are
+  the settings users see; a new one needs a reason the style can't decide for them. A removed
+  setting that real configs still hold gets an entry in `layers.RETIRED`, so they keep loading.
 - **No one's library.** Code, tests and docs name no real sample pack or vendor. Rules that
-  match particular packs belong in a user's overlay (class `library`, empty in the code). Tests
+  match particular packs belong in a user's overlay (library rules, empty in the code). Tests
   use invented names (Acme, Northwind, ...).
 
 ## Device profiles

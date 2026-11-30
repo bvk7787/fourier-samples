@@ -1,9 +1,8 @@
 """The taxonomy (config/taxonomy.yaml): which folders a build makes and what goes in each.
 
-The curation modules read their taxonomy tunables from here (CATEGORY_ORDER, the categories'
-kinds and labels, the CLAP prompts, KIT_CATS, MELODIC_CATS, ...), so a tunable keeps its
-name and an [advanced] override by that name still wins; this file only supplies the
-default (docs/design-history.md, "How it became configurable").
+The curation modules read their taxonomy constants from here (CATEGORY_ORDER, the categories'
+kinds and labels, the CLAP prompts, KIT_CATS, MELODIC_CATS, ...); none of them is a setting
+(docs/design-history.md, "How it became configurable").
 
 A library overlay can add whole categories of its own (`add_categories`, fourier/layers.py;
 curate_config.ADDED_CATEGORIES): with_added() merges them into the file's taxonomy, and the
@@ -109,7 +108,7 @@ class Taxonomy:
 
     def prompts(self, name: str, library: dict | None = None) -> list:
         """A category's CLAP prompts. A {library: NAME} entry is where a library overlay's own
-        prompts go (library[NAME], a library-class tunable), in that position; none by default."""
+        prompts go (library[NAME], a library rule), in that position; none by default."""
         out = []
         for p in self.doc["categories"][name].get("prompts") or ():
             if isinstance(p, dict):
@@ -151,7 +150,7 @@ class Taxonomy:
         return out
 
     def add_values(self, mapping: dict, field: str, convert=None) -> dict:
-        """mapping ({CATEGORY: value}, a per-category tunable) plus each added category's
+        """mapping ({CATEGORY: value}, a per-category value) plus each added category's
         `field` value, after the code's entries, for the categories mapping doesn't name yet.
         The same mapping when there is nothing to add."""
         extra = {n: (convert(e[field]) if convert else e[field]) for n, e in self.added.items()
@@ -166,7 +165,7 @@ class Taxonomy:
 
 # An added category's entry (a library overlay's add_categories; docs/curation.md, "Adding a
 # category"): its taxonomy entry, where it goes, its engine settings and its share of the
-# per-category tunables. Its `presets` ({breaks-acid: off | on | weight}) is read for
+# per-category values. Its `presets` ({breaks-acid: off | on | weight}) is read for
 # breaks-acid only (layers.PRESETS_IN_USE), the style the code builds; other names are
 # ignored.
 ADDED_TAXONOMY_KEYS = ("kind", "labels", "noun", "roles", "prompts", "anti")

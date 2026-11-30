@@ -23,10 +23,7 @@ from collections import defaultdict
 
 import numpy as np
 
-from ..settings import for_module as _for_module
-
 from .curate_config import taxonomy_view as _tax   # config/taxonomy.yaml + an overlay's added categories
-_tunable = _for_module("naming")   # overridable: fourier/settings.py, config/tunables.yaml
 
 NAME_CAP = 5            # max units in a name (lead, each body word, each whole trait)
 NAME_MAX_CHARS = 40     # a trait is added only while the name stays within this
@@ -72,12 +69,12 @@ TONAL_DIMS = [
     ("atk", ("plucky", "swelling")), ("dec", ("short", "sustained")),
 ]
 
-MELODIC_CATS = _tunable("MELODIC_CATS", _tax.with_role("melodic"))
+MELODIC_CATS = _tax.with_role("melodic")
 # the note lead ("c4-") only where a folder is one instrument across its range (in the
 # timbre-clustered categories it sorted by name, not pitch, and said little); ACOUSTIC's
 # band lead carries its own note. Mirrors curate_config.NOTE_LEAD_CATS.
-NOTE_LEAD_CATS = _tunable("NOTE_LEAD_CATS", _tax.with_role("note_lead"))
-TONAL_CATS = _tunable("TONAL_CATS", _tax.with_role("tonal"))   # the one-shot melodic ones
+NOTE_LEAD_CATS = _tax.with_role("note_lead")
+TONAL_CATS = _tax.with_role("tonal")   # the one-shot melodic ones
 # weight word per drum/fx category; categories absent here get no weight trait (a
 # "sub-heavy" hat or cymbal is a measurement artefact, not a character)
 SUB_WORD = {"KICKS": "sub-heavy", "FX": "sub-heavy", "SNARES": "full", "TOMS": "full",
@@ -327,7 +324,7 @@ def assemble_name(lead, body, traits, ntr, cap=NAME_CAP, max_chars=NAME_MAX_CHAR
 
 
 _BPM_TOK = re.compile(r"^(\d{2,3})bpm$")
-SAME_TEMPO_BPM = _tunable("SAME_TEMPO_BPM", 2)      # folder tempos this close read as the same folder ("126bpm" / "127bpm")
+SAME_TEMPO_BPM = 2      # folder tempos this close read as the same folder ("126bpm" / "127bpm")
 
 
 def _name_key(nm):
