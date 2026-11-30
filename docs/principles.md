@@ -27,7 +27,8 @@ lists the checks that prove it.
    it. macOS and Linux; no Windows. A GPU and a big library help; neither is needed.
 9. **Local and plain.** No telemetry; the network is used only to install CLAP and download its
    model, when you say so. A problem is one plain line with what to do next.
-10. **Few settings, strong defaults.** A new setting needs a reason a user would change it and
-    plain help in `fourier config explain`.
+10. **Few settings, strong defaults.** Six knobs, plus library rules about your own packs in
+    an overlay. Everything else is a constant. A new setting needs a reason a user would change
+    it and plain help in `fourier config explain`.
 
 Changing one of these is its own pull request, and the maintainer's call.

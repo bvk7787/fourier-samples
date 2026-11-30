@@ -4,7 +4,7 @@ be picked up again.
 Each category that finishes writes its summary and file entries to
 <master>.next/.progress/<CATEGORY>.json. `fourier build --resume` keeps those
 categories when nothing a build depends on has changed since (the fingerprint: the code, every
-tunable, the ratings, the seed, the providers, the database's samples and features, the CLAP
+setting, the ratings, the seed, the providers, the database's samples and features, the CLAP
 index and the build options) and builds only the rest; the result is the same as a build
 that never stopped, because every category is built independently and seeded. Anything else
 starts the build over. The .progress folder is removed before the build is checked and

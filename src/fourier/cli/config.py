@@ -5,24 +5,12 @@ from __future__ import annotations
 import click
 
 from ..db.session import session_scope
+from ..settings import LIBRARY_RULES, SETTABLE
 from ._app import _table_cols, console, log, main  # noqa: F401
 
 # ---------------------------------------------------------------------------
 # Config: what the layers resolved to (fourier/layers.py, fourier/settings.py)
 # ---------------------------------------------------------------------------
-
-def _tunable_meta():
-    """"<module>.<NAME>" -> (class, knob) from config/tunables.yaml."""
-    import yaml
-    from ..paths import config_dir
-    doc = yaml.safe_load((config_dir() / "tunables.yaml").read_text()) or {}
-    out = {}
-    for m, names in doc.items():
-        for n, spec in (names or {}).items():
-            cls, _, knob = str(spec).partition(":")
-            out[f"{m}.{n}"] = (cls, knob)
-    return out
-
 
 def _plain(v) -> str:
     """A value as it would be written in fourier.toml or read in the code: a regex as its
@@ -97,8 +85,8 @@ def _explain_categories():
 @main.group("config", short_help="Show, explain or edit your settings (fourier.toml).")
 @click.pass_context
 def config_cmd(ctx):
-    """Your settings: what the config layers resolve to (overlay, fourier.toml, --set),
-    what each setting does, and `config edit` to change them.
+    """Your settings: what the config layers resolve to (overlay, fourier.toml), what each
+    setting does, and `config edit` to change them.
 
     \b
       fourier config edit              # open fourier.toml in your text editor
@@ -123,7 +111,7 @@ def config_edit(ctx):
     from .. import layers
     from ..platforms import open_path
     from ..settings import ConfigError
-    explicit = ((ctx.find_root().obj or {}).get("config_args") or (None, ()))[0]
+    explicit = ((ctx.find_root().obj or {}).get("config_args") or (None,))[0]
     try:
         path = layers.find_config(explicit)
     except ConfigError as e:
@@ -175,13 +163,13 @@ def _knob_settings(r) -> list[tuple[str, str, str]]:
     return [got[k] for k in KNOBS if k in got]
 
 
-@config_cmd.command("show", short_help="Show the knobs and tunables the config sets.")
+@config_cmd.command("show", short_help="Show the settings and library rules the config sets.")
 @click.option("--all", "show_all", is_flag=True,
-              help="Every tunable with its class, the settings' included")
+              help="Every setting with what sets it, the values the knobs stand for included")
 @click.pass_context
 def config_show(ctx, show_all):
-    """The settings (knobs) the config files set, and the advanced settings your own files
-    set directly, with where each came from (--all: every tunable, the ones the settings
+    """The knobs the config files set, and the library rules and advanced settings your own
+    files set directly, with where each came from (--all: every setting, the ones the knobs
     stand for included)."""
     import os as _os
 
@@ -203,39 +191,42 @@ def config_show(ctx, show_all):
         for name, value, where in knobs:
             say(f"  {name} = {value}    ({_source_words(where)})")
     say(_scale_line(r))
-    meta = _tunable_meta()
     if show_all:
-        keys = sorted(meta)
+        keys = sorted(SETTABLE)
     else:
-        # by default only what your own files set directly ([advanced], --set); the values the
-        # settings above stand for are counted, and --all lists them
+        # by default only what your own files set directly (advanced: and [advanced]); the
+        # values the knobs above stand for are counted, and --all lists them
         keys = sorted(k for k in r.values if _yours(r.sources.get(k, "")))
         rest = len(r.values) - len(keys)
         if not keys:
-            say("advanced settings: none set in your files" + (
-                f"; the settings above set {rest} (--all lists them)" if rest
+            say("library rules and advanced settings: none set in your files" + (
+                f"; the knobs above set {rest} (--all lists them)" if rest
                 else " (--all lists every one)"))
             return
-    say("advanced settings (every one, with its class):" if show_all else
-        "advanced settings your [advanced] section or --set changes:")
+    say("every setting, with what sets it:" if show_all else
+        "library rules and advanced settings your files set:")
     defaults = layers.defaults() if show_all else {}
     for k in keys:
-        cls, knob = meta.get(k, ("?", ""))
         v = r.values[k] if k in r.values else defaults.get(k)
         name = k if show_all else k.split(".", 1)[-1]
         src = _source_words(r.sources.get(k, "default"))
-        tail = f"; class {cls}" if show_all else ""
-        say(f"  {name} = {_short(v, 100)}    ({src}" + (f", the {knob} knob" if knob else "")
-            + f"{tail})")
+        say(f"  {name} = {_short(v, 100)}    ({src}; {_set_by(k)})")
     if not show_all and rest:
-        say(f"  ... and {rest} more that the settings above set (--all lists them)")
+        say(f"  ... and {rest} more that the knobs above set (--all lists them)")
+
+
+def _set_by(key: str) -> str:
+    """What sets a setting, in words (settings.SETTABLE)."""
+    from ..knobs import KNOBS
+    return " or ".join("a library rule" if who == "library" else f"the {who} knob" if who in KNOBS
+                       else f"set by {who}" for who in SETTABLE[key].split(", "))
 
 
 def _yours(src: str) -> bool:
-    """A value one of the user's own files sets as an advanced setting: fourier.toml's or the
-    overlay's [advanced] table, or --set (one a setting stands for is not)."""
+    """A value one of the user's own files sets directly: the overlay's advanced: table or
+    fourier.toml's [advanced] (one a knob stands for is not)."""
     kind = src.partition(":")[0]
-    return (src == "--set" or kind in ("config", "overlay")) and not src.endswith(")")
+    return kind in ("config", "overlay") and not src.endswith(")")
 
 
 def _source_words(src: str) -> str:
@@ -265,7 +256,7 @@ def _scale_line(r) -> str:
 
 def _explain_knob(name, detail=False) -> None:
     """A Tier 1 knob: what it does, an example line for fourier.toml, and with detail the
-    exact rule and the tunables behind it."""
+    exact rule and the settings behind it."""
     import inspect
 
     from .. import layers
@@ -281,23 +272,35 @@ def _explain_knob(name, detail=False) -> None:
         return
     console.print("  " + " ".join(inspect.getdoc(KNOBS[name]).split()), markup=False, highlight=False)  # type: ignore[union-attr]
     known = layers.defaults()
-    for k, (cls, knob) in sorted(_tunable_meta().items()):
-        if knob == name and k in known:
-            console.print(f"  {'sets' if cls == 'knob' else 'uses'} {k} (default {_short(known[k], 80)})",
-                          markup=False, highlight=False)
+    for k, who in sorted(SETTABLE.items()):
+        if name in who.split(", "):
+            console.print(f"  sets {k} (default {_short(known[k], 80)})", markup=False, highlight=False)
 
 
-@config_cmd.command("explain", short_help="Explain one setting, or list the category folders.")
-@click.argument("key")
+@config_cmd.command("explain", short_help="List the settings, or explain one, or the category folders.")
+@click.argument("key", required=False)
 @click.option("--detail", is_flag=True, help="For a setting: the exact rule and the advanced settings behind it")
 @click.pass_context
 def config_explain(ctx, key, detail):
-    """One tunable: its class, the knob that sets it, its default and current value. A knob
-    (size, tempo, ...): what it does and the tunables behind it. `categories`
-    instead: every folder the taxonomy makes, with example files."""
+    """With no name: the six settings and the library rules. A knob (size, tempo, ...): what
+    it does and the values behind it. A library rule or advanced setting: what sets it, its
+    default and current value. `categories` instead: every folder the taxonomy makes, with
+    example files."""
+    from rich.markup import escape
+
     from .. import layers
-    from ..knobs import KNOBS
+    from ..knobs import KNOBS, PLAIN_HELP
     from ..settings import ConfigError
+    if key is None:
+        say = lambda m: console.print(m, markup=False, highlight=False, soft_wrap=True)   # noqa: E731
+        say("The six settings, for fourier.toml or an overlay (`fourier config explain <name>`):")
+        for name in KNOBS:
+            say(f"  {name}: {PLAIN_HELP[name][0]}")
+        rules = sorted(k.split(".", 1)[1] for k in LIBRARY_RULES)
+        say("In an overlay's advanced: table, the library rules (your own pack and folder names): "
+            + ", ".join(rules) + ". The comment by each in packs/curate_config.py (KIT_ACOUSTIC_PACKS "
+            "in packs/sets.py) says what it matches.")
+        return
     if key == "categories":
         _explain_categories()
         return
@@ -318,15 +321,14 @@ def config_explain(ctx, key, detail):
                     f"it to that loads with a warning, and to anything else stops with an error")
         console.print(f"{said}; delete the line.", markup=False, highlight=False)
         return
-    known = layers.defaults()
     try:
-        k = layers.qualify(key, known)
+        k = layers.qualify(key)
     except ConfigError as e:
-        console.print(f"[red]{e}[/red]")
+        console.print(str(e), style="red", markup=False, highlight=False)
         raise SystemExit(2) from None
-    cls, knob = _tunable_meta().get(k, ("?", ""))
+    known = layers.defaults()
     r = (ctx.obj or {}).get("resolved") or layers.Resolved()
-    console.print(f"[bold]{k}[/bold]  class {cls}" + (f", set by the {knob} knob" if knob else ""))
+    console.print(f"[bold]{k}[/bold]  {escape(_set_by(k))}")
     console.print(f"  default  {_short(known[k], 200)}")
     if k in r.values:
         console.print(f"  now      {_short(r.values[k], 200)}  (from {r.sources[k]})")

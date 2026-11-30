@@ -922,7 +922,7 @@ def _pointed_elsewhere(ctx, target: Path, to: bool = False) -> str | None:
     the file setup writes. A demo's home or config is never the user's."""
     from .. import demo
     from ..layers import ENV_CONFIG
-    given = (ctx.find_root().obj or {}).get("config_args", (None, ()))[0]
+    given = (ctx.find_root().obj or {}).get("config_args", (None,))[0]
     env = os.environ.get(ENV_CONFIG)
     same = lambda p: Path(p).expanduser().resolve() == target.resolve()
     here = Path.cwd() / "fourier.toml"
@@ -1375,7 +1375,7 @@ def _check_step(ctx, w: _Wizard, build, target: Path | None = None) -> None:
     from .enrich import clap_extra_missing
     w.step(5, "Check", "What a build needs, and what's still missing.")
     root = ctx.find_root()
-    cfg_path, sets = (root.obj or {}).get("config_args", (None, ()))
+    cfg_path = (root.obj or {}).get("config_args", (None,))[0]
     if target is not None and target.exists() and not cfg_path:
         # the config setup wrote (`--to`) is the one checked, not the one this run started with
         import os as _os
@@ -1386,7 +1386,7 @@ def _check_step(ctx, w: _Wizard, build, target: Path | None = None) -> None:
         _os.environ[layers.ENV_CONFIG] = str(target.resolve())
         places.reset()
     try:
-        _resolve_config(root, cfg_path, sets)
+        _resolve_config(root, cfg_path)
     except SystemExit:      # the config's error is printed, and doctor's config line says it
         pass
     # (the build time is the estimate below)

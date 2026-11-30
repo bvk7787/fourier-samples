@@ -152,7 +152,7 @@ def test_missing_reference(setup):
 
 
 def _config(s):
-    (s["tmp"] / "mine.yaml").write_text("advanced:\n  STORAGE_SHARE: 0.25\n")
+    (s["tmp"] / "mine.yaml").write_text("advanced:\n  VENDOR_MAX_SHARE: 0.25\n")
     cfg = s["tmp"] / "fourier.toml"
     cfg.write_text('overlay = "mine.yaml"\n')          # the code's defaults + mine
     return cfg
@@ -160,18 +160,18 @@ def _config(s):
 
 def test_config_layers_must_be_exactly_what_the_build_used(setup):
     cfg = _config(setup)
-    want = {"curate_config.STORAGE_SHARE": 0.25}
+    want = {"curate_config.VENDOR_MAX_SHARE": 0.25}
     assert _harness().main(_args(setup, "--config", str(cfg), "--build-cmd", _standin(setup, overrides=want))) == 0
     env = json.loads((setup["work"] / "home" / "env.json").read_text())
     assert env["FOURIER_CONFIG"] == str(cfg.resolve())
     rep = json.loads((setup["work"] / "golden_report.json").read_text())
-    assert rep["overrides_ok"] and rep["expected_overrides"] == ["curate_config.STORAGE_SHARE"]
+    assert rep["overrides_ok"] and rep["expected_overrides"] == ["curate_config.VENDOR_MAX_SHARE"]
 
 
 @pytest.mark.parametrize("config, used", [
     (True, {}),                                              # the overlay didn't reach the build
-    (True, {"curate_config.STORAGE_SHARE": 0.5}),            # ...or reached it with another value
-    (False, {"curate_config.STORAGE_SHARE": 0.25}),           # overrides without --config
+    (True, {"curate_config.VENDOR_MAX_SHARE": 0.5}),         # ...or reached it with another value
+    (False, {"curate_config.VENDOR_MAX_SHARE": 0.25}),       # overrides without --config
 ])
 def test_overrides_other_than_the_configs_fail(setup, config, used):
     extra = ("--config", str(_config(setup))) if config else ()

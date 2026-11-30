@@ -187,7 +187,7 @@ def test_config_explains_library_scale():
     out = subprocess.run([sys.executable, "-m", "fourier", "config", "explain", "LIBRARY_SCALE"],
                          env=env, capture_output=True, text=True, check=True).stdout
     flat = " ".join(out.split())
-    assert "curate_config.LIBRARY_SCALE class taste" in flat and "default True" in flat
+    assert "curate_config.LIBRARY_SCALE set by [advanced]" in flat and "default True" in flat
     out = subprocess.run([sys.executable, "-m", "fourier", "config", "show"], env=env,
                          capture_output=True, text=True, check=True).stdout
     assert ("library scale: on (the master follows the library's size and reaches its full "
