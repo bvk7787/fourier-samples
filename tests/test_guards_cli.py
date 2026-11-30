@@ -47,6 +47,10 @@ def env(tmp_path, monkeypatch):
     # the tests' cards, as mounted volumes (sync refuses a folder that isn't one)
     import fourier.platforms as plat
     monkeypatch.setattr(plat, "mount_points", lambda: [tmp_path / n for n in ("CARD", "CARD_A", "CARD_B")])
+    # the masters here hold stand-in bytes, so verify passes them (test_publish_refuses_an_
+    # unverified_master runs the real gate)
+    import fourier.cli.releases as rel
+    monkeypatch.setattr(rel, "_run_verify", lambda *a, **k: True)
     places.reset()
     old = (sess._engine, sess._SessionLocal)
     yield SimpleNamespace(tmp=tmp_path, home=home, lib=lib, pub=pub, db=str(tmp_path / "lib.db"),
@@ -121,7 +125,7 @@ def test_build_refuses_a_release(env):
 def test_a_release_published_elsewhere_stays_protected(env, monkeypatch):
     m = _master(env.master)
     elsewhere = env.tmp / "Elsewhere"
-    res = _run(env, "publish", "--from", str(m), "--to", str(elsewhere), "--no-verify")
+    res = _run(env, "publish", "--from", str(m), "--to", str(elsewhere))
     assert res.exit_code == 0, res.output
     v1 = elsewhere / "releases" / "v1"
     assert manifests.read(v1 / "manifest.json")["release"] == "v1"
@@ -470,7 +474,7 @@ def test_render_waits_for_a_swap_that_stopped(env, monkeypatch):
         _stop_at(mp, "k2.wav")
         with pytest.raises(KeyboardInterrupt):
             _swap_in(str(nxt), str(m))
-    for args in (["render", "m8_tracker", "--out", str(env.tmp / "R")], ["publish", "--no-verify"]):
+    for args in (["render", "m8_tracker", "--out", str(env.tmp / "R")], ["publish"]):
         res = _run(env, *args)
         assert res.exit_code == 1 and "finishes that first" in _flat(res.output), res.output
     assert not (env.tmp / "R").exists() and not (env.pub / "releases").exists()
@@ -895,7 +899,7 @@ def test_publish_refuses_a_root_that_would_copy_the_master_into_itself(env, wher
     to = {"master": m, "in-master": m / "Pub", "prev": Path(str(m) + ".prev"),
           "home": env.tmp / "fourier-home", "library": env.lib / "Pub"}[where]
     before = _files(m)
-    res = _run(env, "publish", "--from", str(m), "--to", str(to), "--no-verify")
+    res = _run(env, "publish", "--from", str(m), "--to", str(to))
     text = _flat(res.output)
     assert res.exit_code == 1 and ("can't be, hold or sit in" in text or "inside a library" in text), text
     assert _files(m) == before and not (to / "releases").exists()
@@ -908,8 +912,44 @@ def test_a_publish_root_set_inside_the_library_is_allowed(env):
         f'publish = "{env.pub}"', f'publish = "{env.lib}/_Releases"'))
     from fourier import places
     places.reset()
-    res = _run(env, "publish", "--no-verify")
+    res = _run(env, "publish")
     assert res.exit_code == 0 and (env.lib / "_Releases" / "releases" / "v1").is_dir(), res.output
+
+
+# ---------------------------------------------------------------------------
+# a release never changes
+# ---------------------------------------------------------------------------
+@pytest.mark.acceptance("A14")
+def test_publish_never_overwrites_a_release(env):
+    """Each publish cuts the next number, and anything already where the next one goes stops
+    it (test_public_commands: no option replaces a release or picks its number)."""
+    m = _master(env.master)
+    assert _run(env, "publish", "--from", str(m)).exit_code == 0
+    rel = env.pub / "releases"
+    v1 = _files(rel / "v1")
+    _master(m, files=(("KICKS", "fam", "k1.wav"), ("SNARES", "fam", "s1.wav")))
+    res = _run(env, "publish", "--from", str(m))
+    assert res.exit_code == 0 and "Released v2" in _flat(res.output), res.output
+    assert _files(rel / "v1") == v1 and (rel / "LATEST.txt").read_text() == "v2\n"
+    (rel / "v3").write_text("a file of yours")
+    res = _run(env, "publish", "--from", str(m))
+    assert res.exit_code == 1 and "in the way of release v3" in _flat(res.output), res.output
+    assert (rel / "v3").read_text() == "a file of yours" and _files(rel / "v1") == v1
+
+
+@pytest.mark.acceptance("A14")
+def test_publish_refuses_an_unverified_master(env, monkeypatch):
+    """Publish runs the real verify first, every time: a master that fails it (this one's
+    files aren't audio) is never released, and nothing is left in the releases folder."""
+    import fourier.cli.build as B
+    import fourier.cli.releases as rel
+    monkeypatch.setattr(rel, "_run_verify", B._run_verify)
+    m = _master(env.master)
+    res = _run(env, "publish", "--from", str(m))
+    out = _flat(res.output)
+    assert res.exit_code == 1 and "verify: FAIL" in out and "not publishing" in out, out
+    assert not [p for p in (env.pub / "releases").iterdir() if p.name != "LATEST.txt"]
+    assert not (env.pub / "releases" / "LATEST.txt").exists()
 
 
 # ---------------------------------------------------------------------------
@@ -924,9 +964,9 @@ def test_a_publish_that_stops_leaves_nothing_in_the_way(env, monkeypatch):
             real(src, dst, **kw)
             raise KeyboardInterrupt
         mp.setattr(plat, "copy_tree", stop)
-        _run(env, "publish", "--from", str(m), "--no-verify")
+        _run(env, "publish", "--from", str(m))
     assert not (env.pub / "releases" / "v1.partial").exists()
-    res = _run(env, "publish", "--from", str(m), "--no-verify")
+    res = _run(env, "publish", "--from", str(m))
     assert res.exit_code == 0 and (env.pub / "releases" / "v1").is_dir(), res.output
 
 
@@ -936,7 +976,7 @@ def test_a_publish_left_by_a_killed_run_is_removed_by_the_next(env):
     left = env.pub / "releases" / "v1.partial"                 # what a killed publish leaves
     (left / "KICKS").mkdir(parents=True)
     (left / PUBLISH_MARK).write_text("v1\n")
-    res = _run(env, "publish", "--from", str(m), "--no-verify")
+    res = _run(env, "publish", "--from", str(m))
     assert res.exit_code == 0 and "left by a publish that stopped" in _flat(res.output), res.output
     assert (env.pub / "releases" / "v1").is_dir() and not left.exists()
     assert not (env.pub / "releases" / "v1" / PUBLISH_MARK).exists()
@@ -946,7 +986,7 @@ def test_leftovers_publish_cant_prove_its_own_name_the_fix(env):
     m = _master(env.master)
     rel = env.pub / "releases"
     (rel / "v1.partial" / "KICKS").mkdir(parents=True)            # an earlier version's
-    res = _run(env, "publish", "--from", str(m), "--no-verify")
+    res = _run(env, "publish", "--from", str(m))
     text = _flat(res.output)
     assert res.exit_code == 1 and f"delete {rel / 'v1.partial'}" in text, text
     assert (rel / "v1.partial" / "KICKS").is_dir()               # never removed for the user
@@ -955,75 +995,16 @@ def test_leftovers_publish_cant_prove_its_own_name_the_fix(env):
     back = _master(rel / "v3.partial")                         # a release a sync client renamed back
     man = json.loads((back / "manifest.json").read_text())
     (back / "manifest.json").write_text(json.dumps(dict(man, release="v3")))
-    res = _run(env, "publish", "--from", str(m), "--no-verify")
+    res = _run(env, "publish", "--from", str(m))
     assert res.exit_code == 1 and "rename it to v3" in _flat(res.output), res.output
     assert (back / "KICKS").is_dir()
-    shutil.rmtree(back)
-    (rel / "v2.replaced").mkdir()
-    res = _run(env, "releases")
-    assert "rename it back to v2" in _flat(res.output), res.output
-    (rel / "v2").mkdir()
-    res = _run(env, "releases")
-    assert f"v2 is in place, so delete {rel / 'v2.replaced'}" in _flat(res.output), res.output
-
-
-def _publish_force_stopped_between_renames(env, monkeypatch, m):
-    """v1 published, then `publish --force --as-version 1` stopped right after it moved the old
-    v1 aside (the kill window between its two renames)."""
-    assert _run(env, "publish", "--from", str(m), "--no-verify").exit_code == 0
-    real = os.rename
-
-    def stop(a, b):
-        real(a, b)
-        if str(a).endswith(os.sep + "v1") and str(b).endswith("v1.replaced"):
-            raise KeyboardInterrupt
-    with monkeypatch.context() as mp:
-        mp.setattr(os, "rename", stop)
-        res = _run(env, "publish", "--from", str(m), "--no-verify", "--force", "--as-version", "1")
-    assert res.exit_code == 130 and "`fourier releases` says which is which" in _flat(res.output), \
-        res.output
-
-
-@pytest.mark.parametrize("cloud", [False, True])
-def test_a_publish_force_stopped_between_renames_names_one_way_out(env, monkeypatch, cloud):
-    """Killed between moving the old vN aside and moving the new one in, publish --force
-    leaves vN.partial (the new release) and vN.replaced (the old one). The advice says which
-    is which and to keep one; in a cloud-synced publish root both sit in the staging folder
-    and are still listed, and the next publish never removes them."""
-    import shutil
-    if cloud:
-        pub = env.tmp / "Dropbox" / "Pub"
-        st = env.tmp / "staging"
-        monkeypatch.setenv("FOURIER_STAGING_DIR", str(st))
-        cfg = env.tmp / "fourier.toml"
-        cfg.write_text(cfg.read_text().replace(f'publish = "{env.pub}"', f'publish = "{pub}"'))
-        from fourier import places
-        places.reset()
-    else:
-        pub = env.pub
-        st = pub / "releases"
-    m = _master(env.master)
-    _publish_force_stopped_between_renames(env, monkeypatch, m)
-    rel = pub / "releases"
-    assert not (rel / "v1").exists() and (st / "v1.partial").is_dir() and (st / "v1.replaced").is_dir()
-    res = _run(env, "releases")
-    text = _flat(res.output)
-    assert f"{st / 'v1.partial'} is the new v1 and {st / 'v1.replaced'} the v1 it replaced" in text, text
-    assert "Keep one" in text and "rename it back" not in text and "renamed back by a sync" not in text, text
-    res = _run(env, "publish", "--from", str(m), "--no-verify")
-    assert res.exit_code == 1 and "needs fixing first" in _flat(res.output), res.output
-    assert (st / "v1.partial").is_dir() and (st / "v1.replaced").is_dir()      # never removed
-    os.rename(st / "v1.partial", rel / "v1")                                 # the advice works
-    shutil.rmtree(st / "v1.replaced")
-    res = _run(env, "publish", "--from", str(m), "--no-verify")
-    assert res.exit_code == 0 and (rel / "v2").is_dir(), res.output
 
 
 def test_a_publish_out_of_room_says_how_much_it_needs(env, monkeypatch):
     import fourier.platforms as plat
     m = _master(env.master)
     monkeypatch.setattr(plat, "copy_tree", lambda *a, **k: (1, ["[Errno 28] No space left on device"]))
-    res = _run(env, "publish", "--from", str(m), "--no-verify")
+    res = _run(env, "publish", "--from", str(m))
     text = _flat(res.output)
     assert res.exit_code == 1 and "No space left" in text and "A release needs about" in text, text
     assert not (env.pub / "releases" / "v1.partial").exists()
@@ -1136,7 +1117,7 @@ def test_publish_to_a_folder_it_cant_write_in_names_it_and_what_to_do(env, monke
             raise PermissionError(13, "Permission denied", str(path))
         return real(path, *a, **k)
     monkeypatch.setattr(os, "mkdir", mkdir)
-    res = _run(env, "publish", "--from", str(m), "--no-verify")
+    res = _run(env, "publish", "--from", str(m))
     out = _flat(res.output)
     assert res.exit_code == 1, out
     assert f"fourier publish stopped: Fourier can't write in {env.pub}: you don't have " \

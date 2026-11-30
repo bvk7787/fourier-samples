@@ -57,8 +57,8 @@ def test_render_out_dir_that_contains_master_does_not_delete_master(tmp_path):
     assert (master / "KICKS/dark/BD_01.wav").exists(), "render deleted the master it renders from"
 
 
-def test_write_lock_does_not_lock_files_the_budget_dropped(tmp_path, monkeypatch):
-    """write_lock records every a.new path even when --max-mb skipped the file, so the lock claims
+def test_a_release_render_does_not_lock_files_the_budget_dropped(tmp_path, monkeypatch):
+    """A release render recorded every a.new path even when --max-mb skipped the file, so the lock claims
     it is on the device; next render treats it as locked and exempts it from the budget."""
     rel_root = tmp_path / "releases"
     monkeypatch.setattr(releases, "RELEASES_ROOT", str(rel_root))
@@ -66,7 +66,7 @@ def test_write_lock_does_not_lock_files_the_budget_dropped(tmp_path, monkeypatch
                                    for i in range(6)}, n=44100)
     out = tmp_path / "r1"
     r = R.render_master_to_device(v1, _dev(), out, max_mb=0.2, log=_quiet, release="v1",
-                                  write_lock=True, lock_dir=tmp_path / "locks")
+                                  lock_dir=tmp_path / "locks")
     assert r["skipped"] > 0
     lock = L.load_lock("m8_bh", tmp_path / "locks")
     on_disk = {p.relative_to(out).as_posix() for p in out.rglob("*.wav")}
@@ -82,7 +82,7 @@ def test_plan_unsafe_when_device_root_changes(tmp_path, monkeypatch):
     v1 = _master(rel_root / "v1", {"KICKS/dark/BD_01.wav": ("src/bd1", 60)})
     dev1 = _dev()  # root ""
     R.render_master_to_device(v1, dev1, tmp_path / "r1", log=_quiet, release="v1",
-                              write_lock=True, lock_dir=tmp_path / "locks")
+                              lock_dir=tmp_path / "locks")
     lock = L.load_lock("m8_bh", tmp_path / "locks")
     before = R.card_paths(v1, dev1, lock)
     dev2 = _dev(root="SAMPLES")
@@ -112,7 +112,7 @@ def test_locked_file_without_manifest_md5_keeps_its_audio(tmp_path, monkeypatch)
     monkeypatch.setattr(releases, "RELEASES_ROOT", str(rel_root))
     v1 = _master(rel_root / "v1", {"KICKS/dark/BD_01.wav": ("src/bd1", 60)}, manifest=False)
     R.render_master_to_device(v1, _dev(), tmp_path / "r1", log=_quiet, release="v1",
-                              write_lock=True, lock_dir=tmp_path / "locks")
+                              lock_dir=tmp_path / "locks")
     lock = L.load_lock("m8_bh", tmp_path / "locks")
     original = (tmp_path / "r1/01_KICKS/dark/BD_01.wav").read_bytes()
 
@@ -131,7 +131,7 @@ def test_render_reports_a_failed_conversion(tmp_path, monkeypatch):
     monkeypatch.setattr(releases, "RELEASES_ROOT", str(rel_root))
     v1 = _master(rel_root / "v1", {"KICKS/dark/BD_01.wav": ("src/bd1", 60)})
     R.render_master_to_device(v1, _dev(), tmp_path / "r1", log=_quiet, release="v1",
-                              write_lock=True, lock_dir=tmp_path / "locks")
+                              lock_dir=tmp_path / "locks")
     lock = L.load_lock("m8_bh", tmp_path / "locks")
     work = _master(tmp_path / "m", {"KICKS/dark/BD_01.wav": ("src/bd1", 60)})
     (work / "KICKS/dark/BD_01.wav").write_bytes(b"RIFF\x00\x00\x00\x00WAVEjunk")  # unreadable

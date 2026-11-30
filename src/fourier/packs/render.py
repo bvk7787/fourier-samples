@@ -643,14 +643,14 @@ def _release_copy(entry: dict) -> Path | None:
 
 
 def render_master_to_device(master_dir, device, out_dir, max_mb=None, log=print, lock=None,
-                            release=None, write_lock=False, lock_dir=None):
+                            release=None, lock_dir=None):
     """Render every WAV under master_dir into a device image under out_dir. Returns a summary dict.
 
     With a path lock (see packs/device_lock.py), locked files keep their on-card path, keep
     their original audio (taken from the release they were locked from if the master's copy
     changed), and retired locked files are rendered from their release too, so the image is
-    a superset of what the device already has. write_lock records new paths (use it when
-    rendering a release you're about to transfer).
+    a superset of what the device already has. Rendering a release records its new paths in
+    the lock, always: a release is what goes onto a device.
 
     The render is written into a hidden folder beside its place and moved in when every file
     converted, its marker (write_render_marker) written last; a render with a failed file is
@@ -670,8 +670,7 @@ def render_master_to_device(master_dir, device, out_dir, max_mb=None, log=print,
     # that fails or is stopped leaves the previous one as it was
     stage = start_render_folder(base, device.device_id, log)
     try:
-        summary = _render_into(master, device, base, stage, max_mb, log, lock, release, write_lock,
-                               lock_dir)
+        summary = _render_into(master, device, base, stage, max_mb, log, lock, release, lock_dir)
     except BaseException as e:
         full = isinstance(e, OSError) and _out_of_room(str(e))
         shutil.rmtree(stage, ignore_errors=True)
@@ -696,7 +695,7 @@ def render_master_to_device(master_dir, device, out_dir, max_mb=None, log=print,
     return summary
 
 
-def _render_into(master, device, base, stage, max_mb, log, lock, release, write_lock, lock_dir):
+def _render_into(master, device, base, stage, max_mb, log, lock, release, lock_dir):
     """render_master_to_device's work: every file converted into stage (base is where the
     render will be); returns the summary."""
     from .device_lock import record, save_lock
@@ -806,9 +805,7 @@ def _render_into(master, device, base, stage, max_mb, log, lock, release, write_
     if missing:
         log(f"  WARNING: {len(missing)} locked files are gone from the master and their release copy "
             f"is missing, so they are NOT in this image (e.g. {missing[0]})")
-    if write_lock:
-        if not release:
-            raise RuntimeError("write_lock needs the release being rendered (render from a release)")
+    if release:
         new_written = [k for k in a.new if k in written]
         p = save_lock(record(lock, device.device_id, device.card_dir, files, a, release,
                              written=written, root=root, fmt=_render_fmt(device)), lock_dir)
@@ -878,7 +875,7 @@ def device_plan(master_dir, device, lock, log=print) -> dict:
 
 
 def render_device(device_id, master_dir, out_dir, max_mb=None, log=print, release=None,
-                  write_lock=False, lock_dir=None):
+                  lock_dir=None):
     """Convenience wrapper: load the device profile and its path lock, then render."""
     from .device_lock import load_lock
 
@@ -890,4 +887,4 @@ def render_device(device_id, master_dir, out_dir, max_mb=None, log=print, releas
     for msg in device.warnings:
         log(f"  WARNING: {device.device_id}: {msg}")
     return render_master_to_device(master_dir, device, out_dir, max_mb=max_mb, log=log, lock=lock,
-                                   release=release, write_lock=write_lock, lock_dir=lock_dir)
+                                   release=release, lock_dir=lock_dir)

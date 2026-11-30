@@ -7,16 +7,9 @@ reads pYIN where Sononym isn't sure. Invented names only."""
 import os
 from types import SimpleNamespace
 
-import pytest
-
 from fourier.packs import curate as C
 
 PACK = "/x/Acme/Qxvwz Synths"
-
-
-@pytest.fixture(autouse=True)
-def _pitch_checks_on(monkeypatch):
-    monkeypatch.delenv("FOURIER_NO_PITCH_CHECK", raising=False)
 
 
 def _heard(monkeypatch, pitches):

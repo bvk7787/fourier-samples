@@ -16,6 +16,7 @@ change the CLI or the config).
 
 ### Changed
 
+- No escape hatches on releases: `publish --force`, `--no-verify` and `--as-version`, `render --no-lock`, `build --no-loudness` and `--no-transcode`, and `FOURIER_NO_PITCH_CHECK` are gone. A release is never overwritten, is cut only from a master that passes verify, and always locks its paths when rendered.
 - Windows support code and the Windows CI run are gone, and so are the `generic_44k` and `generic_48k` profiles (use `generic_sd_card` for a card, `generic_folder` otherwise). `review import` reads UTF-8 CSVs only, a Fourier home on a file system without locks stops with one line, and `setup --yes` picks `generic_folder`.
 - SQLite is the only library database. A home an older version gave a DuckDB database (`library.duckdb`) stops with one line: move it aside and run `fourier build`, which analyzes the library again. alembic, pydantic, pydantic-settings and duckdb-engine are no longer installed (`duckdb` stays, to read Sononym 1.6+).
 - CI after a merge is five jobs (end-to-end on Linux and macOS, fast tests on Python 3.11 and 3.14, the golden's variants). The CLI snapshot is gone; `tests/test_public_commands.py` pins every command by name.

@@ -1467,10 +1467,7 @@ def _why_ids(session, ctx):
 def _pyin_readings(ctx, session=None):
     """{source: pYIN pitch} of the master's tonal one-shots: Fourier's own analysis (the
     database's own_root_midi), else what the build's pitch check read (curate.cached_pitch,
-    its cache only: verify runs no pitch tracker). None when the build checks no pitches
-    (FOURIER_NO_PITCH_CHECK), as it doesn't."""
-    if os.environ.get("FOURIER_NO_PITCH_CHECK"):
-        return None
+    its cache only: verify runs no pitch tracker)."""
     from .curate import cached_pitch
     from .curate_config import RETUNE_CATS
     srcs = sorted({e["src"] for c, e in ctx.entries if c in RETUNE_CATS and not e.get("loop_row")})

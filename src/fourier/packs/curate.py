@@ -5605,11 +5605,13 @@ def too_few_line(doc) -> str:
     return f"{doc.get('found', 0)} found; {', '.join(parts)}; need {doc.get('need')}"
 
 
-def build_taxonomy(session, category, out_dir, transcode=True, rebuild_index=False, homes=None, support=None, votes=None,
+def build_taxonomy(session, category, out_dir, rebuild_index=False, homes=None, support=None, votes=None,
                    exclude_ids=None, loudness=True, return_entries=False, budget_override=None,
                    scale=None, log=print):
     """Build one CATEGORY/family/file tree under out_dir.
 
+    loudness=False copies each pick as it is, with none of the export's audio processing.
+    Only tests pass it, for fixtures that aren't real audio.
     scale: {"factor": f, "samples": n} for a library-scaled build (packs/scale.py), only ever
     given when f < 1; without it (f = 1, LIBRARY_SCALE off, an additive build) nothing below
     changes. Returns a summary dict, or (summary, file_entries) when return_entries is True
@@ -6092,7 +6094,7 @@ def build_taxonomy(session, category, out_dir, transcode=True, rebuild_index=Fal
                     sub = None
                 sf.write(str(out), fold_to_stereo(data, channels_first=False, sides=_sides), sr,
                          subtype=sub if sub in ("PCM_16", "PCM_24", "PCM_32") else "PCM_24")
-            elif ext.lower() == ".wav" or not transcode:
+            elif ext.lower() == ".wav":
                 shutil.copy2(src, out)
             else:
                 data, sr = sf.read(src)
@@ -6949,8 +6951,6 @@ def _check_name_pitches(idxs, rec, category=None):
       even), the name stays.
     A name alone (no steady pYIN pitch, no Sononym root) stands. Records `pitch_conflict`
     (the reading that contradicted the name). Returns how many keep their pitch or move."""
-    if os.environ.get("FOURIER_NO_PITCH_CHECK"):
-        return 0
     n = 0
     cap = RETUNE_MAX_SEMIS.get(category)
     for i in idxs:
@@ -6992,8 +6992,6 @@ def _check_detected_roots(idxs, rec):
     isn't followed. An agreeing pitch sets the fine tuning (pYIN's cents). A contradicted
     root records `pitch_conflict` (pYIN's pitch), so no other step retunes the file.
     Returns how many keep their pitch."""
-    if os.environ.get("FOURIER_NO_PITCH_CHECK"):
-        return 0
     n = 0
     for i in idxs:
         r = rec[i]
@@ -7018,7 +7016,7 @@ def _fill_roots(category, idxs, rec, roots=None):
     their notes, or bare numbers that track the picks' roots, as _one_per_retune_target, a
     file with no root of its own read at the pitch heard here, as verify reads it: that note
     keeps its pitch). Returns how many."""
-    if os.environ.get("FOURIER_NO_PITCH_CHECK") or category not in RETUNE_CATS:
+    if category not in RETUNE_CATS:
         return 0
     heard = {}
     for i in idxs:

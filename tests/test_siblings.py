@@ -91,7 +91,6 @@ def test_a_pyin_fill_never_puts_two_notes_of_a_numbered_set_on_one_c(monkeypatch
     """Bare-numbered notes whose candidate records carry no root are still one set by their
     folder's pYIN roots (01, 05, 09 at 60, 64, 68): the second note heard near C4 keeps its
     pitch, as verify reads the set."""
-    monkeypatch.delenv("FOURIER_NO_PITCH_CHECK", raising=False)
     roots = {os.path.join(PACK, f"Qzv Lead {n:02d}.wav"): 59.01 + n for n in (1, 5, 9)}
     rec = [dict(path=os.path.join(PACK, f"Qzv Lead {n:02d}.wav"), tune=None, own_root=None, retune=None,
                 root_src=None, name_pc=None) for n in (1, 5)]
@@ -103,7 +102,6 @@ def test_a_pyin_fill_never_puts_two_notes_of_a_numbered_set_on_one_c(monkeypatch
 def test_a_numbered_set_with_no_stored_roots_is_read_at_the_pitches_heard(monkeypatch):
     """No root stored for any note (Fourier's own analysis hasn't run on them): the set is read
     at the pitches the build hears, as verify reads it, so 05 keeps its pitch beside 01 on C4."""
-    monkeypatch.delenv("FOURIER_NO_PITCH_CHECK", raising=False)
     heard = {os.path.join(PACK, f"Qzv Lead {n:02d}.wav"): 59.01 + n for n in (1, 5, 9)}
     rec = [dict(path=q, tune=None, own_root=None, retune=None, root_src=None, name_pc=None) for q in heard]
     monkeypatch.setattr(C, "_detect_pitch", lambda q: heard[q])
@@ -112,7 +110,6 @@ def test_a_numbered_set_with_no_stored_roots_is_read_at_the_pitches_heard(monkey
 
 
 def test_a_pyin_root_never_retunes_onto_a_c_its_set_plays(monkeypatch):
-    monkeypatch.delenv("FOURIER_NO_PITCH_CHECK", raising=False)
     pitch = {"Frobnik_c34b00ff.wav": 47.99, "Frobnik_f#24b00ff.wav": 42.01, "Frobnik_a44b00ff.wav": 69.0,
              "Qzv Saw Lead 02.wav": 42.0, "Qzv Saw Lead 05.wav": 48.0}
     monkeypatch.setattr(C, "_detect_pitch", lambda p: pitch[os.path.basename(p)])
@@ -125,7 +122,6 @@ def test_a_pyin_root_never_retunes_onto_a_c_its_set_plays(monkeypatch):
 # --- 3. a detected root needs a steady voiced note ------------------------------------------------
 
 def test_a_detected_root_retunes_only_a_steady_voiced_note(monkeypatch):
-    monkeypatch.delenv("FOURIER_NO_PITCH_CHECK", raising=False)
     heard = {"Vqx Yell Back.wav": None, "Vqx Ooh 03.wav": 57.02, "Vqx Phrase.wav": None}
     monkeypatch.setattr(C, "_detect_pitch", lambda p: heard[os.path.basename(p)])
     rec = [dict(path=os.path.join(PACK, "Vqx Yell Back.wav"), retune=2.83, root_src="detect"),
@@ -133,9 +129,6 @@ def test_a_detected_root_retunes_only_a_steady_voiced_note(monkeypatch):
            dict(path=os.path.join(PACK, "Vqx Phrase.wav"), retune=-1.0, root_src="name")]
     assert C._check_detected_roots([0, 1, 2], rec) == 1
     assert [(r["retune"], r["root_src"]) for r in rec] == [(None, None), (3.0, "detect"), (-1.0, "name")]
-    monkeypatch.setenv("FOURIER_NO_PITCH_CHECK", "1")                # no pitch checks: as before
-    shout = [dict(path=os.path.join(PACK, "Vqx Yell Back.wav"), retune=2.83, root_src="detect")]
-    assert C._check_detected_roots([0], shout) == 0 and shout[0]["retune"] == 2.83
 
 
 # --- 4. FX keeps two notes of a set a folder ------------------------------------------------------

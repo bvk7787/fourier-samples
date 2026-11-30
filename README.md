@@ -165,8 +165,8 @@ break the reading). It never writes into a library folder. What it writes:
   master only when every category built and `fourier verify` (more than 100 checks) passed. A
   stopped build leaves the master unchanged, and `fourier build --resume` picks up from there.
 - **Undo.** The previous master stays in `<master>.prev` until the next build. A release never
-  changes: `fourier publish` never overwrites one without `--force`, and never one a device
-  uses. To roll a device back, render an earlier release.
+  changes: `fourier publish` verifies the master, cuts the next number and never overwrites
+  one. To roll a device back, render an earlier release.
 - **Network.** When you say yes, `fourier setup` installs PyTorch and Transformers and
   downloads the CLAP model once from Hugging Face, pinned to one revision. After that the model
   loads offline. Nothing else, and no telemetry.

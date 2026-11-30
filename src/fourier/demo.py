@@ -48,7 +48,7 @@ CONTENTS = (MARKER, "fourier.toml", "demo.env", "demo.log", "library", "home", "
             "master.next", "master.prev", "renders", "publish")
 
 # the variables that keep their value in the demo: switches, not places
-KEEP_ENV = ("FOURIER_NO_AUDIO_CACHE", "FOURIER_NO_RENDER_CACHE", "FOURIER_NO_PITCH_CHECK")
+KEEP_ENV = ("FOURIER_NO_AUDIO_CACHE", "FOURIER_NO_RENDER_CACHE")
 
 
 class DemoError(RuntimeError):

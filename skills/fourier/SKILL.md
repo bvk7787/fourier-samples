@@ -20,11 +20,10 @@ so check it before suggesting an option you aren't sure of.
 
 - **The library is only read.** Don't move, rename or delete the user's samples to fix a build.
   A rating or an overlay fixes a misplaced sample.
-- **Releases never change.** Don't run `fourier publish --force` or `--no-verify`, don't edit
-  `releases/` or the device lock files, and don't delete a release a device render came from.
-  Changes go into the next release. For a set the user will make music with, render a release
-  (`fourier render <device> --release vN`); a render of the master is a preview the next build
-  can move.
+- **Releases never change.** Don't edit `releases/` or the device lock files, and don't delete
+  a release a device render came from. Changes go into the next release. For a set the user
+  will make music with, render a release (`fourier render <device> --release vN`); a render of
+  the master is a preview the next build can move.
 - **Ask before the long or the irreversible.** A first `fourier build` takes hours on a large
   library, `fourier sync --delete` removes files from a card, and `fourier publish` makes a
   permanent release. Say what it will do and let the user start it.

@@ -269,8 +269,8 @@ def _centroids(session, entries_by_family):
     return out
 
 
-def additive_build(session, base_version, out_dir, transcode=True, log=print, categories=None,
-                   loudness=True, only_pack=None, since=None, allowance=None):
+def additive_build(session, base_version, out_dir, log=print, categories=None,
+                   only_pack=None, since=None, allowance=None):
     """Build a strict superset of `base_version`: copy the base verbatim, then add
     source samples not already in the release (per category).
 
@@ -345,8 +345,8 @@ def additive_build(session, base_version, out_dir, transcode=True, log=print, ca
         base_n = len(sup_cats.get(cat, []))
         allow = max(1, int(round(BUDGETS.get(cat, base_n) * allowance)))
         try:
-            summary = _curate.build_taxonomy(session, cat, tmp, transcode=transcode,
-                                             exclude_ids=exclude.get(cat, set()) | others, loudness=loudness,
+            summary = _curate.build_taxonomy(session, cat, tmp,
+                                             exclude_ids=exclude.get(cat, set()) | others,
                                              budget_override=allow, log=lambda m: None)
             if isinstance(summary, dict) and int(summary.get("failed") or 0):
                 failed[cat] = int(summary["failed"])
