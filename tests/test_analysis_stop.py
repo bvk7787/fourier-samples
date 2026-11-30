@@ -202,15 +202,6 @@ def test_keys_store_nothing_for_a_file_that_cant_be_read(db, capsys):
     assert "1 unreadable" in out and "1 file(s) weren't there" in out
 
 
-def test_loop_trims_store_nothing_for_a_file_that_cant_be_read(db):
-    paths = _files(db)
-    _samples(paths)
-    enrich.enrich_loop_trim.callback(workers=1, force=False, limit=0, threshold_db=-60.0,
-                                     min_silence_s=0.05, all_classes=True)
-    done = _col("trim_computed_at")
-    assert done[1] is not None and done[2] is None and done[3] is None
-
-
 def test_own_roots_store_nothing_for_a_file_that_cant_be_read(db):
     paths = _files(db)
     assert enrich._root_job((1, paths[1]))[2] is True
@@ -246,7 +237,7 @@ def test_the_process_steps_start_one_worker_per_cpu(db, monkeypatch):
 def _no_counts(monkeypatch):
     """No database behind the analysis's sample counts."""
     import fourier.cli.setup as setup
-    for name in ("pending_analysis", "pending_estimate", "analysis_counts"):
+    for name in ("pending_analysis", "pending_estimate"):
         monkeypatch.setattr(setup, name, lambda *a, **k: {}, raising=False)
 
 
@@ -260,13 +251,13 @@ class _Ctx:
         self.got[cmd.name] = kw.get("workers")
 
 
-CAPPED = ("librosa", "events", "quality", "loop-trim", "own", "key")
+CAPPED = ("librosa", "events", "quality", "own", "key")
 
 
 @pytest.mark.parametrize("cpus, jobs, want", [
-    (16, 15, {"librosa": 4, "quality": 4, "loop-trim": 4, "key": 4, "events": 6, "own": 6}),
+    (16, 15, {"librosa": 4, "quality": 4, "key": 4, "events": 6, "own": 6}),
     (2, 1, dict.fromkeys(CAPPED, 2)),
-    (2, 3, {"librosa": 3, "quality": 3, "loop-trim": 3, "key": 3, "events": 3, "own": 3}),
+    (2, 3, {"librosa": 3, "quality": 3, "key": 3, "events": 3, "own": 3}),
 ])
 def test_setups_build_runs_the_analysis_on_capped_workers(monkeypatch, cpus, jobs, want):
     """Setup starts the first build with -j <CPUs - 1>, a category worker count. The analysis

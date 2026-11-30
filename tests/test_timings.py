@@ -92,9 +92,9 @@ def test_workers_count_up_to_the_cpus(tmp_path, monkeypatch):
 def test_a_first_analysis_counts_every_step(tmp_path, monkeypatch):
     monkeypatch.setenv("FOURIER_HOME", str(tmp_path))
     steps = T.first_analysis(1000)
-    assert set(steps) >= {"derived", "librosa", "clap", "events", "quality", "loop-trim", "own", "key"}
+    assert set(steps) >= {"derived", "librosa", "clap", "events", "quality", "own", "key"}
     assert steps["events"] == steps["quality"] == steps["clap"] == 1000
-    assert steps["own"] == steps["key"] == steps["loop-trim"] == 300
+    assert steps["own"] == steps["key"] == 300
 
 
 def test_setup_estimate_on_a_cpu_only_computer(tmp_path, monkeypatch):
@@ -111,7 +111,7 @@ def test_setup_estimate_on_a_cpu_only_computer(tmp_path, monkeypatch):
 
 def test_a_build_estimates_every_step_it_will_run(tmp_path, monkeypatch):
     """New samples count for every step a build runs: events and quality read each one, and
-    own, key and loop-trim their share of the ones librosa hasn't read yet."""
+    own and key their share of the ones librosa hasn't read yet."""
     from datetime import datetime
 
     from fourier.analysis.librosa_features import CLIP_RULE
@@ -131,14 +131,13 @@ def test_a_build_estimates_every_step_it_will_run(tmp_path, monkeypatch):
             for i in range(1, 11):                        # half analyzed by every step already
                 s.add(SampleFeatures(sample_id=i, mfcc_mean=[0.0], derived_computed_at=datetime.now(),
                                      clap_embedding=b"x", events_computed_at=datetime.now(),
-                                     is_clipped=0, clip_rule=CLIP_RULE, trim_computed_at=datetime.now()))
+                                     is_clipped=0, clip_rule=CLIP_RULE))
         with D.session_scope() as s:
             counted = S.pending_analysis(s)
             assert counted["librosa"] == counted["clap"] == counted["events"] == counted["quality"] == 10
             est = S.pending_estimate(s)
             assert est["events"] == est["quality"] == 10
-            assert est["own"] == est["key"] == est["loop-trim"] == 3
-            assert S.analysis_counts(s)["loop-trim"] == 10
+            assert est["own"] == est["key"] == 3
     finally:
         D._engine, D._SessionLocal = old
         R.forget_current()
@@ -153,7 +152,7 @@ def test_the_estimate_assumes_the_workers_the_steps_run_with(monkeypatch, cpus, 
     import fourier.cli.setup as setup
     from fourier.cli import enrich as E
     monkeypatch.setattr(os, "cpu_count", lambda: cpus)
-    monkeypatch.setattr(setup, "analysis_counts", lambda: {})
+    monkeypatch.setattr(setup, "pending_analysis", lambda: {})
     ran: dict = {}
 
     class Ctx:

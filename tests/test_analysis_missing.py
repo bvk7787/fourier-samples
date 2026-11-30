@@ -39,7 +39,7 @@ def test_the_steps_leave_out_samples_marked_missing(db):
         assert [i for i, _p in _key_items(s, all_classes=True)] == [1, 3, 4]
 
 
-@pytest.mark.parametrize("step", ["librosa", "quality", "events", "loop-trim"])
+@pytest.mark.parametrize("step", ["librosa", "quality", "events"])
 def test_no_step_reads_a_missing_file(db, monkeypatch, step):
     from fourier.cli import enrich as E
     from fourier.cli import main
@@ -50,10 +50,7 @@ def test_no_step_reads_a_missing_file(db, monkeypatch, step):
         return iter(())
     monkeypatch.setattr(E, "_results", results)
     monkeypatch.setattr(E, "_on_this_machine", lambda items: items)
-    if step == "loop-trim":          # (every class: the step's own loop filter aside)
-        CliRunner().invoke(E.enrich_loop_trim, ["--all-classes"])
-    else:
-        CliRunner().invoke(main, ["--db", str(db), "tools", "analyze", "--only", step])
+    CliRunner().invoke(main, ["--db", str(db), "tools", "analyze", "--only", step])
     assert read, f"{step} read nothing"
     assert not [r for r in read if "Kick 02" in r], read
     assert [r for r in read if "Kick 04" in r]

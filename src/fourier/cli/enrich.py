@@ -41,7 +41,7 @@ def _on_this_machine(items):
 
 
 # the most workers a step starts by itself (more only when asked with --workers)
-WORKER_CAPS = {"librosa": 4, "quality": 4, "loop-trim": 4, "events": 6, "own": 6, "key": 4}
+WORKER_CAPS = {"librosa": 4, "quality": 4, "events": 6, "own": 6, "key": 4}
 
 
 def _workers(n, cap: int, jobs=None) -> int:
@@ -286,9 +286,6 @@ def enrich_derived(limit, force):
             ("dc_offset_ratio", "REAL"),
             # BPM correction
             ("bpm_corrected", "REAL"),
-            # Loop trim (populated by the loop-trim step, NULL until then)
-            ("trim_end_s", "REAL"),
-            ("trim_computed_at", "DATETIME"),
         ]
         existing_col_names = _table_cols("sample_features")
         for col_name, col_type in new_cols:
@@ -751,16 +748,6 @@ def _upsert_quality_batch(session, batch: list[tuple[int, dict]]) -> None:
     session.commit()
 
 
-def _upsert_loop_trim_batch(session, batch: list[tuple[int, dict]]) -> None:
-    """Insert or update loop-trim metadata for a batch of (sample_id, result) pairs."""
-    rows = feature_rows(session, [sid for sid, _r in batch])
-    for sample_id, result in batch:
-        feat = rows[sample_id]
-        feat.trim_end_s = result.get("trim_end_s")            # None is valid
-        feat.trim_computed_at = result.get("trim_computed_at")
-    session.commit()
-
-
 def _upsert_librosa_batch(session, batch: list[tuple[int, dict]]) -> None:
     """Insert or update librosa features for a batch of (sample_id, feats) pairs."""
     from datetime import datetime
@@ -951,7 +938,7 @@ def _damaged(path) -> bool:
 
 
 def _leave_out_damaged(session, items) -> None:
-    """Files an analysis step (CLAP, librosa, loop trim, Fourier's own) found holding NaN or
+    """Files an analysis step (CLAP, librosa, Fourier's own) found holding NaN or
     infinite values (scanned before Fourier checked for them): left out as unreadable, so no
     step reads them again and no note waits on them, and said once, with each file."""
     if not items:
@@ -992,139 +979,6 @@ def _upsert_clap_batch(session, batch: list[tuple[int, bytes]], model_id: str) -
         feat.clap_embedding = blob
         feat.clap_model = model_id
     session.commit()
-
-
-
-@steps.command("loop-trim")
-@click.option("--workers", default=None, type=int,
-              help="Parallel worker threads (default: one per CPU, at most 4)")
-@click.option("--force", is_flag=True,
-              help="Re-compute even if trim_computed_at is already set")
-@click.option("--limit", default=0, type=int,
-              help="Cap at N samples for testing (0 = all)")
-@click.option("--threshold-db", "threshold_db", default=-60.0, type=float,
-              show_default=True,
-              help="RMS threshold in dB below which audio is considered silent")
-@click.option("--min-silence", "min_silence_s", default=0.05, type=float,
-              show_default=True,
-              help="Minimum trailing silence (seconds) required to record a trim point")
-@click.option("--all-classes", "all_classes", is_flag=True, default=False,
-              help="Process all samples, not just those classified as Loop")
-def enrich_loop_trim(workers, force, limit, threshold_db, min_silence_s, all_classes):
-    """
-    Detect trailing silence trim points for loop samples (non-destructive).
-
-    Computes the optimal trim endpoint for each loop by analyzing the RMS
-    envelope, then stores it in sample_features.trim_end_s. The original audio
-    file is NEVER modified. The trim is applied automatically at export time
-    (device renders).
-
-    By default only processes samples that Sononym classifies as Loop.
-    Use --all-classes to include OneShots and unclassified samples.
-
-    Runs in `fourier tools analyze` (--only loop-trim).
-    """
-    import os
-    import time
-
-    from rich.progress import BarColumn, Progress, TaskProgressColumn, TextColumn, TimeRemainingColumn
-    from sqlalchemy import text
-
-    from fourier.analysis.loop_trim import compute_loop_trim
-    from fourier.db.models import Sample, SampleFeatures, SononymMeta
-    from fourier.db.session import get_session
-
-    def _compute_trim(item):
-        sample_id, path = item
-        if not os.path.exists(path):
-            return sample_id, None
-        result = compute_loop_trim(
-            path, threshold_db=threshold_db, min_silence_s=min_silence_s
-        )
-        return sample_id, result
-
-    session = get_session()
-    try:
-        require_samples(session)
-        existing_cols = _table_cols("sample_features")
-        for col, typ in [("trim_end_s", "REAL"), ("trim_computed_at", "DATETIME")]:
-            if col not in existing_cols:
-                session.execute(
-                    text(f"ALTER TABLE sample_features ADD COLUMN {col} {typ}")
-                )
-        session.commit()
-
-        q = present(session.query(Sample).join(
-            SononymMeta, Sample.id == SononymMeta.sample_id
-        ))
-        if not all_classes:
-            q = q.filter(SononymMeta.classes.like('%Loop%'))
-        if not force:
-            q = (
-                q.outerjoin(SampleFeatures, Sample.id == SampleFeatures.sample_id)
-                .filter(
-                    (SampleFeatures.id == None)  # noqa: E711
-                    | (SampleFeatures.trim_computed_at == None)  # noqa: E711
-                )
-            )
-        if limit:
-            q = q.limit(limit)
-        samples = q.all()
-        if not samples:
-            console.print("[green]All eligible loop samples already have trim data.[/green]")
-            return
-
-        workers = _workers(workers, WORKER_CAPS["loop-trim"])
-        console.print(
-            f"[cyan]Loop-trim analysis: {len(samples):,} samples ({workers} workers)...[/cyan]"
-        )
-        paths = _on_this_machine([(s.id, s.path) for s in samples])
-        where = dict(paths)
-        damaged: list = []
-        t0 = time.monotonic()
-        n_trimmed = n_skipped = n_err = n_gone = 0
-
-        with Progress(
-            TextColumn("[progress.description]{task.description}"),
-            BarColumn(),
-            TaskProgressColumn(),
-            TimeRemainingColumn(),
-            console=console, disable=not console.is_terminal,
-        ) as progress:
-            task = progress.add_task("loop-trim", total=len(paths))
-            batch_session = get_session()
-            try:
-                batch = _Batch(lambda rows: _upsert_loop_trim_batch(batch_session, rows), 500,
-                               batch_session)
-                with _keep_on_stop(batch.save, "loop-trim"):
-                    for sample_id, result in _results(_compute_trim, paths, workers):
-                        if result is not None and not result.get("unreadable"):
-                            batch.add((sample_id, result))
-                            if result["trim_end_s"] is not None:
-                                n_trimmed += 1
-                            else:
-                                n_skipped += 1
-                        elif _gone(where.get(sample_id)):
-                            n_gone += 1
-                        elif _damaged(where.get(sample_id)):
-                            damaged.append((sample_id, where[sample_id]))
-                        else:
-                            n_err += 1
-                        progress.advance(task)
-                batch.save()
-            finally:
-                batch_session.close()
-
-        elapsed = time.monotonic() - t0
-        console.print(
-            f"[green]Done: {len(paths):,} loops in {elapsed:.0f}s[/green] -- "
-            f"[cyan]{n_trimmed:,} with trim point[/cyan] . "
-            f"[dim]{n_skipped:,} no silence . {n_err} errors[/dim]"
-        )
-        _say_missing(n_gone)
-        _leave_out_damaged(session, damaged)
-    finally:
-        session.close()
 
 
 def _event_profile_job(item):
@@ -1464,9 +1318,9 @@ def enrich_own(workers, force, limit):
 def enrich_status():
     """
     How far each analysis step has got over the samples it covers (its eligible samples:
-    loop trim the loops, the keys the samples Fourier calls tonal, the pYIN roots the tonal
-    one-shots), in this config's library (another library's samples in the same database
-    left out, metadata/rows.outside_library).
+    the keys the samples Fourier calls tonal, the pYIN roots the tonal one-shots), in this
+    config's library (another library's samples in the same database left out,
+    metadata/rows.outside_library).
 
     Shown by `fourier tools analyze --status`.
     """
@@ -1486,7 +1340,6 @@ def enrich_status():
                 "WHERE 1 = 1" + scope)
         every = q(base)
         derived_of = q(base + " AND s.id IN (SELECT sample_id FROM sononym_meta)")
-        loops = q(base + " AND s.id IN (SELECT sample_id FROM sononym_meta WHERE classes LIKE '%Loop%')")
         tonal = q(base + f" AND {KEY_CANDIDATE_SQL}")
         roots = q(base + f" AND {ROOT_CANDIDATE_SQL}")
 
@@ -1509,8 +1362,6 @@ def enrich_status():
             "every sample")
         row("CLAP embeddings", "fourier tools analyze --only clap", done("clap_embedding", every), len(every),
             "every sample")
-        row("Loop trim", "fourier tools analyze --only loop-trim", done("trim_computed_at", loops), len(loops),
-            "the loops")
         row("Keys", "fourier tools analyze --only key", done("key_confidence", tonal), len(tonal),
             "the samples Fourier calls tonal")
         row("Root notes (pYIN)", "fourier tools analyze --only own", done("own_root_at", roots), len(roots),
@@ -1527,8 +1378,7 @@ def enrich_status():
 # fourier tools analyze (and the second stage of fourier build)
 # ---------------------------------------------------------------------------
 # in order: each step reads what the ones before it wrote
-ANALYZE_STEPS = ("derived", "librosa", "clap", "events", "quality", "bpm-fix", "loop-trim", "own",
-                 "key")
+ANALYZE_STEPS = ("derived", "librosa", "clap", "events", "quality", "bpm-fix", "own", "key")
 
 
 def step_workers(jobs=None) -> dict:
@@ -1550,7 +1400,7 @@ def run_analysis(ctx, only=(), workers=None, force=False, download=False, jobs=N
     import time
 
     from ..timings import record_analyze
-    from .setup import analysis_counts
+    from .setup import pending_analysis
     ctx.meta[DOWNLOAD_KEY] = download
     planned = step_workers(jobs)          # what the estimates assume too
     for step in ANALYZE_STEPS:
@@ -1566,9 +1416,9 @@ def run_analysis(ctx, only=(), workers=None, force=False, download=False, jobs=N
         if step == "clap":
             kw["build_index_flag"] = True
         console.print(f"[bold]{step}[/bold]")
-        before, t0 = analysis_counts().get(step), time.perf_counter()
+        before, t0 = pending_analysis().get(step), time.perf_counter()
         ctx.invoke(cmd, **kw)
-        after = analysis_counts().get(step)
+        after = pending_analysis().get(step)
         if before is not None and after is not None and not force:
             used = kw.get("workers") or planned.get(step, 1)
             record_analyze(step, time.perf_counter() - t0, before - after, used)
@@ -1587,7 +1437,7 @@ def analyze(ctx, only, workers, force, status, download):
     """Analyze the audio curation reads, step by step (`fourier build` does this after its
     scan). Incremental: only samples not done yet. The steps: derived features (from
     Sononym's), librosa features, CLAP embeddings and their index, sample-chain events,
-    quality, Sononym's folded tempo, loop trims, and Fourier's own roots (pYIN) and keys.
+    quality, Sononym's folded tempo, and Fourier's own roots (pYIN) and keys.
     `--only own` fills in Fourier's own analysis on a library analyzed before it existed.
     Files a cloud drive keeps only online are skipped unless --download is given.
 

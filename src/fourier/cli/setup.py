@@ -1321,7 +1321,7 @@ def setup_estimate(n_files: int, session=None, jobs: int | None = None) -> tuple
     analysed = analysed_count(session)
     new = max(0, max(n_files, have) - analysed)
     # every analysis step a first build runs, with the workers each runs with, and the
-    # start-up they spend (own, key and loop-trim read only their share of the samples)
+    # start-up they spend (own and key read only their share of the samples)
     secs, _ = estimate_analyze(first_analysis(new), step_workers(jobs))
     budgets = {c: b for c, b in BUDGETS.items() if c not in CATEGORIES_OFF}
     n = max(n_files, analysed)
@@ -1592,7 +1592,7 @@ ANALYSIS_COLUMNS = (("derived", "derived_computed_at"), ("librosa", "mfcc_mean")
                     ("clap", "clap_embedding"))
 
 
-def _counts(s, loop_trim: bool = False) -> dict:
+def _counts(s) -> dict:
     from sqlalchemy import text
 
     from ..metadata.resolve import KEY_CANDIDATE_SQL
@@ -1624,8 +1624,6 @@ def _counts(s, loop_trim: bool = False) -> dict:
     from .enrich import own_pending           # a share of the library: its own count
     out["own"] = own_pending(s)
     out["key"] = one(f"SELECT COUNT(*) {joined}{KEY_CANDIDATE_SQL} AND f.key_confidence IS NULL")
-    if loop_trim:       # every sample without a trim reading: only a loop gets one
-        out["loop-trim"] = one(f"SELECT COUNT(*) {joined}f.trim_computed_at IS NULL")
     return out
 
 
@@ -1638,32 +1636,22 @@ def present_count(s) -> int:
                      ).scalar() or 0
 
 
-def _counted(loop_trim: bool, session=None) -> dict:
+def pending_analysis(session=None) -> dict:
+    """{step: samples it hasn't analyzed yet}, for each step that can count them. Two counts
+    apart say how many samples a run of a step read (its rate)."""
     from ..db.session import session_scope
     if session is not None:
-        return _counts(session, loop_trim)
+        return _counts(session)
     try:
         with session_scope() as s:
-            return _counts(s, loop_trim)
+            return _counts(s)
     except Exception:
         return {}
 
 
-def pending_analysis(session=None) -> dict:
-    """{step: samples it hasn't analyzed yet}, for each step that can count them (loop-trim
-    can't: which samples are loops is its own call)."""
-    return _counted(False, session)
-
-
-def analysis_counts(session=None) -> dict:
-    """pending_analysis, and for loop-trim every sample without a trim reading, loop or not:
-    two counts apart say how many samples a run of each step read (its rate)."""
-    return _counted(True, session)
-
-
 def pending_estimate(session=None) -> dict:
     """{step: samples} an analysis still has to read, for an estimate: what each step counts,
-    plus, for the steps that read only part of the library (own, key, loop-trim), their share
+    plus, for the steps that read only part of the library (own and key), their share
     of the samples librosa hasn't read yet (they can't be counted before it has)."""
     from ..timings import SHARES
     out = dict(pending_analysis(session))

@@ -2123,10 +2123,10 @@ NAMED_BAR_COUNTS = (1, 2, 4, 6, 8, 12, 16, 32)
 # on 16 beats at 110) falls through to the rest of the chain.
 NAME_TEMPO_TOL_MS = 10.0
 # Silence isn't the loop's length: a name's tempo the whole file misses is judged again from
-# the first sound (a lead-in under LOOP_QUIET_DB from the peak: the loop-trim analysis's
-# -60 dB), with a pad of digital silence at the end (under LOOP_PAD_DBFS: zeros or 16-bit
-# dither) free to hold the bar line (_quiet_ends). A quiet decay isn't a pad: a break's last
-# hit dies away inside its bar, so a 1%-long break still takes its length's tempo.
+# the first sound (a lead-in under LOOP_QUIET_DB from the peak), with a pad of digital
+# silence at the end (under LOOP_PAD_DBFS: zeros or 16-bit dither) free to hold the bar line
+# (_quiet_ends). A quiet decay isn't a pad: a break's last hit dies away inside its bar, so
+# a 1%-long break still takes its length's tempo.
 LOOP_QUIET_DB = -60.0
 LOOP_PAD_DBFS = -90.0
 # A loop that is mostly silence (an ending take, a fill that stops after a bar, a 4-bar loop

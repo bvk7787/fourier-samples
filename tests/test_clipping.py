@@ -109,13 +109,13 @@ def test_a_database_measured_before_is_measured_again(db, tmp_path):
             s.add(smp)
             s.flush()
             s.add(SampleFeatures(sample_id=smp.id, is_clipped=old, clip_share=0.0, dc_offset_ratio=0.0))
-    from fourier.cli.setup import _counted
-    assert _counted(False)["quality"] == 2
+    from fourier.cli.setup import pending_analysis
+    assert pending_analysis()["quality"] == 2
     r = _analyze(db, "quality")
     assert _clipped(db) == {"Qzv Loop 03.wav": 0, "Qzv Loop 06.wav": 1}
     assert "Measuring clipping again for 2 samples an earlier version" in r.output
     assert "Measuring clipping again" not in _analyze(db, "quality").output
-    assert _counted(False)["quality"] == 0
+    assert pending_analysis()["quality"] == 0
 
 
 def test_the_measure_again_line_leaves_out_files_it_cant_read(db, tmp_path):
@@ -132,11 +132,11 @@ def test_the_measure_again_line_leaves_out_files_it_cant_read(db, tmp_path):
     for _ in range(2):
         assert "Measuring clipping again" not in _analyze(db, "quality").output
     # once a walk marked it missing, doctor's count leaves it out too
-    from fourier.cli.setup import _counted
+    from fourier.cli.setup import pending_analysis
     from fourier.db.models import MissingFile
     with S.session_scope() as s:
         s.add(MissingFile(sample_id=smp.id, path=str(p)))
-    assert _counted(False)["quality"] == 0
+    assert pending_analysis()["quality"] == 0
 
 
 def test_a_file_that_cant_be_read_is_read_once(db, tmp_path, monkeypatch):
@@ -154,6 +154,6 @@ def test_a_file_that_cant_be_read_is_read_once(db, tmp_path, monkeypatch):
         assert con.execute("SELECT clip_rule, clip_share FROM sample_features").fetchall() == [(LF.CLIP_RULE, None)]
     finally:
         con.close()
-    from fourier.cli.setup import _counted
-    assert _counted(False)["quality"] == 0
+    from fourier.cli.setup import pending_analysis
+    assert pending_analysis()["quality"] == 0
     assert "All samples already have quality data" in _analyze(db, "quality").output
