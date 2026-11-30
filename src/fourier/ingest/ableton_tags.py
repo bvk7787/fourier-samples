@@ -95,15 +95,6 @@ def read_ableton_tags(db_path=None, auto_only=True, exts=AUDIO_EXT):
     return by_abspath, by_pn, stem_map
 
 
-def _ensure_column(session):
-    from sqlalchemy import text
-    try:
-        session.execute(text("ALTER TABLE samples ADD COLUMN ableton_tags TEXT"))
-        session.commit()
-    except Exception:
-        session.rollback()  # already exists
-
-
 def import_ableton_tags(session, db_path=None, log=print, exts=AUDIO_EXT):
     """Populate Sample.ableton_tags for EVERY library sample Live has analysed,
     matched by absolute path (with (parent-dir, filename) and unambiguous-stem
@@ -112,7 +103,6 @@ def import_ableton_tags(session, db_path=None, log=print, exts=AUDIO_EXT):
     from sqlalchemy import select, text
     from ..db.models import Sample
 
-    _ensure_column(session)
     by_abspath, by_pn, stem_map = read_ableton_tags(db_path, exts=exts)
     if not by_abspath:
         log("No Ableton tags found (Live Database missing?)")

@@ -19,7 +19,6 @@ SUBGROUPS = {
     "tools": {"scan", "analyze", "audit", "db-stats"},
     "config": {"show", "edit", "explain"},
     "devices": {"list", "show"},
-    "releases": {"recorded", "import"},
     "review": {"rate", "import", "ratings", "score", "queue", "misfiles"},
 }
 REMOVED = ("init", "plan", "scan", "analyze", "pack", "import", "enrich", "db", "library",
@@ -154,9 +153,9 @@ def test_publish_dry_run_previews_against_the_latest_release(monkeypatch, tmp_pa
     assert r.exit_code == 0 and "No release yet" in r.output and plan == [], r.output
     (pub / "releases" / "v3").mkdir(parents=True)
     r = CliRunner().invoke(main, args)
-    assert r.exit_code == 0 and plan[0][0][1:] == ("v3", str(master)), r.output
+    assert r.exit_code == 0 and plan[0][0] == ("v3", str(master)), r.output
     plan.clear()
-    monkeypatch.setattr(PRel, "plan", lambda s, base, m, log: plan.append(base) or {"safe": False})
+    monkeypatch.setattr(PRel, "plan", lambda base, m, log, root: plan.append(base) or {"safe": False})
     r = CliRunner().invoke(main, args + ["--base", "v2"])
     assert r.exit_code == 1 and plan == ["v2"]
     assert not (pub / "releases" / "v4").exists()

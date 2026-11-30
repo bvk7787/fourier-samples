@@ -22,6 +22,7 @@ Upgrading from 0.1.2: run `fourier doctor` after the upgrade. A config line that
 - **The fallbacks are gone:** the path and audio routing used without Sononym, the sound model (delete `~/.fourier/sound_model.npz`) and local-LLM folder descriptions (the manifest's `desc` is now empty). Builds with Sononym pick the same files.
 - **The library walk is gone** (`tools scan --walk`, `--only files`, `build --allow-missing`). A build, `--no-scan` included, and doctor stop on a linked folder whose drive isn't plugged in. To build without it, plug the drive in, or remove the link and run `fourier tools scan --prune`, which forgets that pack's analysis.
 - **Additive builds are gone** (`build --base`, `--only-pack`, `--since`, `--allowance`). A device keeps every file it holds through later releases by its path lock alone: `fourier render DEVICE --release vN --dry-run` shows any break, and a locked file whose release copy is missing now stops the render.
+- **Databases older than schema 3** stop with one line: move it aside and run `fourier build`. Releases are read from `releases/vN`; `publish --notes` goes in the release's manifest.json, `fourier releases recorded` and `releases import` are gone, and notes an older publish kept in the database no longer show in `fourier releases`.
 - **macOS and Linux only.** Windows support and the `generic_44k` and `generic_48k` profiles are gone; use `generic_sd_card` or `generic_folder`. `review import` reads UTF-8 CSV only.
 
 ### Added

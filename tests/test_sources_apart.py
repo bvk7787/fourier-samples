@@ -1,8 +1,7 @@
-"""No column holds values from two sources (schema 2, db/migrations.py): an older database
-migrates without a value changing, the analysis steps write Sononym's readings to Sononym's
-places and Fourier's own to its own, Fourier's own analysis runs with or without Sononym,
-`fourier why` shows both readings where they differ, and a build on the synthetic library
-picks the same before and after the migration and after Fourier's own analysis."""
+"""No column holds values from two sources: the analysis steps write Sononym's readings to
+Sononym's places and Fourier's own to its own, Fourier's own analysis runs with or without
+Sononym, `fourier why` shows both readings where they differ, and a build on the synthetic
+library picks the same before and after Fourier's own analysis."""
 import math
 import sys
 from pathlib import Path
@@ -13,39 +12,10 @@ import soundfile as sf
 from click.testing import CliRunner
 from sqlalchemy import create_engine, text
 
-from fourier.db import migrations as M
 from fourier.db import session as S
 from childproc import run_child
 
 ROOT = Path(__file__).resolve().parents[1]
-V1 = ROOT / "tests" / "data" / "schema_v1"
-NEW = {c for c, _t in M.V2_COLUMNS}
-
-
-def _v1_database(path):
-    """A database as the code before schema 2 made it (its tables, at version 1), with rows
-    as that code's analysis left them: bpm_corrected from Sononym's tempo or, without one,
-    librosa's; a stand-in 0 for bpm_reliable without a Sononym row."""
-    eng = create_engine(f"sqlite:///{path}")
-    with eng.begin() as c:
-        for stmt in (x.strip() for x in (V1 / "sqlite.sql").read_text().split(";\n")):
-            if stmt:
-                c.execute(text(stmt.rstrip(";")))
-        c.execute(text("INSERT INTO schema_version (version, applied_at) VALUES (1, 'then')"))
-        for i, (son_bpm, tempo, corrected, reliable) in enumerate(
-                [(87.0, 174.0, 174.0, 1), (230.0, None, 115.0, 1), (None, 96.0, 96.0, 0),
-                 (25.0, None, 100.0, 0), (None, None, None, 0)], 1):
-            c.execute(text("INSERT INTO samples (id, path, rel_path, filename, duration_s, is_favorite, "
-                           "is_hidden) VALUES (:i, :p, :r, :f, 2.0, false, false)"),
-                      {"i": i, "p": f"/l/SampleLibrary/Acme/Loops/Loop {i}.wav",
-                       "r": f"Acme/Loops/Loop {i}.wav", "f": f"Loop {i}.wav"})
-            if i < 5:
-                c.execute(text("INSERT INTO sononym_meta (id, sample_id, classes, bpm, bpm_confidence) "
-                               "VALUES (:i, :i, '[\"Loop\"]', :b, 0.9)"), {"i": i, "b": son_bpm})
-            c.execute(text("INSERT INTO sample_features (id, sample_id, tempo_bpm, bpm_corrected, "
-                           "bpm_reliable, is_pitched) VALUES (:i, :i, :t, :c, :r, 0)"),
-                      {"i": i, "t": tempo, "c": corrected, "r": reliable})
-    eng.dispose()
 
 
 def _dump(path, tables=("samples", "sononym_meta", "sample_features", "labels", "descriptors")):
@@ -69,29 +39,6 @@ def fresh_engine():
     if S._engine is not None:
         S._engine.dispose()
     S._engine, S._SessionLocal = old
-
-
-def test_an_older_database_migrates_and_keeps_every_value(tmp_path, fresh_engine):
-    db = tmp_path / "lib.db"
-    _v1_database(db)
-    before, v = _dump(db)
-    assert v == 1 and not NEW & set(before["sample_features"][0])
-    S.init_db(db)
-    S._engine.dispose()
-    after, v = _dump(db)
-    assert v == M.LATEST == 3
-    for table, rows in before.items():                 # every value that was there, unchanged
-        assert [{k: r[k] for k in old} for r, old in zip(after[table], rows)] == rows, table
-    sf_after = after["sample_features"]
-    assert NEW <= set(sf_after[0])
-    # Sononym's tempo folded into 60-200 (none where Sononym has none); Fourier's own root
-    # waits for `fourier tools analyze --only own`
-    assert [r["sononym_bpm_folded"] for r in sf_after] == [87.0, 115.0, None, 100.0, None]
-    assert all(r["own_root_midi"] is None and r["own_root_at"] is None for r in sf_after)
-    assert (tmp_path / "lib.db.before-v2").exists()
-    S.init_db(db)                                      # once only
-    S._engine.dispose()
-    assert _dump(db) == (after, 3)
 
 
 # --- the analysis steps write each source's values to its own place ---
@@ -260,9 +207,9 @@ def _synthetic(tmp_path, *args):
 
 
 @pytest.mark.slow
-def test_a_migrated_database_builds_the_golden_before_and_after_own_analysis(tmp_path):
-    """The golden's database (Sononym simulated) as the code before schema 2 made it: the build
-    migrates it and picks exactly the golden; Fourier's own analysis then changes no pick."""
-    out = _synthetic(tmp_path, "--schema-v1", "--own", "--check")
+def test_own_analysis_moves_no_golden_pick(tmp_path):
+    """The golden's database (Sononym simulated) builds the golden; Fourier's own analysis then
+    changes no pick."""
+    out = _synthetic(tmp_path, "--own", "--check")
     assert out.count("golden: identical") == 2 and "Own roots (pYIN)" in out
 

@@ -15,7 +15,7 @@ is always current.
 | | `render` | Converts the master or a release for one device (`--release vN`, `--dry-run`, `--check`, `--new-only`) |
 | | `sync` | Copies a render onto a mounted SD card (`--delete`, `--dry-run`, `--overwrite-changed`) |
 | Releases | `publish` | Cuts an immutable release from the master (`--dry-run`) |
-| | `releases` | Lists the releases on disk and which is latest (`recorded`, `import vN`) |
+| | `releases` | Lists the releases on disk, which is latest, and each one's notes |
 | Look inside | `open` | Opens the master, `report`, a device's render, the releases, the logs or the home (`--print`: the path) |
 | | `why` | Says where a sample landed and why (`--detail`, `--rules`) |
 | | `verify` | Checks every curation rule on the master (`--render DEVICE`, `--quick`, `--detail`) |
@@ -62,10 +62,11 @@ keeps; on Linux without an NVIDIA GPU it pins the CPU build, so an upgrade never
 of CUDA. To update PyTorch, run `fourier setup` again. `uv tool install --reinstall` drops them,
 so run `fourier setup` afterwards. With pipx, `pipx upgrade fourier-samples`.
 
-**An older DuckDB home.** The database is SQLite, `~/.fourier/library.db`. An older version gave
-a new home `library.duckdb`, which Fourier no longer reads: every command stops with one line
-naming it. Move it aside and run `fourier build`, which rebuilds the database from Sononym and
-analyzes the library again (as long as a first build).
+**An older home.** The database is SQLite, `~/.fourier/library.db`, at schema version 3. An older
+version gave a new home `library.duckdb`, which Fourier no longer reads, and a SQLite database from
+before version 3 is no longer migrated: either way every command stops with one line naming it.
+Move it aside and run `fourier build`, which rebuilds the database from Sononym and analyzes the
+library again (as long as a first build).
 
 ## Releases: keeping your projects working
 

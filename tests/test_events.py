@@ -81,10 +81,13 @@ def test_chain_guard_modes():
 
 
 def test_old_database_gets_new_columns():
+    """A version-3 database whose table lacks a nullable column the model has gets it on open."""
     from fourier.db import session as sess
     path = tempfile.mktemp(suffix=".db")
     con = sqlite3.connect(path)
     con.execute("CREATE TABLE sample_features (id INTEGER PRIMARY KEY, sample_id INTEGER)")
+    con.execute("CREATE TABLE schema_version (version INTEGER NOT NULL, applied_at TEXT NOT NULL)")
+    con.execute("INSERT INTO schema_version VALUES (3, 'then')")
     con.commit(); con.close()
     sess._engine = sess._SessionLocal = None
     try:

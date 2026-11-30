@@ -71,9 +71,8 @@ class Sample(Base):
     # file shares that quick hash (importer.settle_hashes), so equal hashes still mean equal bytes.
     file_hash: Mapped[str | None] = mapped_column(String, index=True)
     # SHA256 of the first 8 KB: a cheap first look, which files that start alike share (a loop
-    # and its fill, takes after the same silence). Never an identity on its own. (Indexed by
-    # migration 3.)
-    quick_hash: Mapped[str | None] = mapped_column(String)
+    # and its fill, takes after the same silence). Never an identity on its own.
+    quick_hash: Mapped[str | None] = mapped_column(String, index=True)
     modified_at: Mapped[int | None] = mapped_column(Integer)  # unix timestamp
     # The mtime (ns) a scan last read the file at: Sononym's sync reads a known file again
     # only when its size or time moved (importer._upsert_sample_from_sononym)
@@ -265,8 +264,8 @@ class SampleFeatures(Base):
     # successor for Sononym's tempo is sononym_bpm_folded; Fourier's own tempo is tempo_bpm.
     bpm_corrected: Mapped[float | None] = mapped_column(Float)
 
-    # Sononym's bpm folded by octaves into [60, 200] (`fourier tools analyze --only bpm-fix`;
-    # the migration to schema 2 sets it on an older database). NULL without a Sononym tempo.
+    # Sononym's bpm folded by octaves into [60, 200] (`fourier tools analyze --only bpm-fix`).
+    # NULL without a Sononym tempo.
     sononym_bpm_folded: Mapped[float | None] = mapped_column(Float)
 
     # Unit-L2-normalized Sononym [brightness, harmonicity, noisiness]: a timbral fingerprint.
