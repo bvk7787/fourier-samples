@@ -10,8 +10,8 @@ import soundfile as sf
 from fourier.packs import curate as C
 from fourier.packs import why_log
 from fourier.packs.verify import (FAIL, PASS, WARN, _Ctx, _check_kit_slots, _late_start, check_audio,
-                                  check_copies, check_one_note_kept, check_pitch, check_ratings, check_routing,
-                                  verify_master)
+                                  check_budgets, check_copies, check_one_note_kept, check_pitch, check_ratings,
+                                  check_routing, verify_master)
 
 SR = 44100
 LIB = "/lib/SampleLibrary"
@@ -100,6 +100,7 @@ def test_a_single_cycle_left_out_as_a_copy_of_another_wave_fails(tmp_path):
     assert _level(list(check_copies(ctx)), "no single cycle left out as a copy") == PASS
 
 
+@pytest.mark.acceptance("A20")
 def test_a_copy_whose_keeper_left_too_fails(tmp_path):
     files = [dict(cat="SNARES", fam="tight", fn="Vqxw_Snare_Bzt_2.wav", y=_tone(), src="Acme/Kit/Vqxw Snare Bzt 2.wav")]
     ctx = _ctx(tmp_path, files)
@@ -126,12 +127,23 @@ def test_a_folder_over_its_set_cap_fails(tmp_path):
     assert "qxvwz rise" in _got(res, "at most 3 notes")[0].detail
 
 
+@pytest.mark.acceptance("A26")
+def test_a_folder_over_120_files_fails(tmp_path):
+    assert C.MAX_PER_FAMILY == 120
+    files = [dict(cat="KICKS", fam="kick-punchy", fn="Qzv_Kick.wav", y=_tone(0.2), src="Acme/Kicks/Qzv Kick.wav")]
+    ctx = _ctx(tmp_path, files)
+    assert _level(list(check_budgets(ctx)), "no folder over 120 files") == PASS
+    ctx.fams["KICKS"][0]["copied"] = 121
+    assert _level(list(check_budgets(ctx)), "no folder over 120 files") == FAIL
+
+
 # --- 3. one note of a set on each C ---------------------------------------------------------------
 
 def _synth(fn, src, **kw):
     return dict(dict(cat="SYNTH", fam="bright-pad", fn=fn, y=_tone(), src=src), **kw)
 
 
+@pytest.mark.acceptance("A23")
 def test_two_notes_of_one_set_on_one_c_fail(tmp_path):
     files = [_synth("Qzv_Pad_C3.wav", "Acme/Pads/Qzv Pad A2.wav", retune=3.0, root_src="name"),
              _synth("Qzv_Pad_C3_2.wav", "Acme/Pads/Qzv Pad C3.wav", retune=0.0, root_src="name"),
@@ -182,6 +194,7 @@ def test_numbers_read_by_pyin_where_sononym_isnt_sure(tmp_path):
 
 # --- 4. the category's retune cap -----------------------------------------------------------------
 
+@pytest.mark.acceptance("A22")
 @pytest.mark.parametrize("cat, retune, level", [("VOX", 3.4, PASS), ("VOX", 4.0, FAIL), ("SYNTH", 5.9, PASS),
                                                 ("PIANO", -3.6, FAIL)])
 def test_a_retune_over_the_category_cap_fails(tmp_path, cat, retune, level):
@@ -193,6 +206,7 @@ def test_a_retune_over_the_category_cap_fails(tmp_path, cat, retune, level):
 
 # --- 5. a file named for C plays C ------------------------------------------------------------------
 
+@pytest.mark.acceptance("A21")
 def test_a_file_named_for_c_that_plays_another_note_fails(tmp_path):
     files = [_synth("Qzv_Bell_C3.wav", "Acme/Bells/Qzv Bell C3.wav", retune=0.0, root_src="name")]
     ctx = _ctx(tmp_path / "a", files)
@@ -268,6 +282,7 @@ def _loop(seconds, sound=None, lead=0.0, fam="120-125bpm-clean", bpm=120.0, fn="
                 bpm_fold=bpm, loop_row=True)
 
 
+@pytest.mark.acceptance("A24")
 def test_a_loop_20_ms_off_whole_beats_fails(tmp_path):
     res = list(check_routing(_ctx(tmp_path / "a", [_loop(2.0)])))
     assert _level(res, "loops are whole beats at their tempo") == PASS

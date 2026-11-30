@@ -9,6 +9,7 @@ change the CLI or the config).
 
 ### Added
 
+- Acceptance covers the music (A20 to A27: best copy wins, tuning within 5 cents and a tritone, one note per C, whole-beat loops, loop level, folder bounds, Keeps stay), and docs/review.md says how a change is reviewed.
 - `phrases.csv` in the master lists each phrase's folder, file, tempo and the key its pack states, with where that key came from (#43, #50).
 - `fourier verify` fails a master that breaks a build rule: copies left in, two notes on one C, oversized retunes, loop bar math, kit slots, ratings (#52, #69).
 - The why log records a reason for every file a rule leaves out, and each build lists its leavers and joiners in `<stamp>.changes.csv` (#61).

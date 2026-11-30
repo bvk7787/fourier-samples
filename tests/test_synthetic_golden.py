@@ -1,7 +1,9 @@
 """The synthetic library (fourier/synthlib.py) and its golden build (tests/golden/)."""
 import hashlib
+import json
 import os
 import sys
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -36,6 +38,31 @@ def test_the_library_covers_every_category_and_the_defect_cases(tmp_path):
     assert next(f for f in files if "Phase Flipped" in f.rel).channels == 2
     # four packs per kind, so no vendor cap empties a folder
     assert len({f.rel.split("/")[0] for f in files if "/Kicks/" in f.rel}) == 4
+
+
+@pytest.mark.acceptance("A22", "A26")
+@pytest.mark.parametrize("os_name", ["linux", "darwin"])
+def test_the_golden_plays_in_tune_and_keeps_its_folders_in_bounds(os_name):
+    """The golden pins what the build makes, and CI checks the build still makes it. This says
+    what's right about it: every tuned one-shot moves no more than its category allows, and no
+    category runs over its folder bounds. (The manifest's root_midi is Sononym's while the build
+    fine-tunes by pYIN's cents, so the cents are checked by
+    test_a_name_backed_by_pyin_takes_pyins_cents.)"""
+    from fourier.packs.curate import MAX_PER_FAMILY
+    from fourier.packs.curate_config import CATEGORIES, FOLDER_MAX
+    from fourier.packs.verify import _retune_limit
+    man = json.loads((ROOT / "tests" / "golden" / f"synthetic-{os_name}.json").read_text())["manifest"]
+    tuned = 0
+    for c, cd in man["categories"].items():
+        folders = Counter(e["family"] for e in cd["entries"])
+        assert max(folders.values()) <= MAX_PER_FAMILY, c
+        assert len(folders) <= CATEGORIES[c].get("folder_max", FOLDER_MAX), c
+        for e in cd["entries"]:
+            if e.get("retune") is None or e.get("root_midi") is None or e.get("loop_row"):
+                continue
+            tuned += 1
+            assert abs(e["retune"]) <= _retune_limit(c), (c, e["out"])
+    assert tuned >= 40
 
 
 @pytest.mark.skipif(not os.environ.get("FOURIER_GOLDEN"), reason="set FOURIER_GOLDEN=1 (CI runs it as its own step)")

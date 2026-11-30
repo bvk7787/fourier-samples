@@ -1,6 +1,8 @@
 """Unit tests for quality scoring, near-dup pruning, and pitch windows (pure, no DB)."""
 import numpy as np
 
+import pytest
+
 from fourier.packs.curate import (
     _quality, _prune_near_dups, _note_window, NOTE_WINDOW_DEFAULT,
     _loop_guard_mode, _is_mislabeled_loop, _has_drum_tag, _family_veto,
@@ -287,6 +289,7 @@ def test_tempo_band_groups_order_merge_unknown():
     assert [bpms[i] for i in g[-1]] == [None, None]
 
 
+@pytest.mark.acceptance("A27")
 def test_with_pins_always_selects_pinned():
     pick = lambda rest, n: rest[:n]
     assert _with_pins([1, 2, 3, 4, 5], 3, {4}, pick) == [4, 1, 2]
@@ -294,6 +297,7 @@ def test_with_pins_always_selects_pinned():
     assert _with_pins([1, 2], 2, {1, 2}, pick) == [1, 2]
 
 
+@pytest.mark.acceptance("A27")
 def test_restore_pins_readds_removed():
     a, b, c = {"id": 1}, {"id": 2, "pin": True}, {"id": 3, "pin": True}
     assert _restore_pins([a, c], [b, c]) == [a, c, b]

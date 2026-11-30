@@ -7,6 +7,8 @@ from pathlib import Path
 
 import numpy as np
 
+import pytest
+
 from fourier.packs import curate as C
 from fourier.packs import naming as N
 from fourier.packs.curate_config import CATEGORIES, RENAMED_CATEGORIES
@@ -395,12 +397,14 @@ def test_cap_folders_merges_nearest_within_a_band():
     assert len(C._cap_folders(groups, ["a", "b", None, None, "c"], P, 2)) == 5
 
 
+@pytest.mark.acceptance("A26")
 def test_folder_cap_config():
     from fourier.packs.curate_config import FOLDER_MAX
     assert FOLDER_MAX == 12 and C.MAX_PER_FAMILY >= 80
     assert CATEGORIES["DRUMLOOPS"]["folder_max"] == 32          # room for every 5-BPM band
 
 
+@pytest.mark.acceptance("A26")
 def test_verify_flags_too_many_folders(tmp_path):
     files = _clean() + [("PADS", f"pad-{i}", f"p{i}.wav", _hit(1.0), f"V1/P/p{i}.wav") for i in range(14)]
     assert "folders per category within the cap (12)" in _fails(tmp_path, files)[1]
@@ -714,6 +718,7 @@ def test_phrase_support_and_genre_backers():
     assert C._genre_backers("drum and bass hat")[0].search("Loops/Drum & Bass/x.wav")
 
 
+@pytest.mark.acceptance("A27")
 def test_sibling_cap_keeps_low_mid_high_and_keeps():
     rec = [dict(path=f"/lib/SampleLibrary/V/P/Warm Pad {n}.wav", tune=t, pin=False)
            for n, t in (("C2", 36), ("C3", 48), ("C4", 60), ("C5", 72), ("C6", 84))]
@@ -723,6 +728,7 @@ def test_sibling_cap_keeps_low_mid_high_and_keeps():
     assert C._cap_siblings(list(range(6)), rec, cap=3) == [0, 3, 4, 5]
 
 
+@pytest.mark.acceptance("A26")
 def test_small_categories_get_fewer_folders():
     assert C._folder_kmax(12, 90, 500) == 3          # a small category
     assert C._folder_kmax(12, 225, 500) == 5         # BLIPS

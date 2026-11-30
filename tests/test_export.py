@@ -1,5 +1,6 @@
 """Unit tests for the trim/loudness export primitives (pure DSP, no files)."""
 import numpy as np
+import pytest
 
 from fourier.packs.curate import LOOP_RMS_DB, _trim_edges, _normalize, _export_policy, _amp_from_db
 
@@ -42,6 +43,7 @@ def test_normalize_peak_hits_ceiling():
     assert abs(float(np.abs(out).max()) - _amp_from_db(-1.0)) < 1e-3
 
 
+@pytest.mark.acceptance("A25")
 def test_normalize_caps_gain_on_quiet():
     y = (np.ones(1000) * 1e-4).astype("float64")   # near-silent
     out = _normalize(y, "rms")
@@ -49,6 +51,7 @@ def test_normalize_caps_gain_on_quiet():
     assert float(np.abs(out).max()) <= 1e-4 * _amp_from_db(18.0) + 1e-9
 
 
+@pytest.mark.acceptance("A25")
 def test_normalize_rms_never_clips():
     rng = np.random.default_rng(0)
     y = (rng.standard_normal(2000) * 0.05).astype("float64")
@@ -60,6 +63,7 @@ def _rms_db(y):
     return 20 * np.log10(np.sqrt(np.mean(np.square(y))))
 
 
+@pytest.mark.acceptance("A25")
 def test_loops_land_on_minus_20_dbfs_rms():
     assert LOOP_RMS_DB == -20.0
     t = np.arange(48000) / 48000
@@ -69,6 +73,19 @@ def test_loops_land_on_minus_20_dbfs_rms():
     clicks[::12000] = 0.5                                   # peaky: the -1 dBFS ceiling holds it
     out = _normalize(clicks, "rms")
     assert _rms_db(out) < LOOP_RMS_DB - 6 and abs(np.abs(out).max() - _amp_from_db(-1.0)) < 1e-9
+
+
+@pytest.mark.acceptance("A25")
+def test_a_loop_a_few_db_of_limiting_brings_to_the_target_gets_there():
+    from fourier.packs.curate import LOOP_LIMIT_DB
+    assert LOOP_LIMIT_DB == 3.0
+    t = np.arange(48000) / 48000
+    y = 0.0447 * np.sin(2 * np.pi * 110 * t)                # -30 dBFS RMS
+    y[::12000] = 0.35                                       # hits at -9 dBFS: +10 dB needs 2 dB of limiting
+    out = _normalize(y, "rms", sr=48000)
+    assert abs(_rms_db(out) - LOOP_RMS_DB) < 0.2
+    assert np.abs(out).max() <= _amp_from_db(-1.0) + 1e-9
+
 
 def test_normalize_none_is_noop():
     y = np.ones(10) * 0.3

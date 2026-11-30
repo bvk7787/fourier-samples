@@ -178,6 +178,7 @@ def test_one_recording_in_two_categories_stays_in_one(tmp_path, monkeypatch):
     assert "same recording" in line and "STABS/qb-x/a.wav" in line
 
 
+@pytest.mark.acceptance("A27")
 def test_copy_winner_follows_keeps_then_names():
     a, b = ("STABS", "/l/SampleLibrary/Acme/Qxvwz Stb Qzv.wav"), ("SYNTH", "/l/SampleLibrary/Acme/Qxvwz Qzv.wav")
     assert C._copy_winner([a, b]) == a                         # its name makes it a stab
@@ -247,6 +248,7 @@ def test_copies_within_prefilter_gate_and_tempo(tmp_path, monkeypatch):
     assert C._copies_within(srcs, V) == [] and not read
 
 
+@pytest.mark.acceptance("A20", "A27")
 def test_the_fuller_copy_stays(tmp_path):
     """Of one recording's copies the longer sound stays (a shorter cut loses), then the deeper
     bit depth; a Keep beats both, and two Keeps both stay."""
@@ -263,6 +265,7 @@ def test_the_fuller_copy_stays(tmp_path):
     assert C._copy_keepers([0, 1], rec) == {0, 1}
 
 
+@pytest.mark.acceptance("A20")
 def test_a_folder_that_loses_a_copy_picks_again(tmp_path):
     full = _note(tmp_path / "Qxvwz Vq 4.wav", 98.0, 1, secs=1.0)
     paths = [_cut(tmp_path / "Qxvwz Vq 4 c.wav", full, 0.25), full,

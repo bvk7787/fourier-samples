@@ -181,6 +181,8 @@ break the reading). It never writes into a library folder. What it writes:
   and the [acceptance tests](https://github.com/bvk7787/fourier-samples/blob/main/docs/acceptance.md)
   on Linux, and each merge adds macOS and the end-to-end runs. The tests check the library is
   unchanged afterward. Tested on hardware with a Digitakt 2 (OS 1.16) and an M8.
+  Fresh-context AI reviewers check each code change, three of them on risky paths ([how a
+  change is reviewed](https://github.com/bvk7787/fourier-samples/blob/main/docs/review.md)).
 - **Provided as is**, under Apache-2.0, without warranty. Keep backups of anything you can't
   replace.
 

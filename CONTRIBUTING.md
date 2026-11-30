@@ -68,8 +68,9 @@ The same steps whether a person or a coding agent writes it:
    the synthetic golden (and, on the maintainer's library, `scripts/golden_harness.py`) says
    what moved.
 5. **Review to match the risk.** Sync and delete, the master swap, releases and locks, database
-   migrations, publishing and CI get the maintainer's own read. Other code gets one review.
-   Docs, tests and dependency updates merge once CI passes.
+   migrations, publishing and CI get three fresh-context reviewers and the maintainer's own
+   read. Other code gets one review. Docs, tests and dependency updates merge once CI passes.
+   [docs/review.md](docs/review.md) has the tiers and how the reviewers work.
 6. **After the merge,** `full.yml` runs its five jobs. A failure there is the next pull request.
 
 ## Before you start

@@ -2,6 +2,8 @@
 cross-category dedupe after every category has picked), its why log reason and verify's mirror."""
 import json
 
+import pytest
+
 from fourier.packs import curate as C
 from fourier.packs import why_log
 from fourier.packs.verify import FAIL, PASS, check_one_note_kept, check_pitch
@@ -20,6 +22,7 @@ def _cross(results, pins=None, prev=None):
     return C._cross_one_note(results, pins=pins, roots=({}, {}), prev=prev or {})
 
 
+@pytest.mark.acceptance("A23")
 def test_two_categories_on_one_c_keep_the_smaller_shift():
     # F#1 +6 and D#2 -3 both play C2: the smaller shift stays, in its category
     res = [("SUB", {}, [_e("Qzv Strings F#1.wav")]), ("SYNTH", {}, [_e("Qzv Strings D#2.wav")])]
@@ -28,6 +31,7 @@ def test_two_categories_on_one_c_keep_the_smaller_shift():
                            ("SYNTH", f"{LIB}/Acme/Qzv Strings/Qzv Strings D#2.wav", "C2")}}
 
 
+@pytest.mark.acceptance("A23", "A27")
 def test_a_keep_stays_and_the_previous_pick_breaks_a_tie():
     sub, syn = _e("Qzv Strings F#1.wav"), _e("Qzv Strings D#2.wav")
     res = [("SUB", {}, [sub]), ("SYNTH", {}, [syn])]

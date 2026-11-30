@@ -15,6 +15,7 @@ LIB = "/l/SampleLibrary"
 
 # --- one note per C after the pitch checks --------------------------------------------------
 
+@pytest.mark.acceptance("A23")
 def test_retune_conflicts_reads_the_c_a_pitch_check_renamed_it_for():
     """A "C3" that plays an F2 (Sononym and pYIN agree on 41.8) is retuned -5.81 by pYIN and named
     C2 (renote 36). Its name plus its retune (42.19) isn't a C; the C it is named for is its
@@ -75,6 +76,7 @@ def _pads(monkeypatch, tmp_path, pitches):
     return entries, why_log.read(out, "PADS"), rec, msgs
 
 
+@pytest.mark.acceptance("A23")
 def test_a_pitch_check_that_moves_a_pick_onto_a_set_mates_c_leaves_one(monkeypatch, tmp_path):
     """The named C3 plays an F2 (Sononym and pYIN agree): the pitch check retunes it -5.81 onto
     C2, which its set-mate A1 (+3) already plays. The larger shift leaves, unrefilled."""
