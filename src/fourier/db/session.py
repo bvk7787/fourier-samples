@@ -273,9 +273,9 @@ def session_scope() -> Generator[Session, None, None]:
 
 
 # Tables that hold a row per sample (by sample_id), deleted with it: the ones with a foreign
-# key first, then the derived ones (labels, descriptors, the missing marks, the resolution).
-_SAMPLE_TABLES = ("pack_items", "sononym_meta", "sample_features", "labels", "descriptors",
-                  "missing_files", "sample_resolution")
+# key first, then the derived ones (the missing marks, the resolution).
+_SAMPLE_TABLES = ("pack_items", "sononym_meta", "sample_features", "missing_files",
+                  "sample_resolution")
 
 
 def delete_samples(session: Session, ids) -> int:

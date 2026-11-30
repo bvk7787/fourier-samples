@@ -485,43 +485,6 @@ class PackItem(Base):
 
 
 # ---------------------------------------------------------------------------
-# Provider metadata (docs/curation.md, "Sources and resolution"): every metadata source writes the
-# same two shapes, so curation doesn't depend on one tool's schema. Rows are derived and
-# rebuilt per provider (fourier/metadata/store.py); no foreign key, so pruning samples
-# never trips over them.
-# ---------------------------------------------------------------------------
-
-class Label(Base):
-    """A label a provider gives a sample: a class ("OneShot"), a category ("Perc Kicks"),
-    a tag ("Kick"). rank keeps the provider's order; confidence is None when unknown."""
-
-    __tablename__ = "labels"
-
-    sample_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
-    provider: Mapped[str] = mapped_column(String, primary_key=True)     # "sononym", "ableton", ...
-    kind: Mapped[str] = mapped_column(String, primary_key=True)         # "class" | "category" | "tag"
-    label: Mapped[str] = mapped_column(String, primary_key=True)
-    rank: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    confidence: Mapped[float | None] = mapped_column(Float)
-
-    __table_args__ = (Index("ix_labels_provider_kind_label", "provider", "kind", "label"),)
-
-
-class Descriptor(Base):
-    """A measured value a provider gives a sample, in its own units (dB, BPM, MIDI note,
-    0-1 timbre)."""
-
-    __tablename__ = "descriptors"
-
-    sample_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
-    provider: Mapped[str] = mapped_column(String, primary_key=True)
-    name: Mapped[str] = mapped_column(String, primary_key=True)
-    value: Mapped[float | None] = mapped_column(Float)
-
-    __table_args__ = (Index("ix_descriptors_provider_name", "provider", "name"),)
-
-
-# ---------------------------------------------------------------------------
 # Samples left out because their file can't be read. No foreign key, as above.
 # ---------------------------------------------------------------------------
 

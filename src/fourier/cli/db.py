@@ -34,7 +34,7 @@ SONONYM_HINTS = {
 }
 
 
-@tools.command("db-stats", short_help="Show what the database holds; check files and metadata.")
+@tools.command("db-stats", short_help="Show what the database holds; check its files.")
 @click.option("--missing", is_flag=True,
               help="Also list samples whose files are no longer on disk")
 @click.option("--prune", is_flag=True,
@@ -42,43 +42,32 @@ SONONYM_HINTS = {
                    "library folder is missing, or for more than a fifth of the samples)")
 @click.option("--force", is_flag=True,
               help="With --prune: remove them even when they're more than a fifth of the samples")
-@click.option("--metadata", is_flag=True,
-              help="Also check each provider's labels and descriptors against its source "
-                   "(exits 1 on any difference)")
-@click.option("--rebuild", "do_rebuild", is_flag=True,
-              help="With --metadata: rebuild every provider's labels and descriptors first")
 @click.option("--disagreements", is_flag=True,
               help="Also list samples where Sononym and Fourier's own analysis disagree "
                    "(one-shot or loop, tempo beyond an octave, pitched, root note): a report, "
                    "nothing changes")
 @click.option("--examples", default=10, show_default=True,
-              help="With --metadata or --disagreements: differences to print (of each kind)")
-def db_stats(missing, prune, metadata, do_rebuild, disagreements, examples, force=False):
+              help="With --disagreements: differences to print (of each kind)")
+def db_stats(missing, prune, disagreements, examples, force=False):
     """Show what the library database holds: samples, favorites, and with Sononym's data its
     categories (count, average length, brightness and noisiness). --missing lists samples
-    whose files are gone (--prune removes them); --metadata checks the classifiers' labels
-    against their sources; --disagreements lists where Sononym's readings and Fourier's own differ, a place to look
-    for misfiled samples.
+    whose files are gone (--prune removes them); --disagreements lists where Sononym's
+    readings and Fourier's own differ, a place to look for misfiled samples.
 
     \b
       fourier tools db-stats
       fourier tools db-stats --missing --prune
-      fourier tools db-stats --metadata
       fourier tools db-stats --disagreements --examples 30
     """
     if prune and not missing:
         raise click.UsageError("--prune goes with --missing")
     if force and not prune:
         raise click.UsageError("--force goes with --prune")
-    if do_rebuild and not metadata:
-        raise click.UsageError("--rebuild goes with --metadata")
     _stats()
     if missing:
         _missing(prune, force)
     if disagreements:
         _disagreements(examples)
-    if metadata and not _metadata(do_rebuild, examples):
-        raise SystemExit(1)
 
 
 _DISAGREE_WHAT = {"shape": "one-shot or loop", "tempo": "tempo (beyond an octave)",
@@ -251,30 +240,3 @@ def _missing(prune, force=False) -> None:
             console.print(f"\n[dim]--prune removes these {len(gone):,} samples from the database.[/dim]")
     finally:
         session.close()
-
-
-def _metadata(do_rebuild, examples) -> bool:
-    """Each provider's generic labels and descriptors against its source (Sononym's from
-    sononym_meta, Live's auto-tags from samples.ableton_tags). The scan keeps them in step;
-    rebuild does it by hand. True when every provider matches exactly."""
-    from sqlalchemy import text as _text
-
-    from ..metadata.store import SOURCES, parity, rebuild
-    ok = True
-    with session_scope() as session:
-        for prov in SOURCES:
-            if do_rebuild:
-                n = rebuild(session, prov)
-                console.print(f"{prov}: rebuilt {n['labels']:,} labels, {n['descriptors']:,} descriptors")
-            rep = parity(session, prov, examples=examples)
-            if rep["differences"]:
-                ok = False
-                console.print(f"[red]{prov}: {rep['samples']:,} samples, differences {rep['differences']}[/red]")
-                for ex in rep["examples"]:
-                    console.print(f"  {ex}")
-            else:
-                console.print(f"[green]{prov}: {rep['samples']:,} samples, parity exact[/green]")
-        counts = dict(session.execute(_text(  # type: ignore[arg-type]
-            "SELECT provider, count(*) FROM labels GROUP BY provider")).all())
-    console.print(f"labels by provider: {counts or 'none'}")
-    return ok

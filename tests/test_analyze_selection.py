@@ -10,13 +10,13 @@ from fourier.db.models import Sample, SampleFeatures, SononymMeta
 
 @pytest.fixture
 def db(tmp_path, monkeypatch):
-    from fourier.metadata.rows import forget_current
+    from fourier.metadata.providers import forget
     old = (S._engine, S._SessionLocal)
     path = tmp_path / "t.db"
     S.init_db(path)
-    forget_current()
+    forget()
     yield path
-    forget_current()
+    forget()
     S._engine, S._SessionLocal = old
 
 

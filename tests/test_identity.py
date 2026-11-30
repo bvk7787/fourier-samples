@@ -432,12 +432,12 @@ def test_folder_number_roots_reads_the_whole_folder(tmp_path):
     source folder: Sononym's sure root, else pYIN's; other folders and unnumbered names aside."""
     from fourier.db import session as S
     from fourier.db.models import Sample, SampleFeatures, SononymMeta
-    from fourier.metadata.rows import forget_current
+    from fourier.metadata.providers import forget
     old = (S._engine, S._SessionLocal)
     S._engine = S._SessionLocal = None
     try:
         S.init_db(tmp_path / "t.db")
-        forget_current()
+        forget()
         lib = "/l/SampleLibrary/Acme/Ms_100%"           # (LIKE's own wildcards in a folder name)
         with S.session_scope() as s:
             for i, (n, son, conf, own) in enumerate(((40, 52.0, 0.9, 52.1), (41, 70.0, 0.1, 53.0),
@@ -459,7 +459,7 @@ def test_folder_number_roots_reads_the_whole_folder(tmp_path):
                                                                   f"{lib}/Qzv Env Pwm 041.wav": 53.0}
         assert C._folder_number_roots(None, [f"{lib}/Qzv Env Pwm 040.wav"]) == {}
     finally:
-        forget_current()
+        forget()
         if S._engine is not None:
             S._engine.dispose()
         S._engine, S._SessionLocal = old

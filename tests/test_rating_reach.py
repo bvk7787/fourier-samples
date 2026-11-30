@@ -99,10 +99,10 @@ def test_the_ratings_csv_takes_an_optional_scope(tmp_path, monkeypatch):
 def test_rating_reach_reads_hashes_lengths_and_numbered_sets(tmp_path):
     from fourier.db import session as sess
     from fourier.db.models import Sample, SononymMeta
-    from fourier.metadata.rows import forget_current
+    from fourier.metadata.providers import forget
     sess._engine = sess._SessionLocal = None
     sess.init_db(tmp_path / "library.db")
-    forget_current()
+    forget()
     s = sess.get_session()
     rows = [(LEAD[0], 59, None, 1.0), (LEAD[1], 61, None, 1.0), (LEAD[2], 62, None, 1.0),
             (WAV, None, "h1", 4.0), (p("Vqx/Other/Copy Of Brk.wav"), None, "h1", 4.0)]
@@ -120,7 +120,7 @@ def test_rating_reach_reads_hashes_lengths_and_numbered_sets(tmp_path):
         assert reach.dropped(p("Vqx/Other/Copy Of Brk.wav"), "h1", 4.0) == WAV
     finally:
         C._REACH.clear()
-        forget_current()
+        forget()
         sess._engine = sess._SessionLocal = None
 
 

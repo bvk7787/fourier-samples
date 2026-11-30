@@ -8,7 +8,7 @@ from click.testing import CliRunner
 
 from fourier import places
 from fourier.db import session as S
-from fourier.metadata import rows as R
+from fourier.metadata import providers as P
 from fourier.synthlib import write_sononym_db
 
 
@@ -30,7 +30,7 @@ def lib(tmp_path, monkeypatch):
     monkeypatch.delenv("FOURIER_CONFIG", raising=False)
     places.reset()
     S._engine = S._SessionLocal = None
-    R.forget_current()
+    P.forget()
     yield tmp_path
     S._engine = S._SessionLocal = None
     places.reset()

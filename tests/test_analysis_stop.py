@@ -18,13 +18,13 @@ from fourier.db.models import Sample, SampleFeatures, SononymMeta
 
 @pytest.fixture
 def db(tmp_path):
-    from fourier.metadata.rows import forget_current
+    from fourier.metadata.providers import forget
     old = (S._engine, S._SessionLocal)
     S._engine = S._SessionLocal = None
     S.init_db(tmp_path / "t.db")
-    forget_current()
+    forget()
     yield tmp_path
-    forget_current()
+    forget()
     if S._engine is not None:
         S._engine.dispose()
     S._engine, S._SessionLocal = old

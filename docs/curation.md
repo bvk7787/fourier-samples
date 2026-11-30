@@ -63,8 +63,8 @@ so ratings given under them still land.
 
 ## 2. Classifiers and providers
 
-Labels come through providers (`metadata/providers.py`): Sononym's class and category for every
-file, and Live's auto-tags when Live is there, each voting for its category
+Labels come from Sononym's class and category for every file, and Live's auto-tags when Live is
+there (`metadata/providers.py` says whether it is), each voting for its category
 (`ABLETON_TAG_CATEGORY`) as Sononym's equal. Without Live, words in the name and folder stand in
 (`NAME_TAGS`; abbreviations such as BD and CH in `config/providers/path.yaml`). A `providers`
 list in `fourier.toml` must include `sononym`. CLAP embeds each file's first 10 seconds, since
@@ -72,11 +72,14 @@ its feature extractor crops a longer clip at a random offset.
 
 ### Sources and resolution
 
-Every stored value has one source (`db/models.py`): `sononym`, `fourier:audio`, `fourier:name`,
-`fourier:folder`, or `acid` / `chunk` (a WAV's own chunks, not read by the build). The resolver
-(`metadata/resolve.py`) records which it used: a loop's tempo from the filename when the length
-agrees, else Sononym's, else Fourier's own; one-shot or loop from Sononym's class; the root from
-Sononym's base note when it's sure.
+Curation reads each sample as one row (`metadata/rows.py`), straight from where it's stored:
+`samples` (the file, its tags from Live), `sononym_meta` (Sononym's classes, categories and
+measurements, with the classes and categories mapped to canonical labels through
+`config/providers/sononym.yaml`) and `sample_features` (Fourier's own analysis). A value's source
+is `sononym`, `fourier:audio`, `fourier:name`, `fourier:folder`, or `acid` / `chunk` (a WAV's own
+chunks, not read by the build). The resolver (`metadata/resolve.py`) records which it used: a
+loop's tempo from the filename when the length agrees, else Sononym's, else Fourier's own;
+one-shot or loop from Sononym's class; the root from Sononym's base note when it's sure.
 
 ## 3. Build pipeline
 

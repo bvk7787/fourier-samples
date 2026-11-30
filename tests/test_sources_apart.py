@@ -18,7 +18,7 @@ from childproc import run_child
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def _dump(path, tables=("samples", "sononym_meta", "sample_features", "labels", "descriptors")):
+def _dump(path, tables=("samples", "sononym_meta", "sample_features")):
     eng = create_engine(f"sqlite:///{path}")
     out = {}
     with eng.connect() as c:
@@ -45,12 +45,12 @@ def fresh_engine():
 
 @pytest.fixture
 def db(tmp_path, fresh_engine):
-    from fourier.metadata.rows import forget_current
+    from fourier.metadata.providers import forget
     path = tmp_path / "t.db"
     S.init_db(path)
-    forget_current()
+    forget()
     yield path
-    forget_current()
+    forget()
 
 
 def _cli(db, *args):
@@ -77,8 +77,8 @@ def test_derived_writes_sononyms_values_only(db):
     with S.session_scope() as s:
         s.query(SampleFeatures).delete()
         s.query(SononymMeta).delete()
-    from fourier.metadata.rows import forget_current
-    forget_current()
+    from fourier.metadata.providers import forget
+    forget()
     _cli(db, "tools", "analyze", "--only", "derived")
     with S.session_scope() as s:
         for x in s.query(SampleFeatures):
@@ -144,7 +144,6 @@ def test_own_analysis_runs_with_sononym_and_only_once(tmp_path, db):
 
 def _two_readings(db):
     from fourier.db.models import Sample, SampleFeatures, SononymMeta
-    from fourier.metadata import store
     with S.session_scope() as s:
         s.add(Sample(id=1, path="/l/SampleLibrary/Acme/Loops/Groove 01.wav", rel_path="Acme/Loops/Groove 01.wav",
                      filename="Groove 01.wav", duration_s=11.0344828))
@@ -157,8 +156,6 @@ def _two_readings(db):
         s.add(SononymMeta(sample_id=2, classes=["OneShot"], categories=["Perc Kicks"], bpm=None,
                           harmonicity=0.2))
         s.add(SampleFeatures(sample_id=2, n_events=1, harmonic_percussive_ratio=0.2, chroma_concentration=1.1))
-    with S.session_scope() as s:
-        store.rebuild(s, store.SONONYM)
 
 
 def test_why_shows_both_readings_where_they_differ(db):

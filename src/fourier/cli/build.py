@@ -167,28 +167,22 @@ def _build(ctx, category, out_dir, do_all, rebuild_index,
     if _q is not None:                  # the detail from here on goes to the log
         _q.start(out_dir, len(cats))
     _check_missing_sources(out_dir)
-    # the generic metadata tables must cover the library before workers read them
     from ..metadata.providers import ProviderError, active, describe
-    from ..metadata.rows import ensure_current, outside_note
-    from ..metadata.store import SOURCES, unmapped
+    from ..metadata.rows import outside_note, unmapped
     try:
         with session_scope() as _s:
-            _act = active(_s)
-            console.print(f"[dim]{describe(_act)}[/dim]")
-            ensure_current(_s, log=lambda m: console.print(f"[dim]{m}[/dim]"))
+            console.print(f"[dim]{describe(active(_s))}[/dim]")
             _other = outside_note(_s)
             if _other:                  # another config's library shares this home's database
                 console.print(_other + ".", style="yellow", markup=False, highlight=False, soft_wrap=True)
-            _un = {prov: unmapped(_s, prov) for prov in SOURCES if prov in _act.names}
+            _un = unmapped(_s)
     except ProviderError as e:
         console.print(f"[red]{e}[/red]")
         raise SystemExit(2) from None
-    _un = {prov: u for prov, u in _un.items() if u}
     if _un:   # a label the taxonomy can't see would drop its samples from every category
-        for prov, u in _un.items():
-            names = ", ".join(f"{k}:{lab} ({n:,})" for (k, lab), n in sorted(u.items()))
-            console.print(f"[red]{prov} labels with no canonical mapping: {names}. Add them to "
-                          f"config/providers/{prov}.yaml.[/red]")
+        names = ", ".join(f"{k}:{lab} ({n:,})" for (k, lab), n in sorted(_un.items()))
+        console.print(f"[red]sononym labels with no canonical mapping: {names}. Add them to "
+                      f"config/providers/sononym.yaml.[/red]")
         raise SystemExit(2)
     # the library rules (pack and folder names) ship empty: say so when no overlay set any
     from ..settings import LIBRARY_RULES

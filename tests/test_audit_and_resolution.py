@@ -12,12 +12,12 @@ from fourier.packs import vendors as V
 
 @pytest.fixture
 def db(tmp_path):
-    from fourier.metadata.rows import forget_current
+    from fourier.metadata.providers import forget
     old = (S._engine, S._SessionLocal)
     S.init_db(tmp_path / "t.db")
-    forget_current()
+    forget()
     yield
-    forget_current()
+    forget()
     S._engine, S._SessionLocal = old
 
 

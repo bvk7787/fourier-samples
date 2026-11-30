@@ -18,9 +18,9 @@ from sqlalchemy import create_engine, text
 from fourier import places
 from fourier.db import migrations as M
 from fourier.db import session as S
-from fourier.db.models import Sample, SampleFeatures
+from fourier.db.models import Sample, SampleFeatures, SononymMeta
 from fourier.ingest import importer as IMP
-from fourier.metadata import rows as R
+from fourier.metadata import providers as P
 from fourier.synthlib import write_sononym_db
 
 SR = 44100
@@ -49,7 +49,7 @@ def lib(tmp_path, monkeypatch):
     monkeypatch.setenv("FOURIER_CURATED_DIR", str(tmp_path / "out" / "FourierCurated"))
     places.reset()
     S._engine = S._SessionLocal = None
-    R.forget_current()
+    P.forget()
     S.init_db(tmp_path / "t.db")
     yield root
     if S._engine is not None:
@@ -128,8 +128,7 @@ def _analyzed(sid):
 def _analysis(sid):
     with S.session_scope() as s:
         return (s.query(SampleFeatures).filter_by(sample_id=sid).count(),
-                sorted({p for (p,) in s.execute(text("SELECT provider FROM labels WHERE sample_id = :i"),
-                                                {"i": sid})}))
+                s.query(SononymMeta).filter_by(sample_id=sid).count())
 
 
 def test_a_file_changed_at_its_path_is_analyzed_again(lib, tmp_path):
@@ -144,7 +143,7 @@ def test_a_file_changed_at_its_path_is_analyzed_again(lib, tmp_path):
     new = _facts(tmp_path)["Qzv Kick 03.wav"]
     assert got.get("changed") == 1 and new["id"] == sid
     assert new["dur"] == pytest.approx(3.0) and new["hash"] != old["hash"] and new["size"] != old["size"]
-    assert _analysis(sid) == (0, ["sononym"])                          # redone; Sononym's labels stay
+    assert _analysis(sid) == (0, 1)                                    # redone; Sononym's row stays
 
 
 def test_a_same_size_edit_after_the_first_8_kb_is_seen(lib, tmp_path):
@@ -165,7 +164,7 @@ def test_a_file_only_touched_keeps_its_analysis(lib, tmp_path):
     st = os.stat(p)
     os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns + 5_000_000_000))  # a copy that kept no times
     got = _scan(tmp_path, lib)
-    assert not got.get("changed") and _analysis(sid) == (1, ["sononym"])
+    assert not got.get("changed") and _analysis(sid) == (1, 1)
     assert _facts(tmp_path)["Qzv Kick 04.wav"]["mtime"] == st.st_mtime_ns + 5_000_000_000
 
 

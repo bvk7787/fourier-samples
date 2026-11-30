@@ -7,7 +7,7 @@ from click.testing import CliRunner
 
 def _db_with_two_samples(db, tmp_path):
     from fourier.db import session as sess
-    from fourier.db.models import Descriptor, Label, MissingFile, Sample, SampleFeatures, SononymMeta
+    from fourier.db.models import MissingFile, Sample, SampleFeatures, SononymMeta
     sess._engine = sess._SessionLocal = None
     sess.init_db(db)
     here = tmp_path / "Kick 01.wav"
@@ -20,8 +20,6 @@ def _db_with_two_samples(db, tmp_path):
     for sm in (kept, gone):
         s.add(SampleFeatures(sample_id=sm.id))
         s.add(SononymMeta(sample_id=sm.id, sononym_asset_id=sm.id))
-        s.add(Label(sample_id=sm.id, provider="path", kind="canonical", label="kick", rank=0))
-        s.add(Descriptor(sample_id=sm.id, provider="path", name="analysed", value=1.0))
     s.add(MissingFile(sample_id=gone.id, path=gone.path))
     s.commit()
     ids = kept.id, gone.id
@@ -45,8 +43,7 @@ def test_prune_removes_missing_samples_and_their_rows(tmp_path):
     s = sess.get_session()
     try:
         for table, col in (("samples", "id"), ("sample_features", "sample_id"),
-                           ("sononym_meta", "sample_id"), ("labels", "sample_id"),
-                           ("descriptors", "sample_id"), ("missing_files", "sample_id")):
+                           ("sononym_meta", "sample_id"), ("missing_files", "sample_id")):
             got = {i for (i,) in s.execute(text(f"SELECT {col} FROM {table}"))}
             assert gone not in got, table
             assert table == "missing_files" or kept in got, table

@@ -16,6 +16,7 @@ from sqlalchemy import text
 
 from fourier.db import session as S
 from fourier.db.models import Sample, SononymMeta
+from fourier.metadata import providers as P
 from fourier.metadata import rows as R
 from fourier.metadata import vocab
 from fourier.packs import curate as C
@@ -96,14 +97,13 @@ def test_votes_match_the_old_predicates_for_every_combination():
 def combos_db(tmp_path_factory):
     """One sample per combination, fetched through metadata/rows.py."""
     S._engine = S._SessionLocal = None
-    R.forget_current()
+    P.forget()
     S.init_db(tmp_path_factory.mktemp("combos") / "c.db")
     with S.session_scope() as s:
         for i, x in enumerate(COMBOS, 1):
             s.add(Sample(id=i, path=f"/l/{i}.wav", rel_path=f"{i}.wav", filename=f"{i}.wav"))
             s.add(SononymMeta(sample_id=i, classes=x["classes"], categories=x["categories"]))
     s = S.get_session()
-    R.fetch(s, R.sample_select("id"))                  # builds labels and descriptors
     yield s
     s.close()
     S._engine = S._SessionLocal = None

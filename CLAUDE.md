@@ -13,8 +13,9 @@ made", is the process, and [docs/review.md](docs/review.md) is how it's reviewed
 ```
 scan       ingest/          Sononym's sync (required); Live's tags
 analyze    analysis/        librosa, events, quality, CLAP embeddings, Fourier's own pitch and key
-resolve    metadata/        providers -> the rows curation reads (rows.py); resolve.py picks tempo,
-                            root and one-shot/loop, and records each one's source
+resolve    metadata/        the rows curation reads, straight from Sononym, Live and Fourier's own
+                            analysis (rows.py); resolve.py picks tempo, root and one-shot/loop,
+                            and records each one's source
 route      packs/curate     compute_homes: which category each sample belongs to (rules.py)
 select     packs/curate     _select_records: the gates (length, clipping, copies, tempo, CLAP)
 shape      packs/curate     build_taxonomy: budgets, clusters into families, names, picks
@@ -65,8 +66,10 @@ replays them for one file from the why log (`packs/why_log.py`).
   A schema change is a nullable column `init_db` adds, or a numbered, additive migration in
   `db/migrations.py` (none yet after version 3). A database older than version 3 stops with one
   line (`migrations.check`).
-- **Metadata comes through providers.** Curation reads `metadata/rows.py`, never a provider's
-  tables; each database column has one source (`db/models.py`).
+- **Curation reads samples through `metadata/rows.py`.** It reads `sononym_meta`,
+  `samples.ableton_tags` and `sample_features` directly, and Sononym's labels through the map in
+  `config/providers/sononym.yaml`. Nothing keeps a second copy of them; the `labels` and
+  `descriptors` tables older databases hold are left alone.
 - **Device facts cite the manual**: `{value, cite: <id>}` or `{value, status: convention | unverified}`.
 - **No one's library in the code.** Tests use invented names (Acme, Northwind, Zorbl, Qzv).
 - **Builds are deterministic and stable.** Earlier picks stay while eligible

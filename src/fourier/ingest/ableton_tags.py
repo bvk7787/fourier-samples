@@ -136,9 +136,6 @@ def import_ableton_tags(session, db_path=None, log=print, exts=AUDIO_EXT):
             else:
                 m_stem += 1
     session.commit()
-    from ..metadata.store import ABLETON, rebuild     # the generic labels curation reads
-    rebuild(session, ABLETON, log=log)
-    session.commit()
     log(f"Ableton tags: matched {matched:,} of {len(rows):,} library samples "
         f"({100*matched/max(len(rows),1):.0f}%) [abs={m_abs:,} pn={m_pn:,} stem={m_stem:,}]; "
         f"{len(by_abspath):,} tagged files in the Live index")
