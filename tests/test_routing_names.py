@@ -1,8 +1,7 @@
 """Name rules that misread a pack's prefix, an ID token or a mic tag: drum abbreviations glued to
 a number and more letters, chord qualities inside a random ID, the "+OH" overhead tag in a hat's
 name, a closed hat in a kit's open-hat slot, Live's own render folders, and drum names that an
-acoustic or organ reservation took (rules._drum_name_wins: compute_homes, why and verify)."""
-import json
+acoustic or organ reservation took (rules._drum_name_wins: compute_homes and why)."""
 import os
 import re
 from collections import namedtuple
@@ -14,7 +13,6 @@ from fourier.packs import curate as C
 from fourier.packs import sets as S
 from fourier.packs.curate_config import CATEGORIES, DEMO_PATH, STAB_CHORD_NAME_RE
 
-from .test_verify import _clean, _hit, _master
 
 
 # --- drum abbreviations -----------------------------------------------------------------------
@@ -137,53 +135,4 @@ def test_why_puts_the_drum_rule_ahead_of_the_reservations(tmp_path, fn, canon, t
     w = explain_row(_row(fn, canon, tags), store_path=str(tmp_path / "none.json"))
     assert w.decided[1] == want, w.matched
 
-
-def _labeled(tmp_path, files, labels):
-    """A master of files whose entries carry the labels and tags {filename: (labels, ableton)}."""
-    root, store = _master(tmp_path, files)
-    p = os.path.join(root, "manifest.json")
-    man = json.load(open(p))
-    for cd in man["categories"].values():
-        for e in cd["entries"]:
-            lab, ab = labels.get(os.path.basename(e["src"]), ((), ()))
-            e["labels"], e["ableton"] = sorted(lab), list(ab)
-    json.dump(man, open(p, "w"))
-    return root, store
-
-
-def _verify_fails(tmp_path, files, labels):
-    from fourier.packs.verify import FAIL, verify_master
-    root, store = _labeled(tmp_path, files, labels)
-    _ok, res = verify_master(root, session=None, store_path=store, log=lambda *a: None)
-    return {r.check for r in res if r.level == FAIL}
-
-
-DRUM_CHECK = "files named as a drum (or a scratch) live in that category"
-
-
-def test_verify_a_drum_in_acoustic_or_piano(tmp_path):
-    labels = {"Chimes Kick Qv.wav": ({"class.oneshot", "kick"}, ["Kick", "One Shot"]),
-              "Organ Snare Qv.wav": ({"class.oneshot", "snare"}, ["Snare Hit", "One Shot"]),
-              "Tom Qzv Zx.wav": ({"class.oneshot"}, ["Electric Guitar", "One Shot"])}
-    bad = _clean() + [("ACOUSTIC", "mallet", "Chimes Kick Qv.wav", _hit(), "V4/P/Chimes Kick Qv.wav")]
-    assert DRUM_CHECK in _verify_fails(tmp_path / "a", bad, labels)
-    bad = _clean() + [("PIANO", "organ", "Organ Snare Qv.wav", _hit(), "V4/P/Organ Snare Qv.wav")]
-    assert DRUM_CHECK in _verify_fails(tmp_path / "b", bad, labels)
-    # no classifier files it with the drums: the instrument keeps it
-    ok = _clean() + [("ACOUSTIC", "plucked", "Tom Qzv Zx.wav", _hit(), "V4/P/Tom Qzv Zx.wav")]
-    assert DRUM_CHECK not in _verify_fails(tmp_path / "c", ok, labels)
-
-
-def test_verify_a_named_wind_or_organ_drum_in_its_drum_category(tmp_path):
-    labels = {"Kick Flute 2.wav": ({"class.oneshot", "kick"}, ["Kick", "One Shot"]),
-              "Organ Snare Qv.wav": ({"class.oneshot", "snare"}, ["Snare Hit", "One Shot"])}
-    files = _clean() + [("KICKS", "dark", "Kick Flute 2.wav", _hit(), "V4/P/Kick Flute 2.wav"),
-                        ("SNARES", "dark", "Organ Snare Qv.wav", _hit(), "V4/P/Organ Snare Qv.wav")]
-    fails = _verify_fails(tmp_path, files, labels)
-    assert not fails & {"named wind / brass one-shots and orchestra folders only in ACOUSTIC",
-                        "named organs only in PIANO (organ stabs in STABS)", DRUM_CHECK}, fails
-    # without the classifiers' word, the reservations hold as before
-    fails = _verify_fails(tmp_path / "x", files, {})
-    assert {"named wind / brass one-shots and orchestra folders only in ACOUSTIC",
-            "named organs only in PIANO (organ stabs in STABS)"} <= fails, fails
 

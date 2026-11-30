@@ -11,8 +11,7 @@ from fourier.packs import curate as C
 from fourier.packs.curate_config import CATEGORIES, DEMO_PATH, DRUMLOOP_STYLE_EXCLUDE, SAMPLE_CHAIN_PATH_RE
 
 from .test_curate import _loops
-from .test_routing_names import DRUM_CHECK, _row, _verify_fails
-from .test_verify import _clean, _hit
+from .test_routing_names import _row
 
 
 # --- a pack's prefix and the folder that names the drum ------------------------------------
@@ -80,16 +79,12 @@ def test_a_drum_word_beside_a_tonal_word(fn, votes, want):
     assert C._drum_named_in(fn, f"Acme/Pack/Vqx/{fn}", *votes) == want, fn
 
 
-def test_why_and_verify_read_the_classifiers_as_the_build_does(tmp_path):
+def test_why_reads_the_classifiers_as_the_build_does(tmp_path):
     from fourier.packs.why import explain_row
     w = explain_row(_row("Vqx String Snares Zq.wav", *PAD), store_path=str(tmp_path / "none.json"))
     assert "drum_name" not in {m[0] for m in w.matched}, w.matched
     w = explain_row(_row("Vqx String Snares Zq.wav", *SNARE), store_path=str(tmp_path / "none.json"))
     assert w.decided == ("drum_name", "SNARES"), w.matched
-    labels = {"Vqx String Snares Zq.wav": (PAD[0], PAD[1])}
-    files = _clean() + [("PADS", "dark", "Vqx String Snares Zq.wav", _hit(), "V4/P/Vqx String Snares Zq.wav")]
-    assert DRUM_CHECK not in _verify_fails(tmp_path / "a", files, labels)
-    assert DRUM_CHECK in _verify_fails(tmp_path / "b", files, {})       # no classifier word: the name
 
 
 # --- loops of bass, music or effects; sample chains --------------------------------------------------

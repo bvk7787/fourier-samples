@@ -283,16 +283,3 @@ def test_a_folder_that_loses_a_copy_picks_again(tmp_path):
     line = why_log.describe("copy", 11, {"category": "TOMS"}, name_of=lambda i: f"#{i}",
                             place_of=lambda i: "TOMS/low/Qxvwz Vq 4.wav")
     assert "shorter cut" in line and "TOMS/low/Qxvwz Vq 4.wav" in line
-
-
-def test_verify_finds_copies_within_a_category(tmp_path):
-    from fourier.packs import verify as Vf
-    a = _note(tmp_path / "Qzv 9.wav", 110.0, 1)
-    b = _cut(tmp_path / "Qzv 9 c.wav", a, 0.5)
-    o = _note(tmp_path / "Vqx 9.wav", 110.0, 4)
-    v = np.ones(2, dtype="float32") / np.sqrt(2)
-    vecs = {a: (1, v), b: (2, v), o: (3, v)}
-    entries = [("TOMS", {"src": a}), ("TOMS", {"src": b}), ("TOMS", {"src": o}),
-               ("PHRASES", {"src": a, "bpm": 120}), ("PHRASES", {"src": b, "bpm": 140})]
-    assert Vf._copies_within(entries, vecs) == [(("TOMS", b), ("TOMS", a))]   # loops at other tempos: apart
-

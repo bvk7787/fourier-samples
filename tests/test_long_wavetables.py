@@ -4,7 +4,6 @@ wave, while the kit's real drum hits still home as drums."""
 from fourier.packs import curate as C
 from fourier.packs import why as W
 
-from .test_verify import _clean, _fails, _hit
 
 TABLE = "Acme/Samples/WAVETABLES/Qxvwz Tables/Qzv Table 01.wav"         # 64 frames of 2048
 TABLE_S = 2048 * 64 / 44100
@@ -49,9 +48,3 @@ def test_why_says_a_long_wavetable_is_out_of_scope():
     assert "long wavetable" in W.PLAIN["ir_preview"]
 
 
-def test_verify_fails_on_a_long_wavetable(tmp_path):
-    files = _clean() + [("PADS", "warm-analog-dark", "Qzv_Table_01.wav", _hit(1.6), TABLE)]
-    assert "no wavetables longer than 1 s (out of scope)" in _fails(tmp_path, files)[1]
-    short = _clean() + [("PADS", "warm-analog-dark", "Pad_01.wav", _hit(1.6),
-                         "Acme/Northwind Pads/Pads/Pad 01.wav")]
-    assert "no wavetables longer than 1 s (out of scope)" not in _fails(tmp_path / "b", short)[1]

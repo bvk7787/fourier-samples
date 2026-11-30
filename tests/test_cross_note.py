@@ -1,12 +1,14 @@
 """One note of a multisample set on each C across categories (curate._cross_one_note, run by the
-cross-category dedupe after every category has picked), its why log reason and verify's mirror."""
+cross-category dedupe after every category has picked), its why log reason, and verify's check
+that a note left out left for one the master holds."""
 import json
 
 import pytest
 
 from fourier.packs import curate as C
 from fourier.packs import why_log
-from fourier.packs.verify import FAIL, PASS, check_one_note_kept, check_pitch
+from fourier.packs.verify import FAIL, PASS
+from fourier.packs.verify.master import Master, check_why
 
 LIB = "/l/SampleLibrary"
 
@@ -122,45 +124,17 @@ def _master(root, picks, ratings=None):
     (root / "manifest.json").write_text(json.dumps({"categories": cats}))
     store = root.parent / f"{root.name}-ratings.json"
     store.write_text(json.dumps({"version": 1, "ratings": ratings or {}}))
-    from fourier.packs.verify import _Ctx
-    return _Ctx(str(root), store_path=str(store))
-
-
-def _level(res, start):
-    got = [r for r in res if r.check.startswith(start)]
-    assert got, [r.check for r in res]
-    return got[0].level
-
-
-ACROSS = "one note of a multisample set on each C across categories"
-
-
-def test_verify_fails_a_set_on_one_c_in_two_categories(tmp_path):
-    sub, syn = _e("Qzv Strings F#1.wav"), _e("Qzv Strings D#2.wav")
-    res = list(check_pitch(_master(tmp_path / "a", [("SUB", sub), ("SYNTH", syn)])))
-    assert _level(res, ACROSS) == FAIL
-    assert _level(res, "one note of a multisample set on each C (") == PASS     # each category alone
-    assert "SUB/x/Qzv Strings F#1.wav" in [r for r in res if r.check.startswith(ACROSS)][0].detail
-    # one of them gone, or two Cs apart: a pass
-    assert _level(list(check_pitch(_master(tmp_path / "b", [("SYNTH", syn)]))), ACROSS) == PASS
-    far = _e("Qzv Strings D#3.wav")
-    assert _level(list(check_pitch(_master(tmp_path / "c", [("SUB", sub), ("SYNTH", far)]))), ACROSS) == PASS
-    # a note Sononym or Live classes as a loop is retuned all the same: it counts
-    loopy = dict(sub, loop_row=True)
-    assert _level(list(check_pitch(_master(tmp_path / "d", [("SUB", loopy), ("SYNTH", syn)]))), ACROSS) == FAIL
-    # Keeps stay (both rated Keep where they are)
-    keeps = {sub["src"]: {"verdict": "keep", "category": "SUB"}, syn["src"]: {"verdict": "keep", "category": "SYNTH"}}
-    assert _level(list(check_pitch(_master(tmp_path / "e", [("SUB", sub), ("SYNTH", syn)], keeps))), ACROSS) == PASS
+    return Master(str(root), store_path=str(store))
 
 
 def test_verify_fails_a_note_left_for_one_another_category_doesnt_hold(tmp_path):
     syn = _e("Qzv Strings D#2.wav")
-    ctx = _master(tmp_path / "m", [("SYNTH", syn), ("SUB", _e("Vqx Bass C1.wav", folder="Northwind/Bass"))])
-    why_log.write(ctx.root, "SUB", {"category": "SUB", "out": {"cross_note": {"7": ["SYNTH", "Qzv Strings D#2.wav", "C2"]}}})
-    assert _level(list(check_one_note_kept(ctx)), "a note left out for another note") == PASS
-    why_log.write(ctx.root, "SUB", {"category": "SUB", "out": {"cross_note": {"7": ["PADS", "Qzv Strings D#2.wav", "C2"]}}})
-    res = list(check_one_note_kept(ctx))
-    got = next(r for r in res if r.check.startswith("a note left out for another note"))
+    m = _master(tmp_path / "m", [("SYNTH", syn), ("SUB", _e("Vqx Bass C1.wav", folder="Northwind/Bass"))])
+    why_log.write(m.root, "SUB", {"category": "SUB", "out": {"cross_note": {"7": ["SYNTH", "Qzv Strings D#2.wav", "C2"]}}})
+    check = "a note left out for another note"
+    assert [r.level for r in check_why(m) if r.check.startswith(check)] == [PASS]
+    why_log.write(m.root, "SUB", {"category": "SUB", "out": {"cross_note": {"7": ["PADS", "Qzv Strings D#2.wav", "C2"]}}})
+    got = next(r for r in check_why(m) if r.check.startswith(check))
     assert got.level == FAIL and "PADS's Qzv Strings D#2.wav" in got.detail
 
 
@@ -186,15 +160,13 @@ def _dedupe(tmp_path, monkeypatch, res, docs, ids, copies=None):
 
 
 def _verify(tmp_path, res, docs, ids):
-    from fourier.packs.verify import check_copies
-    ctx = _master(tmp_path / "m", [(c, e) for c, _s, es in res for e in es])
+    m = _master(tmp_path / "m", [(c, e) for c, _s, es in res for e in es])
     for cat in docs:                      # (a category the dedupe emptied stays in the master)
-        ctx.cats.setdefault(cat, {"entries": []})
+        m.man["categories"].setdefault(cat, {"entries": []})
     for cat, doc in docs.items():
-        why_log.write(ctx.root, cat, doc)
-    ctx.id_path = {i: s for s, i in ids.items()}
-    got = list(check_copies(ctx)) + list(check_one_note_kept(ctx))
-    return {r.check.split(" (")[0]: r.level for r in got}
+        why_log.write(m.root, cat, doc)
+    m.sample_paths = lambda want: {i: s for s, i in ids.items()}
+    return {r.check.split(" (")[0]: r.level for r in check_why(m)}
 
 
 def test_a_keeper_that_leaves_as_a_note_across_categories_hands_its_files_on(tmp_path, monkeypatch):
@@ -240,29 +212,3 @@ def test_a_keeper_another_category_keeps_hands_its_copies_on_to_the_end_of_the_c
     docs[lose] = {"category": lose, "files": 1, "counts": {"copy": 1}, "out": {"copy": {"21": 20}}}
     got = _dedupe(tmp_path / "b", monkeypatch, picks(), docs, ids)
     assert got[lose]["out"]["cross_copy"] == {"21": 20} and got[lose]["out"]["dup_source"] == {"20": win}
-
-
-def test_verify_reads_a_pyin_rooted_notes_c_from_its_exported_name(tmp_path):
-    """pYIN can read a whole set octaves off (a harmonic): its root plus the retune then names the
-    wrong C. The C the file plays is the one its exported name states (the build's renote)."""
-    low = dict(_e("Qzv Strings F#1.wav"), root_src="pyin", root_midi=42.61, retune=5.39,
-               out="x/Qzv Strings C0.wav")          # pYIN two octaves high: plays C0
-    high = _e("Qzv Strings C3.wav")                 # a name root on C3, not retuned
-    high["retune"] = 0.0
-    res = list(check_pitch(_master(tmp_path / "a", [("SUB", low), ("SYNTH", high)])))
-    assert _level(res, ACROSS) == PASS
-    # a pYIN-rooted note that does land on a set-mate's C still fails
-    same = dict(_e("Qzv Strings D#3.wav"), root_src="pyin", root_midi=41.81, retune=-5.81,
-                out="x/Qzv Strings C2.wav")
-    res = list(check_pitch(_master(tmp_path / "b", [("SUB", same), ("SYNTH", _e("Qzv Strings D#2.wav"))])))
-    assert _level(res, ACROSS) == FAIL
-
-
-def test_verify_tells_a_sets_notes_apart_by_their_names_as_the_build_does(tmp_path):
-    """Two layers of one named note, one retuned from pYIN's reading, are one note on one C
-    (the build reads both as C3: curate._retune_conflicts)."""
-    v1 = dict(_e("Qzv Strings C3 v1.wav"), retune=0.0, out="x/Qzv Strings C3 v1.wav")
-    v2 = dict(_e("Qzv Strings C3 v2.wav"), root_src="pyin", root_midi=41.4, retune=-5.4,
-              out="x/Qzv Strings C3 v2.wav")
-    res = list(check_pitch(_master(tmp_path / "a", [("SYNTH", v1), ("SYNTH", v2)])))
-    assert _level(res, "one note of a multisample set on each C (") == PASS

@@ -1,6 +1,5 @@
 """Export and routing rules: mono phase, DC, instrument tails, waves,
 length caps, bpm-named phrases, identical audio across categories."""
-import json
 
 import numpy as np
 import soundfile as sf
@@ -91,18 +90,6 @@ def test_twin_homes_unified():
     homes = {1: "PERC", 2: "SNARES", 3: "KICKS"}
     moved = C._unify_twin_homes(homes, {1: "h", 2: "h", 3: "other"})
     assert homes == {1: "PERC", 2: "PERC", 3: "KICKS"} and moved == 1
-
-
-def test_validate_flags_identical_audio_in_two_categories(tmp_path):
-    from fourier.packs.validate import validate_master
-    man = {"categories": {
-        "PERC": {"families": 1, "files": 1, "entries": [
-            {"family": "a", "out": "a/x.wav", "src": "/p/x.wav", "out_md5": "m1"}]},
-        "SNARES": {"families": 1, "files": 1, "entries": [
-            {"family": "b", "out": "b/y.wav", "src": "/q/y.wav", "out_md5": "m1"}]}}}
-    (tmp_path / "manifest.json").write_text(json.dumps(man))
-    ok, res = validate_master(str(tmp_path), budgets={}, log=lambda *a: None)
-    assert any(c == "dup" and "identical audio" in d for _, c, d in res)
 
 
 def test_a_stray_click_does_not_hold_the_tail():

@@ -1,6 +1,6 @@
 """Category taxonomy: renamed categories (MALLETS / BELLS / ORCHESTRAL into ACOUSTIC,
 SCRATCHES into FX), ACOUSTIC plucked strings, bands (HATS closed/open, FX types, DRUMLOOPS
-full/tops/classic), routing and naming rules, and the verify checks for each."""
+full/tops/classic), routing and naming rules, and a few of verify's outcome checks."""
 import re
 import json
 from pathlib import Path
@@ -158,74 +158,12 @@ def _verify(root, store):
     return {r.check for r in res if r.level == FAIL}
 
 
-def test_verify_hat_bands(tmp_path):
-    files = _clean() + [("HATS", "closed-tight", "CH 01.wav", _hit(0.1), "V1/P/CH 01.wav"),
-                        ("HATS", "open-909", "OH 01.wav", _hit(0.6), "V1/P/OH 01.wav")]
-    root, store = _master(tmp_path, files)
-    _with_bands(root, "HATS", {"CH 01.wav": {"band": "closed"}, "OH 01.wav": {"band": "open"}},
-                {"closed-tight": "closed", "open-909": "open"})
-    assert not {f for f in _verify(root, store) if f.startswith("HATS")}
-    # an open hat recorded as closed, in a folder that leads with the wrong band
-    root, store = _master(tmp_path / "b", files)
-    _with_bands(root, "HATS", {"CH 01.wav": {"band": "closed"}, "OH 01.wav": {"band": "closed"}},
-                {"closed-tight": "closed", "open-909": "closed"})
-    fails = _verify(root, store)
-    assert {"HATS files are in the right hat band", "HATS folder names lead with their band"} <= fails
-
-
 def test_verify_fx_one_band_per_folder(tmp_path):
     files = _clean() + [("FX", "impact-boom", "a.wav", _hit(1.0), "V1/P/a.wav"),
-                        ("FX", "impact-boom", "b.wav", _hit(1.0), "V1/P/b.wav")]
+                        ("FX", "impact-boom", "b.wav", _hit(1.1), "V1/P/b.wav")]
     root, store = _master(tmp_path, files)
-    _with_bands(root, "FX", {"a.wav": {"band": "impact", "sononym": ["XFX Explosions & Shots"]},
-                             "b.wav": {"band": "sweep", "sononym": ["XFX Sweeps & Lasers"]}},
-                {"impact-boom": "impact"})
-    assert "FX folders hold one fx band each" in _verify(root, store)
-
-
-def test_verify_routing_rules_for_the_new_taxonomy(tmp_path):
-    files = _clean() + [
-        ("SYNTH", "c3-pluck-bright", "Acoustic Guitar C3.wav", _hit(), "V1/P/Acoustic Guitar C3.wav"),
-        ("SYNTH", "c3-pluck-dark", "Marimba C3.wav", _hit(), "V1/P/Marimba C3.wav"),
-        ("ACOUSTIC", "mallet-e5-bell", "Cowbell 808.wav", _hit(), "V1/P/Cowbell 808.wav"),
-        ("FX", "misc-rumble", "Clap Verb.wav", _hit(1.0), "V1/P/Clap Verb.wav"),
-    ]
-    fails = _fails(tmp_path, files)[1]
-    assert {"no plucked-string or tuned-percussion files in SYNTH (they live in ACOUSTIC)",
-            "name overrides hold (tuned percussion in ACOUSTIC, cowbell/agogo in PERC, ...)",
-            "name filters hold (no drum hits in FX, no kicks in SNARES, ...)"} <= fails
-    keep = {f"{LIB}/V1/P/{n}": {"category": c, "verdict": "keep"} for c, n in
-            [("SYNTH", "Acoustic Guitar C3.wav"), ("SYNTH", "Marimba C3.wav"),
-             ("ACOUSTIC", "Cowbell 808.wav"), ("FX", "Clap Verb.wav")]}
-    fails = _fails(tmp_path / "k", files, keep)[1]
-    assert not any(f.startswith(("no plucked", "name overrides", "name filters")) for f in fails)
-
-
-def test_verify_retired_category_and_plucked_names(tmp_path):
-    files = _clean() + [("BELLS", "e5-bell", "Bell.wav", _hit(), "V1/P/Bell.wav"),
-                        ("SYNTH", "c3-guitar-pluck", "s.wav", _hit(), "V1/P/s.wav")]
-    fails = _fails(tmp_path, files)[1]
-    assert "no plucked-string names in SYNTH" in fails
-    assert any(f.startswith("no retired category folders") for f in fails)
-
-
-def test_verify_loop_band_lead_and_loop_override_exemption(tmp_path):
-    files = _clean() + [
-        ("DRUMLOOPS", "090-100bpm-tops-tribal", "Shaker Loop 95.wav", _hit(2.0), "V1/P/Shaker Loop 95.wav"),
-        ("DRUMLOOPS", "124bpm-full-break", "Full Break 124.wav", _hit(2.0), "V1/P/Full Break 124.wav"),
-        ("VOX", "a3-sung-note", "Xylophone Texture 07.wav", _hit(), "V1/P/Xylophone Texture 07.wav"),
-    ]
-    root, store = _master(tmp_path, files)
-    _with_bands(root, "DRUMLOOPS", {"Shaker Loop 95.wav": {"band": "tops"},
-                                    "Full Break 124.wav": {"band": "full"}},
-                {"090-100bpm-tops-tribal": "tops", "124bpm-full-break": "full"})
-    mp = Path(root) / "manifest.json"
-    m = json.loads(mp.read_text())
-    m["categories"]["VOX"]["entries"][0]["ableton"] = ["Loop", "Solo Voice"]   # a loop: exempt
-    mp.write_text(json.dumps(m))
-    fails = _verify(root, store)
-    assert not {f for f in fails if f.startswith(("DRUMLOOPS", "name overrides"))}, fails
-
+    _with_bands(root, "FX", {"a.wav": {"band": "impact"}, "b.wav": {"band": "sweep"}}, {"impact-boom": "impact"})
+    assert "every folder holds one band (closed or open hats, one FX type, ...)" in _verify(root, store)
 
 
 # --- tops tempo bands, FX synth band, name vetoes, ACOUSTIC labels --------------------------
@@ -314,35 +252,6 @@ def test_instrument_named_folders_keep_a_phrase_that_names_them():
     assert names[1].startswith("church-bell")                         # the phrase names the bell
 
 
-def test_verify_followup_checks(tmp_path):
-    files = _clean() + [
-        ("FX", "impact-boom", "Cymbal Hit 01.wav", _hit(1.0), "V1/P/Cymbal Hit 01.wav"),
-        ("ACOUSTIC", "mallet-g7-bell", "Fat Bass 01.wav", _hit(0.5), "V1/P/Fat Bass 01.wav"),
-        ("ACOUSTIC", "mallet-c5-music-box", "Xylophone C5.wav", _hit(0.6), "V1/P/Xylophone C5.wav"),
-        ("ACOUSTIC", "misc-plucked", "Chord Chop 01.wav", _hit(), "V1/P/Chord Chop 01.wav"),
-        ("ACOUSTIC", "misc-plucked", "Zither Hit C1.wav", _hit(), "V1/P/Zither Hit C1.wav"),
-        ("ACOUSTIC", "misc-plucked", "Zither Hit D1.wav", _hit(), "V1/P/Zither Hit D1.wav"),
-    ]
-    root, store = _master(tmp_path, files)
-    mp = Path(root) / "manifest.json"
-    m = json.loads(mp.read_text())
-    lab = {"Cymbal Hit 01.wav": (["Perc Cymbal Crashes"], ["Sound FX"]),
-           "Fat Bass 01.wav": (["Tone Triangles & Bells"], ["Synth Bass"]),
-           "Chord Chop 01.wav": ([], ["Misc Plucked"]),
-           "Zither Hit C1.wav": ([], ["Misc Plucked"]), "Zither Hit D1.wav": ([], ["Misc Plucked"])}
-    for cd in m["categories"].values():
-        for e in cd["entries"]:
-            son, ab = lab.get(e["out"].split("/")[-1], ([], []))
-            e["sononym"], e["ableton"] = son, ab
-    mp.write_text(json.dumps(m))
-    fails = _verify(root, store)
-    assert {"no kit drums in FX on Ableton's \"Sound FX\" alone",
-            "no synth-tagged voices in ACOUSTIC",
-            "ACOUSTIC catch-all tags backed by an instrument name or pack",
-            "ACOUSTIC folders named for the instrument most files name"} <= fails
-
-
-
 def test_override_cannot_route_a_wave_out_of_waves(monkeypatch):
     # a name override can't force a wave out of WAVES (a wavetable frame named for a gamelan)
     from tests.regressions.test_curate_regressions import _emb, _pool, _row, _run_select
@@ -377,10 +286,6 @@ def test_impulse_responses_are_blocked(monkeypatch, tmp_path):
     got = _run_select(monkeypatch, rows, "PERC", {r.id: "PERC" for r in rows}, keeps={ir.path: "PERC"},
                       misfiled={}, emb=_emb(len(rows)))
     assert ir.path not in got and len(got) == len(rows) - 1
-    # and verify fails on one
-    rel = "Vendor A/Reverb Pack/IRs/Large Rooms/Hall 01.aif"
-    files = _clean() + [("FX", "impact-boom", "Hall 01.wav", _hit(1.0), rel)]
-    assert "no reverb impulse responses" in _fails(tmp_path, files)[1]
 
 
 def test_cap_folders_merges_nearest_within_a_band():
@@ -407,7 +312,7 @@ def test_folder_cap_config():
 @pytest.mark.acceptance("A26")
 def test_verify_flags_too_many_folders(tmp_path):
     files = _clean() + [("PADS", f"pad-{i}", f"p{i}.wav", _hit(1.0), f"V1/P/p{i}.wav") for i in range(14)]
-    assert "folders per category within the cap (12)" in _fails(tmp_path, files)[1]
+    assert "no category over 12 folders (loops aside)" in _fails(tmp_path, files)[1]
 
 
 def test_category_folders_are_numbered_drums_first():
@@ -439,8 +344,6 @@ def test_preset_and_kit_previews_are_blocked(monkeypatch, tmp_path):
     got = _run_select(monkeypatch, rows, "PERC", {r.id: "PERC" for r in rows}, keeps={pv.path: "PERC"},
                       misfiled={}, emb=_emb(len(rows)))
     assert pv.path not in got
-    files = _clean() + [("ACOUSTIC", "tuba", "Tuba Soft.adg.wav", _hit(), pv.rel_path)]
-    assert "no preset or kit previews" in _fails(tmp_path, files)[1]
 
 
 def test_waves_come_from_wave_folders_only():
@@ -472,23 +375,6 @@ def test_a_wave_twin_outside_a_wave_folder_stays_out(monkeypatch):
         return {d["path"] for d in rec}
     assert twin.path in sel(set())            # not under a wave folder: fine on its own
     assert twin.path not in sel({"hw"})       # but its twin is a wave: WAVES only
-
-
-def test_verify_override_exempts_sononym_loops(tmp_path):
-    # a vibraphone-named patch Sononym classes OneShot + Loop: the build exempts it
-    # from the vibraphone override (as a loop) and it homes in SUB
-    rel = "Vendor A/Synth Pack A/WAV/Patches/Vibraphone Patch 01.wav"
-    files = _clean() + [("SUB", "saw-growl", "Vibraphone Patch 01.wav", _hit(0.7), rel)]
-    name = "name overrides hold (tuned percussion in ACOUSTIC, cowbell/agogo in PERC, ...)"
-    rel2 = "V9/P/Vibraphone 02.wav"             # (a synth-pack patch is exempt on its own)
-    files = _clean() + [("SUB", "saw-growl", "Vibraphone 02.wav", _hit(0.7), rel2)]
-    assert name in _fails(tmp_path, files)[1]
-    root, store = _master(tmp_path / "l", files)
-    mp = Path(root) / "manifest.json"
-    m = json.loads(mp.read_text())
-    m["categories"]["SUB"]["entries"][0]["loop_row"] = True
-    mp.write_text(json.dumps(m))
-    assert name not in _verify(root, store)
 
 
 def test_acoustic_band_shares():
@@ -656,29 +542,6 @@ def test_phrases_stay_out_of_one_shots_and_in_phrases(monkeypatch):
     assert got == {ph.path, kept.path}
 
 
-def test_verify_phrases(tmp_path):
-    from fourier.packs import verify as V
-    fn = "Loop_124_C_low_bass.wav"
-    files = _clean() + [("PHRASES", "bass-120-125bpm-acid-bassline", fn, _hit(2.0), f"V1/Bass Loops/{fn}"),
-                        ("SUB", "dark", "Bass Loop 2.wav", _hit(1.0), "V1/Bass Loops/Bass Loop 2.wav")]
-    root, store = _master(tmp_path, files)
-    _with_bands(root, "PHRASES", {fn: {"band": "bass", "bpm": 124.0}}, {"bass-120-125bpm-acid-bassline": "bass"})
-    fails = _verify(root, store)
-    assert not {f for f in fails if "PHRASES" in f or "phrase" in f or "tempo ranges" in f}, fails
-    ctx = V._Ctx(root, store_path=store)
-    ctx.phrase = {f"{LIB}/V1/Bass Loops/{fn}", f"{LIB}/V1/Bass Loops/Bass Loop 2.wav"}
-    lv = {r.check: r.level for r in V.check_routing(ctx)}
-    assert lv["no musical phrases outside PHRASES (one-shot folders hold one-shots)"] == V.FAIL
-    assert lv["PHRASES holds only musical phrases"] == V.PASS
-    ctx.phrase = set()
-    lv = {r.check: r.level for r in V.check_routing(ctx)}
-    assert lv["PHRASES holds only musical phrases"] == V.FAIL
-    # a folder that doesn't lead with its role, and an off-grid tempo range
-    root, store = _master(tmp_path / "b", files)
-    _with_bands(root, "PHRASES", {fn: {"band": "bass", "bpm": 124.0}}, {"bass-120-125bpm-acid-bassline": "lead"})
-    assert "PHRASES folders hold one phrase band each" in _verify(root, store)
-
-
 def test_phrase_folders_named_for_their_instrument(tmp_path):
     L = C._phrase_inst_label
     assert L("Loop_130_E_Gritty_Guitar_01.wav") == "guitar" and L("Loop_146_G#m_Git_Organ_01.wav") == "guitar"
@@ -690,10 +553,6 @@ def test_phrase_folders_named_for_their_instrument(tmp_path):
     body, lead = N._body_and_lead(c, "PHRASES", CATEGORIES["PHRASES"], ["orchestral", "string", "phrase"],
                                   "phrase")
     assert body == ["guitar"] and lead == ["live", "090-120bpm"]
-    files = _clean() + [("PHRASES", "live-090-120bpm-orchestral-string-phrase", f"G{i}_100_Guitar.wav",
-                         _hit(1.0), f"V1/Guitar Loops/G{i}_100_Guitar.wav") for i in range(3)]
-    root, store = _master(tmp_path, files)
-    assert "PHRASES folders named for the instrument most files name" in _verify(root, store)
 
 
 def test_synth_emulation_note_samples_are_not_tempo_named():
@@ -744,34 +603,6 @@ def test_note_leads_only_in_piano():
     assert N._body_and_lead(dict(tune=60), "PIANO", dict(kind="oneshot"), ["piano"], "piano")[1] == ["C4"]
 
 
-def test_verify_checks_backed_names_note_leads_and_sets(tmp_path):
-    files = _clean() + [
-        ("KICKS", "909-house-dark", "BD 1.wav", _hit(), "V1/Pack/BD 1.wav"),        # no 909 / house
-        ("SUB", "d2-saw-short", "Saw Bass D2.wav", _hit(), "V1/P/Saw Bass D2.wav"),  # note lead
-    ] + [("SYNTH", "bell-tone", f"Warm Pad C{o}.wav", _hit(), f"V1/P/Warm Pad C{o}.wav")
-         for o in range(2, 7)]                                                           # 5 notes of a set
-    fails = _fails(tmp_path, files)[1]
-    assert "genre and drum-machine words in names are backed by the files" in fails
-    assert "note leads only in PIANO" in fails
-    assert "at most 3 notes of one multisample set a folder (FX 2)" in fails
-    ok = _clean() + [("KICKS", "909-dark", "BD 1.wav", _hit(), "V1/909 Kit/BD 1.wav")]
-    fails = _fails(tmp_path / "ok", ok)[1]
-    assert not {f for f in fails if "genre" in f or "note leads" in f or "multisample" in f}, fails
-    fx = [("FX", "zap-bright", f"Qzv Zap C{o}.wav", _hit(), f"V1/P/Qzv Zap C{o}.wav") for o in range(2, 5)]
-    assert "at most 3 notes of one multisample set a folder (FX 2)" in _fails(tmp_path / "fx", ok + fx)[1]
-    assert "at most 3 notes of one multisample set a folder (FX 2)" not in _fails(tmp_path / "fx2", ok + fx[:2])[1]
-    # a weakly supported naming phrase, a freetempo DRUMLOOPS folder, a long loop in PADS
-    files = _clean() + [("DRUMLOOPS", "freetempo-bright", "L.wav", _hit(2.0), "V1/P/L.wav"),
-                        ("PADS", "warm", "Music Loop 3.wav", _hit(6.0), "V1/Music Loops/Music Loop 3.wav")]
-    root, store = _master(tmp_path / "w", files)
-    fp = Path(root) / "KICKS" / "_manifest.json"
-    fams = json.loads(fp.read_text()); fams[0].update(clap="punchy kick", clap_support=0.1); fp.write_text(json.dumps(fams))
-    fails = _verify(root, store)
-    assert "naming phrases fit at least 40% of their folder's files" in fails
-    assert "loops without a whole-bar tempo are left out where required" in fails
-    assert "no long loop-folder files in the tonal one-shot folders" in fails
-
-
 def test_chord_named_one_shots_are_stabs():
     for fn in ("C Tone (Chord).wav", "28 Saw Chords E1.wav", "Chord Hit Gm 01.wav",
                "Chord Soft Dbmaj7.wav", "Pad Cm7.wav", "Synth Hit Fsus4.wav"):
@@ -810,11 +641,6 @@ def test_stabs_holds_named_stabs_only(monkeypatch, tmp_path):
     got = _run_select(monkeypatch, rows, "STABS", {r.id: "STABS" for r in rows}, keeps={kept.path: "STABS"},
                       misfiled={}, emb=_emb(len(rows)))
     assert junk.path not in got and kept.path in got and len(got) == len(rows) - 1
-    # verify flags an unnamed file in STABS
-    files = _clean() + [("STABS", "dark", "Muted-Hit-01.wav", _hit(), "V1/P/Muted-Hit-01.wav"),
-                        ("STABS", "dark", "Synth Stab 3.wav", _hit(), "V1/P/Synth Stab 3.wav")]
-    fails = _fails(tmp_path, files)[1]
-    assert "STABS holds only files named as chords or stabs" in fails
 
 
 # --- named scratches, drum names, quiet files, lead floors, tiny folders ---
@@ -867,20 +693,10 @@ def test_lead_floor_trim_and_quiet_files():
     assert CATEGORIES["KICKS"]["trim_lead_db"] == -40.0 and "SCRATCHES" not in CATEGORIES
 
 
-def test_verify_named_scratches_drums_and_quiet(tmp_path):
-    files = _clean() + [
-        ("PERC", "dark", "Vinyl-Scratch04.wav", _hit(), "V1/P/Vinyl-Scratch04.wav"),        # a scratch: FX's
-        ("TOMS", "dark", "BD Round Low Thud.wav", _hit(), "V1/P/BD Round Low Thud.wav"),
-        ("PERC", "soft", "Silent.wav", np.zeros(4410, dtype="float32"), "V1/P/Silent.wav"),
-    ]
-    fails = _fails(tmp_path, files)[1]
-    assert "files named as a drum (or a scratch) live in that category" in fails
-    assert "no near-silent one-shots (RMS under -38 dBFS)" in fails
-    ok = _clean() + [("FX", "scratch-dark", "Vinyl-Scratch01.wav", _hit(), "V1/P/Vinyl-Scratch01.wav"),
-                     ("KICKS", "dark", "BD Round Low Thud.wav", _hit(), "V1/P/BD Round Low Thud.wav")]
-    fails = _fails(tmp_path / "ok", ok)[1]
-    assert not {f for f in fails if "scratch" in f or "named as a drum" in f or "near-silent" in f}, fails
-
+def test_verify_fails_a_near_silent_one_shot(tmp_path):
+    files = _clean() + [("PERC", "soft", "Silent.wav", np.zeros(4410, dtype="float32"), "V1/P/Silent.wav")]
+    assert "no near-silent one-shots (RMS under -38 dBFS)" in _fails(tmp_path, files)[1]
+    assert "no near-silent one-shots (RMS under -38 dBFS)" not in _fails(tmp_path / "ok", _clean())[1]
 
 
 def test_scratches_folded_into_fx():
@@ -915,14 +731,6 @@ def test_drumkit_in_a_wavetable_pack_is_not_waves():
                           "Kit 01/Cymb 07.wav", 0.05)
 
 
-def test_verify_winds_outside_acoustic(tmp_path):
-    files = _clean() + [("PERC", "dark", "Sax_Growl_02.wav", _hit(), "V1/P/Sax_Growl_02.wav"),
-                        ("VOX", "dark", "Viola_D4_v1_rr1.wav", _hit(1.0),
-                         "Orchestra Pack/Strings/Viola/Viola_D4_v1_rr1.wav")]
-    fails = _fails(tmp_path, files)[1]
-    assert "named wind / brass one-shots and orchestra folders only in ACOUSTIC" in fails
-
-
 def test_hot_one_shots_turned_down():
     from fourier.packs.curate_config import ONESHOT_RMS_CEIL_DB
     sq = np.sign(np.sin(2 * np.pi * 200 * np.arange(4410) / 44100)) * 0.89
@@ -930,12 +738,6 @@ def test_hot_one_shots_turned_down():
     assert abs(C._rms_db(y) - ONESHOT_RMS_CEIL_DB["HATS"]) < 0.01
     quiet = sq * 0.01
     assert np.array_equal(C._clamp_rms(quiet, -12.0), quiet)                        # never turned up
-
-
-def test_verify_hot_one_shot(tmp_path):
-    sq = (np.sign(np.sin(2 * np.pi * 200 * np.arange(8820) / 44100)) * 0.89).astype("float32")
-    fails = _fails(tmp_path, _clean() + [("HATS", "closed-dark", "hot.wav", sq, "V1/P/hot.wav")])[1]
-    assert "no one-shot hotter than its category's RMS ceiling" in fails
 
 
 def test_sibling_cap_prefers_loud_layers():
@@ -972,15 +774,6 @@ def test_merge_small_groups_by_planned_files():
     assert C._merge_small_groups(groups, [None, None], P, 2) == groups
     got = C._merge_small_groups(groups, [None, None], P, 2, measure=lambda gs, bs: [1, 3][:len(gs)] if len(gs) == 2 else [5])
     assert got == [[0, 1, 2, 3, 4]]
-
-
-def test_verify_duplicate_and_stab_names(tmp_path):
-    files = _clean() + [("PADS", "gritty-bright", "p2.wav", _hit(2.0), "V1/P/p2.wav"),
-                        ("PADS", "bright-gritty", "p3.wav", _hit(2.0), "V2/P/p3.wav"),
-                        ("SYNTH", "organ-stab-sustained", "s1.wav", _hit(1.0), "V1/P/s1.wav")]
-    fails = _fails(tmp_path, files)[1]
-    assert any(f.startswith("folder names unique per category") for f in fails)
-    assert "no stab names outside STABS (SYNTH)" in fails
 
 
 def test_fx_folder_without_phrase_is_band_and_trait():
@@ -1051,7 +844,7 @@ def test_cross_category_dedupe(tmp_path):
     assert _j.loads((tmp_path / "PIANO" / "_manifest.json").read_text())[0]["copied"] == 0
 
 
-def test_verify_checks_end_fades_transitions_keys_and_one_home(tmp_path):
+def test_verify_checks_end_fades_and_one_home(tmp_path):
     sr = 44100
     t = np.arange(sr // 2) / sr
     cut = (0.8 * np.sin(2 * np.pi * 55 * t)).astype("float32")     # ends at full level
@@ -1062,8 +855,7 @@ def test_verify_checks_end_fades_transitions_keys_and_one_home(tmp_path):
         ("SNARES", "dark", "k1.wav", _hit(), "V1/Pack/k1.wav"),          # same source as a KICKS file
     ]
     fails = _fails(tmp_path, files)[1]
-    for chk in ("one-shots end quietly (faded, no click)", "named risers / downlifters / sweeps only in FX",
-                "no keys-named files in the drum categories", "every source file in one category only"):
+    for chk in ("one-shots start and end quietly (faded, no click)", "every source in one category"):
         assert chk in fails, (chk, fails)
 
 
@@ -1170,14 +962,6 @@ def test_verify_dsp_fallback(tmp_path):
     from fourier.packs.verify import verify_master, FAIL
     ok, res = verify_master(root, session=None, store_path=store, log=lambda *a: None)
     assert "every file went through export processing (no verbatim fallbacks)" in {r.check for r in res if r.level == FAIL}
-
-
-def test_verify_canonical_names(tmp_path):
-    files = _clean() + [("KICKS", "punchy-sub-heavy", "Kick 01.wav", _hit(), "V1/P/Kick 01.wav"),
-                        ("KICKS", "k" * 45, "k3.wav", _hit(), "V1/P/k3.wav")]
-    fails = _fails(tmp_path, files)[1]
-    assert "file names canonical and within 46 characters (the same on every device)" in fails
-    assert "folder names within 44 characters" in fails
 
 
 # --- cymbal bands, rims, mono, folder splits ---------------------------------------------------

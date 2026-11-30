@@ -463,12 +463,35 @@ changed files, so Live's indexer sees only the changes. The manifest is archived
 
 ## 11. Verify
 
-`fourier verify` runs after every build and before every publish, with the build's config, and
-checks the rules on this page again on the finished master: the manifest against disk and every
-`out_md5`, budgets and folder bounds, names, ratings, copies and their keepers, one note per C,
-tuned files at their C, routing, bands, whole-beat loops, kits and SLICE, the audio (readable,
-DC-free, trimmed, loudness, real stereo, no `dsp_fallback`) and, with `--render`, the device
-format and path limits. Checks FAIL unless marked WARN, and each lists the first 10 files.
+`fourier verify` runs after every build and before every publish. It checks outcomes on the
+finished master, and its own code imports none of the build's rules, so a bug in a build
+helper can't pass both. It reads ratings through the shared ratings reader (`packs/ratings.py`,
+which knows retired category names); `tests/test_verify_boundary.py` holds it to both. It
+reads the master's audio and manifests, the why logs, ratings and the database's sample rows,
+and measures the audio itself:
+
+- the manifest against the disk and every `out_md5`, one category a source, no two files alike
+  (two files in one category with the same audio only warn: two packs' copies of one cycle);
+- at most 120 files a folder (Keeps too) and 12 folders a category (the loop categories' tempo
+  ranges aside), and names and folders within the lengths the build recorded;
+- KITS and SLICE copies of curated files, every kit with a kick, a snare and both hats, every
+  SLICE loop 1, 2 or 4 bars at its tempo;
+- no Drop and no Misfiled file where it was rated out, every Keep where it was rated;
+- every copy or note the why logs left out left for one the master holds;
+- no peak over -1 dBFS, no DC, no file that cancels in mono (the drums at the drum limits), no
+  click at a one-shot's edges or a loop's seam, no near-silent one-shot, every file within its
+  category's length cap (Keeps aside) and 60 s, WAVES as long as their sources and 256 samples
+  to 1 s;
+- loops whole beats at their tempo and their folder's, inside the folder's range;
+- tuning within its cap, and each tuned one-shot's pitch re-detected (YIN): one tuned by its
+  sound fails 1.5 semitones or more off C on no harmonic interval, and a smaller miss or a
+  harmonic (YIN and the build's pYIN differ on some timbres) only warns.
+
+With `--render DEVICE` it renders into a scratch folder with the device's lock and checks the
+device's format, length, path and folder limits, clipping, and every locked path with its
+audio. The numbers both sides use are in `packs/limits.py`. A rule only the build's own logic
+can judge (routing, naming, selection) is pinned by unit tests instead. Checks FAIL unless
+marked WARN, and each lists the first 10 files (`--detail`: all of them).
 
 ## 12. Known limitations
 

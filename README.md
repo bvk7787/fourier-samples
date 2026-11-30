@@ -117,9 +117,9 @@ a library folder. What it writes:
 | A card's folder | `/Samples/Fourier` on the M8's card | the device profile |
 
 - **Nothing is replaced until it passes.** A build goes into `<master>.next` and replaces the
-  master only when every category built and `fourier verify` (more than 100 checks) passed.
-  `fourier publish` releases only a master that passes, and never overwrites a release. There
-  is no option to skip either.
+  master only when every category built and `fourier verify` passed: outcome checks on the
+  files, the limits, the ratings and the audio. `fourier publish` releases only a master that
+  passes, and never overwrites a release. There is no option to skip either.
 - **It refuses to overwrite what it didn't make**, and `fourier sync --delete` removes only
   unchanged files it put on the card.
 - **Network** only when you say yes in `fourier setup`: PyTorch, Transformers and the CLAP model,

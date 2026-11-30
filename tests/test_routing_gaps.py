@@ -1,10 +1,9 @@
 """Routing gaps a whole-library review found: named risers a classifier or Live also calls a
 loop, or Live tags as a guitar, or whose name repeats a "Pad" pack's name (rules._is_fx_transition:
-compute_homes, why and verify); a hat banded by its folder; a kit's open-hat slot and slots far
+compute_homes and why); a hat banded by its folder; a kit's open-hat slot and slots far
 under their role's level (sets); a pack prefix in a folder naming two drums; frame chains
 named "(256xN)"; snare folders without a tune word; drums-only loops in a style-excluded
 pack (rules._style_excluded)."""
-import json
 import os
 import re
 
@@ -20,10 +19,6 @@ from fourier.packs.curate_config import CATEGORIES
 from .test_curate import _loops
 from .test_curate import _row as _srow
 from .test_routing_names import _row
-from .test_verify import _clean, _hit, _master
-
-TRN_CHECK = "named risers / downlifters / sweeps only in FX"
-
 
 # --- named transitions ------------------------------------------------------------------------
 
@@ -57,35 +52,6 @@ def test_why_leaves_a_loop_by_its_class_alone(tmp_path):
     r = _row("Qzv Riser Loop.wav", {"class.loop", "pad"}, ["Loop"])._replace(classes=["Loop"])
     w = explain_row(r, store_path=str(tmp_path / "none.json"))
     assert "fx_transition" not in {m[0] for m in w.matched}, w.matched
-
-
-def _verify_with(tmp_path, files, meta):
-    """Verify FAILs for a master whose entries carry {filename: (labels, ableton, loop_row)}."""
-    from fourier.packs.verify import FAIL, verify_master
-    root, store = _master(tmp_path, files)
-    p = os.path.join(root, "manifest.json")
-    man = json.load(open(p))
-    for cd in man["categories"].values():
-        for e in cd["entries"]:
-            lab, ab, lr = meta.get(os.path.basename(e["src"]), ((), (), False))
-            e["labels"], e["ableton"] = sorted(lab), list(ab)
-            if lr:
-                e["loop_row"] = True
-    json.dump(man, open(p, "w"))
-    _ok, res = verify_master(root, session=None, store_path=store, log=lambda *a: None)
-    return {r.check for r in res if r.level == FAIL}
-
-
-def test_verify_holds_the_transition_rule_on_the_shapes_the_build_takes(tmp_path):
-    meta = {"Qzv Uplifter 3.wav": ({"class.oneshot", "class.loop", "pad"}, ["Loop"], True),
-            "Qzv Downlifter 4.wav": ({"class.oneshot"}, ["Electric Guitar", "Loop"], True),
-            "Qzv Riser Loop.wav": ({"class.loop", "pad"}, ["Loop"], True)}
-    bad = _clean() + [("PADS", "warm", "Qzv Uplifter 3.wav", _hit(), "V4/P/Qzv Uplifter 3.wav")]
-    assert TRN_CHECK in _verify_with(tmp_path / "a", bad, meta)
-    bad = _clean() + [("ACOUSTIC", "plucked", "Qzv Downlifter 4.wav", _hit(), "V4/P/Qzv Downlifter 4.wav")]
-    assert TRN_CHECK in _verify_with(tmp_path / "b", bad, meta)
-    ok = _clean() + [("PADS", "warm", "Qzv Riser Loop.wav", _hit(), "V4/P/Qzv Riser Loop.wav")]
-    assert TRN_CHECK not in _verify_with(tmp_path / "c", ok, meta)
 
 
 def test_acoustic_leaves_a_named_transition_to_fx():

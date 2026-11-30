@@ -41,6 +41,7 @@ Upgrading from 0.1.2: run `fourier doctor` after the upgrade. A config line that
 - Hats are banded by how long they ring (#55); wavetables over 1 s (#53) and mostly silent loops (#57) are left out; FX keeps at most 2 notes of a set per folder (#54).
 - `fourier demo` scans a stand-in Sononym database and builds what CI's golden builds. The analysis runs one worker per CPU, up to 6 (#92).
 - CI gates a pull request on three checks and runs five more jobs after merge; the CLI snapshot is gone. The docs are about half as long.
+- `fourier verify` checks outcomes: it measures the master's audio itself, and its own code imports none of the build's rules (it reads ratings through the shared ratings reader); `--quick` replaces validate and reads the master's records only; `--render` checks locked paths.
 
 ### Fixed
 

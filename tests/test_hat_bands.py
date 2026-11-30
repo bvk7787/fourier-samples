@@ -82,45 +82,6 @@ def test_two_toms_are_two_drums_when_the_pack_has_them():
     assert names(S._spread_pick(c, 1)) == ["Qzv Tom Low 7.wav"]
 
 
-def _hat_master(tmp_path, band, src_seconds):
-    import json
-
-    import soundfile as sf
-
-    from .test_taxonomy import _with_bands
-    from .test_verify import SR, _clean, _hit, _master
-    root, store = _master(tmp_path, _clean() + [("HATS", f"{band}-qzv", "Hat 05.wav", _hit(0.1), "V1/P/Hat 05.wav")])
-    src = tmp_path / "Hat 05.wav"                   # the source: the same hit, then silence
-    y = _hit(0.1)
-    sf.write(src, list(y) + [0.0] * int(SR * (src_seconds - 0.1)), SR)
-    _with_bands(root, "HATS", {"Hat 05.wav": {"band": band}}, {f"{band}-qzv": band})
-    mp = tmp_path / "master" / "manifest.json"
-    m = json.loads(mp.read_text())
-    for e in m["categories"]["HATS"]["entries"]:
-        e["src"] = str(src)
-    mp.write_text(json.dumps(m))
-    return root, store, str(src)
-
-
-def _band_fails(root, store, hat_s=None):
-    from fourier.packs.verify import FAIL, _Ctx, check_bands
-    ctx = _Ctx(root, store_path=store)
-    ctx.hat_s = hat_s
-    return [r.detail for r in check_bands(ctx) if r.level == FAIL and r.check == "HATS files are in the right hat band"]
-
-
-def test_verify_judges_a_hat_by_how_long_it_sounds(tmp_path):
-    # with the database: as the build judged it
-    root, store, src = _hat_master(tmp_path / "a", "open", 1.4)
-    assert _band_fails(root, store, {src: C._hat_seconds(1.4, 5.0, 95.0)})
-    root, store, src = _hat_master(tmp_path / "b", "closed", 1.4)
-    assert not _band_fails(root, store, {src: C._hat_seconds(1.4, 5.0, 95.0)})
-    # without it: somewhere between the trimmed export and the source
-    assert not _band_fails(root, store)
-    root, store, src = _hat_master(tmp_path / "c", "open", 0.1)
-    assert _band_fails(root, store)
-
-
 def test_acoustic_kit_pins_follow_the_same_pick(monkeypatch):
     import re
     monkeypatch.setattr(S, "KIT_ACOUSTIC_PACKS", re.compile(r"^Acme/Qzv"))

@@ -1,4 +1,4 @@
-"""Derived sets (packs/sets.py): slice metrics, kits, SLICE copies, verify."""
+"""Derived sets (packs/sets.py): slice metrics, kits, SLICE copies, and verify's check that they're copies."""
 import pytest
 import json
 import os
@@ -140,17 +140,17 @@ def test_kit_needs_required_roles(tmp_path):
 
 
 def test_verify_checks_sets(tmp_path):
-    from fourier.packs.verify import _Ctx, check_manifest, check_sets, FAIL, PASS
+    from fourier.packs.verify import FAIL, PASS
+    from fourier.packs.verify.master import Master, check_files, check_sets
     root = _master(tmp_path)
     S.build_sets(root, log=lambda *a: None)
-    ctx = _Ctx(root, store_path=str(tmp_path / "none.json"))
-    res = list(check_manifest(ctx)) + list(check_sets(ctx))
+    m = Master(root, store_path=str(tmp_path / "none.json"))
+    res = list(check_files(m)) + list(check_sets(m))
     assert all(r.level == PASS for r in res), [(r.check, r.detail) for r in res if r.level != PASS]
     # a copy that drifted from its source fails
     f = next((root / "KITS").rglob("*.wav"))
     f.unlink(); sf.write(str(f), np.zeros(100), SR)
-    ctx = _Ctx(root, store_path=str(tmp_path / "none.json"))
-    assert any(r.level == FAIL for r in check_sets(ctx))
+    assert any(r.level == FAIL for r in check_sets(Master(root, store_path=str(tmp_path / "none.json"))))
 
 
 def test_derived_dirs_render_first():
@@ -228,7 +228,8 @@ def test_slice_ready_needs_whole_short_bars():
 
 def test_kit_slots_turned_down_to_their_role_level(tmp_path):
     from fourier.packs.curate import _short_term_db
-    from fourier.packs.verify import _Ctx, check_sets, FAIL, PASS
+    from fourier.packs.verify import FAIL, PASS
+    from fourier.packs.verify.master import Master, check_sets
     root = _master(tmp_path)
     man = manifests.read(root / "manifest.json")
     loud = 0.89 * np.sin(np.arange(8000) * 0.02) * np.exp(-np.arange(8000) / 4000.0)  # a hot kick
@@ -246,8 +247,7 @@ def test_kit_slots_turned_down_to_their_role_level(tmp_path):
     # quiet slots stay byte-identical copies
     hat = next(e for e in s["KITS"]["entries"] if e["came_from"].startswith("HATS/"))
     assert "gain_db" not in hat
-    ctx = _Ctx(root, store_path=str(tmp_path / "none.json"))
-    res = list(check_sets(ctx))
+    res = list(check_sets(Master(root, store_path=str(tmp_path / "none.json"))))
     assert all(r.level == PASS for r in res), [(r.check, r.detail) for r in res if r.level != PASS]
     # a kit file that doesn't match its recorded gain fails
     man = manifests.read(root / "manifest.json")
@@ -255,7 +255,7 @@ def test_kit_slots_turned_down_to_their_role_level(tmp_path):
         if e.get("gain_db"):
             e["gain_db"] += 2.0
     (root / "manifest.json").write_text(json.dumps(man))
-    assert any(r.level == FAIL for r in check_sets(_Ctx(root, store_path=str(tmp_path / "none.json"))))
+    assert any(r.level == FAIL for r in check_sets(Master(root, store_path=str(tmp_path / "none.json"))))
 
 
 def test_wide_kit_slot_levelled_as_the_m8_plays_it(tmp_path):

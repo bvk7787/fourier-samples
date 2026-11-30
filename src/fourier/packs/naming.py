@@ -606,7 +606,7 @@ def name_families(clusters, category, cfg, Zp, phrases, clap_z=CLAP_Z,
                 clusters[a]["name"] = cand
                 break
     # a name that ends in half of a hyphenated trait ("open-long" from the phrase "long hat",
-    # with "long-tail" a trait here) says the whole trait instead, as verify requires
+    # with "long-tail" a trait here) says the whole trait instead
     names = {c["name"].lower() for c in clusters}
     for c in clusters:
         whole_nm = whole_trait_ending(c["name"], dims)

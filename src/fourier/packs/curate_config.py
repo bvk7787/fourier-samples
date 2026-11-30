@@ -12,6 +12,13 @@ import re as _re
 from ..settings import for_module as _for_module
 
 from .. import taxonomy as _taxonomy
+# the numbers verify holds the master to too (one source for both)
+from .limits import (DUR_CAP as DUR_CAP, EDGE_HOT_DB as EDGE_HOT_DB, END_HOT_DB as END_HOT_DB,
+                     FOLDER_MAX as FOLDER_MAX, PHASE_FIX_CORR as PHASE_FIX_CORR,
+                     PHASE_FIX_DRUM_CATS as PHASE_FIX_DRUM_CATS, PHASE_FIX_DRUM_CORR as PHASE_FIX_DRUM_CORR,
+                     PHASE_FIX_DRUM_LOSS_DB as PHASE_FIX_DRUM_LOSS_DB, PHASE_FIX_LOSS_DB as PHASE_FIX_LOSS_DB,
+                     QUIET_RMS_DB as QUIET_RMS_DB, RETUNE_MAX_SEMIS as RETUNE_MAX_SEMIS,
+                     WAVE_MAX_DUR as WAVE_MAX_DUR, WAVE_MIN_SAMPLES as WAVE_MIN_SAMPLES)
 _setting = _for_module("curate_config")   # a setting: fourier/settings.py SETTABLE
 
 # Categories a library overlay adds, {NAME: entry} (a library rule; usually an overlay's
@@ -285,20 +292,12 @@ WAVE_KIT_CYCLE_MAX_S = 0.012
 # Longer files in a wave folder are wavetables for a wavetable synth (a common format is 2048
 # samples a frame, up to 256 frames): out of scope like impulse responses, in no category
 # (rules._is_long_wavetable), since a sampler plays one as a frame-stepped buzz.
-WAVE_MAX_DUR = 1.0
-WAVE_MIN_SAMPLES = 256          # shorter cycles are too coarse to use
+# (WAVE_MAX_DUR, 1 s, and WAVE_MIN_SAMPLES, 256: limits.py)
 WAVE_SINGLE_MAX_SAMPLES = 4097     # up to one 4096-sample frame: "cycle"; longer: "table"
 WAVE_PHRASES = _tax.prompts("WAVES")
 WAVE_DIMS = [("br", ("dark", "bright")), ("noi", ("smooth", "gritty")), ("har", ("inharmonic", "pure"))]
 
-# Length caps (s) per category: a very long "bass", "pad" or ride costs sample RAM on
-# the device (the Digitakt II has 400 MB per project) and isn't the one-shot the folder
-# promises. PIANO/ACOUSTIC keep their dur_max (30 s).
-DUR_CAP = {
-    "KICKS": 4.0, "SNARES": 3.0, "CLAPS": 3.0, "HATS": 4.0, "TOMS": 5.0, "PERC": 4.0,
-    "CYMBALS": 12.0, "SUB": 8.0, "SYNTH": 10.0, "STABS": 4.0, "PADS": 20.0,
-    "VOX": 20.0, "BLIPS": 3.0, "FX": 30.0,
-}
+# Length caps per category (DUR_CAP: limits.py). PIANO/ACOUSTIC keep their dur_max (30 s).
 # A bpm in the name marks a loop or phrase; keep those out of one-shot folders. FX is
 # exempt (tempo-named risers and sweeps are one-shots meant to line up with a bar).
 BPM_NAME_RE = _re.compile(
@@ -689,16 +688,12 @@ HIT_LEAD_FLOOR_DB = -40.0
 for _c in ("KICKS", "SNARES", "CLAPS", "TOMS"):
     CATEGORIES[_c].setdefault("trim_lead_db", HIT_LEAD_FLOOR_DB)
 # A stereo file whose channels nearly cancel (one flipped) keeps its louder channel
-# (summed to mono it can lose tens of dB); a partly flipped one warns.
-PHASE_FIX_CORR = -0.8
-PHASE_FIX_LOSS_DB = 10.0
-PHASE_WARN_CORR = -0.3
+# (summed to mono it can lose tens of dB); verify warns on a partly flipped one.
+# (PHASE_FIX_CORR -0.8, PHASE_FIX_LOSS_DB 10 dB and PHASE_WARN_CORR -0.3: limits.py)
 # Drums and drum loops are held to a stricter line: a hat or snare that loses 4.5 dB summed to
 # mono plays thin on a mono system, and anti-phase width is rarely the point of a drum. Ordinary
 # wide stereo (uncorrelated channels lose 3 dB) stays stereo.
-PHASE_FIX_DRUM_CATS = {"KICKS", "SNARES", "CLAPS", "HATS", "CYMBALS", "TOMS", "PERC", "DRUMLOOPS"}
-PHASE_FIX_DRUM_CORR = -0.3
-PHASE_FIX_DRUM_LOSS_DB = 4.5
+# (PHASE_FIX_DRUM_CATS, PHASE_FIX_DRUM_CORR -0.3 and PHASE_FIX_DRUM_LOSS_DB 4.5 dB: limits.py)
 
 
 def phase_fix_limits(category: str | None) -> tuple[float, float]:
@@ -935,7 +930,7 @@ NAME_OVERRIDE_VETO = _re.compile(r"(?<![a-z])claves?(?![a-z])")
 # Clustering asks for at most FOLDER_MAX families (a category's kmax is capped by it) and each folder may hold up to curate.MAX_PER_FAMILY (120) files, so the
 # budget fits. Banded categories merge a band's nearest folders when rounding overshoots.
 # DRUMLOOPS keeps its tempo ranges (one or more folders each), so it gets more.
-FOLDER_MAX = 12
+# FOLDER_MAX (12): limits.py
 # ...and a small category gets about one folder per FOLDER_TARGET_FILES files (at least
 # FOLDER_MIN), so a small category isn't split 8 ways. Only lowers a category's folder
 # count, never raises it.
@@ -1174,7 +1169,7 @@ KEY_NOISE_CATS = {"SUB", "SYNTH", "STABS", "PADS", "PIANO", "ACOUSTIC", "VOX"}
 
 # Near-silent one-shots: a peak-normalized one-shot whose RMS stays under this is mostly
 # silence (an empty file, a faint brushes sweep). Not exported.
-QUIET_RMS_DB = -38.0
+# (QUIET_RMS_DB, -38 dBFS: limits.py)
 # Tonal one-shots are retuned to C at export, so any sample plays in key from the same
 # note on the Digitakt / M8 / Live. The root comes from the filename's note ("C#3", "Dbmaj7"); the detected pitch is trusted only
 # in the categories where it tends to agree with named notes (RETUNE_DETECT_CATS; bass and
@@ -1189,7 +1184,7 @@ RETUNE_CATS = {"SUB", "SYNTH", "STABS", "PADS", "PIANO", "ACOUSTIC", "VOX"}
 RETUNE_DETECT_CATS = {"SYNTH", "PIANO", "VOX"}
 PITCH_VOICED_MIN = 0.5      # a named note is checked against pYIN when half the frames are voiced
 PITCH_SPREAD_MAX = 0.5      # ...and their pitch sits within this many semitones (interquartile)
-RETUNE_MAX_SEMIS = {"VOX": 3.0, "PIANO": 3.0, "ACOUSTIC": 3.0}
+# (RETUNE_MAX_SEMIS: limits.py)
 # Stereo only where it's real: kicks and bass are mono (stereo lows are
 # mud), and a stereo file whose sides are under NEAR_MONO_SIDE_DB of its middle is mono in
 # all but name. Everything else keeps its width.
@@ -1228,12 +1223,12 @@ FAMILY_NAME_MAX = _setting("FAMILY_NAME_MAX", 44)
 # A one-shot whose end is still loud (last 10 ms above this, dB below peak) gets an
 # END_FADE_MS fade-out: a source cut off while still sounding clicks (pads, synths and
 # basses most often).
-END_HOT_DB = -40.0
+# (END_HOT_DB, -40 dB: limits.py)
 LOOP_LIMIT_DB = 3.0     # a loop's peaks may be limited by up to this to reach LOOP_RMS_DB
 LIMIT_MS = 5.0          # ...with a smooth gain: about this attack and release
 DRUM_LEVEL_CATS = {"KICKS", "SNARES", "CLAPS", "HATS", "CYMBALS", "TOMS", "PERC"}
 DRUM_LEVEL_OVER_DB = 3.0   # a drum hit more than this over its folder's median comes down to it
-EDGE_HOT_DB = -40.0     # a file starting (or a loop ending) above this, relative to peak, gets an edge fade
+# (EDGE_HOT_DB, -40 dB: limits.py) a file starting, or a loop ending, above it gets an edge fade
 EDGE_FADE_MS = 0.5      # ...this long: 22 samples at 44.1 kHz, under a transient's rise
 END_FADE_MS = 10.0
 # A one-shot's tail is judged on a 10 ms RMS envelope (like instrument tails): judged
@@ -1351,11 +1346,10 @@ NAME_RESERVED = _setting("NAME_RESERVED", [])   # library: [((substring, ...), c
 # its slot under the budget, and each rule may make up at most OVERRIDE_MAX_SHARE of
 # the target's candidate pool (CLAP-spread subset; pool share tracks output share,
 # as with the vendor cap), so a keyword matching a big new pack cannot flood its target.
-# verify --quick warns on a breach.
 OVERRIDE_MAX_SHARE = 0.10
 
 # Instrument-kind categories (PIANO, ACOUSTIC) are pack/name-selected and skip the
 # vendor cap, so one pack could dominate. Each vendor/pack (two folders under
 # the library root, so one vendor's two piano packs count separately) may supply
-# at most this share of the candidate pool. verify --quick warns on a breach.
+# at most this share of the candidate pool.
 INSTRUMENT_PACK_MAX_SHARE = 0.20

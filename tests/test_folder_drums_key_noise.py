@@ -1,7 +1,7 @@
 """A drum hit named only by its folder ("Drum Hits/017.wav", rules._drum_folder_wins) isn't an
 acoustic or organ instrument's, and a key or pedal noise recorded beside an instrument's notes
 ("Key Release", "Key Press", rules._key_noise_named) stays out of the tonal categories: the
-build (compute_homes, _select_records), why and verify."""
+build (compute_homes, _select_records) and why."""
 import re
 
 import numpy as np
@@ -11,8 +11,6 @@ from fourier.packs import curate as C
 from fourier.packs.curate_config import CATEGORIES, DRUM_HITS_FOLDER_RE
 
 from .test_curate import _row as _srow
-from .test_routing_names import _verify_fails
-from .test_verify import _clean, _hit
 
 TOM = ({"class.oneshot", "tom"}, ["One Shot", "Timpani"])
 
@@ -74,17 +72,6 @@ def test_why_homes_a_folder_named_drum_hit_with_the_drums(tmp_path):
     assert w.decided == ("drum_folder", "TOMS"), w.matched
     w = explain_row(row("Acme/Qzv/Timpani/017_QXV.WAV"), store_path=str(tmp_path / "none.json"))
     assert w.decided[1] == "ACOUSTIC", w.matched
-
-
-DRUM_CHECK = "files named as a drum (or a scratch) live in that category"
-
-
-def test_verify_a_folder_named_drum_hit_in_acoustic(tmp_path):
-    labels = {"017_QXV.wav": TOM}
-    bad = _clean() + [("ACOUSTIC", "mallet", "017_QXV.wav", _hit(), "V4/P/Drum Hits/017_QXV.wav")]
-    assert DRUM_CHECK in _verify_fails(tmp_path / "a", bad, labels)
-    ok = _clean() + [("ACOUSTIC", "mallet", "017_QXV.wav", _hit(), "V4/P/Timpani/017_QXV.wav")]
-    assert DRUM_CHECK not in _verify_fails(tmp_path / "b", ok, labels)
 
 
 # --- key and pedal noises ---------------------------------------------------------------------
@@ -181,11 +168,3 @@ def test_pedal_and_noise_folders_go_by_the_notes_beside_them(monkeypatch):
     assert why.get("key_noise") == {4: None}, why
 
 
-KEY_CHECK = "no key or pedal noises in the tonal categories"
-
-
-def test_verify_a_key_noise_in_piano(tmp_path):
-    bad = _clean() + [("PIANO", "organ", "Vqx_Keypresses_7.wav", _hit(), "V4/P/Vqx Keypresses 7.wav")]
-    assert KEY_CHECK in _verify_fails(tmp_path / "a", bad, {})
-    ok = _clean() + [("PIANO", "organ", "Vqx_Ocarina_G4_rel.wav", _hit(), "V4/P/Vqx Ocarina G4 rel.wav")]
-    assert KEY_CHECK not in _verify_fails(tmp_path / "b", ok, {})

@@ -212,17 +212,16 @@ def test_a_phase_fixed_file_keeps_its_peak(tmp_path, kind, kept_peak):
 
 # --- 6: verify checks the sets' out_md5 ------------------------------------------------------
 def test_verify_checks_a_set_files_md5(tmp_path):
-    from fourier.packs.verify import check_manifest
+    from fourier.packs.verify.master import check_files
     f = tmp_path / "KITS" / "kit-x" / "a.wav"
     f.parent.mkdir(parents=True)
     f.write_bytes(b"x")
     good = hashlib.md5(b"x").hexdigest()
     for md5, status in ((good, "PASS"), ("0" * 32, "FAIL")):
-        ctx = SimpleNamespace(root=tmp_path, entries=[],
-                              set_entries=[("KITS", {"out": "kit-x/a.wav", "out_md5": md5})],
-                              path=lambda c, e: tmp_path / c / e["out"])
-        got = {r.check: r for r in check_manifest(ctx)}
-        assert got["out_md5 matches every file"].level == status
+        m = SimpleNamespace(root=tmp_path, entries=[], sets=[("KITS", {"out": "kit-x/a.wav", "out_md5": md5})],
+                            path=lambda c, e: tmp_path / c / e["out"])
+        got = {r.check: r for r in check_files(m)}
+        assert got["every file's audio matches its out_md5"].level == status
 
 
 def test_a_phase_fixed_one_shot_stays_under_its_rms_ceiling(tmp_path):

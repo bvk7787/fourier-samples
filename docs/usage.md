@@ -18,7 +18,7 @@ is always current.
 | | `releases` | Lists the releases on disk, which is latest, and each one's notes |
 | Look inside | `open` | Opens the master, `report`, a device's render, the releases, the logs or the home (`--print`: the path) |
 | | `why` | Says where a sample landed and why (`--detail`, `--rules`) |
-| | `verify` | Checks every curation rule on the master (`--render DEVICE`, `--quick`, `--detail`) |
+| | `verify` | Checks the master's outcomes: files, limits, ratings, audio (`--render DEVICE`, `--quick`, `--detail`) |
 | | `diff` | Shows what changed between two builds |
 | Settings | `config` | `edit` opens fourier.toml, `show` what's in effect, `explain NAME` what a setting does |
 | | `devices` | The device profiles: `list` and `show ID` |

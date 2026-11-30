@@ -184,44 +184,6 @@ def test_rating_reach_reads_the_hashes_of_the_rated_files_editions(tmp_path):
         sess._engine = sess._SessionLocal = None
 
 
-def test_verify_reads_the_same_reach(tmp_path):
-    """check_ratings and the drum-name check see a byte copy of a rated file's edition as the
-    build does."""
-    import json
-
-    import numpy as np
-    import soundfile as sf
-
-    from fourier.db import session as sess
-    from fourier.packs.verify import FAIL, PASS, _Ctx, check_ratings, check_routing
-    _library_db(tmp_path, EDITION_ROWS)
-
-    def ctx(d, cat, verdict):
-        root = d / "master"
-        (root / cat / "dark").mkdir(parents=True)
-        sf.write(root / cat / "dark" / "BD_Qzv_Vrrb_07.wav", np.zeros(2205, dtype="float32") + 0.1, 44100)
-        e = {"family": "dark", "out": "dark/BD_Qzv_Vrrb_07.wav", "src": COPY}
-        (root / "manifest.json").write_text(json.dumps({"categories": {cat: {"entries": [e]}}}))
-        store = d / "ratings.json"
-        store.write_text(json.dumps({"version": 1, "ratings": {RATED: {"category": "KICKS", "verdict": verdict}}}))
-        return _Ctx(str(root), store_path=str(store), prof={COPY: (1, 0.0, 0.0, "hE")})
-
-    def level(res, check):
-        return [r.level for r in res if r.check.startswith(check)][0]
-    try:
-        C._REACH.clear()
-        res = list(check_ratings(ctx(tmp_path / "a", "STABS", "drop")))
-        assert level(res, "no Drop in the master") == FAIL
-        assert "Qzv Boom Thud Lo.wav" in [r for r in res if r.check.startswith("no Drop")][0].detail
-        C._REACH.clear()
-        # named as a kick, outside KICKS: its edition's Misfiled out of KICKS says it's no kick
-        res = list(check_routing(ctx(tmp_path / "b", "TOMS", "misfiled")))
-        assert level(res, "files named as a drum") == PASS
-    finally:
-        C._REACH.clear()
-        sess._engine = sess._SessionLocal = None
-
-
 def test_review_rate_set_flag(tmp_path):
     from click.testing import CliRunner
 
