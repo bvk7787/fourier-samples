@@ -40,9 +40,11 @@ import shutil
 import threading
 from collections import Counter, defaultdict
 from contextlib import nullcontext
+from dataclasses import dataclass
 from functools import lru_cache
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 from sqlalchemy import func, select, text
@@ -3938,6 +3940,78 @@ def _quiet_release(r, note_rms, rel=None) -> bool:
     return bool(ref and v is not None and (v <= 0 or 20.0 * np.log10(v / ref) <= -RELEASE_QUIET_DB))
 
 
+@dataclass
+class _Gate:
+    """What _select_records' steps share: the category's settings, its gates' anchors and the
+    ratings (set once by _gate_setup), and the pool so far (rec, the copies seen, the loops
+    held for the floor, stats)."""
+    # the inputs (_select_records' arguments, passed in this order)
+    rows: list                  # the candidate rows (Keeps here first, once _gate_setup sorts them)
+    cfg: dict                   # CATEGORIES[category]
+    emb_n: Any                  # unit CLAP embeddings, one row per indexed sample
+    id2row: dict                # sample id -> its row in emb_n
+    homes: Any                  # sample id -> home category (compute_homes), or None
+    support: Any
+    category: Any
+    routed_ids: Any             # ids routed in from another classifier bucket (capped share)
+    wave_hashes: Any
+    mirrors: Any                # paths of copies in a mirror folder
+    floor: int                  # the category's minimum
+    why: dict | None            # {reason: {sample id: detail}}, filled as rows are left out
+    gate_scores: dict | None    # the `gate` argument: {sample id: [score, anti score, ...]}
+    prev: set | None            # the previous build's sources here
+    # set by _gate_setup
+    noise: Any = None           # the category's noise-name regex
+    stats: Any = None           # {stat key: count}, returned to build_taxonomy
+    use_home: bool = False      # the home filter applies (oneshot or loop, with homes)
+    nmin: Any = None            # the note window (MIDI), or None
+    nmax: Any = None
+    guard_mode: Any = None      # the mislabeled-loop guard's mode
+    chain_mode: Any = None      # the sample-chain guard's mode
+    gated: bool = False         # a CLAP-gated category (it has anti prompts)
+    break_anchor: Any = None    # ...its prompts' unit mean
+    anti_anchor: Any = None     # ...and its anti prompts'
+    excl: bool = False          # the category has exclude_phrases
+    ex_anchor: Any = None       # ...their unit mean
+    ex_anti: Any = None         # ...and their anti prompts'
+    clsrc: bool = False         # CLAP may place a file with the instrument (clap_source)
+    pia_anchor: Any = None      # ...the instrument prompts' unit mean
+    pia_anti: Any = None        # ...and its clap_anti prompts'
+    pins: Any = None            # path -> the category a Keep pins it to
+    reach: Any = None           # where each rating reaches (identity.Reach)
+    drops: Any = None           # paths rated Drop
+    misfiled: Any = None        # rated and detected Misfiled verdicts (_misfiled_index)
+    prev_here: Any = None       # the previous build's files in this category
+    phrases_on: bool = False    # PHRASES is a category
+    note_rms: Any = None        # folder -> its notes' median RMS (_quiet_release)
+    soft: bool = False          # the soft-layer rule applies
+    set_peak: Any = None        # multisample set -> its loudest peak (dBFS)
+    # the pool so far
+    rec: Any = None             # the admitted candidates (_mkrec dicts)
+    seen_hash: Any = None       # byte hashes admitted (_Seen)
+    seen_ck: Any = None         # content keys admitted (pack, stem, duration)
+    fm: Any = None              # nameable vendors' packs in the pool (may name a folder)
+    held: Any = None            # loops only the CLAP gate kept out, for the floor
+    # set by _settle_pool
+    pinned: Any = None          # the pool's Keeps, restored after the caps
+
+    def out(self, r, reason, detail=None):
+        if self.why is not None:
+            self.why.setdefault(reason, {})[r.id] = detail
+
+    def out_prev(self, r, reason, detail=None):
+        if self.prev and r.path in self.prev:
+            self.out(r, reason, detail)
+
+    def gone(self, before, after, reason, detail=None):
+        if self.why is not None:
+            kept = {d["id"] for d in after}
+            for d in before:
+                if d["id"] not in kept:
+                    self.why.setdefault(reason, {})[d["id"]] = detail(d) if callable(detail) else detail
+        return after
+
+
 def _select_records(rows, cfg, emb_n, id2row, homes=None, support=None, category=None,
                     routed_ids=None, wave_hashes=None, mirrors=None, floor=0, why=None, gate=None, prev=None):
     """Home filter, noise filter, byte-hash + content-twin dedup, CLAP gates,
@@ -3954,497 +4028,599 @@ def _select_records(rows, cfg, emb_n, id2row, homes=None, support=None, category
     `prev`: the previous build's sources here (paths as they are now); a row that only
     routing or the category's own scope keeps out (homed_elsewhere, not_instrument, ...) is
     recorded in `why` for these only, which is what a build's changelog explains (`fourier
-    why` replays routing for the rest), so the why log stays small."""
-    noise = re.compile(cfg["noise"], re.I)
+    why` replays routing for the rest), so the why log stays small.
 
-    def _out(r, reason, detail=None):
-        if why is not None:
-            why.setdefault(reason, {})[r.id] = detail
+    Each row passes the steps below in order, and the first that leaves it out says why."""
+    g = _Gate(rows, cfg, emb_n, id2row, homes, support, category, routed_ids, wave_hashes,
+              mirrors, floor, why, gate, prev)
+    _gate_setup(g)
+    for r in g.rows:
+        if _out_as_file(g, r) or _out_by_rating_or_reservation(g, r):
+            continue
+        if _homed_by_keep_or_override(g, r):
+            continue
+        if _out_by_home_or_guard(g, r):
+            continue
+        rel = r.rel_path or (r.path or "")
+        if _out_as_demo(g, r, rel):
+            continue
+        pack = _pack_of(r.rel_path, r.path)
+        if _out_of_scope(g, r, rel, pack) or _out_of_instrument(g, r, rel, pack):
+            continue
+        g.stats["total"] += 1
+        if _out_by_clap(g, r, rel, pack) or _out_as_silent(g, r):
+            continue
+        if _copy_of_seen(g, r, pack):
+            continue
+        g.rec.append(_mkrec(r, pack, rel, category, support, id2row))
+    _settle_pool(g)
+    _cap_pool(g)
+    rec = _restore_pins(g.rec, g.pinned)
+    if why is not None:            # a restored Keep isn't out
+        for d in g.pinned:
+            for got in why.values():
+                got.pop(d["id"], None)
+    return rec, g.fm, g.stats
 
-    def _out_prev(r, reason, detail=None):
-        if prev and r.path in prev:
-            _out(r, reason, detail)
 
-    stats = dict(twins=0, gated_out=0, total=0, near_dup=0, note_gated=0, loop_gated=0,
-                 nondrum_gated=0)
-    use_home = cfg["kind"] in ("oneshot", "loop") and homes is not None
-    nmin, nmax = _note_window(category, cfg)
-    guard_mode = _loop_guard_mode(category, cfg)
-    chain_mode = _chain_guard_mode(category, cfg)
+def _gate_setup(g: _Gate) -> None:
+    """Sets the category's gates (note window, loop and chain guards, the CLAP anchors), reads
+    the ratings, and puts this category's Keeps first."""
+    cfg, category, rows = g.cfg, g.category, g.rows
+    g.noise = re.compile(cfg["noise"], re.I)
+    g.stats = dict(twins=0, gated_out=0, total=0, near_dup=0, note_gated=0, loop_gated=0,
+                   nondrum_gated=0)
+    g.use_home = cfg["kind"] in ("oneshot", "loop") and g.homes is not None
+    g.nmin, g.nmax = _note_window(category, cfg)
+    g.guard_mode = _loop_guard_mode(category, cfg)
+    g.chain_mode = _chain_guard_mode(category, cfg)
 
-    gated = bool(cfg.get("anti"))
-    if gated:
+    g.gated = bool(cfg.get("anti"))
+    if g.gated:
         Tb = np.stack([embed_text(p) for p in cfg["phrases"]])
         Ta = np.stack([embed_text(p) for p in cfg["anti"]])
         break_anchor = Tb.mean(0); break_anchor /= np.linalg.norm(break_anchor) + 1e-9
         anti_anchor = Ta.mean(0); anti_anchor /= np.linalg.norm(anti_anchor) + 1e-9
+        g.break_anchor, g.anti_anchor = break_anchor, anti_anchor
 
-    excl = bool(cfg.get("exclude_phrases"))
-    if excl:
+    g.excl = bool(cfg.get("exclude_phrases"))
+    if g.excl:
         Te = np.stack([embed_text(p) for p in cfg["exclude_phrases"]])
         Tx = np.stack([embed_text(p) for p in cfg["exclude_anti"]])
         ex_anchor = Te.mean(0); ex_anchor /= np.linalg.norm(ex_anchor) + 1e-9
         ex_anti = Tx.mean(0); ex_anti /= np.linalg.norm(ex_anti) + 1e-9
+        g.ex_anchor, g.ex_anti = ex_anchor, ex_anti
 
-    clsrc = bool(cfg.get("clap_source"))
-    if clsrc:
+    g.clsrc = bool(cfg.get("clap_source"))
+    if g.clsrc:
         Tp = np.stack([embed_text(p) for p in cfg["phrases"]])
         Tpa = np.stack([embed_text(p) for p in cfg["clap_anti"]])
         pia_anchor = Tp.mean(0); pia_anchor /= np.linalg.norm(pia_anchor) + 1e-9
         pia_anti = Tpa.mean(0); pia_anti /= np.linalg.norm(pia_anti) + 1e-9
+        g.pia_anchor, g.pia_anti = pia_anchor, pia_anti
 
     from .ratings import keep_pins, misfiled_map
-    pins = keep_pins()
+    pins = g.pins = keep_pins()
     # a rating reaches its file's byte copies and editions (and a set-wide one its set); a
     # dropped note's slot never refills from its own set (identity.Reach)
-    reach = _rating_reach()
-    drops = reach.drops
-    misfiled = _misfiled_index(misfiled_map(), emb_n, id2row)
-    _prev_here = set().union(*_previous_families(category).values()) \
+    g.reach = _rating_reach()
+    g.drops = g.reach.drops
+    g.misfiled = _misfiled_index(misfiled_map(), g.emb_n, g.id2row)
+    g.prev_here = set().union(*_previous_families(category).values()) \
         if category and _previous_families(category) else set()
-    rec, seen_hash, seen_ck, fm = [], _Seen(), set(), set()
-    held = []                    # (score margin, row, pack, rel): gated by CLAP alone (the floor)
-    phrases_on = PHRASES_CATEGORY in CATEGORIES
+    g.rec, g.seen_hash, g.seen_ck, g.fm = [], _Seen(), set(), set()
+    g.held = []                  # (score margin, row, pack, rel): gated by CLAP alone (the floor)
+    g.phrases_on = PHRASES_CATEGORY in CATEGORIES
     # Keeps pinned here go first, so an unpinned byte-identical or content twin can't
     # claim the dedup slot and knock the pinned file out (stable: order otherwise kept)
     if category and pins:
-        rows = sorted(rows, key=lambda r: pins.get(r.path) != category)
+        rows = g.rows = sorted(rows, key=lambda r: pins.get(r.path) != category)
     # each folder's median level of its notes (no release word), for the release-take rule
-    _note_rms = _folder_note_rms(rows) if category in KEY_NOISE_CATS else {}
+    g.note_rms = _folder_note_rms(rows) if category in KEY_NOISE_CATS else {}
     # the loudest source peak of each multisample set, for the soft-layer rule
-    _soft = cfg["kind"] in ("oneshot", "gated", "instrument")
-    set_peak = {}
-    if _soft:
+    g.soft = cfg["kind"] in ("oneshot", "gated", "instrument")
+    set_peak = g.set_peak = {}
+    if g.soft:
         for r in rows:
             pk = getattr(r, "peak_db", None)
             k = _sibling_key(r.path) if pk is not None else None
             if k is not None and pk > set_peak.get(k, -1e9):
                 set_peak[k] = pk
-    for r in rows:
-        if r.id not in id2row or not r.path or (noise.search(r.filename or "")
-                                                and pins.get(r.path) != category):
-            _out_prev(r, "noise_named" if r.id in id2row else "not_analyzed")
-            continue
-        if mirrors and r.path in mirrors:
-            stats["mirror_copies"] = stats.get("mirror_copies", 0) + 1
-            _out(r, "mirror_copies")
-            continue                     # a copy in a mirror folder
-        _sx = _style_excluded(r.rel_path or r.path, cfg["path_exclude"]) if cfg.get("path_exclude") else None
-        if _sx:
-            stats["style_excluded"] = stats.get("style_excluded", 0) + 1
-            _out(r, "style_excluded", _sx)
-            continue
-        _pk = getattr(r, "peak_db", None)
-        if _soft and _pk is not None and _pk < SOFT_LAYER_PEAK_DB and pins.get(r.path) != category:
-            _k = _sibling_key(r.path)
-            if _k is not None and set_peak.get(_k, -1e9) >= max(SOFT_LAYER_PEAK_DB, _pk + SOFT_LAYER_GAP_DB):
-                stats["soft_layers"] = stats.get("soft_layers", 0) + 1
-                _out(r, "soft_layers", round(float(_pk), 1))
-                continue                 # too quiet to normalize, and a louder take exists
-        if _is_ir(r.rel_path, r.path):
-            stats["impulse_responses"] = stats.get("impulse_responses", 0) + 1
-            _out(r, "ir_preview", "impulse response")
-            continue                     # a reverb impulse response: never a sample to play
-        if _is_preview(r.rel_path, r.path):
-            stats["previews"] = stats.get("previews", 0) + 1
-            _out(r, "ir_preview", "preview")
-            continue                     # a preset / kit preview render: a demo, not a sample
-        if _is_long_wavetable(r.rel_path or library_rel(r.path or ""), r.duration_s):
-            stats["long_wavetables"] = stats.get("long_wavetables", 0) + 1
-            _out(r, "long_wavetable", [round(float(r.duration_s), 2), WAVE_MAX_DUR])
-            continue                     # a wavetable for a wavetable synth: never a sample to play
-        # hygiene: drop clipped samples and corrupt multi-minute files (said in the why log of
-        # the category the file is homed in, and of one the previous build had it in). A Keep
-        # in this category wins over the clipping flag: you listened to it there (a file
-        # clipped and then normalized, which the flat-top rule now flags, may sound as meant)
-        _kept_clipped = r.is_clipped and not (r.duration_s and r.duration_s > MAX_SECONDS) \
-            and pins.get(r.path) == category
-        if _kept_clipped:
-            stats["kept_clipped"] = stats.get("kept_clipped", 0) + 1
-        elif r.is_clipped or (r.duration_s and r.duration_s > MAX_SECONDS):
-            if not use_home or homes.get(r.id) == category or (prev and r.path in prev):
-                _out(r, "hygiene", "clipped" if r.is_clipped else "over 60 s")
-            continue
-        if r.path in drops:
-            stats["dropped"] = stats.get("dropped", 0) + 1
-            _out(r, "rated_drop")
-            continue                     # rated Drop: out of every category
-        _dsrc = reach.dropped(r.path, r.file_hash, r.duration_s) if pins.get(r.path) != category else None
+
+
+def _out_as_file(g: _Gate, r) -> bool:
+    """Leaves out a file that is no sample to play here: noise by name, a mirror copy, off
+    style, a soft layer, an impulse response, a preview, a long wavetable, clipped or too long."""
+    cfg, category, pins, stats, prev = g.cfg, g.category, g.pins, g.stats, g.prev
+    _out, _out_prev = g.out, g.out_prev
+    if r.id not in g.id2row or not r.path or (g.noise.search(r.filename or "")
+                                              and pins.get(r.path) != category):
+        _out_prev(r, "noise_named" if r.id in g.id2row else "not_analyzed")
+        return True
+    if g.mirrors and r.path in g.mirrors:
+        stats["mirror_copies"] = stats.get("mirror_copies", 0) + 1
+        _out(r, "mirror_copies")
+        return True                      # a copy in a mirror folder
+    _sx = _style_excluded(r.rel_path or r.path, cfg["path_exclude"]) if cfg.get("path_exclude") else None
+    if _sx:
+        stats["style_excluded"] = stats.get("style_excluded", 0) + 1
+        _out(r, "style_excluded", _sx)
+        return True
+    _pk = getattr(r, "peak_db", None)
+    if g.soft and _pk is not None and _pk < SOFT_LAYER_PEAK_DB and pins.get(r.path) != category:
+        _k = _sibling_key(r.path)
+        if _k is not None and g.set_peak.get(_k, -1e9) >= max(SOFT_LAYER_PEAK_DB, _pk + SOFT_LAYER_GAP_DB):
+            stats["soft_layers"] = stats.get("soft_layers", 0) + 1
+            _out(r, "soft_layers", round(float(_pk), 1))
+            return True                  # too quiet to normalize, and a louder take exists
+    if _is_ir(r.rel_path, r.path):
+        stats["impulse_responses"] = stats.get("impulse_responses", 0) + 1
+        _out(r, "ir_preview", "impulse response")
+        return True                      # a reverb impulse response: never a sample to play
+    if _is_preview(r.rel_path, r.path):
+        stats["previews"] = stats.get("previews", 0) + 1
+        _out(r, "ir_preview", "preview")
+        return True                      # a preset / kit preview render: a demo, not a sample
+    if _is_long_wavetable(r.rel_path or library_rel(r.path or ""), r.duration_s):
+        stats["long_wavetables"] = stats.get("long_wavetables", 0) + 1
+        _out(r, "long_wavetable", [round(float(r.duration_s), 2), WAVE_MAX_DUR])
+        return True                      # a wavetable for a wavetable synth: never a sample to play
+    # hygiene: drop clipped samples and corrupt multi-minute files (said in the why log of
+    # the category the file is homed in, and of one the previous build had it in). A Keep
+    # in this category wins over the clipping flag: you listened to it there (a file
+    # clipped and then normalized, which the flat-top rule now flags, may sound as meant)
+    _kept_clipped = r.is_clipped and not (r.duration_s and r.duration_s > MAX_SECONDS) \
+        and pins.get(r.path) == category
+    if _kept_clipped:
+        stats["kept_clipped"] = stats.get("kept_clipped", 0) + 1
+    elif r.is_clipped or (r.duration_s and r.duration_s > MAX_SECONDS):
+        if not g.use_home or g.homes.get(r.id) == category or (prev and r.path in prev):
+            _out(r, "hygiene", "clipped" if r.is_clipped else "over 60 s")
+        return True
+    return False
+
+
+def _out_by_rating_or_reservation(g: _Gate, r) -> bool:
+    """Leaves out a rated Drop (or its copy, or its set's refill), a file rated Misfiled here, a
+    file whose name reserves it to another category, and a phrase outside PHRASES (or a
+    non-phrase in it)."""
+    category, pins, stats, misfiled, reach = g.category, g.pins, g.stats, g.misfiled, g.reach
+    _out, _out_prev = g.out, g.out_prev
+    if r.path in g.drops:
+        stats["dropped"] = stats.get("dropped", 0) + 1
+        _out(r, "rated_drop")
+        return True                      # rated Drop: out of every category
+    _dsrc = reach.dropped(r.path, r.file_hash, r.duration_s) if pins.get(r.path) != category else None
+    if _dsrc:
+        stats["dropped"] = stats.get("dropped", 0) + 1
+        _out(r, "rated_drop", os.path.basename(_dsrc))
+        return True                      # a copy or edition of a Drop, or in a set-wide Drop's set
+    if g.prev_here and r.path not in g.prev_here and pins.get(r.path) != category:
+        _dsrc = reach.refill_of(r.path, category)
         if _dsrc:
-            stats["dropped"] = stats.get("dropped", 0) + 1
-            _out(r, "rated_drop", os.path.basename(_dsrc))
-            continue                     # a copy or edition of a Drop, or in a set-wide Drop's set
-        if _prev_here and r.path not in _prev_here and pins.get(r.path) != category:
-            _dsrc = reach.refill_of(r.path, category)
-            if _dsrc:
-                stats["drop_set_refills"] = stats.get("drop_set_refills", 0) + 1
-                _out(r, "drop_set_refill", os.path.basename(_dsrc))
-                continue                 # would refill a dropped note's slot from its own set
-        # rated Misfiled here (itself or a sibling, by you or the detector): never back in
-        # this folder. An explicit Keep on the file itself wins over a sibling's verdict.
-        if category and pins.get(r.path) != category \
-                and category in misfiled.categories(r.path, file_hash=r.file_hash, dur=r.duration_s):
-            stats["misfiled_out"] = stats.get("misfiled_out", 0) + 1
-            _out(r, "rated_misfiled", misfiled.rated_by(r.path, category, r.file_hash, r.duration_s))
-            continue
-        _rv = _name_reserved(r.filename or "")
-        if category and _rv and _rv != category and pins.get(r.path) != category:
-            _out_prev(r, "homed_elsewhere", _rv)
-            continue                     # reserved to another category by name
-        # phrases live in PHRASES only, and PHRASES holds phrases only (a Keep wins; a phrase
-        # rated Misfiled in PHRASES may go back to a one-shot home)
-        if category and phrases_on and pins.get(r.path) != category:
-            _ph = _is_phrase(r) and PHRASES_CATEGORY not in misfiled.categories(
-                r.path, file_hash=r.file_hash, dur=r.duration_s)
-            if _ph != (category == PHRASES_CATEGORY):
-                stats["phrase_out" if _ph else "not_phrase"] = \
-                    stats.get("phrase_out" if _ph else "not_phrase", 0) + 1
-                if _ph:
-                    _out_prev(r, "homed_elsewhere", PHRASES_CATEGORY)
-                else:
-                    _out_prev(r, "not_phrase")
-                continue
-        _ovi, _ov = _row_override(r)
-        # a rated Keep pins the file to the category it was rated in (wins over overrides)
-        _pin = pins.get(r.path)
-        _home = _pin or _ov
-        if _home is not None and _home != category:
-            _out_prev(r, "homed_elsewhere", _home)
-            continue
-        if _home == category:
-            rel = r.rel_path or (r.path or "")
-            pack = _pack_of(r.rel_path, r.path)
-            # a name override still can't put a wave outside WAVES (a "gamelan" wavetable
-            # frame); only a Keep overrides that
-            if not _pin and _not_here_as_wave(r, rel, category, wave_hashes):
-                stats["wave_out"] = stats.get("wave_out", 0) + 1
-                _out(r, "wave_out")
-                continue
-            # ...nor past the category's length cap, judged on the length it exports at (a
-            # cowbell's long quiet tail is trimmed; a 15 s field recording of cowbells isn't one)
-            _cap = DUR_CAP.get(category)
-            if not _pin and _cap and r.duration_s and r.duration_s > _cap + _DUR_CAP_SLACK_S \
-                    and _exported_seconds(r.path, category) > _cap + _DUR_CAP_SLACK_S:
-                stats["too_long"] = stats.get("too_long", 0) + 1
-                _out(r, "too_long", _cap)
-                continue
-            # ...nor a loop that is mostly silence
-            _ms = None if _pin else _mostly_silent(r, cfg)
-            if _ms:
-                stats["mostly_silent"] = stats.get("mostly_silent", 0) + 1
-                _out(r, "mostly_silent", _ms)
-                continue
-            # ...nor, in ACOUSTIC, a phrase its name or folder states (_phrase_named) that plays
-            # many notes: the override names the instrument, the onsets say how many notes
-            _onc = (r.onset_rate_hz or 0.0) * (r.duration_s or 0.0)
-            if not _pin and category == "ACOUSTIC" and cfg.get("max_onsets") is not None \
-                    and _onc > cfg["max_onsets"] and _phrase_named(rel):
-                stats["many_onsets"] = stats.get("many_onsets", 0) + 1
-                _out(r, "many_onsets", [round(_onc, 1), cfg["max_onsets"]])
-                continue
-            if r.file_hash and r.file_hash in seen_hash:
-                _twin(r, seen_hash, stats, _out)
-                continue
-            ck = _content_key(pack, r.filename, r.duration_s)
-            if ck in seen_ck:
-                stats["twins"] += 1
-                _out(r, "twins")
-                continue
-            seen_ck.add(ck)
-            if r.file_hash:
-                seen_hash.add(r.file_hash, r.id)
-            if _is_nameable_vendor(r.rel_path, r.path):
-                fm.add(pack)
-            stats["total"] += 1
-            _d = _mkrec(r, pack, rel, category, support, id2row)
-            _d["ov"] = None if _pin else _ovi
-            _d["pin"] = bool(_pin)
-            rec.append(_d)
-            continue
-        if use_home and homes.get(r.id) != category:
-            # (an FX folder's file the classifier hears as FX only: never PADS, _fx_folder_veto)
-            if category in FX_FOLDER_NOT and not _fx_folder_veto(
-                    {category}, _canonical_of(r), r.rel_path or library_rel(r.path or "")):
-                _out(r, "fx_folder", homes.get(r.id))
+            stats["drop_set_refills"] = stats.get("drop_set_refills", 0) + 1
+            _out(r, "drop_set_refill", os.path.basename(_dsrc))
+            return True                  # would refill a dropped note's slot from its own set
+    # rated Misfiled here (itself or a sibling, by you or the detector): never back in
+    # this folder. An explicit Keep on the file itself wins over a sibling's verdict.
+    if category and pins.get(r.path) != category \
+            and category in misfiled.categories(r.path, file_hash=r.file_hash, dur=r.duration_s):
+        stats["misfiled_out"] = stats.get("misfiled_out", 0) + 1
+        _out(r, "rated_misfiled", misfiled.rated_by(r.path, category, r.file_hash, r.duration_s))
+        return True
+    _rv = _name_reserved(r.filename or "")
+    if category and _rv and _rv != category and pins.get(r.path) != category:
+        _out_prev(r, "homed_elsewhere", _rv)
+        return True                      # reserved to another category by name
+    # phrases live in PHRASES only, and PHRASES holds phrases only (a Keep wins; a phrase
+    # rated Misfiled in PHRASES may go back to a one-shot home)
+    if category and g.phrases_on and pins.get(r.path) != category:
+        _ph = _is_phrase(r) and PHRASES_CATEGORY not in misfiled.categories(
+            r.path, file_hash=r.file_hash, dur=r.duration_s)
+        if _ph != (category == PHRASES_CATEGORY):
+            stats["phrase_out" if _ph else "not_phrase"] = \
+                stats.get("phrase_out" if _ph else "not_phrase", 0) + 1
+            if _ph:
+                _out_prev(r, "homed_elsewhere", PHRASES_CATEGORY)
             else:
-                _out_prev(r, "homed_elsewhere", homes.get(r.id))
-            continue
-        # pitch window: drop a confidently-detected note outside [nmin, nmax] for
-        # pitched categories (keeps out piercing top-octave notes / sub-sonic mislabels);
-        # where Sononym isn't sure, pYIN's root (Fourier's own analysis) is the note
-        _wn = _window_note(r)
-        if (nmin is not None or nmax is not None) and _wn is not None:
-            if (nmin is not None and _wn < nmin) or \
-               (nmax is not None and _wn > nmax):
-                stats["note_gated"] += 1
-                _out(r, "note_gated", [nmin, nmax])
-                continue
-        # mislabeled-loop guard: a loop that leaked into a percussion hit folder.
-        # Real loops are Sononym Loop class and route to DRUMLOOPS, so never reach here.
-        if guard_mode:
-            oc = round((r.onset_rate_hz or 0.0) * (r.duration_s or 0.0))
-            if _is_mislabeled_loop(guard_mode, _as_list(r.ableton_tags), oc,
-                                   _resolve.tempo_reliable(r).value):
-                stats["loop_gated"] += 1
-                _out(r, "loop_gated")
-                continue
-        # sample-chain guard: several sounds laid end to end in one "one-shot"
-        if chain_mode and _is_sample_chain(chain_mode, getattr(r, "n_events", None),
-                                           getattr(r, "event_regularity", None),
-                                           getattr(r, "event_echo", None)):
-            stats["chain_gated"] = stats.get("chain_gated", 0) + 1
-            _out(r, "chain_gated")
-            continue
-        # a loop category: a sample chain by its folder or name (a grid of evenly spaced
-        # one-shots made for slicing, SAMPLE_CHAIN_PATH_RE) is no groove or phrase
-        if cfg["kind"] == "loop" and SAMPLE_CHAIN_PATH_RE.search(r.rel_path or r.path or ""):
-            stats["chain_gated"] = stats.get("chain_gated", 0) + 1
-            _out(r, "chain_gated")
-            continue
-        # drum-loop categories: require Ableton drum evidence (drops bassline/lead/
-        # vocal/FX loops that Sononym only calls a generic "Loop"), and never a bass, music
-        # or FX loop Live tags "Drum Loop" (_not_drum_loop)
-        if cfg.get("drum_tag_required") and (_not_drum_loop(r.rel_path or library_rel(r.path or ""))
-                                             or not _has_drum_tag(_as_list(r.ableton_tags))):
-            stats["nondrum_gated"] += 1
-            _out(r, "nondrum_gated")
-            continue
-        rel = r.rel_path or (r.path or "")
-        if cfg["kind"] != "instrument" and DEMO_PATH.search(rel):
-            _out_prev(r, "ir_preview", "demo")
-            continue
-        pack = _pack_of(r.rel_path, r.path)
-        if PACK_HOME.get(pack, category) != category:
-            stats["pack_homed"] = stats.get("pack_homed", 0) + 1
-            _out(r, "pack_homed", PACK_HOME.get(pack))
-            continue
-        # waves live only in WAVES (and everything in WAVES must be a wave)
-        if _not_here_as_wave(r, rel, category, wave_hashes):
-            if category != WAVES_CATEGORY:
-                stats["wave_out"] = stats.get("wave_out", 0) + 1
-                _out(r, "wave_out")
-            else:
-                _out_prev(r, "not_wave")
-            continue
-        # a long file from a loop folder isn't a one-shot pad / bass / synth / stab / vox
-        # (unless it's a phrase you rated Misfiled in PHRASES: that one may come back)
-        if category in LOOP_DIR_ONESHOT_CATS and (r.duration_s or 0) > LOOP_DIR_ONESHOT_MAX_S \
-                and _in_loop_folder(rel) and PHRASES_CATEGORY not in misfiled.categories(
-                    r.path, file_hash=r.file_hash, dur=r.duration_s):
-            stats["loop_folder"] = stats.get("loop_folder", 0) + 1
-            _out(r, "loop_folder")
-            continue
-        # length cap and bpm-named phrases (a Keep above still wins over both)
-        _cap = DUR_CAP.get(category)
-        if _cap and r.duration_s and r.duration_s > _cap:
+                _out_prev(r, "not_phrase")
+            return True
+    return False
+
+
+def _homed_by_keep_or_override(g: _Gate, r) -> bool:
+    """A rated Keep or a name override decides the row's home: elsewhere it is out; here it
+    passes only the wave, length, silence, many-onset and copy checks, and joins the pool."""
+    cfg, category, stats = g.cfg, g.category, g.stats
+    _out, _out_prev = g.out, g.out_prev
+    _ovi, _ov = _row_override(r)
+    # a rated Keep pins the file to the category it was rated in (wins over overrides)
+    _pin = g.pins.get(r.path)
+    _home = _pin or _ov
+    if _home is not None and _home != category:
+        _out_prev(r, "homed_elsewhere", _home)
+        return True
+    if _home != category:
+        return False
+    rel = r.rel_path or (r.path or "")
+    pack = _pack_of(r.rel_path, r.path)
+    # a name override still can't put a wave outside WAVES (a "gamelan" wavetable
+    # frame); only a Keep overrides that
+    if not _pin and _not_here_as_wave(r, rel, category, g.wave_hashes):
+        stats["wave_out"] = stats.get("wave_out", 0) + 1
+        _out(r, "wave_out")
+        return True
+    # ...nor past the category's length cap, judged on the length it exports at (a
+    # cowbell's long quiet tail is trimmed; a 15 s field recording of cowbells isn't one)
+    _cap = DUR_CAP.get(category)
+    if not _pin and _cap and r.duration_s and r.duration_s > _cap + _DUR_CAP_SLACK_S \
+            and _exported_seconds(r.path, category) > _cap + _DUR_CAP_SLACK_S:
+        stats["too_long"] = stats.get("too_long", 0) + 1
+        _out(r, "too_long", _cap)
+        return True
+    # ...nor a loop that is mostly silence
+    _ms = None if _pin else _mostly_silent(r, cfg)
+    if _ms:
+        stats["mostly_silent"] = stats.get("mostly_silent", 0) + 1
+        _out(r, "mostly_silent", _ms)
+        return True
+    # ...nor, in ACOUSTIC, a phrase its name or folder states (_phrase_named) that plays
+    # many notes: the override names the instrument, the onsets say how many notes
+    _onc = (r.onset_rate_hz or 0.0) * (r.duration_s or 0.0)
+    if not _pin and category == "ACOUSTIC" and cfg.get("max_onsets") is not None \
+            and _onc > cfg["max_onsets"] and _phrase_named(rel):
+        stats["many_onsets"] = stats.get("many_onsets", 0) + 1
+        _out(r, "many_onsets", [round(_onc, 1), cfg["max_onsets"]])
+        return True
+    if _copy_of_seen(g, r, pack):
+        return True
+    stats["total"] += 1
+    _d = _mkrec(r, pack, rel, category, g.support, g.id2row)
+    _d["ov"] = None if _pin else _ovi
+    _d["pin"] = bool(_pin)
+    g.rec.append(_d)
+    return True
+
+
+def _out_by_home_or_guard(g: _Gate, r) -> bool:
+    """Leaves out a row the classifiers home elsewhere, a note outside the category's window,
+    a loop or sample chain in a one-shot folder, and a drum-loop candidate with no drum
+    evidence."""
+    cfg, category, stats, homes = g.cfg, g.category, g.stats, g.homes
+    nmin, nmax, guard_mode, chain_mode = g.nmin, g.nmax, g.guard_mode, g.chain_mode
+    _out, _out_prev = g.out, g.out_prev
+    if g.use_home and homes.get(r.id) != category:
+        # (an FX folder's file the classifier hears as FX only: never PADS, _fx_folder_veto)
+        if category in FX_FOLDER_NOT and not _fx_folder_veto(
+                {category}, _canonical_of(r), r.rel_path or library_rel(r.path or "")):
+            _out(r, "fx_folder", homes.get(r.id))
+        else:
+            _out_prev(r, "homed_elsewhere", homes.get(r.id))
+        return True
+    # pitch window: drop a confidently-detected note outside [nmin, nmax] for
+    # pitched categories (keeps out piercing top-octave notes / sub-sonic mislabels);
+    # where Sononym isn't sure, pYIN's root (Fourier's own analysis) is the note
+    _wn = _window_note(r)
+    if (nmin is not None or nmax is not None) and _wn is not None:
+        if (nmin is not None and _wn < nmin) or \
+           (nmax is not None and _wn > nmax):
+            stats["note_gated"] += 1
+            _out(r, "note_gated", [nmin, nmax])
+            return True
+    # mislabeled-loop guard: a loop that leaked into a percussion hit folder.
+    # Real loops are Sononym Loop class and route to DRUMLOOPS, so never reach here.
+    if guard_mode:
+        oc = round((r.onset_rate_hz or 0.0) * (r.duration_s or 0.0))
+        if _is_mislabeled_loop(guard_mode, _as_list(r.ableton_tags), oc,
+                               _resolve.tempo_reliable(r).value):
+            stats["loop_gated"] += 1
+            _out(r, "loop_gated")
+            return True
+    # sample-chain guard: several sounds laid end to end in one "one-shot"
+    if chain_mode and _is_sample_chain(chain_mode, getattr(r, "n_events", None),
+                                       getattr(r, "event_regularity", None),
+                                       getattr(r, "event_echo", None)):
+        stats["chain_gated"] = stats.get("chain_gated", 0) + 1
+        _out(r, "chain_gated")
+        return True
+    # a loop category: a sample chain by its folder or name (a grid of evenly spaced
+    # one-shots made for slicing, SAMPLE_CHAIN_PATH_RE) is no groove or phrase
+    if cfg["kind"] == "loop" and SAMPLE_CHAIN_PATH_RE.search(r.rel_path or r.path or ""):
+        stats["chain_gated"] = stats.get("chain_gated", 0) + 1
+        _out(r, "chain_gated")
+        return True
+    # drum-loop categories: require Ableton drum evidence (drops bassline/lead/
+    # vocal/FX loops that Sononym only calls a generic "Loop"), and never a bass, music
+    # or FX loop Live tags "Drum Loop" (_not_drum_loop)
+    if cfg.get("drum_tag_required") and (_not_drum_loop(r.rel_path or library_rel(r.path or ""))
+                                         or not _has_drum_tag(_as_list(r.ableton_tags))):
+        stats["nondrum_gated"] += 1
+        _out(r, "nondrum_gated")
+        return True
+    return False
+
+
+def _out_of_scope(g: _Gate, r, rel, pack) -> bool:
+    """Leaves out what the category's own scope rules keep out: a pack homed elsewhere, a wave
+    outside WAVES, a long file from a loop folder, the length cap, bpm-named phrases, key
+    noise, the stab and scratch names, and a file named as another drum or as an FX
+    transition."""
+    cfg, category, stats, misfiled = g.cfg, g.category, g.stats, g.misfiled
+    _out, _out_prev = g.out, g.out_prev
+    if PACK_HOME.get(pack, category) != category:
+        stats["pack_homed"] = stats.get("pack_homed", 0) + 1
+        _out(r, "pack_homed", PACK_HOME.get(pack))
+        return True
+    # waves live only in WAVES (and everything in WAVES must be a wave)
+    if _not_here_as_wave(r, rel, category, g.wave_hashes):
+        if category != WAVES_CATEGORY:
+            stats["wave_out"] = stats.get("wave_out", 0) + 1
+            _out(r, "wave_out")
+        else:
+            _out_prev(r, "not_wave")
+        return True
+    # a long file from a loop folder isn't a one-shot pad / bass / synth / stab / vox
+    # (unless it's a phrase you rated Misfiled in PHRASES: that one may come back)
+    if category in LOOP_DIR_ONESHOT_CATS and (r.duration_s or 0) > LOOP_DIR_ONESHOT_MAX_S \
+            and _in_loop_folder(rel) and PHRASES_CATEGORY not in misfiled.categories(
+                r.path, file_hash=r.file_hash, dur=r.duration_s):
+        stats["loop_folder"] = stats.get("loop_folder", 0) + 1
+        _out(r, "loop_folder")
+        return True
+    # length cap and bpm-named phrases (a Keep above still wins over both)
+    _cap = DUR_CAP.get(category)
+    if _cap and r.duration_s and r.duration_s > _cap:
+        stats["too_long"] = stats.get("too_long", 0) + 1
+        _out(r, "too_long", _cap)
+        return True
+    if category in BPM_NAME_GUARD and _bpm_named(r.filename, r.duration_s):
+        stats["bpm_named"] = stats.get("bpm_named", 0) + 1
+        _out(r, "bpm_named")
+        return True
+    # a key or pedal noise recorded beside an instrument's notes is no note (KEY_NOISE_NAME_RE,
+    # a release take in a "Releases" folder, or one far quieter than its folder's notes)
+    if category in KEY_NOISE_CATS and (_key_noise_named(r.filename, rel) or _quiet_release(r, g.note_rms, rel)):
+        stats["key_noise"] = stats.get("key_noise", 0) + 1
+        _out(r, "key_noise")
+        return True
+    if cfg.get("stab_names") and not _stab_named(r.filename):
+        stats["not_stab_named"] = stats.get("not_stab_named", 0) + 1
+        _out(r, "not_stab_named")
+        return True
+    if cfg.get("scratch_names") and not _scratch_named(r.filename, rel):
+        stats["not_scratch_named"] = stats.get("not_scratch_named", 0) + 1
+        _out(r, "not_scratch_named")
+        return True
+    # named as another drum, or as a scratch: it belongs there (unless rated Misfiled there)
+    if category in DRUM_NAME_FROM and cfg["kind"] == "oneshot":
+        _dn = SCRATCH_HOME if _scratch_named(r.filename, rel) else _drum_named_in(
+            r.filename, rel, _canonical_of(r), _as_list(r.ableton_tags))
+        if _dn and _dn != category and _dn not in misfiled.categories(r.path, file_hash=r.file_hash, dur=r.duration_s):
+            stats["named_elsewhere"] = stats.get("named_elsewhere", 0) + 1
+            _out(r, "named_elsewhere", _dn)
+            return True
+    # ...and a drum-named one-shot the drum rule takes ahead of the acoustic and organ
+    # reservations (_drum_name_wins, as compute_homes has it) isn't an instrument's
+    elif cfg["kind"] == "instrument" and any("OneShot" in c for c in _as_list(getattr(r, "classes", None))) \
+            and not any("Loop" in c for c in _as_list(getattr(r, "classes", None))):
+        _dn = _drum_name_wins(r.filename, _canonical_of(r), _as_list(r.ableton_tags), rel)
+        if _dn and _dn not in misfiled.categories(r.path, file_hash=r.file_hash, dur=r.duration_s):
+            stats["named_elsewhere"] = stats.get("named_elsewhere", 0) + 1
+            _out(r, "named_elsewhere", _dn)
+            return True
+        # (or one only its drum-hit folder names: _drum_folder_wins)
+        _dn = None if _dn else _drum_folder_wins(r.filename, _canonical_of(r), _as_list(r.ableton_tags), rel)
+        if _dn and _dn not in misfiled.categories(r.path, file_hash=r.file_hash, dur=r.duration_s):
+            stats["drum_folder"] = stats.get("drum_folder", 0) + 1
+            _out(r, "drum_folder", _dn)
+            return True
+    # ...and a named riser / downlifter / sweep is FX's (compute_homes' transition rule)
+    if cfg["kind"] == "instrument" and category in FX_TRANSITION_FROM and "FX" in CATEGORIES:
+        _cl = _as_list(getattr(r, "classes", None))
+        if _fx_transition_shaped(any("OneShot" in c for c in _cl), any("Loop" in c for c in _cl)) \
+                and _is_fx_transition(r.filename, rel) and "FX" not in misfiled.categories(
+                    r.path, g.emb_n[g.id2row[r.id]]):
+            stats["named_elsewhere"] = stats.get("named_elsewhere", 0) + 1
+            _out(r, "named_elsewhere", "FX")
+            return True
+    return False
+
+
+def _out_of_instrument(g: _Gate, r, rel, pack) -> bool:
+    """In an instrument category, leaves out phrases, chords that aren't stabs, files of no
+    one pitch, over-long ones, and what isn't this instrument by pack, name, tags or CLAP;
+    elsewhere, a file from an instrument-routed pack."""
+    cfg, category, stats = g.cfg, g.category, g.stats
+    _out, _out_prev = g.out, g.out_prev
+    if cfg["kind"] == "instrument":
+        _pin = g.pins.get(r.path)
+        dur = r.duration_s
+        # single-note guard: a single note (short or long-sustained) has ~1
+        # onset; phrases/arps/loops have many. Drops phrases, keeps notes.
+        # (the analysis reads a file's first ANALYSIS_SECONDS: its onset rate is theirs)
+        onc = (r.onset_rate_hz or 0.0) * min(dur or 0.0, ANALYSIS_SECONDS)
+        if cfg.get("max_onsets") is not None and onc > cfg["max_onsets"]:
+            stats["many_onsets"] = stats.get("many_onsets", 0) + 1
+            _out(r, "many_onsets", [round(onc, 1), cfg["max_onsets"]])
+            return True
+        if cfg.get("chord_band") and _is_chord(r.filename, r.chroma_concentration,
+                                               cfg.get("min_chroma", 1.6), r.harmonicity):
+            # a chord: welcome if it's a stab (one hit, short, not a bpm phrase)
+            if not _is_stab(r.filename, dur, (getattr(r, "n_events", None) or 1) <= 1):
+                stats["chord_not_stab"] = stats.get("chord_not_stab", 0) + 1
+                _out(r, "chord_not_stab")
+                return True
+        elif cfg.get("min_chroma") is not None and (r.chroma_concentration or 0.0) < cfg["min_chroma"]:
+            stats["not_one_pitch"] = stats.get("not_one_pitch", 0) + 1
+            _out(r, "not_one_pitch")
+            return True
+        # past the length cap: a single sustained note is cut to it at export (with a
+        # fade, _process_audio's dur_cap), anything else is left out
+        if cfg.get("dur_max") and dur and dur > cfg["dur_max"] and not (
+                (getattr(r, "n_events", None) or 1) <= 1
+                and (cfg.get("max_onsets") is None or onc <= cfg["max_onsets"])):
             stats["too_long"] = stats.get("too_long", 0) + 1
-            _out(r, "too_long", _cap)
-            continue
-        if category in BPM_NAME_GUARD and _bpm_named(r.filename, r.duration_s):
-            stats["bpm_named"] = stats.get("bpm_named", 0) + 1
-            _out(r, "bpm_named")
-            continue
-        # a key or pedal noise recorded beside an instrument's notes is no note (KEY_NOISE_NAME_RE,
-        # a release take in a "Releases" folder, or one far quieter than its folder's notes)
-        if category in KEY_NOISE_CATS and (_key_noise_named(r.filename, rel) or _quiet_release(r, _note_rms, rel)):
-            stats["key_noise"] = stats.get("key_noise", 0) + 1
-            _out(r, "key_noise")
-            continue
-        if cfg.get("stab_names") and not _stab_named(r.filename):
-            stats["not_stab_named"] = stats.get("not_stab_named", 0) + 1
-            _out(r, "not_stab_named")
-            continue
-        if cfg.get("scratch_names") and not _scratch_named(r.filename, rel):
-            stats["not_scratch_named"] = stats.get("not_scratch_named", 0) + 1
-            _out(r, "not_scratch_named")
-            continue
-        # named as another drum, or as a scratch: it belongs there (unless rated Misfiled there)
-        if category in DRUM_NAME_FROM and cfg["kind"] == "oneshot":
-            _dn = SCRATCH_HOME if _scratch_named(r.filename, rel) else _drum_named_in(
-                r.filename, rel, _canonical_of(r), _as_list(r.ableton_tags))
-            if _dn and _dn != category and _dn not in misfiled.categories(r.path, file_hash=r.file_hash, dur=r.duration_s):
-                stats["named_elsewhere"] = stats.get("named_elsewhere", 0) + 1
-                _out(r, "named_elsewhere", _dn)
-                continue
-        # ...and a drum-named one-shot the drum rule takes ahead of the acoustic and organ
-        # reservations (_drum_name_wins, as compute_homes has it) isn't an instrument's
-        elif cfg["kind"] == "instrument" and any("OneShot" in c for c in _as_list(getattr(r, "classes", None))) \
-                and not any("Loop" in c for c in _as_list(getattr(r, "classes", None))):
-            _dn = _drum_name_wins(r.filename, _canonical_of(r), _as_list(r.ableton_tags), rel)
-            if _dn and _dn not in misfiled.categories(r.path, file_hash=r.file_hash, dur=r.duration_s):
-                stats["named_elsewhere"] = stats.get("named_elsewhere", 0) + 1
-                _out(r, "named_elsewhere", _dn)
-                continue
-            # (or one only its drum-hit folder names: _drum_folder_wins)
-            _dn = None if _dn else _drum_folder_wins(r.filename, _canonical_of(r), _as_list(r.ableton_tags), rel)
-            if _dn and _dn not in misfiled.categories(r.path, file_hash=r.file_hash, dur=r.duration_s):
-                stats["drum_folder"] = stats.get("drum_folder", 0) + 1
-                _out(r, "drum_folder", _dn)
-                continue
-        # ...and a named riser / downlifter / sweep is FX's (compute_homes' transition rule)
-        if cfg["kind"] == "instrument" and category in FX_TRANSITION_FROM and "FX" in CATEGORIES:
-            _cl = _as_list(getattr(r, "classes", None))
-            if _fx_transition_shaped(any("OneShot" in c for c in _cl), any("Loop" in c for c in _cl)) \
-                    and _is_fx_transition(r.filename, rel) and "FX" not in misfiled.categories(
-                        r.path, emb_n[id2row[r.id]]):
-                stats["named_elsewhere"] = stats.get("named_elsewhere", 0) + 1
-                _out(r, "named_elsewhere", "FX")
-                continue
-        if cfg["kind"] == "instrument":
-            dur = r.duration_s
-            # single-note guard: a single note (short or long-sustained) has ~1
-            # onset; phrases/arps/loops have many. Drops phrases, keeps notes.
-            # (the analysis reads a file's first ANALYSIS_SECONDS: its onset rate is theirs)
-            onc = (r.onset_rate_hz or 0.0) * min(dur or 0.0, ANALYSIS_SECONDS)
-            if cfg.get("max_onsets") is not None and onc > cfg["max_onsets"]:
-                stats["many_onsets"] = stats.get("many_onsets", 0) + 1
-                _out(r, "many_onsets", [round(onc, 1), cfg["max_onsets"]])
-                continue
-            if cfg.get("chord_band") and _is_chord(r.filename, r.chroma_concentration,
-                                                   cfg.get("min_chroma", 1.6), r.harmonicity):
-                # a chord: welcome if it's a stab (one hit, short, not a bpm phrase)
-                if not _is_stab(r.filename, dur, (getattr(r, "n_events", None) or 1) <= 1):
-                    stats["chord_not_stab"] = stats.get("chord_not_stab", 0) + 1
-                    _out(r, "chord_not_stab")
-                    continue
-            elif cfg.get("min_chroma") is not None and (r.chroma_concentration or 0.0) < cfg["min_chroma"]:
-                stats["not_one_pitch"] = stats.get("not_one_pitch", 0) + 1
-                _out(r, "not_one_pitch")
-                continue
-            # past the length cap: a single sustained note is cut to it at export (with a
-            # fade, _process_audio's dur_cap), anything else is left out
-            if cfg.get("dur_max") and dur and dur > cfg["dur_max"] and not (
-                    (getattr(r, "n_events", None) or 1) <= 1
-                    and (cfg.get("max_onsets") is None or onc <= cfg["max_onsets"])):
-                stats["too_long"] = stats.get("too_long", 0) + 1
-                _out(r, "too_long", cfg["dur_max"])
-                continue
-            _abt = _as_list(r.ableton_tags)
-            if cfg.get("pack_exclude") and cfg["pack_exclude"].search(pack):
-                _out_prev(r, "not_instrument", "pack")
-                continue
-            if cfg.get("name_exclude") and cfg["name_exclude"].search(r.filename or ""):
-                _out_prev(r, "not_instrument", "name")
-                continue
-            # a named wind / brass one-shot or an orchestra-folder file is ACOUSTIC's, as
-            # compute_homes has it for the other categories (without Live's tags to say
-            # otherwise, a horn patch could reach PIANO)
-            if category != "ACOUSTIC" and not _pin and not ORCH_PACK_EXCLUDE.search(pack) and (
-                    _is_wind_named(r.filename, _abt) or _orch_path(r.rel_path) is not None):
-                _out_prev(r, "homed_elsewhere", "ACOUSTIC")
-                continue
-            # keep foreign instruments out (e.g. classical guitar / strings out of PIANO),
-            # unless the filename names this instrument (an auto-tag can misname a piano)
-            if cfg.get("ableton_exclude") and _has_any_tag(_abt, cfg["ableton_exclude"]) and not (
-                    cfg.get("ableton_exclude_unless_name")
-                    and (cfg["ableton_exclude_unless_name"].search(r.filename or "")
-                         or (cfg.get("chord_band") and _is_organ_named(r.filename)))):
-                _out_prev(r, "not_instrument", "tags")
-                continue
-            in_pack = bool(cfg["pack_re"].search(pack)) or (
-                bool(cfg.get("ableton_any")) and _acoustic_tagged(_abt, r.filename, pack, cfg["ableton_any"])) or (
-                bool(cfg.get("name_any")) and _acoustic_reserved(r.filename or "", _abt, rel))
-            if clsrc:
-                # named as keys, from a keys pack, or placed with the instrument by CLAP
-                ok = in_pack or bool(cfg.get("chord_band") and (KEYBOARD_NAME_RE.search(r.filename or "")
-                                                                 or _is_organ_named(r.filename)))
-                if not ok:
-                    v = emb_n[id2row[r.id]]
-                    if float(v @ pia_anchor) > float(v @ pia_anti) and \
-                       float(v @ pia_anchor) >= cfg.get("clap_min", 0.28):
-                        ok = True
-                if not ok:
-                    _out_prev(r, "not_instrument", "sound")
-                    continue
-            elif not in_pack:
-                _out_prev(r, "not_instrument", "pack")
-                continue
-        elif INST_ROUTED_PACKS.search(pack):
-            _out_prev(r, "homed_elsewhere", "an instrument category")
-            continue
-        stats["total"] += 1
-        if excl:
-            _v = emb_n[id2row[r.id]]
-            if float(_v @ ex_anchor) > float(_v @ ex_anti) and float(_v @ ex_anchor) >= cfg.get("exclude_min", 0.30):
-                stats["excluded"] = stats.get("excluded", 0) + 1
-                _out(r, "excluded")
-                continue
-        if gated:
-            dur = r.duration_s
-            if cfg.get("dur_min") is not None and dur is not None and (dur < cfg["dur_min"] or dur > cfg["dur_max"]):
-                stats["duration"] = stats.get("duration", 0) + 1
-                _out(r, "duration", [cfg["dur_min"], cfg["dur_max"]])
-                continue
-            v = emb_n[id2row[r.id]]
-            sb = float(v @ break_anchor); sa = float(v @ anti_anchor)
-            if gate is not None:
-                gate[r.id] = [round(sb, 4), round(sa, 4)]
-            _af = _after_gate(r, cfg)
-            if not (sb > sa and sb >= cfg.get("break_min", 0.30)):
-                stats["gated_out"] += 1
-                _out(r, "gated_out", "clap")
-                # held for the floor: a loop by its own name, folder or audio that only the
-                # CLAP gate keeps out, and that sounds more like the category than its anti-
-                # prompts (_clap_sane; _readmit_gated)
-                if floor and _af is None and _clap_sane(sb, sa) \
-                        and _gate_belongs(r, cfg):
-                    held.append((sb - sa, r, pack, rel, "gated_out"))
-                continue
-            if _af is not None:
-                reason, detail = _af
-                stats[reason] = stats.get(reason, 0) + 1
-                _out(r, reason, detail)
-                # held for the floor too: one that passed the CLAP gate and only its
-                # harmonicity keeps out (_READMIT_AFTER_GATE)
-                if floor and reason in _READMIT_AFTER_GATE \
-                        and _gate_belongs(r, cfg):
-                    held.append((sb - sa, r, pack, rel, reason))
-                continue
-        # a loop that is mostly silence (an ending take, a fill that stops, an empty last bar)
-        _ms = _mostly_silent(r, cfg)
-        if _ms:
-            stats["mostly_silent"] = stats.get("mostly_silent", 0) + 1
-            _out(r, "mostly_silent", _ms)
-            continue
-        if r.file_hash and r.file_hash in seen_hash:
-            _twin(r, seen_hash, stats, _out)
-            continue
-        ck = _content_key(pack, r.filename, r.duration_s)
-        if ck in seen_ck:
-            stats["twins"] += 1
-            _out(r, "twins")
-            continue
-        seen_ck.add(ck)
-        if r.file_hash:
-            seen_hash.add(r.file_hash, r.id)
-        if _is_nameable_vendor(r.rel_path, r.path):
-            fm.add(pack)
-        rec.append(_mkrec(r, pack, rel, category, support, id2row))
-    if held and len(rec) < floor:
-        _readmit_gated(rec, held, floor, category, support, id2row, seen_hash, seen_ck, fm,
-                       stats, why, gate)
+            _out(r, "too_long", cfg["dur_max"])
+            return True
+        _abt = _as_list(r.ableton_tags)
+        if cfg.get("pack_exclude") and cfg["pack_exclude"].search(pack):
+            _out_prev(r, "not_instrument", "pack")
+            return True
+        if cfg.get("name_exclude") and cfg["name_exclude"].search(r.filename or ""):
+            _out_prev(r, "not_instrument", "name")
+            return True
+        # a named wind / brass one-shot or an orchestra-folder file is ACOUSTIC's, as
+        # compute_homes has it for the other categories (without Live's tags to say
+        # otherwise, a horn patch could reach PIANO)
+        if category != "ACOUSTIC" and not _pin and not ORCH_PACK_EXCLUDE.search(pack) and (
+                _is_wind_named(r.filename, _abt) or _orch_path(r.rel_path) is not None):
+            _out_prev(r, "homed_elsewhere", "ACOUSTIC")
+            return True
+        # keep foreign instruments out (e.g. classical guitar / strings out of PIANO),
+        # unless the filename names this instrument (an auto-tag can misname a piano)
+        if cfg.get("ableton_exclude") and _has_any_tag(_abt, cfg["ableton_exclude"]) and not (
+                cfg.get("ableton_exclude_unless_name")
+                and (cfg["ableton_exclude_unless_name"].search(r.filename or "")
+                     or (cfg.get("chord_band") and _is_organ_named(r.filename)))):
+            _out_prev(r, "not_instrument", "tags")
+            return True
+        in_pack = bool(cfg["pack_re"].search(pack)) or (
+            bool(cfg.get("ableton_any")) and _acoustic_tagged(_abt, r.filename, pack, cfg["ableton_any"])) or (
+            bool(cfg.get("name_any")) and _acoustic_reserved(r.filename or "", _abt, rel))
+        if g.clsrc:
+            # named as keys, from a keys pack, or placed with the instrument by CLAP
+            ok = in_pack or bool(cfg.get("chord_band") and (KEYBOARD_NAME_RE.search(r.filename or "")
+                                                             or _is_organ_named(r.filename)))
+            if not ok:
+                v = g.emb_n[g.id2row[r.id]]
+                if float(v @ g.pia_anchor) > float(v @ g.pia_anti) and \
+                   float(v @ g.pia_anchor) >= cfg.get("clap_min", 0.28):
+                    ok = True
+            if not ok:
+                _out_prev(r, "not_instrument", "sound")
+                return True
+        elif not in_pack:
+            _out_prev(r, "not_instrument", "pack")
+            return True
+    elif INST_ROUTED_PACKS.search(pack):
+        _out_prev(r, "homed_elsewhere", "an instrument category")
+        return True
+    return False
+
+
+def _out_by_clap(g: _Gate, r, rel, pack) -> bool:
+    """Leaves out what CLAP hears as the category's exclusions, and in a gated category what
+    is out of its length range or fails the CLAP gate (or its after-gate checks); those that
+    only the gate keeps out are held for the floor (_readmit_gated)."""
+    cfg, stats, gate, floor = g.cfg, g.stats, g.gate_scores, g.floor
+    _out = g.out
+    if g.excl:
+        _v = g.emb_n[g.id2row[r.id]]
+        if float(_v @ g.ex_anchor) > float(_v @ g.ex_anti) and float(_v @ g.ex_anchor) >= cfg.get("exclude_min", 0.30):
+            stats["excluded"] = stats.get("excluded", 0) + 1
+            _out(r, "excluded")
+            return True
+    if g.gated:
+        dur = r.duration_s
+        if cfg.get("dur_min") is not None and dur is not None and (dur < cfg["dur_min"] or dur > cfg["dur_max"]):
+            stats["duration"] = stats.get("duration", 0) + 1
+            _out(r, "duration", [cfg["dur_min"], cfg["dur_max"]])
+            return True
+        v = g.emb_n[g.id2row[r.id]]
+        sb = float(v @ g.break_anchor); sa = float(v @ g.anti_anchor)
+        if gate is not None:
+            gate[r.id] = [round(sb, 4), round(sa, 4)]
+        _af = _after_gate(r, cfg)
+        if not (sb > sa and sb >= cfg.get("break_min", 0.30)):
+            stats["gated_out"] += 1
+            _out(r, "gated_out", "clap")
+            # held for the floor: a loop by its own name, folder or audio that only the
+            # CLAP gate keeps out, and that sounds more like the category than its anti-
+            # prompts (_clap_sane; _readmit_gated)
+            if floor and _af is None and _clap_sane(sb, sa) \
+                    and _gate_belongs(r, cfg):
+                g.held.append((sb - sa, r, pack, rel, "gated_out"))
+            return True
+        if _af is not None:
+            reason, detail = _af
+            stats[reason] = stats.get(reason, 0) + 1
+            _out(r, reason, detail)
+            # held for the floor too: one that passed the CLAP gate and only its
+            # harmonicity keeps out (_READMIT_AFTER_GATE)
+            if floor and reason in _READMIT_AFTER_GATE \
+                    and _gate_belongs(r, cfg):
+                g.held.append((sb - sa, r, pack, rel, reason))
+            return True
+    return False
+
+
+def _out_as_demo(g: _Gate, r, rel) -> bool:
+    """Leaves out a file from a demo folder (DEMO_PATH), outside the instrument categories."""
+    if g.cfg["kind"] != "instrument" and DEMO_PATH.search(rel):
+        g.out_prev(r, "ir_preview", "demo")
+        return True
+    return False
+
+
+def _out_as_silent(g: _Gate, r) -> bool:
+    """Leaves out a loop that is mostly silence (an ending take, a fill that stops, an empty
+    last bar)."""
+    _ms = _mostly_silent(r, g.cfg)
+    if _ms:
+        g.stats["mostly_silent"] = g.stats.get("mostly_silent", 0) + 1
+        g.out(r, "mostly_silent", _ms)
+        return True
+    return False
+
+
+def _copy_of_seen(g: _Gate, r, pack) -> bool:
+    """A byte copy or content twin of a row already in the pool is out; otherwise the row's
+    hash and content key are marked seen (and its pack, if a nameable vendor's)."""
+    stats, seen_hash, seen_ck = g.stats, g.seen_hash, g.seen_ck
+    if r.file_hash and r.file_hash in seen_hash:
+        _twin(r, seen_hash, stats, g.out)
+        return True
+    ck = _content_key(pack, r.filename, r.duration_s)
+    if ck in seen_ck:
+        stats["twins"] += 1
+        g.out(r, "twins")
+        return True
+    seen_ck.add(ck)
+    if r.file_hash:
+        seen_hash.add(r.file_hash, r.id)
+    if _is_nameable_vendor(r.rel_path, r.path):
+        g.fm.add(pack)
+    return False
+
+
+def _settle_pool(g: _Gate) -> None:
+    """Readmits held loops up to the floor, then marks the Keeps, the kit pins and the
+    previous build's files (which win the spread caps and near-dup ties)."""
+    category, stats, rec = g.category, g.stats, g.rec
+    if g.held and len(rec) < g.floor:
+        _readmit_gated(rec, g.held, g.floor, category, g.support, g.id2row, g.seen_hash, g.seen_ck, g.fm,
+                       stats, g.why, g.gate_scores)
     if category in KIT_CATS:
         stats["kit_pins"] = _kit_source_pins(rec, category)
-    _pinned = [d for d in rec if d.get("pin")]
-    stats["pinned"] = len(_pinned)
+    g.pinned = [d for d in rec if d.get("pin")]
+    stats["pinned"] = len(g.pinned)
     # the previous build's files win the spread caps and near-dup ties (_spread_keep)
     _prev = _previous_families(category) if category else {}
     _prev_fam = {src: fam for fam, srcs in _prev.items() for src in srcs}
     for d in rec:
         d["incumbent"] = d["path"] in _prev_fam
         d["prev_family"] = _prev_fam.get(d["path"])
+
+
+def _cap_pool(g: _Gate) -> None:
+    """Caps each override rule's, choir's, folder's, pack's, vendor's and routed share of the
+    pool, and prunes near-duplicates (never below the floor)."""
+    cfg, category, stats, emb_n, why, floor = g.cfg, g.category, g.stats, g.emb_n, g.why, g.floor
+    rec, _gone, routed_ids = g.rec, g.gone, g.routed_ids
     # overrides fix routing, never grant priority: each NAME_OVERRIDES rule may make
     # up at most OVERRIDE_MAX_SHARE of the candidate pool, and in pack/name-selected
     # instrument categories (no vendor cap) each vendor/pack at most
     # INSTRUMENT_PACK_MAX_SHARE. Pool share tracks output share (like the vendor cap).
-    def _gone(before, after, reason, detail=None):
-        if why is not None:
-            kept = {d["id"] for d in after}
-            for d in before:
-                if d["id"] not in kept:
-                    why.setdefault(reason, {})[d["id"]] = detail(d) if callable(detail) else detail
-        return after
-
     _pool = len(rec)
     rec = _gone(rec, _cap_group_spread(rec, emb_n, lambda d: d.get("ov"),
                                        max(1, int(np.ceil(OVERRIDE_MAX_SHARE * _pool)))),
@@ -4496,12 +4672,7 @@ def _select_records(rows, cfg, emb_n, id2row, homes=None, support=None, category
         rec = _gone(rec, _cap_group_spread(rec, emb_n, lambda d: "routed" if d["id"] in routed_ids else None,
                                            max(1, int(np.ceil(ROUTED_MAX_SHARE * _b3)))), "routed_capped")
         stats["routed_capped"] = _b3 - len(rec)
-    rec = _restore_pins(rec, _pinned)
-    if why is not None:            # a restored Keep isn't out
-        for d in _pinned:
-            for got in why.values():
-                got.pop(d["id"], None)
-    return rec, fm, stats
+    g.rec = rec
 
 
 def _cluster(P, kmax=30, kmin=8, kdiv=800, init=None):
@@ -5589,6 +5760,95 @@ def too_few_line(doc) -> str:
     return f"{doc.get('found', 0)} found; {', '.join(parts)}; need {doc.get('need')}"
 
 
+@dataclass
+class _Category:
+    """What build_taxonomy's steps share: the category's settings and budget, the CLAP index,
+    the pool (rec), its folders (groups, then clusters with their picks), and what the export
+    wrote."""
+    # the inputs
+    session: Any
+    category: str
+    out_dir: Any
+    loudness: bool
+    scale: Any                  # {"factor": f, "samples": n} for a library-scaled build, or None
+    log: Any
+    t0: float                   # perf_counter at the start, for the summary's seconds
+    # set by _set_budget
+    cfg: Any = None             # CATEGORIES[category]
+    budget: Any = None          # files to pick (scaled to the pool by _select_pool)
+    floor: Any = None           # the category's minimum
+    alloc_floor: Any = None     # the fewest files a folder is allocated
+    ceil: Any = None            # the most files a folder holds
+    f: Any = None               # the library-scale factor, or None
+    fmin: Any = None            # the smallest folder kept apart (FOLDER_MIN_FILES)
+    bmf: Any = None             # folders a band keeps at least (band_min_folders)
+    style_budget: Any = None    # the unscaled budget, for the log
+    # set by _load_clap
+    emb_n: Any = None           # unit CLAP embeddings
+    emb: Any = None             # the raw embeddings (float32), for PCA
+    id2row: Any = None          # sample id -> its row in emb and emb_n
+    homes: Any = None           # sample id -> home category
+    support: Any = None
+    votes: Any = None           # sample id -> the classifiers' votes, for the manifest
+    # set by _select_pool
+    rows: Any = None            # the candidate rows, routed-in ones included
+    why: Any = None             # {reason: {sample id: detail}}
+    prev_all: Any = None        # the previous build's files here
+    rec: Any = None             # the pool (_mkrec dicts); every index below is into it
+    fm: Any = None              # nameable vendors' packs in the pool
+    stats: Any = None           # _select_records' counts, then the later steps'
+    n: Any = None               # the pool's size
+    gate_doc: Any = None        # the CLAP gate's scores, for the why log
+    prev_srcs: Any = None       # the previous build's files, as sources
+    # set by _cluster_families
+    P: Any = None               # the pool's PCA coordinates (from CLAP)
+    fmax: Any = None            # the most folders
+    groups: Any = None          # folders as lists of rec indexes (reshaped by _shape_folders)
+    k0: Any = None              # folders the clustering made, before merges
+    # set by _shape_folders
+    nroots: Any = None          # numbered sets' other files in their folders
+    scap: Any = None            # the most notes of one set in a folder (sibling_cap)
+    ckey: Any = None            # path -> the set cap's group key
+    spread: Any = None          # a pitched set's register spread, or None
+    n_sib: int = 0              # set notes left out by the set cap
+    # set by _describe_folders
+    clusters: Any = None        # one dict a folder: idxs, traits, source, then picks and name
+    dims: Any = None            # the trait vocabulary (naming_dims)
+    # set by _score_name_phrases
+    primary: Any = None         # the category's own phrases
+    phrases: Any = None         # ...and its naming-only ones
+    T: Any = None               # the phrases' unit CLAP vectors
+    Zp: Any = None              # folder x phrase z-scores; -inf where a phrase can't name it
+    # set by _allocate_files
+    sizes: Any = None           # each folder's pool size
+    allocs: Any = None          # files each folder will hold
+    # set by _pick_files
+    note_ids: Any = None        # one note per C: left-out id -> its keeper
+    n_cloud: int = 0            # files downloaded from a cloud drive
+    # set by _ready_picks
+    kroot: Any = None           # out_dir/CATEGORY
+    # set by _export_folders
+    norm_mode: Any = None       # the export's policy (_export_policy)
+    trim_lead: Any = None
+    trim_tail: Any = None
+    cache_hits: int = 0         # processed-audio cache hits (the summary's)
+    manifest: Any = None        # the category's _manifest.json, a folder an entry
+    file_entries: Any = None    # the build manifest's entries
+    total: int = 0              # files written
+    conv: int = 0               # files transcoded
+    failed: int = 0
+    n_quiet: int = 0            # picks skipped as near-silent
+    quiet_ids: Any = None
+    dsp_fallback: Any = None    # outputs copied verbatim after a DSP failure
+    prev_names: Any = None      # source -> its file name in the previous build
+
+    def medoid_pick(self, idxs, want):
+        _pz = {i for i in idxs if self.rec[i].get("pin")}
+        if _pz:
+            return _with_pins(list(idxs), want, _pz, self.medoid_pick)
+        return _stable_pick(idxs, want, self.rec, self.P)
+
+
 def build_taxonomy(session, category, out_dir, rebuild_index=False, homes=None, support=None, votes=None,
                    loudness=True, return_entries=False, budget_override=None,
                    scale=None, log=print):
@@ -5599,16 +5859,33 @@ def build_taxonomy(session, category, out_dir, rebuild_index=False, homes=None, 
     scale: {"factor": f, "samples": n} for a library-scaled build (packs/scale.py), only ever
     given when f < 1; without it (f = 1, size = "fixed") nothing below
     changes. Returns a summary dict, or (summary, file_entries) when return_entries is True
-    (parallel builds collect entries so the parent writes the manifest once)."""
-    import soundfile as sf
-    from sklearn.decomposition import PCA
+    (parallel builds collect entries so the parent writes the manifest once).
 
+    The steps below run in order, each on the state the ones before it left in a _Category."""
     import time as _time
-    _t0 = _time.perf_counter()
-    category = category.upper()
+    b = _Category(session, category, out_dir, loudness, scale, log, _time.perf_counter())
+    _set_budget(b, budget_override)
+    _load_clap(b, rebuild_index, homes, support, votes)
+    _select_pool(b)
+    _cluster_families(b)
+    _shape_folders(b)
+    _describe_folders(b)
+    _score_name_phrases(b)
+    _allocate_files(b)
+    _pick_files(b)
+    _name_folders(b)
+    _ready_picks(b)
+    _export_folders(b)
+    return _finish_category(b, return_entries)
+
+
+def _set_budget(b: _Category, budget_override) -> None:
+    """Decides the category's budget, folder minimum and ceiling (smaller at library scale)."""
+    scale = b.scale
+    category = b.category = b.category.upper()
     if category not in CATEGORIES:
         raise ValueError(f"unknown category {category!r}; known: {', '.join(CATEGORIES)}")
-    cfg = CATEGORIES[category]
+    cfg = b.cfg = CATEGORIES[category]
     budget = int(cfg.get("budget") or BUDGETS.get(category, 200))
     if budget_override is not None:          # the budget the caller worked out (library scale)
         budget = int(budget_override)
@@ -5623,11 +5900,17 @@ def build_taxonomy(session, category, out_dir, rebuild_index=False, homes=None, 
     _fmin, _bmf = FOLDER_MIN_FILES, int(cfg.get("band_min_folders", 1))
     if _f is not None:
         from .curate_config import SCALED_FOLDER_MIN_FILES, SCALED_MIN_FILES
-        _style_budget = budget
+        b.style_budget = budget
         floor = min(floor, SCALED_MIN_FILES)
         _fmin, _bmf = SCALED_FOLDER_MIN_FILES, 1
         alloc_floor = floor if cfg.get("tempo_bands") else max(floor, _fmin)
+    b.budget, b.floor, b.alloc_floor, b.ceil = budget, floor, alloc_floor, ceil
+    b.f, b.fmin, b.bmf = _f, _fmin, _bmf
 
+
+def _load_clap(b: _Category, rebuild_index, homes, support, votes) -> None:
+    """Loads the CLAP index (rebuilt first when stale or asked) and the classifiers' homes."""
+    session, log = b.session, b.log
     # Auto-refresh a stale CLAP index (embeddings added since it was built), or force
     # a rebuild when asked. Parallel --all refreshes once in the parent, so workers
     # arrive here with a fresh index and this is a no-op.
@@ -5641,29 +5924,36 @@ def build_taxonomy(session, category, out_dir, rebuild_index=False, homes=None, 
     ids, emb = load_index()
     # read where they are: the index stays memory-mapped and its unit rows are shared with
     # the other workers (clap_features.unit_rows), where each worker copied both
-    emb_n = unit_rows(emb)
-    emb = np.asarray(emb, dtype=np.float32)
-    id2row = {int(i): r for r, i in enumerate(ids)}
+    b.emb_n = emb_n = unit_rows(emb)
+    b.emb = np.asarray(emb, dtype=np.float32)
+    b.id2row = id2row = {int(i): r for r, i in enumerate(ids)}
 
     if homes is None or support is None:
         homes, support, votes = _get_homes(session, emb_n, id2row, log)
-    votes = votes or {}
+    b.votes = votes or {}
+    b.homes, b.support = homes, support
     _vendors.prepare(session)            # each library folder's layout (vendors = "auto" only)
 
-    rows = _fetch_rows(session, cfg, category)
+
+def _select_pool(b: _Category) -> None:
+    """Fetches the category's candidates and runs _select_records; under the minimum it writes
+    the why log and raises TooFewSamples."""
+    session, category, cfg, homes, floor, log = b.session, b.category, b.cfg, b.homes, b.floor, b.log
+    rows = b.rows = _fetch_rows(session, cfg, category)
     _why, _gate = {}, {}
+    b.why = _why
     if cfg["kind"] in ("oneshot", "loop") and homes:
         # samples routed here from another classifier bucket (keys chords -> STABS)
         _have = {r.id for r in rows}
         _extra = sorted(sid for sid, h in homes.items() if h == category and sid not in _have)
         if _extra:
-            rows = _sort_rows(rows + _fetch_rows_by_id(session, _extra))
+            rows = b.rows = _sort_rows(rows + _fetch_rows_by_id(session, _extra))
     else:
         _extra = []
     _xs = set(_extra)
     # the previous build's files here, whose leaving the why log explains (sticky or not)
-    _prev_all = _previous_sources(category)
-    rec, fm, stats = _select_records(rows, cfg, emb_n, id2row, homes, support, category,
+    _prev_all = b.prev_all = _previous_sources(category)
+    rec, fm, stats = _select_records(rows, cfg, b.emb_n, b.id2row, homes, b.support, category,
                                      # (chord stabs are STABS' own, not a routed share)
                                      routed_ids={r.id for r in rows if r.id in _xs and not (
                                          (category == "STABS" and _stab_named(r.filename))
@@ -5673,21 +5963,23 @@ def build_taxonomy(session, category, out_dir, rebuild_index=False, homes=None, 
                                      wave_hashes=_wave_hashes(session),
                                      mirrors=_mirror_dups(session),
                                      floor=floor, why=_why, gate=_gate, prev=set(_prev_all.values()))
-    n = len(rec)
+    b.rec, b.fm, b.stats = rec, fm, stats
+    n = b.n = len(rec)
     # each CLAP-gated candidate's scores, for `fourier why` (a gated category only)
-    _gate_doc = dict(gate={str(k): v for k, v in _gate.items()},
-                     gate_min=cfg.get("break_min", 0.30)) if _gate else {}
+    _gate_doc = b.gate_doc = dict(gate={str(k): v for k, v in _gate.items()},
+                                  gate_min=cfg.get("break_min", 0.30)) if _gate else {}
     if n < floor:
         _prev_ids = _why_prev(session, category, _prev_all, rows, _why, homes)
         _why_doc = left_out_doc(category, "too_few", n, floor, stats, _why, **_gate_doc,
                                 **({"prev": _prev_ids} if _prev_ids else {}))
-        why_log.write(out_dir, category, _why_doc)
+        why_log.write(b.out_dir, category, _why_doc)
         raise TooFewSamples(f"{category}: {too_few_line(_why_doc)}")
-    if _f is not None:
+    if b.f is not None:
         from .scale import category_budget
-        budget = category_budget(budget, _f, n)
+        b.budget = category_budget(b.budget, b.f, n)
     # files the previous build kept here stay while they're still in the pool (_stable_pick)
-    _prev_srcs = set().union(*_previous_families(category).values()) if _previous_families(category) else set()
+    _prev_srcs = b.prev_srcs = set().union(*_previous_families(category).values()) \
+        if _previous_families(category) else set()
     for r in rec:
         r["incumbent"] = r["path"] in _prev_srcs
     log(f"{category}: {n} samples ({stats['twins']} twins collapsed, "
@@ -5712,10 +6004,18 @@ def build_taxonomy(session, category, out_dir, rebuild_index=False, homes=None, 
     if cfg.get("tempo_bands"):
         _ts = Counter(r.get("bpm_src") or "unknown" for r in rec)
         log(f"{category} tempo: " + ", ".join(f"{k} {v}" for k, v in _ts.most_common()))
+
+
+def _cluster_families(b: _Category) -> None:
+    """Clusters the pool into folders by sound (PCA of CLAP): per band, per tempo band, or
+    whole, seeded with the previous build's folders."""
+    from sklearn.decomposition import PCA
+    category, cfg, rec, budget, floor, ceil, _f = b.category, b.cfg, b.rec, b.budget, b.floor, b.ceil, b.f
+    _bmf = b.bmf
     R = np.array([r["row"] for r in rec])
-    ncomp = min(50, max(2, len(R) - 1), emb.shape[1])
+    ncomp = min(50, max(2, len(R) - 1), b.emb.shape[1])
     with _limit_threads():
-        P = PCA(n_components=ncomp, svd_solver="full", random_state=CURATION_SEED).fit_transform(emb[R])
+        P = b.P = PCA(n_components=ncomp, svd_solver="full", random_state=CURATION_SEED).fit_transform(b.emb[R])
     fmax = int(cfg.get("folder_max", FOLDER_MAX))
     kmax = min(int(cfg.get("kmax", 30)), fmax)
     if _f is None:
@@ -5724,10 +6024,11 @@ def build_taxonomy(session, category, out_dir, rebuild_index=False, homes=None, 
     else:
         from .scale import family_count, tempo_band_min
         kmax = kmin = fmax = family_count(budget, len(rec), kmax)
-        log(f"{category}: budget {budget} (the style's {_style_budget} at library scale "
-            f"{_f:.2g}), minimum {floor}, {kmax} folder{'s' if kmax != 1 else ''}")
+        b.log(f"{category}: budget {budget} (the style's {b.style_budget} at library scale "
+              f"{_f:.2g}), minimum {floor}, {kmax} folder{'s' if kmax != 1 else ''}")
+    b.fmax = fmax
     if cfg.get("band") == "fx":
-        _resolve_misc_fx(rec, emb_n)
+        _resolve_misc_fx(rec, b.emb_n)
     _pos_of = {r["path"]: i for i, r in enumerate(rec)}
     _prev_members = [[_pos_of[s_] for s_ in srcs if s_ in _pos_of]
                      for _, srcs in sorted(_previous_families(category).items())]
@@ -5790,27 +6091,33 @@ def build_taxonomy(session, category, out_dir, rebuild_index=False, homes=None, 
     else:
         groups, k0 = _cluster(P, kmax=kmax, kmin=kmin, kdiv=cfg.get("kdiv", 800),
                               init=_seeds(list(range(len(rec)))))
+    b.groups, b.k0 = groups, k0
 
-    dims = naming_dims(category, cfg)
-    clusters = []
+
+def _shape_folders(b: _Category) -> None:
+    """Leaves out repeated round robins and a set's extra notes, merges folders too small to
+    keep, and splits one the budget would fill to the ceiling from a far bigger pool."""
+    category, cfg, rec, groups, P, log = b.category, b.cfg, b.rec, b.groups, b.P, b.log
+    budget, alloc_floor, ceil, _fmin, _bmf = b.budget, b.alloc_floor, b.ceil, b.fmin, b.bmf
     # a numbered set's other files in its folder (identity.number_sets reads the whole folder)
-    _nroots = _folder_number_roots(session, [r["path"] for r in rec]) \
+    _nroots = b.nroots = _folder_number_roots(b.session, [r["path"] for r in rec]) \
         if category in RETUNE_CATS or category in SIBLING_SETS_ONLY else {}
     groups, _n_rr = _one_per_round_robin(groups, rec)
     if _n_rr:
         log(f"{category}: {_n_rr} round robins of a note and velocity already here left out")
-    _scap = sibling_cap(category)
+    _scap = b.scap = sibling_cap(category)
     # the set cap's groups (identity.cap_key: true sets only in the drum categories)
     _numbered = _id.number_sets(_number_items([(r["path"], _number_root(r)) for r in rec], _nroots)) \
         if category in SIBLING_SETS_ONLY else {}
-    _ckey = lambda p: _id.cap_key(p, category, _numbered)  # noqa: E731
-    _spread = SET_SPREAD_RANGE if category in RETUNE_CATS else None     # a pitched sample's register
+    _ckey = b.ckey = lambda p: _id.cap_key(p, category, _numbered)  # noqa: E731
+    _spread = b.spread = SET_SPREAD_RANGE if category in RETUNE_CATS else None     # a pitched sample's register
     n_sib = 0
     if category in SIBLING_CAP_CATS:
         _before = sum(map(len, groups))
-        groups = [_cap_siblings(g, rec, cap=_scap, key=_ckey, spread=_spread, why=_why.setdefault("sibling_capped", {}))
+        groups = [_cap_siblings(g, rec, cap=_scap, key=_ckey, spread=_spread, why=b.why.setdefault("sibling_capped", {}))
                   for g in groups]
         n_sib = _before - sum(map(len, groups))
+    b.n_sib = n_sib
     if not cfg.get("tempo_bands"):
         # a folder under FOLDER_MIN_FILES merges into the nearest folder of its band
         _gb = [Counter(rec[i].get("band") for i in g).most_common(1)[0][0] if g else None for g in groups]
@@ -5828,14 +6135,24 @@ def build_taxonomy(session, category, out_dir, rebuild_index=False, homes=None, 
         groups = _merge_small_groups(groups, _gb, P, _fmin, _bmf, measure=_planned)
         # a folder the budget fills to the ceiling from a pool far bigger splits in two
         # (rather than sitting at the cap next to much smaller siblings)
-        groups = _split_capped_groups(groups, P, _planned, ceil, fmax, rec)
+        groups = _split_capped_groups(groups, P, _planned, ceil, b.fmax, rec)
         if len(groups) < _ng:
             log(f"{category}: {_ng - len(groups)} folder(s) under {_fmin} files merged into a neighbor")
-    for idxs in groups:
+    b.groups = groups
+
+
+def _describe_folders(b: _Category) -> None:
+    """Re-applies the set cap in each folder (its notes left out count in n_sib), then measures
+    each folder for its name: mean traits, tune, tempo, the main pack, instrument or band, and
+    ranks the traits across folders."""
+    category, cfg, rec, fm = b.category, b.cfg, b.rec, b.fm
+    dims = naming_dims(category, cfg)
+    clusters = b.clusters = []
+    for idxs in b.groups:
         if category in SIBLING_CAP_CATS:
             _before = len(idxs)
-            idxs = _cap_siblings(idxs, rec, cap=_scap, key=_ckey, spread=_spread, why=_why["sibling_capped"])
-            n_sib += _before - len(idxs)
+            idxs = _cap_siblings(idxs, rec, cap=b.scap, key=b.ckey, spread=b.spread, why=b.why["sibling_capped"])
+            b.n_sib += _before - len(idxs)
         c = dict(idxs=idxs)
         for key in ["br", "atk", "dec", "sub", "noi", "har", "cr"]:
             c[key] = float(np.mean([rec[i][key] for i in idxs]))
@@ -5884,20 +6201,26 @@ def build_taxonomy(session, category, out_dir, rebuild_index=False, homes=None, 
         if cfg.get("clap_source"):
             c["source"] = None
         clusters.append(c)
-    if n_sib:
-        log(f"{category}: {n_sib} extra notes of multisample sets left out (at most {_scap} a set a folder)")
+    if b.n_sib:
+        b.log(f"{category}: {b.n_sib} extra notes of multisample sets left out (at most {b.scap} a set a folder)")
     _rank_traits(clusters, dims, cfg["kind"])
+    b.dims = dims
 
+
+def _score_name_phrases(b: _Category) -> None:
+    """Scores each folder against the category's CLAP phrases (z-scored across folders), and
+    rules out the phrases that don't fit a folder's band, keys or excluded words."""
+    category, cfg, rec, clusters, emb_n = b.category, b.cfg, b.rec, b.clusters, b.emb_n
     # CLAP distinctive-phrase anchoring (z-scored across clusters). The category's
     # gating/anchor phrases plus naming-only ones (NAME_PHRASES never affect selection).
-    primary = list(dict.fromkeys(cfg["phrases"]))
-    phrases = primary + [p for p in NAME_PHRASES.get(category, []) if p not in primary]
+    primary = b.primary = list(dict.fromkeys(cfg["phrases"]))
+    phrases = b.phrases = primary + [p for p in NAME_PHRASES.get(category, []) if p not in primary]
     T = np.stack([embed_text(p) for p in phrases])
-    T = T / (np.linalg.norm(T, axis=1, keepdims=True) + 1e-9)
+    T = b.T = T / (np.linalg.norm(T, axis=1, keepdims=True) + 1e-9)
     cents = np.array([emb_n[[rec[i]["row"] for i in c["idxs"]]].mean(0) for c in clusters])
     cents = cents / (np.linalg.norm(cents, axis=1, keepdims=True) + 1e-9)
     S = cents @ T.T
-    Zp = (S - S.mean(0)) / (S.std(0) + 1e-9)
+    Zp = b.Zp = (S - S.mean(0)) / (S.std(0) + 1e-9)
     _ks = [np.mean([bool(KEYBOARD_NAME_RE.search(os.path.basename(rec[i]["path"] or "")))
                     for i in c["idxs"]]) for c in clusters]
     Zp[_keys_phrase_mask(_ks, phrases)] = -np.inf
@@ -5913,21 +6236,17 @@ def build_taxonomy(session, category, out_dir, rebuild_index=False, homes=None, 
         _xw = NAME_EXCLUDE_WORDS[category]
         Zp[:, [bool(set(re.split(r"[^a-z0-9]+", p.lower())) & _xw) for p in phrases]] = -np.inf
 
-    # export (the category's folder is cleared once its picks are known to be on this
-    # machine, below)
-    kroot = Path(out_dir) / category
 
-    def medoid_pick(idxs, want):
-        _pz = {i for i in idxs if rec[i].get("pin")}
-        if _pz:
-            return _with_pins(list(idxs), want, _pz, medoid_pick)
-        return _stable_pick(idxs, want, rec, P)
-
+def _allocate_files(b: _Category) -> None:
+    """Splits the category's budget across its folders by size (or band share), keeping bands
+    whole where asked and leaving room for the previous build's files."""
+    cfg, rec, clusters, budget, alloc_floor, ceil, floor = b.cfg, b.rec, b.clusters, b.budget, b.alloc_floor, \
+        b.ceil, b.floor
     # budget distribution: split the category budget across families by cluster size
-    _sizes = [len([i for i in c["idxs"] if rec[i]["clip"] == 0]) or len(c["idxs"]) for c in clusters]
+    _sizes = b.sizes = [len([i for i in c["idxs"] if rec[i]["clip"] == 0]) or len(c["idxs"]) for c in clusters]
     if cfg.get("band_share"):
         _inc = ([sum(1 for i in c["idxs"] if rec[i].get("incumbent") and rec[i]["clip"] == 0) for c in clusters]
-                if _prev_srcs else None)
+                if b.prev_srcs else None)
         _allocs = _allocate_banded(_sizes, [c.get("band") for c in clusters], cfg["band_share"],
                                    budget, alloc_floor, ceil, prefer=_inc)
     else:
@@ -5945,7 +6264,7 @@ def build_taxonomy(session, category, out_dir, rebuild_index=False, homes=None, 
             if _allocs[j] <= floor:
                 break
             _allocs[j] -= 1
-    if _f is not None:
+    if b.f is not None:
         # a scaled budget can be smaller than its folders' floors add up to (a band keeps its
         # folder): the largest folders give way, never below a file
         while sum(_allocs) > budget:
@@ -5954,9 +6273,18 @@ def build_taxonomy(session, category, out_dir, rebuild_index=False, homes=None, 
                 break
             _allocs[j] -= 1
 
-    if _prev_srcs:
+    if b.prev_srcs:
         _allocs = _allocs_for_incumbents(_allocs, clusters, rec, _sizes, alloc_floor, ceil,
                                          keep_bands=set(cfg.get("keep_all_bands") or ()))
+    b.allocs = _allocs
+
+
+def _pick_files(b: _Category) -> None:
+    """Picks each folder's files (medoids, Keeps first), then leaves out copies and, in a
+    retuned set, a second note on one C, picking again until nothing moves."""
+    category, cfg, rec, clusters, _allocs, emb_n, stats = b.category, b.cfg, b.rec, b.clusters, b.allocs, \
+        b.emb_n, b.stats
+    _why, log, medoid_pick = b.why, b.log, b.medoid_pick
     # the files each folder will hold; its name is judged on these (what you'll browse)
     for c, want in zip(clusters, _allocs):
         c["_pick"] = medoid_pick(c["idxs"], want)
@@ -5970,7 +6298,7 @@ def build_taxonomy(session, category, out_dir, rebuild_index=False, homes=None, 
         # folders that picked again are checked for copies in turn, and their new picks for notes
         for _ in range(5):
             _n_rt = _one_note_per_c_picked(clusters, _allocs, rec, medoid_pick,
-                                           why=_why.setdefault("one_note_per_c", {}), roots=_nroots,
+                                           why=_why.setdefault("one_note_per_c", {}), roots=b.nroots,
                                            ids=_note_ids, hold=_hold)
             if not _n_rt:
                 break
@@ -5982,17 +6310,25 @@ def build_taxonomy(session, category, out_dir, rebuild_index=False, homes=None, 
                 break
         # (each left-out file points at the pick its keepers' chain ends on)
         _settle_keepers(_why, _note_ids, rec, {rec[i]["id"] for c in clusters for i in c["_pick"]}, stats)
-    if _prev_srcs:
+    b.n_cloud, b.note_ids = _n_cloud, _note_ids
+    if b.prev_srcs:
         _kept = sum(1 for c in clusters for i in c["_pick"] if rec[i]["incumbent"])
         _avail = sum(1 for r in rec if r["incumbent"])
         _infold = sum(1 for c in clusters for i in c["idxs"] if rec[i]["incumbent"])
         _slots = sum(min(a, sum(1 for i in c["idxs"] if rec[i]["incumbent"])) for c, a in zip(clusters, _allocs))
-        log(f"{category}: kept {_kept} of the previous build's {len(_prev_srcs)} files "
+        log(f"{category}: kept {_kept} of the previous build's {len(b.prev_srcs)} files "
             f"({_avail} still in the pool, {_infold} in folders, {_slots} with a slot)")
+
+
+def _name_folders(b: _Category) -> None:
+    """Gathers sets into one folder, then names each folder: its drum or synth machine, the
+    phrases its picks support, its played note, and a previous build's name where it sticks."""
+    category, cfg, rec, clusters, emb_n, log = b.category, b.cfg, b.rec, b.clusters, b.emb_n, b.log
+    T, Zp, phrases = b.T, b.Zp, b.phrases
     if category not in SET_TOGETHER_SKIP:
         # (one named patch's takes too, in the drum categories: a superset of the cap's groups,
         # so a move never puts a set over its cap)
-        _n_set = _gather_sets(clusters, rec, ceil, min_left=_fmin,
+        _n_set = _gather_sets(clusters, rec, b.ceil, min_left=b.fmin,
                               set_cap=sibling_cap(category) if category in SIBLING_CAP_CATS else None)
         if _n_set:
             log(f"{category}: {_n_set} set member(s) moved to their set's folder")
@@ -6035,8 +6371,8 @@ def build_taxonomy(session, category, out_dir, rebuild_index=False, homes=None, 
     if category in RETUNE_CATS:
         for c in clusters:
             c["tune"] = _folder_played_note([rec[i] for i in c["_pick"] or c["idxs"]])
-    name_families(clusters, category, cfg, Zp, phrases, dims=dims,
-                  n_primary=len(primary))
+    name_families(clusters, category, cfg, Zp, phrases, dims=b.dims,
+                  n_primary=len(b.primary))
     n_sticky = _apply_sticky_names(clusters, category, rec, cfg)
     if n_sticky:
         log(f"{category}: {n_sticky} folder name(s) kept from the previous build")
@@ -6044,105 +6380,22 @@ def build_taxonomy(session, category, out_dir, rebuild_index=False, homes=None, 
         _q = phrases.index(c["clap_phrase"]) if c.get("clap_phrase") else None
         c["clap_support"] = round(c["_support"].get(_q, 0.0), 2) if _q is not None else None
 
-    norm_mode, (trim_lead, trim_tail) = _export_policy(cfg["kind"])
 
-    _cache_hits = [0]                           # processed-audio cache hits (the summary's)
-
-    def export_one(src, dest, pinned=False, retune=None, root_src=None, prev_name=None, root_midi=None,
-                   renote=None, cap=None):
-        b = os.path.basename(src); stem, ext = os.path.splitext(b)
-        if renote is not None:
-            stem = _renoted_stem(stem, renote)     # a mislabelled note says the one it plays
-        elif root_src == "name":
-            stem = _retuned_stem(stem, retune)   # the name says the note it now plays
-        elif retune is not None and root_midi is not None:
-            stem = _renamed_detected_note(stem, retune, root_midi)
-        # the one name this file carries in the build and on every device
-        taken = {p.name.lower() for p in dest.iterdir()} if dest.exists() else set()
-        out = dest / _choose_outname(stem, taken, prev_name)
-
-        try:
-            _nch = sf.info(src).channels           # more than 2: folded to stereo (exporter.fold_to_stereo)
-        except Exception:
-            _nch = 0
-        _wide = _nch > 2
-        _sides = fold_sides(src, _nch)              # by the speakers the file states, if any
-
-        def _verbatim():
-            if _wide:
-                data, sr = sf.read(src, always_2d=True)
-                try:
-                    sub = sf.info(src).subtype
-                except Exception:
-                    sub = None
-                sf.write(str(out), fold_to_stereo(data, channels_first=False, sides=_sides), sr,
-                         subtype=sub if sub in ("PCM_16", "PCM_24", "PCM_32") else "PCM_24")
-            elif ext.lower() == ".wav":
-                shutil.copy2(src, out)
-            else:
-                data, sr = sf.read(src)
-                sf.write(str(out), data, sr, subtype="PCM_16")
-
-        if not loudness:
-            _verbatim()
-            return out
-        from . import audiocache
-        ck = audiocache.key(src, v=audiocache.EXPORT_VERSION, kind=cfg["kind"], trim=(trim_lead, trim_tail),
-                            norm=norm_mode, lead=cfg.get("trim_lead_db"), mono=category in MONO_CATS,
-                            retune=retune, pinned=pinned, quiet=QUIET_RMS_DB,
-                            ceil=ONESHOT_RMS_CEIL_DB.get(category),
-                            dur_cap=cap or (DUR_CAP.get(category) if retune else None),
-                            **({"fold": FOLD_VERSION} if _wide else {}),
-                            **({"fold_sides": _sides} if _sides else {}))
-        got = audiocache.lookup(ck, out)
-        if got == "hit":
-            _cache_hits[0] += 1
-            return out
-        if got == "quiet":
-            return None
-        try:
-            data, sr = sf.read(src, always_2d=False)
-            data = fold_to_stereo(data, channels_first=False, sides=_sides)   # more than two channels
-            try:
-                sub = sf.SoundFile(src).subtype
-            except Exception:
-                sub = None
-            y = _process_audio(np.asarray(data, dtype="float64"), sr, cfg["kind"],
-                               trim_lead, trim_tail, norm_mode, lead_floor_db=cfg.get("trim_lead_db"),
-                               mono=category in MONO_CATS, retune=retune,
-                               dur_cap=cap or (DUR_CAP.get(category) if retune else None))
-            if norm_mode == "peak" and cfg["kind"] != "waves" and not pinned and _rms_db(y) < QUIET_RMS_DB:
-                audiocache.store(ck, None)
-                return None                  # mostly silence: not worth a slot
-            if norm_mode == "peak":
-                y = _clamp_rms(y, ONESHOT_RMS_CEIL_DB.get(category))   # no outlier hotter than its neighbors
-            # Preserve integer PCM depth; render FLOAT/DOUBLE (and anything else) to
-            # PCM_24. This keeps the build device-appropriate (Digitakt/M8 want PCM)
-            # AND deterministic: libsndfile stamps a float WAV's PEAK chunk with a
-            # creation time, so preserving FLOAT would make byte-identical audio hash
-            # differently run-to-run. PCM carries no PEAK chunk.
-            subtype = sub if sub in ("PCM_16", "PCM_24", "PCM_32") else "PCM_24"
-            sf.write(str(out), y, sr, subtype=subtype)
-            audiocache.store(ck, out)
-        except Exception:
-            # never fail a file on a DSP/read hiccup -- fall back to verbatim/transcode, and
-            # record it (verify fails a build with unprocessed files)
-            if out.exists():
-                try:
-                    out.unlink()
-                except Exception:
-                    pass
-            _verbatim()
-            dsp_fallback.add(str(out))
-        return out
-
+def _ready_picks(b: _Category) -> None:
+    """Brings every pick onto this machine, clears the category's folder, and checks the
+    picks' pitches (one note per C again after them, in a retuned set)."""
+    category, rec, clusters, log = b.category, b.rec, b.clusters, b.log
+    _why, _note_ids, _nroots, stats = b.why, b.note_ids, b.nroots, b.stats
+    # export (the category's folder is cleared once its picks are known to be on this
+    # machine, below)
+    kroot = b.kroot = Path(b.out_dir) / category
     # every pick is on this machine before the first read of a source (pitch checks,
     # export): a read that starts a cloud drive's download can fail and fall back to a
     # verbatim copy or skip a check, so two builds of one library could differ. A pick
     # that won't download stops the build before anything is written.
     from ..safety import ensure_local
-    _n_cloud += ensure_local([rec[i]["path"] for c in clusters for i in c["_pick"]],
-                             log=lambda m: log(f"{category}: {m}"))
+    b.n_cloud += ensure_local([rec[i]["path"] for c in clusters for i in c["_pick"]],
+                              log=lambda m: log(f"{category}: {m}"))
     if kroot.is_dir():
         shutil.rmtree(kroot)
     if category in RETUNE_CATS:
@@ -6167,107 +6420,231 @@ def build_taxonomy(session, category, out_dir, rebuild_index=False, homes=None, 
                 _settle_keepers(_why, _note_ids, rec, {rec[i]["id"] for c in clusters for i in c["_pick"]}, stats)
                 # (a folder whose only note left isn't written)
                 _keep = [j for j, c in enumerate(clusters) if c["_pick"] or not _had[j]]
-                clusters, _allocs = [clusters[j] for j in _keep], [_allocs[j] for j in _keep]
-    manifest, file_entries, total, conv, failed, n_quiet = [], [], 0, 0, 0, 0
-    _quiet_ids = set()           # picks skipped at export as near-silent (`fourier why`: too quiet)
-    dsp_fallback = set()
-    _prev_names = _previous_outnames(category)
-    for c, want in zip(clusters, _allocs):
-        dest = kroot / c["name"]; dest.mkdir(parents=True, exist_ok=True)
-        cop = 0
-        for i in _naming_order(c["_pick"], rec, _prev_names):
-            src = rec[i]["path"]
-            try:
-                outp = export_one(src, dest, pinned=rec[i].get("pin") is True, retune=rec[i].get("retune"),
-                                  root_src=rec[i].get("root_src"), prev_name=_prev_names.get(src),
-                                  root_midi=rec[i].get("root_midi") if rec[i].get("root_midi") is not None
-                                  else rec[i].get("tune"),
-                                  renote=rec[i].get("renote"),
-                                  # a sustained note past the instrument's length cap: cut to it
-                                  cap=cfg["dur_max"] if cfg["kind"] == "instrument" and cfg.get("dur_max")
-                                  and (rec[i].get("dur") or 0) > cfg["dur_max"] else None)
-                if outp is None:
-                    n_quiet += 1
-                    _quiet_ids.add(rec[i]["id"])
-                    continue
-                cop += 1
-                if not src.lower().endswith(".wav"):
-                    conv += 1
-                vt = votes.get(rec[i]["id"], {})
-                file_entries.append(dict(
-                    family=c["name"], out=str(outp.relative_to(kroot)), src=src,
-                    out_md5=_md5(outp), support=rec[i]["sup"], band=rec[i].get("band"),
-                    **({"loop_row": True} if rec[i].get("loop_row") else {}),
-                    sononym=vt.get("son_labels", []), ableton=vt.get("ab_tags") or rec[i].get("ab", []),
-                    son_cats=vt.get("son_cats", []), ab_cats=vt.get("ab_cats", []),
-                    labels=rec[i].get("labels", []),       # canonical (manifest v2)
-                    **({"bpm": rec[i]["bpm"], "bpm_src": rec[i].get("bpm_src"),
-                        "bpm_fold": rec[i].get("bpm_fold")}
-                       if cfg["kind"] == "loop" else {}),
-                    # bars, slices and the grid at the folder's tempo: a break an analyzer read at
-                    # half time is counted at the doubled tempo it is filed at
-                    **({"bpm_bars": _loop_tempo(rec[i])} if category == "DRUMLOOPS" and _loop_tempo(rec[i]) else {}),
-                    **(_rotate_and_slice(outp, _loop_tempo(rec[i]), src) if category == "DRUMLOOPS" and loudness
-                       else _slice_fields(outp, _loop_tempo(rec[i])) if category == "DRUMLOOPS"
-                       # a phrase (any other loop category) loses only a silent late start
-                       else _rotate_and_slice(outp, _loop_tempo(rec[i]), src, phrase=True)
-                       if cfg["kind"] == "loop" and loudness else {}),
-                    **({"dsp_fallback": True} if str(outp) in dsp_fallback else {}),
-                    **({"retune": rec[i]["retune"], "root_src": rec[i]["root_src"]}
-                       if rec[i].get("retune") is not None else {}),
-                    **({"root_midi": round(float(rec[i].get("root_midi") if rec[i].get("root_midi") is not None
-                                                 else rec[i]["tune"]), 2)}
-                       if rec[i].get("retune") is not None and rec[i].get("root_src") in ("pyin", "detect")
-                       and (rec[i].get("root_midi") is not None or rec[i].get("tune") is not None) else {}),
-                    **({"pitch_conflict": rec[i]["pitch_conflict"]} if rec[i].get("pitch_conflict") else {}),
-                    # a mirror-folder file here has no twin elsewhere (its twins were left out)
-                    **({"mirror_only": True} if MIRROR_ROOT_RE.search(library_rel(src)) else {}),
-                ))
-                if file_entries[-1].get("rotate_ms") or file_entries[-1].get("trim_ms"):
-                    file_entries[-1]["out_md5"] = _md5(outp)      # rotated or cut after its hash
-            except Exception:
-                failed += 1
-        if category != WAVES_CATEGORY:
-            _fix_phase(kroot, [e for e in file_entries if e["family"] == c["name"]], kind=cfg["kind"],
-                       category=category)
-        if category in LEVEL_CATS and loudness:
-            _level_folder(kroot, [e for e in file_entries if e["family"] == c["name"]],
-                          rms_ceil_db=ONESHOT_RMS_CEIL_DB.get(category))
-        elif category in DRUM_LEVEL_CATS and loudness:
-            # a drum folder's loudest hits come down to its median + DRUM_LEVEL_OVER_DB, so
-            # browsing it doesn't jump in level
-            _level_folder(kroot, [e for e in file_entries if e["family"] == c["name"]],
-                          tol_db=DRUM_LEVEL_OVER_DB, up=False)
-        total += cop
-        manifest.append(dict(
-            family=c["name"], desc="", source=c["source"],
-            share=round(c["share"], 2), clap=c["clap_phrase"], clap_z=c.get("clap_z"),
-            clap_support=c.get("clap_support"),
-            band=c.get("band"),
-            traits=c["traits"][:4],
-            bpm=(round(c["bpm"]) if c["bpm"] else None), bpm_range=c.get("bpm_range"),
-            base_note=(round(c["tune"]) if c["tune"] is not None else None),
-            n=len(c["idxs"]), copied=cop,
-        ))
-        log(f"  {c['name']:<30} src:{c['source'] or 'mixed':<8} {int(c['share'] * 100):2d}%  "
-            f"clap:{c['clap_phrase'] or '(feature-only)':<24} {', '.join(c['traits'][:4])}")
+                b.clusters, b.allocs = [clusters[j] for j in _keep], [b.allocs[j] for j in _keep]
 
-    (kroot / "_manifest.json").write_text(json.dumps(manifest, indent=2))
+
+def _export_one(b: _Category, src, dest, pinned=False, retune=None, root_src=None, prev_name=None,
+                root_midi=None, renote=None, cap=None):
+    """Writes one pick into its folder under its one name, processed (trim, level, retune,
+    fold) through the audio cache; None when it comes out near-silent."""
+    import soundfile as sf
+    cfg, category, loudness = b.cfg, b.category, b.loudness
+    norm_mode, trim_lead, trim_tail = b.norm_mode, b.trim_lead, b.trim_tail
+    base = os.path.basename(src); stem, ext = os.path.splitext(base)
+    if renote is not None:
+        stem = _renoted_stem(stem, renote)     # a mislabelled note says the one it plays
+    elif root_src == "name":
+        stem = _retuned_stem(stem, retune)   # the name says the note it now plays
+    elif retune is not None and root_midi is not None:
+        stem = _renamed_detected_note(stem, retune, root_midi)
+    # the one name this file carries in the build and on every device
+    taken = {p.name.lower() for p in dest.iterdir()} if dest.exists() else set()
+    out = dest / _choose_outname(stem, taken, prev_name)
+
+    try:
+        _nch = sf.info(src).channels           # more than 2: folded to stereo (exporter.fold_to_stereo)
+    except Exception:
+        _nch = 0
+    _wide = _nch > 2
+    _sides = fold_sides(src, _nch)              # by the speakers the file states, if any
+
+    def _verbatim():
+        if _wide:
+            data, sr = sf.read(src, always_2d=True)
+            try:
+                sub = sf.info(src).subtype
+            except Exception:
+                sub = None
+            sf.write(str(out), fold_to_stereo(data, channels_first=False, sides=_sides), sr,
+                     subtype=sub if sub in ("PCM_16", "PCM_24", "PCM_32") else "PCM_24")
+        elif ext.lower() == ".wav":
+            shutil.copy2(src, out)
+        else:
+            data, sr = sf.read(src)
+            sf.write(str(out), data, sr, subtype="PCM_16")
+
+    if not loudness:
+        _verbatim()
+        return out
+    from . import audiocache
+    ck = audiocache.key(src, v=audiocache.EXPORT_VERSION, kind=cfg["kind"], trim=(trim_lead, trim_tail),
+                        norm=norm_mode, lead=cfg.get("trim_lead_db"), mono=category in MONO_CATS,
+                        retune=retune, pinned=pinned, quiet=QUIET_RMS_DB,
+                        ceil=ONESHOT_RMS_CEIL_DB.get(category),
+                        dur_cap=cap or (DUR_CAP.get(category) if retune else None),
+                        **({"fold": FOLD_VERSION} if _wide else {}),
+                        **({"fold_sides": _sides} if _sides else {}))
+    got = audiocache.lookup(ck, out)
+    if got == "hit":
+        b.cache_hits += 1
+        return out
+    if got == "quiet":
+        return None
+    try:
+        data, sr = sf.read(src, always_2d=False)
+        data = fold_to_stereo(data, channels_first=False, sides=_sides)   # more than two channels
+        try:
+            sub = sf.SoundFile(src).subtype
+        except Exception:
+            sub = None
+        y = _process_audio(np.asarray(data, dtype="float64"), sr, cfg["kind"],
+                           trim_lead, trim_tail, norm_mode, lead_floor_db=cfg.get("trim_lead_db"),
+                           mono=category in MONO_CATS, retune=retune,
+                           dur_cap=cap or (DUR_CAP.get(category) if retune else None))
+        if norm_mode == "peak" and cfg["kind"] != "waves" and not pinned and _rms_db(y) < QUIET_RMS_DB:
+            audiocache.store(ck, None)
+            return None                  # mostly silence: not worth a slot
+        if norm_mode == "peak":
+            y = _clamp_rms(y, ONESHOT_RMS_CEIL_DB.get(category))   # no outlier hotter than its neighbors
+        # Preserve integer PCM depth; render FLOAT/DOUBLE (and anything else) to
+        # PCM_24. This keeps the build device-appropriate (Digitakt/M8 want PCM)
+        # AND deterministic: libsndfile stamps a float WAV's PEAK chunk with a
+        # creation time, so preserving FLOAT would make byte-identical audio hash
+        # differently run-to-run. PCM carries no PEAK chunk.
+        subtype = sub if sub in ("PCM_16", "PCM_24", "PCM_32") else "PCM_24"
+        sf.write(str(out), y, sr, subtype=subtype)
+        audiocache.store(ck, out)
+    except Exception:
+        # never fail a file on a DSP/read hiccup -- fall back to verbatim/transcode, and
+        # record it (verify fails a build with unprocessed files)
+        if out.exists():
+            try:
+                out.unlink()
+            except Exception:
+                pass
+        _verbatim()
+        b.dsp_fallback.add(str(out))
+    return out
+
+
+def _export_folders(b: _Category) -> None:
+    """Exports each folder's picks, fixes their phase and levels the folder, and writes the
+    category's _manifest.json."""
+    b.norm_mode, (b.trim_lead, b.trim_tail) = _export_policy(b.cfg["kind"])
+    b.manifest, b.file_entries, b.total, b.conv, b.failed, b.n_quiet = [], [], 0, 0, 0, 0
+    b.quiet_ids = set()          # picks skipped at export as near-silent (`fourier why`: too quiet)
+    b.dsp_fallback = set()
+    b.prev_names = _previous_outnames(b.category)
+    # (an import failure stops the build here, rather than failing every pick in turn)
+    import soundfile  # noqa: F401
+    for c, want in zip(b.clusters, b.allocs):
+        _export_folder(b, c)
+    (b.kroot / "_manifest.json").write_text(json.dumps(b.manifest, indent=2))
+
+
+def _export_folder(b: _Category, c) -> None:
+    """Exports one folder's picks in naming order, then fixes their phase and levels them."""
+    category, cfg, rec, kroot, loudness = b.category, b.cfg, b.rec, b.kroot, b.loudness
+    file_entries, _prev_names = b.file_entries, b.prev_names
+    dest = kroot / c["name"]; dest.mkdir(parents=True, exist_ok=True)
+    cop = 0
+    for i in _naming_order(c["_pick"], rec, _prev_names):
+        src = rec[i]["path"]
+        try:
+            outp = _export_one(b, src, dest, pinned=rec[i].get("pin") is True, retune=rec[i].get("retune"),
+                               root_src=rec[i].get("root_src"), prev_name=_prev_names.get(src),
+                               root_midi=rec[i].get("root_midi") if rec[i].get("root_midi") is not None
+                               else rec[i].get("tune"),
+                               renote=rec[i].get("renote"),
+                               # a sustained note past the instrument's length cap: cut to it
+                               cap=cfg["dur_max"] if cfg["kind"] == "instrument" and cfg.get("dur_max")
+                               and (rec[i].get("dur") or 0) > cfg["dur_max"] else None)
+            if outp is None:
+                b.n_quiet += 1
+                b.quiet_ids.add(rec[i]["id"])
+                continue
+            cop += 1
+            if not src.lower().endswith(".wav"):
+                b.conv += 1
+            file_entries.append(_file_entry(b, c, rec[i], src, outp))
+            if file_entries[-1].get("rotate_ms") or file_entries[-1].get("trim_ms"):
+                file_entries[-1]["out_md5"] = _md5(outp)      # rotated or cut after its hash
+        except Exception:
+            b.failed += 1
+    if category != WAVES_CATEGORY:
+        _fix_phase(kroot, [e for e in file_entries if e["family"] == c["name"]], kind=cfg["kind"],
+                   category=category)
+    if category in LEVEL_CATS and loudness:
+        _level_folder(kroot, [e for e in file_entries if e["family"] == c["name"]],
+                      rms_ceil_db=ONESHOT_RMS_CEIL_DB.get(category))
+    elif category in DRUM_LEVEL_CATS and loudness:
+        # a drum folder's loudest hits come down to its median + DRUM_LEVEL_OVER_DB, so
+        # browsing it doesn't jump in level
+        _level_folder(kroot, [e for e in file_entries if e["family"] == c["name"]],
+                      tol_db=DRUM_LEVEL_OVER_DB, up=False)
+    b.total += cop
+    b.manifest.append(dict(
+        family=c["name"], desc="", source=c["source"],
+        share=round(c["share"], 2), clap=c["clap_phrase"], clap_z=c.get("clap_z"),
+        clap_support=c.get("clap_support"),
+        band=c.get("band"),
+        traits=c["traits"][:4],
+        bpm=(round(c["bpm"]) if c["bpm"] else None), bpm_range=c.get("bpm_range"),
+        base_note=(round(c["tune"]) if c["tune"] is not None else None),
+        n=len(c["idxs"]), copied=cop,
+    ))
+    b.log(f"  {c['name']:<30} src:{c['source'] or 'mixed':<8} {int(c['share'] * 100):2d}%  "
+          f"clap:{c['clap_phrase'] or '(feature-only)':<24} {', '.join(c['traits'][:4])}")
+
+
+def _file_entry(b: _Category, c, r, src, outp) -> dict:
+    """The build manifest's entry for one exported pick `r` (a loop's tempo, bars and slices,
+    a retuned note's root, and how it was processed)."""
+    category, cfg, kroot, loudness = b.category, b.cfg, b.kroot, b.loudness
+    vt = b.votes.get(r["id"], {})
+    return dict(
+        family=c["name"], out=str(outp.relative_to(kroot)), src=src,
+        out_md5=_md5(outp), support=r["sup"], band=r.get("band"),
+        **({"loop_row": True} if r.get("loop_row") else {}),
+        sononym=vt.get("son_labels", []), ableton=vt.get("ab_tags") or r.get("ab", []),
+        son_cats=vt.get("son_cats", []), ab_cats=vt.get("ab_cats", []),
+        labels=r.get("labels", []),       # canonical (manifest v2)
+        **({"bpm": r["bpm"], "bpm_src": r.get("bpm_src"),
+            "bpm_fold": r.get("bpm_fold")}
+           if cfg["kind"] == "loop" else {}),
+        # bars, slices and the grid at the folder's tempo: a break an analyzer read at
+        # half time is counted at the doubled tempo it is filed at
+        **({"bpm_bars": _loop_tempo(r)} if category == "DRUMLOOPS" and _loop_tempo(r) else {}),
+        **(_rotate_and_slice(outp, _loop_tempo(r), src) if category == "DRUMLOOPS" and loudness
+           else _slice_fields(outp, _loop_tempo(r)) if category == "DRUMLOOPS"
+           # a phrase (any other loop category) loses only a silent late start
+           else _rotate_and_slice(outp, _loop_tempo(r), src, phrase=True)
+           if cfg["kind"] == "loop" and loudness else {}),
+        **({"dsp_fallback": True} if str(outp) in b.dsp_fallback else {}),
+        **({"retune": r["retune"], "root_src": r["root_src"]}
+           if r.get("retune") is not None else {}),
+        **({"root_midi": round(float(r.get("root_midi") if r.get("root_midi") is not None
+                                     else r["tune"]), 2)}
+           if r.get("retune") is not None and r.get("root_src") in ("pyin", "detect")
+           and (r.get("root_midi") is not None or r.get("tune") is not None) else {}),
+        **({"pitch_conflict": r["pitch_conflict"]} if r.get("pitch_conflict") else {}),
+        # a mirror-folder file here has no twin elsewhere (its twins were left out)
+        **({"mirror_only": True} if MIRROR_ROOT_RE.search(library_rel(src)) else {}),
+    )
+
+
+def _finish_category(b: _Category, return_entries):
+    """Writes the summary and the category's why log (over budget, too quiet, the previous
+    build's files), and the build manifest unless the caller collects entries."""
+    import time as _time
+    category, stats, rec, n, file_entries, total = b.category, b.stats, b.rec, b.n, b.file_entries, b.total
+    conv, failed, _why, _quiet_ids, log = b.conv, b.failed, b.why, b.quiet_ids, b.log
+    kroot, clusters, k0, out_dir = b.kroot, b.clusters, b.k0, b.out_dir
     summary = dict(category=category, families=len(clusters), from_clusters=k0, files=total,
                    transcoded=conv, failed=failed, source_samples=n,
                    twins_collapsed=stats["twins"], near_dups_pruned=stats.get("near_dup", 0),
                    note_gated=stats.get("note_gated", 0), loop_gated=stats.get("loop_gated", 0),
                    chain_gated=stats.get("chain_gated", 0), mirror_copies=stats.get("mirror_copies", 0),
                    style_excluded=stats.get("style_excluded", 0), soft_layers=stats.get("soft_layers", 0),
-                   out=str(kroot), seconds=round(_time.perf_counter() - _t0, 1),
-                   cache_hits=_cache_hits[0])
-    if _n_cloud:
-        summary["cloud_downloaded"] = _n_cloud
-    if _f is not None:          # a scaled category's budget and folders, recorded
-        summary["budget"] = int(budget)
-        summary["scale"] = _scale_doc(scale)
+                   out=str(kroot), seconds=round(_time.perf_counter() - b.t0, 1),
+                   cache_hits=b.cache_hits)
+    if b.n_cloud:
+        summary["cloud_downloaded"] = b.n_cloud
+    if b.f is not None:          # a scaled category's budget and folders, recorded
+        summary["budget"] = int(b.budget)
+        summary["scale"] = _scale_doc(b.scale)
     log(f"DONE {category}: {len(clusters)} families (from {k0}), {total} files "
-        f"({conv} transcoded, {failed} failed, {n_quiet} near-silent skipped), {n} sources, {stats['twins']} twins collapsed, "
+        f"({conv} transcoded, {failed} failed, {b.n_quiet} near-silent skipped), {n} sources, {stats['twins']} twins collapsed, "
         f"{stats.get('near_dup', 0)} near-dups pruned, {stats.get('loop_gated', 0)} loops dropped")
     # why each candidate that isn't in the master was left out, beside the build (not in it)
     _picked = {e["src"] for e in file_entries}
@@ -6278,14 +6655,14 @@ def build_taxonomy(session, category, out_dir, rebuild_index=False, homes=None, 
                            and r["id"] not in _said}
     if _quiet_ids:
         _why["too_quiet"] = {i: QUIET_RMS_DB for i in sorted(_quiet_ids)}
-    _prev_ids = _why_prev(session, category, _prev_all, rows, _why, homes, _picked)
+    _prev_ids = _why_prev(b.session, category, b.prev_all, b.rows, _why, b.homes, _picked)
     # the source of each picked file's tempo and root (metadata/resolve.py), for `fourier why`
     _src = {str(r["id"]): got for r in rec if r["path"] in _picked
             for got in [_resolve.recorded(r)] if got}
     # counts beside out: each reason's count, these two included
     _counts = dict(stats, over_budget=len(_why["over_budget"]), too_quiet=len(_quiet_ids))
-    why_log.write(out_dir, category, left_out_doc(category, "built", n, floor, _counts, _why,
-                                                  files=total, budget=budget, **_gate_doc,
+    why_log.write(out_dir, category, left_out_doc(category, "built", n, b.floor, _counts, _why,
+                                                  files=total, budget=b.budget, **b.gate_doc,
                                                   **({"prev": _prev_ids} if _prev_ids else {}),
                                                   **({"sources": _src} if _src else {})))
     if return_entries:
