@@ -57,6 +57,16 @@ def _instrument_pools(session, emb_n, id2row, homes, support) -> dict:
     return out
 
 
+def picks(budgets: dict, samples: int) -> dict:
+    """The files a build can pick per category: the budgets, scaled down (in their
+    proportions) when the analysed library has fewer samples than they add up to, since
+    each sample lands in one category at most."""
+    total = sum(budgets.values())
+    if samples >= total or total <= 0:
+        return dict(budgets)
+    return {c: b * samples / total for c, b in budgets.items()}
+
+
 def plan(categories, homes: dict | None = None, samples: int | None = None) -> dict:
     """The dry-run numbers for these categories. samples: the analysed samples (with CLAP
     embeddings), when known: then "picks" and "picks_mb" say what this library can fill."""
@@ -75,7 +85,6 @@ def plan(categories, homes: dict | None = None, samples: int | None = None) -> d
     out = dict(rows=rows, files=files, mb=mb, total_mb=mb * (1 + SETS_SHARE),
                sets_share=SETS_SHARE, limit=limit, surplus=bool(POOL_SURPLUS))
     if samples is not None:
-        from ..timings import picks
         from .curate import MIN_PER_FAMILY
         from .curate_config import CATEGORIES
         from .scale import factor

@@ -8,7 +8,7 @@ import click
 
 from ._app import console, main
 
-PLACES = ("master", "report", "renders", "releases", "logs", "config", "home")
+PLACES = ("master", "renders", "releases", "logs", "config", "home")
 
 
 def place_path(what: str, device: str | None = None) -> str:
@@ -28,7 +28,7 @@ def place_path(what: str, device: str | None = None) -> str:
     raise ValueError(what)
 
 
-@main.command("open", short_help="Show the master, its report page, a render or the logs.")
+@main.command("open", short_help="Show the master, a render, the releases or the logs.")
 @click.argument("what", type=click.Choice(PLACES), default="master", required=False)
 @click.argument("device", required=False)
 @click.option("--print", "print_only", is_flag=True,
@@ -38,14 +38,9 @@ def open_cmd(ctx, what, device, print_only):
     """Show one of Fourier's folders in your file browser (Finder on a Mac): the master
     (the default), the renders (one device's with DEVICE), the releases, the build logs, the
     Fourier home, or `config`: your fourier.toml in a text editor (as `fourier config edit`).
-    `report` writes a page about the master and opens it in your web browser: every
-    category and family with a play button for each file, where it came from, what the last
-    build left out and why, and Keep / Drop / Misfiled buttons that export a CSV for
-    `fourier review import`.
 
     \b
       fourier open                      # the master
-      fourier open report               # listen, understand and rate in your web browser
       fourier open renders digitakt_2   # the folder to drag into Elektron Transfer
       fourier open logs                 # every build's full log
     """
@@ -63,21 +58,6 @@ def open_cmd(ctx, what, device, print_only):
     config_error_stop(ctx)                     # the folders come from fourier.toml
     if device and what != "renders":
         raise click.UsageError("DEVICE goes with `renders` only (fourier open renders digitakt_2)")
-    if what == "report":
-        from ..packs.report import build_report, report_path
-        from .releases import need_master
-        master = need_master(None)
-        r = build_report(master, report_path(master))
-        if print_only:
-            click.echo(r["path"])
-            return
-        if open_path(r["path"]) is None:
-            console.print(f"Wrote {r['path']}: open it in your web browser.", markup=False,
-                          highlight=False, soft_wrap=True)
-            return
-        console.print(f"Opened the report ({r['files']:,} files): {r['path']}", markup=False,
-                      highlight=False, soft_wrap=True)
-        return
     path = place_path(what, device)
     if print_only:
         click.echo(path)

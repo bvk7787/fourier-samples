@@ -260,9 +260,9 @@ def test_build_without_the_clap_model_stops_before_scanning(stages, monkeypatch,
     assert "run `fourier setup`" in " ".join(r.output.split())
 
 
-def test_build_estimates_a_big_analysis(stages, monkeypatch, tmp_path):
+def test_build_counts_what_it_analyzes(stages, monkeypatch, tmp_path):
     from fourier.cli import setup as S
     monkeypatch.setattr(S, "pending_analysis", lambda session=None: {"derived": 1200, "librosa": 1200,
                                                                       "clap": 1200})
     r = _build(tmp_path, "--all")
-    assert "1,200 new samples to analyze, " in " ".join(r.output.split()), r.output
+    assert "1,200 new samples to analyze." in " ".join(r.output.split()), r.output

@@ -1,5 +1,5 @@
-"""fourier setup (the wizard) and fourier doctor (fourier/cli/setup.py). Nothing here touches
-the network: the installers and the model download are stand-ins."""
+"""fourier setup and fourier doctor (fourier/cli/setup.py). Nothing here touches the
+network: the installers and the model download are stand-ins."""
 import sys
 import tomllib
 
@@ -13,7 +13,6 @@ from fourier.cli import setup as S
 
 PY = sys.executable
 REAL_UV_TOOL_RECEIPT = S.uv_tool_receipt
-REAL_TORCH_HAS_CUDA = S.torch_has_cuda
 
 
 @pytest.fixture(autouse=True)
@@ -25,12 +24,10 @@ def same_machine(monkeypatch, tmp_path):
     monkeypatch.setattr(E, "clap_extra_missing", lambda: ["torch", "transformers"])
     monkeypatch.setattr(S, "clap_model_cached", lambda: False)
     monkeypatch.setattr(S, "uv_tool_receipt", lambda prefix=None: None)    # not a uv tool
-    monkeypatch.setattr(S, "torch_has_cuda", lambda: False)
-    monkeypatch.setattr(S, "installed_torch", lambda exe=None: None)      # nothing to pin
     home = tmp_path / "home"
     home.mkdir(exist_ok=True)
     monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "fourier-home"))     # install.json
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "fourier-home"))
 
 
 def _run(tmp_path, monkeypatch, *args, input=None, config=None):
@@ -69,124 +66,124 @@ def _lib(tmp_path, n=3, sononym=True):
 
 def test_setup_yes_writes_the_answers(tmp_path, monkeypatch):
     lib, cfg = _lib(tmp_path), tmp_path / "fourier.toml"
-    res = _run(tmp_path, monkeypatch, "setup", "--yes", "--to", str(cfg), "--library", str(lib),
+    res = _run(tmp_path, monkeypatch, "setup", "--yes", "--library", str(lib),
                "--device", "m8_tracker, generic_folder", "--no-clap")
     assert res.exit_code == 0, res.output
-    music, tag = tmp_path / "home" / "Music", tmp_path.name      # a fourier.toml: its folder's name
     assert tomllib.loads(cfg.read_text()) == {
         "library": [str(lib)], "sononym_db": str(lib / "sononym.db"),
-        "devices": ["m8_tracker", "generic_folder"], "vendors": "auto",
-        "output": {"master": str(music / f"FourierCurated-{tag}"), "renders": str(music / f"FourierRenders-{tag}"),
-                   "publish": str(music / f"Fourier-{tag}")}}
+        "devices": ["m8_tracker", "generic_folder"], "vendors": "auto"}
     out = _flat(res.output)
-    assert "isn't the default config" in out
-    assert "Found 3 audio files." in out and "1/5 Your samples" in out and "5/5 Check" in out
+    assert "Found 3 audio files." in out and f"Wrote {cfg}." in out
     assert f"Sononym's database: {lib / 'sononym.db'}" in out
     assert "Skipped. A build needs it" in out
-    assert "CLAP model" in out and "would stop a build" in out       # no model: no build offered
+    assert "CLAP model" in out and "would stop a build" in out
     assert "fourier devices show <id>" in cfg.read_text() and "config/devices" not in cfg.read_text()
+    res = _run(tmp_path, monkeypatch, "setup", "--yes", "--force", "--library", str(lib),
+               "--device", "m8_tracker", "--size", "starter", "--no-clap")
+    assert res.exit_code == 0 and tomllib.loads(cfg.read_text())["size"] == "1GB", res.output
 
 
-def test_the_default_config_keeps_the_default_folders_and_another_gets_its_own(tmp_path, monkeypatch):
-    """Setup writing the default config (~/.config/fourier/fourier.toml) writes no [output]: the
-    master is ~/Music/FourierCurated. Another config is a second library's: its master,
-    renders and releases are named after it, so a build of one never replaces the other's."""
+def test_setup_writes_the_config_fourier_reads(tmp_path, monkeypatch):
+    """--config, else $FOURIER_CONFIG, else ./fourier.toml when there is one, else
+    ~/.config/fourier/fourier.toml: what setup writes is what the next command reads."""
     lib = _lib(tmp_path)
+    args = ("setup", "--yes", "--library", str(lib), "--device", "m8_tracker", "--no-clap")
+    given = tmp_path / "given.toml"
+    res = _run(tmp_path, monkeypatch, "--config", str(given), *args)
+    assert res.exit_code == 0 and given.exists() and not (tmp_path / "fourier.toml").exists(), res.output
+    assert f"config: {given}" in _flat(res.output)                    # and checked
+    folder = tmp_path / "qxvwz-project"
+    folder.mkdir()
+    (folder / "fourier.toml").write_text(f'library = ["{lib}"]\n')
     home_cfg = tmp_path / "home" / ".config" / "fourier" / "fourier.toml"
-    res = _run(tmp_path, monkeypatch, "setup", "--yes", "--library", str(lib), "--device", "m8_tracker",
-               "--no-clap", config=home_cfg)
-    assert res.exit_code == 0, res.output
-    assert "output" not in tomllib.loads(home_cfg.read_text()) and "isn't the default config" not in res.output
-    assert S.config_tag(home_cfg) is None and S.config_tag(tmp_path / "drums.toml") == "drums"
-    assert S.config_tag(tmp_path / "Two Libs" / "fourier.toml") == "Two-Libs"
-    other = tmp_path / "drums.toml"
-    res = _run(tmp_path, monkeypatch, "setup", "--yes", "--to", str(other), "--library", str(lib),
-               "--device", "m8_tracker", "--no-clap", "--master", str(tmp_path / "Mine"), config=other)
-    assert res.exit_code == 0, res.output
-    out = tomllib.loads(other.read_text())["output"]
-    assert out["master"] == str(tmp_path / "Mine")                      # as given
-    assert out["publish"] == str(tmp_path / "home" / "Music" / "Fourier-drums")
-    # the same answers again: kept (the folders it would name are the ones it wrote)
-    res = _run(tmp_path, monkeypatch, "setup", "--yes", "--to", str(other), "--library", str(lib),
-               "--device", "m8_tracker", "--no-clap", "--publish", out["publish"], config=other)
-    assert res.exit_code == 0 and "Kept the config" in _flat(res.output), res.output
+    monkeypatch.chdir(folder)
+
+    def setup(*more):
+        monkeypatch.delenv("FOURIER_CONFIG", raising=False)
+        places.reset()
+        try:
+            return CliRunner().invoke(main, ["--db", str(tmp_path / "t.db"), "setup", "--yes",
+                                             "--no-clap", *more])
+        finally:
+            places.reset()
+    res = setup()                                    # this folder's: kept, and checked
+    assert res.exit_code == 0 and _has(res.output, f"Kept the config at {folder / 'fourier.toml'}")
+    assert not home_cfg.exists()
+    monkeypatch.chdir(tmp_path / "home")
+    res = setup("--library", str(lib), "--device", "m8_tracker")
+    assert res.exit_code == 0 and home_cfg.exists(), res.output
 
 
 def test_setup_refuses_to_overwrite_a_config(tmp_path, monkeypatch):
     lib, cfg = _lib(tmp_path), tmp_path / "fourier.toml"
-    base = ("setup", "--yes", "--to", str(cfg), "--library", str(lib), "--device", "m8_tracker", "--no-clap")
+    base = ("setup", "--yes", "--library", str(lib), "--device", "m8_tracker", "--no-clap")
     assert _run(tmp_path, monkeypatch, *base).exit_code == 0
     before = cfg.read_text()
-    other = str(tmp_path / "Other")
-    res = _run(tmp_path, monkeypatch, *base, "--master", other)
-    out = _flat(res.output)
-    assert res.exit_code == 1 and cfg.read_text() == before
-    assert _has(out, f"A config exists at {cfg}; pass --force to replace it, or drop the options to keep it")
-    # the same answers again (as the README's line, run twice): kept, and said so
     res = _run(tmp_path, monkeypatch, *base)
-    assert res.exit_code == 0 and cfg.read_text() == before and "Kept the config at" in _flat(res.output)
+    assert res.exit_code == 1 and cfg.read_text() == before
+    assert _has(_flat(res.output), f"A config exists at {cfg}; --force replaces it")
     # asked: no, keep it
-    res = _run(tmp_path, monkeypatch, "setup", "--to", str(cfg), "--library", str(lib),
-               "--device", "m8_tracker", "--no-clap",
-               input="\n\ny\nn\n")                     # size, categories as they are
+    res = _run(tmp_path, monkeypatch, "setup", "--no-clap", input="n\n")
     assert res.exit_code == 0 and "Replace it?" in res.output and cfg.read_text() == before, res.output
-    # --yes with nothing to change keeps it and runs the other steps
-    res = _run(tmp_path, monkeypatch, "setup", "--yes", "--to", str(cfg), "--no-clap")
-    assert res.exit_code == 0 and cfg.read_text() == before and "2/5" not in res.output
-    assert _has(res.output, f"Kept the config at {cfg}")
-    res = _run(tmp_path, monkeypatch, *base, "--master", other, "--force")
-    assert res.exit_code == 0 and tomllib.loads(cfg.read_text())["output"]["master"] == other
+    # --yes with no options keeps it and runs the other steps
+    res = _run(tmp_path, monkeypatch, "setup", "--yes", "--no-clap")
+    assert res.exit_code == 0 and cfg.read_text() == before and _has(res.output, f"Kept the config at {cfg}")
+    res = _run(tmp_path, monkeypatch, *base[:-2], "generic_folder", "--no-clap", "--force")
+    assert res.exit_code == 0 and tomllib.loads(cfg.read_text())["devices"] == ["generic_folder"]
 
 
-def test_setup_names_the_config_as_given(tmp_path, monkeypatch):
-    """Messages show the config's path as the user typed it (not expanded or resolved, and
-    never folded mid-path however long it is)."""
-    lib = _lib(tmp_path)
-    base = ("setup", "--yes", "--to", "~/cfg/fourier.toml", "--library", str(lib), "--device", "m8_tracker",
-            "--no-clap")
-    cfg = tmp_path / "home" / "cfg" / "fourier.toml"
-    res = _run(tmp_path, monkeypatch, *base, config=cfg)
-    assert res.exit_code == 0 and "Wrote ~/cfg/fourier.toml." in res.output and cfg.exists()
-    res = _run(tmp_path, monkeypatch, *base, "--master", str(tmp_path / "Other"), config=cfg)
-    assert res.exit_code == 1 and "A config exists at ~/cfg/fourier.toml; pass --force" in res.output
-    deep = tmp_path / ("a-rather-long-folder-name-" * 4) / "fourier.toml"
-    base = ("setup", "--yes", "--to", str(deep), "--library", str(lib), "--device", "m8_tracker", "--no-clap")
-    _run(tmp_path, monkeypatch, *base, config=deep)
-    res = _run(tmp_path, monkeypatch, *base, "--master", str(tmp_path / "Other"), config=deep)
-    assert _has(res.output, f"A config exists at {deep}; pass --force")
+def test_setup_stops_in_a_shell_pointed_at_the_demo(tmp_path, monkeypatch):
+    """After `. demo.env`, or in a demo's folder, the check would read the demo's home and
+    config: setup stops before writing anything and says how to get back to your own."""
+    from fourier import demo
+    d = tmp_path / "qxvwz-demo"
+    (d / "home").mkdir(parents=True)
+    (d / demo.MARKER).write_text("a demo\n")
+    (d / "fourier.toml").write_text('library = ["/nowhere"]\n')
+    before = (d / "fourier.toml").read_text()
+    home_cfg = tmp_path / "home" / ".config" / "fourier" / "fourier.toml"
+    args = ("setup", "--yes", "--force", "--library", str(_lib(tmp_path)), "--device",
+            "m8_tracker", "--no-clap")
+    monkeypatch.setenv("FOURIER_HOME", str(d / "home"))                   # `. demo.env`
+    res = _run(tmp_path, monkeypatch, *args)
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "fourier-home"))     # the demo's folder
+    monkeypatch.chdir(d)
+    res2 = _run(tmp_path, monkeypatch, *args, config="none")
+    for r in (res, res2):
+        assert r.exit_code == 1, r.output
+        assert ("This shell points Fourier at the demo (`. demo.env`). Open a new Terminal window, "
+                "or `unset FOURIER_CONFIG FOURIER_HOME`, then `fourier setup`.") in _flat(r.output)
+    assert not (tmp_path / "fourier.toml").exists() and not home_cfg.exists()
+    assert (d / "fourier.toml").read_text() == before
 
 
 def test_setup_refuses_what_it_cant_use(tmp_path, monkeypatch):
     lib, cfg = _lib(tmp_path), tmp_path / "fourier.toml"
     for args, why in (([f"--library={tmp_path}/nope", "--device=m8_tracker"], "not folders"),
                       ([f"--library={lib}", "--device=walkman"], "unknown devices")):
-        res = _run(tmp_path, monkeypatch, "setup", "--yes", "--to", str(cfg), "--no-clap", *args)
+        res = _run(tmp_path, monkeypatch, "setup", "--yes", "--no-clap", *args)
         assert res.exit_code == 1 and why in res.output
         assert not cfg.exists()
-    res = _run(tmp_path, monkeypatch, "setup", "--yes", "--to", str(cfg))
-    assert res.exit_code == 2 and "needs --library" in res.output and not cfg.exists()
+    res = _run(tmp_path, monkeypatch, "setup", "--yes", "--library", str(lib))
+    assert res.exit_code == 2 and "needs --library and --device" in res.output and not cfg.exists()
 
 
 def test_setup_asks_and_asks_again(tmp_path, monkeypatch):
     lib, cfg = _lib(tmp_path), tmp_path / "fourier.toml"
-    answers = [f"{tmp_path}/nope", str(lib),          # not a folder, then one
-               "walkman", "m8_tracker, generic_folder",  # not a device, then two
-               "", "",                                # the full size, every category
-               "n", str(tmp_path / "Curated"), "", "",  # change the master, keep the others
-               "n"]                                   # no CLAP for now
-    res = _run(tmp_path, monkeypatch, "setup", "--to", str(cfg), input="\n".join(answers) + "\n")
+    empty = tmp_path / "Empty"
+    empty.mkdir()
+    answers = [f"{tmp_path}/nope", str(empty), str(lib),   # not a folder, no audio, then one
+               "walkman", "m8_tracker, generic_folder",     # not a device, then two
+               "x", "2",                                    # not a size, then standard
+               "n"]                                         # no CLAP for now
+    res = _run(tmp_path, monkeypatch, "setup", input="\n".join(answers) + "\n")
     assert res.exit_code == 0, res.output
     out = _flat(res.output)
-    assert "not folders" in out and "unknown devices: walkman" in out
-    assert "Elektron Digitakt 2" in out
-    doc = tomllib.loads(cfg.read_text())
-    music, tag = tmp_path / "home" / "Music", tmp_path.name      # the others: named after the config
-    assert doc == {"library": [str(lib)], "sononym_db": str(lib / "sononym.db"),
-                   "devices": ["m8_tracker", "generic_folder"],
-                   "vendors": "auto",
-                   "output": {"master": str(tmp_path / "Curated"), "renders": str(music / f"FourierRenders-{tag}"),
-                              "publish": str(music / f"Fourier-{tag}")}}
-    assert "Your device isn't listed? Pick generic_sd_card" in out
+    assert "not folders" in out and "No audio files there" in out and "unknown devices: walkman" in out
+    assert "Elektron Digitakt 2" in out and "Drag your sample folder" in out and "not a size: x" in out
+    assert tomllib.loads(cfg.read_text()) == {
+        "library": [str(lib)], "sononym_db": str(lib / "sononym.db"),
+        "devices": ["m8_tracker", "generic_folder"], "vendors": "auto", "size": "3GB"}
 
 
 def test_setup_asks_for_sononyms_database(tmp_path, monkeypatch):
@@ -200,48 +197,27 @@ def test_setup_asks_for_sononyms_database(tmp_path, monkeypatch):
     sdb = write_sononym_db(elsewhere / "sononym.db", lib, [])
     (tmp_path / "broken.db").write_bytes(b"not a database")
     answers = [str(lib), f"{tmp_path}/nope.db", str(tmp_path / "broken.db"), str(elsewhere).replace(" ", "\\ "),
-               "m8_tracker", "", "", "", "n"]              # size, categories, folders; no CLAP
-    res = _run(tmp_path, monkeypatch, "setup", "--to", str(cfg), input="\n".join(answers) + "\n")
+               "m8_tracker", "", "n"]              # the full size; no CLAP
+    res = _run(tmp_path, monkeypatch, "setup", input="\n".join(answers) + "\n")
     assert res.exit_code == 0, res.output
     out = _flat(res.output)
-    assert "there's no sononym.db in the library folder" in out and "drag its sononym.db" in out
+    assert "There's no sononym.db in the library folder" in out and "drag its sononym.db" in out
     assert f"{tmp_path}/nope.db isn't there" in out and "broken.db can't be read as Sononym's database" in out
     assert f"Sononym's database: {sdb}" in out
     assert tomllib.loads(cfg.read_text())["sononym_db"] == str(sdb)
     # --yes with none found: the config has no sononym_db, and the check says what stops a build
     other = tmp_path / "other.toml"
-    res = _run(tmp_path, monkeypatch, "setup", "--yes", "--to", str(other), "--library", str(lib),
-               "--device", "m8_tracker", "--no-clap")
+    res = _run(tmp_path, monkeypatch, "setup", "--yes", "--library", str(lib),
+               "--device", "m8_tracker", "--no-clap", config=other)
     out = _flat(res.output)
     assert "No Sononym database yet: a build stops until sononym_db in the config names one" in out
     assert "sononym_db" not in tomllib.loads(other.read_text())
     assert "FAIL Sononym: No Sononym database: Fourier looked for" in out and "would stop a build (" in out
     # --sononym names it, the database or the folder that holds it
-    res = _run(tmp_path, monkeypatch, "setup", "--yes", "--force", "--to", str(other), "--library",
-               str(lib), "--device", "m8_tracker", "--no-clap", "--sononym", str(elsewhere))
+    res = _run(tmp_path, monkeypatch, "setup", "--yes", "--force", "--library", str(lib),
+               "--device", "m8_tracker", "--no-clap", "--sononym", str(elsewhere), config=other)
     assert res.exit_code == 0 and tomllib.loads(other.read_text())["sononym_db"] == str(sdb), res.output
 
-
-def test_setup_keeps_a_config_when_asked(tmp_path, monkeypatch):
-    cfg = tmp_path / "fourier.toml"
-    cfg.write_text(f'library = ["{_lib(tmp_path)}"]\n')
-    res = _run(tmp_path, monkeypatch, "setup", "--to", str(cfg), input="y\nn\n")
-    assert res.exit_code == 0 and "Keep it" in res.output and "1/5" not in res.output, res.output
-    assert cfg.read_text().startswith("library = ")
-    # blank for the library skips writing a config at all
-    other = tmp_path / "other.toml"
-    res = _run(tmp_path, monkeypatch, "setup", "--to", str(other), input="\nn\n")
-    assert res.exit_code == 0 and "no config written" in res.output and not other.exists()
-
-
-def test_setup_warns_about_cloud_only_files(tmp_path, monkeypatch):
-    from fourier import platforms
-    lib = _lib(tmp_path)
-    monkeypatch.setattr(platforms, "cloud_only", lambda p: "Kick 1" in str(p))
-    res = _run(tmp_path, monkeypatch, "setup", "--yes", "--to", str(tmp_path / "fourier.toml"),
-               "--library", str(lib), "--no-clap")
-    out = _flat(res.output)
-    assert "1 of them are only in the cloud" in out and "Keep Downloaded" in out
 
 
 # --- the CLAP install --------------------------------------------------------------------
@@ -307,18 +283,19 @@ def test_clap_install_in_a_uv_tool_reinstalls_the_tool_with_it(monkeypatch, tmp_
     assert S._requirement({"name": "fourier-samples", "directory": "/src/fs"}) == ["fourier-samples @ file:///src/fs"]
 
 
+
 def test_setup_says_only_what_it_downloads(tmp_path, monkeypatch, clap_env):
     """The model already downloaded: setup says so, installs only PyTorch and Transformers,
     and loads the model without downloading it."""
     _which(monkeypatch)
     monkeypatch.setattr(S, "has_pip", lambda: True)
     monkeypatch.setattr(S, "clap_model_cached", lambda: True)
-    res = _run(tmp_path, monkeypatch, "setup", "--yes", "--to", str(tmp_path / "fourier.toml"),
-               "--library", str(_lib(tmp_path)))
+    res = _run(tmp_path, monkeypatch, "setup", "--yes", *_LIB(tmp_path))
     out = _flat(res.output)
     assert res.exit_code == 0, res.output
     assert "the model is downloaded already" in out and "600 MB" not in out and "Downloading" not in out
     assert clap_env["downloaded"] == 0 and clap_env["loaded"] == 1 and "The CLAP model is ready." in out
+
 
 
 def test_clap_install_from_an_index_installs_the_package(monkeypatch):
@@ -342,6 +319,11 @@ def test_installed_from_url_reads_direct_url(monkeypatch):
     assert not S.installed_from_url()
 
 
+
+def _LIB(tmp_path):
+    return ("--library", str(_lib(tmp_path)), "--device", "m8_tracker")
+
+
 @pytest.fixture
 def clap_env(monkeypatch):
     """The CLAP extra missing until an install runs; the download and load recorded."""
@@ -349,9 +331,8 @@ def clap_env(monkeypatch):
     monkeypatch.setattr(E, "clap_extra_missing", lambda: not state["installed"])
     monkeypatch.setattr(S, "clap_model_cached", lambda: False)
 
-    def run(cmd, keep=None, quiet=False):
+    def run(cmd):
         state["ran"].append(cmd)
-        state.setdefault("quiet", []).append(quiet)
         state["installed"] = True
         return 0
     monkeypatch.setattr(S, "_run", run)
@@ -359,22 +340,18 @@ def clap_env(monkeypatch):
     monkeypatch.setattr(S, "load_clap_model", lambda: state.__setitem__("loaded", state["loaded"] + 1))
     monkeypatch.setattr(S, "cpu_only_torch", lambda: False)
     monkeypatch.setattr(S, "installed_from_url", lambda: True)
-    monkeypatch.setattr(S.sys, "platform", "linux")       # the same wording on every machine
     return state
 
 
 def test_setup_installs_clap_and_downloads_the_model(tmp_path, monkeypatch, clap_env):
     _which(monkeypatch)
     monkeypatch.setattr(S, "has_pip", lambda: True)
-    res = _run(tmp_path, monkeypatch, "setup", "--yes", "--to", str(tmp_path / "fourier.toml"),
-               "--library", str(_lib(tmp_path)))
+    res = _run(tmp_path, monkeypatch, "setup", "--yes", *_LIB(tmp_path))
     assert res.exit_code == 0, res.output
     assert clap_env["ran"] == [[PY, "-m", "pip", "install", *S.clap_requirements()]]
     assert clap_env["downloaded"] == 1 and clap_env["loaded"] == 1
     out = _flat(res.output)
-    assert "PyTorch with CUDA (for the NVIDIA GPU here) is several GB" in out    # (cpu_only_torch: False)
-    assert "The CLAP model is ready." in out
-    assert "Ready to build" in out and "Next: fourier build (it can stop" in out    # --yes: no build
+    assert "The CLAP model is ready." in out and "Next: fourier build (it can stop" in out
     nxt = out[out.index("Next: fourier build"):]
     assert nxt.index("fourier publish") < nxt.index("fourier render <device> --release v1")  # the docs' order
 
@@ -383,344 +360,22 @@ def test_setup_prints_the_command_when_nothing_can_install(tmp_path, monkeypatch
     _which(monkeypatch)
     monkeypatch.setattr(S, "has_pip", lambda: False)
     monkeypatch.setattr(S, "cpu_only_torch", lambda: True)
-    res = _run(tmp_path, monkeypatch, "setup", "--yes", "--to", str(tmp_path / "fourier.toml"),
-               "--library", str(_lib(tmp_path)))
+    res = _run(tmp_path, monkeypatch, "setup", "--yes", *_LIB(tmp_path))
     assert res.exit_code == 0, res.output
     assert clap_env["ran"] == [] and clap_env["downloaded"] == 0
     out = _flat(res.output)
     assert "Neither uv nor pip" in out and _has(out, f"uv pip install --python {PY} --torch-backend cpu")
-    assert "install.sh" in out and "5/5 Check" in out
-
-
-# what uv 0.8 printed for `uv tool install --index <PyTorch CPU index>` (no --index-strategy):
-# its build backend's requirements came from the first index, which has an old packaging
-UV_FAILED = """Resolved 3 packages in 1.20s
-  \x1b[31m×\x1b[0m Failed to build `fourier-samples @ file:///tmp/src/fourier-samples`
-  ├─▶ Failed to resolve requirements from `build-system.requires`
-  ├─▶ No solution found when resolving: `hatchling>=1.27`
-  ╰─▶ Because only packaging<=24.1 is available and all of:
-          hatchling>=1.27.0,<=1.29.0
-      depend on packaging>=24.2, we can conclude that all of:
-       cannot be used.
-
-      hint: `packaging` was found on https://download.pytorch.org/whl/cpu,
-      but not at the requested version (packaging>=24.2). A compatible version
-      may be available on a subsequent index (e.g., https://pypi.org/simple).
-"""
+    assert "install.sh" in out and "Check:" in out
 
 
 def test_setup_says_so_when_the_install_fails(tmp_path, monkeypatch, clap_env):
-    """A failed install: what the installer said that matters (its error and hint, not the
-    whole log), and the exact command to retry."""
     _which(monkeypatch, uv="/bin/uv")
-    monkeypatch.setattr(S, "_run", lambda cmd, keep=None: clap_env["ran"].append(cmd)
-                        or keep.extend(UV_FAILED.splitlines()) or 1)
-    res = _run(tmp_path, monkeypatch, "setup", "--yes", "--to", str(tmp_path / "fourier.toml"),
-               "--library", str(_lib(tmp_path)))
+    monkeypatch.setattr(S, "_run", lambda cmd: clap_env["ran"].append(cmd) or 1)
+    res = _run(tmp_path, monkeypatch, "setup", "--yes", *_LIB(tmp_path))
     out = _flat(res.output)
     assert res.exit_code == 0 and clap_env["downloaded"] == 0
-    assert "The install didn't finish. What it said: × Failed to build" in out and "Fix what" not in out
-    assert "╰─▶ Because only packaging<=24.1 is available" in out and "hatchling>=1.27.0,<=1.29.0" not in out
-    assert "hint: `packaging` was found on https://download.pytorch.org/whl/cpu, but not at" in out
-    assert "Resolved 3 packages" not in out and "\x1b[" not in res.output
-    assert _has(out, f"Retry with this command, then `fourier setup` again: {S.shlex.join(clap_env['ran'][0])}")
-    assert not (tmp_path / "fourier-home" / "install.json").exists()
+    assert _has(out, f"$ {S.shlex.join(clap_env['ran'][0])}") and "The install failed" in out
 
-
-def test_error_lines():
-    assert S.error_lines(["Collecting torch", "ERROR: No matching distribution found for torch>=2.2"]) == [
-        "ERROR: No matching distribution found for torch>=2.2"]
-    assert S.error_lines([f"line {i}" for i in range(30)], n=3) == ["line 27", "line 28", "line 29"]
-    got = S.error_lines(UV_FAILED.splitlines())
-    assert got[0] == "× Failed to build `fourier-samples @ file:///tmp/src/fourier-samples`"
-    assert got[-1] == "  may be available on a subsequent index (e.g., https://pypi.org/simple)."
-
-
-def test_an_old_uv_is_offered_an_update(monkeypatch, tmp_path):
-    """uv before 0.9.19 can't name the CPU build in `uv tool install`: setup offers `uv self
-    update`; declined (or failed), it installs from PyTorch's CPU index beside PyPI."""
-    (tmp_path / S.UV_RECEIPT).write_text('[tool]\nrequirements = [{ name = "fourier-samples" }]\n')
-    monkeypatch.setattr(S, "uv_tool_receipt", lambda prefix=None: REAL_UV_TOOL_RECEIPT(tmp_path))
-    monkeypatch.setattr(S.sys, "platform", "linux")
-    _which(monkeypatch, uv="/bin/uv")
-    state = {"new": False, "ran": [], "ok": True}
-    monkeypatch.setattr(S, "uv_has_torch_backend", lambda uv, group="pip": state["new"] or group == "pip")
-    monkeypatch.setattr(S, "uv_version", lambda uv: (0, 9, 30) if state["new"] else (0, 8, 17))
-
-    def run(cmd, keep=None):
-        state["ran"].append(cmd)
-        if cmd[1:] == ["self", "update"] and state["ok"]:
-            state["new"] = True
-        return 0 if state["ok"] else 1
-    monkeypatch.setattr(S, "_run", run)
-
-    class Wizard:
-        def __init__(self, answer):
-            self.answer, self.asked = answer, []
-
-        def confirm(self, text, default):
-            self.asked.append(text)
-            return self.answer
-    assert S.uv_too_old("uv tool") == ((0, 8, 17), (0, 9, 19)) and S.uv_too_old("uv") is None
-    w = Wizard(True)
-    assert S.offer_uv_update(w, "uv tool") and state["ran"] == [["/bin/uv", "self", "update"]]
-    assert w.asked == ["Run `uv self update` now?"]
-    assert S.clap_install(PY)[1][0][6:8] == ["--torch-backend", "cpu"]
-    # declined: the CPU index, each package's best version from either index
-    state.update(new=False, ran=[])
-    assert not S.offer_uv_update(Wizard(False), "uv tool") and state["ran"] == []
-    assert S.clap_install(PY)[1][0][6:10] == ["--index", S.TORCH_CPU_INDEX, "--index-strategy",
-                                              "unsafe-best-match"]
-    # a uv that can't update itself (from a package manager): the CPU index too
-    state["ok"] = False
-    assert not S.offer_uv_update(Wizard(True), "uv tool") and state["ran"] == [["/bin/uv", "self", "update"]]
-    # a GPU, or a uv new enough: nothing to offer
-    _which(monkeypatch, uv="/bin/uv", nvidia_smi="/bin/nvidia-smi")
-    assert S.uv_too_old("uv tool") is None
-
-
-def test_setup_yes_never_updates_uv(tmp_path, monkeypatch, clap_env):
-    """--yes never updates uv (a tool on the machine): it says how, and installs PyTorch's CPU
-    build from its index; install.json records that setup installed it."""
-    (tmp_path / S.UV_RECEIPT).write_text('[tool]\nrequirements = [{ name = "fourier-samples" }]\n')
-    monkeypatch.setattr(S, "uv_tool_receipt", lambda prefix=None: REAL_UV_TOOL_RECEIPT(tmp_path))
-    monkeypatch.setattr(S, "cpu_only_torch", lambda: True)
-    _which(monkeypatch, uv="/bin/uv")
-    new = []
-    monkeypatch.setattr(S, "uv_has_torch_backend", lambda uv, group="pip": bool(new))
-    monkeypatch.setattr(S, "uv_version", lambda uv: (0, 8, 17))
-    real_run = S._run
-
-    def run(cmd, keep=None, quiet=False):
-        if cmd[1:] == ["self", "update"]:
-            new.append(1)
-            clap_env["ran"].append(cmd)
-            return 0
-        return real_run(cmd, keep, quiet)
-    monkeypatch.setattr(S, "_run", run)
-    res = _run(tmp_path, monkeypatch, "setup", "--yes", "--to", str(tmp_path / "fourier.toml"),
-               "--library", str(_lib(tmp_path)))
-    out = _flat(res.output)
-    assert res.exit_code == 0, res.output
-    assert "uv 0.8.17 is older than 0.9.19" in out and "$ uv self update" not in out
-    assert "Kept this uv (--yes doesn't update it): installing PyTorch from its CPU index instead." in out
-    assert "`uv self update`, then `fourier setup` again, uses the newer uv." in out
-    assert ["/bin/uv", "self", "update"] not in clap_env["ran"] and not new
-    assert "--torch-backend" not in clap_env["ran"][0] and S.TORCH_CPU_INDEX in clap_env["ran"][0]
-    import json
-    assert json.loads((tmp_path / "fourier-home" / "install.json").read_text())["torch"] == "cpu"
-
-
-def _fake_uv(monkeypatch, version: str):
-    """`uv --version` and `uv pip|tool install --help` as a uv of this version prints them:
-    --torch-backend in `uv pip install` from 0.6.9, in `uv tool install` from 0.9.19."""
-    v = tuple(int(x) for x in version.split("."))
-
-    def run(cmd, **kw):
-        if cmd[1:] == ["--version"]:
-            out = f"uv {version} (abc1234 2025-09-10)\n"
-        elif cmd[2:] == ["install", "--help"]:
-            has = v >= S.UV_TORCH_BACKEND["tool" if cmd[1] == "tool" else "pip"]
-            out = "Usage: uv install\n      --index-strategy <INDEX_STRATEGY>\n" + (
-                "      --torch-backend <TORCH_BACKEND>\n" if has else "")
-        else:
-            raise AssertionError(cmd)
-        return S.subprocess.CompletedProcess(cmd, 0, out, "")
-    monkeypatch.setattr(S.subprocess, "run", run)
-
-
-@pytest.mark.parametrize("version, tool_args, pip_args", [
-    ("0.8.17", ["--index", S.TORCH_CPU_INDEX, "--index-strategy", "unsafe-best-match"],
-     ["--torch-backend", "cpu"]),
-    ("0.6.0", ["--index", S.TORCH_CPU_INDEX, "--index-strategy", "unsafe-best-match"],
-     ["--extra-index-url", S.TORCH_CPU_INDEX, "--index-strategy", "unsafe-best-match"]),
-    ("0.9.30", ["--torch-backend", "cpu"], ["--torch-backend", "cpu"]),
-])
-def test_cpu_build_commands_for_old_and_new_uv(monkeypatch, tmp_path, version, tool_args, pip_args):
-    """What this uv's help says it takes decides the CPU build's flags: --torch-backend, else
-    PyTorch's CPU index beside PyPI with each package's best version from either (uv 0.8's
-    `uv tool install` has no --torch-backend, and by default takes a package from the first
-    index that has it: an old packaging the build backend can't use)."""
-    _fake_uv(monkeypatch, version)
-    _which(monkeypatch, uv="/bin/uv")
-    monkeypatch.setattr(S.sys, "platform", "linux")
-    monkeypatch.setattr(S, "installed_from_url", lambda: True)
-    assert S.uv_version("/bin/uv") == tuple(int(x) for x in version.split("."))
-    assert S.clap_install(PY)[1] == [["/bin/uv", "pip", "install", "--python", PY, *pip_args,
-                                      *S.clap_requirements()]]
-    (tmp_path / S.UV_RECEIPT).write_text('[tool]\nrequirements = [{ name = "fourier-samples" }]\n')
-    monkeypatch.setattr(S, "uv_tool_receipt", lambda prefix=None: REAL_UV_TOOL_RECEIPT(tmp_path))
-    py = f"{S.sys.version_info.major}.{S.sys.version_info.minor}"
-    assert S.clap_install(PY)[1] == [["/bin/uv", "tool", "install", "--reinstall", "--python", py, *tool_args,
-                                      *[a for r in S.clap_requirements() for a in ("--with", r)],
-                                      "fourier-samples"]]
-    old = S.uv_too_old("uv tool")
-    assert (old is None) == (tool_args[0] == "--torch-backend")
-
-
-def test_a_failed_install_with_an_old_uv_says_to_update_it(tmp_path, monkeypatch, clap_env):
-    """With a uv older than the known-good one, the one next step is updating uv (not the
-    command that just failed)."""
-    _which(monkeypatch, uv="/bin/uv")
-    monkeypatch.setattr(S, "uv_version", lambda uv: (0, 8, 17))
-    monkeypatch.setattr(S, "_run", lambda cmd, keep=None: keep.extend(UV_FAILED.splitlines()) or 1)
-    res = _run(tmp_path, monkeypatch, "setup", "--yes", "--to", str(tmp_path / "fourier.toml"),
-               "--library", str(_lib(tmp_path)))
-    out = _flat(res.output)
-    assert "The install didn't finish. What it said: × Failed to build" in out
-    assert "Your uv (0.8.17) is old: run `uv self update` and then `fourier setup` again." in out
-    assert "Retry with this command" not in out
-
-
-def _tool_receipt(tmp_path, monkeypatch, *extra):
-    """This copy as a uv tool, its receipt with these requirements besides its own."""
-    reqs = ['{ name = "fourier-samples" }', *extra]
-    (tmp_path / S.UV_RECEIPT).write_text(f'[tool]\nrequirements = [{", ".join(reqs)}]\n')
-    monkeypatch.setattr(S, "uv_tool_receipt", lambda prefix=None: REAL_UV_TOOL_RECEIPT(tmp_path))
-
-
-def test_setup_pins_the_cpu_build_in_a_uv_tool(tmp_path, monkeypatch, clap_env):
-    """uv's receipt keeps no --torch-backend, so once a newer PyTorch is out `uv tool upgrade`
-    would bring the CUDA build: after the install, setup pins the CPU build it got (the exact
-    version and PyTorch's CPU index, both kept in the receipt)."""
-    _tool_receipt(tmp_path, monkeypatch)
-    _which(monkeypatch, uv="/bin/uv")
-    monkeypatch.setattr(S, "cpu_only_torch", lambda: True)
-    monkeypatch.setattr(S, "uv_has_torch_backend", lambda uv, group="pip": True)
-    monkeypatch.setattr(S, "installed_torch", lambda exe=None: "2.5.1+cpu")
-    res = _run(tmp_path, monkeypatch, "setup", "--yes", "--to", str(tmp_path / "fourier.toml"),
-               "--library", str(_lib(tmp_path)))
-    out = _flat(res.output)
-    assert res.exit_code == 0, res.output
-    first, pin = clap_env["ran"]
-    assert first[6:8] == ["--torch-backend", "cpu"] and "torch>=2.2" in first
-    assert pin[6:10] == ["--index", S.TORCH_CPU_INDEX, "--index-strategy", "unsafe-best-match"]
-    assert "torch==2.5.1+cpu" in pin and "torch>=2.2" not in pin and "--torch-backend" not in pin
-    assert pin[-1] == "fourier-samples" and pin[pin.index("--with") + 1:].count("transformers>=4.40") == 1
-    assert "Pinning PyTorch at 2.5.1+cpu (the CPU build), so `uv tool upgrade` keeps it." in out
-    assert "Pinned: uv's receipt names torch==2.5.1+cpu and PyTorch's CPU index." in out
-    assert clap_env["quiet"] == [False, True]          # the second reinstall shows no package list
-    assert "The CLAP model is ready." in out
-    # a default build (a GPU machine), or a pin already in place: nothing more to do
-    for installed in ("2.5.1", None):
-        clap_env.update(installed=False, ran=[])
-        monkeypatch.setattr(S, "installed_torch", lambda exe=None, v=installed: v)
-        _run(tmp_path, monkeypatch, "setup", "--yes", "--to", str(tmp_path / "fourier.toml"))
-        assert len(clap_env["ran"]) == 1
-
-
-def test_setup_again_updates_a_pinned_pytorch(tmp_path, monkeypatch, clap_env):
-    """Installed and pinned: `fourier setup` asks whether to update PyTorch (--yes doesn't,
-    --clap does), then pins the new version."""
-    _tool_receipt(tmp_path, monkeypatch, '{ name = "torch", specifier = "==2.5.1+cpu" }',
-                  '{ name = "transformers", specifier = ">=4.40" }')
-    clap_env["installed"] = True
-    monkeypatch.setattr(S, "clap_model_cached", lambda: True)
-    _which(monkeypatch, uv="/bin/uv")
-    monkeypatch.setattr(S, "cpu_only_torch", lambda: True)
-    monkeypatch.setattr(S, "uv_has_torch_backend", lambda uv, group="pip": True)
-    monkeypatch.setattr(S, "installed_torch", lambda exe=None: "2.6.0+cpu")
-    cfg = tmp_path / "fourier.toml"
-    res = _run(tmp_path, monkeypatch, "setup", "--yes", "--to", str(cfg), "--library", str(_lib(tmp_path)))
-    out = _flat(res.output)
-    assert "Installed; PyTorch is pinned at 2.5.1+cpu (the CPU build), so `uv tool upgrade` keeps it." in out
-    assert clap_env["ran"] == [] and clap_env["loaded"] == 0
-    res = _run(tmp_path, monkeypatch, "setup", "--yes", "--to", str(cfg), "--clap")
-    out = _flat(res.output)
-    assert res.exit_code == 0, res.output
-    update, pin = clap_env["ran"]
-    assert "torch>=2.2" in update and "torch==2.5.1+cpu" not in update and "--torch-backend" in update
-    assert "torch==2.6.0+cpu" in pin and "Pinning PyTorch at 2.6.0+cpu" in out
-    assert clap_env["downloaded"] == 0 and clap_env["loaded"] == 1 and "The CLAP model is ready." in out
-    # asked, and declined
-    clap_env["ran"] = []
-    res = _run(tmp_path, monkeypatch, "setup", "--to", str(cfg), "--no-build",
-               input="y\nn\n")
-    assert "Update PyTorch and Transformers to their newest now?" in res.output and clap_env["ran"] == []
-
-
-def test_setup_switches_a_cuda_build_to_the_cpu_build(tmp_path, monkeypatch, clap_env):
-    """A CUDA build of PyTorch on Linux without an NVIDIA GPU (doctor WARNs): setup reinstalls
-    PyTorch's CPU build."""
-    clap_env["installed"] = True
-    monkeypatch.setattr(S, "clap_model_cached", lambda: True)
-    monkeypatch.setattr(S, "torch_has_cuda", lambda: True)
-    monkeypatch.setattr(S, "cpu_only_torch", lambda: True)
-    _which(monkeypatch, uv="/bin/uv")
-    monkeypatch.setattr(S, "uv_has_torch_backend", lambda uv, group="pip": True)
-    res = _run(tmp_path, monkeypatch, "setup", "--yes", "--to", str(tmp_path / "fourier.toml"),
-               "--library", str(_lib(tmp_path)))
-    out = _flat(res.output)
-    assert res.exit_code == 0, res.output
-    assert "PyTorch here is a CUDA build" in out and "The CLAP model is ready." in out
-    assert clap_env["ran"] == [["/bin/uv", "pip", "install", "--python", PY, "--torch-backend", "cpu",
-                                "--reinstall-package", "torch", *S.clap_requirements()]]
-    _which(monkeypatch)
-    monkeypatch.setattr(S, "has_pip", lambda: True)
-    assert S.clap_install(PY, reinstall_torch=True)[1][0] == [
-        PY, "-m", "pip", "install", "--index-url", S.TORCH_CPU_INDEX, "--force-reinstall", "torch>=2.2"]
-
-
-def test_doctor_says_a_reinstall_removed_clap(monkeypatch, tmp_path):
-    """`uv tool install --reinstall` with only the package drops the --with requirements setup
-    gave it: doctor names that, and the one command that puts them back."""
-    _tool_receipt(tmp_path, monkeypatch)
-    assert S.check_clap(None)[0] == (S.FAIL, "CLAP model", "not installed: `fourier setup` installs it "
-                                                           "(a build needs it)")
-    S.save_install("uv tool", "cpu")
-    assert S.check_clap(None)[0] == (S.FAIL, "CLAP model", "CLAP was removed by a reinstall: run `fourier setup`")
-    _tool_receipt(tmp_path, monkeypatch, '{ name = "torch", specifier = ">=2.2" }')
-    assert "not installed" in S.check_clap(None)[0][2]
-
-
-def test_torch_pin_reads_the_receipt():
-    assert S.torch_pin({"requirements": [{"name": "torch", "specifier": "==2.5.1+cpu"}]}) == "2.5.1+cpu"
-    assert S.torch_pin({"requirements": [{"name": "torch", "specifier": ">=2.2"}]}) is None
-    assert S.torch_pin({"requirements": [{"name": "fourier-samples"}]}) is None and S.torch_pin(None) is None
-
-
-def test_doctor_warns_about_a_cuda_build_without_a_gpu(monkeypatch):
-    monkeypatch.setattr(E, "clap_extra_missing", lambda: False)
-    monkeypatch.setattr(S, "clap_model_cached", lambda: True)
-    monkeypatch.setattr(S, "cpu_only_torch", lambda: True)
-    monkeypatch.setattr(S, "torch_has_cuda", lambda: True)
-    rows = S.check_clap(None)
-    assert (S.WARN, "PyTorch build", "a CUDA build, with NVIDIA libraries this machine can't use (no "
-            "NVIDIA GPU): run `fourier setup` to switch to the smaller CPU build") in rows
-    monkeypatch.setattr(S, "cpu_only_torch", lambda: False)             # a GPU: it's the right one
-    assert not [r for r in S.check_clap(None) if r[1] == "PyTorch build"]
-
-
-def test_torch_has_cuda_reads_the_installed_packages(monkeypatch):
-    class D:
-        def __init__(self, name):
-            self.metadata = {"Name": name}
-    md = S.importlib.metadata
-    for version, dists, cuda in (("2.5.1+cpu", ["torch"], False), ("2.5.1", ["torch", "nvidia-cublas-cu12"], True),
-                                 ("2.5.1+cu121", ["torch"], True), ("2.5.1", ["torch"], False)):
-        monkeypatch.setattr(md, "version", lambda name, v=version: v)
-        monkeypatch.setattr(md, "distributions", lambda d=dists: [D(n) for n in d])
-        assert REAL_TORCH_HAS_CUDA() is cuda, (version, dists)
-    monkeypatch.setattr(md, "version", lambda name: (_ for _ in ()).throw(md.PackageNotFoundError(name)))
-    assert REAL_TORCH_HAS_CUDA() is False
-
-
-
-def test_setup_starts_the_first_build_when_asked(tmp_path, monkeypatch, clap_env):
-    clap_env["installed"] = True
-    monkeypatch.setattr(S, "clap_model_cached", lambda: True)
-    monkeypatch.setattr(S, "doctor_rows", lambda: [(S.OK, "config", "x"),
-                                                   (S.NEXT, "samples in the database", "none")])
-    res = _run(tmp_path, monkeypatch, "setup", "--yes", "--build", "--to", str(tmp_path / "fourier.toml"),
-               "--library", str(_lib(tmp_path)))
-    assert res.exit_code == 0, res.output
-    (cmd,) = clap_env["ran"]
-    assert cmd[:3] == [PY, "-m", "fourier"] and cmd[3:7] == ["--db", str(tmp_path / "t.db"), "build", "--all"]
-    assert "analyzes 3 new samples" in _flat(res.output)
-    # asked, a small library defaults to yes
-    clap_env["ran"].clear()
-    res = _run(tmp_path, monkeypatch, "setup", "--to", str(tmp_path / "fourier.toml"), input="y\n\n")
-    assert res.exit_code == 0 and "Start it now? [Y/n]" in res.output and len(clap_env["ran"]) == 1, res.output
 
 
 # --- doctor ------------------------------------------------------------------------------
@@ -742,9 +397,8 @@ def test_doctor_passes_a_fresh_install_and_fails_what_blocks_a_build(tmp_path, m
     assert "NEXT samples in the database: none yet" in out and "NEXT CLAP index: none yet" in out
     assert not (tmp_path / "t.db").exists() and "FAIL" not in out
     assert "NEXT lines are what the first `fourier build` does itself" in out
-    # an estimate from the file count, not "can't estimate"
-    assert "OK build time: about 2 min for the first" in out and "analyzes 3 new samples first" in out
-    assert "can't estimate" not in out
+    # one line on a first build's time, from the file count
+    assert "INFO first build: a first build of 3 samples takes under half an hour" in out
     # a generic profile is unverified by design: for information, not a warning
     assert "INFO  device: generic_folder" in res.output and "unverified by design" in out
     # three files in one pack: a small library, and what to expect
@@ -813,62 +467,6 @@ def test_librosa_and_numba_warnings_stay_out_unless_verbose(verbose):
     assert ("length=1985" in err and "empty frequency set" in err) == verbose, err
 
 
-def test_the_pin_runs_quietly_and_shows_its_output_only_when_it_fails(monkeypatch, capsys):
-    """The pin is a second reinstall of the same packages: its output is kept back, a line
-    says what it did, and the whole output shows only when it fails."""
-    receipt = {"requirements": [{"name": "fourier-samples"}]}
-    monkeypatch.setattr(S, "cpu_only_torch", lambda: True)
-    monkeypatch.setattr(S, "installed_torch", lambda exe=None: "2.5.1+cpu")
-    monkeypatch.setattr(S, "uv_tool_receipt", lambda prefix=None: receipt)
-    _which(monkeypatch, uv="/bin/uv")
-    lines = ["Resolved 40 packages", " + torch==2.5.1+cpu",
-             "warning: The `--torch-backend` option is experimental and may change without warning."]
-    got = {}
-
-    def run(cmd, keep=None, quiet=False):
-        got["quiet"] = quiet
-        keep.extend(S.shown_lines(lines) + (["error: no space left"] if got.get("fail") else []))
-        return 1 if got.get("fail") else 0
-    monkeypatch.setattr(S, "_run", run)
-    S.pin_cpu_torch("uv tool")
-    out = _flat(capsys.readouterr().out)
-    assert got["quiet"] and "Pinned: uv's receipt names torch==2.5.1+cpu" in out and "Resolved 40" not in out
-    got["fail"] = True
-    S.pin_cpu_torch("uv tool")
-    out = _flat(capsys.readouterr().out)
-    assert "Resolved 40 packages" in out and "+ torch==2.5.1+cpu" in out and "experimental" not in out
-    assert "PyTorch isn't pinned (the CLAP install itself is fine): error: no space left" in out
-
-
-def test_run_hides_uvs_preview_notice(tmp_path, capfd):
-    """uv's "`--torch-backend` option is experimental" notice is left out of what the user
-    sees (and of the lines kept for a summary)."""
-    script = tmp_path / "noisy.py"
-    script.write_text("print('Resolved 3 packages')\n"
-                      "print('warning: The `--torch-backend` option is experimental and may change "
-                      "without warning. Pass `--preview-features torch-backend` to disable this warning.')\n"
-                      "print('Installed 3 packages')\n")
-    keep = []
-    assert S._run([S.sys.executable, str(script)], keep=keep) == 0
-    out = capfd.readouterr().out
-    assert "Resolved 3 packages" in out and "Installed 3 packages" in out and "experimental" not in out
-    assert keep == ["Resolved 3 packages", "Installed 3 packages"]
-    keep = []
-    assert S._run([S.sys.executable, str(script)], keep=keep, quiet=True) == 0
-    assert capfd.readouterr().out == "" and len(keep) == 2
-
-
-@pytest.mark.parametrize("platform, nvidia, says", [
-    ("darwin", False, "PyTorch is about 200 MB (about 750 MB installed)"),
-    ("linux", False, "PyTorch's CPU build is about 200 MB (about 750 MB installed)"),
-    ("linux", True, "PyTorch with CUDA (for the NVIDIA GPU here) is several GB"),
-])
-def test_torch_size_per_platform(monkeypatch, platform, nvidia, says):
-    monkeypatch.setattr(S.sys, "platform", platform)
-    _which(monkeypatch, **({"nvidia_smi": "/bin/nvidia-smi"} if nvidia else {}))
-    assert S.torch_size() == says
-
-
 def test_check_lines_never_break_mid_path(monkeypatch, capsys):
     """Doctor's and setup's check lines aren't hard-wrapped: a long path stays whole in narrow
     or piped output."""
@@ -878,21 +476,8 @@ def test_check_lines_never_break_mid_path(monkeypatch, capsys):
     assert path in capsys.readouterr().out
 
 
-# --- setup --to, unreadable files, the layout line, a small library's words ---------------
-def test_setup_to_checks_the_config_it_wrote(tmp_path, monkeypatch):
-    lib = _lib(tmp_path)
-    other = tmp_path / "Elsewhere"
-    other.mkdir()
-    env_cfg = tmp_path / "fourier.toml"                      # the config the run starts with
-    env_cfg.write_text(f'library = ["{other}"]\ndevices = ["generic_folder"]\n')
-    target = tmp_path / "new" / "fourier.toml"
-    res = _run(tmp_path, monkeypatch, "setup", "--yes", "--to", str(target), "--library", str(lib),
-               "--device", "generic_folder", "--no-clap", config=env_cfg)
-    assert res.exit_code == 0 and target.exists(), res.output
-    out = _flat(res.output)
-    assert f"library folder: {lib}" in out and f"library folder: {other}" not in out
-    assert f"config: {target}" in out
 
+# --- unreadable files, the layout line, a small library's words ---------------------------
 
 def _wav(p, seconds=0.2):
     import numpy as np
@@ -900,6 +485,14 @@ def _wav(p, seconds=0.2):
     p.parent.mkdir(parents=True, exist_ok=True)
     t = np.arange(int(44100 * seconds)) / 44100
     sf.write(p, (0.5 * np.sin(2 * np.pi * 110 * t) * np.exp(-t / 0.05)).astype("float32"), 44100)
+
+
+def test_a_first_build_takes_three_times_as_long_without_a_gpu(monkeypatch):
+    assert S.first_build_time(36_000) == "about an hour"
+    assert S.first_build_time(36_000, gpu=False) == "about 3 hours"
+    monkeypatch.setattr(S.sys, "platform", "linux")
+    monkeypatch.setattr(S.shutil, "which", lambda name: None)              # no nvidia-smi
+    assert not S.has_gpu()
 
 
 def test_unreadable_files_are_errors_not_files_waiting_for_analysis(tmp_path, monkeypatch):
@@ -932,8 +525,8 @@ def test_unreadable_files_are_errors_not_files_waiting_for_analysis(tmp_path, mo
     out = _flat(_run(tmp_path, monkeypatch, "doctor").output)
     assert "WARN unreadable files: 2 audio files the analysis couldn't read" in out, out
     assert "Kick Broken.wav" in out
-    # the estimate counts the three readable files as the ones to analyze, not five
-    assert "analyzes 3 new samples first" in out
+    # the first build's line counts the three readable files, not five
+    assert "a first build of 3 samples takes" in out
 
 
 def test_the_layout_line_is_the_same_before_and_after_the_scan(tmp_path, monkeypatch):
@@ -980,107 +573,3 @@ def test_why_limit_help_and_rated_when():
     assert _rated_when({"rated_at": "2026-01-02T03:04:05+00:00", "source": "cli"}) == \
         " (on 2026-01-02, by fourier review rate)"
     assert _rated_when({"source": "tag"}) == " (by a Live tag)"
-
-
-# --- a shell pointed at another config or home ------------------------------------------------
-def test_setup_stops_in_a_shell_pointed_at_the_demo(tmp_path, monkeypatch):
-    """After `. demo.env` the check and the first build would use the demo's home and config:
-    setup stops before writing anything and says how to get back to your own."""
-    from fourier import demo
-    d = tmp_path / "qxvwz-demo"
-    (d / "home").mkdir(parents=True)
-    (d / demo.MARKER).write_text("a demo\n")
-    (d / "fourier.toml").write_text('library = ["/nowhere"]\n')
-    monkeypatch.setenv("FOURIER_HOME", str(d / "home"))
-    home_cfg = tmp_path / "home" / ".config" / "fourier" / "fourier.toml"
-    lib = _lib(tmp_path)
-    for to in ([], ["--to", str(tmp_path / "mine.toml")]):
-        res = _run(tmp_path, monkeypatch, "setup", "--yes", *to, "--library", str(lib),
-                   "--device", "m8_tracker", "--no-clap", config=d / "fourier.toml")
-        out = _flat(res.output)
-        assert res.exit_code == 1, res.output
-        assert "demo" in out and "unset FOURIER_CONFIG FOURIER_HOME" in out and "new terminal" in out
-        assert not home_cfg.exists() and not (tmp_path / "mine.toml").exists()
-
-
-def test_setup_stops_when_fourier_config_names_another_file(tmp_path, monkeypatch):
-    lib = _lib(tmp_path)
-    other = tmp_path / "acme.toml"
-    other.write_text('library = ["/nowhere"]\n')
-    home_cfg = tmp_path / "home" / ".config" / "fourier" / "fourier.toml"
-    res = _run(tmp_path, monkeypatch, "setup", "--yes", "--library", str(lib), "--device",
-               "m8_tracker", "--no-clap", config=other)
-    assert res.exit_code == 1 and "unset FOURIER_CONFIG" in _flat(res.output), res.output
-    assert not home_cfg.exists()
-    # pointed at the file setup writes: it goes ahead
-    res = _run(tmp_path, monkeypatch, "setup", "--yes", "--library", str(lib), "--device",
-               "m8_tracker", "--no-clap", config=home_cfg)
-    assert res.exit_code == 0 and home_cfg.exists(), res.output
-
-
-def test_setup_tells_a_shell_profile_user_how_to_set_that_file_up(tmp_path, monkeypatch):
-    """$FOURIER_CONFIG set in a shell profile comes back in every new terminal: the advice
-    leads with setting that file up."""
-    lib = _lib(tmp_path)
-    other = tmp_path / "acme.toml"
-    other.write_text('library = ["/nowhere"]\n')
-    res = _run(tmp_path, monkeypatch, "setup", "--yes", "--library", str(lib), "--device",
-               "m8_tracker", "--no-clap", config=other)
-    out = _flat(res.output)
-    assert res.exit_code == 1 and 'fourier setup --to "$FOURIER_CONFIG"' in out, out
-    assert "shell profile" in out, out
-
-
-def test_setup_stops_in_a_folder_holding_another_fourier_toml(tmp_path, monkeypatch):
-    """Without $FOURIER_CONFIG the check reads ./fourier.toml before the user's config, so
-    setup run from a folder holding one (a demo folder, a project) would write the user's
-    config and then check and build the folder's."""
-    lib = _lib(tmp_path)
-    folder = tmp_path / "qxvwz-project"
-    folder.mkdir()
-    (folder / "fourier.toml").write_text('library = ["/nowhere"]\n')
-    home_cfg = tmp_path / "home" / ".config" / "fourier" / "fourier.toml"
-    monkeypatch.chdir(folder)
-    monkeypatch.delenv("FOURIER_LIBRARY", raising=False)
-
-    def setup(*args):
-        monkeypatch.delenv("FOURIER_CONFIG", raising=False)
-        places.reset()
-        try:
-            return CliRunner().invoke(main, ["--db", str(tmp_path / "t.db"), "setup", "--yes",
-                                             "--library", str(lib), "--device", "m8_tracker",
-                                             "--no-clap", "--no-build", *args])
-        finally:
-            places.reset()
-    res = setup()
-    out = _flat(res.output)
-    assert res.exit_code == 1 and str(folder / "fourier.toml") in out and "another folder" in out, out
-    assert not home_cfg.exists()
-    res = setup("--to", str(folder / "fourier.toml"), "--force")    # that one, set up on purpose
-    assert res.exit_code == 0, res.output
-    monkeypatch.chdir(tmp_path)                                       # elsewhere: the user's own
-    res = setup()
-    assert res.exit_code == 0 and home_cfg.exists(), res.output
-
-
-def test_setup_in_a_demo_folder_says_to_run_it_from_another(tmp_path, monkeypatch):
-    """The folder most likely to hold a fourier.toml is a demo's: the way out never offers to
-    set up the demo's own config."""
-    from fourier import demo
-    lib = _lib(tmp_path)
-    d = tmp_path / "qxvwz-demo"
-    d.mkdir()
-    (d / demo.MARKER).write_text("a demo\n")
-    (d / "fourier.toml").write_text('library = ["/nowhere"]\n')
-    monkeypatch.chdir(d)
-    monkeypatch.delenv("FOURIER_LIBRARY", raising=False)
-    monkeypatch.delenv("FOURIER_CONFIG", raising=False)
-    places.reset()
-    try:
-        res = CliRunner().invoke(main, ["--db", str(tmp_path / "t.db"), "setup", "--yes", "--library",
-                                        str(lib), "--device", "m8_tracker", "--no-clap", "--no-build"])
-    finally:
-        places.reset()
-    out = _flat(res.output)
-    assert res.exit_code == 1 and "another folder" in out and "demo" in out, out
-    assert "--to" not in out, out

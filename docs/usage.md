@@ -10,7 +10,7 @@ is always current.
 |---------|---------|--------------|
 | Get started | `setup` | Sets up for your library: samples, Sononym's database, devices, size (`--size`), the CLAP model, a check |
 | | `demo` | Runs the whole pipeline on a generated library, in a sandbox folder |
-| | `doctor` | Shows what a build needs, what's missing, and how long analysis and the build take |
+| | `doctor` | Shows what a build needs, what's missing, and roughly how long a first build takes |
 | Build and load | `build` | Scans, analyzes what's new, builds the master and verifies it (`CATEGORY`, `--dry-run`, `--resume`, `-j N`, `--no-scan`) |
 | | `render` | Converts the master or a release for one device (`--release vN`, `--dry-run`, `--check`, `--new-only`) |
 | | `sync` | Copies a render onto a mounted SD card (`--delete`, `--dry-run`, `--overwrite-changed`) |
@@ -58,9 +58,9 @@ fourier setup      # puts back the CLAP software a reinstall leaves out
 
 **Updating.** `uv tool upgrade fourier-samples`, then `fourier doctor`. `fourier setup`
 installs PyTorch and Transformers into the uv tool as `--with` requirements, which an upgrade
-keeps; on Linux without an NVIDIA GPU it pins the CPU build, so an upgrade never pulls several GB
-of CUDA. To update PyTorch, run `fourier setup` again. `uv tool install --reinstall` drops them,
-so run `fourier setup` afterwards. With pipx, `pipx upgrade fourier-samples`.
+keeps and updates; on Linux without an NVIDIA GPU it installs PyTorch's CPU build.
+`uv tool install --reinstall` drops them, so run `fourier setup` afterwards. With pipx,
+`pipx upgrade fourier-samples`.
 
 **An older home.** The database is SQLite, `~/.fourier/library.db`, at schema version 3. An older
 version gave a new home `library.duckdb`, which Fourier no longer reads, and a SQLite database from
@@ -156,8 +156,7 @@ each.
 Rate the master's files and every later build follows: a **Keep** stays, a **Drop** goes, and a
 **Misfiled** moves to the category you name. Every way of rating writes `~/.fourier/ratings.json`.
 
-The easiest is `fourier open report`: press K, D or M beside a file, then **Export ratings**,
-and `fourier review import ~/Downloads/ratings.csv`. From the command line:
+From the command line:
 
 ```bash
 fourier review rate "Kick 01" keep                       # a name, a library path or KICKS/family/file.wav
@@ -240,8 +239,8 @@ A whole new category goes in the same file: see
 
 ### Configuration
 
-`fourier setup` writes `~/.config/fourier/fourier.toml` (`--to` puts it elsewhere). `--config`,
-`$FOURIER_CONFIG` or a `fourier.toml` in the current folder takes precedence.
+`fourier setup` writes the config Fourier reads: `--config`, then `$FOURIER_CONFIG`, then a
+`fourier.toml` in the current folder, else `~/.config/fourier/fourier.toml`.
 
 ```toml
 library = ["~/Samples", "/Volumes/Archive/Drums"]   # your sample folders; a bare name ("Samples") matches it on any drive
@@ -251,8 +250,9 @@ devices = ["digitakt_2"]
 master = "~/Music/FourierCurated"                    # the default; renders and publish are set the same way
 ```
 
-**A second library or set**: `fourier setup --to ~/house.toml` writes a config with its own
-master, renders and releases, used as `fourier --config ~/house.toml build`. Give it its own home
+**A second library or set**: `fourier --config ~/house.toml setup` writes a second config. Give
+it its own `[output]` folders so it gets its own master, renders and releases, and use it as
+`fourier --config ~/house.toml build`. Give it its own home
 (`FOURIER_HOME=~/.fourier-house`) to keep ratings and build history apart too.
 
 **A cloud-synced library** works best kept downloaded. Otherwise setup and doctor count the

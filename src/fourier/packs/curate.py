@@ -6045,7 +6045,7 @@ def build_taxonomy(session, category, out_dir, rebuild_index=False, homes=None, 
 
     norm_mode, (trim_lead, trim_tail) = _export_policy(cfg["kind"])
 
-    _cache_hits = [0]                           # processed-audio cache hits (timings.py)
+    _cache_hits = [0]                           # processed-audio cache hits (the summary's)
 
     def export_one(src, dest, pinned=False, retune=None, root_src=None, prev_name=None, root_midi=None,
                    renote=None, cap=None):

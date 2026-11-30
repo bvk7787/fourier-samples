@@ -22,11 +22,8 @@ no listening port and sends no telemetry. It reads your sample library and write
 It uses the network only for:
 
 - `fourier setup` installing PyTorch and Transformers when you say yes (from PyPI, or PyTorch's
-  own index for a CPU-only build), and offering `uv self update` when uv is too old for that;
+  own index for a CPU-only build);
 - downloading the CLAP model from Hugging Face once, pinned to one revision.
-
-The report page (`fourier open report`) is a local file that plays the master's own files. It
-loads nothing from the network.
 
 Issues worth reporting privately include:
 

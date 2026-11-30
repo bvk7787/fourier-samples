@@ -91,7 +91,7 @@ def test_a_second_library_shares_the_home_and_stays_out(two):
 
 
 def _run_c(b, cfg, *args, ok=True):
-    """A command of a config written by `setup --to`: its own [output] (no $FOURIER_CURATED_DIR)."""
+    """A command of a second config with its own [output] (no $FOURIER_CURATED_DIR)."""
     env = b.env()
     env["FOURIER_CURATED_DIR"] = ""
     r = run_child([sys.executable, str(b.runner), "--config", str(cfg), *args], env=env,

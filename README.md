@@ -57,8 +57,9 @@ gets about 11,500 sounds; a few packs get a master in proportion.
 
 - **Sononym** (paid), with your library added and fully analyzed. Fourier reads its analysis.
 - **macOS or Linux**, Python 3.11 or later (uv brings one). Tested on Apple Silicon. No Windows.
-- **About 800 MB of downloads** (PyTorch, Transformers and the CLAP model), which `fourier setup`
-  installs once, and **about 25 GB free** for a large library's master, renders and releases.
+- **PyTorch and Transformers (about 1 GB installed) and the CLAP model (about 600 MB)**, which
+  `fourier setup` installs once, and **about 25 GB free** for a large library's master, renders
+  and releases.
 - **Hours for the first build** of a large library. Later builds take minutes.
 - **Optional:** Ableton Live. A build reads its tags when they're there; rating works without it.
 
@@ -107,7 +108,7 @@ a library folder. What it writes:
 
 | What | Where, by default | Moved by |
 |------|-------------------|----------|
-| Config | `~/.config/fourier/fourier.toml` | `fourier setup --to` |
+| Config | `~/.config/fourier/fourier.toml` | `--config` or `$FOURIER_CONFIG` |
 | Home: database, CLAP index, caches, ratings, build history | `~/.fourier` | `$FOURIER_HOME` |
 | Master, with `<master>.next` during a build and `<master>.prev` after | `~/Music/FourierCurated` | `[output] master` |
 | Renders | `~/Music/FourierRenders` | `[output] renders` |

@@ -64,7 +64,7 @@ def test_the_detail_goes_to_the_log_and_the_summary_reads_it(tmp_path, monkeypat
     assert "verify: PASS -- 100 pass, 7 warn, 0 fail" in out
     assert sum(1 for ln in out if ln.startswith("  WARN")) == Q.WARN_SHOWN
     assert any("2 more warnings in the log" in ln for ln in out)
-    assert out[-3] == f"New master in place at {m}." and "fourier open report" in out[-2]
+    assert out[-3] == f"New master in place at {m}." and "fourier why <name>" in out[-2]
     assert str(tmp_path / "build.log") in out[-1]
     assert "Homes:" not in "\n".join(out)
 
