@@ -1,28 +1,24 @@
-"""Config layers: an overlay, fourier.toml and --set flags, resolved once.
+"""Config layers: an overlay and fourier.toml, resolved once.
 
 Precedence, lowest to highest:
   1. built-in defaults (the code: Fourier builds one style, breaks-acid's)
-  2. the overlay named in fourier.toml (e.g. your library rules)
+  2. the overlay named in fourier.toml (your library rules)
   3. fourier.toml's own knobs and [advanced] table
-  4. --set KEY=VALUE on the command line
 Within a file, its add_categories table comes first (below), then its knobs (categories,
 tempo, size, ...: fourier/knobs.py), then its [advanced] table.
 
 Where fourier.toml is found: --config PATH, else $FOURIER_CONFIG, else ./fourier.toml,
 else ~/.config/fourier/fourier.toml. FOURIER_CONFIG=none turns every layer off (the
-golden harness uses it). With no file and no --set, nothing is resolved and the code's
-defaults apply untouched.
+golden harness uses it). With no file, nothing is resolved and the code's defaults apply.
 
     # fourier.toml
     overlay = "~/.config/fourier/my-library.yaml"
-    tempo = "85-180"                    # Tier 1 knobs (fourier/knobs.py), in any layer
-    [advanced]
-    VENDOR_MAX_SHARE = 0.3              # or "curate_config.VENDOR_MAX_SHARE"
+    tempo = "85-180"                    # the six knobs (fourier/knobs.py), in any layer
 
-    # an overlay (YAML)
-    tempo: 85-180
+    # an overlay (YAML): library rules about your own packs and folders
     advanced:
-      TEMPO_BANDS: [60, 75, 85]
+      PIANO_PACKS: "acme grand|northwind keys"
+      UMBRELLA_VENDORS: ["Acme Bundle"]
 
     # an overlay adding a category of its own (docs/curation.md, "Adding a category")
     add_categories:
@@ -39,18 +35,16 @@ added categories (their folder numbers, budgets and file sizes), and an entry's 
 ({breaks-acid: off | on | weight}) is applied as that layer's categories knob
 (PRESETS_IN_USE; other names there are ignored).
 
-Keys are tunable names (config/tunables.yaml), module-qualified when a name exists in
-more than one module. Plain TOML/YAML values are converted to each default's kind: a list
-becomes a tuple or set where the default is one, a string becomes a regex (with the
-default's flags), dict keys take the default's key type.
+An [advanced] or advanced: key is one of settings.SETTABLE, bare or as "<module>.NAME";
+any other name stops with one line. Plain TOML/YAML values are converted to each default's
+kind: a list becomes a tuple or set where the default is one, a string becomes a regex
+(with the default's flags), dict keys take the default's key type.
 
-A setting that's gone is in RETIRED: a config that still sets it loads, with one warning
-(`preset = "breaks-acid"` and the retired knobs at their defaults among them). One that became a constant in the code is in
-CONSTANTS: setting it is a ConfigError.
+A setting that's gone but that a real config may still hold is in RETIRED: it loads with
+one warning (`preset = "breaks-acid"` and the retired knobs at their defaults among them).
 
 resolve() returns the overrides and where each came from; write() puts them in a
 resolved.json under $FOURIER_HOME/run and returns its path for $FOURIER_RESOLVED_CONFIG.
-(docs/design-history.md, "How it became configurable".)
 """
 from __future__ import annotations
 
@@ -63,7 +57,7 @@ from pathlib import Path
 
 import yaml
 
-from .settings import TUNABLE_MODULES, ConfigError, config_hash, write_resolved
+from .settings import SETTABLE, TUNABLE_MODULES, ConfigError, config_hash, write_resolved
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ENV_CONFIG = "FOURIER_CONFIG"
@@ -101,29 +95,18 @@ def _knob(name: str, default, uses: str | None = None) -> Retired:
                    f"the {name} setting is gone and builds always use {using}; {{fix}}", using)
 
 
-_NEEDS_SONONYM = "Fourier needs Sononym now"
-# Retired settings, by name: [advanced] and overlay advanced: keys (a bare NAME or
-# "<module>.NAME"), --set keys, and knob keys of fourier.toml and the overlay.
+# Retired settings a real config may still hold, by name: fourier.toml and overlay keys, and
+# [advanced] keys. Any other name that isn't a setting stops with not_a_setting().
 RETIRED: dict[str, Retired] = {
-    **{name: Retired(_NEEDS_SONONYM) for name in (
-        # the sound model and its trainer
-        "SOUND_TRAIN", "SOUND_TRAIN_MIN_LABELS", "SOUND_TRAIN_MIN_PACKS", "SOUND_RETRAIN_GROWTH",
-        "SOUND_KEEP_MIN_ACCURACY", "SOUND_KEEP_MIN_COVERAGE", "SOUND_KEEP_MIN_HELD", "SOUND_MODEL_MIN",
-        # the routing without Sononym
-        "CLAP_FALLBACK_MIN", "CLAP_FALLBACK_MARGIN", "CLAP_FALLBACK_PREFER",
-        "CLAP_FALLBACK_PREFER_MARGIN", "SOUND_MODEL_OVERRIDE_MIN", "CLAP_REHOME_MARGIN",
-        "ANON_LOOP_HAR_MAX", "ANON_LOOP_ONSET_MIN_HZ", "DERIVED_BAR_COUNTS", "GRID_MAX_HARMONIC",
-        "GRID_MIN_ONSETS_PER_BAR", "GRID_FIT_MIN", "GRID_TOL", "GRID_LAG_MAX_S", "GRID_MAX_S",
-        "MUSICAL_HAR_MIN")},
-    # folder descriptions from a local LLM: they only filled the manifest's `desc`
-    **{name: Retired("folder descriptions are gone") for name in ("DESCRIBE", "DEFAULT_MODEL")},
-    # the preparer plug-ins (a fourier.toml key)
-    "preparers": Retired("preparer plug-ins are gone; Fourier reads what soundfile reads"),
     # style presets (a fourier.toml key): the code's defaults are breaks-acid's
     "preset": Retired("Fourier builds one style (breaks-acid's) now", "breaks-acid",
                       "presets are gone and builds use one style now (breaks-acid's), so this "
                       "config would pick differently; {fix} (`tempo` and `categories` adjust the "
                       "style; docs/usage.md, \"The style\")"),
+    # folder descriptions from a local LLM: they only filled the manifest's `desc`
+    "DESCRIBE": Retired("folder descriptions are gone"),
+    # the preparer plug-ins (a fourier.toml key)
+    "preparers": Retired("preparer plug-ins are gone; Fourier reads what soundfile reads"),
     # an overlay's description line (overlays were private presets)
     "description": Retired("presets are gone"),
     # knobs (fourier.toml and overlay keys): builds use what was their default
@@ -137,122 +120,31 @@ RETIRED: dict[str, Retired] = {
     "scale": _knob("scale", "library", 'scale = "library" (`[advanced] LIBRARY_SCALE = false` '
                    'builds the full budgets on a small library)'),
     "files": _knob("files", NONE, "the budgets, scaled to the library (`size` fits the master to a card)"),
-    # what the retired names, sets, fold and words knobs set, gone from the code with them
-    "NAMES": Retired("file names are always canonical", "canonical",
-                     "file names are always canonical now; {fix}"),
-    "SETS_ON": Retired("builds always make 00_KITS and 00_SLICE", True,
-                       "builds always make 00_KITS and 00_SLICE now; {fix}", "00_KITS and 00_SLICE"),
-    "TEMPO_FOLDING": Retired("loops always fold", True, "loops always fold now; {fix}",
-                             "folded loops"),
-    "PATH_WORDS": Retired("the built-in path words are the only ones", {},
-                          "the built-in path words are the only ones now; {fix}",
-                          "the built-in path words"),
-    # what the old --per-family option set; build_taxonomy never read it
-    "DEFAULT_PER_FAMILY": Retired("nothing read it", 25, None, "25"),
 }
 
 
-# Settings that became plain constants in the curation modules: values nobody tuned (classes
-# correctness, engine and rules), the style's own values (taste) and what the retired knobs
-# set (loudness, retune, stereo, names, sets, fold, words). A config that still sets one fails with
-# constant_error(), so a value the build would ignore never goes unnoticed. RETIRED is
-# checked first.
-_CONSTANTS_BY_MODULE = {
-    "curate_config": """
-        ACOUSTIC_NAME_EXCLUDE ACOUSTIC_NAME_RE ACOUSTIC_SOURCE_MIN ADD_ALLOWANCE
-        ADD_ROUTE_MIN ATTACK_START_FRAC BLIP_PHRASES BPM_NAME_GUARD BPM_NAME_RE
-        BREAK_ANTI_PHRASES BREAK_PHRASES CLAP_PHRASES CURATION_SEED CYMBAL_CRASH_RE
-        CYMBAL_PHRASES CYMBAL_RIDE_RE DEMO_PATH DRUMLOOP_BASS_NAME_RE DRUMLOOP_BREAK_MIN
-        DRUMLOOP_DUR_MAX DRUMLOOP_HAR_MAX DRUMLOOP_KEY_NAME_RE DRUMLOOP_MUSIC_DIR_RE
-        DRUMLOOP_STYLE_CONTENT_RE DRUMLOOP_STYLE_EXCLUDE DRUMLOOP_STYLE_SPARE_RE
-        DRUM_ABBR_NOT_FOLDER_RE DRUM_HITS_FOLDER_RE DRUM_LEVEL_CATS DRUM_LEVEL_OVER_DB
-        DRUM_MACHINES DRUM_MACHINE_CATS DRUM_NAME_FROM DRUM_NAME_RULES DRUM_NAME_TONAL_RE
-        DUR_CAP EDGE_FADE_MS EDGE_HOT_DB EDITION_DUR_TOL EDITION_SUFFIX_RE END_FADE_MS
-        END_HOT_DB FOLD_ANYWAY_RE FX_BAND_PHRASES FX_BAND_SHARE FX_FALL_NAME_RE
-        FX_FOLDER_NOT FX_FOLDER_RE FX_PHRASES FX_RISE_NAME_RE FX_SCRATCH_PHRASES
-        FX_TRANSITION_FROM FX_TRANSITION_NAME_RE FX_TRANSITION_NOT_RE GENRE_SUPPORT_MIN
-        GENRE_WORDS HAT_CLOSED_RE HAT_OPEN_MIN_S HAT_OPEN_RE HAT_PHRASES HIT_LEAD_FLOOR_DB
-        INSTRUMENT_CAP INSTRUMENT_WORDS INSTR_DIMS INSTR_PHRASES IR_PATH_RE JUNGLE_BPM
-        JUNGLE_TEMPO_TOKEN KEYBOARD_NAME_RE KEYS_CHORD_MAX_DUR KEYS_CHORD_NAME_RE
-        KEYS_CLAP_MARGIN KEYS_EXCLUDE KEYS_MIN_HARMONICITY KEYS_PHRASE_NAME_RE
-        KEY_NOISE_CATS KEY_NOISE_NAME_RE KICK_PHRASES LEVEL_CATS LEVEL_MAX_UP_DB
-        LEVEL_TOL_DB LEVEL_WINDOW_MS LIBRARY_PER_MASTER LIMIT_MS LOOP_DIR_ONESHOT_CATS
-        LOOP_DIR_ONESHOT_MAX_S LOOP_FULL_RE LOOP_LIMIT_DB LOOP_TOPS_RE MACHINE_SHARE
-        MALLET_INSTRUMENTS MALLET_NAME_RE MONO_CATS NAME_EXCLUDE_WORDS NAME_OVERRIDES
-        NAME_OVERRIDE_SKIP NAME_OVERRIDE_VETO NAME_PHRASES NAME_SUPPORT_FULL
-        NAME_SUPPORT_MIN NAME_TAGS NAME_TOPK NEAR_MONO_SIDE_DB NO_FOLD_RE NUMBER_NOTE_TOL
-        NUMBER_SET_MAJORITY ONESHOT_RMS_CEIL_DB ONESHOT_TAIL_RMS ORCH_PATH_INSTRUMENT_RE
-        ORGAN_NAME_RE OVERRIDE_MAX_SHARE PAD_PHRASES PERC_PHRASES
-        PERC_SOURCE_NOT_RE PHASE_FIX_CORR PHASE_FIX_DRUM_CATS PHASE_FIX_DRUM_CORR
-        PHASE_FIX_DRUM_LOSS_DB PHASE_FIX_LOSS_DB PHASE_WARN_CORR PHRASE_ACID_RE
-        PHRASE_BASS_RE PHRASE_CHORDS_RE PHRASE_DIMS PHRASE_DIR_STRONG_RE PHRASE_DUR
-        PHRASE_GENRE_RE PHRASE_INSTRUMENTS PHRASE_LOOP_DIR_RE PHRASE_NOT_RE
-        PHRASE_ONESHOT_DIR_RE PHRASE_ROLE_PHRASES PHRASE_ROLE_SHARE PIANO_ANCHOR PIANO_ANTI
-        PITCH_SPREAD_MAX PITCH_VOICED_MIN PLUCKED_NAME_RE PREVIEW_PATH_RE QUIET_RMS_DB
-        RETUNE_CATS RETUNE_DETECT_CATS RETUNE_MAX_SEMIS ROTATE_AGREE ROTATE_MAX_MS
-        ROTATE_MAX_SIXTEENTH ROTATE_MIN_MS ROTATE_ON_GRID_MAX ROTATE_PREROLL_MS
-        ROTATE_QUIET_HEAD_DB ROTATE_SEAM_MS ROTATE_SKIP_RE ROTATE_TOL_MS ROUTED_MAX_SHARE
-        SAMPLE_CHAIN_PATH_RE SCALED_FOLDER_FILES SCALED_FOLDER_MIN_FILES SCALED_KEEP_ALL
-        SCALED_MIN_FILES SCRATCH_FROM SCRATCH_NAME_EXCLUDE SCRATCH_NAME_RE SET_SPREAD_RANGE
-        SIBLING_CAP SIBLING_CAP_BY_CAT SIBLING_CAP_CATS SIBLING_SETS_ONLY SNARE_PHRASES
-        SOFT_LAYER_GAP_DB SOFT_LAYER_PEAK_DB STAB_CHORD_FROM STAB_CHORD_NAME_RE
-        STAB_MOVE_EXCLUDE STAB_NAME_EXCLUDE STAB_NAME_RE STAB_PHRASES STRING_NAME_RE
-        SUB_PHRASES SYNTH_MACHINES SYNTH_MACHINE_CATS SYNTH_PHRASES
-        TOM_PHRASES TOPS_PHRASES VOX_CHOIR_RE VOX_CHOIR_SHARE VOX_PHRASES WAVE_DIMS
-        WAVE_KIT_CYCLE_MAX_S WAVE_MAX_DUR WAVE_MIN_SAMPLES WAVE_NOT_PATH_RE WAVE_PATH_RE
-        WAVE_PHRASES WAVE_SINGLE_MAX_SAMPLES WIND_NAME_RE WIND_RESERVE_NOT_RE
-    """,
-    "curate": """
-        BAR_COUNTS BAR_TOL_BEATS CATEGORY_COPY_COS CHAIN_GUARD_REGULAR CHAIN_GUARD_STRICT
-        CHAIN_REGULAR_CV COPY_GATE_RATE COPY_GATE_SECONDS COPY_GATE_XCORR COPY_SECONDS
-        COPY_SHARE COPY_XCORR CROSS_COPY_COS DC_FIX DC_HPF_HZ EDITION_COPY_COS FAVOR_WEIGHT
-        GROOVE_HOP GROOVE_MAX_LAG_S GROOVE_MAX_S GROOVE_PAD GROOVE_SAME_MIN
-        INSTRUMENT_COPY_COS INSTR_TAIL_FLOOR_DB KEYS_FAMILY_SHARE KEYS_PHRASE_WORDS
-        LOOP_GUARD_ONSET LOOP_GUARD_TAG_AND_ONSET LOOP_GUARD_TAG_OR_ONSET LOOP_PAD_DBFS
-        LOOP_QUIET_DB LOOP_RMS_DB LOOP_SILENT_DB LOOP_SILENT_SHARE_MAX MAX_GAIN_DB MERGE_COS
-        NAMED_BAR_COUNTS NAME_SHARE NAME_TEMPO_TOL_MS NEAR_DUP_COS NOTE_CONF NOTE_WINDOW
-        NOTE_WINDOW_DEFAULT PEAK_CEILING_DB QUAL_WEIGHT RELEASE_QUIET_DB SIBLING_COS
-        STICKY_SHARE TAIL_FADE_MS TAIL_PEAK_FLOOR_DB TEMPO_DERIVE_TOL TRIM_FLOOR_DB
-        TRIM_PAD_MS
-    """,
-    "naming": """
-        BAND_DEFAULT CATEGORY_NOUN CLAP_Z CLAP_Z_FALLBACK DIM_SIGNALS DIM_WEIGHT LOOP_DIMS
-        NAME_CAP NAME_MAX_CHARS NOUN_DROP NO_TUNE_CATS ONESHOT_DIMS SUB_WORD TONAL_DIMS
-        TRAIT_CONFLICTS TRAIT_GATES TRAIT_MIN_Z
-    """,
-    "sets": """
-        KIT_ACOUSTIC_MAX KIT_COUNT KIT_GENERIC KIT_LEVEL_DB KIT_LEVEL_TOL_DB KIT_MACHINE_MAX
-        KIT_NAME_DROP KIT_PER_ROLE KIT_REQUIRED KIT_ROLES KIT_TAKE_RE KIT_UNDER_DB
-        ONSET_MIN_RISE_DB ROLE_NAME SLICE_BARS SLICE_BAR_ERR SLICE_MIN_HITS
-        SLICE_READY SLICE_STEP SLICE_TOL_S SWING_FLAG
-    """,
-}
-CONSTANTS = frozenset(f"{m}.{n}" for m, names in _CONSTANTS_BY_MODULE.items()
-                      for n in names.split())
-
-
-def constant_error(key: str, where: str | None = None) -> ConfigError | None:
-    """The error for a key ("NAME" or "<module>.NAME") that names one of the CONSTANTS, else
-    None. where: the file that sets it, or "--set"; None when nothing sets it (config explain)."""
+def not_a_setting(key: str, where: str | None = None) -> ConfigError:
+    """The one line for a name in [advanced] or advanced: that isn't a setting, with the
+    closest setting's name when one is close."""
+    import difflib
     name = str(key).rsplit(".", 1)[-1]
-    if not any(k.rsplit(".", 1)[-1] == name for k in CONSTANTS):
-        return None
-    if where is None:
-        return ConfigError(f"`{name}` is a constant in the code now; it's no longer a setting")
-    fix = "leave it out" if where == "--set" else "delete the line"
-    return ConfigError(f"`{name}` in {where} is no longer a setting (it's a constant in the "
-                       f"code); {fix}")
+    # 0.9 catches a typo; a constant sharing a setting's words (TOPS_TEMPO_BANDS) gets no hint
+    close = difflib.get_close_matches(name.upper(), sorted({k.split(".", 1)[1] for k in SETTABLE}), n=1,
+                                      cutoff=0.9)
+    hint = f"; did you mean {close[0]}?" if close else ""
+    return ConfigError(f"`{key}`{f' in {where}' if where else ''} isn't a setting "
+                       f"(`fourier config explain` lists them){hint}")
 
 
 def retired(key: str, value, where: str) -> str | None:
-    """The warning for a retired setting (RETIRED) set to value in `where` (a file, or
-    "--set"), or None when key isn't retired. Raises ConfigError when the retired setting
+    """The warning for a retired setting (RETIRED) set to value in `where` (a file), or None
+    when key isn't retired. Raises ConfigError when the retired setting
     asks for something builds no longer do."""
     name = str(key).rsplit(".", 1)[-1]
     got = RETIRED.get(name)
     if got is None:
         return None
-    fix = "leave it out" if where == "--set" else "delete the line"
+    fix = "delete the line"
     if got.value is not ANY and value != got.value:
         if got.error:
             shown = f'"{value}"' if isinstance(value, str) else repr(value)
@@ -298,10 +190,11 @@ def find_config(explicit: str | None = None) -> Path | None:
 
 def _defaults_here() -> dict:
     from . import settings
-    mods = {m: importlib.import_module(f"fourier.packs.{m}") for m in TUNABLE_MODULES}
+    from .knobs import READS
     if settings.overrides():
         raise ConfigError("the code's defaults can't be read with $FOURIER_RESOLVED_CONFIG set")
-    return {f"{m}.{n}": getattr(mods[m], n) for m, names in settings._seen.items() for n in names}
+    return {k: getattr(importlib.import_module(f"fourier.packs.{k.split('.')[0]}"), k.split(".")[1])
+            for k in sorted({*SETTABLE, *READS})}
 
 
 def _dump_defaults() -> None:
@@ -316,7 +209,8 @@ _DEFAULTS: dict | None = None
 
 
 def defaults() -> dict:
-    """"<module>.<NAME>" -> the code's default for every overridable tunable.
+    """"<module>.<NAME>" -> the code's default for every setting (settings.SETTABLE), and for
+    the constants the knobs read (knobs.READS).
 
     Read in a child process when this one hasn't imported the curation modules yet, so it
     can still set $FOURIER_RESOLVED_CONFIG before they are first imported here."""
@@ -340,26 +234,15 @@ def defaults() -> dict:
     return _DEFAULTS
 
 
-def qualify(key: str, known: dict) -> str:
-    """A tunable key as "<module>.<NAME>"; a bare NAME must be unique across modules."""
-    if key in known:
+def qualify(key: str, where: str | None = None) -> str:
+    """A setting's key as "<module>.<NAME>" (settings.SETTABLE), from a bare NAME or the full
+    key; any other name is not_a_setting()."""
+    if key in SETTABLE:
         return key
-    hits = [k for k in known if k.split(".", 1)[1] == key]
+    hits = [k for k in SETTABLE if k.split(".", 1)[1] == key]
     if len(hits) == 1:
         return hits[0]
-    if hits:
-        raise ConfigError(f"{key} is in {len(hits)} modules; write one of {', '.join(sorted(hits))}")
-    gone = constant_error(key)
-    if gone is not None:
-        raise gone
-    import difflib
-    names = sorted({k.split(".", 1)[-1] for k in known})
-    close = difflib.get_close_matches(key.split(".", 1)[-1].upper(), names, n=3)
-    from .knobs import KNOBS
-    raise ConfigError(f"unknown tunable {key!r}"
-                      + (f" (did you mean {', '.join(close)}?)" if close else "")
-                      + f"; the everyday settings are {', '.join(KNOBS)}: `fourier config "
-                        f"explain <name>` says what each does")
+    raise not_a_setting(key, where)
 
 
 def _record(v):
@@ -540,7 +423,7 @@ def known_with_added(values: dict) -> dict:
     return out
 
 
-def resolve(config: str | None = None, sets: tuple = (), known: dict | None = None) -> Resolved:
+def resolve(config: str | None = None, known: dict | None = None) -> Resolved:
     """Every layer applied in order. known: the defaults (tests pass their own)."""
     known = defaults() if known is None else known
     r = Resolved()
@@ -555,10 +438,7 @@ def resolve(config: str | None = None, sets: tuple = (), known: dict | None = No
             if said:
                 r.warnings.append(said)
                 continue
-            gone = constant_error(key, where)
-            if gone is not None:
-                raise gone
-            k = qualify(key, known)
+            k = qualify(key, where)
             r.values[k] = from_plain(k, value, known[k])
             r.sources[k] = label
 
@@ -612,15 +492,6 @@ def resolve(config: str | None = None, sets: tuple = (), known: dict | None = No
     if path:
         r.files.append(str(path))
         layer(doc, f"config:{path.name}", str(path))
-    for s in sets:
-        key, sep, raw = s.partition("=")
-        if not sep:
-            raise ConfigError(f"--set {s!r}: expected KEY=VALUE")
-        try:
-            value = tomllib.loads(f"v = {raw}")["v"]
-        except tomllib.TOMLDecodeError:
-            value = raw                      # a bare word: a string
-        apply({key.strip(): value}, "--set", "--set")
     for k, v in list(r.values.items()):     # the final kind check, as the modules will do it
         from .settings import _coerce
         r.values[k] = _coerce(k, v, known[k])

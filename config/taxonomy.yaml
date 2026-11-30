@@ -1,12 +1,12 @@
 # The taxonomy: which folders a build makes and what goes in each (docs/design-history.md,
 # "How it became configurable"). The budgets and rules decide how much of each and which files; this file decides what
-# the folders are. The code reads it once (src/fourier/taxonomy.py) into the tunables it has
-# always had (CATEGORY_ORDER, KICK_PHRASES, KIT_CATS, ...), so [advanced] overrides by those
-# names still work. `fourier config explain categories` prints it with example files.
+# the folders are. The code reads it once (src/fourier/taxonomy.py) into the constants it has
+# always had (CATEGORY_ORDER, KICK_PHRASES, KIT_CATS, ...). `fourier config explain categories`
+# prints it with example files.
 #
 # CLAP prompts are compared as text: changing one misses the clap_text cache and moves picks,
 # so edit them on purpose. A {library: NAME} prompt entry is where a library overlay's own
-# prompts go (the library-class tunable NAME, empty by default; fourier/taxonomy.py prompts()).
+# prompts go (the library rule NAME, empty by default; fourier/taxonomy.py prompts()).
 # A library overlay can also add whole categories of its own (add_categories; docs/curation.md,
 # "Adding a category"): they are numbered after these.
 

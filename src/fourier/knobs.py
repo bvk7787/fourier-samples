@@ -1,5 +1,5 @@
 """Knobs: the plain settings in fourier.toml (and in an overlay), each turned
-into the tunables it stands for (docs/design-history.md, "How it became configurable").
+into the settings it stands for (docs/design-history.md, "How it became configurable").
 
     # fourier.toml
     devices = ["m8_tracker"]                    # also sizes the names for the tightest path limit
@@ -14,10 +14,12 @@ into the tunables it stands for (docs/design-history.md, "How it became configur
     vendor_max = 0.4
 
 In each layer (the overlay, fourier.toml) the knobs apply first and its
-[advanced] table after, so an [advanced] tunable beats a knob in the same file. A knob at
+[advanced] table after, so an [advanced] setting beats a knob in the same file. A knob at
 its default value sets nothing. `fourier config show` names the knob behind each value.
 The knobs that are gone (loudness, retune, stereo, names, sets, fold, files, words, scale)
 are in layers.RETIRED: builds always use their defaults.
+
+A knob writes settings (settings.SETTABLE) and reads them, plus the constants in READS.
 """
 from __future__ import annotations
 
@@ -27,6 +29,9 @@ from typing import Any
 from .settings import ConfigError
 
 KNOBS: dict = {}
+# constants the knobs read besides the settings (layers.defaults() hands them over)
+READS = ("curate_config.CATEGORY_ORDER", "curate_config.AVG_FILE_MB", "curate_config.SETS_SHARE",
+         "curate_config.STORAGE_SHARE")
 
 
 def knob(name):
@@ -386,7 +391,7 @@ def sources(value, known) -> dict:
 
 
 def apply(doc: dict, known: dict) -> list[tuple[str, str, object]]:
-    """[(knob, qualified tunable, value)] for the knobs a config document sets. known: the
+    """[(knob, qualified setting, value)] for the knobs a config document sets. known: the
     values so far (the defaults, with the earlier layers' overrides), which a knob adjusts
     (a category weight scales the budget an earlier layer set) or compares with."""
     out, now = [], dict(known)

@@ -40,7 +40,7 @@ Terminal. [curation.md](curation.md) has the rules a build follows.
 | release | an immutable copy of the master, `releases/vN` |
 | path lock | the record of the paths a released render put on a device. Later releases keep them |
 | knob | one of six plain settings in `fourier.toml`: `devices`, `categories`, `tempo`, `size`, `vendors`, `sources` |
-| tunable | any of the 90 or so settings underneath, reachable with `[advanced]` or `--set` |
+| library rule | a setting about your own packs and folders (`PIANO_PACKS`, `UMBRELLA_VENDORS`, ...), set in an overlay's `advanced:` |
 | overlay | a private YAML file with rules for your own packs and categories |
 | provider | a source of labels: Sononym, Live, or the built-in path and audio classifiers |
 
@@ -250,12 +250,13 @@ tags. Change a Live tag's rating in Live. `queue` and `score` don't need Live.
 ## Making it yours
 
 Your settings are plain lines in `fourier.toml`, and `fourier config edit` opens it.
-`fourier config show` prints the knobs the config sets and the advanced settings your own files
-set, each with the layer that set it (`--all` adds every other tunable). `fourier config explain
-<name>` says what one does, and `--detail` adds the exact rule and the advanced settings behind
-it. `fourier build --dry-run` shows files, disk space and time per category before you build.
-A setting that's been retired (`SOUND_TRAIN`, for one) still loads: Fourier prints one line
-saying it no longer does anything, and you can delete it.
+`fourier config show` prints the knobs the config sets and the library rules your overlay sets,
+each with the file that set it (`--all` adds the values the knobs stand for). `fourier config
+explain` lists the settings, `fourier config explain <name>` says what one does, and `--detail`
+adds the exact rule. `fourier build --dry-run` shows files, disk space and time per category
+before you build. A setting that's been retired (`preset`, for one) still loads: Fourier prints
+one line saying it no longer does anything, and you can delete it. Any other name Fourier
+doesn't know in `[advanced]` or `advanced:` stops with one line naming it.
 
 ### The style
 
@@ -341,8 +342,9 @@ sound can go to one category with `sources = { home = { "Acme Pads" = "PADS" } }
 
 **An overlay.** Rules for your own packs, and categories only your library needs, go in a
 private YAML file that fourier.toml names (`overlay = "my-library.yaml"`; a relative path is
-read from fourier.toml's folder). Keys are tunable names. Most overlays set a few of the
-`library` tunables, which ship empty:
+read from fourier.toml's folder). Its `advanced:` table sets library rules, which ship empty;
+`fourier config explain` lists them, and the comment by each in `packs/curate_config.py`
+(`KIT_ACOUSTIC_PACKS` in `packs/sets.py`) says what it matches:
 
 ```yaml
 # my-library.yaml   (fourier.toml: overlay = "my-library.yaml")
@@ -354,8 +356,8 @@ advanced:
     - '[ _-]*acme(?=[ _-]|$)'
 ```
 
-`fourier config show` lists what the overlay's `advanced` section set (`--all`: everything it
-set). A whole new category goes in the same file: see "Adding a category" in the [curation
+`fourier config show` lists what the overlay's `advanced:` section set. A whole new category
+goes in the same file: see "Adding a category" in the [curation
 reference](https://github.com/bvk7787/fourier-samples/blob/main/docs/curation.md).
 
 ## Configuration

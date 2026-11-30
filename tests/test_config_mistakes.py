@@ -33,12 +33,12 @@ def test_every_key_fourier_reads_is_known(cfg):
                       'sononym_db = "/x.db"\nproviders = ["path"]\n'
                       'size = "fixed"\ntempo = "85-180"\nvendors = "auto"\ncategories = { VOX = 1 }\n'
                       '[output]\nmaster = "/m"\n[sources]\nvendor_max = 0.5\n'
-                      '[advanced]\nSTORAGE_SHARE = 0.4\n')
+                      '[advanced]\nVENDOR_MAX_SHARE = 0.4\n')
     assert r.warnings == []
 
 
 def test_an_overlay_key_nothing_reads_is_named(cfg):
-    (cfg / "mine.yaml").write_text("tempo: 85-180\nadvance:\n  STORAGE_SHARE: 0.4\n")
+    (cfg / "mine.yaml").write_text("tempo: 85-180\nadvance:\n  VENDOR_MAX_SHARE: 0.4\n")
     r = _resolve(cfg, 'overlay = "mine.yaml"\n')
     assert any("mine.yaml" in w and "did you mean advanced?" in w for w in r.warnings), r.warnings
 

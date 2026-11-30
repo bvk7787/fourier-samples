@@ -41,7 +41,7 @@ order. [docs/curation.md](docs/curation.md) has the rules each stage applies.
 | `src/fourier/metadata/` | The providers (sononym, ableton), the name and shape words (`names.py`), the resolver and the rows curation reads. |
 | `src/fourier/ingest/`, `analysis/`, `db/`, `devices/` | The scan, the analysis, the database and its migrations, device profiles and export. |
 | `src/fourier/places.py`, `layers.py`, `knobs.py`, `platforms.py` | Where things are, the config layers, the settings users see, what differs between macOS and Linux. |
-| `config/` | `taxonomy.yaml`, `tunables.yaml`, `devices/`, `providers/`. |
+| `config/` | `taxonomy.yaml`, `devices/`, `providers/`. |
 | `tests/` | The suite; `tests/golden/` holds the synthetic build and its golden. |
 | `scripts/` | The golden harness for a real library, manifest diffs, the render audit. |
 
@@ -55,19 +55,18 @@ order. [docs/curation.md](docs/curation.md) has the rules each stage applies.
   `{value, cite: <id>}` or `{value, status: convention | unverified}`.
   `tests/test_device_citations.py` checks each quote against its PDF when
   `FOURIER_MANUALS_DIR` has it. See docs/device-profiles.md.
-- **No one's library in the code.** Rules for particular packs are class `library`: empty in
+- **No one's library in the code.** Rules for particular packs are library rules: empty in
   the code, set in a user's overlay. Tests use invented names (Acme, Northwind, Zorbl).
 - **Settings.** Users see six knobs (`knobs.py`: devices, categories, tempo, size, vendors,
-  sources) and `[advanced]` for the library, vendor, taxonomy and device classes. A setting in
-  the curation modules is `NAME = _tunable("NAME", default)` with a class line in
-  `config/tunables.yaml` (`tests/test_tunables_inventory.py`), and
-  `tests/data/tunables_snapshot.json` pins the defaults, which are the one style Fourier builds
-  (breaks-acid's; there are no presets). Every other value there is a plain constant. Layers
-  resolve as defaults < overlay < `fourier.toml [advanced]` < `--set` (`layers.py`).
-  `fourier config show` and `fourier config explain KEY` say what resolved and from where. A
-  removed setting goes in `layers.RETIRED`, so a config that still sets it loads with one
-  warning (a retired knob at the value builds use; any other value is an error); a former
-  setting that's a constant now is in `layers.CONSTANTS`, and setting it is an error.
+  sources). An overlay's `advanced:` table sets the library rules. `settings.SETTABLE` lists
+  every setting: those two, `add_categories` and `LIBRARY_SCALE`. Each is
+  `NAME = _setting("NAME", default)` in `curate_config` or `sets`, and every other value in the
+  curation modules is a plain constant, at the one style Fourier builds (breaks-acid's; there
+  are no presets). Layers resolve as defaults < overlay < `fourier.toml` (`layers.py`); any
+  other name in `[advanced]` or `advanced:` stops with one line. `fourier config show` and
+  `fourier config explain KEY` say what resolved and from where. `layers.RETIRED` holds the
+  gone settings a real config may still have (`preset`, `DESCRIBE`, the retired knobs): they
+  load with one warning.
 - **Metadata comes through providers.** Curation reads `metadata/rows.py`; nothing in `packs/`
   names a provider's tables. Each database column has one source (`db/models.py`,
   `rows.field_source`). Sononym classifies.

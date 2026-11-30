@@ -23,11 +23,11 @@ def fourier_home() -> Path:
 
 
 def config_dir() -> Path:
-    """The shipped configuration (devices, providers, taxonomy, tunables): <repo>/config
+    """The shipped configuration (devices, providers, taxonomy): <repo>/config
     in a source checkout, fourier/_config in an installed wheel."""
     here = Path(__file__).resolve()
     repo = here.parents[2] / "config"
-    if (repo / "tunables.yaml").exists():
+    if (repo / "taxonomy.yaml").exists():
         return repo
     return here.parent / "_config"
 
@@ -35,7 +35,7 @@ def config_dir() -> Path:
 def source_checkout() -> Path | None:
     """The repository root when running from a source checkout, else None."""
     root = Path(__file__).resolve().parents[2]
-    return root if (root / "config" / "tunables.yaml").exists() and (root / "pyproject.toml").exists() else None
+    return root if (root / "config" / "taxonomy.yaml").exists() and (root / "pyproject.toml").exists() else None
 
 
 def home_path(*parts: str) -> Path:

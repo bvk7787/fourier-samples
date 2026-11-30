@@ -1,4 +1,4 @@
-"""Tier 1 knobs (fourier/knobs.py): plain settings that stand for tunables, in any layer."""
+"""The knobs (fourier/knobs.py): plain settings that stand for the values underneath, in any layer."""
 import pytest
 
 from fourier import knobs, layers
@@ -21,6 +21,18 @@ def test_six_knobs():
     assert list(knobs.KNOBS) == ["devices", "categories", "tempo", "size", "vendors", "sources"]
     assert set(knobs.PLAIN_HELP) == set(knobs.KNOBS)
     assert not set(knobs.KNOBS) & set(layers.RETIRED)
+
+
+def test_every_name_a_knob_uses_is_a_setting_or_in_reads():
+    """A knob that wrote or read a constant would break when the constant moved."""
+    import re
+    from pathlib import Path
+
+    from fourier.settings import SETTABLE
+    src = Path(knobs.__file__).read_text()
+    named = set(re.findall(r'"((?:curate_config|sets)\.[A-Z][A-Z0-9_]*)"', src))
+    assert "sets.SLICE_MAX" in named and "curate_config.BUDGETS" in named
+    assert named - set(knobs.READS) <= set(SETTABLE), named - set(knobs.READS) - set(SETTABLE)
 
 
 def test_tempo(known):

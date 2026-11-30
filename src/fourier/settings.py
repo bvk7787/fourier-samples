@@ -1,24 +1,22 @@
-"""Overridable tunables: one resolved config, applied where each tunable is defined.
+"""Settings: the few curation values a config may set, applied where each is defined.
 
-Every tunable in the curation modules (config/tunables.yaml) is defined as
+SETTABLE below is the whole list: what the six knobs write (fourier/knobs.py), the library
+rules an overlay sets (pack and folder names of one person's library), the categories it
+adds, and LIBRARY_SCALE. Every other value in the curation modules is a plain constant.
+A setting is defined as
 
-    VENDOR_MAX_SHARE = _t("VENDOR_MAX_SHARE", 0.4)
+    VENDOR_MAX_SHARE = _setting("VENDOR_MAX_SHARE", 0.4)
 
-where _t = for_module("curate_config"). With no resolved config the default comes back
-unchanged, so behavior is exactly the code's. With $FOURIER_RESOLVED_CONFIG pointing at a
-resolved.json, an override for "curate_config.VENDOR_MAX_SHARE" replaces the default at the
-moment it is defined. So everything computed from it afterwards follows: derived values
-(ACOUSTIC_ABLETON_TAGS from ORCH_ABLETON_TAGS), default arguments bound at def time
-(_family_kmin(floor=MIN_PER_FAMILY)), names other modules import, and spawned workers, which
-inherit the environment variable.
+where _setting = for_module("curate_config"). With no resolved config the default comes back
+unchanged. With $FOURIER_RESOLVED_CONFIG pointing at a resolved.json, an override for
+"curate_config.VENDOR_MAX_SHARE" replaces the default at the moment it is defined, so
+everything computed from it follows: derived values, default arguments bound at def time,
+names other modules import, and spawned workers, which inherit the environment variable.
 
 resolved.json is {"version": 1, "values": {"<module>.<NAME>": <encoded value>}}. The
 encoding keeps Python types JSON loses (tuples, sets, regexes, dict key types and order);
-see encode(). An override must keep its default's kind: a number stays a number (an int
-default stays int), a regex stays a regex, a set stays a set. An unknown or mistyped key
-is an error, never a silent no-op.
-
-(docs/design-history.md, "How it became configurable".)
+see encode(). An override must keep its default's kind: a number stays a number, a regex
+stays a regex, a set stays a set. An unknown or mistyped key is an error.
 """
 from __future__ import annotations
 
@@ -37,8 +35,44 @@ class ConfigError(ValueError):
     """A resolved config that can't apply: bad file, unknown key, wrong kind."""
 
 
+# Every setting, "<module>.<NAME>" -> what sets it: a knob (fourier/knobs.py), "library" (a
+# rule about one person's packs and folders, for their overlay's advanced: table), the
+# overlay's add_categories, or [advanced]. Add one rarely: a new value is a constant unless
+# a knob or a library overlay needs to set it (CONTRIBUTING.md).
+_LIBRARY_RULES = """
+    ACOUSTIC_MALLET_PACKS CLASSIC_BREAK_PATH_RE CLASSIC_BREAK_PROMPTS CLASSIC_BREAK_RE
+    DRUM_MACHINES_EXTRA FX_PROMPTS_EXTRA GENRE_WORDS_EXTRA INSTRUMENT_LABELS_EXTRA
+    INSTRUMENT_PACKS INSTRUMENT_ROOTS INST_ROUTED_PACKS MACHINE_ALIASES MIRROR_ROOT_RE
+    NAMEABLE_EXTRA NAMEABLE_VENDORS NAME_BOILERPLATE NAME_RESERVED ORCH_PACKS
+    ORCH_PACK_EXCLUDE ORCH_PATH_RE ORCH_ROOTS PACK_SUFFIX_RE PERC_SOURCE_RE PIANO_PACKS
+    SYNTH_EMULATION_PACKS UMBRELLA_VENDORS VOX_CHOIR_EXTRA WAVE_PATH_WORDS
+"""
+SETTABLE: dict[str, str] = {
+    **{f"curate_config.{n}": "library" for n in _LIBRARY_RULES.split()},
+    "sets.KIT_ACOUSTIC_PACKS": "library",
+    "curate_config.ADDED_CATEGORIES": "add_categories",
+    "curate_config.FAVORED_SOURCES": "library, sources",
+    "curate_config.PACK_HOME": "library, sources",
+    "curate_config.VENDOR_MAX_SHARE": "sources",
+    "curate_config.VENDORS": "vendors",
+    "curate_config.TEMPO_BANDS": "tempo",
+    "curate_config.TEMPO_FOLD": "tempo",
+    "curate_config.TEMPO_FOLD_RANGE": "tempo",
+    "curate_config.BUDGETS": "categories, size",
+    "curate_config.CATEGORIES_OFF": "categories",
+    "curate_config.POOL_SURPLUS": "size",
+    "curate_config.STEM_MAX": "devices",
+    "curate_config.FAMILY_NAME_MAX": "devices",
+    "sets.SLICE_MAX": "devices",
+    # on; the golden and the demo turn it off to build their budgets as they are
+    "curate_config.LIBRARY_SCALE": "[advanced]",
+}
+# the library rules: what an overlay's advanced: table is for
+LIBRARY_RULES = frozenset(k for k, who in SETTABLE.items() if "library" in who.split(", "))
+
+
 # ---------------------------------------------------------------------------
-# Encoding: JSON that round-trips the tunables' Python values
+# Encoding: JSON that round-trips the settings' Python values
 # ---------------------------------------------------------------------------
 
 def encode(v):
@@ -122,10 +156,7 @@ def reset() -> None:
     _load.cache_clear()
 
 
-_seen: dict[str, set] = {}   # module -> the tunable names it defined (for check_keys)
-
-
-# tunables whose values are counts of files: whole numbers, 0 or more
+# settings whose values are counts of files: whole numbers, 0 or more
 COUNTS = ("curate_config.BUDGETS",)
 
 
@@ -180,21 +211,22 @@ def _kind(v) -> str:
 
 
 def for_module(module: str):
-    """The _t(name, default) a curation module wraps its tunables in."""
+    """The _t(name, default) a curation module wraps its settings in."""
     def _t(name: str, default):
         key = f"{module}.{name}"
-        _seen.setdefault(module, set()).add(name)
+        if key not in SETTABLE:
+            raise KeyError(f"{key} is wrapped as a setting but isn't in settings.SETTABLE")
         v = overrides().get(key, _MISSING)
         return default if v is _MISSING else _coerce(key, v, default)
     return _t
 
 
-TUNABLE_MODULES = ("curate_config", "curate", "naming", "sets")
+TUNABLE_MODULES = ("curate_config", "sets")       # the modules that define settings
 
 
 def load_all_and_check() -> None:
-    """Import every curation module (so each tunable has been defined once), then fail on
-    any override key none of them took."""
+    """Import the modules that define settings, then fail on any override key that isn't a
+    setting."""
     import importlib
     for m in TUNABLE_MODULES:
         importlib.import_module(f"fourier.packs.{m}")
@@ -202,26 +234,19 @@ def load_all_and_check() -> None:
 
 
 def effective() -> dict:
-    """"<module>.<NAME>" -> the value in use now, for every tunable of every curation
-    module (overrides applied, derived values included)."""
+    """"<module>.<NAME>" -> the value in use now, for every setting (overrides applied)."""
     import importlib
-    out = {}
-    for m in TUNABLE_MODULES:
-        mod = importlib.import_module(f"fourier.packs.{m}")
-        for n in sorted(_seen.get(m, ())):
-            out[f"{m}.{n}"] = getattr(mod, n)
-    return out
+    return {k: getattr(importlib.import_module(f"fourier.packs.{k.split('.')[0]}"), k.split(".")[1])
+            for k in sorted(SETTABLE)}
 
 
 def tunables_hash() -> str:
-    """One hash of every tunable's effective value: equal hashes, equal settings."""
+    """One hash of every setting's value in use: equal hashes, equal settings."""
     return config_hash(effective())
 
 
-def check_keys(known: set[str] | None = None) -> None:
-    """Fail on override keys that no tunable took: a typo or a derived value."""
-    if known is None:
-        known = {f"{m}.{n}" for m, names in _seen.items() for n in names}
-    unknown = sorted(set(overrides()) - known)
+def check_keys() -> None:
+    """Fail on override keys that aren't settings: a typo or a constant."""
+    unknown = sorted(set(overrides()) - set(SETTABLE))
     if unknown:
-        raise ConfigError(f"unknown or non-overridable tunables: {', '.join(unknown)}")
+        raise ConfigError(f"not settings: {', '.join(unknown)}")

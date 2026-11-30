@@ -46,8 +46,11 @@ numbered migrations, a pinned model) and this public repository.
 ## Decisions along the way
 
 - **Library-specific rules leave the code, not the tool.** Rules that only match particular
-  packs became settings of class `library`, empty by default and set by a user's overlay, and
-  tests use invented vendor and pack names.
+  packs became library rules, empty by default and set by a user's overlay, and tests use
+  invented vendor and pack names.
+- **Few settings.** Making everything overridable cost more than it gave. In November 2026 the
+  settings came down to the six knobs, the library rules, `add_categories` and `LIBRARY_SCALE`
+  (`settings.SETTABLE`), and `--set` went; every other value is a constant again.
 - **Every device fact cites the manual.** A limit written from memory can be wrong, so
   profiles carry a verbatim quote and page for each value, and a test checks them against the
   manual. A built-in manual search was removed in favor of citing pages directly.

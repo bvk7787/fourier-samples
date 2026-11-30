@@ -74,7 +74,7 @@ def _sanitize_filename(name: str, limit: int | None = NAME_MAX) -> str:
 # Boilerplate repeated in every file name of a pack says nothing on a device screen:
 # "Vendor A Sample Pack_Kick 01 ..." -> "Kick 01 ..." (on a narrow device screen, names
 # that share a long prefix all look alike). The patterns are the
-# tunable curate_config.NAME_BOILERPLATE, applied in order; vendor names and codes belong in
+# library rule curate_config.NAME_BOILERPLATE, applied in order; vendor names and codes belong in
 # a library overlay.
 _COMPILED: dict = {}
 
