@@ -244,7 +244,7 @@ def enrich_derived(limit, force):
     Runs in `fourier tools analyze` (--only derived).
     """
     import time
-    from datetime import datetime
+    from datetime import datetime, timezone
 
 
     from fourier.analysis.derived import compute_derived
@@ -285,7 +285,7 @@ def enrich_derived(limit, force):
             # Sononym's values only: a sample without a Sononym row gets none
             derived = (compute_derived(meta, duration_s=duration_s) if meta is not None
                        else dict.fromkeys(DERIVED_COLUMNS))
-            now = datetime.utcnow()
+            now = datetime.now(timezone.utc).replace(tzinfo=None)
 
             # Upsert into SampleFeatures
             existing = (
@@ -680,9 +680,9 @@ def _upsert_quality_batch(session, batch: list[tuple[int, dict]]) -> None:
 
 def _upsert_librosa_batch(session, batch: list[tuple[int, dict]]) -> None:
     """Insert or update librosa features for a batch of (sample_id, feats) pairs."""
-    from datetime import datetime
+    from datetime import datetime, timezone
 
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
     rows = feature_rows(session, [sid for sid, _f in batch])
     for sample_id, feats in batch:
         feat = rows[sample_id]
@@ -929,7 +929,7 @@ def enrich_events(workers, force, limit, max_dur):
     Runs in `fourier tools analyze` (--only events).
     """
     import time
-    from datetime import datetime
+    from datetime import datetime, timezone
 
     from rich.progress import BarColumn, Progress, TaskProgressColumn, TextColumn, TimeRemainingColumn
 
@@ -959,7 +959,7 @@ def enrich_events(workers, force, limit, max_dur):
         def store(rows):
             # a file that is there but unreadable is marked done with no profile (it isn't
             # read again); one that isn't there never reaches this
-            now = datetime.utcnow()
+            now = datetime.now(timezone.utc).replace(tzinfo=None)
             ids = [sid for sid, _ in rows]
             feats = {f.sample_id: f for f in session.query(SampleFeatures)
                      .filter(SampleFeatures.sample_id.in_(ids)).all()}
@@ -1165,7 +1165,7 @@ def enrich_own(workers, force, limit):
     Runs in `fourier tools analyze` (--only own).
     """
     import time
-    from datetime import datetime
+    from datetime import datetime, timezone
 
     from rich.progress import BarColumn, Progress, TaskProgressColumn, TextColumn, TimeRemainingColumn
     from sqlalchemy import text
@@ -1195,7 +1195,7 @@ def enrich_own(workers, force, limit):
             damaged: list = []
 
             def store(rows):
-                now = datetime.utcnow()
+                now = datetime.now(timezone.utc).replace(tzinfo=None)
                 feats = {f.sample_id: f for f in session.query(SampleFeatures)
                          .filter(SampleFeatures.sample_id.in_([sid for sid, _m in rows])).all()}
                 for sid, midi in rows:
