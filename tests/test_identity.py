@@ -98,6 +98,52 @@ def test_a_copys_keeper_left_as_a_copy_by_the_second_call_hands_it_on(monkeypatc
     assert why == {"copy": {12: 10, 11: 10}} and stats["copy"] == 2
 
 
+def _over_budget(n):
+    """n records in one folder, and a pick that prefers the highest index: a keeper comes up
+    over budget at every new pick."""
+    rec = [dict(id=10 + i, row=i, path=p(f"Northwind/Zorbl/Zorbl Hit {i}.wav"), qual=1.0) for i in range(n)]
+    return rec, (lambda idxs, want: sorted(idxs, reverse=True)[:want])
+
+
+def test_a_keeper_named_in_round_1_stays_through_a_later_rounds_new_pick(monkeypatch):
+    """Round 1 leaves Hit 2 out for Hit 1, and Hit 1 stays over budget; round 2 leaves Hit 5
+    out for Hit 0, in another folder, and the first folder picks again: Hit 1 still stays
+    (verify fails a copy whose keeper isn't in the master)."""
+    rec, pick = _over_budget(6)
+    left = [[(1, 2)], [(0, 2)]]                                  # (indices into the picks)
+    monkeypatch.setattr(C, "_copies_within", lambda srcs, V, **kw: left.pop(0) if left else [])
+    monkeypatch.setattr(C, "_copy_keepers", lambda g, rec: {min(g)})
+    clusters = [dict(idxs=[1, 2, 3, 4, 5], _pick=[1, 2]), dict(idxs=[0], _pick=[0])]
+    stats, why = {}, {}
+    C._drop_copies(clusters, [2, 1], rec, np.ones((6, 2), dtype="float32"), {"kind": "oneshot"},
+                   pick, stats, why, log=lambda m: None)
+    assert clusters[0]["_pick"] == [1, 4] and clusters[1]["_pick"] == [0]
+    assert why == {"copy": {12: 11, 15: 10}}
+
+
+def test_a_keeper_held_across_steps_and_released_when_it_leaves(monkeypatch):
+    """The build shares one hold set between the copy prune and one note per C: a copy's
+    keeper stays when a note leaves its folder and the folder picks again, and a held keeper
+    that later leaves for its own reason is held no longer."""
+    rec, pick = _over_budget(7)
+    monkeypatch.setattr(C, "_copies_within", lambda srcs, V, **kw: [(0, 1)] if kw.get("new") is None else [])
+    monkeypatch.setattr(C, "_copy_keepers", lambda g, rec: {min(g)})
+    notes = [{5: 6}]                                             # Hit 5 leaves for Hit 6 (one note per C)
+    monkeypatch.setattr(C, "_retune_conflicts", lambda groups, rec, roots=None: notes.pop(0) if notes else {})
+    clusters = [dict(idxs=[0, 1, 2, 3, 4, 5], _pick=[0, 1]), dict(idxs=[6], _pick=[6])]
+    hold: set = set()
+    C._drop_copies(clusters, [2, 1], rec, np.ones((7, 2), dtype="float32"), {"kind": "oneshot"},
+                   pick, {}, log=lambda m: None, hold=hold)
+    assert clusters[0]["_pick"] == [0, 5] and hold == {0}
+    ids: dict = {}
+    assert C._one_note_per_c_picked(clusters, [2, 1], rec, pick, ids=ids, hold=hold) == 1
+    assert clusters[0]["_pick"] == [0, 4] and hold == {0, 6}     # Hit 0 held through the note's new pick
+    notes.append({0: 6})                                         # then the held Hit 0 does
+    assert C._one_note_per_c_picked(clusters, [2, 1], rec, pick, ids=ids, hold=hold) == 1
+    assert clusters[0]["_pick"] == [4, 3] and hold == {6}        # Hit 0 left in turn: released
+    assert ids == {15: 16, 10: 16}
+
+
 def test_keepers_left_by_the_other_step_hand_their_files_on():
     """A copy of a note that one note per C left out leaves as that note did (for the note that
     stayed, on the same C), and a note left for a pick the copy prune later left out points at
@@ -550,3 +596,47 @@ def test_sfz_regions_a_controller_keyswitch_or_trigger_selects_are_other_sounds(
     assert len({key[n] for n in ("hat_cl1", "hat_op1", "zq_ctr1", "zq_edge1", "pno_c4_1")}) == 5
     assert key["pno_rel1"] != key["pno_c4_1"] and key["pno_rel2"] != key["pno_c4_1"]
     assert [I.rr_number(str(kit / f"{n}.wav")) for n in ("hat_op1", "hat_op2", "pno_c4_2")] == [1, 2, 2]
+
+
+# a folder holding two keepers: a new pick that names one last keeps it all the same
+
+def _kick_editions(monkeypatch, deep):
+    """Three kicks in four editions each (index e*3 + kick), one folder; editions of a kick are
+    copies, and of a kick's picked copies the 24-bit one (`deep`) stays."""
+    rec = [dict(id=100 + 3 * e + k, row=3 * e + k, qual=1.0,
+                path=p(f"Acme/Acme Kicks Ed{e}/Northwind Kick {k}.wav")) for e in range(4) for k in range(3)]
+
+    def copies_within(srcs, V, new=None, **kw):
+        return [(a, b) for a in range(len(srcs)) for b in range(a + 1, len(srcs))
+                if (new is None or a in new or b in new) and os.path.basename(srcs[a]) == os.path.basename(srcs[b])]
+    monkeypatch.setattr(C, "_copies_within", copies_within)
+    monkeypatch.setattr(C, "_copy_measure", lambda path: (1.0, 24 if path in {rec[i]["path"] for i in deep} else 16))
+    return rec
+
+
+def test_every_copy_of_a_kick_in_four_editions_left_out_points_at_a_pick(monkeypatch):
+    """Budget 3 over 12: round 1 leaves Ed2 Kick 2 for Ed1 Kick 2, the new pick brings two
+    editions of Kick 1; round 2 leaves Ed0 Kick 1 for Ed3 Kick 1, and the new pick names Ed3
+    Kick 1 last. Both keepers stay (verify fails a copy whose keeper isn't in the master)."""
+    rec = _kick_editions(monkeypatch, deep={5, 10})
+    answers = [[1, 10, 9], [0, 4, 10]]                           # the folder's new picks, in turn
+    pick = lambda idxs, want: [i for i in answers.pop(0) if i in idxs][:want] if answers else list(idxs)[:want]  # noqa: E731
+    clusters, stats, why = [dict(idxs=list(range(12)), _pick=[8, 5, 3])], {}, {}
+    C._drop_copies(clusters, [3], rec, np.ones((12, 2), dtype="float32"), {"kind": "oneshot"},
+                   pick, stats, why, log=lambda m: None, hold=set())
+    picked = {rec[i]["id"] for i in clusters[0]["_pick"]}
+    assert {k for k in why["copy"].values()} <= picked, (clusters, why)
+    assert why["copy"] == {108: 105, 101: 110}
+    assert len(clusters[0]["_pick"]) == 3
+
+
+def test_a_copys_keeper_stays_when_one_note_per_c_picks_its_folder_again(monkeypatch):
+    """Two copy keepers held in a folder of 3; a note leaves it and the new pick holds one
+    keeper and names the other last: both stay."""
+    rec = [dict(id=10 + i, row=i, path=p(f"Qzv/Qzv Pad {i}.wav"), qual=1.0) for i in range(8)]
+    monkeypatch.setattr(C, "_retune_conflicts", lambda groups, rec, roots=None, _n=[{2: 7}]: _n.pop() if _n else {})
+    clusters = [dict(idxs=[0, 1, 2, 3, 4, 5, 6], _pick=[0, 1, 2]), dict(idxs=[7], _pick=[7])]
+    hold = {0, 1}                                                # named by _drop_copies before
+    pick = lambda idxs, want: [5, 6, 1][:want]                   # noqa: E731
+    C._one_note_per_c_picked(clusters, [3, 1], rec, pick, ids={}, hold=hold)
+    assert {0, 1} <= set(clusters[0]["_pick"]) and len(clusters[0]["_pick"]) == 3, clusters

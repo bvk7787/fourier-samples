@@ -46,6 +46,7 @@ change the CLI or the config).
 
 ### Fixed
 
+- A copy's or a note's keeper could drop out when its folder picked again in a later round of the copy prune or one note per C, so verify failed on files left out for a keeper the master didn't hold. A fresh build now keeps those keepers, which changes some picks.
 - Verify no longer fails three things the build does on purpose: an organ-named wavetable frame in WAVES, a loop-folder file in a tonal one-shot folder whose source is within the 4 s gate but whose retuned export runs longer, and two notes of a set three octaves apart that pYIN read in the wrong octave (verify now takes a pYIN-rooted note's C from its exported name, as the build numbers it). No file moves.
 - `fourier build --base vN` works without rsync (#103).
 - `fourier tools audit` runs on a default master (#103).

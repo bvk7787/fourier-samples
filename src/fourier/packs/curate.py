@@ -1730,22 +1730,25 @@ def _copy_keepers(group, rec):
                                      -float(rec[i].get("qual") or 0.0), rec[i]["id"]))}
 
 
-def _drop_copies(clusters, allocs, rec, emb_n, cfg, pick, stats, why=None, log=print):
+def _drop_copies(clusters, allocs, rec, emb_n, cfg, pick, stats, why=None, log=print, hold=None):
     """One recording a category picked twice under two names (two editions of a pack, or a
     shorter cut of it) stays once (_copies_within, _copy_keepers); the near-duplicate prune
     can't see these (CLAP 0.77 to 0.98). A folder that lost a copy picks again without it
     (pick(idxs, want)), and its new picks are checked in turn. As in the instrument
     categories' prune, a copy never comes back to fill a minimum (and verify fails on one
     left). Each copy goes into why as "copy" (the id of the pick it repeats) and is counted
-    in stats. A copy's keeper stays through its folder's new pick. Synthetic single cycles
-    (identity.comparable) are told apart by their names only. Returns how many picks were
-    cloud-only (downloaded before the first read, safety.ensure_local)."""
+    in stats. A copy's keeper stays through its folder's new picks, in later rounds and calls
+    too: `hold`, a set the build shares with _one_note_per_c_picked, gets each keeper and
+    loses one left out in turn. Synthetic single cycles (identity.comparable) are told apart
+    by their names only. Returns how many picks were cloud-only (downloaded before the first
+    read, safety.ensure_local)."""
     from ..safety import ensure_local
     loop = cfg.get("kind") == "loop"
     audio = _id.comparable(cfg.get("kind"))
     sigs: dict = {}
     gone: dict = {}
     n_cloud, new = 0, None
+    hold = set() if hold is None else hold
     while CATEGORY_COPY_COS < 1.0:
         picked = sorted({i for c in clusters for i in c["_pick"]})
         n_cloud += ensure_local([rec[i]["path"] for i in picked], log=log)
@@ -1778,7 +1781,8 @@ def _drop_copies(clusters, allocs, rec, emb_n, cfg, pick, stats, why=None, log=p
         if not lost:
             break
         gone.update({rec[i]["id"]: rec[k]["id"] for i, k in lost.items()})
-        keepers = set(lost.values())
+        hold -= set(lost)
+        hold |= set(lost.values())
         new = set()
         for c, want in zip(clusters, allocs):
             if any(i in lost for i in c["idxs"]):
@@ -1787,7 +1791,7 @@ def _drop_copies(clusters, allocs, rec, emb_n, cfg, pick, stats, why=None, log=p
                     before = set(c["_pick"])
                     got = pick(c["idxs"], want)
                     # a keeper this folder picked stays picked (else its copies left for nothing)
-                    held = [i for i in c["_pick"] if i in keepers and i not in got]
+                    held = [i for i in c["_pick"] if i in hold]
                     c["_pick"] = held + [i for i in got if i not in held][:max(0, want - len(held))]
                     new |= set(c["_pick"]) - before
     if gone:
@@ -2738,24 +2742,28 @@ def _one_per_retune_target(groups, rec, why=None, roots=None):
     return [g2 for g2 in ([i for i in g if i not in lost] for g in groups) if g2], len(lost)
 
 
-def _one_note_per_c_picked(clusters, allocs, rec, pick, why=None, roots=None, ids=None):
+def _one_note_per_c_picked(clusters, allocs, rec, pick, why=None, roots=None, ids=None, hold=None):
     """One note per set and C (_one_per_retune_target) among a category's picks: a note leaves
     only for a note its folders keep, and a folder that lost one picks again without it
     (pick(idxs, want)), its new picks checked in turn; the kept notes stay picked. Returns how
-    many left. `ids`, a dict, gets {sample id: the kept note's id} (_settle_keepers)."""
+    many left. `ids`, a dict, gets {sample id: the kept note's id} (_settle_keepers). `hold`:
+    the keepers to keep picked, shared with _drop_copies; it gets this step's kept notes and
+    loses one left out in turn."""
     every: dict = {}
+    hold = set() if hold is None else hold
     for _ in range(50):
         lost = _retune_conflicts([c["_pick"] for c in clusters if c["_pick"]], rec, roots)
         if not lost:
             break
         every.update(lost)
-        keepers = set(lost.values())
+        hold -= set(lost)
+        hold |= set(lost.values())
         for c, want in zip(clusters, allocs):
             if any(i in lost for i in c["idxs"]):
                 c["idxs"] = [i for i in c["idxs"] if i not in lost]
                 if any(i in lost for i in c["_pick"]):
                     got = pick(c["idxs"], want)
-                    held = [i for i in c["_pick"] if i in keepers and i not in got]
+                    held = [i for i in c["_pick"] if i in hold]
                     c["_pick"] = held + [i for i in got if i not in held][:max(0, want - len(held))]
     # (a note left for one that later left in turn left for the note that stayed)
     final = {}
@@ -5923,8 +5931,10 @@ def build_taxonomy(session, category, out_dir, transcode=True, rebuild_index=Fal
     # the files each folder will hold; its name is judged on these (what you'll browse)
     for c, want in zip(clusters, _allocs):
         c["_pick"] = medoid_pick(c["idxs"], want)
+    # every keeper either step names stays picked through the other's and later rounds' new picks
+    _hold: set = set()
     _n_cloud = _drop_copies(clusters, _allocs, rec, emb_n, cfg, medoid_pick, stats, _why,
-                            log=lambda m: log(f"{category}: {m}"))
+                            log=lambda m: log(f"{category}: {m}"), hold=_hold)
     _note_ids: dict = {}
     if category in SIBLING_CAP_CATS and category in RETUNE_CATS:
         # one note per set and C among the picks, so a note leaves only for one that ships; the
@@ -5932,13 +5942,13 @@ def build_taxonomy(session, category, out_dir, transcode=True, rebuild_index=Fal
         for _ in range(5):
             _n_rt = _one_note_per_c_picked(clusters, _allocs, rec, medoid_pick,
                                            why=_why.setdefault("one_note_per_c", {}), roots=_nroots,
-                                           ids=_note_ids)
+                                           ids=_note_ids, hold=_hold)
             if not _n_rt:
                 break
             log(f"{category}: {_n_rt} notes of multisample sets left out (retuned onto a C the set already plays)")
             _before = {i for c in clusters for i in c["_pick"]}
             _n_cloud += _drop_copies(clusters, _allocs, rec, emb_n, cfg, medoid_pick, stats, _why,
-                                     log=lambda m: log(f"{category}: {m}"))
+                                     log=lambda m: log(f"{category}: {m}"), hold=_hold)
             if {i for c in clusters for i in c["_pick"]} == _before:
                 break
         # (each left-out file points at the pick its keepers' chain ends on)
