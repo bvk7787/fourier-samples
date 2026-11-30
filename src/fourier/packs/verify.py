@@ -640,7 +640,12 @@ def _set_notes_on_c(ctx, ents):
         k = _id.set_key(e["src"]) or numbered.get(e["src"])
         if k is None or src is None:
             continue
-        groups[(k, int(round((src + e["retune"]) / 12)))].append((int(round(src)), c, e))
+        # (the C it plays: its exported name's, which the build numbers from the name's octave
+        # (curate's renote); pYIN can read a whole set an octave or more off, so its root
+        # plus the retune can name the wrong C)
+        on = C._name_root_midi(os.path.basename(e["out"])) if e.get("root_src") == "pyin" else None
+        c_midi = on if on is not None else src + e["retune"]
+        groups[(k, int(round(c_midi / 12)))].append((int(round(src)), c, e))
     return groups
 
 
@@ -894,7 +899,9 @@ def check_routing(ctx):
         both[e["src"]].add(c)
     two = [(os.path.basename(k), "/".join(sorted(v))) for k, v in both.items() if len(v) > 1]
     yield Result(FAIL if two else PASS, "every source file in one category only", _fmt(two))
-    org = [(c, e["out"]) for c, e in ctx.entries if c != "PIANO" and c not in loopish and not ctx.pinned(c, e)
+    # (WAVES takes every wave by its path, organ-named or not: "no waves outside WAVES" below)
+    org = [(c, e["out"]) for c, e in ctx.entries if c != "PIANO" and c != C.WAVES_CATEGORY
+           and c not in loopish and not ctx.pinned(c, e)
            and not e.get("loop_row") and C._is_organ_named(os.path.basename(e["src"])) and not drum_wins(e)]
     yield Result(FAIL if org else PASS, "named organs only in PIANO (organ stabs in STABS)", _fmt(org))
     from .curate_config import VOX_CHOIR_RE, VOX_CHOIR_SHARE, BUDGETS
@@ -997,8 +1004,16 @@ def check_routing(ctx):
                 or (one and abs(t - int(one.group(1))) > 2.5):
             band.append((f"{c}/{e['out']}", f"{t:g} BPM"))
     yield Result(FAIL if band else PASS, "loops inside their folder's tempo range", _list(band))
+    # (the source's length, as the build's gate reads it: a retune by resampling stretches
+    # the exported file, and a file the gate let in mustn't fail here for that)
+    # (the export's length, with slack for the trim's rounding, only where the source can't be read)
+    def _too_long(c, e):
+        d = _build_duration(ctx, e["src"])
+        if d is not None:
+            return d > LOOP_DIR_ONESHOT_MAX_S
+        return (durs.get((c, e["out"])) or 0) > LOOP_DIR_ONESHOT_MAX_S + 0.05
     lf = [(c, e["out"]) for c, e in ctx.entries if c in LOOP_DIR_ONESHOT_CATS and not ctx.pinned(c, e)
-          and (durs.get((c, e["out"])) or 0) > LOOP_DIR_ONESHOT_MAX_S + 0.05
+          and _too_long(c, e)
           and C._in_loop_folder(_rel(e["src"])) and ctx.misf.get(e["src"]) != "PHRASES"]
     yield Result(FAIL if lf else PASS, "no long loop-folder files in the tonal one-shot folders", _fmt(lf))
     # a file named as one kind of drum lives in that category, and a named scratch in FX
