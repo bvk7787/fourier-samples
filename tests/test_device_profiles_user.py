@@ -209,7 +209,7 @@ def test_a_device_whose_limit_leaves_no_room_fails_doctor_not_every_command(tmp_
     cfg.write_text(f'library = ["{lib}"]\ndevices = ["zz_tight", "m8_tracker"]\n')
     monkeypatch.setenv("FOURIER_DEVICES", str(mine))
     monkeypatch.setenv("FOURIER_CONFIG", str(cfg))
-    run = lambda *a: CliRunner().invoke(main, ["--db", str(tmp_path / "t.duckdb"), *a], terminal_width=300)
+    run = lambda *a: CliRunner().invoke(main, ["--db", str(tmp_path / "t.db"), *a], terminal_width=300)
     r = run("doctor")
     out = " ".join(r.output.split())
     assert r.exit_code == 1 and "FAIL device: zz_tight: its path limit of 40 leaves" in out, r.output

@@ -14,8 +14,7 @@
    tests/golden/synthetic.toml (LIBRARY_SCALE = false), into <work>/out/FourierCurated.
 
 --schema-v1 fills the database as the code before schema 2 made it (tests/data/schema_v1:
-that code's tables, at version 1), so the build migrates it first; --duckdb uses a DuckDB
-database; --own then reads Fourier's own analysis (`fourier tools analyze --only own`) and
+that code's tables, at version 1), so the build migrates it first; --own then reads Fourier's own analysis (`fourier tools analyze --only own`) and
 builds again. With --check every build must equal the golden: neither the migration nor
 Fourier's own analysis moves a pick.
 
@@ -77,16 +76,14 @@ def deps() -> dict:
 
 def fill_db_v1(db_path, lib_root, files, without=()) -> int:
     """fill_db's database as the code before schema 2 made it: the tables tests/data/schema_v1
-    holds (that code's DDL, for SQLite and DuckDB), at version 1, then the same rows and the
-    CLAP index."""
+    holds (that code's DDL), at version 1, then the same rows and the CLAP index."""
     from sqlalchemy import create_engine, text
     from sqlalchemy.orm import Session
 
     from fourier.analysis.clap_features import build_index
     from fourier.demo import add_rows
-    kind = "duckdb" if str(db_path).endswith(".duckdb") else "sqlite"
-    eng = create_engine(f"{kind}:///{db_path}")
-    ddl = (ROOT / "tests" / "data" / "schema_v1" / f"{kind}.sql").read_text()
+    eng = create_engine(f"sqlite:///{db_path}")
+    ddl = (ROOT / "tests" / "data" / "schema_v1" / "sqlite.sql").read_text()
     with eng.begin() as c:
         for stmt in (x.strip() for x in ddl.split(";\n")):
             if stmt:
@@ -208,7 +205,6 @@ def main(argv=None) -> int:
                     "then resume it (serial: -j 1); compare as usual")
     ap.add_argument("--schema-v1", action="store_true",
                     help="fill the database as the code before schema 2 made it; the build migrates it")
-    ap.add_argument("--duckdb", action="store_true", help="a DuckDB database (else SQLite)")
     ap.add_argument("--own", action="store_true",
                     help="then read Fourier's own analysis (tools analyze --only own) and build again; "
                          "with --check both builds must equal the golden")
@@ -239,7 +235,7 @@ def main(argv=None) -> int:
     CF.embed_text = fake_embed_text               # the stand-in text encoder
     files = synthlib.generate(lib)
     lib_before = library_fingerprint(lib)
-    db = home / ("library.duckdb" if a.duckdb else "library.db")
+    db = home / "library.db"
     (fill_db_v1 if a.schema_v1 else fill_db)(db, lib, files, without)
     from fourier.cli import main as cli
     build = ["--db", str(db), "build", "--all", "--no-scan", "-j", str(a.jobs),

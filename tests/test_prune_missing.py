@@ -1,9 +1,7 @@
 """`fourier tools db-stats --missing --prune` removes the samples whose files are gone with
-every row that refers to them, on DuckDB (which checks foreign keys against what is
-committed) and on SQLite."""
+every row that refers to them."""
 from __future__ import annotations
 
-import pytest
 from click.testing import CliRunner
 
 
@@ -32,13 +30,12 @@ def _db_with_two_samples(db, tmp_path):
     return ids
 
 
-@pytest.mark.parametrize("name", ["library.duckdb", "library.db"])
-def test_prune_removes_missing_samples_and_their_rows(tmp_path, name):
+def test_prune_removes_missing_samples_and_their_rows(tmp_path):
     from sqlalchemy import text
 
     from fourier.cli import main
     from fourier.db import session as sess
-    db = tmp_path / name
+    db = tmp_path / "library.db"
     kept, gone = _db_with_two_samples(db, tmp_path)
     r = CliRunner().invoke(main, ["--db", str(db), "tools", "db-stats", "--missing", "--prune"])
     assert r.exit_code == 0, r.output

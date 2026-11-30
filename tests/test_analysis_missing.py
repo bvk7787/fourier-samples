@@ -11,11 +11,11 @@ GONE = 2            # marked missing at its path
 REUSED = 4          # a missing row from another file that had its id: not this one
 
 
-@pytest.fixture(params=["t.db", "t.duckdb"])
-def db(tmp_path, monkeypatch, request):
+@pytest.fixture
+def db(tmp_path, monkeypatch):
     from fourier.metadata.rows import forget_current
     old = (S._engine, S._SessionLocal)
-    path = tmp_path / request.param
+    path = tmp_path / "t.db"
     S.init_db(path)
     forget_current()
     with S.session_scope() as s:

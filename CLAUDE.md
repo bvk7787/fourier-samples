@@ -73,8 +73,10 @@ order. [docs/curation.md](docs/curation.md) has the rules each stage applies.
   `rows.field_source`). Sononym classifies.
 - **CLAP is pinned** to one revision (`CLAP_REVISION`: embeddings compare only within one) and
   loads offline once it's downloaded.
-- **Database changes** are a nullable column that `init_db` adds, or a numbered, additive
-  migration in `db/migrations.py`.
+- **The database is SQLite** (`<home>/library.db`), his home's too. A DuckDB file stops with one
+  line (`db/session.check_sqlite`); the `duckdb` package stays only to read Sononym's own
+  database. Changes are a nullable column that `init_db` adds, or a numbered, additive migration
+  in `db/migrations.py`.
 - **Builds are deterministic and stable.** The previous build's picks stay while they're
   eligible (`FOURIER_NO_STICKY=1` builds fresh). A rule that leaves a file out records its own
   reason key in the why log.

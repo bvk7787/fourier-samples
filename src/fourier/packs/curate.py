@@ -3524,8 +3524,8 @@ def _rating_reach(misfiled=None, drops=None, scopes=None, auto=None):
 
 
 def _under_folder(folder):
-    """A file directly or deeper under this folder (a LIKE with its own wildcards escaped; "!"
-    escapes, as DuckDB takes no backslash escape)."""
+    """A file directly or deeper under this folder (a LIKE with its own wildcards escaped by
+    "!")."""
     pat = folder.replace("!", "!!").replace("%", "!%").replace("_", "!_")
     return Sample.path.like(pat + "/%", escape="!")
 

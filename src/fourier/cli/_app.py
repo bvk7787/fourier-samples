@@ -230,12 +230,14 @@ def user_errors() -> tuple:
     """The errors that mean a setting or a file of the user's is wrong (a config, a device
     profile, a provider named there): each says what and where, so it ends in its
     own message, with no bug report."""
+    from ..db.session import DuckDBHomeError
     from ..devices.loader import DeviceProfileError
     from ..metadata.providers import ProviderError
     from ..places import PlacesError
     from ..settings import ConfigError
     from ..taxonomy import TaxonomyError
-    return (ConfigError, DeviceProfileError, PlacesError, ProviderError, TaxonomyError)
+    return (ConfigError, DeviceProfileError, DuckDBHomeError, PlacesError, ProviderError,
+            TaxonomyError)
 
 
 def _command(ctx, e: BaseException) -> str:
@@ -352,8 +354,7 @@ class SectionedGroup(click.Group):
 @click.version_option(package_name="fourier-samples", prog_name="fourier",
                       message="%(prog)s (Fourier Samples) %(version)s")
 @click.option("--db", default=None,
-              help="Path to the library database (default: $FOURIER_HOME/library.duckdb, "
-                   "or an older home's library.db)")
+              help="Path to the library database, SQLite (default: $FOURIER_HOME/library.db)")
 @click.option("--config", "config_path", default=None,
               help="fourier.toml to use (default: $FOURIER_CONFIG, ./fourier.toml, "
                    "~/.config/fourier/fourier.toml; FOURIER_CONFIG=none for none)")

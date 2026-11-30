@@ -82,8 +82,8 @@ def test_the_prune_keeps_what_it_kept_without_a_matrix_per_candidate(monkeypatch
 def db(tmp_path, monkeypatch):
     monkeypatch.setenv("FOURIER_CLAP_INDEX", str(tmp_path / "idx" / "clap_index.npz"))
     S._engine = S._SessionLocal = None
-    S.init_db(tmp_path / "t.duckdb")
-    yield tmp_path / "t.duckdb"
+    S.init_db(tmp_path / "t.db")
+    yield tmp_path / "t.db"
     S._engine = S._SessionLocal = None
 
 
