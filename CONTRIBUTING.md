@@ -1,126 +1,91 @@
 # Contributing
 
-Thanks for looking. Fourier Samples is a small project, kept by one person in their spare time.
-Issues and pull requests are welcome, and answers are best effort. Questions and help getting
-started go in [Discussions](https://github.com/bvk7787/fourier-samples/discussions) (Q&A).
-Issues are for bugs and feature requests. Everyone taking part is expected to follow the [code
-of conduct](CODE_OF_CONDUCT.md). Report security problems privately, as
-[SECURITY.md](SECURITY.md) says.
+Fourier Samples is kept by one person in their spare time, so answers are best effort. It serves
+one setup (a large Sononym-analyzed library, a Digitakt 2 and an M8, macOS and Linux) and is
+shared as is: a change that widens it to other setups is more likely a fork. Questions go in
+[Discussions](https://github.com/bvk7787/fourier-samples/discussions), bugs and requests in
+issues. Follow the [code of conduct](CODE_OF_CONDUCT.md), and report security problems privately
+as [SECURITY.md](SECURITY.md) says. Open an issue and wait for a go-ahead before you write code,
+tests included.
 
 ## Setup
 
 ```bash
 git clone https://github.com/bvk7787/fourier-samples.git && cd fourier-samples
-uv sync --extra dev                # the locked versions (uv.lock); add --extra clap for real builds
-uv run fourier demo                # the whole pipeline on a generated library, in ./fourier-demo
+uv sync --extra dev                # the locked versions; add --extra clap for real builds
+uv run fourier demo                # the whole pipeline on a generated library
 ```
 
-Without uv: `python -m venv .venv && . .venv/bin/activate && pip install -e ".[dev]"`, then
-drop the `uv run` below.
-
-## Running the checks
-
-```bash
-uv run pytest -q -n auto tests                                   # the suite, in parallel; needs no sample library
-uv run pytest -q -n auto -m "not slow" tests                     # ...without the end-to-end runs (a quick pass)
-uv run python tests/golden/synthetic_build.py /tmp/syn --check   # the synthetic golden build
-uv run ruff check src tests                                      # lint
-uv run mypy                                                       # types (settings in pyproject.toml)
-```
-
-The golden build generates 280 samples, builds them end to end with a stand-in CLAP (no model,
-no download) and compares the result field by field with `tests/golden/synthetic-<os>.json`.
-`--without ableton`, `--scale` and `--interrupt KICKS,PADS` run the variants CI runs. Only the
-golden and the interrupted build are compared with the stored result; the others must pass
-verify. `tests/test_first_run.py` is a first run end to end, one process per command, with a
-stand-in Sononym database and without Live.
-
-In CI a pull request waits on three checks that run side by side: `gate` (lint, mypy, the fast
-tests and the synthetic golden on Linux, Python 3.12), `acceptance` (every line of
-[docs/acceptance.md](docs/acceptance.md)) and `package (build, install, run)` (the wheel
-installs and runs). Five more jobs run after each merge to main and every Monday: the
-end-to-end tests on Linux and macOS, the fast tests on Python 3.11 and 3.14, and the golden's
-variants. A failure there opens or updates one "CI failing on main" issue, and the fix goes in
-as the next pull request. Run `pytest -m slow` yourself when a change touches a whole build,
-the CLI or the sync and render paths.
-
-`-n auto` runs one worker per CPU (pytest-xdist, in the dev extra). Drop it to run serially,
-which `--pdb` needs. `conftest.py` gives each worker its own `$HOME`, Fourier home, temp folders
-and numba cache, and distributes with `--dist loadgroup`. The end-to-end modules that share one
-sandbox across their tests are marked `xdist_group`, so one worker runs them in order. A test
-that keeps state in a module-scoped fixture its later tests depend on needs the same mark. The
-end-to-end tests are marked `slow`.
-
-[CLAUDE.md](CLAUDE.md) describes the architecture and the rules the code keeps. Read it before
-a larger change.
+[CLAUDE.md](CLAUDE.md) has the architecture and the rules the code keeps. Read it before a
+larger change.
 
 ## How a change is made
 
 The same steps whether a person or a coding agent writes it:
 
-1. **An issue says what the user gets.** For a bug, the issue names what went wrong and on
-   what.
+1. **An issue says what the user gets.** For a bug, what went wrong and on what.
 2. **The acceptance line first.** A change users will notice adds or edits a line in
    [docs/acceptance.md](docs/acceptance.md). Its test is written next and fails on main.
 3. **The change, small.** One idea per pull request. It keeps
    [docs/principles.md](docs/principles.md); changing a principle is its own pull request.
 4. **Checks before review.** The pull request shows the test output, and for a curation change
-   the synthetic golden (and, on the maintainer's library, `scripts/golden_harness.py`) says
-   what moved.
-5. **Review to match the risk.** Sync and delete, the master swap, releases and locks, database
-   migrations, publishing and CI get three fresh-context reviewers and the maintainer's own
-   read. Other code gets one review. Docs, tests and dependency updates merge once CI passes.
-   [docs/review.md](docs/review.md) has the tiers and how the reviewers work.
-6. **After the merge,** `full.yml` runs its five jobs. A failure there is the next pull request.
+   the synthetic golden (and, on the maintainer's library, the harness) says what moved.
+5. **Review to match the risk.** Sensitive paths (sync and delete, the master swap, releases and
+   locks, migrations, publishing, CI) get three fresh-context reviewers; other code gets one;
+   docs, tests and dependency updates merge once CI passes. [docs/review.md](docs/review.md) has
+   the details.
+6. **After the merge,** `full.yml` runs. A failure there is the next pull request.
 
-## Before you start
+## Checks and CI
 
-Open an issue, or comment on an existing one, and wait for a maintainer's go-ahead before you
-write code. That goes for pull requests that only add or reshape tests too: tests are code to
-maintain, and each one should guard behavior someone relies on. Pull requests without that
-agreement may be closed.
+```bash
+uv run ruff check src tests && uv run mypy
+uv run pytest -q -n auto -m "not slow" tests                     # the fast tests
+uv run pytest -q -n auto -m acceptance tests                     # docs/acceptance.md
+uv run pytest -q -n auto tests                                   # everything, end-to-end runs included
+uv run python tests/golden/synthetic_build.py /tmp/syn --check   # the synthetic golden
+```
+
+A pull request waits on three checks: `gate` (ruff, mypy, the fast tests and the synthetic golden
+on Linux, Python 3.12), `acceptance` (every line of docs/acceptance.md) and `package` (the wheel
+installs and runs). After each merge and every Monday, `full.yml` runs five jobs: the end-to-end
+tests on Linux and macOS, the fast tests on Python 3.11 and 3.14, and the golden's variants
+(`--without ableton`, `--scale`, `--interrupt KICKS,PADS`). A failure there opens or updates one
+"CI failing on main" issue.
+
+`-n auto` runs one worker per CPU; drop it for `--pdb`. End-to-end modules that share one sandbox
+are marked `slow` and `xdist_group`, so one worker runs them in order.
+
+**The golden.** `tests/golden/synthetic_build.py` generates 280 samples with a stand-in Sononym
+database, builds them with a stand-in CLAP (no model, no download) and compares the result field
+by field with `tests/golden/synthetic-<os>.json`. A change meant to alter picks regenerates it
+with `--update` and says in the pull request what moved and why.
+
+**The harness.** The golden can't show how a rule plays on a real library, so a curation change
+also runs `scripts/golden_harness.py --reference <releases/vN>` on the maintainer's library. It
+rebuilds the release from frozen copies of the database, caches, ratings and locks, without
+touching the real home, master or devices, and lists every difference. A refactor comes back
+identical; a rule change explains each move.
 
 ## What a pull request needs
 
-- **Tests.** A behavior change comes with a test. Curation changes also run the synthetic
-  golden (`python tests/golden/synthetic_build.py /tmp/syn --check`). If the change is meant to
-  alter the output, regenerate the golden with `--update` and say in the pull request what moved
-  and why.
-- **Command names.** Adding, renaming or removing a command updates the lists in
-  `tests/test_public_commands.py`.
-- **Settings.** Add one rarely. A new value is a plain constant unless a knob writes it or it
-  names a user's own packs and folders (a library rule). A setting is `_setting("NAME",
-  default)` in `curate_config` or `sets` plus a line in `settings.SETTABLE`. The six knobs are
-  the settings users see; a new one needs a reason the style can't decide for them. A removed
-  setting that real configs still hold gets an entry in `layers.RETIRED`, so they keep loading.
-- **No one's library.** Code, tests and docs name no real sample pack or vendor. Rules that
-  match particular packs belong in a user's overlay (library rules, empty in the code). Tests
-  use invented names (Acme, Northwind, ...).
-
-## Device profiles
-
-New devices are welcome. [docs/device-profiles.md](docs/device-profiles.md) walks through
-drafting a profile from the manual, with a page citation for every value, and checking the
-quotes against the PDF (`FOURIER_MANUALS_DIR`). Say in the pull request what you checked on the
-hardware. A profile of your own tried on the hardware, but not yet
-cited, is welcome in Discussions (Show and tell), so others with that sampler can use it and
-help cite it.
-
-## The style
-
-Fourier builds one style, breaks-acid's, and the code's defaults are that style. There are no
-presets. `tempo`, `categories` and `size` adjust it in `fourier.toml`, and your own packs'
-rules go in an overlay. A change to a default that moves picks regenerates the golden and says
-why.
+- **Tests.** A behavior change comes with a test.
+- **Command names.** Adding, renaming or removing a command updates `tests/test_public_commands.py`.
+- **Settings, rarely.** A new value is a plain constant unless a knob writes it or it names a
+  user's own packs (a library rule: `_setting("NAME", default)` plus a line in
+  `settings.SETTABLE`). A new knob needs a reason the style can't decide. A removed setting that
+  real configs still hold gets an entry in `layers.RETIRED`.
+- **No one's library.** Code, tests and docs name no real sample pack or vendor. Tests use
+  invented names (Acme, Northwind, ...).
+- **Device profiles** cite a manual page for every value or mark it a convention or unverified
+  ([docs/device-profiles.md](docs/device-profiles.md)). Say what you checked on the hardware.
 
 ## Releases
 
 A maintainer bumps `version` in `pyproject.toml`, moves the changelog's entries under the new
-version, and pushes a tag `v<version>` that matches it. `.github/workflows/release.yml` then
-builds the package, checks that the wheel installs and `fourier demo` runs, and publishes it to
-PyPI with Trusted Publishing, so no token is stored.
+version and pushes a matching tag `v<version>`. `.github/workflows/release.yml` builds the
+package, checks that it installs and `fourier demo` runs, and publishes to PyPI with Trusted
+Publishing.
 
-## What we won't take
-
-Fourier Samples doesn't accept code that circumvents copy protection or DRM, and requests for
-it are closed. It reads the open formats soundfile reads.
+Fourier Samples doesn't accept code that circumvents copy protection or DRM. It reads the open
+formats soundfile reads.
