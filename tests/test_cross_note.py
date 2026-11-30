@@ -236,3 +236,19 @@ def test_a_keeper_another_category_keeps_hands_its_copies_on_to_the_end_of_the_c
     docs[lose] = {"category": lose, "files": 1, "counts": {"copy": 1}, "out": {"copy": {"21": 20}}}
     got = _dedupe(tmp_path / "b", monkeypatch, picks(), docs, ids)
     assert got[lose]["out"]["cross_copy"] == {"21": 20} and got[lose]["out"]["dup_source"] == {"20": win}
+
+
+def test_verify_reads_a_pyin_rooted_notes_c_from_its_exported_name(tmp_path):
+    """pYIN can read a whole set octaves off (a harmonic): its root plus the retune then names the
+    wrong C. The C the file plays is the one its exported name states (the build's renote)."""
+    low = dict(_e("Qzv Strings F#1.wav"), root_src="pyin", root_midi=42.61, retune=5.39,
+               out="x/Qzv Strings C0.wav")          # pYIN two octaves high: plays C0
+    high = _e("Qzv Strings C3.wav")                 # a name root on C3, not retuned
+    high["retune"] = 0.0
+    res = list(check_pitch(_master(tmp_path / "a", [("SUB", low), ("SYNTH", high)])))
+    assert _level(res, ACROSS) == PASS
+    # a pYIN-rooted note that does land on a set-mate's C still fails
+    same = dict(_e("Qzv Strings D#3.wav"), root_src="pyin", root_midi=41.81, retune=-5.81,
+                out="x/Qzv Strings C2.wav")
+    res = list(check_pitch(_master(tmp_path / "b", [("SUB", same), ("SYNTH", _e("Qzv Strings D#2.wav"))])))
+    assert _level(res, ACROSS) == FAIL

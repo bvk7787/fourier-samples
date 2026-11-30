@@ -336,3 +336,27 @@ def test_a_small_librarys_shortfalls_are_one_line():
                          "`fourier verify --detail` lists each")
     assert got[2].check == "files without an event profile"
     assert fold_short([r for r in res if r.level != WARN]) == [r for r in res if r.level != WARN]
+
+
+def test_a_loop_folder_file_the_gate_let_in_passes_when_a_retune_stretched_it(tmp_path, monkeypatch):
+    """The gate reads the source's length; a retune by resampling makes the export longer.
+    Verify reads the source's length too, so a 3.7 s source exported at 4.4 s passes."""
+    import fourier.packs.verify as V
+    files = _clean() + [("SUB", "warm", "Qzv Loop 3.wav", _hit(4.4), "V1/Music Loops/Qzv Loop 3.wav")]
+    check = "no long loop-folder files in the tonal one-shot folders"
+    lengths = {f"{LIB}/V1/Music Loops/Qzv Loop 3.wav": 3.7}
+    monkeypatch.setattr(V, "_build_duration", lambda ctx, src: lengths.get(src))
+    assert check not in _fails(tmp_path / "a", files)[1]
+    lengths[f"{LIB}/V1/Music Loops/Qzv Loop 3.wav"] = 4.02          # a source over the limit, as the gate reads it
+    assert check in _fails(tmp_path / "b", files)[1]
+    lengths.clear()                                                    # no source length: the export's
+    assert check in _fails(tmp_path / "c", files)[1]
+
+
+def test_an_organ_named_wave_belongs_in_waves(tmp_path):
+    """WAVES takes every wave by its path, organ-named or not ("no waves outside WAVES")."""
+    files = _clean() + [("WAVES", "table-pure", "Qzv Organ Frame.wav", _hit(0.05),
+                         "V1/Wavetables/Qzv/Qzv Organ Frame.wav")]
+    assert "named organs only in PIANO (organ stabs in STABS)" not in _fails(tmp_path, files)[1]
+    files = _clean() + [("SYNTH", "pure", "Qzv Organ Frame.wav", _hit(0.4), "V1/Synths/Qzv/Qzv Organ Frame.wav")]
+    assert "named organs only in PIANO (organ stabs in STABS)" in _fails(tmp_path / "s", files)[1]
