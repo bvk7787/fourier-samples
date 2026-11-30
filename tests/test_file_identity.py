@@ -38,10 +38,9 @@ def _hit(p: Path, freq: float, seconds=1.0, lead=0.25, tail=None):
     return p
 
 
-@pytest.fixture(params=["t.db", "t.duckdb"])
-def lib(tmp_path, monkeypatch, request):
-    """A library folder and a fresh database of each kind (DuckDB updates an indexed column
-    of a row other tables reference only as a delete and an insert)."""
+@pytest.fixture
+def lib(tmp_path, monkeypatch):
+    """A library folder and a fresh database."""
     root = tmp_path / "SampleLibrary"
     root.mkdir()
     monkeypatch.setenv("FOURIER_LIBRARY", str(root))
@@ -49,7 +48,7 @@ def lib(tmp_path, monkeypatch, request):
     places.reset()
     S._engine = S._SessionLocal = None
     R.forget_current()
-    S.init_db(tmp_path / request.param)
+    S.init_db(tmp_path / "t.db")
     yield root
     if S._engine is not None:
         S._engine.dispose()
@@ -535,51 +534,6 @@ def test_sononym_keeps_the_analysis_of_a_library_copied_without_its_times(lib, t
     got = _sync(tmp_path, lib, [(r, int(os.stat(lib / r).st_mtime), n) for r, _t, n in rows])
     assert not got.get("changed") and got.get("times_moved") == len(rels)
     assert all(_analysis(sid)[0] == 1 for sid in ids.values())
-
-
-# --- the documented rollback on DuckDB, and the open-time repair ------------------------------
-
-def test_the_documented_rollback_and_upgrading_again_work_on_duckdb(tmp_path, monkeypatch):
-    """Rollback step 2 on DuckDB (8 KB hashes back in file_hash, the file_hash index made for
-    older code), older code adding an analyzed file, then this version again: the open drops
-    the index, the open and the scan work, and no analysis is lost."""
-    pytest.importorskip("duckdb")
-    root = tmp_path / "SampleLibrary"
-    root.mkdir()
-    monkeypatch.setenv("FOURIER_LIBRARY", str(root))
-    places.reset()
-    S._engine = S._SessionLocal = None
-    R.forget_current()
-    db = tmp_path / "t.duckdb"
-    S.init_db(db)
-    try:
-        _start_alike(root)
-        _hit(root / "Acme" / "Claps" / "Qzv Clap C.wav", 2200.0)
-        IMP.scan_filesystem(root)
-        with S.session_scope() as s:                                    # older code's row: the quick hash only
-            s.execute(text("UPDATE samples SET file_hash = quick_hash, quick_hash = NULL, file_mtime_ns = NULL "
-                           "WHERE filename = 'Qzv Clap C.wav'"))
-            s.execute(text("UPDATE samples SET file_hash = quick_hash WHERE quick_hash IS NOT NULL"))
-        with S.session_scope() as s:
-            s.execute(text("CREATE INDEX ix_samples_file_hash ON samples (file_hash)"))
-        ids = {n: f["id"] for n, f in _facts(tmp_path).items()}
-        for sid in ids.values():
-            _analyzed(sid)
-        S._engine.dispose()
-        S._engine = S._SessionLocal = None
-        S.init_db(db)                                                   # this version again
-        with S.session_scope() as s:
-            assert not s.execute(text("SELECT index_name FROM duckdb_indexes() "
-                                      "WHERE index_name = 'ix_samples_file_hash'")).all()
-        got = IMP.scan_filesystem(root)
-        f = _facts(tmp_path)
-        assert not got.get("changed") and got.get("read_in_full")
-        assert len({f[n]["hash"] for n in ("Qzv Clap A.wav", "Qzv Clap B.wav", "Qzv Clap C.wav")}) == 3
-        assert all(_analysis(sid)[0] == 1 for sid in ids.values())
-    finally:
-        S._engine.dispose()
-        S._engine = S._SessionLocal = None
-        places.reset()
 
 
 def test_an_open_takes_no_write_lock_on_a_settled_home(tmp_path):

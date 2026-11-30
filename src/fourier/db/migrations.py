@@ -4,7 +4,7 @@ A database records its version in `schema_version`. init_db creates the models' 
 adds any nullable column a model gained (session._add_missing_columns); a change that needs
 more than that (a new table from raw SQL, a data move, a column rename) is a numbered
 migration here, applied once, in order, inside a transaction. Before a migration that changes
-anything runs on an existing SQLite database, the database file is copied next to itself
+anything runs on an existing database, the database file is copied next to itself
 (<name>.before-v<N>). Migrations only add: tables, columns, rows.
 
 Version 1 is the schema the first numbered migration found (the models plus the
@@ -21,12 +21,10 @@ Version 3 tells files apart by all their bytes: it adds samples.quick_hash (SHA2
 read a file at, filled by the next scan). file_hash keeps its values (cut to the 16 hex digits
 every scan wrote; an older demo wrote all 64); from here a scan stores the hash of the whole
 file there for every file it reads in full (a new or changed file, or one whose first 8 KB
-another file shares: ingest/importer.settle_hashes). On DuckDB it drops the index on
-file_hash (see _v3_content_identity); SQLite indexes quick_hash. An older version opens a
-version-3 database as before: it reads and writes neither new column.
+another file shares: ingest/importer.settle_hashes). It indexes quick_hash. An older version
+opens a version-3 database as before: it reads and writes neither new column.
 
-After the migrations, every read-write open of a version-3 database (every_open) drops the
-file_hash index on DuckDB again (rolling back to older code may make it again), and settles
+After the migrations, every read-write open of a version-3 database (every_open) settles
 rows an older version wrote into it (settle_older_rows): such a row has file_hash and no
 quick_hash. Its file_hash, the quick hash, moves to quick_hash and file_hash is cleared, so
 the next scan reads that file in full (its analysis stays unless its bytes changed). Rows this
@@ -77,7 +75,7 @@ def _v2_sources_apart(conn) -> None:
         return
     for col, typ in V2_COLUMNS:
         if col not in have:
-            if typ == "TIMESTAMP" and conn.dialect.name == "sqlite":
+            if typ == "TIMESTAMP":
                 typ = "DATETIME"                  # as SQLAlchemy's DateTime is on SQLite
             conn.execute(text(f"ALTER TABLE sample_features ADD COLUMN {col} {typ}"))
     if _columns(conn, "sononym_meta") is None:
@@ -100,20 +98,15 @@ V3_COLUMNS = (("quick_hash", "VARCHAR"), ("file_mtime_ns", "BIGINT"))
 
 
 def _v3_content_identity(conn) -> None:
-    """Add the quick hash and the walk's file time; the quick hash is what file_hash held. On
-    DuckDB the index on file_hash goes: DuckDB can't update an indexed column of a row another
-    table references (a sample with its analysis), and a scan now rewrites file_hash. SQLite
-    keeps it and indexes the quick hash too."""
+    """Add the quick hash and the walk's file time; the quick hash is what file_hash held,
+    and is indexed."""
     have = _columns(conn, "samples")
     if have is None:
         return
     for col, typ in V3_COLUMNS:
         if col not in have:
             conn.execute(text(f"ALTER TABLE samples ADD COLUMN {col} {typ}"))
-    if conn.dialect.name == "duckdb":
-        conn.execute(text("DROP INDEX IF EXISTS ix_samples_file_hash"))
-    else:
-        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_samples_quick_hash ON samples (quick_hash)"))
+    conn.execute(text("CREATE INDEX IF NOT EXISTS ix_samples_quick_hash ON samples (quick_hash)"))
     conn.execute(text("UPDATE samples SET file_hash = SUBSTR(file_hash, 1, 16) WHERE LENGTH(file_hash) > 16"))
     conn.execute(text("UPDATE samples SET quick_hash = file_hash WHERE quick_hash IS NULL AND file_hash IS NOT NULL"))
 
@@ -134,12 +127,7 @@ def settle_older_rows(conn) -> None:
 
 
 def every_open(engine: Engine) -> None:
-    """What every read-write open of a version-3 database does: on DuckDB, drop the file_hash
-    index if it's there (_v3_content_identity says why; the rollback to older code may make it
-    again), then settle_older_rows."""
-    if engine.dialect.name == "duckdb":
-        with engine.begin() as conn:
-            conn.execute(text("DROP INDEX IF EXISTS ix_samples_file_hash"))
+    """What every read-write open of a version-3 database does: settle_older_rows."""
     with engine.begin() as conn:
         settle_older_rows(conn)
 
@@ -165,7 +153,7 @@ def current(engine: Engine) -> int:
 
 def _backup(engine: Engine, version: int) -> Path | None:
     path = engine.url.database
-    if engine.dialect.name != "sqlite" or not path or not Path(path).exists():
+    if not path or not Path(path).exists():
         return None
     dst = Path(f"{path}.before-v{version}")
     if not dst.exists():

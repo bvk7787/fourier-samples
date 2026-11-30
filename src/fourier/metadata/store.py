@@ -28,9 +28,7 @@ import json
 from collections import defaultdict
 from dataclasses import dataclass
 
-from sqlalchemy import insert, text
-
-from ..db.models import Label
+from sqlalchemy import text
 
 SONONYM = "sononym"
 ABLETON = "ableton"
@@ -38,7 +36,6 @@ ANALYSED = "analysed"
 SONONYM_DESCRIPTORS = ("brightness", "noisiness", "harmonicity", "crest_factor", "base_note",
                        "base_note_confidence", "bpm", "bpm_confidence", "peak_db", "rms_db",
                        "pitch_confidence")
-_CHUNK = 20000
 
 
 @dataclass(frozen=True)
@@ -56,10 +53,6 @@ SOURCES = {
     ABLETON: Source("samples", "id", "ableton_tags IS NOT NULL", (("tag", "ableton_tags"),)),
 }
 SONONYM_LISTS = SOURCES[SONONYM].lists
-
-
-def _dialect(session) -> str:
-    return session.get_bind().dialect.name
 
 
 def covered_count(session, provider: str) -> tuple[int, int]:
@@ -87,25 +80,11 @@ def rebuild(session, provider: str, log=lambda m: None) -> dict:
             f"SELECT {s.id_col}, :p, :n, {name} FROM {s.table} WHERE {name} IS NOT NULL"),
             {**p, "n": name})
     for kind, col in s.lists:
-        if _dialect(session) == "sqlite":
-            session.execute(text(
-                f"INSERT INTO labels (sample_id, provider, kind, label, rank, confidence) "
-                f"SELECT m.{s.id_col}, :p, :k, j.value, j.key, NULL "
-                f"FROM {s.table} m, json_each(m.{col}) j WHERE m.{col} IS NOT NULL"),
-                {**p, "k": kind})
-        else:                                  # portable: decode in Python, insert in chunks
-            # read whole first: on DuckDB an insert on the connection ends an open result
-            batch = []
-            for sid, raw in session.execute(text(
-                    f"SELECT {s.id_col}, {col} FROM {s.table} WHERE {col} IS NOT NULL")).all():
-                for i, lab in enumerate(json.loads(raw) or []):
-                    batch.append(dict(sample_id=sid, provider=provider, kind=kind, label=lab,
-                                      rank=i, confidence=None))
-                if len(batch) >= _CHUNK:
-                    session.execute(insert(Label), batch)
-                    batch = []
-            if batch:
-                session.execute(insert(Label), batch)
+        session.execute(text(
+            f"INSERT INTO labels (sample_id, provider, kind, label, rank, confidence) "
+            f"SELECT m.{s.id_col}, :p, :k, j.value, j.key, NULL "
+            f"FROM {s.table} m, json_each(m.{col}) j WHERE m.{col} IS NOT NULL"),
+            {**p, "k": kind})
     _write_canonical(session, provider)
     n_lab = session.execute(text("SELECT count(*) FROM labels WHERE provider = :p"), p).scalar()
     n_des = session.execute(text("SELECT count(*) FROM descriptors WHERE provider = :p"), p).scalar()

@@ -150,7 +150,7 @@ break the reading). It never writes into a library folder. What it writes:
 | What | Where, by default | Moved by |
 |------|-------------------|----------|
 | Config | `~/.config/fourier/fourier.toml` | `fourier setup --to` |
-| Home: database, CLAP index, caches, ratings, build history | `~/.fourier` | `$FOURIER_HOME` |
+| Home: database (SQLite), CLAP index, caches, ratings, build history | `~/.fourier` | `$FOURIER_HOME` |
 | Master, plus `<master>.next` during a build and `<master>.prev` after one | `~/Music/FourierCurated` | `[output] master` |
 | Renders (each marked with a `.fourier-render` file) | `~/Music/FourierRenders` | `[output] renders` |
 | Releases and device path locks | `~/Music/Fourier/releases`, `~/Music/Fourier/devices` | `[output] publish` |

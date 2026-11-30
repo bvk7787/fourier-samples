@@ -1,10 +1,9 @@
-"""Tests for db.session and db.models — SQLite backward-compat and DuckDB path."""
+"""Tests for db.session and db.models: the SQLite database, and a DuckDB home stopping."""
 
 import os
 import tempfile
 from pathlib import Path
 
-import pytest
 from sqlalchemy.orm import Session
 
 # ---------------------------------------------------------------------------
@@ -29,59 +28,58 @@ def _make_engine(suffix: str):
 
 
 # ---------------------------------------------------------------------------
-# _is_sqlite
+# get_db_path, and a home an older version gave a DuckDB database
 # ---------------------------------------------------------------------------
 
-def test_is_sqlite_dot_db():
-    from fourier.db.session import _is_sqlite
-    assert _is_sqlite(Path("library.db")) is True
-
-
-def test_is_sqlite_dot_duckdb():
-    from fourier.db.session import _is_sqlite
-    assert _is_sqlite(Path("library.duckdb")) is False
-
-
-def test_is_sqlite_full_path():
-    from fourier.db.session import _is_sqlite
-    assert _is_sqlite(Path("/home/user/.fourier/library.db")) is True
-    assert _is_sqlite(Path("/home/user/.fourier/library.duckdb")) is False
-
-
-# ---------------------------------------------------------------------------
-# get_db_path backward-compat logic
-# ---------------------------------------------------------------------------
-
-def test_get_db_path_prefers_duckdb(tmp_path, monkeypatch):
+def test_a_new_home_gets_sqlite(tmp_path, monkeypatch):
     from fourier.db import session as sess
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
     monkeypatch.delenv("FOURIER_HOME", raising=False)
     p = sess.get_db_path()
-    assert p.suffix == ".duckdb"
+    assert p == tmp_path / ".fourier" / "library.db"
+    sess.use_db(None)
+    try:
+        assert sess.get_engine().dialect.name == "sqlite"
+        assert p.read_bytes()[:15] == b"SQLite format 3"
+    finally:
+        sess.get_engine().dispose()
+        sess.use_db(None)
 
 
-def test_get_db_path_falls_back_to_sqlite(tmp_path, monkeypatch):
-    from fourier.db import session as sess
-    monkeypatch.setattr(Path, "home", lambda: tmp_path)
-    monkeypatch.delenv("FOURIER_HOME", raising=False)
-    # Create the SQLite DB but not the DuckDB one
-    sqlite_path = tmp_path / ".fourier" / "library.db"
-    sqlite_path.parent.mkdir(parents=True, exist_ok=True)
-    sqlite_path.touch()
-    p = sess.get_db_path()
-    assert p == sqlite_path
+def _duckdb_file(path: Path) -> Path:
+    """A DuckDB database file, as an older version made a home's library.duckdb."""
+    import duckdb
+    path.parent.mkdir(parents=True, exist_ok=True)
+    con = duckdb.connect(str(path))
+    con.execute("CREATE TABLE samples (id INTEGER)")
+    con.close()
+    return path
 
 
-def test_get_db_path_duckdb_wins_when_both_exist(tmp_path, monkeypatch):
-    from fourier.db import session as sess
-    monkeypatch.setattr(Path, "home", lambda: tmp_path)
-    monkeypatch.delenv("FOURIER_HOME", raising=False)
-    d = tmp_path / ".fourier"
-    d.mkdir(parents=True, exist_ok=True)
-    (d / "library.db").touch()
-    (d / "library.duckdb").touch()
-    p = sess.get_db_path()
-    assert p.suffix == ".duckdb"
+def test_a_duckdb_home_stops_with_one_line_and_is_left_alone(tmp_path, monkeypatch):
+    """An older home's library.duckdb (and a DuckDB file under any name, given with --db) stops
+    the command with one line: DuckDB, what to do, the path. Nothing converts or changes it."""
+    from click.testing import CliRunner
+
+    from fourier.cli import main
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("FOURIER_CONFIG", "none")
+    from fourier.db import session
+    try:
+        for db, args in ((tmp_path / "home" / "library.duckdb", []),
+                         (tmp_path / "other" / "library.db", ["--db", str(tmp_path / "other" / "library.db")])):
+            _duckdb_file(db)
+            before = db.read_bytes()
+            r = CliRunner().invoke(main, [*args, "tools", "db-stats"], terminal_width=400)
+            lines = [ln for ln in r.output.splitlines() if ln.strip()]
+            assert r.exit_code == 2, r.output
+            assert lines == [f"fourier tools db-stats stopped: the database at {db} is DuckDB, which "
+                             f"Fourier no longer reads. Move it aside and run `fourier build` to rebuild "
+                             f"it from Sononym, which analyzes the library again (as long as a first build)."]
+            assert db.read_bytes() == before
+            assert sorted(p.name for p in db.parent.iterdir()) == [db.name]
+    finally:
+        session.use_db(None)        # (--db sets the session's path; the next test opens its own)
 
 
 # ---------------------------------------------------------------------------
@@ -111,38 +109,11 @@ def test_sqlite_insert_and_autoincrement():
 
 
 # ---------------------------------------------------------------------------
-# DuckDB engine smoke test
-# ---------------------------------------------------------------------------
-
-def test_duckdb_engine_creates_tables():
-    for engine, tmp in _make_engine(".duckdb"):
-        from sqlalchemy import inspect as sa_inspect
-        tables = sa_inspect(engine).get_table_names()
-        for expected in ("samples", "sononym_meta", "sample_features", "packs", "pack_items"):
-            assert expected in tables, f"Missing table: {expected}"
-
-
-def test_duckdb_insert_and_autoincrement():
-    for engine, tmp in _make_engine(".duckdb"):
-        from fourier.db.models import Sample
-        with Session(engine) as s:
-            s.add(Sample(path="/tmp/a.wav", filename="a.wav", is_favorite=False, is_hidden=False))
-            s.add(Sample(path="/tmp/b.wav", filename="b.wav", is_favorite=False, is_hidden=False))
-            s.commit()
-        with Session(engine) as s:
-            rows = s.query(Sample).order_by(Sample.id).all()
-            assert len(rows) == 2
-            assert rows[0].id == 1
-            assert rows[1].id == 2
-
-
-# ---------------------------------------------------------------------------
 # JSONText round-trip
 # ---------------------------------------------------------------------------
 
-@pytest.mark.parametrize("suffix", [".db", ".duckdb"])
-def test_jsontext_list_roundtrip(suffix):
-    for engine, tmp in _make_engine(suffix):
+def test_jsontext_list_roundtrip():
+    for engine, tmp in _make_engine(".db"):
         from fourier.db.models import Sample, SononymMeta
         with Session(engine) as s:
             sample = Sample(path="/tmp/x.wav", filename="x.wav", is_favorite=False, is_hidden=False)
@@ -166,9 +137,8 @@ def test_jsontext_list_roundtrip(suffix):
             assert abs(meta.category_strengths[0] - 0.88) < 1e-6
 
 
-@pytest.mark.parametrize("suffix", [".db", ".duckdb"])
-def test_jsontext_none_roundtrip(suffix):
-    for engine, tmp in _make_engine(suffix):
+def test_jsontext_none_roundtrip():
+    for engine, tmp in _make_engine(".db"):
         from fourier.db.models import Sample, SononymMeta
         with Session(engine) as s:
             sample = Sample(path="/tmp/y.wav", filename="y.wav", is_favorite=False, is_hidden=False)
@@ -187,10 +157,9 @@ def test_jsontext_none_roundtrip(suffix):
 # _table_cols helper
 # ---------------------------------------------------------------------------
 
-@pytest.mark.parametrize("suffix", [".db", ".duckdb"])
-def test_table_cols(suffix):
+def test_table_cols():
     from fourier.db import session as sess
-    tmp = tempfile.mktemp(suffix=suffix)
+    tmp = tempfile.mktemp(suffix=".db")
     sess._engine = None
     sess._SessionLocal = None
     sess.init_db(tmp)
@@ -216,7 +185,7 @@ def test_get_engine_lazy_init(tmp_path, monkeypatch):
     sess._SessionLocal = None
     engine = sess.get_engine()
     assert engine is not None
-    assert engine.dialect.name in ("sqlite", "duckdb")
+    assert engine.dialect.name == "sqlite"
     sess._engine = None
     sess._SessionLocal = None
 
@@ -230,21 +199,20 @@ def test_a_read_only_open_changes_nothing(tmp_path):
     from sqlalchemy import text
 
     from fourier.db import session as S
-    for name in ("lib.duckdb", "lib.db"):
-        db = tmp_path / name
-        S.use_db(db)
-        assert not S.read_only()                      # not there yet: opens as usual
-        from fourier.db.models import Sample
-        with S.session_scope() as s:
-            s.add(Sample(path="/l/a.wav", filename="a.wav"))
-        S.get_engine().dispose()
-        S.use_db(db)
-        before = os.stat(db).st_mtime_ns
-        time.sleep(0.05)
-        assert S.read_only() and S.peek("SELECT COUNT(*) FROM samples") == 1
-        with S.session_scope() as s:
-            assert s.execute(text("SELECT COUNT(*) FROM samples")).scalar() == 1 and S.is_read_only()
-        S.get_engine().dispose()
-        assert os.stat(db).st_mtime_ns == before
-        S.use_db(None)
-        assert not S.is_read_only()
+    db = tmp_path / "lib.db"
+    S.use_db(db)
+    assert not S.read_only()                      # not there yet: opens as usual
+    from fourier.db.models import Sample
+    with S.session_scope() as s:
+        s.add(Sample(path="/l/a.wav", filename="a.wav"))
+    S.get_engine().dispose()
+    S.use_db(db)
+    before = os.stat(db).st_mtime_ns
+    time.sleep(0.05)
+    assert S.read_only() and S.peek("SELECT COUNT(*) FROM samples") == 1
+    with S.session_scope() as s:
+        assert s.execute(text("SELECT COUNT(*) FROM samples")).scalar() == 1 and S.is_read_only()
+    S.get_engine().dispose()
+    assert os.stat(db).st_mtime_ns == before
+    S.use_db(None)
+    assert not S.is_read_only()

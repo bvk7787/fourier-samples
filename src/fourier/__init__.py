@@ -11,8 +11,8 @@ import warnings as _warnings
 # Errors are exceptions, never warnings, and stay visible; `fourier -v` (FOURIER_VERBOSE=1)
 # shows the warnings too.
 VERBOSE_ENV = "FOURIER_VERBOSE"
-# what to do about a missing core dependency (duckdb, librosa, soundfile: every install has
-# them, so one is missing only from a broken install)
+# what to do about a missing core dependency (duckdb, which reads Sononym's database, librosa,
+# soundfile: every install has them, so one is missing only from a broken install)
 REINSTALL = ("it comes with Fourier Samples, so the install is incomplete: reinstall it (the "
              "README's Updating section), then run `fourier doctor`")
 _QUIET = ((UserWarning, r"librosa(\.|$)"), (Warning, r"numba(\.|$)"))

@@ -64,7 +64,7 @@ def other_scan():
 def _scan(monkeypatch, tmp_path):
     ran = []
     monkeypatch.setattr(I, "run_scan", lambda *a, **k: ran.append(1))
-    r = CliRunner().invoke(main, ["--db", str(tmp_path / "t.duckdb"), "tools", "scan"])
+    r = CliRunner().invoke(main, ["--db", str(tmp_path / "t.db"), "tools", "scan"])
     return r, ran
 
 
@@ -81,7 +81,7 @@ def test_a_second_writer_stops_and_names_the_first(other_scan, monkeypatch, tmp_
 def test_a_build_stops_too(other_scan, monkeypatch, tmp_path):
     from fourier.cli import enrich as E
     monkeypatch.setattr(E, "run_analysis", lambda *a, **k: pytest.fail("analysis ran"))
-    r = CliRunner().invoke(main, ["--db", str(tmp_path / "t.duckdb"), "build", "--all",
+    r = CliRunner().invoke(main, ["--db", str(tmp_path / "t.db"), "build", "--all",
                                   "--out", str(tmp_path / "m")])
     assert r.exit_code == 1, r.output
     assert f"fourier build stopped: `fourier tools scan` (pid {other_scan.pid}" in \
@@ -89,7 +89,7 @@ def test_a_build_stops_too(other_scan, monkeypatch, tmp_path):
 
 
 def test_read_only_commands_run_meanwhile(other_scan, tmp_path):
-    r = CliRunner().invoke(main, ["--db", str(tmp_path / "t.duckdb"), "tools", "analyze",
+    r = CliRunner().invoke(main, ["--db", str(tmp_path / "t.db"), "tools", "analyze",
                                   "--status"])
     assert "already writing" not in r.output, r.output
 
@@ -188,7 +188,7 @@ def test_without_os_locks_a_live_pid_holds(monkeypatch, tmp_path):
                                   ["publish", "--from", "{tmp}/master", "--to", "{tmp}/pub"]])
 def test_sync_and_publish_stop_too(other_scan, tmp_path, args):
     (tmp_path / "master").mkdir()
-    r = CliRunner().invoke(main, ["--db", str(tmp_path / "t.duckdb"),
+    r = CliRunner().invoke(main, ["--db", str(tmp_path / "t.db"),
                                   *[a.format(tmp=tmp_path) for a in args]])
     assert r.exit_code == 1, r.output
     assert f"fourier {args[0]} stopped: `fourier tools scan` (pid {other_scan.pid}" in \
@@ -197,6 +197,6 @@ def test_sync_and_publish_stop_too(other_scan, tmp_path, args):
 
 
 def test_their_dry_runs_dont_wait(other_scan, tmp_path):
-    r = CliRunner().invoke(main, ["--db", str(tmp_path / "t.duckdb"), "sync", "m8_tracker",
+    r = CliRunner().invoke(main, ["--db", str(tmp_path / "t.db"), "sync", "m8_tracker",
                                   str(tmp_path / "card"), "--dry-run"])
     assert "already writing" not in r.output, r.output

@@ -290,7 +290,7 @@ def test_doctor_warns_about_cloud_only_library_files(tmp_path, monkeypatch):
     monkeypatch.delenv("FOURIER_LIBRARY", raising=False)
     places.reset()
     try:
-        res = CliRunner().invoke(main, ["--db", str(tmp_path / "t.duckdb"), "doctor"])
+        res = CliRunner().invoke(main, ["--db", str(tmp_path / "t.db"), "doctor"])
     finally:
         places.reset()
     assert "WARN  cloud-only files: 2 of 3 audio files" in res.output, res.output

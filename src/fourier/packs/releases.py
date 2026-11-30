@@ -57,15 +57,8 @@ def _md5_file(path):
 
 
 def _ddl(session):
-    """The release tables. DuckDB has no AUTOINCREMENT: there an id comes from a sequence."""
-    ddl = DDL
-    if session.get_bind().dialect.name != "sqlite":
-        for table in ("release", "release_file"):
-            session.execute(text(f"CREATE SEQUENCE IF NOT EXISTS {table}_id_seq"))
-        ddl = [s.replace("id INTEGER PRIMARY KEY AUTOINCREMENT",
-                         f"id INTEGER PRIMARY KEY DEFAULT nextval('{t}_id_seq')")
-               for s, t in zip(DDL, ("release", "release_file", None, None))]
-    for s in ddl:
+    """The release tables."""
+    for s in DDL:
         session.execute(text(s))
     session.commit()
 

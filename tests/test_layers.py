@@ -122,7 +122,7 @@ def _cli(args, cwd, extra_env=None):
     (cwd / "home").mkdir(exist_ok=True)
     env.update(FOURIER_HOME=str(cwd / "home"), PYTHONPATH=str(ROOT / "src"),
                HOME=str(cwd), **(extra_env or {}))            # HOME: not the real ~/.config/fourier
-    return run_child([sys.executable, "-m", "fourier.cli", "--db", str(cwd / "home" / "t.duckdb"), *args],
+    return run_child([sys.executable, "-m", "fourier.cli", "--db", str(cwd / "home" / "t.db"), *args],
                      cwd=cwd, env=env)
 
 

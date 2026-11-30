@@ -80,9 +80,9 @@ def clone(src: Path, dst: Path) -> None:
 
 
 def db_file(home: Path) -> Path:
-    """The DB fourier would open in this home (same rule as db.session.get_db_path)."""
-    duck, lite = home / "library.duckdb", home / "library.db"
-    return lite if lite.exists() and not duck.exists() else duck
+    """The DB fourier would open in this home (same rule as db.session.default_db_path)."""
+    duck = home / "library.duckdb"
+    return duck if duck.exists() else home / "library.db"
 
 
 def real_state(home: Path) -> dict:

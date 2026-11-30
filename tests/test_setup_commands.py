@@ -39,7 +39,7 @@ def _run(tmp_path, monkeypatch, *args, input=None, config=None):
     monkeypatch.delenv("FOURIER_LIBRARY", raising=False)
     places.reset()
     try:
-        return CliRunner().invoke(main, ["--db", str(tmp_path / "t.duckdb"), *args], input=input)
+        return CliRunner().invoke(main, ["--db", str(tmp_path / "t.db"), *args], input=input)
     finally:
         places.reset()
 
@@ -716,7 +716,7 @@ def test_setup_starts_the_first_build_when_asked(tmp_path, monkeypatch, clap_env
                "--library", str(_lib(tmp_path)))
     assert res.exit_code == 0, res.output
     (cmd,) = clap_env["ran"]
-    assert cmd[:3] == [PY, "-m", "fourier"] and cmd[3:7] == ["--db", str(tmp_path / "t.duckdb"), "build", "--all"]
+    assert cmd[:3] == [PY, "-m", "fourier"] and cmd[3:7] == ["--db", str(tmp_path / "t.db"), "build", "--all"]
     assert "analyzes 3 new samples" in _flat(res.output)
     # asked, a small library defaults to yes
     clap_env["ran"].clear()
@@ -741,7 +741,7 @@ def test_doctor_passes_a_fresh_install_and_fails_what_blocks_a_build(tmp_path, m
     assert f"OK config: {cfg} (`fourier config show` prints what it sets)" in out and "tunables differ" not in out
     # a new machine: doctor says there's no database yet, and doesn't create one
     assert "NEXT samples in the database: none yet" in out and "NEXT CLAP index: none yet" in out
-    assert not (tmp_path / "t.duckdb").exists() and "FAIL" not in out
+    assert not (tmp_path / "t.db").exists() and "FAIL" not in out
     assert "NEXT lines are what the first `fourier build` does itself" in out
     # an estimate from the file count, not "can't estimate"
     assert "OK build time: about 2 min for the first" in out and "analyzes 3 new samples first" in out
@@ -1051,7 +1051,7 @@ def test_setup_stops_in_a_folder_holding_another_fourier_toml(tmp_path, monkeypa
         monkeypatch.delenv("FOURIER_CONFIG", raising=False)
         places.reset()
         try:
-            return CliRunner().invoke(main, ["--db", str(tmp_path / "t.duckdb"), "setup", "--yes",
+            return CliRunner().invoke(main, ["--db", str(tmp_path / "t.db"), "setup", "--yes",
                                              "--library", str(lib), "--device", "m8_tracker",
                                              "--no-clap", "--no-build", *args])
         finally:
@@ -1081,7 +1081,7 @@ def test_setup_in_a_demo_folder_says_to_run_it_from_another(tmp_path, monkeypatc
     monkeypatch.delenv("FOURIER_CONFIG", raising=False)
     places.reset()
     try:
-        res = CliRunner().invoke(main, ["--db", str(tmp_path / "t.duckdb"), "setup", "--yes", "--library",
+        res = CliRunner().invoke(main, ["--db", str(tmp_path / "t.db"), "setup", "--yes", "--library",
                                         str(lib), "--device", "m8_tracker", "--no-clap", "--no-build"])
     finally:
         places.reset()
