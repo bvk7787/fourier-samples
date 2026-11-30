@@ -1,6 +1,6 @@
 """Name, tag and path rules: what a file's name, its folders, Live's tags and the classifier
-say about it. The routing predicates the build (curate.compute_homes, _select_records)
-and why share; split out of curate.py, which re-exports them."""
+say about it. The routing predicates the build (curate.homes.compute_homes, _select_records)
+and why share; split out of curation (packs/curate/), whose __init__ re-exports the ones why reads."""
 from __future__ import annotations
 
 import json
@@ -533,7 +533,7 @@ def _drum_folder_wins(name, canon, ab_tags, rel=None):
 # folder that holds only such takes ("Releases", "Rel", "Key Off", "Mechanical Noises"); and a
 # folder that may hold them or notes ("Pedal": an organ's pedal division; "Noise": a synth's
 # noise patches), whose takes are noises only when far under the notes beside it
-# (curate._quiet_release)
+# (curate.guards._quiet_release)
 _RELEASE_WORD_RE = re.compile(r"(?<![a-z])(?:rel|releases?|ped|pedals?|key ?offs?|noises?)(?![a-z])", re.I)
 _RELEASE_DIR_RE = re.compile(r"^(?:key ?)?(?:rels?|releases?|release samples|key ?offs?|mech(?:anical)?"
                              r"(?: noises?)?)$", re.I)
@@ -553,7 +553,7 @@ def _release_worded(name) -> bool:
 def _pedal_noise_dir(rel):
     """How many folders up from a file of `rel` its nearest "Pedal" or "Noise" folder is
     (_PEDAL_NOISE_DIR_RE: 1 for its own folder), or None: the folder above that one holds the
-    notes a take in it is measured against (curate._quiet_release)."""
+    notes a take in it is measured against (curate.guards._quiet_release)."""
     parts = str(rel or "").replace("\\", "/").split("/")[:-1]
     for i in range(len(parts) - 1, -1, -1):
         if _PEDAL_NOISE_DIR_RE.match(parts[i].strip()):
@@ -568,7 +568,7 @@ def _key_noise_named(name, rel=None) -> bool:
     (_release_worded: "Qzv_rel_rr1_B3") in a folder that holds only such takes ("Releases",
     "Key Off"). A note's release take beside the notes ("Vqx G4 rel") stays a note, and so
     does a take in a "Pedal" or "Noise" folder (an organ's pedal notes, a synth's noise
-    patch) unless it's far under the notes beside that folder (curate._quiet_release)."""
+    patch) unless it's far under the notes beside that folder (curate.guards._quiet_release)."""
     from .curate_config import KEY_NOISE_NAME_RE
     if KEY_NOISE_NAME_RE.search(_key_stem(name)):
         return True

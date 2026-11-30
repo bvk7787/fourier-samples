@@ -1113,7 +1113,7 @@ def enrich_key(limit, workers, force, all_classes):
 
 def _root_job(item):
     """(id, MIDI pitch or None, read) by pYIN for one (id, path): curation's own detector
-    (packs/curate._detect_pitch), whose cache a build then reads. read is False for a file
+    (curate.notes._detect_pitch), whose cache a build then reads. read is False for a file
     that isn't there or can't be read: nothing is stored for it."""
     sample_id, path = item
     if _gone(path):

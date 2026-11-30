@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-from fourier.packs import curate as C
+from fourier.packs.curate import audio, gate, tempo
 from fourier.packs import keys as K
 from fourier.packs.verify import FAIL, verify_master
 
@@ -30,19 +30,19 @@ def _beats(n, bpm, extra_s=0.0):
     ("Qxvwz Odd 101bpm.wav", 7.2, None, 136.0, (None, None)),                      # 3 bars at 100: no fit
 ])
 def test_a_name_tempo_needs_the_length_to_agree(name, dur, son, lib, want):
-    assert C._resolve_tempo(name, dur, son, lib) == want
+    assert tempo._resolve_tempo(name, dur, son, lib) == want
 
 
 def test_a_break_cut_a_little_long_takes_the_tempo_its_length_gives():
     # a "96bpm" break that is one bar at 95.07: 24 ms over a bar at 96
     dur = _beats(4, 95.07)
-    assert not C._name_tempo_fits(dur, 96.0, True)
-    assert C._resolve_tempo("Qxvwz Break 96bpm.wav", dur, None, None) == (95.07, "name")
+    assert not tempo._name_tempo_fits(dur, 96.0, True)
+    assert tempo._resolve_tempo("Qxvwz Break 96bpm.wav", dur, None, None) == (95.07, "name")
     # ... ahead of an analyzer that reads it at double time
-    assert C._resolve_tempo("Qxvwz Perc 89bpm.wav", _beats(16, 88.74), 177.0, None) == (88.74, "name")
+    assert tempo._resolve_tempo("Qxvwz Perc 89bpm.wav", _beats(16, 88.74), 177.0, None) == (88.74, "name")
     # a bare number: after the analyzers (it may be a take number), then snapped the same way
-    assert C._resolve_tempo("Qzv_Bass_137_Vqx.wav", _beats(32, 136.88), 91.5, None) == (136.88, "name")
-    assert C._resolve_tempo("Qzv_Bass_137_Vqx.wav", _beats(32, 136.88), 136.9, None)[1] == "sononym"
+    assert tempo._resolve_tempo("Qzv_Bass_137_Vqx.wav", _beats(32, 136.88), 91.5, None) == (136.88, "name")
+    assert tempo._resolve_tempo("Qzv_Bass_137_Vqx.wav", _beats(32, 136.88), 136.9, None)[1] == "sononym"
 
 
 def _clicks(path, bpm, beats, lead_s=0.0, tail_s=0.0, floor_db=None, sr=44100):
@@ -62,35 +62,35 @@ def _clicks(path, bpm, beats, lead_s=0.0, tail_s=0.0, floor_db=None, sr=44100):
 def test_silence_before_the_downbeat_or_after_the_loop_keeps_the_name_tempo(tmp_path):
     lead = tmp_path / "Qxvwz Break 128bpm.wav"
     dur = _clicks(lead, 128, 8, lead_s=0.05)                     # 2 bars and 50 ms of silence first
-    assert C._resolve_tempo(lead.name, dur, 128.0, None) != (128.0, "name")       # the length alone
-    assert C._resolve_tempo(lead.name, dur, 128.0, None, path=str(lead)) == (128.0, "name")
+    assert tempo._resolve_tempo(lead.name, dur, 128.0, None) != (128.0, "name")       # the length alone
+    assert tempo._resolve_tempo(lead.name, dur, 128.0, None, path=str(lead)) == (128.0, "name")
     pad = tmp_path / "Qxvwz Break 174bpm.wav"
     dur = _clicks(pad, 174, 8, tail_s=0.06)                       # a silent pad after the last beat
-    assert C._resolve_tempo(pad.name, dur, None, None, path=str(pad)) == (174.0, "name")
+    assert tempo._resolve_tempo(pad.name, dur, None, None, path=str(pad)) == (174.0, "name")
     # sound to the end: the length decides (a 96bpm break cut 1% long is still 95.07)
     full = tmp_path / "Qxvwz Break 96bpm.wav"
     dur = _clicks(full, 95.07, 4, floor_db=-70)
-    assert C._resolve_tempo(full.name, dur, None, None, path=str(full)) == (95.07, "name")
+    assert tempo._resolve_tempo(full.name, dur, None, None, path=str(full)) == (95.07, "name")
     # a quiet decay isn't a pad: only digital silence at the end is
-    assert C._quiet_ends(str(full))[1] < 0.001 and C._quiet_ends(str(pad))[1] > 0.06
+    assert tempo._quiet_ends(str(full))[1] < 0.001 and tempo._quiet_ends(str(pad))[1] > 0.06
     # a file exactly whole bars at the analyzers' tempo keeps its silence (a take number's loop
     # ending on a rest): 8 beats at 128, its last 60 ms silent, named 65
     take = tmp_path / "Qxvwz_Loop_065.wav"
     dur = _clicks(take, 128, 8)
-    assert C._name_tempo_fits(dur, 65.0, False, str(take))
-    assert C._resolve_tempo(take.name, dur, 128.0, None, path=str(take)) == (128.0, "sononym")
-    assert C._quiet_ends(str(tmp_path / "gone.wav")) == (0.0, 0.0)
+    assert tempo._name_tempo_fits(dur, 65.0, False, str(take))
+    assert tempo._resolve_tempo(take.name, dur, 128.0, None, path=str(take)) == (128.0, "sononym")
+    assert tempo._quiet_ends(str(tmp_path / "gone.wav")) == (0.0, 0.0)
 
 
 @pytest.mark.acceptance("A24")
 def test_the_tolerance_is_in_milliseconds_and_beats():
-    assert C._name_tempo_fits(_beats(16, 120, 0.009), 120.0, True)
-    assert not C._name_tempo_fits(_beats(16, 120, 0.012), 120.0, True)        # 12 ms over
-    assert not C._name_tempo_fits(_beats(4, 65, 0.0577), 65.0, False)       # 0.06 beat, 58 ms
-    assert C._name_tempo_fits(_beats(16, 120), 120.0, False)
-    assert not C._name_tempo_fits(_beats(6, 120), 120.0, False)             # a bare number: whole bars
-    assert C._name_tempo_fits(_beats(6, 120), 120.0, True)
-    assert not C._whole_beats(_beats(0.5, 120), 120.0)                        # under one beat
+    assert tempo._name_tempo_fits(_beats(16, 120, 0.009), 120.0, True)
+    assert not tempo._name_tempo_fits(_beats(16, 120, 0.012), 120.0, True)        # 12 ms over
+    assert not tempo._name_tempo_fits(_beats(4, 65, 0.0577), 65.0, False)       # 0.06 beat, 58 ms
+    assert tempo._name_tempo_fits(_beats(16, 120), 120.0, False)
+    assert not tempo._name_tempo_fits(_beats(6, 120), 120.0, False)             # a bare number: whole bars
+    assert tempo._name_tempo_fits(_beats(6, 120), 120.0, True)
+    assert not tempo._whole_beats(_beats(0.5, 120), 120.0)                        # under one beat
 
 
 @pytest.mark.acceptance("A24")
@@ -103,16 +103,16 @@ def test_a_drum_loop_with_no_tempo_its_length_fits_is_left_out():
     def row(name, dur, son=None, lib=None):
         return SimpleNamespace(filename=name, duration_s=dur, bpm=son, tempo_bpm=lib, harmonicity=0.1, path=None)
     odd = row("Qxvwz Odd 101bpm.wav", 7.2, lib=136.0)              # 3 bars at 100: nothing fits
-    assert C._after_gate(odd, CATEGORIES["DRUMLOOPS"]) == ("no_tempo", None)
-    assert C._after_gate(odd, CATEGORIES["PHRASES"]) is None
-    assert C._after_gate(row("Qxvwz Beat 120bpm.wav", _beats(16, 120)), CATEGORIES["DRUMLOOPS"]) is None
+    assert gate._after_gate(odd, CATEGORIES["DRUMLOOPS"]) == ("no_tempo", None)
+    assert gate._after_gate(odd, CATEGORIES["PHRASES"]) is None
+    assert gate._after_gate(row("Qxvwz Beat 120bpm.wav", _beats(16, 120)), CATEGORIES["DRUMLOOPS"]) is None
 
 
 def test_folding_never_leaves_half_a_beat():
-    assert C._fold_keeps_beats(_beats(4, 180), 180.0, 90.0)          # one bar halved: 2 beats
-    assert not C._fold_keeps_beats(_beats(3, 180), 180.0, 90.0)      # 1.5 beats
-    assert C._fold_keeps_beats(_beats(3, 80), 80.0, 160.0)           # doubling always
-    assert C._fold_keeps_beats(_beats(3, 180), 180.0, 180.0)
+    assert tempo._fold_keeps_beats(_beats(4, 180), 180.0, 90.0)          # one bar halved: 2 beats
+    assert not tempo._fold_keeps_beats(_beats(3, 180), 180.0, 90.0)      # 1.5 beats
+    assert tempo._fold_keeps_beats(_beats(3, 80), 80.0, 160.0)           # doubling always
+    assert tempo._fold_keeps_beats(_beats(3, 180), 180.0, 180.0)
 
 
 def test_rotation_skips_a_loop_that_isnt_whole_beats(tmp_path, monkeypatch):
@@ -120,17 +120,17 @@ def test_rotation_skips_a_loop_that_isnt_whole_beats(tmp_path, monkeypatch):
     y = (np.random.default_rng(1).standard_normal(int(44100 * 1.1)) * 0.1).astype("float32")   # 2.2 beats
     sf.write(p, y, 44100, subtype="PCM_24")
     before = p.read_bytes()
-    monkeypatch.setattr(C, "_grid_offset", lambda *a, **k: 0.02)
-    monkeypatch.setattr(C, "_slice_fields", lambda path, bpm: {"bars": 1.0, "bar_err": 0.3, "swing": None})
-    assert "rotate_ms" not in C._rotate_and_slice(p, 120.0, "/l/Acme/Qxvwz Beat.wav")
+    monkeypatch.setattr(audio, "_grid_offset", lambda *a, **k: 0.02)
+    monkeypatch.setattr(audio, "_slice_fields", lambda path, bpm: {"bars": 1.0, "bar_err": 0.3, "swing": None})
+    assert "rotate_ms" not in audio._rotate_and_slice(p, 120.0, "/l/Acme/Qxvwz Beat.wav")
     assert p.read_bytes() == before
-    monkeypatch.setattr(C, "_slice_fields", lambda path, bpm: {"bars": 1.0, "bar_err": 0.0, "swing": None})
-    assert C._rotate_and_slice(p, 120.0, "/l/Acme/Qxvwz Beat.wav").get("rotate_ms") == 20.0
+    monkeypatch.setattr(audio, "_slice_fields", lambda path, bpm: {"bars": 1.0, "bar_err": 0.0, "swing": None})
+    assert audio._rotate_and_slice(p, 120.0, "/l/Acme/Qxvwz Beat.wav").get("rotate_ms") == 20.0
     # a silent lead-in isn't off the grid: such a loop still rotates
     q = tmp_path / "late.wav"
     _clicks(q, 174, 8, lead_s=0.04)
-    monkeypatch.setattr(C, "_slice_fields", lambda path, bpm: {"bars": 2.0, "bar_err": 0.116, "swing": None})
-    assert C._rotate_and_slice(q, 174.0, "/l/Acme/Qxvwz Beat.wav").get("rotate_ms") == 20.0
+    monkeypatch.setattr(audio, "_slice_fields", lambda path, bpm: {"bars": 2.0, "bar_err": 0.116, "swing": None})
+    assert audio._rotate_and_slice(q, 174.0, "/l/Acme/Qxvwz Beat.wav").get("rotate_ms") == 20.0
 
 
 # --- verify ---------------------------------------------------------------------------------------

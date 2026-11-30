@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-from fourier.packs import curate as C
+from fourier.packs.curate import copies, parallel
 from fourier.packs import why_log
 
 
@@ -23,19 +23,19 @@ def _tone(path, seed, sr=44100, secs=1.0, lead=0, gain=1.0):
 
 @pytest.fixture(autouse=True)
 def _fresh_signals():
-    C._copy_signal.cache_clear()
+    copies._copy_signal.cache_clear()
     yield
-    C._copy_signal.cache_clear()
+    copies._copy_signal.cache_clear()
 
 
 def test_same_recording(tmp_path):
     a = _tone(tmp_path / "a.wav", 1)
-    assert C._same_recording(a, _tone(tmp_path / "b.wav", 1, lead=300, gain=0.4)) is True  # trimmed, leveled
-    assert C._same_recording(a, _tone(tmp_path / "d.wav", 1, sr=48000)) is True            # another rate
-    assert C._same_recording(a, _tone(tmp_path / "e.wav", 1, gain=-1.0)) is True           # flipped polarity
-    assert C._same_recording(a, _tone(tmp_path / "c.wav", 2)) is False                     # another recording
-    assert C._same_recording(a, str(tmp_path / "missing.wav")) is None
-    assert C._same_recording(a, a) is True
+    assert copies._same_recording(a, _tone(tmp_path / "b.wav", 1, lead=300, gain=0.4)) is True  # trimmed, leveled
+    assert copies._same_recording(a, _tone(tmp_path / "d.wav", 1, sr=48000)) is True            # another rate
+    assert copies._same_recording(a, _tone(tmp_path / "e.wav", 1, gain=-1.0)) is True           # flipped polarity
+    assert copies._same_recording(a, _tone(tmp_path / "c.wav", 2)) is False                     # another recording
+    assert copies._same_recording(a, str(tmp_path / "missing.wav")) is None
+    assert copies._same_recording(a, a) is True
 
 
 def test_instrument_copy_prune_asks_the_audio(tmp_path):
@@ -43,13 +43,13 @@ def test_instrument_copy_prune_asks_the_audio(tmp_path):
     other = _tone(tmp_path / "y.wav", 2)
     emb_n = np.ones((3, 4), dtype="float32") / 2.0            # CLAP: all three identical
     rec = [dict(id=i, row=i, qual=1.0, path=p) for i, p in enumerate([same[0], same[1], other])]
-    kept, pruned = C._prune_near_dups(rec, emb_n, 0.999, partners=(partners := {}),
-                                      apart=C._recordings_apart)
+    kept, pruned = copies._prune_near_dups(rec, emb_n, 0.999, partners=(partners := {}),
+                                      apart=copies._recordings_apart)
     assert pruned == 1 and partners == {1: 0}
     assert [r["id"] for r in kept] == [0, 2]                  # the other chord stays
     # CLAP's prefilter is loose: a source that can't be read stays, as nothing confirms a copy
     rec[2]["path"] = str(tmp_path / "gone.wav")
-    kept, pruned = C._prune_near_dups(rec, emb_n, 0.999, apart=C._recordings_apart)
+    kept, pruned = copies._prune_near_dups(rec, emb_n, 0.999, apart=copies._recordings_apart)
     assert [r["id"] for r in kept] == [0, 2]
 
 
@@ -90,12 +90,12 @@ def test_editions_of_one_recording_are_copies(tmp_path):
                stereo=(0.8, -0.8))                                     # wide: its sides differ
     summed = _mono_of(st, tmp_path / "s.wav", sr=44100)                # Qxvwz Mono: the sum, 44.1 kHz
     left = _mono_of(st, tmp_path / "l.wav", side=0, sr=44100, trim=90)  # or the left side only, trimmed
-    assert C._same_recording(st, summed) is True
-    assert C._same_recording(left, st) is True
+    assert copies._same_recording(st, summed) is True
+    assert copies._same_recording(left, st) is True
     rate = _note(tmp_path / "r48.wav", 130.81, 2, sr=48000, subtype="PCM_24")
-    assert C._same_recording(rate, _note(tmp_path / "r44.wav", 130.81, 2, sr=44100)) is True   # 48/24 vs 44.1/16
+    assert copies._same_recording(rate, _note(tmp_path / "r44.wav", 130.81, 2, sr=44100)) is True   # 48/24 vs 44.1/16
     # a mono file is no edition of a stereo recording it isn't
-    assert C._same_recording(_note(tmp_path / "o.wav", 130.81, 3), st) is False
+    assert copies._same_recording(_note(tmp_path / "o.wav", 130.81, 3), st) is False
 
 
 def test_notes_and_takes_of_one_multisample_are_not_copies(tmp_path, monkeypatch):
@@ -104,32 +104,32 @@ def test_notes_and_takes_of_one_multisample_are_not_copies(tmp_path, monkeypatch
     notes under 0.5, takes (even these idealized ones, partials alike but for their phases)
     under 0.97."""
     c3 = _note(tmp_path / "Qxvwzqq_C3.wav", 130.81, 1)
-    monkeypatch.setattr(C, "COPY_XCORR", 0.5)
+    monkeypatch.setattr(copies, "COPY_XCORR", 0.5)
     for i, f0 in enumerate((138.59, 196.0, 261.63)):                   # C#3, G3, C4
-        assert C._same_recording(c3, _note(tmp_path / f"n{i}.wav", f0, 1)) is False
-    monkeypatch.setattr(C, "COPY_XCORR", 0.97)
+        assert copies._same_recording(c3, _note(tmp_path / f"n{i}.wav", f0, 1)) is False
+    monkeypatch.setattr(copies, "COPY_XCORR", 0.97)
     for seed, bright in ((2, 0.7), (3, 0.35), (4, 0.5)):              # harder, softer, alike
         take = _note(tmp_path / f"Qxvwzqq_C3_v{seed}.wav", 130.81, seed, bright=bright, noise=0.02)
-        assert C._same_recording(c3, take) is False
+        assert copies._same_recording(c3, take) is False
 
 
 def test_only_pairs_over_the_prefilter_are_compared():
     """A pair under the CLAP prefilter (CROSS_COPY_COS) is never compared as audio; one over it
     is, and the audio decides."""
-    assert 0.85 < C.CROSS_COPY_COS < 0.89
+    assert 0.85 < copies.CROSS_COPY_COS < 0.89
     asked = []
     v = np.array([1.0, 0.0], dtype="float32")
     w = np.array([0.89, np.sqrt(1 - 0.89 ** 2)], dtype="float32")     # CLAP cosine 0.89
     members = [("STABS", "/l/a.wav"), ("SYNTH", "/l/b.wav")]
     vecs = {"/l/a.wav": (1, v), "/l/b.wav": (2, w)}
-    real = C._same_recording
+    real = copies._same_recording
     try:
-        C._same_recording = lambda a, b: asked.append((a, b)) or True
-        assert C._cross_copy_pairs(members, vecs, cos=0.9) == [] and not asked
-        assert C._cross_copy_pairs(members, vecs) == [(0, 1)] and asked
-        assert C._cross_copy_pairs(members, vecs, cos=1.0) == []
+        copies._same_recording = lambda a, b: asked.append((a, b)) or True
+        assert copies._cross_copy_pairs(members, vecs, cos=0.9) == [] and not asked
+        assert copies._cross_copy_pairs(members, vecs) == [(0, 1)] and asked
+        assert copies._cross_copy_pairs(members, vecs, cos=1.0) == []
     finally:
-        C._same_recording = real
+        copies._same_recording = real
 
 
 def _master(root, picks):
@@ -153,7 +153,7 @@ def test_one_recording_in_two_categories_stays_in_one(tmp_path, monkeypatch):
     b2 = _tone(lib / "Qxvwz Vqx.wav", 4)                     # CLAP's twin of b1, another recording
     v1, v2 = np.eye(4, dtype="float32")[0], np.eye(4, dtype="float32")[1]
     vecs = {a1: (1, v1), a2: (2, v1), b1: (3, v2), b2: (4, v2)}
-    monkeypatch.setattr(C, "_copy_vectors", lambda srcs: {s: vecs[s] for s in srcs if s in vecs})
+    monkeypatch.setattr(copies, "_copy_vectors", lambda srcs: {s: vecs[s] for s in srcs if s in vecs})
     out = tmp_path / "master.next"
     _master(out, [("STABS", "qb-x", "a.wav"), ("STABS", "qb-x", "c.wav"),
                   ("SYNTH", "qc-x", "b.wav"), ("PIANO", "qa-x", "d.wav")])
@@ -163,7 +163,7 @@ def test_one_recording_in_two_categories_stays_in_one(tmp_path, monkeypatch):
                                       {"family": "qb-x", "out": "qb-x/c.wav", "src": b1}]),
              ("SYNTH", {"files": 1}, [{"family": "qc-x", "out": "qc-x/b.wav", "src": a2}])]
     said = []
-    assert C._dedupe_across(out, picks, log=said.append) == 1
+    assert parallel._dedupe_across(out, picks, log=said.append) == 1
     syn_, stabs_, piano_ = picks[2], picks[1], picks[0]
     assert syn_[2] == [] and syn_[1]["files"] == 0             # SYNTH's copy went
     assert len(stabs_[2]) == 2 and len(piano_[2]) == 1         # STABS kept its own; PIANO's other one stays
@@ -181,18 +181,18 @@ def test_one_recording_in_two_categories_stays_in_one(tmp_path, monkeypatch):
 @pytest.mark.acceptance("A27")
 def test_copy_winner_follows_keeps_then_names():
     a, b = ("STABS", "/l/SampleLibrary/Acme/Qxvwz Stb Qzv.wav"), ("SYNTH", "/l/SampleLibrary/Acme/Qxvwz Qzv.wav")
-    assert C._copy_winner([a, b]) == a                         # its name makes it a stab
-    assert C._copy_winner([a, b], pins={b[1]: "SYNTH"}) == b   # a Keep stays where it was rated
+    assert copies._copy_winner([a, b]) == a                         # its name makes it a stab
+    assert copies._copy_winner([a, b], pins={b[1]: "SYNTH"}) == b   # a Keep stays where it was rated
     c, d = ("PERC", "/l/SampleLibrary/Acme/Qzv 1.wav"), ("FX", "/l/SampleLibrary/Northwind/Qzv 2.wav")
     from fourier.packs.curate_config import CATEGORY_ORDER
     first = min((c, d), key=lambda m: CATEGORY_ORDER.index(m[0]))
-    assert C._copy_winner([c, d]) == first                     # no name speaks: play order
+    assert copies._copy_winner([c, d]) == first                     # no name speaks: play order
 
 
 def test_no_database_no_copies(tmp_path):
     picks = [("STABS", {"files": 1}, [{"family": "f", "out": "f/a.wav", "src": "/nowhere/a.wav"}]),
              ("SYNTH", {"files": 1}, [{"family": "g", "out": "g/b.wav", "src": "/nowhere/b.wav"}])]
-    assert C._cross_copies(picks) == ({}, {})
+    assert copies._cross_copies(picks) == ({}, {})
 
 
 # --- one recording twice in one category: editions and shorter cuts --------------------------
@@ -212,19 +212,19 @@ def test_a_shorter_cut_is_a_copy(tmp_path):
     """A pack's long and short cuts of one hit: the shorter's sound is matched against
     the stretch of the longer's it covers, so the tail it lacks doesn't hide the copy."""
     full = _note(tmp_path / "Qxvwz Zq 4.wav", 220.0, 1, secs=2.0, noise=0.05)
-    assert C._same_recording(full, _cut(tmp_path / "s.wav", full, 0.6)) is True
-    assert C._same_recording(_cut(tmp_path / "f.wav", full, 0.3, fade_ms=5, gain=0.3), full) is True
+    assert copies._same_recording(full, _cut(tmp_path / "s.wav", full, 0.6)) is True
+    assert copies._same_recording(_cut(tmp_path / "f.wav", full, 0.3, fade_ms=5, gain=0.3), full) is True
     # padded with silence by one edition and not the other: still one recording
     y, sr = sf.read(full)
     sf.write(tmp_path / "pad.wav", np.concatenate([np.zeros(2000), y, np.zeros(9000)]), sr, subtype="PCM_24")
-    assert C._same_recording(full, str(tmp_path / "pad.wav")) is True
+    assert copies._same_recording(full, str(tmp_path / "pad.wav")) is True
     # a short hit of another recording is no cut of this one, nor is another take of this note
-    assert C._same_recording(full, _cut(tmp_path / "o.wav", _note(tmp_path / "o2.wav", 220.0, 7), 0.4)) is False
-    assert C._same_recording(full, _note(tmp_path / "t.wav", 220.0, 3, noise=0.05)) is False
+    assert copies._same_recording(full, _cut(tmp_path / "o.wav", _note(tmp_path / "o2.wav", 220.0, 7), 0.4)) is False
+    assert copies._same_recording(full, _note(tmp_path / "t.wav", 220.0, 3, noise=0.05)) is False
     # nor is a short stretch from the middle of it, which holds little of its sound
     y, sr = sf.read(full)
     sf.write(tmp_path / "mid.wav", y[int(0.8 * sr):int(0.9 * sr)], sr, subtype="PCM_16")
-    assert C._same_recording(full, str(tmp_path / "mid.wav")) is False
+    assert copies._same_recording(full, str(tmp_path / "mid.wav")) is False
 
 
 def test_copies_within_prefilter_gate_and_tempo(tmp_path, monkeypatch):
@@ -237,15 +237,15 @@ def test_copies_within_prefilter_gate_and_tempo(tmp_path, monkeypatch):
     d = _note(tmp_path / "Vqx 2.wav", 130.81, 2)                         # another take
     srcs = [a, b, c, d]
     V = np.ones((4, 2), dtype="float32") / np.sqrt(2)                    # CLAP: all alike
-    assert C._copies_within(srcs, V) == [(0, 1), (0, 2), (1, 2)]
-    assert C._copies_within(srcs, V, new={2}) == [(0, 2), (1, 2)]        # only pairs with a newcomer
-    assert C._copies_within(srcs, V, apart=lambda i, j: 2 in (i, j)) == [(0, 1)]
+    assert copies._copies_within(srcs, V) == [(0, 1), (0, 2), (1, 2)]
+    assert copies._copies_within(srcs, V, new={2}) == [(0, 2), (1, 2)]        # only pairs with a newcomer
+    assert copies._copies_within(srcs, V, apart=lambda i, j: 2 in (i, j)) == [(0, 1)]
     read = []
-    monkeypatch.setattr(C, "_gate_signal", lambda p: read.append(p))
+    monkeypatch.setattr(copies, "_gate_signal", lambda p: read.append(p))
     W = np.eye(4, dtype="float32")                                       # CLAP: all apart
-    assert C._copies_within(srcs, W) == [] and not read
-    monkeypatch.setattr(C, "CATEGORY_COPY_COS", 1.0)
-    assert C._copies_within(srcs, V) == [] and not read
+    assert copies._copies_within(srcs, W) == [] and not read
+    monkeypatch.setattr(copies, "CATEGORY_COPY_COS", 1.0)
+    assert copies._copies_within(srcs, V) == [] and not read
 
 
 @pytest.mark.acceptance("A20", "A27")
@@ -257,12 +257,12 @@ def test_the_fuller_copy_stays(tmp_path):
     deep = _note(tmp_path / "Qzv 3.wav", 196.0, 2, subtype="PCM_24")
     shallow = _note(tmp_path / "Qzv 3 16.wav", 196.0, 2, subtype="PCM_16")
     rec = [dict(id=i + 1, path=p, qual=0.5) for i, p in enumerate([short, full, shallow, deep])]
-    assert C._copy_keepers([0, 1], rec) == {1}
-    assert C._copy_keepers([2, 3], rec) == {3}
+    assert copies._copy_keepers([0, 1], rec) == {1}
+    assert copies._copy_keepers([2, 3], rec) == {3}
     rec[0]["pin"] = True                                                 # a Keep on the short cut
-    assert C._copy_keepers([0, 1], rec) == {0}
+    assert copies._copy_keepers([0, 1], rec) == {0}
     rec[1]["pin"] = True
-    assert C._copy_keepers([0, 1], rec) == {0, 1}
+    assert copies._copy_keepers([0, 1], rec) == {0, 1}
 
 
 @pytest.mark.acceptance("A20")
@@ -274,7 +274,7 @@ def test_a_folder_that_loses_a_copy_picks_again(tmp_path):
     emb_n = np.ones((4, 2), dtype="float32") / np.sqrt(2)
     clusters = [dict(idxs=[0, 2, 3], _pick=[0, 2]), dict(idxs=[1], _pick=[1])]
     stats, why, said = {}, {}, []
-    C._drop_copies(clusters, [2, 1], rec, emb_n, {"kind": "oneshot"},
+    copies._drop_copies(clusters, [2, 1], rec, emb_n, {"kind": "oneshot"},
                    lambda idxs, want: list(idxs)[:want], stats, why, log=said.append)
     assert clusters[0]["_pick"] == [2, 3] and clusters[0]["idxs"] == [2, 3]   # the cut went; 3 filled in
     assert clusters[1]["_pick"] == [1]

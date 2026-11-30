@@ -131,7 +131,7 @@ class _Row:
 
 def _run_select(tmp_path, monkeypatch, rows, store_data, category="KICKS"):
     import fourier.db.session as dbs
-    from fourier.packs import curate
+    from fourier.packs.curate import gate
 
     store = str(tmp_path / "ratings.json")
     s = load_store(store)
@@ -157,7 +157,7 @@ def _run_select(tmp_path, monkeypatch, rows, store_data, category="KICKS"):
     id2row = {r.id: i for i, r in enumerate(rows)}
     cfg = {"noise": r"^\b$", "kind": "oneshot", "loop_guard": False, "no_vendor_cap": True,
            "near_dup_cos": 1.0}
-    rec, _fm, _st = curate._select_records(rows, cfg, E, id2row, homes=None, support=None,
+    rec, _fm, _st = gate._select_records(rows, cfg, E, id2row, homes=None, support=None,
                                            category=category)
     return [d["path"] for d in rec]
 

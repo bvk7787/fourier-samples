@@ -3,14 +3,18 @@ import numpy as np
 
 import pytest
 
-from fourier.packs.curate import (
-    _quality, _prune_near_dups, _note_window, NOTE_WINDOW_DEFAULT,
-    _loop_guard_mode, _is_mislabeled_loop, _has_drum_tag, _family_veto,
-    _name_override, _override_subs_for, _name_override_rule, _pack_key2,
-    _cap_group_spread, _filename_bpms, _bar_fit, _resolve_tempo, _tempo_band_groups,
-    _with_pins, _restore_pins, _tempo_lead, _fold_tempo, _is_loop_row, _row_override,
-    _sibling_key, _MisfiledIndex,
-)
+from fourier.packs.curate.gate import _quality, _cap_group_spread, _restore_pins, _row_override
+from fourier.packs.curate.copies import _prune_near_dups
+from fourier.packs.curate.guards import _note_window, NOTE_WINDOW_DEFAULT, _loop_guard_mode, _is_mislabeled_loop
+from fourier.packs.curate.homes import _has_drum_tag, _family_veto
+from fourier.packs.curate.fetch import _name_override, _override_subs_for, _name_override_rule
+from fourier.packs.curate.notes import _pack_key2, _sibling_key
+from fourier.packs.curate.tempo import _filename_bpms, _bar_fit, _resolve_tempo, _fold_tempo
+from fourier.packs.curate.families import _tempo_band_groups
+from fourier.packs.curate.category import _with_pins
+from fourier.packs.naming import tempo_lead as _tempo_lead
+from fourier.packs.rules import _is_loop_row
+from fourier.packs.curate.reach import _MisfiledIndex
 
 
 def test_quality_full_when_clean():
@@ -375,7 +379,7 @@ def test_sibling_key_spans_pack_twin_folders():
 
 
 def test_filename_tempo_wins():
-    from fourier.packs.curate import _resolve_tempo
+    from fourier.packs.curate.tempo import _resolve_tempo
     # explicit bpm: as written when the loop is whole beats at it (16 at 92)
     assert _resolve_tempo("Shuffle Drum Loop 92 bpm.wav", 16 * 60 / 92, 90.0, None) == (92.0, "name")
     # ...snapped to the length when it is then whole bars within 3% (16 beats at 90.06)
@@ -391,7 +395,7 @@ def test_filename_tempo_wins():
 def test_level_folder_pulls_outliers_to_the_edge(tmp_path):
     import numpy as np
     import soundfile as sf
-    from fourier.packs.curate import _level_folder, _short_term_db
+    from fourier.packs.curate.audio import _level_folder, _short_term_db
     sr = 8000
     fam = tmp_path / "f"
     fam.mkdir()
@@ -417,7 +421,7 @@ def test_level_folder_pulls_outliers_to_the_edge(tmp_path):
 def test_grid_offset_and_rotation(tmp_path):
     import numpy as np
     import soundfile as sf
-    from fourier.packs.curate import _grid_offset, _rotate_and_slice
+    from fourier.packs.curate.audio import _grid_offset, _rotate_and_slice
     sr, bpm = 44100, 120
     six = 60 / bpm / 4
     n = int(32 * six * sr)
@@ -463,7 +467,7 @@ def _hits(n_six, six, sr, shift_of):
 def test_early_hits_rotate_onto_the_grid(tmp_path):
     """A loop cut late (every hit 25 ms early) rotates the other way and lands on the grid."""
     import soundfile as sf
-    from fourier.packs.curate import _grid_offset, _rotate_and_slice
+    from fourier.packs.curate.audio import _grid_offset, _rotate_and_slice
     sr, bpm = 44100, 120
     six = 60 / bpm / 4
     y = _hits(32, six, sr, lambda k: -0.025)
@@ -478,7 +482,7 @@ def test_early_hits_rotate_onto_the_grid(tmp_path):
 def test_pushed_groove_is_not_rotated():
     """A break that opens on its downbeat with some hits pushed ahead of the beat is feel,
     not a bad cut: it stays as it is (rotating it would move the downbeat late)."""
-    from fourier.packs.curate import _grid_offset
+    from fourier.packs.curate.audio import _grid_offset
     sr, bpm = 44100, 167
     six = 60 / bpm / 4
     y = _hits(32, six, sr, lambda k: 0.0 if k % 8 == 0 else -0.026)   # 3 in 4 beats pushed
@@ -490,7 +494,7 @@ def test_late_start_rotates_to_the_downbeat_not_past_it(tmp_path):
     to the downbeat (about 14 ms), not by the hits' median, which would cut the front of the
     downbeat off and move it to the end."""
     import soundfile as sf
-    from fourier.packs.curate import _grid_offset, _rotate_and_slice
+    from fourier.packs.curate.audio import _grid_offset, _rotate_and_slice
     sr, bpm = 44100, 120
     six = 60 / bpm / 4
     import numpy as np
@@ -511,7 +515,7 @@ def test_silent_lead_in_rotates_past_the_sixteenth_cap():
     """30 ms of silence before the downbeat at 175 BPM is more than 0.3 of a 16th, but a
     silent lead-in is a late cut, not an early hit: it rotates to the downbeat."""
     import numpy as np
-    from fourier.packs.curate import _grid_offset
+    from fourier.packs.curate.audio import _grid_offset
     sr, bpm = 44100, 175
     six = 60 / bpm / 4
     y = _hits(32, six, sr, lambda k: 0.030)
@@ -527,7 +531,7 @@ def test_loops_are_counted_at_their_folder_tempo(tmp_path):
     """A break Sononym read at half time is filed at the folded tempo; its bars are counted
     there too (2 bars at 160, not 1 at 80)."""
     import soundfile as sf
-    from fourier.packs.curate import _loop_tempo, _slice_fields
+    from fourier.packs.curate.audio import _loop_tempo, _slice_fields
     sr, bpm = 44100, 160.0
     six = 60 / bpm / 4
     p = tmp_path / "Break Loop.wav"
@@ -544,7 +548,7 @@ def test_named_note_contradicted_by_the_audio_keeps_pitch_and_name(tmp_path):
     import os
     import numpy as np
     import soundfile as sf
-    from fourier.packs.curate import _check_name_pitches, _name_root_pc, _pitch_conflicts, _retune_shift
+    from fourier.packs.curate.notes import _check_name_pitches, _name_root_pc, _pitch_conflicts, _retune_shift
     sr = 44100
     t = np.arange(int(1.5 * sr)) / sr
 
@@ -575,7 +579,7 @@ def test_hard_start_faded_in_and_loop_point_joins_through_zero():
     """A hit that starts at full level is faded in over half a millisecond; a loop fades both
     ends, so it neither clicks when triggered nor at its loop point."""
     import numpy as np
-    from fourier.packs.curate import _edge_fades, _process_audio
+    from fourier.packs.curate.audio import _edge_fades, _process_audio
     sr = 44100
     t = np.arange(sr // 2) / sr
     hit = 0.9 * np.cos(2 * np.pi * 50 * t) * np.exp(-8 * t)            # sample 0 at 0.9
@@ -592,7 +596,7 @@ def test_long_quiet_tail_trimmed_at_minus_50_of_peak():
     """A decay's last stretch under -50 dB of the peak is cut (a long decay would keep
     seconds of inaudible tail)."""
     import numpy as np
-    from fourier.packs.curate import _process_audio
+    from fourier.packs.curate.audio import _process_audio
     sr = 22050
     t = np.arange(sr * 6) / sr
     y = 0.8 * np.sin(2 * np.pi * 220 * t) * np.exp(-2.0 * t)             # -50 dB at ~2.9 s
@@ -604,7 +608,7 @@ def test_band_overflow_follows_the_previous_build():
     """Overflow slots on a tie between two bands' folders (a wind and a plucked one): a one-file
     change in one pool (which near-dup the previous build kept) would tip it and swap a file
     every build. With the previous build's counts the split holds either way."""
-    from fourier.packs.curate import _allocate_banded
+    from fourier.packs.curate.families import _allocate_banded
     from fourier.packs.curate_config import CATEGORIES
     sh = CATEGORIES["ACOUSTIC"]["band_share"]
     keys = ["string", "string", "wind", "wind", "plucked", "plucked", "mallet", "mallet"]
@@ -620,7 +624,7 @@ def test_peaky_loop_limited_up_to_3db_toward_minus_20():
     """A loop whose one hot transient stops it short of -20 dBFS RMS gets up to 3 dB of that
     peak limited; the peak stays at the -1 dBFS ceiling."""
     import numpy as np
-    from fourier.packs.curate import _normalize, _rms_db
+    from fourier.packs.curate.audio import _normalize, _rms_db
     sr = 44100
     t = np.arange(sr * 2) / sr
     y = 0.08 * np.sin(2 * np.pi * 110 * t)
@@ -636,7 +640,7 @@ def test_peaky_loop_limited_up_to_3db_toward_minus_20():
 def test_drum_folder_loudest_hits_come_down_to_median_plus_3(tmp_path):
     import numpy as np
     import soundfile as sf
-    from fourier.packs.curate import _level_folder, _short_term_db
+    from fourier.packs.curate.audio import _level_folder, _short_term_db
     sr = 44100
     t = np.arange(int(sr * 0.3)) / sr
     fam = tmp_path / "f"
@@ -659,7 +663,7 @@ def test_rootless_tonal_one_shot_retuned_by_pyin(tmp_path):
     by its pYIN pitch; a noise hit stays as it is."""
     import numpy as np
     import soundfile as sf
-    from fourier.packs.curate import _fill_roots
+    from fourier.packs.curate.notes import _fill_roots
     sr = 44100
     t = np.arange(int(1.5 * sr)) / sr
     pad = tmp_path / "Warm Pad 3.wav"
@@ -678,7 +682,7 @@ def test_flipped_stereo_keeps_its_louder_channel(tmp_path):
     channel. Ordinary wide stereo is left alone."""
     import numpy as np
     import soundfile as sf
-    from fourier.packs.curate import _fix_phase, phase_stats
+    from fourier.packs.curate.audio import _fix_phase, phase_stats
     sr = 44100
     t = np.arange(sr // 4) / sr
     s = 0.7 * np.exp(-20 * t) * np.sin(2 * np.pi * 900 * t)
@@ -703,7 +707,7 @@ def test_drums_are_held_to_a_stricter_phase_line(tmp_path):
     near flip is fixed. Uncorrelated wide noise stays stereo even as a drum."""
     import numpy as np
     import soundfile as sf
-    from fourier.packs.curate import _fix_phase, phase_stats
+    from fourier.packs.curate.audio import _fix_phase, phase_stats
     from fourier.packs.curate_config import phase_fix_limits
     sr = 44100
     n = sr // 4
@@ -731,7 +735,7 @@ def test_drums_are_held_to_a_stricter_phase_line(tmp_path):
 def test_detected_root_renames_the_note_in_the_name():
     """Saw2D1-env5-mod8, retuned -2 by its detected D, plays C: the name says C1; a token
     that isn't the detected note (mod8, env5) stays."""
-    from fourier.packs.curate import _renamed_detected_note
+    from fourier.packs.curate.notes import _renamed_detected_note
     assert _renamed_detected_note("Saw2D1-env5-mod8", -2.0, 38.1) == "Saw2C1-env5-mod8"
     assert _renamed_detected_note("Tri2D2-env1", -2.0, 50.0) == "Tri2C2-env1"
     assert _renamed_detected_note("Bass_E1_x", -4.0, 38.0) == "Bass_E1_x"          # E isn't the D it plays
@@ -742,7 +746,7 @@ def test_kick_lead_of_low_noise_is_trimmed(tmp_path):
     """20 ms of low noise above the -50 dB floor before a kick is trimmed
     on the RMS envelope at HIT_LEAD_FLOOR_DB."""
     import numpy as np
-    from fourier.packs.curate import _process_audio
+    from fourier.packs.curate.audio import _process_audio
     from fourier.packs.curate_config import CATEGORIES
     sr = 44100
     t = np.arange(int(sr * 0.3)) / sr
@@ -759,7 +763,7 @@ def test_phase_fix_trims_the_kept_channels_tail(tmp_path):
     the one it keeps: no quiet past -50 dB of its peak."""
     import numpy as np
     import soundfile as sf
-    from fourier.packs.curate import TAIL_PEAK_FLOOR_DB, _fix_phase, _rms_env, _sustained_above
+    from fourier.packs.curate.audio import TAIL_PEAK_FLOOR_DB, _fix_phase, _rms_env, _sustained_above
     sr = 44100
     t = np.arange(int(sr * 1.5)) / sr
     loud = 0.8 * np.sin(2 * np.pi * 800 * t) * np.exp(-6 * t)          # -50 dB at ~0.96 s: 0.5 s of quiet

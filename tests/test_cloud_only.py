@@ -104,6 +104,7 @@ def _kicks(monkeypatch, tmp_path, n=8):
     sf = pytest.importorskip("soundfile")
     pytest.importorskip("sklearn")
     from fourier.packs import curate
+    from fourier.packs.curate import category, prompts as curate_prompts
     dim = 16
     rng = np.random.default_rng(3)
     emb = rng.standard_normal((n, dim)).astype("float32")
@@ -116,11 +117,11 @@ def _kicks(monkeypatch, tmp_path, n=8):
         rec.append(dict(id=i, row=i, path=str(p), pack=f"V{i}", clip=0, br=0.5, atk=10.0,
                         dec=300.0, sub=0.1, noi=0.3, har=0.7, cr=4.0, tune=None, bpm=None,
                         bpm_src=None, bpm_fold=None, sup=1, qual=1.0, fav=0, ab=[], vendor=f"V{i}"))
-    monkeypatch.setattr(curate, "index_stale", lambda s: (False, n, n))
-    monkeypatch.setattr(curate, "load_index", lambda: (np.arange(n), emb))
-    monkeypatch.setattr(curate, "_fetch_rows", lambda *a, **k: [])
-    monkeypatch.setattr(curate, "_select_records", lambda *a, **k: (list(rec), set(), dict(twins=0)))
-    monkeypatch.setattr(curate, "embed_text",
+    monkeypatch.setattr(category, "index_stale", lambda s: (False, n, n))
+    monkeypatch.setattr(category, "load_index", lambda: (np.arange(n), emb))
+    monkeypatch.setattr(category, "_fetch_rows", lambda *a, **k: [])
+    monkeypatch.setattr(category, "_select_records", lambda *a, **k: (list(rec), set(), dict(twins=0)))
+    monkeypatch.setattr(curate_prompts, "embed_text",
                         lambda t: np.random.default_rng(abs(hash(t)) % 2**32).standard_normal(dim)
                         .astype("float32"))
 
@@ -157,9 +158,9 @@ def test_a_pick_that_wont_download_stops_the_build_before_it_writes(monkeypatch,
     old.parent.mkdir(parents=True)
     old.write_bytes(b"previous build")
     _cloud(monkeypatch, paths[:3], stuck=[paths[1]])
-    from fourier.packs import curate
+    from fourier.packs.curate import category
     exported = []
-    monkeypatch.setattr(curate.shutil, "copy2", lambda *a, **k: exported.append(a))
+    monkeypatch.setattr(category.shutil, "copy2", lambda *a, **k: exported.append(a))
     with pytest.raises(CloudOnlySources) as e:
         build(master, [])
     assert e.value.paths == [paths[1]]
@@ -171,6 +172,7 @@ def test_a_pick_that_wont_download_stops_the_build_before_it_writes(monkeypatch,
 
 def test_a_worker_hands_the_stop_to_the_parent(monkeypatch):
     from fourier.packs import curate
+    from fourier.packs.curate import parallel, prompts as curate_prompts
     from fourier.db import session as S
 
     class Scope:
@@ -180,15 +182,15 @@ def test_a_worker_hands_the_stop_to_the_parent(monkeypatch):
         def __exit__(self, *a):
             return False
     monkeypatch.setattr(S, "session_scope", lambda: Scope())
-    monkeypatch.setitem(curate._WORKER, "homes", {})
-    monkeypatch.setitem(curate._WORKER, "support", {})
-    monkeypatch.setitem(curate._WORKER, "votes", {})
-    monkeypatch.setitem(curate._WORKER, "opts", {})
+    monkeypatch.setitem(curate_prompts._WORKER, "homes", {})
+    monkeypatch.setitem(curate_prompts._WORKER, "support", {})
+    monkeypatch.setitem(curate_prompts._WORKER, "votes", {})
+    monkeypatch.setitem(curate_prompts._WORKER, "opts", {})
 
     def stuck(*a, **k):
         raise CloudOnlySources(["/lib/a.wav"])
     monkeypatch.setattr(curate, "build_taxonomy", stuck)
-    cat, summary, entries, err, _lines = curate._worker_build("KICKS", "/tmp/x")
+    cat, summary, entries, err, _lines = parallel._worker_build("KICKS", "/tmp/x")
     assert isinstance(err, CloudOnlySources) and summary is None
 
     class Ex:
@@ -196,9 +198,9 @@ def test_a_worker_hands_the_stop_to_the_parent(monkeypatch):
 
         def shutdown(self, wait=True, cancel_futures=False):
             Ex.shut = True
-    curate._stop_on_unsafe(Ex(), "some other failure")             # an ordinary failure: no stop
+    parallel._stop_on_unsafe(Ex(), "some other failure")             # an ordinary failure: no stop
     with pytest.raises(CloudOnlySources):
-        curate._stop_on_unsafe(Ex(), err)
+        parallel._stop_on_unsafe(Ex(), err)
     # leaving the pool cancels the rest and ends the running workers (process_pool), which
     # an earlier shutdown() here kept it from doing
     assert not Ex.shut

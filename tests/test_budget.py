@@ -1,7 +1,9 @@
 """Unit tests for the budget/vendor/naming primitives (pure functions, no DB)."""
 from collections import Counter
 
-from fourier.packs.curate import _allocate_budget, _cap_vendor_share, _note_name, _family_kmin
+from fourier.packs.curate.families import _allocate_budget, _family_kmin
+from fourier.packs.curate.gate import _cap_vendor_share
+from fourier.packs.naming import note_name as _note_name
 
 
 def test_allocate_budget_hits_budget_when_room():

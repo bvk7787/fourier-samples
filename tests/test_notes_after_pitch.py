@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 
 from fourier.packs import curate as C
+from fourier.packs.curate import category, homes, notes, parallel, tempo, prompts
 from fourier.packs import why_log
 from fourier.packs.curate_config import BPM_KEY_NAME_RE, BPM_NAME_RE
 
@@ -23,11 +24,11 @@ def test_retune_conflicts_reads_the_c_a_pitch_check_renamed_it_for():
     a1 = dict(path=f"{LIB}/Acme/Zorbl Pad/Zorbl Pad A1.wav", retune=3.0, root_src="name", tune=None, id=1)
     c3 = dict(path=f"{LIB}/Acme/Zorbl Pad/Zorbl Pad C3.wav", retune=-5.81, root_src="pyin",
               root_midi=41.8, tune=41.8, id=2)
-    assert C._retune_conflicts([[0, 1]], [a1, c3]) == {}             # read as a C3: no clash
+    assert notes._retune_conflicts([[0, 1]], [a1, c3]) == {}             # read as a C3: no clash
     c3["renote"] = 36
-    assert C._retune_conflicts([[0, 1]], [a1, c3]) == {1: 0}         # on C2: the larger shift leaves
+    assert notes._retune_conflicts([[0, 1]], [a1, c3]) == {1: 0}         # on C2: the larger shift leaves
     why: dict = {}
-    C._why_one_note({1: 0}, [a1, c3], why)
+    notes._why_one_note({1: 0}, [a1, c3], why)
     assert why == {2: ["Zorbl Pad A1.wav", "C2"]}
 
 
@@ -36,7 +37,7 @@ def test_across_categories_a_pyin_rooted_note_plays_the_c_its_exported_name_stat
                retune=3.0, root_src="name")
     syn = dict(family="x", out="x/Zorbl Pad C2.wav", src=f"{LIB}/Acme/Zorbl Pad/Zorbl Pad C3.wav",
                retune=-5.81, root_src="pyin", root_midi=41.8)
-    got = C._cross_one_note([("SUB", {}, [sub]), ("SYNTH", {}, [syn])], roots=({}, {}), prev={})
+    got = parallel._cross_one_note([("SUB", {}, [sub]), ("SYNTH", {}, [syn])], roots=({}, {}), prev={})
     assert got == {"SYNTH": {syn["src"]: ("SUB", sub["src"], "C2")}}
 
 
@@ -55,17 +56,17 @@ def _pads(monkeypatch, tmp_path, pitches):
         p.parent.mkdir(parents=True, exist_ok=True)
         sf.write(str(p), np.full(64, 0.01 * (i + 1)), 44100, subtype="PCM_16")
         son, heard[str(p)] = pitches.get(name, (None, None))
-        rt, src = C._retune_shift("PADS", name, son)
+        rt, src = notes._retune_shift("PADS", name, son)
         rec.append(dict(id=i, row=i, path=str(p), pack="Acme", clip=0, br=0.5, atk=10.0,
                         dec=300.0, sub=0.1, noi=0.3, har=0.7, cr=4.0, tune=son, bpm=None,
                         bpm_src=None, bpm_fold=None, sup=1, qual=1.0, fav=0, ab=[], vendor="Acme",
-                        retune=rt, root_src=src, name_pc=C._name_root_pc(name)))
-    monkeypatch.setattr(C, "_detect_pitch", lambda path: heard.get(str(path)))
-    monkeypatch.setattr(C, "index_stale", lambda s: (False, n, n))
-    monkeypatch.setattr(C, "load_index", lambda: (np.arange(n), emb))
-    monkeypatch.setattr(C, "_fetch_rows", lambda *a, **k: [])
-    monkeypatch.setattr(C, "_select_records", lambda *a, **k: (list(rec), set(), dict(twins=0)))
-    monkeypatch.setattr(C, "embed_text", lambda t: np.random.default_rng(abs(hash(t)) % 2**32)
+                        retune=rt, root_src=src, name_pc=notes._name_root_pc(name)))
+    monkeypatch.setattr(notes, "_detect_pitch", lambda path: heard.get(str(path)))
+    monkeypatch.setattr(category, "index_stale", lambda s: (False, n, n))
+    monkeypatch.setattr(category, "load_index", lambda: (np.arange(n), emb))
+    monkeypatch.setattr(category, "_fetch_rows", lambda *a, **k: [])
+    monkeypatch.setattr(category, "_select_records", lambda *a, **k: (list(rec), set(), dict(twins=0)))
+    monkeypatch.setattr(prompts, "embed_text", lambda t: np.random.default_rng(abs(hash(t)) % 2**32)
                         .standard_normal(dim).astype("float32"))
     from .test_cloud_only import _cloud
     _cloud(monkeypatch, [])
@@ -132,7 +133,7 @@ def test_a_tempo_then_a_bare_key_marks_a_phrase(name, marked):
 def test_a_bare_key_after_a_tempo_marks_a_loop_only_at_whole_bars(name, dur, named):
     """Multisampled one-shots are named a number, then the note ("Keys 126 Eb"), so a bare key
     after a tempo keeps a file out of the one-shot folders only when it's whole bars long."""
-    assert C._bpm_named(name, dur) is named
+    assert tempo._bpm_named(name, dur) is named
 
 
 def test_a_tempo_and_key_named_bass_loop_is_a_phrase():
@@ -142,6 +143,6 @@ def test_a_tempo_and_key_named_bass_loop_is_a_phrase():
     r = SimpleNamespace(path=f"{LIB}/Acme/Bass/{fn}", rel_path=f"Acme/Bass/{fn}", filename=fn,
                         duration_s=8 * 60 / 130, ableton_tags="[]", classes="[]", categories='["Tone Bass"]',
                         bpm=None, tempo_bpm=None)
-    assert C._phrase_marked(r.rel_path, fn, False) == "name"
-    assert C._is_phrase(r)
-    assert C._phrase_role(fn, r.rel_path) == "bass"
+    assert homes._phrase_marked(r.rel_path, fn, False) == "name"
+    assert homes._is_phrase(r)
+    assert homes._phrase_role(fn, r.rel_path) == "bass"

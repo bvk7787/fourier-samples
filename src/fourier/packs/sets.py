@@ -45,7 +45,7 @@ KIT_COUNT = 24             # kits kept: acoustic kits, then drum machines, then 
 # Kits (so the sets don't lean too hard on particular drum machines, the library's
 # acoustic kits come first): every acoustic kit
 # pack that has the parts comes first (each gets its slots pinned into the build, see
-# curate._kit_source_pins), then at most KIT_MACHINE_MAX drum machines, then pack kits.
+# curate.gate._kit_source_pins), then at most KIT_MACHINE_MAX drum machines, then pack kits.
 KIT_ACOUSTIC_PACKS = _setting("KIT_ACOUSTIC_PACKS", re.compile(r"(?!)", re.I))   # library: acoustic kit packs (none by default)
 KIT_ACOUSTIC_MAX = 10
 KIT_MACHINE_MAX = 10
@@ -185,7 +185,7 @@ def kit_level_db(y, sr):
     """A kit slot's level as it plays: the loudest window of a level-keeping mono downmix
     (for stereo, about the channels' own level). The plain L+R average reads a wide hat or
     crash up to 3 dB quiet, so its slot would play over its role on a mono device."""
-    from .curate import _short_term_db          # (its downmix: curate._level_mono)
+    from .curate import _short_term_db          # (its downmix: curate.audio._level_mono)
     if not y.size:
         return float("-inf")
     return _short_term_db(np.asarray(y), sr)

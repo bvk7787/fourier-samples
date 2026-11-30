@@ -7,16 +7,16 @@ from fourier import taxonomy as T
 
 
 def test_the_taxonomy_feeds_the_constants():
-    from fourier.packs import curate as C
+    from fourier.packs.curate import gate, homes
     from fourier.packs import curate_config as cc
     from fourier.packs import naming as N
     assert cc.CATEGORY_ORDER == T.order() and set(cc.CATEGORIES) == set(T.order())
     for name, cfg in cc.CATEGORIES.items():
         assert (cfg["kind"], cfg["labels"]) == (T.kind(name), T.labels(name))
     assert cc.KICK_PHRASES == T.prompts("KICKS") and cc.BREAK_ANTI_PHRASES == T.anti("DRUMLOOPS")
-    assert C.KIT_CATS == T.with_role("kit") and N.MELODIC_CATS == T.with_role("melodic")
+    assert homes.KIT_CATS == T.with_role("kit") and N.MELODIC_CATS == T.with_role("melodic")
     assert cc.SET_TOGETHER_SKIP == T.with_role("no_sets") and N.CATEGORY_NOUN["SUB"] == "bass"
-    assert C.WAVES_CATEGORY == "WAVES" and cc.PHRASES_CATEGORY == "PHRASES"
+    assert gate.WAVES_CATEGORY == "WAVES" and cc.PHRASES_CATEGORY == "PHRASES"
 
 
 @pytest.fixture

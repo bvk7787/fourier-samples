@@ -3,21 +3,22 @@ import os
 from types import SimpleNamespace
 
 from fourier.metadata.rows import CANDIDATE_FIELDS
-from fourier.packs import curate as C
+from fourier.packs.curate import gate
+from fourier.packs import rules
 from fourier.packs import sets as S
 
 
 def test_a_hat_sounds_for_its_attack_and_decay_within_the_file():
-    assert C._hat_seconds(1.36, 9.0, 95.0) == 0.104            # a short hit in a long file
-    assert C._hat_seconds(0.5, 20.0, 900.0) == 0.5             # never past the file's end
-    assert C._hat_seconds(0.8, None, None) == 0.8              # not analyzed: the file's length
-    assert C._hat_seconds(None, None, 120.0) == 0.12
+    assert rules._hat_seconds(1.36, 9.0, 95.0) == 0.104            # a short hit in a long file
+    assert rules._hat_seconds(0.5, 20.0, 900.0) == 0.5             # never past the file's end
+    assert rules._hat_seconds(0.8, None, None) == 0.8              # not analyzed: the file's length
+    assert rules._hat_seconds(None, None, 120.0) == 0.12
 
 
 def test_a_short_hat_in_a_long_file_is_closed():
-    assert C._hat_band("Qzv Hat 3.wav", C._hat_seconds(1.36, 9.0, 95.0)) == "closed"
-    assert C._hat_band("Qzv Hat 3.wav", C._hat_seconds(1.36, 9.0, 600.0)) == "open"
-    assert C._hat_band("Qzv Open Hat Vqx.wav", C._hat_seconds(1.36, 9.0, 95.0)) == "open"   # the name decides
+    assert rules._hat_band("Qzv Hat 3.wav", rules._hat_seconds(1.36, 9.0, 95.0)) == "closed"
+    assert rules._hat_band("Qzv Hat 3.wav", rules._hat_seconds(1.36, 9.0, 600.0)) == "open"
+    assert rules._hat_band("Qzv Open Hat Vqx.wav", rules._hat_seconds(1.36, 9.0, 95.0)) == "open"   # the name decides
 
 
 def _row(**kw):
@@ -29,7 +30,7 @@ def _row(**kw):
 
 
 def test_the_build_bands_a_hat_on_its_sounding_length():
-    rec = lambda r: C._mkrec(r, "Acme/Qzv", r.rel_path, "HATS", None, {1: 0})
+    rec = lambda r: gate._mkrec(r, "Acme/Qzv", r.rel_path, "HATS", None, {1: 0})
     assert rec(_row(attack_time_ms=9.0, decay_time_ms=95.0))["band"] == "closed"
     assert rec(_row(attack_time_ms=9.0, decay_time_ms=700.0))["band"] == "open"
     assert rec(_row())["band"] == "open"                       # no decay: the file's length, as before
@@ -37,9 +38,9 @@ def test_the_build_bands_a_hat_on_its_sounding_length():
 
 def test_a_cl_hat_is_closed():
     for n in ("zq_cl_hat_b2", "Qx_clhat_loose", "Vqx ClHH 2", "Acme Cl HiHat 3", "QX cl-hi-hat"):
-        assert C._hat_band(f"{n}.wav", 1.0) == "closed", n
+        assert rules._hat_band(f"{n}.wav", 1.0) == "closed", n
     for n in ("Clap Hat Vqx", "Click Hat Qzv", "Cyclhat Vqx", "Uncl_hat Qzv"):    # not the token
-        assert C._hat_band(f"{n}.wav", 1.0) == "open", n
+        assert rules._hat_band(f"{n}.wav", 1.0) == "open", n
 
 
 H = lambda n: ("HATS", dict(src=f"/x/{n}.wav", out=f"f/{n}.wav"))      # noqa: E731
@@ -87,5 +88,5 @@ def test_acoustic_kit_pins_follow_the_same_pick(monkeypatch):
     monkeypatch.setattr(S, "KIT_ACOUSTIC_PACKS", re.compile(r"^Acme/Qzv"))
     toms = ("Qzv Tom Low 1", "Qzv Tom Low 4", "Qzv Tom Low 7", "Qzv Tom Mid 2", "Qzv Tom Mid 5")
     rec = [dict(path=f"/x/SampleLibrary/Acme/Qzv/{n}.wav") for n in toms]
-    assert C._kit_source_pins(rec, "TOMS") == 2
+    assert gate._kit_source_pins(rec, "TOMS") == 2
     assert [os.path.basename(d["path"]) for d in rec if d.get("pin")] == ["Qzv Tom Low 4.wav", "Qzv Tom Mid 2.wav"]

@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-from fourier.packs import curate as C
+from fourier.packs.curate import notes
 from fourier.packs import why_log
 from fourier.packs.verify import FAIL, PASS, WARN
 from fourier.packs.verify.audio import check_audio
@@ -206,8 +206,8 @@ def test_a_pyin_fill_never_lands_on_a_c_its_numbered_set_plays(monkeypatch):
            for n, r in ((59, 58.8), (61, 60.8), (62, 61.8))]
     rec += [dict(path=f"{lead} 060.wav", retune=None, tune=None), dict(path=f"{lead} 070.wav", retune=None, tune=None)]
     heard = {"Qzv Lead 060.wav": 59.9, "Qzv Lead 070.wav": 69.9}
-    monkeypatch.setattr(C, "_detect_pitch", lambda p: heard.get(p.rsplit("/", 1)[-1]))
-    assert C._fill_roots("SYNTH", list(range(len(rec))), rec) == 1
+    monkeypatch.setattr(notes, "_detect_pitch", lambda p: heard.get(p.rsplit("/", 1)[-1]))
+    assert notes._fill_roots("SYNTH", list(range(len(rec))), rec) == 1
     assert rec[3]["retune"] is None                         # C4: Lead 059 / 061 / 062 play it
     assert rec[4]["retune"] == pytest.approx(2.1) and rec[4]["root_src"] == "pyin"   # C5: free
 

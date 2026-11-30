@@ -1,5 +1,5 @@
 """What a sample's path and Fourier's own measurements say about it, for curation's name
-rules (packs/rules.py, packs/curate.py) and the resolver's one-shot / loop
+rules (packs/rules.py, packs/curate/) and the resolver's one-shot / loop
 (metadata/resolve.py). Sononym classifies; these read the words of a file's name and folders
 (config/providers/path.yaml) and its shape from the audio.
 

@@ -74,14 +74,14 @@ def test_prune_keeps_linked_and_recent(tmp_path):
 
 
 def test_fingerprint_sees_default_arguments(monkeypatch):
-    from fourier.packs import curate as C
+    from fourier.packs.curate import audio
     A._FP = None
     a = A.dsp_fingerprint()
-    old = C._end_fade.__defaults__
-    monkeypatch.setattr(C._end_fade, "__defaults__", tuple(x + 1 if isinstance(x, (int, float)) else x for x in old))
+    old = audio._end_fade.__defaults__
+    monkeypatch.setattr(audio._end_fade, "__defaults__", tuple(x + 1 if isinstance(x, (int, float)) else x for x in old))
     A._FP = None
     assert A.dsp_fingerprint() != a
-    monkeypatch.setattr(C._end_fade, "__defaults__", old)
+    monkeypatch.setattr(audio._end_fade, "__defaults__", old)
     A._FP = None
 
 
@@ -90,12 +90,13 @@ def test_dsp_fingerprint_sees_every_constant_the_dsp_reads():
     config); a set, list, regex or nested dict it reads would change output unseen."""
     import inspect
     import types
-    from fourier.packs import audiocache as A, curate as C
+    from fourier.packs import audiocache as A
+    from fourier.packs.curate import audio
     seen, parts, bad = set(), [], []
-    for f in (C._process_audio, C._clamp_rms, C._rms_db):
-        A._reach(f, C, seen, parts)
+    for f in (audio._process_audio, audio._clamp_rms, audio._rms_db):
+        A._reach(f, audio, seen, parts)
     for fn in seen:
-        mod = inspect.getmodule(fn) or C
+        mod = inspect.getmodule(fn) or audio
         stack, names = [fn.__code__], set()
         while stack:
             co = stack.pop()

@@ -86,7 +86,9 @@ one-shot or loop from Sononym's class; the root from Sononym's base note when it
 Homes are computed once (`compute_homes`, 3.1). Then per category: select (`_select_records`,
 3.2), cluster (PCA, then KMeans per band; clusters closer than `MERGE_COS` 0.80 merge), shape
 folders (3.3), allocate and pick (3.4), name (5) and export (6). Builds are deterministic, and
-`--jobs N` matches a serial build.
+`--jobs N` matches a serial build. The code is in `packs/curate/`, one module per stage:
+`homes.py` (3.1), `gate.py` and `guards.py` (3.2), `families.py` (3.3, 3.4), `category.py` (the
+steps in order) and `audio.py` (6).
 
 ### 3.1 Homes and routing precedence
 

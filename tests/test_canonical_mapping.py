@@ -19,7 +19,8 @@ from fourier.db.models import Sample, SononymMeta
 from fourier.metadata import providers as P
 from fourier.metadata import rows as R
 from fourier.metadata import vocab
-from fourier.packs import curate as C
+from fourier.packs import curate_config
+from fourier.packs import rules
 from fourier.packs.curate_config import CATEGORIES
 
 def _combos():
@@ -66,7 +67,7 @@ def _old_votes(classes, categories):
         if (k == "oneshot" and is_oneshot) or k == "gated":
             if any(any(sub in sc for sc in categories) for sub in OLD_CAT[cat]):
                 out.add(cat)
-        elif k == "loop" and is_loop and cat != C.PHRASES_CATEGORY:
+        elif k == "loop" and is_loop and cat != curate_config.PHRASES_CATEGORY:
             out.add(cat)
     return out
 
@@ -87,7 +88,7 @@ def test_the_taxonomy_names_only_canonical_labels():
 
 def test_votes_match_the_old_predicates_for_every_combination():
     diffs = [(x["classes"], x["categories"], sorted(_old_votes(x["classes"], x["categories"])),
-              sorted(C._classifier_votes(VOTING, _canon(x["classes"], x["categories"]))))
+              sorted(rules._classifier_votes(VOTING, _canon(x["classes"], x["categories"]))))
              for x in COMBOS]
     diffs = [d for d in diffs if d[2] != d[3]]
     assert not diffs, diffs[:5]

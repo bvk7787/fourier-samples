@@ -18,7 +18,7 @@ Sources:
 
 The build's choices (exactly what curation chose before this module existed):
 
-  tempo, a loop's  curation's chain (packs/curate._resolve_tempo): a tempo the filename states
+  tempo, a loop's  curation's chain (curate.tempo._resolve_tempo): a tempo the filename states
                    when the length agrees (or snapped to it within 3%);
                    else Sononym's tempo, else Fourier's own, each tried at x1, x2 and x0.5
                    and taken when the loop is then whole bars

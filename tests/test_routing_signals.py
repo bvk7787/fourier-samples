@@ -7,7 +7,8 @@ bass, music or effects that Live tags "Drum Loop", and sample chains, out of the
 
 import pytest
 
-from fourier.packs import curate as C
+from fourier.packs.curate import gate
+from fourier.packs import rules
 from fourier.packs.curate_config import CATEGORIES, DEMO_PATH, DRUMLOOP_STYLE_EXCLUDE, SAMPLE_CHAIN_PATH_RE
 
 from .test_curate import _loops
@@ -30,16 +31,16 @@ from .test_routing_names import _row
 ])
 def test_a_pack_prefix_yields_to_the_folder_that_names_the_drum(rel, want):
     fn = rel.rsplit("/", 1)[-1]
-    assert C._drum_named_in(fn, rel) == want, rel
+    assert rules._drum_named_in(fn, rel) == want, rel
 
 
 # --- "Oh" and a voice folder ---------------------------------------------------------------
 
 def test_oh_is_a_word_unless_written_as_the_abbreviation():
-    assert C._drum_named("Qzv_Oh_Vqx_D4.wav") is None
-    assert C._drum_named("Vqx_Oh_Zq_1.wav") is None
-    assert C._drum_named("OH Qzv 2.wav") == "HATS" and C._drum_named("oh_3.wav") == "HATS"
-    assert C._drum_named("Qzv OH.wav") == "HATS"
+    assert rules._drum_named("Qzv_Oh_Vqx_D4.wav") is None
+    assert rules._drum_named("Vqx_Oh_Zq_1.wav") is None
+    assert rules._drum_named("OH Qzv 2.wav") == "HATS" and rules._drum_named("oh_3.wav") == "HATS"
+    assert rules._drum_named("Qzv OH.wav") == "HATS"
 
 
 @pytest.mark.parametrize("rel, want", [
@@ -50,7 +51,7 @@ def test_oh_is_a_word_unless_written_as_the_abbreviation():
     ("Acme/Pack/Speech Qzv/Hat Qzv Vqx.wav", "HATS"),        # a drum word, not an abbreviation
 ])
 def test_an_abbreviation_in_a_voice_folder_is_a_word(rel, want):
-    assert C._drum_named_in(rel.rsplit("/", 1)[-1], rel) == want, rel
+    assert rules._drum_named_in(rel.rsplit("/", 1)[-1], rel) == want, rel
 
 
 # --- a drum word beside a tonal sound's word ---------------------------------------------------
@@ -76,7 +77,7 @@ SNARE = ({"class.oneshot", "snare"}, ["One Shot", "Snare Hit"])
     ("Clap Vqx Pad 2.wav", SNARE, "CLAPS"),
 ])
 def test_a_drum_word_beside_a_tonal_word(fn, votes, want):
-    assert C._drum_named_in(fn, f"Acme/Pack/Vqx/{fn}", *votes) == want, fn
+    assert rules._drum_named_in(fn, f"Acme/Pack/Vqx/{fn}", *votes) == want, fn
 
 
 def test_why_reads_the_classifiers_as_the_build_does(tmp_path):
@@ -108,7 +109,7 @@ def test_why_reads_the_classifiers_as_the_build_does(tmp_path):
     ("Acme/Qzv/Drum Loops/Vqx Risers/Vqx Build 127bpm.wav", False),
 ])
 def test_loops_that_are_no_drum_loops(rel, out):
-    assert C._not_drum_loop(rel) is out, rel
+    assert rules._not_drum_loop(rel) is out, rel
 
 
 @pytest.mark.parametrize("rel, chain", [
@@ -132,7 +133,7 @@ def test_the_drum_loops_leave_out_bass_loops_and_sample_chains(monkeypatch):
     rows[1].rel_path = "A/Vqx Bass Loops/Break 2 F# Sub Bass 124bpm.wav"
     rows[2].rel_path = "A/Vqx Slice Grid/Break 3 124bpm.wav"
     why = {}
-    rec, _fm, st = C._select_records(rows, CATEGORIES["DRUMLOOPS"], E, id2row, category="DRUMLOOPS", why=why)
+    rec, _fm, st = gate._select_records(rows, CATEGORIES["DRUMLOOPS"], E, id2row, category="DRUMLOOPS", why=why)
     assert {r["id"] for r in rec} == {1, 4}
     assert set(why["nondrum_gated"]) == {2} and set(why["chain_gated"]) == {3}
     assert st["nondrum_gated"] == 1 and st["chain_gated"] == 1
@@ -159,9 +160,9 @@ def test_style_exclusions_read_any_separator():
     ({"class.oneshot", "fx.noise"}, "Acme/Qzv/Vqx Effected/Vqx Wet 9.wav", True),
 ])
 def test_an_fx_folder_sound_the_classifier_calls_fx_is_no_pad(canon, rel, pads):
-    got = C._fx_folder_veto({"PADS", "FX"}, canon, rel)
+    got = rules._fx_folder_veto({"PADS", "FX"}, canon, rel)
     assert ("PADS" in got) is pads and "FX" in got, rel
-    assert C._fx_folder_veto({"SYNTH"}, canon, rel) == {"SYNTH"}
+    assert rules._fx_folder_veto({"SYNTH"}, canon, rel) == {"SYNTH"}
 
 
 # --- a Live Set's recordings -------------------------------------------------------------------

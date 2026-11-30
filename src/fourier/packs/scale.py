@@ -9,7 +9,7 @@ samples: the samples a build can place (those with a CLAP embedding, as doctor a
 CATEGORIES_OFF, after the categories and size knobs). A library with at least
 LIBRARY_PER_MASTER usable samples for each file the budgets add up to gets f = 1, and its
 build is exactly what it was before scaling existed. Below 1, per category
-(curate.build_taxonomy, its `scale` argument), with n its usable pool after the filters:
+(curate.category.build_taxonomy, its `scale` argument), with n its usable pool after the filters:
 
     budget   min(budget, n, max(round(budget x f), keep(n)))
     keep(n)  min(n, SCALED_KEEP_ALL) + round(max(0, n - SCALED_KEEP_ALL) / LIBRARY_PER_MASTER)
