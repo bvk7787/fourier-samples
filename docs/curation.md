@@ -227,7 +227,8 @@ folder per 45 files (`FOLDER_TARGET_FILES`). Cluster counts per category live in
 - **Sibling cap**: at most 3 files of one set per folder (FX 2, `SIBLING_CAP_BY_CAT`), C notes
   first, spread across MIDI 24-96; round-robin twins count once.
 - **One note per C**: two notes of a set that retune onto one C are one sound; the smaller
-  shift stays.
+  shift stays. It runs again after the pitch checks, which can move a pick onto a set-mate's C,
+  and that pass doesn't refill.
 - **Sets kept together** in one folder, outside `SET_TOGETHER_SKIP` (DRUMLOOPS, PHRASES, PIANO,
   ACOUSTIC, WAVES).
 

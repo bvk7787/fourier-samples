@@ -46,6 +46,8 @@ change the CLI or the config).
 
 ### Fixed
 
+- Two notes of a multisample set could ship on one C (`..._C2` and `..._C2_2`): the pitch checks, which run after one note per C, can retune a pick onto a C a set-mate already plays. A build now checks one note per C again after them and leaves out the larger shift without refilling, and reads a note renamed for the C pYIN hears at that C, within a category and across categories. This changes some picks.
+- A tempo then a bare key with its sharp or flat (`Qzv_130_D#`, `Qzv 128 Eb`) now marks a loop when the file is whole bars long at that tempo, so a loop named that way leaves the one-shot folders for PHRASES. Multisampled one-shots named a number then a note (`Keys 127 Eb`, `Bass 101 F#`) stay where they are, and so does a bare natural letter (`Qzv 120 C`). This changes some picks.
 - A copy's or a note's keeper could drop out when its folder picked again in a later round of the copy prune or one note per C, so verify failed on files left out for a keeper the master didn't hold. A fresh build now keeps those keepers, which changes some picks.
 - Verify no longer fails three things the build does on purpose: an organ-named wavetable frame in WAVES, a loop-folder file in a tonal one-shot folder whose source is within the 4 s gate but whose retuned export runs longer, and two notes of a set three octaves apart that pYIN read in the wrong octave (verify now takes a pYIN-rooted note's C from its exported name, as the build numbers it). No file moves.
 - `fourier build --base vN` works without rsync (#103).

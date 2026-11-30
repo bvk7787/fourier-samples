@@ -632,9 +632,9 @@ def _set_notes_on_c(ctx, ents):
             continue              # (a set's notes not retuned count only toward reading it)
         if e.get("root_src") != "name" and not C._states_note(e["src"]) and e["src"] not in numbered:
             continue
-        # (the note it was retuned from: pYIN's where the build followed it, else its name's)
-        src = float(e["root_midi"]) if e.get("root_src") == "pyin" and e.get("root_midi") is not None \
-            else C._name_root_midi(os.path.basename(e["src"]))
+        # (the note it was retuned from: its name's where the name states one, as the build
+        # tells a set's notes apart (curate._retune_conflicts), else pYIN's)
+        src = C._name_root_midi(os.path.basename(e["src"]))
         if src is None and e.get("root_midi") is not None:
             src = float(e["root_midi"])
         k = _id.set_key(e["src"]) or numbered.get(e["src"])
@@ -643,8 +643,9 @@ def _set_notes_on_c(ctx, ents):
         # (the C it plays: its exported name's, which the build numbers from the name's octave
         # (curate's renote); pYIN can read a whole set an octave or more off, so its root
         # plus the retune can name the wrong C)
-        on = C._name_root_midi(os.path.basename(e["out"])) if e.get("root_src") == "pyin" else None
-        c_midi = on if on is not None else src + e["retune"]
+        pyin = e.get("root_src") == "pyin" and e.get("root_midi") is not None
+        on = C._name_root_midi(os.path.basename(e["out"])) if pyin else None
+        c_midi = on if on is not None else (float(e["root_midi"]) if pyin else src) + e["retune"]
         groups[(k, int(round(c_midi / 12)))].append((int(round(src)), c, e))
     return groups
 
@@ -799,7 +800,7 @@ def _gone_keeps(pins: dict) -> dict:
 def check_routing(ctx):
     import soundfile as sf
     from . import curate as C
-    from .curate_config import (BPM_NAME_GUARD, BPM_NAME_RE, CATEGORIES, DUR_CAP, KEYBOARD_NAME_RE,
+    from .curate_config import (BPM_NAME_GUARD, CATEGORIES, DUR_CAP, KEYBOARD_NAME_RE,
                                 KEYS_CHORD_NAME_RE, KEYS_EXCLUDE, ORCH_PACK_EXCLUDE, PACK_HOME)
     wrong_home = [(c, e["out"]) for c, e in ctx.entries
                   if PACK_HOME.get(C._pack_of(_rel(e["src"]), e["src"]), c) != c and not ctx.pinned(c, e)]
@@ -951,7 +952,7 @@ def check_routing(ctx):
              and not ctx.pinned(c, e)]
     yield Result(FAIL if longf else PASS, "length caps hold", _fmt(longf))
     bpm = [(c, e["out"]) for c, e in ctx.entries if c in BPM_NAME_GUARD and not ctx.pinned(c, e)
-           and BPM_NAME_RE.search(os.path.basename(e["src"]))]
+           and C._bpm_named(os.path.basename(e["src"]), _build_duration(ctx, e["src"]))]
     yield Result(FAIL if bpm else PASS, "no bpm-named phrases in one-shot folders", _fmt(bpm))
     # one note of an instrument is enough: at most SIBLING_CAP files of a multisample set
     # a folder (a Keep is exempt), in the categories where it applies
