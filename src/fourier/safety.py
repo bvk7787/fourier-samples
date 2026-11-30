@@ -324,8 +324,8 @@ def check_output_place(p, what: str, kind: str, masters=()) -> Path:
     releases folder can't be, hold or sit in any of them. A renders folder can't be or hold a
     library folder; a publish root can't be one, and its releases folder can't hold one.
     Either sits inside a library folder only within the configured renders or publish
-    folder, which the library scan skips (walk.own_folders). masters: other masters to check
-    (publish --from)."""
+    folder, which the library scan skips (importer.own_rel_prefixes). masters: other masters
+    to check (publish --from)."""
     r = check_not_personal(p, what)
     try:
         from . import places as P

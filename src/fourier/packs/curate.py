@@ -617,8 +617,8 @@ KIT_CATS = _tax.with_role("kit")
 
 
 def _not_missing(session, q):
-    """q without the samples a library walk marked missing (metadata/rows.py: only when any
-    are marked, so a database no walk marked is queried as before), and without other
+    """q without the samples marked missing (metadata/rows.py: only when any are marked,
+    so a database with none marked is queried as before), and without other
     libraries' samples (rows.outside_library: only when the database holds any)."""
     from ..metadata.rows import _id_list, missing_marked, outside_library
     other = outside_library(session)
@@ -3015,9 +3015,9 @@ STICKY_SHARE = 0.5
 
 def _previous_families(category):
     """{family: set(source path)} for a category in the latest archived build
-    (builddiff.latest_archived), or {} with none: each source where it is now when a library
-    walk found it moved since (_moved_paths), so a renamed library folder keeps the same
-    picks. Cached per process."""
+    (builddiff.latest_archived), or {} with none: each source where it is now when an older
+    version's library walk found it moved since (_moved_paths), so a renamed library folder
+    keeps the same picks. Cached per process."""
     if "doc" not in _PREV_FAMS:
         doc = None
         try:
@@ -3038,9 +3038,9 @@ def _previous_families(category):
 
 
 def _moved_paths() -> dict:
-    """{old path: where it is now} for the samples a library walk found moved (the
-    missing_files rows' moved_to, importer._match_moves), a chain of moves followed to its
-    end. Empty when no walk recorded a move (a library Sononym scans: never walked)."""
+    """{old path: where it is now} for the samples an older version's library walk found
+    moved (the missing_files rows' moved_to), a chain of moves followed to its end. Empty
+    when no walk recorded a move."""
     try:
         from ..db.session import session_scope
         with session_scope() as s:
@@ -3080,7 +3080,7 @@ def _previous_sources(category) -> dict:
 
 
 def _missing_ids(session, ids) -> set:
-    """The ones of these sample ids a library walk marked missing (missing_files)."""
+    """The ones of these sample ids marked missing (missing_files)."""
     from ..metadata.rows import missing_marked
     ids = sorted({int(i) for i in ids})
     if not ids:

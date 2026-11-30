@@ -1,15 +1,8 @@
-"""
-Importer: sync Sononym DB into the fourier SQLite DB.
-
-Handles both:
-  - Sononym import (preferred path - rich metadata already computed)
-  - Filesystem scan fallback (for samples Sononym hasn't indexed)
-"""
+"""Importer: Sononym's database into Fourier's library database, with each file's hashes."""
 
 from __future__ import annotations
 
 import hashlib
-from collections import defaultdict
 import logging
 import os
 import time
@@ -20,7 +13,6 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from .. import platforms
-from ..audioio import NOT_FINITE, not_finite
 from ..db.models import Sample, SononymMeta
 from ..db.session import session_scope
 from .sononym import SononymAsset, SononymReader
@@ -192,7 +184,7 @@ _QUICK_ONLY = (f"file_hash IS NOT NULL AND file_hash = quick_hash "
                f"AND (file_size_bytes IS NULL OR file_size_bytes > {QUICK_BYTES})")
 
 
-def settle_hashes(session: Session, log_cb=None, counts: dict | None = None, ids=None) -> int:
+def settle_hashes(session: Session, log_cb=None, counts: dict | None = None) -> int:
     """Give exact identity to the rows that lack it, reading only what that needs:
     - rows whose file_hash an older version wrote into this database (db/migrations.py moves
       it to quick_hash and clears file_hash): read in full;
@@ -201,23 +193,15 @@ def settle_hashes(session: Session, log_cb=None, counts: dict | None = None, ids
       ratings, moves).
     A file whose bytes changed since its row was stored (_content_changed at first sight)
     gets its new facts and is analyzed again (counts["changed"]).
-    Runs after every scan, whichever source ran: it finds nothing to do once every such row
-    is settled. ids: the candidate rows when the caller has found them (the walk does, from
-    the facts it already read: _unsettled), else one query finds them. A file that isn't
-    there, is cloud-only, or changed since its row's time (the next change check reads it)
+    Runs after every scan: it finds nothing to do once every such row is settled. A file
+    that isn't there, is cloud-only, or changed since its row's time (the next change check reads it)
     keeps its row as it is. Returns how many files it read."""
     cols = ("SELECT id, path, file_size_bytes, quick_hash, file_hash, file_mtime_ns, duration_s, "
             "sample_rate, channels FROM samples WHERE ")
     older = "(file_hash IS NULL AND quick_hash IS NOT NULL)"
-    if ids is None:
-        rows = list(session.execute(text(
-            cols + f"{older} OR ({_QUICK_ONLY} AND quick_hash IN (SELECT quick_hash FROM samples "
-            "WHERE quick_hash IS NOT NULL GROUP BY quick_hash HAVING COUNT(*) > 1))")))
-    else:
-        rows, ids = [], sorted(ids)
-        for i in range(0, len(ids), 500):
-            chunk = ", ".join(str(int(x)) for x in ids[i:i + 500])
-            rows += list(session.execute(text(cols + f"id IN ({chunk}) AND ({older} OR ({_QUICK_ONLY}))")))
+    rows = list(session.execute(text(
+        cols + f"{older} OR ({_QUICK_ONLY} AND quick_hash IN (SELECT quick_hash FROM samples "
+        "WHERE quick_hash IS NOT NULL GROUP BY quick_hash HAVING COUNT(*) > 1))")))
     n, settled = 0, []
     for sid, path, size, quick, full, mtime_ns, dur, sr, ch in rows:
         if not path or platforms.cloud_only(path):
@@ -274,8 +258,8 @@ def _upsert_sample_from_sononym(
 
     # a known file whose time Sononym saw move: when its bytes changed too, Fourier's own
     # analysis of it is redone (_content_changed). The file's own time says whether it moved
-    # since this database read it: the walk's or this sync's (file_mtime_ns), else the
-    # whole seconds a walk stored in modified_at. The row takes the size it has on disk.
+    # since this database read it: a scan's (file_mtime_ns), else the whole seconds an
+    # older version stored in modified_at. The row takes the size it has on disk.
     p = asset.abs_path
     size_on_disk = None
     if not created and (sample.file_hash or sample.quick_hash) and sample.modified_at != asset.modtime:
@@ -386,7 +370,8 @@ def _rebuild_generic_metadata(counts: dict) -> None:
 
 
 def _unmark_missing(paths: set) -> None:
-    """Samples a walk marked missing that Sononym has just synced from disk are there again."""
+    """Samples marked missing (missing_files) that Sononym has just synced from disk are
+    there again."""
     with session_scope() as session:
         try:
             rows = session.execute(text("SELECT sample_id, path FROM missing_files")).all()
@@ -498,7 +483,7 @@ def own_rel_prefixes(library_root: Path) -> tuple[str, ...]:
     """Fourier's own output folders (the master and its .next / .prev, the renders and the
     publish root: releases, device locks) that sit inside this library folder, as paths
     relative to it with a trailing "/". Sononym indexes whatever is under its library, these
-    folders too; the scan skips them as the walk does (walk.own_folders), so Fourier never
+    folders too; the scan skips them, so Fourier never
     takes its own exports back in as library samples."""
     from .. import places
     try:
@@ -558,8 +543,8 @@ def sync_from_sononym(
 
     log.info("Loading fourier modtimes...")
     with session_scope() as session:
-        # Sononym's own rows only: a file a walk of the library added (rel_path, no Sononym
-        # row) is new to Sononym's side, matched by its path and given its row
+        # Sononym's own rows only: a file an older version's library walk added (rel_path,
+        # no Sononym row) is new to Sononym's side, matched by its path and given its row
         rows = session.execute(
             text("SELECT s.rel_path, s.modified_at, s.file_hash FROM samples s "
                  "JOIN sononym_meta m ON m.sample_id = s.id WHERE s.rel_path IS NOT NULL")
@@ -687,22 +672,6 @@ def file_info(path) -> dict | None:
             "file_format": Path(path).suffix.lower().lstrip(".") or None}
 
 
-def _fill_scanned(sample: Sample, path: Path, rel: str, info: dict | None = None) -> None:
-    """A walked file's library path, header facts, hashes (_set_hashes) and a WAV's own chunks
-    (none of them for a cloud-only file, which reading would download). info: file_info(path),
-    when the caller has read it already."""
-    sample.rel_path = rel
-    for k, v in (info if info is not None else (file_info(path) or {})).items():
-        if v is not None and getattr(sample, k) is None:
-            setattr(sample, k, v)
-    if sample.file_hash is None and not platforms.cloud_only(path):
-        try:
-            _set_hashes(sample, path)
-        except OSError:
-            pass
-    _fill_chunks(sample, path)
-
-
 def _fill_chunks(sample: Sample, path) -> bool:
     """A WAV's acid and smpl chunks (ingest/chunks.py) into the sample, once (chunks_read);
     not for a cloud-only file. Returns whether it read them."""
@@ -714,89 +683,6 @@ def _fill_chunks(sample: Sample, path) -> bool:
         setattr(sample, k, v)
     sample.chunks_read = 1
     return True
-
-
-ERRORS_LISTED = 10       # files a scan names among its errors (the rest are counted)
-
-
-def _known_rows(session, facts: dict | None = None) -> dict:
-    """{path: (id, rel_path is None, duration_s is None)} for every sample: one query, so the
-    walk looks a file up in memory rather than asking the database for each. facts, a dict,
-    gets {path: (size, mtime_ns, quick hash, file hash)}: what a scan compares a known file
-    against (_check_known)."""
-    rows = session.execute(text("SELECT id, path, rel_path, duration_s, file_size_bytes, file_mtime_ns, "
-                                "quick_hash, file_hash FROM samples")).all()
-    if facts is not None:
-        facts.update({p: (size, mt, q, h) for _i, p, _r, _d, size, mt, q, h in rows})
-    return {p: (i, rel is None, dur is None) for i, p, rel, dur, *_ in rows}
-
-
-def _check_known(session, sid: int, path: str, fact, baseline: list, doubt: list) -> str | None:
-    """A known file the walk found again: "changed" when its bytes changed (its row refreshed,
-    its analysis to be redone: _refresh_changed), "unreadable" when its new bytes can't be
-    read, else None. Only a size or time that moved since the last scan reads the file. A row
-    with no time yet (scanned before schema 3) takes this scan's as its baseline when its size
-    is the same, with no read (baseline, a list, gets (id, mtime_ns) for the caller to store
-    at once); with another size or none stored, the file is read and its header decides
-    (_content_changed at first sight). A row from before whose time moved with the same size,
-    first 8 KB and header goes to doubt, for _settle_moved_times to decide after the walk."""
-    size, mtime_ns, quick, full = fact or (None, None, None, None)
-    try:
-        st = os.stat(path)
-    except OSError:
-        return None
-    if (st.st_size, st.st_mtime_ns) == (size, mtime_ns) or platforms.cloud_only(path):
-        return None
-    if full is not None and mtime_ns is None and st.st_size == size:
-        baseline.append({"i": sid, "t": st.st_mtime_ns})
-        return None
-    sample = session.get(Sample, sid)
-    if sample is None:
-        return None
-    if full is None and quick is None:     # never hashed (it was cloud-only): hash it now
-        try:
-            _set_hashes(sample, path, st)
-        except OSError:
-            pass
-        return None
-    try:
-        changed, hashes = _content_changed(path, st, _row_facts(sample), moved=mtime_ns is not None,
-                                           old_ns=mtime_ns)
-    except OSError:
-        return None
-    if changed is None:
-        doubt.append((sample, st, hashes,
-                      lambda: _refresh_changed(session, sample, path, st, hashes, file_info(path) or {})))
-        return None
-    if not changed:                        # the same audio (touched only, or a stored size that
-                                           # wasn't the file's): hashed in full now
-        sample.quick_hash, sample.file_hash = hashes
-        sample.file_size_bytes, sample.file_mtime_ns = st.st_size, st.st_mtime_ns
-        return None
-    info = file_info(path)
-    if info is None:
-        return "unreadable"
-    if not_finite(path):
-        return "not finite"
-    _refresh_changed(session, sample, path, st, hashes, info)
-    return "changed"
-
-
-def _unsettled(facts: dict, known: dict, created: list) -> list[int]:
-    """Ids of the rows settle_hashes reads, found in the facts the walk read (_known_rows) and
-    the rows it created, with no query: rows an older version wrote (a quick hash and no
-    file_hash), and rows with only the quick hash that another row (or a new file) shares."""
-    seen: set = set()
-    shared: set = set()
-    for _s, _m, q, _h in facts.values():
-        if q in seen:
-            shared.add(q)
-        seen.add(q)
-    shared.update(s.quick_hash for s in created if s.quick_hash in seen)
-    shared.discard(None)
-    return [known[p][0] for p, (size, _m, q, h) in facts.items()
-            if q is not None and p in known
-            and ((h is None) or (q in shared and not _full_kind(size, q, h)))]
 
 
 def _update_rows(session, rows: list) -> None:
@@ -811,399 +697,7 @@ def _update_rows(session, rows: list) -> None:
         session.execute(text(f"UPDATE samples SET {sets} WHERE id = :i"), rows[k:k + 5000])
 
 
-def _unchunked(session) -> set:
-    """Ids of the WAV samples whose chunks no walk has read yet (a database from before
-    chunks_read): the walk reads them once."""
-    try:
-        return {i for (i,) in session.execute(text(
-            "SELECT id FROM samples WHERE chunks_read IS NULL AND lower(path) LIKE '%.wav'"))}
-    except Exception:
-        return set()
-
-
-def _walk_cache(session, root_s: str, real_root: str) -> dict:
-    """The stored folder listings under a library folder: {path: (mtime_ns, listing)}."""
-    from ..db.models import WalkedDir
-    out = {}
-    for path, mt, listing in session.query(WalkedDir.path, WalkedDir.mtime_ns, WalkedDir.listing):
-        if path == root_s or path.startswith(root_s.rstrip("/\\") + os.sep) \
-                or path == real_root or path.startswith(real_root.rstrip("/\\") + os.sep):
-            out[path] = (mt, listing)
-    return out
-
-
-def unavailable_links(roots, session=None) -> list[tuple[str, str]]:
-    """[(link, target)]: the folder symlinks in these library folders whose target isn't
-    there (a drive that isn't plugged in), as the scan's walk finds them (a build stops on
-    them unless --allow-missing). Reads the stored folder listings when a database is open
-    (only changed folders are listed again) and writes nothing."""
-    from .formats import readable_exts
-    from .walk import own_folders, root_state, walk
-    exts = tuple(e.lower() for e in readable_exts())
-    out = []
-    for r in roots:
-        root_s = os.path.normpath(os.path.expanduser(str(r)))
-        if root_state(root_s):
-            continue
-        cache = {}
-        if session is not None:
-            try:
-                cache = _walk_cache(session, root_s, os.path.realpath(root_s))
-            except Exception:           # a database from before the listings
-                cache = {}
-        w = walk(root_s, exts, cache=cache, own=own_folders())
-        out += [(link, target) for _key, link, target in w.unavailable]
-    return out
-
-
-def _save_walk_cache(session, w, old: dict) -> None:
-    """Store the folder listings this walk made, and forget folders it no longer found."""
-    from ..db.models import WalkedDir
-    gone = [p for p in old if p not in w.cache_seen]
-    for i in range(0, len(gone), 500):
-        session.query(WalkedDir).filter(WalkedDir.path.in_(gone[i:i + 500])).delete(
-            synchronize_session=False)
-    for path, (mt, listing) in w.cache_put.items():
-        if path in old:
-            session.query(WalkedDir).filter(WalkedDir.path == path).update(
-                {"mtime_ns": mt, "listing": listing}, synchronize_session=False)
-        else:
-            session.add(WalkedDir(path=path, mtime_ns=mt, listing=listing))
-
-
-def _under_walk(w, exts, known: dict) -> dict:
-    """{sample id: path} of the known samples the walk of w's folder covers: under it, with an
-    extension it reads, outside folders it couldn't list or left out."""
-    from .walk import under
-    prefixes = {w.real_root, w.root}
-    skip = list(w.unlistable) + list(w.own_skipped)
-    out = {}
-    for path, (sid, _r, _d) in known.items():
-        if not under(path, prefixes) or path in (w.real_root, w.root):
-            continue
-        if os.path.splitext(path)[1].lower() not in exts or (skip and under(path, skip)):
-            continue
-        out[sid] = path
-    return out
-
-
-# what a moved file carries to its new row besides its analysis (sample_features)
-_MOVED_SAMPLE_FIELDS = ("is_favorite", "is_hidden", "user_tags")
-
-
-def _stored_at_target(session, w, f, known: dict, link_moves: dict) -> int | None:
-    """A file symlink pointing out of the library that an earlier walk stored at its target
-    (outside the library, so curation left it out): its row moves to where the link puts it,
-    its analysis kept, and link_moves gets {old path: new path} for its rating. Returns the
-    row's id, or None."""
-    try:
-        if not os.path.islink(f.path):
-            return None
-        old = os.path.realpath(f.path)
-    except (OSError, ValueError):
-        return None
-    hit = known.get(old)
-    real_root = w.real_root.rstrip(os.sep) + os.sep
-    if hit is None or old == f.key or old.startswith(real_root):
-        return None
-    from ..places import library_root_of
-    if library_root_of(old) is not None:      # another library folder's own file: its row stays
-        return None
-    sample = session.get(Sample, hit[0])
-    # only the row an earlier walk stored for this link (its library path is the link's):
-    # a row another config's library keeps in a shared database stays where it is
-    if sample is None or sample.rel_path != f.rel:
-        return None
-    sample.path, sample.rel_path = f.key, f.rel
-    known[f.key] = known.pop(old)
-    link_moves[old] = f.key
-    return hit[0]
-
-
-def _match_moves(session, w, exts, seen_ids: set, known: dict, created: list) -> dict:
-    """Files the walk found moved: a sample under the folder it didn't find, and a file new
-    to it with the same content (quick hash and size, and the content hash where both rows
-    have one; the same file name first, and only where the match is one to one), or a file marked missing that is back where it was. A new
-    row gets the old one's analysis (sample_features), so a renamed folder isn't analyzed
-    again; the old row is marked missing as any file the walk didn't find. Returns {old path:
-    new path}."""
-    from ..db.models import SampleFeatures
-    new = [s for s in created if (s.quick_hash or s.file_hash) and s.id is not None]
-    # ...and files marked missing that are back where they were (a folder renamed back):
-    # their rows have their analysis, a rating that followed them away comes back
-    try:
-        flagged = {i for (i,) in session.execute(text("SELECT sample_id FROM missing_files"))}
-    except Exception:
-        flagged = set()
-    back = [session.get(Sample, sid) for sid in sorted(flagged & seen_ids)]
-    new += [s for s in back if s is not None and (s.quick_hash or s.file_hash)]
-    if not new:
-        return {}
-    gone = {sid: p for sid, p in _under_walk(w, exts, known).items() if sid not in seen_ids}
-    if not gone:
-        return {}
-    fresh = {s.id for s in created}
-    by_key = defaultdict(list)
-    ids = sorted(gone)
-    for i in range(0, len(ids), 500):
-        chunk = ", ".join(str(x) for x in ids[i:i + 500])
-        for sid, q, h, size in session.execute(text(
-                f"SELECT id, quick_hash, file_hash, file_size_bytes FROM samples WHERE id IN ({chunk})")):
-            if q or h:
-                by_key[(q or h, size)].append((sid, h if _full_kind(size, q, h) else None))
-    cands = defaultdict(list)            # old id -> new samples with its content
-    for s in new:
-        for sid, h in by_key.get((s.quick_hash or s.file_hash, s.file_size_bytes), ()):
-            # (the first 8 KB and the size, and every byte where both rows hashed them all)
-            if h is None or not _full_kind(s.file_size_bytes, s.quick_hash, s.file_hash) or h == s.file_hash:
-                cands[sid].append(s)
-    taken, moves = set(), {}
-    for sid in sorted(cands):
-        olds = cands[sid]
-        name = os.path.basename(gone[sid]).lower()
-        same = [s for s in olds if (s.filename or "").lower() == name]
-        pick = same if same else olds
-        rivals = [o for o, ss in cands.items() if o != sid and any(x in ss for x in pick)]
-        if len(pick) != 1 or pick[0].id in taken or rivals:
-            continue                      # not one to one: a copy, not a move
-        dest = pick[0]
-        taken.add(dest.id)
-        moves[gone[sid]] = dest.path
-        if dest.id not in fresh:
-            continue                      # a row of its own, analysis and all
-        old = session.get(Sample, sid)
-        for k in _MOVED_SAMPLE_FIELDS:
-            if getattr(old, k, None) is not None:
-                setattr(dest, k, getattr(old, k))
-        feat = session.query(SampleFeatures).filter_by(sample_id=sid).first()
-        if feat is not None and session.query(SampleFeatures).filter_by(sample_id=dest.id).first() is None:
-            cols = [c.key for c in SampleFeatures.__table__.columns if c.key not in ("id", "sample_id")]
-            session.add(SampleFeatures(sample_id=dest.id, **{c: getattr(feat, c) for c in cols}))
-    if moves:
-        session.flush()
-    return moves
-
-
-def _record_missing(session, w, exts, seen_ids: set, known: dict, counts: dict,
-                    moves: dict | None = None) -> None:
-    """Mark the samples under the walked folder that it didn't find (with an extension it
-    reads, outside folders it couldn't list or left out) missing; unmark the ones it found.
-    The old rows of files this walk found moved (moves: {old path: new path}) record where
-    they went (moved_to): counts["missing"] and ["newly_missing"] leave them out, as they
-    leave out the old rows of earlier moves."""
-    from ..db.models import MissingFile
-    moves = moves or {}
-    under_root = _under_walk(w, exts, known)
-    moved_before = {sid for (sid,) in session.execute(text(
-        "SELECT sample_id FROM missing_files WHERE moved_to IS NOT NULL")).all()}
-    flagged = dict(session.execute(text("SELECT sample_id, path FROM missing_files")).all())
-    found_again = [sid for sid in under_root if sid in seen_ids and sid in flagged]
-    for i in range(0, len(found_again), 500):
-        session.query(MissingFile).filter(MissingFile.sample_id.in_(found_again[i:i + 500])).delete(
-            synchronize_session=False)
-    now = int(time.time())
-    new = 0
-    moved = set()
-    for sid, path in under_root.items():
-        if sid in seen_ids:
-            continue
-        if path in moves:
-            moved.add(sid)
-        if flagged.get(sid) == path:
-            if path in moves:
-                session.query(MissingFile).filter(MissingFile.sample_id == sid).update(
-                    {"moved_to": moves[path]}, synchronize_session=False)
-            continue
-        if sid in flagged:                       # an id reused for another path
-            session.query(MissingFile).filter(MissingFile.sample_id == sid).delete(
-                synchronize_session=False)
-            moved_before.discard(sid)
-        session.add(MissingFile(sample_id=sid, path=path, since=now, moved_to=moves.get(path)))
-        if path not in moves:
-            new += 1
-    # rows of samples that are gone from the database
-    session.execute(text("DELETE FROM missing_files WHERE sample_id NOT IN (SELECT id FROM samples)"))
-    counts["missing"] = sum(1 for sid in under_root
-                            if sid not in seen_ids and sid not in moved and sid not in moved_before)
-    counts["newly_missing"] = new
-    counts["found_again"] = len(found_again)
-
-
-def scan_filesystem(
-    root: Path,
-    extensions=None,
-    progress_cb: Callable[[int, str], None] | None = None,
-) -> dict:
-    """
-    Walk a library folder (ingest/walk.py) and import the audio files the DB doesn't have yet.
-    Used when Sononym doesn't index the library (or beside it, `tools scan --walk`). Each new
-    sample gets its path under root (rel_path, as Sononym's rows have), what its header says
-    (file_info) and a quick content hash, so the name rules can read it and later
-    scans can match it. A sample an earlier walk added without them gets them now; a sample
-    with a rel_path (a Sononym row, or one already filled) is left as it is.
-
-    A file soundfile can't read (corrupt, or empty) is an error, named in
-    counts["error_files"] (the first ERRORS_LISTED), not a sample. Samples under root the walk
-    didn't find are marked missing (curation leaves them out) and unmarked when it finds them
-    again. A root that is missing or empty is not walked and nothing is marked
-    (counts["root"] says why).
-
-    A known file whose size or time moved since the last scan is read again: when its bytes
-    changed, its row takes the new facts and its analysis is redone (_check_known; a file only
-    touched keeps it when its row has the content hash; a row scanned before schema 3 has only
-    the quick hash: a moved time on it with the same size, first 8 KB and header is a change
-    for a few files and a copy without times for many, _settle_moved_times). Files whose first 8 KB another file shares are read in full (settle_hashes), so
-    file_hash tells every two files apart.
-
-    Returns counts: created, skipped (already known), changed (known, bytes changed),
-    times_moved (rows from before whose times moved with their bytes kept, _settle_moved_times),
-    read_in_full (settle_hashes), filled, errors, error_files,
-    skipped_ext {extension: files}, links_followed, links_inside, loops, missing,
-    newly_missing, found_again, listed and reused (folders), moved (files found at a new path,
-    _match_moves) and unavailable_links [(link, target)]: folder symlinks whose target isn't
-    there, whose samples are marked missing.
-    """
-    from .formats import readable_exts
-    from .walk import own_folders, root_state, walk
-    exts = tuple(e.lower() for e in (extensions or readable_exts()))
-    counts: dict = {"created": 0, "skipped": 0, "errors": 0, "error_files": []}
-    why = root_state(root)
-    if why:
-        counts["root"] = why
-        return counts
-
-    errors: dict = {}
-
-    def error(path, what):
-        counts["errors"] += 1
-        errors[str(path)] = (what, _stat_of(path))    # as it was when read, not at the walk's end
-        if len(counts["error_files"]) < ERRORS_LISTED:
-            counts["error_files"].append(f"{path} ({what})")
-
-    root_s = os.path.normpath(os.path.expanduser(str(root)))
-    bad_before = _scan_error_doc().get(root_s) or {}     # the last walk's unreadable files
-    with session_scope() as session:
-        cache = _walk_cache(session, root_s, os.path.realpath(root_s))
-        w = walk(root_s, exts, cache=cache, own=own_folders())
-        log.info(f"Found {len(w.files):,} audio files under {root}")
-        facts: dict = {}
-        baseline: list = []
-        doubt: list = []
-        known = _known_rows(session, facts)
-        unchunked = _unchunked(session)
-        seen_ids: set = set()
-        created: list = []
-        link_moves: dict = {}
-        for i, f in enumerate(w.files):
-            if progress_cb:
-                progress_cb(i, f.path)
-            try:
-                at = f.key
-                hit = known.get(f.key)
-                if hit is None and f.key != _logical(w.root, f.rel):
-                    at = _logical(w.root, f.rel)
-                    hit = known.get(at)                        # a row stored at the root as spelled
-                if hit is not None:
-                    sid, no_rel, no_dur = hit
-                    counts["skipped"] += 1
-                    if f.key in w.link_targets:                 # a link inside the library once
-                        s_ = session.get(Sample, sid)           # named it: its own path now
-                        if s_ is not None and s_.rel_path not in (None, f.rel):
-                            s_.rel_path = f.rel
-                            counts["renamed"] = counts.get("renamed", 0) + 1
-                    # a known file left out as damaged (NaN or infinite values), unchanged since:
-                    # not read again; any other failure is read again (it may have been mid-copy)
-                    was = bad_before.get(f.path) or bad_before.get(f.key)
-                    if was and was.get("why") == NOT_FINITE and was.get("stat") == _stat_of(f.path):
-                        error(f.path, NOT_FINITE)
-                        continue
-                    info = None
-                    if no_dur and not platforms.cloud_only(f.path):
-                        info = file_info(f.path)
-                        if info is None:                        # left out: marked missing below
-                            error(f.path, "can't be read")
-                            continue
-                    if no_rel:                                  # an earlier walk's row: fill it in
-                        _fill_scanned(session.get(Sample, sid), Path(f.path), f.rel, info)  # type: ignore[arg-type]
-                        counts["filled"] = counts.get("filled", 0) + 1
-                    else:
-                        # (its bytes changed at the same path: read again, analyzed again)
-                        got = _check_known(session, sid, f.path, facts.get(at), baseline, doubt)
-                        if got in ("unreadable", "not finite"):    # left out: marked missing below
-                            error(f.path, NOT_FINITE if got == "not finite" else "can't be read")
-                            continue
-                        if got == "changed":
-                            counts["changed"] = counts.get("changed", 0) + 1
-                        elif sid in unchunked and _fill_chunks(session.get(Sample, sid), f.path):  # type: ignore[arg-type]
-                            counts["chunks"] = counts.get("chunks", 0) + 1
-                    seen_ids.add(sid)
-                    continue
-                sid = _stored_at_target(session, w, f, known, link_moves)
-                if sid is not None:
-                    counts["skipped"] += 1
-                    seen_ids.add(sid)
-                    continue
-                st = os.stat(f.path)
-                was = bad_before.get(f.path) or bad_before.get(f.key)
-                if was and was.get("stat") == [st.st_size, st.st_mtime_ns]:
-                    error(f.path, was.get("why") or "can't be read")   # unchanged since: not read again
-                    continue
-                cloud = platforms.stat_cloud_only(os.stat(f.path, follow_symlinks=False))
-                info = None
-                if not cloud:
-                    if st.st_size == 0:
-                        error(f.path, "empty file")
-                        continue
-                    info = file_info(f.path)
-                    if info is None:
-                        error(f.path, "can't be read")
-                        continue
-                    if not_finite(f.path):
-                        error(f.path, NOT_FINITE)
-                        continue
-                sample = Sample(
-                    path=f.key,
-                    filename=os.path.basename(f.rel),
-                    file_size_bytes=st.st_size,
-                    modified_at=int(st.st_mtime),
-                    file_format=os.path.splitext(f.rel)[1].lower().lstrip("."),
-                )
-                _fill_scanned(sample, Path(f.path), f.rel, info or {})
-                session.add(sample)
-                created.append(sample)
-                counts["created"] += 1
-                if counts["created"] % 500 == 0:
-                    session.commit()
-            except Exception as e:
-                log.warning(f"Error scanning {f.path}: {e}")
-                error(f.path, str(e))
-        _settle_moved_times(doubt, counts)
-        _update_rows(session, baseline)
-        session.flush()
-        # (a new or changed row may share its first 8 KB with a row scanned before schema 3)
-        todo = _unsettled(facts, known, created)
-        counts["read_in_full"] = settle_hashes(session, counts=counts, ids=todo) if todo else 0
-        moves = _match_moves(session, w, set(exts), seen_ids, known, created)
-        counts["moved"] = len(moves)
-        moves.update(link_moves)
-        _record_missing(session, w, set(exts), seen_ids, known, counts, moves)
-        _save_walk_cache(session, w, cache)
-    if moves:                     # ratings follow the files (packs/ratings.py)
-        from ..packs.ratings import rekey_paths
-        try:
-            counts["ratings_moved"] = rekey_paths(moves)
-        except (OSError, ValueError) as e:
-            log.warning(f"ratings not moved with their files: {e}")
-    _save_scan_errors(root_s, errors)
-    counts.update(skipped_ext=dict(w.skipped), links_followed=w.links_followed,
-                  links_inside=w.links_inside, loops=w.loops, listed=w.listed, reused=w.reused,
-                  unlistable=len(w.unlistable),
-                  unavailable_links=[(link, target) for _key, link, target in w.unavailable])
-    log.info(f"Scan complete: {counts}")
-    return counts
-
-
-SCAN_ERRORS = "scan_errors.json"     # in the home: {library folder: {file: why}} of the last walks
+SCAN_ERRORS = "scan_errors.json"     # in the home: {library folder: {file: why}} it can't read
 
 
 def _stat_of(path) -> list | None:
@@ -1215,11 +709,9 @@ def _stat_of(path) -> list | None:
 
 
 def leave_out_unreadable(session, items, why: str) -> int:
-    """Samples an analysis step found it can't read (items: (sample id, path)): marked missing,
-    as a walk marks a file it can't read, and kept with the walk's errors (scan_errors.json),
-    so every step leaves them out and the next walk doesn't read them again until they change.
-    Returns how many were marked."""
-    import time
+    """Samples an analysis step found it can't read (items: (sample id, path)): marked missing
+    and kept in scan_errors.json, so every step leaves them out and doctor counts them as
+    errors. Returns how many were marked."""
 
     from ..db.models import MissingFile
     from ..places import library_root_of
@@ -1238,8 +730,8 @@ def leave_out_unreadable(session, items, why: str) -> int:
 
 
 def _scan_error_doc() -> dict:
-    """{library folder: {file: {"why", "stat": [size, mtime_ns]}}} of the last walks (an older
-    file's {file: why} reads as without a stat)."""
+    """{library folder: {file: {"why", "stat": [size, mtime_ns]}}} of the files left out as
+    unreadable (an older file's {file: why} reads as without a stat)."""
     import json
     from ..paths import home_path
     p = home_path(SCAN_ERRORS)
@@ -1249,22 +741,6 @@ def _scan_error_doc() -> dict:
         return {}
     return {root: {f: (v if isinstance(v, dict) else {"why": v}) for f, v in (errs or {}).items()}
             for root, errs in doc.items() if isinstance(errs, dict)}
-
-
-def _save_scan_errors(root_s: str, errors: dict) -> None:
-    """Remember the files the last walk of a library folder couldn't read (corrupt or empty)
-    with their size and time, so doctor and setup count them as errors, not as files waiting
-    for analysis, and the next walk doesn't read them again until they change."""
-    doc = _scan_error_doc()
-    if errors:
-        entry = {}
-        for f, got in sorted(errors.items()):
-            why, st = got if isinstance(got, tuple) else (got, _stat_of(f))
-            entry[f] = {"why": why, **({"stat": st} if st else {})}
-        doc[root_s] = entry
-    else:
-        doc.pop(root_s, None)
-    _write_scan_error_doc(doc)
 
 
 def _write_scan_error_doc(doc: dict) -> None:
@@ -1281,8 +757,8 @@ def _write_scan_error_doc(doc: dict) -> None:
 
 
 def scan_errors(roots=None) -> dict:
-    """{file: why} the last walk of each library folder (these roots, or every one recorded)
-    couldn't read."""
+    """{file: why} of the files in these library folders (or every one recorded) left out as
+    unreadable."""
     doc = _scan_error_doc()
     want = None if roots is None else {os.path.normpath(os.path.expanduser(str(r))) for r in roots}
     out = {}
@@ -1292,5 +768,3 @@ def scan_errors(roots=None) -> dict:
     return out
 
 
-def _logical(root_s: str, rel: str) -> str:
-    return os.path.join(root_s, *rel.split("/"))

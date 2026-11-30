@@ -204,8 +204,7 @@ def _candidates(session, Sample, SononymMeta, category_filter=None):
 
 
 def present(q, id_col: str = "samples.id"):
-    """q without the samples a library walk marked missing: their files aren't there to read
-    (a walk that finds one again unmarks it)."""
+    """q without the samples marked missing (missing_files): their files can't be read."""
     from sqlalchemy import text
 
     from ..metadata.rows import not_missing

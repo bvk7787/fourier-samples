@@ -1,8 +1,9 @@
 """A library that moves under a built master, through the real CLI with the stand-in CLAP
 (as tests/test_first_run.py runs it): a library folder that is missing or empty (an
 unmounted drive) stops a build before anything changes; so do sources of the master that
-are gone from disk while the database would still pick them; a pick that can't be exported
-stops the build before the swap instead of leaving a short master; and a renamed folder,
+are gone from disk while the database would still pick them, until `tools db-stats --missing
+--prune` drops them; so does a linked folder whose drive isn't plugged in; a pick that can't
+be exported stops the build before the swap instead of leaving a short master; and a renamed folder,
 once Sononym has rescanned it and `tools scan --prune` has run, builds a whole master from the
 files where they are now."""
 from __future__ import annotations
@@ -83,7 +84,7 @@ def test_a_missing_or_empty_library_folder_stops_the_build(built):
     assert b.db("SELECT COUNT(*) FROM missing_files")[0][0] == 0
 
 
-def test_sources_gone_from_disk_stop_the_build_until_scanned(built):
+def test_sources_gone_from_disk_stop_the_build_until_pruned(built):
     b = built
     before = _manifest(b)
     srcs = _sources(b)
@@ -98,16 +99,17 @@ def test_sources_gone_from_disk_stop_the_build_until_scanned(built):
         assert _has(out, f"{len(gone)} of the {len(srcs)} files the master at {b.master} was built from are gone")
         assert "Build stopped" in out and os.path.basename(gone[0]) in out
         assert _manifest(b) == before and not b.master.with_name(b.master.name + ".next").exists()
-        # a walk marks them missing: the build then leaves them out and replaces the master
-        out = _run(b, "tools", "scan", "--walk")
-        assert f"{len(gone)} sample(s) in the database weren't found" in out
+        # pruned on purpose: the build then leaves them out and replaces the master
+        out = _run(b, "tools", "db-stats", "--missing", "--prune")
+        assert f"Removed {len(gone)} samples" in out, out
         out = _run(b, "build", "--all", "--no-scan")
         assert "New master in place" in out
         assert not set(gone) & set(_sources(b)) and all(os.path.exists(p) for p in _sources(b))
     finally:
         for p in gone:
             shutil.move(stash / Path(p).name, p)
-    _run(b, "tools", "scan", "--walk")                                # back again
+    out = _run(b, "build", "--all")                                   # back again: Sononym still lists them
+    assert f"{len(gone)} new" in out, out
     assert b.db("SELECT COUNT(*) FROM missing_files")[0][0] == 0
 
 
@@ -208,11 +210,10 @@ def test_a_keep_whose_file_is_gone_warns_and_can_be_cleared(built):
     assert "Keep rating cleared" in out and gone not in _store(b)
 
 
-def test_an_unplugged_linked_pack_fails_doctor_and_the_walk(built):
-    """A folder symlink whose target isn't there (a drive not plugged in) is reported like a
-    missing library folder: doctor FAILs it (with --allow-missing named) and the walk stops
-    on it. A build reads Sononym's database and walks nothing: it leaves the pack's files
-    out."""
+def test_an_unplugged_linked_pack_stops_doctor_and_the_build(built):
+    """A folder symlink holding samples whose target isn't there (a drive not plugged in) is
+    reported like a missing library folder: doctor FAILs it, and a build stops on it before
+    anything is scanned or changed. Plugged in again, the build goes on."""
     import numpy as np
     import soundfile as sf
     b = built
@@ -233,16 +234,17 @@ def test_an_unplugged_linked_pack_fails_doctor_and_the_walk(built):
         out = _run(b, "build", "--all")
         assert "3 new" in out, out
         assert "FAIL linked folder" not in " ".join(_run(b, "doctor", ok=None).split())
+        before = _manifest(b)
         os.rename(ext, away)
-        # doctor says what the walk and the build stop on
         out = " ".join(_run(b, "doctor", ok=False).split())
         assert f"FAIL linked folder: A linked folder is unavailable: {link} -> " in out, out
-        assert "--allow-missing" in out
-        out = _run(b, "tools", "scan", "--walk", ok=False)
-        assert _has(out, f"A linked folder is unavailable: {link}"), out
-        out = _run(b, "build", "--all")
-        assert "New master in place" in out
-        assert not [s for s in _sources(b) if "/Linked Pack/" in s]
+        for args in (("build", "--all"), ("build", "--all", "--no-scan")):
+            out = _run(b, *args, ok=False)
+            assert _has(out, f"A linked folder is unavailable: {link} -> "), out
+            assert "Build stopped" in out and "Scan the library" not in out, out
+        assert _manifest(b) == before
+        os.rename(away, ext)
+        _run(b, "build", "--all", "--no-scan")
     finally:
         if away.exists():
             os.rename(away, ext)

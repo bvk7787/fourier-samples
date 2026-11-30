@@ -527,7 +527,7 @@ def check_ratings(ctx):
     yield Result(FAIL if leak else PASS, "no Drop in the master", _list(leak))
     yield Result(FAIL if back else PASS, "no Misfiled file back in its folder", _list(back))
     lost = {p: c for p, c in ctx.pins.items() if c not in src_cat.get(p, set())}
-    # a Keep whose source is gone (moved or deleted, or marked missing by the library walk)
+    # a Keep whose source is gone (moved or deleted, or marked missing)
     # can't be placed: passed over with a warning, as the build does
     gone = _gone_keeps(lost) if lost else {}
     lost_ = [(os.path.basename(p), c) for p, c in lost.items() if p not in gone]

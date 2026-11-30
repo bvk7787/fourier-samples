@@ -11,7 +11,7 @@ made", is the process, and [docs/review.md](docs/review.md) is how it's reviewed
 ## The pipeline
 
 ```
-scan       ingest/          Sononym's sync (required; a walk too with --walk); Live's tags
+scan       ingest/          Sononym's sync (required); Live's tags
 analyze    analysis/        librosa, events, quality, CLAP embeddings, Fourier's own pitch and key
 resolve    metadata/        providers -> the rows curation reads (rows.py); resolve.py picks tempo,
                             root and one-shot/loop, and records each one's source

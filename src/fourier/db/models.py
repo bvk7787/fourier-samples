@@ -75,8 +75,8 @@ class Sample(Base):
     # migration 3.)
     quick_hash: Mapped[str | None] = mapped_column(String)
     modified_at: Mapped[int | None] = mapped_column(Integer)  # unix timestamp
-    # The size and mtime (ns) the walk last read the file at: a scan reads a known file again
-    # only when they moved (importer._check_known)
+    # The mtime (ns) a scan last read the file at: Sononym's sync reads a known file again
+    # only when its size or time moved (importer._upsert_sample_from_sononym)
     file_mtime_ns: Mapped[int | None] = mapped_column(BigInteger)
     scanned_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
@@ -86,9 +86,9 @@ class Sample(Base):
     channels: Mapped[int | None] = mapped_column(Integer)
     bit_depth: Mapped[int | None] = mapped_column(Integer)
     file_format: Mapped[str | None] = mapped_column(String)  # wav, aif, mp3
-    # What a WAV's own chunks state (ingest/chunks.py), read by the library walk: the ACID
+    # What a WAV's own chunks state (ingest/chunks.py), read when a file changes: the ACID
     # chunk's tempo and beats, the root note (ACID, else the smpl chunk's unity note), and
-    # whether the chunks were read (1), so a later walk reads a file only once
+    # whether the chunks were read (1), so a file is read only once
     acid_bpm: Mapped[float | None] = mapped_column(Float)
     acid_beats: Mapped[int | None] = mapped_column(Integer)
     root_note: Mapped[int | None] = mapped_column(Integer)
@@ -523,34 +523,19 @@ class Descriptor(Base):
 
 
 # ---------------------------------------------------------------------------
-# The library walk (fourier/ingest/walk.py): which samples a walk didn't find, and what each
-# folder held when it was last listed. No foreign key, as above.
+# Samples left out because their file can't be read. No foreign key, as above.
 # ---------------------------------------------------------------------------
 
 class MissingFile(Base):
-    """A sample the last walk of its library folder didn't find there (moved, renamed,
-    deleted or unreadable). Curation leaves it out (metadata/rows.py); a walk that finds the
-    file again removes the row. Keyed by id and path, so a reused id never matches.
-    `moved_to`: the path a walk found the same file at (importer._match_moves): an old row of
-    a moved file, not a missing one (its analysis and ratings went with it; kept so a folder
-    renamed back finds them)."""
+    """A sample whose file an analysis step couldn't read (importer.leave_out_unreadable),
+    or that an older version's library walk didn't find. Curation leaves it out
+    (metadata/rows.py); Sononym syncing it again as new or changed removes the row. Keyed
+    by id and path, so a reused id never matches. `moved_to`: the path that walk found the
+    same file at: an old row of a moved file (its analysis and ratings went with it)."""
 
     __tablename__ = "missing_files"
 
     sample_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
     path: Mapped[str] = mapped_column(String, nullable=False)
     since: Mapped[int | None] = mapped_column(Integer)          # unix time it was first missed
-    moved_to: Mapped[str | None] = mapped_column(String)        # where a walk found it moved
-
-
-class WalkedDir(Base):
-    """A folder as the walk last listed it: its modification time and what it held (sub
-    folders, audio files, symlinks and the other files' extensions, as JSON). A later walk
-    reuses the listing while the folder's time is unchanged, on file systems that update a
-    folder's time whenever an entry is added, removed or renamed (platforms.dir_mtimes_reliable)."""
-
-    __tablename__ = "walked_dirs"
-
-    path: Mapped[str] = mapped_column(String, primary_key=True)
-    mtime_ns: Mapped[int] = mapped_column(BigInteger, nullable=False)
-    listing: Mapped[str] = mapped_column(Text, nullable=False)
+    moved_to: Mapped[str | None] = mapped_column(String)        # where an older walk found it moved

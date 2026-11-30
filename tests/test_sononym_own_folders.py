@@ -1,6 +1,6 @@
 """Sononym indexes everything under its library folder, Fourier's own output too when the
 publish root (or the master, or the renders) sits inside it: the scan's Sononym import and
-sync skip those folders as the walk does, so Fourier never takes its own exports back in."""
+sync skip those folders, so Fourier never takes its own exports back in."""
 from __future__ import annotations
 
 import numpy as np

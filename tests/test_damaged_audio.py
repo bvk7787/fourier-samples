@@ -56,24 +56,6 @@ def test_reading_audio_that_isnt_finite_says_so(tmp_path, bad):
     assert not audioio.not_finite(_wav(tmp_path / "Snare 03.wav", subtype="PCM_16"))
 
 
-def test_the_scan_leaves_a_damaged_file_out_and_names_why(lib):
-    _wav(lib / "Acme" / "Snare 01.wav")
-    _wav(lib / "Acme" / "Snare 02.wav", np.nan)
-    c = IMP.scan_filesystem(lib)
-    assert c["created"] == 1 and c["errors"] == 1, c
-    assert c["error_files"] == [f"{lib / 'Acme' / 'Snare 02.wav'} ({WHY})"]
-
-
-def _sononym_rows():
-    """A Sononym row for every scanned sample: the analysis steps cover what Sononym analyzed."""
-    from sqlalchemy import text
-
-    from fourier.db.models import SononymMeta
-    with S.session_scope() as s:
-        for (i,) in s.execute(text("SELECT id FROM samples")).all():
-            s.add(SononymMeta(sample_id=i, classes=["OneShot"], categories=["Perc Snares"]))
-
-
 def _stand_in(path):
     """A CLAP stand-in that reads the audio as CLAP does: zeros when it can't."""
     try:
@@ -84,18 +66,17 @@ def _stand_in(path):
     return v / np.linalg.norm(v)
 
 
-def test_a_damaged_file_scanned_before_is_left_out_once_and_holds_no_note(lib, tmp_path, monkeypatch):
-    """A database from a version that didn't check: the CLAP step can't embed the file, so it
-    used to be retried and leave a note on every command ("1 sample(s) aren't in the CLAP index
-    yet") that a build never cleared."""
+def test_a_damaged_file_is_left_out_once_and_holds_no_note(lib, tmp_path, monkeypatch):
+    """Sononym lists a damaged file: the CLAP step can't embed it, so it used to be retried
+    and leave a note on every command ("1 sample(s) aren't in the CLAP index yet") that a
+    build never cleared. It's marked missing once and named."""
     from fourier.analysis import clap_features as CF
     from fourier.cli import main
-    good = _wav(lib / "Acme" / "Snare 01.wav")
+    from fourier.synthlib import write_sononym_db
+    _wav(lib / "Acme" / "Snare 01.wav")
     bad = _wav(lib / "Acme" / "Snare 02.wav", np.nan)
-    with monkeypatch.context() as mp:
-        mp.setattr(IMP, "not_finite", lambda path: False, raising=False)   # an older version's scan
-        assert IMP.scan_filesystem(lib)["created"] == 2
-    _sononym_rows()
+    sdb = write_sononym_db(tmp_path / "sononym.db", lib, ["Acme/Snare 01.wav", "Acme/Snare 02.wav"])
+    assert IMP.sync_from_sononym(sononym_db=sdb, library_root=lib)["created"] == 2
     monkeypatch.setattr(CF, "embed_audio_file", _stand_in)
     db = str(tmp_path / "t.db")
     S._engine = S._SessionLocal = None
@@ -108,44 +89,12 @@ def test_a_damaged_file_scanned_before_is_left_out_once_and_holds_no_note(lib, t
     assert IMP.scan_errors([lib]) == {str(bad): WHY}
     res = run("tools", "analyze", "--status")
     assert "aren't in the CLAP index yet" not in res.output, res.output
-    S._engine = S._SessionLocal = None
-    S.init_db(tmp_path / "t.db")
-    read = []
-    monkeypatch.setattr(IMP, "not_finite", lambda path: read.append(path) or False, raising=False)
-    c = IMP.scan_filesystem(lib)                               # left out, and not read again
-    assert c["errors"] == 1 and str(bad) in c["error_files"][0] and str(bad) not in read
     con = sqlite3.connect(tmp_path / "t.db")
     try:
         assert con.execute("SELECT s.path FROM missing_files m JOIN samples s ON s.id = "
                            "m.sample_id").fetchall() == [(str(bad),)]
     finally:
         con.close()
-    assert str(good) not in read                               # known and unchanged: not read
-
-
-def test_a_known_file_that_failed_one_read_is_read_again(lib, monkeypatch):
-    """Only a damaged file is skipped while unchanged: a file the last walk couldn't read for
-    another reason (mid-copy, a moment's I/O error) is read again and comes back."""
-    _wav(lib / "Acme" / "Kick 01.wav", subtype="PCM_16")
-    assert IMP.scan_filesystem(lib)["created"] == 1
-    with S.session_scope() as s:                       # no header yet: the walk reads it
-        s.execute(sqlite3_text("UPDATE samples SET duration_s = NULL"))
-    real, n = IMP.file_info, [0]
-
-    def flaky(p):
-        n[0] += 1
-        return None if n[0] == 1 else real(p)
-    monkeypatch.setattr(IMP, "file_info", flaky)
-    assert IMP.scan_filesystem(lib)["errors"] == 1     # failed once
-    c = IMP.scan_filesystem(lib)
-    assert c["errors"] == 0 and n[0] == 2, c           # read again, and back
-    with S.session_scope() as s:
-        assert s.execute(sqlite3_text("SELECT COUNT(*) FROM missing_files")).scalar() == 0
-
-
-def sqlite3_text(sql):
-    from sqlalchemy import text
-    return text(sql)
 
 
 def test_worker_threads_open_audio_one_at_a_time(tmp_path, monkeypatch):

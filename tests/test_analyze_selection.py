@@ -41,7 +41,7 @@ def test_with_sononym_the_steps_take_the_samples_it_analysed(db):
     from fourier.cli.enrich import _candidates
     with S.session_scope() as s:
         for i in (3, 1, 2):
-            _add(s, i, sononym=i != 2)               # 2: a walked file Sononym never saw
+            _add(s, i, sononym=i != 2)               # 2: a file Sononym never saw
     with S.session_scope() as s:
         got = [x.id for x in _candidates(s, Sample, SononymMeta).all()]
         want = [x.id for x in s.query(Sample).join(SononymMeta).all()]   # the query as it always was

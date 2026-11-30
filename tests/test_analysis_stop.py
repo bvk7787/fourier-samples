@@ -268,10 +268,9 @@ def test_setups_build_runs_the_analysis_on_capped_workers(monkeypatch, cpus, job
     monkeypatch.setattr(os, "cpu_count", lambda: cpus)
     monkeypatch.setattr(enrich, "clap_extra_missing", lambda: False)
     monkeypatch.setattr(ingest, "run_scan", lambda **kw: None)
-    monkeypatch.setattr(ingest, "UNAVAILABLE", [])
     _no_counts(monkeypatch)
     ctx = _Ctx()
-    build._scan_and_analyze(ctx, None, False, jobs)
+    build._scan_and_analyze(ctx, None, jobs)
     assert ctx.got["clap"] is None
     assert {s: ctx.got[s] for s in CAPPED} == want
 
@@ -297,7 +296,7 @@ def test_a_build_hands_its_jobs_to_the_analysis(tmp_path, monkeypatch, args, wan
     monkeypatch.setenv("FOURIER_LIBRARY", str(tmp_path / "SampleLibrary"))
     got = []
 
-    def stop(ctx, out_dir=None, allow_missing=False, jobs=None):
+    def stop(ctx, out_dir=None, jobs=None):
         got.append(jobs)
         raise SystemExit(0)
     monkeypatch.setattr(build, "_scan_and_analyze", stop)

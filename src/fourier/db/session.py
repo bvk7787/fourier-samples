@@ -268,7 +268,7 @@ def session_scope() -> Generator[Session, None, None]:
 
 
 # Tables that hold a row per sample (by sample_id), deleted with it: the ones with a foreign
-# key first, then the derived ones (labels, descriptors, the walk's marks, the resolution).
+# key first, then the derived ones (labels, descriptors, the missing marks, the resolution).
 # release_file keeps its rows: a release records what it held, whatever the database holds now.
 _SAMPLE_TABLES = ("pack_items", "sononym_meta", "sample_features", "labels", "descriptors",
                   "missing_files", "sample_resolution")

@@ -191,10 +191,9 @@ def test_tools_scan_with_a_library_named_by_name_only(monkeypatch, tmp_path):
     places.reset()
     monkeypatch.setattr(ableton_tags, "latest_live_db", lambda: None)
     son = _record(monkeypatch, I, "_sononym_sync")
-    walk = _record(monkeypatch, I, "_walk")
-    r = CliRunner().invoke(main, ["--db", str(tmp_path / "t.db"), "tools", "scan", "--walk"])
+    r = CliRunner().invoke(main, ["--db", str(tmp_path / "t.db"), "tools", "scan"])
     places.reset()
-    assert r.exit_code == 0 and son and walk == [] and "by name only" in r.output, r.output
+    assert r.exit_code == 0 and son, r.output
 
 
 def test_build_refuses_without_a_library(monkeypatch, tmp_path):

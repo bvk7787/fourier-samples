@@ -5,13 +5,13 @@ from pathlib import Path
 
 import click
 
-from ..ingest.importer import scan_filesystem, sync_from_sononym
+from ..ingest.importer import sync_from_sononym
 from ._app import _table_cols, console, log, main, tools  # noqa: F401
 
 # ---------------------------------------------------------------------------
 # fourier tools scan (and the first stage of fourier build)
 # ---------------------------------------------------------------------------
-SCAN_STEPS = ("sononym", "ableton", "files")
+SCAN_STEPS = ("sononym", "ableton")
 
 
 def require_sononym(ctx=None) -> None:
@@ -35,56 +35,34 @@ def require_sononym(ctx=None) -> None:
         raise SystemExit(2)
 
 
-def run_scan(only=(), prune=False, walk=False, allow_missing=False) -> None:
+def run_scan(only=(), prune=False) -> None:
     """Bring the library into the database: Sononym's analysis (new and changed samples;
-    the commands check it's there first, require_sononym), a walk of the library folders
-    when asked or when Sononym's database is missing, then Live's auto-tags when Live's file
-    index is there (after the walk, so the files it found get their tags too).
-    only: just these SCAN_STEPS; prune: drop samples Sononym no longer has; walk: walk the
-    library folders after Sononym too (files Sononym hasn't indexed). Exits 2 when a library
-    folder to walk is missing or empty (nothing is marked missing then), or when a linked
-    folder in one is unavailable (its samples are marked missing), unless allow_missing."""
+    the commands check it's there first, require_sononym), then Live's auto-tags when Live's
+    file index is there. only: just these SCAN_STEPS; prune: drop samples Sononym no longer
+    has."""
     from ..ingest.ableton_tags import latest_live_db
     from ..metadata import providers as P
-    from ..places import library, library_roots, sononym_db
+    from ..places import library, sononym_db
+    if not any(library()):
+        console.print("[red]No library folder: set library in fourier.toml (fourier setup)[/red]")
+        raise SystemExit(2)
     names = P.configured()
     want = set(only) if only else None
 
     def use(step, available):
         if want is not None:
             return step in want
-        if names is not None and step in ("sononym", "ableton"):
+        if names is not None:
             return step in names
         return available
 
     sdb = sononym_db()
-    synced = False
-    UNAVAILABLE.clear()
     if use("sononym", sdb is not None and sdb.exists()):
         console.print("[bold]Sononym[/bold]")
         _sononym_sync(prune=prune)
-        synced = True
-    # without Sononym the walk is how files get in (Live's tags only label samples the
-    # database has); with it, only when asked
-    bad = []
-    if use("files", not synced or walk):
-        roots = library_roots()
-        if not roots and library()[1]:
-            console.print(f"The library names its folder by name only ({', '.join(library()[1])}), "
-                          f"and a walk needs the folder's path: nothing to scan. Give the full path "
-                          f"in fourier.toml to scan it.", style="yellow", markup=False, highlight=False)
-        elif not roots:
-            console.print("[red]No library folder: set library in fourier.toml (fourier setup)[/red]")
-            raise SystemExit(2)
-        for r in roots:
-            console.print(f"[bold]Files under {r}[/bold]")
-            if not _walk(r):
-                bad.append(str(r))
     if use("ableton", latest_live_db() is not None):
         console.print("[bold]Live's auto-tags[/bold]")
         _ableton_tags()
-    if bad or (UNAVAILABLE and not allow_missing):
-        raise SystemExit(2)
 
 
 @tools.command("scan", short_help="Bring new and changed library files into the database.")
@@ -92,33 +70,22 @@ def run_scan(only=(), prune=False, walk=False, allow_missing=False) -> None:
               help="Just this source (repeatable)")
 @click.option("--prune", is_flag=True, default=False,
               help="Sononym: also drop samples Sononym no longer has")
-@click.option("--walk", is_flag=True, default=False,
-              help="Also walk the library folders (adds the files Sononym hasn't indexed, "
-                   "marks samples whose files are gone)")
-def scan(only, prune, walk):
+def scan(only, prune):
     """Bring the library into the database (`fourier build` does this first): Sononym's
     analysis of new and changed samples, then Live's auto-tags when Live's file index is
     there. Sononym is required: without a readable Sononym database (fourier.toml's
     sononym_db, else sononym.db in a library folder) the scan stops before writing anything.
 
-    --walk walks the library folders too. The walk reads every audio file soundfile can
-    (.wav .aif .aiff .aifc .flac .mp3 .ogg .opus .caf), follows folder symlinks that lead out
-    of the library folder, says what it skipped, and marks samples it no longer finds
-    missing (a build leaves them out). A library folder that is missing or empty (an
-    unmounted drive) stops it, and nothing is marked. The files it adds wait for Sononym's
-    analysis before a build uses them.
-
     \b
       fourier tools scan
-      fourier tools scan --only files
-      fourier tools scan --walk          # Sononym, then a walk of the library folders
+      fourier tools scan --only ableton
       fourier tools scan --prune
     """
     from ._app import hold_home, stop_note
     require_sononym()
     hold_home()
     stop_note("The scan stopped part way: `fourier tools scan` (or `fourier build`) scans again.")
-    run_scan(only, prune, walk)
+    run_scan(only, prune)
 
 
 def _sononym_sync(prune=False) -> None:
@@ -153,39 +120,6 @@ def _sononym_sync(prune=False) -> None:
                       f"this machine); a later scan hashes them once they're downloaded[/yellow]")
 
 
-def _walk(root) -> bool:
-    """The audio files under root that the database doesn't have yet, what the walk skipped,
-    and the samples it no longer finds. False when root is missing or empty (not walked)."""
-    from ..ingest.walk import root_state
-    why = root_state(root)
-    if why:
-        console.print(f"The library folder {root} is {why}: an unmounted drive or a renamed "
-                      f"folder? Reconnect or fix it (fourier.toml's library), then scan again. "
-                      f"Nothing was scanned there and no sample was marked missing.",
-                      style="red", markup=False, highlight=False, soft_wrap=True)
-        return False
-    console.print(f"[cyan]Scanning:[/cyan] {root}")
-
-    def progress(i, path):
-        if i % 500 == 0 and i > 0:
-            console.print(f"  {i:,} scanned: {Path(path).name}")
-
-    counts = scan_filesystem(progress_cb=progress, root=Path(root))
-    say = lambda m, style=None: console.print(m, style=style, markup=False, highlight=False,
-                                              soft_wrap=True)
-    say(f"Scan complete: {counts['created']:,} new, {counts['skipped']:,} already known, "
-        f"{counts.get('errors', 0)} errors", "green")
-    for line in scan_report(counts):
-        say(*line)
-    UNAVAILABLE.extend(counts.get("unavailable_links") or ())
-    return True
-
-
-# the linked folders the last walk in this process found unavailable [(link, target)]: a
-# build stops on them unless --allow-missing (cli/build.py)
-UNAVAILABLE: list = []
-
-
 def times_moved_line(n: int) -> str:
     """What a scan says about rows from before whose times moved with their bytes kept
     (importer._settle_moved_times)."""
@@ -195,69 +129,10 @@ def times_moved_line(n: int) -> str:
             f"the whole library again.")
 
 
-def scan_report(counts) -> list[tuple]:
-    """The lines after a walk's summary: (text, style)."""
-    out = []
-    if counts.get("errors"):
-        files = counts.get("error_files") or []
-        more = counts["errors"] - len(files)
-        out.append((f"  {counts['errors']:,} file(s) couldn't be read (corrupt or empty; left out):", "yellow"))
-        out += [(f"    {f}", "yellow") for f in files]
-        if more > 0:
-            out.append((f"    ... and {more:,} more", "yellow"))
-    skipped = counts.get("skipped_ext") or {}
-    if skipped:
-        from ..ingest.formats import AUDIO_EXTS
-        audio = {e: n for e, n in skipped.items() if e in AUDIO_EXTS}
-        other = {e: n for e, n in skipped.items() if e not in AUDIO_EXTS}
-        if audio:
-            out.append((f"  {sum(audio.values()):,} audio file(s) skipped, in a format soundfile can't "
-                        f"read here: " + ", ".join(f"{n:,} {e}" for e, n in sorted(audio.items()))
-                        + " (convert them to WAV or FLAC to use them)", "yellow"))
-        if other:
-            top = sorted(other.items(), key=lambda x: (-x[1], x[0]))
-            shown = ", ".join(f"{n:,} {e}" for e, n in top[:8]) + (", ..." if len(top) > 8 else "")
-            out.append((f"  {sum(other.values()):,} other file(s) skipped (not audio): {shown}", "dim"))
-    if counts.get("links_followed") or counts.get("links_inside") or counts.get("loops"):
-        out.append((f"  folder symlinks: {counts.get('links_followed', 0):,} followed out of the "
-                    f"library folder, {counts.get('links_inside', 0):,} pointing inside it (walked "
-                    f"there), {counts.get('loops', 0):,} leading back to a folder already walked "
-                    f"(skipped)", "dim"))
-    if counts.get("unlistable"):
-        out.append((f"  {counts['unlistable']:,} folder(s) couldn't be listed; samples in them "
-                    f"weren't marked missing", "yellow"))
-    for link, target in counts.get("unavailable_links") or ():
-        out.append((f"  A linked folder is unavailable: {link} -> {target} (a drive that isn't "
-                    f"plugged in?). Its samples are left out; a build stops until it's back, or "
-                    f"builds without them with --allow-missing.", "red"))
-    if counts.get("changed"):
-        out.append((f"  {counts['changed']:,} known file(s) changed at their path (other audio "
-                    f"than the last scan read): analyzed again", "dim"))
-    if counts.get("read_in_full"):
-        out.append((f"  {counts['read_in_full']:,} file(s) read in full to tell them apart from "
-                    f"files that start the same way", "dim"))
-    if counts.get("times_moved"):
-        out.append((f"  {times_moved_line(counts['times_moved'])}", "yellow"))
-    if counts.get("moved"):
-        out.append((f"  {counts['moved']:,} file(s) moved or renamed in the library (the same "
-                    f"content at a new path): their analysis and ratings follow them", "dim"))
-    gone = counts.get("missing") or 0          # the old rows of moved files aren't counted
-    if gone > 0:
-        out.append((f"  {gone:,} sample(s) in the database weren't found under it "
-                    f"({counts.get('newly_missing', 0):,} newly): moved elsewhere, renamed or "
-                    f"deleted; a build leaves them out. `fourier tools db-stats --missing --prune` "
-                    f"removes them.", "yellow"))
-    if counts.get("found_again"):
-        out.append((f"  {counts['found_again']:,} sample(s) marked missing are back", "dim"))
-    if counts.get("reused"):
-        out.append((f"  {counts['reused']:,} unchanged folder(s) not listed again", "dim"))
-    return out
-
-
 def _ableton_tags(db_path=None) -> None:
     """Live's auto-tags, a second opinion next to Sononym: read from Live's file index and
     stored on each matching sample (Sample.ableton_tags, matched by pack and file name).
-    Live's files in every format the walk reads (formats.readable_exts), or, when the
+    Live's files in every format soundfile reads (formats.readable_exts), or, when the
     database holds Sononym's samples, Live's list as it was (formats.LIVE_TAG_EXTS)."""
     from sqlalchemy import text
 

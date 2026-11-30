@@ -36,7 +36,7 @@ def _db_state(session) -> list:
     for sql in ("SELECT COUNT(*), MAX(id) FROM samples",
                 "SELECT COUNT(*) FROM sample_features",
                 "SELECT COUNT(*) FROM labels", "SELECT COUNT(*) FROM descriptors",
-                # samples a walk marked missing (or found again) change what a build picks
+                # samples marked missing (or found again) change what a build picks
                 "SELECT COUNT(*) FROM missing_files"):
         try:
             out.append([None if v is None else int(v) for v in session.execute(text(sql)).first()])

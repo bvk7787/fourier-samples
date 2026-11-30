@@ -265,9 +265,10 @@ cloud-only files, the analysis skips them (`fourier tools analyze --download` fe
 a build downloads its picks first.
 
 **A drive that isn't there.** A build stops before anything changes when a library folder is
-missing or empty, a linked folder leads nowhere (`--allow-missing` builds without it), or many of
-the master's sources are gone. After renaming a folder, let Sononym rescan, then run
-`fourier tools scan --prune`; the next build keeps the files where they were.
+missing or empty, a linked folder that holds samples leads nowhere, or many of the master's
+sources are gone. After renaming a folder, let Sononym rescan, then run
+`fourier tools scan --prune`; the next build keeps the files where they were. Files deleted on
+purpose leave with `fourier tools db-stats --missing --prune`.
 
 ## When something goes wrong
 

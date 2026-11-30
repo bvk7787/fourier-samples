@@ -1,6 +1,5 @@
 """fourier setup (the wizard) and fourier doctor (fourier/cli/setup.py). Nothing here touches
 the network: the installers and the model download are stand-ins."""
-import os
 import sys
 import tomllib
 
@@ -904,39 +903,37 @@ def _wav(p, seconds=0.2):
 
 
 def test_unreadable_files_are_errors_not_files_waiting_for_analysis(tmp_path, monkeypatch):
+    """Files an analysis step left out as unreadable (importer.leave_out_unreadable): doctor
+    warns about them, and its estimate doesn't count them as files waiting for analysis."""
     lib = tmp_path / "SampleLibrary"
     for i in range(3):
         _wav(lib / "Kicks" / f"Kick {i}.wav")
-    (lib / "Kicks" / "Kick Empty.wav").write_bytes(b"")
-    (lib / "Kicks" / "Kick Broken.wav").write_bytes(b"RIFF....WAVEjunk")
+    bad = [lib / "Kicks" / "Zorbl Bad.wav", lib / "Kicks" / "Kick Broken.wav"]
+    for b in bad:
+        _wav(b)
     cfg = tmp_path / "fourier.toml"
     cfg.write_text(f'library = ["{lib}"]\ndevices = ["generic_folder"]\n')
     from fourier.synthlib import write_sononym_db
     write_sononym_db(lib / "sononym.db", lib, [])           # a Sononym that hasn't indexed them
     monkeypatch.setattr(E, "clap_extra_missing", lambda: False)
     monkeypatch.setattr(S, "clap_model_cached", lambda: True)
-    res = _run(tmp_path, monkeypatch, "tools", "scan", "--walk")
-    assert res.exit_code == 0 and "2 file(s) couldn't be read" in res.output, res.output
-    from fourier.ingest.importer import scan_errors
-    assert {p.rsplit("/", 1)[-1] for p in scan_errors([lib])} == {"Kick Empty.wav", "Kick Broken.wav"}
+    monkeypatch.setenv("FOURIER_CONFIG", str(cfg))
+    places.reset()
+    from fourier.db import session as DS
+    from fourier.ingest import importer as I
+    DS._engine = DS._SessionLocal = None
+    DS.init_db(tmp_path / "t.db")
+    try:
+        with DS.session_scope() as s:
+            I.leave_out_unreadable(s, [(i + 1, str(b)) for i, b in enumerate(bad)], "can't be read")
+    finally:
+        DS._engine = DS._SessionLocal = None
+    assert {p.rsplit("/", 1)[-1] for p in I.scan_errors([lib])} == {"Zorbl Bad.wav", "Kick Broken.wav"}
     out = _flat(_run(tmp_path, monkeypatch, "doctor").output)
-    assert "WARN unreadable files: 2 audio files the last scan couldn't read" in out
-    assert "Kick Empty.wav" in out
+    assert "WARN unreadable files: 2 audio files the analysis couldn't read" in out, out
+    assert "Kick Broken.wav" in out
     # the estimate counts the three readable files as the ones to analyze, not five
     assert "analyzes 3 new samples first" in out
-    # a second scan doesn't read them again while they're unchanged, and still counts them
-    from fourier.ingest import importer as I
-    read = []
-    real = I.file_info
-    monkeypatch.setattr(I, "file_info", lambda p, *a, **k: (read.append(os.path.basename(str(p))), real(p, *a, **k))[1])
-    res = _run(tmp_path, monkeypatch, "tools", "scan", "--walk")
-    assert "2 file(s) couldn't be read" in res.output and not {"Kick Empty.wav", "Kick Broken.wav"} & set(read)
-    monkeypatch.setattr(I, "file_info", real)
-    # fixed: no longer listed
-    _wav(lib / "Kicks" / "Kick Empty.wav")
-    (lib / "Kicks" / "Kick Broken.wav").unlink()
-    _run(tmp_path, monkeypatch, "tools", "scan", "--walk")
-    assert scan_errors([lib]) == {}
 
 
 def test_the_layout_line_is_the_same_before_and_after_the_scan(tmp_path, monkeypatch):
