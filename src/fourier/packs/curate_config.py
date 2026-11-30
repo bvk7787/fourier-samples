@@ -314,6 +314,14 @@ BPM_NAME_RE = _re.compile(
     r"|(?<![0-9a-z#])(?-i:[A-G](?:#|b)?(?:maj|min|m|Maj|Min))[ _-]+(?:[6-9]\d|1\d\d|200)(?![0-9a-z])"
     # a tempo, then a spaced dash, leading the name ("110 - Title")
     r"|^(?:[6-9]\d|1\d\d|200) +- +", _re.I)
+# A tempo then a bare key with its sharp or flat ("Qzv_130_D#", "Lead 128 Eb"). Multisampled
+# one-shots are named the same way (a velocity, a model or an index number, then the note:
+# "Keys 127 Eb", "Bass 101 F#"), so this marks a loop only when its length is whole bars at
+# that tempo (curate._bpm_key_loop). A bare natural letter after a number is as often a take
+# or variant ("Kick 120 C"), so it isn't one; nor is 127, the top MIDI velocity.
+BPM_KEY_NAME_RE = _re.compile(
+    r"(?<![0-9a-z])(?!127[ _-])(?:[6-9]\d|1\d\d|200)[ _-]+(?-i:[A-G](?:#|b))(?![0-9a-z#])"
+    r"(?!.*[ _-][a-g](?:#|b|s)?-?\d(?:[ _-]\d+)?(?:\.\w+)?$)", _re.I)
 BPM_NAME_GUARD = {"KICKS", "SNARES", "CLAPS", "HATS", "TOMS", "PERC", "CYMBALS", "SUB",
                   "SYNTH", "STABS", "PADS", "VOX", "BLIPS", "PIANO", "ACOUSTIC"}
 

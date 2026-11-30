@@ -252,3 +252,13 @@ def test_verify_reads_a_pyin_rooted_notes_c_from_its_exported_name(tmp_path):
                 out="x/Qzv Strings C2.wav")
     res = list(check_pitch(_master(tmp_path / "b", [("SUB", same), ("SYNTH", _e("Qzv Strings D#2.wav"))])))
     assert _level(res, ACROSS) == FAIL
+
+
+def test_verify_tells_a_sets_notes_apart_by_their_names_as_the_build_does(tmp_path):
+    """Two layers of one named note, one retuned from pYIN's reading, are one note on one C
+    (the build reads both as C3: curate._retune_conflicts)."""
+    v1 = dict(_e("Qzv Strings C3 v1.wav"), retune=0.0, out="x/Qzv Strings C3 v1.wav")
+    v2 = dict(_e("Qzv Strings C3 v2.wav"), root_src="pyin", root_midi=41.4, retune=-5.4,
+              out="x/Qzv Strings C3 v2.wav")
+    res = list(check_pitch(_master(tmp_path / "a", [("SYNTH", v1), ("SYNTH", v2)])))
+    assert _level(res, "one note of a multisample set on each C (") == PASS

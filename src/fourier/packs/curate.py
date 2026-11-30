@@ -65,7 +65,7 @@ from .curate_config import MONO_CATS, NEAR_MONO_SIDE_DB, FOLD_ANYWAY_RE, TEMPO_F
 from .curate_config import (FX_BAND_PHRASES, TOPS_PHRASES)
 from .curate_config import (GENERIC_ACOUSTIC_TAGS, ACOUSTIC_NAME_RE, ORCH_PACKS, ACOUSTIC_ABLETON_TAGS, WIND_NAME_RE, STRING_NAME_RE)
 from .curate_config import (WAVE_PATH_RE, WAVE_MAX_DUR, WAVE_MIN_SAMPLES, DUR_CAP,
-                            BPM_NAME_RE, BPM_NAME_GUARD)
+                            BPM_NAME_RE, BPM_KEY_NAME_RE, BPM_NAME_GUARD)
 from .curate_config import (PHRASES_CATEGORY, PHRASE_LOOP_DIR_RE, PHRASE_ONESHOT_DIR_RE,
                             PHRASE_DIR_STRONG_RE, PHRASE_NOT_RE, PHRASE_GENRE_RE, PHRASE_DUR,
                             PHRASE_ACID_RE, PHRASE_BASS_RE, PHRASE_BASS_TAGS, PHRASE_CHORDS_RE, PHRASE_CHORDS_TAGS,
@@ -2001,14 +2001,17 @@ def _cross_one_note(results, skip=(), pins=None, roots=None, prev=None):
         tune, pyin = own.get(e["src"], (None, None))
         old = prev.get(c, ()) if prev is not None else set().union(*_previous_families(c).values())
         groups[c].append(len(rec))
+        # (a pYIN-rooted note plays the C its exported name states: the build's renote, as
+        # verify reads it)
+        on = _name_root_midi(os.path.basename(e.get("out") or "")) if e.get("root_src") == "pyin" else None
         rec.append(dict(path=e["src"], cat=c, retune=e.get("retune"), root_src=e.get("root_src"),
-                        root_midi=e.get("root_midi"), tune=tune, own_root=pyin,
+                        root_midi=e.get("root_midi"), tune=tune, own_root=pyin, renote=on,
                         pin=pins.get(e["src"]) == c, incumbent=e["src"] in old))
     out: dict = {}
     for i, b in _retune_conflicts(list(groups.values()), rec, folder).items():
         if rec[i]["cat"] == rec[b]["cat"]:
             continue              # (within a category its own pass decided)
-        p = _played_note(rec[b])
+        p = _c_played(rec[b])
         out.setdefault(rec[i]["cat"], {})[rec[i]["path"]] = (
             rec[b]["cat"], rec[b]["path"], None if p is None else _note_name(12 * int(round(p / 12))))
     return out
@@ -2303,6 +2306,16 @@ def _fold_keeps_beats(dur, bpm, folded):
     return k >= 1 and abs(k - round(k)) < 1e-6
 
 
+def _bpm_named(filename, dur):
+    """True when a filename marks a loop by its tempo: BPM_NAME_RE, or a tempo then a bare key
+    (BPM_KEY_NAME_RE) on a file whose length is whole bars at a tempo its name states, since
+    multisampled one-shots are named that way too ("Keys 126 Eb")."""
+    fn = filename or ""
+    if BPM_NAME_RE.search(fn):
+        return True
+    return bool(BPM_KEY_NAME_RE.search(fn)) and any(_bar_fit(dur, t) for t in _filename_bpms(fn))
+
+
 def _bar_fit(dur, bpm):
     """True if a loop of `dur` seconds is a whole number of 4/4 bars at `bpm`."""
     if not dur or not bpm:
@@ -2442,8 +2455,8 @@ def _phrase_marked(rel_path, filename, is_loop):
     """How its producer marks a file as a phrase: 'name' (a tempo in the filename), 'folder'
     (a loop classed as one, in a loop folder not narrowed below by a one-shot folder:
     "Loops/Chords/..." is not, "Loops/Music Loops/..." is), else None."""
-    if BPM_NAME_RE.search(filename or ""):
-        return "name"
+    if BPM_NAME_RE.search(filename or "") or BPM_KEY_NAME_RE.search(filename or ""):
+        return "name"   # (a tempo-then-key name is a phrase only at whole bars: _is_phrase checks)
     if not is_loop:
         return None
     ev = False
@@ -2698,7 +2711,7 @@ def _retune_conflicts(groups, rec, roots=None):
             k = _id.set_key(r["path"]) or numbered.get(r["path"])
             if k is None or src is None:
                 continue
-            by[(k, int(round((src + r["retune"]) / 12)))].append((i, int(round(src))))
+            by[(k, int(round(_c_played(r, src) / 12)))].append((i, int(round(src))))
     lost = {}
     for ids in by.values():
         if len({n for _, n in ids}) < 2:
@@ -2712,12 +2725,25 @@ def _retune_conflicts(groups, rec, roots=None):
     return lost
 
 
+def _c_played(r, src=None):
+    """The C a retuned record plays once exported, as MIDI: the C a pitch check renamed it for
+    (`renote`, _check_name_pitches: in its name's octave, where its name plus its retune can
+    sit half an octave off), else `src` (the note it was retuned from) plus its retune, else
+    _played_note. None when neither is known."""
+    if r.get("renote") is not None and r.get("retune") is not None:
+        return float(r["renote"])
+    if src is not None:
+        return float(src) + r["retune"]
+    return _played_note(r)
+
+
 def _why_one_note(lost, rec, why):
     """why's one_note_per_c entries: {sample id: [the kept note's name, the C both play]}."""
     if why is None:
         return
     for i, b in lost.items():
-        _c = _note_name(12 * int(round(_played_note(rec[b]) / 12))) if _played_note(rec[b]) is not None else None
+        p = _c_played(rec[b])
+        _c = _note_name(12 * int(round(p / 12))) if p is not None else None
         why[rec[i]["id"]] = [os.path.basename(rec[b]["path"] or ""), _c]
 
 
@@ -2777,6 +2803,24 @@ def _one_note_per_c_picked(clusters, allocs, rec, pick, why=None, roots=None, id
     if ids is not None:
         ids.update({rec[i]["id"]: rec[k]["id"] for i, k in final.items()})
     return len(final)
+
+
+def _one_note_per_c_checked(clusters, rec, why=None, ids=None, roots=None):
+    """One note per set and C (_retune_conflicts) among a category's picks once more, after the
+    pitch checks (_check_name_pitches, _check_detected_roots, _fill_roots), which can move a
+    pick onto a C a set-mate already plays (a "C3" that plays an F2 renamed C2 beside the
+    set's A1 +3). The note _retune_conflicts keeps stays and the other leaves its folder,
+    which isn't refilled (a new pick would need the checks again), as across categories
+    (_cross_one_note). `why` and `ids` as _one_note_per_c_picked's. Returns how many left."""
+    lost = _retune_conflicts([c["_pick"] for c in clusters if c["_pick"]], rec, roots)
+    if not lost:
+        return 0
+    for c in clusters:
+        c["_pick"] = [i for i in c["_pick"] if i not in lost]
+    _why_one_note(lost, rec, why)
+    if ids is not None:
+        ids.update({rec[i]["id"]: rec[k]["id"] for i, k in lost.items()})
+    return len(lost)
 
 
 def _one_per_round_robin(groups, rec):
@@ -4210,7 +4254,7 @@ def _select_records(rows, cfg, emb_n, id2row, homes=None, support=None, category
             stats["too_long"] = stats.get("too_long", 0) + 1
             _out(r, "too_long", _cap)
             continue
-        if category in BPM_NAME_GUARD and BPM_NAME_RE.search(r.filename or ""):
+        if category in BPM_NAME_GUARD and _bpm_named(r.filename, r.duration_s):
             stats["bpm_named"] = stats.get("bpm_named", 0) + 1
             _out(r, "bpm_named")
             continue
@@ -6127,6 +6171,18 @@ def build_taxonomy(session, category, out_dir, transcode=True, rebuild_index=Fal
         _nf = _fill_roots(category, [i for c in clusters for i in c["_pick"]], rec, roots=_nroots)
         if _nf:
             log(f"{category}: {_nf} file(s) with no named or Sononym root retuned by their pYIN pitch")
+        if category in SIBLING_CAP_CATS:
+            # the checks can move a pick onto a C its set already plays: one note per C again
+            _had = [bool(c["_pick"]) for c in clusters]
+            _n_late = _one_note_per_c_checked(clusters, rec, why=_why.setdefault("one_note_per_c", {}),
+                                              ids=_note_ids, roots=_nroots)
+            if _n_late:
+                log(f"{category}: {_n_late} notes of multisample sets left out after the pitch checks "
+                    "(retuned onto a C the set already plays)")
+                _settle_keepers(_why, _note_ids, rec, {rec[i]["id"] for c in clusters for i in c["_pick"]}, stats)
+                # (a folder whose only note left isn't written)
+                _keep = [j for j, c in enumerate(clusters) if c["_pick"] or not _had[j]]
+                clusters, _allocs = [clusters[j] for j in _keep], [_allocs[j] for j in _keep]
     manifest, file_entries, total, conv, failed, n_quiet = [], [], 0, 0, 0, 0
     _quiet_ids = set()           # picks skipped at export as near-silent (`fourier why`: too quiet)
     dsp_fallback = set()
