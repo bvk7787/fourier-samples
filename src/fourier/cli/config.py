@@ -251,7 +251,7 @@ def _scale_line(r) -> str:
         return (f"library scale: on (the master follows the library's size and reaches its full "
                 f"budgets at {LIBRARY_PER_MASTER} usable samples a file; `fourier doctor` says how "
                 f"big it will be)")
-    return "library scale: off (the full budgets whatever the library's size)"
+    return 'library scale: off (size = "fixed": the full budgets whatever the library\'s size)'
 
 
 def _explain_knob(name, detail=False) -> None:

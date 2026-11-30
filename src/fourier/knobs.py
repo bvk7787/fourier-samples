@@ -6,7 +6,8 @@ into the settings it stands for (docs/design-history.md, "How it became configur
     categories = { WAVES = "off", VOX = 0.5 }   # off, on, or a budget weight
     tempo = "85-180"                            # the 5-BPM loop bands span this range, and
                                                 # loops fold by octaves into its top octave
-    size = "fixed"                              # fixed (the default; small libraries scale down), auto, "5GB"
+    size = "library"                            # library (the default: a small library scales
+                                                # the budgets down), fixed, auto, "5GB"
     vendors = "auto"                            # auto (each library's layout) | first-folder
     [sources]
     favor = ["classic breaks", "(?:^|/)my kits/"]   # regexes on the file path
@@ -317,18 +318,25 @@ def storage_limit_mb(known) -> tuple[float, str] | None:
 
 @knob("size")
 def size(value, known) -> dict:
-    """"fixed", the default: the budgets as they are, scaled down for a small library
-    (LIBRARY_SCALE, packs/scale.py); "auto": the budgets, scaled down
-    (never up) so the master fits STORAGE_SHARE of the smallest configured device's storage,
-    and a category its pool can't fill hands its surplus to the others (POOL_SURPLUS); or a
-    card size ("5GB", "800MB"): the budgets keep their proportions and are scaled so the
-    master, with its derived sets, fits (AVG_FILE_MB per category, SETS_SHARE for 00_KITS
-    and 00_SLICE)."""
-    if value == "fixed":
-        return {"curate_config.POOL_SURPLUS": False} if known["curate_config.POOL_SURPLUS"] else {}
+    """"library", the default: the budgets, scaled down for a small library (LIBRARY_SCALE,
+    packs/scale.py); "fixed": the budgets as they are, whatever the library's size; "auto":
+    the budgets, scaled down (never up) so the master fits STORAGE_SHARE of the smallest
+    configured device's storage, and a category its pool can't fill hands its surplus to the
+    others (POOL_SURPLUS); or a card size ("5GB", "800MB"): the budgets keep their proportions
+    and are scaled so the master, with its derived sets, fits (AVG_FILE_MB per category,
+    SETS_SHARE for 00_KITS and 00_SLICE). Every value but "fixed" also scales to the library."""
+    scale = value != "fixed"
+    out: dict[str, Any] = {}
+    if known["curate_config.LIBRARY_SCALE"] != scale:
+        out["curate_config.LIBRARY_SCALE"] = scale
+    if value in ("library", "fixed"):
+        if known["curate_config.POOL_SURPLUS"]:
+            out["curate_config.POOL_SURPLUS"] = False
+        return out
     live = _live_budgets(known)
     if value == "auto":
-        out: dict[str, Any] = {} if known["curate_config.POOL_SURPLUS"] else {"curate_config.POOL_SURPLUS": True}
+        if not known["curate_config.POOL_SURPLUS"]:
+            out["curate_config.POOL_SURPLUS"] = True
         cap = storage_limit_mb(known)
         if cap and master_mb(live, known) > cap[0]:
             total = max(100, int(sum(live.values()) * cap[0] / master_mb(live, known)))
@@ -336,13 +344,15 @@ def size(value, known) -> dict:
         return out
     m = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*(GB|MB)\s*", str(value), re.I)
     if not m:
-        raise ConfigError(f"size = {value!r}: auto, fixed, or a size like \"5GB\" or \"800MB\"")
+        raise ConfigError(f"size = {value!r}: library, fixed, auto, or a size like \"5GB\" or \"800MB\"")
     mb = float(m.group(1)) * (1000 if m.group(2).upper() == "GB" else 1)
     total = int(sum(live.values()) * mb / master_mb(live, known))
     if total < 100:
         raise ConfigError(f"size = {value!r}: too small for a master (about {total} files)")
     new = {**known["curate_config.BUDGETS"], **_scaled(live, total)}
-    return {} if new == known["curate_config.BUDGETS"] else {"curate_config.BUDGETS": new}
+    if new != known["curate_config.BUDGETS"]:
+        out["curate_config.BUDGETS"] = new
+    return out
 
 
 @knob("vendors")
@@ -413,8 +423,10 @@ PLAIN_HELP = {
     "tempo": ("The drum-loop tempos you play at (85-180 unless you set it). Loops are sorted into 5-BPM folders across this "
               "range, and half- or double-time loops are filed at the tempo they'd play at in it.",
               'tempo = "120-140"'),
-    "size": ('Make the whole set fit a card or a drive ("4GB", "800MB"). "fixed", the default, '
-             'keeps the full budgets, scaled down for a small library; "auto" fits half of your smallest device\'s storage.', 'size = "4GB"'),
+    "size": ('How big the master is. "library", the default, builds the budgets, scaled down '
+             'for a small library; "fixed" builds the full budgets whatever the library\'s size; '
+             '"auto" fits half of your smallest device\'s storage; "4GB" or "800MB" fits a card.',
+             'size = "4GB"'),
     "vendors": ("How Fourier tells which sample maker a file comes from, so no one maker fills a "
                 'category: "auto" works it out from your folders.', 'vendors = "auto"'),
     "sources": ("Favor some packs, send a whole pack to one category, or change how much of a "

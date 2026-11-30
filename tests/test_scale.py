@@ -44,7 +44,7 @@ def test_a_large_library_is_far_from_scaling():
 def test_scale_off_keeps_the_budgets(monkeypatch):
     monkeypatch.setattr(cc, "LIBRARY_SCALE", False)
     assert S.factor(40) == 1.0
-    assert S.describe(40, TOTAL).startswith(f"The style's budgets: about {TOTAL:,} files (library scale off)")
+    assert S.describe(40, TOTAL).startswith(f"The style's budgets: about {TOTAL:,} files (size = \"fixed\")")
 
 
 @pytest.mark.parametrize("n", SIZES)
@@ -158,7 +158,8 @@ def test_size_keeps_library_scaling_on(known):
 
 def test_scaling_is_on_by_default(tmp_path, monkeypatch):
     """The defaults scale. The scale setting is retired: "library" warns and builds the same,
-    "off" is an error. [advanced] LIBRARY_SCALE = false (the golden and the demo) turns it off."""
+    "off" is an error. size = "fixed" (the golden and the demo) turns it off, and the
+    [advanced] LIBRARY_SCALE line it replaces warns at true and stops at false."""
     monkeypatch.delenv(layers.ENV_CONFIG, raising=False)
     monkeypatch.setattr(layers, "USER_CONFIG", tmp_path / "none.toml")
     p = tmp_path / "fourier.toml"
@@ -171,7 +172,31 @@ def test_scaling_is_on_by_default(tmp_path, monkeypatch):
     p.write_text('scale = "off"\n')
     with pytest.raises(ConfigError, match='builds always use scale = "library"'):
         layers.resolve(config=str(p))
+    for size in ("library", "auto", "5GB"):
+        p.write_text(f'size = "{size}"\n')
+        assert "curate_config.LIBRARY_SCALE" not in layers.resolve(config=str(p)).values
+    p.write_text('size = "fixed"\n')
+    r = layers.resolve(config=str(p))
+    assert r.values == {"curate_config.LIBRARY_SCALE": False} and r.warnings == []
+    assert r.sources["curate_config.LIBRARY_SCALE"] == "config:fourier.toml (size)"
+    p.write_text("[advanced]\nLIBRARY_SCALE = true\n")
+    r = layers.resolve(config=str(p))
+    assert r.values == {} and r.warnings == [
+        f"`LIBRARY_SCALE` in {p} no longer does anything: the size setting says it now; delete the line"]
     p.write_text("[advanced]\nLIBRARY_SCALE = false\n")
+    with pytest.raises(ConfigError, match='use `size = "fixed"` for the full budgets and delete the line'):
+        layers.resolve(config=str(p))
+
+
+def test_size_after_an_earlier_layer(tmp_path, monkeypatch):
+    """Each size value says whether the master scales, whatever an overlay's size said."""
+    monkeypatch.delenv(layers.ENV_CONFIG, raising=False)
+    monkeypatch.setattr(layers, "USER_CONFIG", tmp_path / "none.toml")
+    (tmp_path / "mine.yaml").write_text('size: fixed\n')
+    p = tmp_path / "fourier.toml"
+    p.write_text('overlay = "mine.yaml"\nsize = "library"\n')
+    assert layers.resolve(config=str(p)).values["curate_config.LIBRARY_SCALE"] is True
+    p.write_text('overlay = "mine.yaml"\n')
     assert layers.resolve(config=str(p)).values["curate_config.LIBRARY_SCALE"] is False
 
 
@@ -187,7 +212,10 @@ def test_config_explains_library_scale():
     out = subprocess.run([sys.executable, "-m", "fourier", "config", "explain", "LIBRARY_SCALE"],
                          env=env, capture_output=True, text=True, check=True).stdout
     flat = " ".join(out.split())
-    assert "curate_config.LIBRARY_SCALE set by [advanced]" in flat and "default True" in flat
+    assert 'LIBRARY_SCALE is retired: builds always use True unless `size = "fixed"`' in flat
+    out = subprocess.run([sys.executable, "-m", "fourier", "config", "explain", "size", "--detail"],
+                         env=env, capture_output=True, text=True, check=True).stdout
+    assert "sets curate_config.LIBRARY_SCALE (default True)" in " ".join(out.split())
     out = subprocess.run([sys.executable, "-m", "fourier", "config", "show"], env=env,
                          capture_output=True, text=True, check=True).stdout
     assert ("library scale: on (the master follows the library's size and reaches its full "
