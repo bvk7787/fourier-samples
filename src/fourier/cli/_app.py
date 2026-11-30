@@ -230,14 +230,15 @@ def user_errors() -> tuple:
     """The errors that mean a setting or a file of the user's is wrong (a config, a device
     profile, a provider named there): each says what and where, so it ends in its
     own message, with no bug report."""
+    from ..db.migrations import OlderHomeError
     from ..db.session import DuckDBHomeError
     from ..devices.loader import DeviceProfileError
     from ..metadata.providers import ProviderError
     from ..places import PlacesError
     from ..settings import ConfigError
     from ..taxonomy import TaxonomyError
-    return (ConfigError, DeviceProfileError, DuckDBHomeError, PlacesError, ProviderError,
-            TaxonomyError)
+    return (ConfigError, DeviceProfileError, DuckDBHomeError, OlderHomeError, PlacesError,
+            ProviderError, TaxonomyError)
 
 
 def _command(ctx, e: BaseException) -> str:

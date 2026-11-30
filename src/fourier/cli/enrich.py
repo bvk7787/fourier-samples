@@ -246,7 +246,6 @@ def enrich_derived(limit, force):
     import time
     from datetime import datetime
 
-    from sqlalchemy import text
 
     from fourier.analysis.derived import compute_derived
     from fourier.db.models import SampleFeatures, SononymMeta
@@ -255,43 +254,6 @@ def enrich_derived(limit, force):
     session = get_session()
     try:
         require_samples(session)
-        # Ensure new columns exist (lightweight schema migration for existing DBs).
-        # Includes ALL the newer columns (both Tier 1 and Tier 2) so the ORM model
-        # can SELECT without error even before enrich_librosa has been run.
-        new_cols = [
-            ("sub_weight", "REAL"),
-            ("transient_score", "REAL"),
-            ("loop_confidence", "REAL"),
-            ("is_pitched", "INTEGER"),
-            ("bpm_reliable", "INTEGER"),
-            ("timbral_norm", "TEXT"),
-            ("derived_computed_at", "DATETIME"),
-            # Tier 1 additions
-            ("spectral_balance", "REAL"),
-            ("pitch_stability", "INTEGER"),
-            ("attack_class", "TEXT"),
-            ("drum_subtype", "TEXT"),
-            # Tier 2 additions (populated by enrich_librosa, NULL until then)
-            ("spectral_centroid_mean", "REAL"),
-            ("spectral_rolloff_mean", "REAL"),
-            ("zero_crossing_rate_mean", "REAL"),
-            ("rms_mean", "REAL"),
-            ("attack_time_ms", "REAL"),
-            ("decay_time_ms", "REAL"),
-            ("harmonic_percussive_ratio", "REAL"),
-            ("chroma_concentration", "REAL"),
-            # Quality gate
-            ("is_clipped", "INTEGER"),
-            ("dc_offset_ratio", "REAL"),
-            # BPM correction
-            ("bpm_corrected", "REAL"),
-        ]
-        existing_col_names = _table_cols("sample_features")
-        for col_name, col_type in new_cols:
-            if col_name not in existing_col_names:
-                session.execute(text(f"ALTER TABLE sample_features ADD COLUMN {col_name} {col_type}"))
-        session.commit()
-
         # Find samples to process
         # joinedload(SononymMeta.sample) avoids N+1 queries when accessing
         # meta.sample.duration_s for attack_class and drum_subtype computation.
@@ -460,7 +422,6 @@ def enrich_librosa(limit, workers, force, category_filter):
 
     from rich.progress import BarColumn, Progress, TaskProgressColumn, TextColumn, TimeRemainingColumn
 
-    from sqlalchemy import text
 
     from fourier.analysis.librosa_features import compute_features
     from fourier.db.models import Sample, SampleFeatures, SononymMeta
@@ -469,28 +430,6 @@ def enrich_librosa(limit, workers, force, category_filter):
     session = get_session()
     try:
         require_samples(session)
-        # Ensure the newer Tier 2 columns exist (lightweight migration for existing DBs)
-        new_cols = [
-            ("spectral_centroid_mean", "REAL"),
-            ("spectral_rolloff_mean", "REAL"),
-            ("zero_crossing_rate_mean", "REAL"),
-            ("rms_mean", "REAL"),
-            ("attack_time_ms", "REAL"),
-            ("decay_time_ms", "REAL"),
-            ("harmonic_percussive_ratio", "REAL"),
-            ("chroma_concentration", "REAL"),
-            # Quality gate
-            ("is_clipped", "INTEGER"),
-            ("dc_offset_ratio", "REAL"),
-            # BPM correction
-            ("bpm_corrected", "REAL"),
-        ]
-        existing_col_names = _table_cols("sample_features")
-        for col_name, col_type in new_cols:
-            if col_name not in existing_col_names:
-                session.execute(text(f"ALTER TABLE sample_features ADD COLUMN {col_name} {col_type}"))
-        session.commit()
-
         q = _candidates(session, Sample, SononymMeta, category_filter)
 
         if not force:
@@ -626,14 +565,6 @@ def enrich_quality(workers, force):
     session = get_session()
     try:
         require_samples(session)
-        from sqlalchemy import text
-        # Ensure columns exist
-        existing_cols = _table_cols("sample_features")
-        for col, typ in [("is_clipped", "INTEGER"), ("dc_offset_ratio", "REAL")]:
-            if col not in existing_cols:
-                session.execute(text(f"ALTER TABLE sample_features ADD COLUMN {col} {typ}"))
-        session.commit()
-
         q = present(session.query(Sample))
         if not force:
             q = (
@@ -814,7 +745,6 @@ def enrich_clap(limit, category_filter, workers, force, build_index_flag):
     import time
 
     from rich.progress import BarColumn, Progress, TaskProgressColumn, TextColumn, TimeRemainingColumn
-    from sqlalchemy import text
 
     from fourier.analysis.clap_features import (
         CLAP_MODEL_ID,
@@ -828,17 +758,6 @@ def enrich_clap(limit, category_filter, workers, force, build_index_flag):
     session = get_session()
     try:
         require_samples(session)
-        # Inline schema migration — add CLAP columns to existing DBs
-        new_cols = [
-            ("clap_embedding", "BLOB"),
-            ("clap_model", "TEXT"),
-        ]
-        existing_col_names = _table_cols("sample_features")
-        for col_name, col_type in new_cols:
-            if col_name not in existing_col_names:
-                session.execute(text(f"ALTER TABLE sample_features ADD COLUMN {col_name} {col_type}"))
-        session.commit()
-
         # --- Embedding pass ---
         q = _candidates(session, Sample, SononymMeta, category_filter)
         if not force:

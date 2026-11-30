@@ -175,7 +175,7 @@ def test_a_database_from_before_keeps_its_analysis_and_tells_files_apart(lib, tm
     _start_alike(lib)
     _hit(lib / "Acme" / "Pads" / "Qzv Pad.wav", 500.0, lead=0.0)          # no other starts like it
     _scan(tmp_path, lib)
-    with S.session_scope() as s:                                          # as migration 3 leaves them
+    with S.session_scope() as s:                                          # as migration 3 left them
         s.execute(text("UPDATE samples SET file_hash = quick_hash, file_mtime_ns = NULL"))
     for f in _facts(tmp_path).values():
         _analyzed(f["id"])
@@ -186,23 +186,10 @@ def test_a_database_from_before_keeps_its_analysis_and_tells_files_apart(lib, tm
     assert all(_analysis(x["id"])[0] == 1 for x in f.values())
 
 
-def test_migration_3_keeps_the_quick_hash_it_had(tmp_path):
-    e = create_engine(f"sqlite:///{tmp_path / 'old.db'}")
-    with e.begin() as c:
-        c.execute(text("CREATE TABLE samples (id INTEGER PRIMARY KEY, path TEXT, file_hash TEXT)"))
-        c.execute(text("INSERT INTO samples VALUES (1, '/l/a.wav', 'abc'), (2, '/l/b.wav', NULL)"))
-        c.execute(text("CREATE TABLE schema_version (version INTEGER NOT NULL, applied_at TEXT NOT NULL)"))
-        c.execute(text("INSERT INTO schema_version VALUES (2, 'then')"))
-    assert M.migrate(e) == [3]
-    with e.connect() as c:
-        assert c.execute(text("SELECT id, file_hash, quick_hash, file_mtime_ns FROM samples ORDER BY id")).all() \
-            == [(1, "abc", "abc", None), (2, None, None, None)]
-
-
 # --- rows from before schema 3, rows an older version writes, and Sononym mode ---------------
 
 def _from_before(names=None):
-    """Rows as migration 3 leaves a database scanned before it: file_hash is the quick hash,
+    """Rows as migration 3 left a database scanned before it: file_hash is the quick hash,
     no file time."""
     where = "" if names is None else " WHERE filename IN (%s)" % ", ".join(f"'{n}'" for n in names)
     with S.session_scope() as s:
@@ -279,25 +266,19 @@ def test_a_stored_size_that_isnt_the_files_keeps_the_analysis(lib, tmp_path):
         assert f[n]["size"] == p.stat().st_size and f[n]["mtime"] is not None
 
 
-def test_rows_an_older_version_writes_are_read_in_full_and_keep_their_analysis(lib, tmp_path):
-    """An older version (or a revert) writing into a version-3 database stores the quick hash
-    in file_hash and no quick_hash: the next open moves it to quick_hash, the next scan reads
-    those files in full, and a later touch keeps their analysis."""
+def test_rows_an_older_version_wrote_are_read_in_full_and_keep_their_analysis(lib, tmp_path):
+    """Rows an older version wrote into a version-3 database, as earlier code's open left them
+    (the quick hash, no file_hash): the next scan reads those files in full, and a later touch
+    keeps their analysis."""
     _start_alike(lib)
     _scan(tmp_path, lib)
     older = ("Qzv Clap B.wav", "Qzv Loop Fill.wav")
-    with S.session_scope() as s:                                        # as an older version writes them
-        s.execute(text("UPDATE samples SET file_hash = quick_hash, quick_hash = NULL, file_mtime_ns = NULL "
+    with S.session_scope() as s:
+        s.execute(text("UPDATE samples SET file_hash = NULL, file_mtime_ns = NULL "
                        "WHERE filename IN ('Qzv Clap B.wav', 'Qzv Loop Fill.wav')"))
     ids = {n: f["id"] for n, f in _facts(tmp_path).items()}
     for n in older:
         _analyzed(ids[n])
-    db = S._engine.url.database
-    S._engine.dispose()
-    S._engine = S._SessionLocal = None
-    S.init_db(db)                                                       # the next open
-    f = _facts(tmp_path)
-    assert all(f[n]["hash"] is None and f[n]["quick"] for n in older)
     got = _scan(tmp_path, lib)
     f = _facts(tmp_path)
     assert not got.get("changed")
@@ -307,24 +288,6 @@ def test_rows_an_older_version_writes_are_read_in_full_and_keep_their_analysis(l
         _bump(lib / "Acme" / ("Claps" if "Clap" in n else "Loops") / n)
     assert not _scan(tmp_path, lib).get("changed")
     assert all(_analysis(ids[n])[0] == 1 for n in older)
-
-
-def test_older_rows_are_settled_at_every_open(tmp_path):
-    """settle_older_rows: a row with file_hash and no quick_hash (an older version's) gets
-    its quick hash from file_hash and file_hash cleared; a 64-digit hash is cut to 16."""
-    e = create_engine(f"sqlite:///{tmp_path / 'old.db'}")
-    with e.begin() as c:
-        c.execute(text("CREATE TABLE samples (id INTEGER PRIMARY KEY, path TEXT, file_hash TEXT)"))
-        c.execute(text("INSERT INTO samples VALUES (1, '/l/a.wav', :h)"), {"h": "ab" * 32})
-        c.execute(text("CREATE TABLE schema_version (version INTEGER NOT NULL, applied_at TEXT NOT NULL)"))
-        c.execute(text("INSERT INTO schema_version VALUES (2, 'then')"))
-    assert M.migrate(e) == [3]
-    with e.begin() as c:
-        c.execute(text("INSERT INTO samples (id, path, file_hash) VALUES (2, '/l/b.wav', 'cdcdcdcdcdcdcdcd')"))
-    assert M.migrate(e) == [] and M.migrate(e) == []
-    with e.connect() as c:
-        assert c.execute(text("SELECT id, file_hash, quick_hash FROM samples ORDER BY id")).all() \
-            == [(1, "ab" * 8, "ab" * 8), (2, None, "cdcdcdcdcdcdcdcd")]
 
 
 def _sync(tmp_path, lib, rows):
@@ -437,22 +400,18 @@ def test_the_clap_index_is_stale_when_a_samples_analysis_was_dropped(lib, tmp_pa
 
 
 def test_a_row_an_older_version_synced_keeps_its_analysis_in_a_sononym_home(lib, tmp_path):
-    """Sononym mode: a row an older version wrote is read in full by the next sync, and a
-    later touch Sononym reports keeps its analysis."""
+    """Sononym mode: a row an older version wrote (the quick hash, no file_hash) is read in
+    full by the next sync, and a later touch Sononym reports keeps its analysis."""
     rels = ["Acme/Claps/Qzv Clap A.wav", "Acme/Claps/Qzv Clap B.wav"]
     _hit(lib / rels[0], 1200.0)
     _hit(lib / rels[1], 1700.0)
     rows = [(r, 1, os.path.getsize(lib / r)) for r in rels]
     _sync(tmp_path, lib, rows)
-    with S.session_scope() as s:                                        # as an older version writes it
-        s.execute(text("UPDATE samples SET file_hash = quick_hash, quick_hash = NULL, file_mtime_ns = NULL "
+    with S.session_scope() as s:
+        s.execute(text("UPDATE samples SET file_hash = NULL, file_mtime_ns = NULL "
                        "WHERE filename = 'Qzv Clap B.wav'"))
     sid = _facts(tmp_path)["Qzv Clap B.wav"]["id"]
     _analyzed(sid)
-    db = S._engine.url.database
-    S._engine.dispose()
-    S._engine = S._SessionLocal = None
-    S.init_db(db)
     got = _sync(tmp_path, lib, rows)
     f = _facts(tmp_path)
     assert got.get("read_in_full") == 1 and not got.get("changed")
@@ -552,19 +511,18 @@ def test_sononym_keeps_the_analysis_of_a_library_copied_without_its_times(lib, t
     assert all(_analysis(sid)[0] == 1 for sid in ids.values())
 
 
-def test_an_open_takes_no_write_lock_on_a_settled_home(tmp_path):
-    """The open-time repair only reads a home with nothing to repair: an open waits for no
-    other process's write."""
+def test_an_open_takes_no_write_lock(tmp_path):
+    """Opening a version-3 database only reads it: an open waits for no other process's write."""
     import sqlite3
     path = tmp_path / "t.db"
+    S.init_db(path)
+    S._engine.dispose()
+    S._engine = S._SessionLocal = None
     e = create_engine(f"sqlite:///{path}", connect_args={"timeout": 0.2})
-    with e.begin() as c:
-        c.execute(text("CREATE TABLE samples (id INTEGER PRIMARY KEY, path TEXT, file_hash TEXT)"))
-        c.execute(text("INSERT INTO samples VALUES (1, '/l/a.wav', 'abababababababab')"))
-    M.migrate(e)
     other = sqlite3.connect(path)
     try:
         other.execute("BEGIN IMMEDIATE")                                # another process writing
+        M.check(e, path)
         assert M.migrate(e) == []
     finally:
         other.rollback()

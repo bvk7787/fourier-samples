@@ -186,8 +186,8 @@ _QUICK_ONLY = (f"file_hash IS NOT NULL AND file_hash = quick_hash "
 
 def settle_hashes(session: Session, log_cb=None, counts: dict | None = None) -> int:
     """Give exact identity to the rows that lack it, reading only what that needs:
-    - rows whose file_hash an older version wrote into this database (db/migrations.py moves
-      it to quick_hash and clears file_hash): read in full;
+    - rows with a quick hash and no file_hash (rows an older version wrote, which earlier
+      code moved to quick_hash when it opened the database): read in full;
     - rows scanned before schema 3 whose first 8 KB another row shares: read in full, so
       file_hash tells them apart and equal hashes mean equal bytes everywhere (twins,
       ratings, moves).

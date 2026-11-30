@@ -66,7 +66,7 @@ def read_only() -> bool:
     """Open this process's database read-only from now on (build --dry-run): nothing is
     created, migrated or written, so even its modification time stays. False, and nothing
     changes, when there's no database yet or its schema is behind this code's (it opens
-    as usual then, and is brought up to date)."""
+    as usual then: brought up to date, or stopped when it's older than version 3)."""
     global _engine, _SessionLocal, _READ_ONLY
     path = db_path_in_use()
     if not path.exists():
@@ -183,6 +183,12 @@ def init_db(db_path: Path | str | None = None) -> Engine:
     path = Path(db_path) if db_path else get_db_path()
 
     check_sqlite(path)
+    from .migrations import check, migrate
+    first = create_engine(f"sqlite:///{path}", echo=False)      # an older database stays as it was
+    try:
+        check(first, path)
+    finally:
+        first.dispose()
     _engine = create_engine(f"sqlite:///{path}", echo=False)
 
     @event.listens_for(_engine, "connect")
@@ -195,7 +201,6 @@ def init_db(db_path: Path | str | None = None) -> Engine:
 
     Base.metadata.create_all(_engine)
     _add_missing_columns(_engine)
-    from .migrations import migrate
     migrate(_engine)
     _SessionLocal = sessionmaker(bind=_engine, expire_on_commit=False)
     return _engine
@@ -269,7 +274,6 @@ def session_scope() -> Generator[Session, None, None]:
 
 # Tables that hold a row per sample (by sample_id), deleted with it: the ones with a foreign
 # key first, then the derived ones (labels, descriptors, the missing marks, the resolution).
-# release_file keeps its rows: a release records what it held, whatever the database holds now.
 _SAMPLE_TABLES = ("pack_items", "sononym_meta", "sample_features", "labels", "descriptors",
                   "missing_files", "sample_resolution")
 

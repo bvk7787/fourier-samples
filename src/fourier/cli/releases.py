@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import click
 
-from ..db.session import session_scope
 from ..devices.loader import DeviceLoader
 from ._app import _table_cols, console, log, main, tools  # noqa: F401
 from ..places import master_dir as _master_dir, publish_root as _publish_root, renders_dir as _renders_dir
@@ -526,7 +525,7 @@ def _release_problems(reldir):
 @click.option("--from", "src", default=None,
               help="Master dir (default: $FOURIER_CURATED_DIR or ~/Music/FourierCurated)")
 @click.option("--to", "root", default=None, help="Publish root (default: [output] publish, else ~/Music/Fourier)")
-@click.option("--notes", default="", help="Release notes")
+@click.option("--notes", default="", help="Release notes, kept in the release's manifest.json")
 @click.option("--dry-run", is_flag=True, default=False,
               help="Preview what the release would change against the last one (or --base); copy "
                    "nothing. Exits non-zero when it would move, change or remove a released file")
@@ -538,7 +537,7 @@ def publish(src, root, notes, dry_run, base):
     Your working draft is the master ([output] master, ~/Music/FourierCurated by default):
     rebuild and iterate there freely; nothing touches the releases until you publish.
     Publishing verifies the master, then copies it to <publish root>/releases/v<N>, the next
-    number, immutable and recorded in the database, for transfer to hardware. It never
+    number, immutable, for transfer to hardware. It never
     overwrites a release, and never publishes a master that fails verify.
 
     \b
@@ -597,7 +596,7 @@ def publish(src, root, notes, dry_run, base):
         console.print(f"Would publish {src} as {target} (dry run: nothing written)")
         code = (copy_tree(src, target, exclude_top=("_REVIEW",), dry_run=True)[0]
                 if _os.path.isdir(reldir) else 0)        # rsync can't dry-run into a missing folder
-        safe = _release_preview(base or latest, src)
+        safe = _release_preview(base or latest, src, reldir)
         raise SystemExit(0 if code == 0 and safe else 1)
     staging = _release_staging(reldir)
     partial = _os.path.join(staging, f"v{n}.partial")
@@ -641,7 +640,7 @@ def publish(src, root, notes, dry_run, base):
     # the release's manifest says it's one, wherever it's moved or published (--to): no build
     # or sync ever writes into it (fourier/safety.py)
     _mp = _os.path.join(partial, "manifest.json")
-    manifests.write(_mp, dict(man, release=f"v{n}"))
+    manifests.write(_mp, dict(man, release=f"v{n}", **({"notes": notes} if notes else {})))
     _os.remove(_os.path.join(partial, PUBLISH_MARK))
     _os.rename(partial, target)
     stop_note(None)
@@ -656,14 +655,6 @@ def publish(src, root, notes, dry_run, base):
     from ..safety import record_release_path
     record_release_path(target, f"v{n}")
     open(_os.path.join(reldir, "LATEST.txt"), "w").write(f"v{n}\n")
-    try:
-        from ..packs.releases import record_release
-        with session_scope() as _s:
-            record_release(_s, f"v{n}", man, notes=notes or "released")
-    except Exception as _e:
-        console.print(f"[red]v{n} copied but not recorded in the DB: {_e}[/red] "
-                      f"(fix, then: fourier releases import v{n})")
-        raise SystemExit(1)
     from ..packs.releases import describe_counts, manifest_counts
     cnt = sum(len(f) for _, _, f in _os.walk(target))
     console.print(f"[green]Released[/green] v{n}: {describe_counts(manifest_counts(man))}; {cnt:,} files "
@@ -672,34 +663,23 @@ def publish(src, root, notes, dry_run, base):
                   f"Working draft stays local at {src}.")
 
 
-def _release_preview(base, master_dir) -> bool:
-    """publish --dry-run: the master against the base release (added, moved, changed,
-    removed). True when a new release would only add files."""
+def _release_preview(base, master_dir, reldir) -> bool:
+    """publish --dry-run: the master against the base release in reldir (added, moved,
+    changed, removed). True when a new release would only add files."""
     if not base:
         console.print("No release yet: this would be the first.", highlight=False)
         return True
     from ..packs.releases import plan
-    with session_scope() as session:
-        r = plan(session, base, master_dir, log=lambda m: console.print(m, markup=False, highlight=False))
+    r = plan(base, master_dir, log=lambda m: console.print(m, markup=False, highlight=False), root=reldir)
     return bool(r and r["safe"])
 
 
-@main.group("releases", invoke_without_command=True,
-            short_help="List the releases on disk and which is LATEST.")
+@main.command("releases", short_help="List the releases on disk and which is LATEST.")
 @click.option("--to", "root", default=None,
               help="Publish root (default: [output] publish, else ~/Music/Fourier)")
-@click.pass_context
-def releases(ctx, root):
-    """The releases on disk and which is LATEST, and any problem with the releases folder
-    (subcommands: the database's record of them).
-
-    \b
-      fourier releases
-      fourier releases recorded
-      fourier releases import v1     # record a release the database doesn't know
-    """
-    if ctx.invoked_subcommand is None:
-        _list_releases(root)
+def releases(root):
+    """The releases on disk and which is LATEST, and any problem with the releases folder."""
+    _list_releases(root)
 
 
 def _list_releases(root):
@@ -732,32 +712,8 @@ def _list_releases(root):
                                                    (d.get("git_sha") and f"code {d['git_sha']}")
                                                    or (d.get("fourier_version")
                                                        and f"version {d['fourier_version']}")) if x)
-                meta = f"  {describe_counts(manifest_counts(d))}" + (f"; {stamp}" if stamp else "")
+                meta = (f"  {describe_counts(manifest_counts(d))}" + (f"; {stamp}" if stamp else "")
+                        + (f"; {d['notes']}" if d.get("notes") else ""))
         except Exception:
             pass
         console.print(f"  {v}{' *LATEST' if v == latest else ''}{meta}", highlight=False)
-
-
-@releases.command("import", short_help="Record a published release in the database.")
-@click.argument("version")
-def releases_import(version):
-    """Record a published release (v1, v2, ...) in the database's release tables, for one
-    published before the database knew it (publish records it)."""
-    from ..packs.releases import import_version
-    with session_scope() as session:
-        import_version(session, version, log=lambda m: console.print(m))
-
-
-@releases.command("recorded", short_help="List the releases the database records.")
-def releases_recorded():
-    """List the releases the database records."""
-    from ..packs.releases import list_releases
-    with session_scope() as session:
-        rows = list_releases(session)
-    if not rows:
-        console.print("No releases recorded in the database yet (`fourier publish` records each "
-                      "one; `fourier releases import vN` records one published elsewhere).",
-                      markup=False, highlight=False); return
-    for v, t, seed, sha, n, notes in rows:
-        console.print(f"  {v:<5} {n or 0:>6} audio files  seed={seed}  {sha or '-':<8}  {(t or '')[:10]}  "
-                      f"{notes or ''}", highlight=False)

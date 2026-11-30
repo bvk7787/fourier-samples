@@ -106,11 +106,10 @@ def test_plan_legacy_base_changed_audio_is_not_safe(tmp_path, db):
     v1 = root / "v1" / "KICKS" / "deep"
     v1.mkdir(parents=True)
     (v1 / "BD 1.wav").write_bytes(b"RIFF-old-audio")          # an older release format: no manifest
-    R.import_version(db.session, "v1", root=str(root), log=lambda m: None)
 
     master = _write_tree(tmp_path / "master", "2000-01-02T00:00:00Z",
                          {("KICKS", "deep", "BD 1.wav"): (b"RIFF-NEW-audio", "/lib/BD 1.wav")})
-    r = R.plan(db.session, "v1", master, log=lambda m: None)
+    r = R.plan("v1", master, log=lambda m: None, root=str(root))
     # same path, different bytes: a project pinned to v1 would play different audio
     assert r["safe"] is False
     assert r["changed"] == 1
@@ -142,6 +141,28 @@ def test_publish_checks_the_copy(tmp_path, db, fake_rsync, monkeypatch):
     out = " ".join(res.output.split())
     assert res.exit_code == 1 and "left by a publish that stopped" in out, out
     assert "doesn't match the manifest" in out and not (rel / "v2").exists()
+
+
+def test_a_release_is_read_from_its_folder(tmp_path, db, fake_rsync, monkeypatch):
+    """Publish keeps the notes in the release's manifest and writes no release table; `fourier
+    releases` shows them, and the next dry run compares with the release on disk."""
+    from sqlalchemy import text
+
+    from fourier import cli
+    monkeypatch.setattr(cli.releases, "_run_verify", lambda *a, **k: True)    # fake audio bytes
+    root = tmp_path / "Fourier"
+    master = _write_tree(tmp_path / "master", "2000-01-02T00:00:00Z",
+                         {("KICKS", "deep", "k.wav"): (b"kick", "/lib/k.wav")})
+    args = ["--db", db.path, "publish", "--from", master, "--to", str(root)]
+    assert CliRunner().invoke(cli.main, args + ["--notes", "first set"]).exit_code == 0
+    assert json.load(open(root / "releases" / "v1" / "manifest.json"))["notes"] == "first set"
+    tables = {r[0] for r in db.session.execute(text("SELECT name FROM sqlite_master WHERE type = 'table'"))}
+    assert not {"release", "release_file"} & tables
+    res = CliRunner().invoke(cli.main, ["--db", db.path, "releases", "--to", str(root)])
+    assert "v1 *LATEST" in res.output and "first set" in res.output, res.output
+    res = CliRunner().invoke(cli.main, args + ["--dry-run"])
+    out = " ".join(res.output.split())
+    assert res.exit_code == 0 and "unchanged : 1" in out and "ADDITIVE" in out, out
 
 
 def test_releases_folder_problems_block_publish_and_show_in_versions(tmp_path, db, fake_rsync, monkeypatch):

@@ -13,10 +13,8 @@
 4. Runs `fourier build --all --no-scan` with small budgets from
    tests/golden/synthetic.toml (size = "fixed"), into <work>/out/FourierCurated.
 
---schema-v1 fills the database as the code before schema 2 made it (tests/data/schema_v1:
-that code's tables, at version 1), so the build migrates it first; --own then reads Fourier's own analysis (`fourier tools analyze --only own`) and
-builds again. With --check every build must equal the golden: neither the migration nor
-Fourier's own analysis moves a pick.
+--own then reads Fourier's own analysis (`fourier tools analyze --only own`) and builds again.
+With --check both builds must equal the golden: Fourier's own analysis moves no pick.
 
 Everything is derived from the synthetic seed, so the manifest is the same on every run
 of the same code on the same OS.
@@ -72,37 +70,6 @@ def deps() -> dict:
     except Exception:  # noqa: BLE001
         out["libsndfile"] = None
     return out
-
-
-def fill_db_v1(db_path, lib_root, files, without=()) -> int:
-    """fill_db's database as the code before schema 2 made it: the tables tests/data/schema_v1
-    holds (that code's DDL), at version 1, then the same rows and the CLAP index."""
-    from sqlalchemy import create_engine, text
-    from sqlalchemy.orm import Session
-
-    from fourier.analysis.clap_features import build_index
-    from fourier.demo import add_rows
-    eng = create_engine(f"sqlite:///{db_path}")
-    ddl = (ROOT / "tests" / "data" / "schema_v1" / "sqlite.sql").read_text()
-    with eng.begin() as c:
-        for stmt in (x.strip() for x in ddl.split(";\n")):
-            if stmt:
-                c.execute(text(stmt.rstrip(";")))
-        c.execute(text("INSERT INTO schema_version (version, applied_at) VALUES (1, '2000-01-01T00:00:00')"))
-    class Rows(list):                        # add_rows' objects, inserted below
-        add = list.append
-    got = Rows()
-    add_rows(got, lib_root, files, without)
-    with eng.begin() as c:                   # only the columns each row sets: the old tables
-        for obj in got:                      # lack the newer ones
-            row = {k: v for k, v in vars(obj).items() if not k.startswith("_")}
-            if "quick_hash" in row:          # (that code's file_hash: the first 8 KB's)
-                row["file_hash"] = row.pop("quick_hash")
-            c.execute(type(obj).__table__.insert(), [row])
-    with Session(eng) as s:
-        build_index(s)
-    eng.dispose()
-    return len(files)
 
 
 def golden_path() -> Path:
@@ -203,8 +170,6 @@ def main(argv=None) -> int:
                          "every category must build and pass verify; no golden")
     ap.add_argument("--interrupt", metavar="CAT,CAT", help="fail these categories in a first build, "
                     "then resume it (serial: -j 1); compare as usual")
-    ap.add_argument("--schema-v1", action="store_true",
-                    help="fill the database as the code before schema 2 made it; the build migrates it")
     ap.add_argument("--own", action="store_true",
                     help="then read Fourier's own analysis (tools analyze --only own) and build again; "
                          "with --check both builds must equal the golden")
@@ -236,7 +201,7 @@ def main(argv=None) -> int:
     files = synthlib.generate(lib)
     lib_before = library_fingerprint(lib)
     db = home / "library.db"
-    (fill_db_v1 if a.schema_v1 else fill_db)(db, lib, files, without)
+    fill_db(db, lib, files, without)
     from fourier.cli import main as cli
     build = ["--db", str(db), "build", "--all", "--no-scan", "-j", str(a.jobs),
              "--out", str(out)]
