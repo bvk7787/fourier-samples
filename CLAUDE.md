@@ -28,6 +28,10 @@ render     packs/render     the master or a release for one device profile; lock
 sync       cli/releases     a render copied onto an SD card
 ```
 
+`_select_records` and `build_taxonomy` are short lists of named steps that share one state
+object (`_Gate`, `_Category`). A new rule goes inside the step that decides it, at its place in
+the order: moving a gate or a loop changes picks.
+
 [docs/curation.md](docs/curation.md) has the rules each stage applies; `fourier why <name>`
 replays them for one file from the why log (`packs/why_log.py`).
 
