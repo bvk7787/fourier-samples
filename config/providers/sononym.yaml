@@ -1,7 +1,7 @@
 # Sononym's labels in the canonical vocabulary (src/fourier/metadata/vocab.py).
 # The taxonomy (curate_config CATEGORIES) names only canonical labels; this file is the one
 # place Sononym's own category names appear. Every class and category Sononym uses must be
-# listed: an unmapped one fails `fourier tools db-stats --metadata` (parity) and the build.
+# listed: an unmapped one stops the build.
 classes:
   OneShot: class.oneshot
   Loop: class.loop

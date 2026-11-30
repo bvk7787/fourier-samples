@@ -14,7 +14,7 @@ from click.testing import CliRunner
 from fourier import places
 from fourier.db import session as S
 from fourier.ingest import formats
-from fourier.metadata import rows as R
+from fourier.metadata import providers as P
 
 SR = 44100
 
@@ -35,7 +35,7 @@ def lib(tmp_path, monkeypatch):
     monkeypatch.setenv("FOURIER_CURATED_DIR", str(tmp_path / "out" / "FourierCurated"))
     places.reset()
     S._engine = S._SessionLocal = None
-    R.forget_current()
+    P.forget()
     S.init_db(tmp_path / "t.db")
     yield root
     S._engine = S._SessionLocal = None

@@ -1,14 +1,13 @@
 """What the build uses for each sample, and where each value came from.
 
-Every stored value has one source (db/models.py, docs/curation.md "Sources and resolution").
-This module chooses among them the way curation always has, and names the source of what it
-chose, so `fourier why` and the why log can say it. Curation calls it on the rows it reads
-through metadata/rows.py (`sample_select`), never on a provider's tables.
+Curation reads its rows through metadata/rows.py (`sample_select`), whose docstring says
+where each field comes from. This module chooses among those values the way curation always
+has, and names the source of what it chose, so `fourier why` and the why log can say it.
 
 Sources:
 
-  sononym          Sononym's analysis (sononym_meta; provider "sononym"), and the legacy
-                   sample_features columns computed from it (bpm_reliable, sub_weight, ...)
+  sononym          Sononym's analysis (sononym_meta), and the legacy sample_features
+                   columns computed from it (bpm_reliable, sub_weight, ...)
   fourier:audio    Fourier's own analysis of the audio (sample_features: librosa's tempo,
                    onsets and harmonic share, the events, the pYIN root, the key; the audio
                    provider's one-shot / loop)
@@ -44,7 +43,6 @@ NAME = "fourier:name"
 FOLDER = "fourier:folder"
 ACID = "acid"
 CHUNK = "chunk"
-SOURCES = (SONONYM, AUDIO, NAME, FOLDER, ACID, CHUNK)
 
 # how `fourier why` names a source
 SAID_BY = {SONONYM: "Sononym", AUDIO: "Fourier's own analysis", NAME: "its name",
@@ -286,8 +284,6 @@ def differences(rd: Readings) -> list[tuple[str, str]]:
 def readings(session, ids=None) -> list[Readings]:
     """Both readings of these samples (None: every sample the classifier looked at), in id
     order."""
-    from sqlalchemy import text as _text_sql
-
     from ..db.models import Sample
     from .rows import fetch, sample_select
     q = sample_select(*READING_FIELDS, session=session)
@@ -296,7 +292,7 @@ def readings(session, ids=None) -> list[Readings]:
         if not ids:
             return []
         q = q.where(Sample.id.in_(ids))
-    return [readings_of(r) for r in fetch(session, q.order_by(_text_sql("samples.id")))]
+    return [readings_of(r) for r in fetch(session, q)]
 
 
 DISAGREEMENT_KINDS = ("shape", "tempo", "pitched", "root")

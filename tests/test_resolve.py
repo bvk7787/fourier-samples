@@ -4,11 +4,8 @@ Fourier's own."""
 import random
 from types import SimpleNamespace
 
-import pytest
 
 from fourier.metadata import resolve as R
-from fourier.metadata import rows
-from fourier.metadata.providers import Active
 
 
 def _row(**kw):
@@ -136,29 +133,3 @@ def test_differences_show_both_readings():
     assert dict(R.differences(_readings({"root": 60.0}, {"root": 62.0}))) == {
         "root": "C4 (Sononym) / D4 (Fourier's own analysis)"}
     assert R.differences(_readings({"shape": "loop"}, {})) == []      # one reading: nothing to compare
-
-
-# --- every field the build reads has one source ---
-
-SONONYM_LIVE = Active(("sononym", "ableton"), ("sononym",), ("ableton",), "auto")
-SONONYM_ONLY = Active(("sononym",), ("sononym",), (), "auto")
-
-
-@pytest.mark.parametrize("act", [SONONYM_LIVE, SONONYM_ONLY], ids=["sononym+live", "sononym"])
-def test_every_field_names_its_source(act):
-    for f in rows.FIELDS:
-        src = rows.field_source(f, act)
-        assert src is None or src in ("file", "ableton") or src in R.SOURCES, (f, src)
-
-
-def test_field_sources():
-    fs = rows.field_source
-    assert fs("bpm", SONONYM_LIVE) == R.SONONYM and fs("harmonicity", SONONYM_ONLY) == R.SONONYM
-    assert fs("bpm_reliable", SONONYM_ONLY) == R.SONONYM == fs("sub_weight", SONONYM_LIVE)
-    assert fs("tempo_bpm", SONONYM_LIVE) == R.AUDIO == fs("own_root_midi", SONONYM_ONLY)
-    assert fs("root_note", SONONYM_ONLY) == R.CHUNK and fs("acid_bpm", SONONYM_ONLY) == R.ACID
-    assert fs("sononym_bpm", SONONYM_ONLY) == R.SONONYM == fs("classes", SONONYM_ONLY)
-    assert fs("ableton_tags", SONONYM_ONLY) is None and fs("ableton_tags", SONONYM_LIVE) == "ableton"
-    assert fs("duration_s", SONONYM_ONLY) == "file"
-    with pytest.raises(KeyError):
-        fs("nonsense", SONONYM_ONLY)

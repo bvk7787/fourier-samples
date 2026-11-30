@@ -12,11 +12,11 @@ REUSED = 4          # a missing row from another file that had its id: not this 
 
 @pytest.fixture
 def db(tmp_path, monkeypatch):
-    from fourier.metadata.rows import forget_current
+    from fourier.metadata.providers import forget
     old = (S._engine, S._SessionLocal)
     path = tmp_path / "t.db"
     S.init_db(path)
-    forget_current()
+    forget()
     with S.session_scope() as s:
         for i in (1, 2, 3, 4):
             p = f"/lib/SampleLibrary/Acme/Qxvwz/Kick {i:02d}.wav"
@@ -27,7 +27,7 @@ def db(tmp_path, monkeypatch):
         s.add(MissingFile(sample_id=GONE, path="/lib/SampleLibrary/Acme/Qxvwz/Kick 02.wav"))
         s.add(MissingFile(sample_id=REUSED, path="/lib/SampleLibrary/Acme/Old/Gone.wav"))
     yield path
-    forget_current()
+    forget()
     S._engine, S._SessionLocal = old
 
 

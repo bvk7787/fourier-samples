@@ -1287,14 +1287,13 @@ def _fetch_rows_raw(session, cfg, category=None):
         q = q.where(Sample.duration_s <= WAVE_MAX_DUR)
         # a cycle too short to play as a tone (a high sine can be a few dozen samples)
         q = q.where(Sample.duration_s * func.coalesce(Sample.sample_rate, 44100) >= WAVE_MIN_SAMPLES - 0.5)
-    q = q.order_by(Sample.id)
     rows = fetch(session, q)
     _ov_subs = _override_subs_for(category)
     if _ov_subs:
         _oc = " OR ".join(f"lower(samples.filename) LIKE :o{i}" for i in range(len(_ov_subs)))
         _op = {f"o{i}": f"%{sub}%" for i, sub in enumerate(_ov_subs)}
         _have = {r.id for r in rows}
-        for _rr in fetch(session, q0.where(text(_oc).bindparams(**_op)).order_by(Sample.id)):
+        for _rr in fetch(session, q0.where(text(_oc).bindparams(**_op))):
             if _rr.id not in _have:
                 rows.append(_rr)
                 _have.add(_rr.id)
@@ -1308,7 +1307,7 @@ def _fetch_rows_raw(session, cfg, category=None):
     if _mv:
         _have = {r.id for r in rows}
         for i in range(0, len(_mv), 900):
-            for _rr in fetch(session, q0.where(Sample.path.in_(_mv[i:i + 900])).order_by(Sample.id)):
+            for _rr in fetch(session, q0.where(Sample.path.in_(_mv[i:i + 900]))):
                 if _rr.id not in _have:
                     rows.append(_rr)
                     _have.add(_rr.id)

@@ -1,7 +1,6 @@
 """Which metadata providers a build uses (fourier/metadata/providers.py), and how the sample
 rows follow them: Sononym classifies, Live's tags vote when they're there."""
 import pytest
-from sqlalchemy import text
 
 from fourier.db import session as S
 from fourier.db.models import Sample, SampleFeatures, SononymMeta
@@ -24,7 +23,7 @@ def _db(tmp_path, monkeypatch, sononym=True, ableton=True, config=None):
         monkeypatch.setenv("FOURIER_CONFIG", str(cfg))
     S._engine = S._SessionLocal = None
     S.init_db(tmp_path / "t.db")
-    R.forget_current()
+    P.forget()
     with S.session_scope() as s:
         for i, (rel, (cls, cats), tags, dur, ev) in enumerate(ROWS, 1):
             s.add(Sample(id=i, path=f"/l/SampleLibrary/{rel}", rel_path=rel, filename=rel.rsplit("/", 1)[1],
@@ -32,15 +31,13 @@ def _db(tmp_path, monkeypatch, sononym=True, ableton=True, config=None):
             if sononym:
                 s.add(SononymMeta(sample_id=i, classes=cls, categories=cats))
             s.add(SampleFeatures(sample_id=i, n_events=ev))
-    s = S.get_session()
-    R.ensure_current(s)
-    return s
+    return S.get_session()
 
 
 @pytest.fixture(autouse=True)
 def _reset():
     yield
-    R.forget_current()
+    P.forget()
     S._engine = S._SessionLocal = None
 
 
@@ -81,11 +78,18 @@ def test_bad_config(tmp_path, monkeypatch, body, msg):
 
 
 def test_sononym_rows_are_as_before(tmp_path, monkeypatch):
-    """With Sononym in use the rows are Sononym's, and the path labels route nothing."""
+    """With Sononym in use the rows are Sononym's."""
     s = _db(tmp_path, monkeypatch)
-    got = R.fetch(s, R.sample_select("id", "classes", "categories", session=s).order_by(text("id")))
+    got = R.fetch(s, R.sample_select("id", "classes", "categories", session=s))
     assert [(r.classes, r.categories) for r in got] == [tuple(x[1]) for x in ROWS]
-    assert s.execute(text("SELECT count(*) FROM labels WHERE provider = 'path'")).scalar() == 0
+
+
+def test_config_without_live_leaves_its_tags_out(tmp_path, monkeypatch):
+    """providers = ["sononym"]: Live's tags are in the database, but no row carries them and
+    no filter matches them."""
+    s = _db(tmp_path, monkeypatch, config='providers = ["sononym"]\n')
+    assert [r.ableton_tags for r in R.fetch(s, R.sample_select("id", "ableton_tags", session=s))] == [None] * 4
+    assert R.like_any("ableton_tags", ["Kick"], "t", quoted=True, session=s) == ("1 = 0", {})
 
 
 def test_cli_config_reaches_the_providers(tmp_path, monkeypatch):
@@ -97,7 +101,7 @@ def test_cli_config_reaches_the_providers(tmp_path, monkeypatch):
     cfg.write_text('providers = ["sononym"]\n')
     monkeypatch.setenv("FOURIER_CONFIG", "none")
     monkeypatch.delenv("FOURIER_RESOLVED_CONFIG", raising=False)
-    CliRunner().invoke(main, ["--db", str(tmp_path / "c.db"), "--config", str(cfg), "tools", "db-stats", "--metadata"])
+    CliRunner().invoke(main, ["--db", str(tmp_path / "c.db"), "--config", str(cfg), "tools", "db-stats"])
     import os
     assert os.environ["FOURIER_CONFIG"] == str(cfg.resolve())
     assert P.configured() == ["sononym"]
@@ -131,7 +135,7 @@ def test_without_live_path_words_stand_in_for_its_tags(tmp_path, monkeypatch):
     sql, p = C._name_tag_sql(["Cello", "Misc Plucked"], "n")
     assert "LIKE" in sql and set(p.values()) == {"%cello%"}
     assert C._name_tag_sql(["Misc Plucked"], "n") == ("1 = 0", {})
-    R.forget_current()
+    P.forget()
     (tmp_path / "live").mkdir()
     s2 = _db(tmp_path / "live", monkeypatch)                         # Sononym and Live
     rows = R.fetch(s2, R.sample_select("id", "rel_path", "ableton_tags", session=s2))

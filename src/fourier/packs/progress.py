@@ -35,7 +35,9 @@ def _db_state(session) -> list:
     out: list[list[int | None] | None] = []
     for sql in ("SELECT COUNT(*), MAX(id) FROM samples",
                 "SELECT COUNT(*) FROM sample_features",
-                "SELECT COUNT(*) FROM labels", "SELECT COUNT(*) FROM descriptors",
+                # (lengths, so a re-sync that changes labels in place counts too)
+                "SELECT COUNT(*), SUM(length(classes) + length(categories)) FROM sononym_meta",
+                "SELECT COUNT(ableton_tags), SUM(length(ableton_tags)) FROM samples",
                 # samples marked missing (or found again) change what a build picks
                 "SELECT COUNT(*) FROM missing_files"):
         try:

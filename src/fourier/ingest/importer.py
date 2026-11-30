@@ -351,22 +351,11 @@ def _upsert_sample_from_sononym(
     return sample, created
 
 
-def _rebuild_generic_metadata(counts: dict) -> None:
-    """Keep the generic labels/descriptors tables in step with sononym_meta
-    (fourier/metadata/store.py): rebuilt whole after an import that changed anything, or
-    when they're still empty (a database from before they existed)."""
-    from sqlalchemy import text
-
-    from ..metadata.store import SONONYM, rebuild_sononym
+def _settle(counts: dict) -> None:
+    """Settle the hashes of the rows the sync touched: rows from before schema 3 are settled on
+    the first sync after it, and rows an older version wrote whenever it has."""
     with session_scope() as session:
-        # (whichever rows the sync touched: rows from before schema 3 are settled on the first
-        # sync after it, and rows an older version wrote whenever it has)
         counts["read_in_full"] = settle_hashes(session, log_cb=log.info, counts=counts)
-        changed = any(counts.get(k) for k in ("created", "updated", "pruned", "removed"))
-        empty = not session.execute(text("SELECT 1 FROM descriptors WHERE provider = :p LIMIT 1"),
-                                    {"p": SONONYM}).first()
-        if changed or empty:
-            counts["metadata"] = rebuild_sononym(session, log=log.info)
 
 
 def _unmark_missing(paths: set) -> None:
@@ -471,7 +460,7 @@ def import_from_sononym(
             flush_batch(session)
         _settle_moved_times(doubt, counts)
 
-    _rebuild_generic_metadata(counts)
+    _settle(counts)
     log.info(
         f"Import complete: {counts['created']} created, {counts['updated']} updated, "
         f"{counts['skipped']} skipped, {counts['errors']} errors"
@@ -641,7 +630,7 @@ def sync_from_sononym(
         log.info(f"Pruned {pruned} samples no longer in Sononym")
         counts["pruned"] = pruned
 
-    _rebuild_generic_metadata(counts)
+    _settle(counts)
     log.info(
         f"Sync complete: {counts['created']} created, {counts['updated']} updated, "
         f"{counts['unchanged']:,} unchanged, {counts['removed']} removed"

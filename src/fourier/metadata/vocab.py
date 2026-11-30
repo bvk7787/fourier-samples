@@ -2,8 +2,8 @@
 
 Taxonomy categories accept canonical labels ("kick", "fx.sweep", "class.oneshot"); a
 provider's own names ("Perc Kicks") are mapped in config/providers/<provider>.yaml and
-nowhere else. metadata/store.py writes the mapped labels (kind "canonical") next to the
-provider's raw ones, so both can be read and compared.
+nowhere else. metadata/rows.py reads Sononym's labels through this map (the `canonical`
+field).
 """
 from __future__ import annotations
 
@@ -29,12 +29,12 @@ CANONICAL = frozenset({
     # fx
     "fx.smash", "fx.rustle", "fx.impact", "fx.nature", "fx.noise", "fx.sweep", "fx.whoosh",
 })
-KINDS = {"classes": "class", "categories": "category"}      # mapping file section -> labels.kind
+KINDS = {"classes": "class", "categories": "category"}      # mapping file section -> kind
 
 
 @lru_cache(maxsize=None)
 def mapping(provider: str) -> dict:
-    """{(labels.kind, raw label): canonical label} for a provider (empty if it has no file)."""
+    """{(kind, raw label): canonical label} for a provider (empty if it has no file)."""
     path = PROVIDERS_DIR / f"{provider}.yaml"
     if not path.exists():
         return {}

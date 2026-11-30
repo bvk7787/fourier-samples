@@ -12,7 +12,7 @@ from click.testing import CliRunner
 from fourier import audioio, places
 from fourier.db import session as S
 from fourier.ingest import importer as IMP
-from fourier.metadata import rows as R
+from fourier.metadata import providers as P
 
 SR = 44100
 WHY = "holds NaN or infinite sample values: a damaged floating-point file"
@@ -38,7 +38,7 @@ def lib(tmp_path, monkeypatch):
     monkeypatch.delenv("FOURIER_CONFIG", raising=False)
     places.reset()
     S._engine = S._SessionLocal = None
-    R.forget_current()
+    P.forget()
     S.init_db(tmp_path / "t.db")
     yield root
     S._engine = S._SessionLocal = None

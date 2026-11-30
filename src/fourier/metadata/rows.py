@@ -2,53 +2,39 @@
 
 Curation reads a sample as a row of named fields (id, rel_path, classes, categories,
 brightness, tempo_bpm, ...). Everything that selects samples builds its query with
-`sample_select(*fields)`, narrows it with `like_any(...)`, `.where()`, `.order_by()`, and
-runs it with `fetch(session, query)`, which returns rows with exactly those fields.
+`sample_select(*fields)`, narrows it with `like_any(...)`, `.where()`, and runs it with
+`fetch(session, query)`, which returns rows with exactly those fields, in sample id order.
 
 Where the fields come from (docs/curation.md, "Sources and resolution"):
-  samples            the file: id, path, rel_path, filename, duration, format, hash
-  labels             the classifier's classes and categories, and Live's auto-tags
-                     (ableton_tags), in the provider's order, returned as lists as the
-                     JSON columns were (["Perc Kicks"]); ableton_tags is None for a sample
-                     Live never tagged
-  descriptors        the classifier's measurements in their own units (brightness, bpm,
-                     base_note, ...); the sononym_* fields read Sononym's whichever classifies
-  sample_features    Fourier's own measurements (fourier tools analyze), and the legacy
-                     columns computed from Sononym's (bpm_reliable, sub_weight)
+  samples            the file: id, path, rel_path, filename, duration, format, hash, and
+                     the WAV's ACID tempo and beats and its root note (root_note)
+  samples.ableton_tags  Live's auto-tags, as a list; None for a sample Live never tagged,
+                     and for every sample when the build leaves Live out (providers.py)
+  sononym_meta       Sononym's analysis: classes and categories as lists (["Perc Kicks"]),
+                     its measurements in their own units (brightness, bpm, base_note, ...;
+                     the sononym_* fields are the same columns under the names resolve.py
+                     reads them by), and `canonical`: its classes and categories mapped
+                     through config/providers/sononym.yaml (metadata/vocab.py), ordered by
+                     their place in Sononym's lists, which is what the taxonomy reads
+  sample_features    Fourier's own analysis (fourier tools analyze), and the two columns
+                     computed from Sononym's (bpm_reliable, sub_weight)
 
-Every field has one source for a given set of providers: field_source() names it, in
-metadata/resolve.py's source names, and the resolver (resolve.py) says which source each
-value the build uses came from.
-
-A sample marked missing (unreadable, or not found by an older version's library walk:
-table missing_files) is no candidate: sample_select leaves it out.
-
-The classifier is Sononym (metadata/providers.py says which providers are in use; pass the
-session to sample_select and like_any so they follow it). A sample is a candidate only if
-Sononym looked at it (its "analysed" descriptor): an `import scan` file nobody analysed
-never is. Features are optional.
-
-labels and descriptors are rebuilt by the importers (metadata/store.py).
-`ensure_current()` rebuilds a provider in use when its sample count doesn't match its
-source (a database from before they existed, a test that wrote a source directly); a
-worker process never rebuilds, it stops and says so.
+A sample is a candidate only if Sononym analysed it (it has a sononym_meta row): an
+`import scan` file nobody analysed never is. Features are optional. A sample marked missing
+(unreadable, or not found by an older version's library walk: table missing_files) is no
+candidate either.
 """
 from __future__ import annotations
 
 import os
-from collections import defaultdict, namedtuple
+from collections import namedtuple
+from functools import lru_cache
 from typing import Any, Protocol
 
-from sqlalchemy import Select, and_, func, literal, select, text
-from sqlalchemy.orm import aliased
+from sqlalchemy import Select, literal, select, text
 
-from ..db.models import Descriptor, MissingFile, Sample, SampleFeatures
-from .providers import Active, active
-from .store import ABLETON, ANALYSED, CANONICAL_KIND, SONONYM, SOURCES, covered_count, rebuild
-from . import resolve as _res
-
-CLASSIFIER = "classifier"   # LABEL_FIELDS role: whichever providers classify (providers.py)
-_SONONYM_ONLY = Active((SONONYM, ABLETON), (SONONYM,), (ABLETON,), "default")
+from ..db.models import MissingFile, Sample, SampleFeatures, SononymMeta
+from .providers import ABLETON, SONONYM, active
 
 _SAMPLE = {
     "id": Sample.id, "rel_path": Sample.rel_path, "path": Sample.path, "filename": Sample.filename,
@@ -56,14 +42,21 @@ _SAMPLE = {
     "sample_rate": Sample.sample_rate, "acid_bpm": Sample.acid_bpm, "acid_beats": Sample.acid_beats,
     "root_note": Sample.root_note,
 }
-# field -> (provider or CLASSIFIER, labels.kind)
-LABEL_FIELDS = {"classes": (CLASSIFIER, "class"), "categories": (CLASSIFIER, "category"),
-                "canonical": (CLASSIFIER, CANONICAL_KIND),   # the classifier's, canonical vocabulary
-                "ableton_tags": (ABLETON, "tag"),
-                "sononym_classes": (SONONYM, "class")}     # Sononym's, whichever classifies
-_OPTIONAL = {ABLETON}       # providers that cover only part of the library: None when not
-DESCRIPTOR_FIELDS = ("brightness", "noisiness", "harmonicity", "crest_factor", "base_note",
-                     "base_note_confidence", "bpm", "peak_db")
+# list fields -> the JSON column they read (canonical reads both of Sononym's)
+LIST_FIELDS = {"classes": "sononym_meta.classes", "categories": "sononym_meta.categories",
+               "sononym_classes": "sononym_meta.classes", "ableton_tags": "samples.ableton_tags",
+               "canonical": None}
+_SONONYM = {
+    "brightness": SononymMeta.brightness, "noisiness": SononymMeta.noisiness,
+    "harmonicity": SononymMeta.harmonicity, "crest_factor": SononymMeta.crest_factor,
+    "base_note": SononymMeta.base_note, "base_note_confidence": SononymMeta.base_note_confidence,
+    "bpm": SononymMeta.bpm, "peak_db": SononymMeta.peak_db,
+    # the same columns, by the names resolve.py reads them
+    "sononym_bpm": SononymMeta.bpm, "sononym_harmonicity": SononymMeta.harmonicity,
+    "sononym_pitch_confidence": SononymMeta.pitch_confidence,
+    "sononym_base_note": SononymMeta.base_note,
+    "sononym_base_note_confidence": SononymMeta.base_note_confidence,
+}
 _FEATURES = {
     "attack_time_ms": SampleFeatures.attack_time_ms, "decay_time_ms": SampleFeatures.decay_time_ms,
     "sub_weight": SampleFeatures.sub_weight, "is_clipped": SampleFeatures.is_clipped,
@@ -77,42 +70,7 @@ _FEATURES = {
     "own_root_midi": SampleFeatures.own_root_midi, "own_root_at": SampleFeatures.own_root_at,
     "detected_key": SampleFeatures.detected_key, "key_confidence": SampleFeatures.key_confidence,
 }
-# a descriptor of one provider, whichever classifies (None when the build doesn't use it)
-PINNED_DESCRIPTORS = {
-    "sononym_bpm": (SONONYM, "bpm"), "sononym_harmonicity": (SONONYM, "harmonicity"),
-    "sononym_pitch_confidence": (SONONYM, "pitch_confidence"),
-    "sononym_base_note": (SONONYM, "base_note"),
-    "sononym_base_note_confidence": (SONONYM, "base_note_confidence"),
-}
-FIELDS = (*_SAMPLE, *LABEL_FIELDS, *DESCRIPTOR_FIELDS, *_FEATURES, *PINNED_DESCRIPTORS)
-
-# the source of each field that isn't the classifier's (field_source)
-_FILE = "file"                      # the file itself: its path, header and hash
-_SAMPLE_SOURCE = {"acid_bpm": _res.ACID, "acid_beats": _res.ACID, "root_note": _res.CHUNK}
-_SONONYM_FEATURES = {"sub_weight", "bpm_reliable"}     # legacy, computed from Sononym's
-
-
-def field_source(f: str, act: Active | None = None) -> str | None:
-    """Where a field's value comes from, for these providers (None: Sononym and Live): one
-    source per field ("file", "ableton", or a resolve.py source). None: no provider in use
-    gives it."""
-    act = act or _SONONYM_ONLY
-    if f in _SAMPLE:
-        return _SAMPLE_SOURCE.get(f, _FILE)
-    if f in LABEL_FIELDS:
-        prov, _kind = LABEL_FIELDS[f]
-        if prov == CLASSIFIER:
-            return _res.SONONYM
-        if prov not in act.names:
-            return None
-        return _res.SONONYM if prov == SONONYM else prov
-    if f in DESCRIPTOR_FIELDS:
-        return _res.SONONYM
-    if f in PINNED_DESCRIPTORS:
-        return _res.SONONYM if PINNED_DESCRIPTORS[f][0] in act.names else None
-    if f in _FEATURES:
-        return _res.SONONYM if f in _SONONYM_FEATURES else _res.AUDIO
-    raise KeyError(f)
+FIELDS = (*_SAMPLE, *LIST_FIELDS, *_SONONYM, *_FEATURES)
 
 # The field sets curation reads.
 HOME_FIELDS = ("id", "rel_path", "path", "filename", "categories", "classes", "ableton_tags",
@@ -129,8 +87,7 @@ CANDIDATE_FIELDS = (
     "acid_bpm", "acid_beats", "root_note", "own_root_midi",
 )                                                     # selection: a category's candidates
 
-_SID = "_sid"               # the sample id fetch() needs, when the caller didn't ask for it
-_HAS = "_has_"              # + provider: the sample's "analysed" marker, for optional providers
+_RAW = "_raw_"              # + classes / categories / tags: the JSON lists fetch() reads
 
 
 class SampleRow(Protocol):
@@ -141,60 +98,41 @@ class SampleRow(Protocol):
     path: str
     filename: str | None
     classes: list              # e.g. ["OneShot"]
-    categories: list           # classifier categories ([] for none)
+    categories: list           # Sononym's categories ([] for none)
     ableton_tags: list | None  # Live's auto-tags (None when never tagged)
 
 
-def _descriptor(name):
-    return aliased(Descriptor, name=f"d_{name}")
-
-
-def _active(session) -> Active:
-    return active(session) if session is not None else _SONONYM_ONLY
+def _live(session) -> bool:
+    """Live's tags are in use: as the database and config say, or, with no session, yes."""
+    return session is None or ABLETON in active(session).names
 
 
 def sample_select(*fields: str, session=None) -> Select:
-    """A select of these fields over every sample the classifier looked at; run it with
-    fetch(). With a session it follows the providers that database and config use; without
-    one it assumes Sononym and Live."""
+    """A select of these fields over every sample Sononym analysed, in id order; run it with
+    fetch(), which follows the providers that database and config use (Live's tags or not)."""
     unknown = [f for f in fields if f not in FIELDS]
     if unknown:
         raise KeyError(f"unknown sample fields: {', '.join(unknown)}")
-    act = _active(session)
-    marker = _descriptor(ANALYSED)
     cols: list[Any] = []
-    joins: list[Any] = []
+    raw: dict = {}
     for f in fields:
         if f in _SAMPLE:
             cols.append(_SAMPLE[f].label(f))
         elif f in _FEATURES:
             cols.append(_FEATURES[f].label(f))
-        elif f in LABEL_FIELDS:
-            cols.append(literal(None).label(f))          # filled in by fetch()
-        elif f in PINNED_DESCRIPTORS:
-            prov, name = PINNED_DESCRIPTORS[f]
-            if prov not in act.names:
-                cols.append(literal(None).label(f))
-                continue
-            d = aliased(Descriptor, name=f"p_{f}")
-            joins.append((d, prov, name))
-            cols.append(d.value.label(f))
-        else:                                            # a measurement: the first classifier's that has it
-            ds = [(aliased(Descriptor, name=f"d_{f}_{prov}"), prov) for prov in act.classifiers]
-            joins += [(d, prov, f) for d, prov in ds]
-            cols.append((ds[0][0].value if len(ds) == 1 else func.coalesce(*(d.value for d, _ in ds))).label(f))
-    if "id" not in fields and any(f in LABEL_FIELDS for f in fields):
-        cols.append(Sample.id.label(_SID))
-    optional = sorted({LABEL_FIELDS[f][0] for f in fields if f in LABEL_FIELDS} & _OPTIONAL & set(act.names))
-    has = {prov: aliased(Descriptor, name=f"has_{prov}") for prov in optional}
-    cols += [has[prov].value.label(_HAS + prov) for prov in optional]
+        elif f in _SONONYM:
+            cols.append(_SONONYM[f].label(f))
+        else:                                            # a list: filled in by fetch()
+            cols.append(literal(None).label(f))
+            if f in ("classes", "sononym_classes", "canonical"):
+                raw["classes"] = SononymMeta.classes
+            if f in ("categories", "canonical"):
+                raw["categories"] = SononymMeta.categories
+            if f == "ableton_tags":
+                raw["tags"] = Sample.ableton_tags
+    cols += [c.label(_RAW + k) for k, c in raw.items()]
     q = (select(*cols).select_from(Sample)
-         .join(marker, and_(marker.sample_id == Sample.id, marker.provider == act.classifiers[0],
-                            marker.name == ANALYSED)))
-    for prov, h in has.items():
-        q = q.outerjoin(h, and_(h.sample_id == Sample.id, h.provider == prov, h.name == ANALYSED))
-    for d, prov, name in joins:
-        q = q.outerjoin(d, and_(d.sample_id == Sample.id, d.provider == prov, d.name == name))
+         .join(SononymMeta, SononymMeta.sample_id == Sample.id))
     if any(f in _FEATURES for f in fields):
         q = q.outerjoin(SampleFeatures, SampleFeatures.sample_id == Sample.id)
     if session is not None and missing_marked(session):
@@ -204,7 +142,7 @@ def sample_select(*fields: str, session=None) -> Select:
         other = outside_library(session)
         if other:
             q = q.where(text(f"samples.id NOT IN ({_id_list(other)})"))
-    return q
+    return q.order_by(Sample.id)
 
 
 def _id_list(ids) -> str:
@@ -363,63 +301,79 @@ def missing_marked(session) -> bool:
 _ROWTYPES: dict = {}
 
 
+def _list(v) -> list:
+    """A JSON list column as read: its items; no list (NULL) reads as []."""
+    return list(v) if isinstance(v, list) else []
+
+
+def canonical_labels(classes, categories) -> list:
+    """Sononym's classes and categories in the canonical vocabulary: each canonical label
+    once, ordered by the first place in its list a label mapping to it holds, then by name.
+    Unmapped labels are left out."""
+    from .vocab import mapping
+    m = mapping(SONONYM)
+    first: dict = {}
+    for kind, labels in (("class", classes), ("category", categories)):
+        for rank, raw in enumerate(_list(labels)):
+            canon = m.get((kind, raw))
+            if canon is not None and rank < first.get(canon, rank + 1):
+                first[canon] = rank
+    return sorted(first, key=lambda c: (first[c], c))
+
+
 def fetch(session, query: Select) -> list:
-    """Run a sample_select() query: rows as named tuples, label fields filled in."""
-    ensure_current(session)
+    """Run a sample_select() query: rows as named tuples, list fields filled in."""
     result = session.execute(query)
     keys = list(result.keys())
     raw = result.all()
-    want = [k for k in keys if k != _SID and not k.startswith(_HAS)]
+    want = [k for k in keys if not k.startswith(_RAW)]
     rowtype = _ROWTYPES.setdefault(tuple(want), namedtuple("SampleRow", want))
-    lab = [k for k in want if k in LABEL_FIELDS]
-    if not lab:
+    lists = [k for k in want if k in LIST_FIELDS]
+    if not lists:
         return [rowtype(*r) for r in raw]
-    act = active(session)
-    pk = set()
-    for k in lab:
-        prov, kind = LABEL_FIELDS[k]
-        pk.add((SONONYM if prov == CLASSIFIER else prov, kind))
-    sid_at = keys.index("id") if "id" in keys else keys.index(_SID)
-    got = _labels(session, [r[sid_at] for r in raw], sorted(pk))
+    live = _live(session)
     out = []
     for r in raw:
         d = dict(zip(keys, r))
-        mine = got.get(r[sid_at], {})
-        for k in lab:
-            prov, kind = LABEL_FIELDS[k]
-            if prov == CLASSIFIER:
-                d[k] = list(mine.get((SONONYM, kind), ()))
-            elif prov not in act.names:
-                d[k] = None                           # a provider this build doesn't use
-            elif prov in _OPTIONAL and d.get(_HAS + prov) is None:
-                d[k] = None                           # the provider never saw this sample
-            else:
-                d[k] = list(mine.get((prov, kind), ()))
+        cls, cats = d.get(_RAW + "classes"), d.get(_RAW + "categories")
+        for k in lists:
+            if k in ("classes", "sononym_classes"):
+                d[k] = _list(cls)
+            elif k == "categories":
+                d[k] = _list(cats)
+            elif k == "canonical":
+                d[k] = canonical_labels(cls, cats)
+            else:                       # ableton_tags: None when Live is left out or never tagged it
+                tags = d.get(_RAW + "tags")
+                d[k] = None if tags is None or not live else _list(tags)
         out.append(rowtype(*(d[k] for k in want)))
     return out
 
 
-def _labels(session, ids, pk) -> dict:
-    """{sample_id: {(provider, kind): [label, ...in rank order]}} for these samples."""
-    got = defaultdict(lambda: defaultdict(list))
-    cond = " OR ".join(f"(provider = '{p}' AND kind = '{k}')" for p, k in sorted(set(pk)))
-    base = f"SELECT sample_id, provider, kind, label FROM labels WHERE ({cond})"
-    ids = list(dict.fromkeys(ids))
-    if len(ids) > 20000:                       # most of the library: one pass
-        rows = session.execute(text(base + " ORDER BY sample_id, provider, kind, rank, label"))
-        want = set(ids)
-        for sid, prov, kind, lab in rows:
-            if sid in want:
-                got[sid][(prov, kind)].append(lab)
-        return got
-    for i in range(0, len(ids), 900):
-        chunk = ids[i:i + 900]
-        rows = session.execute(text(
-            base + f" AND sample_id IN ({', '.join(str(int(s)) for s in chunk)})"
-                   " ORDER BY sample_id, provider, kind, rank, label"))
-        for sid, prov, kind, lab in rows:
-            got[sid][(prov, kind)].append(lab)
-    return got
+def unmapped(session) -> dict:
+    """{(kind, raw label): samples} for Sononym's classes and categories with no canonical
+    mapping (config/providers/sononym.yaml): the build stops on any, since the taxonomy
+    can't see them."""
+    from .vocab import KINDS, mapping
+    m = mapping(SONONYM)
+    out: dict = {}
+    for col, kind in KINDS.items():
+        for lab, n in session.execute(text(
+                f"SELECT j.value, count(*) FROM sononym_meta, json_each(sononym_meta.{col}) j "
+                f"GROUP BY j.value")):
+            if (kind, lab) not in m:
+                out[(kind, lab)] = n
+    return out
+
+
+@lru_cache(maxsize=None)
+def _canonical_case(kind: str) -> str:
+    """SQL: j.value (a raw Sononym label of this kind) as its canonical label, else NULL."""
+    from .vocab import mapping
+    q = lambda v: "'" + v.replace("'", "''") + "'"          # noqa: E731
+    whens = " ".join(f"WHEN {q(raw)} THEN {q(canon)}"
+                     for (k, raw), canon in sorted(mapping(SONONYM).items()) if k == kind)
+    return f"CASE j.value {whens} END" if whens else "NULL"
 
 
 # Filters on the list-valued fields, as text for q.where(text(sql).bindparams(**params)).
@@ -428,66 +382,20 @@ def _labels(session, ids, pk) -> dict:
 def like_any(field: str, values, prefix: str, quoted: bool = False, session=None) -> tuple[str, dict]:
     """The sample has a value of this list field matching any of values: a substring
     match ("%Kicks%"), or with quoted=True a whole value ("Kick", not "Kick Bass"). Both
-    ignore ASCII case, as LIKE on the JSON text did. With a session it follows the
-    providers in use (a provider the build doesn't use matches nothing)."""
-    act = _active(session)
-    values = list(values)
-    prov, kind = LABEL_FIELDS[field]
-    provs = [prov]
-    if prov == CLASSIFIER:
-        provs = [SONONYM]
-    elif prov not in act.names:
+    ignore ASCII case, as SQL's LIKE does. With a session it follows the providers in use
+    (Live's tags left out match nothing)."""
+    if field not in LIST_FIELDS:
+        raise KeyError(field)
+    if field == "ableton_tags" and not _live(session):
         return "1 = 0", {}
     params = {f"{prefix}{i}": (v if quoted else f"%{v}%") for i, v in enumerate(values)}
-    match = " OR ".join(f"l.label LIKE :{k}" for k in params)
-    ins = ", ".join(f"'{p}'" for p in provs)
-    sql = (f"EXISTS (SELECT 1 FROM labels l WHERE l.sample_id = samples.id "
-           f"AND l.provider IN ({ins}) AND l.kind = '{kind}' AND ({match}))")
+
+    def exists(col, value_sql="j.value"):
+        match = " OR ".join(f"{value_sql} LIKE :{k}" for k in params)
+        return f"EXISTS (SELECT 1 FROM json_each({col}) j WHERE {match})"
+    if field == "canonical":
+        sql = (f"({exists('sononym_meta.classes', _canonical_case('class'))} OR "
+               f"{exists('sononym_meta.categories', _canonical_case('category'))})")
+    else:
+        sql = exists(LIST_FIELDS[field])
     return sql, params
-
-
-# ---------------------------------------------------------------------------
-# Keeping the generic tables current
-# ---------------------------------------------------------------------------
-
-_CURRENT: set = set()
-
-
-def ensure_current(session, log=lambda m: None) -> bool:
-    """Rebuild a provider's labels and descriptors if they don't cover its source (sample
-    counts differ). Returns True when it rebuilt. Checked once per database per process."""
-    key = str(session.get_bind().url)
-    if key in _CURRENT:
-        return False
-    import multiprocessing as mp
-    act = active(session)
-    rebuilt = False
-    from ..db.session import is_read_only
-    worker = mp.parent_process() is not None
-    for prov in (p for p in SOURCES if p in act.names):
-        need, have = covered_count(session, prov)
-        if have == need:
-            continue
-        if is_read_only():           # build --dry-run: estimates from the labels as they are
-            log(f"metadata: the {prov} labels cover {have:,} of {need:,} samples; the next build "
-                f"rebuilds them")
-            continue
-        if worker:
-            raise RuntimeError(
-                f"the {prov} labels/descriptors cover {have:,} samples but its source has "
-                f"{need:,}; run `fourier tools db-stats --metadata --rebuild`")
-        log(f"metadata: updating the {prov} labels ({need - have:,} of {need:,} samples new or "
-            f"changed)" if have < need else
-            f"metadata: updating the {prov} labels ({have - need:,} samples gone)")
-        rebuild(session, prov)
-        session.commit()
-        rebuilt = True
-    _CURRENT.add(key)
-    return rebuilt
-
-
-def forget_current() -> None:
-    """Tests: check again on the next ensure_current(), and work out the providers again."""
-    from .providers import forget
-    _CURRENT.clear()
-    forget()

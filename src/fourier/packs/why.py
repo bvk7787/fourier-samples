@@ -77,7 +77,7 @@ def _rows(session, query, limit=5):
         return _with_name_tags(session, exact)
     like = f"%{query}%"
     return _with_name_tags(session, fetch(
-        session, q.where(or_(Sample.filename.ilike(like), Sample.rel_path.ilike(like))).order_by(Sample.id).limit(limit)))
+        session, q.where(or_(Sample.filename.ilike(like), Sample.rel_path.ilike(like))).limit(limit)))
 
 
 # where a loop's tempo came from (metadata/resolve.py's source of curate._resolve_tempo's

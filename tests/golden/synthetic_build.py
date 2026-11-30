@@ -250,7 +250,7 @@ def main(argv=None) -> int:
                 return int(e.code)
     # the other readers of the sample rows run too: a crash in any of them fails the check
     # (tools audit maps the master to the library by file name, which renaming breaks here)
-    for args in (["why", "Synth Drums", "--master", str(out)], ["tools", "db-stats", "--metadata"],
+    for args in (["why", "Synth Drums", "--master", str(out)], ["tools", "db-stats"],
                  ["tools", "db-stats", "--disagreements"]):
         try:
             cli(["--db", str(db), *args], standalone_mode=False)

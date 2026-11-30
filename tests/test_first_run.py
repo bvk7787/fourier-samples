@@ -386,8 +386,6 @@ def test_a_first_run_with_sononym_without_live(box):
     # one that fails part way keeps it for --resume, and says so; its analysis is incremental
     out = _flat(b.run("build", "--all", ok=False, FAIL_CATEGORIES="PADS"))
     assert "All samples already have CLAP embeddings" in out and "new samples to analyze" not in out
-    # the labels are current (their marker reads back as written): nothing to relabel
-    assert "metadata:" not in out
     assert nxt.is_dir() and "`fourier build --resume` continues it, or delete it" in out
     raw = b.run("doctor")
     out = _flat(raw)

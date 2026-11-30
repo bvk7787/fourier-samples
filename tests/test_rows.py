@@ -1,17 +1,18 @@
-"""SampleRow (fourier/metadata/rows.py): the selects curation reads samples through, now
-over the generic labels/descriptors tables, returning what the sononym_meta selects did."""
+"""SampleRow (fourier/metadata/rows.py): the selects curation reads samples through, straight
+from samples, sononym_meta and sample_features."""
 import pytest
 from sqlalchemy import select, text
 
 from fourier.db import session as S
 from fourier.db.models import Sample, SampleFeatures, SononymMeta
+from fourier.metadata import providers as P
 from fourier.metadata import rows as R
 
 
 @pytest.fixture
 def db(tmp_path):
     S._engine = S._SessionLocal = None
-    R.forget_current()
+    P.forget()
     S.init_db(tmp_path / "t.db")
     with S.session_scope() as s:
         for i, (cls, cats, tags, feat) in enumerate([
@@ -40,7 +41,7 @@ def test_same_rows_as_the_hand_written_selects(db):
            .outerjoin(SampleFeatures, SampleFeatures.sample_id == Sample.id))
     new = R.sample_select(*R.HOME_FIELDS)
     a = db.execute(old.order_by(Sample.id)).all()
-    b = R.fetch(db, new.order_by(Sample.id))            # builds labels/descriptors on first use
+    b = R.fetch(db, new)                                # in id order
     assert [tuple(r) for r in a] == [tuple(r)[:-4] for r in b] and len(b) == 3     # not id 4 (nor canonical, acid_*, own_root_midi)
     assert b[0].canonical == ["class.oneshot", "kick"]           # ...plus the canonical labels
     assert list(b[0]._fields) == list(R.HOME_FIELDS)
@@ -68,7 +69,7 @@ def test_a_candidate_row_carries_fouriers_own_root(db):
 
 
 def test_a_features_field_first_still_selects_from_samples(db):
-    rows = R.fetch(db, R.sample_select("tempo_bpm", "path", "categories").order_by(text("path")))
+    rows = R.fetch(db, R.sample_select("tempo_bpm", "path", "categories"))
     assert list(rows[0]._fields) == ["tempo_bpm", "path", "categories"]      # no helper id column
     assert rows[2].categories == ["Tone Bass & LowKeys"]
     assert [r.path.rsplit("/", 1)[1] for r in rows] == ["1.wav", "2.wav", "3.wav"]
@@ -87,22 +88,34 @@ def test_like_any_filters(db):
     assert ids(*R.like_any("categories", ["Perc Kicks"], "q", quoted=True)) == [1]
 
 
-def test_ableton_tags_come_from_labels(db):
-    rows = R.fetch(db, R.sample_select("id", "ableton_tags").order_by(Sample.id))
+def test_ableton_tags_come_from_the_samples(db):
+    rows = R.fetch(db, R.sample_select("id", "ableton_tags"))
     assert [r.ableton_tags for r in rows] == [["Kick"], None, ["Bass", "Kick Bass"]]   # 2: never tagged
-    assert db.execute(text("SELECT count(*) FROM labels WHERE provider = 'ableton'")).scalar() == 3
     sql, p = R.like_any("ableton_tags", ["kick"], "t", quoted=True)                  # case as LIKE did
     assert [r.id for r in R.fetch(db, R.sample_select("id").where(text(sql).bindparams(**p)))] == [1]
 
 
-def test_a_stale_cache_is_rebuilt_once_per_process(db):
-    R.fetch(db, R.sample_select("id"))
+def test_a_sample_sononym_analyses_later_is_read_at_once(db):
+    assert len(R.fetch(db, R.sample_select("id"))) == 3
     db.add(SononymMeta(sample_id=4, classes=["OneShot"], categories=["Perc Snares"]))
     db.commit()
-    assert len(R.fetch(db, R.sample_select("id"))) == 3          # checked once: not yet
-    R.forget_current()
-    rows = R.fetch(db, R.sample_select("id", "categories").order_by(Sample.id))
+    rows = R.fetch(db, R.sample_select("id", "categories"))
     assert len(rows) == 4 and rows[3].categories == ["Perc Snares"]
+
+
+def test_canonical_labels_keep_sononyms_order_and_skip_unmapped_ones(db):
+    """Each canonical label once, by the first place a label mapping to it holds in Sononym's
+    lists, then by name; a label the vocabulary map doesn't know is left out, and the build
+    stops on it (unmapped)."""
+    db.execute(text("""UPDATE sononym_meta SET classes = '["Loop", "OneShot"]',
+                       categories = '["Tone Pads & Textures", "Nope", "Tone Bass & LowKeys"]'
+                       WHERE sample_id = 3"""))
+    db.commit()
+    rows = R.fetch(db, R.sample_select("id", "canonical"))
+    assert rows[2].canonical == ["class.loop", "pad", "class.oneshot", "bass"]
+    assert R.unmapped(db) == {("category", "Loops Drums"): 1, ("category", "Nope"): 1}
+    sql, p = R.like_any("canonical", ["PAD"], "c", quoted=True)                     # case as LIKE
+    assert [r.id for r in R.fetch(db, R.sample_select("id").where(text(sql).bindparams(**p)))] == [3]
 
 
 def test_samples_of_other_libraries_are_left_out_only_when_some_are(tmp_path, monkeypatch):
