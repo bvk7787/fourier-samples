@@ -78,8 +78,8 @@ order. [docs/curation.md](docs/curation.md) has the rules each stage applies.
 - **Builds are deterministic and stable.** The previous build's picks stay while they're
   eligible (`FOURIER_NO_STICKY=1` builds fresh). A rule that leaves a file out records its own
   reason key in the why log.
-- **The CLI is pinned.** `tests/test_cli_tree.py` holds every command, option and help text.
-  After a deliberate change, run `python tests/test_cli_tree.py --write`.
+- **The command names are pinned.** `tests/test_public_commands.py` lists every command and
+  subcommand. Adding, renaming or removing one updates it.
 - **The quiet build reads lines it expects.** Keep `verify: `, `WARN `, `... left empty` and
   `New master in place at ` as they are (`cli/quiet.py`).
 - **System differences live in `platforms.py`.** No platform checks anywhere else.
@@ -101,11 +101,12 @@ pytest -q -n auto tests                                  # everything
 python tests/golden/synthetic_build.py /tmp/syn --check  # 280 generated files vs tests/golden/synthetic-<os>.json
 ```
 
-The golden also runs `--without ableton`, `--scale`, `--interrupt KICKS,PADS` and
-`--schema-v1 --own`. A change meant to alter the output regenerates it with `--update` and
-says what moved. On a real library,
-`scripts/golden_harness.py --reference <releases/vN>` rebuilds a release from frozen copies
-and compares it exactly, without touching the real home, master or locks.
+CI runs the gate, acceptance and package on every pull request. After a merge and every Monday,
+`full.yml` runs the end-to-end tests on Linux and macOS, the fast tests on Python 3.11 and 3.14,
+and the golden's variants: `--without ableton`, `--scale` and `--interrupt KICKS,PADS`. A change
+meant to alter the output regenerates the golden with `--update` and says what moved. On a real
+library, `scripts/golden_harness.py --reference <releases/vN>` rebuilds a release from frozen
+copies and compares it exactly, without touching the real home, master or locks.
 
 ## The workflow
 

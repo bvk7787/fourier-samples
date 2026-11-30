@@ -30,18 +30,19 @@ uv run mypy                                                       # types (setti
 
 The golden build generates 280 samples, builds them end to end with a stand-in CLAP (no model,
 no download) and compares the result field by field with `tests/golden/synthetic-<os>.json`.
-`--without ableton`, `--scale` and `--interrupt KICKS,PADS,VOX` run
-the variants CI runs. Only the golden and the interrupted build are compared with the stored
-result; the others must pass verify. `tests/test_first_run.py` is a first run end to end, one
-process per command, with a stand-in Sononym database and without Live.
+`--without ableton`, `--scale` and `--interrupt KICKS,PADS` run the variants CI runs. Only the
+golden and the interrupted build are compared with the stored result; the others must pass
+verify. `tests/test_first_run.py` is a first run end to end, one process per command, with a
+stand-in Sononym database and without Live.
 
 In CI a pull request waits on three checks that run side by side: `gate` (lint, mypy, the fast
 tests and the synthetic golden on Linux, Python 3.12), `acceptance` (every line of
 [docs/acceptance.md](docs/acceptance.md)) and `package (build, install, run)` (the wheel
-installs and runs). The rest (macOS, Python 3.11 and 3.14, the end-to-end tests and the
-golden's variants) runs after each merge to main and every Monday. A failure there opens or updates one "CI failing on main" issue, and
-the fix goes in as the next pull request. Run `pytest -m slow` yourself when a change touches a
-whole build, the CLI or the sync and render paths.
+installs and runs). Five more jobs run after each merge to main and every Monday: the
+end-to-end tests on Linux and macOS, the fast tests on Python 3.11 and 3.14, and the golden's
+variants. A failure there opens or updates one "CI failing on main" issue, and the fix goes in
+as the next pull request. Run `pytest -m slow` yourself when a change touches a whole build,
+the CLI or the sync and render paths.
 
 `-n auto` runs one worker per CPU (pytest-xdist, in the dev extra). Drop it to run serially,
 which `--pdb` needs. `conftest.py` gives each worker its own `$HOME`, Fourier home, temp folders
@@ -69,7 +70,7 @@ The same steps whether a person or a coding agent writes it:
 5. **Review to match the risk.** Sync and delete, the master swap, releases and locks, database
    migrations, publishing and CI get the maintainer's own read. Other code gets one review.
    Docs, tests and dependency updates merge once CI passes.
-6. **After the merge,** the full matrix runs. A failure there is the next pull request.
+6. **After the merge,** `full.yml` runs its five jobs. A failure there is the next pull request.
 
 ## Before you start
 
@@ -84,8 +85,8 @@ agreement may be closed.
   golden (`python tests/golden/synthetic_build.py /tmp/syn --check`). If the change is meant to
   alter the output, regenerate the golden with `--update` and say in the pull request what moved
   and why.
-- **The CLI tree.** A command, option or help-text change updates the snapshot
-  (`python tests/test_cli_tree.py --write`).
+- **Command names.** Adding, renaming or removing a command updates the lists in
+  `tests/test_public_commands.py`.
 - **Settings.** A new value is a plain constant unless a knob or a user's overlay sets it. A new tunable gets a class line in `config/tunables.yaml` and a snapshot update.
   The six knobs are the settings users see; a new one needs a reason the style can't decide
   for them. A removed setting gets an entry in `layers.RETIRED`, so configs that still set it
