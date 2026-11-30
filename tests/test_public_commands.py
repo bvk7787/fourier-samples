@@ -156,7 +156,9 @@ def test_publish_dry_run_previews_against_the_latest_release(monkeypatch, tmp_pa
     plan.clear()
     monkeypatch.setattr(PRel, "plan", lambda base, m, log, root: plan.append(base) or {"safe": False})
     r = CliRunner().invoke(main, args + ["--base", "v2"])
-    assert r.exit_code == 1 and plan == ["v2"]
+    assert r.exit_code == 0 and plan == ["v2"], r.output        # moves and removals are a plan
+    monkeypatch.setattr(PRel, "plan", lambda base, m, log, root: None)     # no such release
+    assert CliRunner().invoke(main, args + ["--base", "v9"]).exit_code == 1
     assert not (pub / "releases" / "v4").exists()
 
 
