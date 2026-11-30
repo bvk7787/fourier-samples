@@ -221,12 +221,14 @@ class SampleFeatures(Base):
       (before schema 2 it got a stand-in 0 in bpm_reliable, which reads the same: not
       reliable). The names predate the provenance split and stay so a database keeps working
       as it is; read them as Sononym's.
-    - Fourier's own measurements (Tier 2 librosa, events, quality, CLAP, key, loop trim, and
-      the pYIN root `own_root_midi`): computed from the audio by Fourier, whether or not
+    - Fourier's own measurements (Tier 2 librosa, events, quality, CLAP, key and the pYIN
+      root `own_root_midi`): computed from the audio by Fourier, whether or not
       Sononym is there. `computed_at` is when librosa ran.
     - `sononym_bpm_folded`: Sononym's tempo folded into 60-200 (`--only bpm-fix`).
     - `bpm_corrected`: LEGACY, no longer written or read. On a database analysed before
       schema 2 it holds Sononym's folded tempo, or librosa's where Sononym had none.
+    - `trim_end_s`, `trim_computed_at`: only in a database from before the loop-trim step
+      was removed, and not in this model. Nothing reads them.
 
     What the build uses, chosen from these and Sononym's own readings, and where each value
     came from, is metadata/resolve.py's.
@@ -363,19 +365,6 @@ class SampleFeatures(Base):
     # (detected_key set to NULL).  Stored to allow threshold tuning later.
     key_confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
 
-    # ── Loop trim (non-destructive; applied at export time + UI preview) ───────────────────
-
-    # Seconds from file start to the detected trim point.
-    # NULL = not computed yet.  Set but zero-length silence = no trim warranted.
-    # Applied in _convert_and_copy() during pack export when non-NULL, and used
-    # to cap a waveform preview.
-    trim_end_s: Mapped[float | None] = mapped_column(Float, nullable=True)
-
-    # UTC timestamp of when loop-trim analysis was last run for this sample.
-    # NULL trim_computed_at  → not yet processed.
-    # trim_computed_at set, trim_end_s NULL → processed, < 50 ms trailing silence found.
-    trim_computed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-
     # ── Sample-chain detection (analysis/events.py; `fourier tools analyze --only events`) ──────────────
 
     # Loud events separated by silence. A one-shot is 1; a velocity or note ladder
@@ -430,9 +419,6 @@ class SampleFeatures(Base):
             "harmonic_percussive_ratio": self.harmonic_percussive_ratio,
             "chroma_concentration": self.chroma_concentration,
             "has_clap": self.clap_embedding is not None,
-            # Loop trim
-            "trim_end_s": self.trim_end_s,
-            "trim_computed_at": self.trim_computed_at.isoformat() if self.trim_computed_at else None,
             # Key detection
             "detected_key": self.detected_key,
             "key_confidence": self.key_confidence,

@@ -148,7 +148,6 @@ def _convert_and_copy(
     target_bit_depth: int,
     convert_to_mono: bool,
     dither: bool,
-    trim_end_s: float | None = None,
     source_bpm: float | None = None,
     target_bpm: float | None = None,
     collapse_dual_mono: bool = False,
@@ -157,10 +156,10 @@ def _convert_and_copy(
     """
     Convert audio file and write to dest using soundfile + librosa.
 
-    Processing order: load → time-stretch → resample → trim → dither → write.
+    Processing order: load → time-stretch → resample → dither → write.
     Returns True if time-stretch was applied.
 
-    preserve_length: keep every sample exactly (no stretch, resample, trim or dither) and
+    preserve_length: keep every sample exactly (no stretch, resample or dither) and
     only relabel the sample rate. For single-cycle waveforms: resampling a 2048-sample
     cycle to 48 kHz gives 2229.1 samples, which no loop can repeat without a click, while
     relabelling keeps a perfect cycle (its pitch is set on the device anyway).
@@ -248,14 +247,6 @@ def _convert_and_copy(
         if tail_quiet and float(np.max(np.abs(audio[..., -1]))) > new_peak * 0.01:
             audio = audio.copy()
             audio[..., -nf:] = audio[..., -nf:] * ramp[::-1]
-
-    # Apply non-destructive loop trim (metadata from DB; original file untouched)
-    if trim_end_s is not None and trim_end_s > 0:
-        trim_idx = int(trim_end_s * target_sr)
-        if audio.ndim == 1:
-            audio = audio[:trim_idx]
-        else:
-            audio = audio[:, :trim_idx]
 
     # Transpose stereo: soundfile wants (samples, channels), librosa gives (channels, samples)
     if audio.ndim == 2:

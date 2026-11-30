@@ -31,6 +31,7 @@ Upgrading from 0.1.2: run `fourier doctor` after the upgrade. A config line that
 
 ### Changed
 
+- The `loop-trim` analysis step (`tools analyze --only loop-trim`) is gone: it never ran without `--all-classes`, and nothing used its result.
 - One definition of "the same sound" (recording, edition, set, series) drives copies, set caps, one note per C and kits, and a Drop or Misfiled reaches every copy and edition (#62, #63, #71).
 - Tuning to C goes the shorter way, at most 6 semitones, and needs two readings to agree (#49, #64). A loop takes a named tempo only when it plays whole beats at it (#50, #65).
 - Hats are banded by how long they ring (#55); wavetables over 1 s (#53) and mostly silent loops (#57) are left out; FX keeps at most 2 notes of a set per folder (#54).

@@ -52,7 +52,7 @@ DEFAULTS: dict[str, Any] = {
     "build_fixed_samples": 200_000,
     "build_fixed_min_s": 45.0,
     "analyze_s_per_sample": {"derived": 0.0001, "librosa": 0.073, "clap": 0.042,
-                             "events": 0.02, "quality": 0.01, "key": 0.08, "loop-trim": 0.06,
+                             "events": 0.02, "quality": 0.01, "key": 0.08,
                              # pYIN on a tonal one-shot's first 3 s (the own step's candidates)
                              "own": 0.5},
     # what an analysis spends however few samples it has: starting its workers, compiling
@@ -170,9 +170,8 @@ def estimate_build(budgets: dict, jobs: int, samples: int | None = None) -> tupl
 ANALYZE_STEPS = tuple(DEFAULTS["analyze_s_per_sample"])     # what a first analysis runs
 # the share of a library the steps that read only some samples take, for an estimate before
 # the samples are analyzed far enough to count them: the own step's tonal one-shots
-# (metadata/resolve.py ROOT_CANDIDATE_SQL), the key step's tonal samples (KEY_CANDIDATE_SQL)
-# and loop-trim's loops
-SHARES = {"own": 0.3, "key": 0.3, "loop-trim": 0.3}
+# (metadata/resolve.py ROOT_CANDIDATE_SQL) and the key step's tonal samples (KEY_CANDIDATE_SQL)
+SHARES = {"own": 0.3, "key": 0.3}
 OWN_SHARE = SHARES["own"]
 
 
