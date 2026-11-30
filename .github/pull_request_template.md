@@ -6,7 +6,7 @@
 
 - [ ] Tests run (`pytest -q -n auto tests`), and a behavior change comes with a test
 - [ ] For a curation change: the synthetic golden (`python tests/golden/synthetic_build.py /tmp/syn --check`); if the output is meant to change, regenerated with `--update` and explained above
-- [ ] For a command, option or help-text change: `python tests/test_cli_tree.py --write`
+- [ ] For a command added, renamed or removed: the lists in `tests/test_public_commands.py`
 - [ ] `ruff check src tests`
 - [ ] `mypy`
 - [ ] Docs updated (README, CLAUDE.md, docs/) where the behavior they describe changed

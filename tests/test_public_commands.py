@@ -1,6 +1,6 @@
-"""The command surface: what `fourier --help` lists and in which sections, the removed names
-staying gone, and the commands that stand for several steps (build, verify, render,
-publish, tools analyze, tools scan)."""
+"""The command surface: every command by name, what `fourier --help` lists and in which
+sections, the removed names staying gone, and the commands that stand for several steps
+(build, verify, render, publish, tools analyze, tools scan)."""
 import json
 
 import click
@@ -15,8 +15,13 @@ from fourier.cli import releases as R
 
 TOP = {"setup", "demo", "doctor", "build", "render", "sync", "publish", "releases", "open", "why", "verify",
        "diff", "config", "devices", "review", "tools"}
-TOOLS = {"scan", "analyze", "audit", "db-stats"}
-DEVICES = {"list", "show"}
+SUBGROUPS = {
+    "tools": {"scan", "analyze", "audit", "db-stats"},
+    "config": {"show", "edit", "explain"},
+    "devices": {"list", "show"},
+    "releases": {"recorded", "import"},
+    "review": {"rate", "import", "ratings", "score", "queue", "misfiles"},
+}
 REMOVED = ("init", "plan", "scan", "analyze", "pack", "import", "enrich", "db", "library",
            "categories", "play", "search")
 
@@ -28,10 +33,13 @@ def _walk(cmd, path="fourier"):
             yield from _walk(sub, f"{path} {name}")
 
 
-def test_the_top_level_and_tools():
+def test_every_command_by_name():
     assert set(main.commands) == TOP
-    assert set(main.commands["tools"].commands) == TOOLS
-    assert set(main.commands["devices"].commands) == DEVICES
+    groups = {n for n, c in main.commands.items() if isinstance(c, click.Group)}
+    assert groups == set(SUBGROUPS)
+    for name, subs in SUBGROUPS.items():
+        assert set(main.commands[name].commands) == subs, name
+        assert not any(isinstance(c, click.Group) for c in main.commands[name].commands.values())
     assert [p for p, c in _walk(main) if c.hidden] == []           # no hidden aliases
 
 
