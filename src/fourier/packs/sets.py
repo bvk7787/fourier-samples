@@ -417,19 +417,11 @@ def build_sets(master_dir, log=print):
     root = Path(master_dir)
     mp = root / "manifest.json"
     man = manifests.read(mp)
-    additive = bool(man.get("base"))
-    if additive:
-        # a v2 on top of a release keeps the release's kits and slice set as they are
-        # (they're on devices); only new slice-ready loops are added
-        old = man.get("sets") or {}
-        sets = {k: {"entries": list((old.get(k) or {}).get("entries", []))} for k in ("KITS", "SLICE")}
-    else:
-        for d in ("KITS", "SLICE"):
-            if (root / d).exists():
-                shutil.rmtree(root / d)
-        sets = {"KITS": {"entries": []}, "SLICE": {"entries": []}}
-    have = {e["out"] for e in sets["SLICE"]["entries"]}
-    for kit, pick in ([] if additive else _kits(man, root)):
+    for d in ("KITS", "SLICE"):
+        if (root / d).exists():
+            shutil.rmtree(root / d)
+    sets: dict = {"KITS": {"entries": []}, "SLICE": {"entries": []}}
+    for kit, pick in _kits(man, root):
         for cat, e in pick:
             src = root / cat / e["out"]
             name = os.path.basename(e["out"])
@@ -450,7 +442,7 @@ def build_sets(master_dir, log=print):
         rows.append([e["family"], os.path.basename(e["out"]), e.get("bpm"), e.get("bars"), fb, bars_f,
                      e.get("swing"), e.get("slice_clean"), "yes" if ready else "",
                      "swung" if (e.get("swing") or 50.0) >= SWING_FLAG else ""])
-        if ready and e["out"] not in have and not (additive and not e.get("added_over")):
+        if ready:
             dst = root / "SLICE" / e["out"]
             _copy(root / "DRUMLOOPS" / e["out"], dst)
             sets["SLICE"]["entries"].append(dict(family=e["family"], out=e["out"], src=e["src"],

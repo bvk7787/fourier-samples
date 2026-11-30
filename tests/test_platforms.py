@@ -1,7 +1,5 @@
 """What differs between systems (fourier/platforms.py)."""
 import os
-import shutil
-import time
 
 import pytest
 
@@ -26,57 +24,7 @@ def _listing(root):
     return sorted(str(p.relative_to(root)).replace(os.sep, "/") for p in root.rglob("*") if p.is_file())
 
 
-def test_sync_tree_without_rsync(tmp_path):
-    src, dst = tmp_path / "render", tmp_path / "card"
-    _tree(src, {"01_KICKS/deep/BD.wav": "a", "02_SNARES/x/SD.wav": "b", ".fourier-render": "m8",
-                "01_KICKS/.DS_Store": "x"})
-    _tree(dst, {"01_KICKS/deep/BD.wav": "old!", "09_GONE/old/y.wav": "z", "._BD.wav": "junk"})
-    code, changes = P.sync_tree(src, dst, dry_run=True, use_rsync=False)
-    assert code == 0 and any("SD.wav" in c for c in changes)
-    assert _listing(dst) == ["._BD.wav", "01_KICKS/deep/BD.wav", "09_GONE/old/y.wav"]   # dry run
-    P.sync_tree(src, dst, use_rsync=False)
-    assert (dst / "01_KICKS/deep/BD.wav").read_text() == "a"
-    assert _listing(dst) == ["._BD.wav", "01_KICKS/deep/BD.wav", "02_SNARES/x/SD.wav", "09_GONE/old/y.wav"]
-    assert int((dst / "02_SNARES/x/SD.wav").stat().st_mtime) == int((src / "02_SNARES/x/SD.wav").stat().st_mtime)
-    code, changes = P.sync_tree(src, dst, use_rsync=False)
-    assert changes == []                                   # nothing new: nothing copied
-    P.sync_tree(src, dst, delete=True, use_rsync=False)
-    assert _listing(dst) == ["._BD.wav", "01_KICKS/deep/BD.wav", "02_SNARES/x/SD.wav"]  # dotfiles left alone
-    assert not (dst / "09_GONE").exists()
-
-
-@pytest.mark.skipif(shutil.which("rsync") is None, reason="needs rsync")
-def test_sync_tree_matches_rsync(tmp_path):
-    files = {"a/1.wav": "1", "a/b/2.wav": "22", ".hidden": "h", "c/.x/3.wav": "3"}
-    for use in (True, False):
-        src, dst = tmp_path / f"s{use}", tmp_path / f"d{use}"
-        _tree(src, files)
-        _tree(dst, {"old/9.wav": "9", "a/1.wav": "stale"})
-        time.sleep(0.01)
-        P.sync_tree(src, dst, delete=True, use_rsync=use)
-    assert _listing(tmp_path / "dTrue") == _listing(tmp_path / "dFalse")
-
-
-@pytest.mark.parametrize("use", [False, pytest.param(True, marks=pytest.mark.skipif(
-    shutil.which("rsync") is None, reason="needs rsync"))])
-def test_sync_tree_replaces_a_hardlinked_file(tmp_path, use):
-    """A file in dst that is a hardlink (a master's files are links into the audio cache)
-    is replaced by a new file: the other link keeps its bytes."""
-    src, dst = tmp_path / "v1", tmp_path / "master"
-    _tree(src, {"KICKS/deep/BD.wav": "release"})
-    _tree(dst, {"manifest.json": "{}"})
-    cache = tmp_path / "cache.wav"
-    cache.write_text("cached audio")
-    (dst / "KICKS/deep").mkdir(parents=True)
-    os.link(cache, dst / "KICKS/deep/BD.wav")
-    code, _ = P.sync_tree(src, dst, delete=True, skip_dotfiles=False, use_rsync=use)
-    assert code == 0
-    assert (dst / "KICKS/deep/BD.wav").read_text() == "release"
-    assert cache.read_text() == "cached audio"
-    assert _listing(dst) == ["KICKS/deep/BD.wav"]
-
-
-def test_sync_tree_stopped_mid_copy_leaves_the_old_file(tmp_path, monkeypatch):
+def test_a_copy_stopped_part_way_leaves_the_old_file(tmp_path, monkeypatch):
     src, dst = tmp_path / "v1", tmp_path / "master"
     _tree(src, {"a/1.wav": "new bytes"})
     _tree(dst, {"a/1.wav": "old"})
@@ -87,7 +35,7 @@ def test_sync_tree_stopped_mid_copy_leaves_the_old_file(tmp_path, monkeypatch):
         raise KeyboardInterrupt
     monkeypatch.setattr(P.shutil, "copyfile", half)
     with pytest.raises(KeyboardInterrupt):
-        P.sync_tree(src, dst, skip_dotfiles=False, use_rsync=False)
+        P.copy_file_whole(src / "a/1.wav", dst / "a/1.wav")
     assert (dst / "a/1.wav").read_text() == "old"
     assert [p.name for p in (dst / "a").iterdir()] == ["1.wav"]      # no temporary file left
 

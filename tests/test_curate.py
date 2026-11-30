@@ -198,15 +198,6 @@ def test_too_few_names_the_filters():
     assert C.too_few_line(doc) == "none found; need 6"
 
 
-def test_an_additive_build_caps_as_before():
-    """An additive build's picks join a release: its caps stay as they were (any vendor
-    count, no minimum), so a later additive build adds what an earlier one would have."""
-    rows, E, id2row = _kicks(6, ["Acme"], sims={i: 1.0 for i in range(6)})
-    rec, _fm, st = C._select_records(rows, CATEGORIES["KICKS"], E, id2row, category="KICKS", floor=6,
-                                     exclude_ids=set())
-    assert len(rec) == 1 and st["vendor_capped"] == 5
-
-
 def _loops(names, monkeypatch, scores=None, **kw):
     """DRUMLOOPS candidates (drum-tagged, 124 BPM by name, percussive) with stand-in CLAP
     vectors: a name with a break word passes the gate; the others sit far from the prompts
@@ -247,7 +238,7 @@ def test_the_clap_gate_floor_readmits_the_best_scoring_loops(monkeypatch):
 
 def test_the_clap_gate_floor_changes_nothing_above_the_minimum(monkeypatch):
     """The gate: a category with enough loops past the CLAP gate (every category of a build
-    that fills), an additive build, and a loop out for another reason (too tonal) as well."""
+    that fills), and a loop out for another reason (too tonal) as well."""
     cfg = CATEGORIES["DRUMLOOPS"]
     names = [f"Break {i}" for i in range(7)] + ["Floor 1", "Floor 2"]
     rows, E, id2row = _loops(names, monkeypatch)
@@ -255,10 +246,6 @@ def test_the_clap_gate_floor_changes_nothing_above_the_minimum(monkeypatch):
     b = C._select_records(rows, cfg, E, id2row, category="DRUMLOOPS")
     assert [r["id"] for r in a[0]] == [r["id"] for r in b[0]] and len(a[0]) == 7
     assert a[2] == b[2] and "clap_readmitted" not in a[2]
-    rows, E, id2row = _loops(["Break 1", "Floor 1", "Floor 2"], monkeypatch)
-    rec, _fm, st = C._select_records(rows, cfg, E, id2row, category="DRUMLOOPS", floor=6,
-                                     exclude_ids=set())
-    assert len(rec) == 1 and "clap_readmitted" not in st      # an additive build: as before
     rows, E, id2row = _loops(["Break 1", "Floor 1", "Floor 2"], monkeypatch,
                              scores={"Floor 1": 0.2, "Floor 2": 0.2}, **{"Floor 2": dict(harmonicity=0.9)})
     rec, _fm, st = C._select_records(rows, cfg, E, id2row, category="DRUMLOOPS", floor=6)
@@ -309,13 +296,10 @@ def test_the_floor_readmits_loops_only_their_harmonicity_keeps_out(monkeypatch):
     left = next(iter(out))
     assert why_log.describe("too_harmonic", out[left], doc) == (
         f"failed DRUMLOOPS's harmonicity gate (harmonicity {out[left][0]:.2f} > 0.68: too tonal)")
-    # above the minimum, and in an additive build: as before
+    # above the minimum: as before
     a = C._select_records(rows, cfg, E, id2row, category="DRUMLOOPS", floor=1)
     b = C._select_records(rows, cfg, E, id2row, category="DRUMLOOPS")
     assert [r["id"] for r in a[0]] == [r["id"] for r in b[0]] == [1] and a[2] == b[2]
-    rec, _fm, st = C._select_records(rows, cfg, E, id2row, category="DRUMLOOPS", floor=6,
-                                     exclude_ids=set())
-    assert len(rec) == 1 and "too_harmonic_readmitted" not in st
 
 
 def test_too_few_counts_each_gate_apart():

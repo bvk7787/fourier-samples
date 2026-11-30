@@ -1274,11 +1274,6 @@ FOLDER_MIN_FILES = 15
 # across folders): after allocation, a set's stragglers join the folder holding most
 # of it, within the same band, while that folder has room and the one they leave keeps
 # FOLDER_MIN_FILES. Not where folders are led by tempo or register.
-# Additive builds (a release built on a base release): a category may grow by ADD_ALLOWANCE of its
-# budget over the base release; a new group joins an existing folder when their CLAP
-# centroids are this close (and the folder has room). verify allows base + allowance.
-ADD_ALLOWANCE = 0.15
-ADD_ROUTE_MIN = 0.80
 # Levelling in melodic folders: loudness is the
 # loudest LEVEL_WINDOW_MS of a file (whole-file RMS let long tails read quiet), and a file
 # more than LEVEL_TOL_DB from its folder's median moves to that edge: turned down freely,

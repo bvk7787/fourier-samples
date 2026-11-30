@@ -13,6 +13,7 @@ prompts' words point the same way, so no torch or model is needed. The library f
 byte-identical (path, size, mtime, sha256) after every command."""
 from __future__ import annotations
 
+import json
 import os
 import sys
 from pathlib import Path
@@ -330,7 +331,7 @@ def _has(out, text):
     return "".join(text.split()) in "".join(out.split())
 
 
-@pytest.mark.acceptance("A4", "A5", "A8", "A9", "A10", "A11", "A12", "A14")
+@pytest.mark.acceptance("A4", "A5", "A8", "A9", "A10", "A11", "A12", "A14", "A16")
 @pytest.mark.slow
 def test_a_first_run_with_sononym_without_live(box):
     b = box
@@ -429,6 +430,12 @@ def test_a_first_run_with_sononym_without_live(box):
     assert (b.locks / "digitakt_2.lock.json").exists(), out
     out = _flat(b.run("render", "digitakt_2", "--dry-run"))
     assert "locked paths" in out and "SAFE: every path on the device keeps its audio" in out
+    # the M8 finds its samples by path: v1's render locks every one of them
+    b.run("render", "m8_tracker", "--release", "v1")
+    m8 = b.renders / "m8_tracker"
+    on_m8 = {q.relative_to(m8).as_posix(): q.read_bytes() for q in m8.rglob("*.wav")}
+    locked = json.loads((b.locks / "m8_tracker.lock.json").read_text())["files"]
+    assert on_m8 and len(locked) == len(on_m8), (len(locked), len(on_m8))
 
     # the next builds. Nothing changed: nothing moves
     def picks():
@@ -460,6 +467,17 @@ def test_a_first_run_with_sononym_without_live(box):
     out = _flat(b.run("publish", "--notes", "second"))
     assert "Released v2" in out, out
     assert {q.relative_to(v1): q.read_bytes() for q in v1.rglob("*") if q.is_file()} == released
+    # the lock alone keeps the M8 whole across the picks that moved: v2 breaks no locked path,
+    # and its render keeps every one of v1's paths with the same audio
+    out = _flat(b.run("render", "m8_tracker", "--release", "v2", "--dry-run"))
+    assert "SAFE: every path on the device keeps its audio" in out and "at risk" not in out, out
+    assert "RETIRED : 0" not in out, out                         # the dropped kick stays on the card
+    b.run("render", "m8_tracker", "--release", "v2")
+    now = {q.relative_to(m8).as_posix(): q.read_bytes() for q in m8.rglob("*.wav")}
+    assert [p for p, audio in on_m8.items() if now.get(p) != audio] == []
+    assert set(now) > set(on_m8)
+    # the re-homed snare: a new path under CLAPS
+    assert any("CLAPS/" in p for p in set(now) - set(on_m8)), sorted(set(now) - set(on_m8))
 
 
 def test_sync_before_any_render_says_to_render(tmp_path):

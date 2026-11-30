@@ -238,8 +238,7 @@ def check_sets(ctx):
             by_kit[e["family"]].add(_role(*ent[e["came_from"]]))
     thin = [(k, sorted(set(KIT_REQUIRED) - r)) for k, r in by_kit.items() if not set(KIT_REQUIRED) <= r]
     yield Result(FAIL if thin else PASS, "every kit has kick, snare, closed and open hat", _fmt(thin))
-    if not ctx.man.get("base"):        # (an additive build keeps its release's kits as they are)
-        yield from _check_kit_slots(ctx, ent)
+    yield from _check_kit_slots(ctx, ent)
     from .sets import slice_ready
     loose = [f"SLICE/{e['out']}" for s, e in ctx.set_entries if s == "SLICE"
              and ((e.get("came_from") not in ent) or not slice_ready(ent[e["came_from"]][1]))]
@@ -290,21 +289,12 @@ def _check_kit_slots(ctx, ent):
                  _list(twice))
 
 
-def _allowed(ctx):
-    """Budgets and folder caps a master is held to: an additive build (manifest "base")
-    may exceed them by its add allowance (releases.additive_build)."""
-    from .curate_config import ADD_ALLOWANCE, BUDGETS
-    # a category rebuilt with a surplus (size = "auto") records its raised budget
-    raised = {c: cd["budget"] for c, cd in ctx.man.get("categories", {}).items() if "budget" in cd}
-    if not ctx.man.get("base"):
-        return {**BUDGETS, **raised}, 0.0
-    a = float(ctx.man.get("add_allowance", ADD_ALLOWANCE))
-    return {c: b + max(1, int(round(b * a))) for c, b in {**BUDGETS, **raised}.items()}, a
-
-
 def check_budgets(ctx):
     from .curate import MAX_PER_FAMILY
-    BUDGETS, _add = _allowed(ctx)
+    from .curate_config import BUDGETS as _BUDGETS
+    # a category rebuilt with a surplus (size = "auto") records its raised budget
+    BUDGETS = {**_BUDGETS, **{c: cd["budget"] for c, cd in ctx.man.get("categories", {}).items()
+                              if "budget" in cd}}
     over = [(c, len(cd["entries"]), BUDGETS[c]) for c, cd in ctx.cats.items()
             if c in BUDGETS and len(cd["entries"]) > BUDGETS[c]]
     yield Result(FAIL if over else PASS, "no category over budget", _fmt(over))
@@ -320,7 +310,6 @@ def check_budgets(ctx):
     for c, fl in ctx.fams.items():
         cfg = CATEGORIES.get(c, {})
         cap = int(cfg.get("folder_max", FOLDER_MAX))
-        cap += int(np.ceil(cap * _add))
         if len(fl) > cap:
             (many_t if cfg.get("tempo_bands") else many).append((c, len(fl), cap))
     yield Result(FAIL if many else PASS, f"folders per category within the cap ({FOLDER_MAX})", _fmt(many))
@@ -352,7 +341,7 @@ def check_budgets(ctx):
             and sum(1 for g in fl if g.get("band") == f.get("band")) > bmf(c)]
     yield Result(WARN if tiny else PASS, f"no folders under {fmin} files", _fmt(tiny, 5))
     flat = [(c, len(fl)) for c, fl in ctx.fams.items()
-            if not _add and len(fl) > 1 and sum(f["copied"] >= MAX_PER_FAMILY for f in fl) > len(fl) / 2]
+            if len(fl) > 1 and sum(f["copied"] >= MAX_PER_FAMILY for f in fl) > len(fl) / 2]
     yield Result(FAIL if flat else PASS, "allocation follows cluster size (most folders below the ceiling)",
                  _fmt(flat))
 

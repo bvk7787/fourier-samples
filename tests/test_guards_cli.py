@@ -88,7 +88,7 @@ def _master(root, files=(("KICKS", "fam", "k1.wav"),), user=()):
 # fourier build --out
 # ---------------------------------------------------------------------------
 @pytest.mark.acceptance("A13")
-@pytest.mark.parametrize("args", [["build", "KICKS"], ["build", "--all"], ["build", "--base", "v1"]])
+@pytest.mark.parametrize("args", [["build", "KICKS"], ["build", "--all"]])
 def test_build_refuses_a_master_holding_a_user_file(env, args):
     m = _master(env.master, user=["KICKS/fam/my_resample.wav", "MY SET/live.wav"])
     for rel in ("KICKS/fam/Ableton Folder Info/x.xmp", "KICKS/fam/k1.wav.asd", ".DS_Store",
@@ -827,14 +827,13 @@ def test_swap_in_never_replaces_a_prev_that_isnt_a_build(env):
     assert (prev / "set.wav").read_bytes() == b"mine"
 
 
-@pytest.mark.parametrize("args", [["build", "--all"], ["build", "--base", "v1"]])
-def test_build_never_clears_a_next_that_isnt_a_build(env, args):
+def test_build_never_clears_a_next_that_isnt_a_build(env):
     m = _master(env.master)
     nxt = Path(str(m) + ".next")
     nxt.mkdir()
     (nxt / "manifest.json").write_text(json.dumps({"mine": True}))   # a manifest, not Fourier's
     (nxt / "set.wav").write_bytes(b"mine")
-    res = _run(env, *args, "--out", str(m))
+    res = _run(env, "build", "--all", "--out", str(m))
     assert res.exit_code != 0
     assert "isn't a Fourier build" in _flat(res.output), res.output
     assert (nxt / "set.wav").read_bytes() == b"mine"

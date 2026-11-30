@@ -728,12 +728,14 @@ def _render_into(master, device, base, stage, max_mb, log, lock, release, lock_d
         queued.add(f.key)
         src = master / f.master
         if f.key in a.changed:
-            orig = _release_copy(lock.files[a.locked_key(f.key)])
-            if orig:
-                src, kept_orig = orig, kept_orig + 1
-            else:
-                log(f"  WARNING: {a.paths[f.key]} is locked but its audio changed and the original "
-                    f"release copy is missing; rendering the new audio")
+            e = lock.files[a.locked_key(f.key)]
+            orig = _release_copy(e)
+            if not orig:
+                # as a retired file with no release copy: left out of the image, so the
+                # marker's missing list keeps the card's copy and the render stops
+                missing.append(e["path"])
+                continue
+            src, kept_orig = orig, kept_orig + 1
         jobs.append((f.key, src, a.paths[f.key], f.category, f.key not in a.new))
     for k in a.retired:
         e = lock.files[k]
@@ -803,8 +805,8 @@ def _render_into(master, device, base, stage, max_mb, log, lock, release, lock_d
             f"(kept on the card), {len(a.changed)} with changed audio ({kept_orig} rendered from "
             f"their original release)")
     if missing:
-        log(f"  WARNING: {len(missing)} locked files are gone from the master and their release copy "
-            f"is missing, so they are NOT in this image (e.g. {missing[0]})")
+        log(f"  WARNING: {len(missing)} locked files changed or are gone from the master and their "
+            f"release copy is missing, so they are NOT in this image (e.g. {missing[0]})")
     if release:
         new_written = [k for k in a.new if k in written]
         p = save_lock(record(lock, device.device_id, device.card_dir, files, a, release,
@@ -862,6 +864,8 @@ def device_plan(master_dir, device, lock, log=print) -> dict:
             f"to its source: a second copy under a new name, e.g. {a.paths[dups[0]]})")
     if not card_ok:
         log(f"  PROFILE   : {mismatch} -> every file on the device would change")
+    for k in a.retired[:6]:
+        log(f"       retired: {_full(prefix, lock.files[k]['path'])}")
     for k in (changed_lost + retired_lost)[:6]:
         log(f"       at risk: {_full(prefix, lock.files[a.locked_key(k)]['path'])} (original release "
             f"copy missing)")

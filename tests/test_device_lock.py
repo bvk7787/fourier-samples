@@ -121,6 +121,35 @@ def test_plan_is_unsafe_when_original_audio_is_gone(tmp_path, monkeypatch):
     assert not plan["safe"] and plan["at_risk"] == 1
 
 
+@pytest.mark.acceptance("A16")
+def test_a_changed_file_without_its_release_copy_stops_the_render(tmp_path, monkeypatch):
+    """A locked file whose master audio changed and whose release copy is gone is left out of
+    the image, as a retired one is: the marker's missing list keeps it on the card, and the
+    render exits non-zero."""
+    from click.testing import CliRunner
+
+    from fourier.cli import main
+    from fourier.cli import releases as CR
+    monkeypatch.setattr(releases, "RELEASES_ROOT", str(tmp_path / "no_releases"))
+    lock = L.Lock("m8_test", "/Samples/Fourier", files={
+        "KICKS|src/bd1": dict(path="01_KICKS/dark/BD_01.wav", master="KICKS/dark/BD_01.wav", md5="old",
+                        release="v1")})
+    work = _master(tmp_path / "master", {"KICKS/dark/BD_01.wav": ("src/bd1", 65, "new"),
+                                         "KICKS/dark/BD_02.wav": ("src/bd2", 70)})
+    out = tmp_path / "r"
+    monkeypatch.setattr(R, "render_device", lambda device_id, master_dir, out_dir, **kw:
+                        R.render_master_to_device(master_dir, _device(), out_dir, lock=lock, **kw))
+    monkeypatch.setattr(CR, "_stop_on_pending_swap", lambda d: None)
+    plan = R.device_plan(work, _device(), lock, log=lambda m: None)
+    assert plan["changed"] == 1 and plan["retired"] == 0 and plan["at_risk"] == 1
+    r = CliRunner().invoke(main, ["--db", str(tmp_path / "t.db"), "render", "m8_tracker",
+                                  "--from", str(work), "--out", str(out)])
+    assert r.exit_code != 0 and "1 locked files missing" in " ".join(r.output.split()), r.output
+    marker = R.read_render_marker(out)
+    assert marker and marker["missing"] == ["01_KICKS/dark/BD_01.wav"]
+    assert "01_KICKS/dark/BD_01.wav" not in marker["files"]       # the new audio isn't written there
+
+
 def test_a_master_render_locks_nothing(tmp_path):
     """A render of the master is a preview the next build can move: only a release locks."""
     work = _master(tmp_path / "master", {"KICKS/dark/BD_01.wav": ("src/bd1", 60)})
