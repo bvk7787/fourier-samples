@@ -198,11 +198,10 @@ def test_a_loop_tagged_riser_chord_is_fx(tmp_path):
 
 
 def test_the_votes_name_the_providers_that_cast_them(tmp_path):
-    from fourier.metadata.providers import Active
     r = _row("/lib/SampleLibrary/V/P/Kick 1.wav")
     r.canonical = ["class.oneshot", "kick"]           # Sononym's labels, canonical
     w = W.explain_row(r, store_path=str(tmp_path / "n.json"),
-                      act=Active(("sononym",), ("sononym",), (), "auto"))
+                      live=False)
     assert w.votes == {"sononym": ["KICKS"], "path words": []}
     text = "\n".join(W.format_why(w))
     assert "votes: sononym: KICKS | path words (no Live): -" in text

@@ -12,8 +12,6 @@ their data. fourier.toml can name them instead, and the list must include sonony
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 from sqlalchemy import text
 
 SONONYM, ABLETON = "sononym", "ableton"
@@ -22,14 +20,6 @@ CONFIGURABLE = (SONONYM, ABLETON)          # what fourier.toml's providers may n
 
 class ProviderError(RuntimeError):
     pass
-
-
-@dataclass(frozen=True)
-class Active:
-    names: tuple            # every provider in use
-    classifiers: tuple      # the one whose labels and measurements route samples: (sononym,)
-    tags: tuple             # tag providers (extra category votes)
-    source: str             # "fourier.toml" or "auto"
 
 
 def configured() -> list[str] | None:
@@ -59,18 +49,22 @@ def has_data(session, name: str) -> bool:
 _CACHE: dict = {}
 
 
-def active(session) -> Active:
-    """The providers this database and config use (worked out once per process)."""
+def names(session) -> tuple:
+    """The providers this database and config use, worked out once per process: sononym,
+    and ableton when fourier.toml names it or, with no `providers` key, when the database
+    holds Live's tags."""
     key = str(session.get_bind().url)
     if key not in _CACHE:
-        names = configured()
-        source = "fourier.toml"
-        if names is None:
-            source = "auto"
-            names = [SONONYM, *([ABLETON] if has_data(session, ABLETON) else [])]
-        tags = (ABLETON,) if ABLETON in names else ()
-        _CACHE[key] = Active(tuple(dict.fromkeys([SONONYM, *tags, *names])), (SONONYM,), tags, source)
+        listed = configured()
+        if listed is None:
+            listed = [SONONYM, *([ABLETON] if has_data(session, ABLETON) else [])]
+        _CACHE[key] = tuple(dict.fromkeys([SONONYM, *listed]))
     return _CACHE[key]
+
+
+def live(session) -> bool:
+    """Live's tags are in use for this database and config."""
+    return ABLETON in names(session)
 
 
 def forget() -> None:
@@ -78,5 +72,6 @@ def forget() -> None:
     _CACHE.clear()
 
 
-def describe(a: Active) -> str:
-    return f"providers: {', '.join(a.names)} [{a.source}]"
+def describe(session) -> str:
+    source = "auto" if configured() is None else "fourier.toml"
+    return f"providers: {', '.join(names(session))} [{source}]"

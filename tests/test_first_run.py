@@ -389,7 +389,7 @@ def test_a_first_run_with_sononym_without_live(box):
     assert nxt.is_dir() and "`fourier build --resume` continues it, or delete it" in out
     raw = b.run("doctor")
     out = _flat(raw)
-    assert "FAIL" not in out and "OK classifier: sononym" in out
+    assert "FAIL" not in out and "OK providers: sononym" in out
     assert str(b.master) in raw and str(b.lib) in raw, raw   # check lines aren't hard-wrapped
     out = _flat(b.run("build", "--all", "--dry-run"))
     assert f"Your library has {b.n_files} usable samples: the master will hold up to about" in out

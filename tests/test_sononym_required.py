@@ -86,3 +86,50 @@ def test_with_sononym_the_line_is_ok_and_names_the_database(setup):
 def main_cli():
     from fourier.cli import main
     return main
+
+
+@pytest.mark.parametrize("args", [["tools", "scan"], ["build"]])
+def test_a_sononym_database_of_another_library_stops_the_scan(setup, args):
+    """Another machine's database (or a library that moved): none of its assets is a file
+    under the library, so the scan stops with one line before it imports nothing."""
+    tmp, lib, home, cfg = setup
+    other = tmp / "Elsewhere"
+    other.mkdir()
+    db = write_sononym_db(other / "sononym.db", other, ["Zorbl/Pads/Pad 01.wav", "Zorbl/Pads/Pad 02.wav"])
+    cfg.write_text(f'library = ["{lib}"]\ndevices = ["digitakt_2"]\nsononym_db = "{db}"\n')
+    r = CliRunner().invoke(main_cli(), ["--db", str(home / "library.db"), *args])
+    assert r.exit_code == 2, r.output
+    out = " ".join(r.output.split())
+    assert f"Sononym's database {db} has 2 assets and none of them is under {lib}." in out, r.output
+    assert "Check library in fourier.toml, and the library location in Sononym" in out
+    assert "Traceback" not in r.output and "Sync complete" not in r.output
+    assert not (tmp / "out").exists()
+
+
+def test_a_file_marked_missing_that_is_back_is_unmarked_by_the_next_scan(setup):
+    from sqlalchemy import text
+
+    from fourier.db.models import MissingFile, Sample
+    from fourier.ingest import importer
+    tmp, lib, home, cfg = setup
+    write_sononym_db(lib / "sononym.db", lib, ["Acme/Kicks/Kick 01.wav"])
+    cfg.write_text(f'library = ["{lib}"]\ndevices = ["digitakt_2"]\n')
+    run = ["--db", str(home / "library.db"), "tools", "scan"]
+    assert CliRunner().invoke(main_cli(), run).exit_code == 0
+    kick = str(lib / "Acme" / "Kicks" / "Kick 01.wav")
+    gone, bad, old = (str(lib / n) for n in ("Gone.wav", "Bad.wav", "Old.wav"))
+    with S.session_scope() as s:            # an older walk missed it; and three rows that stay
+        s.add_all([Sample(id=i, path=p, filename=p.rsplit("/", 1)[1])
+                   for i, p in ((2, gone), (3, bad), (4, old))])
+        s.add_all([MissingFile(sample_id=1, path=kick), MissingFile(sample_id=2, path=gone),
+                   MissingFile(sample_id=3, path=bad),
+                   MissingFile(sample_id=4, path=old, moved_to=str(lib / "Moved.wav"))])
+    for n in ("Bad.wav", "Old.wav"):
+        (lib / n).write_bytes(b"not audio")
+    with S.session_scope() as s:
+        importer.leave_out_unreadable(s, [(3, bad)], "can't be read")
+    r = CliRunner().invoke(main_cli(), run)
+    assert r.exit_code == 0 and "1 file(s) marked missing are back" in r.output, r.output
+    with S.session_scope() as s:
+        left = sorted(i for (i,) in s.execute(text("SELECT sample_id FROM missing_files")))
+    assert left == [2, 3, 4]            # gone, unreadable, moved

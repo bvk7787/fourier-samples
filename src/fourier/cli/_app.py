@@ -180,6 +180,21 @@ def _help_width() -> int | None:
         return HELP_WIDTH
 
 
+ARGS_KEY = "fourier.command_args"     # what follows the command's name (SectionedGroup.parse_args)
+
+
+def _help_asked(ctx) -> bool:
+    """`fourier <command> ... --help`, or a group named with no command under it: click prints
+    help and runs nothing, so the root resolves no config for it (a broken one says so when
+    a command runs)."""
+    args = ctx.meta.get(ARGS_KEY, [])
+    args = args[:args.index("--")] if "--" in args else args
+    if any(a in ctx.help_option_names for a in args):
+        return True
+    cmd = ctx.command.get_command(ctx, ctx.invoked_subcommand or "")
+    return isinstance(cmd, click.Group) and not args
+
+
 # commands that set up their own home and config: the root doesn't resolve the user's
 # config or open the user's database for them
 SELF_CONTAINED = ("demo",)
@@ -328,6 +343,11 @@ class SectionedGroup(click.Group):
             unhandled(ctx, e)
             raise SystemExit(1) from None
 
+    def parse_args(self, ctx, args):
+        rest = super().parse_args(ctx, args)
+        ctx.meta[ARGS_KEY] = list(rest)       # click takes them back before main() runs
+        return rest
+
     def list_commands(self, ctx):
         named = [n for _t, names in SECTIONS for n in names if n in self.commands]
         return named + sorted(set(self.commands) - set(named))
@@ -378,6 +398,8 @@ def main(ctx, db, config_path, verbose):
         _os.environ[VERBOSE_ENV] = "1"
         quiet_library_warnings(False)
     ctx.ensure_object(dict)
+    if _help_asked(ctx):
+        return
     if ctx.invoked_subcommand in SELF_CONTAINED:
         if db or config_path:
             console.print(f"[yellow]fourier {ctx.invoked_subcommand} uses its own database and "

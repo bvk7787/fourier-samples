@@ -58,3 +58,20 @@ def test_a_places_mistake_ends_in_one_line_and_no_bug_report(cfg, monkeypatch):
     assert "library must be a folder or a list of folders" in out, r.output
     assert "bug report" not in out and "`fourier config edit` opens it to fix" in out
     assert not list(home.rglob("error-*.txt"))
+
+
+def test_help_works_with_a_broken_config_and_the_error_waits_for_a_command(cfg, monkeypatch):
+    from fourier.settings import ENV
+    home = cfg / "home"
+    monkeypatch.setenv("FOURIER_HOME", str(home))
+    monkeypatch.delenv(ENV, raising=False)
+    (cfg / "fourier.toml").write_text("[advanced]\nNOPE = 2\n")
+    monkeypatch.setenv(layers.ENV_CONFIG, str(cfg / "fourier.toml"))
+    for args in (["--help"], ["build", "--help"], ["tools", "scan", "--help"],
+                 ["why", "kick", "--help"], ["config", "--help"]):
+        r = CliRunner().invoke(main, args)
+        assert r.exit_code == 0 and "Usage:" in r.output, (args, r.output)
+        assert "NOPE" not in r.output, (args, r.output)
+    assert not home.exists()                       # help writes nothing
+    r = CliRunner().invoke(main, ["build", "--dry-run"])
+    assert r.exit_code == 2 and "`NOPE`" in r.output, r.output

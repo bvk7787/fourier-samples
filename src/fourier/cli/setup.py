@@ -972,8 +972,7 @@ def check_providers(session) -> list[tuple]:
     if session is None:
         return out
     try:
-        a = P.active(session)
-        out.append((OK, "classifier", ", ".join(a.classifiers)))
+        out.append((OK, "providers", ", ".join(P.names(session))))
     except Exception as e:           # a provider named in fourier.toml without its data
         out.append((FAIL, "providers", str(e)))
     return out

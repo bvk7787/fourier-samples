@@ -98,10 +98,10 @@ def _rated_when(r: dict) -> str:
     return f" ({', '.join(parts)})" if parts else ""
 
 
-def explain_row(r, manifest=None, store_path=None, mirrors=frozenset(), act=None, why_docs=None,
+def explain_row(r, manifest=None, store_path=None, mirrors=frozenset(), live=True, why_docs=None,
                 name_of=str, place_of=None, readings=None, twin_of=None):
-    """Why for one DB row (the columns compute_homes reads). act: the providers in use
-    (metadata/providers.py Active), which name the votes; None: Sononym and Live. why_docs:
+    """Why for one DB row (the columns compute_homes reads). live: Live's tags are in use
+    (metadata/providers.live), which names the tag votes. why_docs:
     category -> the last build's left-out reasons (why_log), for a file not in the master.
     readings: the sample's readings by source (metadata/resolve.readings), whose
     disagreements are shown. twin_of: row -> (name, place) of a byte-identical copy the
@@ -192,7 +192,7 @@ def explain_row(r, manifest=None, store_path=None, mirrors=frozenset(), act=None
     son_cats, ab_cats = C._classifier_votes(CATEGORIES, C._canonical_of(r)), set()
     for t in ab:
         ab_cats |= tag2cats.get(t, set())
-    w.votes = _credit(act, son_cats, ab_cats)
+    w.votes = _credit(live, son_cats, ab_cats)
     # (an FX folder's file the classifier hears as FX only is no pad, as compute_homes has it)
     cand = C._fx_folder_veto(son_cats | ab_cats, C._canonical_of(r), r.rel_path or library_rel(r.path or ""))
 
@@ -285,12 +285,9 @@ def _left_out(w, sid, cats, why_docs, name_of, place_of=None):
 _SOURCE = {"sononym": "sononym", "ableton": "Live tags", "path words": "path words (no Live)"}
 
 
-def _credit(act, son_cats, ab_cats):
+def _credit(live, son_cats, ab_cats):
     """The votes under the names of the providers that cast them: {source: [categories]}."""
-    if act is None or "ableton" in act.names:
-        tag_name = "ableton"
-    else:
-        tag_name = "path words"          # without Live, path words stand in for its tags
+    tag_name = "ableton" if live else "path words"     # without Live, path words stand in
     return {"sononym": sorted(son_cats), tag_name: sorted(ab_cats)}
 
 
@@ -433,10 +430,10 @@ def explain(session, query, master_dir=None, store_path=None, limit=5):
         man = manifests.read(os.path.join(master_dir, "manifest.json"))
     rows = _rows(session, query, limit)
     try:
-        from ..metadata.providers import active
-        act = active(session)
+        from ..metadata.providers import live
+        in_use = live(session)
     except Exception:
-        act = None
+        in_use = True
     mirrors = frozenset()
     if rows:
         try:
@@ -489,7 +486,7 @@ def explain(session, query, master_dir=None, store_path=None, limit=5):
         rd = {x.sample_id: x for x in readings(session, [r.id for r in rows])}
     except Exception:                 # a database the readings can't be read from: none shown
         rd = {}
-    return [explain_row(r, man, store_path, mirrors, act, why_docs, name_of,
+    return [explain_row(r, man, store_path, mirrors, in_use, why_docs, name_of,
                         place_of if man is not None else None, rd.get(r.id), twin_of)
             for r in rows]
 

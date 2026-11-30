@@ -43,26 +43,23 @@ def _reset():
 
 def test_auto_uses_sononym_and_live_when_they_have_data(tmp_path, monkeypatch):
     s = _db(tmp_path, monkeypatch)
-    a = P.active(s)
-    assert (a.names, a.classifiers, a.tags, a.source) == (("sononym", "ableton"), ("sononym",), ("ableton",), "auto")
-    assert P.describe(a) == "providers: sononym, ableton [auto]"
+    assert P.names(s) == ("sononym", "ableton") and P.live(s)
+    assert P.describe(s) == "providers: sononym, ableton [auto]"
 
 
 def test_without_sononym_rows_sononym_still_classifies_and_nothing_is_a_candidate(tmp_path, monkeypatch):
     """No fallback: a database without Sononym's rows has no candidates (scan and build stop
     before this, cli/ingest.require_sononym)."""
     s = _db(tmp_path, monkeypatch, sononym=False, ableton=False)
-    a = P.active(s)
-    assert (a.names, a.classifiers, a.tags) == (("sononym",), ("sononym",), ())
+    assert P.names(s) == ("sononym",) and not P.live(s)
     assert R.fetch(s, R.sample_select("id", "classes", session=s)) == []
 
 
 def test_config_names_them(tmp_path, monkeypatch):
     """fourier.toml wins over what the database has: Live's tags are there, but unused."""
     s = _db(tmp_path, monkeypatch, config='providers = ["sononym"]\n')
-    a = P.active(s)
-    assert a.source == "fourier.toml" and a.tags == ()
-    assert a.names == ("sononym",)
+    assert P.names(s) == ("sononym",) and not P.live(s)
+    assert P.describe(s) == "providers: sononym [fourier.toml]"
 
 
 @pytest.mark.parametrize("body, msg", [('providers = ["sononym", "echonest"]\n', "unknown providers echonest"),

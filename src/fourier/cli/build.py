@@ -157,7 +157,10 @@ def _build(ctx, category, out_dir, do_all, rebuild_index,
                       highlight=False, soft_wrap=True)
     ctx.meta[STAGES_KEY] = (["Build", "Verify"] if no_scan else
                             ["Scan the library", "Analyze what's new", "Build", "Verify"])
-    if not no_scan:
+    if no_scan:                         # the scan does it first otherwise
+        from .ingest import files_back
+        files_back()
+    else:
         stop_note(f"Nothing in {out_dir} changed. The analysis finished so far is kept: "
                   f"`fourier build` carries on from there.")
         _scan_and_analyze(ctx, out_dir, jobs)
@@ -167,11 +170,11 @@ def _build(ctx, category, out_dir, do_all, rebuild_index,
     if _q is not None:                  # the detail from here on goes to the log
         _q.start(out_dir, len(cats))
     _check_missing_sources(out_dir)
-    from ..metadata.providers import ProviderError, active, describe
+    from ..metadata.providers import ProviderError, describe
     from ..metadata.rows import outside_note, unmapped
     try:
         with session_scope() as _s:
-            console.print(f"[dim]{describe(active(_s))}[/dim]")
+            console.print(f"[dim]{describe(_s)}[/dim]")
             _other = outside_note(_s)
             if _other:                  # another config's library shares this home's database
                 console.print(_other + ".", style="yellow", markup=False, highlight=False, soft_wrap=True)
