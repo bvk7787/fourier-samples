@@ -424,7 +424,7 @@ def process_pool(workers: int, initializer=None, initargs=()):
 def pool_context():
     """The multiprocessing context a worker pool starts its processes with: the default one,
     except that a Mac never forks. A forked process on macOS can deadlock on locks the parent's
-    threads held (system frameworks, an open DuckDB database), so the pool spawns there
+    threads held (system frameworks, an open database), so the pool spawns there
     whatever the default says (Python's own default on macOS since 3.8)."""
     import multiprocessing
     if sys.platform == "darwin" and multiprocessing.get_start_method(allow_none=True) == "fork":

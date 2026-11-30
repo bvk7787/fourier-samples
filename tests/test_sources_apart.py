@@ -3,7 +3,6 @@ migrates without a value changing, the analysis steps write Sononym's readings t
 places and Fourier's own to its own, Fourier's own analysis runs with or without Sononym,
 `fourier why` shows both readings where they differ, and a build on the synthetic library
 picks the same before and after the migration and after Fourier's own analysis."""
-import importlib.util
 import math
 import sys
 from pathlib import Path
@@ -27,10 +26,9 @@ def _v1_database(path):
     """A database as the code before schema 2 made it (its tables, at version 1), with rows
     as that code's analysis left them: bpm_corrected from Sononym's tempo or, without one,
     librosa's; a stand-in 0 for bpm_reliable without a Sononym row."""
-    kind = "duckdb" if str(path).endswith(".duckdb") else "sqlite"
-    eng = create_engine(f"{kind}:///{path}")
+    eng = create_engine(f"sqlite:///{path}")
     with eng.begin() as c:
-        for stmt in (x.strip() for x in (V1 / f"{kind}.sql").read_text().split(";\n")):
+        for stmt in (x.strip() for x in (V1 / "sqlite.sql").read_text().split(";\n")):
             if stmt:
                 c.execute(text(stmt.rstrip(";")))
         c.execute(text("INSERT INTO schema_version (version, applied_at) VALUES (1, 'then')"))
@@ -51,8 +49,7 @@ def _v1_database(path):
 
 
 def _dump(path, tables=("samples", "sononym_meta", "sample_features", "labels", "descriptors")):
-    kind = "duckdb" if str(path).endswith(".duckdb") else "sqlite"
-    eng = create_engine(f"{kind}:///{path}")
+    eng = create_engine(f"sqlite:///{path}")
     out = {}
     with eng.connect() as c:
         for t in tables:
@@ -74,9 +71,8 @@ def fresh_engine():
     S._engine, S._SessionLocal = old
 
 
-@pytest.mark.parametrize("name", ["lib.db", "lib.duckdb"])
-def test_an_older_database_migrates_and_keeps_every_value(tmp_path, fresh_engine, name):
-    db = tmp_path / name
+def test_an_older_database_migrates_and_keeps_every_value(tmp_path, fresh_engine):
+    db = tmp_path / "lib.db"
     _v1_database(db)
     before, v = _dump(db)
     assert v == 1 and not NEW & set(before["sample_features"][0])
@@ -92,7 +88,7 @@ def test_an_older_database_migrates_and_keeps_every_value(tmp_path, fresh_engine
     # waits for `fourier tools analyze --only own`
     assert [r["sononym_bpm_folded"] for r in sf_after] == [87.0, 115.0, None, 100.0, None]
     assert all(r["own_root_midi"] is None and r["own_root_at"] is None for r in sf_after)
-    assert (tmp_path / f"{name}.before-v2").exists() == name.endswith(".db")
+    assert (tmp_path / "lib.db.before-v2").exists()
     S.init_db(db)                                      # once only
     S._engine.dispose()
     assert _dump(db) == (after, 3)
@@ -270,8 +266,3 @@ def test_a_migrated_database_builds_the_golden_before_and_after_own_analysis(tmp
     out = _synthetic(tmp_path, "--schema-v1", "--own", "--check")
     assert out.count("golden: identical") == 2 and "Own roots (pYIN)" in out
 
-
-@pytest.mark.skipif(importlib.util.find_spec("duckdb_engine") is None, reason="duckdb-engine not installed")
-@pytest.mark.slow
-def test_a_migrated_duckdb_database_builds_the_golden(tmp_path):
-    assert "golden: identical" in _synthetic(tmp_path, "--schema-v1", "--duckdb", "--check")

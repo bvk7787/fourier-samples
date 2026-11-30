@@ -58,7 +58,7 @@ def test_the_parent_embeds_every_prompt_a_category_build_uses(monkeypatch):
     assert set(curate._prompt_vectors()) == prompts
 
 
-def _library(tmp_path, monkeypatch, suffix):
+def _library(tmp_path, monkeypatch):
     from fourier import synthlib
     from fourier.demo import fill_db
     lib = tmp_path / "lib" / "SampleLibrary"
@@ -68,7 +68,7 @@ def _library(tmp_path, monkeypatch, suffix):
     monkeypatch.setenv("FOURIER_LIBRARY", str(lib))
     files = synthlib.generate(lib)
     S._engine = S._SessionLocal = None
-    db = home / f"library{suffix}"
+    db = home / "library.db"
     fill_db(db, lib, files)
     return db
 
@@ -79,15 +79,14 @@ def _count_samples(_):
         return s.execute(text("SELECT count(*) FROM samples")).scalar()
 
 
-@pytest.mark.parametrize("suffix", [".db", ".duckdb"])
-def test_a_worker_that_starts_fresh_reads_the_database_beside_its_parent(tmp_path, suffix):
-    """A spawned worker opens the file itself. On DuckDB that fails while another process has
-    it open to write, so the parent reads it read-only while the workers run."""
+def test_a_worker_that_starts_fresh_reads_the_database_beside_its_parent(tmp_path):
+    """A spawned worker opens the file itself, read-only, while the parent reads it read-only
+    too."""
     from sqlalchemy import text
 
     from fourier.db.models import Sample
     from fourier.platforms import process_pool
-    db = tmp_path / f"t{suffix}"
+    db = tmp_path / "t.db"
     S._engine = S._SessionLocal = None
     S.init_db(db)
     try:
@@ -112,12 +111,10 @@ def test_a_worker_that_starts_fresh_reads_the_database_beside_its_parent(tmp_pat
 
 @pytest.mark.slow
 @pytest.mark.parametrize("method", METHODS)
-@pytest.mark.parametrize("suffix", [".db", ".duckdb"])
-def test_workers_build_under_every_start_method(tmp_path, monkeypatch, method, suffix):
-    """Two categories on two workers: the workers read the database beside the parent (on
-    DuckDB a second process can't open a file another one writes) and never run the CLAP
-    text encoder; afterwards the parent writes again."""
-    db = _library(tmp_path, monkeypatch, suffix)
+def test_workers_build_under_every_start_method(tmp_path, monkeypatch, method):
+    """Two categories on two workers: the workers read the database beside the parent and
+    never run the CLAP text encoder; afterwards the parent writes again."""
+    db = _library(tmp_path, monkeypatch)
     monkeypatch.setattr(CF, "embed_text", _not_in_a_worker)
     # a worker that starts fresh has the real encoder: make sure it can't load a model either
     monkeypatch.setenv("HF_HOME", str(tmp_path / "hf"))
@@ -231,7 +228,7 @@ def test_a_pool_shut_down_early_still_ends_its_workers():
 def test_a_database_the_workers_cant_read_stops_with_one_line(tmp_path, monkeypatch):
     """When the database won't open read-only for the workers, the parent says so before any
     worker starts (each would fail in its initializer)."""
-    db = tmp_path / "t.duckdb"
+    db = tmp_path / "t.db"
     S._engine = S._SessionLocal = None
     S.init_db(db)
     monkeypatch.setattr(S, "read_only", lambda: False)
@@ -246,7 +243,7 @@ def test_a_database_the_workers_cant_read_stops_with_one_line(tmp_path, monkeypa
 
 
 def test_a_mac_never_forks_its_workers(monkeypatch):
-    """A forked worker on macOS can deadlock on a lock the parent's threads held (an open DuckDB
+    """A forked worker on macOS can deadlock on a lock the parent's threads held (an open
     database, system frameworks): the pools spawn there even when fork is the default."""
     from fourier import platforms
     if "fork" not in multiprocessing.get_all_start_methods():

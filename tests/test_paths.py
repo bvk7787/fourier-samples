@@ -51,7 +51,7 @@ def test_default_layout_is_unchanged(clean_env, tmp_path):
     home = tmp_path / ".fourier"
     (home / "Dropbox").mkdir(parents=True)
     paths = _all_state_paths()
-    assert paths["db"] == home / "library.duckdb"
+    assert paths["db"] == home / "library.db"
     assert paths["ratings"] == home / "ratings.json"
     assert paths["builds"] == home / "builds"
     assert paths["audio_cache"] == home / "cache" / "audio"

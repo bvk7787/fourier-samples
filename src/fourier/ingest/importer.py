@@ -801,26 +801,14 @@ def _unsettled(facts: dict, known: dict, created: list) -> list[int]:
 
 def _update_rows(session, rows: list) -> None:
     """Set these rows' columns ([{"i": id, "t": file_mtime_ns, and "q", "h", "s": quick_hash,
-    file_hash, file_size_bytes when given}]; every row the same keys), a few statements in
-    all: one UPDATE per row is slow on DuckDB, which takes a list of values in one."""
+    file_hash, file_size_bytes when given}]; every row the same keys)."""
     if not rows:
         return
     names = {"t": "file_mtime_ns", "q": "quick_hash", "h": "file_hash", "s": "file_size_bytes"}
     keys = [k for k in ("t", "q", "h", "s") if k in rows[0]]
-
-    def lit(k, v):
-        return f"'{str(v)}'" if k in ("q", "h") else str(int(v))
+    sets = ", ".join(f"{names[c]} = :{c}" for c in keys)
     for k in range(0, len(rows), 5000):
-        part = rows[k:k + 5000]
-        if session.get_bind().dialect.name == "duckdb":
-            values = ", ".join("(" + ", ".join([str(int(r["i"]))] + [lit(c, r[c]) for c in keys]) + ")"
-                               for r in part)
-            sets = ", ".join(f"{names[c]} = v.{c}" for c in keys)
-            session.execute(text(f"UPDATE samples SET {sets} FROM (VALUES {values}) AS v(i, {', '.join(keys)}) "
-                                 f"WHERE samples.id = v.i"))
-        else:
-            sets = ", ".join(f"{names[c]} = :{c}" for c in keys)
-            session.execute(text(f"UPDATE samples SET {sets} WHERE id = :i"), part)
+        session.execute(text(f"UPDATE samples SET {sets} WHERE id = :i"), rows[k:k + 5000])
 
 
 def _unchunked(session) -> set:

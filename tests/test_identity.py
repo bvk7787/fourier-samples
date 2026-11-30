@@ -4,7 +4,6 @@ them (copy prune, set cap, one note per C, round robins, kit takes). Invented na
 import os
 
 import numpy as np
-import pytest
 import soundfile as sf
 
 from fourier.packs import curate as C
@@ -426,8 +425,7 @@ def test_names_stay_library_neutral():
     assert I.edition_name(p("Acme/X/Hit 87 Cleanup.wav")) == I.edition_name(p("Acme/Y/Hit 87.aif")) == "hit 87"
 
 
-@pytest.mark.parametrize("db", ["t.db", "t.duckdb"])
-def test_folder_number_roots_reads_the_whole_folder(tmp_path, db):
+def test_folder_number_roots_reads_the_whole_folder(tmp_path):
     """The build's and verify's numbered-set roots come from every file of a numbered file's
     source folder: Sononym's sure root, else pYIN's; other folders and unnumbered names aside."""
     from fourier.db import session as S
@@ -436,7 +434,7 @@ def test_folder_number_roots_reads_the_whole_folder(tmp_path, db):
     old = (S._engine, S._SessionLocal)
     S._engine = S._SessionLocal = None
     try:
-        S.init_db(tmp_path / db)
+        S.init_db(tmp_path / "t.db")
         forget_current()
         lib = "/l/SampleLibrary/Acme/Ms_100%"           # (LIKE's own wildcards in a folder name)
         with S.session_scope() as s:

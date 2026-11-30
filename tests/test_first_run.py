@@ -305,8 +305,8 @@ class Sandbox:
         return out
 
     def db(self, sql):
-        import duckdb
-        con = duckdb.connect(str(self.home / "library.duckdb"), read_only=True)
+        import sqlite3
+        con = sqlite3.connect(f"file:{self.home / 'library.db'}?mode=ro", uri=True)
         try:
             return con.execute(sql).fetchall()
         finally:
@@ -528,7 +528,7 @@ def test_a_small_three_vendor_library_fills_its_drums_and_loops(tmp_path):
     assert "New master in place at" in flat and "previous kept" not in flat and "CHANGELOG" not in flat
     # a dry run on a built library opens the database read-only: not even its time changes;
     # what it can fill counts no category under its minimum
-    db = b.home / "library.duckdb"
+    db = b.home / "library.db"
     before = db.stat().st_mtime_ns
     out = _flat(b.run("build", "--all", "--dry-run"))
     assert db.stat().st_mtime_ns == before and "This library: up to about 41 files" in out, out

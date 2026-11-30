@@ -26,9 +26,9 @@ from sqlalchemy.types import TypeDecorator
 
 class JSONText(TypeDecorator):
     """
-    JSON stored as plain TEXT for cross-DB compatibility (SQLite and DuckDB).
+    JSON stored as plain TEXT.
 
-    Storing as TEXT ensures LIKE queries work on both backends.
+    Storing as TEXT lets LIKE queries read it.
     Python API is identical to JSON: accepts and returns Python lists/dicts.
     """
     impl = Text
@@ -69,12 +69,10 @@ class Sample(Base):
     # The file's identity: SHA256 of every byte (16 hex digits). A row scanned before schema 3
     # holds its quick hash here until a scan reads the file in full; while it does, no other
     # file shares that quick hash (importer.settle_hashes), so equal hashes still mean equal bytes.
-    # (indexed on SQLite only: migration 3 drops the index on DuckDB, which can't update an
-    # indexed column of a row other tables reference)
     file_hash: Mapped[str | None] = mapped_column(String, index=True)
     # SHA256 of the first 8 KB: a cheap first look, which files that start alike share (a loop
-    # and its fill, takes after the same silence). Never an identity on its own. (Indexed on
-    # SQLite by migration 3.)
+    # and its fill, takes after the same silence). Never an identity on its own. (Indexed by
+    # migration 3.)
     quick_hash: Mapped[str | None] = mapped_column(String)
     modified_at: Mapped[int | None] = mapped_column(Integer)  # unix timestamp
     # The size and mtime (ns) the walk last read the file at: a scan reads a known file again

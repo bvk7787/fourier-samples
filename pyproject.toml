@@ -29,13 +29,9 @@ classifiers = [
 ]
 dependencies = [
     "sqlalchemy>=2.0",
-    "alembic>=1.13",
     "duckdb>=0.10",
-    "duckdb-engine>=0.9",
     "librosa>=0.10",
     "soundfile>=0.12",
-    "pydantic>=2.0",
-    "pydantic-settings>=2.0",
     "pyyaml>=6.0",
     "click>=8.1",
     "rich>=13.0",

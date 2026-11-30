@@ -62,7 +62,7 @@ def test_help_lists_the_commands_in_sections():
 
 @pytest.mark.parametrize("name", REMOVED)
 def test_the_removed_names_are_gone(tmp_path, name):
-    r = CliRunner().invoke(main, ["--db", str(tmp_path / "t.duckdb"), name, "--help"])
+    r = CliRunner().invoke(main, ["--db", str(tmp_path / "t.db"), name, "--help"])
     assert r.exit_code == 2 and "No such command" in r.output
 
 
@@ -103,7 +103,7 @@ def test_verify_quick_runs_the_invariants(monkeypatch, tmp_path):
     val = _record(monkeypatch, B, "_validate")
     ver = _record(monkeypatch, B, "_run_verify", result=True)
     monkeypatch.setattr(B, "_need_master", lambda d: None)
-    db = ["--db", str(tmp_path / "t.duckdb")]
+    db = ["--db", str(tmp_path / "t.db")]
     CliRunner().invoke(main, [*db, "verify", "--quick", "--no-db"], catch_exceptions=False)
     CliRunner().invoke(main, [*db, "verify", "--render", "m8_tracker"], catch_exceptions=False)
     assert val == [((None, True), {})]
@@ -117,7 +117,7 @@ def test_render_check_dry_run_and_release(monkeypatch, tmp_path):
     ren = _record(monkeypatch, PR, "render_device", result={})
     plan = _record(monkeypatch, PR, "device_plan", result={"safe": False})
     monkeypatch.setattr(R, "need_master", lambda d: d or str(tmp_path / "master"))
-    db = ["--db", str(tmp_path / "t.duckdb")]
+    db = ["--db", str(tmp_path / "t.db")]
     CliRunner().invoke(main, [*db, "render", "m8_tracker", "--check"], catch_exceptions=False)
     r = CliRunner().invoke(main, [*db, "render", "m8_tracker", "--dry-run"], catch_exceptions=False)
     assert r.exit_code == 1                       # a path on the device would lose its audio
@@ -137,7 +137,7 @@ def test_publish_dry_run_previews_against_the_latest_release(monkeypatch, tmp_pa
     from fourier.packs import releases as PRel
     master = _master(tmp_path / "master")
     pub = tmp_path / "pub"
-    args = ["--db", str(tmp_path / "t.duckdb"), "publish", "--from", str(master), "--to", str(pub),
+    args = ["--db", str(tmp_path / "t.db"), "publish", "--from", str(master), "--to", str(pub),
             "--no-verify", "--dry-run"]
     plan = _record(monkeypatch, PRel, "plan", result={"safe": True})
     r = CliRunner().invoke(main, args)
@@ -157,7 +157,7 @@ def test_tools_analyze_runs_the_steps_in_order(monkeypatch, tmp_path):
     for step in E.ANALYZE_STEPS:
         monkeypatch.setattr(E.steps.commands[step], "callback",
                             lambda _s=step, **kw: ran.append((_s, kw)))
-    db = ["--db", str(tmp_path / "t.duckdb")]
+    db = ["--db", str(tmp_path / "t.db")]
     CliRunner().invoke(main, [*db, "tools", "analyze", "--workers", "8"], catch_exceptions=False)
     assert [s for s, _ in ran] == list(E.ANALYZE_STEPS)
     kw = dict(ran)
@@ -182,7 +182,7 @@ def test_tools_scan_with_a_library_named_by_name_only(monkeypatch, tmp_path):
     monkeypatch.setattr(ableton_tags, "latest_live_db", lambda: None)
     son = _record(monkeypatch, I, "_sononym_sync")
     walk = _record(monkeypatch, I, "_walk")
-    r = CliRunner().invoke(main, ["--db", str(tmp_path / "t.duckdb"), "tools", "scan", "--walk"])
+    r = CliRunner().invoke(main, ["--db", str(tmp_path / "t.db"), "tools", "scan", "--walk"])
     places.reset()
     assert r.exit_code == 0 and son and walk == [] and "by name only" in r.output, r.output
 
@@ -221,7 +221,7 @@ def stages(monkeypatch, tmp_path):
 
 
 def _build(tmp_path, *args):
-    return CliRunner().invoke(main, ["--db", str(tmp_path / "t.duckdb"), "build", *args,
+    return CliRunner().invoke(main, ["--db", str(tmp_path / "t.db"), "build", *args,
                                      "--out", str(tmp_path / "m")])
 
 
@@ -242,7 +242,7 @@ def test_build_no_scan_builds_the_database_as_it_is(stages, tmp_path, args):
 def test_build_dry_run_reads_only(stages, tmp_path):
     r = _build(tmp_path, "--all", "--dry-run")
     assert r.exit_code == 0 and stages == [], r.output
-    assert not (tmp_path / "t.duckdb").exists() and not (tmp_path / "m").exists()
+    assert not (tmp_path / "t.db").exists() and not (tmp_path / "m").exists()
 
 
 def test_build_without_the_clap_model_stops_before_scanning(stages, monkeypatch, tmp_path):

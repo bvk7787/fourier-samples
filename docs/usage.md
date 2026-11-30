@@ -98,6 +98,11 @@ installed from.
 to put CLAP back (`fourier doctor` reminds you). An upgrade doesn't touch your config, home,
 master or releases.
 
+The home's database is SQLite, `~/.fourier/library.db`. An older version gave a new home a DuckDB
+database, `library.duckdb`, which Fourier no longer reads: every command that opens it stops
+with one line naming it. Move it aside and run `fourier build`, which rebuilds the database from
+Sononym and analyzes the library again (as long as a first build).
+
 ## Releases: keeping your projects working
 
 A later build can move, rename or drop files. On the M8 a song finds its samples by path, so a
