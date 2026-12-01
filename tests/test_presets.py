@@ -1,9 +1,8 @@
 """Presets are gone: the code's defaults are breaks-acid's (fourier/layers.py). A fourier.toml
 that still says `preset = "breaks-acid"` loads with one warning; any other preset is an error,
 since the build would differ from what it asked for. An overlay can't `extends` one, and an
-added category's `presets: {breaks-acid: ...}` still applies (layers.PRESETS_IN_USE)."""
+added category's `presets:` stops with one line that says what the categories knob sets."""
 import pytest
-import yaml
 
 from fourier import layers
 from fourier.settings import ConfigError
@@ -67,16 +66,21 @@ def test_extends_in_an_overlay_is_an_error(resolve, tmp_path):
         resolve('overlay = "mine.yaml"\n')
 
 
-def test_an_added_category_takes_its_breaks_acid_entry(resolve, tmp_path):
-    """BIRDS' `presets:` says what breaks-acid does with it; other names are ignored."""
-    birds = {"kind": "gated", "labels": ["fx.nature"], "noun": "bird", "prompts": ["bird song"],
-             "anti": ["synth pad"], "budget": 80}
-    for entry, off, budget in (({"breaks-acid": "off", "balanced": "on"}, {"BIRDS"}, 80),
-                               ({"breaks-acid": 0.5, "trap": 2.0}, None, 40),
-                               ({"balanced": "off"}, None, 80),
-                               ({"breaks-acid": "on"}, None, 80)):
-        (tmp_path / "mine.yaml").write_text(yaml.safe_dump(
-            {"add_categories": {"BIRDS": {**birds, "presets": entry}}}))
-        v = resolve('overlay = "mine.yaml"\n').values
-        assert v.get("curate_config.CATEGORIES_OFF") == off
-        assert v.get("curate_config.BUDGETS", {}).get("BIRDS", 80) == budget
+@pytest.mark.parametrize("entry, then", [
+    ("{breaks-acid: off, balanced: on}", " and set `categories: {BIRDS: off}` for the same effect"),
+    ("{breaks-acid: on}", " and set `categories: {BIRDS: on}` for the same effect"),
+    ('{breaks-acid: "off"}', " and set `categories: {BIRDS: off}` for the same effect"),
+    ("{breaks-acid: 0.5}", " and set `categories: {BIRDS: 0.5}` for the same effect"),
+    ("{balanced: off}", ""),
+])
+def test_an_added_categorys_presets_stops_with_one_line(resolve, tmp_path, entry, then):
+    """BIRDS' `presets:` is gone: the line says to delete it, and what the categories knob sets
+    to keep its breaks-acid entry (an unquoted off, which YAML reads as false, says off)."""
+    mine = tmp_path / "mine.yaml"
+    mine.write_text("add_categories:\n  BIRDS:\n    kind: gated\n    labels: [fx.nature]\n"
+                    "    noun: bird\n    prompts: [bird song]\n    anti: [synth pad]\n"
+                    f"    budget: 80\n    presets: {entry}\n")
+    with pytest.raises(ConfigError) as e:
+        resolve('overlay = "mine.yaml"\n')
+    assert str(e.value) == (f"overlay:mine: add_categories: added category BIRDS: `presets` is "
+                            f"gone; delete it{then}")

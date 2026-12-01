@@ -71,7 +71,7 @@ def db(tmp_path):
 
 @pytest.fixture(autouse=True)
 def _isolated_ratings(tmp_path, monkeypatch):
-    monkeypatch.setenv("FOURIER_RATINGS", str(tmp_path / "ratings.json"))
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "home"))
     monkeypatch.delenv("FOURIER_CURATED_DIR", raising=False)
 
 

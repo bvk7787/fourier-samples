@@ -164,7 +164,6 @@ def features(sample_id: int, f, duration_s: float, sononym: bool = True):
     return SampleFeatures(sample_id=sample_id, clap_embedding=embedding_to_bytes(audio_embedding(f)),
                           clap_model="stand-in", tempo_bpm=f.bpm,
                           harmonic_percussive_ratio=f.harmonicity,
-                          spectral_centroid_mean=1000 + 4000 * f.brightness,
                           spectral_flatness_mean=f.noisiness,
                           chroma_concentration=round(1.0 + 1.5 * f.harmonicity, 3),
                           onset_rate_hz=(f.bpm / 30.0) if f.bpm else 1.0,

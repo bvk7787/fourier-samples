@@ -64,7 +64,6 @@ KIT_PER_ROLE = {"tom": 2, "perc": 2}
 # already peak at -1 dBFS, so a slot quieter than its target stays as it is.
 KIT_LEVEL_DB = {"kick": -9.0, "snare": -13.0, "clap": -14.0, "hat_closed": -16.0,
                 "hat_open": -15.0, "cymbal": -16.0, "tom": -11.0, "perc": -15.0}
-KIT_LEVEL_TOL_DB = 0.5
 # ...and a slot can't be turned up: a candidate more than this under its role's level (a soft
 # velocity layer, a quiet take) fills the slot only when the pack has no louder one
 KIT_UNDER_DB = 6.0

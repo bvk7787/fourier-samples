@@ -48,7 +48,7 @@ def setup(tmp_path, monkeypatch):
     master.mkdir()
     (master / "manifest.json").write_text(json.dumps(_manifest()))
     ref = master / "manifest.json"
-    for k in ("FOURIER_HOME", "FOURIER_RATINGS", "FOURIER_NO_STICKY"):
+    for k in ("FOURIER_HOME", "FOURIER_NO_STICKY"):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setenv("FOURIER_CURATED_DIR", str(master))            # the "real" master
     return dict(home=home, locks=locks, ref=ref, work=tmp_path / "work", tmp=tmp_path)
@@ -101,11 +101,11 @@ def test_setup_freezes_inputs_and_isolates_the_build(setup, capsys):
 
 
 def test_identical_build_passes(setup, monkeypatch):
-    monkeypatch.setenv("FOURIER_RATINGS", "/somewhere/else.json")     # narrower overrides are dropped
+    monkeypatch.setenv("FOURIER_STAGING_DIR", "/somewhere/else")      # narrower overrides are dropped
     monkeypatch.setenv("FOURIER_RESOLVED_CONFIG", "/somewhere/resolved.json")   # ...and any config
     assert _harness().main(_args(setup, "--build-cmd", _standin(setup))) == 0
     env = json.loads((setup["work"] / "home" / "env.json").read_text())
-    assert "FOURIER_RATINGS" not in env and "FOURIER_NO_STICKY" not in env
+    assert "FOURIER_STAGING_DIR" not in env and "FOURIER_NO_STICKY" not in env
     assert env["FOURIER_CONFIG"] == "none" and "FOURIER_RESOLVED_CONFIG" not in env
     rep = json.loads((setup["work"] / "golden_report.json").read_text())
     assert rep["ok"] and rep["ratings_hash_ok"] and rep["build_exit"] == 0

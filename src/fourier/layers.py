@@ -31,9 +31,7 @@ golden harness uses it). With no file, nothing is resolved and the code's defaul
 
 add_categories sets curate_config.ADDED_CATEGORIES (a later layer's entry of the same name
 replaces an earlier one). The knobs of that layer and every later one already see the
-added categories (their folder numbers, budgets and file sizes), and an entry's `presets`
-({breaks-acid: off | on | weight}) is applied as that layer's categories knob
-(PRESETS_IN_USE; other names there are ignored).
+added categories (their folder numbers, budgets and file sizes).
 
 An [advanced] or advanced: key is one of settings.SETTABLE, bare or as "<module>.NAME";
 any other name stops with one line. Plain TOML/YAML values are converted to each default's
@@ -59,13 +57,9 @@ import yaml
 
 from .settings import SETTABLE, TUNABLE_MODULES, ConfigError, config_hash, write_resolved
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
 ENV_CONFIG = "FOURIER_CONFIG"
 USER_CONFIG = Path("~/.config/fourier/fourier.toml")
 ADDED = "curate_config.ADDED_CATEGORIES"
-# the style the code's defaults build: an added category's `presets: {breaks-acid: ...}`
-# entry still applies (other names there are ignored)
-PRESETS_IN_USE = frozenset({"breaks-acid"})
 
 
 ANY = object()          # Retired.value: whatever the config sets it to
@@ -447,9 +441,8 @@ def resolve(config: str | None = None, known: dict | None = None) -> Resolved:
             r.values[k] = from_plain(k, value, known[k])
             r.sources[k] = label
 
-    def add_categories(table, label: str) -> dict:
-        """An add_categories table into ADDED_CATEGORIES; returns what its `presets` entries
-        say about the new categories for the style in use ({CATEGORY: off | on | weight})."""
+    def add_categories(table, label: str) -> None:
+        """An add_categories table into ADDED_CATEGORIES."""
         from .taxonomy import TaxonomyError, with_added
         if ADDED not in known:
             raise ConfigError(f"{label}: add_categories: this version has no {ADDED}")
@@ -462,21 +455,17 @@ def resolve(config: str | None = None, known: dict | None = None) -> Resolved:
             raise ConfigError(f"{label}: add_categories: {e}") from None
         r.values[ADDED] = added
         r.sources[ADDED] = f"{label} (add_categories)"
-        return {c: v for c, e in table.items() for p, v in (e.get("presets") or {}).items()
-                if p in PRESETS_IN_USE}
 
-    def knobs_(ldoc: dict, label: str, as_: str | None = None):
+    def knobs_(ldoc: dict, label: str):
         from . import knobs
         for name, k, v in knobs.apply(ldoc, known_with_added({**known, **r.values})):   # on what's resolved so far
             r.values[k] = v
-            r.sources[k] = f"{label} ({as_ or name})"
+            r.sources[k] = f"{label} ({name})"
 
     def layer(ldoc: dict, label: str, where: str):
         """One file: its add_categories, its knobs (fourier/knobs.py), then its [advanced] table."""
         if ldoc.get("add_categories"):
-            said = add_categories(ldoc["add_categories"], label)
-            if said:
-                knobs_({"categories": said}, label, "add_categories presets")
+            add_categories(ldoc["add_categories"], label)
         gone = [k for k in ldoc if k not in CONFIG_KEYS and k not in OVERLAY_KEYS and k in RETIRED]
         for k in gone:                       # a retired knob: warned and left out
             r.warnings.append(retired(k, ldoc[k], where))

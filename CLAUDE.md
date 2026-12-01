@@ -12,7 +12,7 @@ made", is the process, and [docs/review.md](docs/review.md) is how it's reviewed
 
 ```
 scan       ingest/                Sononym's sync (required); Live's tags
-analyze    analysis/              librosa, events, quality, CLAP embeddings, Fourier's own pitch and key
+analyze    analysis/              librosa, events, quality, CLAP embeddings, Fourier's own pitch
 resolve    metadata/              the rows curation reads, straight from Sononym, Live and Fourier's
                                   own analysis (rows.py); resolve.py picks tempo, root and
                                   one-shot/loop, and records each one's source
@@ -73,8 +73,9 @@ replays them for one file from the why log (`packs/why_log.py`).
 - **SQLite only** (`<home>/library.db`). A DuckDB home stops with one line
   (`db/session.check_sqlite`); the `duckdb` package stays only to read Sononym's database.
   A schema change is a nullable column `init_db` adds, or a numbered, additive migration in
-  `db/migrations.py` (none yet after version 3). A database older than version 3 stops with one
-  line (`migrations.check`).
+  `db/migrations.py` (none yet after version 3). A model may stop declaring a column or table;
+  an older database keeps it. A database older than version 3 stops with one line
+  (`migrations.check`).
 - **Curation reads samples through `metadata/rows.py`.** It reads `sononym_meta`,
   `samples.ableton_tags` and `sample_features` directly, and Sononym's labels through the map in
   `config/providers/sononym.yaml`. Nothing keeps a second copy of them; the `labels` and

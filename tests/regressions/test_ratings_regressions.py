@@ -138,7 +138,7 @@ def _run_select(tmp_path, monkeypatch, rows, store_data, category="KICKS"):
     for k, v in store_data.items():
         s[k].update(v)
     save_store(s, store)
-    monkeypatch.setenv("FOURIER_RATINGS", store)
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path))          # the store: <home>/ratings.json
 
     class _S:
         def execute(self, *_a, **_k):
@@ -206,8 +206,8 @@ def test_build_taxonomy_harvests_the_master_it_replaces(tmp_path, monkeypatch):
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.delenv("FOURIER_CURATED_DIR", raising=False)
-    store = str(tmp_path / "ratings.json")
-    monkeypatch.setenv("FOURIER_RATINGS", store)
+    store = str(tmp_path / "fhome" / "ratings.json")
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "fhome"))   # the store: <home>/ratings.json
     out = _write_manifest(tmp_path / "master", "t1",
                           {"KICKS": [("808", "BD.wav", "/lib/SampleLibrary/V/P/BD.wav")]})
     _sidecar(os.path.join(out, "KICKS", "808"), {"BD.wav": ["Fourier|Keep"]})
@@ -234,3 +234,23 @@ def test_drop_excludes_the_file_everywhere_and_only_that_file(tmp_path, monkeypa
     got = _run_select(tmp_path, monkeypatch, rows, store, category="KICKS")
     assert "/l/P/Kick A.wav" not in got
     assert {"/l/P/Kick B.wav", "/l/P/Kick C.wav"} <= set(got)
+
+
+# ---------------------------------------------------------------------------
+# Guards against: the pitch cache, the audio cache, the archived builds and the scorecards
+# sat beside the ratings store (dirname(ratings.default_store())), so a ratings file kept
+# elsewhere ($FOURIER_RATINGS) moved them all out of the home
+# ---------------------------------------------------------------------------
+def test_the_homes_places_follow_fourier_home_alone(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    from fourier.packs import audiocache, builddiff, ratings
+    from fourier.packs.curate import notes
+    home = tmp_path / "home"
+    monkeypatch.setenv("FOURIER_HOME", str(home))
+    monkeypatch.setenv("FOURIER_RATINGS", str(tmp_path / "elsewhere" / "ratings.json"))
+    assert builddiff.builds_dir() == home / "builds"
+    assert audiocache.cache_dir() == home / "cache" / "audio"
+    assert notes._pitch_cache_dir() == home / "cache" / "pitch"
+    assert Path(ratings.default_scorecards()) == home / "scorecards"
+    assert Path(ratings.default_store()) == home / "ratings.json"

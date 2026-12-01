@@ -80,7 +80,7 @@ def test_the_prune_keeps_what_it_kept_without_a_matrix_per_candidate(monkeypatch
 
 @pytest.fixture
 def db(tmp_path, monkeypatch):
-    monkeypatch.setenv("FOURIER_CLAP_INDEX", str(tmp_path / "idx" / "clap_index.npz"))
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "idx"))         # the index: <home>/clap_index.npz
     S._engine = S._SessionLocal = None
     S.init_db(tmp_path / "t.db")
     yield tmp_path / "t.db"
@@ -107,7 +107,7 @@ def test_an_unchanged_index_is_known_by_its_digest(db, monkeypatch):
     with S.session_scope() as s:
         assert CF.build_index(s) == path and CF.build_index.wrote is False
     monkeypatch.undo()
-    monkeypatch.setenv("FOURIER_CLAP_INDEX", str(path))
+    monkeypatch.setenv("FOURIER_HOME", str(path.parent))
     # an index another version rewrote: its files no longer match the digest, so it's compared
     ids, emb = CF.load_index_fast()
     np.savez_compressed(path, ids=ids, embeddings=np.asarray(emb))
@@ -165,32 +165,23 @@ def test_chroma_builds_its_filters_once(monkeypatch):
 
 def test_pyin_readings_go_into_one_file(tmp_path, monkeypatch):
     """pYIN readings are rows of one table in the pitch cache folder (a file a sample before,
-    100,000 of them in a large library); a reading an older version kept in its own file is
-    read and moved into the table."""
-    import json
-
+    100,000 of them in a large library)."""
     import librosa
     import soundfile as sf
-    monkeypatch.setenv("FOURIER_PITCH_CACHE", str(tmp_path / "pitch"))
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path))
     monkeypatch.setattr(notes, "_PITCH_DB", {}, raising=False)
     t = np.arange(22050) / 22050
     srcs = []
-    for i in range(4):
+    for i in range(3):
         p = tmp_path / f"Acme Tone {i}.wav"
         sf.write(p, (0.5 * np.sin(2 * np.pi * 220 * t)).astype("float32"), 22050)
         srcs.append(str(p))
     calls = []
     real = librosa.pyin
     monkeypatch.setattr(librosa, "pyin", lambda *a, **k: (calls.append(1), real(*a, **k))[1])
-    got = [notes._detect_pitch(p) for p in srcs[:3]]
+    got = [notes._detect_pitch(p) for p in srcs]
     assert all(g is not None and abs(g - 57.0) < 0.3 for g in got) and len(calls) == 3
-    assert [notes._detect_pitch(p) for p in srcs[:3]] == got and len(calls) == 3      # cached
-    assert [notes.cached_pitch(p) for p in srcs[:3]] == got
-    files = sorted(p.name for p in (tmp_path / "pitch").rglob("*") if p.is_file())
+    assert [notes._detect_pitch(p) for p in srcs] == got and len(calls) == 3      # cached
+    assert [notes._pitch_read(p) for p in srcs] == [(True, g) for g in got]
+    files = sorted(p.name for p in (tmp_path / "cache" / "pitch").rglob("*") if p.is_file())
     assert not [f for f in files if f.endswith(".json")] and "readings.sqlite" in files
-    legacy = notes._pitch_cache_file(srcs[3])                  # an older version's own file
-    legacy.parent.mkdir(parents=True, exist_ok=True)
-    legacy.write_text(json.dumps({"midi": 61.25}))
-    assert notes.cached_pitch(srcs[3]) == 61.25 and notes._detect_pitch(srcs[3]) == 61.25 and len(calls) == 3
-    legacy.unlink()
-    assert notes.cached_pitch(srcs[3]) == 61.25                 # moved into the table

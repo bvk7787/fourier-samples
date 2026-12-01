@@ -6,10 +6,10 @@ has, and names the source of what it chose, so `fourier why` and the why log can
 
 Sources:
 
-  sononym          Sononym's analysis (sononym_meta), and the legacy sample_features
-                   columns computed from it (bpm_reliable, sub_weight, ...)
+  sononym          Sononym's analysis (sononym_meta), and the sample_features columns the
+                   derived step computes from it (bpm_reliable, sub_weight)
   fourier:audio    Fourier's own analysis of the audio (sample_features: librosa's tempo,
-                   onsets and harmonic share, the events, the pYIN root, the key; the audio
+                   onsets and harmonic share, the events, the pYIN root; the audio
                    provider's one-shot / loop)
   fourier:name     Fourier's reading of the file's name and folders (a tempo written in it)
   fourier:folder   a folder that states a tempo ("Loops 126 BPM/")
@@ -62,13 +62,13 @@ SONONYM_ROOT_RANGE = (12, 84)
 # harmonic (HPSS share) and focused on one pitch class (chroma concentration)
 OWN_PITCHED_HPR, OWN_PITCHED_CHROMA = 0.6, 2.0
 # Own tempo confidence: 1 when the loop is exactly whole 4/4 bars at the tempo (or its double
-# or half), falling to 0 half a beat off; reliable from OWN_TEMPO_RELIABLE, for a loop
+# or half), falling to 0 half a beat off
 OWN_TEMPO_BARS = (1, 2, 4, 8, 16)
 OWN_TEMPO_OFF_BEATS = 0.5
-OWN_TEMPO_RELIABLE = 0.7
 # two tempos agree when one is within this share of the other at x1, x2 or x0.5
 TEMPO_AGREE = 0.03
-# Sononym's pitched flag, as the derived step computes it (analysis/derived.py)
+# Sononym's pitched call: harmonic and sure of its pitch, or very harmonic without a pitch
+# confidence
 SONONYM_PITCHED_HAR, SONONYM_PITCHED_CONF, SONONYM_PITCHED_HAR_ALONE = 0.6, 0.5, 0.7
 
 # which samples Fourier's own pYIN root is read for (`fourier tools analyze --only own`):
@@ -77,12 +77,6 @@ SONONYM_PITCHED_HAR, SONONYM_PITCHED_CONF, SONONYM_PITCHED_HAR_ALONE = 0.6, 0.5,
 ROOT_CANDIDATE_SQL = ("f.harmonic_percussive_ratio >= 0.4 AND f.chroma_concentration >= 1.5 "
                       "AND s.duration_s >= 0.15 AND s.duration_s <= 10 "
                       "AND (f.n_events IS NULL OR f.n_events <= 1)")
-# Fourier's own tonal call (never Sononym's): mostly harmonic (HPSS share) with a pitch focus
-# (chroma concentration; a chord reads about 1.5 to 2.5, noise under 1.3); the key step reads
-# the samples it calls tonal, or with a pYIN root
-OWN_TONAL_HPR, OWN_TONAL_CHROMA = 0.6, 1.5
-KEY_CANDIDATE_SQL = (f"(f.own_root_midi IS NOT NULL OR (f.harmonic_percussive_ratio >= {OWN_TONAL_HPR} "
-                     f"AND f.chroma_concentration >= {OWN_TONAL_CHROMA}))")
 
 
 @dataclass(frozen=True)
@@ -184,7 +178,7 @@ def own_pitched(hpr, chroma, root_midi=None, root_at=None) -> bool | None:
 
 
 def sononym_pitched(harmonicity, pitch_confidence) -> bool | None:
-    """Sononym's pitched call (the derived step's is_pitched rule)."""
+    """Sononym's pitched call (SONONYM_PITCHED_*). None without a harmonicity."""
     if harmonicity is None:
         return None
     if pitch_confidence is None:
@@ -202,14 +196,14 @@ READING_FIELDS = ("id", "rel_path", "path", "duration_s", "sononym_classes", "so
                   "sononym_harmonicity", "sononym_pitch_confidence", "sononym_base_note",
                   "sononym_base_note_confidence", "tempo_bpm", "n_events", "onset_rate_hz",
                   "harmonic_percussive_ratio", "chroma_concentration", "own_root_midi",
-                  "own_root_at", "detected_key", "key_confidence")
+                  "own_root_at")
 
 
 @dataclass
 class Readings:
     """One sample's readings by source: {what: value} for Sononym and for Fourier's own
-    analysis (None: that source has no reading). what: shape, tempo, pitched, root (MIDI),
-    key; own also tempo_confidence."""
+    analysis (None: that source has no reading). what: shape, tempo, pitched, root (MIDI);
+    own also tempo_confidence."""
     sample_id: int
     rel_path: str
     sononym: dict = field(default_factory=dict)
@@ -225,13 +219,12 @@ def readings_of(r) -> Readings:
     bn, bnc = r.sononym_base_note, r.sononym_base_note_confidence
     son = {"shape": son_shape, "tempo": r.sononym_bpm,
            "pitched": sononym_pitched(r.sononym_harmonicity, r.sononym_pitch_confidence),
-           "root": bn if (bn is not None and bnc is not None and bnc > SONONYM_ROOT_CONF) else None,
-           "key": None}
+           "root": bn if (bn is not None and bnc is not None and bnc > SONONYM_ROOT_CONF) else None}
     own = {"shape": own_shape(rel, r.duration_s, r.n_events, r.onset_rate_hz, r.harmonic_percussive_ratio),
            "tempo": r.tempo_bpm, "tempo_confidence": own_tempo_confidence(r.duration_s, r.tempo_bpm),
            "pitched": own_pitched(r.harmonic_percussive_ratio, r.chroma_concentration,
                                   r.own_root_midi, r.own_root_at),
-           "root": r.own_root_midi, "key": r.detected_key}
+           "root": r.own_root_midi}
     return Readings(r.id, rel, son, own)
 
 

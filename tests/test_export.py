@@ -251,7 +251,6 @@ def test_the_master_export_folds_more_than_two_channels(tmp_path, monkeypatch):
     pytest.importorskip("sklearn")
     from fourier.packs import curate
     from fourier.packs.curate import category, prompts
-    monkeypatch.setenv("FOURIER_AUDIO_CACHE", str(tmp_path / "acache"))
     n, dim = 6, 16
     rng = np.random.default_rng(3)
     emb = rng.standard_normal((n, dim)).astype("float32")

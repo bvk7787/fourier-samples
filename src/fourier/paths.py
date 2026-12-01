@@ -2,11 +2,9 @@
 
 Everything Fourier writes for itself (the library database, ratings, build archive,
 caches, the CLAP index, release staging) lives under one home
-folder: $FOURIER_HOME, or ~/.fourier when it isn't set. The narrower overrides that
-already exist (FOURIER_RATINGS, FOURIER_AUDIO_CACHE, FOURIER_RENDER_CACHE,
-FOURIER_CLAP_TEXT_CACHE, FOURIER_STAGING_DIR, ...) still win over it,
-so a harness or a test can relocate all of it with one variable and still pin a single
-piece somewhere else.
+folder: $FOURIER_HOME, or ~/.fourier when it isn't set. Two places still have a variable
+of their own, read where they're used: FOURIER_RENDER_CACHE (packs/render.py) and
+FOURIER_STAGING_DIR (cli/releases.py).
 
 Nothing here creates folders; callers do that when they write.
 """
@@ -42,21 +40,12 @@ def config_dir() -> Path:
     return here.parent / "_config"
 
 
-def source_checkout() -> Path | None:
-    """The repository root when running from a source checkout, else None."""
-    root = Path(__file__).resolve().parents[2]
-    return root if (root / "config" / "taxonomy.yaml").exists() and (root / "pyproject.toml").exists() else None
-
-
 def home_path(*parts: str) -> Path:
     """A path under the Fourier home folder."""
     return fourier_home().joinpath(*parts)
 
 
 def clap_index_path() -> Path:
-    """The CLAP search index: $FOURIER_CLAP_INDEX, else <home>/clap_index.npz.
-
-    Its memory-mapped .npy copies sit next to it, wherever it is.
-    """
-    env = os.environ.get("FOURIER_CLAP_INDEX")
-    return Path(env).expanduser() if env else home_path("clap_index.npz")
+    """The CLAP search index, <home>/clap_index.npz. Its memory-mapped .npy copies sit next
+    to it."""
+    return home_path("clap_index.npz")

@@ -52,8 +52,6 @@ def _isolate() -> Path:
     os.environ["FOURIER_NO_RENDER_CACHE"] = "1"   # ...nor the render cache
     # ...nor the real device path locks (a test that publishes or renders would write them)
     os.environ["FOURIER_LOCK_DIR"] = _place("locks")
-    # ...nor the real pitch cache
-    os.environ["FOURIER_PITCH_CACHE"] = _place("pitch")
     # ...nor any real Fourier home (~/.fourier, or one $FOURIER_HOME names):
     # a test that falls through to the default home gets an empty one of its own
     os.environ["FOURIER_HOME"] = _place("home")

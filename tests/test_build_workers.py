@@ -119,7 +119,6 @@ def test_workers_build_under_every_start_method(tmp_path, monkeypatch, method):
     # a worker that starts fresh has the real encoder: make sure it can't load a model either
     monkeypatch.setenv("HF_HOME", str(tmp_path / "hf"))
     monkeypatch.setenv("HF_HUB_OFFLINE", "1")
-    monkeypatch.setenv("FOURIER_CLAP_TEXT_CACHE", str(tmp_path / "clap_text"))
     was = multiprocessing.get_start_method(allow_none=True)
     multiprocessing.set_start_method(method, force=True)
     out = tmp_path / "out.next"

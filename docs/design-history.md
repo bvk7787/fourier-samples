@@ -59,4 +59,4 @@ be wrong.
 
 Phrase keys come only from what a pack states. On 1,425 loops whose pack names state a key and
 mode, four audio key detectors found that key at most 56% of the time, and most misses were a
-fifth away. The `key` analysis step still stores its reading, and nothing curates by it.
+fifth away. The `key` analysis step that stored its reading is gone.

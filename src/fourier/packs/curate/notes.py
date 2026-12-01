@@ -11,7 +11,6 @@ import os
 import re
 import threading
 from collections import defaultdict
-from pathlib import Path
 
 import numpy as np
 
@@ -528,9 +527,8 @@ def _retune_shift(category, filename, tune, detect=False):
 
 
 def _pitch_cache_dir():
-    from ..ratings import default_store
-    return Path(os.environ.get("FOURIER_PITCH_CACHE")
-                or os.path.join(os.path.dirname(default_store()), "cache", "pitch"))
+    from ...paths import home_path
+    return home_path("cache", "pitch")
 
 
 def _pitch_key(path):
@@ -544,21 +542,14 @@ def _pitch_key(path):
     return hashlib.md5(f"{path}|{st.st_size}|{st.st_mtime_ns}|pyin1".encode()).hexdigest()
 
 
-def _pitch_cache_file(path):
-    """Where a reading was kept one file a source (before the readings table, _pitch_db; the
-    format older versions read and write), or None when the file isn't there."""
-    key = _pitch_key(path)
-    return None if key is None else _pitch_cache_dir() / key[:2] / f"{key}.json"
-
-
 _PITCH_DB: dict = {}
 _PITCH_LOCK = threading.Lock()
 
 
 def _pitch_db():
     """This process's connection to the readings table (readings.sqlite in the pitch cache
-    folder: one file for every reading), or None when it can't be opened there (each reading
-    then gets its own file, as before)."""
+    folder: one file for every reading), or None when it can't be opened there (nothing is
+    cached then)."""
     import sqlite3
     d = _pitch_cache_dir()
     k = (os.getpid(), str(d))
@@ -571,17 +562,41 @@ def _pitch_db():
             con.execute("PRAGMA journal_mode=WAL")
             con.execute("PRAGMA synchronous=NORMAL")
             con.execute("CREATE TABLE IF NOT EXISTS pitch (key TEXT PRIMARY KEY, midi REAL)")
+            con.execute("CREATE TABLE IF NOT EXISTS meta (name TEXT PRIMARY KEY, value TEXT)")
+            _import_json_readings(con, d)
         except (sqlite3.Error, OSError):
             con = False
         _PITCH_DB[k] = con
     return con or None
 
 
-def _pitch_read(path):
-    """(found, MIDI pitch or None) of a source's cached pYIN reading: the readings table,
-    else a reading's own file (which then moves into the table). found is None when the file
-    isn't there."""
+def _import_json_readings(con, d) -> None:
+    """Once per pitch cache: the readings older versions kept one JSON file a source
+    (<d>/<ab>/<key>.json) go into the table, in one transaction, where the table has none
+    for that key. A meta row records that it ran; the files stay where they are."""
     import json as _json
+    if con.execute("SELECT 1 FROM meta WHERE name = 'json_imported'").fetchone():
+        return
+    con.execute("BEGIN IMMEDIATE")
+    try:
+        if not con.execute("SELECT 1 FROM meta WHERE name = 'json_imported'").fetchone():
+            rows = []
+            for f in d.glob("*/*.json"):
+                try:
+                    rows.append((f.stem, _json.loads(f.read_text())["midi"]))
+                except (OSError, ValueError, KeyError, TypeError):
+                    continue
+            con.executemany("INSERT OR IGNORE INTO pitch (key, midi) VALUES (?, ?)", rows)
+            con.execute("INSERT INTO meta (name, value) VALUES ('json_imported', ?)", (str(len(rows)),))
+        con.execute("COMMIT")
+    except BaseException:
+        con.execute("ROLLBACK")
+        raise
+
+
+def _pitch_read(path):
+    """(found, MIDI pitch or None) of a source's cached pYIN reading in the readings table.
+    found is None when the file isn't there."""
     import sqlite3
     key = _pitch_key(path)
     if key is None:
@@ -595,39 +610,20 @@ def _pitch_read(path):
                 return True, row[0]
         except sqlite3.Error:
             pass
-    try:
-        midi = _json.loads((_pitch_cache_dir() / key[:2] / f"{key}.json").read_text())["midi"]
-    except Exception:
-        return False, None
-    if con is not None:
-        _pitch_write(key, midi)
-    return True, midi
+    return False, None
 
 
 def _pitch_write(key, midi) -> None:
-    """Keep a reading: a row of the readings table, else its own file."""
-    import json as _json
+    """Keep a reading: a row of the readings table (nothing when it can't be opened)."""
     import sqlite3
     con = _pitch_db()
-    if con is not None:
-        try:
-            with _PITCH_LOCK:
-                con.execute("INSERT OR REPLACE INTO pitch (key, midi) VALUES (?, ?)", (key, midi))
-            return
-        except sqlite3.Error:
-            pass
-    cf = _pitch_cache_dir() / key[:2] / f"{key}.json"
+    if con is None:
+        return
     try:
-        cf.parent.mkdir(parents=True, exist_ok=True)
-        cf.write_text(_json.dumps({"midi": midi}))
-    except OSError:
+        with _PITCH_LOCK:
+            con.execute("INSERT OR REPLACE INTO pitch (key, midi) VALUES (?, ?)", (key, midi))
+    except sqlite3.Error:
         pass
-
-
-def cached_pitch(path):
-    """The pYIN pitch _detect_pitch read for a source, from its cache only (never the audio):
-    None when it read no clear pitch or never ran on it."""
-    return _pitch_read(path)[1]
 
 
 def _detect_pitch(path):

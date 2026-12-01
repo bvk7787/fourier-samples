@@ -24,8 +24,8 @@ MATCH_SHARE = 0.5
 
 
 def builds_dir() -> Path:
-    from .ratings import default_store
-    return Path(os.path.dirname(default_store())) / "builds"
+    from ..paths import home_path
+    return home_path("builds")
 
 
 def archived() -> list[Path]:

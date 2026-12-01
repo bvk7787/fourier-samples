@@ -53,11 +53,8 @@ from fourier.packs.golden import compare_manifests, load
 from fourier.paths import fourier_home
 
 # overrides that would pull a piece of state out of the frozen home
-NARROW_OVERRIDES = ("FOURIER_RATINGS", "FOURIER_AUDIO_CACHE", "FOURIER_NO_AUDIO_CACHE",
-                    "FOURIER_RENDER_CACHE", "FOURIER_CLAP_TEXT_CACHE", "FOURIER_CLAP_INDEX",
-                    "FOURIER_PITCH_CACHE", "FOURIER_STAGING_DIR",
-                    "FOURIER_NO_STICKY", "FOURIER_RESOLVED_CONFIG",
-                    "FOURIER_CONFIG")
+NARROW_OVERRIDES = ("FOURIER_NO_AUDIO_CACHE", "FOURIER_RENDER_CACHE", "FOURIER_STAGING_DIR",
+                    "FOURIER_NO_STICKY", "FOURIER_RESOLVED_CONFIG", "FOURIER_CONFIG")
 CLAP_FILES = ("clap_index.npz", "clap_index.ids.npy", "clap_index.emb.npy")
 
 

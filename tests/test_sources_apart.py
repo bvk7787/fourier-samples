@@ -71,7 +71,7 @@ def test_derived_writes_sononyms_values_only(db):
     _cli(db, "tools", "analyze", "--only", "derived")
     with S.session_scope() as s:
         f = {x.sample_id: x for x in s.query(SampleFeatures)}
-        assert f[1].is_pitched == 1 and f[1].bpm_reliable == 0 and f[1].sub_weight is not None
+        assert f[1].bpm_reliable == 0 and f[1].sub_weight == 0.64
         assert f[1].computed_at is None            # librosa's stamp, and librosa hasn't run
     # without Sononym (no rows at all) a sample gets no stand-in for Sononym's reading
     with S.session_scope() as s:
@@ -83,26 +83,7 @@ def test_derived_writes_sononyms_values_only(db):
     with S.session_scope() as s:
         for x in s.query(SampleFeatures):
             assert x.derived_computed_at is not None
-            assert x.bpm_reliable is None and x.is_pitched is None and x.loop_confidence is None
-
-
-def test_bpm_fix_folds_sononyms_tempo_only(db):
-    from fourier.db.models import Sample, SampleFeatures, SononymMeta
-    with S.session_scope() as s:
-        for i, (son, tempo) in enumerate([(230.0, 115.0), (None, 96.0)], 1):
-            s.add(Sample(id=i, path=f"/l/SampleLibrary/V/Loops/L{i}.wav", rel_path=f"V/Loops/L{i}.wav",
-                         filename=f"L{i}.wav", duration_s=4.0))
-            s.add(SononymMeta(sample_id=i, classes=["Loop"], bpm=son))
-            s.add(SampleFeatures(sample_id=i, tempo_bpm=tempo))
-    _cli(db, "tools", "analyze", "--only", "bpm-fix")
-    with S.session_scope() as s:
-        f = {x.sample_id: x for x in s.query(SampleFeatures)}
-        assert f[1].sononym_bpm_folded == 115.0 and f[2].sononym_bpm_folded is None
-        assert f[1].bpm_corrected is None and f[2].bpm_corrected is None      # legacy: not written
-    assert "Every Sononym tempo is folded already" in _cli(db, "tools", "analyze", "--only", "bpm-fix")
-    with S.session_scope() as s:
-        s.query(SononymMeta).delete()
-    assert "No Sononym tempos to fold" in _cli(db, "tools", "analyze", "--only", "bpm-fix")
+            assert x.bpm_reliable is None and x.sub_weight is None
 
 
 # --- Fourier's own analysis, with Sononym there ---
@@ -127,16 +108,15 @@ def test_own_analysis_runs_with_sononym_and_only_once(tmp_path, db):
             # Sononym calls neither pitched: Fourier's own analysis doesn't ask it
             s.add(SononymMeta(sample_id=i, classes=["OneShot"], harmonicity=0.1, pitch_confidence=0.1))
             s.add(SampleFeatures(sample_id=i, harmonic_percussive_ratio=hpr, chroma_concentration=chroma,
-                                 n_events=1, is_pitched=0))
+                                 n_events=1))
     out = _cli(db, "tools", "analyze", "--only", "own", "--workers", "1")
     assert "Own roots (pYIN): 1 samples" in out and "1 with one clear pitch" in out
     with S.session_scope() as s:
         f = {x.sample_id: x for x in s.query(SampleFeatures)}
         assert abs(f[1].own_root_midi - 69.0) < 0.5 and f[1].own_root_at is not None
         assert f[2].own_root_at is None                     # a noise hit: not a candidate
-        assert f[1].key_confidence is not None and f[2].key_confidence is None
     out = _cli(db, "tools", "analyze", "--only", "own", "--workers", "1")
-    assert "Every tonal one-shot already has Fourier's own root" in out and "Key detection" not in out
+    assert "Every tonal one-shot already has Fourier's own root" in out
     assert "Root notes" in _cli(db, "tools", "analyze", "--status")
 
 

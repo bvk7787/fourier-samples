@@ -93,17 +93,14 @@ def test_own_pitched_trusts_pyin_when_it_ran():
     assert R.own_pitched(0.1, 1.0, root_midi=60.0, root_at="2026-01-01") is True
 
 
-def test_sononyms_pitched_is_the_derived_rule():
-    from fourier.analysis.derived import compute_derived
-    for har in (None, 0.5, 0.65, 0.75):
-        for conf in (None, 0.4, 0.6):
-            meta = SimpleNamespace(harmonicity=har, pitch_confidence=conf, brightness=None,
-                                   noisiness=None, crest_factor=None, classes=None,
-                                   class_signature=None, bpm=None, bpm_confidence=None,
-                                   categories=None)
-            want = compute_derived(meta)["is_pitched"]
-            got = R.sononym_pitched(har, conf)
-            assert (None if want is None else bool(want)) == got
+def test_sononyms_pitched_call():
+    """Harmonic over 0.6 and sure of its pitch over 0.5; without a pitch confidence, harmonic
+    over 0.7 alone; nothing without a harmonicity."""
+    assert R.sononym_pitched(0.65, 0.6) is True
+    assert R.sononym_pitched(0.65, 0.4) is False and R.sononym_pitched(0.5, 0.9) is False
+    assert R.sononym_pitched(0.6, 0.9) is False and R.sononym_pitched(0.65, 0.5) is False   # at the line is under
+    assert R.sononym_pitched(0.75, None) is True and R.sononym_pitched(0.65, None) is False
+    assert R.sononym_pitched(None, 0.9) is None and R.sononym_pitched(None, None) is None
 
 
 def test_tempos_agree_across_an_octave():
@@ -112,8 +109,8 @@ def test_tempos_agree_across_an_octave():
 
 
 def _readings(son=None, own=None):
-    s = dict(shape=None, tempo=None, pitched=None, root=None, key=None)
-    o = dict(shape=None, tempo=None, tempo_confidence=None, pitched=None, root=None, key=None)
+    s = dict(shape=None, tempo=None, pitched=None, root=None)
+    o = dict(shape=None, tempo=None, tempo_confidence=None, pitched=None, root=None)
     s.update(son or {})
     o.update(own or {})
     return R.Readings(1, "Acme/Loops/Loop 01.wav", s, o)

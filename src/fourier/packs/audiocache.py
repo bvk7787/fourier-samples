@@ -29,9 +29,8 @@ _FP = None
 
 
 def cache_dir() -> Path:
-    from .ratings import default_store
-    return Path(os.environ.get("FOURIER_AUDIO_CACHE")
-                or os.path.join(os.path.dirname(default_store()), "cache", "audio"))
+    from ..paths import home_path
+    return home_path("cache", "audio")
 
 
 def enabled() -> bool:

@@ -42,7 +42,7 @@ def _on_this_machine(items):
 
 
 # the most workers a step starts by itself (more only when asked with --workers)
-WORKER_CAPS = {"librosa": 4, "quality": 4, "events": 6, "own": 6, "key": 4}
+WORKER_CAPS = {"librosa": 4, "quality": 4, "events": 6, "own": 6}
 
 
 def _workers(n, cap: int, jobs=None) -> int:
@@ -220,11 +220,6 @@ def require_samples(session) -> None:
                                    "which scans first)")
 
 
-# the derived step's columns: legacy, computed from a Sononym row only (db/models.py)
-DERIVED_COLUMNS = ("sub_weight", "transient_score", "loop_confidence", "is_pitched", "bpm_reliable",
-                   "timbral_norm", "spectral_balance", "pitch_stability", "attack_class", "drum_subtype")
-
-
 # not a command of its own: the steps' options and defaults, in one place
 steps = click.Group("steps", help="The analysis steps (fourier tools analyze).")
 
@@ -234,11 +229,8 @@ steps = click.Group("steps", help="The analysis steps (fourier tools analyze).")
 @click.option("--force", is_flag=True, help="Re-compute even if already enriched")
 def enrich_derived(limit, force):
     """
-    Compute Tier 1 derived features from existing Sononym metadata (no audio reads).
-
-    Computes sub_weight, transient_score, loop_confidence, is_pitched, bpm_reliable,
-    timbral_norm, spectral_balance, pitch_stability, attack_class and drum_subtype (legacy
-    columns, Sononym's: db/models.py) for every sample with a Sononym row not done yet.
+    Compute sub_weight and bpm_reliable from each sample's Sononym row (no audio reads), for
+    every sample with a Sononym row not done yet (db/models.py).
 
     Runs in seconds even for a large library. Safe to re-run.
 
@@ -247,7 +239,6 @@ def enrich_derived(limit, force):
     import time
     from datetime import datetime, timezone
 
-
     from fourier.analysis.derived import compute_derived
     from fourier.db.models import SampleFeatures, SononymMeta
     from fourier.db.session import get_session
@@ -255,12 +246,7 @@ def enrich_derived(limit, force):
     session = get_session()
     try:
         require_samples(session)
-        # Find samples to process
-        # joinedload(SononymMeta.sample) avoids N+1 queries when accessing
-        # meta.sample.duration_s for attack_class and drum_subtype computation.
-        from sqlalchemy.orm import joinedload as _joinedload
-        q = present(session.query(SononymMeta).options(_joinedload(SononymMeta.sample)),
-                    "sononym_meta.sample_id")
+        q = present(session.query(SononymMeta), "sononym_meta.sample_id")
         if not force:
             q = (
                 q.outerjoin(SampleFeatures, SononymMeta.sample_id == SampleFeatures.sample_id)
@@ -269,8 +255,7 @@ def enrich_derived(limit, force):
                     | (SampleFeatures.derived_computed_at == None)  # noqa: E711
                 )
             )
-        metas = q.limit(limit).all() if limit else q.all()
-        todo = [(m.sample_id, m, m.sample) for m in metas]
+        todo = q.limit(limit).all() if limit else q.all()
 
         if not todo:
             console.print("[green]All samples already have derived features.[/green]")
@@ -281,11 +266,9 @@ def enrich_derived(limit, force):
         n_processed = 0
         n_created = 0
 
-        for sample_id, meta, sample in todo:
-            duration_s = sample.duration_s if sample else None
-            # Sononym's values only: a sample without a Sononym row gets none
-            derived = (compute_derived(meta, duration_s=duration_s) if meta is not None
-                       else dict.fromkeys(DERIVED_COLUMNS))
+        for meta in todo:
+            sample_id = meta.sample_id
+            derived = compute_derived(meta)
             now = datetime.now(timezone.utc).replace(tzinfo=None)
 
             # Upsert into SampleFeatures
@@ -302,17 +285,8 @@ def enrich_derived(limit, force):
                 feat = existing
 
             feat.sub_weight = derived["sub_weight"]
-            feat.transient_score = derived["transient_score"]
-            feat.loop_confidence = derived["loop_confidence"]
-            feat.is_pitched = derived["is_pitched"]
             feat.bpm_reliable = derived["bpm_reliable"]
-            feat.timbral_norm = derived["timbral_norm"]
             feat.derived_computed_at = now
-            # added later
-            feat.spectral_balance = derived.get("spectral_balance")
-            feat.pitch_stability = derived.get("pitch_stability")
-            feat.attack_class = derived.get("attack_class")
-            feat.drum_subtype = derived.get("drum_subtype")
             n_processed += 1
 
             # Batch commit every 5000 rows
@@ -330,75 +304,6 @@ def enrich_derived(limit, force):
         session.close()
 
 
-def fold_tempo(bpm: float, lo: float = 60.0, hi: float = 200.0) -> float:
-    """A tempo doubled while under lo and halved while over hi (half and double time are the
-    same groove)."""
-    if bpm <= 0:
-        return bpm
-    while bpm < lo:
-        bpm *= 2.0
-    while bpm > hi:
-        bpm /= 2.0
-    return bpm
-
-
-@steps.command("bpm-fix")
-@click.option("--force", is_flag=True, help="Re-compute even if bpm_corrected already set")
-def enrich_bpm_fix(force):
-    """
-    Fold Sononym's tempo by octaves into [60, 200] (sononym_bpm_folded).
-
-    Sononym's tempo only: Fourier's own (tempo_bpm, librosa) is folded when it's measured.
-    The legacy bpm_corrected column, which held either, is no longer written (db/models.py).
-    Without Sononym there is nothing to fold.
-
-    Runs in seconds (pure SQL + math, no audio reads). Safe to re-run.
-
-    Runs in `fourier tools analyze` (--only bpm-fix).
-    """
-    import time
-
-    from fourier.db.models import SampleFeatures, SononymMeta
-    from fourier.db.session import get_session
-
-    session = get_session()
-    try:
-        require_samples(session)
-        q = (session.query(SampleFeatures, SononymMeta)
-             .join(SononymMeta, SampleFeatures.sample_id == SononymMeta.sample_id)
-             .filter(SononymMeta.bpm != None)  # noqa: E711
-             .order_by(SampleFeatures.sample_id))
-        if not force:
-            q = q.filter(SampleFeatures.sononym_bpm_folded == None)  # noqa: E711
-
-        rows = q.all()
-        if not rows:
-            if session.query(SononymMeta.sample_id).filter(SononymMeta.bpm != None).first():  # noqa: E711
-                console.print("[green]Every Sononym tempo is folded already.[/green]")
-            else:
-                console.print("No Sononym tempos to fold (Fourier's own tempos need no folding).")
-            return
-
-        console.print(f"[cyan]Folding Sononym's tempo for {len(rows):,} samples…[/cyan]")
-        t0 = time.monotonic()
-        n_fixed = 0
-
-        for feat, meta in rows:
-            feat.sononym_bpm_folded = round(fold_tempo(meta.bpm), 2)
-            n_fixed += 1
-
-            if n_fixed % 10000 == 0:
-                session.commit()
-                console.print(f"  {n_fixed:,} / {len(rows):,}…")
-
-        session.commit()
-        elapsed = time.monotonic() - t0
-        console.print(f"[green]✓ Folded Sononym's tempo for {n_fixed:,} samples in {elapsed:.1f}s[/green]")
-
-    finally:
-        session.close()
-
-
 @steps.command("librosa")
 @click.option("--limit", default=0, type=int, help="Limit to N samples (0 = all)")
 @click.option("--workers", default=None, type=int,
@@ -407,13 +312,12 @@ def enrich_bpm_fix(force):
 @click.option("--category", "category_filter", default=None, help="Only enrich samples in this category")
 def enrich_librosa(limit, workers, force, category_filter):
     """
-    Compute Tier 2 librosa audio features (reads audio files).
+    Compute librosa audio features (reads audio files).
 
-    Computes mfcc_mean, onset_rate_hz, tempo_bpm, spectral_flatness_mean,
-    attack_time_ms, decay_time_ms, harmonic_percussive_ratio, chroma_concentration,
-    and wires in spectral_centroid_mean, spectral_rolloff_mean, zero_crossing_rate_mean,
-    rms_mean. Runs incrementally — safe to stop and restart; already-enriched samples
-    are skipped unless --force is used.
+    Computes onset_rate_hz, tempo_bpm, spectral_flatness_mean, rms_mean, attack_time_ms,
+    decay_time_ms, harmonic_percussive_ratio, chroma_concentration and dc_offset_ratio, and
+    stamps computed_at, which marks a sample done. Runs incrementally: safe to stop and
+    restart; samples done already are skipped unless --force is used.
 
     Reads every audio file once; HPSS is the slow part.
 
@@ -438,7 +342,7 @@ def enrich_librosa(limit, workers, force, category_filter):
                 q.outerjoin(SampleFeatures, Sample.id == SampleFeatures.sample_id)
                 .filter(
                     (SampleFeatures.id == None)  # noqa: E711
-                    | (SampleFeatures.mfcc_mean == None)  # noqa: E711
+                    | (SampleFeatures.computed_at == None)  # noqa: E711
                 )
             )
 
@@ -679,48 +583,25 @@ def _upsert_quality_batch(session, batch: list[tuple[int, dict]]) -> None:
     session.commit()
 
 
+# what the librosa step stores (analysis/librosa_features.compute_features)
+LIBROSA_COLUMNS = ("onset_rate_hz", "tempo_bpm", "spectral_flatness_mean", "rms_mean",
+                   "attack_time_ms", "decay_time_ms", "harmonic_percussive_ratio",
+                   "chroma_concentration", "dc_offset_ratio")
+
+
 def _upsert_librosa_batch(session, batch: list[tuple[int, dict]]) -> None:
-    """Insert or update librosa features for a batch of (sample_id, feats) pairs."""
+    """Store librosa features for a batch of (sample_id, feats) pairs, and stamp computed_at:
+    the sample is done."""
     from datetime import datetime, timezone
 
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     rows = feature_rows(session, [sid for sid, _f in batch])
     for sample_id, feats in batch:
         feat = rows[sample_id]
-
-        if "mfcc_mean" in feats:
-            feat.mfcc_mean = feats["mfcc_mean"]
-        if "onset_rate_hz" in feats:
-            feat.onset_rate_hz = feats["onset_rate_hz"]
-        if "tempo_bpm" in feats:
-            feat.tempo_bpm = feats["tempo_bpm"]
-        if "spectral_flatness_mean" in feats:
-            feat.spectral_flatness_mean = feats["spectral_flatness_mean"]
-        # Previously-empty columns, now wired in
-        if "spectral_centroid_mean" in feats:
-            feat.spectral_centroid_mean = feats["spectral_centroid_mean"]
-        if "spectral_rolloff_mean" in feats:
-            feat.spectral_rolloff_mean = feats["spectral_rolloff_mean"]
-        if "zero_crossing_rate_mean" in feats:
-            feat.zero_crossing_rate_mean = feats["zero_crossing_rate_mean"]
-        if "rms_mean" in feats:
-            feat.rms_mean = feats["rms_mean"]
-        # newer Tier 2 columns
-        if "attack_time_ms" in feats:
-            feat.attack_time_ms = feats["attack_time_ms"]
-        if "decay_time_ms" in feats:
-            feat.decay_time_ms = feats["decay_time_ms"]
-        if "harmonic_percussive_ratio" in feats:
-            feat.harmonic_percussive_ratio = feats["harmonic_percussive_ratio"]
-        if "chroma_concentration" in feats:
-            feat.chroma_concentration = feats["chroma_concentration"]
-        # Quality gate
-        if "is_clipped" in feats:
-            feat.is_clipped = feats["is_clipped"]
-        if "dc_offset_ratio" in feats:
-            feat.dc_offset_ratio = feats["dc_offset_ratio"]
+        for col in LIBROSA_COLUMNS:
+            if col in feats:
+                setattr(feat, col, feats[col])
         feat.computed_at = now
-
     session.commit()
 
 
@@ -999,119 +880,6 @@ def enrich_events(workers, force, limit, max_dur):
         session.close()
 
 
-def _key_items(session, all_classes=False, force=False, limit=0) -> list:
-    """(id, path) of the samples the key step reads: Fourier's own tonal ones
-    (metadata/resolve.py KEY_CANDIDATE_SQL), whatever Sononym says; every sample with
-    all_classes. Not yet read: no key_confidence (a sample read as unpitched keeps a
-    confidence and no key, so it isn't read again)."""
-    from sqlalchemy import text
-
-    from ..metadata.resolve import KEY_CANDIDATE_SQL
-    from ..metadata.rows import not_missing
-    where = ["1 = 1" if all_classes else KEY_CANDIDATE_SQL, not_missing("s.id")]
-    if not force:
-        where.append("f.key_confidence IS NULL")
-    sql = ("SELECT s.id, s.path FROM samples s JOIN sample_features f ON f.sample_id = s.id "
-           f"WHERE {' AND '.join(where)} ORDER BY s.id" + (f" LIMIT {int(limit)}" if limit else ""))
-    return [(i, p) for i, p in session.execute(text(sql))]
-
-
-def _read_keys(paths, workers) -> None:
-    """Estimate and store the key of each (id, path). A file that can't be read gets no
-    key and no confidence, so it's read again next time."""
-    import time
-
-    from fourier.analysis.key_detection import estimate_key
-    from fourier.db.session import session_scope
-
-    console.print(f"[cyan]Key detection: {len(paths):,} samples, {workers} workers[/cyan]")
-    t0 = time.monotonic()
-    n_keyed = n_skipped = n_err = n_gone = 0
-    where = dict(paths)
-
-    def _process(args):
-        sid, path = args
-        try:
-            return sid, estimate_key(path)
-        except Exception as exc:
-            return sid, {"error": str(exc)}
-
-    def _flush(b):
-        with session_scope() as s:
-            rows = feature_rows(s, [sid for sid, _r in b])
-            for sid, result in b:
-                feat = rows[sid]
-                feat.detected_key   = result.get("detected_key")
-                feat.key_confidence = result.get("key_confidence")
-
-    batch = _Batch(_flush, 200)
-    with console.status("[cyan]Estimating keys…[/cyan]") as status, \
-            _keep_on_stop(batch.save, "key"):
-        done = 0
-        for sid, result in _results(_process, paths, workers):
-            done += 1
-            if "error" in result:
-                if _gone(where.get(sid)):
-                    n_gone += 1
-                else:
-                    n_err += 1
-            else:
-                batch.add((sid, result))
-                if result.get("detected_key"):
-                    n_keyed += 1
-                else:
-                    n_skipped += 1
-            if done % 50 == 0:
-                status.update(
-                    f"[cyan]{done:,}/{len(paths):,} — "
-                    f"{n_keyed:,} keyed, {n_skipped:,} unpitched[/cyan]"
-                )
-    batch.save()
-
-    elapsed = time.monotonic() - t0
-    console.print(
-        f"[green]Done: {len(paths):,} samples in {elapsed:.0f}s[/green] — "
-        f"[cyan]{n_keyed:,} keyed[/cyan] · "
-        f"[dim]{n_skipped:,} unpitched · {n_err} unreadable[/dim]"
-    )
-    _say_missing(n_gone)
-
-
-@steps.command("key")
-@click.option("--limit",   default=0,  type=int,  help="Limit to N samples (0 = all)")
-@click.option("--workers", default=None, type=int,
-              help="Parallel worker threads (default: one per CPU, at most 4)")
-@click.option("--force",   is_flag=True,          help="Re-compute even if already enriched")
-@click.option("--all-classes", is_flag=True,      help="Process all classes, not just pitched samples")
-def enrich_key(limit, workers, force, all_classes):
-    """
-    Detect the musical key of tonal samples using Krumhansl-Schmuckler profile matching.
-    Stored in the database only: on loops whose names state a key it agrees about 4 times
-    in 10, so no build uses it (phrases.csv takes the key a pack states; curation.md,
-    "Known limitations").
-
-    By default only processes the samples Fourier's own analysis calls tonal (a pYIN root,
-    or mostly harmonic with a pitch focus: metadata/resolve.py), with or without Sononym,
-    which saves significant runtime on percussion-heavy libraries. Use --all-classes to
-    process everything.
-
-    Runs in `fourier tools analyze` (--only key).
-    """
-    from fourier.db.session import get_session
-
-    session = get_session()
-    try:
-        require_samples(session)
-        paths = _on_this_machine(_key_items(session, all_classes, force, limit))
-    finally:
-        session.close()
-
-    if not paths:
-        console.print("[yellow]No samples to process.[/yellow]")
-        return
-    _read_keys(paths, _workers(workers, WORKER_CAPS["key"]))
-
-
 def _root_job(item):
     """(id, MIDI pitch or None, read) by pYIN for one (id, path): curation's own detector
     (curate.notes._detect_pitch), whose cache a build then reads. read is False for a file
@@ -1153,15 +921,13 @@ def own_pending(session) -> int:
 @click.option("--limit", default=0, type=int, help="Cap at N samples (0 = all)")
 def enrich_own(workers, force, limit):
     """
-    Fourier's own readings the other steps don't make, with or without Sononym: the root
-    note of each tonal one-shot by pYIN (own_root_midi), then the key of each sample Fourier
-    calls tonal that has none yet. The tempo, onsets, harmonic share and events come from
-    the librosa and events steps; metadata/resolve.py reads them all.
+    Fourier's own root note of each tonal one-shot, by pYIN (own_root_midi). The tempo,
+    onsets, harmonic share and events come from the librosa and events steps;
+    metadata/resolve.py reads them all.
 
     Reads audio (pYIN is slow): the first run covers the library's tonal one-shots, later
-    runs only new ones. Nothing a build picks changes (with Sononym the build uses
-    Sononym's readings, and without it the fallback chain), except where Sononym's root
-    isn't sure: there the pYIN root is the note a pitch window and a set's spread judge.
+    runs only new ones. The build uses Sononym's root, except where Sononym isn't sure:
+    there the pYIN root is the note a pitch window and a set's spread judge.
 
     Runs in `fourier tools analyze` (--only own).
     """
@@ -1227,19 +993,15 @@ def enrich_own(workers, force, limit):
                           f" -- {n_pitched:,} with one clear pitch, {n_err} unreadable")
             _say_missing(n_gone)
             _leave_out_damaged(session, damaged)
-        keys = _on_this_machine(_key_items(session))
     finally:
         session.close()
-    if keys:
-        _read_keys(keys, workers)
 
 
 @steps.command("status")
 def enrich_status():
     """
-    How far each analysis step has got over the samples it covers (its eligible samples:
-    the keys the samples Fourier calls tonal, the pYIN roots the tonal one-shots), in this
-    config's library (another library's samples in the same database left out,
+    How far each analysis step has got over the samples it covers (the pYIN roots cover
+    the tonal one-shots), in this config's library (another library's samples in the same database left out,
     metadata/rows.outside_library).
 
     Shown by `fourier tools analyze --status`.
@@ -1248,7 +1010,7 @@ def enrich_status():
 
     from fourier.db.session import get_session
 
-    from ..metadata.resolve import KEY_CANDIDATE_SQL, ROOT_CANDIDATE_SQL
+    from ..metadata.resolve import ROOT_CANDIDATE_SQL
     from ..metadata.rows import _id_list, outside_library
 
     session = get_session()
@@ -1260,7 +1022,6 @@ def enrich_status():
                 "WHERE 1 = 1" + scope)
         every = q(base)
         derived_of = q(base + " AND s.id IN (SELECT sample_id FROM sononym_meta)")
-        tonal = q(base + f" AND {KEY_CANDIDATE_SQL}")
         roots = q(base + f" AND {ROOT_CANDIDATE_SQL}")
 
         def done(col, among):
@@ -1278,12 +1039,10 @@ def enrich_status():
 
         row("Derived features", "fourier tools analyze --only derived", done("derived_computed_at", derived_of),
             len(derived_of), "the samples Sononym analyzed")
-        row("Audio features", "fourier tools analyze --only librosa", done("mfcc_mean", every), len(every),
+        row("Audio features", "fourier tools analyze --only librosa", done("computed_at", every), len(every),
             "every sample")
         row("CLAP embeddings", "fourier tools analyze --only clap", done("clap_embedding", every), len(every),
             "every sample")
-        row("Keys", "fourier tools analyze --only key", done("key_confidence", tonal), len(tonal),
-            "the samples Fourier calls tonal")
         row("Root notes (pYIN)", "fourier tools analyze --only own", done("own_root_at", roots), len(roots),
             "the tonal one-shots")
         console.print(table)
@@ -1298,7 +1057,7 @@ def enrich_status():
 # fourier tools analyze (and the second stage of fourier build)
 # ---------------------------------------------------------------------------
 # in order: each step reads what the ones before it wrote
-ANALYZE_STEPS = ("derived", "librosa", "clap", "events", "quality", "bpm-fix", "own", "key")
+ANALYZE_STEPS = ("derived", "librosa", "clap", "events", "quality", "own")
 
 
 def step_workers(jobs=None) -> dict:
@@ -1348,7 +1107,7 @@ def analyze(ctx, only, workers, force, status, download):
     """Analyze the audio curation reads, step by step (`fourier build` does this after its
     scan). Incremental: only samples not done yet. The steps: derived features (from
     Sononym's), librosa features, CLAP embeddings and their index, sample-chain events,
-    quality, Sononym's folded tempo, and Fourier's own roots (pYIN) and keys.
+    quality, and Fourier's own roots (pYIN).
     `--only own` fills in Fourier's own analysis on a library analyzed before it existed.
     Files a cloud drive keeps only online are skipped unless --download is given.
 

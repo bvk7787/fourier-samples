@@ -990,14 +990,13 @@ def check_providers(session, demo=None) -> list[tuple]:
 
 
 # the analysis steps whose coverage a column shows (the others run on a subset of samples)
-ANALYSIS_COLUMNS = (("derived", "derived_computed_at"), ("librosa", "mfcc_mean"),
+ANALYSIS_COLUMNS = (("derived", "derived_computed_at"), ("librosa", "computed_at"),
                     ("clap", "clap_embedding"))
 
 
 def _counts(s) -> dict:
     from sqlalchemy import text
 
-    from ..metadata.resolve import KEY_CANDIDATE_SQL
     from ..metadata.rows import not_missing
     from .enrich import EVENTS_MAX_S
     # the steps every sample (or every one up to a length) goes through, by the column each fills
@@ -1025,7 +1024,6 @@ def _counts(s) -> dict:
         out["quality"] = one(f"SELECT COUNT(*) {joined}f.is_clipped IS NULL")
     from .enrich import own_pending           # a share of the library: its own count
     out["own"] = own_pending(s)
-    out["key"] = one(f"SELECT COUNT(*) {joined}{KEY_CANDIDATE_SQL} AND f.key_confidence IS NULL")
     return out
 
 

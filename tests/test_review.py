@@ -182,7 +182,7 @@ def test_build_queue_failure_keeps_the_previous_queue(tmp_path, monkeypatch):
     monkeypatch.setattr(RV, "_load_vectors", lambda srcs: {})
     monkeypatch.setattr(RV, "select_queue", lambda entries, vecs, ratings, n, seed: [
         (dict(e, category="KICKS"), "random", "") for e in entries])
-    monkeypatch.setenv("FOURIER_RATINGS", str(tmp_path / "r.json"))
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "home"))
     with pytest.raises(OSError):
         RV.build_queue(str(m), n=2, log=lambda x: None)
     assert json.loads((old / RV.REVIEW_INDEX).read_text())["id"] == "review-old"

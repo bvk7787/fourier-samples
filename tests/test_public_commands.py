@@ -174,9 +174,9 @@ def test_tools_analyze_runs_the_steps_in_order(monkeypatch, tmp_path):
     assert kw["librosa"]["workers"] == 8 and kw["clap"]["build_index_flag"] is True
     assert "workers" not in kw["derived"]
     ran.clear()
-    CliRunner().invoke(main, [*db, "tools", "analyze", "--only", "key", "--only", "derived"],
+    CliRunner().invoke(main, [*db, "tools", "analyze", "--only", "own", "--only", "derived"],
                        catch_exceptions=False)
-    assert [s for s, _ in ran] == ["derived", "key"]
+    assert [s for s, _ in ran] == ["derived", "own"]
 
 
 def test_tools_scan_with_a_library_named_by_name_only(monkeypatch, tmp_path):

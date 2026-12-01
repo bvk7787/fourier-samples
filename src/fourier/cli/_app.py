@@ -353,7 +353,7 @@ class SectionedGroup(click.Group):
     """The root group: `fourier --help` lists its commands under SECTIONS' titles, in that
     order (a command no section names goes under "Other"), with one column width for all.
     An error no command handled ends in one plain line and where the details went, not a
-    Python traceback (`fourier -v` or FOURIER_TRACEBACK=1 shows it)."""
+    Python traceback (`fourier -v` shows it)."""
 
     def invoke(self, ctx):
         try:
@@ -365,8 +365,7 @@ class SectionedGroup(click.Group):
                 SystemExit):
             raise
         except Exception as e:                     # noqa: BLE001 (the last stop before a traceback)
-            import os as _os
-            if ctx.params.get("verbose") or _os.environ.get("FOURIER_TRACEBACK"):
+            if ctx.params.get("verbose"):
                 raise
             if isinstance(e, user_errors()):
                 said(ctx, e)

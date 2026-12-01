@@ -41,7 +41,6 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "fourier-home"))
     monkeypatch.setenv("FOURIER_CONFIG", str(cfg))
     monkeypatch.setenv("FOURIER_LOCK_DIR", str(pub / "devices"))
-    monkeypatch.setenv("FOURIER_RATINGS", str(tmp_path / "ratings.json"))
     monkeypatch.delenv("FOURIER_LIBRARY", raising=False)
     monkeypatch.delenv("FOURIER_CURATED_DIR", raising=False)
     # the tests' cards, as mounted volumes (sync refuses a folder that isn't one)

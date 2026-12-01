@@ -24,16 +24,6 @@ QUICK_BYTES = 8192          # what the quick hash reads
 _BLOCK = 1 << 20
 
 
-def _quick_hash(path: Path, nbytes: int = QUICK_BYTES) -> str:
-    """SHA256 of the first nbytes of a file (16 hex digits): a cheap first look, which files
-    that start alike share (a loop and its fill, takes after the same silence). Never an
-    identity on its own."""
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        h.update(f.read(nbytes))
-    return h.hexdigest()[:16]
-
-
 def _hashes(path) -> tuple[str, str]:
     """(quick hash, content hash) of a file, read once. The content hash (SHA256 of every byte,
     16 hex digits) is the file's identity; for a file of QUICK_BYTES or fewer it equals the
