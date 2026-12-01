@@ -114,6 +114,7 @@ a library folder. What it writes:
 | Renders | `~/Music/FourierRenders` | `[output] renders` |
 | Releases and device path locks | `~/Music/Fourier` | `[output] publish` |
 | The CLAP model | `~/.cache/huggingface` | `$HF_HOME` |
+| Run locks: one writing run at a time per output folder | `/tmp/fourier-runs-<uid>` | nothing: all your runs share them |
 | A card's folder | `/Samples/Fourier` on the M8's card | the device profile |
 
 - **Nothing is replaced until it passes.** A build goes into `<master>.next` and replaces the

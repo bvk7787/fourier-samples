@@ -146,7 +146,8 @@ def test_demo_builds_and_renders_inside_its_folder_only(tmp_path):
     (cwd / "fourier.toml").write_text("[advanced]\nNOT_A_TUNABLE = 1\n")
     home_before, cwd_before = _tree(home), _tree(cwd)
     env = {k: v for k, v in os.environ.items() if not k.startswith("FOURIER_")}
-    env.update(HOME=str(home), PYTHONPATH=str(ROOT / "src"))
+    env.update(HOME=str(home), PYTHONPATH=str(ROOT / "src"),
+               FOURIER_RUNS_DIR=os.environ["FOURIER_RUNS_DIR"])   # the suite's run locks
     r = run_child([sys.executable, "-m", "fourier", "demo", "--dir", str(root)], cwd=cwd, env=env)
     assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
     assert "stand-in" in r.stdout and "4/4" in r.stdout

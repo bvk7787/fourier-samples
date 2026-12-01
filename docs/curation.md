@@ -439,13 +439,17 @@ category (`AUTO_MISFILE_MARGIN`); they act as Misfiled until you rate them.
 
 `fourier render <id>` converts the master or a release to the profile's format and layout
 ([usage](usage.md#devices)), cached in `~/.fourier/cache/render` (`FOURIER_NO_RENDER_CACHE=1`
-turns it off). Names are the same on every device in `devices`; elsewhere an over-long folder
+turns it off). A render's files share their audio with the cache, so both are read-only: save
+an edit to a copy. Names are the same on every device in `devices`; elsewhere an over-long folder
 gets a shorter name. WAVES are relabeled and never resampled, so the Digitakt plays them 1.47
 semitones above the M8. A render moves in only when every file converted.
 
 Rendering a release records each device path in `<publish root>/devices/<id>.lock.json`. Later
 builds keep locked paths and their audio, retired files stay on the card, and a retired path is
-never reused.
+never reused. The lock is saved right after the render moves in, so a render that fails or is
+stopped leaves it as it was. A stop between those two steps leaves the lock in the render's
+`.fourier-lock.json`: the next render or sync of that folder saves it first, or stops if the
+lock changed since.
 
 ## 9. Derived sets
 

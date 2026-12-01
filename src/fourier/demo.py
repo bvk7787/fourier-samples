@@ -47,8 +47,9 @@ BUDGETS = {c: 24 for c in ("DRUMLOOPS", "PHRASES", "KICKS", "SNARES", "HATS", "P
 CONTENTS = (MARKER, "fourier.toml", "demo.env", "demo.log", "library", "home", "master",
             "master.next", "master.prev", "renders", "publish")
 
-# the variables that keep their value in the demo: switches, not places
-KEEP_ENV = ("FOURIER_NO_AUDIO_CACHE", "FOURIER_NO_RENDER_CACHE")
+# the variables that keep their value in the demo: switches, and where every run keeps its
+# run locks (homelock.runs_dir: it must be the same for all of them)
+KEEP_ENV = ("FOURIER_NO_AUDIO_CACHE", "FOURIER_NO_RENDER_CACHE", "FOURIER_RUNS_DIR")
 
 
 class DemoError(RuntimeError):
