@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import click
 from rich import box
+from rich.markup import escape
 from rich.table import Table
 
 from ._app import _table_cols, console, log, main, tools  # noqa: F401
@@ -886,7 +887,7 @@ def _write_index(session, build_index) -> None:
     if getattr(build_index, "wrote", True) is False:
         console.print(f"Search index unchanged: {path}", markup=False, highlight=False)
     else:
-        console.print(f"[green]✓ Index written:[/green] {path}")
+        console.print(f"[green]✓ Index written:[/green] {escape(str(path))}")
 
 
 def _upsert_clap_batch(session, batch: list[tuple[int, bytes]], model_id: str) -> None:

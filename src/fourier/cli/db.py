@@ -5,6 +5,7 @@ import json
 from collections import defaultdict
 
 import click
+from rich.markup import escape
 from rich.table import Table
 
 from ..db.models import Sample, SononymMeta
@@ -151,7 +152,7 @@ def _stats() -> None:
                          ("Avg bright", "right"), ("Avg noise", "right"), ("Use for", "left")):
         table.add_column(col, justify=justify, style="cyan" if col == "Category" else None)  # type: ignore[arg-type]
     for cat, a in sorted(agg.items(), key=lambda x: -x[1]["count"]):
-        table.add_row(cat, f"{a['count']:,}", mean(a["dur"], "{:.2f}s"), mean(a["bright"], "{:.2f}"),
+        table.add_row(escape(cat), f"{a['count']:,}", mean(a["dur"], "{:.2f}s"), mean(a["bright"], "{:.2f}"),
                       mean(a["noise"], "{:.2f}"), SONONYM_HINTS.get(cat, ""))
     if loops:
         table.add_row("Loop (class)", f"{loops:,}", "", "", "", "breakbeats / drum loops")
@@ -207,7 +208,7 @@ def _missing(prune, force=False) -> None:
         table.add_column("Filename", style="yellow")
         table.add_column("Path", style="dim")
         for s in gone[:50]:
-            table.add_row(str(s.id), s.filename, s.path[:80])
+            table.add_row(str(s.id), escape(s.filename), escape(s.path[:80]))
         if len(gone) > 50:
             table.add_row("...", f"({len(gone) - 50} more)", "")
         console.print(table)

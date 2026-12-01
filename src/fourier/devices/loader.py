@@ -1,4 +1,6 @@
-"""Device profiles: config/devices/<id>.yaml, one schema for every device.
+"""Device profiles: <id>.yaml, one schema for every device. The package's are in its
+_config/devices folder (a checkout's config/devices); `fourier devices show <id>` prints a
+profile's file.
 
     id: m8_tracker
     name: Dirtywave M8 Tracker
@@ -26,7 +28,7 @@ from the manual, checked by tests/test_device_citations.py), or `status` (`conve
 Fourier choice, not a device limit; `unverified`: not checked against a manual). A profile
 with `status: unverified` at the top (the generic ones) makes no claim about any device.
 
-Where profiles come from: the package's config/devices, then your own: each folder in
+Where profiles come from: the package's (DEFAULT_DEVICES_DIR), then your own: each folder in
 $FOURIER_DEVICES (os.pathsep-separated; `none` turns your own off), then
 ~/.config/fourier/devices. A profile of your own never shadows a package id by accident: it
 takes a package id only with `override: true` at the top, and is otherwise reported
@@ -275,9 +277,11 @@ class DeviceProfile:
         manual = f"{self.manual['title']} {self.manual['version']}" if self.manual else "-"
         lines = [f"Device: {self.name} ({self.device_id})" + ("" if self.verified else "  UNVERIFIED"),
                  f"  Manual: {manual}   Load: {self.load}   Sample refs: {self.sample_refs}"]
-        if self.origin != "package" or self.extends:
-            lines.append(f"  From: {'your own profile ' + str(self.yaml_path) if self.origin == 'user' else 'the package'}"
-                         + (f" (extends {self.extends})" if self.extends else ""))
+        # the file, so a profile can be copied as the start of your own (docs/usage.md)
+        who = "your own profile" if self.origin == "user" else "the package's profile"
+        if self.yaml_path is not None or self.extends:
+            lines.append(f"  File: {self.yaml_path or '-'} ({who}"
+                         + (f", extends {self.extends})" if self.extends else ")"))
         lines.append("  Paths:")
         for key, (attr, _d) in FACTS["paths"].items():
             lines.append(fmt(f"paths.{key}", getattr(self, attr)))

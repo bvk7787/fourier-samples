@@ -433,6 +433,67 @@ def test_doctor_fails_what_blocks_a_build(tmp_path, monkeypatch):
     assert res.exit_code == 1 and "can't be read" in _flat(res.output)
 
 
+
+def test_doctor_in_the_demo_checks_what_the_demo_needs(tmp_path, monkeypatch):
+    """In a shell pointed at the demo (`. demo.env`), doctor applies the demo's rules: no CLAP
+    model (its CLAP is a stand-in), no analysis to run (a demo build analyzes nothing), no
+    Live index, and its small library is no warning. It passes without the CLAP extra."""
+    from fourier import demo as D
+    root = D.prepare(tmp_path / "demo")
+    lib = root / "library"
+    for i in range(3):
+        _wav(lib / "Acme" / "Kicks" / f"Kick {i}.wav")
+    from fourier.synthlib import write_sononym_db
+    write_sononym_db(lib / "sononym.db", lib, sorted(p.relative_to(lib).as_posix() for p in lib.rglob("*.wav")))
+    (root / "fourier.toml").write_text(f'library = ["{lib}"]\ndevices = ["generic_folder"]\n'
+                                       f'[output]\nmaster = "{root}/master"\npublish = "{root}/publish"\n')
+    live = tmp_path / "home" / "Library" / "Application Support" / "Ableton" / "Live Database"
+    live.mkdir(parents=True)
+    (live / "Live-files-1.db").write_bytes(b"")                 # this Mac's Live index
+    cfg = root / "fourier.toml"
+    assert "3 new" in _flat(_run(tmp_path, monkeypatch, "tools", "scan", config=cfg).output)
+    # the demo's stand-in analysis: a CLAP embedding each, and the index (demo.add_analysis)
+    from fourier.analysis.clap_features import build_index, embedding_to_bytes
+    from fourier.db import session as DS
+    from fourier.db.models import Sample, SampleFeatures
+    DS._engine = DS._SessionLocal = None
+    DS.init_db(tmp_path / "t.db")
+    try:
+        with DS.session_scope() as s:
+            for (sid,) in s.query(Sample.id):
+                s.add(SampleFeatures(sample_id=sid, clap_embedding=embedding_to_bytes(D.unit("f", sid)),
+                                     clap_model="stand-in"))
+        with DS.session_scope() as s:
+            build_index(s)
+    finally:
+        DS._engine = DS._SessionLocal = None
+    res = _run(tmp_path, monkeypatch, "doctor", config=cfg)      # no CLAP extra (same_machine)
+    out = _flat(res.output)
+    assert res.exit_code == 0, res.output
+    assert "FAIL" not in out and "NEXT" not in out and "analyzes the rest" not in out, out
+    assert "INFO CLAP model: the demo needs none: its CLAP is a stand-in" in out
+    assert "INFO analysis: the demo's stand-in data" in out
+    assert "INFO Live's file index: the demo doesn't use one" in out
+    assert "library size" not in out
+    # outside the demo, the same library gets the real rules
+    plain = tmp_path / "fourier.toml"
+    plain.write_text(cfg.read_text())
+    out = _flat(_run(tmp_path, monkeypatch, "doctor", config=plain).output)
+    assert "FAIL CLAP model: not installed" in out and "analyzes the rest first" in out, out
+    # a demo that never got its database: run the demo again, as no build would scan it
+    # (and no first-build estimate: a demo build doesn't scan or analyze), nor after a demo
+    # build that failed and left an empty database
+    (tmp_path / "empty").mkdir()
+    DS.init_db(tmp_path / "empty" / "t.db")
+    DS._engine = DS._SessionLocal = None
+    for home in ("elsewhere", "empty"):
+        res = _run(tmp_path / home, monkeypatch, "doctor", config=cfg)
+        out = _flat(res.output)
+        assert res.exit_code == 1, (home, out)
+        assert "FAIL samples in the database: none: the demo didn't finish. `fourier demo --dir" in out, out
+        assert "first build" not in out and "scans the library" not in out, (home, out)
+
+
 # --- messages and warnings ----------------------------------------------------------------
 def test_no_message_says_pip_install():
     """What to install is `fourier setup`'s job (or a reinstall, for a library every install

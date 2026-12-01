@@ -13,7 +13,7 @@ Fixes go into the latest 0.1.x release.
 Fourier Samples is a command-line tool that runs on your own machine. It runs no server, opens
 no listening port and sends no telemetry. It reads your sample library and writes only:
 
-- its own folders: its home (`~/.fourier` by default, with its logs and report pages), its
+- its own folders: its home (`~/.fourier` by default, with its logs), its
   config (`~/.config/fourier`), and the master, renders and releases;
 - the CLAP model in the Hugging Face cache (`~/.cache/huggingface`);
 - the device card you name to `fourier sync`;

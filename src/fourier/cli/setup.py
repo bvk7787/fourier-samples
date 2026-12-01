@@ -766,8 +766,8 @@ def _install_clap() -> bool:
     from .enrich import clap_extra_missing
     tool, cmds = clap_install()
     if tool is None:
-        console.print("Neither uv nor pip can install into the Python running Fourier "
-                      f"({sys.executable}). Run this, then `fourier setup` again:", highlight=False)
+        _say("Neither uv nor pip can install into the Python running Fourier "
+             f"({sys.executable}). Run this, then `fourier setup` again:")
         for c in cmds:
             _say(f"  {shlex.join(c)}")
         _say(f"(uv installs with: {UV_INSTALL})")
@@ -850,9 +850,11 @@ def _unreadable_files() -> dict:
         return {}
 
 
-def check_library(session) -> list[tuple]:
+def check_library(session, demo=None) -> list[tuple]:
     """The library folders, and with a database (session) its schema and samples; without
-    one (a new machine), that nothing is scanned yet."""
+    one (a new machine), that nothing is scanned yet. In a demo (its folder), whose library is
+    small by design and whose builds never scan, the size warning goes, and a database that
+    is missing or empty means the demo didn't finish."""
     from sqlalchemy import text
 
     from ..places import PlacesError, library, library_roots
@@ -883,8 +885,12 @@ def check_library(session) -> list[tuple]:
         from ..ingest.formats import readable_exts
         out.append((FAIL, "audio files", f"none in the library folders ({', '.join(readable_exts())})"))
     elif has_audio:
-        out += check_thin(roots)
+        out += [] if demo else check_thin(roots)
         out.append(check_layout(session, roots))
+    unfinished = (FAIL, "samples in the database", "none: the demo didn't finish. "
+                  f"`fourier demo --dir {shlex.quote(str(demo))}` makes it again") if demo else None
+    if session is None and unfinished:
+        return out + [unfinished]
     if session is None:
         from ..db.session import db_path_in_use
         return out + [(NEXT, "samples in the database",
@@ -902,6 +908,8 @@ def check_library(session) -> list[tuple]:
         out.append((NEXT, "samples in the database",
                     "none of this library's yet (the database holds another library's): the first "
                     "`fourier build` scans it"))
+    elif not n and unfinished:             # a demo build that failed leaves an empty database
+        out.append(unfinished)
     else:
         out.append((OK if n else NEXT, "samples in the database",
                     f"{n:,}" + ("" if n else ": the first `fourier build` scans the library")))
@@ -955,7 +963,7 @@ def check_cloud_only(roots=None, cap: int = CLOUD_SCAN_MAX) -> list[tuple]:
              f"analyze --download fetches them). {CLOUD_HINT}")]
 
 
-def check_providers(session) -> list[tuple]:
+def check_providers(session, demo=None) -> list[tuple]:
     from ..ingest.ableton_tags import latest_live_db
     from ..metadata import providers as P
     from ..places import sononym_db
@@ -963,8 +971,11 @@ def check_providers(session) -> list[tuple]:
     out = []
     why = missing()
     out.append((FAIL, "Sononym", why) if why else (OK, "Sononym", str(sononym_db())))
-    live = latest_live_db()
-    out.append((OK, "Live's file index", live or "not found (optional)"))
+    if demo:                    # the demo's library has no Live tags, whatever this Mac has
+        out.append((INFO, "Live's file index", "the demo doesn't use one"))
+    else:
+        live = latest_live_db()
+        out.append((OK, "Live's file index", live or "not found (optional)"))
     try:
         P.configured()
     except P.ProviderError as e:
@@ -1040,13 +1051,17 @@ def pending_analysis(session=None) -> dict:
         return {}
 
 
-def check_analysis(session) -> list[tuple]:
-    """Each step's coverage: NEXT while it isn't done (a build analyzes what's new first)."""
+def check_analysis(session, demo=None) -> list[tuple]:
+    """Each step's coverage: NEXT while it isn't done (a build analyzes what's new first). A
+    demo's build analyzes nothing: its analysis is the stand-in the demo wrote."""
     if session is None:
         return []
     total = present_count(session)
     if not total:
         return []
+    if demo:
+        return [(INFO, "analysis", "the demo's stand-in data, which its builds read as they are "
+                                   "(they analyze nothing)")]
     pending = pending_analysis(session)
 
     return [(OK if pending[step] == 0 else NEXT, f"analysis: {step}",
@@ -1104,14 +1119,17 @@ def master_size_row(n: int, analyzed: bool = True) -> tuple:
     return (OK, "master size", line)
 
 
-def check_size(session=None) -> list[tuple]:
+def check_size(session=None, demo=None) -> list[tuple]:
     """How big the master will be, and before the first analysis, how long a first build
-    takes (first_build_time) for the library's readable audio files."""
+    takes (first_build_time) for the library's readable audio files. A demo that has no
+    analysis didn't finish (check_library says so): no estimate for it."""
     from ..places import PlacesError, library_roots
     from ..settings import ConfigError
     n = analysed_count(session)
     if n:
         return [master_size_row(n)]
+    if demo:
+        return []
     try:
         files, _cloud = survey(library_roots(), COUNT_CAP)
     except (PlacesError, ConfigError):
@@ -1125,14 +1143,15 @@ def check_size(session=None) -> list[tuple]:
             master_size_row(files, analyzed=False)]
 
 
-def check_clap(session) -> list[tuple]:
+def check_clap(session, demo=None) -> list[tuple]:
     """The [clap] extra (a build embeds its prompts with the model, and analyze its samples)
     and the index: FAIL without either; WARN when the index is behind the database (a
-    build refreshes it)."""
+    build refreshes it). A demo needs no model: its CLAP is a stand-in."""
     from ..paths import clap_index_path
     from .enrich import CLAP_INSTALL, clap_extra_missing
-    have = not clap_extra_missing()
-    if not have:
+    if demo:
+        out = [(INFO, "CLAP model", "the demo needs none: its CLAP is a stand-in")]
+    elif clap_extra_missing():
         out = [(FAIL, "CLAP model", f"not installed: {CLAP_INSTALL} (a build needs it)")]
     elif not clap_model_cached():
         out = [(NEXT, "CLAP model", "the software is installed; the model (about 600 MB, once) "
@@ -1231,25 +1250,27 @@ def _inside_library(path) -> str | None:
 
 def doctor_rows() -> list[tuple]:
     """(level, what, detail) for everything a build needs, without creating a database on a
-    new machine."""
+    new machine. In a shell pointed at the demo, what the demo's builds need."""
     from ..db.session import db_exists, session_scope
+    from ..demo import active
     from ..places import PlacesError
     from ..places import devices as configured_devices
+    demo = active()
     try:
         devs = configured_devices()
     except PlacesError as e:
         devs = []
-        console.print(f"[red]{e}[/red]")
+        _say(str(e), style="red")
     rows = check_config()
     if db_exists():
         with session_scope() as session:
-            rows += check_library(session) + check_cloud_only() + check_providers(session)
-            rows += check_analysis(session)
-            rows += check_clap(session)
-            rows += check_size(session)
+            rows += check_library(session, demo) + check_cloud_only() + check_providers(session, demo)
+            rows += check_analysis(session, demo)
+            rows += check_clap(session, demo)
+            rows += check_size(session, demo)
     else:       # a new machine: say what's missing without creating the database
-        rows += check_library(None) + check_cloud_only() + check_providers(None)
-        rows += check_clap(None) + check_size(None)
+        rows += check_library(None, demo) + check_cloud_only() + check_providers(None, demo)
+        rows += check_clap(None, demo) + check_size(None, demo)
     return rows + check_devices(devs) + check_output()
 
 
@@ -1266,7 +1287,9 @@ def doctor(ctx):
     """
     err = (ctx.find_root().obj or {}).get("config_error")
     if err:                        # nothing else can be checked until the config loads
-        print_rows([(FAIL, "config", f"{err}. `fourier config edit` opens it to fix")])
+        from ._app import config_args, config_fix
+        fix = config_fix(err, config_args(ctx))
+        print_rows([(FAIL, "config", err + (f". {fix}" if fix else ""))])
         raise SystemExit(1)
     from ._app import read_only_config
     read_only_config()

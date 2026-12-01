@@ -267,3 +267,52 @@ def test_build_counts_what_it_analyzes(stages, monkeypatch, tmp_path):
                                                                       "clap": 1200})
     r = _build(tmp_path, "--all")
     assert "1,200 new samples to analyze." in " ".join(r.output.split()), r.output
+
+
+def _options(cmd) -> set:
+    return {o for p in cmd.params for o in (*getattr(p, "opts", ()), *getattr(p, "secondary_opts", ()))}
+
+
+def test_the_docs_name_only_commands_and_options_that_exist():
+    """usage.md's command table, and every `fourier <command> --option` the docs and the help
+    texts show, name commands, subcommands, `open` places and options the CLI has: a removed
+    one (`open report`) goes from the docs with it. The CHANGELOG and design history keep
+    theirs."""
+    import re
+    from pathlib import Path
+
+    from fourier.cli.opener import PLACES
+    root = Path(__file__).resolve().parents[1]
+    tree = {tuple(p.split()[1:]): c for p, c in _walk(main)}
+    rows = [ln for ln in (root / "docs" / "usage.md").read_text().splitlines()
+            if re.match(r"\|[^|]*\| `[a-z-]+` \|", ln)]
+    assert {re.search(r"\| `([a-z-]+)` \|", ln).group(1) for ln in rows} == TOP
+    for ln in rows:
+        name, text = re.search(r"\| `([a-z-]+)` \|(.*)\|", ln).groups()
+        cmd = main.commands[name]
+        for token in re.findall(r"`([^`]+)`", text):
+            word = token.split()[0]
+            if word.startswith("-"):
+                assert word in _options(cmd), (name, token)
+            elif word.islower() and isinstance(cmd, click.Group):
+                assert word in cmd.commands, (name, token)
+            elif word.islower() and name == "open":
+                assert word in PLACES, (name, token)
+        if name == "open":
+            assert "`config`" in text
+    files = [*root.glob("*.md"), *(root / "docs").glob("*.md"), *(root / "skills").rglob("*.md"),
+             *(root / "src" / "fourier").rglob("*.py")]
+    for f in files:
+        if f.name in ("CHANGELOG.md", "design-history.md"):
+            continue
+        for m in re.finditer(r"\bfourier((?: +[a-z][\w-]*)+)((?: +(?:-[\w-]+|[\w<>\"./*-]+))*)",
+                             f.read_text()):
+            path = ()
+            for w in m.group(1).split():
+                if path + (w,) not in tree:
+                    break
+                path += (w,)
+            if not path:
+                continue
+            for flag in re.findall(r"(?<!\S)(--?[a-z][\w-]*)", m.group(1) + m.group(2)):
+                assert flag in _options(tree[path]) | _options(main) | {"--help"}, (f.name, m.group(0))

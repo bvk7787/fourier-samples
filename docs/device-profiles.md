@@ -47,8 +47,10 @@ limit is too tight and says the least that works; a build stops on it.
 
 ### Where profiles come from
 
-- The package's `config/devices/*.yaml` load first, then each folder in `$FOURIER_DEVICES`
-  (separated like `PATH`), then `~/.config/fourier/devices`. Your own survive an update.
+- The package's profiles load first (`fourier devices show <id>` prints each one's file, and
+  they're [on GitHub](https://github.com/bvk7787/fourier-samples/tree/main/config/devices)),
+  then each folder in `$FOURIER_DEVICES` (separated like `PATH`), then
+  `~/.config/fourier/devices`. Your own survive an update.
   `FOURIER_DEVICES=none` turns them off, as the test suite does.
 - A profile of your own with a package profile's id is skipped, and `fourier devices list` says
   so. With `override: true` at the top, it replaces that profile instead. Among your own

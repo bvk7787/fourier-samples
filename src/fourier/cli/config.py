@@ -62,24 +62,33 @@ def _category_examples(n=3) -> dict:
     return out
 
 
+def _say(text: str) -> None:
+    """A line as it is: a value, a path or a file name is never read as Rich markup (a
+    regex's [a-z] would vanish)."""
+    console.print(text, markup=False, highlight=False, soft_wrap=True)
+
+
 def _explain_categories():
+    from rich.markup import escape
+
     from .. import taxonomy
     from ..packs.curate_config import CATEGORIES, CATEGORY_ORDER, DERIVED_DIRS, taxonomy_view
     ex = _category_examples()
-    console.print(f"[bold]taxonomy[/bold] {taxonomy.TAXONOMY_PATH}")
+    console.print(f"[bold]taxonomy[/bold] {escape(str(taxonomy.TAXONOMY_PATH))}", highlight=False,
+                  soft_wrap=True)
     for name, d in DERIVED_DIRS.items():
-        console.print(f"  {d}  derived set ({name.lower()})")
+        _say(f"  {d}  derived set ({name.lower()})")
     doc = taxonomy_view.doc["categories"]     # with a library overlay's added categories
     for i, c in enumerate(CATEGORY_ORDER, 1):
         cfg, t = CATEGORIES[c], doc.get(c, {})
         labels = ", ".join(cfg.get("labels") or ()) or "chosen by other rules"
         roles = ", ".join(t.get("roles") or ())
-        console.print(f"  {i:02d}_{c}  {cfg['kind']}; labels: {labels}"
-                      + (f"; roles: {roles}" if roles else "")
-                      + f"; {len(cfg.get('phrases') or ())} prompts"
-                      + (" (added by the config)" if c in taxonomy_view.added else ""))
+        _say(f"  {i:02d}_{c}  {cfg['kind']}; labels: {labels}"
+             + (f"; roles: {roles}" if roles else "")
+             + f"; {len(cfg.get('phrases') or ())} prompts"
+             + (" (added by the config)" if c in taxonomy_view.added else ""))
         if ex.get(c):
-            console.print(f"      e.g. {', '.join(ex[c])}")
+            _say(f"      e.g. {', '.join(ex[c])}")
 
 
 @main.group("config", short_help="Show, explain or edit your settings (fourier.toml).")
@@ -103,7 +112,9 @@ def config_cmd(ctx):
 def config_edit(ctx):
     """Open the fourier.toml in use in a text editor: $VISUAL or $EDITOR when set, else the
     system's (TextEdit on a Mac). It's a plain text file of `name = value` lines; save it and
-    the next command uses it. `fourier config show` checks what it sets."""
+    the next command uses it. `fourier config show` checks what it sets. A config that
+    --config or $FOURIER_CONFIG names and isn't there yet: `fourier setup` writes it, with
+    your answers."""
     import os
     import shlex
     import subprocess
@@ -111,11 +122,12 @@ def config_edit(ctx):
     from .. import layers
     from ..platforms import open_path
     from ..settings import ConfigError
-    explicit = ((ctx.find_root().obj or {}).get("config_args") or (None,))[0]
+    from ._app import config_args, say_config_error
+    explicit = config_args(ctx)
     try:
         path = layers.find_config(explicit)
-    except ConfigError as e:
-        console.print(f"config: {e}", style="red", markup=False, highlight=False, soft_wrap=True)
+    except ConfigError as e:         # named and not there: setup writes it, with your answers
+        say_config_error(str(e), explicit)
         raise SystemExit(2) from None
     if path is None:
         console.print("No fourier.toml yet: `fourier setup` writes one "
@@ -264,17 +276,17 @@ def _explain_knob(name, detail=False) -> None:
     plain, example = PLAIN_HELP.get(name, ("", ""))
     console.print(f"[bold]{name}[/bold]  a setting for fourier.toml (`fourier config edit` opens it)")
     if plain:
-        console.print("  " + plain, markup=False, highlight=False)
-        console.print(f"  For example:  {example}", markup=False, highlight=False)
+        _say("  " + plain)
+        _say(f"  For example:  {example}")
     if not detail:
         console.print(f"  `fourier config explain {name} --detail`: the exact rule and the advanced "
-                      "settings behind it.", style="dim", markup=False, highlight=False)
+                      "settings behind it.", style="dim", markup=False, highlight=False, soft_wrap=True)
         return
-    console.print("  " + " ".join(inspect.getdoc(KNOBS[name]).split()), markup=False, highlight=False)  # type: ignore[union-attr]
+    _say("  " + " ".join(inspect.getdoc(KNOBS[name]).split()))  # type: ignore[union-attr]
     known = layers.defaults()
     for k, who in sorted(SETTABLE.items()):
         if name in who.split(", "):
-            console.print(f"  sets {k} (default {_short(known[k], 80)})", markup=False, highlight=False)
+            _say(f"  sets {k} (default {_short(known[k], 80)})")
 
 
 @config_cmd.command("explain", short_help="List the settings, or explain one, or the category folders.")
@@ -283,14 +295,14 @@ def _explain_knob(name, detail=False) -> None:
 @click.pass_context
 def config_explain(ctx, key, detail):
     """With no name: the six settings and the library rules. A knob (size, tempo, ...): what
-    it does and the values behind it. A library rule or advanced setting: what sets it, its
-    default and current value. `categories` instead: every folder the taxonomy makes, with
-    example files."""
+    it does, and with --detail the values behind it. A library rule: what it does, and with
+    --detail its default, its value now and where that's set. `categories`: the knob, then
+    every folder the taxonomy makes, with example files."""
     from rich.markup import escape
 
     from .. import layers
     from ..knobs import KNOBS, PLAIN_HELP
-    from ..settings import ConfigError
+    from ..settings import ConfigError, about
     if key is None:
         say = lambda m: console.print(m, markup=False, highlight=False, soft_wrap=True)   # noqa: E731
         say("The six settings, for fourier.toml or an overlay (`fourier config explain <name>`):")
@@ -298,10 +310,10 @@ def config_explain(ctx, key, detail):
             say(f"  {name}: {PLAIN_HELP[name][0]}")
         rules = sorted(k.split(".", 1)[1] for k in LIBRARY_RULES)
         say("In an overlay's advanced: table, the library rules (your own pack and folder names): "
-            + ", ".join(rules) + ". The comment by each in packs/curate_config.py (KIT_ACOUSTIC_PACKS "
-            "in packs/sets.py) says what it matches.")
+            + ", ".join(rules) + ". `fourier config explain <rule>` says what one does.")
         return
-    if key == "categories":
+    if key == "categories":            # the knob, then the folders it acts on
+        _explain_knob(key, detail)
         _explain_categories()
         return
     if key in KNOBS:
@@ -326,9 +338,22 @@ def config_explain(ctx, key, detail):
     except ConfigError as e:
         console.print(str(e), style="red", markup=False, highlight=False)
         raise SystemExit(2) from None
-    known = layers.defaults()
+    known = layers.defaults()          # (before about() imports the module)
     r = (ctx.obj or {}).get("resolved") or layers.Resolved()
-    console.print(f"[bold]{k}[/bold]  {escape(_set_by(k))}")
-    console.print(f"  default  {_short(known[k], 200)}")
+    name = k.split(".", 1)[1]
+    console.print(f"[bold]{escape(name)}[/bold]  {escape(_set_by(k))}", highlight=False)
+    _say("  " + about(k))
+    if not detail:
+        console.print(f"  `fourier config explain {name} --detail`: its default, its value now and "
+                      "where that's set.", style="dim", markup=False, highlight=False, soft_wrap=True)
+        return
+    _say(f"  default  {_rule_value(known[k])}")
     if k in r.values:
-        console.print(f"  now      {_short(r.values[k], 200)}  (from {r.sources[k]})")
+        _say(f"  now      {_rule_value(r.values[k])}  (set by {_source_words(r.sources[k])})")
+    else:
+        _say("  now      the default (no file of yours sets it)")
+
+
+def _rule_value(v) -> str:
+    """A setting's whole value as it's written, and what the never-matching regex means."""
+    return _plain(v) + ("  (matches nothing)" if getattr(v, "pattern", None) == "(?!)" else "")

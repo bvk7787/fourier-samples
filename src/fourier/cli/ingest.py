@@ -6,7 +6,7 @@ from pathlib import Path
 import click
 
 from ..ingest.importer import sync_from_sononym
-from ._app import _table_cols, console, log, main, tools  # noqa: F401
+from ._app import _table_cols, console, log, main, say_plain, tools  # noqa: F401
 
 # ---------------------------------------------------------------------------
 # fourier tools scan (and the first stage of fourier build)
@@ -108,7 +108,7 @@ def _sononym_sync(prune=False) -> None:
 
     def progress(current, total, path):
         if current - tick["last"] >= 500 or current == total:
-            console.print(f"  {current:,}/{total:,}: {Path(path).name}")
+            console.print(f"  {current:,}/{total:,}: {Path(path).name}", markup=False)
             tick["last"] = current
 
     counts = sync_from_sononym(progress_cb=progress, prune=prune)
@@ -151,6 +151,6 @@ def _ableton_tags(db_path=None) -> None:
     from ..ingest.formats import LIVE_TAG_EXTS, readable_exts
     sess = get_session()
     extended = sess.execute(text("SELECT 1 FROM sononym_meta LIMIT 1")).first() is None
-    import_ableton_tags(sess, db_path=db_path, log=lambda mm: console.print(mm),
+    import_ableton_tags(sess, db_path=db_path, log=say_plain,
                         exts=readable_exts() if extended else LIVE_TAG_EXTS)
     console.print("[green]Done.[/green] Ableton tags stored on Sample.ableton_tags.")

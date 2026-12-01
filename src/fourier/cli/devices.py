@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import click
 from rich import box
+from rich.markup import escape
 from rich.measure import Measurement
 from rich.table import Table
 from rich.text import Text
@@ -17,8 +18,8 @@ from ._app import _table_cols, console, log, main  # noqa: F401
 @main.group(short_help="List and show the device profiles.")
 def devices():
     """The device profiles: what each device plays and its limits, each value cited from the
-    device's manual or marked a convention or unverified. The package's are in
-    config/devices; your own go in ~/.config/fourier/devices (or the folders in
+    device's manual or marked a convention or unverified. `fourier devices show <id>` prints
+    a profile's file; your own go in ~/.config/fourier/devices (or the folders in
     $FOURIER_DEVICES).
 
     \b
@@ -34,7 +35,9 @@ def devices_list():
     loader = DeviceLoader()
     device_ids = loader.list_devices()
     if not device_ids:
-        console.print("[yellow]No device profiles found in config/devices/[/yellow]")
+        from ..devices.loader import DEFAULT_DEVICES_DIR
+        console.print(f"No device profiles found in {DEFAULT_DEVICES_DIR}", style="yellow",
+                      markup=False, highlight=False)
         return
 
     # one line per device: the Name column only where the terminal has room for it (the ID is
@@ -50,9 +53,9 @@ def devices_list():
     for did in device_ids:
         p = profiles.get(did)
         if p is None:
-            rows.append([did, "", "[red]won't load (below)[/red]"])
+            rows.append([escape(did), "", "[red]won't load (below)[/red]"])
             continue
-        rows.append([did, p.name, _format(p), p.load,
+        rows.append([escape(did), escape(p.name), _format(p), p.load,
                      f"{p.storage_mb / 1000:g} GB" if p.storage_mb else "-",
                      "manual" if p.verified else "[yellow]unverified[/yellow]"]
                     + (["yours" if p.origin == "user" else "package"] if yours else []))
@@ -118,14 +121,14 @@ def _format(p) -> str:
 @devices.command("show", short_help="Show a device profile, each value with its source.")
 @click.argument("device_id")
 def devices_show(device_id):
-    """Show a device profile: each value with the manual page it comes from, or its status
-    (convention, unverified)."""
+    """Show a device profile: its file, and each value with the manual page it comes from,
+    or its status (convention, unverified)."""
     loader = DeviceLoader()
     try:
         profile = loader.load(device_id)
     except (ValueError, OSError) as e:
         console.print(str(e), style="red", markup=False, highlight=False)
         raise SystemExit(1) from None
-    console.print(profile.summary(), markup=False, highlight=False)
+    console.print(profile.summary(), markup=False, highlight=False, soft_wrap=True)
     for msg in profile.warnings:
         console.print(f"warning: {msg}", style="yellow", markup=False, highlight=False)

@@ -26,8 +26,8 @@ def pc_off(midi: float) -> float:
 def loop_categories() -> set:
     """The taxonomy's loop categories (kind "loop"), a library overlay's added ones too: a
     folder per tempo range, so no FOLDER_MAX."""
-    from ...settings import for_module
-    t = taxonomy.with_added(for_module("curate_config")("ADDED_CATEGORIES", {}))
+    from ...settings import value
+    t = taxonomy.with_added(value("curate_config.ADDED_CATEGORIES", {}))
     return {c for c in t.categories() if t.kind(c) == "loop"}
 
 

@@ -16,7 +16,7 @@ is always current.
 | | `sync` | Copies a render onto a mounted SD card (`--delete`, `--dry-run`, `--overwrite-changed`) |
 | Releases | `publish` | Cuts an immutable release from the master (`--dry-run`) |
 | | `releases` | Lists the releases on disk, which is latest, and each one's notes |
-| Look inside | `open` | Opens the master, `report`, a device's render, the releases, the logs or the home (`--print`: the path) |
+| Look inside | `open` | Opens the master, a device's render, the releases, the logs, the home, or `config` (your fourier.toml) (`--print`: the path) |
 | | `why` | Says where a sample landed and why (`--detail`, `--rules`) |
 | | `verify` | Checks the master's outcomes: files, limits, ratings, audio (`--render DEVICE`, `--quick`, `--detail`) |
 | | `diff` | Shows what changed between two builds |
@@ -139,7 +139,7 @@ Every value in a profile cites the device's manual or says it's a convention or 
 
 ### Your own device
 
-Copy `generic_sd_card.yaml` (from the package's `config/devices`, or
+Copy `generic_sd_card.yaml` (the file `fourier devices show generic_sd_card` prints, or
 [on GitHub](https://github.com/bvk7787/fourier-samples/tree/main/config/devices)) to
 `~/.config/fourier/devices/<id>.yaml`, change its `id` and `name`, and set what the device plays
 and its limits, each marked `status: unverified` until you cite the manual. Then:
@@ -181,9 +181,11 @@ tags.
 
 ## Settings
 
-Your settings are plain lines in `fourier.toml`; `fourier config edit` opens it.
+Your settings are plain lines in `fourier.toml`; `fourier config edit` opens it. A config that
+`--config` names and isn't there yet comes from `fourier --config <path> setup`.
 `fourier config show` prints what the config and your overlay set, with the file that set each,
-and `fourier config explain <name>` says what one does (`--detail`: the exact rule). Any other
+and `fourier config explain <name>` says what one does (`--detail`: a knob's exact rule, or a
+library rule's default, its value now and where that's set). Any other
 name stops with one line naming it. A retired setting set to what builds do anyway
 (`retune = "detect"`, `preset = "breaks-acid"`) loads with one line saying to delete it; set to
 anything else, it stops, since the build would differ from what it asks for.
@@ -225,7 +227,8 @@ classifies each file by its sound, so names don't matter much. Words in names an
 
 Rules for your own packs, and categories only your library needs, go in a private overlay that
 fourier.toml names (`overlay = "my-library.yaml"`, read from fourier.toml's folder). Its
-`advanced:` table sets library rules, which ship empty; `fourier config explain` lists them:
+`advanced:` table sets library rules, which ship empty; `fourier config explain` lists them, and
+`fourier config explain <rule>` says what one does:
 
 ```yaml
 # my-library.yaml
@@ -271,6 +274,7 @@ purpose leave with `fourier tools db-stats --missing --prune`.
 
 - **`fourier doctor` first.** Each line is OK, WARN (worth a look), NEXT (the first build does
   it), FAIL (would stop a build, with what to do) or INFO. It exits non-zero only on a FAIL.
+  In a shell pointed at the demo, it checks the demo, which needs no model and analyzes nothing.
 - **Reading a build.** A build shows a summary: files per category, categories left empty,
   verify's result and where the full log is (`fourier open logs`; `--verbose` prints it all).
   verify PASS with WARN lines is normal.
