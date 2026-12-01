@@ -49,6 +49,7 @@ Upgrading from 0.1.2: run `fourier doctor` after the upgrade. A config line that
 
 ### Fixed
 
+- A Ctrl-C during a build before curation, or after the new master is in place, says what it left: it ended with a bare "Stopped (Ctrl-C)." there.
 - `render --release` saves the device lock once the render is in place. A render that fails or is stopped leaves the lock as it was, and a stop between the two is finished by the next render or sync of that folder. A discarded render no longer prints DONE.
 - Build, render, sync and publish lock the places they write and share a lock on the places they only read, so renders of one release run together while a build can't replace a master a render is reading, even from another `FOURIER_HOME`.
 - Render files linked to the render cache are read-only, so saving into one no longer changes the cache.
