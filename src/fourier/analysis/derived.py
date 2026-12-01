@@ -194,7 +194,7 @@ def compute_derived(meta: "SononymMeta", duration_s: float | None = None) -> dic
 
     # ── timbral_norm ────────────────────────────────────────────────────────
     # Unit-L2-normalized [brightness, harmonicity, noisiness].
-    # Used to augment the diversity vector in _diversity_select().
+    # A legacy column (db/models.py): nothing in curation reads it.
     b = meta.brightness
     h = meta.harmonicity
     n = meta.noisiness
