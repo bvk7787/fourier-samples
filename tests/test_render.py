@@ -222,6 +222,56 @@ def test_card_sync_copies_clean(tmp_path, monkeypatch):
     assert (dest / "01_KICKS" / "punchy" / "a.wav").read_bytes() == b"RIFFyyyyWAVE"
 
 
+def _render_with_unsaved_lock(tmp_path, monkeypatch):
+    """An m8_tracker release render that moved in but stopped before it saved its device lock
+    (its lock waits in RENDER_LOCK, made against no lock at all); returns (render, card, locks)."""
+    from fourier.packs import device_lock as L
+    import fourier.platforms as plat
+    locks = tmp_path / "locks"
+    monkeypatch.setattr(L, "LOCK_DIR", locks)
+    monkeypatch.setattr(plat, "mount_points", lambda: [tmp_path / "CARD"])
+    render = tmp_path / "FourierRenders" / "m8_tracker"
+    (render / "01_KICKS" / "punchy").mkdir(parents=True)
+    (render / "01_KICKS" / "punchy" / "a.wav").write_bytes(b"RIFFxxxxWAVE")
+    lock = L.Lock(device="m8_tracker", card_dir="/Samples/Fourier", files={"KICKS|src/a": dict(
+        path="01_KICKS/punchy/a.wav", master="KICKS/punchy/a.wav", md5="m-a", release="v1")})
+    (render / R.RENDER_LOCK).write_text(L.lock_text(lock))
+    R.write_render_marker(render, "m8_tracker", release="v1", lock_before="")
+    (tmp_path / "CARD").mkdir()
+    return render, tmp_path / "CARD", locks
+
+
+def _sync(tmp_path, render, card):
+    from click.testing import CliRunner
+    from fourier.cli import main
+    return CliRunner().invoke(main, ["--db", str(tmp_path / "lib.db"), "sync", "m8_tracker",
+                                     str(card), "--from", str(render)])
+
+
+def test_sync_saves_the_lock_a_stopped_render_left(tmp_path, monkeypatch):
+    from fourier.packs import device_lock as L
+    render, card, locks = _render_with_unsaved_lock(tmp_path, monkeypatch)
+    r = _sync(tmp_path, render, card)
+    assert r.exit_code == 0, r.output
+    assert "stopped before it saved the device lock; saved it now" in " ".join(r.output.split())
+    assert [v["path"] for v in L.load_lock("m8_tracker").files.values()] == ["01_KICKS/punchy/a.wav"]
+    assert not (render / R.RENDER_LOCK).exists()
+    assert (card / "Samples" / "Fourier" / "01_KICKS" / "punchy" / "a.wav").exists()
+
+
+def test_sync_stops_on_a_render_whose_lock_is_lost(tmp_path, monkeypatch):
+    """The lock changed after the render stopped, so its paths aren't reserved: nothing copied."""
+    from fourier.packs import device_lock as L
+    render, card, locks = _render_with_unsaved_lock(tmp_path, monkeypatch)
+    L.save_lock(L.Lock(device="m8_tracker", card_dir="/Samples/Fourier", files={"KICKS|src/b": dict(
+        path="01_KICKS/punchy/a.wav", master="KICKS/punchy/b.wav", md5="m-b", release="v2")}))
+    r = _sync(tmp_path, render, card)
+    out = " ".join(r.output.split())
+    assert r.exit_code == 1, r.output
+    assert "device lock was never saved" in out and "Nothing was copied" in out, out
+    assert not (card / "Samples").exists()
+
+
 def test_render_cache_reuses_identical_conversions(tmp_path, monkeypatch):
     monkeypatch.setenv("FOURIER_RENDER_CACHE", str(tmp_path / "cache"))
     monkeypatch.delenv("FOURIER_NO_RENDER_CACHE", raising=False)
@@ -421,7 +471,7 @@ def test_a_render_stopped_between_its_renames_is_recovered_by_the_next(tmp_path,
     before = _tree_bytes(base)
     sf.write(str(master / "KICKS" / "909-house-dark" / "BD_three.wav"), np.zeros((2000, 2)), 44100)
     if new_finished:
-        def killed(stage, b):
+        def killed(stage, b, moved=None):
             os.rename(b, R._beside(b, "old"))
             raise _Killed
         with monkeypatch.context() as mp:
@@ -481,3 +531,289 @@ def test_recover_render_leaves_others_alone(tmp_path):
     assert R.recover_render(base) is None                    # base is there: nothing to do
     base.rmdir()
     assert "goes back at" in R.recover_render(base, act=False) and not base.exists()   # says, does nothing
+
+
+def _release_v2(tmp_path, monkeypatch):
+    """releases/v2 (two kicks) for m8_tracker, its device locks in tmp_path/locks."""
+    from fourier.packs import device_lock as L
+    from fourier.packs import releases
+    from tests.regressions.test_render_regressions import _master
+    rel = tmp_path / "pub" / "releases"
+    monkeypatch.setattr(releases, "RELEASES_ROOT", str(rel))
+    _master(rel / "v2", {"KICKS/dark/BD_01.wav": ("src/bd1", 60),
+                         "KICKS/dark/BD_02.wav": ("src/bd2", 70)})
+    monkeypatch.setattr(L, "LOCK_DIR", tmp_path / "locks")
+
+
+def _cli(tmp_path, *args):
+    from click.testing import CliRunner
+    from fourier.cli import main
+    r = CliRunner().invoke(main, ["--db", str(tmp_path / "t.db"), *args])
+    return r, " ".join(r.output.split())
+
+
+def _stop(*a, **k):
+    raise KeyboardInterrupt
+
+
+def test_a_ctrl_c_during_a_render_says_what_is_in_place(tmp_path, monkeypatch):
+    """The stop line said "the previous render is as it was" after the new one moved in with
+    its lock still to save, and the command it gave dropped --out."""
+    _release_v2(tmp_path, monkeypatch)
+    out = tmp_path / "out"
+    again = f"`fourier render m8_tracker --release v2 --out {out}`"
+    assert _cli(tmp_path, "render", "m8_tracker", "--release", "v2", "--out", str(out))[0].exit_code == 0
+    with monkeypatch.context() as mp:
+        mp.setattr(R, "put_render_in_place", _stop)
+        r, said = _cli(tmp_path, "render", "m8_tracker", "--release", "v2", "--out", str(out))
+    assert r.exit_code == 130 and f"The previous render in {out} is as it was: {again}" in said, said
+    with monkeypatch.context() as mp:
+        mp.setattr(R, "commit_lock", _stop)
+        r, said = _cli(tmp_path, "render", "m8_tracker", "--release", "v2", "--out", str(out))
+    assert r.exit_code == 130, said
+    assert (f"The new render is in place at {out}, but its device lock isn't saved yet: the next "
+            f"{again} or `fourier sync m8_tracker <card> --from {out}` saves it first") in said, said
+
+
+def test_render_dry_run_previews_against_the_lock_it_would_settle(tmp_path, monkeypatch):
+    _release_v2(tmp_path, monkeypatch)
+    out = tmp_path / "out"
+    with monkeypatch.context() as mp:
+        mp.setattr(R, "commit_lock", _stop)
+        _cli(tmp_path, "render", "m8_tracker", "--release", "v2", "--out", str(out))
+    r, said = _cli(tmp_path, "render", "m8_tracker", "--release", "v2", "--out", str(out),
+                   "--dry-run")
+    assert r.exit_code == 0, said
+    assert "a render or sync saves it first, and this preview counts it saved" in said, said
+    assert "2 locked paths" in said and "NEW : 0" in said, said
+    assert (out / R.RENDER_LOCK).exists()                   # a dry run saves nothing
+
+
+def test_sync_holds_the_render_it_reads_and_the_card_it_writes(tmp_path, monkeypatch):
+    """sync held only the configured folders: a render into its --from folder, or a second
+    sync to its card from another home, ran alongside it."""
+    import subprocess
+    import sys
+    from tests.test_home_lock import _env
+    render, card, _locks = _render_with_unsaved_lock(tmp_path, monkeypatch)
+    dest = card / "Samples" / "Fourier"
+    hold = ("import sys; from fourier import homelock\n"
+            "homelock.hold('fourier render', sys.argv[1], outputs=[sys.argv[2]])\n"
+            "print('held', flush=True); sys.stdin.read()\n")
+    for folder in (render, dest):
+        p = subprocess.Popen([sys.executable, "-c", hold, str(tmp_path / "homeA"), str(folder)],
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=_env())
+        try:
+            assert p.stdout.readline().strip() == "held"
+            r = _sync(tmp_path, render, card)
+            said = " ".join(r.output.split())
+            assert r.exit_code == 1 and f"is already writing to {folder}" in said, said
+        finally:
+            p.stdin.close()
+            p.wait(timeout=30)
+
+
+def test_a_ctrl_c_during_new_only_says_the_render_is_kept(tmp_path, monkeypatch):
+    """Stopped while it copied the new files out, it said the previous render was as it was."""
+    import shutil
+    _release_v2(tmp_path, monkeypatch)
+    out = tmp_path / "out"
+    monkeypatch.setattr(shutil, "copy2", _stop)
+    r, said = _cli(tmp_path, "render", "m8_tracker", "--release", "v2", "--out", str(out),
+                   "--new-only")
+    assert r.exit_code == 130, said
+    assert (f"The render is in place at {out}, its device lock saved; {out}-new-in-v2 is as it "
+            f"was: `fourier render m8_tracker --release v2 --out {out} --new-only` writes it "
+            f"again.") in said, said
+
+
+# --- round 3 ---------------------------------------------------------------------------------
+
+def _rooted(monkeypatch):
+    """m8_tracker with paths.root = SAMPLES: its render sits in <out>/SAMPLES."""
+    import dataclasses
+    from fourier.devices.loader import DeviceLoader
+    real = DeviceLoader.load
+
+    def load(self, device_id):
+        d = real(self, device_id)
+        return dataclasses.replace(d, root="SAMPLES", folder_depth=3) if device_id == "m8_tracker" else d
+    monkeypatch.setattr(DeviceLoader, "load", load)
+
+
+def test_the_stop_line_gives_sync_the_out_folder(tmp_path, monkeypatch):
+    """It said `--from <out>/SAMPLES`, and sync adds the profile's root folder itself."""
+    _release_v2(tmp_path, monkeypatch)
+    _rooted(monkeypatch)
+    out = tmp_path / "out"
+    with monkeypatch.context() as mp:
+        mp.setattr(R, "commit_lock", _stop)
+        r, said = _cli(tmp_path, "render", "m8_tracker", "--release", "v2", "--out", str(out))
+    assert (out / "SAMPLES" / R.RENDER_LOCK).exists()
+    assert f"`fourier sync m8_tracker <card> --from {out}` saves it first" in said, said
+
+
+def test_a_transfer_device_is_told_to_render_again_before_loading(tmp_path, monkeypatch):
+    """A Digitakt has no sync: the stop line named one."""
+    _release_v2(tmp_path, monkeypatch)
+    out = tmp_path / "out"
+    with monkeypatch.context() as mp:
+        mp.setattr(R, "commit_lock", _stop)
+        r, said = _cli(tmp_path, "render", "digitakt_2", "--release", "v2", "--out", str(out))
+    assert r.exit_code == 130, said
+    assert ("its device lock isn't saved yet: run `fourier render digitakt_2 --release v2 --out "
+            f"{out}` (it saves the lock first) before you load its folders onto the device") in said, said
+    assert "fourier sync" not in said
+
+
+def _killed_between_renames(tmp_path, monkeypatch, out):
+    """A release render killed between put_render_in_place's renames: no render at out, the
+    finished one beside it with its lock still to save."""
+    def killed(stage, b, moved=None):
+        if b.exists():
+            os.rename(b, R._beside(b, "old"))
+        raise KeyboardInterrupt
+    with monkeypatch.context() as mp:
+        mp.setattr(R, "put_render_in_place", killed)
+        _cli(tmp_path, "render", "m8_tracker", "--release", "v2", "--out", str(out))
+    assert not out.exists() and (R._beside(out, "partial") / R.RENDER_LOCK).exists()
+
+
+def test_the_stop_line_compares_with_the_render_recovered_first(tmp_path, monkeypatch):
+    """The next render put the earlier run's render in place, and a stop while converting then
+    said "The new render is in place" about that one."""
+    _release_v2(tmp_path, monkeypatch)
+    out = tmp_path / "out"
+    _killed_between_renames(tmp_path, monkeypatch, out)
+    with monkeypatch.context() as mp:
+        mp.setattr(R, "start_render_folder", _stop)
+        r, said = _cli(tmp_path, "render", "m8_tracker", "--release", "v2", "--out", str(out))
+    assert "its finished render is now at" in said, said
+    assert f"Stopped (Ctrl-C). The previous render in {out} is as it was" in said, said
+
+
+def test_render_dry_run_sees_a_render_left_between_its_renames(tmp_path, monkeypatch):
+    _release_v2(tmp_path, monkeypatch)
+    out = tmp_path / "out"
+    _killed_between_renames(tmp_path, monkeypatch, out)
+    r, said = _cli(tmp_path, "render", "m8_tracker", "--release", "v2", "--out", str(out),
+                   "--dry-run")
+    assert "its finished render goes at" in said and "counts it saved" in said, said
+    assert "2 locked paths" in said and not out.exists(), said     # still nothing written
+
+
+def test_render_check_reads_the_out_folder(tmp_path, monkeypatch):
+    _release_v2(tmp_path, monkeypatch)
+    seen = []
+    monkeypatch.setattr(R, "lock_to_render_with", lambda dev, out, **k: seen.append(out))
+    _cli(tmp_path, "render", "m8_tracker", "--release", "v2", "--out", str(tmp_path / "o"), "--check")
+    assert seen == [str(tmp_path / "o")], seen
+
+
+def test_a_render_with_nothing_new_says_nothing_about_locking(tmp_path, monkeypatch):
+    _release_v2(tmp_path, monkeypatch)
+    out = tmp_path / "out"
+    _cli(tmp_path, "render", "m8_tracker", "--release", "v2", "--out", str(out))
+    r, said = _cli(tmp_path, "render", "m8_tracker", "--release", "v2", "--out", str(out))
+    assert r.exit_code == 0 and "locked 0" not in said, said
+
+
+def test_cached_render_files_are_read_only_and_card_copies_are_not(tmp_path, monkeypatch):
+    """A render file is a hardlink to its cache entry: a save into it changed the cache and
+    every later render of that sample."""
+    import fourier.platforms as plat
+    monkeypatch.setenv("FOURIER_RENDER_CACHE", str(tmp_path / "cache"))
+    monkeypatch.delenv("FOURIER_NO_RENDER_CACHE", raising=False)
+    master = _write_master(tmp_path / "m")
+    dev = _fake_device(root="")
+    for o in ("o1", "o2"):                                  # a miss, then a hit
+        R.render_master_to_device(str(master), dev, str(tmp_path / o), log=lambda m: None)
+        wavs = list((tmp_path / o).rglob("*.wav"))
+        assert len(wavs) == 2 and all(not (w.stat().st_mode & 0o222) for w in wavs), o
+    assert all(not (c.stat().st_mode & 0o222) for c in (tmp_path / "cache").rglob("*.wav"))
+    card = tmp_path / "card" / "f.wav"
+    plat.copy_file_whole(wavs[0], card)
+    assert card.stat().st_mode & 0o200                      # the device can save into it
+
+
+# --- round 4 ---------------------------------------------------------------------------------
+
+def _hold_elsewhere(tmp_path, kind, place):
+    import subprocess
+    import sys
+    from tests.test_home_lock import _HOLD, _env
+    p = subprocess.Popen([sys.executable, "-c", _HOLD, "fourier sync", str(tmp_path / "homeA"),
+                          kind, str(place)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                         text=True, env=_env())
+    assert p.stdout.readline().strip() == "held"
+    return p
+
+
+def test_a_render_holds_the_lock_of_another_device_it_settles(tmp_path, monkeypatch):
+    """A Digitakt render into a folder an M8 render left with its lock unsaved wrote the M8's
+    lock file while another run held it."""
+    _release_v2(tmp_path, monkeypatch)
+    out = tmp_path / "out"
+    with monkeypatch.context() as mp:
+        mp.setattr(R, "commit_lock", _stop)
+        _cli(tmp_path, "render", "m8_tracker", "--release", "v2", "--out", str(out))
+    m8 = tmp_path / "locks" / "m8_tracker.lock.json"
+    p = _hold_elsewhere(tmp_path, "outputs", m8)
+    try:
+        r, said = _cli(tmp_path, "render", "digitakt_2", "--release", "v2", "--out", str(out))
+    finally:
+        p.stdin.close()
+        p.wait(timeout=30)
+    assert r.exit_code == 1 and f"is already writing to {m8}." in said, said
+    assert not m8.exists() and (out / R.RENDER_LOCK).exists()      # left for its holder
+
+
+def test_render_and_sync_hold_the_same_render_folder(tmp_path, monkeypatch):
+    """With paths.root, render held <out> and sync <out>/SAMPLES: they didn't exclude."""
+    _release_v2(tmp_path, monkeypatch)
+    _rooted(monkeypatch)
+    out = tmp_path / "out"
+    p = _hold_elsewhere(tmp_path, "reads", out / "SAMPLES")            # a sync reading it
+    try:
+        r, said = _cli(tmp_path, "render", "m8_tracker", "--release", "v2", "--out", str(out))
+    finally:
+        p.stdin.close()
+        p.wait(timeout=30)
+    assert r.exit_code == 1 and f"is already reading {out / 'SAMPLES'}." in said, said
+
+
+def test_new_only_holds_the_folder_it_writes_with_its_root(tmp_path, monkeypatch):
+    """With paths.root, --new-only held <out>-new-in-vN but wrote <out>-new-in-vN/SAMPLES, the
+    folder a sync --from it holds: a run reading that folder from another home didn't stop it."""
+    _release_v2(tmp_path, monkeypatch)
+    _rooted(monkeypatch)
+    out = tmp_path / "out"
+    new = tmp_path / "out-new-in-v2" / "SAMPLES"
+    p = _hold_elsewhere(tmp_path, "reads", new)
+    try:
+        r, said = _cli(tmp_path, "render", "m8_tracker", "--release", "v2", "--out", str(out),
+                       "--new-only")
+    finally:
+        p.stdin.close()
+        p.wait(timeout=30)
+    assert r.exit_code == 1 and f"is already reading {new}." in said, said
+
+
+def test_copies_of_cached_files_are_writable(tmp_path, monkeypatch):
+    """Only files linked to the cache are read-only: a copy (no hardlink across disks, or the
+    --new-only folder) was left read-only too."""
+    monkeypatch.setenv("FOURIER_RENDER_CACHE", str(tmp_path / "cache"))
+    monkeypatch.delenv("FOURIER_NO_RENDER_CACHE", raising=False)
+    _release_v2(tmp_path, monkeypatch)
+    out = tmp_path / "out"
+    _cli(tmp_path, "render", "m8_tracker", "--release", "v2", "--out", str(out), "--new-only")
+    new = list((tmp_path / "out-new-in-v2").rglob("*.wav"))
+    assert new and all(w.stat().st_mode & 0o200 for w in new)
+    assert all(not (w.stat().st_mode & 0o222) for w in out.rglob("*.wav"))   # linked: read-only
+
+    def no_links(*a, **k):
+        raise OSError(18, "Invalid cross-device link")
+    monkeypatch.setattr(os, "link", no_links)
+    _cli(tmp_path, "render", "m8_tracker", "--release", "v2", "--out", str(tmp_path / "o2"))
+    copied = list((tmp_path / "o2").rglob("*.wav"))
+    assert copied and all(w.stat().st_mode & 0o200 for w in copied)

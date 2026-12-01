@@ -99,6 +99,12 @@ def _render_key(digest: str, opts: dict) -> str:
     return hashlib.sha256(repr((digest, sorted(opts.items()), _exporter_fingerprint())).encode()).hexdigest()
 
 
+# A cached render and the render files linked to it share their audio, so both are read-only:
+# an editor saving into a render file in place would change the cache and every later render
+# of it. A sync copies the bytes only, so the card's files stay writable.
+CACHE_MODE = 0o444
+
+
 def _cache_put(dest: Path, cpath: Path) -> None:
     try:
         cpath.parent.mkdir(parents=True, exist_ok=True)
@@ -107,6 +113,7 @@ def _cache_put(dest: Path, cpath: Path) -> None:
             os.link(dest, tmp)
         except OSError:
             shutil.copy2(dest, tmp)
+        os.chmod(tmp, CACHE_MODE)
         os.replace(tmp, cpath)
     except OSError:
         pass
@@ -348,23 +355,116 @@ def recover_render(base, act: bool = True) -> str | None:
     one is put back. Returns one line saying what was done (with act=False, what would be),
     or None when there's nothing to recover."""
     base = Path(base)
-    if base.exists() or base.is_symlink():
-        return None
     stage, old = _beside(base, "partial"), _beside(base, "old")
     ours = lambda d: d.is_dir() and not d.is_symlink() and (d / RENDER_MARKER).exists()
-    if ours(stage) and render_problem(stage) is None:
+    back = _recovered(base)
+    if back is None:
+        return None
+    if back == stage:
         if act:
             os.rename(stage, base)
             if ours(old):
                 shutil.rmtree(old)
         return (f"The last render stopped while it was moved into place; its finished render "
                 f"{'is now' if act else 'goes'} at {base}.")
-    if ours(old):
+    if act:
+        os.rename(old, base)
+    return (f"The last render stopped while it was moved into place; the previous render "
+            f"{'is back' if act else 'goes back'} at {base}.")
+
+
+def _recovered(base: Path) -> Path | None:
+    """The folder recover_render would move into base (the finished new render, else the
+    previous one), or None when it has nothing to do."""
+    if base.exists() or base.is_symlink():
+        return None
+    stage, old = _beside(base, "partial"), _beside(base, "old")
+    ours = lambda d: d.is_dir() and not d.is_symlink() and (d / RENDER_MARKER).exists()
+    if ours(stage) and render_problem(stage) is None:
+        return stage
+    return old if ours(old) else None
+
+
+# A release render's device lock, kept in the render until it's saved. The render and the lock
+# can't be replaced in one step, so a render is put in place first and its lock saved right
+# after (commit_lock). A stop between the two leaves this file in the render, and the
+# marker's lock_before names the lock file the render was made against (its sha256, "" for
+# none). settle_lock, run before the next render or sync of that folder, finishes the save.
+RENDER_LOCK = ".fourier-lock.json"
+
+
+class LockNotSaved(RuntimeError):
+    """A render whose device lock was never saved, made against a lock that has changed since."""
+
+
+def commit_lock(base, device_id: str, lock_dir=None) -> Path:
+    """Save the device lock the render in base carries (RENDER_LOCK), then drop its copy."""
+    from .device_lock import write_lock_text
+    pend = Path(base) / RENDER_LOCK
+    p = write_lock_text(device_id, pend.read_text(), lock_dir)
+    pend.unlink()
+    return p
+
+
+def settle_lock(base, device_id: str | None, lock_dir=None, act: bool = True) -> str | None:
+    """Finish a release render that was put in place but stopped before its device lock was
+    saved. Saves the render's lock when the device's lock is still the one it was rendered
+    against; does nothing when the lock already holds its paths. device_id None: whichever
+    device the render is for (a folder two devices take turns in). Returns one line saying
+    what was done (with act=False, what would be), or None. Raises LockNotSaved when the lock
+    changed since in some other way: that render's new paths aren't reserved, so it must not
+    reach the device."""
+    from .device_lock import covers, load_lock, lock_digest
+    base = Path(base)
+    pend = base / RENDER_LOCK
+    marker = read_render_marker(base)
+    if not pend.is_file() or marker is None or not marker.get("device"):
+        return None
+    if device_id is None:
+        device_id = marker["device"]
+    elif marker["device"] != device_id:
+        return None
+    want = json.loads(pend.read_text())
+    if covers(load_lock(device_id, lock_dir), want):
         if act:
-            os.rename(old, base)
-        return (f"The last render stopped while it was moved into place; the previous render "
-                f"{'is back' if act else 'goes back'} at {base}.")
-    return None
+            pend.unlink()
+        return None
+    rel = marker.get("release") or "a release"
+    if lock_digest(device_id, lock_dir) == marker.get("lock_before"):
+        if act:
+            p = commit_lock(base, device_id, lock_dir)
+        return (f"The last render of {rel} for {device_id} stopped before it saved the device "
+                f"lock; " + (f"saved it now ({p})." if act else
+                             "a render or sync saves it first, and this preview counts it saved."))
+    raise LockNotSaved(
+        f"{base} holds a render of {rel} whose device lock was never saved, and {device_id}'s "
+        f"lock has changed since, so its new paths aren't reserved: render {device_id} again")
+
+
+def render_folder(device, out_dir) -> Path:
+    """Where a render of device into out_dir goes: out_dir, or its device root folder in it."""
+    root = _device_root(device)
+    return Path(out_dir) / root if root else Path(out_dir)
+
+
+def lock_to_render_with(device, out_dir, lock_dir=None, log=print):
+    """The device lock a render into out_dir would start from, read only: the saved one, or
+    the one settle_lock would save first (said with log)."""
+    from .device_lock import load_lock, lock_from_text
+    base = render_folder(device, out_dir)
+    moved = recover_render(base, act=False)        # a render does that first
+    if moved:
+        log(moved)
+        base = _recovered(base) or base
+    try:
+        note = settle_lock(base, device.device_id, lock_dir, act=False)
+    except LockNotSaved as e:
+        log(f"WARNING: {e}. A render replaces it.")
+        note = None
+    if not note:
+        return load_lock(device.device_id, lock_dir)
+    log(note)
+    return lock_from_text((base / RENDER_LOCK).read_text())
 
 
 def start_render_folder(base: Path, label: str, log=None) -> Path:
@@ -381,8 +481,9 @@ def start_render_folder(base: Path, label: str, log=None) -> Path:
     return stage
 
 
-def put_render_in_place(stage: Path, base: Path) -> None:
-    """Replace base with the finished render in stage (its marker already written)."""
+def put_render_in_place(stage: Path, base: Path, moved=None) -> None:
+    """Replace base with the finished render in stage (its marker already written). moved():
+    called right after the render is in place, before the previous one is removed."""
     old = _beside(base, "old")
     if base.exists():
         os.rename(base, old)
@@ -392,6 +493,8 @@ def put_render_in_place(stage: Path, base: Path) -> None:
         if old.exists() and not base.exists():
             os.rename(old, base)
         raise
+    if moved:
+        moved()
     if old.exists():
         shutil.rmtree(old)
 
@@ -650,7 +753,8 @@ def render_master_to_device(master_dir, device, out_dir, max_mb=None, log=print,
     their original audio (taken from the release they were locked from if the master's copy
     changed), and retired locked files are rendered from their release too, so the image is
     a superset of what the device already has. Rendering a release records its new paths in
-    the lock, always: a release is what goes onto a device.
+    the lock, always: a release is what goes onto a device. The lock is saved only when the
+    render is put in place (commit_lock); one that fails or stops before that leaves it as it was.
 
     The render is written into a hidden folder beside its place and moved in when every file
     converted, its marker (write_render_marker) written last; a render with a failed file is
@@ -663,14 +767,15 @@ def render_master_to_device(master_dir, device, out_dir, max_mb=None, log=print,
     if why:
         raise RuntimeError(f"{device.device_id}: files already on the device would change ({why}). "
                            f"Restore the profile or start a new lock.")
-    root = _device_root(device)
-    base = Path(out_dir) / root if root else Path(out_dir)
+    base = device.render_folder(out_dir)
     _check_out_dir(base, master)
+    from .device_lock import lock_digest, lock_text
+    before = lock_digest(device.device_id, lock_dir) if release else None
     # written beside base and moved into it only when every file converted, so a render
     # that fails or is stopped leaves the previous one as it was
     stage = start_render_folder(base, device.device_id, log)
     try:
-        summary = _render_into(master, device, base, stage, max_mb, log, lock, release, lock_dir)
+        summary = _render_into(master, device, base, stage, max_mb, log, lock, release)
     except BaseException as e:
         full = isinstance(e, OSError) and _out_of_room(str(e))
         shutil.rmtree(stage, ignore_errors=True)
@@ -678,6 +783,7 @@ def render_master_to_device(master_dir, device, out_dir, max_mb=None, log=print,
             raise RuntimeError(f"{e}. {room_note(base)}") from e
         raise
     missing = summary.pop("_missing")
+    new_lock, locked_new, done = summary.pop("_lock"), summary.pop("_locked_new"), summary.pop("_done")
     no_room = summary.pop("_no_room") or (summary["failed"] and _disk_full(stage))
     if summary["failed"]:
         shutil.rmtree(stage, ignore_errors=True)
@@ -689,16 +795,26 @@ def render_master_to_device(master_dir, device, out_dir, max_mb=None, log=print,
             summary["no_room"] = room_note(base)
         return summary
     # locked files the image can't hold are recorded, so a sync never removes them from a card
-    write_render_marker(stage, device.device_id, release=release, missing=missing)
-    put_render_in_place(stage, base)
+    # a release's lock goes in with the render, and the marker names the lock it was rendered
+    # against, so settle_lock can save it if a stop comes between the move and the save
+    if new_lock is not None:
+        (stage / RENDER_LOCK).write_text(lock_text(new_lock))
+    write_render_marker(stage, device.device_id, release=release, missing=missing,
+                        **({"lock_before": before} if new_lock is not None else {}))
+    saved = []
+    put_render_in_place(stage, base, moved=(lambda: saved.append(
+        commit_lock(base, device.device_id, lock_dir))) if new_lock is not None else None)
     summary["replaced"] = True
+    if saved and locked_new:
+        log(f"  locked {locked_new} new paths -> {saved[0]}")
+    log(done)
     return summary
 
 
-def _render_into(master, device, base, stage, max_mb, log, lock, release, lock_dir):
+def _render_into(master, device, base, stage, max_mb, log, lock, release):
     """render_master_to_device's work: every file converted into stage (base is where the
     render will be); returns the summary."""
-    from .device_lock import record, save_lock
+    from .device_lock import record
 
     c = device
     root = _device_root(device)
@@ -767,10 +883,12 @@ def _render_into(master, device, base, stage, max_mb, log, lock, release, lock_d
                 k = _render_key(digest, opts)
                 cpath = cdir / k[:2] / f"{k}.wav"
                 if cpath.exists():
+                    os.chmod(cpath, CACHE_MODE)      # an entry an older version cached
                     try:
                         os.link(cpath, dest)
-                    except OSError:
+                    except OSError:                  # a copy: writable, as an unlinked file is
                         shutil.copy2(cpath, dest)
+                        os.chmod(dest, 0o644)
                     hits += 1
                     continue
             except OSError:
@@ -807,11 +925,9 @@ def _render_into(master, device, base, stage, max_mb, log, lock, release, lock_d
     if missing:
         log(f"  WARNING: {len(missing)} locked files changed or are gone from the master and their "
             f"release copy is missing, so they are NOT in this image (e.g. {missing[0]})")
-    if release:
-        new_written = [k for k in a.new if k in written]
-        p = save_lock(record(lock, device.device_id, device.card_dir, files, a, release,
-                             written=written, root=root, fmt=_render_fmt(device)), lock_dir)
-        log(f"  locked {len(new_written)} new paths -> {p}")
+    # the lock this render makes: saved only once the render is in place (commit_lock)
+    new_lock = record(lock, device.device_id, device.card_dir, files, a, release,
+                      written=written, root=root, fmt=_render_fmt(device)) if release else None
 
     if cdir:
         prune_render_cache(log=log)
@@ -824,12 +940,13 @@ def _render_into(master, device, base, stage, max_mb, log, lock, release, lock_d
     n_sets = sum(n for cat, n in per_cat.items() if cat in ("KITS", "SLICE"))
     split = (f" ({nfiles - n_sets:,} from the categories, {n_sets:,} in the kit and slice sets)"
              if n_sets else "")
-    log(f"DONE {device.device_id}: {nfiles:,} audio files{split}, {mb:.1f} MB -> {base}{note}")
+    done = f"DONE {device.device_id}: {nfiles:,} audio files{split}, {mb:.1f} MB -> {base}{note}"
     return dict(device=device.device_id, files=nfiles, mb=round(mb, 1), skipped=skipped, failed=failed,
                 fmt=f"{c.sample_rate}Hz/{c.bit_depth}bit/{c.channels}", out=str(base), ram_note=note.strip(),
                 new=len(a.new), kept=len(a.kept), retired=len(a.retired), changed=len(a.changed),
                 missing=len(missing), _missing=sorted(missing),
-                _no_room=any(_out_of_room(e) for e in errors.values()))
+                _no_room=any(_out_of_room(e) for e in errors.values()),
+                _lock=new_lock, _locked_new=sum(1 for k in a.new if k in written), _done=done)
 
 
 def device_plan(master_dir, device, lock, log=print) -> dict:
@@ -884,6 +1001,16 @@ def render_device(device_id, master_dir, out_dir, max_mb=None, log=print, releas
     from .device_lock import load_lock
 
     device = DeviceLoader().load(device_id)
+    # an earlier render stopped after it was put in place: save its lock (for whichever device
+    # it's for: two devices may share a folder) before reading this device's
+    base = render_folder(device, out_dir)
+    notes = [recover_render(base)]
+    try:
+        notes.append(settle_lock(base, None, lock_dir))
+    except LockNotSaved as e:     # this render replaces it
+        notes.append(f"WARNING: {e}. This render replaces it.")
+    for note in filter(None, notes):
+        log(note)
     lock = load_lock(device_id, lock_dir)
     log(f"Rendering {'release ' + release if release else 'master'} -> {device.name} "
         f"({device.sample_rate}Hz/{device.bit_depth}bit/"

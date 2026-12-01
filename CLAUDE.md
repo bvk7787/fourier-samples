@@ -58,7 +58,12 @@ PRECEDENCE.
 ## Rules the code keeps
 
 - **The library is only read.** Fourier writes the master, renders, releases and its home
-  (`$FOURIER_HOME`); run in-progress code with `FOURIER_HOME=~/.fourier-dev`.
+  (`$FOURIER_HOME`). Run in-progress code with its own home and its own outputs:
+  `FOURIER_HOME=~/.fourier-dev FOURIER_CONFIG=~/.fourier-dev/fourier.toml`, a copy of the real
+  config whose `[output]` master, renders and publish are scratch folders. That runs beside
+  the real one safely. A second home with the real config would write the real master,
+  renders and releases: its build, render, sync or publish stops at once while a real run
+  holds them (`homelock.py`), and replaces them when none does.
 - **Six knobs and library rules.** `settings.SETTABLE` lists every setting: the knobs
   (`knobs.py`: devices, categories, tempo, size, vendors, sources), the library rules an overlay's
   `advanced:` sets, and `add_categories`. Each is `NAME = _setting("NAME", default, "what it

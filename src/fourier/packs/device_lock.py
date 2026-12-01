@@ -64,27 +64,60 @@ def load_lock(device_id: str, lock_dir: Path | None = None) -> Lock | None:
     p = lock_path(device_id, lock_dir)
     if not p.exists():
         return None
-    d = json.loads(p.read_text())
+    return lock_from_text(p.read_text())
+
+
+def lock_from_text(text: str) -> Lock:
+    """A Lock from a lock file's text (lock_text)."""
+    d = json.loads(text)
     return Lock(device=d["device"], card_dir=norm_card_dir(d.get("card_dir", "")),
                 files=d.get("files", {}), created=d.get("created", ""),
                 updated=d.get("updated", ""), root=d.get("root", ""), fmt=d.get("fmt", {}))
 
 
-def save_lock(lock: Lock, lock_dir: Path | None = None) -> Path:
-    p = lock_path(lock.device, lock_dir)
-    p.parent.mkdir(parents=True, exist_ok=True)
+def lock_text(lock: Lock) -> str:
+    """The lock file's text for lock, stamped with the time it's saved."""
     now = time.strftime("%Y-%m-%dT%H:%M:%S")
     lock.created = lock.created or now
     lock.updated = now
+    return json.dumps(dict(fourier_device_lock=LOCK_VERSION, device=lock.device,
+                           card_dir=norm_card_dir(lock.card_dir), root=lock.root,
+                           fmt=lock.fmt,
+                           created=lock.created,
+                           updated=lock.updated, files=lock.files),
+                      indent=1, sort_keys=True)
+
+
+def write_lock_text(device_id: str, text: str, lock_dir: Path | None = None) -> Path:
+    """Replace the device's lock file with text, in one step."""
+    p = lock_path(device_id, lock_dir)
+    p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_suffix(".tmp")
-    tmp.write_text(json.dumps(dict(fourier_device_lock=LOCK_VERSION, device=lock.device,
-                                   card_dir=norm_card_dir(lock.card_dir), root=lock.root,
-                                   fmt=lock.fmt,
-                                   created=lock.created,
-                                   updated=lock.updated, files=lock.files),
-                              indent=1, sort_keys=True))
+    tmp.write_text(text)
     os.replace(tmp, p)
     return p
+
+
+def save_lock(lock: Lock, lock_dir: Path | None = None) -> Path:
+    return write_lock_text(lock.device, lock_text(lock), lock_dir)
+
+
+def lock_digest(device_id: str, lock_dir: Path | None = None) -> str:
+    """sha256 of the device's lock file as it is now, or "" when it has none."""
+    import hashlib
+    try:
+        return hashlib.sha256(lock_path(device_id, lock_dir).read_bytes()).hexdigest()
+    except FileNotFoundError:
+        return ""
+
+
+def covers(lock: Lock | None, doc: dict) -> bool:
+    """Whether lock already holds every path the lock document doc locks, with the same
+    audio: a lock only ever gains paths, so this holds once doc (or a later lock) was saved."""
+    if lock is None:
+        return False
+    have = {(v["path"].lower(), v.get("md5")) for v in lock.files.values()}
+    return all((v["path"].lower(), v.get("md5")) in have for v in (doc.get("files") or {}).values())
 
 
 @dataclass(frozen=True)

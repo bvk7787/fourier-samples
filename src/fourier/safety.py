@@ -465,6 +465,10 @@ def check_master_contents(root, show: int = 10, also=()) -> None:
 # card sync
 # ---------------------------------------------------------------------------
 CARD_MARK = ".fourier-card"     # in the card folder: this card's id (sync skips dotfiles)
+# 3: every md5 in a card's state is one known for the card file's bytes. Format 2 also
+# recorded the render's md5 for card files it took as the same by size and time alone; its
+# state is read as old_state, until a sync records each file anew.
+CARD_RECORD = 3
 
 
 def card_record(device_id: str) -> Path:
@@ -505,7 +509,13 @@ def _load_cards(device_id: str) -> dict:
     except Exception:
         return {}
     cards = doc.get("cards") if isinstance(doc, dict) else None
-    return cards if isinstance(cards, dict) else {}     # the old one-card format isn't trusted
+    if not isinstance(cards, dict):
+        return {}                                       # the old one-card format isn't trusted
+    if doc.get("fourier_card_record") != CARD_RECORD:
+        for e in cards.values():                        # format 2: its md5s may not be the card's
+            if isinstance(e, dict):
+                e["old_state"] = _states(e.pop("state", None))
+    return cards
 
 
 def _card_entry(device_id: str | None, dest=None, volume=None) -> dict:
@@ -535,22 +545,17 @@ def _states(d) -> dict[str, list]:
     return out
 
 
-def synced_state(device_id: str | None, dest=None, volume=None) -> tuple[dict, dict]:
-    """(state, pending) earlier syncs recorded for this card folder: what each file they wrote
-    was when written ([size, mtime, md5]), and what a sync about to copy expected to write (a
-    copy that stops leaves either the old file or the new one in place)."""
+def synced_state(device_id: str | None, dest=None, volume=None) -> tuple[dict, dict, dict]:
+    """(state, pending, old) earlier syncs recorded for this card folder: what each file they
+    wrote was when written ([size, mtime, md5]); what a sync about to copy expected to write (a
+    copy that stops leaves either the old file or the new one in place); and the state format
+    2 recorded, whose md5 can be the render's for a card file that held other audio."""
     e = _card_entry(device_id, dest, volume)
-    return _states(e.get("state")), _states(e.get("pending"))
-
-
-def render_files(render_dir) -> set[str]:
-    render_dir = Path(render_dir)
-    return {p.relative_to(render_dir).as_posix() for p in render_dir.rglob("*")
-            if p.is_file() and not any(part.startswith(".") for part in p.relative_to(render_dir).parts)}
+    return _states(e.get("state")), _states(e.get("pending")), _states(e.get("old_state"))
 
 
 def record_card(device_id: str, render_dir, dest, volume, files, state: dict,
-                pending: dict | None = None) -> None:
+                pending: dict | None = None, old: dict | None = None) -> None:
     """Record what Fourier put in this card folder: the files it wrote (names) and, for each
     file whose contents it knows, [size, mtime, md5] as it left it."""
     cid = card_id(dest, create=True)
@@ -564,20 +569,13 @@ def record_card(device_id: str, render_dir, dest, volume, files, state: dict,
                   "volume": str(volume), "st_dev": st_dev, "render": str(render_dir),
                   "files": sorted(files),
                   "state": {k: state[k] for k in sorted(state) if k in files},
-                  "pending": {k: v for k, v in sorted((pending or {}).items())}}
+                  "pending": {k: v for k, v in sorted((pending or {}).items())},
+                  "old_state": {k: v for k, v in sorted((old or {}).items()) if k in files}}
     f = card_record(device_id)
     f.parent.mkdir(parents=True, exist_ok=True)
     tmp = f.with_suffix(".tmp")
-    tmp.write_text(json.dumps({"fourier_card_record": 2, "cards": cards}, indent=0))
+    tmp.write_text(json.dumps({"fourier_card_record": CARD_RECORD, "cards": cards}, indent=0))
     os.replace(tmp, f)
-
-
-def record_sync(device_id: str, render_dir, dest, volume, merge: bool = True) -> None:
-    """Record the render's files as Fourier's on this card. merge keeps what earlier syncs
-    recorded (a sync without --delete leaves those files on the card); a finished --delete
-    sync passes merge=False. The contents recorded for a file are kept."""
-    files = render_files(render_dir) | (synced_files(device_id, dest, volume) if merge else set())
-    record_card(device_id, render_dir, dest, volume, files, synced_state(device_id, dest, volume)[0])
 
 
 # ---------------------------------------------------------------------------
@@ -611,90 +609,230 @@ def card_files(dest) -> dict[str, Path]:
 
 
 class SyncPlan:
-    """What a sync does with each file. copy: the render's to write; same: already on the card
-    as rendered; kept: changed on the card since a sync wrote it, the render's unchanged;
-    conflicts: changed on the card and in the render; unknown: on the card, differing from the
-    render, with no record of a sync writing it; with delete, delete: files the render doesn't
-    have that a sync wrote and that are unchanged; kept_extra: such files that changed on the
-    card or have no record of their contents; locked: locked files the render couldn't hold."""
+    """What a sync does with each file. copy: the render's to write (replaced: those that
+    write over a card file); same: on the card with the render's contents; kept: changed on
+    the card since a sync wrote it, the render's unchanged; conflicts: changed on the card and
+    in the render; unknown: on the card, differing from the render, with no record of a sync
+    writing it; differ: files of the render with a format 2 record whose size and time are
+    the recorded ones and whose bytes are neither the render's nor the recorded ones (old
+    audio an older sync left, or an edit on the device: left until overwrite_changed); with
+    delete, delete: files the render doesn't have whose bytes are a sync's; kept_extra: such
+    files whose bytes aren't, or have no record; locked: locked files the render couldn't
+    hold. Neither of the last two is ever deleted, overwrite_changed or not. gone: files
+    earlier syncs wrote that aren't on the card any more (a delete that stopped). It also holds what record_sync needs: what earlier syncs to this
+    card recorded (known, state, pending, old) and the render's marker (rendered)."""
 
-    def __init__(self):
+    def __init__(self, device_id: str, render_dir, dest, volume, rendered: dict, pruning: bool):
+        self.device_id, self.volume = device_id, volume
+        self.render_dir, self.dest = Path(render_dir), Path(dest)
+        self.rendered = rendered               # the render's {file: [size, md5]}
+        self.pruning = pruning                 # a --delete sync
+        self.known = synced_files(device_id, dest, volume)
+        self.state, self.pending, self.old = synced_state(device_id, dest, volume)
         self.copy: list[str] = []
+        self.replaced: list[str] = []
         self.same: list[str] = []
         self.kept: list[str] = []
         self.conflicts: list[str] = []
         self.unknown: list[str] = []
+        self.differ: list[str] = []
         self.delete: list[str] = []
         self.kept_extra: list[str] = []
         self.locked: list[str] = []
-        self.md5: dict[str, str] = {}          # the render's md5 of each file it has
+        self.gone: list[str] = []
+
+    def summary(self) -> str:
+        """One line: what the sync did, and what it left on the card and why."""
+        line = (f"Copied {len(self.copy) - len(self.replaced)}, replaced {len(self.replaced)}, "
+                f"deleted {len(self.delete)}")
+        changed = len(self.kept) + len(self.conflicts) + len(self.kept_extra)
+        for n, what in ((changed, "kept {} changed on the card"),
+                        (len(self.differ), "kept {} that differ from an older Fourier's record"),
+                        (len(self.unknown), "left {} that " + ("isn't" if len(self.unknown) == 1
+                                                                else "aren't") + " Fourier's"),
+                        (len(self.locked), "kept {} locked")):
+            if n:
+                line += "; " + what.format(n)
+        return line
 
 
-def plan_sync(render_dir, rendered: dict, dest, state: dict, pending: dict, delete: bool = False,
-              overwrite_changed: bool = False, protected=()) -> SyncPlan:
+def ignores_case(dest, names) -> bool:
+    """Whether the card folder's file system ignores case, read once: the first file in
+    names (relative to dest) with a letter, under its swapped-case name, is the same file.
+    False when there's no such file to look at."""
+    for rel in names:
+        other = rel.swapcase()
+        if other != rel:
+            try:
+                return os.path.samefile(Path(dest) / rel, Path(dest) / other)
+            except OSError:
+                return False
+    return False
+
+
+def plan_sync(device_id: str, render_dir, rendered: dict, dest, volume, delete: bool = False,
+              overwrite_changed: bool = False, protected=(), log=None) -> SyncPlan:
     """What syncing render_dir (rendered: its marker's {file: [size, md5]}) into the card
-    folder dest does, given what earlier syncs recorded (synced_state). A card file counts as
-    the one a sync wrote when its size and time, or its size and md5, match the record. A
-    file changed on the card since is never replaced (overwrite_changed replaces it) nor
-    deleted."""
-    plan = SyncPlan()
-    render_dir, dest = Path(render_dir), Path(dest)
+    folder dest does, given what earlier syncs to this card recorded (synced_state).
+
+    A card file is the render's only when its contents are known to be: it was hashed in this
+    sync, or a sync recorded [size, mtime, md5] for it, no copy that stopped may have replaced
+    it since (pending), its size and mtime are still the recorded ones and that md5 is the
+    render's. Size and time alone prove nothing: a render can hold another sound at a path
+    with the same length and the same second. A card file is replaced or deleted only when
+    its hash shows it's still what a sync wrote (or meant to write, for a copy that stopped);
+    a file changed on the card since is kept (overwrite_changed replaces it), and never
+    deleted. An unchanged render's re-sync hashes nothing.
+
+    A format 2 record (old) is never proof of content: its md5 may be the render's for a card
+    file that held other audio, and an edit on the device can keep a file's size and time.
+    A file whose size and time are still the recorded ones is hashed: the render's bytes are
+    the render's, the recorded bytes are a sync's, and anything else is left as it is: in
+    differ until overwrite_changed replaces it, or, when the render dropped it, in kept_extra,
+    never deleted. One whose size or time moved is a
+    change on the card, as with any record. log says when that hashing starts and how far
+    it got. A record is looked up under another case only when the card ignores case."""
+    plan = SyncPlan(device_id, render_dir, dest, volume, rendered, delete)
     on_card = card_files(dest)
-    # a card's file system usually ignores case: a render's "Kick.wav" is the card's "kick.wav"
-    folded = {k.casefold(): k for k in on_card}
-    matched: set[str] = set()
+    # a card's file system usually ignores case: a render's "Kick.wav" is the card's "kick.wav",
+    # and its record can be under either spelling
+    fold = ignores_case(dest, on_card)
+    folded = {k.casefold(): k for k in on_card} if fold else {}
+    tables = [(t, {k.casefold(): v for k, v in t.items()} if fold else {})
+              for t in (plan.state, plan.pending, plan.old)]
     sums: dict[str, str] = {}
 
-    def card_md5(rel):
+    def recs(rel) -> list:
+        """The state, pending and old records of a card file: [state, pending, old], or None each."""
+        return [t[rel] if rel in t else ft.get(rel.casefold()) for t, ft in tables]
+
+    def untouched(rec, st) -> bool:
+        return rec is not None and (st.st_size, int(st.st_mtime)) == (rec[0], rec[1])
+
+    old_set: set[str] = set()
+
+    def card_md5(rel) -> str | None:
+        """The card file's md5; None for a file whose one record is a format 2 one with its
+        size or time moved: a change on the card, never read."""
+        state, pend, old = recs(rel)
+        if old is not None and state is None and pend is None and rel not in old_set:
+            return None
         if rel not in sums:
             sums[rel] = _md5(on_card[rel])
         return sums[rel]
 
-    def written_by_sync(rel, st) -> list:
-        """The records (state and pending) this card file matches."""
-        out = []
-        for rec in (state.get(rel), pending.get(rel)):
-            if rec and st.st_size == rec[0] and (int(st.st_mtime) == rec[1] or card_md5(rel) == rec[2]):
-                out.append(rec)
-        return out
+    def recorded_md5(rel, st) -> str | None:
+        """The md5 a sync recorded for this card file, while its size and mtime are as
+        recorded and no copy that stopped may have replaced it."""
+        state, pend, _old = recs(rel)
+        return state[2] if pend is None and untouched(state, st) else None
 
+    def as_written(rel, st) -> bool:
+        """Whether the card file is, by its hash, what a sync wrote or what a copy that stopped
+        meant to write."""
+        return any(r is not None and r[0] == st.st_size and card_md5(rel) == r[2] for r in recs(rel))
+
+    pairs = []                                  # (render file, card file or None)
     for rel in sorted(rendered):
-        size, md5 = rendered[rel][0], rendered[rel][1]
-        plan.md5[rel] = md5
         crel = rel if rel in on_card else folded.get(rel.casefold())
+        pairs.append((rel, crel))
+    matched = {crel for _rel, crel in pairs if crel}
+    extras = sorted(set(on_card) - set(rendered) - matched - set(protected)) if delete else []
+    stats = {k: on_card[k].stat() for k in sorted(matched | set(extras))}
+    old = [k for k in sorted(stats) if untouched(recs(k)[2], stats[k])]
+    old_set.update(old)
+    if old and log:
+        log(f"Checking the {len(old):,} files an older Fourier recorded on this card")
+    for i, k in enumerate(old, 1):              # hashed first, so the line above is true
+        card_md5(k)
+        if log and i % 500 == 0 and i < len(old):
+            log(f"  {i:,}/{len(old):,}")
+
+    for rel, crel in pairs:
+        size, md5 = rendered[rel][0], rendered[rel][1]
         if crel is None:
             plan.copy.append(rel)
             continue
-        matched.add(crel)
-        st = on_card[crel].stat()
-        if crel == rel and st.st_size == size \
-                and int(st.st_mtime) == int((render_dir / rel).stat().st_mtime):
-            plan.same.append(rel)                  # as rsync -rt would leave it
+        st = stats[crel]
+        if crel == rel and st.st_size == size and (recorded_md5(rel, st) == md5 or card_md5(rel) == md5):
+            plan.same.append(rel)                  # the render's bytes, recorded or hashed
             continue
-        ours = written_by_sync(crel, st)
-        if ours:
-            (plan.same if crel == rel and any(r[2] == md5 for r in ours) else plan.copy).append(rel)
-            continue
-        if crel == rel and st.st_size == size and card_md5(rel) == md5:
-            plan.same.append(rel)                  # the render's own bytes
-            continue
-        if overwrite_changed:
+        if overwrite_changed or as_written(crel, st):
             plan.copy.append(rel)
-        elif crel in state or crel in pending:
-            recs = [r for r in (state.get(crel), pending.get(crel)) if r]
-            (plan.kept if any(r[2] == md5 for r in recs) else plan.conflicts).append(rel)
+            plan.replaced.append(rel)
+            continue
+        if crel in old_set:
+            plan.differ.append(rel)
+            continue
+        found = [r for r in recs(crel) if r]
+        if found:
+            (plan.kept if any(r[2] == md5 for r in found) else plan.conflicts).append(rel)
         else:
             plan.unknown.append(rel)
     if delete:
-        keep = set(protected)
-        for rel in sorted(set(on_card) - set(rendered) - matched):
-            if rel in keep:
-                plan.locked.append(rel)
-            elif written_by_sync(rel, on_card[rel].stat()):
+        plan.locked = sorted((set(on_card) - set(rendered) - matched) & set(protected))
+        for rel in extras:
+            if as_written(rel, stats[rel]):
                 plan.delete.append(rel)
-            else:
+            else:                                  # only a sync's own bytes are ever deleted
                 plan.kept_extra.append(rel)
+        plan.gone = sorted(k for k in plan.known if k not in on_card and k.casefold() not in folded)
     return plan
+
+
+def record_sync(plan: SyncPlan, done: bool = False) -> None:
+    """Record a sync on this card (record_card); the only place a sync's record is made.
+
+    Before copying (done=False): every file earlier syncs wrote and every file of the render
+    count as Fourier's, and each file about to be copied is pending with the render's [size,
+    mtime, md5], so a copy that stops leaves each file known, and no record vouching for it.
+
+    After (done=True): a file copied or found the same is recorded as it is on the card now,
+    with the render's md5 (its bytes are the render's: hashed, vouched for by the record, or
+    just copied; copy_file_whole raises unless the whole file was written), and its other
+    records go, under any spelling. A file left alone keeps its earlier records, and a
+    deleted one leaves them. Without --delete the files earlier syncs wrote stay Fourier's:
+    they're still on the card."""
+    p = plan
+    if not done:
+        mtime = lambda rel: int(os.stat(p.render_dir / rel).st_mtime)
+        pending = {**p.pending, **{r: [p.rendered[r][0], mtime(r), p.rendered[r][1]] for r in p.copy}}
+        record_card(p.device_id, p.render_dir, p.dest, p.volume, p.known | set(p.rendered),
+                    p.state, pending=pending, old=p.old)
+        return
+    files = set(p.rendered) | set(p.kept_extra) | set(p.locked) | set(p.differ) \
+        | (set() if p.pruning else p.known)
+    files -= set(p.delete)
+    finished = {k.casefold() for k in (*p.copy, *p.same, *p.delete)}
+    left = lambda t: {k: v for k, v in t.items() if k in files and k.casefold() not in finished}
+    state = left(p.state)
+    for rel in p.copy + p.same:
+        st = os.stat(p.dest / rel)
+        state[rel] = [st.st_size, int(st.st_mtime), p.rendered[rel][1]]
+    record_card(p.device_id, p.render_dir, p.dest, p.volume, files, state, pending=left(p.pending),
+                old=left(p.old))
+
+
+def empty_folders_left(dest, deleted) -> list[str]:
+    """After a --delete sync: remove each folder that held a file in `deleted` (relative to
+    the card folder dest: the files this sync deleted, and the ones an earlier sync wrote
+    that are gone, as when a delete stopped before this sweep) and is empty now, and each
+    folder above it that this left empty, up to dest. A folder that never held one, or holds
+    anything (a folder of its own, even an empty one), stays. Returns the folders removed."""
+    dest = Path(dest)
+    todo = {PurePath(rel).parent for rel in deleted} - {PurePath(".")}
+    gone = []
+    while todo:
+        d = max(todo, key=lambda x: (len(x.parts), x.as_posix()))     # the innermost first
+        todo.discard(d)
+        try:
+            os.rmdir(dest / d)                     # only an empty folder goes
+        except OSError:
+            continue
+        gone.append(d.as_posix())
+        if d.parent != PurePath("."):
+            todo.add(d.parent)
+    return gone
 
 
 def _no_card_folder(vol) -> UnsafePath:
@@ -716,7 +854,9 @@ def check_card_dest(dest, volume, render_dir, delete: bool, device_id: str | Non
     that isn't the file-system root or the home folder, clear
     of Fourier's own places, the master, the releases and the library, and, for --delete,
     holding no file that isn't in this render or recorded by an earlier sync to this same
-    card (card_record): anything else is someone's own and is never deleted."""
+    card (card_record): anything else is someone's own and is never deleted. Folders are
+    never refused here: --delete removes only the ones its own deletes left empty
+    (empty_folders_left)."""
     vol = check_not_personal(volume, "the card volume")
     d = _resolve(dest)
     _card_layout(d, vol)

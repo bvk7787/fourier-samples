@@ -98,17 +98,17 @@ def _build(ctx, category, out_dir, do_all, rebuild_index,
         read_only_config(ctx)
     else:
         from ..demo import active as _demo_active
-        from ._app import hold_home
         if not no_scan and _demo_active() is None:
             from .ingest import require_sononym
             require_sononym(ctx)    # the scan reads Sononym's database: stop before anything
-        hold_home(ctx)
     from ..packs.curate import build_taxonomy
     from ..packs.curate_config import CATEGORIES
 
     from ..packs.ratings import harvest, live_master_dir
     out_dir = out_dir or live_master_dir() or _master_dir()
     if not dry_run:
+        from ._app import hold_home
+        hold_home(ctx, outputs=(out_dir,))      # before _check_build_target finishes a swap
         out_dir = _check_build_target(out_dir)
     # no category builds them all (as --all does); a dry run too
     if not category and not dry_run:

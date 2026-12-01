@@ -292,7 +292,8 @@ class Sandbox:
         env.update(HOME=str(self.user), FOURIER_HOME=str(self.home),
                    FOURIER_CURATED_DIR=str(self.master), FOURIER_LOCK_DIR=str(self.locks),
                    FOURIER_NO_AUDIO_CACHE="1",
-                   FOURIER_NO_RENDER_CACHE="1", **extra)
+                   FOURIER_NO_RENDER_CACHE="1", FOURIER_RUNS_DIR=os.environ["FOURIER_RUNS_DIR"],
+                   **extra)
         return env
 
     def run(self, *args, ok=True, **extra):

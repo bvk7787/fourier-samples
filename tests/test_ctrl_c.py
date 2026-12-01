@@ -46,7 +46,9 @@ def test_a_stop_during_a_render_says_the_previous_render_stays(monkeypatch, tmp_
                                   "--from", str(tmp_path / "master"), "--out", str(tmp_path / "r")])
     out = " ".join(r.output.split())
     assert r.exit_code == 130 and "Aborted!" not in out, r.output
-    assert "The previous render in" in out and "`fourier render m8_tracker` renders again" in out
+    assert "The previous render in" in out
+    assert (f"`fourier render m8_tracker --from {tmp_path / 'master'} --out {tmp_path / 'r'}` "
+            f"renders again") in out, out           # the command as given, its folders kept
 
 
 def test_a_stop_during_a_scan_says_to_scan_again(library, monkeypatch, tmp_path):

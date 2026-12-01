@@ -74,7 +74,7 @@ paths:
 | `audio.formats` | writes WAV when the list has `wav`, else AIFF (`.aif`) |
 | `audio.max_duration_s` | cuts a longer file there, with a 5 ms fade (never a single-cycle waveform) |
 | `audio.max_slices` | leaves out of the `SLICE` set the loops whose 16th-note grid needs more slices |
-| `paths.card_dir`, `root` | puts the render there on the card (`fourier sync`) |
+| `paths.card_dir`, `root` | puts the render there on the card (`fourier sync`); `root` is also the render's folder inside `<renders>/<device>` |
 | `paths.folder_depth` | 2: `CATEGORY/family/file`; 1: `CATEGORY/family__file` |
 | `paths.files_per_folder` | continues a full folder in numbered siblings (`punchy`, `punchy-2`, ...); `null`: no limit |
 | `paths.max_path_length` | the build sizes the master's names for it when the device is in `devices`; otherwise the render shortens what doesn't fit (below) |

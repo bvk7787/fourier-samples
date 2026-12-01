@@ -4,6 +4,7 @@ there, so a guard call removed from the CLI fails a test here."""
 import hashlib
 import json
 import os
+import shutil
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -763,6 +764,358 @@ def test_sync_keeps_a_differing_file_no_sync_recorded_writing(env, no_rsync):
     assert (card / "01_KICKS" / "a.wav").read_bytes() == edited
     res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r), "--overwrite-changed")
     assert res.exit_code == 0 and (card / "01_KICKS" / "a.wav").read_bytes() == b"01_KICKS/a.wav"
+
+
+T0 = 1_700_000_000         # the one second a render wrote its files in
+
+
+def _one_second(r, *rels):
+    """Give render files one mtime, as when the render pool converts them in the same second
+    or a render-cache hit keeps the first conversion's time."""
+    for rel in rels:
+        os.utime(r / rel, (T0, T0))
+
+
+def test_sync_replaces_audio_swapped_at_the_same_size_and_time(env, no_rsync):
+    """Two paths trade their audio between renders: the same names, sizes and mtime, other
+    bytes. Only the contents tell them apart, so the second sync puts the new audio on the
+    card."""
+    from fourier.packs.render import write_render_marker
+    a, b = "01_KICKS/a.wav", "01_KICKS/b.wav"
+    r = _render(env, files=(a, b))
+    _one_second(r, a, b)
+    write_render_marker(r, "m8_tracker")
+    vol = env.tmp / "CARD"
+    vol.mkdir()
+    assert _run(env, "sync", "m8_tracker", str(vol), "--from", str(r)).exit_code == 0
+    card = vol / "Samples" / "Fourier"
+    x, y = (r / a).read_bytes(), (r / b).read_bytes()
+    assert len(x) == len(y) and x != y
+    (r / a).write_bytes(y)
+    (r / b).write_bytes(x)
+    _one_second(r, a, b)
+    write_render_marker(r, "m8_tracker")
+    assert {int((card / f).stat().st_mtime) for f in (a, b)} == {T0}
+    res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r))
+    assert res.exit_code == 0, res.output
+    assert (card / a).read_bytes() == y and (card / b).read_bytes() == x
+
+
+def test_resyncing_an_unchanged_render_reads_no_card_file(env, no_rsync, monkeypatch):
+    """The usual re-sync: each card file's size and mtime are as the last sync recorded them
+    with the render's md5, so nothing is hashed."""
+    r, vol, card = _synced(env)
+    hashed = []
+    real = safety._md5
+    monkeypatch.setattr(safety, "_md5", lambda p: (hashed.append(p), real(p))[1])
+    res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r), "--delete")
+    assert res.exit_code == 0 and hashed == [], (res.output, hashed)
+
+
+def _edit_in_place(card, rel):
+    """Someone's change to a card file that keeps its size and mtime."""
+    p = card / rel
+    st = p.stat()
+    p.write_bytes(bytes(reversed(p.read_bytes())))
+    os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns))
+    return p.read_bytes()
+
+
+def _as_format2():
+    f = safety.card_record("m8_tracker")
+    rec = json.loads(f.read_text())
+    rec["fourier_card_record"] = 2
+    f.write_text(json.dumps(rec))
+
+
+def test_a_card_an_older_version_synced_is_checked_by_hashing(env, no_rsync, monkeypatch):
+    """Format 2 recorded the render's md5 for card files it took as the same by size and time
+    alone, and the device can edit a file in place keeping both, so its record proves
+    nothing. A file with its recorded size and time is hashed: the render's bytes are kept
+    and recorded anew, the recorded bytes are replaced when the render changed, and other
+    bytes (old audio, or an edit) are left and listed in red until --overwrite-changed. A file
+    whose size or time moved is a change on the card, as before."""
+    files = ("01_KICKS/a.wav", "01_KICKS/b.wav", "01_KICKS/c.wav", "01_KICKS/d.wav")
+    r, vol, card = _synced(env, files=files)
+    _as_format2()
+    mine = _edit_in_place(card, "01_KICKS/a.wav")     # old audio, or the device's edit: can't tell
+    edited = _device_edit(card, "01_KICKS/b.wav")
+    _rerender(r, "01_KICKS/c.wav", b"01_KICKS/C.WAV")
+    for args in (["--dry-run"], []):
+        res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r), *args)
+        out = _flat(res.output)
+        assert res.exit_code == (0 if args else 1), out              # a dry run lists, exits 0
+        assert "Checking the 3 files an older Fourier recorded on this card" in out, out
+        assert "(once)" not in out
+    assert (f"1 files differ from what an older Fourier recorded (01_KICKS/a.wav): an older sync may "
+            f"have left old audio there, or you edited them on the device. `fourier sync m8_tracker "
+            f"{vol} --from {r} --overwrite-changed` replaces them") in out, out
+    assert "replaced 1" in out and "1 file(s) changed on the card" in out and "01_KICKS/b.wav" in out, out
+    assert (card / "01_KICKS" / "a.wav").read_bytes() == mine
+    assert (card / "01_KICKS" / "b.wav").read_bytes() == edited
+    assert (card / "01_KICKS" / "c.wav").read_bytes() == b"01_KICKS/C.WAV"
+    res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r), "--overwrite-changed")
+    assert res.exit_code == 0 and (card / "01_KICKS" / "a.wav").read_bytes() == b"01_KICKS/a.wav", res.output
+    assert (card / "01_KICKS" / "b.wav").read_bytes() == b"01_KICKS/b.wav"     # asked: replaced too
+    hashed = []
+    real = safety._md5
+    monkeypatch.setattr(safety, "_md5", lambda p: (hashed.append(p), real(p))[1])
+    res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r))
+    assert res.exit_code == 0 and hashed == [] and "Checking" not in res.output, res.output
+
+
+@pytest.mark.parametrize("fmt", [2, 3])
+def test_sync_delete_never_removes_a_dropped_file_edited_on_the_card(env, no_rsync, fmt):
+    """A file the render dropped, edited on the card at the same size and time, stays with
+    --delete and with --delete --overwrite-changed, whatever the record's format: there's
+    no Trash on a card. It's listed as one to delete yourself, and nothing offers to replace
+    it."""
+    r, vol, card = _synced(env)
+    if fmt == 2:
+        _as_format2()
+    mine = _edit_in_place(card, "01_KICKS/b.wav")
+    r = _render(env, files=("01_KICKS/a.wav",))             # b retired
+    for extra in ([], ["--overwrite-changed"]):
+        res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r), "--delete", *extra)
+        out = _flat(res.output)
+        assert res.exit_code == 0 and (card / "01_KICKS" / "b.wav").read_bytes() == mine, out
+        assert "1 file(s) the render no longer has stayed on the card" in out and "01_KICKS/b.wav" in out, out
+        assert "Delete them from the card yourself" in out and "replaces them" not in out, out
+        assert "deleted 0; kept 1 changed on the card" in out, out
+
+
+def test_a_format2_file_no_sync_looks_at_isnt_checked(env, no_rsync):
+    """A file the render dropped, synced without --delete, is never read: no line about it."""
+    r, vol, card = _synced(env)
+    _as_format2()
+    r = _render(env, files=("01_KICKS/a.wav",))
+    outs = [_flat(_run(env, "sync", "m8_tracker", str(vol), "--from", str(r), *a).output)
+            for a in (["--dry-run"], [], [])]
+    assert "Checking the 1 files" in outs[0] and "Checking the 1 files" in outs[1], outs
+    assert "Checking" not in outs[2], outs
+
+
+def _stop_before_the_last_record(monkeypatch):
+    """The sync stops after its copies and deletes, before it records them (record_sync done)."""
+    real = safety.record_sync
+
+    def stop(plan, done=False):
+        if done:
+            raise KeyboardInterrupt
+        real(plan, done)
+    monkeypatch.setattr(safety, "record_sync", stop)
+
+
+def test_a_copy_that_stopped_leaves_no_trusted_record(env, no_rsync, monkeypatch):
+    """A swap at one size and second is copied, and the sync stops before recording it; then
+    the render goes back. The card file is pending, so the old record can't vouch for it: it's
+    hashed, and the first audio goes back on the card."""
+    from fourier.packs.render import write_render_marker
+    a, b = "01_KICKS/a.wav", "01_KICKS/b.wav"
+    r = _render(env, files=(a, b))
+    x, y = (r / a).read_bytes(), (r / b).read_bytes()
+
+    def render(da, db):
+        (r / a).write_bytes(da)
+        (r / b).write_bytes(db)
+        _one_second(r, a, b)
+        write_render_marker(r, "m8_tracker")
+    render(x, y)
+    vol = env.tmp / "CARD"
+    vol.mkdir()
+    assert _run(env, "sync", "m8_tracker", str(vol), "--from", str(r)).exit_code == 0
+    card = vol / "Samples" / "Fourier"
+    render(y, x)
+    with monkeypatch.context() as mp:
+        _stop_before_the_last_record(mp)
+        assert _run(env, "sync", "m8_tracker", str(vol), "--from", str(r)).exit_code != 0
+    assert (card / a).read_bytes() == y
+    render(x, y)
+    res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r))
+    assert res.exit_code == 0, res.output
+    assert (card / a).read_bytes() == x and (card / b).read_bytes() == y
+
+
+def test_a_delete_that_stopped_has_its_folders_removed_next_time(env, no_rsync, monkeypatch):
+    r, vol, card = _synced(env, files=("01_KICKS/a.wav", "02_SNARES/c.wav"))
+    (card / "MySongs").mkdir()
+    r = _render(env, files=("01_KICKS/a.wav",))
+    with monkeypatch.context() as mp:                   # stopped after its deletes
+        mp.setattr(safety, "empty_folders_left", lambda *a: (_ for _ in ()).throw(KeyboardInterrupt()))
+        assert _run(env, "sync", "m8_tracker", str(vol), "--from", str(r), "--delete").exit_code != 0
+    assert not (card / "02_SNARES" / "c.wav").exists()
+    res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r), "--delete")
+    assert res.exit_code == 0, res.output
+    assert {p.relative_to(card).as_posix() for p in card.rglob("*") if p.is_dir()} == {"01_KICKS", "MySongs"}
+
+
+def test_a_record_under_another_case_is_found(env, no_rsync, monkeypatch):
+    """A card's file system usually ignores case: the render renamed 01_kicks to 01_KICKS, the
+    card kept 01_kicks, and the last sync recorded the file under the render's spelling."""
+    monkeypatch.setattr(safety, "ignores_case", lambda *a: True)     # a FAT card
+    r, vol, card = _synced(env, files=("01_kicks/a.wav",))
+    f = safety.card_record("m8_tracker")
+    rec = json.loads(f.read_text())
+    e = rec["cards"][safety.card_id(card)]
+    e["state"] = {"01_KICKS/a.wav": e["state"]["01_kicks/a.wav"]}
+    e["files"] = ["01_KICKS/a.wav"]
+    f.write_text(json.dumps(rec))
+    rendered = {"01_KICKS/a.wav": [len(b"01_kicks/a.wav"), safety._md5(card / "01_kicks/a.wav")]}
+    plan = safety.plan_sync("m8_tracker", r, rendered, card, vol)
+    assert plan.unknown == [] and plan.copy == plan.replaced == ["01_KICKS/a.wav"]
+
+
+def test_a_sync_says_what_it_did(env, no_rsync):
+    r, vol, card = _synced(env, files=("01_KICKS/a.wav", "01_KICKS/b.wav", "02_SNARES/c.wav"))
+    _device_edit(card, "01_KICKS/b.wav")
+    r = _render(env, files=("01_KICKS/a.wav", "01_KICKS/b.wav", "02_SNARES/d.wav"))
+    _rerender(r, "01_KICKS/a.wav", b"new a")
+    res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r), "--delete")
+    out = _flat(res.output)
+    assert res.exit_code == 0, out
+    assert "Copied 1, replaced 1, deleted 1; kept 1 changed on the card" in out, out
+
+
+def test_a_sync_says_whose_files_it_left(env, no_rsync):
+    r, vol, card = _synced(env)
+    (card / "02_SNARES").mkdir()
+    (card / "02_SNARES" / "c.wav").write_bytes(b"my own snare")   # at a path the render has
+    (card / "Mine.wav").write_bytes(b"my own song")               # and one it doesn't
+    r = _render(env)
+    res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r))
+    out = _flat(res.output)
+    assert res.exit_code == 1, out
+    assert "Copied 0, replaced 0, deleted 0; left 1 that isn't Fourier's" in out, out
+    assert "4 audio files on the card, 3 in the render (1 the render doesn't have: 1 that isn't Fourier's)" in out, out
+
+
+def test_a_card_that_minds_case_keeps_records_apart(env, no_rsync):
+    """On a card folder that tells b.wav from B.wav, B.wav never gets b.wav's record."""
+    from fourier.packs.render import write_render_marker
+    r, vol, card = _synced(env)
+    _as_format2()
+    shutil.copy2(card / "01_KICKS" / "b.wav", card / "01_KICKS" / "B.wav")
+    mine = _edit_in_place(card, "01_KICKS/B.wav")           # the user's own, same size and time
+    r = _render(env, files=("01_KICKS/a.wav", "01_KICKS/b.wav", "01_KICKS/B.wav"))
+    (r / "01_KICKS" / "B.wav").write_bytes(b"render's new B")
+    write_render_marker(r, "m8_tracker")
+    assert not safety.ignores_case(card, ["01_KICKS/b.wav"])
+    res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r))
+    assert res.exit_code == 1 and (card / "01_KICKS" / "B.wav").read_bytes() == mine, res.output
+
+
+@pytest.mark.parametrize("render", ["unchanged", "changed in the same second", "changed later"])
+def test_a_card_file_edited_in_place_is_never_replaced_unasked(env, no_rsync, render):
+    """A card file a sync wrote, changed on the card with its size and mtime kept. While the
+    render's file is the one recorded, the record vouches for the card's bytes and the file is
+    left as it is, unread. Once the render changes, the card file is hashed before it would be
+    replaced: it's someone's change, so it's kept and listed, as any changed file is."""
+    from fourier.packs.render import write_render_marker
+    r, vol, card = _synced(env)
+    a = "01_KICKS/a.wav"
+    edited = _edit_in_place(card, a)
+    if render != "unchanged":
+        st = (r / a).stat()
+        (r / a).write_bytes(b"01_KICKS/A.WAV")               # new audio, the same length
+        t = st.st_mtime_ns + (0 if render == "changed in the same second" else 5 * 10**9)
+        os.utime(r / a, ns=(t, t))
+        write_render_marker(r, "m8_tracker")
+    res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r))
+    assert (card / a).read_bytes() == edited
+    if render == "unchanged":
+        assert res.exit_code == 0, res.output
+        return
+    out = _flat(res.output)
+    assert res.exit_code == 1 and "in the render too" in out and a in out, out
+    res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r), "--overwrite-changed")
+    assert res.exit_code == 0 and (card / a).read_bytes() == b"01_KICKS/A.WAV", res.output
+
+
+def test_sync_delete_keeps_a_file_edited_in_place(env, no_rsync):
+    r, vol, card = _synced(env)
+    edited = _edit_in_place(card, "01_KICKS/b.wav")
+    r = _render(env, files=("01_KICKS/a.wav",))               # b retired
+    res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r), "--delete")
+    out = _flat(res.output)
+    assert res.exit_code == 0 and "01_KICKS/b.wav" in out and "stayed on the card" in out, out
+    assert (card / "01_KICKS" / "b.wav").read_bytes() == edited
+
+
+def test_sync_delete_removes_only_the_folders_it_emptied(env, no_rsync):
+    r, vol, card = _synced(env, files=("01_KICKS/a.wav", "02_SNARES/c.wav", "03_PERC/deep/d.wav",
+                                       "09_QZV/e.wav"))
+    (card / "MySongs" / "wip").mkdir(parents=True)            # the user's own empty folders
+    (card / "01_KICKS" / "my_empty").mkdir()
+    (card / "09_QZV" / "mine").mkdir()                          # inside a folder the delete empties
+    (card / "03_PERC" / "deep" / "._d.wav").write_bytes(b"x")  # macOS's twin of a file that goes
+    r = _render(env, files=("01_KICKS/a.wav",))
+    res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r), "--delete")
+    assert res.exit_code == 0, res.output
+    folders = {p.relative_to(card).as_posix() for p in card.rglob("*") if p.is_dir()}
+    assert folders == {"01_KICKS", "01_KICKS/my_empty", "MySongs", "MySongs/wip", "09_QZV", "09_QZV/mine"}
+    assert set(_files(card)) == {"01_KICKS/a.wav", safety.CARD_MARK}
+
+
+def test_sync_keeps_its_record_only_through_record_sync(env, no_rsync, monkeypatch):
+    """The real sync makes its card record in safety.record_sync, before copying and after,
+    so the tests of record_sync test what sync does."""
+    calls, inside = [], []
+    real_sync, real_card = safety.record_sync, safety.record_card
+
+    def spy_sync(plan, done=False):
+        inside.append(done)
+        try:
+            real_sync(plan, done)
+        finally:
+            inside.pop()
+        calls.append(done)
+
+    def spy_card(*a, **k):
+        assert inside, "a card record made outside record_sync"
+        real_card(*a, **k)
+    monkeypatch.setattr(safety, "record_sync", spy_sync)
+    monkeypatch.setattr(safety, "record_card", spy_card)
+    r, vol, card = _synced(env)
+    assert calls == [False, True]
+    assert safety.synced_files("m8_tracker", card, vol) == {"01_KICKS/a.wav", "01_KICKS/b.wav"}
+
+
+def test_a_profile_with_a_root_folder_renders_and_syncs_without_from(env, no_rsync, monkeypatch):
+    """render writes <renders>/<device>/<paths.root>; sync, its recovery of a render stopped
+    between its renames and a --new-only folder all look there."""
+    import dataclasses
+    from fourier.cli import releases as cli_rel
+    from fourier.devices import loader
+    from fourier.packs import device_lock
+    from fourier.packs.render import _beside
+    from tests.regressions.test_render_regressions import _master as _wav_master
+    real = loader.DeviceLoader.load
+    monkeypatch.setattr(loader.DeviceLoader, "load",
+                        lambda self, d: dataclasses.replace(real(self, d), root="FOURIER"))
+    _wav_master(env.master, {"KICKS/dark/BD_01.wav": ("src/x", 60), "KICKS/dark/BD_02.wav": ("src/y", 90)})
+    res = _run(env, "render", "m8_tracker")
+    assert res.exit_code == 0, res.output
+    renders = env.home / "Music" / "FourierRenders" / "m8_tracker"
+    base = renders / "FOURIER"
+    assert (base / ".fourier-render").is_file()
+    vol = env.tmp / "CARD"
+    vol.mkdir()
+    res = _run(env, "sync", "m8_tracker", str(vol))
+    assert res.exit_code == 0, res.output
+    card = vol / "Samples" / "Fourier" / "FOURIER"
+    want = {"01_KICKS/dark__BD_01.wav", "01_KICKS/dark__BD_02.wav"}   # root is one of 2 levels
+    assert set(_files(card)) == want | {safety.CARD_MARK}
+    os.rename(base, _beside(base, "old"))                   # a render stopped between its renames
+    res = _run(env, "sync", "m8_tracker", str(vol))
+    assert res.exit_code == 0 and "previous render is back at" in _flat(res.output), res.output
+    lock = SimpleNamespace(files={"k": {"path": "01_KICKS/dark__BD_02.wav", "release": "v2"}})
+    monkeypatch.setattr(device_lock, "load_lock", lambda *a, **k: lock)
+    cli_rel._new_only("m8_tracker", "v2", str(renders), str(base))
+    new = Path(str(renders) + "-new-in-v2")
+    assert (new / "FOURIER" / ".fourier-render").is_file()
+    res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(new))
+    assert res.exit_code == 0, res.output
+    assert set(_files(card)) == want | {safety.CARD_MARK}
 
 
 def test_a_card_copy_that_stops_leaves_the_file_whole(tmp_path, monkeypatch):

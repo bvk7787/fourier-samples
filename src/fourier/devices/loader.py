@@ -141,6 +141,12 @@ class DeviceProfile:
     def mono(self) -> bool:
         return self.channels == "mono"
 
+    def render_folder(self, out_dir) -> Path:
+        """Where a render for this device sits in out_dir (render's --out, sync's --from): in
+        its paths.root folder when the profile sets one, as on the card."""
+        root = (self.root or "").strip("/")
+        return Path(out_dir) / root if root else Path(out_dir)
+
     @classmethod
     def from_dict(cls, raw: dict, path: Path | None = None) -> DeviceProfile:
         # the package's own profiles by name; one of yours by its whole path, to open and fix

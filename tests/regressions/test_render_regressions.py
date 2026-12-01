@@ -177,3 +177,157 @@ def test_resample_preserves_exact_length(tmp_path):
     dst = tmp_path / "out.wav"
     E._convert_and_copy(src, dst, 48000, 16, True, dither=False)
     assert sf.info(str(dst)).frames == 192000
+
+
+# --- the device lock commits with the render -----------------------------------------------
+
+def _releases(tmp_path, monkeypatch, bad=False):
+    """v2 (two kicks, the second unreadable when bad) and v3 (the first and a third) under
+    releases/."""
+    rel_root = tmp_path / "releases"
+    monkeypatch.setattr(releases, "RELEASES_ROOT", str(rel_root))
+    v2 = _master(rel_root / "v2", {"KICKS/dark/BD_01.wav": ("src/bd1", 60),
+                                   "KICKS/dark/BD_02.wav": ("src/bd2", 70)})
+    if bad:
+        (v2 / "KICKS/dark/BD_02.wav").write_bytes(b"RIFF\x00\x00\x00\x00WAVEjunk")
+    v3 = _master(rel_root / "v3", {"KICKS/dark/BD_01.wav": ("src/bd1", 60),
+                                   "KICKS/dark/BD_03.wav": ("src/bd3", 80)})
+    return v2, v3
+
+
+def _locked(locks, release=None):
+    lock = L.load_lock("m8_bh", locks)
+    return sorted(v["path"] for v in (lock.files.values() if lock else ())
+                  if release is None or v["release"] == release)
+
+
+def test_a_failed_release_render_leaves_the_device_lock_as_it_was(tmp_path, monkeypatch):
+    """`render --release` saved the lock before its failed check discarded the render: the
+    lock held BD_01 for v2, so v3's render (and --new-only) left BD_01 off the device."""
+    v2, v3 = _releases(tmp_path, monkeypatch, bad=True)
+    locks = tmp_path / "locks"
+    r = R.render_master_to_device(v2, _dev(), tmp_path / "r", log=_quiet, release="v2",
+                                  lock_dir=locks)
+    assert r["failed"] == 1 and r["replaced"] is False
+    assert L.load_lock("m8_bh", locks) is None
+    R.render_master_to_device(v3, _dev(), tmp_path / "r", log=_quiet, release="v3",
+                              lock_dir=locks)
+    assert _locked(locks, "v3") == ["01_KICKS/dark/BD_01.wav", "01_KICKS/dark/BD_03.wav"]
+
+
+def test_a_stop_before_the_render_moves_in_leaves_the_device_lock_as_it_was(tmp_path, monkeypatch):
+    v2, v3 = _releases(tmp_path, monkeypatch)
+    locks = tmp_path / "locks"
+    R.render_master_to_device(v2, _dev(), tmp_path / "r", log=_quiet, release="v2", lock_dir=locks)
+    before = L.lock_path("m8_bh", locks).read_bytes()
+
+    def stopped(*a, **k):
+        raise KeyboardInterrupt
+    monkeypatch.setattr(R, "put_render_in_place", stopped)
+    try:
+        R.render_master_to_device(v3, _dev(), tmp_path / "r", log=_quiet, release="v3",
+                                  lock=L.load_lock("m8_bh", locks), lock_dir=locks)
+    except KeyboardInterrupt:
+        pass
+    assert L.lock_path("m8_bh", locks).read_bytes() == before
+    assert R.settle_lock(tmp_path / "r", "m8_bh", locks) is None      # the v2 render: settled
+
+
+def _stop_after_move_in(tmp_path, monkeypatch, master, release, locks):
+    """A release render stopped between moving in and saving its lock (the one window left)."""
+    real = R.commit_lock
+
+    def stopped(*a, **k):
+        raise KeyboardInterrupt
+    monkeypatch.setattr(R, "commit_lock", stopped)
+    try:
+        R.render_master_to_device(master, _dev(), tmp_path / "r", log=_quiet, release=release,
+                                  lock=L.load_lock("m8_bh", locks), lock_dir=locks)
+    except KeyboardInterrupt:
+        pass
+    monkeypatch.setattr(R, "commit_lock", real)
+    assert (tmp_path / "r" / R.RENDER_LOCK).is_file()
+
+
+def test_a_render_stopped_before_its_lock_was_saved_is_finished_by_the_next_render(tmp_path, monkeypatch):
+    """The render is in place and its lock isn't saved: the next render of that folder saves
+    it first, so v3 keeps BD_01 and BD_02 where v2 put them."""
+    v2, v3 = _releases(tmp_path, monkeypatch)
+    locks = tmp_path / "locks"
+    _stop_after_move_in(tmp_path, monkeypatch, v2, "v2", locks)
+    assert L.load_lock("m8_bh", locks) is None
+    monkeypatch.setattr(R.DeviceLoader, "load", lambda self, device_id: _dev())
+    said = []
+    R.render_device("m8_bh", v3, tmp_path / "r", log=said.append, release="v3", lock_dir=locks)
+    assert any("stopped before it saved the device lock; saved it now" in m for m in said), said
+    assert _locked(locks, "v2") == ["01_KICKS/dark/BD_01.wav", "01_KICKS/dark/BD_02.wav"]
+    assert _locked(locks, "v3") == ["01_KICKS/dark/BD_03.wav"]
+    assert not (tmp_path / "r" / R.RENDER_LOCK).exists()
+
+
+def test_a_render_whose_lock_was_never_saved_stops_once_the_lock_moved_on(tmp_path, monkeypatch):
+    """Its lock was never saved and another render changed the lock since: its new paths
+    aren't reserved, so it can't be finished, and a sync of it must stop."""
+    v2, v3 = _releases(tmp_path, monkeypatch)
+    locks = tmp_path / "locks"
+    _stop_after_move_in(tmp_path, monkeypatch, v2, "v2", locks)
+    R.render_master_to_device(v3, _dev(), tmp_path / "other", log=_quiet, release="v3",
+                              lock_dir=locks)
+    lock_now = L.lock_path("m8_bh", locks).read_bytes()
+    import pytest
+    with pytest.raises(R.LockNotSaved, match="never saved.*render m8_bh again"):
+        R.settle_lock(tmp_path / "r", "m8_bh", locks)
+    assert L.lock_path("m8_bh", locks).read_bytes() == lock_now
+
+
+def test_a_render_into_a_folder_another_device_left_unsaved_saves_that_lock(tmp_path, monkeypatch):
+    """Two devices sharing one --out: a render for the second replaced the first's render
+    whose lock was still to save, and that lock was lost."""
+    v2, v3 = _releases(tmp_path, monkeypatch)
+    locks = tmp_path / "locks"
+    _stop_after_move_in(tmp_path, monkeypatch, v2, "v2", locks)
+    other = DeviceProfile(device_id="other", name="Other", sample_rate=44100, bit_depth=16,
+                          channels="mono", folder_depth=2, max_path_length=127, card_dir="/S")
+    monkeypatch.setattr(R.DeviceLoader, "load", lambda self, device_id: other)
+    said = []
+    R.render_device("other", v3, tmp_path / "r", log=said.append, lock_dir=locks)
+    assert any("for m8_bh stopped before it saved the device lock; saved it now" in m
+               for m in said), said
+    assert _locked(locks, "v2") == ["01_KICKS/dark/BD_01.wav", "01_KICKS/dark/BD_02.wav"]
+
+
+def test_the_lock_is_saved_before_the_previous_render_is_removed(tmp_path, monkeypatch):
+    """put_render_in_place removed the previous render before the lock was saved, so an
+    error removing it left the new render in place with its lock unsaved."""
+    v2, v3 = _releases(tmp_path, monkeypatch)
+    locks = tmp_path / "locks"
+    R.render_master_to_device(v2, _dev(), tmp_path / "r", log=_quiet, release="v2", lock_dir=locks)
+    real = R.shutil.rmtree
+
+    def refused(p, *a, **k):
+        if str(p).endswith("fourier-old"):
+            raise PermissionError(13, "Permission denied", str(p))
+        return real(p, *a, **k)
+    monkeypatch.setattr(R.shutil, "rmtree", refused)
+    import pytest
+    with pytest.raises(PermissionError):
+        R.render_master_to_device(v3, _dev(), tmp_path / "r", log=_quiet, release="v3",
+                                  lock=L.load_lock("m8_bh", locks), lock_dir=locks)
+    assert R.read_render_marker(tmp_path / "r")["release"] == "v3"
+    assert not (tmp_path / "r" / R.RENDER_LOCK).exists()
+    assert _locked(locks, "v3") == ["01_KICKS/dark/BD_03.wav"]
+
+
+def test_a_discarded_render_says_no_done(tmp_path, monkeypatch):
+    """A render with a failed file printed "DONE ... -> <render>" before "discarded"."""
+    v2, _ = _releases(tmp_path, monkeypatch, bad=True)
+    said = []
+    r = R.render_master_to_device(v2, _dev(), tmp_path / "r", log=said.append, release="v2",
+                                  lock_dir=tmp_path / "locks")
+    assert r["replaced"] is False
+    assert not [m for m in said if m.startswith("DONE")], said
+    said.clear()
+    v2, _ = _releases(tmp_path / "ok", monkeypatch)
+    R.render_master_to_device(v2, _dev(), tmp_path / "r2", log=said.append, release="v2",
+                              lock_dir=tmp_path / "locks2")
+    assert said[-1].startswith("DONE m8_bh: 2 audio files"), said

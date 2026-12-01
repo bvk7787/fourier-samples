@@ -11,7 +11,8 @@
    scaled budget, and pass verify.
 3. Replaces the CLAP text encoder with a deterministic stand-in (no torch, no model).
 4. Runs `fourier build --all --no-scan` with small budgets from
-   tests/golden/synthetic.toml (size = "fixed"), into <work>/out/FourierCurated.
+   tests/golden/synthetic.toml (size = "fixed"), into <work>/out/FourierCurated. The config
+   is copied to <work>/fourier.toml with every [output] folder under <work>/out.
 
 --own then reads Fourier's own analysis (`fourier tools analyze --only own`) and builds again.
 With --check both builds must equal the golden: Fourier's own analysis moves no pick.
@@ -32,6 +33,18 @@ sys.path.insert(0, str(ROOT / "src"))
 
 # the stand-in analysis and CLAP text encoder `fourier demo` uses too
 from fourier.demo import fake_embed_text, fill_db, unit  # noqa: E402,F401
+
+
+def work_config(work: Path, scale: bool = False) -> Path:
+    """<work>/fourier.toml: synthetic.toml (with scale, the code's defaults) and every [output]
+    folder under <work>/out, so the build never names (or locks) a real one."""
+    config = work / "fourier.toml"
+    text = ("# the code's defaults: budgets scaled to the library\n" if scale
+            else (HERE / "synthetic.toml").read_text())
+    out = work / "out"
+    config.write_text(text + f'\n[output]\nmaster = "{out / "FourierCurated"}"\n'
+                             f'renders = "{out / "FourierRenders"}"\npublish = "{out / "Fourier"}"\n')
+    return config
 
 
 def library_fingerprint(root) -> dict:
@@ -260,10 +273,7 @@ def main(argv=None) -> int:
     home, lib, out = work / "home", work / "lib" / "SampleLibrary", work / "out" / "FourierCurated"
     for d in (home, lib, out.parent, work / "locks"):
         d.mkdir(parents=True, exist_ok=True)
-    config = HERE / "synthetic.toml"
-    if a.scale:                   # the code's budgets, scaled to the library
-        config = work / "fourier.toml"
-        config.write_text("# the code's defaults: budgets scaled to the library\n")
+    config = work_config(work, a.scale)
     os.environ.update(FOURIER_HOME=str(home), FOURIER_CURATED_DIR=str(out),
                       FOURIER_LOCK_DIR=str(work / "locks"), FOURIER_CONFIG=str(config),
                       FOURIER_LIBRARY=str(lib))

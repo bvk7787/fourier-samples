@@ -117,12 +117,16 @@ pp. 10-11), so to replace a load, delete that folder in Transfer first. Keep the
 
 **M8 and other SD cards.** `fourier sync m8_tracker /Volumes/M8` copies the render into the
 profile's card folder (`/Samples/Fourier` on the M8), without the `._` files macOS leaves, and
-later syncs copy only what changed.
+later syncs copy only the files whose contents changed. They compare md5s, and a file left as the
+last sync wrote it isn't read again.
 
 - A file the device changed since the last sync (slice points the M8 saved) is kept and listed;
   `--overwrite-changed` replaces it.
+- On a card an older Fourier synced, a file that differs from what it recorded may be old audio
+  that version left or your edit, so it's listed in red and left until `--overwrite-changed`.
 - `--delete` also removes files the render no longer has, but only unchanged files a sync put
-  there. A file neither the render nor a sync made stops it.
+  there, and only the folders that leaves empty. A file neither the render nor a sync made
+  stops it.
 - Sync copies only a finished render. A render is written beside the previous one and replaces
   it once it finishes, so it needs room for both.
 
