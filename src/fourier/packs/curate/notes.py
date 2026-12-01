@@ -21,6 +21,7 @@ from ...metadata.rows import fetch, sample_select
 from ...metadata import resolve as _resolve   # which source each value the build uses came from
 from .. import identity as _id   # what counts as the same sound (four tiers)
 from ..naming import note_name as _note_name
+from ...metadata.names import _NOTE_TOKEN, _note_hits   # (the notes a name states)
 
 
 def _pack_key2(path):
@@ -347,15 +348,6 @@ def _under_folder(folder):
 
 
 _PC = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
-# a note with its octave: on its own ("C#3", "Cs4") or glued to a lowercase patch name
-# ("warmpadF#3"; not after a capital, so a model code isn't a note), or lowercase with a
-# sharp ("g#3"), or lowercase as the name's last token ("Pad_e3", "Qz_b1") or before a
-# sampler's hex code ending it ("Pad_g#36b00ff"). Not inside a vendor code either: never
-# after a digit, and a word boundary after it, so a code's letters don't read as the root
-# ("XY4zork_03" has no note)
-_NOTE_TOKEN = re.compile(r"(?<![A-Z0-9])(?<![A-Za-z][A-Z])([A-G])(#|b|s)?(-?\d)(?![0-9A-Za-z])"
-                         r"|(?<![A-Za-z0-9])([a-g])(#)(\d)(?![0-9A-Za-z])"
-                         r"|(?<![A-Za-z0-9#])([a-g])(#|b|s)?(\d)(?:(?=[0-9a-f]*[a-f])[0-9a-f]{4,8})?$")
 # a bare key with an accidental as its own token ("Stab C#", "Chord F# 01")
 _KEY_TOKEN = re.compile(r"(?<![A-Za-z0-9#])([A-G])(#|b)(?![A-Za-z0-9#])")
 _CHORD_TOKEN = re.compile(r"(?<![A-Za-z])([A-G])(#|b)?(?:maj|min|m(?![a-z])|dim|aug|sus\d?|add\d+|M7|6|7|9|11|13)(?![a-z])")
@@ -366,17 +358,6 @@ def _note_of(g):
     without a hex code after it; the letter as the name writes it."""
     k = 1 if g.group(1) else 4 if g.group(4) else 7
     return g.group(k), g.group(k + 1), g.group(k + 2), g.start(k), g.end(k + 2)
-
-
-def _note_hits(probe):
-    """The notes a name (with "_" as spaces) states: _NOTE_TOKEN's matches, less a pack or
-    device code leading the name (a letter and a digit before a separator: "E7 qzv 052 e3",
-    "G5 Zorbs 08"). A name that really starts with its note loses little: a measured root
-    (Sononym's, pYIN's) still takes it to C."""
-    m = list(_NOTE_TOKEN.finditer(probe))
-    if m and m[0].start() == 0 and m[0].end() == 2 and probe[2:3] in (" ", "-"):
-        m = m[1:]
-    return m
 
 
 def _name_multi_note(name):

@@ -57,8 +57,10 @@ def test_acoustic_and_piano_leave_a_folder_named_drum_hit(monkeypatch):
         assert why.get("drum_folder") == {1: "TOMS"}, why
 
 
-def test_why_homes_a_folder_named_drum_hit_with_the_drums(tmp_path):
+def test_why_homes_a_folder_named_drum_hit_with_the_drums(tmp_path, monkeypatch):
     from fourier.packs.why import explain_row
+
+    from .test_why import route_one
 
     from .test_routing_names import _Row, HOME_FIELDS
     canon, tags = TOM
@@ -69,9 +71,11 @@ def test_why_homes_a_folder_named_drum_hit_with_the_drums(tmp_path):
                  classes=["OneShot"], canonical=sorted(canon), ableton_tags=list(tags), categories=[],
                  duration_s=0.4, n_events=1)
         return _Row(**d)
-    w = explain_row(row("Acme/Qzv/Drum_Hits/017_QXV.WAV"), store_path=str(tmp_path / "none.json"))
+    r = row("Acme/Qzv/Drum_Hits/017_QXV.WAV")
+    w = explain_row(r, route_one(r, monkeypatch), store_path=str(tmp_path / "none.json"))
     assert w.decided == ("drum_folder", "TOMS"), w.matched
-    w = explain_row(row("Acme/Qzv/Timpani/017_QXV.WAV"), store_path=str(tmp_path / "none.json"))
+    r = row("Acme/Qzv/Timpani/017_QXV.WAV")
+    w = explain_row(r, route_one(r, monkeypatch), store_path=str(tmp_path / "none.json"))
     assert w.decided[1] == "ACOUSTIC", w.matched
 
 

@@ -1,7 +1,7 @@
 """Name rules that misread a pack's prefix, an ID token or a mic tag: drum abbreviations glued to
 a number and more letters, chord qualities inside a random ID, the "+OH" overhead tag in a hat's
 name, a closed hat in a kit's open-hat slot, Live's own render folders, and drum names that an
-acoustic or organ reservation took (rules._drum_name_wins: compute_homes and why)."""
+acoustic or organ reservation took (rules._drum_name_wins: compute_homes, which why reads)."""
 import os
 import re
 from collections import namedtuple
@@ -130,9 +130,12 @@ def _row(fn, canon, tags):
     ("Tom Qzv Zx.wav", {"class.oneshot"}, ["Electric Guitar", "One Shot"], "ACOUSTIC"),
     ("Chimes Kick Qv.wav", {"class.oneshot", "lead"}, ["One Shot"], "ACOUSTIC"),
 ])
-def test_why_puts_the_drum_rule_ahead_of_the_reservations(tmp_path, fn, canon, tags, want):
+def test_why_puts_the_drum_rule_ahead_of_the_reservations(tmp_path, monkeypatch, fn, canon, tags, want):
     from fourier.packs.why import explain_row
-    w = explain_row(_row(fn, canon, tags), store_path=str(tmp_path / "none.json"))
+
+    from .test_why import route_one
+    r = _row(fn, canon, tags)
+    w = explain_row(r, route_one(r, monkeypatch), store_path=str(tmp_path / "none.json"))
     assert w.decided[1] == want, w.matched
 
 

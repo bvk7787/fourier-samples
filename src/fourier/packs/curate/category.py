@@ -173,6 +173,7 @@ def update_build_manifest(out_dir, category, summary, file_entries):
     if summary.get("scale"):
         doc["scale"] = summary["scale"]
     manifests.write(mpath, doc)
+    why_log.stamp_routes(out_dir, doc["generated"])   # the routes are this build's
 
 
 def merge_manifest(out_dir, results):
@@ -207,6 +208,7 @@ def merge_manifest(out_dir, results):
     else:
         doc.pop("scale", None)
     manifests.write(mpath, doc)
+    why_log.stamp_routes(out_dir, doc["generated"])   # the routes are this build's
 
 
 def _scale_doc(scale) -> dict:
@@ -229,15 +231,18 @@ def left_out_doc(category, status, n, floor, stats, why, **extra) -> dict:
     found and kept, its minimum, and why each candidate it left out was left out. A reason
     the selection's stats don't count (a set's cap, one note per C, ...) counts its files."""
     readmitted = why.get(why_log.READMITTED) or {}
+    admitted = why.get(why_log.ADMITTED) or {}
+    marks = (why_log.READMITTED, why_log.ADMITTED)
     counts = {k: int(v) for k, v in stats.items() if isinstance(v, int) and v}
     counts.update({k: len(ids) for k, ids in why.items()
-                   if ids and k not in counts and k != why_log.READMITTED})
+                   if ids and k not in counts and k not in marks})
     return dict(category=category, status=status, kept=n, need=floor,
                 found=int(stats.get("total", 0)),
                 counts=counts,
                 out={reason: {str(k): v for k, v in ids.items()} for reason, ids in why.items()
-                     if ids and reason != why_log.READMITTED},
+                     if ids and reason not in marks},
                 **({"readmitted": {str(k): v for k, v in readmitted.items()}} if readmitted else {}),
+                **({"admitted": {str(k): v for k, v in admitted.items()}} if admitted else {}),
                 **extra)
 
 
@@ -422,7 +427,7 @@ def _load_clap(b: _Category, rebuild_index, homes, support, votes) -> None:
     b.id2row = id2row = {int(i): r for r, i in enumerate(ids)}
 
     if homes is None or support is None:
-        homes, support, votes = _get_homes(session, emb_n, id2row, log)
+        homes, support, votes = _get_homes(session, emb_n, id2row, log, b.out_dir)
     b.votes = votes or {}
     b.homes, b.support = homes, support
     _vendors.prepare(session)            # each library folder's layout (vendors = "auto" only)
@@ -1143,7 +1148,7 @@ def _finish_category(b: _Category, return_entries):
     _picked = {e["src"] for e in file_entries}
     # (a candidate a step after the selection left out has that step's reason: a set's cap,
     # one note per C, a copy; the rest the folders' picks passed over)
-    _said = {i for got in _why.values() for i in got}
+    _said = {i for k, got in _why.items() if k != why_log.ADMITTED for i in got}
     _why["over_budget"] = {r["id"]: None for r in rec if r["path"] not in _picked and r["id"] not in _quiet_ids
                            and r["id"] not in _said}
     if _quiet_ids:

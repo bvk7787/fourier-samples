@@ -12,9 +12,9 @@ from functools import lru_cache
 
 import numpy as np
 
-from ..curate_config import TEMPO_FOLD_RANGE, BPM_NAME_RE, BPM_KEY_NAME_RE
-from ..limits import NAME_TEMPO_TOL_MS   # (verify's too)
-from ...places import library_rel
+from .curate_config import TEMPO_FOLD_RANGE, BPM_NAME_RE, BPM_KEY_NAME_RE
+from .limits import NAME_TEMPO_TOL_MS   # (verify's too)
+from ..places import library_rel
 
 
 # ---------------------------------------------------------------------------
@@ -135,7 +135,7 @@ def _quiet_ends(path):
     """(seconds of silence before the first sound, seconds of digital silence after the last
     sample above it) of an audio file (LOOP_QUIET_DB, LOOP_PAD_DBFS); (0, 0) when it can't be
     read here or is a cloud drive's placeholder (never downloaded for this)."""
-    from ... import platforms
+    from .. import platforms
     try:
         st = os.stat(path)
     except (OSError, TypeError, ValueError):
@@ -185,7 +185,7 @@ def _silent_share(path):
     """The share of a loop that is silence (LOOP_SILENT_DB): before its first and after its last
     sound, and its longest silent stretch inside. 0.0 when it can't be read here or is a cloud
     drive's placeholder (never downloaded for this)."""
-    from ... import platforms
+    from .. import platforms
     try:
         st = os.stat(path)
     except (OSError, TypeError, ValueError):

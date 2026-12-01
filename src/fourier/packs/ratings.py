@@ -218,7 +218,7 @@ def _renamed_category(category, path, verdict):
     from .curate_config import ORCH_PACK_EXCLUDE, RENAMED_CATEGORIES
     new = RENAMED_CATEGORIES[category]
     if category in ("MALLETS", "BELLS") and verdict == "keep":
-        from .curate import _pack_of
+        from .rules import _pack_of
         pack = _pack_of(None, path or "")
         if ORCH_PACK_EXCLUDE.search(pack if pack != "?" else ""):
             return "SYNTH"

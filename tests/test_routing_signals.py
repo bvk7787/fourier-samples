@@ -1,6 +1,6 @@
 """Routing where the name alone misleads, so other signals decide: a pack's drum-abbreviation
 prefix against the folder that names the drum, the word "Oh" and a voice folder's "oh", a drum
-word beside a tonal sound's word (rules._drum_named_in: compute_homes, why and verify); loops of
+word beside a tonal sound's word (rules._drum_named_in: compute_homes and verify); loops of
 bass, music or effects that Live tags "Drum Loop", and sample chains, out of the drum loops
 (rules._not_drum_loop, SAMPLE_CHAIN_PATH_RE); an FX folder's lasers and noise out of PADS
 (rules._fx_folder_veto); and a Live Set's recordings as demo paths."""
@@ -80,11 +80,15 @@ def test_a_drum_word_beside_a_tonal_word(fn, votes, want):
     assert rules._drum_named_in(fn, f"Acme/Pack/Vqx/{fn}", *votes) == want, fn
 
 
-def test_why_reads_the_classifiers_as_the_build_does(tmp_path):
+def test_why_reads_the_classifiers_as_the_build_does(tmp_path, monkeypatch):
     from fourier.packs.why import explain_row
-    w = explain_row(_row("Vqx String Snares Zq.wav", *PAD), store_path=str(tmp_path / "none.json"))
+
+    from .test_why import route_one
+    r = _row("Vqx String Snares Zq.wav", *PAD)
+    w = explain_row(r, route_one(r, monkeypatch), store_path=str(tmp_path / "none.json"))
     assert "drum_name" not in {m[0] for m in w.matched}, w.matched
-    w = explain_row(_row("Vqx String Snares Zq.wav", *SNARE), store_path=str(tmp_path / "none.json"))
+    r = _row("Vqx String Snares Zq.wav", *SNARE)
+    w = explain_row(r, route_one(r, monkeypatch), store_path=str(tmp_path / "none.json"))
     assert w.decided == ("drum_name", "SNARES"), w.matched
 
 

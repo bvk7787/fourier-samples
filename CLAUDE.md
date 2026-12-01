@@ -36,15 +36,18 @@ routing in `homes.py`, a gate in `gate.py` or `guards.py`, families and picks in
 DSP in `audio.py` (the list is in `packs/curate/__init__.py`).
 
 [docs/curation.md](docs/curation.md) has the rules each stage applies; `fourier why <name>`
-replays them for one file from the why log (`packs/why_log.py`).
+explains one file from what the build recorded (`packs/why_log.py`): the rule that decided its
+home, and why each category left it out. It runs no rule of its own: a new routing rule
+records itself with `say` where `route_rows` applies it, and gets a line in `packs/why.py`'s
+PRECEDENCE.
 
 ## Where things are
 
 | Path | What it holds |
 |------|---------------|
 | `src/fourier/cli/` | One module per command group. `_app.py` is the root group; `setup.py` is setup, demo and doctor. |
-| `src/fourier/packs/` | Curation and everything after it: curate, curate_config, rules, naming, sets, verify, why, releases, render, device_lock, ratings. |
-| `src/fourier/packs/curate/` | Curation, one module per stage: text, tempo, notes, audio, fetch, reach, guards, homes, families, copies, sticky, gate, category, parallel. |
+| `src/fourier/packs/` | Curation and everything after it: curate, curate_config, rules, tempo, naming, sets, verify, why, releases, render, device_lock, ratings. |
+| `src/fourier/packs/curate/` | Curation, one module per stage: notes, audio, fetch, reach, guards, homes, families, copies, sticky, gate, category, parallel. |
 | `src/fourier/metadata/` | The providers (sononym, ableton), name words (`names.py`), the resolver and the rows curation reads. |
 | `src/fourier/ingest/`, `analysis/`, `db/`, `devices/` | The scan, the analysis, the database and its migrations, device profiles and export. |
 | `src/fourier/settings.py`, `layers.py`, `knobs.py`, `places.py`, `platforms.py` | Settings, config layers, knobs, paths, OS differences. |

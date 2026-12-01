@@ -10,7 +10,7 @@ import pytest
 from fourier.packs import curate
 from fourier.packs.curate import category as curate_category, gate, prompts
 from fourier.packs import curate_config
-from fourier.packs.curate.tempo import _resolve_tempo, _fold_tempo
+from fourier.packs.tempo import _resolve_tempo, _fold_tempo
 from fourier.packs.curate.families import _tempo_band_groups
 from fourier.packs.curate.fetch import _name_override
 from fourier.packs.curate.reach import _MisfiledIndex

@@ -9,7 +9,8 @@ import numpy as np
 
 import pytest
 
-from fourier.packs.curate import audio, category, copies, families, fetch, gate, homes as curate_homes, notes, parallel, sticky, tempo as curate_tempo, prompts
+from fourier.packs.curate import audio, category, copies, families, fetch, gate, homes as curate_homes, notes, parallel, sticky, prompts
+from fourier.packs import tempo as curate_tempo
 from fourier.packs import limits
 from fourier.packs import rules
 from fourier.packs import naming as N

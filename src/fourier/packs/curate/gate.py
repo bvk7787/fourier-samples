@@ -40,7 +40,7 @@ from ..rules import (
 from ...analysis.librosa_features import _MAX_DURATION_S as ANALYSIS_SECONDS
 
 from . import prompts
-from .tempo import _bpm_named, _fold_in_range, _fold_keeps_beats, _fold_tempo, _mostly_silent
+from ..tempo import _bpm_named, _fold_in_range, _fold_keeps_beats, _fold_tempo, _mostly_silent
 from .notes import _name_root_pc, _pack_key2, _retune_shift, _sibling_key
 from .audio import _export_policy, _process_audio
 from .fetch import _name_override_rule, _phrase_named
@@ -493,12 +493,13 @@ def _select_records(rows, cfg, emb_n, id2row, homes=None, support=None, category
     and the near-duplicate prune never take the pool below it, and when the CLAP gate alone
     would leave it below (TooFewSamples), the best-scoring gated loops are readmitted up to
     it (_readmit_gated). `why`, a dict, gets the reason each of this
-    category's candidates was left out: {reason: {sample id: detail}}. `gate`, a dict, gets
+    category's candidates was left out: {reason: {sample id: detail}}, and under
+    why_log.ADMITTED the Keep or name override that took one in. `gate`, a dict, gets
     each CLAP-gated candidate's scores: {sample id: [score, anti score(, 1 if readmitted)]}.
     `prev`: the previous build's sources here (paths as they are now); a row that only
     routing or the category's own scope keeps out (homed_elsewhere, not_instrument, ...) is
     recorded in `why` for these only, which is what a build's changelog explains (`fourier
-    why` replays routing for the rest), so the why log stays small.
+    why` reads the routes the build recorded for the rest), so the why log stays small.
 
     Each row passes the steps below in order, and the first that leaves it out says why."""
     g = _Gate(rows, cfg, emb_n, id2row, homes, support, category, routed_ids, wave_hashes,
@@ -528,8 +529,9 @@ def _select_records(rows, cfg, emb_n, id2row, homes=None, support=None, category
     rec = _restore_pins(g.rec, g.pinned)
     if why is not None:            # a restored Keep isn't out
         for d in g.pinned:
-            for got in why.values():
-                got.pop(d["id"], None)
+            for reason, got in why.items():
+                if reason != why_log.ADMITTED:
+                    got.pop(d["id"], None)
     return rec, g.fm, g.stats
 
 
@@ -749,6 +751,8 @@ def _homed_by_keep_or_override(g: _Gate, r) -> bool:
     _d["ov"] = None if _pin else _ovi
     _d["pin"] = bool(_pin)
     g.rec.append(_d)
+    if g.why is not None:            # for `fourier why`: what took it in, whatever its home
+        g.why.setdefault(why_log.ADMITTED, {})[r.id] = ["pin", None] if _pin else ["override", _ovi]
     return True
 
 

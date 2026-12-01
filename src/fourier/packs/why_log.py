@@ -10,6 +10,14 @@ changelog and `fourier verify` read to say why each one left. Nothing of it goes
 master, its manifest or a release, so a build's files are the same with or without it; a
 file that can't be written is skipped, never a failed build.
 
+Beside them, `_routes/` holds how routing (curate.homes.route_rows) homed every sample: the
+rule that decided its home, or left it without one, with its detail, the classifiers' votes
+and the earlier rules that changed its candidates (route_of). It is split by sample id into
+files of ROUTES_PART ids (`_routes/<id // ROUTES_PART>.json`), so `fourier why` reads one
+small file. The build writes them before its categories, and stamps them with its manifest's
+`generated` once it writes the manifest (stamp_routes); routes whose stamp isn't the master's
+were written by a build that didn't finish, and read as none.
+
 The key is the master the build is for: `<master>.next` (a whole build on its way in) and
 the master itself share one, so `fourier why` finds the latest build's reasons.
 """
@@ -87,6 +95,13 @@ FILTER_WORDS = {
 # the why dict's key (curate.gate._readmit_gated) for candidates the floor readmitted past a check
 # after the CLAP gate: {sample id: [reason, detail]}; a doc's "readmitted"
 READMITTED = "_readmitted"
+# ...and for candidates a Keep or a name override took into the category whatever their home
+# (curate.gate._homed_by_keep_or_override): {sample id: ["pin", None] or ["override", rule]};
+# a doc's "admitted"
+ADMITTED = "_admitted"
+ROUTES = "_routes"          # the routes' folder in the why folder (no category's name)
+ROUTES_PART = 4096         # sample ids per routes file: 62 files for 250k samples
+_STAMP = "stamp.json"
 
 
 def master_key(out_dir) -> str:
@@ -119,6 +134,87 @@ def read(master_dir, category: str) -> dict | None:
         return json.loads((folder(master_dir) / f"{category}.json").read_text())
     except (OSError, ValueError):
         return None
+
+
+def _put(path: Path, doc) -> None:
+    tmp = path.with_name(f".{path.name}.{os.getpid()}")
+    tmp.write_text(json.dumps(doc, separators=(",", ":"), default=str))
+    os.replace(tmp, path)
+
+
+def write_routes(out_dir, routes: dict) -> None:
+    """Write a build's routes (curate.homes.route_rows), beside its categories' reasons: one
+    file per ROUTES_PART sample ids, unstamped until the build's manifest is written."""
+    parts: dict = {}
+    for k, v in routes.items():
+        parts.setdefault(int(k) // ROUTES_PART, {})[str(k)] = v
+    try:
+        d = folder(out_dir) / ROUTES
+        d.mkdir(parents=True, exist_ok=True)
+        (d / _STAMP).unlink(missing_ok=True)
+        for old in d.glob("*.json"):
+            if old.stem not in {str(n) for n in parts}:
+                old.unlink()
+        for n, doc in parts.items():
+            _put(d / f"{n}.json", doc)
+    except OSError:
+        pass
+
+
+def stamp_routes(out_dir, generated) -> None:
+    """Mark the routes as the build's whose manifest says `generated`."""
+    d = folder(out_dir) / ROUTES
+    try:
+        if d.is_dir():
+            _put(d / _STAMP, {"generated": generated})
+    except OSError:
+        pass
+
+
+class Routes:
+    """The last build's routes, read a file at a time: get(str(sample id)) -> its route."""
+
+    def __init__(self, d: Path):
+        self.d, self.parts = d, {}
+
+    def get(self, key, default=None):
+        n = int(key) // ROUTES_PART
+        if n not in self.parts:
+            try:
+                self.parts[n] = json.loads((self.d / f"{n}.json").read_text())
+            except (OSError, ValueError):
+                self.parts[n] = {}
+        return self.parts[n].get(str(key), default)
+
+
+def read_routes(master_dir) -> Routes | None:
+    """The routes of the build that made the master, or None: no build recorded them, or the
+    last one to write them didn't finish (its stamp isn't the master manifest's)."""
+    d = folder(master_dir) / ROUTES
+    try:
+        stamp = json.loads((d / _STAMP).read_text()).get("generated")
+        made = json.loads((Path(master_dir) / "manifest.json").read_text()).get("generated")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return Routes(d) if stamp and stamp == made else None
+
+
+def route_of(routes, sample_id) -> tuple | None:
+    """(rule, home, detail, Sononym's votes, the tags' votes, steps) routing recorded for a
+    sample, or None. `routes`: read_routes' Routes, or a dict by sample id (a str). steps:
+    [[rule, detail], ...], the rules before the deciding one that changed its candidates."""
+    got = (routes or {}).get(str(sample_id))
+    if not got:
+        return None
+    got = list(got) + [None, None, None, [], [], []][len(got):]
+    return tuple(got[:6])
+
+
+def admitted_by(doc: dict, sample_id) -> tuple | None:
+    """("pin", None) or ("override", rule) when a Keep or a name override took this sample into
+    doc's category, else None."""
+    got = (doc.get("admitted") or {}).get(str(sample_id))
+    return tuple(got) if got else None
 
 
 def reason_for(doc: dict, sample_id: int) -> tuple[str, object] | None:

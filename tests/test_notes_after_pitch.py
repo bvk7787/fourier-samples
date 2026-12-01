@@ -7,7 +7,8 @@ import numpy as np
 import pytest
 
 from fourier.packs import curate as C
-from fourier.packs.curate import category, homes, notes, parallel, tempo, prompts
+from fourier.packs.curate import category, homes, notes, parallel, prompts
+from fourier.packs import tempo
 from fourier.packs import why_log
 from fourier.packs.curate_config import BPM_KEY_NAME_RE, BPM_NAME_RE
 

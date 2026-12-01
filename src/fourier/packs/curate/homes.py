@@ -35,9 +35,10 @@ from ..rules import (
     _drum_folder_wins, _fx_folder_veto, _fx_transition_shaped, _keys_candidates, _is_ir,
     _is_preview, _name_reserved, _is_loop_row)
 
+from .. import why_log
 from . import prompts
 from .prompts import prepare_prompts
-from .tempo import _resolve_tempo
+from ..tempo import _resolve_tempo
 from .fetch import _mirror_dups, _with_name_tags
 from .reach import _misfiled_index
 
@@ -237,10 +238,11 @@ def _machine_label(path):
     return None
 
 
-def _unify_twin_homes(homes, hash_of):
+def _unify_twin_homes(homes, hash_of, routes=None):
     """Give byte-identical samples (same file_hash) the home of the lowest id among
     them -- PHRASES if any copy is a phrase, so a phrase's twin can't sit in a one-shot
-    folder. Mutates homes; returns how many homes moved."""
+    folder. Mutates homes (and the routes of the ones it moves, rule "twin"); returns how
+    many homes moved."""
     by_hash = defaultdict(list)
     for sid in homes:
         h = hash_of.get(sid)
@@ -249,13 +251,17 @@ def _unify_twin_homes(homes, hash_of):
     moved = 0
     for ids in by_hash.values():
         if len(ids) > 1:
-            home = homes[min(ids)]
+            src = min(ids)
+            home = homes[src]
             if any(homes[i] == PHRASES_CATEGORY for i in ids):
                 home = PHRASES_CATEGORY
+                src = min(i for i in ids if homes[i] == PHRASES_CATEGORY)
             for i in ids:
                 if homes[i] != home:
                     homes[i] = home
                     moved += 1
+                    if routes is not None and i in routes:
+                        routes[i] = ["twin", home, src] + routes[i][3:]
     return moved
 
 
@@ -265,7 +271,7 @@ def _unify_twin_homes(homes, hash_of):
 _HOMES_CACHE = {}
 
 
-def compute_homes(session, emb_n, id2row, log=print):
+def compute_homes(session, emb_n, id2row, log=print, routes=None):
     """Resolve each sample to a single home category from BOTH classifiers.
 
     A sample is a candidate wherever Sononym (class + category) OR Ableton's auto
@@ -278,7 +284,19 @@ def compute_homes(session, emb_n, id2row, log=print):
       homes[sid]           -> chosen category
       support[(sid, cat)]  -> 1 or 2
       votes[sid]           -> {son_labels, ab_tags, son_cats, ab_cats}
+    `routes`, a dict, gets each sample's route (route_rows), which `fourier why` reads.
     """
+    rows = _with_name_tags(session, fetch(session, sample_select(*HOME_FIELDS, session=session)))
+    return route_rows(rows, emb_n, id2row, _mirror_dups(session), log, routes)
+
+
+def route_rows(rows, emb_n, id2row, mirrors=frozenset(), log=print, routes=None):
+    """compute_homes for these rows (the columns HOME_FIELDS names, with Live's tags or the
+    names standing in). `routes`, a dict, gets for each row the rule that decided its home,
+    or that left it without one (packs/why_log.py: route_of):
+    sample id -> [rule, home, detail, Sononym's votes, the tags' votes, steps], with each
+    rule id one of packs/why.py's PRECEDENCE and steps the earlier rules that changed its
+    candidates ([rule, detail], in order)."""
     from ..curate_config import ABLETON_TAGS_BY_CATEGORY
 
     part = {cat: cfg for cat, cfg in CATEGORIES.items()
@@ -294,7 +312,6 @@ def compute_homes(session, emb_n, id2row, log=print):
         for t in ABLETON_TAGS_BY_CATEGORY.get(cat, []):
             tag2cats[t].add(cat)
 
-    rows = _with_name_tags(session, fetch(session, sample_select(*HOME_FIELDS, session=session)))
     keys_anchors = _keys_anchors()
     piano_min_chroma = CATEGORIES.get("PIANO", {}).get("min_chroma", 1.6)
     n_keys = n_keys_chords = 0
@@ -304,13 +321,27 @@ def compute_homes(session, emb_n, id2row, log=print):
     phrases_on = PHRASES_CATEGORY in CATEGORIES
     from ..ratings import misfiled_map
     misfiled = _misfiled_index(misfiled_map(), emb_n, id2row, pid={r.path: r.id for r in rows})
-    mirrors = _mirror_dups(session)
+    say = _Say(routes)
     for r in rows:
-        if r.id not in id2row or r.path in mirrors:
+        say.row(r.id)
+        if r.id not in id2row:
+            say("not_analyzed")
+            continue
+        if r.path in mirrors:
+            say("mirror")
             continue
         pack = _pack_of(r.rel_path, r.path)
-        if INST_ROUTED_PACKS.search(pack) or _is_ir(r.rel_path, r.path) or _is_preview(r.rel_path, r.path) \
-                or _is_long_wavetable(r.rel_path or library_rel(r.path or ""), r.duration_s):
+        if INST_ROUTED_PACKS.search(pack):
+            say("inst_pack", None, pack)
+            continue
+        if _is_ir(r.rel_path, r.path):
+            say("ir_preview", None, "impulse response")
+            continue
+        if _is_preview(r.rel_path, r.path):
+            say("ir_preview", None, "preview")
+            continue
+        if _is_long_wavetable(r.rel_path or library_rel(r.path or ""), r.duration_s):
+            say("ir_preview", None, "long wavetable")
             continue
         # a musical phrase homes in PHRASES ahead of every one-shot vote (and of the acoustic
         # reservation: a guitar riff is a phrase), unless it was rated Misfiled there
@@ -321,6 +352,7 @@ def compute_homes(session, emb_n, id2row, log=print):
             votes[r.id] = dict(son_labels=_as_list(r.categories), ab_tags=_as_list(r.ableton_tags),
                                son_cats=[PHRASES_CATEGORY], ab_cats=[PHRASES_CATEGORY])
             n_phrases += 1
+            say("phrase", PHRASES_CATEGORY)
             continue
         son_labels = _as_list(r.categories)
         classes = _as_list(r.classes)
@@ -350,37 +382,49 @@ def compute_homes(session, emb_n, id2row, log=print):
         # percussion: xylophone, kalimba, church bell, ...; and a named wind, or anything in an
         # orchestra folder (ORCH_PATH_RE), loop class or not: a sustained tremolo reads as a
         # loop to Sononym)
-        _acu = (_acoustic_tagged(ab_tags, _fn, pack)
-                or (is_oneshot and not is_loop and _is_acoustic_named(_fn, ab_tags))
-                or (not is_loop and _is_wind_named(_fn, ab_tags))
-                or _orch_path(r.rel_path) is not None) and not ORCH_PACK_EXCLUDE.search(pack) and not _drum
+        _acu_by = ("tags" if _acoustic_tagged(ab_tags, _fn, pack)
+                   else "name" if is_oneshot and not is_loop and _is_acoustic_named(_fn, ab_tags)
+                   else "wind" if not is_loop and _is_wind_named(_fn, ab_tags)
+                   else "folder" if _orch_path(r.rel_path) is not None else None)
+        _reserved = _acu_by is not None and not ORCH_PACK_EXCLUDE.search(pack)
+        _acu = _reserved and not _drum
         _trn_acoustic = _acu and _trn and "ACOUSTIC" in FX_TRANSITION_FROM
         if _acu and not _trn_acoustic:
+            say("acoustic", "ACOUSTIC", _acu_by)
             continue
         # a named organ one-shot (not a stab) is PIANO's
-        if not is_loop and _is_organ_named(_fn) and not _drum:
+        _organ = not is_loop and _is_organ_named(_fn)
+        if _organ and not _drum:
+            say("organ", "PIANO")
             continue
+        if _drum and (_reserved or _organ):       # (the drum rule took it from the reservation)
+            say.force("drum_folder" if _drum == _dfold else "drum_name", {_drum})
 
         son_cats, ab_cats = _classifier_votes(part, _canonical_of(r)), set()
         for t in ab_tags:
             ab_cats |= tag2cats.get(t, set())
+        say.votes(son_cats, ab_cats)
 
         cand = son_cats | ab_cats
         if not cand and _trn_acoustic:
             cand = {"FX"}        # an acoustic-reserved transition no classifier placed
         if not cand:
+            say("unvoted")
             continue
         # trust Ableton's front-end classification: drop cross-family homes
-        cand = _family_veto(cand, ab_tags)
-        cand = _name_filter_veto(cand, _fn)
+        cand = say.veto("family", cand, _family_veto(cand, ab_tags))
+        cand = say.veto("noise", cand, _name_filter_veto(cand, _fn))
         if "FX" in cand and _fx_drum_leak(son_labels, ab_tags):
-            cand = cand - {"FX"}
+            cand = say.veto("fx_drum_leak", cand, cand - {"FX"})
             if not cand:
+                say("fx_drum_leak", None, ["FX"])
                 continue
         # a laser, an uplifter or tape noise from an FX folder that the classifier hears as FX
         # only (or not at all) isn't a pad, whatever Live's "Atmosphere" tag says
-        cand = _fx_folder_veto(cand, _canonical_of(r), r.rel_path or library_rel(r.path or ""))
+        _before = cand
+        cand = say.veto("fx_folder", cand, _fx_folder_veto(cand, _canonical_of(r), r.rel_path or library_rel(r.path or "")))
         if not cand:
+            say("fx_folder", None, sorted(_before))
             continue
         # keys never home in SYNTH/SUB/FX; a keys chord one-shot may home in STABS
         _keyz = False
@@ -390,12 +434,14 @@ def compute_homes(session, emb_n, id2row, log=print):
                 n_keys += 1
                 _chord = is_oneshot and not is_loop and _is_chord(
                     _fn, r.chroma_concentration, piano_min_chroma, r.harmonicity)
-                cand = _keys_candidates(cand, True, _chord, _is_stab(
-                    _fn, r.duration_s, (r.n_events or 1) <= 1))
+                _before = cand
+                cand = say.veto("keys", cand, _keys_candidates(cand, True, _chord, _is_stab(
+                    _fn, r.duration_s, (r.n_events or 1) <= 1)))
                 if KEYS_CHORD_HOME and KEYS_CHORD_HOME in cand and KEYS_CHORD_HOME not in son_cats | ab_cats:
                     ab_cats = ab_cats | {KEYS_CHORD_HOME}      # counts as one vote
                     n_keys_chords += 1
                 if not cand:
+                    say("keys", None, sorted(_before))
                     continue
         _oneshot = is_oneshot and not is_loop
         # a named scratch homes in FX (its scratch band) from any one-shot category
@@ -403,14 +449,14 @@ def compute_homes(session, emb_n, id2row, log=print):
         _scr = _oneshot and _scratch_named(_fn, r.rel_path)
         if _scr and cand & SCRATCH_FROM and SCRATCH_HOME not in misfiled.categories(
                 r.path, file_hash=r.file_hash, dur=r.duration_s):
-            cand = {SCRATCH_HOME}
+            cand = say.force("scratch", {SCRATCH_HOME})
             ab_cats = ab_cats | {SCRATCH_HOME}
             n_named_drums += 1
         # a named riser / downlifter / sweep homes in FX (not PADS, SYNTH or ACOUSTIC); a
         # file no classifier gave a shape counts as a one-shot here, and so
         # does one the classifier calls a one-shot as well as a loop, whatever Live's tag says
         if _trn and not _scr and (cand & FX_TRANSITION_FROM or _trn_acoustic):
-            cand = {"FX"}
+            cand = say.force("fx_transition", {"FX"})
             ab_cats = ab_cats | {"FX"}
         # a file named as exactly one kind of drum homes in that drum category
         _dn = _drum_named_in(_fn, r.rel_path or r.path, _canonical_of(r), ab_tags) \
@@ -419,28 +465,31 @@ def compute_homes(session, emb_n, id2row, log=print):
                 r.path, file_hash=r.file_hash, dur=r.duration_s):
             if cand != {_dn}:
                 n_named_drums += 1
-            cand = {_dn}
+            cand = say.force("drum_name", {_dn})
             ab_cats = ab_cats | {_dn}
         # ...and one only its drum-hit folder names keeps its drum votes (_drum_folder_wins)
         elif _dfold and not _scr and set() < cand & {c for _rx, c in DRUM_NAME_RULES} < cand:
-            cand = cand & {c for _rx, c in DRUM_NAME_RULES}
+            cand = say.force("drum_folder", cand & {c for _rx, c in DRUM_NAME_RULES})
             n_named_drums += 1
         # acoustic percussion isn't a synth: a SYNTH candidate from a drum / percussion
         # folder or an acoustic-percussion pack homes in PERC; a file no
         # classifier gave a shape counts as a one-shot here
         if not is_loop and not _scr and "SYNTH" in cand and _perc_sourced(r.rel_path, _fn) \
                 and "PERC" not in misfiled.categories(r.path, file_hash=r.file_hash, dur=r.duration_s):
-            cand = {"PERC"}
+            cand = say.force("perc_source", {"PERC"})
             ab_cats = ab_cats | {"PERC"}
         # a file named as keys isn't a drum (a "Piano Thud" is no kick, a "Piano Low 02" no tom)
         if not _dn and KEYBOARD_NAME_RE.search(_fn) and cand & KIT_CATS:
-            cand = cand - KIT_CATS
+            _before = cand
+            cand = say.veto("keys_named", cand, cand - KIT_CATS)
             if not cand:
+                say("keys_named", None, sorted(_before))
                 continue
         # STABS holds named stabs only: Sononym's stab label alone isn't enough
         if "STABS" in cand and not _stab_named(_fn):
-            cand = cand - {"STABS"}
+            cand = say.veto("stabs_named", cand, cand - {"STABS"})
             if not cand:
+                say("stabs_named", None, ["STABS"])
                 continue
         # a short one-shot named as a chord or a stab is a stab, not a synth / bass / FX /
         # blip / pad
@@ -449,19 +498,22 @@ def compute_homes(session, emb_n, id2row, log=print):
         if not _keyz and not _dn and _is_named_stab(_fn, r.duration_s, r.n_events, is_oneshot and not is_loop) \
                 and cand & STAB_CHORD_FROM and not _trn_named \
                 and "STABS" not in misfiled.categories(r.path, file_hash=r.file_hash, dur=r.duration_s):
-            cand = (cand - STAB_CHORD_FROM) | {"STABS"}
+            cand = say.force("stab", (cand - STAB_CHORD_FROM) | {"STABS"}, {"STABS"})
             ab_cats = ab_cats | {"STABS"}                    # counts as one vote
             n_chord_stabs += 1
         # rated Misfiled in a category: re-home to the next-best candidate
         _mc = misfiled.categories(r.path, file_hash=r.file_hash, dur=r.duration_s)
         if _mc:
-            cand = cand - _mc
+            _before = cand
+            cand = say.veto("misfiled", cand, cand - _mc)
             if not cand:
+                say("misfiled", None, sorted(_before))
                 continue
         _rv = _name_reserved(os.path.basename(r.path or ""))
         if _rv:
-            cand = cand & {_rv}
+            cand = say.veto("reserved", cand, cand & {_rv}, _rv)
             if not cand:
+                say("reserved", None, _rv)
                 continue
         sup = {c: (1 if c in son_cats else 0) + (1 if c in ab_cats else 0) for c in cand}
         votes[r.id] = dict(son_labels=son_labels, ab_tags=ab_tags,
@@ -474,10 +526,11 @@ def compute_homes(session, emb_n, id2row, log=print):
                 n_conflict += 1
         v = emb_n[id2row[r.id]]
         homes[r.id] = max(cand, key=lambda c: (sup[c], float(v @ anchors[c]), c))
+        say.home(homes[r.id], sup)
 
     # byte-identical copies (the same sample shipped in two packs) share one home, so the
     # same audio can't land in two categories (in-category hash dedup then keeps one)
-    n_unified = _unify_twin_homes(homes, {r.id: r.file_hash for r in rows})
+    n_unified = _unify_twin_homes(homes, {r.id: r.file_hash for r in rows}, routes)
     log(f"Homes: {n_unified:,} duplicate copies moved to their twin's home")
     if phrases_on:
         log(f"Homes: {n_phrases:,} musical phrases routed to {PHRASES_CATEGORY}")
@@ -488,6 +541,61 @@ def compute_homes(session, emb_n, id2row, log=print):
         f"{n_keys:,} keys kept out of {'/'.join(sorted(KEYS_EXCLUDE))} "
         + (f" ({n_keys_chords:,} chords offered to {KEYS_CHORD_HOME})" if KEYS_CHORD_HOME else ""))
     return homes, support, votes
+
+
+class _Say:
+    """Writes route_rows' record of one row at a time: the votes, each rule that changed the
+    candidates (a veto, or a rule that forced them), and then the rule that decided the home
+    or left the row without one. Without a routes dict it records nothing."""
+
+    def __init__(self, routes):
+        self.routes = routes
+
+    def row(self, sid):
+        self.sid, self.son, self.ab, self.steps, self.forced = sid, [], [], [], None
+
+    def votes(self, son_cats, ab_cats):
+        self.son, self.ab = sorted(son_cats), sorted(ab_cats)
+
+    def __call__(self, rule, home=None, detail=None):
+        """The rule that decided (its own steps, if it took any, are said once: here)."""
+        if self.routes is None:
+            return
+        got = [rule, home, detail, self.son, self.ab, [st for st in self.steps if st[0] != rule]]
+        while len(got) > 3 and not got[-1]:
+            got.pop()
+        self.routes[self.sid] = got
+
+    def veto(self, rule, before, after, detail=None):
+        """after, with a step for rule when it took candidates out (a name reservation that
+        leaves its category decides, unless a later rule changes that)."""
+        if self.routes is not None and after != before:
+            self.steps.append([rule, detail if detail is not None else sorted(before - after)])
+            if rule == "reserved":
+                self.forced = (rule, after)
+        return after
+
+    def force(self, rule, cats, owns=None):
+        """cats, the candidates a naming rule leaves; the home is the rule's when it is one of
+        `owns` (default: cats)."""
+        if self.routes is not None:
+            self.steps.append([rule, sorted(owns or cats)])
+            self.forced = (rule, owns or cats)
+        return cats
+
+    def home(self, home, sup):
+        """The decided home: the last rule that forced the candidates, when the home is its
+        own, else the votes ({category: support}), with a "clap" step when CLAP broke a tie."""
+        if self.routes is None:
+            return
+        top = sorted(c for c, n in sup.items() if n == max(sup.values()))
+        if len(top) > 1:
+            self.steps.append(["clap", top])
+        if self.forced and home in self.forced[1]:
+            rule, owns = self.forced
+            self(rule, home, sorted(owns) if len(owns) > 1 else None)
+        else:
+            self("votes", home, dict(sorted(sup.items())))
 
 
 _NOISE_RE = {c: re.compile(cfg["noise"], re.I) for c, cfg in CATEGORIES.items()
@@ -522,13 +630,20 @@ def _resolve_misc_fx(rec, emb_n):
         d["band"] = bands[int(np.argmax(A @ emb_n[d["row"]]))]
 
 
-def _get_homes(session, emb_n, id2row, log):
+def _get_homes(session, emb_n, id2row, log, out_dir=None):
+    """compute_homes once for a session; its routes are written beside out_dir's why log by
+    the first call that names one, then dropped."""
     key = (id(session), len(id2row))
     if key not in _HOMES_CACHE:
         prepare_prompts(log)
         _HOMES_CACHE.clear()
-        _HOMES_CACHE[key] = compute_homes(session, emb_n, id2row, log)
-    return _HOMES_CACHE[key]
+        routes: dict = {}
+        _HOMES_CACHE[key] = [compute_homes(session, emb_n, id2row, log, routes), routes]
+    got = _HOMES_CACHE[key]
+    if out_dir is not None and got[1] is not None:
+        why_log.write_routes(out_dir, got[1])
+        got[1] = None
+    return got[0]
 
 
 # ---------------------------------------------------------------------------

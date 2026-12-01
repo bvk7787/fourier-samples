@@ -17,7 +17,7 @@ from ..curate_config import (
     EDGE_FADE_MS, LIMIT_MS, ONESHOT_TAIL_RMS)
 from ..limits import NAME_TEMPO_TOL_MS, PEAK_CEILING_DB   # (verify's too)
 
-from .tempo import LOOP_QUIET_DB, _beats_in, _sounding_span, _whole_beats
+from ..tempo import LOOP_QUIET_DB, _beats_in, _sounding_span, _whole_beats
 
 
 TRIM_FLOOR_DB = -50.0     # silence floor (dBFS below peak) for edge trimming

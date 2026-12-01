@@ -17,7 +17,8 @@ from pathlib import Path
 
 import numpy as np
 
-from .curate import load_index, _pack_of
+from .curate import load_index
+from .rules import _pack_of
 from .curate_config import CATEGORIES
 
 _MACHINES = {"808", "909", "606", "707", "101", "303", "727", "555"}
