@@ -260,6 +260,22 @@ it its own `[output]` folders so it gets its own master, renders and releases, a
 `fourier --config ~/house.toml build`. Give it its own home
 (`FOURIER_HOME=~/.fourier-house`) to keep ratings and build history apart too.
 
+**Environment.** These variables win over `fourier.toml` and the defaults:
+
+- `FOURIER_HOME`: the home (`~/.fourier`): database, ratings, build history and caches.
+- `FOURIER_CONFIG`: the config file; `none` reads none.
+- `FOURIER_LIBRARY`: the library folders, separated like `PATH`, in place of `library`.
+- `FOURIER_CURATED_DIR`: the master, in place of `[output] master`.
+- `FOURIER_LOCK_DIR`: the device path locks, in place of `<publish>/devices`.
+- `FOURIER_DEVICES`: folders of your own device profiles, separated like `PATH`; `none` reads none.
+- `FOURIER_NO_STICKY=1`: fresh picks, without the last build's.
+- `FOURIER_NO_AUDIO_CACHE=1`, `FOURIER_NO_RENDER_CACHE=1`: build or render without the caches.
+- `FOURIER_RENDER_CACHE`, `FOURIER_STAGING_DIR`: the render cache and the release staging folder.
+- `FOURIER_MANUALS_DIR`: the manual PDFs the device-citation tests check quotes against.
+
+Fourier sets `FOURIER_RESOLVED_CONFIG` and `FOURIER_VERBOSE` (`fourier -v`) for its own worker
+processes.
+
 **A cloud-synced library** works best kept downloaded. Otherwise setup and doctor count the
 cloud-only files, the analysis skips them (`fourier tools analyze --download` fetches them), and
 a build downloads its picks first.

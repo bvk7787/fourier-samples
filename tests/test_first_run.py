@@ -291,7 +291,7 @@ class Sandbox:
         env = {k: v for k, v in os.environ.items() if not k.startswith("FOURIER_")}
         env.update(HOME=str(self.user), FOURIER_HOME=str(self.home),
                    FOURIER_CURATED_DIR=str(self.master), FOURIER_LOCK_DIR=str(self.locks),
-                   FOURIER_PITCH_CACHE=str(self.tmp / "pitch"), FOURIER_NO_AUDIO_CACHE="1",
+                   FOURIER_NO_AUDIO_CACHE="1",
                    FOURIER_NO_RENDER_CACHE="1", **extra)
         return env
 
@@ -381,7 +381,7 @@ def test_a_first_run_with_sononym_without_live(box):
     assert "1/4 Scan the library" in out and "0 new" in out and "2/4 Analyze what's new" in out
     assert f"{b.n_files} new samples to analyze" in out and "3/4 Build" in out
     assert not nxt.exists() and not b.master.exists(), out
-    n = b.db("SELECT COUNT(*), COUNT(clap_embedding), COUNT(mfcc_mean), COUNT(derived_computed_at), "
+    n = b.db("SELECT COUNT(*), COUNT(clap_embedding), COUNT(computed_at), COUNT(derived_computed_at), "
              "COUNT(events_computed_at) FROM sample_features")[0]
     assert n == (b.n_files,) * 5, n
     assert (b.home / "clap_index.npz").exists()

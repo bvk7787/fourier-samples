@@ -77,13 +77,13 @@ def test_ctrl_c_stops_a_step_at_once_and_keeps_what_finished(db, monkeypatch, si
         if len(calls) == 8:                       # Ctrl-C while the step runs
             os.kill(os.getpid(), signal.SIGINT)
         time.sleep(0.2)
-        return {"mfcc_mean": [0.0] * 13, "tempo_bpm": 120.0}
+        return {"tempo_bpm": 120.0}
     monkeypatch.setattr("fourier.analysis.librosa_features.compute_features", slow)
     with pytest.raises(KeyboardInterrupt):
         enrich.enrich_librosa.callback(limit=0, workers=2, force=False, category_filter=None)
     time.sleep(0.3)                               # what was running when it stopped
     assert len(calls) < 20                        # the queued files never started
-    kept = [i for i, v in _col("mfcc_mean").items() if v is not None]
+    kept = [i for i, v in _col("computed_at").items() if v is not None]
     assert 1 <= len(kept) <= len(calls)           # and what finished is in the database
     out = " ".join(capsys.readouterr().out.split())
     assert "finished sample(s) saved" in out and "next `fourier build` carries on" in out
@@ -191,17 +191,6 @@ def test_events_store_nothing_for_a_file_that_isnt_there(db, capsys):
     assert "1 file(s) weren't there" in capsys.readouterr().out
 
 
-def test_keys_store_nothing_for_a_file_that_cant_be_read(db, capsys):
-    paths = _files(db)
-    _samples(paths)
-    enrich._read_keys(sorted(paths.items()), 1)
-    conf = _col("key_confidence")
-    assert conf[1] is not None                     # read (a key, or unpitched)
-    assert conf[2] is None and conf[3] is None     # never "unpitched": read again next time
-    out = capsys.readouterr().out
-    assert "1 unreadable" in out and "1 file(s) weren't there" in out
-
-
 def test_own_roots_store_nothing_for_a_file_that_cant_be_read(db):
     paths = _files(db)
     assert enrich._root_job((1, paths[1]))[2] is True
@@ -250,13 +239,13 @@ class _Ctx:
         self.got[cmd.name] = kw.get("workers")
 
 
-CAPPED = ("librosa", "events", "quality", "own", "key")
+CAPPED = ("librosa", "events", "quality", "own")
 
 
 @pytest.mark.parametrize("cpus, jobs, want", [
-    (16, 15, {"librosa": 4, "quality": 4, "key": 4, "events": 6, "own": 6}),
+    (16, 15, {"librosa": 4, "quality": 4, "events": 6, "own": 6}),
     (2, 1, dict.fromkeys(CAPPED, 2)),
-    (2, 3, {"librosa": 3, "quality": 3, "key": 3, "events": 3, "own": 3}),
+    (2, 3, {"librosa": 3, "quality": 3, "events": 3, "own": 3}),
 ])
 def test_a_builds_analysis_runs_on_capped_workers(monkeypatch, cpus, jobs, want):
     """A build's -j is a category worker count. The analysis

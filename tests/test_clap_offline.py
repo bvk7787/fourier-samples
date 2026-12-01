@@ -181,7 +181,7 @@ def test_an_unchanged_index_is_not_written_again(tmp_path, monkeypatch):
 
     from fourier.db import session as DS
     from fourier.db.models import Sample, SampleFeatures
-    monkeypatch.setenv("FOURIER_CLAP_INDEX", str(tmp_path / "idx" / "clap_index.npz"))
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "idx"))        # the index: <home>/clap_index.npz
     DS._engine = DS._SessionLocal = None
     DS.init_db(tmp_path / "t.db")
     rng = np.random.default_rng(1)

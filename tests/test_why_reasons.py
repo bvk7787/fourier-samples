@@ -249,7 +249,7 @@ NEW = {"generated": "2000-01-26T10:00:00", "categories": {
 
 @pytest.fixture
 def home(tmp_path, monkeypatch):
-    monkeypatch.setenv("FOURIER_RATINGS", str(tmp_path / "home" / "ratings.json"))
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "home"))
     (tmp_path / "home").mkdir()
     pin = "/l/SampleLibrary/V/Pad 8.wav"
     (tmp_path / "home" / "ratings.json").write_text(json.dumps(

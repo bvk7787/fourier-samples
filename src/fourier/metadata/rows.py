@@ -68,7 +68,6 @@ _FEATURES = {
     "event_regularity": SampleFeatures.event_regularity, "event_echo": SampleFeatures.event_echo,
     "harmonic_percussive_ratio": SampleFeatures.harmonic_percussive_ratio,
     "own_root_midi": SampleFeatures.own_root_midi, "own_root_at": SampleFeatures.own_root_at,
-    "detected_key": SampleFeatures.detected_key, "key_confidence": SampleFeatures.key_confidence,
 }
 FIELDS = (*_SAMPLE, *LIST_FIELDS, *_SONONYM, *_FEATURES)
 

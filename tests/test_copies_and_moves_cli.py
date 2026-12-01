@@ -90,7 +90,7 @@ def test_status_and_disagreements_say_what_they_cover(box):
     b = box
     out = _flat(b.run("tools", "analyze", "--status"))
     assert "Phase" not in out and "Tier" not in out and "to go" not in out
-    assert "Root notes" in out and "pYIN" in out and "Keys" in out          # (the table may wrap)
+    assert "Root notes" in out and "pYIN" in out and "Keys" not in out      # (the table may wrap)
     assert "Analysis of this library" in out
     out = _flat(b.run("tools", "db-stats", "--disagreements"))
     assert "(Sononym) / pitched (Fourier's own analysis)" in out and "compared disagree" in out

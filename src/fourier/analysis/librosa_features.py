@@ -1,27 +1,16 @@
 """
-Tier 2 librosa feature computation.
+The librosa step's features: Fourier's own measurements of the audio, each one read by the
+build or by metadata/resolve.py. HPSS and chroma are the slow part.
 
-Reads audio files and computes features not available from Sononym.
-Runtime: the basic features take on the order of 10 ms per file; HPSS, attack/decay
-and chroma roughly double it.
-
-Features computed:
-    mfcc_mean              13 MFCC coefficients — texture fingerprint for diversity
-    onset_rate_hz          Onsets/sec — distinguishes dense breaks from sparse loops
-    tempo_bpm              Librosa BPM estimate — second opinion when Sononym BPM is missing
-    spectral_flatness_mean 0=tonal, 1=white noise — more precise than noisiness for perc
-
-    # Previously declared but empty — now wired in:
-    spectral_centroid_mean Mean spectral centroid in Hz (more interpretable than Sononym brightness)
-    spectral_rolloff_mean  85th-percentile rolloff frequency in Hz
-    zero_crossing_rate_mean Mean ZCR — tonal vs noisy proxy
-    rms_mean               Mean RMS energy per frame
-
-    # added later:
-    attack_time_ms         ms from onset to peak RMS (10ms frame resolution)
-    decay_time_ms          ms from peak RMS to -40dB below peak
-    harmonic_percussive_ratio H/(H+P) from HPSS — pitched vs percussive content
-    chroma_concentration   max(chroma_mean)/mean(chroma_mean) — pitch focus metric
+    onset_rate_hz             onsets a second: dense breaks against sparse loops
+    tempo_bpm                 librosa's tempo, folded into [60, 200]
+    spectral_flatness_mean    0 tonal, 1 white noise
+    rms_mean                  mean RMS energy a frame
+    attack_time_ms            ms from onset to peak RMS (10 ms frames)
+    decay_time_ms             ms from peak RMS to -40 dB below it
+    harmonic_percussive_ratio H/(H+P) from HPSS: pitched against percussive
+    chroma_concentration      max(chroma_mean) / mean(chroma_mean): pitch focus
+    dc_offset_ratio           |mean(y)| (the quality step measures it again at the file's rate)
 """
 
 from __future__ import annotations
@@ -140,7 +129,7 @@ def flat_top_share(data) -> float:
 
 def compute_features(path: str | Path, sr: int = _SR) -> dict:
     """
-    Compute Tier 2 librosa features for a single audio file.
+    Compute the librosa step's features for a single audio file.
 
     Args:
         path: Absolute path to the audio file.
@@ -150,19 +139,7 @@ def compute_features(path: str | Path, sr: int = _SR) -> dict:
         Dict with keys matching SampleFeatures column names.
         Returns an empty dict on any error (caller decides how to handle).
 
-    Keys returned on success:
-        mfcc_mean                list[float], 13 elements
-        onset_rate_hz            float
-        tempo_bpm                float
-        spectral_flatness_mean   float
-        spectral_centroid_mean   float (Hz)
-        spectral_rolloff_mean    float (Hz, 85th percentile)
-        zero_crossing_rate_mean  float
-        rms_mean                 float
-        attack_time_ms           float
-        decay_time_ms            float
-        harmonic_percussive_ratio float (0–1)
-        chroma_concentration     float (≥1.0)
+    Keys returned on success: those in the module docstring, each a float.
     """
     try:
         import librosa
@@ -202,13 +179,6 @@ def compute_features(path: str | Path, sr: int = _SR) -> dict:
     except Exception:
         _rms_frames = None
 
-    # ── MFCCs ────────────────────────────────────────────────────────────────
-    try:
-        mfcc = librosa.feature.mfcc(y=y, sr=sr, n_mfcc=13)
-        result["mfcc_mean"] = [round(float(v), 4) for v in mfcc.mean(axis=1)]
-    except Exception as exc:
-        log.debug(f"MFCC failed for {path.name}: {exc}")
-
     # ── Onset density ────────────────────────────────────────────────────────
     try:
         onset_frames = librosa.onset.onset_detect(y=y, sr=sr, units="frames")
@@ -237,26 +207,6 @@ def compute_features(path: str | Path, sr: int = _SR) -> dict:
         result["spectral_flatness_mean"] = round(float(flatness.mean()), 6)
     except Exception as exc:
         log.debug(f"Spectral flatness failed for {path.name}: {exc}")
-
-    # ── Previously-empty columns: now computed ─────────────────────
-
-    try:
-        centroid = librosa.feature.spectral_centroid(y=y, sr=sr)
-        result["spectral_centroid_mean"] = round(float(centroid.mean()), 2)
-    except Exception as exc:
-        log.debug(f"Spectral centroid failed for {path.name}: {exc}")
-
-    try:
-        rolloff = librosa.feature.spectral_rolloff(y=y, sr=sr, roll_percent=0.85)
-        result["spectral_rolloff_mean"] = round(float(rolloff.mean()), 2)
-    except Exception as exc:
-        log.debug(f"Spectral rolloff failed for {path.name}: {exc}")
-
-    try:
-        zcr = librosa.feature.zero_crossing_rate(y)
-        result["zero_crossing_rate_mean"] = round(float(zcr.mean()), 6)
-    except Exception as exc:
-        log.debug(f"ZCR failed for {path.name}: {exc}")
 
     try:
         rms_full = librosa.feature.rms(y=y)

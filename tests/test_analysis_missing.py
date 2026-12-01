@@ -32,10 +32,9 @@ def db(tmp_path, monkeypatch):
 
 
 def test_the_steps_leave_out_samples_marked_missing(db):
-    from fourier.cli.enrich import _candidates, _key_items
+    from fourier.cli.enrich import _candidates
     with S.session_scope() as s:
         assert [x.id for x in _candidates(s, Sample, SononymMeta).all()] == [1, 3, 4]
-        assert [i for i, _p in _key_items(s, all_classes=True)] == [1, 3, 4]
 
 
 @pytest.mark.parametrize("step", ["librosa", "quality", "events"])

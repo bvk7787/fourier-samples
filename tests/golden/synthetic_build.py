@@ -191,7 +191,7 @@ def main(argv=None) -> int:
     os.environ.update(FOURIER_HOME=str(home), FOURIER_CURATED_DIR=str(out),
                       FOURIER_LOCK_DIR=str(work / "locks"), FOURIER_CONFIG=str(config),
                       FOURIER_LIBRARY=str(lib))
-    for k in ("FOURIER_RATINGS", "FOURIER_RESOLVED_CONFIG", "FOURIER_NO_STICKY"):
+    for k in ("FOURIER_RESOLVED_CONFIG", "FOURIER_NO_STICKY"):
         os.environ.pop(k, None)
     os.environ["FOURIER_NO_STICKY"] = "1"          # nothing to stick to: a fresh build
     import fourier.analysis.clap_features as CF

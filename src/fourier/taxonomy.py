@@ -165,12 +165,10 @@ class Taxonomy:
 
 # An added category's entry (a library overlay's add_categories; docs/curation.md, "Adding a
 # category"): its taxonomy entry, where it goes, its engine settings and its share of the
-# per-category values. Its `presets` ({breaks-acid: off | on | weight}) is read for
-# breaks-acid only (layers.PRESETS_IN_USE), the style the code builds; other names are
-# ignored.
+# per-category values.
 ADDED_TAXONOMY_KEYS = ("kind", "labels", "noun", "roles", "prompts", "anti")
 ADDED_KEYS = ADDED_TAXONOMY_KEYS + ("after", "engine", "budget", "avg_file_mb", "rms_ceiling_db",
-                                    "folder_words", "name_words", "carve_from", "family", "presets")
+                                    "folder_words", "name_words", "carve_from", "family")
 FAMILIES = ("drum", "tonal", "vocal", "fx")
 # engine settings whose code values are lists (the rest are tuples, as the code writes them)
 _ENGINE_LISTS = ("phrases", "anti", "dims", "clap_anti", "pool_labels", "ableton_exclude", "ableton_any")
@@ -205,6 +203,12 @@ def _check_added(doc: dict, added: dict) -> None:
             raise TaxonomyError(f"{where}: already a category")
         if not isinstance(e, dict):
             raise TaxonomyError(f"{where}: a table of its settings")
+        if "presets" in e:
+            said = (e["presets"] or {}).get("breaks-acid") if isinstance(e["presets"], dict) else None
+            said = {True: "on", False: "off"}.get(said, said) if isinstance(said, bool) else said
+            raise TaxonomyError(f"{where}: `presets` is gone; delete it"
+                                + (f" and set `categories: {{{name}: {said}}}` for the same effect"
+                                   if said is not None else ""))
         bad = sorted(set(e) - set(ADDED_KEYS))
         if bad:
             raise TaxonomyError(f"{where}: unknown keys {bad} (known: {', '.join(ADDED_KEYS)})")
@@ -230,8 +234,7 @@ def _check_added(doc: dict, added: dict) -> None:
                         ("anti", lambda v: isinstance(v, list) and all(isinstance(x, str) for x in v)),
                         ("folder_words", lambda v: isinstance(v, list) and all(isinstance(x, str) for x in v)),
                         ("name_words", lambda v: isinstance(v, dict) and all(isinstance(x, str) for x in v.values())),
-                        ("carve_from", lambda v: isinstance(v, dict) and all(isinstance(x, num) for x in v.values())),
-                        ("presets", lambda v: isinstance(v, dict))):
+                        ("carve_from", lambda v: isinstance(v, dict) and all(isinstance(x, num) for x in v.values()))):
             if key in e and (isinstance(e[key], bool) or not ok(e[key])):
                 raise TaxonomyError(f"{where}: {key} = {e[key]!r} (see docs/curation.md, Adding a category)")
         names.append(name)

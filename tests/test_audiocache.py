@@ -9,7 +9,7 @@ from fourier.packs import audiocache as A
 
 @pytest.fixture(autouse=True)
 def _cache(tmp_path, monkeypatch):
-    monkeypatch.setenv("FOURIER_AUDIO_CACHE", str(tmp_path / "cache"))
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "home"))       # the cache: <home>/cache/audio
     monkeypatch.delenv("FOURIER_NO_AUDIO_CACHE", raising=False)
 
 

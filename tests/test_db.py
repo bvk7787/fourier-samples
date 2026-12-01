@@ -89,8 +89,10 @@ def test_sqlite_engine_creates_tables():
     for engine, tmp in _make_engine(".db"):
         from sqlalchemy import inspect as sa_inspect
         tables = sa_inspect(engine).get_table_names()
-        for expected in ("samples", "sononym_meta", "sample_features", "packs", "pack_items"):
+        for expected in ("samples", "sononym_meta", "sample_features", "missing_files"):
             assert expected in tables, f"Missing table: {expected}"
+        for gone in ("device_profiles", "packs", "pack_items"):        # no model declares them
+            assert gone not in tables, f"Unused table created: {gone}"
 
 
 def test_sqlite_insert_and_autoincrement():

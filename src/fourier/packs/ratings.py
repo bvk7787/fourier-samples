@@ -49,11 +49,12 @@ LIVE_USER_XMP = "dc66a3fa-0fe1-5352-91cf-3ec237e9ee90.xmp"
 
 def default_store():
     from ..paths import home_path
-    return os.environ.get("FOURIER_RATINGS") or str(home_path("ratings.json"))
+    return str(home_path("ratings.json"))
 
 
 def default_scorecards():
-    return os.path.join(os.path.dirname(default_store()), "scorecards")
+    from ..paths import home_path
+    return str(home_path("scorecards"))
 
 
 def live_master_dir():

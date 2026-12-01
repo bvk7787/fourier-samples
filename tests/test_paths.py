@@ -4,10 +4,8 @@ from pathlib import Path
 
 import pytest
 
-# the narrower overrides that would otherwise pin a piece somewhere else
-_OVERRIDES = ("FOURIER_HOME", "FOURIER_RATINGS", "FOURIER_AUDIO_CACHE", "FOURIER_RENDER_CACHE",
-              "FOURIER_NO_RENDER_CACHE", "FOURIER_CLAP_TEXT_CACHE", "FOURIER_CLAP_INDEX",
-              "FOURIER_STAGING_DIR", "FOURIER_PITCH_CACHE")
+# the variables that move a piece of state (the render cache and staging keep their own)
+_OVERRIDES = ("FOURIER_HOME", "FOURIER_RENDER_CACHE", "FOURIER_NO_RENDER_CACHE", "FOURIER_STAGING_DIR")
 
 
 @pytest.fixture
@@ -70,17 +68,6 @@ def test_fourier_home_moves_every_path(clean_env, tmp_path):
     paths = _all_state_paths()
     outside = {k: p for k, p in paths.items() if home not in Path(p).parents}
     assert not outside, f"not under FOURIER_HOME: {outside}"
-
-
-def test_narrow_overrides_still_win(clean_env, tmp_path):
-    clean_env.setenv("FOURIER_HOME", str(tmp_path / "home"))
-    clean_env.setenv("FOURIER_CLAP_INDEX", str(tmp_path / "idx" / "clap.npz"))
-    clean_env.setenv("FOURIER_RATINGS", str(tmp_path / "r" / "ratings.json"))
-    from fourier.analysis import clap_features
-    from fourier.packs import builddiff, ratings
-    assert clap_features._index_path() == tmp_path / "idx" / "clap.npz"
-    assert ratings.default_store() == str(tmp_path / "r" / "ratings.json")
-    assert builddiff.builds_dir() == tmp_path / "r" / "builds"   # follows the ratings store
 
 
 def test_no_hardcoded_home_paths_left():

@@ -518,7 +518,7 @@ def test_librosa_and_numba_warnings_stay_out_unless_verbose(verbose):
             "warnings.warn_explicit('n_fft=2048 is too large for input signal of length=1985', "
             "UserWarning, 'librosa_features.py', 241, module='fourier.analysis.librosa_features')\n"
             "warnings.warn_explicit('Trying to estimate tuning from empty frequency set.', "
-            "UserWarning, 'key_detection.py', 1, module='fourier.analysis.key_detection')\n")
+            "UserWarning, 'librosa_features.py', 1, module='fourier.analysis.librosa_features')\n")
     env = {k: v for k, v in os.environ.items() if k != "FOURIER_VERBOSE"}
     if verbose:
         env["FOURIER_VERBOSE"] = "1"

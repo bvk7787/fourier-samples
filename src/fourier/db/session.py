@@ -284,9 +284,11 @@ def session_scope() -> Generator[Session, None, None]:
 
 
 # Tables that hold a row per sample (by sample_id), deleted with it: the ones with a foreign
-# key first, then the derived ones (the missing marks, the resolution).
-_SAMPLE_TABLES = ("pack_items", "sononym_meta", "sample_features", "missing_files",
-                  "sample_resolution")
+# key first, then the derived ones (the missing marks, the resolution). A table an older home
+# holds and no model declares any more (pack_items) goes first: its foreign key would stop
+# the delete.
+_OLDER_TABLES = ("pack_items",)
+_SAMPLE_TABLES = ("sononym_meta", "sample_features", "missing_files", "sample_resolution")
 
 
 def delete_samples(session: Session, ids) -> int:
@@ -296,13 +298,14 @@ def delete_samples(session: Session, ids) -> int:
     if not ids:
         return 0
     bind = session.get_bind()
-    have = {t for t in _SAMPLE_TABLES if table_columns(bind, t) is not None}  # type: ignore[arg-type]
+    tables = (*_OLDER_TABLES, *_SAMPLE_TABLES)
+    have = {t for t in tables if table_columns(bind, t) is not None}  # type: ignore[arg-type]
 
     def chunks():
         for i in range(0, len(ids), 500):
             yield ", ".join(str(x) for x in ids[i:i + 500])
 
-    for table in _SAMPLE_TABLES:
+    for table in tables:
         if table in have:
             for chunk in chunks():
                 session.execute(text(f"DELETE FROM {table} WHERE sample_id IN ({chunk})"))

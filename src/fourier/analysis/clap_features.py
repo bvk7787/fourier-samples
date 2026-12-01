@@ -39,7 +39,6 @@ CLAP_EMBEDDING_DIM = 512
 # first 10 s instead (CLAP_WINDOW_S), and decodes only those: the same file, the same embedding.
 CLAP_WINDOW_S = 10.0
 CLAP_WINDOW = int(CLAP_WINDOW_S * CLAP_SAMPLE_RATE)
-INDEX_FILENAME = "clap_index.npz"
 # A file longer than LONG_FILE_S is longer than any category's length limit takes (they run
 # to seconds; a phrase or a loop to well under a minute): the quality check reads its first
 # LONG_FILE_READ_S instead of decoding all of it (a long recording held whole at 48 kHz runs
@@ -148,8 +147,7 @@ def _load_model_and_processor():
 def _text_cache_path(text: str) -> Path:
     import hashlib
     from ..paths import home_path
-    base = os.environ.get("FOURIER_CLAP_TEXT_CACHE") or str(home_path("cache", "clap_text"))
-    return Path(base) / (hashlib.sha256(f"{CLAP_MODEL_ID}\n{text}".encode()).hexdigest() + ".npy")
+    return home_path("cache", "clap_text") / (hashlib.sha256(f"{CLAP_MODEL_ID}\n{text}".encode()).hexdigest() + ".npy")
 
 
 # vectors embed_texts encoded but couldn't write to the disk cache (a read-only or full
@@ -342,7 +340,7 @@ def bytes_to_embedding(blob: bytes) -> np.ndarray:
 # ---------------------------------------------------------------------------
 
 def _index_path() -> Path:
-    """$FOURIER_CLAP_INDEX, else <FOURIER_HOME>/clap_index.npz (fourier.paths)."""
+    """<FOURIER_HOME>/clap_index.npz (fourier.paths)."""
     from ..paths import clap_index_path
     path = clap_index_path()
     path.parent.mkdir(parents=True, exist_ok=True)

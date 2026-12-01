@@ -36,8 +36,8 @@ def _master(root, stamp="2000-01-01T00:00:00Z"):
 
 @pytest.fixture
 def env(tmp_path, monkeypatch):
-    store = tmp_path / "ratings.json"
-    monkeypatch.setenv("FOURIER_RATINGS", str(store))
+    store = tmp_path / "fhome" / "ratings.json"
+    monkeypatch.setenv("FOURIER_HOME", str(store.parent))      # the store: <home>/ratings.json
     return _master(tmp_path / "master"), str(store)
 
 

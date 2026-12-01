@@ -22,8 +22,8 @@ NEW = {"generated": "2000-01-26T10:00:00", "categories": {
 
 @pytest.fixture(autouse=True)
 def _builds_home(tmp_path, monkeypatch):
-    # builds_dir() sits next to the ratings store
-    monkeypatch.setenv("FOURIER_RATINGS", str(tmp_path / "home" / "ratings.json"))
+    # builds_dir() is <home>/builds
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "home"))
 
 
 def _master(root, doc):

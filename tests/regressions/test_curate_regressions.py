@@ -275,3 +275,46 @@ def test_a_name_override_holds_the_length_cap_on_the_exported_length(monkeypatch
                       misfiled={}, emb=_emb(len(rows)))
     assert rows[-2].path not in got                    # 15.1 s exported: over PERC's 4 s cap
     assert rows[-1].path in got                        # 6 s source, well under 4 s exported
+
+
+# ---------------------------------------------------------------------------
+# Guards against: pYIN readings an older version kept one JSON file a source, not yet in the
+# readings table, read again by pYIN on the next build (thousands of one-shots in a real home)
+# ---------------------------------------------------------------------------
+def test_json_pitch_readings_go_into_the_table_once_and_pyin_never_runs(tmp_path, monkeypatch):
+    import json
+    import sqlite3
+
+    import librosa
+    import soundfile as sf
+    from fourier.packs.curate import notes
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(notes, "_PITCH_DB", {})
+    cache = tmp_path / "home" / "cache" / "pitch"
+    srcs = []
+    for i in range(4):
+        p = tmp_path / f"Acme Tone {i}.wav"
+        sf.write(p, np.zeros(2205, dtype="float32"), 22050)
+        srcs.append(str(p))
+    # an older home: three readings in their own files, one (a different value) in the table
+    keys = [notes._pitch_key(p) for p in srcs]
+    for key, midi in zip(keys[:3], (60.0, None, 62.5)):
+        (cache / key[:2]).mkdir(parents=True, exist_ok=True)
+        (cache / key[:2] / f"{key}.json").write_text(json.dumps({"midi": midi}))
+    con = sqlite3.connect(cache / "readings.sqlite")
+    con.execute("CREATE TABLE pitch (key TEXT PRIMARY KEY, midi REAL)")
+    con.execute("INSERT INTO pitch VALUES (?, 64.0)", (keys[2],))
+    con.commit()
+    con.close()
+    monkeypatch.setattr(librosa, "pyin", lambda *a, **k: pytest.fail("pYIN ran"))
+    assert [notes._detect_pitch(p) for p in srcs[:3]] == [60.0, None, 64.0]   # the table's wins
+    files = sorted(f.name for f in cache.rglob("*.json"))
+    assert len(files) == 3                                                    # left in place
+    con = sqlite3.connect(cache / "readings.sqlite")
+    assert con.execute("SELECT value FROM meta WHERE name = 'json_imported'").fetchone() == ("3",)
+    con.close()
+    # once: a file written after the import isn't read
+    (cache / keys[3][:2]).mkdir(parents=True, exist_ok=True)
+    (cache / keys[3][:2] / f"{keys[3]}.json").write_text(json.dumps({"midi": 70.0}))
+    monkeypatch.setattr(notes, "_PITCH_DB", {})
+    assert notes._pitch_read(srcs[3]) == (False, None)

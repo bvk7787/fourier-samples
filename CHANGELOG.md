@@ -11,6 +11,7 @@ Upgrading from 0.1.2: run `fourier doctor` after the upgrade. A config line that
 
 ### Breaking changes
 
+- **More removals:** `fourier tools analyze --only bpm-fix` and `--only key` are gone, with the steps that stored a folded Sononym tempo and a detected key nothing read. `$FOURIER_RATINGS`, `$FOURIER_AUDIO_CACHE`, `$FOURIER_PITCH_CACHE`, `$FOURIER_CLAP_INDEX`, `$FOURIER_CLAP_TEXT_CACHE` and `$FOURIER_TRACEBACK` are gone: `FOURIER_HOME` places the ratings, every cache and the CLAP index, and `fourier -v` shows tracebacks. An added category's `presets:` stops with one line naming the `categories` setting that does the same.
 - **Sononym is required.** Without a readable Sononym database, `fourier tools scan` and `fourier build` stop before writing anything and `fourier doctor` FAILs. Add your library in Sononym, let it finish analyzing, then run `fourier setup`, which finds `sononym.db` or asks for it (`--sononym`) and writes `sononym_db`. A `providers` list must include `sononym`.
 - **Presets are gone.** Fourier builds one style, breaks-acid's. `preset = "breaks-acid"` loads with a warning; any other `preset`, including the `balanced` setup used to write, stops: delete the line and use `tempo` and `categories`. An overlay's `extends` and `setup --preset` are gone.
 - **Six settings.** `devices`, `categories`, `tempo`, `size`, `vendors` and `sources`. The knobs `loudness`, `retune`, `stereo`, `names`, `sets`, `fold`, `words`, `scale` and `files` are retired: set to what builds now always do, they warn; any other value stops. Delete them.
@@ -34,6 +35,7 @@ Upgrading from 0.1.2: run `fourier doctor` after the upgrade. A config line that
 
 ### Changed
 
+- The librosa and derived analysis steps compute only what the build reads; earlier analysis is kept, and pitch readings an older version kept as files move into the readings table once.
 - Setup asks only for the library, Sononym's database, devices and size, installs CLAP, and writes the config Fourier reads. Doctor gives a first build's time in one line; learned timings and the report page are gone.
 - The `loop-trim` analysis step (`tools analyze --only loop-trim`) is gone: it never ran without `--all-classes`, and nothing used its result.
 - One definition of "the same sound" (recording, edition, set, series) drives copies, set caps, one note per C and kits, and a Drop or Misfiled reaches every copy and edition (#62, #63, #71).
@@ -47,6 +49,7 @@ Upgrading from 0.1.2: run `fourier doctor` after the upgrade. A config line that
 
 ### Fixed
 
+- The pitch cache, audio cache, archived builds and scorecards stay in the home when the ratings file lived elsewhere.
 - A home, or a Sononym or Live database, in a folder whose name holds `#`, `?` or `%` now opens the right file: `build --dry-run` reads it read-only, `-j 2` works, and no database or stray file lands elsewhere.
 - `fourier doctor` in a shell pointed at the demo checks what the demo needs and passes after a demo build; a demo whose database is missing or empty says to run the demo again. A `--config` file that isn't there points at `fourier --config <path> setup`. `config explain` prints what each library rule does, and `--detail` its default, its current value and where it's set; regexes and bracketed names print as they are. `devices show` prints the profile's file.
 - A build no longer leaves two notes of a set on one C, misses a loop named by tempo and key (`Qzv_130_D#`), or drops a copy's keeper in a later round. Picks change where it did.

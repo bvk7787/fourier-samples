@@ -21,7 +21,7 @@ FIELD = {
     "engine": {"dims": [["br", ["dark", "bright"]]], "noise": "(?!x)x", "break_min": 0.3,
                "dur_max": 30.0, "no_vendor_cap": True, "trim_lead_db": -30.0, "keep_all_bands": ["x"]},
     "carve_from": {"FX": 0.25}, "budget": 40, "avg_file_mb": 2.0, "rms_ceiling_db": -18.0,
-    "folder_words": ["field"], "name_words": {"rain": "rain|drizzle"}, "presets": {"balanced": "off"},
+    "folder_words": ["field"], "name_words": {"rain": "rain|drizzle"},
 }
 
 
@@ -92,16 +92,15 @@ def test_an_overlay_adds_a_category_the_later_knobs_see(resolve):
         resolve('categories = { FIELD = "off" }\n')                        # not without the overlay
 
 
-def test_its_breaks_acid_entry_applies(resolve, tmp_path):
-    """An entry's `presets` is read for breaks-acid, the style the code builds; FIELD's names
-    only balanced, which is ignored."""
+def test_the_categories_knob_turns_it_off(resolve, tmp_path):
+    """The overlay's own categories knob sees the category it adds; fourier.toml's wins."""
     assert "curate_config.CATEGORIES_OFF" not in resolve('overlay = "mine.yaml"\n').values
     import yaml
     (tmp_path / "mine.yaml").write_text(yaml.safe_dump(
-        {"add_categories": {"FIELD": {**FIELD, "presets": {"breaks-acid": "off"}}}}))
+        {"add_categories": {"FIELD": FIELD}, "categories": {"FIELD": "off"}}))
     r = resolve('overlay = "mine.yaml"\n')
     assert r.values["curate_config.CATEGORIES_OFF"] == {"FIELD"}
-    assert r.sources["curate_config.CATEGORIES_OFF"] == "overlay:mine (add_categories presets)"
+    assert r.sources["curate_config.CATEGORIES_OFF"] == "overlay:mine (categories)"
     r = resolve('overlay = "mine.yaml"\ncategories = { FIELD = "on" }\n')
     assert r.values["curate_config.CATEGORIES_OFF"] == set()
 

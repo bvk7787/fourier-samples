@@ -381,7 +381,7 @@ def test_the_clap_index_is_stale_when_a_samples_analysis_was_dropped(lib, tmp_pa
     curation rebuilds it (index_stale compares the samples, not only their count)."""
     from fourier.analysis import clap_features as CF
     from fourier.packs.curate.prompts import index_stale
-    monkeypatch.setenv("FOURIER_CLAP_INDEX", str(tmp_path / "clap_index.npz"))
+    monkeypatch.setattr(CF, "_index_path", lambda: tmp_path / "clap_index.npz")
     _hit(lib / "Acme" / "Kicks" / "Qzv Kick 1.wav", 60.0)
     _hit(lib / "Acme" / "Kicks" / "Qzv Kick 2.wav", 70.0)
     _scan(tmp_path, lib)

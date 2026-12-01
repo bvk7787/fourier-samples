@@ -6,7 +6,7 @@ from fourier.packs.curate import prompts as curate_prompts
 
 
 def test_text_embeddings_cached_on_disk(tmp_path, monkeypatch):
-    monkeypatch.setenv("FOURIER_CLAP_TEXT_CACHE", str(tmp_path))
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path))
     CF._embed_text_cached.cache_clear()
     n = []
     monkeypatch.setattr(CF, "_embed_text_model", lambda t: (n.append(t), np.full(512, .5, np.float32))[1])
@@ -36,9 +36,8 @@ def test_a_builds_prompts_are_encoded_in_batches_first(tmp_path, monkeypatch):
     """A first build encodes its few hundred prompts in batches, with progress, before any
     category reads one; the categories then read them from the cache, and the next build
     has nothing to encode."""
-    monkeypatch.setenv("FOURIER_CLAP_TEXT_CACHE", str(tmp_path))
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path))
     monkeypatch.delenv("FOURIER_CONFIG", raising=False)
-    monkeypatch.delenv("FOURIER_HOME", raising=False)
     CF._embed_text_cached.cache_clear()
     batches = []
 
@@ -66,9 +65,8 @@ def test_a_builds_prompts_are_encoded_in_batches_first(tmp_path, monkeypatch):
 def test_prompts_encoded_where_the_cache_cant_be_written_are_kept(tmp_path, monkeypatch):
     """A home the text cache can't be written to: the batch's vectors stay in memory, so the
     build doesn't encode every prompt a second time, one at a time."""
-    monkeypatch.setenv("FOURIER_CLAP_TEXT_CACHE", str(tmp_path / "cache"))
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path))
     monkeypatch.delenv("FOURIER_CONFIG", raising=False)
-    monkeypatch.delenv("FOURIER_HOME", raising=False)
     monkeypatch.setattr(CF, "_UNSAVED", {})
     monkeypatch.setattr(CF, "_save_text", lambda p, vec: False)          # read-only or full
     CF._embed_text_cached.cache_clear()
@@ -84,7 +82,7 @@ def test_prompts_encoded_where_the_cache_cant_be_written_are_kept(tmp_path, monk
 
 
 def test_a_stand_in_text_encoder_has_no_prompts_to_prepare(tmp_path, monkeypatch):
-    monkeypatch.setenv("FOURIER_CLAP_TEXT_CACHE", str(tmp_path))
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path))
     monkeypatch.setattr(curate_prompts, "embed_text", lambda t: np.ones(512, dtype="float32"))
     monkeypatch.setattr(CF, "_embed_text_batch", lambda texts: 1 / 0)
     assert curate_prompts.prepare_prompts(log=lambda m: None) == 0 and not any(tmp_path.iterdir())

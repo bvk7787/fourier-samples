@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 from datetime import datetime
-from typing import Any
 
 from sqlalchemy import (
     BigInteger,
@@ -17,7 +16,6 @@ from sqlalchemy import (
     LargeBinary,
     String,
     Text,
-    UniqueConstraint,
     func,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -106,7 +104,6 @@ class Sample(Base):
     features: Mapped[SampleFeatures | None] = relationship(
         back_populates="sample", uselist=False, cascade="all, delete-orphan"
     )
-    pack_items: Mapped[list[PackItem]] = relationship(back_populates="sample")
 
     __table_args__ = (Index("idx_samples_format", "file_format"),)
 
@@ -132,24 +129,6 @@ class Sample(Base):
             classes = self.sononym.classes or []
             return "OneShot" in classes
         return None
-
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "id": self.id,
-            "path": self.path,
-            "filename": self.filename,
-            "duration_s": self.duration_s,
-            "sample_rate": self.sample_rate,
-            "channels": self.channels,
-            "bit_depth": self.bit_depth,
-            "file_format": self.file_format,
-            "file_size_bytes": self.file_size_bytes,
-            "is_favorite": self.is_favorite,
-            "category": self.primary_category,
-            "is_oneshot": self.is_oneshot,
-            "sononym": self.sononym.to_dict() if self.sononym else None,
-            "features": self.features.to_dict() if self.features else None,
-        }
 
 
 class SononymMeta(Base):
@@ -194,40 +173,22 @@ class SononymMeta(Base):
 
     sample: Mapped[Sample] = relationship(back_populates="sononym")
 
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "classes": self.classes,
-            "categories": self.categories,
-            "pitch_class": self.pitch_class,
-            "base_note": self.base_note,
-            "bpm": self.bpm,
-            "bpm_confidence": self.bpm_confidence,
-            "brightness": self.brightness,
-            "noisiness": self.noisiness,
-            "harmonicity": self.harmonicity,
-            "peak_db": self.peak_db,
-            "rms_db": self.rms_db,
-        }
-
 
 class SampleFeatures(Base):
     """
     Computed sample features. Every column holds values from one source only:
 
-    - Tier 1 (derived, LEGACY, SONONYM-DERIVED): arithmetic on a sample's Sononym row, no
-      file I/O (`fourier tools analyze --only derived`, tracked by `derived_computed_at`).
-      Written only from a Sononym row: a sample without one gets NULL in every Tier 1 column
-      (before schema 2 it got a stand-in 0 in bpm_reliable, which reads the same: not
-      reliable). The names predate the provenance split and stay so a database keeps working
-      as it is; read them as Sononym's.
-    - Fourier's own measurements (Tier 2 librosa, events, quality, CLAP, key and the pYIN
-      root `own_root_midi`): computed from the audio by Fourier, whether or not
-      Sononym is there. `computed_at` is when librosa ran.
-    - `sononym_bpm_folded`: Sononym's tempo folded into 60-200 (`--only bpm-fix`).
-    - `bpm_corrected`: LEGACY, no longer written or read. On a database analysed before
-      schema 2 it holds Sononym's folded tempo, or librosa's where Sononym had none.
-    - `trim_end_s`, `trim_computed_at`: only in a database from before the loop-trim step
-      was removed, and not in this model. Nothing reads them.
+    - The derived step's (`fourier tools analyze --only derived`, tracked by
+      `derived_computed_at`): sub_weight and bpm_reliable, arithmetic on a sample's Sononym
+      row, NULL without one. Read them as Sononym's.
+    - Fourier's own measurements (librosa, events, quality, CLAP and the pYIN root
+      `own_root_midi`): computed from the audio by Fourier. `computed_at` is when the librosa
+      step ran, and marks a sample done for it.
+
+    A database from an older version holds more columns than this model declares: the derived
+    step's other outputs, the bpm-fix and key steps', and librosa's MFCCs, centroid, rolloff
+    and zero-crossing rate (and `trim_end_s`, `trim_computed_at` from the loop-trim step).
+    Nothing reads or writes them.
 
     What the build uses, chosen from these and Sononym's own readings, and where each value
     came from, is metadata/resolve.py's.
@@ -237,83 +198,29 @@ class SampleFeatures(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     sample_id: Mapped[int] = mapped_column(ForeignKey("samples.id"), unique=True, nullable=False)
-    computed_at: Mapped[datetime | None] = mapped_column(DateTime)  # when librosa features were run
+    computed_at: Mapped[datetime | None] = mapped_column(DateTime)  # when the librosa step ran
 
-    # ── Tier 1: LEGACY, Sononym-derived (from SononymMeta; NULL without a Sononym row) ─────
+    # ── The derived step's: Sononym's values (NULL without a Sononym row) ──────────────────
 
     # Sub-bass proxy: Sononym's harmonicity * (1 - brightness). ~0.4-0.7 for a good DnB sub kick.
     sub_weight: Mapped[float | None] = mapped_column(Float)
-
-    # Punchiness proxy: Sononym's crest_factor / 8.0, clamped to 0-1. High = sharp transient.
-    transient_score: Mapped[float | None] = mapped_column(Float)
-
-    # Sononym's confidence that this is actually the class it was tagged as.
-    # class_signature[0] if Loop, class_signature[1] if OneShot.
-    loop_confidence: Mapped[float | None] = mapped_column(Float)
-
-    # 1 if Sononym's harmonicity > 0.6 AND its pitch_confidence > 0.5 (Sononym's pitched flag;
-    # Fourier's own is metadata/resolve.own_pitched).
-    is_pitched: Mapped[int | None] = mapped_column(Integer)
 
     # 1 if Sononym's bpm IS NOT NULL AND its bpm_confidence > 0.6: Sononym's tempo is trustworthy
     # (NULL without a Sononym row; Fourier's own is metadata/resolve.own_tempo_confidence).
     bpm_reliable: Mapped[int | None] = mapped_column(Integer)
 
-    # LEGACY (no longer written or read): Sononym's bpm folded to [60, 200], or librosa's
-    # tempo_bpm where Sononym had none, as `--only bpm-fix` wrote it before schema 2. Its
-    # successor for Sononym's tempo is sononym_bpm_folded; Fourier's own tempo is tempo_bpm.
-    bpm_corrected: Mapped[float | None] = mapped_column(Float)
-
-    # Sononym's bpm folded by octaves into [60, 200] (`fourier tools analyze --only bpm-fix`).
-    # NULL without a Sononym tempo.
-    sononym_bpm_folded: Mapped[float | None] = mapped_column(Float)
-
-    # Unit-L2-normalized Sononym [brightness, harmonicity, noisiness]: a timbral fingerprint.
-    timbral_norm: Mapped[list | None] = mapped_column(JSONText)
-
-    # When derived features were last computed (independent of librosa computed_at).
+    # When the derived step last ran (independent of librosa's computed_at).
     derived_computed_at: Mapped[datetime | None] = mapped_column(DateTime)
 
-    # ── Tier 1: later additions (LEGACY, Sononym-derived too) ──────────────────────────────
+    # ── Fourier's own librosa features (reads audio files) ─────────────────────────────────
 
-    # Low-to-high frequency energy ratio proxy: (1 - brightness) / (brightness + 0.05).
-    # Higher = warmer/darker (kicks well above snares, snares above hats).
-    spectral_balance: Mapped[float | None] = mapped_column(Float)
-
-    # Stricter pitched-sample flag: 1 if harmonicity > 0.65 AND pitch_confidence > 0.65.
-    # More conservative than is_pitched — signals samples safe to transpose chromatically.
-    pitch_stability: Mapped[int | None] = mapped_column(Integer)
-
-    # Human-readable attack descriptor from crest_factor + duration_s:
-    # "snap" (very short + high crest), "punch" (medium), "swell" (slow/pad-like).
-    attack_class: Mapped[str | None] = mapped_column(String)
-
-    # Fine-grained within-category drum sub-classification.
-    # e.g. "sub_kick" | "click_kick" | "acoustic_kick" | "snare" | "rimshot" | "clap"
-    #    | "closed_hat" | "open_hat" | "cymbal" — None for non-drum categories.
-    drum_subtype: Mapped[str | None] = mapped_column(String)
-
-    # ── Tier 2: Fourier's own librosa features (reads audio files) ─────────────────────────
-
-    # Spectral (lower priority — overlap with Sononym's brightness/noisiness)
-    spectral_centroid_mean: Mapped[float | None] = mapped_column(Float)
-    spectral_bandwidth_mean: Mapped[float | None] = mapped_column(Float)
-    spectral_rolloff_mean: Mapped[float | None] = mapped_column(Float)
     spectral_flatness_mean: Mapped[float | None] = mapped_column(Float)  # 0=tonal, 1=white noise
-
-    # Dynamics
-    zero_crossing_rate_mean: Mapped[float | None] = mapped_column(Float)
     rms_mean: Mapped[float | None] = mapped_column(Float)
 
     # Rhythm. tempo_bpm is Fourier's own tempo estimate (librosa beat tracking, folded into
     # [60, 200]); Sononym's is in sononym_meta.bpm.
     tempo_bpm: Mapped[float | None] = mapped_column(Float)
     onset_rate_hz: Mapped[float | None] = mapped_column(Float)  # onsets per second
-
-    # MFCCs (13 coefficients, stored as JSON array) — texture fingerprint for diversity
-    mfcc_mean: Mapped[list | None] = mapped_column(JSONText)
-
-    # ── Tier 2: later additions ────────────────────────────────────────────────────────────
 
     # Time from onset to peak RMS, in ms (10ms frame resolution).
     # snap/click ≈ 0–5ms; drums ≈ 5–25ms; swells ≈ 50–300ms.
@@ -354,16 +261,6 @@ class SampleFeatures(Base):
     clap_embedding: Mapped[bytes | None] = mapped_column(LargeBinary)
     clap_model: Mapped[str | None] = mapped_column(String)  # model id used
 
-    # ── Musical key detection (Krumhansl-Schmuckler profile matching on chroma_cqt) ────────
-
-    # Best-matching key from 24-key profile search.  Format: "<note> <mode>",
-    # e.g. "C# minor", "F major".  NULL = not yet computed or unpitched sample.
-    detected_key: Mapped[str | None] = mapped_column(String, nullable=True)
-
-    # Pearson r of the best key match (0.0–1.0).  Values < 0.5 are suppressed
-    # (detected_key set to NULL).  Stored to allow threshold tuning later.
-    key_confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
-
     # ── Sample-chain detection (analysis/events.py; `fourier tools analyze --only events`) ──────────────
 
     # Loud events separated by silence. A one-shot is 1; a velocity or note ladder
@@ -387,105 +284,9 @@ class SampleFeatures(Base):
 
     sample: Mapped[Sample] = relationship(back_populates="features")
 
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            # Tier 1
-            "sub_weight": self.sub_weight,
-            "transient_score": self.transient_score,
-            "loop_confidence": self.loop_confidence,
-            "is_pitched": self.is_pitched,
-            "bpm_reliable": self.bpm_reliable,
-            "has_timbral_norm": self.timbral_norm is not None,
-            "derived_computed_at": self.derived_computed_at.isoformat() if self.derived_computed_at else None,
-            # Tier 1 — later additions
-            "spectral_balance": self.spectral_balance,
-            "pitch_stability": self.pitch_stability,
-            "attack_class": self.attack_class,
-            "drum_subtype": self.drum_subtype,
-            # Tier 2
-            "spectral_centroid_mean": self.spectral_centroid_mean,
-            "spectral_bandwidth_mean": self.spectral_bandwidth_mean,
-            "spectral_rolloff_mean": self.spectral_rolloff_mean,
-            "spectral_flatness_mean": self.spectral_flatness_mean,
-            "zero_crossing_rate_mean": self.zero_crossing_rate_mean,
-            "rms_mean": self.rms_mean,
-            "tempo_bpm": self.tempo_bpm,
-            "onset_rate_hz": self.onset_rate_hz,
-            "has_mfcc": self.mfcc_mean is not None,
-            # Tier 2 — later additions
-            "attack_time_ms": self.attack_time_ms,
-            "decay_time_ms": self.decay_time_ms,
-            "harmonic_percussive_ratio": self.harmonic_percussive_ratio,
-            "chroma_concentration": self.chroma_concentration,
-            "has_clap": self.clap_embedding is not None,
-            # Key detection
-            "detected_key": self.detected_key,
-            "key_confidence": self.key_confidence,
-            # Sononym's tempo folded; Fourier's own root
-            "sononym_bpm_folded": self.sononym_bpm_folded,
-            "own_root_midi": self.own_root_midi,
-        }
-
-
-class DeviceProfile(Base):
-    """Registered device configuration (loaded from YAML)."""
-
-    __tablename__ = "device_profiles"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    device_id: Mapped[str] = mapped_column(String, unique=True, nullable=False)  # yaml 'id' field
-    name: Mapped[str] = mapped_column(String, nullable=False)
-    yaml_path: Mapped[str] = mapped_column(String, nullable=False)
-    config_json: Mapped[dict] = mapped_column(JSONText, nullable=False)  # full parsed YAML
-    last_used: Mapped[datetime | None] = mapped_column(DateTime)
-
-    packs: Mapped[list[Pack]] = relationship(back_populates="device")
-
-
-class Pack(Base):
-    """A named collection of samples prepared for a specific device."""
-
-    __tablename__ = "packs"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    name: Mapped[str] = mapped_column(String, nullable=False)
-    device_id: Mapped[int | None] = mapped_column(ForeignKey("device_profiles.id"))
-    description: Mapped[str | None] = mapped_column(Text)
-    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
-    export_path: Mapped[str | None] = mapped_column(String)  # where it was last exported
-    skill_params: Mapped[dict | None] = mapped_column(JSONText)   # build parameters
-
-    device: Mapped[DeviceProfile | None] = relationship(back_populates="packs")
-    items: Mapped[list[PackItem]] = relationship(
-        back_populates="pack", cascade="all, delete-orphan"
-    )
-
-    def __repr__(self) -> str:
-        return f"<Pack '{self.name}' ({len(self.items)} items)>"
-
-
-class PackItem(Base):
-    """A sample within a pack, with device-specific destination path."""
-
-    __tablename__ = "pack_items"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    pack_id: Mapped[int] = mapped_column(ForeignKey("packs.id"), nullable=False)
-    sample_id: Mapped[int] = mapped_column(ForeignKey("samples.id"), nullable=False)
-    dest_folder: Mapped[str | None] = mapped_column(String)   # relative folder within export
-    dest_filename: Mapped[str | None] = mapped_column(String)  # renamed filename
-    slot_name: Mapped[str | None] = mapped_column(String)      # e.g. "kick", "snare"
-    cv_role: Mapped[str | None] = mapped_column(String)        # reserved
-    sort_order: Mapped[int] = mapped_column(Integer, default=0)
-
-    pack: Mapped[Pack] = relationship(back_populates="items")
-    sample: Mapped[Sample] = relationship(back_populates="pack_items")
-
-    __table_args__ = (UniqueConstraint("pack_id", "sample_id", name="uq_pack_sample"),)
-
 
 # ---------------------------------------------------------------------------
-# Samples left out because their file can't be read. No foreign key, as above.
+# Samples left out because their file can't be read. No foreign key.
 # ---------------------------------------------------------------------------
 
 class MissingFile(Base):
