@@ -183,8 +183,10 @@ def build_all_parallel(db_path, categories, out_dir, jobs, opts, log=print, prog
         ids, emb = load_index()
         emb_n = unit_rows(emb)          # (written beside the index here, for the workers)
         id2row = {int(i): r for r, i in enumerate(ids)}
-        homes, support, votes = compute_homes(session, emb_n, id2row, log)
-    del emb, emb_n  # free ~0.5 GB in the parent before the workers start
+        routes: dict = {}
+        homes, support, votes = compute_homes(session, emb_n, id2row, log, routes)
+    why_log.write_routes(out_dir, routes)     # what `fourier why` says routed each sample
+    del emb, emb_n, routes  # free ~0.5 GB in the parent before the workers start
     texts = _prompt_vectors()
 
     # a resumed build (packs/progress.py) keeps the categories it already finished

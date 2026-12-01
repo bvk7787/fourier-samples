@@ -1,14 +1,15 @@
 """A stated tempo wins at whole beats, whatever the bar count: a name's ("126.0", a bare
 number an analyzer agrees with), a folder's ("126_BPM", "Loops (126BPM)"); names that mark a
 phrase by a key then a tempo or a leading tempo; and a late start on silence moved to the
-front, for phrases too (packs/curate._resolve_tempo, BPM_NAME_RE, _rotate_and_slice)."""
+front, for phrases too (packs/tempo._resolve_tempo, BPM_NAME_RE, _rotate_and_slice)."""
 from types import SimpleNamespace
 
 import numpy as np
 import pytest
 import soundfile as sf
 
-from fourier.packs.curate import audio, tempo
+from fourier.packs.curate import audio
+from fourier.packs import tempo
 from fourier.packs import why as W
 from fourier.packs.curate_config import BPM_NAME_RE
 

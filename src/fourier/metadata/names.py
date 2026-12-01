@@ -266,6 +266,27 @@ def on_path_grid(rel_path: str, duration_s) -> bool:
     beats = duration_s * bpm / 60.0
     if round(beats) < GRID_MIN_BEATS or abs(beats - round(beats)) * 60.0 / bpm > GRID_TOL_S:
         return False
-    from ..packs.curate import _note_hits          # (the names' note reader)
     stem = os.path.splitext(os.path.basename(rel_path))[0].replace("_", " ")
     return not _note_hits(stem)
+
+
+# a note with its octave: on its own ("C#3", "Cs4") or glued to a lowercase patch name
+# ("warmpadF#3"; not after a capital, so a model code isn't a note), or lowercase with a
+# sharp ("g#3"), or lowercase as the name's last token ("Pad_e3", "Qz_b1") or before a
+# sampler's hex code ending it ("Pad_g#36b00ff"). Not inside a vendor code either: never
+# after a digit, and a word boundary after it, so a code's letters don't read as the root
+# ("XY4zork_03" has no note)
+_NOTE_TOKEN = re.compile(r"(?<![A-Z0-9])(?<![A-Za-z][A-Z])([A-G])(#|b|s)?(-?\d)(?![0-9A-Za-z])"
+                         r"|(?<![A-Za-z0-9])([a-g])(#)(\d)(?![0-9A-Za-z])"
+                         r"|(?<![A-Za-z0-9#])([a-g])(#|b|s)?(\d)(?:(?=[0-9a-f]*[a-f])[0-9a-f]{4,8})?$")
+
+
+def _note_hits(probe):
+    """The notes a name (with "_" as spaces) states: _NOTE_TOKEN's matches, less a pack or
+    device code leading the name (a letter and a digit before a separator: "E7 qzv 052 e3",
+    "G5 Zorbs 08"). A name that really starts with its note loses little: a measured root
+    (Sononym's, pYIN's) still takes it to C."""
+    m = list(_NOTE_TOKEN.finditer(probe))
+    if m and m[0].start() == 0 and m[0].end() == 2 and probe[2:3] in (" ", "-"):
+        m = m[1:]
+    return m

@@ -146,7 +146,7 @@ PLUCKED_NAME_RE = _re.compile(
 
 # Loop tempo: DRUMLOOPS families are clustered by sound WITHIN tempo bands [lo, hi),
 # so a folder's BPM label is true for everything in it. Tempos come from
-# curate.tempo._resolve_tempo (filename > Sononym > librosa, each accepted only if the loop is
+# packs.tempo._resolve_tempo (filename > Sononym > librosa, each accepted only if the loop is
 # then a whole number of bars). A band with fewer than TEMPO_BAND_MIN candidates merges
 # into its smaller neighbor. DRUMLOOPS leaves out loops with no confirmable tempo
 # (require_tempo); only a pinned or name-overridden one still lands in a "freetempo"
@@ -348,7 +348,7 @@ BPM_NAME_RE = _re.compile(
 # A tempo then a bare key with its sharp or flat ("Qzv_130_D#", "Lead 128 Eb"). Multisampled
 # one-shots are named the same way (a velocity, a model or an index number, then the note:
 # "Keys 127 Eb", "Bass 101 F#"), so this marks a loop only when its length is whole bars at
-# that tempo (`_bpm_named` in packs/curate/tempo.py). A bare natural letter after a number is
+# that tempo (`_bpm_named` in packs/tempo.py). A bare natural letter after a number is
 # as often a take or variant ("Kick 120 C"), so it isn't one; nor is 127, the top MIDI velocity.
 BPM_KEY_NAME_RE = _re.compile(
     r"(?<![0-9a-z])(?!127[ _-])(?:[6-9]\d|1\d\d|200)[ _-]+(?-i:[A-G](?:#|b))(?![0-9a-z#])"
@@ -363,7 +363,7 @@ BPM_NAME_GUARD = {"KICKS", "SNARES", "CLAPS", "HATS", "TOMS", "PERC", "CYMBALS",
 #     (PHRASE_LOOP_DIR_RE: "Bass Loops", "Music Loops", "LPS", "Grooves")
 #     not narrowed below by a one-shot folder ("Loops/Chords/..."), and Sononym
 #     or Ableton class it as a loop (a tempo in the name is enough on its own);
-#   - it is a whole number of bars at that tempo (curate.tempo._resolve_tempo), 1-20 s long;
+#   - it is a whole number of bars at that tempo (packs.tempo._resolve_tempo), 1-20 s long;
 #   - it is musical: no drum or vocal tag from Ableton, not FX alone, not a Sononym
 #     drum / FX label alone, and no drum, FX, vocal or sample-chain word in its name, the
 #     folder it sits in or a loop folder above it ("vox loops/100 bpm/..."; PHRASE_NOT_RE;

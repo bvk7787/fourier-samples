@@ -34,20 +34,22 @@ The package, one module per stage, leaves first. A module imports only the ones 
 (in brackets), so nothing cycles at import time:
 
    1. prompts.py: CLAP prompts, the index, a build worker's state
-   2. tempo.py: loop tempo, bars and silence
-   3. notes.py: notes in names, retuning, multisample siblings, pitch
-   4. audio.py: export DSP [tempo]
-   5. fetch.py: the rows a category reads [notes]
-   6. reach.py: ratings reach [notes]
-   7. guards.py: pitch window, sample chains, mislabeled loops, release noise
-   8. homes.py: routing [prompts, tempo, fetch, reach]
-   9. families.py: clustering, allocation, picks [notes]
-  10. copies.py: one recording kept once [prompts, audio, families]
-  11. sticky.py: the previous build [families]
-  12. gate.py: selection, _select_records and its steps [the modules above]
-  13. category.py: one category, build_taxonomy and its steps [the modules above]
-  14. parallel.py: a whole build, workers and the passes across categories [the modules
+   2. notes.py: notes in names, retuning, multisample siblings, pitch
+   3. audio.py: export DSP
+   4. fetch.py: the rows a category reads [notes]
+   5. reach.py: ratings reach [notes]
+   6. guards.py: pitch window, sample chains, mislabeled loops, release noise
+   7. homes.py: routing, and the route it records for each sample [prompts, fetch, reach]
+   8. families.py: clustering, allocation, picks [notes]
+   9. copies.py: one recording kept once [prompts, audio, families]
+  10. sticky.py: the previous build [families]
+  11. gate.py: selection, _select_records and its steps [the modules above]
+  12. category.py: one category, build_taxonomy and its steps [the modules above]
+  13. parallel.py: a whole build, workers and the passes across categories [the modules
       above; the package itself for build_taxonomy, which tests and scripts replace]
+
+A loop's tempo (packs/tempo.py) and the notes a name states (metadata/names.py) sit outside
+the package, so the metadata resolver and the rules read them without importing curation.
 
 This file exports what the rest of Fourier imports from curation. Tests import a private
 helper from the module that defines it. A new rule goes in the module of the stage it acts in
@@ -57,22 +59,14 @@ from __future__ import annotations
 
 # what the rest of Fourier imports from curation (noqa: re-exported)
 from .prompts import load_index  # noqa: F401
-from .tempo import _resolve_tempo, BAR_COUNTS  # noqa: F401
 from .notes import (  # noqa: F401
-    _detect_pitch, _note_hits, _NOTE_TOKEN, _pack_key2, _SIB_GENERIC, _sib_tokens, _sibling_key,
-    _states_note, SIBLING_COS)
+    _detect_pitch, _pack_key2, _SIB_GENERIC, _sib_tokens, _sibling_key, _states_note, SIBLING_COS)
 from .audio import _short_term_db  # noqa: F401
-from .fetch import _fetch_rows, _mirror_dups, _wave_hashes, _with_name_tags  # noqa: F401
-from .homes import _is_phrase, _machine_label, compute_homes, KIT_CATS  # noqa: F401
+from .fetch import _fetch_rows, _mirror_dups, _wave_hashes  # noqa: F401
+from .homes import _machine_label, compute_homes, KIT_CATS  # noqa: F401
 from .families import MIN_PER_FAMILY  # noqa: F401
 from .copies import _EDITION_RE  # noqa: F401
-from .gate import _row_override, _select_records  # noqa: F401
-from .category import _build_meta, build_taxonomy, merge_manifest, too_few_line, TooFewSamples  # noqa: F401
+from .gate import _select_records  # noqa: F401
+from .category import _build_meta, build_taxonomy, merge_manifest, TooFewSamples  # noqa: F401
 from .parallel import _dedupe_across, build_all_parallel, surplus_budgets  # noqa: F401
-from ..curate_config import DRUM_NAME_RULES, POOL_SURPLUS, WAVE_MAX_DUR  # noqa: F401
-from ..rules import (  # noqa: F401
-    _acoustic_tagged, _as_list, _canonical_of, _classifier_votes, _drum_folder_wins,
-    _drum_name_wins, _drum_named_in, _fx_folder_veto, _fx_transition_shaped, _is_acoustic_named,
-    _is_fx_transition, _is_ir, _is_long_wavetable, _is_loop_row, _is_named_stab, _is_organ_named,
-    _is_preview, _is_wind_named, _name_reserved, _orch_path, _pack_of, _perc_sourced,
-    _scratch_named)
+from ..curate_config import POOL_SURPLUS  # noqa: F401

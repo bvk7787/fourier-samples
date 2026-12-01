@@ -1,12 +1,13 @@
 """Name, tag and path rules: what a file's name, its folders, Live's tags and the classifier
-say about it. The routing predicates the build (curate.homes.compute_homes, _select_records)
-and why share; split out of curation (packs/curate/), whose __init__ re-exports the ones why reads."""
+say about it. The routing predicates the build uses (curate.homes.compute_homes, _select_records),
+split out of curation (packs/curate/)."""
 from __future__ import annotations
 
 import json
 import os
 import re
 
+from ..metadata.names import _NOTE_TOKEN, shape_scope
 from ..places import library_rel
 from .curate_config import (
     ACOUSTIC_ABLETON_TAGS, ACOUSTIC_MALLET_PACKS, ACOUSTIC_BAND_TAGS, ACOUSTIC_NAME_RE, CLASSIC_BREAK_PATH_RE,
@@ -510,7 +511,6 @@ def _drum_folder_wins(name, canon, ab_tags, rel=None):
     VOX: a numbered "017" in a "Drum Hits" folder is a drum, whatever Live's "Timpani" says,
     ahead of the acoustic and organ reservations. None elsewhere, and in an orchestra
     library's section folders (ORCH_PATH_RE)."""
-    from ..metadata.names import shape_scope
     from .curate_config import ABLETON_TAGS_BY_CATEGORY, CATEGORIES, DRUM_HITS_FOLDER_RE
     folder = re.sub(r"[_-]+", " ", shape_scope(rel or "")[1]).strip()
     if not folder or not DRUM_HITS_FOLDER_RE.search(folder) or _orch_path(rel) is not None:
@@ -604,7 +604,6 @@ def _drum_named_in(name, rel=None, canon=None, ab_tags=None):
     dn = _drum_named(name)
     if not dn:
         return dn
-    from ..metadata.names import shape_scope
     base = os.path.splitext(os.path.basename(name or ""))[0]
     stem = base.replace("_", " ")
     folder = shape_scope(rel)[1] if rel else ""
@@ -618,7 +617,6 @@ def _drum_named_in(name, rel=None, canon=None, ab_tags=None):
     for rx, _cat in DRUM_NAME_RULES:
         rest = rx.sub(" ", rest)
     if DRUM_NAME_TONAL_RE.search(rest):
-        from .curate import _NOTE_TOKEN
         if _NOTE_TOKEN.search(stem) or _not_drum_votes(canon, ab_tags):
             return None
     return dn
@@ -673,7 +671,6 @@ def _not_drum_loop(rel) -> bool:
     its name says a key and a bass, or its folder holds bass, music or synth loops and its
     name says either, or its folder is an FX folder that, with the one above it, names no
     drums. Genre names ("Drum & Bass") aren't read."""
-    from ..metadata.names import shape_scope
     from .curate_config import PHRASE_GENRE_RE
     name, folder = shape_scope(rel or "")
     stem = PHRASE_GENRE_RE.sub(" ", os.path.splitext(name)[0].replace("_", " "))

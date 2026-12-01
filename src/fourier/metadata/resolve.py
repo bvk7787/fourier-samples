@@ -18,7 +18,7 @@ Sources:
 
 The build's choices (exactly what curation chose before this module existed):
 
-  tempo, a loop's  curation's chain (curate.tempo._resolve_tempo): a tempo the filename states
+  tempo, a loop's  curation's chain (packs.tempo._resolve_tempo): a tempo the filename states
                    when the length agrees (or snapped to it within 3%);
                    else Sononym's tempo, else Fourier's own, each tried at x1, x2 and x0.5
                    and taken when the loop is then whole bars
@@ -36,6 +36,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import Any
+
+from ..packs.tempo import _resolve_tempo
 
 SONONYM = "sononym"
 AUDIO = "fourier:audio"
@@ -102,10 +104,9 @@ def tempo_source(chain_src: str | None) -> str | None:
 def loop_tempo(r) -> tuple[Reading, str | None]:
     """(the tempo a loop is filed at, as Reading, and the chain's own step name, which the
     manifest records as bpm_src): curation's chain, unchanged."""
-    from ..packs import curate as C
-    bpm, src = C._resolve_tempo(getattr(r, "filename", None), getattr(r, "duration_s", None),
-                                getattr(r, "bpm", None), getattr(r, "tempo_bpm", None),
-                                path=getattr(r, "path", None))
+    bpm, src = _resolve_tempo(getattr(r, "filename", None), getattr(r, "duration_s", None),
+                              getattr(r, "bpm", None), getattr(r, "tempo_bpm", None),
+                              path=getattr(r, "path", None))
     return Reading(bpm, tempo_source(src) if bpm is not None else None), src
 
 

@@ -9,7 +9,7 @@ from fourier.packs.curate.guards import _note_window, NOTE_WINDOW_DEFAULT, _loop
 from fourier.packs.curate.homes import _has_drum_tag, _family_veto
 from fourier.packs.curate.fetch import _name_override, _override_subs_for, _name_override_rule
 from fourier.packs.curate.notes import _pack_key2, _sibling_key
-from fourier.packs.curate.tempo import _filename_bpms, _bar_fit, _resolve_tempo, _fold_tempo
+from fourier.packs.tempo import _filename_bpms, _bar_fit, _resolve_tempo, _fold_tempo
 from fourier.packs.curate.families import _tempo_band_groups
 from fourier.packs.curate.category import _with_pins
 from fourier.packs.naming import tempo_lead as _tempo_lead
@@ -379,7 +379,7 @@ def test_sibling_key_spans_pack_twin_folders():
 
 
 def test_filename_tempo_wins():
-    from fourier.packs.curate.tempo import _resolve_tempo
+    from fourier.packs.tempo import _resolve_tempo
     # explicit bpm: as written when the loop is whole beats at it (16 at 92)
     assert _resolve_tempo("Shuffle Drum Loop 92 bpm.wav", 16 * 60 / 92, 90.0, None) == (92.0, "name")
     # ...snapped to the length when it is then whole bars within 3% (16 beats at 90.06)

@@ -79,7 +79,7 @@ Row = namedtuple("Row", "filename rel_path path duration_s acid_bpm acid_beats")
 
 
 def test_the_name_still_wins():
-    from fourier.packs.curate import tempo
+    from fourier.packs import tempo
     row = Row("Beat 125bpm.wav", "Loops/174/Beat 125bpm.wav", "/l/x", 7.68, 128.0, 16)
     assert tempo._resolve_tempo(row.filename, row.duration_s, 128.0, None) == (125.0, "name")
 

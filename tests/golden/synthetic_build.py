@@ -115,6 +115,82 @@ def check(manifest: dict, lib: Path) -> int:
     return 0 if rep.ok else 1
 
 
+# the routing rules the synthetic library reaches: a change to routing shows up here
+GOLDEN_RULES = {"acoustic", "drum_name", "keys", "phrase", "votes"}
+
+
+def check_why(out: Path, rules=None) -> int:
+    """`fourier why` for every sample the database holds, placed or left out, against what the
+    build made, each read on its own: where the manifest put it, the home compute_homes gives
+    it (run again here) and each category's why log. A file in a category that takes files by
+    home is there by that home, or by the Keep or name override the log says took it in; one
+    left out of its home says the reason that home's log gives. With `rules`, the routing rules
+    why names must be exactly those."""
+    from fourier.db.session import session_scope
+    from fourier.packs import manifests, why as W, why_log
+    from fourier.packs.curate import compute_homes, load_index
+    from fourier.packs.curate.prompts import unit_rows
+    from fourier.packs.curate_config import CATEGORIES
+    from sqlalchemy import text
+    man = manifests.read(out / "manifest.json")
+    where: dict = {}
+    for cat, cd in man["categories"].items():
+        for e in cd["entries"]:
+            where.setdefault(e["src"], []).append(cat)
+    if why_log.read_routes(out) is None:
+        print("synthetic why: the build recorded no routes for its master")
+        return 1
+    bad, said_rules = [], set()
+    by_home = {c for c, cfg in CATEGORIES.items() if cfg["kind"] in ("oneshot", "loop")}
+    with session_scope() as s:
+        ids, emb = load_index()
+        built, _sup, _votes = compute_homes(s, unit_rows(emb), {int(i): r for r, i in enumerate(ids)},
+                                            log=lambda *a: None)
+        rows = s.execute(text("SELECT id, path FROM samples ORDER BY id")).all()
+        for sid, path in rows:
+            ws = W.explain(s, path, master_dir=str(out), limit=1)
+            w = ws[0] if ws else None
+            if w is None or w.route is None:
+                bad.append((path, ["no why, or no route"]))
+                continue
+            said_rules.add(w.route[0])
+            placed = where.get(path, [])
+            said = W.headline(w)
+            W.format_why(w)                     # every rule it names is in the table
+            why_ = []
+            home = built.get(sid)
+            if w.home != home and not (home is None and w.route[0] in ("acoustic", "organ")):
+                why_.append(f"why says home {w.home}, compute_homes {home}")
+            if [c for c, _o in w.in_master if c in CATEGORIES] != placed:
+                why_.append(f"why says {w.in_master}, the manifest {placed}")
+            elif placed:
+                c = placed[0]
+                took = why_log.admitted_by(why_log.read(out, c) or {}, sid)
+                if not said.startswith(f"In {c}") or (w.decided or (None, None))[1] != c:
+                    why_.append(f"why says {said!r} / {w.decided}, the manifest {c}")
+                if c in by_home and home != c and not took:
+                    why_.append(f"in {c}, homed in {home}, and nothing the log records took it in")
+                if took and (w.decided or ("",))[0] != took[0]:
+                    why_.append(f"the log says {took[0]} took it in, why says {w.decided}")
+            else:
+                if not said.startswith("Not in the master"):
+                    why_.append(f"why says {said!r}, the manifest has it nowhere")
+                doc = why_log.read(out, home) if home in by_home else None
+                got = why_log.reason_for(doc or {}, sid)
+                if (got or (doc or {}).get("status") == "too_few") and home not in [c for c, _t in w.left_out]:
+                    why_.append(f"{home}'s why log has {got}, why says {w.left_out}")
+            if why_:
+                bad.append((path, why_))
+    print(f"synthetic why: {len(rows)} samples, {len(rows) - len(bad)} explained as the build "
+          f"placed them and recorded why; rules {', '.join(sorted(said_rules))}")
+    for path, why_ in bad[:10]:
+        print(f"  {path}: {'; '.join(why_)}")
+    if rules is not None and said_rules != rules:
+        print(f"synthetic why: routing decided by {sorted(said_rules)}, expected {sorted(rules)}")
+        return 1
+    return 1 if bad else 0
+
+
 def check_fallback(manifest: dict, without) -> int:
     """A build without these providers (Live's) used the ones left, and filled every category."""
     from fourier.packs.curate_config import CATEGORY_ORDER
@@ -258,6 +334,9 @@ def main(argv=None) -> int:
             if e.code:
                 print(f"synthetic: `fourier {' '.join(args[:2])}` failed ({e.code})")
                 return int(e.code)
+    # `fourier why` explains each sample as the build placed it
+    if check_why(out, None if (a.scale or without) else GOLDEN_RULES):
+        return 1
     changed = fingerprint_changes(lib_before, library_fingerprint(lib))
     if changed:                   # the library is read, never written
         print(f"synthetic: the build changed {len(changed)} library file(s), e.g. {changed[0]}")

@@ -21,7 +21,7 @@ from ...metadata.providers import live   # Live's tags are in use, or NAME_TAGS 
 from ...metadata.rows import CANDIDATE_FIELDS, fetch, like_any, sample_select
 from ..rules import _as_list, _labels_for, _is_wave
 
-from .notes import _note_hits
+from ...metadata.names import _note_hits
 
 
 _WAVE_HASHES = {}

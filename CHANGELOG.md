@@ -49,6 +49,7 @@ Upgrading from 0.1.2: run `fourier doctor` after the upgrade. A config line that
 
 ### Fixed
 
+- `fourier why` reads the routing the build recorded, so it names the rule that really decided a file's home (it skipped the family, noise, FX-leak, keys and named-stab rules), says what a rating given since the build will do, and says when the master's build recorded no routing.
 - The pitch cache, audio cache, archived builds and scorecards stay in the home when the ratings file lived elsewhere.
 - A home, or a Sononym or Live database, in a folder whose name holds `#`, `?` or `%` now opens the right file: `build --dry-run` reads it read-only, `-j 2` works, and no database or stray file lands elsewhere.
 - `fourier doctor` in a shell pointed at the demo checks what the demo needs and passes after a demo build; a demo whose database is missing or empty says to run the demo again. A `--config` file that isn't there points at `fourier --config <path> setup`. `config explain` prints what each library rule does, and `--detail` its default, its current value and where it's set; regexes and bracketed names print as they are. `devices show` prints the profile's file.

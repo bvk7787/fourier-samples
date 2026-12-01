@@ -1,5 +1,5 @@
 """A loop's tempo agrees with its length: a tempo its name states is taken only when the loop
-is then whole beats (packs/curate._resolve_tempo), folding keeps it so, rotation needs it, and
+is then whole beats (packs/tempo._resolve_tempo), folding keeps it so, rotation needs it, and
 verify checks it. Then the keys phrases.csv reads from bare note letters (packs/keys.py)."""
 import json
 
@@ -7,7 +7,8 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-from fourier.packs.curate import audio, gate, tempo
+from fourier.packs.curate import audio, gate
+from fourier.packs import tempo
 from fourier.packs import keys as K
 from fourier.packs.verify import FAIL, verify_master
 

@@ -6,7 +6,8 @@ from types import SimpleNamespace
 import numpy as np
 import soundfile as sf
 
-from fourier.packs.curate import audio, gate, tempo
+from fourier.packs.curate import audio, gate
+from fourier.packs import tempo
 from fourier.packs import curate_config
 from fourier.packs import limits
 from fourier.packs import why_log

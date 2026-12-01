@@ -1,6 +1,6 @@
 """Routing gaps a whole-library review found: named risers a classifier or Live also calls a
 loop, or Live tags as a guitar, or whose name repeats a "Pad" pack's name (rules._is_fx_transition:
-compute_homes and why); a hat banded by its folder; a kit's open-hat slot and slots far
+compute_homes, which why reads); a hat banded by its folder; a kit's open-hat slot and slots far
 under their role's level (sets); a pack prefix in a folder naming two drums; frame chains
 named "(256xN)"; snare folders without a tune word; drums-only loops in a style-excluded
 pack (rules._style_excluded)."""
@@ -41,17 +41,21 @@ def test_a_pack_name_in_the_file_name_isnt_a_sweep_pad():
     # a one-shot Live tags as a guitar (an acoustic reservation)
     ("Qzv Downlifter 12.wav", ["OneShot"], {"class.oneshot", "lead"}, ["Electric Guitar", "Loop"]),
 ])
-def test_why_puts_a_named_transition_in_fx(tmp_path, fn, classes, canon, tags):
+def test_why_puts_a_named_transition_in_fx(tmp_path, monkeypatch, fn, classes, canon, tags):
     from fourier.packs.why import explain_row
+
+    from .test_why import route_one
     r = _row(fn, canon, tags)._replace(classes=classes)
-    w = explain_row(r, store_path=str(tmp_path / "none.json"))
+    w = explain_row(r, route_one(r, monkeypatch), store_path=str(tmp_path / "none.json"))
     assert w.decided == ("fx_transition", "FX"), w.matched
 
 
-def test_why_leaves_a_loop_by_its_class_alone(tmp_path):
+def test_why_leaves_a_loop_by_its_class_alone(tmp_path, monkeypatch):
     from fourier.packs.why import explain_row
+
+    from .test_why import route_one
     r = _row("Qzv Riser Loop.wav", {"class.loop", "pad"}, ["Loop"])._replace(classes=["Loop"])
-    w = explain_row(r, store_path=str(tmp_path / "none.json"))
+    w = explain_row(r, route_one(r, monkeypatch), store_path=str(tmp_path / "none.json"))
     assert "fx_transition" not in {m[0] for m in w.matched}, w.matched
 
 
