@@ -663,8 +663,7 @@ def render_master_to_device(master_dir, device, out_dir, max_mb=None, log=print,
     if why:
         raise RuntimeError(f"{device.device_id}: files already on the device would change ({why}). "
                            f"Restore the profile or start a new lock.")
-    root = _device_root(device)
-    base = Path(out_dir) / root if root else Path(out_dir)
+    base = device.render_folder(out_dir)
     _check_out_dir(base, master)
     # written beside base and moved into it only when every file converted, so a render
     # that fails or is stopped leaves the previous one as it was

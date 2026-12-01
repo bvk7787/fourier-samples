@@ -67,6 +67,30 @@ def test_sync_needs_a_card_folder_and_prunes_only_its_own(tmp_path, monkeypatch)
     safety.check_card_dest(card, vol, render, delete=False)     # without --delete: fine
 
 
+def _sync(render, card, vol, delete=False, protected=(), stop=False):
+    """A sync as `fourier sync` makes it: plan_sync, record_sync, the copies and deletes, then
+    record_sync once they're done (stop: the copy stops before its first file)."""
+    from fourier.packs.render import write_render_marker
+    from fourier.platforms import copy_file_whole
+    marker = write_render_marker(render, "m8_tracker")
+    plan = safety.plan_sync("m8_tracker", render, marker["files"], card, vol, delete=delete,
+                            protected=protected)
+    safety.record_sync(plan)
+    if stop:
+        return plan
+    for rel in plan.copy:
+        copy_file_whole(render / rel, card / rel)
+    for rel in plan.delete:
+        (card / rel).unlink()
+    safety.record_sync(plan, done=True)
+    return plan
+
+
+def _entry(device_id="m8_tracker"):
+    (entry,) = json.loads(safety.card_record(device_id).read_text())["cards"].values()
+    return entry
+
+
 def test_a_file_an_earlier_sync_to_this_card_wrote_may_go(tmp_path, monkeypatch):
     monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "fhome"))
     render = tmp_path / "render"
@@ -75,9 +99,8 @@ def test_a_file_an_earlier_sync_to_this_card_wrote_may_go(tmp_path, monkeypatch)
     vol = tmp_path / "CARD"
     card = vol / "Samples" / "Fourier"
     (card / "01_KICKS").mkdir(parents=True)
-    safety.record_sync("m8_tracker", render, card, vol)        # the last sync copied old.wav
+    _sync(render, card, vol)                                   # the last sync copied old.wav
     (render / "01_KICKS" / "old.wav").unlink()                 # this render retired it
-    (card / "01_KICKS" / "old.wav").write_bytes(b"x")
     safety.check_card_dest(card, vol, render, delete=True, device_id="m8_tracker")
     with pytest.raises(safety.UnsafePath):                     # another device's record
         safety.check_card_dest(card, vol, render, delete=True, device_id="digitakt_2")
@@ -101,18 +124,65 @@ def test_sync_records_merge_until_a_delete(tmp_path, monkeypatch):
     card = vol / "Samples" / "Fourier"
     (render / "K").mkdir(parents=True)
     for n in ("a", "b"):
-        (render / "K" / f"{n}.wav").write_bytes(b"x")
-    safety.record_sync("m8_tracker", render, card, vol)
+        (render / "K" / f"{n}.wav").write_bytes(n.encode())
+    _sync(render, card, vol)
     (render / "K" / "b.wav").unlink()
-    safety.record_sync("m8_tracker", render, card, vol)         # without --delete: b stays known
+    _sync(render, card, vol)                                    # without --delete: b stays known
     assert safety.synced_files("m8_tracker", card, vol) == {"K/a.wav", "K/b.wav"}
-    safety.record_sync("m8_tracker", render, card, vol, merge=False)   # after --delete
+    assert set(_entry()["state"]) == {"K/a.wav", "K/b.wav"}
+    plan = _sync(render, card, vol, delete=True)
+    assert plan.delete == ["K/b.wav"] and not (card / "K" / "b.wav").exists()
     assert safety.synced_files("m8_tracker", card, vol) == {"K/a.wav"}
-    rec = json.loads(safety.card_record("m8_tracker").read_text())
-    (entry,) = rec["cards"].values()
+    entry = _entry()
+    assert set(entry["state"]) == {"K/a.wav"}
     assert entry["card_dir"] == "/Samples/Fourier" and entry["dest"] == str(card.resolve())
     safety.card_record("m8_tracker").write_text(json.dumps({"render": str(render), "files": ["K/b.wav"]}))
     assert safety.synced_files("m8_tracker", card, vol) == set()        # the old format: not trusted
+
+
+def test_a_sync_keeps_recording_the_files_it_left_on_the_card(tmp_path):
+    """--delete leaves a file the device changed (kept_extra) and a locked file the render
+    couldn't hold (locked): both stay Fourier's, with the record of what a sync wrote, so the
+    next sync still knows them."""
+    render, vol = tmp_path / "render", tmp_path / "CARD"
+    card = vol / "Samples" / "Fourier"
+    (render / "K").mkdir(parents=True)
+    for n in ("a", "b", "c"):
+        (render / "K" / f"{n}.wav").write_bytes(n.encode() * 4)
+    _sync(render, card, vol)
+    first = _entry()["state"]
+    (card / "K" / "b.wav").write_bytes(b"b" * 4 + b"cue edit")     # the device saved an edit
+    for n in ("b", "c"):
+        (render / "K" / f"{n}.wav").unlink()                      # retired; c is locked
+    for _ in range(2):
+        plan = _sync(render, card, vol, delete=True, protected={"K/c.wav"})
+        assert (plan.delete, plan.kept_extra, plan.locked) == ([], ["K/b.wav"], ["K/c.wav"])
+        assert safety.synced_files("m8_tracker", card, vol) == {"K/a.wav", "K/b.wav", "K/c.wav"}
+        assert _entry()["state"] == first
+    assert (card / "K" / "b.wav").read_bytes() == b"b" * 4 + b"cue edit"
+
+
+def test_a_copy_that_stops_leaves_its_files_pending_until_a_sync_finishes(tmp_path):
+    """Before copying, record_sync records each file it will copy as pending, with the
+    render's [size, mtime, md5]; the card file is then either the old one or the render's,
+    and the next sync that finishes records it as the card holds it."""
+    from fourier.safety import _md5
+    render, vol = tmp_path / "render", tmp_path / "CARD"
+    card = vol / "Samples" / "Fourier"
+    (render / "K").mkdir(parents=True)
+    (render / "K" / "a.wav").write_bytes(b"old!")
+    _sync(render, card, vol)
+    assert _entry()["pending"] == {}
+    (render / "K" / "a.wav").write_bytes(b"new!")                  # the same length
+    plan = _sync(render, card, vol, stop=True)
+    assert plan.copy == ["K/a.wav"]
+    e = _entry()
+    assert e["pending"]["K/a.wav"][2] == _md5(render / "K" / "a.wav")
+    assert e["state"]["K/a.wav"][2] == _md5(card / "K" / "a.wav")  # still the old file
+    plan = _sync(render, card, vol)
+    assert plan.copy == ["K/a.wav"] and (card / "K" / "a.wav").read_bytes() == b"new!"
+    e = _entry()
+    assert e["pending"] == {} and e["state"]["K/a.wav"][2] == _md5(card / "K" / "a.wav")
 
 
 def test_the_guards_fail_closed(tmp_path, monkeypatch):

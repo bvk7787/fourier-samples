@@ -79,7 +79,7 @@ def check_render(master_dir, render_out, device, lock=None):
     import soundfile as sf
     did, master = device.device_id, Path(master_dir)
     root = (device.root or "").strip("/")
-    base = Path(render_out) / root if root else Path(render_out)
+    base = device.render_folder(render_out)
     mine = [p.relative_to(master) for p in master.rglob("*.wav")
             if not any(part.startswith((".", "_")) for part in p.relative_to(master).parts)]
     have = Counter(p.parts[0] for p in mine)

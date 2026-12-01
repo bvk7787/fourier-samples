@@ -49,6 +49,9 @@ Upgrading from 0.1.2: run `fourier doctor` after the upgrade. A config line that
 
 ### Fixed
 
+- `fourier sync` compares card files by content (md5). It no longer leaves old audio on the card when a render puts other audio at a path with the same size and second, and it never replaces or deletes a card file changed in place. On a card an older version synced, files that differ from its record are listed in red until `--overwrite-changed`, which replaces only files the render still has. Each sync ends with one line on what it copied, replaced, deleted and left.
+- `fourier sync --delete` removes only the folders its own deletes left empty. Your own folders, empty ones included, stay.
+- `fourier sync` works for a profile with `paths.root`: with no `--from` it syncs from the folder render wrote to, and finishes a render that stopped mid-rename.
 - `fourier why` reads the routing the build recorded, so it names the rule that really decided a file's home (it skipped the family, noise, FX-leak, keys and named-stab rules), says what a rating given since the build will do, and says when the master's build recorded no routing.
 - The pitch cache, audio cache, archived builds and scorecards stay in the home when the ratings file lived elsewhere.
 - A home, or a Sononym or Live database, in a folder whose name holds `#`, `?` or `%` now opens the right file: `build --dry-run` reads it read-only, `-j 2` works, and no database or stray file lands elsewhere.
