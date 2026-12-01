@@ -57,3 +57,38 @@ def test_a_stop_during_a_scan_says_to_scan_again(library, monkeypatch, tmp_path)
     out = " ".join(r.output.split())
     assert r.exit_code == 130 and "Aborted!" not in out, r.output
     assert "Stopped (Ctrl-C). The scan stopped part way" in out
+
+
+def test_a_stop_before_curation_says_the_master_is_unchanged(library, monkeypatch, tmp_path):
+    """A Ctrl-C after the scan and before curation ended with a bare "Stopped (Ctrl-C)."."""
+    from fourier.cli import build as B
+    monkeypatch.setattr(I, "run_scan", lambda *a, **k: None)
+    monkeypatch.setattr(E, "run_analysis", lambda *a, **k: None)
+    monkeypatch.setattr(B, "_preflight", _stop)
+    r = CliRunner().invoke(main, ["--db", str(tmp_path / "t.db"), "build", "--all",
+                                  "--out", str(tmp_path / "m")])
+    out = " ".join(r.output.split())
+    assert r.exit_code == 130 and "Aborted!" not in out, r.output
+    assert f"Stopped (Ctrl-C). Nothing in {tmp_path / 'm'} changed." in out
+
+
+def test_a_stop_after_the_swap_says_the_new_master_is_in_place(monkeypatch, tmp_path):
+    """A Ctrl-C while the finished build folder was removed said nothing about the master,
+    which was already in place."""
+    from fourier.cli import _app
+    from fourier.cli import build as B
+    out, nxt = tmp_path / "m", tmp_path / "m.next"
+    for d, text in ((out, "old"), (nxt, "new")):
+        (d / "KICKS").mkdir(parents=True)
+        (d / "KICKS" / "a.wav").write_text(text)
+        (d / "manifest.json").write_text("{}")
+    from fourier import safety
+    monkeypatch.setattr(safety, "check_master_contents", lambda *a, **k: None)   # a bare master
+    monkeypatch.setattr(B, "_check_own", lambda p: None)
+    monkeypatch.setattr(B, "_remove_build", _stop)
+    _app.stop_note(None)
+    with pytest.raises(KeyboardInterrupt):
+        B._swap_in(str(nxt), str(out))
+    assert (out / "KICKS" / "a.wav").read_text() == "new"
+    assert _app._STOP_NOTE[0] == f"The new master is in place at {out}."
+    _app.stop_note(None)

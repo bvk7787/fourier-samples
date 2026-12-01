@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 from collections import Counter
+from dataclasses import dataclass
+from typing import Any
 
 import click
 
@@ -90,9 +92,8 @@ def build(ctx, category, out_dir, do_all, rebuild_index,
 def _build(ctx, category, out_dir, do_all, rebuild_index,
            jobs, resume=False, dry_run=False, no_scan=False):
     """`fourier build` itself (build() decides whether its Build and Verify stages print
-    everything or a summary, QUIET_KEY)."""
-    import os as _os
-    from ._app import stop_note
+    everything or a summary, QUIET_KEY). It resolves the master and the categories, then
+    runs the steps below in order, each on the _Build the ones before it left."""
     if dry_run:                     # reads only: no resolved config left in the home either
         from ._app import read_only_config
         read_only_config(ctx)
@@ -104,7 +105,7 @@ def _build(ctx, category, out_dir, do_all, rebuild_index,
     from ..packs.curate import build_taxonomy
     from ..packs.curate_config import CATEGORIES
 
-    from ..packs.ratings import harvest, live_master_dir
+    from ..packs.ratings import live_master_dir
     out_dir = out_dir or live_master_dir() or _master_dir()
     if not dry_run:
         from ._app import hold_home
@@ -126,6 +127,46 @@ def _build(ctx, category, out_dir, do_all, rebuild_index,
         read_only()                  # the database too (unless it's new, or its schema is behind)
         _dry_run(cats)
         return
+    b = _Build(ctx, out_dir, cats, rebuild_index, jobs, resume)
+    from ._app import stop_note
+    stop_note(f"Nothing in {out_dir} changed.")      # until curation says more
+    _check_library(b, do_all)
+    _scan_library(b, no_scan)
+    _start_build(b)
+    _harvest_ratings(b)
+    if do_all:
+        # a whole build goes into <out>.next and replaces the master only when every
+        # category built and verify passes; the old master is kept as <out>.prev
+        _curate_next(b)
+        _verify_next(b)
+        _swap_next(b)
+        return
+    _build_single(b, build_taxonomy)
+
+
+@dataclass
+class _Build:
+    """What _build's steps share: the master the build replaces (out_dir), the categories and
+    the options; then, for a whole build, <out>.next, its progress and what it built."""
+    ctx: Any
+    out_dir: Any
+    cats: Any
+    rebuild_index: Any
+    jobs: Any
+    resume: Any
+    # set by _curate_next
+    build_dir: Any = None       # <out>.next
+    progress: Any = None        # the build's packs.progress.Progress
+    res: Any = None             # a (category, summary, entries) for each category built
+    failed: Any = None          # the categories that failed
+
+
+def _check_library(b: _Build, do_all) -> None:
+    """Stops before the scan without a library, on a device that leaves no room for the
+    master's names, and on the library and master checks (_check_library_roots,
+    _check_master_library)."""
+    import os as _os
+    out_dir = b.out_dir
     # curation reads each sample's path under the library (vendor/pack/...), and verify reads
     # the master's sources the same way: without a library they disagree about every pack rule
     from ..places import PlacesError, library as _library
@@ -149,6 +190,13 @@ def _build(ctx, category, out_dir, do_all, rebuild_index,
         _check_own(out_dir.rstrip("/") + ".next")     # before a scan that can take a while
     _check_library_roots(out_dir)
     _check_master_library(out_dir)
+
+
+def _scan_library(b: _Build, no_scan) -> None:
+    """Scans the library and analyzes what's new (the demo and --no-scan skip both), after
+    naming the stages the build prints a header for."""
+    from ._app import stop_note
+    ctx, out_dir, jobs = b.ctx, b.out_dir, b.jobs
     from ..demo import active as _demo
     if not no_scan and _demo():
         no_scan = True
@@ -164,7 +212,13 @@ def _build(ctx, category, out_dir, do_all, rebuild_index,
         stop_note(f"Nothing in {out_dir} changed. The analysis finished so far is kept: "
                   f"`fourier build` carries on from there.")
         _scan_and_analyze(ctx, out_dir, jobs)
-        stop_note(None)
+        stop_note(f"Nothing in {out_dir} changed.")
+
+
+def _start_build(b: _Build) -> None:
+    """Starts the Build stage: a quiet build's log from here on, the missing-sources check,
+    the providers line, and a stop on Sononym labels the taxonomy can't map."""
+    ctx, out_dir, cats = b.ctx, b.out_dir, b.cats
     _stage("Build")
     _q = ctx.meta.get(QUIET_KEY)
     if _q is not None:                  # the detail from here on goes to the log
@@ -193,6 +247,14 @@ def _build(ctx, category, out_dir, do_all, rebuild_index,
     if not any(k in _overrides() for k in (*LIBRARY_RULES, "curate_config.ADDED_CATEGORIES")):
         console.print("No library overlay: no rules for your own packs (optional; docs/usage.md "
                       "shows one).", style="dim", markup=False, highlight=False, soft_wrap=True)
+
+
+def _harvest_ratings(b: _Build) -> None:
+    """Harvests Live's ratings from the masters a rebuild replaces (a failed harvest stops
+    the build), rekeys ratings to files the library moved, and warns of keeps that are gone."""
+    import os as _os
+    from ..packs.ratings import harvest, live_master_dir
+    out_dir = b.out_dir
     # harvest Ableton "Fourier|..." ratings BEFORE a rebuild replaces the folders holding
     # them (Live keeps the tags in XMP sidecars inside the master): the master being
     # rebuilt, and the live master if that's a different folder. A failed harvest stops
@@ -217,98 +279,128 @@ def _build(ctx, category, out_dir, do_all, rebuild_index,
     except Exception as e:
         say_plain(f"ratings rekey skipped: {e}", style="yellow")
     _warn_gone_keeps()
-    if do_all:
-        # a whole build goes into <out>.next and replaces the master only when every
-        # category built and verify passes; the old master is kept as <out>.prev
-        from ..packs.builddiff import archive_build, write_changelog
-        from pathlib import Path
-        from ..packs.progress import PROGRESS_DIR, Progress, fingerprint, resumable
-        build_dir = out_dir.rstrip("/") + ".next"
-        opts: dict = {}
-        if _os.path.exists(build_dir):
-            _check_own(build_dir)
-        _preflight()
-        _scaled = _library_scale()
-        if _scaled:
-            opts["scale"] = _scaled
-        if not resume and resumable(build_dir):
-            say_plain(f"{build_dir} holds an unfinished build; `--resume` would pick it "
-                      "up. Starting over.", style="yellow")
-        with session_scope() as _s:
-            progress = Progress(build_dir, fingerprint(_s, cats, opts))
-        done = progress.start(resume, log=say_plain)
-        stop_note(lambda: f"Nothing in {out_dir} changed. " + (
-            f"The categories built so far are kept in {build_dir}: `fourier build --resume` "
-            f"continues from there." if _built_any(build_dir) else "`fourier build` starts again."))
-        failed, empty = [], []
+
+
+def _curate_next(b: _Build) -> None:
+    """A whole build's curation into <out>.next: every category (a worker pool with -j),
+    keeping what an unfinished build made when --resume is given. Stops when it fails before
+    or between categories, or when no category had enough samples."""
+    import os as _os
+    from ._app import stop_note
+    from ..packs.progress import Progress, fingerprint, resumable
+    out_dir, cats, rebuild_index, jobs, resume = b.out_dir, b.cats, b.rebuild_index, b.jobs, b.resume
+    build_dir = out_dir.rstrip("/") + ".next"
+    opts: dict = {}
+    if _os.path.exists(build_dir):
+        _check_own(build_dir)
+    _preflight()
+    _scaled = _library_scale()
+    if _scaled:
+        opts["scale"] = _scaled
+    if not resume and resumable(build_dir):
+        say_plain(f"{build_dir} holds an unfinished build; `--resume` would pick it "
+                  "up. Starting over.", style="yellow")
+    with session_scope() as _s:
+        progress = Progress(build_dir, fingerprint(_s, cats, opts))
+    done = progress.start(resume, log=say_plain)
+    stop_note(lambda: f"Nothing in {out_dir} changed. " + (
+        f"The categories built so far are kept in {build_dir}: `fourier build --resume` "
+        f"continues from there." if _built_any(build_dir) else "`fourier build` starts again."))
+    failed, empty = [], []
+    try:
+        if jobs > 1 and len(cats) > 1:
+            from ..db.session import get_engine
+            from ..packs.curate import build_all_parallel
+            dbp = get_engine().url.database
+            console.print(f"[cyan]Curating {len(cats) - len(done)} categories with {jobs} workers...[/cyan]")
+            res = build_all_parallel(dbp, cats, build_dir, jobs, opts, log=say_plain,
+                                     progress=progress, done=done, empty=empty)
+            failed = sorted(set(cats) - {r[0] for r in res} - set(empty))
+        else:
+            res = _build_serial(cats, done, build_dir, progress, failed, empty, rebuild_index,
+                                dict(opts))
+    except CloudOnlySources as e:
+        _stop_partial(build_dir, out_dir, str(e))
+    except SystemExit:
+        raise
+    except Exception as e:      # before or between categories: nothing a resume needs, or a resume
+        _stop_partial(build_dir, out_dir, f"build stopped: {e}")
+    if empty:
+        console.print(f"[yellow]{len(empty)} categor{'y' if len(empty) == 1 else 'ies'} left empty: "
+                      f"the library has too few samples for them ({', '.join(sorted(empty))}).[/yellow]")
+    if not res and not failed:
+        _remove_partial(build_dir)
+        console.print("[red]Nothing to build: no category has enough samples for a folder. Add "
+                      "samples to the library, then `fourier build` again.[/red]")
+        raise SystemExit(1)
+    b.build_dir, b.progress, b.res, b.failed = build_dir, progress, res, failed
+
+
+def _verify_next(b: _Build) -> None:
+    """Checks <out>.next: stops, leaving the master as it was, when an export fell short, a
+    category failed or verify failed. Writes the build's CHANGELOG.md either way."""
+    from pathlib import Path
+    from ..packs.builddiff import write_changelog
+    from ..packs.progress import PROGRESS_DIR
+    out_dir, build_dir, progress, res, failed = b.out_dir, b.build_dir, b.progress, b.res, b.failed
+    short = _export_failures(res)
+    if short and not failed:
+        for cat in short:           # a resume builds them again (the rest it keeps)
+            (Path(build_dir) / PROGRESS_DIR / f"{cat}.json").unlink(missing_ok=True)
+        _stop_partial(build_dir, out_dir, _export_failure_message(short, out_dir))
+    if not failed:
+        progress.finish()
+    if failed:
+        say_plain(f"{len(failed)} categor{'y' if len(failed) == 1 else 'ies'} failed "
+                  f"({', '.join(failed)}): the master at {out_dir} is unchanged.", style="red")
+        _stop_partial(build_dir, out_dir)
+    console.print(f"[green]Built {len(res)} categor{'y' if len(res) == 1 else 'ies'}.[/green]")
+    ok = _post_build_ratings(build_dir, out_dir)
+    write_changelog(build_dir, log=say_plain)
+    if not ok:
+        say_plain(f"verify failed: the master at {out_dir} is unchanged; the new build "
+                  f"is in {build_dir} (see its CHANGELOG.md).", style="red")
+        raise SystemExit(1)
+
+
+def _swap_next(b: _Build) -> None:
+    """Carries ratings made in Live during the build into <out>.next, swaps it in for the
+    master (the old one kept as <out>.prev), archives the build and prunes the audio cache."""
+    import os as _os
+    from ._app import stop_note
+    from ..packs.builddiff import archive_build
+    from ..packs.ratings import harvest
+    out_dir, build_dir = b.out_dir, b.build_dir
+    # ratings made in Live while this build ran are in the old master's sidecars:
+    # harvest them and write them into the new one before it replaces the old
+    if _os.path.exists(_os.path.join(out_dir, "manifest.json")):
         try:
-            if jobs > 1 and len(cats) > 1:
-                from ..db.session import get_engine
-                from ..packs.curate import build_all_parallel
-                dbp = get_engine().url.database
-                console.print(f"[cyan]Curating {len(cats) - len(done)} categories with {jobs} workers...[/cyan]")
-                res = build_all_parallel(dbp, cats, build_dir, jobs, opts, log=say_plain,
-                                         progress=progress, done=done, empty=empty)
-                failed = sorted(set(cats) - {r[0] for r in res} - set(empty))
-            else:
-                res = _build_serial(cats, done, build_dir, progress, failed, empty, rebuild_index,
-                                    dict(opts))
-        except CloudOnlySources as e:
-            _stop_partial(build_dir, out_dir, str(e))
-        except SystemExit:
-            raise
-        except Exception as e:      # before or between categories: nothing a resume needs, or a resume
-            _stop_partial(build_dir, out_dir, f"build stopped: {e}")
-        if empty:
-            console.print(f"[yellow]{len(empty)} categor{'y' if len(empty) == 1 else 'ies'} left empty: "
-                          f"the library has too few samples for them ({', '.join(sorted(empty))}).[/yellow]")
-        if not res and not failed:
-            _remove_partial(build_dir)
-            console.print("[red]Nothing to build: no category has enough samples for a folder. Add "
-                          "samples to the library, then `fourier build` again.[/red]")
+            from ..packs.ratings import apply_tags, writes_sidecars
+            harvest(out_dir, log=lambda m: console.print(m, markup=False, highlight=False))
+            if writes_sidecars(build_dir, out_dir):
+                apply_tags(build_dir, log=lambda m: None)
+        except Exception as e:
+            say_plain(f"ratings harvest before the swap failed: {e}", style="red")
+            say_plain(f"The new build stays in {build_dir}; the master is unchanged.")
             raise SystemExit(1)
-        short = _export_failures(res)
-        if short and not failed:
-            for cat in short:           # a resume builds them again (the rest it keeps)
-                (Path(build_dir) / PROGRESS_DIR / f"{cat}.json").unlink(missing_ok=True)
-            _stop_partial(build_dir, out_dir, _export_failure_message(short, out_dir))
-        if not failed:
-            progress.finish()
-        if failed:
-            say_plain(f"{len(failed)} categor{'y' if len(failed) == 1 else 'ies'} failed "
-                      f"({', '.join(failed)}): the master at {out_dir} is unchanged.", style="red")
-            _stop_partial(build_dir, out_dir)
-        console.print(f"[green]Built {len(res)} categor{'y' if len(res) == 1 else 'ies'}.[/green]")
-        ok = _post_build_ratings(build_dir, out_dir)
-        write_changelog(build_dir, log=say_plain)
-        if not ok:
-            say_plain(f"verify failed: the master at {out_dir} is unchanged; the new build "
-                      f"is in {build_dir} (see its CHANGELOG.md).", style="red")
-            raise SystemExit(1)
-        # ratings made in Live while this build ran are in the old master's sidecars:
-        # harvest them and write them into the new one before it replaces the old
-        if _os.path.exists(_os.path.join(out_dir, "manifest.json")):
-            try:
-                from ..packs.ratings import apply_tags, writes_sidecars
-                harvest(out_dir, log=lambda m: console.print(m, markup=False, highlight=False))
-                if writes_sidecars(build_dir, out_dir):
-                    apply_tags(build_dir, log=lambda m: None)
-            except Exception as e:
-                say_plain(f"ratings harvest before the swap failed: {e}", style="red")
-                say_plain(f"The new build stays in {build_dir}; the master is unchanged.")
-                raise SystemExit(1)
-        stop_note(None)                 # the swap says what a stop there leaves
-        prev = _swap_in(build_dir, out_dir)
-        stop_note(f"The new master is in place at {out_dir}.")
-        archive_build(out_dir)
-        try:
-            from ..packs.audiocache import prune
-            prune(log=say_plain)
-        except Exception:
-            pass
-        console.print(f"New master in place at {out_dir}{_kept_note(prev, out_dir)}.", style="green",
-                      markup=False, highlight=False, soft_wrap=True)
-        return
+    stop_note(None)                 # the swap says what a stop there leaves
+    prev = _swap_in(build_dir, out_dir)
+    stop_note(f"The new master is in place at {out_dir}.")
+    archive_build(out_dir)
+    try:
+        from ..packs.audiocache import prune
+        prune(log=say_plain)
+    except Exception:
+        pass
+    console.print(f"New master in place at {out_dir}{_kept_note(prev, out_dir)}.", style="green",
+                  markup=False, highlight=False, soft_wrap=True)
+
+
+def _build_single(b: _Build, build_taxonomy) -> None:
+    """`fourier build CATEGORY`: curates the category straight into out_dir (no <out>.next
+    and no swap), then rebuilds the sets and verifies. Stops (exit 1) when nothing was built
+    or an export fell short. build_taxonomy is curate's, as _build imported it."""
+    out_dir, cats, rebuild_index = b.out_dir, b.cats, b.rebuild_index
     from ..packs.curate import TooFewSamples
     built = []
     _single_failures = {}
@@ -1184,6 +1276,8 @@ def _swap_in(build_dir, out_dir, resume=None):
                                            f", the previous master in {prev})."),
                       style="red", markup=False, highlight=False, soft_wrap=True)
         raise
+    from ._app import stop_note
+    stop_note(f"The new master is in place at {out_dir}.")
     _remove_build(build_dir)
     console.print(f"synced into {out_dir}: {n['same']:,} unchanged, {n['changed']:,} changed, "
                   f"{n['added']:,} added, {n['removed']:,} removed", markup=False, highlight=False)
