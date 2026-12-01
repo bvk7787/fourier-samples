@@ -58,8 +58,9 @@ replays them for one file from the why log (`packs/why_log.py`).
   (`$FOURIER_HOME`); run in-progress code with `FOURIER_HOME=~/.fourier-dev`.
 - **Six knobs and library rules.** `settings.SETTABLE` lists every setting: the knobs
   (`knobs.py`: devices, categories, tempo, size, vendors, sources), the library rules an overlay's
-  `advanced:` sets, and `add_categories`. Each is `NAME = _setting("NAME", default)` in
-  `curate_config` or `sets`; every other value is a plain constant. Layers resolve as defaults <
+  `advanced:` sets, and `add_categories`. Each is `NAME = _setting("NAME", default, "what it
+  does")` in `curate_config` or `sets`, and `fourier config explain` prints that line; every
+  other value is a plain constant. Layers resolve as defaults <
   overlay < `fourier.toml`, and any other name stops with one line. `layers.RETIRED` holds gone
   settings a real config may still have; they load with one warning or stop with one line.
   There are no presets and no `--set` config override (`review rate --set` is unrelated).

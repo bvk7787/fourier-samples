@@ -5,7 +5,7 @@ import sys
 
 import click
 
-from ._app import _table_cols, console, log, main  # noqa: F401
+from ._app import _table_cols, console, log, main, say_plain  # noqa: F401
 from .build import _print_scorecard
 
 
@@ -224,9 +224,9 @@ def ratings(master_dir, do_apply):
     the Keep tag into Live right away."""
     from ..packs.ratings import apply_tags, harvest, live_master_dir
     master_dir = master_dir or live_master_dir()
-    harvest(master_dir, log=lambda m: console.print(m))
+    harvest(master_dir, log=say_plain)
     if do_apply:
-        apply_tags(master_dir, log=lambda m: console.print(m))
+        apply_tags(master_dir, log=say_plain)
 
 
 @review.command("score", short_help="Score a build against the ratings.")
@@ -239,7 +239,7 @@ def score(master_dir):
     live = live_master_dir()
     master_dir = _master_or_stop(master_dir)
     if live and uses_live(live):
-        harvest(live, log=lambda m: console.print(m))
+        harvest(live, log=say_plain)
     _print_scorecard(master_dir, always=True)
 
 

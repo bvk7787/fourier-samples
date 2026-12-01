@@ -34,7 +34,8 @@ _setting = _for_module("sets")   # a setting: fourier/settings.py SETTABLE
 
 # a build always adds 00_KITS and 00_SLICE
 SLICE_STEP = 16            # slices per bar (16ths)
-SLICE_MAX = _setting("SLICE_MAX", 64)             # the Digitakt 2's largest grid (p.99)
+SLICE_MAX = _setting("SLICE_MAX", 64,
+    "The most slices a 00_SLICE loop gets (the devices knob).")   # the Digitakt 2's largest grid (p.99)
 SLICE_TOL_S = 0.010        # an onset this close to a slice start counts as on it
 SLICE_READY = 0.80         # share of slices that start on a hit or hold none
 SLICE_MIN_HITS = 0.125     # ...and at least this share start on a hit: 2 a bar (not a crash or FX loop)
@@ -46,7 +47,8 @@ KIT_COUNT = 24             # kits kept: acoustic kits, then drum machines, then 
 # acoustic kits come first): every acoustic kit
 # pack that has the parts comes first (each gets its slots pinned into the build, see
 # curate.gate._kit_source_pins), then at most KIT_MACHINE_MAX drum machines, then pack kits.
-KIT_ACOUSTIC_PACKS = _setting("KIT_ACOUSTIC_PACKS", re.compile(r"(?!)", re.I))   # library: acoustic kit packs (none by default)
+KIT_ACOUSTIC_PACKS = _setting("KIT_ACOUSTIC_PACKS", re.compile(r"(?!)", re.I),
+    "Acoustic drum-kit packs (a regex on the pack name), whose kits come first in 00_KITS.")
 KIT_ACOUSTIC_MAX = 10
 KIT_MACHINE_MAX = 10
 KIT_NAME_DROP = {"the", "sample", "samples", "pack", "kit", "kits", "by"}

@@ -50,10 +50,11 @@ def _choice(name, value, choices):
 
 @knob("devices")
 def devices(value, known) -> dict:
-    """The devices a build is for (config/devices/<id>.yaml). Their tightest path limit sizes
-    the master's names (STEM_MAX, FAMILY_NAME_MAX), which every device shares: the limit
-    less the card folder, the longest category folder, "/", ".wav" and room for a "_2",
-    split between family and file name as the defaults split it (44:46 for the M8's 127).
+    """The devices a build is for, by profile id (`fourier devices show <id>` prints its file).
+    Their tightest path limit sizes the master's names (STEM_MAX, FAMILY_NAME_MAX), which
+    every device shares: the limit less the card folder, the longest category folder, "/",
+    ".wav" and room for a "_2", split between family and file name as the defaults split it
+    (44:46 for the M8's 127).
     A profile whose limits leave too little room for names (device_problems) sizes nothing:
     doctor names it as a FAIL and a build stops on it, while every other command runs."""
     from .devices.loader import DeviceLoader

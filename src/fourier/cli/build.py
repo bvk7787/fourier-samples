@@ -9,7 +9,7 @@ from ..db.session import session_scope
 from rich import box
 from rich.table import Table
 
-from ._app import _table_cols, console, log, main, tools  # noqa: F401
+from ._app import _table_cols, console, log, main, say_plain, tools  # noqa: F401
 from ..places import master_dir as _master_dir
 from ..safety import CloudOnlySources, rmtree_own, unwritable
 
@@ -132,7 +132,7 @@ def _build(ctx, category, out_dir, do_all, rebuild_index,
     try:
         _roots, _names = _library()
     except PlacesError as e:
-        console.print(f"[red]library: {e}[/red]")
+        say_plain(f"library: {e}", style="red")
         raise SystemExit(2) from None
     if not _roots and not _names:
         console.print("No sample folder set up yet: `fourier setup` asks where your samples are "
@@ -174,18 +174,18 @@ def _build(ctx, category, out_dir, do_all, rebuild_index,
     from ..metadata.rows import outside_note, unmapped
     try:
         with session_scope() as _s:
-            console.print(f"[dim]{describe(_s)}[/dim]")
+            say_plain(describe(_s), style="dim")
             _other = outside_note(_s)
             if _other:                  # another config's library shares this home's database
                 console.print(_other + ".", style="yellow", markup=False, highlight=False, soft_wrap=True)
             _un = unmapped(_s)
     except ProviderError as e:
-        console.print(f"[red]{e}[/red]")
+        say_plain(str(e), style="red")
         raise SystemExit(2) from None
     if _un:   # a label the taxonomy can't see would drop its samples from every category
         names = ", ".join(f"{k}:{lab} ({n:,})" for (k, lab), n in sorted(_un.items()))
-        console.print(f"[red]sononym labels with no canonical mapping: {names}. Add them to "
-                      f"config/providers/sononym.yaml.[/red]")
+        say_plain(f"sononym labels with no canonical mapping: {names}. Add them to "
+                  "config/providers/sononym.yaml.", style="red")
         raise SystemExit(2)
     # the library rules (pack and folder names) ship empty: say so when no overlay set any
     from ..settings import LIBRARY_RULES
@@ -206,8 +206,8 @@ def _build(ctx, category, out_dir, do_all, rebuild_index,
         try:
             harvest(d, log=lambda m: console.print(m, markup=False, highlight=False))
         except Exception as e:
-            console.print(f"[red]ratings harvest failed for {d}: {e}[/red]\n"
-                          "Not rebuilding: the rebuild would discard ratings that weren't harvested.")
+            say_plain(f"ratings harvest failed for {d}: {e}", style="red")
+            console.print("Not rebuilding: the rebuild would discard ratings that weren't harvested.")
             raise SystemExit(1)
     # ratings follow files the library moved (matched by file hash)
     try:
@@ -215,7 +215,7 @@ def _build(ctx, category, out_dir, do_all, rebuild_index,
         with session_scope() as session:
             rekey_by_hash(session, log=lambda m: console.print(m, markup=False, highlight=False))
     except Exception as e:
-        console.print(f"[yellow]ratings rekey skipped: {e}[/yellow]")
+        say_plain(f"ratings rekey skipped: {e}", style="yellow")
     _warn_gone_keeps()
     if do_all:
         # a whole build goes into <out>.next and replaces the master only when every
@@ -232,11 +232,11 @@ def _build(ctx, category, out_dir, do_all, rebuild_index,
         if _scaled:
             opts["scale"] = _scaled
         if not resume and resumable(build_dir):
-            console.print(f"[yellow]{build_dir} holds an unfinished build; `--resume` would pick it "
-                          f"up. Starting over.[/yellow]")
+            say_plain(f"{build_dir} holds an unfinished build; `--resume` would pick it "
+                      "up. Starting over.", style="yellow")
         with session_scope() as _s:
             progress = Progress(build_dir, fingerprint(_s, cats, opts))
-        done = progress.start(resume, log=lambda m: console.print(m))
+        done = progress.start(resume, log=say_plain)
         stop_note(lambda: f"Nothing in {out_dir} changed. " + (
             f"The categories built so far are kept in {build_dir}: `fourier build --resume` "
             f"continues from there." if _built_any(build_dir) else "`fourier build` starts again."))
@@ -247,7 +247,7 @@ def _build(ctx, category, out_dir, do_all, rebuild_index,
                 from ..packs.curate import build_all_parallel
                 dbp = get_engine().url.database
                 console.print(f"[cyan]Curating {len(cats) - len(done)} categories with {jobs} workers...[/cyan]")
-                res = build_all_parallel(dbp, cats, build_dir, jobs, opts, log=lambda m: console.print(m),
+                res = build_all_parallel(dbp, cats, build_dir, jobs, opts, log=say_plain,
                                          progress=progress, done=done, empty=empty)
                 failed = sorted(set(cats) - {r[0] for r in res} - set(empty))
             else:
@@ -275,15 +275,15 @@ def _build(ctx, category, out_dir, do_all, rebuild_index,
         if not failed:
             progress.finish()
         if failed:
-            console.print(f"[red]{len(failed)} categor{'y' if len(failed) == 1 else 'ies'} failed "
-                          f"({', '.join(failed)}): the master at {out_dir} is unchanged.[/red]")
+            say_plain(f"{len(failed)} categor{'y' if len(failed) == 1 else 'ies'} failed "
+                      f"({', '.join(failed)}): the master at {out_dir} is unchanged.", style="red")
             _stop_partial(build_dir, out_dir)
         console.print(f"[green]Built {len(res)} categor{'y' if len(res) == 1 else 'ies'}.[/green]")
         ok = _post_build_ratings(build_dir, out_dir)
-        write_changelog(build_dir, log=lambda m: console.print(m))
+        write_changelog(build_dir, log=say_plain)
         if not ok:
-            console.print(f"[red]verify failed: the master at {out_dir} is unchanged; the new build "
-                          f"is in {build_dir} (see its CHANGELOG.md).[/red]")
+            say_plain(f"verify failed: the master at {out_dir} is unchanged; the new build "
+                      f"is in {build_dir} (see its CHANGELOG.md).", style="red")
             raise SystemExit(1)
         # ratings made in Live while this build ran are in the old master's sidecars:
         # harvest them and write them into the new one before it replaces the old
@@ -294,8 +294,8 @@ def _build(ctx, category, out_dir, do_all, rebuild_index,
                 if writes_sidecars(build_dir, out_dir):
                     apply_tags(build_dir, log=lambda m: None)
             except Exception as e:
-                console.print(f"[red]ratings harvest before the swap failed: {e}[/red]\n"
-                              f"The new build stays in {build_dir}; the master is unchanged.")
+                say_plain(f"ratings harvest before the swap failed: {e}", style="red")
+                say_plain(f"The new build stays in {build_dir}; the master is unchanged.")
                 raise SystemExit(1)
         stop_note(None)                 # the swap says what a stop there leaves
         prev = _swap_in(build_dir, out_dir)
@@ -303,7 +303,7 @@ def _build(ctx, category, out_dir, do_all, rebuild_index,
         archive_build(out_dir)
         try:
             from ..packs.audiocache import prune
-            prune(log=lambda m: console.print(m))
+            prune(log=say_plain)
         except Exception:
             pass
         console.print(f"New master in place at {out_dir}{_kept_note(prev, out_dir)}.", style="green",
@@ -319,7 +319,7 @@ def _build(ctx, category, out_dir, do_all, rebuild_index,
             try:
                 summary = build_taxonomy(session, cat, out_dir, rebuild_index=rebuild_index,
                                          **({"scale": _scaled} if _scaled else {}),
-                                         log=lambda m: console.print(m))
+                                         log=say_plain)
                 built.append(cat)
                 if isinstance(summary, dict):
                     _single_failures[cat] = int(summary.get("failed") or 0)
@@ -359,7 +359,7 @@ def _build_serial(cats, done, build_dir, progress, failed, empty, rebuild_index,
             try:
                 summary, entries = build_taxonomy(
                     session, cat, build_dir, rebuild_index=rebuild_index,
-                    return_entries=True, log=lambda m: console.print(m), **kw)
+                    return_entries=True, log=say_plain, **kw)
                 res.append((cat, summary, entries))
                 progress.done(cat, summary, entries)
             except CloudOnlySources:
@@ -378,7 +378,7 @@ def _build_serial(cats, done, build_dir, progress, failed, empty, rebuild_index,
             try:
                 summary, entries = build_taxonomy(
                     session, cat, build_dir, return_entries=True,
-                    budget_override=budget, log=lambda m: console.print(m), **kw)
+                    budget_override=budget, log=say_plain, **kw)
                 summary["budget"] = budget
                 res = [(cat, summary, entries) if r[0] == cat else r for r in res]
             except CloudOnlySources:
@@ -701,7 +701,7 @@ def why(query, master_dir, rules, limit, detail):
     with session_scope() as session:
         ws = explain(session, query, master_dir=master_dir, limit=want + 1)
         if not ws and master_dir and _os.path.isfile(_os.path.join(master_dir, "manifest.json")):
-            # a master path (KICKS/family/file.wav, as the report and Finder show it)
+            # a master path (KICKS/family/file.wav, as Finder shows it)
             from ..packs.ratings import find_rateable
             for t in find_rateable(master_dir, query)[:want + 1]:
                 ws += explain(session, t["src"], master_dir=master_dir, limit=1)
@@ -784,7 +784,7 @@ def audit(master_dir, out_path, far):
     from .releases import need_master
     master_dir = need_master(master_dir)
     with session_scope() as session:
-        run_audit(session, master_dir, far=far, out_path=out_path, log=lambda m: console.print(m))
+        run_audit(session, master_dir, far=far, out_path=out_path, log=say_plain)
 
 
 def _need_master(master_dir) -> None:
@@ -862,22 +862,22 @@ def _post_build_ratings(master_dir, live_dir=None):
     Returns verify's verdict (True when nothing FAILed, or when verify couldn't run)."""
     try:
         from ..packs.sets import build_sets
-        build_sets(master_dir, log=lambda m: console.print(m))
+        build_sets(master_dir, log=say_plain)
     except Exception as e:
-        console.print(f"[yellow]sets skipped: {e}[/yellow]")
+        say_plain(f"sets skipped: {e}", style="yellow")
     try:
         from ..packs.ratings import apply_tags, writes_sidecars
         if writes_sidecars(master_dir, live_dir):
-            apply_tags(master_dir, log=lambda m: console.print(m))
+            apply_tags(master_dir, log=say_plain)
     except Exception as e:
-        console.print(f"[yellow]ratings write-back skipped: {e}[/yellow]")
+        say_plain(f"ratings write-back skipped: {e}", style="yellow")
     _print_scorecard(master_dir)
     _stage("Verify")
     try:
         return _run_verify(master_dir, quiet=True)
     except Exception as e:
         # a verify that couldn't run hasn't passed: a whole build then stays in .next
-        console.print(f"[red]verify couldn't run: {e}[/red]")
+        say_plain(f"verify couldn't run: {e}", style="red")
         return False
 
 
@@ -909,7 +909,7 @@ def _check_own(d):
     import json as _json
     import os as _os
     if not _os.path.isdir(d):
-        console.print(f"[red]{d} exists and isn't a folder: move it aside first[/red]")
+        say_plain(f"{d} exists and isn't a folder: move it aside first", style="red")
         raise SystemExit(1)
     ok = not _os.listdir(d) or _os.path.isdir(_os.path.join(d, ".progress"))
     if not ok:
@@ -919,7 +919,7 @@ def _check_own(d):
         except (OSError, ValueError, TypeError):
             ok = False
     if not ok:
-        console.print(f"[red]{d} exists and isn't a Fourier build: move it aside first[/red]")
+        say_plain(f"{d} exists and isn't a Fourier build: move it aside first", style="red")
         raise SystemExit(1)
 
 
@@ -1186,7 +1186,7 @@ def _swap_in(build_dir, out_dir, resume=None):
         raise
     _remove_build(build_dir)
     console.print(f"synced into {out_dir}: {n['same']:,} unchanged, {n['changed']:,} changed, "
-                  f"{n['added']:,} added, {n['removed']:,} removed")
+                  f"{n['added']:,} added, {n['removed']:,} removed", markup=False, highlight=False)
     return prev
 
 
@@ -1263,7 +1263,7 @@ def _print_scorecard(master_dir, always=False):
         from ..packs.ratings import format_scorecard, save_scorecard, scorecard
         if not master_dir or not _os.path.exists(_os.path.join(master_dir, "manifest.json")):
             if always:
-                console.print(f"[red]no manifest.json at {master_dir}[/red]")
+                say_plain(f"no manifest.json at {master_dir}", style="red")
             return
         sc = scorecard(master_dir)
         prev = save_scorecard(sc)
@@ -1272,7 +1272,7 @@ def _print_scorecard(master_dir, always=False):
             for line in format_scorecard(sc, prev):
                 console.print(line, markup=False, highlight=False)
     except Exception as e:
-        console.print(f"[yellow]scorecard skipped: {e}[/yellow]")
+        say_plain(f"scorecard skipped: {e}", style="yellow")
 
 
 def _library_files() -> int:
@@ -1348,7 +1348,7 @@ def _dry_run(cats):
         mb, dev = p["limit"]
         fits = "fits" if p["total_mb"] <= mb else "doesn't fit: size = \"auto\" scales it down"
         console.print(f"Storage: {mb / 1000:,.1f} GB is the share of {dev}'s storage a master may use; "
-                      f"the budgets' total {fits}.", highlight=False)
+                      f"the budgets' total {fits}.", markup=False, highlight=False)
     if scaled:
         console.print("Each category's budget follows its pool: all of a small one, about one in "
                       f"{LIBRARY_PER_MASTER} of a large one (or its scaled share of the style's budget, "

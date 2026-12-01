@@ -24,7 +24,9 @@ _setting = _for_module("curate_config")   # a setting: fourier/settings.py SETTA
 # Categories a library overlay adds, {NAME: entry} (a library rule; usually an overlay's
 # add_categories table, fourier/layers.py; docs/curation.md, "Adding a category"). The
 # curation modules read the taxonomy with them merged in: taxonomy_view.
-ADDED_CATEGORIES = _setting("ADDED_CATEGORIES", {})   # library
+ADDED_CATEGORIES = _setting("ADDED_CATEGORIES", {},
+    "Categories your overlay adds (its add_categories table), numbered after the built-in "
+    "ones.")
 taxonomy_view = _tax = _taxonomy.with_added(ADDED_CATEGORIES)
 
 # Library rules ("library" in settings.SETTABLE) match pack names and folders of one
@@ -38,18 +40,22 @@ _ABBR_END = r"(?![a-z])(?!\d+[a-z])"
 # Other names a library's packs use for a machine the code knows ({label: [regex, ...]}), added
 # to the machine's patterns (DRUM_MACHINES, SYNTH_MACHINES, the acid phrase role and the
 # genre word backing "303") after its own name and before its model codes.
-MACHINE_ALIASES = _setting("MACHINE_ALIASES", {})   # library
+MACHINE_ALIASES = _setting("MACHINE_ALIASES", {},
+    "Other names your packs use for a machine Fourier knows, {label: [regex, ...]}.")
 
 # Acoustic/orchestral multisample instrument libraries. Each such pack is
 # capped to INSTRUMENT_CAP CLAP-spread samples during selection, so chromatic
 # note-by-note multisamples (pianos, strings, winds and brass) don't flood the
 # melodic categories. Matched on the provenance pack name (_pack_of). Drum and
 # breakbeat packs never match, so they pass through untouched.
-INSTRUMENT_PACKS = _setting("INSTRUMENT_PACKS", _re.compile(_NEVER, _re.I))   # library
+INSTRUMENT_PACKS = _setting("INSTRUMENT_PACKS", _re.compile(_NEVER, _re.I),
+    "Acoustic and orchestral multisample packs (a regex on the pack name), each capped to "
+    "INSTRUMENT_CAP (20) samples so note-by-note sets don't flood the melodic categories.")
 INSTRUMENT_CAP = 20
 # An instrument pack's folder label comes from the instrument its name says (curate.
 # _instrument_label: pianos, orchestral sections); an overlay adds its own pack words.
-INSTRUMENT_LABELS_EXTRA = _setting("INSTRUMENT_LABELS_EXTRA", [])   # library: [(pack substring, label)]
+INSTRUMENT_LABELS_EXTRA = _setting("INSTRUMENT_LABELS_EXTRA", [],
+    "Your own pack words for an instrument pack's folder label, [(pack substring, label)].")
 
 # Pack demo/preview/jam files, identified by path. Kept out of every category but the
 # instrument ones (they are full/busy, not clean hits). A pack's "Demo <name>" folder is a demo too,
@@ -63,22 +69,33 @@ DEMO_PATH = _re.compile(
 
 # Cap any single source folder (a vendor's pack folder) to this share of a
 # category, so no one vendor's aesthetic dominates.
-VENDOR_MAX_SHARE = _setting("VENDOR_MAX_SHARE", 0.40)  # per-vendor cap per category
+VENDOR_MAX_SHARE = _setting("VENDOR_MAX_SHARE", 0.40,
+    "The most of a category one vendor may supply, 0 to 1 (the sources knob's vendor_max).")
 # Which folder of a library path is a sample's vendor for that cap (packs/vendors.py, the
 # `vendors` knob): "auto" (the default: each library folder's layout decides, vendor/pack
 # folders, folders by sound type, an umbrella folder of packs, or a flat folder of files) or
 # "first-folder" (the first folder is always the vendor: a vendor/pack/... library).
-VENDORS = _setting("VENDORS", "auto")
-# Favored sources get a selection nudge (curate/families.py FAVOR_WEIGHT); matched on the path.
-FAVORED_SOURCES = _setting("FAVORED_SOURCES", _re.compile(_NEVER, _re.I))   # library
+VENDORS = _setting("VENDORS", "auto",
+    "Which folder of a library path is a sample's vendor: \"auto\" reads each library folder's "
+    "layout, \"first-folder\" takes the first folder (the vendors knob).")
+# (the nudge is curate/families.py FAVOR_WEIGHT)
+FAVORED_SOURCES = _setting("FAVORED_SOURCES", _re.compile(_NEVER, _re.I),
+    "Packs to favor (a regex on the path): their samples get a nudge when a family's files "
+    "are picked.")
 
 # Instrument multisample libraries routed into their own PIANO / ACOUSTIC
 # categories and OUT of the general categories, so the two never mix.
-PIANO_PACKS = _setting("PIANO_PACKS", _re.compile(_NEVER, _re.I))   # library
-ORCH_PACKS = _setting("ORCH_PACKS", _re.compile(_NEVER, _re.I))     # library
+PIANO_PACKS = _setting("PIANO_PACKS", _re.compile(_NEVER, _re.I),
+    "Piano multisample packs (a regex on the pack name), routed to PIANO and kept out of the "
+    "general categories.")
+ORCH_PACKS = _setting("ORCH_PACKS", _re.compile(_NEVER, _re.I),
+    "Orchestral and acoustic instrument packs (a regex on the pack name), routed to ACOUSTIC "
+    "and kept out of the general categories.")
 # ...and the acoustic packs of struck objects, whose files take ACOUSTIC's mallet band when
 # nothing else in their name or tags gives one (rules._acoustic_band)
-ACOUSTIC_MALLET_PACKS = _setting("ACOUSTIC_MALLET_PACKS", _re.compile(_NEVER, _re.I))   # library
+ACOUSTIC_MALLET_PACKS = _setting("ACOUSTIC_MALLET_PACKS", _re.compile(_NEVER, _re.I),
+    "Packs of struck objects (a regex on the pack name), whose files take ACOUSTIC's mallet "
+    "band when nothing else names one.")
 # Ableton's catch-all instrument tags. Alone they admit a file to ACOUSTIC only when its
 # name says acoustic instrument (ACOUSTIC_NAME_RE) or it comes from an instrument pack:
 # "Misc Plucked" also covers synth patches, dub chord chops and resonator hits. They
@@ -105,10 +122,14 @@ MALLET_NAME_RE = _re.compile(
 # Synth and drum-machine packs (emulations included) whose patches carry instrument names
 # that auto-tags take for real acoustic instruments: kept out of ACOUSTIC (no synth
 # imitations) and homed normally instead; packs of sampled recordings stay eligible.
-SYNTH_EMULATION_PACKS = _setting("SYNTH_EMULATION_PACKS", ())   # library: synth and drum-machine pack names
-ORCH_PACK_EXCLUDE = _setting("ORCH_PACK_EXCLUDE", _re.compile(      # library
+SYNTH_EMULATION_PACKS = _setting("SYNTH_EMULATION_PACKS", (),
+    "Synth and drum-machine pack names whose patches carry instrument names: kept out of "
+    "ACOUSTIC and homed as synths.")
+ORCH_PACK_EXCLUDE = _setting("ORCH_PACK_EXCLUDE", _re.compile(
     r"^(?:" + "|".join(_re.escape(p) for p in SYNTH_EMULATION_PACKS) + r")$" if SYNTH_EMULATION_PACKS
-    else _NEVER, _re.I))
+    else _NEVER, _re.I),
+    "Packs never taken for acoustic instruments (a regex on the pack name; by default the "
+    "SYNTH_EMULATION_PACKS).")
 # A keyboard named in the filename beats a conflicting Ableton instrument tag: an
 # auto-tag can call a piano sample a guitar, which would push it out of PIANO and into
 # ACOUSTIC.
@@ -134,17 +155,21 @@ PLUCKED_NAME_RE = _re.compile(
 # into one octave, TEMPO_FOLD = [90, 180), before banding and labeling: an 82 BPM amen
 # groups with 164 BPM jungle, 86 half-time dnb with 172. The window keeps house /
 # techno / breaks (120-140) and dnb (170-176) at their native tempos.
-TEMPO_FOLD = _setting("TEMPO_FOLD", (90.0, 180.0))
+TEMPO_FOLD = _setting("TEMPO_FOLD", (90.0, 180.0),
+    "The octave loop tempos fold into, (low, high): a half- or double-time loop is filed at "
+    "its tempo there (the tempo knob).")
 # The tempo knob folds into its range's top octave and, for a range narrower than two
 # octaves' worth (a low edge above half the high one: house 118-140, hip hop 70-100), never
 # out of the range: a fold that would land outside (lo, hi) leaves the loop at its own tempo
 # (fourier/knobs.fold_window). None: no such limit (a range that holds its whole top octave,
 # as 85-180 does). Loops always fold.
-TEMPO_FOLD_RANGE = _setting("TEMPO_FOLD_RANGE", None)
+TEMPO_FOLD_RANGE = _setting("TEMPO_FOLD_RANGE", None,
+    "The tempo knob's range when a fold must stay inside it, else None (the tempo knob).")
 # The bands are the tempo knob's default range, 85-180 (fourier/knobs.tempo_bands): 5-BPM
 # bands from 85 to 180, two coarse ones below (60, 75) and one above (190).
 TEMPO_BANDS = _setting("TEMPO_BANDS", (60, 75, 85, 90, 95, 100, 105, 110, 115, 120, 125, 130, 135, 140,
-               145, 150, 155, 160, 165, 170, 175, 180, 190, 201))
+               145, 150, 155, 160, 165, 170, 175, 180, 190, 201),
+    "The edges of the drum-loop tempo folders, in BPM (the tempo knob).")
 # (180-200: a tempo the filename states isn't folded, so 180-193 dnb loops stay fast)
 # (5-BPM bands throughout, so a folder's tempo label fits every loop in it, and 60-90 for
 # slow loops that aren't folded up, below.)
@@ -160,15 +185,20 @@ FOLD_ANYWAY_RE = _re.compile(
 # all of them are kept. The code knows only the generic words; a user's overlay names the
 # rest (a library rule). A name says nothing about where a loop came from or its license.
 CLASSIC_BREAK_RE = _setting("CLASSIC_BREAK_RE", _re.compile(
-    r"(?<![a-z])amen(?![a-z])|classic ?breaks?", _re.I))   # library: the loops a user calls classic
-CLASSIC_BREAK_PATH_RE = _setting("CLASSIC_BREAK_PATH_RE", _re.compile(_NEVER, _re.I))   # library: folders of classic breaks
+    r"(?<![a-z])amen(?![a-z])|classic ?breaks?", _re.I),
+    "The loops you call classic breaks, by name (a regex): they get their own DRUMLOOPS "
+    "folder at any tempo, and all are kept.")
+CLASSIC_BREAK_PATH_RE = _setting("CLASSIC_BREAK_PATH_RE", _re.compile(_NEVER, _re.I),
+    "Folders of classic breaks (a regex on the path), taken as CLASSIC_BREAK_RE's loops.")
 TEMPO_BAND_MIN = 40      # candidates, so a band's folder isn't a sliver
 # Tops (hat / percussion loops) are usually a small pool next to the full breaks, so the
 # break bands would leave their folders near empty. They get wide bands that
 # match how they're played: under 120 (hip-hop, downtempo), 120-124 house, 125-129
 # techno, 130-149 faster techno / trap, 150+ jungle and dnb.
 TOPS_TEMPO_BANDS = (60, 90, 120, 125, 130, 150, 201)
-INST_ROUTED_PACKS = _setting("INST_ROUTED_PACKS", _re.compile(_NEVER, _re.I))   # library
+INST_ROUTED_PACKS = _setting("INST_ROUTED_PACKS", _re.compile(_NEVER, _re.I),
+    "Packs that go only to their instrument category (a regex on the pack name), never to the"
+    " general categories.")
 INSTR_PHRASES = _tax.prompts("ACOUSTIC")
 INSTR_DIMS = [("br", ("dark", "bright")), ("noi", ("clean", "airy")), ("har", ("noisy", "tonal"))]  # (was "percussive": it measured noise)
 
@@ -202,14 +232,16 @@ CYMBAL_PHRASES = _tax.prompts("CYMBALS")
 
 # a library's own FX prompts (a library rule), put where the taxonomy's FX prompts hold a
 # {library: FX_PROMPTS_EXTRA} entry
-FX_PROMPTS_EXTRA = _setting("FX_PROMPTS_EXTRA", [])   # library
+FX_PROMPTS_EXTRA = _setting("FX_PROMPTS_EXTRA", [],
+    "Your own CLAP prompts for FX, added to the taxonomy's.")
 FX_PHRASES = _tax.prompts("FX", {"FX_PROMPTS_EXTRA": FX_PROMPTS_EXTRA})
 
 VOX_PHRASES = _tax.prompts("VOX")
 
 # a library's own classic-break prompts (a library rule), put where the taxonomy's
 # DRUMLOOPS prompts hold a {library: CLASSIC_BREAK_PROMPTS} entry
-CLASSIC_BREAK_PROMPTS = _setting("CLASSIC_BREAK_PROMPTS", [])   # library
+CLASSIC_BREAK_PROMPTS = _setting("CLASSIC_BREAK_PROMPTS", [],
+    "Your own CLAP prompts for classic breaks, added to DRUMLOOPS' prompts.")
 BREAK_PHRASES = _tax.prompts("DRUMLOOPS", {"CLASSIC_BREAK_PROMPTS": CLASSIC_BREAK_PROMPTS})
 
 # anti-anchor: loops that are NOT drum breaks (melodic/bass/fx), used contrastively
@@ -276,8 +308,9 @@ NAME_PHRASES = {
 # in a pack title doesn't make its drums waves, and a one-shot named "... Wavetable.wav"
 # isn't one. Wave sources sit in wave folders.
 WAVE_PATH_RE = _re.compile(r"wave ?tables?|single[ _-]?cycles?", _re.I)
-# ...and folders named for a particular collection of single-cycle waves (whole words)
-WAVE_PATH_WORDS = _setting("WAVE_PATH_WORDS", ())   # library
+WAVE_PATH_WORDS = _setting("WAVE_PATH_WORDS", (),
+    "Folder names of your single-cycle wave collections (whole words), whose short files are "
+    "WAVES'.")
 if WAVE_PATH_WORDS:
     WAVE_PATH_RE = _re.compile(WAVE_PATH_RE.pattern + "".join(
         r"|(?<![a-z])" + _re.escape(w.lower()) + r"(?![a-z])" for w in WAVE_PATH_WORDS), WAVE_PATH_RE.flags)
@@ -529,17 +562,23 @@ WIND_RESERVE_NOT_TAGS = ("Lead", "Pad")
 # Ableton's Bell / Chime tags can say so (hand drums, triangles, metal struck objects).
 # A SYNTH candidate from a drum or percussion folder, or from an acoustic-percussion or
 # found-object pack, homes in PERC unless its name says synth.
-PERC_SOURCE_RE = _setting("PERC_SOURCE_RE", _re.compile(    # library: generic folder words; an overlay adds packs
-    r"/(?:perc|percs|percussion|drums?|foley|metal)/", _re.I))
+PERC_SOURCE_RE = _setting("PERC_SOURCE_RE", _re.compile(    # generic words; an overlay adds packs
+    r"/(?:perc|percs|percussion|drums?|foley|metal)/", _re.I),
+    "Folders and packs of acoustic percussion (a regex on the path): a SYNTH candidate from "
+    "one homes in PERC unless its name says synth.")
 PERC_SOURCE_NOT_RE = _re.compile(r"synth", _re.I)
 # An orchestra library may file its instruments under section folders with
 # abbreviated file names that Ableton guesses at (Piano, Ride), which would scatter them
 # over unrelated categories. The folder decides: they are ACOUSTIC's, banded and labeled
 # by the instrument folder.
-ORCH_PATH_RE = _setting("ORCH_PATH_RE", _re.compile(_NEVER, _re.I))   # library: groups (section, instrument folder)
+ORCH_PATH_RE = _setting("ORCH_PATH_RE", _re.compile(_NEVER, _re.I),
+    "An orchestra library's folders, a regex on the path: group 1 the section, group 2 the "
+    "instrument folder. Their files are ACOUSTIC's, labeled by the instrument.")
 # the library-relative folders ORCH_PATH_RE covers, as prefixes ("Orchestra/Strings/"): the
 # ACOUSTIC pool reads every file under them
-ORCH_ROOTS = _setting("ORCH_ROOTS", ())                               # library
+ORCH_ROOTS = _setting("ORCH_ROOTS", (),
+    "The folders ORCH_PATH_RE covers, as library-relative prefixes (\"Orchestra/Strings/\"): "
+    "ACOUSTIC reads every file under them.")
 ORCH_PATH_INSTRUMENT_RE = _re.compile(
     r"violin|viola|cello|contrabass|harp|horn|trombone|trumpet|tuba|bassoon|clarinet|flute|oboe"
     r"|piccolo", _re.I)
@@ -728,7 +767,8 @@ KEYS_CHORD_NAME_RE = _re.compile(
 # Packs whose every sample has exactly one home: a pack that belongs to one category puts
 # its files there or nowhere, where a category's CLAP gate alone would let a few slip into
 # a neighbouring category.
-PACK_HOME = _setting("PACK_HOME", {})   # library: pack name -> its only category
+PACK_HOME = _setting("PACK_HOME", {},
+    "Packs whose every sample has one home, {pack name: category} (the sources knob's home).")
 
 # Categories renamed after ratings were stored against them. The ratings
 # store maps old names on load.
@@ -738,16 +778,21 @@ RENAMED_CATEGORIES = _tax.renamed()
 
 # Where packs sit in the library. A pack is the first folder under the library root,
 # except under an umbrella folder (UMBRELLA_VENDORS, INSTRUMENT_ROOTS): there it's the second.
-UMBRELLA_VENDORS = _setting("UMBRELLA_VENDORS", ())                   # library
+UMBRELLA_VENDORS = _setting("UMBRELLA_VENDORS", (),
+    "Umbrella folders of packs: under one, a sample's pack is the second folder.")
 # top folders of instrument collections (a folder per instrument pack): umbrella folders
 # whose files are all in the instrument categories' pools (PIANO, ACOUSTIC)
-INSTRUMENT_ROOTS = _setting("INSTRUMENT_ROOTS", ())                   # library
-# words a vendor adds to every pack name, dropped from the pack ("Deep Kit Acme" -> "Deep Kit")
-PACK_SUFFIX_RE = _setting("PACK_SUFFIX_RE", _re.compile(_NEVER, _re.I))   # library
-# umbrella vendors whose packs may lead a folder name (their pack names say what they hold)
-NAMEABLE_VENDORS = _setting("NAMEABLE_VENDORS", ())                   # library
-# ...and other packs allowed to lead a folder name
-NAMEABLE_EXTRA = _setting("NAMEABLE_EXTRA", set())   # library
+INSTRUMENT_ROOTS = _setting("INSTRUMENT_ROOTS", (),
+    "Top folders of instrument collections, a folder per instrument pack: their files are all"
+    " in PIANO's and ACOUSTIC's pools.")
+PACK_SUFFIX_RE = _setting("PACK_SUFFIX_RE", _re.compile(_NEVER, _re.I),
+    "Words a vendor adds to every pack name, dropped from the pack (a regex: \"Deep Kit Acme\" "
+    "is \"Deep Kit\").")
+NAMEABLE_VENDORS = _setting("NAMEABLE_VENDORS", (),
+    "Umbrella vendors whose pack names may lead a folder name (their pack names say what "
+    "they hold).")
+NAMEABLE_EXTRA = _setting("NAMEABLE_EXTRA", set(),
+    "Other packs whose names may lead a folder name.")
 
 
 # ---------------------------------------------------------------------------
@@ -820,7 +865,8 @@ BUDGETS = _setting("BUDGETS", {
     "SYNTH": 1000, "PADS": 600, "STABS": 325, "BLIPS": 225, "VOX": 375,
     # (PIANO holds the organs too)
     "PIANO": 350, "WAVES": 350, "ACOUSTIC": 350,
-})
+},
+    "How many files each category holds (the categories and size knobs scale them).")
 BUDGETS = _tax.add_values(BUDGETS, "budget")   # ...and an added category's own
 # What one exported file weighs on a card, on average, per category (MB; 16-bit WAV; rough
 # defaults: loops and pads heavy, drum hits light), and the derived sets' extra share
@@ -840,7 +886,9 @@ SETS_SHARE = 0.12
 # are rebuilt with the larger budget (curate.parallel.surplus_budgets). Off by default (the budgets
 # as they are).
 STORAGE_SHARE = 0.5
-POOL_SURPLUS = _setting("POOL_SURPLUS", False)
+POOL_SURPLUS = _setting("POOL_SURPLUS", False,
+    "Whether the budget a category can't use goes to the categories that filled theirs (the "
+    "size knob).")
 # Library scale (packs/scale.py; LIBRARY_SCALE, on unless size = "fixed"): the master's size follows the analyzed
 # library. A library with fewer than LIBRARY_PER_MASTER usable samples for each file the
 # budgets add up to gets a master scaled by f = samples / (LIBRARY_PER_MASTER x budgets), with
@@ -851,7 +899,9 @@ POOL_SURPLUS = _setting("POOL_SURPLUS", False)
 # files (one file is no choice, and alone in a category of a small library it is more often
 # a stray than a sound to play); it gets about one folder per SCALED_FOLDER_FILES files, and
 # a folder under SCALED_FOLDER_MIN_FILES merges into its nearest neighbour of the same band.
-LIBRARY_SCALE = _setting("LIBRARY_SCALE", True)
+LIBRARY_SCALE = _setting("LIBRARY_SCALE", True,
+    "Whether the master scales down to a small library (the size knob: off for \"fixed\", on "
+    "for every other size).")
 LIBRARY_PER_MASTER = 8
 SCALED_KEEP_ALL = 24
 SCALED_MIN_FILES = 2
@@ -868,7 +918,8 @@ SCALED_FOLDER_MIN_FILES = 3
 CATEGORY_ORDER = _tax.order()
 # categories left out of a build (the categories knob: WAVES = "off"); their folder numbers
 # stay free, so the others keep theirs
-CATEGORIES_OFF = _setting("CATEGORIES_OFF", set())
+CATEGORIES_OFF = _setting("CATEGORIES_OFF", set(),
+    "The categories a build leaves out (the categories knob).")
 
 
 # Derived sets (packs/sets.py): copies of curated files grouped for playing,
@@ -975,7 +1026,9 @@ GENRE_WORDS = {   # phrase word -> what a file path must say to back it
     "ragga": r"ragga|reggae|dancehall|jungle", "dancehall": r"dancehall|ragga|reggae",
 }
 # ...plus the words of a library's own naming prompts (CLASSIC_BREAK_PROMPTS), added after them
-GENRE_WORDS_EXTRA = _setting("GENRE_WORDS_EXTRA", {})   # library: phrase word -> path regex
+GENRE_WORDS_EXTRA = _setting("GENRE_WORDS_EXTRA", {},
+    "Your own folder-name words, {word: path regex}, added to the genre words family names "
+    "draw from.")
 GENRE_WORDS = {**GENRE_WORDS, **GENRE_WORDS_EXTRA}
 # Instrument and source nouns a naming phrase may carry only when the files back them:
 # at least GENRE_SUPPORT_MIN of the folder's files say so in their path or Ableton tags,
@@ -1193,7 +1246,9 @@ NEAR_MONO_SIDE_DB = -30.0   # sides under 3% of the middle: no audible width, an
 # VOX is for vocal shots: choirs and synth voices (string-machine voices, aah / ooh pads)
 # could crowd them out, so they're capped at VOX_CHOIR_SHARE of VOX's budget. A library's
 # own names for such voices go in VOX_CHOIR_EXTRA (regexes).
-VOX_CHOIR_EXTRA = _setting("VOX_CHOIR_EXTRA", [])   # library
+VOX_CHOIR_EXTRA = _setting("VOX_CHOIR_EXTRA", [],
+    "Your own names for choirs and synth voices (regexes), which VOX caps to a share of its "
+    "files.")
 VOX_CHOIR_RE = _re.compile(
     "|".join([r"choir|choral|(?<![a-z])(?:aah|ahh|ooh|oohs)(?![a-z])|vp-?330", *VOX_CHOIR_EXTRA,
               r"(?:vox|voice|vocal) ?pad|vocoder ?choir"]),
@@ -1213,13 +1268,18 @@ CYMBAL_CRASH_RE = _re.compile(r"(?<![a-z])(?:crash(?:es)?|splash|china)(?![a-z])
 # names are cut (in the middle, boilerplate stripped) to STEM_MAX characters, sized for
 # the tightest path: the M8's 127 (manual p.74) = "/Samples/Fourier/" (17) + "08_DRUMLOOPS/"
 # (13) + a family name of up to FAMILY_NAME_MAX + "/" + STEM_MAX + ".wav" + 2 for a "_2".
-STEM_MAX = _setting("STEM_MAX", 46)
+STEM_MAX = _setting("STEM_MAX", 46,
+    "The longest file name, in characters, sized for the tightest device path (the devices "
+    "knob).")
 # Names are canonical: a file's source name minus vendor boilerplate, cut in the middle to
 # STEM_MAX (exporter.canonical_stem).
 # Pack boilerplate stripped from file names, in order (exporter._strip_boilerplate): regexes,
 # case-insensitive. Vendor names and codes go in a library overlay.
-NAME_BOILERPLATE = _setting("NAME_BOILERPLATE", [r"[ _-]*sample[ _-]?pack(?=[ _-]|$)"])
-FAMILY_NAME_MAX = _setting("FAMILY_NAME_MAX", 44)
+NAME_BOILERPLATE = _setting("NAME_BOILERPLATE", [r"[ _-]*sample[ _-]?pack(?=[ _-]|$)"],
+    "Pack boilerplate stripped from file names, in order (regexes); your vendor names and "
+    "codes go here.")
+FAMILY_NAME_MAX = _setting("FAMILY_NAME_MAX", 44,
+    "The longest family folder name, in characters (the devices knob).")
 # A one-shot whose end is still loud (last 10 ms above this, dB below peak) gets an
 # END_FADE_MS fade-out: a source cut off while still sounding clicks (pads, synths and
 # basses most often).
@@ -1243,7 +1303,9 @@ SOFT_LAYER_GAP_DB = 6.0
 # elsewhere in the library (byte-identical files). A file there with a twin elsewhere is
 # left out, and
 # ratings on it apply to the twin; a file only there stays.
-MIRROR_ROOT_RE = _setting("MIRROR_ROOT_RE", _re.compile(_NEVER, _re.I))   # library: mirror folders
+MIRROR_ROOT_RE = _setting("MIRROR_ROOT_RE", _re.compile(_NEVER, _re.I),
+    "Folders of copies (a regex on the path): a file there with a twin elsewhere is left out,"
+    " and its ratings go to the twin.")
 # Named transitions are FX's, wherever the classifiers put them (a "Sweep Down" or an
 # "Uplifter" in a pad pack, or one Live tags as a guitar). A "sweep pad" is a pad (the name
 # read without a pack's name it repeats: rules._is_fx_transition).
@@ -1307,7 +1369,8 @@ DRUM_MACHINES = [
     ("505", r"(?<![0-9])505(?![0-9])"), ("626", r"(?<![0-9])626(?![0-9])"),
 ]
 # ...plus machines only a library's own pack names give away (a library overlay)
-DRUM_MACHINES_EXTRA = _setting("DRUM_MACHINES_EXTRA", [])   # library: [(label, regex)]
+DRUM_MACHINES_EXTRA = _setting("DRUM_MACHINES_EXTRA", [],
+    "Drum machines only your pack names give away, [(label, regex)].")
 DRUM_MACHINES = [*DRUM_MACHINES, *(tuple(x) for x in DRUM_MACHINES_EXTRA)]
 # (A device's bare name isn't enough where folders named for the device hold other sounds.
 # The filename is checked before the folders, so a file named for one machine in a folder
@@ -1340,7 +1403,9 @@ PREVIEW_PATH_RE = _re.compile(
 # Name-reserved sounds: a filename containing one of these substrings may only appear in
 # the paired category (it is rejected everywhere else), but unlike NAME_OVERRIDES it is
 # not force-pulled in, so the category's own gate still decides.
-NAME_RESERVED = _setting("NAME_RESERVED", [])   # library: [((substring, ...), category)]
+NAME_RESERVED = _setting("NAME_RESERVED", [],
+    "File-name words that may appear only in one category, [((word, ...), category)]; its "
+    "gate still decides.")
 
 # Overrides fix ROUTING; they never grant priority. A forced file still competes for
 # its slot under the budget, and each rule may make up at most OVERRIDE_MAX_SHARE of

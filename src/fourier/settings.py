@@ -5,11 +5,13 @@ rules an overlay sets (pack and folder names of one person's library) and the ca
 adds. Every other value in the curation modules is a plain constant.
 A setting is defined as
 
-    VENDOR_MAX_SHARE = _setting("VENDOR_MAX_SHARE", 0.4)
+    VENDOR_MAX_SHARE = _setting("VENDOR_MAX_SHARE", 0.4,
+        "The most of a category one vendor may supply, 0 to 1.")
 
-where _setting = for_module("curate_config"). With no resolved config the default comes back
-unchanged. With $FOURIER_RESOLVED_CONFIG pointing at a resolved.json, an override for
-"curate_config.VENDOR_MAX_SHARE" replaces the default at the moment it is defined, so
+where _setting = for_module("curate_config"), and the last argument is the one line on what the
+setting does that `fourier config explain` prints (about()). With no resolved config the
+default comes back unchanged. With $FOURIER_RESOLVED_CONFIG pointing at a resolved.json, an
+override for "curate_config.VENDOR_MAX_SHARE" replaces the default at the moment it is defined, so
 everything computed from it follows: derived values, default arguments bound at def time,
 names other modules import, and spawned workers, which inherit the environment variable.
 
@@ -209,18 +211,36 @@ def _kind(v) -> str:
     return type(v).__name__
 
 
+# "<module>.<NAME>" -> one line on what the setting does: its _setting()'s last argument
+ABOUT: dict[str, str] = {}
+
+
+def value(key: str, default):
+    """Setting key's value: the resolved config's override, else default."""
+    if key not in SETTABLE:
+        raise KeyError(f"{key} is wrapped as a setting but isn't in settings.SETTABLE")
+    v = overrides().get(key, _MISSING)
+    return default if v is _MISSING else _coerce(key, v, default)
+
+
 def for_module(module: str):
-    """The _t(name, default) a curation module wraps its settings in."""
-    def _t(name: str, default):
+    """The _t(name, default, about) a curation module defines its settings with."""
+    def _t(name: str, default, about: str):
         key = f"{module}.{name}"
-        if key not in SETTABLE:
-            raise KeyError(f"{key} is wrapped as a setting but isn't in settings.SETTABLE")
-        v = overrides().get(key, _MISSING)
-        return default if v is _MISSING else _coerce(key, v, default)
+        got = value(key, default)
+        ABOUT[key] = about
+        return got
     return _t
 
 
 TUNABLE_MODULES = ("curate_config", "sets")       # the modules that define settings
+
+
+def about(key: str) -> str:
+    """One line on what the setting key ("<module>.<NAME>") does, from its definition."""
+    import importlib
+    importlib.import_module(f"fourier.packs.{key.split('.', 1)[0]}")
+    return ABOUT[key]
 
 
 def load_all_and_check() -> None:

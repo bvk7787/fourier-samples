@@ -64,21 +64,50 @@ def _resolve_config(ctx, config_path):
         if ctx.invoked_subcommand in CONFIG_ERROR_OK:
             ctx.obj["config_error"] = str(e)
             return
-        say_config_error(str(e))
+        say_config_error(str(e), config_path)
         raise SystemExit(2) from None
 
 
-def say_config_error(err: str) -> None:
+def say_plain(message, **kw) -> None:
+    """A line with a path, a file, pack or folder name or a value in it (the curation code's
+    log lines too), printed as it is: Rich would read "[bonus]" or a regex's "[a-z]" as
+    markup and drop it."""
+    console.print(message, markup=False, highlight=False, **kw)
+
+
+def config_fix(err: str, config_path: str | None = None) -> str | None:
+    """What to run for a config error: for a config that --config (config_path) or
+    $FOURIER_CONFIG names and isn't there, the setup that writes it; for an error in a
+    fourier.toml that's there, `fourier config edit`."""
+    import shlex
+
+    from .. import layers
+    from ..settings import ConfigError
+    try:
+        layers.find_config(config_path)
+    except ConfigError:              # named, and not there: nothing to edit yet
+        return (f"`fourier --config {shlex.quote(config_path)} setup` writes it." if config_path
+                else "`fourier setup` writes it.")
+    return "`fourier config edit` opens it to fix." if ".toml" in err else None
+
+
+def say_config_error(err: str, config_path: str | None = None) -> None:
     console.print(f"config: {err}", style="red", markup=False, highlight=False, soft_wrap=True)
-    if ".toml:" in err:
-        console.print("`fourier config edit` opens it to fix.", markup=False, highlight=False)
+    fix = config_fix(err, config_path)
+    if fix:
+        console.print(fix, markup=False, highlight=False, soft_wrap=True)
+
+
+def config_args(ctx) -> str | None:
+    """The --config the root command was given, if any."""
+    return ((ctx.find_root().obj or {}).get("config_args") or (None,))[0]
 
 
 def config_error_stop(ctx) -> None:
     """For a command that tolerates a broken config (CONFIG_ERROR_OK) but needs it here."""
     err = (ctx.find_root().obj or {}).get("config_error")
     if err:
-        say_config_error(err)
+        say_config_error(err, config_args(ctx))
         raise SystemExit(2)
 
 
@@ -272,8 +301,10 @@ def said(ctx, e: Exception) -> None:
     msg = " ".join(str(e).split()) or type(e).__name__
     console.print(f"{_command(ctx, e)} stopped: {msg}", style="red", markup=False,
                   highlight=False, soft_wrap=True)
-    if ".toml" in msg:
-        console.print("`fourier config edit` opens it to fix.", markup=False, highlight=False)
+    from ..settings import ConfigError
+    fix = config_fix(msg, config_args(ctx)) if ".toml" in msg or isinstance(e, ConfigError) else None
+    if fix:
+        console.print(fix, markup=False, highlight=False, soft_wrap=True)
 
 
 def say_unwritable(cmd: str, e: BaseException) -> bool:

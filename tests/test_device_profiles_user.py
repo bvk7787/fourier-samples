@@ -31,3 +31,46 @@ def test_the_package_profiles_set_none_of_the_new_rules():
         p = DeviceLoader(user_dirs=[]).load(did)
         assert p.ascii_names is None and p.max_name_length is None and p.max_duration_s is None
         assert p.formats == ["wav"] and p.bit_depth == 16 and p.max_slices >= 64
+
+
+def test_devices_show_prints_the_profile_file(tmp_path, monkeypatch):
+    """`fourier devices show <id>` names the file, the one to copy for a device of your own
+    (docs/usage.md), and the docs and help send you there."""
+    from pathlib import Path
+
+    from click.testing import CliRunner
+
+    from fourier.cli import main
+    from fourier.devices.loader import DEFAULT_DEVICES_DIR
+    mine = tmp_path / "mine"
+    _write(mine, "box.yaml", id="zz_box", name="Zz Box")
+    monkeypatch.setenv("FOURIER_DEVICES", str(mine))
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "home"))
+    for did, path, who in (("generic_sd_card", DEFAULT_DEVICES_DIR / "generic_sd_card.yaml",
+                            "the package's profile"), ("zz_box", mine / "box.yaml", "your own profile")):
+        r = CliRunner().invoke(main, ["devices", "show", did])
+        assert r.exit_code == 0, r.output
+        assert f"File: {path} ({who})" in " ".join(r.output.split()), r.output
+        assert path.is_file()
+    root = Path(__file__).resolve().parents[1]
+    for doc in ("docs/usage.md", "docs/device-profiles.md", "src/fourier/cli/devices.py"):
+        assert "package's `config/devices`" not in (root / doc).read_text()
+        assert "package's are in\n    config/devices" not in (root / doc).read_text()
+
+
+def test_names_in_the_output_are_never_rich_markup(tmp_path, monkeypatch):
+    """A profile, file or folder name with brackets prints as it is: Rich would take "[bold]"
+    for a style and drop it (devices list's table, a build's log lines)."""
+    from click.testing import CliRunner
+
+    from fourier.cli import _app, main
+    mine = tmp_path / "mine"
+    _write(mine, "box.yaml", id="zz_box", name="Zorbl [bold] box")
+    monkeypatch.setenv("FOURIER_DEVICES", str(mine))
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(_app.console, "width", 200)     # wide enough for the name column anywhere
+    r = CliRunner().invoke(main, ["devices", "list"])
+    assert r.exit_code == 0 and "Zorbl [bold] box" in r.output, r.output
+    with _app.console.capture() as cap:
+        _app.say_plain("KICKS: Acme/[bonus]/Kick [a-z] 01.wav")
+    assert cap.get().strip() == "KICKS: Acme/[bonus]/Kick [a-z] 01.wav"

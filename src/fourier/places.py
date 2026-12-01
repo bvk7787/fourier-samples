@@ -4,7 +4,7 @@ From fourier.toml (the file layers.find_config names), each with an environment 
 wins over it and a default:
 
     library = ["~/Samples"]              # $FOURIER_LIBRARY (os.pathsep-separated)
-    devices = ["digitakt_2"]             # render targets (config/devices/<id>.yaml)
+    devices = ["digitakt_2"]             # render targets, by profile id (fourier devices list)
     sononym_db = "~/Samples/sononym.db"  # Sononym's database (required); default: sononym.db
                                          # in the first library folder that has one
     [output]

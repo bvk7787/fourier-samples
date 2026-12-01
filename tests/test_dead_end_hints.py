@@ -68,3 +68,33 @@ def test_setup_without_clap_says_nothing_of_what_a_build_does_with_it(lib, monke
              "--library", str(lib / "SampleLibrary"), "--device", "digitakt_2")
     out = _flat(r.output)
     assert "Skipped. A build needs it" in out, out
+
+
+def test_a_config_that_isnt_there_yet_points_at_the_setup_that_writes_it(lib, monkeypatch):
+    """--config naming a file that isn't there: every command's hint is the setup that writes
+    it (with the same --config), never `config edit`, which can't open it; and that setup does
+    write it, so `config edit` then works."""
+    import fourier.cli.enrich as E
+    monkeypatch.setattr(E, "clap_extra_missing", lambda: True)
+    target = lib / "my configs" / "zorbl.toml"
+    fix = f"`fourier --config '{target}' setup` writes it."
+    for args in (["doctor"], ["config", "edit"], ["config", "show"], ["open", "config", "--print"],
+                 ["open", "master"], ["build", "--dry-run"]):
+        r = _run(lib, "--config", str(target), *args)
+        out = _flat(r.output)
+        assert r.exit_code in (1, 2) and fix in out, (args, out)
+        assert "config edit" not in out, (args, out)
+    monkeypatch.setenv("FOURIER_CONFIG", str(target))           # named by the environment
+    out = _flat(_run(lib, "config", "edit").output)
+    assert "`fourier setup` writes it." in out and "config edit" not in out, out
+    monkeypatch.delenv("FOURIER_CONFIG")
+    r = _run(lib, "--config", str(target), "setup", "--yes", "--no-clap",
+             "--library", str(lib / "SampleLibrary"), "--device", "digitakt_2")
+    assert target.is_file(), r.output
+    monkeypatch.setenv("EDITOR", "true")
+    r = _run(lib, "--config", str(target), "config", "edit")
+    assert r.exit_code == 0 and str(target) in _flat(r.output), r.output
+    # a file that's there and doesn't load: `config edit` is the fix
+    target.write_text("vendors = auto\n")
+    out = _flat(_run(lib, "--config", str(target), "doctor").output)
+    assert "`fourier config edit` opens it to fix" in out and "setup` writes it" not in out, out

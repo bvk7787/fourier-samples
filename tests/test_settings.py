@@ -26,7 +26,17 @@ def test_settable_is_what_the_modules_wrap():
         importlib.import_module(f"fourier.packs.{m}")
     assert wrapped == set(SETTABLE)
     with pytest.raises(KeyError, match="SETTABLE"):
-        settings.for_module("curate_config")("NEAR_DUP_COS", 0.9)
+        settings.for_module("curate_config")("NEAR_DUP_COS", 0.9, "a constant")
+
+
+def test_every_setting_says_what_it_does():
+    """Each SETTABLE key has its one line for `fourier config explain` (_setting()'s last
+    argument): a plain sentence, short enough to read at a glance."""
+    for key in sorted(SETTABLE):
+        line = settings.about(key)
+        assert line and line[0].isupper() and line.endswith(".") and len(line) <= 200, (key, line)
+        assert "\u2014" not in line, key                 # no em dashes
+    assert set(settings.ABOUT) == set(SETTABLE)
 
 
 @pytest.mark.parametrize("v", [
@@ -132,3 +142,36 @@ def test_settings_edits_keep_the_audio_cache_warm(tmp_path):
     assert edit["fp"] == base["fp"] and edit["th"] != base["th"]
     assert set(edit["meta"]) == {"curate_config.STEM_MAX", "sets.SLICE_MAX"}
     assert json.loads(_probe(tmp_path, None).stdout)["th"] == base["th"]   # stable
+
+
+def _explain(*args, cwd=None, config="none"):
+    env = {**os.environ, "FOURIER_CONFIG": str(config), "PYTHONPATH": str(ROOT / "src")}
+    env.pop(settings.ENV, None)
+    r = subprocess.run([sys.executable, "-m", "fourier", "config", "explain", *args], env=env,
+                       cwd=cwd, capture_output=True, text=True, check=False, timeout=120)
+    assert r.returncode == 0, r.stdout + r.stderr
+    return r.stdout
+
+
+def test_config_explain_says_what_a_library_rule_does(tmp_path):
+    """A library rule's line from its definition; --detail adds its whole default, its value
+    now and where that's set, each printed as it is (a regex's [a-z] isn't Rich markup)."""
+    raw = _explain("PIANO_PACKS")
+    out = " ".join(raw.split())
+    assert "PIANO_PACKS a library rule " + settings.about("curate_config.PIANO_PACKS") in out, out
+    assert "  default  " not in raw and "PIANO_PACKS --detail" in out
+    out = _explain("CLASSIC_BREAK_RE", "--detail")
+    assert "default  (?<![a-z])amen(?![a-z])|classic ?breaks?" in out, out
+    assert "now      the default (no file of yours sets it)" in out
+    cfg = tmp_path / "fourier.toml"
+    cfg.write_text('[advanced]\nPIANO_PACKS = "^Acme [A-Z]ianos$"\n')
+    out = _explain("PIANO_PACKS", "--detail", config=cfg)
+    assert "default  (?!)  (matches nothing)" in out, out
+    assert "now      ^Acme [A-Z]ianos$  (set by your fourier.toml)" in out, out
+
+
+def test_config_explain_categories_is_the_knob_then_the_folders(tmp_path):
+    out = _explain("categories", cwd=tmp_path)
+    knob = out.index("Leave a category out")
+    assert "categories  a setting for fourier.toml" in out
+    assert knob < out.index("taxonomy ") < out.index("01_KICKS"), out
