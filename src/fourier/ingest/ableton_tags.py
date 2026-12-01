@@ -20,6 +20,7 @@ import re
 import sqlite3
 from collections import defaultdict
 
+from ..paths import sqlite_uri
 from .formats import LIVE_TAG_EXTS as AUDIO_EXT     # the default: Live's list as it was
 
 
@@ -48,7 +49,7 @@ def read_ableton_tags(db_path=None, auto_only=True, exts=AUDIO_EXT):
     db_path = db_path or latest_live_db()
     if not db_path or not os.path.exists(db_path):
         return {}, {}, {}
-    con = sqlite3.connect(f"file:{db_path}?immutable=1", uri=True)
+    con = sqlite3.connect(sqlite_uri(db_path, immutable="1"), uri=True)
     c = con.cursor()
     files = {}
     for fid, name, parent in c.execute("select file_id, name, parent_id from files"):

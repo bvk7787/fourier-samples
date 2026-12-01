@@ -25,12 +25,12 @@ pytestmark = pytest.mark.slow
 @pytest.fixture(scope="module")
 def built(tmp_path_factory):
     """(work folder, database session) of one synthetic build."""
-    from sqlalchemy import create_engine
+    from sqlalchemy import URL, create_engine
     from sqlalchemy.orm import Session
     work = tmp_path_factory.mktemp("synthetic")
     r = run_child([sys.executable, str(ROOT / "tests" / "golden" / "synthetic_build.py"), str(work)])
     assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
-    engine = create_engine(f"sqlite:///{work / 'home' / 'library.db'}")
+    engine = create_engine(URL.create("sqlite", database=str(work / "home" / "library.db")))
     with Session(engine) as s:
         yield work, s
     engine.dispose()

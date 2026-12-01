@@ -13,7 +13,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 import soundfile as sf
-from sqlalchemy import create_engine, text
+from sqlalchemy import URL, create_engine, text
 
 from fourier import places
 from fourier.db import migrations as M
@@ -517,7 +517,7 @@ def test_an_open_takes_no_write_lock(tmp_path):
     S.init_db(path)
     S._engine.dispose()
     S._engine = S._SessionLocal = None
-    e = create_engine(f"sqlite:///{path}", connect_args={"timeout": 0.2})
+    e = create_engine(URL.create("sqlite", database=str(path)), connect_args={"timeout": 0.2})
     other = sqlite3.connect(path)
     try:
         other.execute("BEGIN IMMEDIATE")                                # another process writing

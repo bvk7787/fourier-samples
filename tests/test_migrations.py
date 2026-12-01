@@ -2,7 +2,7 @@
 migration runs once, and a database older than version 3 stops with one line."""
 import pytest
 from click.testing import CliRunner
-from sqlalchemy import create_engine, text
+from sqlalchemy import URL, create_engine, text
 
 from fourier.db import migrations as M
 from fourier.db import session as S
@@ -42,7 +42,7 @@ def test_a_later_migration_runs_once(tmp_path, fresh, monkeypatch):
 def _older(path, version):
     """A database an older Fourier made: its samples table, at version (None: before
     schema_version existed)."""
-    e = create_engine(f"sqlite:///{path}")
+    e = create_engine(URL.create("sqlite", database=str(path)))
     with e.begin() as c:
         c.execute(text("CREATE TABLE samples (id INTEGER PRIMARY KEY, path TEXT, file_hash TEXT)"))
         c.execute(text("INSERT INTO samples VALUES (1, '/l/a.wav', 'abababababababab')"))

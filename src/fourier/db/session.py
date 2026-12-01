@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import sqlite3
 from pathlib import Path
 from contextlib import contextmanager
 from typing import Generator
 
-from sqlalchemy import create_engine, event, text
+from sqlalchemy import URL, create_engine, event, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -165,10 +166,20 @@ def get_engine() -> Engine:
     return _engine  # type: ignore[return-value]
 
 
+def _engine_on(path: Path, **params: str) -> Engine:
+    """An engine on the SQLite file at path, each connection opened through its file: URI
+    (paths.sqlite_uri, with these parameters), so a #, ? or % in the path is part of the
+    name. Its URL holds the plain path, which db_path_in_use reads back."""
+    from ..paths import sqlite_uri
+    uri = sqlite_uri(path, **params)
+    return create_engine(URL.create("sqlite", database=str(path)), echo=False,
+                         creator=lambda: sqlite3.connect(uri, uri=True, check_same_thread=False))
+
+
 def _open(path: Path) -> Engine:
     """An engine on an existing database, opened read-only (nothing created or migrated)."""
     check_sqlite(path)
-    return create_engine(f"sqlite:///file:{path}?mode=ro&uri=true", echo=False)
+    return _engine_on(path, mode="ro")
 
 
 def init_db(db_path: Path | str | None = None) -> Engine:
@@ -184,12 +195,12 @@ def init_db(db_path: Path | str | None = None) -> Engine:
 
     check_sqlite(path)
     from .migrations import check, migrate
-    first = create_engine(f"sqlite:///{path}", echo=False)      # an older database stays as it was
+    first = _engine_on(path)            # an older database stays as it was
     try:
         check(first, path)
     finally:
         first.dispose()
-    _engine = create_engine(f"sqlite:///{path}", echo=False)
+    _engine = _engine_on(path)
 
     @event.listens_for(_engine, "connect")
     def set_sqlite_pragma(dbapi_conn, _):

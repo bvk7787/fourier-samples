@@ -288,7 +288,9 @@ class SononymReader:
 
     def _connect_sqlite(self):
         import sqlite3
-        conn = sqlite3.connect(f"file:{self.db_path}?mode=ro", uri=True)
+
+        from ..paths import sqlite_uri
+        conn = sqlite3.connect(sqlite_uri(self.db_path, mode="ro"), uri=True)
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA query_only = ON")
         return conn
