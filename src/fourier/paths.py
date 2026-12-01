@@ -14,12 +14,22 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from urllib.parse import urlencode
 
 
 def fourier_home() -> Path:
     """$FOURIER_HOME, or ~/.fourier. Read on every call, so a changed env var applies."""
     env = os.environ.get("FOURIER_HOME")
     return Path(env).expanduser() if env else Path.home() / ".fourier"
+
+
+def sqlite_uri(path: Path | str, **params: str) -> str:
+    """The SQLite file: URI for the database at path, with these query parameters (mode="ro",
+    immutable="1"). The path is percent-quoted, so a #, ? or % in a folder name stays part of
+    the name: a raw f"file:{path}?mode=ro" ends the path at the first ? or # and opens
+    another file, or creates one."""
+    uri = Path(path).absolute().as_uri()
+    return f"{uri}?{urlencode(params)}" if params else uri
 
 
 def config_dir() -> Path:

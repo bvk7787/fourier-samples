@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 import soundfile as sf
 from click.testing import CliRunner
-from sqlalchemy import create_engine, text
+from sqlalchemy import URL, create_engine, text
 
 from fourier.db import session as S
 from childproc import run_child
@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def _dump(path, tables=("samples", "sononym_meta", "sample_features")):
-    eng = create_engine(f"sqlite:///{path}")
+    eng = create_engine(URL.create("sqlite", database=str(path)))
     out = {}
     with eng.connect() as c:
         for t in tables:

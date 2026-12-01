@@ -309,7 +309,9 @@ class Sandbox:
 
     def db(self, sql):
         import sqlite3
-        con = sqlite3.connect(f"file:{self.home / 'library.db'}?mode=ro", uri=True)
+
+        from fourier.paths import sqlite_uri
+        con = sqlite3.connect(sqlite_uri(self.home / "library.db", mode="ro"), uri=True)
         try:
             return con.execute(sql).fetchall()
         finally:
