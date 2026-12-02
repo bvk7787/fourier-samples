@@ -10,15 +10,21 @@ profile's file.
       url: https://...
       sha256: 0063...                   # of the PDF, so a test can find it under any file name
     load: card-sync                     # card-sync | transfer | copy
-    sample_refs: path                   # path: a release locks its on-card paths
+    sample_refs: path                   # path: a release locks its on-card paths;
+                                        # copies: the device copies samples in, nothing locked
     paths:
       card_dir:         {value: /Samples/Fourier, status: convention}
       folder_depth:     {value: 2, status: convention}
       files_per_folder: {value: 128, status: convention}
       max_path_length:  {value: 127, cite: path-length}
+      # the Squid Salmple's (squid_salmple.yaml), set only there:
+      roots:            {value: [Pool/Fourier], ...}  # the folders Fourier owns
+      shown_name_length: {value: 8, ...}          # a render warns of names alike that far
+      bank_sets:        {value: true, ...}        # config/squid_templates.yaml's banks
     audio:
       sample_rate: {value: 44100, cite: render-format}
       ...
+      cue_sets: {value: 64, ...}        # breaks get cue markers on their beat grid
     storage_mb: {value: 32000, status: convention}
     citations:
       path-length: {claim: ..., page: 74, quote: "..."}   # page: the PDF page (1-based)
@@ -66,7 +72,7 @@ def user_devices_dirs() -> list[Path]:
 
 
 LOADS = ("card-sync", "transfer", "copy")
-SAMPLE_REFS = ("path", "embedded")
+SAMPLE_REFS = ("path", "embedded", "copies")
 STATUSES = ("convention", "unverified")
 BIT_DEPTHS = (8, 16, 24, 32)
 SAMPLE_RATE_RANGE = (8000, 192000)       # Hz: what a profile may set
@@ -88,11 +94,13 @@ FACTS: dict[str | None, dict[str, tuple[str, Any]]] = {
               "folder_depth": ("folder_depth", 2), "files_per_folder": ("files_per_folder", 128),
               "max_path_length": ("max_path_length", None),
               "max_name_length": ("max_name_length", None),
-              "ascii_names": ("ascii_names", None)},
+              "ascii_names": ("ascii_names", None), "roots": ("roots", None),
+              "shown_name_length": ("shown_name_length", None),
+              "bank_sets": ("bank_sets", False)},
     "audio": {"sample_rate": ("sample_rate", 44100), "bit_depth": ("bit_depth", 16),
               "channels": ("channels", "stereo"), "formats": ("formats", ["wav"]),
               "max_slices": ("max_slices", None), "max_duration_s": ("max_duration_s", None),
-              "dither": ("dither", True)},
+              "cue_sets": ("cue_sets", None), "dither": ("dither", True)},
     None: {"storage_mb": ("storage_mb", None)},
 }
 
@@ -119,6 +127,13 @@ class DeviceProfile:
     max_name_length: int | None = None    # a render cuts longer file and folder names (in the middle)
     # None: names as the master has them; False: NFC-normalized; True: NFC and plain ASCII
     ascii_names: bool | None = None
+    # the folders under card_dir Fourier owns on the card, the first holding the categories
+    # ("Pool/Fourier"). A sync touches nothing else, bank sets aside (bank_sets). None: the
+    # whole card folder.
+    roots: list[str] | None = None
+    shown_name_length: int | None = None  # the characters of a name the device shows
+    bank_sets: bool = False           # the Squid Salmple's template banks (packs/squid.py), synced
+    #                                   into the bank set and bank folders a sync made (safety.py)
     # audio
     sample_rate: int = 44100
     bit_depth: int = 16
@@ -126,6 +141,7 @@ class DeviceProfile:
     formats: list[str] = field(default_factory=lambda: ["wav"])
     max_slices: int | None = None
     max_duration_s: float | None = None
+    cue_sets: int | None = None       # breaks get cue markers on their beat grid, this many at most
     dither: bool = True
     storage_mb: float | None = None
     # where each value comes from: {"paths.max_path_length": {"cite": ...} | {"status": ...}}
@@ -140,6 +156,12 @@ class DeviceProfile:
     @property
     def mono(self) -> bool:
         return self.channels == "mono"
+
+    @property
+    def locks(self) -> bool:
+        """Whether a release render locks its paths: not for a device that copies its samples
+        in (sample_refs: copies), which never reads them from the card again."""
+        return self.sample_refs != "copies"
 
     def render_folder(self, out_dir) -> Path:
         """Where a render for this device sits in out_dir (render's --out, sync's --from): in
@@ -234,7 +256,9 @@ class DeviceProfile:
                                             PATH_LENGTH_MAX, "characters"),
                   "paths.max_name_length": (*NAME_LENGTH_RANGE, "characters"),
                   "paths.files_per_folder": (1, None, "files"),
-                  "audio.max_slices": (1, None, "slices")}
+                  "audio.max_slices": (1, None, "slices"),
+                  "paths.shown_name_length": (1, None, "characters"),
+                  "audio.cue_sets": (1, None, "cue sets")}
         for name, (lo, top, unit) in ranges.items():
             v = kw.get(name.split(".")[1])
             if v is not None and (not isinstance(v, int) or isinstance(v, bool)
@@ -249,6 +273,14 @@ class DeviceProfile:
         if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float)) or v <= 0):
             raise DeviceProfileError(f"{where}: audio.max_duration_s {v!r}: a number of seconds "
                                      f"above 0, or null for no limit")
+        roots = kw.get("roots")
+        if roots is not None and (not isinstance(roots, list) or not roots or any(
+                not isinstance(r, str) or not r.strip("/") or ".." in r.split("/")
+                or any(c in r for c in "*?[") for r in roots)):
+            raise DeviceProfileError(f"{where}: paths.roots {roots!r}: a list of folders under "
+                                     f"card_dir")
+        if not isinstance(kw.get("bank_sets", False), bool):
+            raise DeviceProfileError(f"{where}: paths.bank_sets must be true or false")
         if kw.get("ascii_names") is not None and not isinstance(kw["ascii_names"], bool):
             raise DeviceProfileError(f"{where}: paths.ascii_names must be true or false")
         if "extends" in raw:
@@ -272,7 +304,7 @@ class DeviceProfile:
             return "default"
         if "cite" in s:
             c = self.citations[s["cite"]]
-            return f"manual PDF p.{c['page']}" + (" (convention)" if s.get("status") == "convention" else "")
+            return f"manual PDF p.{c['page']}" + (f" ({s['status']})" if s.get("status") else "")
         return s["status"]
 
     def summary(self) -> str:

@@ -130,16 +130,80 @@ last sync wrote it isn't read again.
 - Sync copies only a finished render. A render is written beside the previous one and replaces
   it once it finishes, so it needs room for both.
 
+**Squid Salmple.** See [below](#the-squid-salmple).
+
 ## Devices
 
 | Sampler | Profile |
 |---------|---------|
 | Elektron Digitakt 2 | `digitakt_2`: `NN_CATEGORY/family`, 48 kHz / 16-bit, stereo kept |
 | Dirtywave M8 | `m8_tracker`: `/Samples/Fourier/NN_CATEGORY/family`, 44.1 kHz / 16-bit, paths under 128 characters |
+| ALM Squid Salmple | `squid_salmple`: `/ALM022/Pool/Fourier/NN_CATEGORY/family` and four template bank sets, 44.1 kHz / 16-bit mono, 11 s at most |
 | Another sampler that reads WAV from an SD card | `generic_sd_card`: 44.1 kHz / 16-bit, 128 files a folder, plain-ASCII names; unverified |
 | A DAW or a folder you copy yourself | `generic_folder`: 44.1 kHz / 24-bit, no limits |
 
 Every value in a profile cites the device's manual or says it's a convention or unverified.
+
+### The Squid Salmple
+
+`fourier render squid_salmple` writes what goes under `/ALM022` on its USB stick:
+
+```
+Pool/Fourier/08_DRUMLOOPS/170-175bpm/Break_174_dusty.wav     every category, for the Pool browser
+Set F-Jungle/Bank 1/info.txt                                 "JNGL 01"
+Set F-Jungle/Bank 1/1/Break_174_dusty.wav                    a bank channel, settings inside
+Set F-Kit/  Set F-Melody/  Set F-Brk5/                     the other templates
+```
+
+- **The Pool** holds every category, mono, 16-bit, 44.1 kHz, folded the way every mono render
+  folds (a phase-inverted file keeps one channel). The Squid holds about 11 s a channel: a loop
+  over 11 s keeps the most whole bars that fit, anything else is cut at 11 s, both with a short
+  fade. Breaks (`DRUMLOOPS`, `SLICE`) carry markers on their beat grid, which the Squid turns
+  into one cue set per beat (every 2nd beat past 64).
+- **The banks** come from `config/squid_templates.yaml`, one bank set per template, up to 99
+  banks each. Each channel starts from the Squid's defaults and the template sets only what it
+  lists:
+
+  | Template | Channels | CV 1 | CV 2 | CV 3 |
+  |---|---|---|---|---|
+  | Jungle | 1-2 breaks of one tempo, choking each other | bits, rate and decay | cue set | speed down, pitch up (half time) |
+  | Kit | 3-5 kick, snare and hat of one `00_KITS` kit, up to 8 hits of its family each, random cue set on trigger | decay | free | pitch drift |
+  | Melodic | 6-8 tuned one-shots of one family, chromatic quantize, LP filter | filter | decay | free |
+  | Breaks 5 | 1-5 breaks of one tempo in a choke ring; 6-8 tuned stabs, chords or synths | bits, rate and decay | cue set | half time |
+
+  A break channel's cue set 0 is the whole loop, so a loaded bank plays the whole break at 0 V,
+  and a set per beat follows. A kit channel holds its kit's hit and up to 7 more of the same
+  family end to end, one cue set each. The Squid gives each channel one choke target and has no
+  choke group: Jungle's two channels stop each other, while Breaks 5's ring (1 stops 2, 2 stops
+  3, and so on, 5 stops 1) stops only the next one, so two breaks can still sound together.
+  Tuned means the build knows the pitch and played it at C; a channel the master has nothing for
+  stays empty, and the render says so.
+
+  Edit the file to change a template; the next render writes it. The same master always
+  gives the same banks. The Squid shows 8 characters of a name, and the render warns when two
+  files in one folder or bank look alike that far.
+- **Nothing is locked.** The Squid copies a bank into its memory, so a release render records
+  no paths and `--new-only` doesn't apply.
+
+`fourier sync squid_salmple /Volumes/SQUID` copies the render into `Pool/Fourier` and into the
+bank sets and banks a sync made, which the card record lists, and touches nothing else on the
+stick: the default banks, your own bank sets and the rest of `Pool` stay as they are.
+
+- A set folder on the stick that this card's sync record doesn't list, even one named like
+  Fourier's, is left alone and its template's banks aren't copied. The sync names it: if it's
+  yours, give the template another set and render again; if an earlier Fourier made it (a lost
+  record), move it off the stick and sync again. Names compare the way the stick does, so a
+  set whose name changed only in case stays one set.
+- A bank is one unit. A bank a sync made is replaced whole while every file in it is one a sync
+  wrote, unchanged. A bank holding anything else (the module saved it, under the same names or
+  new ones) or one you made is kept as it is and listed, `--overwrite-changed` and `--delete`
+  included, and doesn't stop a `--delete`. To get Fourier's bank back, move that bank folder out
+  of its set (or rename the set) and sync again.
+- When a new render has fewer banks, `--delete` removes the banks a sync made and nobody changed,
+  then a set it made that's left empty.
+- A stick takes 16 bank sets, the default one included. A sync that would end with more (a
+  `--delete` counts the sets it removes) stops before it writes anything and names Fourier's.
+  `--delete --dry-run` lists the files and folders the real run removes.
 
 ### Your own device
 

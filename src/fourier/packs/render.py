@@ -14,7 +14,9 @@ them unset renders exactly as before, byte for byte and path for path):
 
   audio.formats       without wav: AIFF files (.aif) (devices/convert.py)
   audio.bit_depth 8   8-bit PCM, TPDF-dithered (devices/convert.py)
-  audio.max_duration_s  longer files are cut there with a 5 ms fade (never a WAVES cycle)
+  audio.max_duration_s  longer files are cut there with a 5 ms fade (never a WAVES cycle);
+                      a loop keeps the most whole bars that fit (loop_plan)
+  audio.cue_sets      breaks (DRUMLOOPS, SLICE) get `cue ` markers on their beat grid
   audio.max_slices    below the master's slice grid (sets.SLICE_MAX): the SLICE set leaves
                       out the loops whose grid needs more slices than the device takes
   paths.max_name_length  longer file and folder names are cut in the middle; a name a
@@ -24,6 +26,10 @@ them unset renders exactly as before, byte for byte and path for path):
   paths.files_per_folder  a folder over the limit continues in numbered siblings
                       ("punchy", "punchy-2", ...), filled in the master's order; a path lock's
                       paths never move, and new files fill the room its folders have left
+  paths.roots         the categories go in the first root ("Pool/Fourier")
+  paths.shown_name_length  the render warns of names in one folder that look alike that far
+  paths.bank_sets     the Squid Salmple's template banks beside them (packs/squid.py)
+  sample_refs copies  a release render locks nothing
 """
 from __future__ import annotations
 
@@ -535,10 +541,11 @@ def expected_subtype(device) -> str:
     return subtype(device.bit_depth, _out_format(device))
 
 
-def _convert_opts(device, cat: str) -> dict:
-    """The conversion settings for one file. A profile that asks for 8-bit, AIFF or a length
-    limit adds keys (and the convert module's fingerprint, so the render cache follows its
-    code); any other profile gets exactly the settings it always had."""
+def _convert_opts(device, cat: str, plan: dict | None = None) -> dict:
+    """The conversion settings for one file. A profile that asks for 8-bit, AIFF, a length
+    limit or cue markers adds keys (and the convert module's fingerprint, so the render cache
+    follows its code); any other profile gets exactly the settings it always had. plan: a
+    loop's cut and markers (loop_plan)."""
     opts = dict(target_sr=device.sample_rate, target_bit_depth=device.bit_depth,
                 convert_to_mono=device.mono, dither=device.dither,
                 collapse_dual_mono=not device.mono, preserve_length=cat in CYCLE_CATEGORIES)
@@ -547,9 +554,96 @@ def _convert_opts(device, cat: str) -> dict:
         extra["out_format"] = _out_format(device)
     if device.max_duration_s and cat not in CYCLE_CATEGORIES:
         extra["max_duration_s"] = float(device.max_duration_s)
+    extra.update(plan or {})
     if extra or device.bit_depth not in (16, 24, 32):
         opts.update(extra, convert=_convert_fingerprint())
     return opts
+
+
+BREAK_SETS = ("DRUMLOOPS", "SLICE")     # breaks: whole beats at their tempo (cue markers)
+
+
+def _loop_categories() -> set[str]:
+    from .curate_config import CATEGORIES
+    return {c for c, cfg in CATEGORIES.items() if cfg.get("kind") == "loop"} | {"SLICE"}
+
+
+def _loop_entries(master: Path) -> dict[str, dict]:
+    """{absolute master path: manifest entry} of every loop (a SLICE copy gets its loop's)."""
+    try:
+        man = manifests.read(master / "manifest.json")
+    except (OSError, ValueError):
+        return {}
+    loops = _loop_categories()
+    cats = man.get("categories") or {}
+    by_rel = {f"{c}/{e['out']}": e for c, cd in cats.items() if c in loops
+              for e in cd.get("entries", [])}
+    out = {str(master / rel): e for rel, e in by_rel.items()}
+    for e in ((man.get("sets") or {}).get("SLICE") or {}).get("entries", []):
+        if e.get("came_from") in by_rel:
+            out[str(master / "SLICE" / e["out"])] = by_rel[e["came_from"]]
+    return out
+
+
+def _bar_beats(entry: dict, grid: float) -> int:
+    """The beats a cut keeps whole: a bar of 4 at the grid tempo, or 8 (16 ...) when the
+    loop's detected or folder tempo is half (a quarter ...) of it, so the cut is whole bars at
+    each of its tempos."""
+    unit = 4
+    for t in (entry.get("bpm"), entry.get("bpm_fold")):
+        if t and float(t) > 0:
+            r = grid / float(t)
+            for k in (2, 4):
+                if abs(r - k) <= 0.02 * k:
+                    unit = max(unit, 4 * k)
+    return unit
+
+
+def loop_plan(device, cat: str, entry: dict | None, src) -> dict:
+    """How a loop is cut and marked for this device: {cut_frames, markers}, or {}.
+
+    The grid is the tempo the loop's bars were counted at (bpm_bars, else its folder tempo),
+    a beat its true length at that tempo, anchored at the loop's start. Longer than
+    audio.max_duration_s: cut_frames keeps the most whole bars that fit (_bar_beats: whole
+    bars at its other tempo too; whole beats when not a bar fits; nothing when not a beat
+    does, and the plain cut applies). A break (DRUMLOOPS, SLICE) on a profile with
+    audio.cue_sets gets markers, in the device's samples: one at each beat after the first,
+    or every 2nd beat (and so on) so the beat sets and a bank's whole-loop set
+    (packs/squid.py) fit within cue_sets."""
+    import math
+    if cat not in _loop_categories() or not entry:
+        return {}
+    marks = bool(device.cue_sets) and cat in BREAK_SETS
+    if not (marks or device.max_duration_s):
+        return {}
+    grid = entry.get("bpm_bars") or entry.get("bpm_fold") or entry.get("bpm")
+    if not grid:
+        return {}
+    import soundfile as sf
+    from ..devices.convert import limit_frames
+    info = sf.info(str(src))
+    frames, sr = info.frames, info.samplerate
+    beat = sr * 60.0 / float(grid)             # source frames
+    beats = int(round(frames / beat))
+    if beats < 1:
+        return {}
+    out: dict = {}
+    keep, end = beats, frames
+    if device.max_duration_s:
+        room = limit_frames(float(device.max_duration_s), device.sample_rate, sr)
+        if frames > room:
+            fit = int(room // beat)
+            unit = _bar_beats(entry, float(grid))
+            keep = fit // unit * unit or fit // 4 * 4 or fit
+            if keep < 1:
+                return {}
+            end = out["cut_frames"] = min(room, int(math.floor(keep * beat)))
+    if marks:
+        step = math.ceil(keep / max(1, device.cue_sets - 1))
+        to_dev = lambda n: (n * device.sample_rate + sr // 2) // sr   # noqa: E731
+        out["markers"] = [to_dev(int(round(k * beat))) for k in range(step, keep, step)
+                          if round(k * beat) < end]
+    return out
 
 
 @lru_cache(maxsize=1)
@@ -680,9 +774,10 @@ def _assignment(master_dir, device, lock=None):
         files = [f for f in files if f.master not in over]
     # the profile's own name rules and extension (None/".wav" for a profile that sets neither)
     rules = device if (_names_apply(device) or _ext(device) != ".wav") else None
+    tree = Path(device.roots[0].strip("/")) if device.roots else Path()
     whole = {}
     for f in files:
-        whole.setdefault(f.key, _rel_dest(f.category, f.family, f.stem, sub, rules))
+        whole.setdefault(f.key, tree / _rel_dest(f.category, f.family, f.stem, sub, rules))
     keys = list(whole)
     fitted = dict(zip(keys, _fit_all([whole[k] for k in keys], prefix, limit)))
     fresh = lambda f: fitted[f.key].as_posix()
@@ -770,7 +865,7 @@ def render_master_to_device(master_dir, device, out_dir, max_mb=None, log=print,
     base = device.render_folder(out_dir)
     _check_out_dir(base, master)
     from .device_lock import lock_digest, lock_text
-    before = lock_digest(device.device_id, lock_dir) if release else None
+    before = lock_digest(device.device_id, lock_dir) if release and device.locks else None
     # written beside base and moved into it only when every file converted, so a render
     # that fails or is stopped leaves the previous one as it was
     stage = start_render_folder(base, device.device_id, log)
@@ -871,11 +966,17 @@ def _render_into(master, device, base, stage, max_mb, log, lock, release):
     # size budget in job order, as a one-by-one render would
     cdir = _render_cache_dir()
     md5s = _manifest_md5s(master) if cdir else {}
+    loops = _loop_entries(master) if (device.max_duration_s or device.cue_sets) else {}
     errors, todo, hits = {}, [], 0
     for i, (key, src, rel, cat, locked) in enumerate(jobs):
         dest = stage / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
-        opts = _convert_opts(device, cat)
+        try:
+            plan = loop_plan(device, cat, loops.get(str(src)), src) if loops else {}
+        except Exception as e:       # an unreadable file: its conversion says why
+            plan = {}
+            log(f"  WARNING: {rel}: can't read its length ({e})")
+        opts = _convert_opts(device, cat, plan)
         cpath = None
         if cdir:
             try:
@@ -918,6 +1019,17 @@ def _render_into(master, device, base, stage, max_mb, log, lock, release):
         written.add(key)
     for cat in sorted(per_cat):
         log(f"  {cat}: {per_cat[cat]} files")
+    if device.shown_name_length:
+        from .squid import alike_note
+        note = alike_note([jobs[i][2] for i in range(len(jobs)) if jobs[i][0] in written],
+                          device.shown_name_length, "folder")
+        if note:
+            log(f"  {note}")
+    banks = None
+    if device.bank_sets and not failed:
+        from .squid import write_banks
+        banks = write_banks(master, stage, {f.master: a.paths[f.key] for f in files
+                                            if f.key in written}, device, log)
     if lock:
         log(f"  lock: {len(a.kept)} locked paths kept, {len(a.new)} new, {len(a.retired)} retired "
             f"(kept on the card), {len(a.changed)} with changed audio ({kept_orig} rendered from "
@@ -927,7 +1039,8 @@ def _render_into(master, device, base, stage, max_mb, log, lock, release):
             f"release copy is missing, so they are NOT in this image (e.g. {missing[0]})")
     # the lock this render makes: saved only once the render is in place (commit_lock)
     new_lock = record(lock, device.device_id, device.card_dir, files, a, release,
-                      written=written, root=root, fmt=_render_fmt(device)) if release else None
+                      written=written, root=root, fmt=_render_fmt(device)) \
+        if release and device.locks else None
 
     if cdir:
         prune_render_cache(log=log)
@@ -940,11 +1053,15 @@ def _render_into(master, device, base, stage, max_mb, log, lock, release):
     n_sets = sum(n for cat, n in per_cat.items() if cat in ("KITS", "SLICE"))
     split = (f" ({nfiles - n_sets:,} from the categories, {n_sets:,} in the kit and slice sets)"
              if n_sets else "")
+    if banks:
+        mb += banks["mb"]
+        split += (f", plus {banks['banks']:,} banks in {banks['sets']} bank sets "
+                  f"({banks['files']:,} files)")
     done = f"DONE {device.device_id}: {nfiles:,} audio files{split}, {mb:.1f} MB -> {base}{note}"
     return dict(device=device.device_id, files=nfiles, mb=round(mb, 1), skipped=skipped, failed=failed,
                 fmt=f"{c.sample_rate}Hz/{c.bit_depth}bit/{c.channels}", out=str(base), ram_note=note.strip(),
                 new=len(a.new), kept=len(a.kept), retired=len(a.retired), changed=len(a.changed),
-                missing=len(missing), _missing=sorted(missing),
+                missing=len(missing), _missing=sorted(missing), banks=banks,
                 _no_room=any(_out_of_room(e) for e in errors.values()),
                 _lock=new_lock, _locked_new=sum(1 for k in a.new if k in written), _done=done)
 
@@ -953,6 +1070,10 @@ def device_plan(master_dir, device, lock, log=print) -> dict:
     """What rendering master_dir would do to the paths already on the device (per its lock)."""
     prefix = _card_prefix(device)
     files, a = _assignment(master_dir, device, lock)
+    if not device.locks:
+        log(f"{device.device_id}: {device.name} copies its samples in (sample_refs: copies), so "
+            f"no render locks its paths; a sync replaces what it put there before")
+        return dict(device=device.device_id, locked=0, new=len(a.new), safe=True)
     if lock is None:
         where = f"under {prefix} on the card" if prefix else "on the device"
         log(f"{device.device_id}: nothing locked on this device yet; rendering a release locks "
@@ -1011,7 +1132,7 @@ def render_device(device_id, master_dir, out_dir, max_mb=None, log=print, releas
         notes.append(f"WARNING: {e}. This render replaces it.")
     for note in filter(None, notes):
         log(note)
-    lock = load_lock(device_id, lock_dir)
+    lock = load_lock(device_id, lock_dir) if device.locks else None
     log(f"Rendering {'release ' + release if release else 'master'} -> {device.name} "
         f"({device.sample_rate}Hz/{device.bit_depth}bit/"
         f"{device.channels}){'; path lock: ' + str(len(lock.files)) + ' files' if lock else ''}")

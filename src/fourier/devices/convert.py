@@ -1,5 +1,6 @@
-"""Device output a profile asks for beyond 16/24/32-bit WAV at full length: 8-bit, AIFF and a
-longest-file limit (audio.bit_depth 8, audio.formats without wav, audio.max_duration_s).
+"""Device output a profile asks for beyond 16/24/32-bit WAV at full length: 8-bit, AIFF, a
+longest-file limit and cue markers (audio.bit_depth 8, audio.formats without wav,
+audio.max_duration_s, audio.cue_sets).
 
 packs/render.py calls this only for a profile that sets one of those, so every other render
 goes through exporter._convert_and_copy exactly as before (and keeps its render-cache keys,
@@ -8,6 +9,9 @@ resampling, mono and dual-mono handling:
 
   max_duration_s  the source is cut to the limit first, with a 5 ms fade so the cut doesn't
                   click (single-cycle waveforms, preserve_length, are never cut)
+  cut_frames      a loop is cut at this many source frames instead (whole bars, chosen by
+                  packs/render.loop_plan), with the same fade
+  markers         a `cue ` chunk with these sample positions, in the written WAV
   8-bit           converted at 32-bit (no dither), then TPDF-dithered to 8 bits with the same
                   content-seeded dither the exporter uses, and written as PCM_U8 (WAV) or
                   PCM_S8 (AIFF); a cycle is quantized without dither, as the exporter does
@@ -49,15 +53,21 @@ def subtype(bits: int, fmt: str = "wav") -> str:
     return {16: "PCM_16", 24: "PCM_24", 32: "PCM_32"}[bits]
 
 
-def _trimmed(source: Path, limit_s: float, target_sr: int, tmp: Path) -> Path:
-    """source cut to limit_s seconds with a short fade out, as a float WAV in tmp; or
-    source itself when it's no longer than that. The cut is counted in the device's
-    samples, so resampling can't round the file past the limit."""
+def limit_frames(limit_s: float, target_sr: int, source_sr: int) -> int:
+    """The source frames a limit_s cut keeps: counted in the device's samples, so resampling
+    can't round the file past the limit."""
+    return int(limit_s * target_sr) * source_sr // target_sr
+
+
+def _trimmed(source: Path, limit_s: float | None, target_sr: int, tmp: Path,
+             frames: int | None = None) -> Path:
+    """source cut to limit_s seconds (or to `frames` source frames) with a short fade out, as
+    a float WAV in tmp; or source itself when it's no longer than that."""
     import numpy as np
     import soundfile as sf
 
     info = sf.info(str(source))
-    n = int(limit_s * target_sr) * info.samplerate // target_sr
+    n = frames if frames is not None else limit_frames(float(limit_s or 0), target_sr, info.samplerate)
     if info.frames <= n:
         return source
     y, sr = sf.read(str(source), always_2d=True, dtype="float64", frames=n)
@@ -68,10 +78,33 @@ def _trimmed(source: Path, limit_s: float, target_sr: int, tmp: Path) -> Path:
     return out
 
 
+def add_cue_markers(path, positions) -> None:
+    """Add a RIFF `cue ` chunk with a point at each sample position to a WAV that has none,
+    inside the RIFF chunk (dwPosition and dwSampleOffset both the position, in the data
+    chunk), the way audio editors write markers."""
+    import struct
+    path = Path(path)
+    blob = bytearray(path.read_bytes())
+    if blob[:4] != b"RIFF" or blob[8:12] != b"WAVE":
+        raise ValueError(f"{path} is not a WAV file")
+    pts = b"".join(struct.pack("<II4sIII", i + 1, int(p), b"data", 0, 0, int(p))
+                   for i, p in enumerate(positions))
+    body = struct.pack("<I", len(positions)) + pts
+    end = 8 + struct.unpack_from("<I", blob, 4)[0]
+    if end & 1:                                  # a chunk starts on an even byte
+        blob[end:end] = b"\0"
+        end += 1
+    blob[end:end] = b"cue " + struct.pack("<I", len(body)) + body
+    struct.pack_into("<I", blob, 4, end + 8 + len(body) - 8)
+    path.write_bytes(bytes(blob))
+
+
 def convert(source, dest, target_sr: int, target_bit_depth: int, convert_to_mono: bool,
             dither: bool, collapse_dual_mono: bool = False, preserve_length: bool = False,
-            out_format: str = "wav", max_duration_s: float | None = None) -> None:
-    """Convert one file for a device whose profile asks for 8-bit, AIFF or a length limit."""
+            out_format: str = "wav", max_duration_s: float | None = None,
+            cut_frames: int | None = None, markers: tuple | list | None = None) -> None:
+    """Convert one file for a device whose profile asks for 8-bit, AIFF, a length limit or
+    cue markers."""
     import numpy as np
     import soundfile as sf
 
@@ -79,7 +112,9 @@ def convert(source, dest, target_sr: int, target_bit_depth: int, convert_to_mono
     tmp = Path(tempfile.mkdtemp(prefix=".fourier-convert-", dir=dest.parent))
     try:
         src = source
-        if max_duration_s and not preserve_length:
+        if cut_frames and not preserve_length:
+            src = _trimmed(source, None, target_sr, tmp, frames=int(cut_frames))
+        elif max_duration_s and not preserve_length:
             src = _trimmed(source, float(max_duration_s), target_sr, tmp)
         bits = target_bit_depth
         inner = bits if bits in (16, 24, 32) else 32
@@ -88,7 +123,11 @@ def convert(source, dest, target_sr: int, target_bit_depth: int, convert_to_mono
                           convert_to_mono=convert_to_mono, dither=dither,
                           collapse_dual_mono=collapse_dual_mono, preserve_length=preserve_length)
         if mid == dest:
+            if markers:
+                add_cue_markers(dest, markers)
             return
+        if markers:
+            raise ValueError("cue markers go in 16, 24 or 32-bit WAV files")
         if bits == 8:
             y, sr = sf.read(str(mid), dtype="float64")
             if dither and not preserve_length:
