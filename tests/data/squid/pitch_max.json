@@ -1,0 +1,13 @@
+{
+ "name": "pitch_max",
+ "channel": 1,
+ "audio": {
+  "kind": "sine",
+  "frames": 2205,
+  "period": 100,
+  "amplitude": 12000
+ },
+ "set": {
+  "pitch_shift": 4000
+ }
+}

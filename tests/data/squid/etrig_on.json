@@ -1,0 +1,13 @@
+{
+ "name": "etrig_on",
+ "channel": 1,
+ "audio": {
+  "kind": "click",
+  "frames": 1800,
+  "period": 300,
+  "amplitude": -20000
+ },
+ "set": {
+  "e_trig": 9
+ }
+}

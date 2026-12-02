@@ -1,0 +1,13 @@
+{
+ "name": "flags_random_neighbour",
+ "channel": 2,
+ "audio": {
+  "kind": "sine",
+  "frames": 2205,
+  "period": 100,
+  "amplitude": 12000
+ },
+ "set": {
+  "channel_flags": 264
+ }
+}

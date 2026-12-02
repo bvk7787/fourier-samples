@@ -1,7 +1,37 @@
 # Fourier Samples: third-party notices
 
-Fourier Samples is Apache-2.0. It uses, but does not include, the following. Each is installed
-or downloaded separately and keeps its own license.
+Fourier Samples is Apache-2.0. It includes code ported from SquidManager, under SquidManager's
+MIT license. It uses, but does not include, the rest of the following; each is installed or
+downloaded separately and keeps its own license.
+
+## SquidManager (ported code)
+
+`src/fourier/devices/squid_meta.py` reads and writes the ALM Squid Salmple's `busy` metadata
+chunk. It is a Python port of SquidManager's metadata code
+(https://github.com/cpr2323/SquidManager, commit c2f742a10991d4b80b5b7fbbf229b9317e9c943c:
+`Source/SquidSalmple/Metadata/` and `Source/SquidSalmple/SquidChannelProperties.cpp`). The WAVs
+in `tests/data/squid/` were written by that code. SquidManager's license:
+
+```
+MIT License
+
+SquidManager (c) Chris Roberts, 2023-2026.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software
+and associated documentation files (the "Software"), to deal in the Software without
+restriction, including without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or
+substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING
+BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
 
 ## CLAP model (the `[clap]` extra)
 
@@ -44,7 +74,7 @@ on Linux, NVIDIA's for the CUDA libraries PyTorch pulls in.
 
 ## Trademarks
 
-Elektron, Digitakt, Dirtywave, M8, Ableton, Live, Sononym and the other product and company
+Elektron, Digitakt, Dirtywave, M8, ALM, Squid Salmple, Ableton, Live, Sononym and the other product and company
 names in this repository, including instrument names used to label folders, are trademarks of
 their owners. Fourier Samples is an independent project, not affiliated with or endorsed by any
 of them.

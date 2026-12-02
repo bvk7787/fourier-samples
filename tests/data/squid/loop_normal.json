@@ -1,0 +1,13 @@
+{
+ "name": "loop_normal",
+ "channel": 2,
+ "audio": {
+  "kind": "sine",
+  "frames": 2205,
+  "period": 100,
+  "amplitude": 12000
+ },
+ "set": {
+  "loop_mode": 1
+ }
+}

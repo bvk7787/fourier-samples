@@ -1,0 +1,15 @@
+{
+ "name": "filter_bp",
+ "channel": 2,
+ "audio": {
+  "kind": "noise",
+  "frames": 1500,
+  "amplitude": 20000,
+  "seed": 11
+ },
+ "set": {
+  "filter_type": 2,
+  "filter_frequency": 3975,
+  "filter_resonance": 64879
+ }
+}

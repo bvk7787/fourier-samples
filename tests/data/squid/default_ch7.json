@@ -1,0 +1,10 @@
+{
+ "name": "default_ch7",
+ "channel": 7,
+ "audio": {
+  "kind": "noise",
+  "frames": 1500,
+  "amplitude": 20000,
+  "seed": 11
+ }
+}

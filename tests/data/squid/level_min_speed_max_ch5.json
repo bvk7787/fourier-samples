@@ -1,0 +1,14 @@
+{
+ "name": "level_min_speed_max_ch5",
+ "channel": 5,
+ "audio": {
+  "kind": "sine",
+  "frames": 2205,
+  "period": 100,
+  "amplitude": 12000
+ },
+ "set": {
+  "level": 655,
+  "speed": 64879
+ }
+}

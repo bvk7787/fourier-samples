@@ -1,0 +1,14 @@
+{
+ "name": "speed_ignored_quant_ch8",
+ "channel": 8,
+ "audio": {
+  "kind": "sine",
+  "frames": 2205,
+  "period": 100,
+  "amplitude": 12000
+ },
+ "set": {
+  "speed": 1000,
+  "quant": 3
+ }
+}

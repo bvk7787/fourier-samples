@@ -1,0 +1,17 @@
+{
+ "name": "cues_1_loop_inside",
+ "channel": 1,
+ "audio": {
+  "kind": "sine",
+  "frames": 2205,
+  "period": 100,
+  "amplitude": 12000
+ },
+ "cue_sets": [
+  [
+   200,
+   1000,
+   4000
+  ]
+ ]
+}

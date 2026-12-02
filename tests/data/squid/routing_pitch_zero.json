@@ -1,0 +1,15 @@
+{
+ "name": "routing_pitch_zero",
+ "channel": 4,
+ "audio": {
+  "kind": "sine",
+  "frames": 2205,
+  "period": 100,
+  "amplitude": 12000
+ },
+ "set": {
+  "channel_source": 5,
+  "rec_dest": 2,
+  "pitch_shift": 0
+ }
+}

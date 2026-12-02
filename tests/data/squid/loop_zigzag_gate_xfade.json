@@ -1,0 +1,14 @@
+{
+ "name": "loop_zigzag_gate_xfade",
+ "channel": 3,
+ "audio": {
+  "kind": "sine",
+  "frames": 2205,
+  "period": 100,
+  "amplitude": 12000
+ },
+ "set": {
+  "loop_mode": 4,
+  "xfade": 99
+ }
+}

@@ -1,0 +1,14 @@
+{
+ "name": "markers_inside",
+ "channel": 1,
+ "audio": {
+  "kind": "sine",
+  "frames": 4000,
+  "period": 80,
+  "amplitude": 8000
+ },
+ "markers": [
+  1000,
+  2500
+ ]
+}

@@ -1,0 +1,15 @@
+{
+ "name": "markers_from_zero",
+ "channel": 2,
+ "audio": {
+  "kind": "noise",
+  "frames": 3000,
+  "amplitude": 6000,
+  "seed": 3
+ },
+ "markers": [
+  0,
+  1200,
+  2000
+ ]
+}

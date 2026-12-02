@@ -1,0 +1,10 @@
+{
+ "name": "default_ch8",
+ "channel": 8,
+ "audio": {
+  "kind": "click",
+  "frames": 1800,
+  "period": 300,
+  "amplitude": -20000
+ }
+}

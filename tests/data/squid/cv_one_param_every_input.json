@@ -1,0 +1,68 @@
+{
+ "name": "cv_one_param_every_input",
+ "channel": 3,
+ "audio": {
+  "kind": "sine",
+  "frames": 2205,
+  "period": 100,
+  "amplitude": 12000
+ },
+ "cv": [
+  {
+   "input": 1,
+   "param": 2,
+   "enabled": true,
+   "offset": 10,
+   "attenuation": 110
+  },
+  {
+   "input": 2,
+   "param": 2,
+   "enabled": true,
+   "offset": 20,
+   "attenuation": 120
+  },
+  {
+   "input": 3,
+   "param": 2,
+   "enabled": true,
+   "offset": 30,
+   "attenuation": 130
+  },
+  {
+   "input": 4,
+   "param": 2,
+   "enabled": true,
+   "offset": 40,
+   "attenuation": 140
+  },
+  {
+   "input": 5,
+   "param": 2,
+   "enabled": true,
+   "offset": 50,
+   "attenuation": 150
+  },
+  {
+   "input": 6,
+   "param": 2,
+   "enabled": true,
+   "offset": 60,
+   "attenuation": 160
+  },
+  {
+   "input": 7,
+   "param": 2,
+   "enabled": true,
+   "offset": 70,
+   "attenuation": 170
+  },
+  {
+   "input": 8,
+   "param": 2,
+   "enabled": true,
+   "offset": 80,
+   "attenuation": 180
+  }
+ ]
+}

@@ -1,0 +1,10 @@
+{
+ "name": "default_ch2",
+ "channel": 2,
+ "audio": {
+  "kind": "sine",
+  "frames": 2205,
+  "period": 100,
+  "amplitude": 12000
+ }
+}

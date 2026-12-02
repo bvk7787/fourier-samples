@@ -146,7 +146,8 @@ the [security policy](https://github.com/bvk7787/fourier-samples/blob/main/SECUR
 Copyright 2026 the Fourier Samples authors. Apache-2.0
 ([LICENSE](https://github.com/bvk7787/fourier-samples/blob/main/LICENSE),
 [NOTICE](https://github.com/bvk7787/fourier-samples/blob/main/NOTICE)); third-party terms,
-including the CLAP model's training data, in
+including the CLAP model's training data and the MIT license of the code ported from
+SquidManager, in
 [THIRD_PARTY_NOTICES.md](https://github.com/bvk7787/fourier-samples/blob/main/THIRD_PARTY_NOTICES.md).
 Elektron, Digitakt, Dirtywave, M8, Ableton, Live, Sononym and the other product names here are
 trademarks of their owners. Fourier Samples is an independent project, not affiliated with or
