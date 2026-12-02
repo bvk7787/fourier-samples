@@ -3,8 +3,9 @@ Copyright 2026 The Fourier Samples authors
 
 This product is licensed under the Apache License, Version 2.0 (see LICENSE).
 
-It uses, but does not include, third-party software and models that keep their own licenses;
-see THIRD_PARTY_NOTICES.md.
+It includes code ported from SquidManager (Copyright (c) Chris Roberts), under the MIT
+license, in src/fourier/devices/squid_meta.py. It also uses, but does not include, other
+third-party software and models that keep their own licenses. THIRD_PARTY_NOTICES.md has both.
 
 Fourier Samples is an independent project, not affiliated with or endorsed by the makers of
 the software and hardware it works with.

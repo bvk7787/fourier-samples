@@ -1,0 +1,23 @@
+{
+ "name": "cues_2_second_current",
+ "channel": 2,
+ "audio": {
+  "kind": "sine",
+  "frames": 2205,
+  "period": 100,
+  "amplitude": 12000
+ },
+ "cue_sets": [
+  [
+   0,
+   0,
+   2000
+  ],
+  [
+   2000,
+   2600,
+   4410
+  ]
+ ],
+ "cur_cue_set": 1
+}

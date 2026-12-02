@@ -49,7 +49,7 @@ PRECEDENCE.
 | `src/fourier/packs/` | Curation and everything after it: curate, curate_config, rules, tempo, naming, sets, verify, why, releases, render, device_lock, ratings. |
 | `src/fourier/packs/curate/` | Curation, one module per stage: notes, audio, fetch, reach, guards, homes, families, copies, sticky, gate, category, parallel. |
 | `src/fourier/metadata/` | The providers (sononym, ableton), name words (`names.py`), the resolver and the rows curation reads. |
-| `src/fourier/ingest/`, `analysis/`, `db/`, `devices/` | The scan, the analysis, the database and its migrations, device profiles and export. |
+| `src/fourier/ingest/`, `analysis/`, `db/`, `devices/` | The scan, the analysis, the database and its migrations, device profiles and export; `devices/squid_meta.py` reads and writes the Squid Salmple's `busy` chunk, A/B-tested against SquidManager. |
 | `src/fourier/settings.py`, `layers.py`, `knobs.py`, `places.py`, `platforms.py` | Settings, config layers, knobs, paths, OS differences. |
 | `config/` | `taxonomy.yaml`, `devices/`, `providers/`. |
 | `tests/`, `tests/golden/` | The suite; the synthetic build and its golden. |

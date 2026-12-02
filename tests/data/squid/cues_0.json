@@ -1,0 +1,11 @@
+{
+ "name": "cues_0",
+ "channel": 1,
+ "audio": {
+  "kind": "sine",
+  "frames": 2205,
+  "period": 100,
+  "amplitude": 12000
+ },
+ "cue_sets": []
+}

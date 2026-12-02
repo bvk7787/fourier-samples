@@ -1,0 +1,16 @@
+{
+ "name": "quality_1bit_short_envelope",
+ "channel": 2,
+ "audio": {
+  "kind": "sine",
+  "frames": 2205,
+  "period": 100,
+  "amplitude": 12000
+ },
+ "set": {
+  "bits": 1,
+  "rate": 3,
+  "attack": 655,
+  "decay": 1310
+ }
+}

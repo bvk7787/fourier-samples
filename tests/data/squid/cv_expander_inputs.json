@@ -1,0 +1,54 @@
+{
+ "name": "cv_expander_inputs",
+ "channel": 2,
+ "audio": {
+  "kind": "sine",
+  "frames": 2205,
+  "period": 100,
+  "amplitude": 12000
+ },
+ "cv": [
+  {
+   "input": 4,
+   "param": 0,
+   "enabled": true,
+   "offset": 1,
+   "attenuation": 2
+  },
+  {
+   "input": 5,
+   "param": 1,
+   "enabled": true,
+   "offset": 3,
+   "attenuation": 104
+  },
+  {
+   "input": 6,
+   "param": 6,
+   "enabled": true,
+   "offset": 50,
+   "attenuation": 99
+  },
+  {
+   "input": 7,
+   "param": 9,
+   "enabled": true,
+   "offset": 12,
+   "attenuation": 88
+  },
+  {
+   "input": 8,
+   "param": 16,
+   "enabled": true,
+   "offset": 7,
+   "attenuation": 133
+  },
+  {
+   "input": 8,
+   "param": 12,
+   "enabled": true,
+   "offset": 99,
+   "attenuation": 1
+  }
+ ]
+}

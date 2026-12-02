@@ -1,0 +1,10 @@
+{
+ "name": "default_ch4",
+ "channel": 4,
+ "audio": {
+  "kind": "click",
+  "frames": 1800,
+  "period": 300,
+  "amplitude": -20000
+ }
+}

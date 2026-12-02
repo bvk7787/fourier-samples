@@ -1,0 +1,10 @@
+{
+ "name": "default_ch6",
+ "channel": 6,
+ "audio": {
+  "kind": "sine",
+  "frames": 2205,
+  "period": 100,
+  "amplitude": 12000
+ }
+}

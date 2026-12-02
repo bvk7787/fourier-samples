@@ -28,6 +28,7 @@ Upgrading from 0.1.2: run `fourier doctor` after the upgrade. A config line that
 
 ### Added
 
+- `fourier.devices.squid_meta` reads and writes the ALM Squid Salmple's per-channel settings (the `busy` chunk in each WAV). It is a port of SquidManager's MIT-licensed metadata code, byte-identical to its writer on 41 fixtures in `tests/data/squid/`.
 - [docs/acceptance.md](docs/acceptance.md) lists 27 lines a release must meet, the music included, each checked on every pull request; [docs/principles.md](docs/principles.md) and [docs/review.md](docs/review.md) say what every change keeps and how it's reviewed.
 - `fourier review rate <file> drop --set` (and `misfiled --set`, or a `scope` column in `review import`) rates a whole multisample set (#63).
 - `phrases.csv` lists each phrase's tempo and the key its pack states (#43, #50). The why log gives a reason for every file left out, and each build lists its leavers and joiners in `<stamp>.changes.csv` (#61).

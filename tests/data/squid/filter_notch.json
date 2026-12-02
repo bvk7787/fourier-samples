@@ -1,0 +1,14 @@
+{
+ "name": "filter_notch",
+ "channel": 3,
+ "audio": {
+  "kind": "noise",
+  "frames": 1500,
+  "amplitude": 20000,
+  "seed": 11
+ },
+ "set": {
+  "filter_type": 3,
+  "filter_frequency": 2015
+ }
+}

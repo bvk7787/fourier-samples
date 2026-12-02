@@ -1,0 +1,14 @@
+{
+ "name": "etrig_steps",
+ "channel": 2,
+ "audio": {
+  "kind": "click",
+  "frames": 1800,
+  "period": 300,
+  "amplitude": -20000
+ },
+ "set": {
+  "e_trig": 4,
+  "steps": 7
+ }
+}

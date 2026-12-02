@@ -1,0 +1,15 @@
+{
+ "name": "quality_8bit_reverse",
+ "channel": 1,
+ "audio": {
+  "kind": "noise",
+  "frames": 1500,
+  "amplitude": 20000,
+  "seed": 11
+ },
+ "set": {
+  "bits": 8,
+  "rate": 7,
+  "reverse": 1
+ }
+}
