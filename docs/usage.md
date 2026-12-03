@@ -214,6 +214,8 @@ stick: the default banks, your own bank sets and the rest of `Pool` stay as they
 - A stick takes 16 bank sets, the default one included. A sync that would end with more (a
   `--delete` counts the sets it removes) stops before it writes anything and names Fourier's.
   `--delete --dry-run` lists the files and folders the real run removes.
+- A Pool folder lists 256 entries. A sync that would add past that, in `Pool` or in one of
+  Fourier's folders under it, stops before it writes anything and names the folder.
 
 ### Your own device
 

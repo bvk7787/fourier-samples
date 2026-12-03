@@ -17,12 +17,14 @@ from __future__ import annotations
 import os
 import shutil
 import struct
+import unicodedata
 from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
 
 from fourier.devices import squid_meta as SM
+from fourier.devices.squid_check import pool_listed
 
 SPEED_SAVED = 32750          # sticks: every channel of a module save, channels 1 to 5 too
 EMPTY_SIZE = 1900            # sticks: an empty channel's WAV
@@ -295,6 +297,46 @@ def fat_touch(root: Path, fold: bool = True) -> None:
                 os.symlink(d.lower(), p)
 
 
+# FAT's fold: FatFs (ff_wtoupper) and macOS msdosfs (case_fold, below U+0100 only) both upper-
+# case a-z and Latin-1 à-ö, ø-þ and nothing else, so "ß", "ı", "ſ" and "µ" stay themselves.
+# exFAT (and case-insensitive APFS) fold all of Unicode, one character to one. A Mac lists
+# names decomposed and looks them up precomposed, so both take NFC first
+_FAT_UPPER = str.maketrans({c: c.upper() for c in (
+    "abcdefghijklmnopqrstuvwxyz" + "".join(map(chr, [*range(0xE0, 0xF7), *range(0xF8, 0xFF)])))})
+FOLDS = {
+    "fat": lambda n: unicodedata.normalize("NFC", n).translate(_FAT_UPPER),
+    "exfat": lambda n: "".join(u if len(u := c.upper()) == 1 else c
+                               for c in unicodedata.normalize("NFC", n)),
+}
+
+
+def fat_open(root: Path, rel: str, fs: str = "fat") -> Path | None:
+    """The file a FAT (or exFAT) stick opens for rel under root: each name looked up the way
+    that file system folds names (FOLDS), links skipped as listings skip them; None when
+    there's none."""
+    fold = FOLDS[fs]
+    here = Path(root)
+    for part in rel.split("/"):
+        try:
+            hit = next((e for e in sorted(os.scandir(here), key=lambda e: e.name)
+                        if not e.is_symlink() and fold(e.name) == fold(part)), None)
+        except OSError:
+            return None
+        if hit is None:
+            return None
+        here = Path(hit.path)
+    return here
+
+
+def fat_card(monkeypatch, fs: str = "fat") -> None:
+    """Have the sync see this disk as a FAT (or exFAT) card: it ignores case, and two names are
+    one file when the card's lookup opens the same file for both (fat_open)."""
+    from fourier import safety
+    monkeypatch.setattr(safety, "ignores_case", lambda dest, names: True)
+    monkeypatch.setattr(safety, "_same_file", lambda dest, a, b: (
+        (x := fat_open(dest, a, fs)) is not None and x == fat_open(dest, b, fs)))
+
+
 # --- what the module can load --------------------------------------------------------------
 
 def unloadable(alm: Path) -> list[str]:
@@ -326,8 +368,8 @@ def unloadable(alm: Path) -> list[str]:
                     except ValueError as e:
                         bad.append(f"{rel}/{w.name}: {e}")
     pool = alm / "Pool"
-    for dp, dns, fns in os.walk(pool):
-        n = len([x for x in dns + fns if not x.startswith(".")])
+    for dp, dns, fns in os.walk(pool):     # it lists folders and WAVs (squid_check.pool_listed)
+        n = len([x for x in dns if pool_listed(x, True)] + [x for x in fns if pool_listed(x, False)])
         if n > POOL_ENTRIES:
             bad.append(f"{Path(dp).relative_to(alm).as_posix()}: {n} entries")
     return bad

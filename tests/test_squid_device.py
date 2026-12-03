@@ -691,7 +691,8 @@ def test_a_sets_case_changed_on_a_stick_that_ignores_case_is_one_folder(tmp_path
     (render / "Set F-Jungle").rename(render / "Set F-jungle")
     R.write_render_marker(render, "squid_salmple")
     os.symlink("Set F-Jungle", alm / "Set F-jungle")
-    monkeypatch.setattr(safety, "ignores_case", lambda dest, names: True)
+    from .squid_module_sim import fat_card
+    fat_card(monkeypatch)
     for extra in (("--dry-run",), (), ()):
         r = _sync(tmp_path, alm, render, "--delete", *extra)
         assert r.exit_code == 0 and r.exception is None, (extra, r.output)
@@ -780,13 +781,13 @@ def test_the_16_set_limit_counts_only_sets_that_really_go(tmp_path, stick):
 
 def test_a_set_renamed_in_case_copies_nothing_once_in_place(tmp_path, stick, monkeypatch):
     import os
-    from fourier import safety
     alm, render = stick
     assert _sync(tmp_path, alm, render).exit_code == 0
     (render / "Set F-Jungle").rename(render / "Set F-jungle")
     R.write_render_marker(render, "squid_salmple")
     os.symlink("Set F-Jungle", alm / "Set F-jungle")
-    monkeypatch.setattr(safety, "ignores_case", lambda dest, names: True)
+    from .squid_module_sim import fat_card
+    fat_card(monkeypatch)
     for _ in range(2):
         r = _sync(tmp_path, alm, render, "--delete")
         assert r.exit_code == 0, r.output

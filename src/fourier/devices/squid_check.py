@@ -380,6 +380,13 @@ def _alike(names, shown) -> list[list[str]]:
     return [g for g in seen.values() if len(g) > 1]
 
 
+def pool_listed(name: str, is_dir: bool) -> bool:
+    """Whether the Squid lists an entry of a Pool folder: a folder or a WAV, its name not
+    starting with a dot (manual p21). The sync's 256-entry check (safety._pool_limit) counts
+    with this too."""
+    return not name.startswith(".") and (is_dir or name.casefold().endswith(".wav"))
+
+
 def _check_pool(alm: Path, pool: Path, r: Report) -> None:
     for dp, dns, fns in os.walk(pool):
         dns[:] = sorted(d for d in dns if not d.startswith("."))
@@ -388,7 +395,7 @@ def _check_pool(alm: Path, pool: Path, r: Report) -> None:
         wavs = [f for f in fns if f.casefold().endswith(".wav")]
         for f in sorted(f for f in wavs if f.startswith(".")):
             r.add("hidden-wav", f"{where}/{f}", "a hidden WAV in the Pool")
-        entries = list(dns) + [f for f in wavs if not f.startswith(".")]
+        entries = [d for d in dns if pool_listed(d, True)] + [f for f in fns if pool_listed(f, False)]
         order = sorted(entries, key=lambda n: (n.casefold(), n))  # p21's screen mixes folders
         if order != sorted(entries):                              # and files
             r.add("pool-order", where, "the order changes with case: "

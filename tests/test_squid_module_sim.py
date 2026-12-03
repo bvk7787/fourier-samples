@@ -4,8 +4,8 @@ Each scenario renders, syncs, lets the module (or the user on a computer) change
 renders again (the same release or a new one) and syncs again, with and without --delete. The
 proof is the stick's files by md5: the user's are byte-identical after the second sync, or the
 sync refused with a message. Every sync must also leave a stick the module can load
-(squid_module_sim.unloadable). A scenario that breaks this stays here as a strict xfail with
-its SQ4 id, so the fix flips it."""
+(squid_module_sim.unloadable), on which squid_check, the model of the Squid's loader, finds no
+ERROR."""
 from __future__ import annotations
 
 import hashlib
@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 from click.testing import CliRunner
 
+from fourier.devices import squid_check
 from fourier.packs import render as R
 
 from . import squid_module_sim as sim
@@ -95,6 +96,14 @@ def _ok(r, refused_ok: bool = False) -> None:
     assert r.exit_code == 0 or refused_ok, r.output
 
 
+def _loads(alm: Path, mod: sim.Module) -> None:
+    """The stick loads as Fourier and the user meant it: nothing the simulated module can't
+    load, and no ERROR from squid_check."""
+    assert sim.unloadable(alm) == []
+    r = squid_check.check(alm.parent)
+    assert r.count("ERROR") == 0, squid_check.summary(r)
+
+
 def _render_files(render: Path) -> dict[str, str]:
     return {k: v for k, v in _md5s(render).items() if not k.startswith(".")}
 
@@ -122,8 +131,7 @@ def _second_sync(tmp_path, alm, render, mod, release, delete, also=(), refused_o
     r = _sync(tmp_path, alm, render, *(["--delete"] if delete else []))
     _ok(r, refused_ok)
     assert _theirs(alm, mod, also) == before
-    if r.exit_code == 0:
-        assert sim.unloadable(alm) == []
+    _loads(alm, mod)
     return r
 
 
@@ -150,7 +158,7 @@ def test_the_sims_save_looks_like_the_modules(stick, tmp_path):
         assert SM.read_wav(f, ch - 1)[1].speed == 32750
     sets = SM.read_wav(bank / "3" / "Kick_A.wav", 2)[1].cue_sets
     assert len(sets) > 1 and all(a.end == b.start for a, b in zip(sets, sets[1:]))
-    assert sim.unloadable(alm) == []
+    _loads(alm, mod)
     assert int(empty.stat().st_mtime) == sim.MODULE_MTIME
 
 
@@ -211,7 +219,8 @@ def test_3_a_release_that_adds_the_bank_the_module_made_keeps_the_modules(stick,
     R.write_render_marker(render, "squid_salmple")
     r = _sync(tmp_path, alm, render, *(["--delete"] if delete else []))
     _ok(r)
-    assert _theirs(alm, mod) == before and sim.unloadable(alm) == []
+    assert _theirs(alm, mod) == before
+    _loads(alm, mod)
     assert "Set F-Jungle/Bank 3: made on the module; kept as it is" in _flat(r)
 
 
@@ -267,16 +276,59 @@ def test_5_a_users_set_made_after_the_sync_with_a_release_adding_a_set(stick, tm
         assert _md5s(alm) == whole
 
 
-@pytest.mark.xfail(strict=True, reason="SQ4-3: a sync adds Pool/Fourier to a Pool folder that "
-                                       "already holds 256 entries, the most the module lists")
-def test_5_the_pool_folder_full_of_the_users_entries(stick, tmp_path):
+@pytest.mark.parametrize("delete", [False, True])
+def test_5_the_pool_folder_full_of_the_users_entries(stick, tmp_path, delete):
+    """The module lists 256 entries a Pool folder (p.21): a sync that would add Pool/Fourier
+    to a Pool already holding 256 stops before it writes anything."""
     alm, render, mod = stick
     for i in range(255):                       # with Acme: 256 entries in Pool
-        (alm / "Pool" / f"Zorbl_{i:03d}.wav").write_bytes(b"RIFF")
+        sim.plain_wav(alm / "Pool" / f"Zorbl_{i:03d}.wav", frames=10, seed=i)
+    whole = _md5s(alm)
+    r = _sync(tmp_path, alm, render, *(["--delete"] if delete else []))
+    _ok(r, refused_ok=True)
+    assert r.exit_code == 1 and _md5s(alm) == whole
+    assert "the Squid lists 256 entries a Pool folder" in _flat(r)
+    assert "Pool: 256 entries now, 257 after" in _flat(r) and "Nothing was copied" in _flat(r)
+    _loads(alm, mod)
+    (alm / "Pool" / "Zorbl_000.wav").unlink()  # 255: Pool/Fourier fits
+    _ok(_sync(tmp_path, alm, render))
+    _loads(alm, mod)
+
+
+def test_5_a_fourier_pool_folder_the_user_filled(stick, tmp_path):
+    """The same holds in Fourier's own Pool folders: a family folder the user filled with
+    folders of their own, which the render's files would take past 256."""
+    alm, render, mod = stick
+    kicks = alm / "Pool" / "Fourier" / "01_KICKS" / "kicks"
+    for i in range(253):                       # and the render's 4 kicks: 257
+        (kicks / f"Zorbl_{i:03d}").mkdir(parents=True)
     whole = _md5s(alm)
     r = _sync(tmp_path, alm, render)
     _ok(r, refused_ok=True)
-    assert (r.exit_code == 1 and _md5s(alm) == whole) or sim.unloadable(alm) == []
+    assert r.exit_code == 1 and _md5s(alm) == whole
+    assert "Pool/Fourier/01_KICKS/kicks: 253 entries now, 257 after" in _flat(r)
+
+
+def test_5_a_full_fourier_folder_a_delete_keeps_at_256(stick, tmp_path):
+    """A family folder at 256, and a release that drops one kick and adds another: --delete
+    leaves it at 256 and syncs; without --delete the old kick would stay, so it stops."""
+    alm, render, mod = stick
+    kicks = alm / "Pool" / "Fourier" / "01_KICKS" / "kicks"
+    for i in range(252):                       # and the render's 4 kicks: 256
+        (kicks / f"Zorbl_{i:03d}").mkdir(parents=True)
+    _ok(_sync(tmp_path, alm, render))
+    rkicks = render / "Pool" / "Fourier" / "01_KICKS" / "kicks"
+    (rkicks / "Kick_C.wav").rename(rkicks / "Kick_E.wav")
+    R.write_render_marker(render, "squid_salmple")
+    whole = _md5s(alm)
+    r = _sync(tmp_path, alm, render)
+    _ok(r, refused_ok=True)
+    assert r.exit_code == 1 and _md5s(alm) == whole
+    assert "Pool/Fourier/01_KICKS/kicks: 256 entries now, 257 after" in _flat(r)
+    _ok(_sync(tmp_path, alm, render, "--delete"))
+    names = [p.name for p in kicks.iterdir()]
+    assert len(names) == 256 and "Kick_E.wav" in names and "Kick_C.wav" not in names
+    _loads(alm, mod)
 
 
 # --- 6. a Pool file saved into a bank through the module -------------------------------------
@@ -316,35 +368,220 @@ def test_7_fat_times_alone(stick, tmp_path, release, delete):
         assert "Copied 0, replaced 0, deleted 0" in _flat(r)
 
 
-SQ4_1 = pytest.mark.xfail(strict=True, reason=(
-    "SQ4-1: on a stick that ignores case, a card file spelled unlike the render whose time "
-    "moved is hashed under the render's spelling (safety.plan_sync, card_md5(rel)): a KeyError, "
-    "shown as 'fourier sync stopped: <path>'"))
-SQ4_4 = pytest.mark.xfail(strict=True, reason=(
-    "SQ4-4: check_card_dest compares --delete's card files with the render and the record by "
-    "exact case, so a folded stick's own Fourier files are refused as someone else's (then SQ4-1)"))
-
-
-@pytest.mark.parametrize("release,delete", [
-    pytest.param("same", False, marks=SQ4_1), pytest.param("same", True, marks=SQ4_4),
-    pytest.param("new", False, marks=SQ4_1), pytest.param("new", True, marks=SQ4_4)])
+@both
 def test_7_fat_case_folding_and_times(stick, tmp_path, monkeypatch, release, delete):
-    from fourier import safety
+    """SQ4-1: the card's files are found, hashed and recorded under the card's spelling;
+    SQ4-4: --delete takes them as Fourier's under any spelling."""
     alm, render, mod = stick
     assert _sync(tmp_path, alm, render).exit_code == 0
     sim.fat_touch(alm, fold=True)
-    monkeypatch.setattr(safety, "ignores_case", lambda dest, names: True)
-    _second_sync(tmp_path, alm, render, mod, release, delete)
+    sim.fat_card(monkeypatch)
+    r = _second_sync(tmp_path, alm, render, mod, release, delete)
+    if release == "same":
+        assert "Copied 0, replaced 0, deleted 0" in _flat(r)
+    elif not delete:                           # Set F-Kit/Bank 2, dropped, stays: Fourier's
+        assert "(8 the render doesn't have: 8 an earlier sync wrote)" in _flat(r)
 
 
-@pytest.mark.xfail(strict=True, reason="SQ4-2: bank_of matches 'Set '/'Bank ' by case, so on a "
-                                       "stick whose folders read 'set f-kit/bank 1' a bank the "
-                                       "module saved isn't seen as one and --overwrite-changed "
-                                       "replaces its channels")
-def test_7_a_saved_bank_in_folded_folders_stays_whole(stick, tmp_path, monkeypatch):
-    """Only the set and bank folders fold (as the module or a copy tool might spell them), so
-    the files keep the render's names and no KeyError (SQ4-1) hides this."""
+def test_7_a_new_release_replaces_a_file_under_the_cards_spelling(stick, tmp_path, monkeypatch):
+    """A file the render changed is written over the card's spelling of it, so a folder never
+    holds it twice."""
+    alm, render, mod = stick
+    assert _sync(tmp_path, alm, render).exit_code == 0
+    sim.fat_touch(alm, fold=True)
+    sim.fat_card(monkeypatch)
+    kick = render / "Pool" / "Fourier" / "01_KICKS" / "kicks" / "Kick_C.wav"
+    data = bytearray(kick.read_bytes())
+    data[-10:] = b"\x22" * 10                  # other audio, same name
+    kick.write_bytes(bytes(data))
+    R.write_render_marker(render, "squid_salmple")
+    r = _sync(tmp_path, alm, render)
+    _ok(r)
+    assert "Copied 0, replaced 1, deleted 0" in _flat(r)
+    folder = alm / "pool" / "fourier" / "01_kicks" / "kicks"
+    assert sorted(p.name for p in folder.iterdir()) == ["kick_a.wav", "kick_b.wav", "kick_c.wav",
+                                                       "kick_d.wav"]
+    assert (folder / "kick_c.wav").read_bytes() == bytes(data)
+    _loads(alm, mod)
+
+
+KICKS = Path("Pool/Fourier/01_KICKS/kicks")
+
+
+def _beside(stick, tmp_path, ours, theirs, fat=True):
+    """A release adds `ours` to Fourier's kicks beside the user's own `theirs`, a name FAT keeps
+    apart from it: FatFs and macOS's msdosfs fold only a-z and Latin-1 letters, so "ß", "ı",
+    "ſ" and "µ" stay themselves, as this disk keeps them."""
+    alm, render, mod = stick
+    assert _sync(tmp_path, alm, render).exit_code == 0
+    shutil.copy(render / KICKS / "Kick_A.wav", render / KICKS / ours)
+    R.write_render_marker(render, "squid_salmple")
+    user = alm / KICKS / theirs
+    sim.plain_wav(user, seed=99)
+    return alm, render, mod, user
+
+
+APART = [("Kiss_X.wav", "Kiß_X.wav"), ("Kiss_X.wav", "K\u0131ss_X.wav"),
+         ("Kiss_X.wav", "Ki\u017fs_X.wav"), ("\u039cu_X.wav", "\u00b5u_X.wav")]
+
+
+@pytest.mark.parametrize("ours,theirs", APART)
+@pytest.mark.parametrize("extra", [(), ("--overwrite-changed",)])
+def test_7_a_name_fat_keeps_apart_is_never_the_renders(stick, tmp_path, monkeypatch, extra,
+                                                        ours, theirs):
+    """Kiß_X.wav, Kıss_X.wav and Kiſs_X.wav aren't the card's spelling of Kiss_X.wav, nor µu_X
+    of Μu_X (Python's upper() and casefold() would say they are): the user's file stays and
+    the render's lands beside it."""
+    alm, render, mod, user = _beside(stick, tmp_path, ours, theirs)
+    sim.fat_card(monkeypatch)
+    before = user.read_bytes()
+    r = _sync(tmp_path, alm, render, *extra)
+    _ok(r, refused_ok=True)
+    assert user.read_bytes() == before
+    assert (alm / KICKS / ours).read_bytes() == (render / KICKS / ours).read_bytes()
+
+
+def test_7_a_pair_is_one_file_on_the_card_or_two(stick, tmp_path, monkeypatch):
+    """The key folds Kiß_X.wav onto Kiss_X.wav, and this disk, asked itself (os.path.samefile),
+    keeps them apart: the sync pairs a render file with another spelling only when the card
+    opens both as one file."""
     from fourier import safety
+    alm, render, mod, user = _beside(stick, tmp_path, "Kiss_X.wav", "Kiß_X.wav")
+    monkeypatch.setattr(safety, "ignores_case", lambda dest, names: True)   # and this disk's
+    before = user.read_bytes()
+    _ok(_sync(tmp_path, alm, render, "--overwrite-changed"), refused_ok=True)
+    assert user.read_bytes() == before and (alm / KICKS / "Kiss_X.wav").is_file()
+
+
+def test_7_latin_1_letters_still_pair(stick, tmp_path, monkeypatch):
+    """É is é's upper case on FAT: a card that spells Café_X.wav as CAFÉ_X.wav holds the
+    render's file, and the sync finds it there."""
+    alm, render, mod = stick
+    shutil.copy(render / KICKS / "Kick_A.wav", render / KICKS / "Café_X.wav")
+    R.write_render_marker(render, "squid_salmple")
+    assert _sync(tmp_path, alm, render).exit_code == 0
+    (alm / KICKS / "Café_X.wav").rename(alm / KICKS / "CAFÉ_X.wav")
+    sim.fat_card(monkeypatch)
+    r = _sync(tmp_path, alm, render)
+    _ok(r)
+    assert "Copied 0, replaced 0, deleted 0" in _flat(r)
+    assert not (alm / KICKS / "Café_X.wav").exists()
+
+
+def test_7_a_name_the_card_lists_decomposed_is_the_renders(stick, tmp_path, monkeypatch):
+    """macOS lists a FAT name decomposed (NFD) and looks it up precomposed (NFC): the render's
+    Café_K.wav is the card's, so a module edit to it is kept, never copied over, and the card's
+    listed spelling is the one written to."""
+    import os
+    import unicodedata
+
+    from fourier import safety
+    alm, render, mod = stick
+    nfc = unicodedata.normalize("NFC", "Café_K.wav")
+    shutil.copy(render / KICKS / "Kick_A.wav", render / KICKS / nfc)
+    R.write_render_marker(render, "squid_salmple")
+    assert _sync(tmp_path, alm, render).exit_code == 0
+    nfd = unicodedata.normalize("NFD", nfc)
+    os.rename(alm / KICKS / nfc, alm / KICKS / nfd)
+    with open(alm / KICKS / nfd, "ab") as f:
+        f.write(b"\0" * 64)                     # the module saved an edit into it
+    sim.fat_card(monkeypatch)
+    plan = safety.plan_sync("squid_salmple", render, R.read_render_marker(render)["files"],
+                            alm, alm.parent, roots=("Pool/Fourier",), bank_sets=True)
+    rel = (KICKS / nfc).as_posix()
+    assert rel in plan.kept and rel not in plan.copy
+    assert plan.card_names[rel] == (KICKS / nfd).as_posix()
+
+
+def test_5_the_pool_counts_what_the_squid_lists(stick, tmp_path):
+    """Text files in Pool aren't listed (squid_check, the model of the loader, leaves them out),
+    so they don't count toward 256: 250 WAVs, Acme and 10 notes take Pool/Fourier."""
+    alm, render, mod = stick
+    for i in range(250):
+        sim.plain_wav(alm / "Pool" / f"Zorbl_{i:03d}.wav", frames=10, seed=i)
+    for i in range(10):
+        (alm / "Pool" / f"notes_{i}.txt").write_text("Qzv")
+    _ok(_sync(tmp_path, alm, render))
+    pool = next(f for f in squid_check.check(alm.parent).pool if f.path == "Pool")
+    assert len(pool.entries) == 252
+    _loads(alm, mod)
+
+
+def _bank_md5s(d: Path) -> dict[str, str]:
+    return {k: v for k, v in _md5s(d).items()}
+
+
+@pytest.mark.parametrize("twin", ["Set F-K\u0131t", "Set F-\u212ait"])   # dotless i, Kelvin sign
+@pytest.mark.parametrize("fs", ["fat", "exfat"])
+def test_7_a_users_set_alike_to_fouriers_is_another_folder(stick, tmp_path, monkeypatch, twin, fs):
+    """The user's Set F-Kıt beside Fourier's Set F-Kit, two folders on the card: the sync finds
+    Fourier's bank where the card has it, so a bank the module saved there stays, and the
+    user's set is left alone."""
+    alm, render, mod = stick
+    _ok(_sync(tmp_path, alm, render))
+    mod.save_bank("Set F-Kit", 2)
+    saved = _bank_md5s(alm / "Set F-Kit" / "Bank 2")
+    if sim.FOLDS[fs](twin) == sim.FOLDS[fs]("Set F-Kit"):
+        pytest.skip("this file system folds them to one folder")
+    sim.plain_wav(alm / twin / "Bank 7" / "1" / "mine.wav", seed=3)
+    mine = _md5s(alm / twin)
+    _new_release(render, drop=(), swap=("Set F-Kit/Bank 2/3",))
+    sim.fat_card(monkeypatch, fs)
+    r = _sync(tmp_path, alm, render)
+    _ok(r)
+    assert _bank_md5s(alm / "Set F-Kit" / "Bank 2") == saved
+    assert _md5s(alm / twin) == mine and "Set F-Kit/Bank 2: saved on the module" in _flat(r)
+
+
+@pytest.mark.parametrize("fs", ["fat", "exfat"])
+def test_7_two_files_fourier_wrote_alike_keep_a_record_each(stick, tmp_path, monkeypatch, fs):
+    """Fourier writes Kiss_X.wav and Kiß_X.wav, two files on the card. Each keeps its own
+    record, so a module edit to Kiß_X.wav is kept when the next release changes Kiss_X.wav,
+    and --delete never takes the user's Kiß_X.wav for Fourier's Kiss_X.wav."""
+    from fourier import safety
+    alm, render, mod = stick
+    shutil.copy(render / KICKS / "Kick_A.wav", render / KICKS / "Kiss_X.wav")
+    shutil.copy(render / KICKS / "Kick_B.wav", render / KICKS / "Kiß_X.wav")
+    R.write_render_marker(render, "squid_salmple")
+    sim.fat_card(monkeypatch, fs)
+    _ok(_sync(tmp_path, alm, render))
+    state = safety.synced_state("squid_salmple", alm, alm.parent, ("Pool/Fourier",))[0]
+    assert {(KICKS / n).as_posix() for n in ("Kiss_X.wav", "Kiß_X.wav")} <= set(state)
+    with open(alm / KICKS / "Kiß_X.wav", "ab") as f:
+        f.write(b"\0" * 64)                     # the module saved an edit into it
+    edited = (alm / KICKS / "Kiß_X.wav").read_bytes()
+    with open(render / KICKS / "Kiss_X.wav", "ab") as f:
+        f.write(b"\1" * 64)                     # the next release changes Kiss_X
+    R.write_render_marker(render, "squid_salmple")
+    _ok(_sync(tmp_path, alm, render, "--delete"), refused_ok=True)
+    assert (alm / KICKS / "Kiß_X.wav").read_bytes() == edited
+    assert (alm / KICKS / "Kiss_X.wav").read_bytes() == (render / KICKS / "Kiss_X.wav").read_bytes()
+
+
+@pytest.mark.parametrize("fs", ["fat", "exfat"])
+def test_7_delete_takes_fouriers_file_and_not_the_users_alike(stick, tmp_path, monkeypatch, fs):
+    """Fourier wrote Kiss_X.wav, the user adds Kiß_X.wav, the release drops Kiss_X: --delete
+    names the user's file and stops, and never takes it for Fourier's."""
+    alm, render, mod = stick
+    shutil.copy(render / KICKS / "Kick_A.wav", render / KICKS / "Kiss_X.wav")
+    R.write_render_marker(render, "squid_salmple")
+    _ok(_sync(tmp_path, alm, render))
+    user = alm / KICKS / "Kiß_X.wav"
+    sim.plain_wav(user, seed=77)
+    before = user.read_bytes()
+    (render / KICKS / "Kiss_X.wav").unlink()
+    R.write_render_marker(render, "squid_salmple")
+    sim.fat_card(monkeypatch, fs)
+    for extra in ((), ("--overwrite-changed",)):       # refused: the user's file is in the way
+        r = _sync(tmp_path, alm, render, "--delete", *extra)
+        _ok(r, refused_ok=True)
+        assert user.read_bytes() == before and "Kiß_X.wav" in _flat(r)
+
+
+def test_7_a_saved_bank_in_folded_folders_stays_whole(stick, tmp_path, monkeypatch):
+    """SQ4-2: a bank folder is one under any case, so a bank the module saved in 'set f-kit/bank
+    1' stays whole with --overwrite-changed. Only the set and bank folders fold (as the module
+    or a copy tool might spell them), so the files keep the render's names."""
     alm, render, mod = stick
     assert _sync(tmp_path, alm, render).exit_code == 0
     kit = alm / "Set F-Kit"
@@ -352,7 +589,7 @@ def test_7_a_saved_bank_in_folded_folders_stays_whole(stick, tmp_path, monkeypat
     kit.rename(alm / "set f-kit")
     os.symlink("set f-kit", alm / "Set F-Kit")
     os.symlink("bank 1", alm / "set f-kit" / "Bank 1")
-    monkeypatch.setattr(safety, "ignores_case", lambda dest, names: True)
+    sim.fat_card(monkeypatch)
 
     def shorter(ram):                          # the user moved the end cue in: the save clips
         from fourier.devices import squid_meta as SM
@@ -400,7 +637,8 @@ def test_8_a_sync_killed_between_files_then_the_next(stick, tmp_path, monkeypatc
     monkeypatch.setattr(plat, "copy_file_whole", real)
     r = _sync(tmp_path, alm, render, *(["--delete"] if delete else []))
     _ok(r)
-    assert _theirs(alm, mod) == before and sim.unloadable(alm) == []
+    assert _theirs(alm, mod) == before
+    _loads(alm, mod)
     card = _md5s(alm)
     for rel, m in _render_files(render).items():     # Fourier's, but for the saved bank
         if not rel.startswith("Set F-Jungle/Bank 2/"):
@@ -421,7 +659,8 @@ def test_9_delete_takes_fouriers_banks_and_keeps_what_the_module_touched(stick, 
                                "Set F-Jungle/Bank 2"), swap=())
     r = _sync(tmp_path, alm, render, "--delete")
     _ok(r)
-    assert _theirs(alm, mod) == before and sim.unloadable(alm) == []
+    assert _theirs(alm, mod) == before
+    _loads(alm, mod)
     assert not (alm / "Set F-Kit" / "Bank 1").exists()
     assert not (alm / "Set F-Melody" / "Bank 1").exists()
     assert not (alm / "Set F-Jungle" / "Bank 2").exists()
@@ -472,7 +711,8 @@ def test_8_a_delete_killed_between_removes_then_the_next(stick, tmp_path, monkey
     assert _theirs(alm, mod) == before
     r = _sync(tmp_path, alm, render, "--delete")
     _ok(r)
-    assert _theirs(alm, mod) == before and sim.unloadable(alm) == []
+    assert _theirs(alm, mod) == before
+    _loads(alm, mod)
     assert not (alm / "Set F-Jungle").exists() and not (alm / "Set F-Kit" / "Bank 2").exists()
 
 
@@ -501,5 +741,6 @@ def test_8_the_module_saves_into_a_set_a_killed_first_sync_left_half_made(stick,
         before = _theirs(alm, mod)
         r = _sync(tmp_path, alm, render, *extra)
         _ok(r)
-        assert _theirs(alm, mod) == before and sim.unloadable(alm) == []
+        assert _theirs(alm, mod) == before
+        _loads(alm, mod)
         assert "Set F-Jungle/Bank 2: saved on the module; kept as it is" in _flat(r)
