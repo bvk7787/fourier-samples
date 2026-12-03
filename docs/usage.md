@@ -23,7 +23,7 @@ is always current.
 | Settings | `config` | `edit` opens fourier.toml, `show` what's in effect, `explain NAME` what a setting does |
 | | `devices` | The device profiles: `list` and `show ID` |
 | Listen and rate | `review` | `rate`, `import`, `queue`, `score`, `misfiles`, and `ratings` (harvests Live's tags) |
-| Advanced | `tools` | `scan` and `analyze` (the steps a build runs), `audit` (what the master leaves out), `db-stats` |
+| Advanced | `tools` | `scan` and `analyze` (the steps a build runs), `audit` (what the master leaves out), `db-stats`, `squid-check` (what a Squid Salmple would load) |
 
 ## Words used here
 
@@ -184,6 +184,11 @@ Set F-Kit/  Set F-Melody/  Set F-Brk5/                     the other templates
   files in one folder or bank look alike that far.
 - **Nothing is locked.** The Squid copies a bank into its memory, so a release render records
   no paths and `--new-only` doesn't apply.
+- **`fourier tools squid-check <path>`** reads a stick, its `ALM022` folder, a render or one WAV
+  the way the Squid's loader would, and changes nothing. It prints the bank sets and banks
+  with the names the Squid shows, then each problem with the manual page or firmware note it
+  comes from: ERROR when the Squid would ignore or lose something, WARN when what it does is
+  unknown. `--json` gives the full report; it exits 1 on any ERROR.
 
 `fourier sync squid_salmple /Volumes/SQUID` copies the render into `Pool/Fourier` and into the
 bank sets and banks a sync made, which the card record lists, and touches nothing else on the

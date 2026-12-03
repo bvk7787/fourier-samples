@@ -1,0 +1,351 @@
+"""fourier.devices.squid_check: every rule fires on a hand-built stick, the shapes of real
+banks read as they load, a squid_salmple render's findings, and the CLI. Synthetic files only."""
+from __future__ import annotations
+
+import json
+import os
+import stat
+import struct
+import sys
+from pathlib import Path
+
+import pytest
+from click.testing import CliRunner
+
+from fourier.cli import main
+from fourier.devices import squid_check as C
+from fourier.devices import squid_meta as SM
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+SR = 44100
+
+
+# --- building WAVs byte by byte -------------------------------------------------------------
+
+def chunk(cid: bytes, body: bytes) -> bytes:
+    return cid + struct.pack("<I", len(body)) + body + (b"\0" if len(body) & 1 else b"")
+
+
+def fmt(channels=1, bits=16, rate=SR, tag=1) -> bytes:
+    align = channels * bits // 8
+    return chunk(b"fmt ", struct.pack("<HHIIHH", tag, channels, rate, rate * align, align, bits))
+
+
+def data(frames, channels=1, bits=16) -> bytes:
+    return chunk(b"data", bytes(frames * channels * bits // 8))
+
+
+def cue(markers, positions=None) -> bytes:
+    positions = markers if positions is None else positions
+    pts = b"".join(struct.pack("<II4sIII", i + 1, p, b"data", 0, 0, m)
+                   for i, (m, p) in enumerate(zip(markers, positions, strict=True)))
+    return chunk(b"cue ", struct.pack("<I", len(markers)) + pts)
+
+
+def busy(version=0x74, speed=SM.SPEED_LOCKED, sets=((0, 0, 0),), cur=0, eod=0, count=None,
+         signature=SM.SIGNATURE) -> bytes:
+    """A `busy` chunk: layout 186 below version 119, else 190. sets are (start, loop, end)."""
+    lay, size = (SM.L190, SM.SIZE_190) if version == SM.VERSION else (SM.L186, SM.SIZE_186)
+    b = bytearray(size)
+
+    def put(name, f, v):
+        struct.pack_into(f, b, lay[name][0], v)
+
+    put("signature", "<I", signature | version)
+    put("speed", "<H", speed)
+    put("end_of_data", "<I", eod)
+    put("cue_count", "<B", len(sets) if count is None else count)
+    put("cue_selected", "<B", cur)
+    for i, (s, lp, e) in enumerate(sets):
+        struct.pack_into("<III", b, lay["cues"][0] + 12 * i, s, e, lp)    # stored start, end, loop
+    return chunk(b"busy", bytes(b))
+
+
+def wav(path: Path, *chunks: bytes, outside=b"", riff_extra=0) -> Path:
+    body = b"WAVE" + b"".join(chunks)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"RIFF" + struct.pack("<I", len(body) + riff_extra) + body + outside)
+    return path
+
+
+def plain(path: Path, frames=100, channels=1, bits=16, rate=SR) -> Path:
+    return wav(path, fmt(channels, bits, rate), data(frames, channels, bits))
+
+
+def saved(path: Path, frames=100, speed=SM.SPEED_LOCKED, sets=None, version=0x74) -> Path:
+    """A channel as the device saves it: plain audio, then the busy chunk after RIFF."""
+    sets = sets or ((0, 0, 2 * frames),)
+    return wav(path, fmt(), data(frames),
+               outside=busy(version, speed, sets, eod=2 * frames))
+
+
+# --- the hand-built stick -------------------------------------------------------------------
+
+def clean_stick(root: Path) -> Path:
+    """A stick the Squid loads without a word: a full default bank, a named set and a Pool."""
+    alm = root / "ALM022"
+    bank = alm / "Bank 1"
+    bank.mkdir(parents=True)
+    (bank / "info.txt").write_bytes(b"Acme 01\n")
+    for c in range(1, 9):
+        plain(bank / str(c) / f"Acme_{c}.wav")
+    (alm / "Set Qzv" / "Bank 1").mkdir(parents=True)
+    (alm / "Set Qzv" / "Bank 1" / "info.txt").write_bytes(b"QZV 01")
+    for c in range(1, 9):
+        saved(alm / "Set Qzv" / "Bank 1" / f"Chan-00{c}.wav")
+    plain(alm / "Pool" / "Breaks" / "Zorbl_Break.wav")
+    plain(alm / "Pool" / "Acme_Kick.wav")
+    return root
+
+
+def test_a_clean_stick_has_nothing_to_say(tmp_path):
+    r = C.check(clean_stick(tmp_path))
+    assert r.kind == "stick" and r.findings == []
+    assert [(s.folder, s.name, [b.name for b in s.banks]) for s in r.sets] == [
+        ("", "DEFAULT", ["Acme 01"]), ("Set Qzv", "Qzv", ["QZV 01"])]
+    assert [c.via for c in r.sets[1].banks[0].channels] == ["fallback"] * 8
+    assert [c.via for c in r.sets[0].banks[0].channels] == ["folder"] * 8
+    assert [p.entries for p in r.pool] == [["Acme_Kick.wav", "Breaks"], ["Zorbl_Break.wav"]]
+
+
+def hand_built(root: Path) -> Path:
+    """A stick where every rule but no-alm022 and oracle-differs fires."""
+    alm = root / "ALM022"
+    alm.mkdir(parents=True)
+    (alm / "readme.txt").write_text("Acme")                                 # not-read
+    for name in ("Set Acme", "Set Northwind", "Set Northwinds",              # over 8, alike
+                 "Set Zorblqz", "set Qzv") + tuple(f"Set Q{i:02d}" for i in range(13)):
+        (alm / name).mkdir()                                                 # 18 sets in all
+    for name in ("Bank 0", "Bank 100", "bank 02"):                          # number, name form
+        (alm / name).mkdir()
+
+    b3 = alm / "Bank 3"                                                      # no info.txt
+    plain(b3 / "1" / "Acme_A.wav")
+    plain(b3 / "1" / "Acme_B.wav")                                           # many WAVs
+    (b3 / "2").mkdir()                                                       # empty folder
+    plain(b3 / "3" / "Acme_C.wav")
+    plain(b3 / "Chan-003.wav")                                               # shadowed
+    plain(b3 / "4" / "Acme_D.wav")
+    (b3 / "4" / "._Acme_D.wav").write_bytes(b"\0\x05\x16\x07")               # Finder's file
+    plain(b3 / "chan-005.wav")                                               # 6 to 8 missing
+    (b3 / "notes.txt").write_text("Northwind")
+    (alm / "Bank 4").mkdir()
+    (alm / "Bank 4" / "info.txt").write_bytes(b"Northwind Qzv\n")
+    (alm / "Bank 5").mkdir()
+    (alm / "Bank 5" / "info.txt").write_bytes("Zörbl".encode())
+    b6 = alm / "Bank 6"
+    saved(b6 / "1" / "Acme_Speed.wav", speed=C.SPEED_MANAGER)                # speed-default
+    saved(b6 / "6" / "Acme_Locked.wav", speed=30000)                         # speed-locked
+
+    pool = alm / "Pool"
+    pool.mkdir()
+    (pool / "not.wav").write_bytes(b"Zorbl, not audio")
+    wav(pool / "chunk.wav", fmt(), chunk(b"data", bytes(200))[:-100])
+    wav(pool / "size.wav", fmt(), data(100), riff_extra=50)
+    wav(pool / "nodata.wav", fmt())
+    plain(pool / "rate.wav", rate=48000)
+    ext = struct.pack("<HHIIHHHHI16s", 0xFFFE, 1, SR, 2 * SR, 2, 16, 22, 16, 4,
+                      struct.pack("<H", 1) + bytes(14))
+    wav(pool / "ext.wav", chunk(b"fmt ", ext), data(100))
+    plain(pool / "stereo.wav", channels=2)
+    plain(pool / "long.wav", frames=SM.MAX_FRAMES + 1)
+    plain(pool / "near.wav", frames=C.ELEVEN_S + 1)
+    plain(pool / "empty.wav", frames=0)
+    wav(pool / "busy_other.wav", fmt(), data(100), outside=busy(signature=0x0A0B0C00))
+    wav(pool / "busy_old.wav", fmt(), data(100), outside=busy(version=0x70))
+    wav(pool / "busy_in.wav", fmt(), data(100), busy(sets=((0, 0, 200),), eod=200))
+    wav(pool / "busy_many.wav", fmt(), data(100), outside=busy(count=65, eod=200))
+    wav(pool / "busy_cues.wav", fmt(), data(100), outside=busy(
+        sets=((0, 0, 400), (1, 1, 11), (0, 0, 0)), cur=5, eod=100))
+    wav(pool / "busy_none.wav", fmt(), data(100), outside=busy(sets=(), eod=200))
+    wav(pool / "both.wav", fmt(), cue([0]), data(100), outside=busy(sets=((0, 0, 200),), eod=200))
+    wav(pool / "cue_bad.wav", fmt(), chunk(b"cue ", struct.pack("<I", 3) + bytes(24)), data(100))
+    wav(pool / "cue_after.wav", fmt(), data(100), cue([0, 50]))
+    wav(pool / "lead.wav", fmt(), cue([10, 20]), data(100))
+    wav(pool / "past.wav", fmt(), cue([0, 500]), data(100))
+    wav(pool / "order.wav", fmt(), cue([0, 20, 10]), data(100))
+    wav(pool / "many.wav", fmt(), cue(list(range(70))), data(100))
+    wav(pool / "pos.wav", fmt(), cue([0, 50], [0, 7]), data(100))
+    (pool / "._Acme.wav").write_bytes(b"\0\x05\x16\x07")
+    for i in range(C.POOL_ENTRIES + 1):
+        (pool / "big" / f"Qzv {i:03d}").mkdir(parents=True)
+    plain(pool / "case" / "acid.wav")
+    plain(pool / "case" / "Bass.wav")
+    plain(pool / "alike" / "Northwind_A.wav")
+    plain(pool / "alike" / "Northwind_B.wav")
+    return root
+
+
+@pytest.fixture(scope="module")
+def hand(tmp_path_factory):
+    root = hand_built(tmp_path_factory.mktemp("stick"))
+    return root, C.check(root)
+
+
+def test_every_rule_fires_on_the_hand_built_stick(hand):
+    _root, r = hand
+    assert {f.rule for f in r.findings} == set(C.RULES) - {"no-alm022", "oracle-differs"}
+    for f in r.findings:
+        assert f.severity == C.RULES[f.rule][0]
+
+
+def _where(r, rule):
+    return sorted({f.where for f in r.findings if f.rule == rule})
+
+
+def test_each_rule_names_what_it_found(hand):
+    _root, r = hand
+    assert _where(r, "too-many-sets") == ["ALM022"]
+    assert _where(r, "set-name-over-8") == ["Set Northwind", "Set Northwinds"]
+    assert _where(r, "set-name-long") == ["Set Zorblqz"]
+    assert _where(r, "name-form") == ["bank 02", "set Qzv"]
+    assert _where(r, "bank-number") == ["Bank 0", "Bank 100"]
+    assert _where(r, "channel-many-wavs") == ["Bank 3/1"]
+    assert _where(r, "channel-empty-folder") == ["Bank 3/2"]
+    assert _where(r, "fallback-shadowed") == ["Bank 3/Chan-003.wav"]
+    assert _where(r, "hidden-wav") == ["Bank 3/4/._Acme_D.wav", "Pool/._Acme.wav"]
+    assert [f.text for f in r.findings if f.where == "Bank 3" and f.rule == "channel-missing"] \
+        == [f"channel {c}: no folder {c} and no Chan-00{c}.wav" for c in (6, 7, 8)]
+    assert _where(r, "speed-default") == ["Bank 6/1/Acme_Speed.wav"]
+    assert _where(r, "speed-locked") == ["Bank 6/6/Acme_Locked.wav"]
+    assert _where(r, "pool-entries") == ["Pool/big"]
+    assert _where(r, "pool-order") == ["Pool/case"]
+    assert _where(r, "names-alike") == ["ALM022", "Pool/alike"]
+    assert {f.rule for f in r.findings if f.where == "Pool/busy_cues.wav"} == {
+        "busy-cue", "busy-cue-odd", "busy-cue-empty", "busy-current", "busy-end"}
+
+
+def test_the_model_of_what_loads(hand):
+    _root, r = hand
+    default = r.sets[0]
+    b3 = next(b for b in default.banks if b.number == 3)
+    assert [(c.number, c.via, c.shown) for c in b3.channels] == [
+        (1, "folder", "Acme_A.w"), (2, "", ""), (3, "folder", "Acme_C.w"), (4, "folder", "Acme_D.w"),
+        (5, "fallback", "chan-005"), (6, "", ""), (7, "", ""), (8, "", "")]
+    assert [b.name for b in default.banks if b.number == 4] == ["Northwin"]
+    assert [s.folder for s in r.sets[:4]] == ["", "Set Acme", "Set Northwind", "Set Northwinds"]
+    case = next(p for p in r.pool if p.path == "Pool/case")
+    assert case.entries == ["acid.wav", "Bass.wav"]             # alphabetical, case aside
+    w = {x.path: x for x in r.wavs}
+    assert w["Pool/near.wav"].kept_frames == C.ELEVEN_S and w["Pool/near.wav"].loads
+    assert not w["Pool/rate.wav"].loads
+    assert w["Pool/lead.wav"].cue_sets == [[20, 20, 40], [40, 40, 200]]
+    assert len(w["Pool/many.wav"].cue_sets) == C.MAX_CUE_SETS
+
+
+def test_markers_become_cue_sets():
+    # a marker at 0 makes a set (v108); each set runs to the next marker, the last to the end
+    assert C.marker_cue_sets([0, 50], 100) == ([(0, 0, 100), (100, 100, 200)], 0)
+    # before a later first marker: left out, and said
+    assert C.marker_cue_sets([30], 100) == ([(60, 60, 200)], 30)
+    assert C.marker_cue_sets([50, 0, 50, 400], 100) == ([(0, 0, 100), (100, 100, 200)], 0)
+
+
+def test_no_alm022_folder(tmp_path):
+    r = C.check(tmp_path)
+    assert [(f.severity, f.rule) for f in r.findings] == [("ERROR", "no-alm022")]
+
+
+def test_the_oracle_is_read_and_its_differences_said(tmp_path, monkeypatch):
+    f = saved(tmp_path / "ALM022" / "Bank 1" / "2" / "Acme.wav", sets=((0, 0, 200),))
+    oracle = tmp_path / "oracle"
+    reading = {k: getattr(SM.parse_busy(SM.find_busy(f.read_bytes()), 1), k)
+               for k in C.ORACLE_FIELDS}
+    answer = tmp_path / "answer.json"            # what SquidManager's reader would print
+    answer.write_text(json.dumps({**reading, "speed": 1, "cue_sets": [[0, 0, 200]]}))
+    oracle.write_text(f"#!{sys.executable}\nprint(open({str(answer)!r}).read())\n")
+    oracle.chmod(oracle.stat().st_mode | stat.S_IXUSR)
+    monkeypatch.setenv(C.ORACLE_ENV, str(oracle))
+    r = C.check(f)
+    assert [(x.rule, x.text) for x in r.findings] == [
+        ("oracle-differs", f"speed: oracle 1, squid_meta {SM.SPEED_LOCKED}")]
+    monkeypatch.setenv(C.ORACLE_ENV, str(tmp_path / "missing"))
+    assert "the oracle failed" in C.check(f).findings[0].text
+
+
+# --- the shapes of real banks ---------------------------------------------------------------
+
+def test_an_empty_channel_as_the_device_saves_it(tmp_path):
+    """1900 bytes: no audio, then a version 0x74 (1848-byte) busy chunk with one (0, 0, 0) set."""
+    f = wav(tmp_path / "ALM022" / "Bank 1" / "Chan-001.wav", fmt(), data(0), outside=busy())
+    assert f.stat().st_size == 1900
+    r = C.check(f)
+    assert [x.rule for x in r.findings] == ["no-audio"]
+    assert (r.wavs[0].busy_version, r.wavs[0].speed, r.wavs[0].cue_sets) == (0x74, 32750, [[0, 0, 0]])
+
+
+def test_old_metadata_with_64_cue_sets_loads(tmp_path):
+    sets = tuple((512 * i, 512 * i, 512 * (i + 1)) for i in range(64))
+    f = saved(tmp_path / "ALM022" / "Bank 1" / "Chan-006.wav", frames=16384, sets=sets)
+    r = C.check(f)
+    assert r.findings == [] and len(r.wavs[0].cue_sets) == 64 and r.wavs[0].busy_version == 0x74
+
+
+def test_a_plain_wav_with_an_editors_chunks(tmp_path):
+    """JUNK, fmt, bext, smpl, a one-marker cue, LIST, then data last, as real kits carry."""
+    f = wav(tmp_path / "ALM022" / "Bank 1" / "1" / "Kick.wav", chunk(b"JUNK", bytes(28)), fmt(),
+            chunk(b"bext", bytes(602)), chunk(b"smpl", bytes(36)), cue([0]),
+            chunk(b"LIST", b"adtl" + bytes(9)), data(4410))
+    r = C.check(f)
+    assert r.findings == []
+    assert (r.wavs[0].cue_sets, r.wavs[0].cue_source) == ([[0, 0, 8820]], "markers")
+    assert r.wavs[0].chunks == ["JUNK", "fmt ", "bext", "smpl", "cue ", "LIST", "data"]
+
+
+def test_a_long_stereo_file_like_alms_own_bank(tmp_path):
+    r = C.check(plain(tmp_path / "Acme.wav", frames=507150, channels=2))
+    assert sorted(x.rule for x in r.findings) == ["converted", "near-11-s"]
+    assert r.wavs[0].frames == 507150
+
+
+# --- a squid_salmple render -----------------------------------------------------------------
+
+def test_a_render_and_what_it_says_about_the_export(tmp_path):
+    """The current export's findings, every one listed. When the exporter changes, so does
+    this list."""
+    from test_squid_device import _dev, _master
+
+    from fourier.packs import render as R
+    R.render_master_to_device(_master(tmp_path / "master"), _dev(), tmp_path / "out",
+                              log=lambda *_: None)
+    r = C.check(tmp_path / "out")
+    assert r.kind == "render" and r.count("ERROR") == 0
+    assert {f.rule for f in r.findings} == {
+        "channel-missing",      # templates leave channels out; the device writes all 8
+        "cue-after-data",       # Pool breaks carry their markers after the audio
+        "marker-lead-in",       # their first marker is one beat in
+        "set-name-long",        # F-Jungle and the rest are past 4 characters
+        "speed-default",        # channels 1 to 5 store SquidManager's 32767
+        "names-alike",          # names that share their first 8 characters
+    }
+    assert [s.folder for s in r.sets] == ["", "Set F-Brk5", "Set F-Jungle", "Set F-Kit",
+                                          "Set F-Melody"]
+    jungle = r.sets[2].banks[0]
+    assert jungle.name == "JNGL 01" and [c.via for c in jungle.channels][:3] == ["folder",
+                                                                                 "folder", ""]
+
+
+# --- the CLI --------------------------------------------------------------------------------
+
+def _tree(root: Path) -> dict:
+    return {p: (p.stat().st_mtime_ns, p.read_bytes() if p.is_file() else None)
+            for p in sorted(root.rglob("*"))}
+
+
+def test_the_cli_prints_exits_and_never_writes(tmp_path, hand):
+    root, _r = hand
+    before = _tree(root)
+    out = CliRunner().invoke(main, ["tools", "squid-check", str(root)])
+    assert out.exit_code == 1, out.output
+    assert "ERROR:" in out.output and "too-many-sets (1): manual p20" in out.output
+    js = CliRunner().invoke(main, ["tools", "squid-check", str(root), "--json"])
+    doc = json.loads(js.output)
+    assert js.exit_code == 1 and doc["kind"] == "stick" and len(doc["findings"]) > 50
+    assert _tree(root) == before
+    clean = clean_stick(tmp_path / "clean")
+    ok = CliRunner().invoke(main, ["tools", "squid-check", str(clean)])
+    assert ok.exit_code == 0 and "Bank 1  'Acme 01'  1 Acme_1.w" in ok.output
+    one = CliRunner().invoke(main, ["tools", "squid-check",
+                                    str(clean / "ALM022" / "Bank 1" / "1" / "Acme_1.wav")])
+    assert one.exit_code == 0 and "loads, 100 frames, 1 cue sets (whole sample)" in one.output
+    assert not os.environ.get(C.ORACLE_ENV)
