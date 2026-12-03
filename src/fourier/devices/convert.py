@@ -11,7 +11,7 @@ resampling, mono and dual-mono handling:
                   click (single-cycle waveforms, preserve_length, are never cut)
   cut_frames      a loop is cut at this many source frames instead (whole bars, chosen by
                   packs/render.loop_plan), with the same fade
-  markers         a `cue ` chunk with these sample positions, in the written WAV
+  markers         a `cue ` chunk with these sample positions, before the written WAV's data
   8-bit           converted at 32-bit (no dither), then TPDF-dithered to 8 bits with the same
                   content-seeded dither the exporter uses, and written as PCM_U8 (WAV) or
                   PCM_S8 (AIFF); a cycle is quantized without dither, as the exporter does
@@ -80,8 +80,8 @@ def _trimmed(source: Path, limit_s: float | None, target_sr: int, tmp: Path,
 
 def add_cue_markers(path, positions) -> None:
     """Add a RIFF `cue ` chunk with a point at each sample position to a WAV that has none,
-    inside the RIFF chunk (dwPosition and dwSampleOffset both the position, in the data
-    chunk), the way audio editors write markers."""
+    just before its data chunk (dwPosition and dwSampleOffset both the position, in the data
+    chunk), where every real file with markers keeps it."""
     import struct
     path = Path(path)
     blob = bytearray(path.read_bytes())
@@ -89,13 +89,15 @@ def add_cue_markers(path, positions) -> None:
         raise ValueError(f"{path} is not a WAV file")
     pts = b"".join(struct.pack("<II4sIII", i + 1, int(p), b"data", 0, 0, int(p))
                    for i, p in enumerate(positions))
-    body = struct.pack("<I", len(positions)) + pts
-    end = 8 + struct.unpack_from("<I", blob, 4)[0]
-    if end & 1:                                  # a chunk starts on an even byte
-        blob[end:end] = b"\0"
-        end += 1
-    blob[end:end] = b"cue " + struct.pack("<I", len(body)) + body
-    struct.pack_into("<I", blob, 4, end + 8 + len(body) - 8)
+    body = struct.pack("<I", len(positions)) + pts       # 4 + 24n bytes: even, no pad
+    at = 12
+    while blob[at:at + 4] != b"data":
+        if at + 8 > len(blob):
+            raise ValueError(f"{path} has no data chunk")
+        size = struct.unpack_from("<I", blob, at + 4)[0]
+        at += 8 + size + (size & 1)
+    blob[at:at] = b"cue " + struct.pack("<I", len(body)) + body
+    struct.pack_into("<I", blob, 4, struct.unpack_from("<I", blob, 4)[0] + 8 + len(body))
     path.write_bytes(bytes(blob))
 
 

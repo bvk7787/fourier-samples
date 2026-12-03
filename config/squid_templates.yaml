@@ -1,8 +1,11 @@
 # The Squid Salmple's bank templates. `fourier render squid_salmple` writes one bank set per
 # template beside the stick's default set, ALM022/Set <set>/Bank N/<channel>/<file>.wav with
 # an info.txt naming the bank (packs/squid.py). Each channel starts from the settings
-# SquidManager gives a new sample (devices/squid_meta.SquidChannel.new) and a template changes
-# only what it lists here. A channel a template doesn't list stays empty (no folder).
+# SquidManager gives a new sample (devices/squid_meta.SquidChannel.new) at speed 32750, the
+# module's own, and a template changes
+# only what it lists here. A channel a template doesn't list, or the master can't fill, is an
+# empty file at the bank's top, Bank N/chan-00N.wav, with no numbered folder (manual p.22's
+# fallback): no audio and a default busy chunk, the way the module's own saves hold one.
 #
 #   set       the bank set's folder after "Set ": "F-" and at most 6 more ASCII characters
 #             (8 in all, manual p.20; "Set F-*" is the folder pattern sync owns)

@@ -59,8 +59,7 @@ RULES: dict[str, tuple[str, str]] = {
     "no-alm022": (ERROR, "manual p19: banks and the Pool load from a top-level /ALM022"),
     "too-many-sets": (ERROR, "manual p20: 16 bank sets a stick, the default one included"),
     "set-name-over-8": (ERROR, "manual p20: a set's name is 8 characters at most"),
-    "set-name-long": (WARN, "manual p20 says 8 characters, v129 shows 'Set ABCD': past 4 is "
-                            "unknown"),
+    "set-name-long": (INFO, "manual p20 allows 8 characters; v129's only example is 'Set ABCD'"),
     "name-form": (WARN, "manual p20 and p22 spell 'Set ' and 'Bank N'; another case or a "
                         "leading zero is unknown"),
     "bank-number": (ERROR, "manual p19: banks 1 to 99"),
@@ -76,10 +75,14 @@ RULES: dict[str, tuple[str, str]] = {
     "channel-many-wavs": (WARN, "manual p22: one WAV a channel folder; which of several loads "
                                 "is unknown"),
     "fallback-shadowed": (ERROR, "manual p22: Chan-00x.wav loads only when the numbered "
-                                 "folder doesn't exist"),
+                                 "folder doesn't exist, and this one holds no WAV"),
+    "fallback-unused": (INFO, "manual p22: the numbered folder's WAV loads, and Chan-00x.wav "
+                              "beside it doesn't (a bank saved in both layouts)"),
     "hidden-wav": (WARN, "research: Finder's '._' files ride along on FAT; whether the Squid "
                          "lists or loads them is unknown"),
     "names-alike": (WARN, "manual p22: names show their first 8 characters"),
+    "pool-names-alike": (INFO, "v182 makes Pool file names scroll, and the p21 screen shows "
+                               "whole names; alike in 8 characters is worth knowing"),
     # the Pool
     "pool-entries": (ERROR, "manual p21, v186: 256 entries a Pool folder"),
     "pool-order": (WARN, "v137 sorts the Pool alphabetically; where case puts a name is "
@@ -345,8 +348,11 @@ def _check_bank(alm: Path, folder: Path, s: BankSet, r: Report) -> None:
             wavs = [p for p in wavs if not p.name.startswith(".")]
             for p in hidden:
                 r.add("hidden-wav", rel(p), "a hidden WAV in a channel folder")
-            if fallback is not None:
-                r.add("fallback-shadowed", rel(fallback), f"channel {c} loads from folder {c}")
+            if fallback is not None and wavs:
+                r.add("fallback-unused", rel(fallback), f"channel {c} loads from folder {c}")
+            elif fallback is not None:
+                r.add("fallback-shadowed", rel(fallback), f"channel {c}'s folder is empty, and "
+                                                          f"this file doesn't load")
             if len(wavs) > 1:
                 r.add("channel-many-wavs", rel(sub), f"{len(wavs)} WAVs: "
                                                      f"{', '.join(p.name for p in wavs[:4])}")
@@ -393,7 +399,8 @@ def _check_pool(alm: Path, pool: Path, r: Report) -> None:
             r.add("pool-entries", where, f"{len(order)} entries; past {POOL_ENTRIES}: "
                                          f"{', '.join(order[POOL_ENTRIES:POOL_ENTRIES + 3])}")
         for group in _alike(order, lambda n: n):
-            r.add("names-alike", where, f"show as '{_shown(group[0])}': {', '.join(group[:4])}")
+            r.add("pool-names-alike", where, f"alike in 8 characters "
+                                             f"('{_shown(group[0])}'): {', '.join(group[:4])}")
         for f in order:
             if f in fns:
                 r.wavs.append(check_wav(here / f, f"{where}/{f}", None, r))
@@ -611,7 +618,8 @@ def oracle_differences(path, channel: int, ch: SM.SquidChannel) -> list[str]:
              for k in ORACLE_FIELDS if got.get(k) != getattr(ch, k)]
     mine = [list(c) for c in ch.cue_sets] or [[0, 0, 0]]
     if [list(c) for c in got.get("cue_sets", [])] != mine:
-        diffs.append(f"cue_sets: oracle {got.get('cue_sets')[:3]}..., squid_meta {mine[:3]}...")
+        diffs.append(f"cue_sets: oracle {(got.get('cue_sets') or [])[:3]}..., "
+                     f"squid_meta {mine[:3]}...")
     return diffs
 
 

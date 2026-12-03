@@ -143,6 +143,9 @@ class Module:
             os.utime(path, (self.mtime, self.mtime))
 
     def _write_channel(self, bdir: Path, ch: int, c: Chan | None) -> None:
+        # guess: a save writes every channel into its numbered folder. The manual (p.22) gives
+        # numbered folders as the current layout and Chan-00x.wav for earlier firmware; the
+        # only module saves in the research are flat (Bank N/chan-00N.wav, before v135)
         folder = bdir / str(ch)
         folder.mkdir(parents=True, exist_ok=True)
         # guess: a save leaves one WAV in the channel's folder, under the channel's name
@@ -170,7 +173,7 @@ class Module:
 
     def save_bank(self, set_name: str | None, bank: int, tweak=None) -> Path:
         """SAVE (manual p.20): the bank loaded, then all 8 channels written back into
-        Bank N/1..8 with their settings. info.txt is kept (guess: SAVE doesn't rename).
+        Bank N/1..8 with their settings (guess: the layout, see _write_channel). info.txt is kept (guess: SAVE doesn't rename).
         tweak(ram) changes the channels in RAM first, as playing with the panel would."""
         self.load_bank(set_name, bank)
         if tweak:

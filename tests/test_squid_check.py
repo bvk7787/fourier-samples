@@ -7,6 +7,7 @@ import os
 import stat
 import struct
 import sys
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -123,8 +124,9 @@ def hand_built(root: Path) -> Path:
     plain(b3 / "1" / "Acme_A.wav")
     plain(b3 / "1" / "Acme_B.wav")                                           # many WAVs
     (b3 / "2").mkdir()                                                       # empty folder
+    plain(b3 / "Chan-002.wav")                                               # shadowed by it
     plain(b3 / "3" / "Acme_C.wav")
-    plain(b3 / "Chan-003.wav")                                               # shadowed
+    plain(b3 / "Chan-003.wav")                                               # unused
     plain(b3 / "4" / "Acme_D.wav")
     (b3 / "4" / "._Acme_D.wav").write_bytes(b"\0\x05\x16\x07")               # Finder's file
     plain(b3 / "chan-005.wav")                                               # 6 to 8 missing
@@ -202,7 +204,8 @@ def test_each_rule_names_what_it_found(hand):
     assert _where(r, "bank-number") == ["Bank 0", "Bank 100"]
     assert _where(r, "channel-many-wavs") == ["Bank 3/1"]
     assert _where(r, "channel-empty-folder") == ["Bank 3/2"]
-    assert _where(r, "fallback-shadowed") == ["Bank 3/Chan-003.wav"]
+    assert _where(r, "fallback-shadowed") == ["Bank 3/Chan-002.wav"]
+    assert _where(r, "fallback-unused") == ["Bank 3/Chan-003.wav"]
     assert _where(r, "hidden-wav") == ["Bank 3/4/._Acme_D.wav", "Pool/._Acme.wav"]
     assert [f.text for f in r.findings if f.where == "Bank 3" and f.rule == "channel-missing"] \
         == [f"channel {c}: no folder {c} and no Chan-00{c}.wav" for c in (6, 7, 8)]
@@ -210,7 +213,8 @@ def test_each_rule_names_what_it_found(hand):
     assert _where(r, "speed-locked") == ["Bank 6/6/Acme_Locked.wav"]
     assert _where(r, "pool-entries") == ["Pool/big"]
     assert _where(r, "pool-order") == ["Pool/case"]
-    assert _where(r, "names-alike") == ["ALM022", "Pool/alike"]
+    assert _where(r, "names-alike") == ["ALM022"]
+    assert _where(r, "pool-names-alike") == ["Pool/alike"]
     assert {f.rule for f in r.findings if f.where == "Pool/busy_cues.wav"} == {
         "busy-cue", "busy-cue-odd", "busy-cue-empty", "busy-current", "busy-end"}
 
@@ -259,6 +263,8 @@ def test_the_oracle_is_read_and_its_differences_said(tmp_path, monkeypatch):
     r = C.check(f)
     assert [(x.rule, x.text) for x in r.findings] == [
         ("oracle-differs", f"speed: oracle 1, squid_meta {SM.SPEED_LOCKED}")]
+    answer.write_text(json.dumps(reading))      # no cue sets in its answer
+    assert [x.text for x in C.check(f).findings] == ["cue_sets: oracle []..., squid_meta [[0, 0, 200]]..."]
     monkeypatch.setenv(C.ORACLE_ENV, str(tmp_path / "missing"))
     assert "the oracle failed" in C.check(f).findings[0].text
 
@@ -309,20 +315,21 @@ def test_a_render_and_what_it_says_about_the_export(tmp_path):
     R.render_master_to_device(_master(tmp_path / "master"), _dev(), tmp_path / "out",
                               log=lambda *_: None)
     r = C.check(tmp_path / "out")
-    assert r.kind == "render" and r.count("ERROR") == 0
-    assert {f.rule for f in r.findings} == {
-        "channel-missing",      # templates leave channels out; the device writes all 8
-        "cue-after-data",       # Pool breaks carry their markers after the audio
-        "marker-lead-in",       # their first marker is one beat in
-        "set-name-long",        # F-Jungle and the rest are past 4 characters
-        "speed-default",        # channels 1 to 5 store SquidManager's 32767
-        "names-alike",          # names that share their first 8 characters
+    assert r.kind == "render"
+    # before the export wrote files the way the module saves them: 0 ERROR, 74 WARN (33
+    # channel-missing, 9 cue-after-data, 9 marker-lead-in, 17 speed-default, 4 set-name-long,
+    # 2 names-alike), 0 INFO
+    assert (r.count("ERROR"), r.count("WARN"), r.count("INFO")) == (0, 0, 39)
+    assert Counter(f.rule for f in r.findings) == {
+        "no-audio": 33,         # the unused channels hold the module's empty file
+        "set-name-long": 4,     # F-Jungle and the rest are past 4 characters, within 8
+        "pool-names-alike": 2,  # Pool names that share their first 8 characters (they scroll)
     }
     assert [s.folder for s in r.sets] == ["", "Set F-Brk5", "Set F-Jungle", "Set F-Kit",
                                           "Set F-Melody"]
     jungle = r.sets[2].banks[0]
-    assert jungle.name == "JNGL 01" and [c.via for c in jungle.channels][:3] == ["folder",
-                                                                                 "folder", ""]
+    assert jungle.name == "JNGL 01"                 # its unused channels are flat Chan-00x files
+    assert [c.via for c in jungle.channels] == ["folder"] * 2 + ["fallback"] * 6
 
 
 # --- the CLI --------------------------------------------------------------------------------
@@ -349,3 +356,17 @@ def test_the_cli_prints_exits_and_never_writes(tmp_path, hand):
                                     str(clean / "ALM022" / "Bank 1" / "1" / "Acme_1.wav")])
     assert one.exit_code == 0 and "loads, 100 frames, 1 cue sets (whole sample)" in one.output
     assert not os.environ.get(C.ORACLE_ENV)
+
+
+def test_the_cli_needs_no_home_or_config_and_keeps_json_alone(tmp_path, monkeypatch):
+    """squid-check reads only its path: with no config and a home that doesn't exist it runs,
+    makes nothing, and prints the JSON alone on stdout (notes go to stderr)."""
+    clean = clean_stick(tmp_path / "clean")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "nohome"))
+    monkeypatch.delenv("FOURIER_CONFIG", raising=False)
+    monkeypatch.chdir(tmp_path)
+    r = CliRunner().invoke(main, ["tools", "squid-check", str(clean), "--json"])
+    assert r.exit_code == 0, r.output
+    assert json.loads(r.stdout)["kind"] == "stick"
+    assert not (tmp_path / "nohome").exists() and not (tmp_path / ".fourier").exists()

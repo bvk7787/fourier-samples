@@ -172,7 +172,8 @@ def test_a_half_time_loop_is_cut_in_whole_bars_at_both_tempos(rendered):
 
 def test_breaks_carry_cue_markers_on_their_true_beat_grid(rendered):
     """A beat is 60 / tempo seconds from the loop's start, whatever the file's length: Break_07
-    runs 0.1 s past its 8 beats."""
+    runs 0.1 s past its 8 beats. The first marker is at sample 0, which the Squid makes a cue
+    set (v108), so no audio comes before the first set."""
     _m, out, _r, _lines = rendered
     for rel, bpm, beats in (("08_DRUMLOOPS/120-125bpm/Break_01.wav", 120, 8),
                             ("08_DRUMLOOPS/120-125bpm/Break_07.wav", 120, 8),
@@ -180,7 +181,7 @@ def test_breaks_carry_cue_markers_on_their_true_beat_grid(rendered):
                             ("08_DRUMLOOPS/170-175bpm/Amen_Zorbl.wav", 174, 24),
                             ("00_SLICE/120-125bpm/Break_01.wav", 120, 8)):
         marks = SM.wav_markers(_pool(out, rel))
-        assert list(marks) == [round(k * 60 / bpm * SR) for k in range(1, beats)], rel
+        assert list(marks) == [round(k * 60 / bpm * SR) for k in range(0, beats)], rel
     assert SM.wav_markers(next(out.rglob("Qzv_Line_C.wav"))) == ()     # a phrase isn't a break
     assert SM.wav_markers(next(out.rglob("Kick_A.wav"))) == ()
 
@@ -191,12 +192,12 @@ def test_past_the_cue_set_limit_every_second_beat(tmp_path):
     d = _dev()
     d.cue_sets = 9                    # 16 beats: 8 two-beat sets and a bank's whole-loop set
     plan = R.loop_plan(d, "DRUMLOOPS", {"bpm": 120.0}, p)
-    assert "cut_frames" not in plan and plan["markers"] == [k * SR for k in range(1, 8)]
+    assert "cut_frames" not in plan and plan["markers"] == [k * SR for k in range(0, 8)]
     d.cue_sets = 8                    # every 3rd beat
     assert R.loop_plan(d, "DRUMLOOPS", {"bpm": 120.0}, p)["markers"] == [
-        round(k * 1.5 * SR) for k in range(1, 6)]
+        round(k * 1.5 * SR) for k in range(0, 6)]
     d.cue_sets = 64
-    assert len(R.loop_plan(d, "DRUMLOOPS", {"bpm": 120.0}, p)["markers"]) == 15
+    assert len(R.loop_plan(d, "DRUMLOOPS", {"bpm": 120.0}, p)["markers"]) == 16
     assert R.loop_plan(d, "KICKS", {"bpm": 120.0}, p) == {}
 
 
@@ -252,9 +253,8 @@ def test_each_template_fills_its_banks_as_specified(rendered):
     m1, info = _bank(out, "Set F-Melody", 1)
     assert info == b"MELO 01" and [m1[c].name for c in (6, 7, 8)] == ["Lead_1.wav", "Lead_2.wav", "Lead_3.wav"]
     assert not (out / "Set F-Melody" / "Bank 2").exists()
-    assert r["banks"] == dict(sets=4, banks=7, files=23, mb=pytest.approx(r["banks"]["mb"]))
-    # channels a template doesn't use have no folder, and none was left empty
-    assert sorted(p.name for p in (out / "Set F-Kit" / "Bank 1").iterdir()) == ["3", "4", "5", "info.txt"]
+    # 23 channels filled, and 33 the templates don't use (Jungle's 6, Kit's 5, Melody's 5)
+    assert r["banks"] == dict(sets=4, banks=7, files=23 + 33, mb=pytest.approx(r["banks"]["mb"]))
     assert not [x for x in lines if "left empty" in x]
 
 
@@ -308,9 +308,12 @@ def test_bank_files_carry_the_template_and_the_pool_audio(rendered):
     marks = SM.wav_markers(pool)
     # cue set 0 is the whole loop (a loaded bank plays the whole break at 0 V), then a set a beat
     assert ch.cue_sets[0] == SM.CueSet(0, 0, 2 * len(samples)) and ch.cur_cue_set == 0
-    assert len(ch.cue_sets) == 9 and ch.cue_sets[1] == SM.CueSet(0, 0, 2 * marks[0])
-    assert ch.cue_sets[2].start == 2 * marks[0] and ch.end_cue == 2 * len(samples)
-    assert ch.choke == 1
+    # then one per marker, the first at 0, each to the next and the last to the end
+    assert marks[0] == 0 and len(ch.cue_sets) == 1 + len(marks) == 9
+    assert ch.cue_sets[1:] == [SM.CueSet(2 * a, 2 * a, 2 * b)
+                               for a, b in zip(marks, [*marks[1:], len(samples)])]
+    assert ch.end_cue == 2 * len(samples) and ch.choke == 1
+    assert ch.speed == Q.SPEED == 32750                             # what the module saves
     assert ch.cv[(0, 0)] == SM.CvAssign(True, 0, 30)               # CV 1: bits, the fill macro
     assert ch.cv[(1, 11)] == SM.CvAssign(True, 0, 99)              # CV 2: cue set select
     assert ch.cv[(2, 4)] == SM.CvAssign(True, 0, 125)              # CV 3: speed down 25
@@ -341,6 +344,90 @@ def test_an_empty_channel_is_said(tmp_path):
             for i in (1, 2)}
     Q.write_banks(master, stage, pool, _dev(), lines.append, templates=[t])
     assert "  Set F-X: channel 6 (stab) left empty in 1 of 1 banks: the master has nothing for it" in lines
+    assert (stage / "Set F-X" / "Bank 1" / "chan-006.wav").is_file()     # and written empty
+
+
+def test_pool_breaks_keep_their_markers_before_the_audio(rendered):
+    """Every real file with markers has its `cue ` chunk before `data`."""
+    import struct
+    _m, out, _r, _lines = rendered
+    breaks = [p for p in (out / "Pool" / "Fourier").rglob("*.wav") if SM.wav_markers(p)]
+    assert len(breaks) == 9
+    for p in breaks:
+        blob, ids, at = p.read_bytes(), [], 12
+        while at + 8 <= len(blob):
+            size = struct.unpack_from("<I", blob, at + 4)[0]
+            ids.append(blob[at:at + 4])
+            at += 8 + size + (size & 1)
+        assert ids.index(b"cue ") == ids.index(b"data") - 1, (p, ids)
+        assert at == len(blob) == 8 + struct.unpack_from("<I", blob, 4)[0]
+
+
+def test_every_bank_fills_8_channels_the_unused_ones_empty_and_flat(rendered):
+    """A channel Fourier leaves unused is Bank N/chan-00N.wav, with no numbered folder (the
+    Squid loads it when folder N doesn't exist, p.22): no audio and a new channel's busy chunk,
+    as the module's own saves hold one, so loading the bank clears that channel. A module save
+    in either layout never sits behind a folder of Fourier's. Every channel, empty or not, is
+    at speed 32750."""
+    _m, out, _r, _lines = rendered
+    banks = sorted(b for s in out.glob("Set F-*") for b in s.iterdir())
+    assert len(banks) == 7
+    for b in banks:
+        filled = sorted(int(p.name) for p in b.iterdir() if p.is_dir())
+        unused = [c for c in range(1, 9) if c not in filled]
+        assert sorted(p.name for p in b.iterdir() if p.is_file()) == sorted(
+            ["info.txt", *(Q.EMPTY_NAME.format(c) for c in unused)]), b
+        for ch in range(1, 9):
+            f = next((b / str(ch)).iterdir()) if ch in filled else b / Q.EMPTY_NAME.format(ch)
+            samples, meta, _busy = SM.read_wav(f, ch - 1)
+            assert meta is not None and meta.speed == Q.SPEED == 32750, f
+            if ch in unused:
+                assert len(samples) == 0 and meta == Q.empty_channel(ch)
+                assert (meta.channel_source, meta.choke, meta.cue_sets) == (ch - 1, ch - 1, [(0, 0, 0)])
+    assert sorted(p.name for p in (out / "Set F-Kit" / "Bank 1").iterdir()) == [
+        "3", "4", "5", "chan-001.wav", "chan-002.wav", "chan-006.wav", "chan-007.wav",
+        "chan-008.wav", "info.txt"]
+
+
+def test_names_are_plain_ascii(tmp_path):
+    """The Squid's screen shows ASCII (info.txt, p.22), and a Mac lists an accented FAT name
+    decomposed, so the render writes plain ASCII names: Café_Kiß becomes Cafe_Kiss."""
+    root = tmp_path / "m"
+    p = root / "KICKS" / "kicks" / "Café_Kiß.wav"
+    p.parent.mkdir(parents=True)
+    sf.write(str(p), np.full(64, 0.1, dtype="float32"), SR, subtype="PCM_16")
+    (root / "manifest.json").write_text(json.dumps(dict(
+        fourier_manifest=2, generated="2026-12-01T00:00:00Z", categories={"KICKS": {"files": 1,
+            "entries": [dict(family="kicks", out=f"kicks/{p.name}", src="Acme/k.wav",
+                             out_md5=hashlib.md5(p.read_bytes()).hexdigest())]}})))
+    assert _dev().ascii_names is True
+    assert R.card_paths(root, _dev()) == ["/ALM022/Pool/Fourier/01_KICKS/kicks/Cafe_Kiss.wav"]
+
+
+def test_a_family_past_the_pool_folder_cap_splits(tmp_path):
+    """A Pool folder lists 256 entries (manual p.21, v186): the profile's files_per_folder
+    (120) sends a family past it on into numbered siblings, and no folder the render writes
+    in the Pool holds more than 256."""
+    root = tmp_path / "m"
+    entries = []
+    for i in range(300):
+        p = root / "KICKS" / "kicks" / f"Qzv_{i:03d}.wav"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        sf.write(str(p), np.full(64, 0.1 + i / 1000, dtype="float32"), SR, subtype="PCM_16")
+        entries.append(dict(family="kicks", out=f"kicks/{p.name}", src=f"Acme/{p.name}",
+                            out_md5=hashlib.md5(p.read_bytes()).hexdigest()))
+    (root / "manifest.json").write_text(json.dumps(dict(
+        fourier_manifest=2, generated="2026-12-01T00:00:00Z",
+        categories={"KICKS": {"entries": entries, "files": 300}})))
+    held: dict[str, set[str]] = {}
+    for path in R.card_paths(root, _dev()):
+        parts = path.split("/")
+        for i in range(3, len(parts)):          # every folder under /ALM022/Pool
+            held.setdefault("/".join(parts[:i]), set()).add(parts[i])
+    counts = {k: len(v) for k, v in held.items()}
+    kicks = {k.rsplit("/", 1)[1]: n for k, n in counts.items() if "/01_KICKS/" in k}
+    assert kicks == {"kicks": 120, "kicks-2": 120, "kicks-3": 60}
+    assert max(counts.values()) <= 256 and _dev().files_per_folder <= 256
 
 
 def test_the_same_master_gives_the_same_banks(rendered, tmp_path):
