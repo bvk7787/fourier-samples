@@ -1,0 +1,330 @@
+"""A small fake ALM Squid Salmple that acts on a synced stick the way the evidence says the real
+module does, for tests/test_squid_module_sim.py.
+
+The evidence, cited at each behaviour:
+  manual   the ALM022 manual v0.7 (firmware 188), printed pages
+  meta     fourier.devices.squid_meta, the port of SquidManager's metadata code
+  sticks   real banks parsed on 2026-12-02: the module's own saves (all 8 channels, an empty one
+           a 1900-byte WAV, version 0x12345674 chunks, speed 32750 on every channel, cue sets
+           end to end) and plain WAVs with no busy chunk that load
+  changelog the firmware release notes (64 cue sets in v88, bad cue points trimmed)
+  guess    no evidence: the simplest behaviour that fits; the report lists these
+
+Only the module's file effects are modelled. Nothing here plays audio.
+"""
+from __future__ import annotations
+
+import os
+import shutil
+import struct
+from dataclasses import dataclass, replace
+from pathlib import Path
+
+import numpy as np
+
+from fourier.devices import squid_meta as SM
+
+SPEED_SAVED = 32750          # sticks: every channel of a module save, channels 1 to 5 too
+EMPTY_SIZE = 1900            # sticks: an empty channel's WAV
+EMPTY_VERSION = 0x12345674   # sticks: the version its 1848-byte chunk carries (layout 186)
+# guess: the module has no clock, so its files get one fixed FAT time (FatFs without an RTC);
+# what matters is only that it isn't the time a computer wrote the file
+MODULE_MTIME = 1_577_836_800  # 2020-01-01 00:00:00, an even second as FAT stores it
+MAX_SETS = 16                # manual p.20, the default set included
+MAX_BANKS = 99               # manual p.19
+POOL_ENTRIES = 256           # manual p.21, per Pool folder
+
+
+@dataclass
+class Chan:
+    """One channel in the module's RAM: the name it shows and saves under, its audio and its
+    settings."""
+    name: str
+    samples: np.ndarray
+    meta: SM.SquidChannel
+
+
+def _bank_dir(alm: Path, set_name: str | None, bank: int) -> Path:
+    # manual p.22: the default set's banks sit in /ALM022, a named set's in "Set <name>"
+    return (alm / set_name if set_name else alm) / f"Bank {bank}"
+
+
+def _wavs(folder: Path) -> list[Path]:
+    try:
+        return sorted(p for p in folder.iterdir() if p.is_file() and not p.name.startswith(".")
+                      and p.suffix.lower() == ".wav")
+    except OSError:
+        return []
+
+
+def channel_file(bank: Path, ch: int) -> Path | None:
+    """The file the module loads into channel ch (1 to 8): the WAV in the numbered folder, else
+    Chan-00x.wav in the bank folder (manual p.22). guess: names compare ignoring case, as FAT."""
+    got = _wavs(bank / str(ch))
+    if got:
+        return got[0]
+    want = f"chan-{ch:03d}.wav"
+    return next((p for p in _wavs(bank) if p.name.lower() == want), None)
+
+
+def empty_wav(index: int) -> bytes:
+    """An empty channel's file as the module saves it (sticks): a 44-byte PCM header with no
+    data, then a 1848-byte layout 186 busy chunk. Its fields are a fresh channel's (meta)."""
+    chunk = bytearray(SM.SIZE_186)
+
+    def put(name, fmt, value, extra=0):
+        struct.pack_into(fmt, chunk, SM.L186[name][0] + extra, value)
+
+    put("signature", "<I", EMPTY_VERSION)
+    put("speed", "<H", SPEED_SAVED)
+    put("level", "<H", 19660)
+    for name in ("channel_source", "rec_dest", "choke"):
+        put(name, "<B", index)
+    put("cue_count", "<B", 1)                       # one (0, 0, 0) set (sticks)
+    head = (b"RIFF" + struct.pack("<I", 36) + b"WAVE" + b"fmt "
+            + struct.pack("<IHHIIHH", 16, 1, 1, SM.SAMPLE_RATE, SM.SAMPLE_RATE * 2, 2, 16)
+            + b"data" + struct.pack("<I", 0))
+    out = head + b"busy" + struct.pack("<I", len(chunk)) + bytes(chunk)
+    assert len(out) == EMPTY_SIZE
+    return out
+
+
+def end_to_end(sets: list[SM.CueSet]) -> list[SM.CueSet]:
+    """Cue sets as a module save leaves them (sticks: each ends where the next starts). guess:
+    a set the next one doesn't start after keeps its end, as a trimmed bad cue would
+    (changelog v88)."""
+    out = []
+    for i, c in enumerate(sets):
+        nxt = sets[i + 1].start if i + 1 < len(sets) else None
+        end = nxt if nxt is not None and nxt > c.start else c.end
+        out.append(SM.CueSet(c.start, min(max(c.loop, c.start), max(end - 2, c.start)), end))
+    return out
+
+
+class Module:
+    """The module and its USB stick: alm is the stick's /ALM022 folder. Every folder it writes
+    into is kept in `touched` (relative to alm), so a test knows what is the user's now."""
+
+    def __init__(self, alm: Path, mtime: float | None = MODULE_MTIME):
+        self.alm = Path(alm)
+        self.mtime = mtime
+        self.ram: list[Chan | None] = [None] * 8
+        self.bank_name = ""
+        self.touched: set[str] = set()
+
+    # --- what the module reads ----------------------------------------------------------
+
+    def load_bank(self, set_name: str | None, bank: int) -> None:
+        """LOAD: every channel from a bank (manual p.20), and its info.txt name (p.22)."""
+        bdir = _bank_dir(self.alm, set_name, bank)
+        for ch in range(1, 9):
+            f = channel_file(bdir, ch)
+            self.ram[ch - 1] = self._read(f, ch - 1) if f else None
+        info = bdir / "info.txt"
+        self.bank_name = info.read_bytes()[:8].decode("ascii", "replace") if info.exists() else ""
+
+    def load_pool(self, ch: int, rel: str) -> None:
+        """LOAD a Pool file (Pool/<rel>) into channel ch (manual p.21)."""
+        self.ram[ch - 1] = self._read(self.alm / "Pool" / rel, ch - 1)
+
+    def _read(self, path: Path, index: int) -> Chan | None:
+        samples, meta, _ = SM.read_wav(path, index)
+        if not len(samples):
+            return None                             # an empty channel's file
+        if meta is None:                            # meta: markers become cue sets (p.14)
+            meta = SM.SquidChannel.new(index, len(samples), SM.wav_markers(path))
+        meta.channel_index = index
+        return Chan(path.name, samples[:SM.MAX_FRAMES], meta)
+
+    # --- what the module writes ---------------------------------------------------------
+
+    def _stamp(self, path: Path) -> None:
+        if self.mtime is not None:
+            os.utime(path, (self.mtime, self.mtime))
+
+    def _write_channel(self, bdir: Path, ch: int, c: Chan | None) -> None:
+        folder = bdir / str(ch)
+        folder.mkdir(parents=True, exist_ok=True)
+        # guess: a save leaves one WAV in the channel's folder, under the channel's name
+        name = c.name if c else f"chan-{ch:03d}.wav"   # sticks: the module's own name, lower case
+        for old in _wavs(folder):
+            if old.name != name:
+                old.unlink()
+        dest = folder / name
+        if c is None:
+            dest.write_bytes(empty_wav(ch - 1))         # sticks: 1900 bytes
+        else:
+            meta = c.meta
+            sets = meta.cue_sets or [SM.CueSet(0, 0, 2 * len(c.samples))]
+            # manual p.23: saved files are clipped to their start and end points, the min and
+            # max cue when cue sets are used
+            lo, hi = min(s.start for s in sets) // 2, max(s.end for s in sets) // 2
+            hi = hi if hi > lo else len(c.samples)
+            samples = c.samples[lo:hi]
+            sets = [SM.CueSet(*(max(0, min(v - 2 * lo, 2 * len(samples))) for v in s)) for s in sets]
+            meta = replace(meta, cue_sets=end_to_end(sets), end_of_data=2 * len(samples),
+                           speed=SPEED_SAVED, channel_index=ch - 1,
+                           cur_cue_set=min(meta.cur_cue_set, len(sets) - 1))
+            SM.write_wav(dest, samples, meta)           # meta: the busy chunk after the audio
+        self._stamp(dest)
+
+    def save_bank(self, set_name: str | None, bank: int, tweak=None) -> Path:
+        """SAVE (manual p.20): the bank loaded, then all 8 channels written back into
+        Bank N/1..8 with their settings. info.txt is kept (guess: SAVE doesn't rename).
+        tweak(ram) changes the channels in RAM first, as playing with the panel would."""
+        self.load_bank(set_name, bank)
+        if tweak:
+            tweak(self.ram)
+        return self._save(set_name, bank)
+
+    def _save(self, set_name: str | None, bank: int) -> Path:
+        bdir = _bank_dir(self.alm, set_name, bank)
+        bdir.mkdir(parents=True, exist_ok=True)
+        for ch in range(1, 9):
+            self._write_channel(bdir, ch, self.ram[ch - 1])
+        info = bdir / "info.txt"
+        if not info.exists() and self.bank_name:        # guess: a new bank gets RAM's name
+            info.write_bytes(self.bank_name.encode("ascii", "replace"))
+            self._stamp(info)
+        self.touched.add(bdir.relative_to(self.alm).as_posix())
+        return bdir
+
+    def new_bank(self, set_name: str | None, from_bank: tuple[str | None, int] | None = None) -> int:
+        """SAVE into the next free bank number of a set (guess: one past the highest; the
+        changelog's "saved as"), from what's in RAM or from_bank loaded first."""
+        if from_bank:
+            self.load_bank(*from_bank)
+        base = self.alm / set_name if set_name else self.alm
+        nums = [int(p.name[5:]) for p in base.glob("Bank *") if p.name[5:].isdigit()]
+        n = max(nums, default=0) + 1
+        assert n <= MAX_BANKS
+        self._save(set_name, n)
+        return n
+
+    def edit_settings(self, path: Path, **fields) -> None:
+        """A channel's settings changed and saved (SAVE 1, manual p.20): only its busy chunk
+        changes, and only that file is rewritten. Default edit: a longer decay."""
+        path = Path(path)
+        index = int(path.parent.name) - 1 if path.parent.name.isdigit() else 0
+        samples, meta, _ = SM.read_wav(path, index)
+        if meta is None:
+            meta = SM.SquidChannel.new(index, len(samples), SM.wav_markers(path))
+        for k, v in (fields or {"decay": (meta.decay + 6553) % 65536}).items():
+            setattr(meta, k, v)
+        meta.speed = SPEED_SAVED
+        SM.write_wav(path, samples, meta)
+        self._stamp(path)
+        self.touched.add(path.parent.parent.relative_to(self.alm).as_posix())
+
+
+# --- what the user does on a computer ------------------------------------------------------
+
+def delete_bank(alm: Path, set_name: str | None, bank: int) -> None:
+    shutil.rmtree(_bank_dir(Path(alm), set_name, bank))
+
+
+def rename_bank(alm: Path, set_name: str | None, bank: int, to: int) -> str:
+    """A bank folder renamed by hand; returns the new folder, relative to alm."""
+    src = _bank_dir(Path(alm), set_name, bank)
+    dst = _bank_dir(Path(alm), set_name, to)
+    src.rename(dst)
+    return dst.relative_to(alm).as_posix()
+
+
+def rename_info(alm: Path, set_name: str | None, bank: int, name: str, newline: bool = True) -> str:
+    """info.txt rewritten in a text editor (manual p.22: its first 8 ASCII characters name the
+    bank; sticks: a trailing newline and more than 8 characters both load)."""
+    bdir = _bank_dir(Path(alm), set_name, bank)
+    (bdir / "info.txt").write_bytes(name.encode("ascii") + (b"\n" if newline else b""))
+    return bdir.relative_to(alm).as_posix()
+
+
+def plain_wav(path: Path, frames: int = 2205, seed: int = 0) -> None:
+    """A 16-bit mono 44.1 kHz WAV with no busy chunk (sticks: such files load)."""
+    rng = np.random.default_rng(seed)
+    data = (rng.standard_normal(frames) * 3000).astype("<i2").tobytes()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"RIFF" + struct.pack("<I", 36 + len(data)) + b"WAVE" + b"fmt "
+                     + struct.pack("<IHHIIHH", 16, 1, 1, SM.SAMPLE_RATE, SM.SAMPLE_RATE * 2, 2, 16)
+                     + b"data" + struct.pack("<I", len(data)) + data)
+
+
+def add_own_set(alm: Path, name: str, banks: int = 1) -> str:
+    """The user's own bank set (manual p.22: "Set <name>"), made on a computer: plain WAVs in
+    numbered folders and an info.txt per bank."""
+    for b in range(1, banks + 1):
+        bdir = Path(alm) / f"Set {name}" / f"Bank {b}"
+        for ch in (1, 2):
+            plain_wav(bdir / str(ch) / f"{name}_{b:02d}{ch}.wav", seed=b * 10 + ch)
+        (bdir / "info.txt").write_bytes(f"{name[:5]} {b}".encode("ascii"))
+    return f"Set {name}"
+
+
+def fat_touch(root: Path, fold: bool = True) -> None:
+    """What a FAT copy of the stick (to a computer and back) does to every path under root:
+    times to FAT's 2 s (an even second, rounded down), and, with fold, names folded to lower
+    case. A real FAT stick then finds a folder under either spelling; here each folded folder
+    keeps a link under its old spelling, which listings skip as the code skips links. Files
+    get no such link, so a path spelled the old way to a file is missing here where FAT would
+    open it: a test that reads one by its old spelling fails here first."""
+    root = Path(root)
+    for dp, _dns, fns in os.walk(root):
+        for f in fns:
+            p = Path(dp) / f
+            if p.is_symlink():
+                continue
+            t = int(p.stat().st_mtime) // 2 * 2
+            t = t - 2 if t == int(p.stat().st_mtime) else t   # always moves, as a copy would
+            os.utime(p, (t, t))
+    if not fold:
+        return
+    for dp, dns, fns in os.walk(root, topdown=False):
+        for f in fns:
+            p = Path(dp) / f
+            if not p.is_symlink() and f != f.lower():
+                st = p.stat()
+                p.rename(p.with_name(f.lower()))
+                os.utime(p.with_name(f.lower()), (st.st_atime, st.st_mtime))
+        for d in dns:
+            p = Path(dp) / d
+            if not p.is_symlink() and d != d.lower():
+                p.rename(p.with_name(d.lower()))
+                os.symlink(d.lower(), p)
+
+
+# --- what the module can load --------------------------------------------------------------
+
+def unloadable(alm: Path) -> list[str]:
+    """What on the stick the module couldn't load as Fourier or the user meant it: more than
+    16 bank sets (p.20), more than 99 banks in a set (p.19), a channel folder holding more than
+    one WAV (p.22 gives one per folder; guess: which one loads is undefined), a bank WAV that
+    isn't 16-bit mono 44.1 kHz with a busy chunk squid_meta reads (p.22, meta), and a Pool
+    folder over 256 entries (p.21). [] when there's none."""
+    alm = Path(alm)
+    bad = []
+    sets = [p for p in alm.iterdir() if p.is_dir() and not p.is_symlink()
+            and p.name.lower().startswith("set ")]
+    if len(sets) + 1 > MAX_SETS:
+        bad.append(f"{len(sets) + 1} bank sets")
+    for base in [alm, *sets]:
+        banks = [p for p in base.iterdir() if p.is_dir() and not p.is_symlink()
+                 and p.name.lower().startswith("bank ")]
+        if len(banks) > MAX_BANKS:
+            bad.append(f"{base.name}: {len(banks)} banks")
+        for b in banks:
+            for ch in range(1, 9):
+                wavs = _wavs(b / str(ch))
+                rel = (b / str(ch)).relative_to(alm).as_posix()
+                if len(wavs) > 1:
+                    bad.append(f"{rel}: {len(wavs)} WAVs")
+                for w in wavs:
+                    try:
+                        SM.read_wav(w, ch - 1)
+                    except ValueError as e:
+                        bad.append(f"{rel}/{w.name}: {e}")
+    pool = alm / "Pool"
+    for dp, dns, fns in os.walk(pool):
+        n = len([x for x in dns + fns if not x.startswith(".")])
+        if n > POOL_ENTRIES:
+            bad.append(f"{Path(dp).relative_to(alm).as_posix()}: {n} entries")
+    return bad
