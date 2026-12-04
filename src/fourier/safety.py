@@ -141,13 +141,56 @@ def _split(p: Path) -> tuple[Path, tuple[str, ...]]:
 
 def name_key(name: str) -> str:
     """A broad key for names a card may take as one: NFC, then str.casefold. Card file systems
-    fold differently (FAT a-z and Latin-1, exFAT and APFS all of Unicode, macOS lists FAT names
-    decomposed), so the key only finds candidates, folding more than any of them ("ß" is
-    "ss"), and the card itself says whether two spellings are one file (_same_file). Where no
-    file can be asked, records alone, matching more only makes a sync more cautious. Dotless ı
-    keys as i: exFAT upper-cases it to I, and casefold alone keeps it apart."""
+    fold differently (FAT a-z and Latin-1, exFAT Cyrillic and Latin Extended-A too, macOS lists
+    their names decomposed), so the key only finds candidates, folding more than any of them
+    ("ß" is "ss", dotless ı is i), and the card itself says whether two spellings are one file
+    (_same_file). Where no file can be asked, records alone, matching more only makes a sync
+    more cautious."""
     name = unicodedata.normalize("NFC", name).replace("\u0131", "i")
     return unicodedata.normalize("NFC", name.casefold())
+
+
+def card_fold(name: str) -> str:
+    """A name as exFAT looks it up, which folds more than FAT: NFC, then each character upper-
+    cased one to one, except ß, ı, ſ and µ, which it keeps apart from ss, i, s and Μ (macOS's
+    exfat driver on a real volume; its msdos driver folds only a-z and Latin-1). Two render
+    names with one card_fold are one file on an exFAT card."""
+    return "".join(u if len(u := c.upper()) == 1 and c not in "\u00df\u0131\u017f\u00b5" else c
+                   for c in unicodedata.normalize("NFC", name))
+
+
+def remove_card_file(path) -> bool:
+    """Remove a file on a card as the card listed it. A file already gone is done: macOS
+    removes a "._" twin itself when the file beside it is replaced or removed. One the card
+    still lists that can't be opened by that spelling is tried precomposed (NFC): macOS lists
+    an exFAT name decomposed and may look it up precomposed. A disk that keeps the two apart
+    never lists a name it can't open, so no other file is taken. True when one went."""
+    p = Path(path)
+    try:
+        os.remove(p)
+        return True
+    except FileNotFoundError:
+        pass
+    nfc = p.with_name(unicodedata.normalize("NFC", p.name))
+    try:
+        if nfc == p or p.name not in os.listdir(p.parent):
+            return False
+        os.remove(nfc)
+        return True
+    except FileNotFoundError:
+        return False
+
+
+APPLE_DOUBLE = b"\x00\x05\x16\x07"     # the first bytes of a "._" twin macOS writes
+
+
+def _apple_double(p) -> bool:
+    """Whether p is an AppleDouble file (a "._" twin macOS wrote), by its first 4 bytes."""
+    try:
+        with open(p, "rb") as f:
+            return f.read(4) == APPLE_DOUBLE
+    except OSError:
+        return False
 
 
 def _same_file(dest, a: str, b: str) -> bool:
@@ -819,20 +862,40 @@ class SyncPlan:
 
     def junk(self) -> list[str]:
         """The "._" twins, .DS_Store files and stopped copies a sync sweeps (relative to
-        dest): in its roots, its banks and the top of the set folders it made."""
-        bad = lambda fn: fn.startswith("._") or fn == ".DS_Store" or (   # noqa: E731
-            fn.startswith(".") and fn.endswith(CARD_TMP))
-        out = [f"{rel}/{fn}".lstrip("/") for _dp, rel, fns in walk_roots(self.dest, self.roots)
-               for fn in fns if bad(fn)]
+        dest): any in its roots and its banks, and the twin of each folder of Fourier's that
+        sits outside them: a root ("Pool/._Fourier"), a set it made ("._Set F-Kit") and a bank
+        in one ("Set F-Kit/._Bank 2"), and, without roots, the card folder ("../._Fourier").
+        macOS gives every file and folder it writes on FAT or exFAT a "._" twin. A "._" file is
+        taken only when it is one (AppleDouble, by its first bytes), and a folder's only while
+        the folder is there: one of the user's, or a file of theirs named "._", stays."""
+        def bad(path: Path) -> bool:
+            fn = path.name
+            if fn.startswith("._"):
+                return _apple_double(path)
+            return fn == ".DS_Store" or (fn.startswith(".") and fn.endswith(CARD_TMP))
+        out = [f"{rel}/{fn}".lstrip("/") for dp, rel, fns in walk_roots(self.dest, self.roots)
+               for fn in fns if bad(Path(dp) / fn)]
         for b in sorted(self.clean_banks | set(self.new_banks)):
-            out += [f for f in _folder_files(self.dest / b, self.dest) if bad(Path(f).name)]
-        for name in self.set_names:
-            if self.find(name, self.own_sets()):
-                try:
-                    out += [f"{name}/{e.name}" for e in os.scandir(self.dest / name)
-                            if e.is_file(follow_symlinks=False) and bad(e.name)]
-                except OSError:
-                    pass
+            out += [f for f in _folder_files(self.dest / b, self.dest) if bad(self.dest / f)]
+
+        def twin(folder: str, name: str) -> list[str]:   # folder/._name, name a folder there
+            t = self.dest / folder / f"._{name}"
+            ok = (self.dest / folder / name).is_dir() and t.is_file() and _apple_double(t)
+            return [f"{folder}/._{name}".lstrip("/")] if ok else []
+        for s in _folders(self.dest):
+            if self.find(s, self.own_sets()):
+                out += twin("", s)
+                for b in _folders(self.dest / s):
+                    if self.find(f"{s}/{b}", self.own_banks()):
+                        out += twin(s, b)
+                out += [f"{s}/{e.name}" for e in os.scandir(self.dest / s)
+                        if e.is_file(follow_symlinks=False) and not e.name.startswith("._")
+                        and bad(Path(e.path))]
+        for r in self.roots:
+            head, _, name = r.strip("/").rpartition("/")
+            out += twin(head, name)
+        if not self.roots and _resolve(self.dest) != _resolve(self.volume):
+            out += twin("..", self.dest.name)
         return sorted(set(out))
 
     def scope_files(self) -> dict[str, Path]:
@@ -903,6 +966,15 @@ def plan_sync(device_id: str, render_dir, rendered: dict, dest, volume, delete: 
     if outside:
         raise UnsafePath(f"the render holds files outside the folders {device_id} owns on the "
                          f"card ({', '.join(roots)}), e.g. {outside[0]}: render it again")
+    # the render's names are its files, each copied as itself; two an exFAT card opens as one
+    # file would be written one over the other (Fourier names a device's files apart: a render
+    # made elsewhere, or by hand, can hold them)
+    one: dict[str, str] = {}
+    for rel in sorted(rendered):
+        other = one.setdefault(card_fold(rel), rel)
+        if other != rel:
+            raise UnsafePath(f"the render holds {other} and {rel}, which a card can open as one "
+                             f"file, so one would be written over the other: render it again")
     plan = SyncPlan(device_id, render_dir, dest, volume, rendered, delete, roots)
     on_card = card_files(dest, roots)
     # a card's file system usually ignores case: a render's "Kick.wav" is the card's "kick.wav",

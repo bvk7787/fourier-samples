@@ -12,6 +12,14 @@ from fourier.packs.ratings import (
 )
 from fourier.packs.review import REVIEW_DIR, REVIEW_INDEX
 
+
+@pytest.fixture(autouse=True)
+def _clap_model_present(monkeypatch):
+    """The builds here stand in for curation, so they need no CLAP model (a build without one
+    stops before curating)."""
+    monkeypatch.setattr("fourier.cli.enrich.clap_model_missing", lambda: False, raising=False)
+
+
 QUIET = lambda *_: None  # noqa: E731
 
 SD_SRC = "/lib/SampleLibrary/V/P/SD 1.wav"

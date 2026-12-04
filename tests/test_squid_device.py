@@ -737,7 +737,7 @@ def test_finder_files_dont_keep_a_set_the_render_dropped(tmp_path, stick):
     alm, render = stick
     assert _sync(tmp_path, alm, render).exit_code == 0
     (alm / "Set F-Jungle" / ".DS_Store").write_bytes(b"finder")
-    (alm / "Set F-Jungle" / "._Bank 1").write_bytes(b"finder")
+    (alm / "Set F-Jungle" / "._Bank 1").write_bytes(b"\x00\x05\x16\x07finder")
     _drop(render, "Set F-Jungle")
     r = _sync(tmp_path, alm, render, "--delete")
     assert r.exit_code == 0, r.output

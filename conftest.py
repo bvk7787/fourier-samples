@@ -20,7 +20,7 @@ import tempfile  # noqa: E402
 WORKER = os.environ.get("PYTEST_XDIST_WORKER", "main")
 # the FOURIER_* variables a test run may take from outside: test inputs, never the user's setup
 TEST_INPUTS = {"FOURIER_MANUALS_DIR", "FOURIER_GOLDEN", "FOURIER_TEST_SONONYM_DB",
-               "FOURIER_TEST_HF_CACHE"}
+               "FOURIER_TEST_HF_CACHE", "FOURIER_TEST_REAL_CARD"}
 
 
 def _isolate() -> Path:

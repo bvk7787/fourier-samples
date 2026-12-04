@@ -272,11 +272,13 @@ def sync(device_id, volume, render_dir, delete, dry_run, force, overwrite_change
 
     VOLUME must be where the card is mounted (/Volumes/M8, /media/<you>/M8), or a card an
     earlier sync wrote to; --force takes any other folder. Copies into <VOLUME><card_dir>
-    (M8: /Samples/Fourier) file by file, each through a temporary file, and without
-    extended attributes, so macOS writes no "._" AppleDouble twins onto the FAT/exFAT card
-    (they show up in the device's browser as .wav files that fail to load). Dotfiles
-    (the render marker, .DS_Store) are skipped, any "._" file under the target is removed,
-    and the audio file count on the card is checked against the render.
+    (M8: /Samples/Fourier) file by file, each through a temporary file, without extended
+    attributes. macOS still gives every file and folder it writes on a FAT or exFAT card a "._"
+    AppleDouble twin (they show up in the device's browser as .wav files that fail to load):
+    the sync removes the twins of Fourier's files and folders, and never one of yours, nor a
+    "._" file that isn't an AppleDouble twin. Dotfiles
+    (the render marker, .DS_Store) are skipped, and the audio file count on the card is
+    checked against the render.
 
     A profile with paths.roots (the Squid Salmple's Pool/Fourier under /ALM022) owns only those
     folders in the card folder: the sync lists, copies, deletes and sweeps inside them, keeps
@@ -364,7 +366,7 @@ def sync(device_id, volume, render_dir, delete, dry_run, force, overwrite_change
     roots = tuple(dev.roots or ())
     from ..platforms import is_volume_root, mount_points
     from ..safety import (CARD_MARK, CARD_TMP, UnsafePath, check_card_dest, empty_folders_left,
-                          mark_dir, plan_sync, record_sync)
+                          mark_dir, plan_sync, record_sync, remove_card_file)
     if not (force or is_volume_root(volume) or (mark_dir(dest, roots) / CARD_MARK).exists()):
         mounted = ", ".join(str(m) for m in mount_points()) or "none found"
         stop(f"{volume} doesn't look like a card: it isn't a mounted volume (mounted now: {mounted}) "
@@ -415,17 +417,16 @@ def sync(device_id, volume, render_dir, delete, dry_run, force, overwrite_change
         for rel in plan.copy:
             copy_file_whole(_os.path.join(render_dir, rel),     # over the card's spelling of it
                             _os.path.join(dest, plan.card_names.get(rel, rel)), CARD_TMP)
-        for rel in plan.delete:
-            _os.remove(_os.path.join(dest, rel))
+        for rel in plan.delete:         # (one already gone is done)
+            remove_card_file(_os.path.join(dest, rel))
     except OSError as e:
         from ._app import say_unwritable
         if say_unwritable(f"fourier sync {device_id}", e):
             raise SystemExit(1) from None
         stop(f"copy failed: {e}")
     junk = 0
-    for rel in plan.junk():             # inside Fourier's folders, banks and sets only
-        _os.remove(_os.path.join(dest, rel))
-        junk += 1
+    for rel in plan.junk():             # Fourier's folders, banks and sets, and their twins
+        junk += remove_card_file(_os.path.join(dest, rel))
     if delete or plan.delete:   # the folders this delete, or one that stopped, left empty
         empty_folders_left(dest, plan.delete + plan.gone, roots, removable=plan.removable)
     is_audio = lambda f: f.lower().endswith((".wav", ".aif", ".aiff")) and not f.startswith(".")

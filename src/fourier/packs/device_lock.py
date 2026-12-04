@@ -32,6 +32,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..places import lock_dir
+from ..safety import card_fold, name_key   # two names a disk or card may take as one file are one name
 
 LOCK_DIR = lock_dir()    # $FOURIER_LOCK_DIR, else <[output] publish>/devices (fourier/places.py)
 LOCK_VERSION = 1
@@ -53,7 +54,7 @@ class Lock:
     fmt: dict = field(default_factory=dict)  # sample_rate / bit_depth / mono the audio was rendered at
 
     def taken(self) -> set[str]:
-        return {v["path"].lower() for v in self.files.values()}
+        return {name_key(v["path"]) for v in self.files.values()}
 
 
 def lock_path(device_id: str, lock_dir: Path | None = None) -> Path:
@@ -174,7 +175,7 @@ def _unique(rel: str, taken: set[str], limit_len: int | None, prefix_len: int,
             name_len: int | None = None) -> str:
     """rel, or rel with _2, _3 ... (trimming the stem to stay within the path limit, and
     within name_len for the file name when given)."""
-    if rel.lower() not in taken:
+    if name_key(rel) not in taken:
         return rel
     head, name = rel.rsplit("/", 1) if "/" in rel else ("", rel)
     stem, ext = os.path.splitext(name)
@@ -187,7 +188,7 @@ def _unique(rel: str, taken: set[str], limit_len: int | None, prefix_len: int,
         if name_len:
             s = s[:max(1, name_len - len(ext) - len(suffix))]
         cand = f"{head}/{s}{suffix}{ext}" if head else f"{s}{suffix}{ext}"
-        if cand.lower() not in taken:
+        if name_key(cand) not in taken:
             return cand
     raise RuntimeError(f"could not find a free name for {rel}")
 
@@ -273,12 +274,41 @@ def _follow_moves(files: list[MasterFile], locked: dict, unmatched: list[str]) -
     return out
 
 
+class LockClash(RuntimeError):
+    """A device lock holding two paths a card opens as one file."""
+
+
+def check_lock(lock: Lock) -> None:
+    """Stop when the lock holds two paths a card opens as one file (safety.card_fold): an older
+    Fourier named files apart by lower(), which keeps a name and its decomposed spelling apart.
+    Every render and sync of them would write one over the other."""
+    import unicodedata
+    seen: dict[str, tuple[str, str]] = {}
+    for k, v in sorted(lock.files.items()):
+        p = v.get("path") or ""
+        if card_fold(p) not in seen:
+            seen[card_fold(p)] = (k, p)
+            continue
+        k0, p0 = seen[card_fold(p)]
+        how = (" (one name, written precomposed and decomposed)"
+               if unicodedata.normalize("NFC", p) == unicodedata.normalize("NFC", p0) else "")
+        raise LockClash(
+            f"{lock.device}'s device lock ({lock_path(lock.device)}) holds {p0} and {p}{how}, "
+            f"which a card opens as one file, so every render and sync would write one over the "
+            f"other. An older Fourier named them; no command fixes a lock yet. In that file's "
+            f"\"files\", delete the entry \"{k}\" or \"{k0}\" (keep the one whose sound your "
+            f"songs on the device play), then render again: the other file gets a new name. "
+            f"Nothing was rendered.")
+
+
 def assign(files: list[MasterFile], lock: Lock | None, fresh_name, limit_len: int | None = None,
            prefix_len: int = 0, name_len: int | None = None,
            folder_limit: int | None = None) -> Assignment:
     """Map master files to device paths. `fresh_name(f)` proposes a path for a new file.
     name_len: a "_2" that makes a name unique keeps it within this length. folder_limit: a
     new file goes to the first of its folder and its numbered siblings with room."""
+    if lock:
+        check_lock(lock)
     locked = lock.files if lock else {}
     taken = lock.taken() if lock else set()
     present = {f.key for f in files}
@@ -307,7 +337,7 @@ def assign(files: list[MasterFile], lock: Lock | None, fresh_name, limit_len: in
         if folder_limit and "/" in rel:
             d = rel.rsplit("/", 1)[0].lower()
             held[d] = held.get(d, 0) + 1
-        taken.add(rel.lower())
+        taken.add(name_key(rel))
         paths[f.key] = rel
         new.append(f.key)
     moved = set(rekeyed.values())

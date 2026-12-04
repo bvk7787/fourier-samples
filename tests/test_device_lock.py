@@ -71,6 +71,37 @@ def test_suffix_respects_path_limit():
     assert len(out) <= 30 and out.endswith("_2.wav") and out.lower() not in taken
 
 
+def test_names_a_disk_or_card_takes_as_one_go_to_two_files():
+    """APFS, FAT and exFAT open a name and its decomposed spelling as one file: two new files
+    never get such a pair (the render or the card would write one over the other), nor any
+    other pair the broad key (name_key) takes as one, Kiss.wav and Kiß.wav included."""
+    import unicodedata
+
+    from fourier.safety import name_key
+    files = [_mf("k1", "A/f/Kiss.wav"), _mf("k2", "A/f/Ki\u00df.wav"),
+             _mf("k3", unicodedata.normalize("NFC", "A/f/Café.wav")),
+             _mf("k4", unicodedata.normalize("NFD", "A/f/Café.wav"))]
+    paths = L.assign(files, None, _fresh).paths
+    assert len({name_key(p) for p in paths.values()}) == 4, paths
+    lock = L.Lock("d", "", files={"k": dict(path="A/f/Kiss.wav")})
+    assert L._unique("A/f/Ki\u00df.wav", lock.taken(), None, 0) == "A/f/Ki\u00df_2.wav"
+
+
+def test_a_lock_pinning_two_names_a_card_opens_as_one_stops_the_render():
+    """An older Fourier named files apart by lower(), so a lock can hold Café.wav precomposed and
+    decomposed, one file on the card: every sync would write one over the other. The render
+    stops, names both and the lock, and says which entry to delete."""
+    import unicodedata
+    nfc = unicodedata.normalize("NFC", "01_KICKS/fam/Café.wav")
+    lock = L.Lock("m8_tracker", "/Samples/Fourier", files={
+        "a": dict(path=nfc), "b": dict(path=unicodedata.normalize("NFD", nfc))})
+    with pytest.raises(L.LockClash) as e:
+        L.assign([_mf("a", "KICKS/fam/a.wav")], lock, _fresh)
+    msg = str(e.value)
+    assert msg.count("01_KICKS/fam/Caf") == 2 and "precomposed and decomposed" in msg
+    assert str(L.lock_path("m8_tracker")) in msg and '"b"' in msg and '"a"' in msg
+
+
 @pytest.mark.acceptance("A16")
 def test_release_render_locks_and_rebuilds_never_move_device_paths(tmp_path, monkeypatch):
     rel_root = tmp_path / "releases"

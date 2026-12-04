@@ -36,6 +36,7 @@ Upgrading from 0.1.2: run `fourier doctor` after the upgrade. A config line that
 - `phrases.csv` lists each phrase's tempo and the key its pack states (#43, #50). The why log gives a reason for every file left out, and each build lists its leavers and joiners in `<stamp>.changes.csv` (#61).
 - `fourier verify` fails a master that breaks a build rule: copies left in, two notes on one C, oversized retunes, loop bar math, kit slots, ratings (#52, #69).
 - `fourier sync --preview`. Syncing a master preview to a device that locks its paths warns, and `--delete` from one refuses unless `--preview` is given.
+- `scripts/real_card_check.sh` (macOS) runs the card-sync scenarios on real FAT32 and exFAT disk images; run it before merging a sync change.
 
 ### Changed
 
@@ -88,6 +89,8 @@ Upgrading from 0.1.2: run `fourier doctor` after the upgrade. A config line that
 - A rating saved with `review rate` while a build reads Live's tags is no longer lost.
 - Audio cache entries, and the master files linked to them, are read-only, so an edit saved into a master file no longer carries into later builds.
 - `render --max-mb` counts the Squid's bank sets: banks past the budget are left out, with a line saying so.
+- `fourier sync` to an exFAT card no longer stops on a file with an accented name. It also removes the AppleDouble "._" files macOS leaves beside the folders it writes on a FAT or exFAT card (only real AppleDouble files beside Fourier's own files and folders), and never treats two render files as one because their names look alike.
+- A device lock holding two names a card opens as one file stops the render with both paths and the lock entries to drop, where the sync used to refuse every time.
 
 ## [0.1.2] - 2026-10-07
 

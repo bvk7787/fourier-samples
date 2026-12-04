@@ -65,12 +65,14 @@ def _flat(r) -> str:
 
 
 def _md5s(root: Path) -> dict[str, str]:
-    """Every file under root (dotfiles too, links left out) and its md5."""
+    """Every file under root (dotfiles too, links and "._" twins left out) and its md5. On a
+    real card macOS writes a twin beside each file and folder and rewrites a folder's whenever
+    the folder changes, the user's included."""
     out = {}
     for dp, _dns, fns in os.walk(root):
         for f in fns:
             p = Path(dp) / f
-            if not p.is_symlink():
+            if not p.is_symlink() and not f.startswith("._"):
                 out[p.relative_to(root).as_posix()] = hashlib.md5(p.read_bytes()).hexdigest()
     return out
 
@@ -149,7 +151,8 @@ def test_the_sims_save_looks_like_the_modules(stick, tmp_path):
     alm, render, mod = stick
     assert _sync(tmp_path, alm, render).exit_code == 0
     bank = mod.save_bank("Set F-Kit", 1)
-    assert sorted(p.relative_to(bank).as_posix() for p in bank.rglob("*") if p.is_file())[:3] == [
+    assert sorted(p.relative_to(bank).as_posix() for p in bank.rglob("*")
+                  if p.is_file() and not p.name.startswith("._"))[:3] == [
         "1/chan-001.wav", "2/chan-002.wav", "3/Kick_A.wav"]
     empty = bank / "1" / "chan-001.wav"
     assert empty.stat().st_size == 1900 and SM.find_busy(empty.read_bytes())[:4] == bytes.fromhex("74563412")
@@ -163,6 +166,20 @@ def test_the_sims_save_looks_like_the_modules(stick, tmp_path):
 
 
 # --- 1. a bank Fourier wrote, saved on the module -------------------------------------------
+
+# what os.path.samefile said on real volumes, macOS's msdos and exfat drivers (2026-12)
+REAL_FOLDS = [("CAF\u00c9", "Caf\u00e9", True, True), ("KISS", "Kiss", True, True),
+              ("Cafe\u0301", "Caf\u00e9", True, True), ("Ki\u00df", "Kiss", False, False),
+              ("K\u0131ss", "Kiss", False, False), ("Ki\u017fs", "Kiss", False, False),
+              ("\u00b5u", "\u039cu", False, False), ("\u0431\u0430\u0441", "\u0411\u0430\u0441", False, True),
+              ("\u0161um", "\u0160um", False, True)]
+
+
+@pytest.mark.parametrize("a,b,fat,exfat", REAL_FOLDS)
+def test_the_sims_folds_are_the_real_drivers(a, b, fat, exfat):
+    assert (sim.FOLDS["fat"](a) == sim.FOLDS["fat"](b)) == fat
+    assert (sim.FOLDS["exfat"](a) == sim.FOLDS["exfat"](b)) == exfat
+
 
 @both
 def test_1_a_bank_saved_on_the_module_is_kept(stick, tmp_path, release, delete):
@@ -261,7 +278,7 @@ def test_5_a_users_set_made_after_the_sync_with_a_release_adding_a_set(stick, tm
     alm, render, mod = stick
     for i in range(11):
         sim.add_own_set(alm, f"Qzv{i}")
-    shutil.rmtree(alm / "Set Northwnd")
+    sim.rmtree(alm / "Set Northwnd")
     (render / "Set F-Melody").rename(tmp_path / "melody")    # release 1: three sets
     R.write_render_marker(render, "squid_salmple")
     assert _sync(tmp_path, alm, render).exit_code == 0
@@ -493,6 +510,34 @@ def test_7_a_name_the_card_lists_decomposed_is_the_renders(stick, tmp_path, monk
     assert plan.card_names[rel] == (KICKS / nfd).as_posix()
 
 
+def test_7_the_twins_macos_leaves_beside_fouriers_folders_go(stick, tmp_path, monkeypatch):
+    """macOS gives every file and folder it writes on FAT or exFAT a "._" twin. On real volumes
+    the sweep left the folders' ones: ALM022/._Set F-Jungle, Pool/._Fourier, Set F-Kit/._Bank 1.
+    A sync sweeps the twins of Fourier's files and folders, a --delete's removed set's too, and
+    never one of the user's."""
+    alm, render, mod = stick
+    users = [alm / "._Set Northwnd", alm / "Pool" / "._Acme", alm / "._Bank 1", alm / "._Pool"]
+    for u in users:
+        u.write_bytes(b"theirs")
+    sim.apple_double(monkeypatch, alm.parent)
+
+    def fouriers():                             # twins left of Fourier's files and folders
+        out = []
+        for p in alm.rglob("._*"):
+            beside = p.with_name(p.name[2:]).relative_to(alm).as_posix().casefold()
+            if beside.startswith("pool/fourier") or beside.split("/")[0] in FSETS:
+                out.append(p.relative_to(alm).as_posix())
+        return sorted(out)
+    _ok(_sync(tmp_path, alm, render))
+    assert fouriers() == [] and all(u.read_bytes() == b"theirs" for u in users)
+    shutil.rmtree(render / "Set F-Kit")
+    R.write_render_marker(render, "squid_salmple")
+    _ok(_sync(tmp_path, alm, render, "--delete"))
+    assert not (alm / "Set F-Kit").exists()
+    assert fouriers() == [] and all(u.read_bytes() == b"theirs" for u in users)
+    _loads(alm, mod)
+
+
 def test_5_the_pool_counts_what_the_squid_lists(stick, tmp_path):
     """Text files in Pool aren't listed (squid_check, the model of the loader, leaves them out),
     so they don't count toward 256: 250 WAVs, Acme and 10 notes take Pool/Fourier."""
@@ -542,6 +587,9 @@ def test_7_two_files_fourier_wrote_alike_keep_a_record_each(stick, tmp_path, mon
     alm, render, mod = stick
     shutil.copy(render / KICKS / "Kick_A.wav", render / KICKS / "Kiss_X.wav")
     shutil.copy(render / KICKS / "Kick_B.wav", render / KICKS / "Kiß_X.wav")
+    if os.path.samefile(render / KICKS / "Kiss_X.wav", render / KICKS / "Kiß_X.wav"):
+        pytest.skip("the render's own disk opens Kiss_X.wav and Kiß_X.wav as one file (a Mac's "
+                    "APFS folds ß), so the render can't hold both")
     R.write_render_marker(render, "squid_salmple")
     sim.fat_card(monkeypatch, fs)
     _ok(_sync(tmp_path, alm, render))
@@ -681,7 +729,7 @@ def test_10_an_older_layout_on_the_stick(stick, tmp_path, release, delete, newli
     assert _sync(tmp_path, alm, render).exit_code == 0
     mod.save_bank(None, 1)
     fb = alm / "Set F-Jungle" / "Bank 2"
-    shutil.rmtree(fb / "2")
+    sim.rmtree(fb / "2")
     sim.plain_wav(fb / "Chan-002.wav", seed=3)
     sim.rename_info(alm, "Set F-Jungle", 2, "OLD", newline=newline)
     r = _second_sync(tmp_path, alm, render, mod, release, delete,
@@ -697,8 +745,9 @@ def test_8_a_delete_killed_between_removes_then_the_next(stick, tmp_path, monkey
     _new_release(render, drop=("Set F-Jungle", "Set F-Kit"), swap=())
     real, n = os.remove, [0]
 
-    def dying(path, *a, **k):
-        if str(path).startswith(str(alm)):
+    def dying(path, *a, **k):               # (a real card's "._" twins go too: not counted)
+        if (os.path.realpath(path).startswith(os.path.realpath(alm))
+                and not Path(path).name.startswith("._")):
             if n[0] == 2:
                 raise Killed
             n[0] += 1

@@ -641,6 +641,69 @@ def test_a_preview_on_a_device_that_locks_its_paths_is_said_and_deletes_only_whe
     assert res.exit_code == 0 and "WARNING" not in _flat(res.output), res.output
 
 
+def test_a_twin_gone_or_listed_decomposed_is_swept_without_a_stop(env, no_rsync, monkeypatch):
+    """On a real exFAT card the sync stopped with a bug report: "._Café_X.wav doesn't exist".
+    macOS removes a "._" twin itself when the file beside it is replaced, and lists an exFAT name
+    decomposed while it looks names up precomposed. A twin already gone is swept; one listed
+    decomposed is removed under its precomposed spelling."""
+    import unicodedata
+    r = _render(env, files=("01_KICKS/fam/Caf\u00e9.wav",))
+    vol = env.tmp / "CARD"
+    vol.mkdir()
+    fam = vol / "Samples" / "Fourier" / "01_KICKS" / "fam"
+
+    def junk(plan):                             # as the card lists it
+        if fam.is_dir():
+            (fam / "._Caf\u00e9.wav").write_bytes(b"\x00\x05\x16\x07")
+        return ["01_KICKS/fam/" + unicodedata.normalize("NFD", "._Caf\u00e9.wav"),
+                "01_KICKS/fam/._gone.wav"]
+    monkeypatch.setattr(safety.SyncPlan, "junk", junk)
+    listdir = os.listdir
+
+    def listed(path="."):                       # the card lists the folder's names decomposed
+        names = listdir(path)
+        return [unicodedata.normalize("NFD", n) for n in names] if Path(path) == fam else names
+    monkeypatch.setattr(safety.os, "listdir", listed)
+    res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r), "--preview")
+    assert res.exit_code == 0, res.output
+    assert not (fam / "._Caf\u00e9.wav").exists() and (fam / "Caf\u00e9.wav").is_file()
+
+
+def test_two_render_names_a_card_opens_as_one_stop_the_sync(env, no_rsync):
+    """A render made on a disk that minds case can hold Kick_Z.wav and KICK_Z.wav: a card opens
+    them as one file, so the sync names both and copies nothing. Kiss_Z.wav and Kiß_Z.wav, which
+    FAT and exFAT keep apart, are two files on the card."""
+    vol = env.tmp / "CARD"
+    vol.mkdir()
+    for pair in (("Kick_Z.wav", "KICK_Z.wav"), ("Kiss_Z.wav", "Ki\u00df_Z.wav")):
+        r = _render(env, files=tuple(f"01_KICKS/fam/{n}" for n in pair))
+        if len(list((r / "01_KICKS" / "fam").iterdir())) < 2:
+            pytest.skip("the render's own disk opens the two names as one file (a Mac's APFS)")
+    r = _render(env, files=("01_KICKS/fam/Kick_Z.wav", "01_KICKS/fam/KICK_Z.wav"))
+    res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r), "--preview")
+    out = _flat(res.output)
+    assert res.exit_code == 1 and "KICK_Z.wav" in out and "Kick_Z.wav" in out, out
+    assert "Nothing was copied" in out and not list(vol.rglob("*.wav"))
+    r = _render(env, files=("01_KICKS/fam/Kiss_Z.wav", "01_KICKS/fam/Ki\u00df_Z.wav"))
+    res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r), "--preview")
+    assert res.exit_code == 0, res.output
+    assert sorted(p.name for p in vol.rglob("*.wav")) == ["Kiss_Z.wav", "Ki\u00df_Z.wav"]
+
+
+def test_the_twin_macos_leaves_beside_the_card_folder_goes(env, no_rsync, monkeypatch):
+    """Samples/._Fourier, the twin of the M8's card folder, is Fourier's; the user's twins and
+    the one beside Samples (the card's folder) stay."""
+    from . import squid_module_sim as sim
+    r = _render(env, files=("01_KICKS/fam/a.wav",))
+    vol = env.tmp / "CARD"
+    vol.mkdir()
+    (vol / "._Mine.wav").write_bytes(b"theirs")
+    sim.apple_double(monkeypatch, vol)
+    res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r), "--preview")
+    assert res.exit_code == 0, res.output
+    assert sorted(p.relative_to(vol).as_posix() for p in vol.rglob("._*")) == ["._Mine.wav", "._Samples"]
+
+
 def _rerender(r, rel, data):
     import time
     from fourier.packs.render import write_render_marker
@@ -1094,7 +1157,7 @@ def test_sync_delete_removes_only_the_folders_it_emptied(env, no_rsync):
     (card / "MySongs" / "wip").mkdir(parents=True)            # the user's own empty folders
     (card / "01_KICKS" / "my_empty").mkdir()
     (card / "09_QZV" / "mine").mkdir()                          # inside a folder the delete empties
-    (card / "03_PERC" / "deep" / "._d.wav").write_bytes(b"x")  # macOS's twin of a file that goes
+    (card / "03_PERC" / "deep" / "._d.wav").write_bytes(safety.APPLE_DOUBLE)  # macOS's twin of a file that goes
     r = _render(env, files=("01_KICKS/a.wav",))
     res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r), "--delete", "--preview")
     assert res.exit_code == 0, res.output
