@@ -22,6 +22,7 @@ from pathlib import Path
 
 import numpy as np
 
+from fourier.devices import squid_facts as SF
 from fourier.devices import squid_meta as SM
 from fourier.devices.squid_check import pool_listed
 
@@ -31,9 +32,9 @@ EMPTY_VERSION = 0x12345674   # sticks: the version its 1848-byte chunk carries (
 # guess: the module has no clock, so its files get one fixed FAT time (FatFs without an RTC);
 # what matters is only that it isn't the time a computer wrote the file
 MODULE_MTIME = 1_577_836_800  # 2020-01-01 00:00:00, an even second as FAT stores it
-MAX_SETS = 16                # manual p.20, the default set included
-MAX_BANKS = 99               # manual p.19
-POOL_ENTRIES = 256           # manual p.21, per Pool folder
+# the stick's counts and names (16 sets, 99 banks, 256 Pool entries, "Set ", "Bank ",
+# chan-00N.wav, info.txt) are the manual's, in fourier.devices.squid_facts
+CHANNELS = range(1, SF.CHANNELS + 1)
 
 
 @dataclass
@@ -47,7 +48,7 @@ class Chan:
 
 def _bank_dir(alm: Path, set_name: str | None, bank: int) -> Path:
     # manual p.22: the default set's banks sit in /ALM022, a named set's in "Set <name>"
-    return (alm / set_name if set_name else alm) / f"Bank {bank}"
+    return (alm / set_name if set_name else alm) / f"{SF.BANK_PREFIX}{bank}"
 
 
 def _wavs(folder: Path) -> list[Path]:
@@ -64,7 +65,7 @@ def channel_file(bank: Path, ch: int) -> Path | None:
     got = _wavs(bank / str(ch))
     if got:
         return got[0]
-    want = f"chan-{ch:03d}.wav"
+    want = SF.CHANNEL_FILE.format(ch)
     return next((p for p in _wavs(bank) if p.name.lower() == want), None)
 
 
@@ -118,15 +119,15 @@ class Module:
     def load_bank(self, set_name: str | None, bank: int) -> None:
         """LOAD: every channel from a bank (manual p.20), and its info.txt name (p.22)."""
         bdir = _bank_dir(self.alm, set_name, bank)
-        for ch in range(1, 9):
+        for ch in CHANNELS:
             f = channel_file(bdir, ch)
             self.ram[ch - 1] = self._read(f, ch - 1) if f else None
-        info = bdir / "info.txt"
+        info = bdir / SF.INFO_TXT
         self.bank_name = info.read_bytes()[:8].decode("ascii", "replace") if info.exists() else ""
 
     def load_pool(self, ch: int, rel: str) -> None:
         """LOAD a Pool file (Pool/<rel>) into channel ch (manual p.21)."""
-        self.ram[ch - 1] = self._read(self.alm / "Pool" / rel, ch - 1)
+        self.ram[ch - 1] = self._read(self.alm / SF.POOL_DIR / rel, ch - 1)
 
     def _read(self, path: Path, index: int) -> Chan | None:
         samples, meta, _ = SM.read_wav(path, index)
@@ -150,7 +151,7 @@ class Module:
         folder = bdir / str(ch)
         folder.mkdir(parents=True, exist_ok=True)
         # guess: a save leaves one WAV in the channel's folder, under the channel's name
-        name = c.name if c else f"chan-{ch:03d}.wav"   # sticks: the module's own name, lower case
+        name = c.name if c else SF.CHANNEL_FILE.format(ch)   # sticks: the module's own name, lower case
         for old in _wavs(folder):
             if old.name != name:
                 old.unlink()
@@ -184,9 +185,9 @@ class Module:
     def _save(self, set_name: str | None, bank: int) -> Path:
         bdir = _bank_dir(self.alm, set_name, bank)
         bdir.mkdir(parents=True, exist_ok=True)
-        for ch in range(1, 9):
+        for ch in CHANNELS:
             self._write_channel(bdir, ch, self.ram[ch - 1])
-        info = bdir / "info.txt"
+        info = bdir / SF.INFO_TXT
         if not info.exists() and self.bank_name:        # guess: a new bank gets RAM's name
             info.write_bytes(self.bank_name.encode("ascii", "replace"))
             self._stamp(info)
@@ -201,7 +202,7 @@ class Module:
         base = self.alm / set_name if set_name else self.alm
         nums = [int(p.name[5:]) for p in base.glob("Bank *") if p.name[5:].isdigit()]
         n = max(nums, default=0) + 1
-        assert n <= MAX_BANKS
+        assert n <= SF.MAX_BANKS
         self._save(set_name, n)
         return n
 
@@ -239,7 +240,7 @@ def rename_info(alm: Path, set_name: str | None, bank: int, name: str, newline: 
     """info.txt rewritten in a text editor (manual p.22: its first 8 ASCII characters name the
     bank; sticks: a trailing newline and more than 8 characters both load)."""
     bdir = _bank_dir(Path(alm), set_name, bank)
-    (bdir / "info.txt").write_bytes(name.encode("ascii") + (b"\n" if newline else b""))
+    (bdir / SF.INFO_TXT).write_bytes(name.encode("ascii") + (b"\n" if newline else b""))
     return bdir.relative_to(alm).as_posix()
 
 
@@ -257,11 +258,11 @@ def add_own_set(alm: Path, name: str, banks: int = 1) -> str:
     """The user's own bank set (manual p.22: "Set <name>"), made on a computer: plain WAVs in
     numbered folders and an info.txt per bank."""
     for b in range(1, banks + 1):
-        bdir = Path(alm) / f"Set {name}" / f"Bank {b}"
+        bdir = Path(alm) / f"{SF.SET_PREFIX}{name}" / f"{SF.BANK_PREFIX}{b}"
         for ch in (1, 2):
             plain_wav(bdir / str(ch) / f"{name}_{b:02d}{ch}.wav", seed=b * 10 + ch)
-        (bdir / "info.txt").write_bytes(f"{name[:5]} {b}".encode("ascii"))
-    return f"Set {name}"
+        (bdir / SF.INFO_TXT).write_bytes(f"{name[:5]} {b}".encode("ascii"))
+    return f"{SF.SET_PREFIX}{name}"
 
 
 def fat_touch(root: Path, fold: bool = True) -> None:
@@ -390,16 +391,16 @@ def unloadable(alm: Path) -> list[str]:
     alm = Path(alm)
     bad = []
     sets = [p for p in alm.iterdir() if p.is_dir() and not p.is_symlink()
-            and p.name.lower().startswith("set ")]
-    if len(sets) + 1 > MAX_SETS:
+            and p.name.lower().startswith(SF.SET_PREFIX.lower())]
+    if len(sets) + 1 > SF.MAX_SETS:
         bad.append(f"{len(sets) + 1} bank sets")
     for base in [alm, *sets]:
         banks = [p for p in base.iterdir() if p.is_dir() and not p.is_symlink()
-                 and p.name.lower().startswith("bank ")]
-        if len(banks) > MAX_BANKS:
+                 and p.name.lower().startswith(SF.BANK_PREFIX.lower())]
+        if len(banks) > SF.MAX_BANKS:
             bad.append(f"{base.name}: {len(banks)} banks")
         for b in banks:
-            for ch in range(1, 9):
+            for ch in CHANNELS:
                 wavs = _wavs(b / str(ch))
                 rel = (b / str(ch)).relative_to(alm).as_posix()
                 if len(wavs) > 1:
@@ -409,9 +410,9 @@ def unloadable(alm: Path) -> list[str]:
                         SM.read_wav(w, ch - 1)
                     except ValueError as e:
                         bad.append(f"{rel}/{w.name}: {e}")
-    pool = alm / "Pool"
+    pool = alm / SF.POOL_DIR
     for dp, dns, fns in os.walk(pool):     # it lists folders and WAVs (squid_check.pool_listed)
         n = len([x for x in dns if pool_listed(x, True)] + [x for x in fns if pool_listed(x, False)])
-        if n > POOL_ENTRIES:
+        if n > SF.POOL_ENTRIES:
             bad.append(f"{Path(dp).relative_to(alm).as_posix()}: {n} entries")
     return bad

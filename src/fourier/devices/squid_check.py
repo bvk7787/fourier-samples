@@ -26,26 +26,19 @@ import subprocess
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+from . import squid_facts as SF
 from . import squid_meta as SM
 
 ERROR, WARN, INFO = "ERROR", "WARN", "INFO"
 
-ALM_DIR = "ALM022"              # manual p19: the stick's top-level folder
-POOL_DIR = "Pool"               # manual p21; v135
-SET_PREFIX = "Set "             # manual p20; v129
-MAX_SETS = 16                   # manual p20: bank sets a stick, the default one included
-SET_NAME_SURE = 4               # v129: "name ALM022/ subfolders as 'Set ABCD'"
-SET_NAME_MAX = 8                # manual p20: "max 8 characters!"
-MAX_BANKS = 99                  # manual p19: banks a set
-BANK_NAME = re.compile(r"bank (\d+)", re.IGNORECASE)   # manual p22: "Bank 1 & Bank 2 (to 99)"
-CHANNELS = range(1, 9)          # manual p22: 8 numbered channel folders
-FALLBACK = "Chan-{:03d}.wav"    # manual p22; matched ignoring case (FAT; research: chan-001.wav)
-INFO_TXT = "info.txt"           # manual p22: the bank's name
-SHOWN = 8                       # manual p22: the first 8 characters of a name show
-POOL_ENTRIES = 256              # manual p21; v186
-RATE = 44100                    # manual p23
+# The stick's layout and counts are squid_facts'. Two limits are the device profile's
+# (config/devices/squid_salmple.yaml), read by check() so a profile of your own is followed:
+# paths.shown_name_length (manual p22: the first 8 characters of a name show) and
+# audio.max_duration_s (manual p21: longer than 11 s is truncated, 485,100 frames).
+BANK_NAME = re.compile(re.escape(SF.BANK_PREFIX.strip()) + r" (\d+)", re.IGNORECASE)
+CHANNELS = range(1, SF.CHANNELS + 1)
+RATE = SM.SAMPLE_RATE           # manual p23: 44.1 kHz, otherwise ignored
 BITS = (16, 24)                 # manual p23; 24 bit becomes 16 (v165)
-ELEVEN_S = 11 * RATE            # manual p21: longer than 11 s is truncated (485,100 frames)
 SURE_FRAMES = SM.MAX_FRAMES     # SquidManager's 524,287; research: ALM's own bank ships
 #                                 507,150-frame files, so the real cut lies between
 MAX_CUE_SETS = SM.MAX_CUE_SETS  # v88: 64 cue sets
@@ -200,6 +193,9 @@ class Report:
     pool: list[PoolFolder] = field(default_factory=list)
     wavs: list[Wav] = field(default_factory=list)
     findings: list[Finding] = field(default_factory=list)
+    # the profile's limits the check used (check sets them); left out of the JSON
+    shown: int = field(default=0, repr=False)
+    max_frames: int = field(default=0, repr=False)
 
     def add(self, rule: str, where: str, text: str) -> None:
         self.findings.append(Finding(RULES[rule][0], rule, where, text))
@@ -208,30 +204,47 @@ class Report:
         return sum(f.severity == severity for f in self.findings)
 
     def to_json(self) -> str:
-        return json.dumps(asdict(self), indent=1)
+        out = asdict(self)
+        del out["shown"], out["max_frames"]
+        return json.dumps(out, indent=1)
 
 
-def check(path) -> Report:
+def check(path, device=None) -> Report:
     """What the Squid would make of path: a stick (holding ALM022), an ALM022 folder or a
-    squid_salmple render (which holds what goes in ALM022), or one WAV."""
+    squid_salmple render (which holds what goes in ALM022), or one WAV. device: the
+    squid_salmple profile whose name length and channel time it holds files to (default: the
+    one `fourier devices show squid_salmple` prints, yours when you override it)."""
     path = Path(path)
+    from .loader import NAME_LENGTH_RANGE, DeviceLoader
+    if device is None:
+        device = DeviceLoader().load("squid_salmple")
+    shown = device.shown_name_length or NAME_LENGTH_RANGE[1]      # none stated: whole names
+    limit = min(int(float(device.max_duration_s) * RATE), SURE_FRAMES) if device.max_duration_s \
+        else SURE_FRAMES                        # past SquidManager's limit nothing is sure
+    r = _report(path, shown, limit)
     if path.is_file():
-        r = Report(str(path), "wav")
+        r.kind = "wav"
         number = _channel_number(path)
         r.wavs.append(check_wav(path, path.name, number, r))
         return r
-    alm = _child(path, ALM_DIR, dirs=True)
+    alm = _child(path, SF.ALM_DIR, dirs=True)
     if alm:
-        r = Report(str(path), "stick")
-    elif path.name.casefold() == ALM_DIR.casefold():
-        r, alm = Report(str(path), "alm022"), path
+        r.kind = "stick"
+    elif path.name.casefold() == SF.ALM_DIR.casefold():
+        r.kind, alm = "alm022", path
     elif (path / RENDER_MARKER).is_file():
-        r, alm = Report(str(path), "render"), path
+        r.kind, alm = "render", path
     else:
-        r = Report(str(path), "stick")
+        r.kind = "stick"
         r.add("no-alm022", str(path), "no ALM022 folder here: the Squid loads nothing")
         return r
     _check_alm(alm, r)
+    return r
+
+
+def _report(path: Path, shown: int, max_frames: int) -> Report:
+    r = Report(str(path), "")
+    r.shown, r.max_frames = shown, max_frames
     return r
 
 
@@ -256,9 +269,10 @@ def _channel_number(path: Path) -> int | None:
     return int(m.group(1)) if m else None
 
 
-def _shown(name: str) -> str:
-    """The first 8 characters (p22), of the whole name: p21's Pool shows "Clap.wav"."""
-    return name[:SHOWN]
+def _shown(name: str, r: Report) -> str:
+    """The first 8 characters (p22; the profile's shown_name_length), of the whole name: p21's
+    Pool shows "Clap.wav"."""
+    return name[:r.shown]
 
 
 def _check_alm(alm: Path, r: Report) -> None:
@@ -269,14 +283,15 @@ def _check_alm(alm: Path, r: Report) -> None:
         n = p.name
         if n.startswith("."):
             continue
-        if p.is_dir() and n.casefold() == POOL_DIR.casefold():
-            if n != POOL_DIR:
-                r.add("name-form", n, f"'{n}' is spelled '{POOL_DIR}' in the manual (p21)")
+        k = len(SF.SET_PREFIX)
+        if p.is_dir() and n.casefold() == SF.POOL_DIR.casefold():
+            if n != SF.POOL_DIR:
+                r.add("name-form", n, f"'{n}' is spelled '{SF.POOL_DIR}' in the manual (p21)")
             _check_pool(alm, p, r)
-        elif p.is_dir() and n[:4].casefold() == SET_PREFIX.casefold() and len(n) > 4:
-            named.append((n[4:], p))
-            if not n.startswith(SET_PREFIX):
-                r.add("name-form", n, f"'{n}': the manual spells the prefix '{SET_PREFIX}'")
+        elif p.is_dir() and n[:k].casefold() == SF.SET_PREFIX.casefold() and len(n) > k:
+            named.append((n[k:], p))
+            if not n.startswith(SF.SET_PREFIX):
+                r.add("name-form", n, f"'{n}': the manual spells the prefix '{SF.SET_PREFIX}'")
         elif p.is_dir() and BANK_NAME.fullmatch(n):
             _check_bank(alm, p, default, r)
         else:
@@ -284,11 +299,11 @@ def _check_alm(alm: Path, r: Report) -> None:
     named.sort(key=lambda s: s[0].casefold())       # assumed: the Pool's order (v137)
     sets = [default]
     for name, p in named:
-        if len(name) > SET_NAME_MAX:
+        if len(name) > SF.SET_NAME_MAX:
             r.add("set-name-over-8", rel(p), f"'{name}' is {len(name)} characters")
-        elif len(name) > SET_NAME_SURE:
+        elif len(name) > SF.SET_NAME_SURE:
             r.add("set-name-long", rel(p), f"'{name}' is {len(name)} characters")
-        s = BankSet(rel(p), _shown(name))
+        s = BankSet(rel(p), _shown(name, r))
         for b in sorted(p.iterdir()):
             if b.name.startswith("."):
                 continue
@@ -299,13 +314,14 @@ def _check_alm(alm: Path, r: Report) -> None:
         sets.append(s)
     for s in sets:
         s.banks.sort(key=lambda b: b.number)
-    if len(sets) > MAX_SETS:
-        past = ", ".join(s.folder for s in sets[MAX_SETS:])
-        r.add("too-many-sets", ALM_DIR, f"{len(sets)} bank sets with the default; past "
-                                        f"{MAX_SETS} (in the order assumed here): {past}")
-    alike = _alike([s.folder[len(SET_PREFIX):] for s in sets[1:]], lambda n: n)
+    if len(sets) > SF.MAX_SETS:
+        past = ", ".join(s.folder for s in sets[SF.MAX_SETS:])
+        r.add("too-many-sets", SF.ALM_DIR, f"{len(sets)} bank sets with the default; past "
+                                           f"{SF.MAX_SETS} (in the order assumed here): {past}")
+    alike = _alike([s.folder[len(SF.SET_PREFIX):] for s in sets[1:]], lambda n: n, r)
     for group in alike:
-        r.add("names-alike", ALM_DIR, f"sets show as '{_shown(group[0])}': {', '.join(group)}")
+        r.add("names-alike", SF.ALM_DIR, f"sets show as '{_shown(group[0], r)}': "
+                                         f"{', '.join(group)}")
     r.sets = sets
 
 
@@ -313,14 +329,14 @@ def _check_bank(alm: Path, folder: Path, s: BankSet, r: Report) -> None:
     rel = lambda p: p.relative_to(alm).as_posix()   # noqa: E731
     m = BANK_NAME.fullmatch(folder.name)
     number = int(m.group(1)) if m else 0
-    if not 1 <= number <= MAX_BANKS:
+    if not 1 <= number <= SF.MAX_BANKS:
         r.add("bank-number", rel(folder), f"bank {number} isn't loaded")
         return
-    if folder.name != f"Bank {number}":
-        r.add("name-form", rel(folder), f"'{folder.name}' is spelled 'Bank {number}' in the "
-                                        f"manual")
+    if folder.name != f"{SF.BANK_PREFIX}{number}":
+        r.add("name-form", rel(folder), f"'{folder.name}' is spelled '{SF.BANK_PREFIX}{number}' "
+                                        f"in the manual")
     bank = Bank(number, rel(folder))
-    info = _child(folder, INFO_TXT, dirs=False)
+    info = _child(folder, SF.INFO_TXT, dirs=False)
     if info is None:
         r.add("bank-name-missing", rel(folder), "no info.txt")
     else:
@@ -329,18 +345,18 @@ def _check_bank(alm: Path, folder: Path, s: BankSet, r: Report) -> None:
         if not line.isascii():
             r.add("bank-name-ascii", rel(info), f"{line!r} isn't ASCII")
         text = line.decode("ascii", errors="replace")
-        bank.name = _shown(text)
-        if len(line) > SHOWN:
+        bank.name = text[:SF.INFO_CHARS]
+        if len(line) > SF.INFO_CHARS:
             r.add("bank-name-long", rel(info), f"'{text}' shows as '{bank.name}'")
-    known = {str(c) for c in CHANNELS} | {FALLBACK.format(c).casefold() for c in CHANNELS} \
-        | {INFO_TXT}
+    known = {str(c) for c in CHANNELS} | {SF.CHANNEL_FILE.format(c).casefold() for c in CHANNELS} \
+        | {SF.INFO_TXT}
     for p in sorted(folder.iterdir()):
         if not p.name.startswith(".") and p.name.casefold() not in known:
             r.add("not-read", rel(p), "the Squid doesn't read this in a bank")
     for c in CHANNELS:
         ch = Channel(c)
         sub = folder / str(c) if (folder / str(c)).is_dir() else None
-        fallback = _child(folder, FALLBACK.format(c), dirs=False)
+        fallback = _child(folder, SF.CHANNEL_FILE.format(c), dirs=False)
         if sub is not None:
             wavs = sorted(p for p in sub.iterdir() if p.is_file()
                           and p.suffix.casefold() == ".wav")
@@ -364,19 +380,19 @@ def _check_bank(alm: Path, folder: Path, s: BankSet, r: Report) -> None:
             ch.file, ch.via = rel(fallback), "fallback"
         else:
             r.add("channel-missing", rel(folder), f"channel {c}: no folder {c} and no "
-                                                  f"{FALLBACK.format(c)}")
+                                                  f"{SF.CHANNEL_FILE.format(c).capitalize()}")
         if ch.file:
             p = alm / ch.file
-            ch.shown = _shown(p.name)
+            ch.shown = _shown(p.name, r)
             r.wavs.append(check_wav(p, ch.file, c, r))
         bank.channels.append(ch)
     s.banks.append(bank)
 
 
-def _alike(names, shown) -> list[list[str]]:
+def _alike(names, shown, r: Report) -> list[list[str]]:
     seen: dict[str, list[str]] = {}
     for n in names:
-        seen.setdefault(_shown(shown(n)).casefold(), []).append(n)
+        seen.setdefault(_shown(shown(n), r).casefold(), []).append(n)
     return [g for g in seen.values() if len(g) > 1]
 
 
@@ -400,14 +416,15 @@ def _check_pool(alm: Path, pool: Path, r: Report) -> None:
         if order != sorted(entries):                              # and files
             r.add("pool-order", where, "the order changes with case: "
                                        f"{', '.join(_case_moves(entries)[:3])}")
-        folder = PoolFolder(where, order, [_shown(n) for n in order])
+        folder = PoolFolder(where, order, [_shown(n, r) for n in order])
         r.pool.append(folder)
-        if len(order) > POOL_ENTRIES:
-            r.add("pool-entries", where, f"{len(order)} entries; past {POOL_ENTRIES}: "
-                                         f"{', '.join(order[POOL_ENTRIES:POOL_ENTRIES + 3])}")
-        for group in _alike(order, lambda n: n):
-            r.add("pool-names-alike", where, f"alike in 8 characters "
-                                             f"('{_shown(group[0])}'): {', '.join(group[:4])}")
+        n = SF.POOL_ENTRIES
+        if len(order) > n:
+            r.add("pool-entries", where, f"{len(order)} entries; past {n}: "
+                                         f"{', '.join(order[n:n + 3])}")
+        for group in _alike(order, lambda n: n, r):
+            r.add("pool-names-alike", where, f"alike in {r.shown} characters "
+                                             f"('{_shown(group[0], r)}'): {', '.join(group[:4])}")
         for f in order:
             if f in fns:
                 r.wavs.append(check_wav(here / f, f"{where}/{f}", None, r))
@@ -483,11 +500,11 @@ def check_wav(path, where: str, channel: int | None, r: Report) -> Wav:
     if data_size % align:
         r.add("riff-size", where, f"data holds {data_size} bytes, not whole {align}-byte frames")
     w.frames = data_size // align
-    w.kept_frames = min(w.frames, ELEVEN_S)
+    w.kept_frames = min(w.frames, r.max_frames)
     if w.frames > SURE_FRAMES:
         r.add("too-long", where, f"{w.frames:,} frames ({w.frames / RATE:.1f} s): past about "
-                                 f"{ELEVEN_S:,} is lost")
-    elif w.frames > ELEVEN_S:
+                                 f"{r.max_frames:,} is lost")
+    elif w.frames > r.max_frames:
         r.add("near-11-s", where, f"{w.frames:,} frames ({w.frames / RATE:.2f} s)")
     if w.frames == 0:
         r.add("no-audio", where, "the data chunk is empty")

@@ -16,6 +16,7 @@ import re
 import unicodedata
 from pathlib import Path, PurePath
 
+from .devices import squid_facts as SF
 from .digest import md5_file
 
 
@@ -566,9 +567,9 @@ CARD_MARK = ".fourier-card"     # in the card folder: this card's id (sync skips
 # into a bank it made whose every file is one it wrote, unchanged. Any other bank (one the
 # module saved, or one you made) is kept whole and listed, and a set folder Fourier didn't make
 # is left alone with its template's banks.
-BANK_SETS_MAX = 16       # bank sets a stick takes, the default one included (Squid manual p.20)
-POOL_ENTRIES_MAX = 256   # entries a Pool folder lists (Squid manual p.21, firmware v186)
-_BANK_RE = re.compile(r"(Set [^/]+)/(Bank \d+)(?:/|$)", re.IGNORECASE | re.ASCII)   # as FAT
+# The Squid's bank-set and Pool limits are devices/squid_facts.py's (SF.MAX_SETS, POOL_ENTRIES).
+_BANK_RE = re.compile(rf"({re.escape(SF.SET_PREFIX)}[^/]+)/({re.escape(SF.BANK_PREFIX)}\d+)(?:/|$)",
+                      re.IGNORECASE | re.ASCII)   # as FAT
 
 
 def _parts(rel) -> list[str]:
@@ -1107,7 +1108,7 @@ def _folders(d: Path) -> list[str]:
 
 def _set_limit(plan: SyncPlan) -> None:
     """Stop, before anything is written, when the stick would end the sync with more than
-    BANK_SETS_MAX bank sets: those on it, less the ones this sync really removes (the folders
+    SF.MAX_SETS bank sets: those on it, less the ones this sync really removes (the folders
     its --delete leaves empty, as a dry run of empty_folders_left finds them), plus the new
     ones, plus the default set."""
     if not plan.new_sets:
@@ -1118,19 +1119,19 @@ def _set_limit(plan: SyncPlan) -> None:
                                      removable=plan.removable, dry=True, swept=plan.junk())
         going = [n for n in plan.set_names if n in removed]      # the card's own spellings
     end = len(plan.set_names) - len(going) + len(plan.new_sets) + 1
-    if end > BANK_SETS_MAX:
+    if end > SF.MAX_SETS:
+        from .packs.squid import where_to_edit
         mine = [n for n in plan.set_names if plan.find(n, plan.sets)]
         raise UnsafePath(f"the stick would end with {end} bank sets (the default one, "
                          f"{len(plan.set_names) - len(going)} on it now and {len(plan.new_sets)} new: "
-                         f"{', '.join(plan.new_sets)}), and the Squid takes {BANK_SETS_MAX}. "
+                         f"{', '.join(plan.new_sets)}), and the Squid takes {SF.MAX_SETS}. "
                          f"Fourier's on the stick: {', '.join(mine) or 'none'}. Move a set off the "
-                         f"stick, or take a template out of config/squid_templates.yaml and render "
-                         f"again")
+                         f"stick, or take a template out of {where_to_edit()} and render again")
 
 
 def _pool_limit(plan: SyncPlan) -> None:
     """Stop, before anything is written, when the sync would add entries to a Pool folder and
-    leave it listing more than POOL_ENTRIES_MAX: the folder holding the first root (the
+    leave it listing more than SF.POOL_ENTRIES: the folder holding the first root (the
     stick's Pool) and each folder of the render inside the roots. Entries count as the Squid
     lists them (squid_check.pool_listed: folders and WAVs; links left out), less the files and
     folders this sync's --delete removes (as _set_limit finds them, then by inode), and a render
@@ -1166,11 +1167,11 @@ def _pool_limit(plan: SyncPlan) -> None:
         except OSError:
             there = []
         new = [n for n in names if not os.path.lexists(plan.dest / folder / n)]   # as the card looks up
-        if new and len(there) + len(new) > POOL_ENTRIES_MAX:
+        if new and len(there) + len(new) > SF.POOL_ENTRIES:
             over.append((folder, len(there), len(there) + len(new)))
     if over:
         eg = "; ".join(f"{f}: {a:,} entries now, {b:,} after" for f, a, b in over[:3])
-        raise UnsafePath(f"the Squid lists {POOL_ENTRIES_MAX} entries a Pool folder, and this sync "
+        raise UnsafePath(f"the Squid lists {SF.POOL_ENTRIES} entries a Pool folder, and this sync "
                          f"would go past that ({eg}). Move some of your own files or folders out "
                          f"of {over[0][0]} and sync again")
 

@@ -491,11 +491,13 @@ def _sync_report(plan, again: str, dry_run: bool = False) -> bool:
                          f"Delete them from the card yourself if you don't need them", "yellow")
     say(plan.locked, f"locked on the device but missing from this render: {keep} on the card",
         "yellow")
+    if plan.foreign_sets:
+        from ..packs.squid import where_to_edit
     for d in plan.foreign_sets:
         console.print(f"{d}: on the stick, and this card's sync record doesn't list it, so "
                       f"Fourier can't tell who made it: left as it is, without this render's banks "
                       f"for it. If it's yours, give the template another set in "
-                      f"config/squid_templates.yaml and render again; if it's an earlier "
+                      f"{where_to_edit()} and render again; if it's an earlier "
                       f"Fourier's, move it off the stick and sync again", style="yellow",
                       markup=False, highlight=False, soft_wrap=True)
     for b in plan.saved_banks:

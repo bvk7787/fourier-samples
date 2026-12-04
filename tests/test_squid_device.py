@@ -12,6 +12,7 @@ import pytest
 import soundfile as sf
 from click.testing import CliRunner
 
+from fourier.devices import squid_facts as SF
 from fourier.devices import squid_meta as SM
 from fourier.devices.loader import DeviceLoader
 from fourier.packs import render as R
@@ -270,7 +271,7 @@ def test_kit_channels_hold_several_hits_of_one_family_each_a_cue_set(rendered):
     assert k.channel_flags == SM.CUE_RANDOM
     hat = SM.read_wav(_bank(out, "Set F-Kit", 1)[0][5], 4)[1]      # the closed hats only
     assert len(hat.cue_sets) == 2
-    assert Q.KIT_HITS == 8 and Q.MAX_FRAMES == 11 * SR
+    assert Q.KIT_HITS == 8 and Q.max_frames(_dev()) == 11 * SR
 
 
 def test_the_real_masters_fields_fill_every_channel_in_time(tmp_path):
@@ -376,9 +377,9 @@ def test_every_bank_fills_8_channels_the_unused_ones_empty_and_flat(rendered):
         filled = sorted(int(p.name) for p in b.iterdir() if p.is_dir())
         unused = [c for c in range(1, 9) if c not in filled]
         assert sorted(p.name for p in b.iterdir() if p.is_file()) == sorted(
-            ["info.txt", *(Q.EMPTY_NAME.format(c) for c in unused)]), b
+            ["info.txt", *(SF.CHANNEL_FILE.format(c) for c in unused)]), b
         for ch in range(1, 9):
-            f = next((b / str(ch)).iterdir()) if ch in filled else b / Q.EMPTY_NAME.format(ch)
+            f = next((b / str(ch)).iterdir()) if ch in filled else b / SF.CHANNEL_FILE.format(ch)
             samples, meta, _busy = SM.read_wav(f, ch - 1)
             assert meta is not None and meta.speed == Q.SPEED == 32750, f
             if ch in unused:
@@ -463,6 +464,35 @@ def test_max_mb_counts_the_bank_sets(rendered, tmp_path):
         assert ns == list(range(1, len(ns) + 1)), (s, ns)
 
 
+def test_the_bank_writer_and_the_checker_follow_a_profile_of_your_own(tmp_path, monkeypatch):
+    """A squid_salmple profile of your own with a shorter channel time and name length: the
+    bank writer still filled a kit channel to 11 s, and squid-check still held files to 11 s
+    and 8 characters. Both now read the profile, so they agree."""
+    from fourier.devices import squid_check as C
+    mine = tmp_path / "devices"
+    mine.mkdir()
+    (mine / "squid_salmple.yaml").write_text(
+        "id: squid_salmple\noverride: true\nextends: squid_salmple\n"
+        "paths:\n  shown_name_length: {value: 4, status: convention}\n"
+        "audio:\n  max_duration_s: {value: 1.0, status: convention}\n")
+    monkeypatch.setenv("FOURIER_DEVICES", str(mine))
+    dev = DeviceLoader().load("squid_salmple")
+    assert (dev.origin, dev.max_duration_s, dev.shown_name_length) == ("user", 1.0, 4)
+    master = _master(tmp_path / "master")
+    out = tmp_path / "out"
+    R.render_master_to_device(master, dev, out, log=lambda m: None)
+    kick = SM.read_wav(_bank(out, "Set F-Kit", 1)[0][3], 2)[0]
+    assert len(kick) == 3 * int(0.3 * SR)              # three 0.3 s hits fit in 1 s, not four
+    r = C.check(out)                                   # the checker loads the same profile
+    assert not [f.where for f in r.findings if f.rule in ("near-11-s", "too-long")]
+    pool = next(f for f in r.pool if f.path == "Pool/Fourier/01_KICKS/kicks")
+    assert pool.shown[0] == "Kick" and r.count("ERROR") == 0
+    stock = tmp_path / "stock"                         # rendered with the package 11 s
+    R.render_master_to_device(master, _dev(), stock, log=lambda m: None)
+    long = {f.where for f in C.check(stock).findings if f.rule == "near-11-s"}
+    assert "Pool/Fourier/08_DRUMLOOPS/120-125bpm/Break_01.wav" in long     # 4 s, past your 1 s
+
+
 def test_the_templates_file_is_checked(tmp_path):
     f = tmp_path / "t.yaml"
     for bad, why in (("X: {set: F-TooLongName, bank: X, channels: {1: {role: break}}}", "set"),
@@ -474,6 +504,154 @@ def test_the_templates_file_is_checked(tmp_path):
         with pytest.raises(Q.TemplateError, match=why):
             Q.load_templates(f)
     assert len(Q.load_templates()) == 4
+
+
+_ONE = "X: {set: F-X, bank: XB, channels: {1: {role: break}}}\n"
+
+
+@pytest.mark.parametrize("bad, why", [
+    (":\n  - [", "line 1: expected <block end>, but found ':'"),        # not YAML: its line
+    ("- a list\n", "a mapping of templates"),
+    ("X: {set: F-X, bank: XB, channels: {1: {role: break}}, extra: 1}", "give set, bank, channels and cv"),
+    ("X: {set: '', bank: XB, channels: {1: {role: break}}}", "set '': 1 to 8 ASCII characters"),
+    ("X: {set: F-Café, bank: XB, channels: {1: {role: break}}}", "set 'F-Café': 1 to 8"),
+    (_ONE + "Y: {set: f-x, bank: YB, channels: {1: {role: break}}}", "set 'f-x' is another template's"),
+    ("X: {set: F-X, bank: TOOLONG, channels: {1: {role: break}}}", "bank 'TOOLONG': 1 to 5 ASCII"),
+    ("X: {set: F-X, bank: XB, channels: {}}", "channels: at least one, 1 to 8"),
+    ("X: {set: F-X, bank: XB, channels: {9: {role: break}}}", "channel 9: 1 to 8, with its role"),
+    ("X: {set: F-X, bank: XB, channels: {1: break}}", "channel 1: 1 to 8, with its role"),
+    ("X: {set: F-X, bank: XB, channels: {1: {role: break, pan: 3}}}", "unknown ['pan']"),
+    ("X: {set: F-X, bank: XB, channels: {1: {role: break, choke: 1}}}", "choke another channel"),
+    ("X: {set: F-X, bank: XB, channels: {1: {role: break, choke: 9}}}", "choke another channel"),
+    ("X: {set: F-X, bank: XB, channels: {1: {role: break, flags: [loud]}}}", "flags from cue_random"),
+    ("X: {set: F-X, bank: XB, channels: {6: {role: tonal, quant: blues}}}", "quant one of off"),
+    ("X: {set: F-X, bank: XB, channels: {1: {role: break, filter: comb}}}", "filter one of off"),
+    ("X: {set: F-X, bank: XB, channels: {1: {role: break, filter: lp, filter_frequency: 100}}}",
+     "filter_frequency 0 to 99"),
+    ("X: {set: F-X, bank: XB, channels: {1: {role: break}}, cv: [1]}", "cv: CV inputs 1 to 3"),
+    ("X: {set: F-X, bank: XB, channels: {1: {role: break}}, cv: {4: {to: [1]}}}", "cv 4: CV inputs 1 to 3"),
+    ("X: {set: F-X, bank: XB, channels: {1: {role: break}}, cv: {1: {to: [2]}}}",
+     "cv 1: to: channels of this template"),
+    ("X: {set: F-X, bank: XB, channels: {1: {role: break}}, cv: {1: {to: [1], wobble: 3}}}",
+     "unknown parameter 'wobble'"),
+    ("X: {set: F-X, bank: XB, channels: {1: {role: break}}, cv: {1: {to: [1], decay: 0}}}",
+     "decay: a depth from -99 to 99 other than 0"),
+    ("X: {set: F-X, bank: XB, channels: {1: {role: break}}, cv: {1: {to: [1], decay: true}}}",
+     "decay: a depth from -99 to 99"),
+    ("".join(f"T{i}: {{set: F-{i}, bank: B, channels: {{1: {{role: break}}}}}}\n" for i in range(16)),
+     "16 templates; a stick takes 16 bank sets with the default one"),
+])
+def test_every_template_check_says_what_and_where(tmp_path, bad, why):
+    """Each of the template file's checks stops with one line naming the file in full."""
+    f = tmp_path / "squid_templates.yaml"
+    f.write_text(bad)
+    with pytest.raises(Q.TemplateError) as e:
+        Q.load_templates(f)
+    assert why in str(e.value) and str(e.value).startswith(str(f)), str(e.value)
+
+
+def _mine(tmp_path, monkeypatch, text: str) -> Path:
+    """Your own templates file, under a home of the test's own (FOURIER_DEVICES unset, so it's
+    read)."""
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("FOURIER_DEVICES")
+    mine = Path(str(Q.USER_TEMPLATES).replace("~", str(tmp_path / "home"), 1))
+    mine.parent.mkdir(parents=True)
+    mine.write_text(text)
+    return mine
+
+
+def test_your_own_templates_come_first_and_the_render_names_the_file(tmp_path, monkeypatch):
+    """The render read only the package's templates, and messages said to edit that copy
+    inside the installed package. Yours in ~/.config/fourier come first; the render and
+    `fourier devices show squid_salmple` name the file in use."""
+    from fourier.cli import main
+    said = " ".join(CliRunner().invoke(main, ["devices", "show", "squid_salmple"]).output.split())
+    assert f"bank set templates: {Q.TEMPLATES} (the package's; to change them, put yours in" in said
+    mine = _mine(tmp_path, monkeypatch, "Mine: {set: F-Mine, bank: MINE, channels: "
+                                        "{1: {role: break, choke: 2}, 2: {role: break, choke: 1}}}\n")
+    assert Q.templates_path() == mine and [t.name for t in Q.load_templates()] == ["Mine"]
+    lines: list[str] = []
+    R.render_master_to_device(_master(tmp_path / "master"), _dev(), tmp_path / "out", log=lines.append)
+    assert f"  bank set templates: {mine}" in lines
+    assert sorted(p.name for p in (tmp_path / "out").iterdir() if p.name.startswith("Set ")) == ["Set F-Mine"]
+    said = " ".join(CliRunner().invoke(main, ["devices", "show", "squid_salmple"]).output.split())
+    assert f"bank set templates: {mine} (yours)" in said
+
+
+def test_your_templates_are_found_as_device_profiles_are(tmp_path, monkeypatch):
+    """squid_templates.yaml in a $FOURIER_DEVICES folder comes before ~/.config/fourier's, and
+    FOURIER_DEVICES=none reads none of yours, as for device profiles."""
+    home = _mine(tmp_path, monkeypatch, _ONE)
+    first = tmp_path / "mine" / "squid_templates.yaml"
+    first.parent.mkdir()
+    first.write_text(_ONE.replace("F-X", "F-Y"))
+    monkeypatch.setenv("FOURIER_DEVICES", str(first.parent))
+    assert Q.user_templates() == [first, home] and Q.templates_path() == first
+    assert Q.load_templates()[0].set == "F-Y" and Q.where_to_edit() == str(first)
+    monkeypatch.setenv("FOURIER_DEVICES", "none")
+    assert Q.user_templates() == [] and Q.templates_path() == Q.TEMPLATES
+    assert "it's read once FOURIER_DEVICES isn't none" in Q.where_to_edit()
+
+
+def test_a_yaml_mistake_in_your_templates_says_its_line(tmp_path, monkeypatch):
+    from fourier.cli import main
+    mine = _mine(tmp_path, monkeypatch, "Jungle:\n  set: F-J\n  bank: [x\n")
+    got = CliRunner().invoke(main, ["--db", str(tmp_path / "lib.db"), "render", "squid_salmple", "--from",
+                                    str(_master(tmp_path / "master")), "--out", str(tmp_path / "out")])
+    out = " ".join(got.output.split())
+    assert got.exit_code == 1, got.output
+    assert f"{mine}: line 4: expected ',' or ']', but got '<stream end>'" in out
+    assert "bug report" not in out and "Traceback" not in out
+
+
+def test_a_channel_never_passes_squidmanagers_limit(tmp_path, monkeypatch):
+    """A profile of your own past about 11.9 s: a kit channel was filled past SquidManager's
+    524,287 frames, and a Pool file that long stopped the render with a raw ValueError. Both
+    stop at the limit, and squid-check holds files to it."""
+    from fourier.devices import squid_check as C
+    mine = tmp_path / "devices"
+    mine.mkdir()
+    (mine / "squid_salmple.yaml").write_text(
+        "id: squid_salmple\noverride: true\nextends: squid_salmple\n"
+        "audio:\n  max_duration_s: {value: 14.0, status: convention}\n")
+    monkeypatch.setenv("FOURIER_DEVICES", str(mine))
+    dev = DeviceLoader().load("squid_salmple")
+    assert Q.max_frames(dev) == SM.MAX_FRAMES < int(14.0 * SR)
+    master = _master(tmp_path / "master")         # Break_05 is 32 s: its Pool file keeps 14 s
+    R.render_master_to_device(master, dev, tmp_path / "out", log=lambda m: None)
+    lengths = [len(SM.read_wav(p)[0]) for p in (tmp_path / "out").glob("Set */Bank */*/*.wav")]
+    assert lengths and max(lengths) == SM.MAX_FRAMES
+    r = C.check(tmp_path / "out")                 # the Pool keeps your 14 s, which the check flags
+    assert r.max_frames == C.SURE_FRAMES
+    assert not [f for f in r.findings if f.severity == "ERROR" and f.where.startswith("Set ")]
+    assert {f.rule for f in r.findings if f.severity == "ERROR"} == {"too-long", "marker-past-end"}
+    t = Q.Template("Kit", "F-K", "KIT", {3: {"role": "kick"}}, {})   # a kit channel of 6 s hits
+    stage = tmp_path / "stage"
+    stage.mkdir()
+    pool = {f"KICKS/k/k{i}.wav": f"k{i}.wav" for i in range(3)}
+    for name in pool.values():
+        sf.write(str(stage / name), np.full(int(6.0 * SR), 0.1, "float32"), SR, subtype="PCM_16")
+    samples, cues, _name = Q._slot(t, 3, list(pool), stage, pool, lambda p: [], Q.max_frames(dev))
+    assert len(samples) == int(6.0 * SR) and len(cues) == 1      # 6 s + 6 s would pass it
+
+
+@pytest.mark.parametrize("command, code", [(["render", "squid_salmple", "--out", "{out}"], 1),
+                                           (["verify", "--quick", "--render", "squid_salmple"], 2)])
+def test_a_bad_templates_file_of_yours_stops_with_one_line(tmp_path, monkeypatch, command, code):
+    """`verify --render squid_salmple` reported a bad templates file as a bug, with a bug report
+    to send."""
+    from fourier.cli import main
+    mine = _mine(tmp_path, monkeypatch, "Jungle: {set: WAYTOOLONGNAME, bank: J, channels: "
+                                        "{1: {role: break}}}\n")
+    master = _master(tmp_path / "master")
+    args = [a.format(out=tmp_path / "out") for a in command]
+    got = CliRunner().invoke(main, ["--db", str(tmp_path / "lib.db"), *args[:1], "--from", str(master),
+                                    *args[1:]])
+    out = " ".join(got.output.split())
+    assert got.exit_code == code, got.output
+    assert f"{mine}: Jungle: set 'WAYTOOLONGNAME': 1 to 8 ASCII characters" in out
+    assert "bug report" not in out and "Traceback" not in out
 
 
 def test_the_choke_ring_is_documented_as_what_it_does():
@@ -578,8 +756,9 @@ def test_sync_writes_only_fouriers_folders(tmp_path, stick):
     assert "Set F-Jungle/Bank 3" in banks and not any("Mine" in b for b in banks)
 
 
-def test_a_set_fourier_didnt_make_is_left_alone_with_its_templates_banks(tmp_path, stick):
+def test_a_set_fourier_didnt_make_is_left_alone_with_its_templates_banks(tmp_path, stick, monkeypatch):
     alm, render = stick
+    monkeypatch.delenv("FOURIER_DEVICES")          # your own templates are read: the hint names them
     (alm / "Set F-Kit" / "Bank 1" / "3").mkdir(parents=True)
     (alm / "Set F-Kit" / "Bank 1" / "3" / "kick.wav").write_bytes(b"RIFF my kick")
     (alm / "Set F-Kit" / "Bank 1" / "info.txt").write_text("MY KIT")
@@ -590,7 +769,9 @@ def test_a_set_fourier_didnt_make_is_left_alone_with_its_templates_banks(tmp_pat
         assert {k: v for k, v in _tree(alm).items() if k.startswith("Set F-Kit/")} == before
         assert ("Set F-Kit: on the stick, and this card's sync record doesn't list it, so Fourier "
                 "can't tell who made it: left as it is") in _flat(r)
-        assert "give the template another set in config/squid_templates.yaml and render again" in _flat(r)
+        assert (f"give the template another set in {Q.USER_TEMPLATES} (start it as a copy of the "
+                "package's, the file `fourier devices show squid_salmple` names) and render "
+                "again") in _flat(r)
     assert (alm / "Set F-Jungle" / "Bank 1" / "info.txt").exists()
 
 

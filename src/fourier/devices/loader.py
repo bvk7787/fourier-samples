@@ -20,7 +20,7 @@ profile's file.
       # the Squid Salmple's (squid_salmple.yaml), set only there:
       roots:            {value: [Pool/Fourier], ...}  # the folders Fourier owns
       shown_name_length: {value: 8, ...}          # a render warns of names alike that far
-      bank_sets:        {value: true, ...}        # config/squid_templates.yaml's banks
+      bank_sets:        {value: true, ...}        # the squid_templates.yaml banks (packs/squid.py)
     audio:
       sample_rate: {value: 44100, cite: render-format}
       ...

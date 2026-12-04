@@ -15,10 +15,13 @@ from click.testing import CliRunner
 
 from fourier.cli import main
 from fourier.devices import squid_check as C
+from fourier.devices import squid_facts as SF
 from fourier.devices import squid_meta as SM
+from fourier.devices.loader import DeviceLoader
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 SR = 44100
+ELEVEN_S = int(DeviceLoader().load("squid_salmple").max_duration_s * SR)   # the profile's 11 s
 
 
 # --- building WAVs byte by byte -------------------------------------------------------------
@@ -151,7 +154,7 @@ def hand_built(root: Path) -> Path:
     wav(pool / "ext.wav", chunk(b"fmt ", ext), data(100))
     plain(pool / "stereo.wav", channels=2)
     plain(pool / "long.wav", frames=SM.MAX_FRAMES + 1)
-    plain(pool / "near.wav", frames=C.ELEVEN_S + 1)
+    plain(pool / "near.wav", frames=ELEVEN_S + 1)
     plain(pool / "empty.wav", frames=0)
     wav(pool / "busy_other.wav", fmt(), data(100), outside=busy(signature=0x0A0B0C00))
     wav(pool / "busy_old.wav", fmt(), data(100), outside=busy(version=0x70))
@@ -169,7 +172,7 @@ def hand_built(root: Path) -> Path:
     wav(pool / "many.wav", fmt(), cue(list(range(70))), data(100))
     wav(pool / "pos.wav", fmt(), cue([0, 50], [0, 7]), data(100))
     (pool / "._Acme.wav").write_bytes(b"\0\x05\x16\x07")
-    for i in range(C.POOL_ENTRIES + 1):
+    for i in range(SF.POOL_ENTRIES + 1):
         (pool / "big" / f"Qzv {i:03d}").mkdir(parents=True)
     plain(pool / "case" / "acid.wav")
     plain(pool / "case" / "Bass.wav")
@@ -231,7 +234,7 @@ def test_the_model_of_what_loads(hand):
     case = next(p for p in r.pool if p.path == "Pool/case")
     assert case.entries == ["acid.wav", "Bass.wav"]             # alphabetical, case aside
     w = {x.path: x for x in r.wavs}
-    assert w["Pool/near.wav"].kept_frames == C.ELEVEN_S and w["Pool/near.wav"].loads
+    assert w["Pool/near.wav"].kept_frames == ELEVEN_S and w["Pool/near.wav"].loads
     assert not w["Pool/rate.wav"].loads
     assert w["Pool/lead.wav"].cue_sets == [[20, 20, 40], [40, 40, 200]]
     assert len(w["Pool/many.wav"].cue_sets) == C.MAX_CUE_SETS
