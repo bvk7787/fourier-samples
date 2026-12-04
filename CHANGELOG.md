@@ -37,6 +37,7 @@ Upgrading from 0.1.2: run `fourier doctor` after the upgrade. A config line that
 - `fourier verify` fails a master that breaks a build rule: copies left in, two notes on one C, oversized retunes, loop bar math, kit slots, ratings (#52, #69).
 - `fourier sync --preview`. Syncing a master preview to a device that locks its paths warns, and `--delete` from one refuses unless `--preview` is given.
 - `scripts/real_card_check.sh` (macOS) runs the card-sync scenarios on real FAT32 and exFAT disk images; run it before merging a sync change.
+- Your own Squid templates: `~/.config/fourier/squid_templates.yaml` comes before the package's copy, and `fourier devices show squid_salmple` and each render name the file in use.
 
 ### Changed
 
@@ -91,6 +92,9 @@ Upgrading from 0.1.2: run `fourier doctor` after the upgrade. A config line that
 - `render --max-mb` counts the Squid's bank sets: banks past the budget are left out, with a line saying so.
 - `fourier sync` to an exFAT card no longer stops on a file with an accented name. It also removes the AppleDouble "._" files macOS leaves beside the folders it writes on a FAT or exFAT card (only real AppleDouble files beside Fourier's own files and folders), and never treats two render files as one because their names look alike.
 - A device lock holding two names a card opens as one file stops the render with both paths and the lock entries to drop, where the sync used to refuse every time.
+- A squid_salmple profile of your own that changes `max_duration_s` or `shown_name_length` now applies to the bank sets and to `fourier tools squid-check`.
+- A bad Squid templates file stops `render` and `verify --render` with one line naming the file and line.
+- `fourier verify --render squid_salmple` no longer stops on every render: it checks each bank's info.txt as its name.
 
 ## [0.1.2] - 2026-10-07
 
