@@ -29,6 +29,7 @@ from datetime import datetime, timezone
 import numpy as np
 
 from .curate_config import ADDED_CATEGORIES as _ADDED_CATEGORIES
+from .ratings import locks_store
 
 REVIEW_DIR = "_REVIEW"
 REVIEW_INDEX = "_review.json"
@@ -92,6 +93,7 @@ def _manifest_entries(master_dir):
     return man, entries
 
 
+@locks_store
 def auto_misfile(master_dir, margin=AUTO_MISFILE_MARGIN, store_path=None, dry_run=False,
                  clear=False, vecs=None, log=print):
     """Record high-confidence misfile detections (margin > `margin`) in the ratings

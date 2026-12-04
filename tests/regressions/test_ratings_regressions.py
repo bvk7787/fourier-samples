@@ -5,6 +5,7 @@ import json
 import os
 
 import numpy as np
+import pytest
 
 from fourier.packs.ratings import (
     LIVE_USER_XMP, _render_xmp, apply_tags, harvest, load_store, save_store, scorecard,
@@ -256,3 +257,628 @@ def test_the_homes_places_follow_fourier_home_alone(tmp_path, monkeypatch):
     assert notes._pitch_cache_dir() == home / "cache" / "pitch"
     assert Path(ratings.default_scorecards()) == home / "scorecards"
     assert Path(ratings.default_store()) == home / "ratings.json"
+
+
+# ---------------------------------------------------------------------------
+# Guards against: a build replaced the master's Live sidecars with ones holding only the
+# ratings, so the user's own keywords and colors were lost
+# ---------------------------------------------------------------------------
+ZA, ZB, ZC = (f"/lib/Acme/{n}.wav" for n in ("za", "zb", "zc"))
+
+
+def _with_files(root, stamp, entries):
+    """_write_manifest, and each entry's file."""
+    m = _write_manifest(root, stamp, entries)
+    for cat, es in entries.items():
+        for f, n, _s in es:
+            os.makedirs(os.path.join(m, cat, f), exist_ok=True)
+            with open(os.path.join(m, cat, f, n), "wb") as fh:
+                fh.write(n.encode())
+    return m
+
+
+def test_a_whole_builds_swap_keeps_the_users_own_live_tags(tmp_path, monkeypatch):
+    """Each file keeps its own keywords and colors, at its new path when the build moved or
+    renamed it; one the build left out takes them with it."""
+    from fourier.cli.build import _Build, _swap_next
+    from fourier.packs.ratings import read_folder_items
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "home"))
+    m = _with_files(tmp_path / "master", "t1", {"KICKS": [
+        ("fam", "za.wav", ZA), ("fam", "zb.wav", ZB), ("fam", "zc.wav", ZC)]})
+    _sidecar(os.path.join(m, "KICKS", "fam"), {
+        "za.wav": ["Fourier|Keep", "Zorbl|Qzvish"],
+        "zb.wav": {"keywords": ["Zorbl|Dark"], "colors": ["3"]},
+        "zc.wav": ["Zorbl|Gone"]})
+    nxt = _with_files(tmp_path / "master.next", "t2", {"KICKS": [
+        ("fam", "za.wav", ZA), ("fam-2", "zb 2.wav", ZB)]})     # zb moved and renamed; zc out
+    b = _Build(None, m, ["KICKS"], False, 1, False)
+    b.build_dir = nxt
+    _swap_next(b)
+    got = read_folder_items(m)
+    assert sorted(got[os.path.join("KICKS", "fam", "za.wav")]["keywords"]) == [
+        "Fourier|Keep", "Zorbl|Qzvish"]
+    assert got[os.path.join("KICKS", "fam-2", "zb 2.wav")] == {"keywords": ["Zorbl|Dark"],
+                                                                "colors": ["3"]}
+    assert set(got) == {os.path.join("KICKS", "fam", "za.wav"),
+                        os.path.join("KICKS", "fam-2", "zb 2.wav")}
+
+
+def test_a_sidecar_fourier_cant_rewrite_is_kept_whole(tmp_path, monkeypatch):
+    from fourier.cli.build import _Build, _swap_next
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "home"))
+    m = _with_files(tmp_path / "master", "t1", {"KICKS": [("fam", "za.wav", ZA)]})
+    p = _sidecar(os.path.join(m, "KICKS", "fam"), {"za.wav": ["Zorbl|Qzvish"]})
+    with open(p) as fh:
+        text = fh.read().replace("</ablFR:filePath>", "</ablFR:filePath><ablFR:qzv>1</ablFR:qzv>")
+    with open(p, "w") as fh:
+        fh.write(text)                                  # a field Fourier doesn't read
+    nxt = _with_files(tmp_path / "master.next", "t2", {"KICKS": [("fam", "za.wav", ZA)]})
+    b = _Build(None, m, ["KICKS"], False, 1, False)
+    b.build_dir = nxt
+    _swap_next(b)
+    with open(p) as fh:
+        assert fh.read() == text
+
+
+def test_a_one_category_build_keeps_the_users_own_live_tags(tmp_path, monkeypatch):
+    from click.testing import CliRunner
+    import shutil
+    from fourier import cli
+    from fourier.packs import curate
+    from fourier.packs.ratings import read_folder_tags
+    monkeypatch.setenv("HOME", str(tmp_path / "h"))
+    monkeypatch.delenv("FOURIER_CURATED_DIR", raising=False)
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "fhome"))
+    out = _with_files(tmp_path / "master", "t1", {"KICKS": [("fam", "za.wav", ZA)]})
+    _sidecar(os.path.join(out, "KICKS", "fam"), {"za.wav": ["Fourier|Keep", "Zorbl|Qzvish"]})
+
+    def fake_build(session, cat, out_dir, **kw):   # the category's folder made anew
+        shutil.rmtree(os.path.join(out_dir, cat))
+        _with_files(out_dir, "t2", {"KICKS": [("fam-2", "za.wav", ZA)]})
+    monkeypatch.setattr(curate, "build_taxonomy", fake_build)
+    r = CliRunner().invoke(cli.main, ["--db", str(tmp_path / "lib.db"), "build",
+                                      "KICKS", "--no-scan", "--out", out])
+    assert r.exit_code == 0, r.output
+    assert sorted(read_folder_tags(out)[os.path.join("KICKS", "fam-2", "za.wav")]) == [
+        "Fourier|Keep", "Zorbl|Qzvish"]
+
+
+def _unknown_field(p):
+    """Give a sidecar's first item a field Fourier doesn't read."""
+    with open(p) as fh:
+        text = fh.read().replace("</ablFR:filePath>", "</ablFR:filePath><ablFR:qzv>1</ablFR:qzv>", 1)
+    with open(p, "w") as fh:
+        fh.write(text)
+
+
+def _swap(m, nxt):
+    from fourier.cli.build import _Build, _swap_next
+    b = _Build(None, m, ["KICKS"], False, 1, False)
+    b.build_dir = nxt
+    _swap_next(b)
+
+
+def test_a_whole_sidecar_never_lands_on_another_file(tmp_path, monkeypatch, capsys):
+    """A sidecar copied whole would tag whatever file now has its paths: one whose path holds
+    another source stays out, set aside in the home, and the build names it."""
+    from fourier.packs.ratings import harvest, read_folder_items
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "home"))
+    zx = "/lib/Qzv/za.wav"
+    m = _with_files(tmp_path / "master", "t1", {"KICKS": [("fam", "za.wav", ZA)]})
+    p = _sidecar(os.path.join(m, "KICKS", "fam"), {"za.wav": ["Fourier|Drop", "Zorbl|Dark"]})
+    _unknown_field(p)
+    old = open(p, "rb").read()
+    nxt = _with_files(tmp_path / "master.next", "t2", {"KICKS": [
+        ("fam", "za.wav", zx), ("fam-2", "za.wav", ZA)]})          # another file at its path
+    _swap(m, nxt)
+    assert os.path.join("KICKS", "fam", "za.wav") not in read_folder_items(m)
+    harvest(m, log=QUIET)
+    assert zx not in load_store()["ratings"]
+    out = " ".join(capsys.readouterr().out.split())
+    assert "Live's tags in KICKS/fam weren't carried" in out, out
+    aside = [os.path.join(d, f) for d, _, fs in os.walk(tmp_path / "home" / "live-tags-kept")
+             for f in fs]
+    assert len(aside) == 1 and open(aside[0], "rb").read() == old
+
+
+def test_two_files_made_one_keep_the_tags_of_both(tmp_path, monkeypatch):
+    """Their keywords together, and the first one's colors (a swap then writes the stored
+    colors, which are both's)."""
+    from fourier.packs.ratings import live_tags, read_folder_items, restore_live_tags
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "home"))
+    m = _with_files(tmp_path / "master", "t1", {"KICKS": [("fam", "za.wav", ZA)],
+                                                "SNARES": [("fam", "za.wav", ZA)]})
+    _sidecar(os.path.join(m, "KICKS", "fam"), {"za.wav": {"keywords": ["Zorbl|One"], "colors": ["2"]}})
+    _sidecar(os.path.join(m, "SNARES", "fam"), {"za.wav": {"keywords": ["Zorbl|Two"], "colors": ["4"]}})
+    nxt = _with_files(tmp_path / "master.next", "t2", {"SNARES": [("fam-2", "za.wav", ZA)]})
+    restore_live_tags(live_tags(m), nxt, log=QUIET)
+    assert read_folder_items(nxt)[os.path.join("SNARES", "fam-2", "za.wav")] == {
+        "keywords": ["Zorbl|One", "Zorbl|Two"], "colors": ["2"]}
+
+
+def test_a_folders_own_tags_stay_while_the_build_keeps_the_folder(tmp_path, monkeypatch):
+    from fourier.packs.ratings import read_folder_items
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "home"))
+    m = _with_files(tmp_path / "master", "t1", {"KICKS": [("fam", "za.wav", ZA), ("gone", "zb.wav", ZB)]})
+    _sidecar(os.path.join(m, "KICKS"), {"fam": {"keywords": ["Zorbl|Fav"], "colors": ["5"]},
+                                        "gone": ["Zorbl|Old"]})
+    _sidecar(m, {"KICKS": ["Zorbl|Top"]})
+    nxt = _with_files(tmp_path / "master.next", "t2", {"KICKS": [("fam", "za.wav", ZA)]})
+    _swap(m, nxt)
+    assert read_folder_items(m) == {
+        "KICKS": {"keywords": ["Zorbl|Top"], "colors": []},
+        os.path.join("KICKS", "fam"): {"keywords": ["Zorbl|Fav"], "colors": ["5"]}}
+
+
+def _build_kicks(tmp_path, monkeypatch, out, fake_build, cat="KICKS"):
+    from click.testing import CliRunner
+    from fourier import cli
+    from fourier.packs import curate
+    monkeypatch.setattr(curate, "build_taxonomy", fake_build)
+    return CliRunner().invoke(cli.main, ["--db", str(tmp_path / "lib.db"), "build",
+                                         cat, "--no-scan", "--out", out])
+
+
+def _held(tmp_path):
+    return sorted(p.name for p in (tmp_path / "fhome").glob("live-tags-*.json"))
+
+
+def test_a_one_category_build_leaves_the_other_categories_tags_alone(tmp_path, monkeypatch):
+    """Tags given in Live in another category while the build runs stay as given."""
+    import shutil
+    from fourier.packs.ratings import read_folder_tags
+    monkeypatch.setenv("HOME", str(tmp_path / "h"))
+    monkeypatch.delenv("FOURIER_CURATED_DIR", raising=False)
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "fhome"))
+    out = _with_files(tmp_path / "master", "t1", {"KICKS": [("fam", "za.wav", ZA)],
+                                                  "SNARES": [("sf", "zb.wav", ZB)]})
+    sp = _sidecar(os.path.join(out, "SNARES", "sf"), {"zb.wav": ["Zorbl|Old"]})
+
+    def fake_build(session, cat, out_dir, **kw):
+        _sidecar(os.path.join(out_dir, "SNARES", "sf"), {"zb.wav": ["Zorbl|New"]})    # in Live
+        shutil.rmtree(os.path.join(out_dir, cat))
+        _with_files(out_dir, "t2", {"KICKS": [("fam", "za.wav", ZA)],
+                                    "SNARES": [("sf", "zb.wav", ZB)]})
+    r = _build_kicks(tmp_path, monkeypatch, out, fake_build)
+    assert r.exit_code == 0, r.output
+    assert read_folder_tags(out)[os.path.join("SNARES", "sf", "zb.wav")] == ["Zorbl|New"], sp
+
+
+def test_a_one_category_build_that_stopped_leaves_its_tags_for_the_next(tmp_path, monkeypatch):
+    import shutil
+    from fourier.packs.ratings import read_folder_tags
+    monkeypatch.setenv("HOME", str(tmp_path / "h"))
+    monkeypatch.delenv("FOURIER_CURATED_DIR", raising=False)
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "fhome"))
+    out = _with_files(tmp_path / "master", "t1", {"KICKS": [("fam", "za.wav", ZA)]})
+    _sidecar(os.path.join(out, "KICKS", "fam"), {"za.wav": ["Zorbl|Qzvish"]})
+
+    def stops(session, cat, out_dir, **kw):
+        shutil.rmtree(os.path.join(out_dir, cat))
+        raise KeyboardInterrupt
+    assert _build_kicks(tmp_path, monkeypatch, out, stops).exit_code != 0
+    r = _build_kicks(tmp_path, monkeypatch, out, lambda session, cat, out_dir, **kw: _with_files(
+        out_dir, "t2", {"KICKS": [("fam", "za.wav", ZA)]}))
+    assert r.exit_code == 0, r.output
+    assert read_folder_tags(out)[os.path.join("KICKS", "fam", "za.wav")] == ["Zorbl|Qzvish"]
+    assert _held(tmp_path) == []
+
+
+def _single_env(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path / "h"))
+    monkeypatch.delenv("FOURIER_CURATED_DIR", raising=False)
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "fhome"))
+
+
+def _rebuilds(cat, src, fam="fam", name="za.wav"):
+    import shutil
+
+    def build(session, c, out_dir, **kw):
+        shutil.rmtree(os.path.join(out_dir, c), ignore_errors=True)
+        _with_files(out_dir, "t2", {cat: [(fam, name, src)]})
+    return build
+
+
+def _stops(session, cat, out_dir, **kw):
+    import shutil
+    shutil.rmtree(os.path.join(out_dir, cat))
+    raise KeyboardInterrupt
+
+
+def test_a_held_snapshot_adds_to_tags_given_since(tmp_path, monkeypatch):
+    """A snapshot left by a build that stopped never hides what the master holds now; one
+    that built nothing and left its folder as it was leaves none."""
+    from fourier.packs.ratings import hold_live_tags, live_tags, read_folder_tags
+    _single_env(tmp_path, monkeypatch)
+    out = _with_files(tmp_path / "master", "t1", {"KICKS": [("fam", "za.wav", ZA)]})
+    _sidecar(os.path.join(out, "KICKS", "fam"), {"za.wav": ["Zorbl|Old"]})
+
+    def fails(session, cat, out_dir, **kw):
+        raise RuntimeError("disk full")
+    assert _build_kicks(tmp_path, monkeypatch, out, fails).exit_code == 1
+    assert _held(tmp_path) == []
+    hold_live_tags(live_tags(out, tops=["KICKS"]))                # as a stopped build left it
+    _sidecar(os.path.join(out, "KICKS", "fam"), {"za.wav": ["Zorbl|Old", "Zorbl|New"]})  # in Live
+    r = _build_kicks(tmp_path, monkeypatch, out, _rebuilds("KICKS", ZA))
+    assert r.exit_code == 0, r.output
+    assert read_folder_tags(out)[os.path.join("KICKS", "fam", "za.wav")] == ["Zorbl|Old", "Zorbl|New"]
+    assert _held(tmp_path) == []
+
+
+def test_a_whole_sidecar_changed_since_it_was_held_goes_back_as_the_master_has_it(
+        tmp_path, monkeypatch):
+    from fourier.packs.ratings import hold_live_tags, live_tags, restore_live_tags
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "home"))
+    m = _with_files(tmp_path / "master", "t1", {"KICKS": [("fam", "za.wav", ZA)]})
+    p = _sidecar(os.path.join(m, "KICKS", "fam"), {"za.wav": ["Zorbl|Old"]})
+    _unknown_field(p)
+    hold_live_tags(live_tags(m, tops=["KICKS"]))
+    _sidecar(os.path.join(m, "KICKS", "fam"), {"za.wav": ["Zorbl|New"]})
+    _unknown_field(p)
+    now = open(p, "rb").read()
+    nxt = _with_files(tmp_path / "master.next", "t2", {"KICKS": [("fam", "za.wav", ZA)]})
+    said = []
+    restore_live_tags(live_tags(m), nxt, log=said.append)
+    with open(os.path.join(nxt, "KICKS", "fam", "Ableton Folder Info", LIVE_USER_XMP), "rb") as fh:
+        assert fh.read() == now
+    assert said == [] and not (tmp_path / "home" / "live-tags-kept").exists()
+
+
+def test_sidecars_set_aside_never_overwrite_each_other(tmp_path, monkeypatch):
+    """Each gets a name of its own, saying whose it was, and the log names each."""
+    import base64
+    from fourier.packs.ratings import live_tags, restore_live_tags
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "home"))
+    m = _with_files(tmp_path / "master", "t1", {"KICKS": [("fam", "za.wav", ZA)]})
+    p = _sidecar(os.path.join(m, "KICKS", "fam"), {"za.wav": ["Zorbl|Now"]})
+    _unknown_field(p)
+    kept = live_tags(m)
+    folder, name, data, rels, _origin = kept["whole"][0]
+    kept["whole"].append([folder, name, base64.b64encode(b"<held/>").decode(), rels, "held"])
+    nxt = _with_files(tmp_path / "master.next", "t2", {"KICKS": [("fam", "za.wav", ZB)]})
+    said = []
+    restore_live_tags(kept, nxt, log=said.append)
+    restore_live_tags(kept, nxt, log=said.append)            # again, within the same second
+    aside = sorted(os.path.join(d, f) for d, _, fs in os.walk(tmp_path / "home" / "live-tags-kept")
+                   for f in fs)
+    assert len(aside) == 4 and len(said) == 4
+    assert sum(a.endswith(".held.xmp") or a.endswith(".held-2.xmp") for a in aside) == 2
+    for a in aside:
+        assert any(a in " ".join(x.split()) for x in said), (a, said)
+        assert open(a, "rb").read() in (open(p, "rb").read(), b"<held/>")
+
+
+def test_a_tag_removed_in_live_after_a_build_stopped_stays_removed(tmp_path, monkeypatch):
+    from fourier.packs.ratings import read_folder_tags
+    _single_env(tmp_path, monkeypatch)
+    out = _with_files(tmp_path / "master", "t1", {"KICKS": [("fam", "za.wav", ZA)]})
+    _sidecar(os.path.join(out, "KICKS", "fam"), {"za.wav": ["Zorbl|Keep", "Zorbl|Unwanted"]})
+
+    def stops_early(session, cat, out_dir, **kw):
+        raise KeyboardInterrupt                         # before the folder is cleared
+    assert _build_kicks(tmp_path, monkeypatch, out, stops_early).exit_code != 0
+    assert len(_held(tmp_path)) == 1
+    _sidecar(os.path.join(out, "KICKS", "fam"), {"za.wav": ["Zorbl|Keep"]})          # in Live
+    assert _build_kicks(tmp_path, monkeypatch, out, _rebuilds("KICKS", ZA)).exit_code == 0
+    assert read_folder_tags(out)[os.path.join("KICKS", "fam", "za.wav")] == ["Zorbl|Keep"]
+
+
+def _stops_after(layout, tags=None):
+    """A build that clears KICKS, writes this much of it (and, Live, these tags), then stops."""
+    import shutil
+
+    def build(session, cat, out_dir, **kw):
+        shutil.rmtree(os.path.join(out_dir, cat))
+        _with_files(out_dir, "t2", layout)
+        for folder, items in (tags or {}).items():
+            _sidecar(os.path.join(out_dir, folder), items)
+        raise KeyboardInterrupt
+    return build
+
+
+def test_held_tags_return_to_a_half_written_folder_entry_by_entry(tmp_path, monkeypatch):
+    """The build stopped after writing some of KICKS/fam, and the user then tagged one file
+    there: that file's entry is the master's, and the other file's held tags come back."""
+    from fourier.packs.ratings import read_folder_items
+    _single_env(tmp_path, monkeypatch)
+    out = _with_files(tmp_path / "master", "t1", {"KICKS": [("fam", "za.wav", ZA), ("fam", "zb.wav", ZB)]})
+    _sidecar(os.path.join(out, "KICKS", "fam"), {"za.wav": ["Zorbl|A"]})
+    _sidecar(os.path.join(out, "KICKS"), {"fam": ["Zorbl|Fam"]})
+    assert _build_kicks(tmp_path, monkeypatch, out, _stops_after(
+        {"KICKS": [("fam", "za.wav", ZA), ("fam", "zb.wav", ZB)]})).exit_code != 0
+    _sidecar(os.path.join(out, "KICKS", "fam"), {"zb.wav": ["Zorbl|B"]})            # in Live
+    r = _build_kicks(tmp_path, monkeypatch, out, _rebuilds("KICKS", ZA))
+    assert r.exit_code == 0, r.output
+    got = read_folder_items(out)
+    assert got[os.path.join("KICKS", "fam", "za.wav")]["keywords"] == ["Zorbl|A"]
+    assert got[os.path.join("KICKS", "fam")]["keywords"] == ["Zorbl|Fam"]
+
+
+def test_held_tags_follow_a_file_whose_old_path_is_another_files_now(tmp_path, monkeypatch):
+    from fourier.packs.ratings import read_folder_items
+    _single_env(tmp_path, monkeypatch)
+    out = _with_files(tmp_path / "master", "t1", {"KICKS": [("fam", "za.wav", ZA)]})
+    _sidecar(os.path.join(out, "KICKS", "fam"), {"za.wav": ["Zorbl|A"]})
+    moved = {"KICKS": [("fam", "za.wav", ZB), ("fam2", "za.wav", ZA)]}
+    assert _build_kicks(tmp_path, monkeypatch, out, _stops_after(
+        moved, {os.path.join("KICKS", "fam"): {"za.wav": ["Zorbl|OnB"]}})).exit_code != 0
+
+    def build(session, cat, out_dir, **kw):
+        _with_files(out_dir, "t3", moved)
+    assert _build_kicks(tmp_path, monkeypatch, out, build).exit_code == 0
+    got = read_folder_items(out)
+    assert got[os.path.join("KICKS", "fam2", "za.wav")]["keywords"] == ["Zorbl|A"]
+    assert got[os.path.join("KICKS", "fam", "za.wav")]["keywords"] == ["Zorbl|OnB"]
+
+
+def test_a_snapshot_of_a_master_that_moved_is_named_and_kept(tmp_path, monkeypatch):
+    _single_env(tmp_path, monkeypatch)
+    a = _with_files(tmp_path / "A", "t1", {"KICKS": [("fam", "za.wav", ZA)]})
+    _sidecar(os.path.join(a, "KICKS", "fam"), {"za.wav": ["Zorbl|InA"]})
+    assert _build_kicks(tmp_path, monkeypatch, a, _stops).exit_code != 0
+    held = _held(tmp_path)
+    moved = str(tmp_path / "A2")
+    os.rename(a, moved)
+    r = _build_kicks(tmp_path, monkeypatch, moved, _rebuilds("KICKS", ZA))
+    out = "".join(r.output.split())                     # (the console wraps long paths)
+    assert r.exit_code == 0 and held[0] in out, r.output
+    assert "".join(f"Live's tags of {os.path.realpath(a)}".split()) in out, r.output
+    assert "keptuntilthatmasterisbuilt" in out and _held(tmp_path) == held
+
+
+def test_a_held_snapshot_stays_until_the_swap_lands(tmp_path, monkeypatch):
+    """A swap that refuses keeps the snapshot a stopped one-category build held; the next
+    whole build carries its tags in, and only then lets it go."""
+    from fourier.packs.ratings import read_folder_tags
+    _single_env(tmp_path, monkeypatch)
+    out = _with_files(tmp_path / "master", "t1", {"KICKS": [("fam", "za.wav", ZA)]})
+    _sidecar(os.path.join(out, "KICKS", "fam"), {"za.wav": ["Zorbl|Kept"]})
+    assert _build_kicks(tmp_path, monkeypatch, out, _stops).exit_code != 0
+    with open(os.path.join(out, "mine.txt"), "w") as fh:
+        fh.write("the user's")                          # the swap refuses a master holding it
+    nxt = _with_files(tmp_path / "master.next", "t2", {"KICKS": [("fam", "za.wav", ZA)]})
+    with pytest.raises(SystemExit):
+        _swap(out, nxt)
+    assert len(_held(tmp_path)) == 1
+    os.remove(os.path.join(out, "mine.txt"))
+    import shutil
+    shutil.rmtree(nxt)
+    nxt = _with_files(tmp_path / "master.next", "t3", {"KICKS": [("fam", "za.wav", ZA)]})
+    _swap(out, nxt)
+    assert read_folder_tags(out)[os.path.join("KICKS", "fam", "za.wav")] == ["Zorbl|Kept"]
+    assert _held(tmp_path) == []
+
+
+def test_each_master_holds_its_own_snapshot(tmp_path, monkeypatch):
+    from fourier.packs.ratings import read_folder_tags
+    _single_env(tmp_path, monkeypatch)
+    a = _with_files(tmp_path / "A", "t1", {"KICKS": [("fam", "za.wav", ZA)]})
+    _sidecar(os.path.join(a, "KICKS", "fam"), {"za.wav": ["Zorbl|InA"]})
+    b = _with_files(tmp_path / "B", "t1", {"SNARES": [("sf", "zb.wav", ZB)]})
+    assert _build_kicks(tmp_path, monkeypatch, a, _stops).exit_code != 0
+    assert _build_kicks(tmp_path, monkeypatch, b, _rebuilds("SNARES", ZB, "sf", "zb.wav"),
+                        cat="SNARES").exit_code == 0
+    assert len(_held(tmp_path)) == 1                    # A's
+    assert _build_kicks(tmp_path, monkeypatch, a, _rebuilds("KICKS", ZA)).exit_code == 0
+    assert read_folder_tags(a)[os.path.join("KICKS", "fam", "za.wav")] == ["Zorbl|InA"]
+
+
+def test_a_kit_hit_in_two_kits_gets_its_tags_in_both(tmp_path, monkeypatch):
+    from fourier.packs.ratings import live_tags, read_folder_tags, restore_live_tags
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "home"))
+
+    def kits(root, names):
+        mp = os.path.join(root, "manifest.json")
+        with open(mp) as fh:
+            man = json.load(fh)
+        man["sets"] = {"KITS": {"entries": [{"out": n, "came_from": "KICKS/fam/za.wav"}
+                                            for n in names]}}
+        with open(mp, "w") as fh:
+            json.dump(man, fh)
+        for n in names:
+            os.makedirs(os.path.join(root, "KITS", os.path.dirname(n)), exist_ok=True)
+            open(os.path.join(root, "KITS", n), "wb").close()
+    m = _with_files(tmp_path / "m", "t1", {"KICKS": [("fam", "za.wav", ZA)]})
+    kits(m, ["kit-01/01 kick.wav"])
+    _sidecar(os.path.join(m, "KITS", "kit-01"), {"01 kick.wav": ["Zorbl|Kit"]})
+    n = _with_files(tmp_path / "n", "t2", {"KICKS": [("fam", "za.wav", ZA)]})
+    kits(n, ["kit-02/01 kick.wav", "kit-05/03 kick.wav"])
+    restore_live_tags(live_tags(m), n, log=QUIET)
+    assert read_folder_tags(n) == {os.path.join("KITS", "kit-02", "01 kick.wav"): ["Zorbl|Kit"],
+                                   os.path.join("KITS", "kit-05", "03 kick.wav"): ["Zorbl|Kit"]}
+
+
+LIVE_FOLDER_COLOR = os.path.join(os.path.dirname(__file__), "data", "live-12.4-folder-color.xmp")
+
+
+def _colored_folder(root, folder=("KICKS", "fam")):
+    """The sidecar Live 12.4 writes when a folder is colored in its browser: the folder's own,
+    inside it, with the color on rdf:Description and no items."""
+    import shutil
+    info = os.path.join(root, *folder, "Ableton Folder Info")
+    os.makedirs(info, exist_ok=True)
+    shutil.copy(LIVE_FOLDER_COLOR, os.path.join(info, LIVE_USER_XMP))
+    return os.path.join(info, LIVE_USER_XMP)
+
+
+def test_a_folders_own_color_is_read_as_the_folders(tmp_path):
+    from fourier.packs.ratings import OWN, _parse_sidecar, read_folder_items
+    m = _with_files(tmp_path / "m", "t1", {"KICKS": [("fam", "za.wav", ZA)]})
+    p = _colored_folder(m)
+    assert _parse_sidecar(p) == ({OWN: {"keywords": [], "colors": ["3"]}}, "Ableton Index 12.4.16", False)
+    own: dict = {}
+    assert read_folder_items(m, own=own) == {} and own == {
+        os.path.join("KICKS", "fam"): {"keywords": [], "colors": ["3"]}}
+
+
+LIVE_FOLDER_COLOR_TAG = os.path.join(os.path.dirname(__file__), "data", "live-12.4-folder-color-tag.xmp")
+
+
+def test_a_folders_own_tag_reads_and_round_trips_as_live_writes_it(tmp_path):
+    """Live 12.4 puts a tag given to a folder beside its color on rdf:Description, as a Bag."""
+    from fourier.packs.ratings import OWN, _parse_sidecar
+    items, creator, unknown = _parse_sidecar(LIVE_FOLDER_COLOR_TAG)
+    assert items == {OWN: {"keywords": ["Drums|Kick"], "colors": ["3"]}} and not unknown
+    items["za.wav"] = {"keywords": ["Fourier|Keep"], "colors": []}
+    q = tmp_path / "again.xmp"
+    q.write_text(_render_xmp(items, creator))
+    assert _parse_sidecar(str(q))[0] == items
+
+
+def test_a_sidecar_with_a_folder_field_fourier_doesnt_read_is_left_alone(tmp_path):
+    from fourier.packs.ratings import _parse_sidecar
+    p = tmp_path / "s.xmp"
+    with open(LIVE_FOLDER_COLOR) as fh:
+        p.write_text(fh.read().replace("<ablFR:colors>", "<ablFR:qzv>1</ablFR:qzv><ablFR:colors>"))
+    assert _parse_sidecar(str(p))[2] is True
+
+
+def test_a_rating_written_into_a_colored_folder_keeps_its_color(tmp_path):
+    from fourier.packs.ratings import OWN, _parse_sidecar
+    store = str(tmp_path / "ratings.json")
+    m = _with_files(tmp_path / "m", "t1", {"KICKS": [("fam", "za.wav", ZA)]})
+    p = _colored_folder(m)
+    save_store({"version": 1, "ratings": {ZA: dict(verdict="keep", category="KICKS", family="fam",
+                                                    out="KICKS/fam/za.wav", master="t1")}}, store)
+    apply_tags(m, store, log=QUIET)
+    items, _creator, unknown = _parse_sidecar(p)
+    assert items == {OWN: {"keywords": [], "colors": ["3"]},
+                     "za.wav": {"keywords": ["Fourier|Keep"], "colors": []}} and not unknown
+    items.pop("za.wav")                                     # with no items, it reads as Live's
+    q = tmp_path / "again.xmp"
+    q.write_text(_render_xmp(items, "Ableton Index 12.4.16"))
+    assert "ablFR:items" not in q.read_text() and _parse_sidecar(str(q))[0] == {
+        OWN: {"keywords": [], "colors": ["3"]}}
+
+
+LIVE_FOLDER_HIDE = os.path.join(os.path.dirname(__file__), "data", "live-12.4-folder-hide.xmp")
+
+
+def _hidden_tags(root):
+    """KICKS/fam as Live leaves it once one of its own tags is hidden: on the folder (the
+    sidecar Live 12.4 wrote) and on a file (the item shape factory packs use)."""
+    import shutil
+    info = os.path.join(root, "KICKS", "fam", "Ableton Folder Info")
+    os.makedirs(info, exist_ok=True)
+    p = os.path.join(info, LIVE_USER_XMP)
+    shutil.copy(LIVE_FOLDER_HIDE, p)
+    with open(p) as fh:
+        text = fh.read()
+    item = ('<ablFR:items><rdf:Bag><rdf:li rdf:parseType="Resource">'
+            "<ablFR:filePath>zb.wav</ablFR:filePath>"
+            "<ablFR:keywords><rdf:Bag><rdf:li>Zorbl|Qzv</rdf:li></rdf:Bag></ablFR:keywords>"
+            "<ablFR:hideKeywords><rdf:Bag><rdf:li>Zorbl|Hum &amp; Qzv</rdf:li></rdf:Bag>"
+            "</ablFR:hideKeywords></rdf:li></rdf:Bag></ablFR:items>")
+    with open(p, "w") as fh:
+        fh.write(text.replace("<xmp:CreatorTool>", item + "<xmp:CreatorTool>"))
+    return p
+
+
+HIDDEN = {"": {"keywords": [], "colors": [], "hideKeywords": ["Drums|Kick"]},
+          "zb.wav": {"keywords": ["Zorbl|Qzv"], "colors": [], "hideKeywords": ["Zorbl|Hum & Qzv"]}}
+
+
+def test_a_hidden_live_tag_is_read_and_a_rating_still_writes_beside_it(tmp_path):
+    """Hiding one of Live's own tags, on a folder or a file, is an everyday browser action: the
+    sidecar stays one Fourier writes ratings into, and keeps what was hidden, in Live's order."""
+    from fourier.packs.ratings import _parse_sidecar
+    store = str(tmp_path / "ratings.json")
+    m = _with_files(tmp_path / "m", "t1", {"KICKS": [("fam", "za.wav", ZA), ("fam", "zb.wav", ZB)]})
+    p = _hidden_tags(m)
+    assert _parse_sidecar(p) == (HIDDEN, "Updated by Ableton Index 12.4.16", False)
+    save_store({"version": 1, "ratings": {ZA: dict(verdict="keep", category="KICKS", family="fam",
+                                                    out="KICKS/fam/za.wav", master="t1")}}, store)
+    assert apply_tags(m, store, log=QUIET)["folders_written"] == 1
+    items, _creator, unknown = _parse_sidecar(p)
+    assert items == {**HIDDEN, "za.wav": {"keywords": ["Fourier|Keep"], "colors": []}} and not unknown
+    with open(p) as fh:
+        text = fh.read()
+    assert text.index("<ablFR:hideKeywords>") < text.index("<ablFR:items>")      # the folder's
+    assert text.index("Zorbl|Qzv") < text.index("Zorbl|Hum &amp; Qzv")          # the item's
+
+
+def test_hidden_live_tags_survive_a_build(tmp_path, monkeypatch):
+    from fourier.packs.ratings import _parse_sidecar
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "home"))
+    m = _with_files(tmp_path / "master", "t1", {"KICKS": [("fam", "za.wav", ZA), ("fam", "zb.wav", ZB)]})
+    _hidden_tags(m)
+    _swap(m, _with_files(tmp_path / "master.next", "t2", {"KICKS": [
+        ("fam", "za.wav", ZA), ("fam", "zb 2.wav", ZB)]}))           # zb renamed
+    items = _parse_sidecar(os.path.join(m, "KICKS", "fam", "Ableton Folder Info", LIVE_USER_XMP))[0]
+    assert items == {"": HIDDEN[""], "zb 2.wav": HIDDEN["zb.wav"]}
+
+
+def test_a_folders_own_color_survives_a_build(tmp_path, monkeypatch):
+    """Through a whole build's swap, a one-category build, and a stopped one; a color Live
+    removed since a build stopped stays removed."""
+    from fourier.packs.ratings import read_folder_items
+    _single_env(tmp_path, monkeypatch)
+
+    def own(m):
+        o: dict = {}
+        read_folder_items(m, own=o)
+        return o
+    fam = os.path.join("KICKS", "fam")
+    m = _with_files(tmp_path / "master", "t1", {"KICKS": [("fam", "za.wav", ZA)]})
+    _colored_folder(m)
+    _swap(m, _with_files(tmp_path / "master.next", "t2", {"KICKS": [("fam", "za.wav", ZA)]}))
+    assert own(m)[fam]["colors"] == ["3"]
+    assert _build_kicks(tmp_path, monkeypatch, m, _rebuilds("KICKS", ZA)).exit_code == 0
+    assert own(m)[fam]["colors"] == ["3"]
+    assert _build_kicks(tmp_path, monkeypatch, m, _stops).exit_code != 0
+    assert _build_kicks(tmp_path, monkeypatch, m, _rebuilds("KICKS", ZA)).exit_code == 0
+    assert own(m)[fam]["colors"] == ["3"]
+
+    def stops_early(session, cat, out_dir, **kw):
+        raise KeyboardInterrupt                         # before the folder is cleared
+    assert _build_kicks(tmp_path, monkeypatch, m, stops_early).exit_code != 0
+    with open(os.path.join(m, fam, "Ableton Folder Info", LIVE_USER_XMP)) as fh:
+        text = fh.read()
+    with open(os.path.join(m, fam, "Ableton Folder Info", LIVE_USER_XMP), "w") as fh:
+        fh.write(text.replace("<rdf:li>3</rdf:li>", ""))             # uncolored in Live
+    assert _build_kicks(tmp_path, monkeypatch, m, _rebuilds("KICKS", ZA)).exit_code == 0
+    assert fam not in own(m)
+
+
+def test_a_folders_fourier_tag_is_no_rating(tmp_path):
+    from fourier.packs.ratings import OWN
+    store = str(tmp_path / "ratings.json")
+    m = _with_files(tmp_path / "m", "t1", {"KICKS": [("fam", "za.wav", ZA)]})
+    info = os.path.join(m, "KICKS", "fam", "Ableton Folder Info")
+    os.makedirs(info)
+    with open(os.path.join(info, LIVE_USER_XMP), "w") as fh:
+        fh.write(_render_xmp({OWN: {"keywords": ["Fourier|Drop"], "colors": []}}, "Live"))
+    said = []
+    harvest(m, store, log=said.append)
+    assert load_store(store)["ratings"] == {}
+    assert any("1 folder(s) carry a Fourier| tag" in x and os.path.join("KICKS", "fam") in x
+               for x in said), said
+
+
+# ---------------------------------------------------------------------------
+# Guards against: `review rate` during a build's harvest: the harvest saved the store it had
+# loaded before the rating, and the rating was lost
+# ---------------------------------------------------------------------------
+def test_a_rating_saved_during_a_harvest_is_kept(tmp_path, monkeypatch):
+    import subprocess
+    import sys
+    from fourier.packs import ratings as RT
+    store = str(tmp_path / "ratings.json")
+    m = _write_manifest(tmp_path / "master", "t1", {"KICKS": [("fam", "za.wav", ZA)]})
+    _sidecar(os.path.join(m, "KICKS", "fam"), {"za.wav": ["Fourier|Keep"]})
+    rate = ("import sys; from fourier.packs import ratings as RT; "
+            "t = RT.find_rateable(sys.argv[1], 'za')[0]; "
+            "RT.set_ratings(sys.argv[1], [(t, 'drop', None)], store_path=sys.argv[2])")
+    real, child = RT.read_folder_items, []
+
+    def read_while_rating(master_dir, *a, **kw):           # another process rates meanwhile
+        child.append(subprocess.Popen([sys.executable, "-c", rate, m, store]))
+        try:
+            child[0].wait(timeout=1.0)
+        except subprocess.TimeoutExpired:
+            pass                                       # it waits for the store
+        return real(master_dir, *a, **kw)
+    monkeypatch.setattr(RT, "read_folder_items", read_while_rating)
+    RT.harvest(m, store, log=QUIET)
+    assert child[0].wait(timeout=30) == 0
+    assert load_store(store)["ratings"][ZA]["verdict"] == "drop"

@@ -3,7 +3,10 @@
 Workflow: preview the curated master in Live and tag files with a "Fourier" tag
 group -- Fourier|Keep, Fourier|Drop, Fourier|Misfiled -- and optionally color them
 with a Collection (Favorites is slot 1, red). Live persists both as XMP sidecars in
-<folder>/Ableton Folder Info/*.xmp (ablFR:items -> filePath + colors + keywords).
+<folder>/Ableton Folder Info/*.xmp (ablFR:items -> filePath + colors + keywords, and
+hideKeywords: Live's own tags the user hid). A folder's own sit in its own sidecar, beside
+ablFR:items (Live 12.4 writes no items there for them); factory packs give a folder an item
+in its parent's sidecar instead.
 A rebuild replaces the master folder and its sidecars, so:
 
 - `harvest` copies the tags and colors into a durable store (~/.fourier/ratings.json)
@@ -20,15 +23,23 @@ A rebuild replaces the master folder and its sidecars, so:
 - `apply_tags` writes stored ratings and colors back into a (rebuilt) master, so they
   show in Live's browser again. It preserves everything else Live stored and never
   rewrites a sidecar holding a field it does not understand.
+- `live_tags` and `restore_live_tags` carry the rest of what Live stored (your own keywords
+  and colors on files and folders, and whole any sidecar apply_tags leaves alone) from the
+  master into the build that replaces it, following each file to its new path.
 """
 from __future__ import annotations
 
+import base64
+import fcntl
+import functools
 import glob
+import inspect
 import json
 import re
 import os
 import xml.etree.ElementTree as ET
 from collections import defaultdict
+from contextlib import contextmanager
 from datetime import datetime, timezone
 
 TAG_GROUP = "Fourier"
@@ -36,7 +47,12 @@ PRIORITY = {"drop": 3, "misfiled": 2, "keep": 1}   # conflicting tags: the stron
 _NS = {"rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
        "ablFR": "https://ns.ableton.com/xmp/fs-resources/1.0/"}
 _XMP_NS = "http://ns.adobe.com/xap/1.0/"
-_ITEM_FIELDS = {"filePath", "colors", "keywords"}  # per-item fields Fourier round-trips
+# per-item fields Fourier round-trips (hideKeywords: Live's own auto tags the user hid)
+_ITEM_FIELDS = {"filePath", "colors", "keywords", "hideKeywords"}
+# the sidecar's own ablFR: fields Fourier round-trips (any other leaves the sidecar alone)
+_OWN_FIELDS = {"resource", "platform", "items", "colors", "keywords", "hideKeywords"}
+# the key _parse_sidecar gives the folder's own tags among its items (no filePath is empty)
+OWN = ""
 # Live Collection slots that imply Keep on a file with no Fourier tag (slot 1 is
 # Favorites, red). An explicit Fourier|... tag always wins.
 FAVORITE_COLORS = {"1"}
@@ -77,13 +93,24 @@ def _bag(li, field):
 
 def _parse_sidecar(xmp_path):
     """({filePath: {"keywords": [...], "colors": [...]}}, CreatorTool, unknown) where
-    unknown is True if any item carries a field Fourier does not round-trip."""
+    unknown is True if the sidecar or an item carries an ablFR: field Fourier does not
+    round-trip. The folder's own colors and keywords (rdf:Description's own) are items[OWN].
+    An entry's "hideKeywords" (Live's own tags the user hid) is there only when it has some."""
     items, unknown = {}, False
     try:
         root = ET.parse(xmp_path).getroot()
     except (ET.ParseError, OSError):
         return items, None, True
     ct = root.find(f".//{{{_XMP_NS}}}CreatorTool")
+    for d in root.iter(f"{{{_NS['rdf']}}}Description"):
+        if any(c.tag.startswith(f"{{{_NS['ablFR']}}}") and c.tag.split("}")[-1] not in _OWN_FIELDS
+               for c in d):
+            unknown = True
+        own = {"keywords": _bag(d, "keywords"), "colors": _bag(d, "colors")}
+        if _bag(d, "hideKeywords"):
+            own["hideKeywords"] = _bag(d, "hideKeywords")
+        if any(own.values()):
+            items[OWN] = own
     for li in root.iter(f"{{{_NS['rdf']}}}li"):
         fp = li.find("ablFR:filePath", _NS)
         if fp is None or not fp.text:
@@ -94,14 +121,17 @@ def _parse_sidecar(xmp_path):
         it = items.setdefault(fp.text, {"keywords": [], "colors": []})
         it["keywords"].extend(_bag(li, "keywords"))
         it["colors"].extend(_bag(li, "colors"))
+        if _bag(li, "hideKeywords"):
+            it.setdefault("hideKeywords", []).extend(_bag(li, "hideKeywords"))
     return items, (ct.text if ct is not None else None), unknown
 
 
-def read_folder_items(master_dir, unreadable=None):
+def read_folder_items(master_dir, unreadable=None, own=None):
     """{path relative to master: {"keywords": [...], "colors": [...]}} for every file
     Live tagged or colored. Folders whose sidecar can't be parsed are added to the
     `unreadable` set (paths relative to the master) so callers don't read them as
-    'no tags'."""
+    'no tags'. A folder's own tags (in its own sidecar) are never a file's: they go in the
+    `own` dict, by the folder's path, when one is given."""
     out = {}
     pattern = os.path.join(glob.escape(master_dir), "**", "Ableton Folder Info", "*.xmp")
     for x in glob.glob(pattern, recursive=True):
@@ -112,6 +142,10 @@ def read_folder_items(master_dir, unreadable=None):
             continue
         for fp, it in items.items():
             rel = os.path.relpath(os.path.join(folder, fp), master_dir)
+            if fp == OWN:
+                if own is not None:
+                    own[rel] = it
+                continue
             o = out.setdefault(rel, {"keywords": [], "colors": []})
             o["keywords"].extend(it["keywords"])
             o["colors"].extend(it["colors"])
@@ -234,11 +268,50 @@ def save_store(store, path=None):
     os.replace(tmp, path)
 
 
+# the stores whose lock this process holds (store_lock): a function holding it may call another
+_HELD: set = set()
+
+
+@contextmanager
+def store_lock(path=None):
+    """Hold the ratings store's lock (flock on <store>.lock) while it's loaded, changed and
+    saved, so a rating given while a build harvests isn't lost when the harvest saves. A
+    second holder waits; each holds it for one command's change of the store, never a build."""
+    path = os.path.abspath(path or default_store())
+    if path in _HELD:
+        yield
+        return
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".lock", "a") as f:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX)
+        except OSError:
+            pass                    # a file system that can't lock: rate without the guard
+        _HELD.add(path)
+        try:
+            yield
+        finally:
+            _HELD.discard(path)
+
+
+def locks_store(fn):
+    """fn loads, changes and saves the ratings store (its store_path): it runs holding
+    store_lock."""
+    sig = inspect.signature(fn)
+
+    @functools.wraps(fn)
+    def run(*args, **kwargs):
+        with store_lock(sig.bind(*args, **kwargs).arguments.get("store_path")):
+            return fn(*args, **kwargs)
+    return run
+
+
 def _manifest(master_dir):
     from . import manifests
     return manifests.read(os.path.join(master_dir, "manifest.json"))
 
 
+@locks_store
 def harvest(master_dir=None, store_path=None, log=print):
     """Merge the master's Fourier|... tags and Collection colors into the store."""
     master_dir = master_dir or live_master_dir()
@@ -265,7 +338,14 @@ def harvest(master_dir=None, store_path=None, log=print):
         by_out[os.path.join(REVIEW_DIR, name)] = (
             it["category"], dict(src=it["src"], family=it.get("family"), out=it["out"]),
             qid, it.get("bucket"))
-    store = load_store(store_path)
+    unreadable: set = set()
+    own: dict = {}
+    items = read_folder_items(master_dir, unreadable, own)
+    tagged = sorted(f for f, it in own.items() if verdict_of(it["keywords"]))
+    if tagged:                      # a rating is a file's: a folder's Fourier| tag is none
+        log(f"ratings: {len(tagged)} folder(s) carry a Fourier| tag, which rates nothing (rate "
+            f"the files in it): {', '.join(tagged[:3])}")
+    store = load_store(store_path)          # (after the sidecars: the store as it is now)
     R, C = store["ratings"], store["colors"]
     # files an older version's library walk found moved since this master was built: a tag
     # on the old file's copy is the moved file's rating
@@ -274,8 +354,6 @@ def harvest(master_dir=None, store_path=None, log=print):
     seen_r, seen_c = set(), set()
     s = dict(added=0, changed=0, cleared=0, unmatched=0, colored=0, from_favorites=0,
              unreadable=0)
-    unreadable = set()
-    items = read_folder_items(master_dir, unreadable)
     s["unreadable"] = len(unreadable)
     # gather every copy of a source's rating first (master copy + review-queue copy)
     cands = defaultdict(list)
@@ -465,7 +543,9 @@ def format_scorecard(sc, prev=None):
 # ---------------------------------------------------------------------------
 def _render_xmp(items, creator):
     """Render a Live user sidecar. items: {filePath: {"keywords", "colors"}} (a bare
-    list is taken as keywords)."""
+    list is taken as keywords), each written as Live orders them (colors, keywords,
+    hideKeywords); items[OWN], the folder's own, go before ablFR:items, which is left out
+    when there are no items, as Live writes a folder's own sidecar."""
     from xml.sax.saxutils import escape
 
     def bag(field, vals):
@@ -476,19 +556,27 @@ def _render_xmp(items, creator):
                 f"\n                     <rdf:Bag>{lis}"
                 "\n                     </rdf:Bag>"
                 f"\n                  </ablFR:{field}>")
+    def own_bag(field, vals):      # the folder's own, as Live writes them
+        if not vals:
+            return ""
+        lis = "".join(f"\n               <rdf:li>{escape(v)}</rdf:li>" for v in vals)
+        return (f"         <ablFR:{field}>\n            <rdf:Bag>{lis}\n            </rdf:Bag>\n"
+                f"         </ablFR:{field}>\n")
     lis = []
-    for fp in sorted(items):
+    for fp in sorted(set(items) - {OWN}):
         it = items[fp]
         if isinstance(it, list):
             it = {"keywords": it, "colors": []}
-        if not (it.get("keywords") or it.get("colors")):
+        if not (it.get("keywords") or it.get("colors") or it.get("hideKeywords")):
             continue
         lis.append(
             '\n               <rdf:li rdf:parseType="Resource">'
             f"\n                  <ablFR:filePath>{escape(fp)}</ablFR:filePath>"
-            + bag("colors", it.get("colors")) + bag("keywords", it.get("keywords")) +
+            + bag("colors", it.get("colors")) + bag("keywords", it.get("keywords"))
+            + bag("hideKeywords", it.get("hideKeywords")) +
             "\n               </rdf:li>")
     now = datetime.now().astimezone().isoformat(timespec="seconds")
+    own = items.get(OWN) or {}
     return (
         '<x:xmpmeta xmlns:x="adobe:ns:meta/" x:xmptk="XMP Core 6.0.0">\n'
         '   <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">\n'
@@ -499,10 +587,12 @@ def _render_xmp(items, creator):
         '         <dc:format>application/vnd.ableton.folder</dc:format>\n'
         '         <ablFR:resource>folder</ablFR:resource>\n'
         '         <ablFR:platform>mac</ablFR:platform>\n'
-        '         <ablFR:items>\n'
-        f'            <rdf:Bag>{"".join(lis)}\n'
-        '            </rdf:Bag>\n'
-        '         </ablFR:items>\n'
+        + own_bag("colors", own.get("colors")) + own_bag("keywords", own.get("keywords"))
+        + own_bag("hideKeywords", own.get("hideKeywords")) +
+        ('         <ablFR:items>\n'
+         f'            <rdf:Bag>{"".join(lis)}\n'
+         '            </rdf:Bag>\n'
+         '         </ablFR:items>\n' if lis else "") +
         f'         <xmp:CreatorTool>{escape(creator or "Fourier ratings write-back")}</xmp:CreatorTool>\n'
         f'         <xmp:CreateDate>{now}</xmp:CreateDate>\n'
         f'         <xmp:MetadataDate>{now}</xmp:MetadataDate>\n'
@@ -577,6 +667,233 @@ def apply_tags(master_dir, store_path=None, log=print):
     return s
 
 
+LIVE_TAGS_HELD = "live-tags-{}.json"  # in the home: a one-category build's snapshot of a master
+LIVE_TAGS_KEPT = "live-tags-kept"      # in the home: the sidecars no build could carry, by date
+
+
+def _key_of(man):
+    """{master path: key}: a category's file keyed by its source, a set's copy (KITS/, SLICE/)
+    by its set and the source of the file it copies."""
+    srcs = {os.path.join(cat, e["out"]): e["src"] for cat, cd in man.get("categories", {}).items()
+            for e in cd.get("entries", [])}
+    out = {p: "\0" + s for p, s in srcs.items()}
+    for sname, sd in (man.get("sets") or {}).items():
+        for e in sd.get("entries", []):
+            s = srcs.get(os.path.normpath(e.get("came_from") or "."))
+            if s:
+                out[os.path.join(sname, e["out"])] = f"{sname}\0{s}"
+    return out
+
+
+def _top(rel):
+    return rel.split(os.sep, 1)[0]
+
+
+def live_tags(master_dir, tops=None, log=None):
+    """What a master's Live sidecars hold beside the ratings, for restore_live_tags to put
+    back once a build has replaced them: each file's own keywords (every one but Fourier|...)
+    and colors, by its source; each folder's, by its path, both its own (all its keywords, in
+    its own sidecar) and an item for it in its parent's; and whole each sidecar apply_tags
+    leaves untouched (a field Fourier doesn't read, or one it can't parse), with the source
+    of each path it names. tops: only the folders under these (the categories a one-category
+    build replaces, and the sets, which every build makes anew). A snapshot of this master
+    that a build held and never let go of (hold_live_tags: it stopped) adds what's gone from
+    the master since: an entry for a path the master no longer holds with an entry in its
+    sidecar (its folder cleared, half written again, or the file gone or now another file's),
+    and a folder's own tags where its own sidecar is gone. Where the master still holds them,
+    it wins, a tag removed in Live included. log: where to name the snapshots held of other
+    masters (kept until they're built)."""
+    from .review import REVIEW_DIR
+    kept: dict = {"master": os.path.realpath(master_dir) if master_dir else None,
+                  "tops": None, "files": [], "dirs": [], "own": [], "whole": []}
+    if not master_dir or not os.path.exists(os.path.join(master_dir, "manifest.json")):
+        return kept
+    man = _manifest(master_dir)
+    held = _held(kept["master"])
+    if log:
+        _say_others_held(kept["master"], log)
+    if tops is not None:
+        kept["tops"] = sorted(set(tops) | set(man.get("sets") or {}) | set((held or {}).get("tops") or ()))
+    skip = {REVIEW_DIR}             # the review queue is harvested, never kept
+    keys = _key_of(man)
+    entries = set()                 # (path, sidecar name) of every entry the master's sidecars hold
+    pattern = os.path.join(glob.escape(master_dir), "**", "Ableton Folder Info", "*.xmp")
+    for x in sorted(glob.glob(pattern, recursive=True)):
+        folder = os.path.relpath(os.path.dirname(os.path.dirname(x)), master_dir)
+        if _top(folder) in skip or (kept["tops"] is not None and _top(folder) not in kept["tops"]):
+            continue
+        items, creator, unknown = _parse_sidecar(x)
+        name = os.path.basename(x)
+        entries |= {(os.path.normpath(os.path.join(folder, fp)), name) for fp in items if fp != OWN}
+        if unknown:
+            with open(x, "rb") as f:
+                data = base64.b64encode(f.read()).decode("ascii")
+            rels = {r: keys.get(r) for r in (os.path.normpath(os.path.join(folder, fp))
+                                             for fp in items)} if _parses(x) else None
+            kept["whole"].append([folder, name, data, rels, "current"])
+            continue
+        for fp, it in items.items():
+            hide = it.get("hideKeywords") or []
+            if fp == OWN:           # (no build writes a folder's own Fourier| tags: all kept)
+                kept["own"].append([folder, name, it["keywords"], it["colors"], creator, hide])
+                continue
+            rel = os.path.normpath(os.path.join(folder, fp))
+            kw = [k for k in it["keywords"] if k.partition("|")[0].strip().lower() != TAG_GROUP.lower()]
+            if not (kw or it["colors"] or hide):
+                continue
+            if rel in keys:
+                kept["files"].append([keys[rel], rel, name, kw, it["colors"], creator, hide])
+            elif os.path.isdir(os.path.join(master_dir, rel)):
+                kept["dirs"].append([rel, name, kw, it["colors"], creator, hide])
+    def gone(rel, name):            # the master no longer holds rel with its sidecar entry
+        return (rel, name) not in entries or not os.path.lexists(os.path.join(master_dir, rel))
+    held = held or {}               # after what's there now: its colors come first
+    kept["files"] += [x for x in held.get("files") or []
+                      if gone(x[1], x[2]) or keys.get(x[1]) != x[0]]   # (or its path another file's)
+    kept["dirs"] += [x for x in held.get("dirs") or [] if gone(x[0], x[1])]
+    sidecar_gone = lambda x: not os.path.exists(os.path.join(master_dir, x[0], "Ableton Folder Info", x[1]))  # noqa: E731
+    kept["own"] += [x for x in held.get("own") or [] if sidecar_gone(x)]
+    kept["whole"] += [[*x[:4], "held"] for x in held.get("whole") or [] if sidecar_gone(x)]
+    return kept
+
+
+def _say_others_held(master, log):
+    """Name the snapshots held of other masters (a master moved after a build stopped)."""
+    from ..paths import fourier_home
+    for p in sorted(fourier_home().glob(LIVE_TAGS_HELD.format("*"))):
+        try:
+            other = json.loads(p.read_text()).get("master")
+        except (OSError, ValueError, AttributeError):
+            other = None
+        if other != master:
+            log(f"ratings: {p} holds Live's tags of {other or 'another master'}, from a "
+                f"one-category build that stopped; it's kept until that master is built")
+
+
+def _held_path(master):
+    import hashlib
+    from ..paths import home_path
+    return home_path(LIVE_TAGS_HELD.format(hashlib.sha1(str(master).encode()).hexdigest()[:12]))
+
+
+def hold_live_tags(kept):
+    """Keep live_tags' snapshot of a master in the home until let_go_live_tags, so a
+    one-category build that stops after it removed its folders doesn't lose their tags: the
+    next build of that master uses it."""
+    _put_sidecar(str(_held_path(kept["master"])), json.dumps(kept).encode())
+
+
+def _held(master):
+    try:
+        with open(_held_path(master)) as f:
+            held = json.load(f)
+    except (OSError, ValueError):
+        return None
+    return held if isinstance(held, dict) and held.get("master") == master else None
+
+
+def let_go_live_tags(master_dir):
+    """Drop the snapshot hold_live_tags kept of this master: its tags are in place (a swap
+    put in the build they were restored into, or a one-category build restored them), or its
+    folders were never removed."""
+    try:
+        os.remove(_held_path(os.path.realpath(master_dir)))
+    except FileNotFoundError:
+        pass
+
+
+def restore_live_tags(kept, master_dir, log=print):
+    """Put what live_tags kept back into a master a build wrote (a whole build's <out>.next, or
+    the master a one-category build rebuilt in place), before apply_tags writes the ratings,
+    in kept's folders. A file's keywords and colors follow its source to its path now, its
+    folder or name changed; two files the build made one give it the keywords of both and
+    the first one's colors; a file the build left out takes them with it. A folder's go back
+    when the build still has the folder. A sidecar kept whole goes back as it was only when
+    each path it names holds the same source as before and the folder has no sidecar of its
+    own; otherwise it's set aside in <home>/live-tags-kept/<date>, under a name of its own
+    that says whether it was the master's or a held snapshot's, and the log names it. A file
+    the build put in two places (a kit's hit in two kits) gets them in both."""
+    from ..paths import home_path
+    tops = kept.get("tops")
+    inside = lambda rel: tops is None or _top(rel) in tops     # noqa: E731
+    keys = _key_of(_manifest(master_dir))
+    where = defaultdict(list)
+    for rel, k in keys.items():
+        where[k].append(rel)
+    aside = None
+    for folder, name, data, rels, origin in kept["whole"]:
+        path = os.path.join(master_dir, folder, "Ableton Folder Info", name)
+        if rels is None:
+            why = "Fourier can't read its sidecar"
+        else:
+            why = ("a path it names holds another file now"
+                   if any(keys.get(r) != k for r, k in rels.items()) else
+                   "the new build has no such folder"
+                   if not os.path.isdir(os.path.join(master_dir, folder)) else
+                   "the new build wrote a sidecar there" if os.path.exists(path) else "")
+            if not why:
+                _put_sidecar(path, base64.b64decode(data))
+                continue
+            why = "its sidecar holds a field Fourier doesn't read, and " + why
+        aside = aside or home_path(LIVE_TAGS_KEPT, datetime.now().strftime("%Y-%m-%d-%H%M%S"))
+        stem, n = os.path.join(aside, folder, "Ableton Folder Info", f"{name[:-4]}.{origin}"), 1
+        dest = stem + ".xmp"
+        while os.path.lexists(dest):            # never over another one set aside
+            n += 1
+            dest = f"{stem}-{n}.xmp"
+        _put_sidecar(dest, base64.b64decode(data))
+        log(f"ratings: WARNING Live's tags in {folder} weren't carried into the new build: {why}. "
+            f"The old sidecar is kept at {dest}")
+    # (folder, sidecar name) -> {file name: [keywords, colors, hidden keywords]}
+    want: dict = defaultdict(dict)
+    creators = {}
+
+    def add(folder, fn, name, kw, colors, creator, hide=()):
+        w = want[(folder or ".", name)].setdefault(fn, [[], [], []])
+        w[0] += [k for k in kw if k not in w[0]]
+        w[1] = w[1] or colors
+        w[2] += [k for k in hide if k not in w[2]]
+        creators.setdefault((folder or ".", name), creator)
+    for k, _rel, name, *tags in kept["files"]:
+        for new in where.get(k, []):
+            if inside(new):
+                add(*os.path.split(new), name, *tags)
+    for rel, name, *tags in kept["dirs"]:
+        if inside(rel) and os.path.isdir(os.path.join(master_dir, rel)):
+            add(*os.path.split(rel), name, *tags)
+    for folder, name, *tags in kept.get("own", []):
+        if inside(folder) and os.path.isdir(os.path.join(master_dir, folder)):
+            add(folder, OWN, name, *tags)
+    for (folder, name), files in want.items():
+        path = os.path.join(master_dir, folder, "Ableton Folder Info", name)
+        items, creator, unknown = (_parse_sidecar(path) if os.path.exists(path)
+                                   else ({}, None, False))
+        if unknown:                 # one kept whole just above: left as Live wrote it
+            continue
+        changed = False
+        for fn, (kw, colors, hide) in files.items():
+            it = items.setdefault(fn, {"keywords": [], "colors": []})
+            add_kw = [k for k in kw if k not in it["keywords"]]
+            add_hide = [k for k in hide if k not in it.get("hideKeywords", [])]
+            if add_kw or add_hide or (colors and not it["colors"]):
+                it["keywords"] += add_kw
+                it["colors"] = it["colors"] or colors
+                if add_hide:
+                    it["hideKeywords"] = it.get("hideKeywords", []) + add_hide
+                changed = True
+        if changed:
+            _put_sidecar(path, _render_xmp(items, creator or creators[(folder, name)]).encode())
+
+
+def _put_sidecar(path, data: bytes):
+    """Write a file whole: a temporary file beside it, renamed over it."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "wb") as f:
+        f.write(data)
+    os.replace(tmp, path)
+
+
 def _without_mirror_twins(m):
     """Drop a rating on a mirror-folder copy (a top-level folder of copies, curate_config
     MIRROR_ROOT_RE) when the same file name is rated outside the mirrors: the copy isn't
@@ -613,6 +930,7 @@ def move_targets(store_path=None):
             if r.get("verdict") == "misfiled" and r.get("target")}
 
 
+@locks_store
 def rekey_by_hash(session, store_path=None, log=print):
     """Ratings survive a library reorganisation. Every stored
     rating / color / auto-misfile records its source's file hash (Sample.file_hash); one
@@ -686,6 +1004,7 @@ def _moved_to(moved: dict, src: str) -> str:
     return src
 
 
+@locks_store
 def clear_ratings(master_dir, srcs, store_path=None) -> int:
     """Remove the stored ratings of these sources, and their Fourier|... tags from the
     master's sidecars (so a harvest doesn't bring them back). Returns how many were stored."""
@@ -894,6 +1213,7 @@ def find_rateable(master_dir, query, targets=None):
             or any(nq in _norm(a) for a in t["also"])]
 
 
+@locks_store
 def set_ratings(master_dir, rated, store_path=None, source="cli"):
     """Store ratings given without Live: rated is [(target, verdict, move_to[, scope])] with
     targets from rateable(). Each is stored as a harvested tag would be (keyed by source path,

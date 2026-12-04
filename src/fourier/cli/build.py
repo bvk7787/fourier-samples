@@ -368,19 +368,21 @@ def _verify_next(b: _Build) -> None:
 
 
 def _swap_next(b: _Build) -> None:
-    """Carries ratings made in Live during the build into <out>.next, swaps it in for the
-    master (the old one kept as <out>.prev), archives the build and prunes the audio cache."""
+    """Carries ratings and tags made in Live during the build into <out>.next, swaps it in for
+    the master (the old one kept as <out>.prev), archives the build and prunes the audio cache."""
     import os as _os
     from ._app import stop_note
     from ..packs.builddiff import archive_build
     from ..packs.ratings import harvest
     out_dir, build_dir = b.out_dir, b.build_dir
-    # ratings made in Live while this build ran are in the old master's sidecars:
+    # ratings and tags made in Live while this build ran are in the old master's sidecars:
     # harvest them and write them into the new one before it replaces the old
     if _os.path.exists(_os.path.join(out_dir, "manifest.json")):
         try:
-            from ..packs.ratings import apply_tags, writes_sidecars
+            from ..packs.ratings import apply_tags, live_tags, restore_live_tags, writes_sidecars
             harvest(out_dir, log=lambda m: console.print(m, markup=False, highlight=False))
+            # the swap replaces the master's sidecars: the user's own tags go into the new ones
+            restore_live_tags(live_tags(out_dir, log=say_plain), build_dir, log=say_plain)
             if writes_sidecars(build_dir, out_dir):
                 apply_tags(build_dir, log=lambda m: None)
         except Exception as e:
@@ -390,6 +392,8 @@ def _swap_next(b: _Build) -> None:
     stop_note(None)                 # the swap says what a stop there leaves
     prev = _swap_in(build_dir, out_dir)
     stop_note(f"The new master is in place at {out_dir}.")
+    from ..packs.ratings import let_go_live_tags
+    let_go_live_tags(out_dir)       # the tags a stopped build held are in the master now
     archive_build(out_dir)
     try:
         from ..packs.audiocache import prune
@@ -406,6 +410,11 @@ def _build_single(b: _Build, build_taxonomy) -> None:
     or an export fell short. build_taxonomy is curate's, as _build imported it."""
     out_dir, cats, rebuild_index = b.out_dir, b.cats, b.rebuild_index
     from ..packs.curate import TooFewSamples
+    from ..packs.ratings import hold_live_tags, live_tags
+    # the categories' folders are replaced: Live's tags in them go back after, and are held in
+    # the home until then, so a build that stops leaves them for the next
+    kept = live_tags(out_dir, tops=cats, log=say_plain)
+    hold_live_tags(kept)
     built = []
     _single_failures = {}
     _scaled = _library_scale()
@@ -428,15 +437,29 @@ def _build_single(b: _Build, build_taxonomy) -> None:
                 console.print(str(e) if str(e).startswith(cat) else f"{cat}: {e}", style="red",
                               markup=False, highlight=False)
     if not built:
+        _let_go_if_intact(out_dir, cats)
         console.print(f"Nothing built: {out_dir} is as it was.", style="red", markup=False,
                       highlight=False)
         raise SystemExit(1)
-    _post_build_ratings(out_dir)
+    _post_build_ratings(out_dir, kept=kept)
     short = {c: n for c, n in _single_failures.items() if n}
     if short:
         console.print(_export_failure_message(short, None), style="red", markup=False,
                       highlight=False, soft_wrap=True)
         raise SystemExit(1)
+
+
+def _let_go_if_intact(out_dir, cats) -> None:
+    """A one-category build that built nothing: when every file the master lists in its
+    categories is still there, their tags are too, and the snapshot it held goes."""
+    import os as _os
+    from ..packs import manifests
+    from ..packs.ratings import let_go_live_tags
+    mp = _os.path.join(out_dir, "manifest.json")
+    cd = manifests.read(mp).get("categories", {}) if _os.path.exists(mp) else {}
+    if all(_os.path.exists(_os.path.join(out_dir, c, e["out"]))
+           for c in cats for e in (cd.get(c) or {}).get("entries", [])):
+        let_go_live_tags(out_dir)
 
 
 def _build_serial(cats, done, build_dir, progress, failed, empty, rebuild_index, kw):
@@ -965,8 +988,9 @@ def verify(master_dir, renders, keep, no_audio, no_db, quick, detail):
         raise SystemExit(1)
 
 
-def _post_build_ratings(master_dir, live_dir=None):
-    """After a build: rebuild the sets (KITS/, SLICE/), re-apply stored ratings as Live tags
+def _post_build_ratings(master_dir, live_dir=None, kept=None):
+    """After a build: rebuild the sets (KITS/, SLICE/), put back the Live tags kept before the
+    build replaced their folders (kept, ratings.live_tags), re-apply stored ratings as Live tags
     when Live is in use (ratings.writes_sidecars: a provider, or sidecars already in the
     master or in live_dir, the master this build replaces), print the scorecard, verify.
     Returns verify's verdict (True when nothing FAILed, or when verify couldn't run)."""
@@ -976,7 +1000,10 @@ def _post_build_ratings(master_dir, live_dir=None):
     except Exception as e:
         say_plain(f"sets skipped: {e}", style="yellow")
     try:
-        from ..packs.ratings import apply_tags, writes_sidecars
+        from ..packs.ratings import apply_tags, let_go_live_tags, restore_live_tags, writes_sidecars
+        if kept is not None:
+            restore_live_tags(kept, master_dir, log=say_plain)
+            let_go_live_tags(master_dir)        # in place: the snapshot held meanwhile goes
         if writes_sidecars(master_dir, live_dir):
             apply_tags(master_dir, log=say_plain)
     except Exception as e:
@@ -1160,6 +1187,8 @@ def _finish_swap(out_dir) -> None:
         _swap_in(nxt, out_dir, resume=stage)
     else:
         _remove_build(nxt)
+    from ..packs.ratings import let_go_live_tags
+    let_go_live_tags(out_dir)       # the swap's build holds the tags a stopped build held
     from ..packs.builddiff import archive_build
     archive_build(out_dir)
 

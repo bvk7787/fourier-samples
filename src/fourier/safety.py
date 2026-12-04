@@ -464,8 +464,9 @@ def master_known_files(root) -> set[str]:
 
 def unknown_master_files(root, also=()) -> list[str]:
     """Files in a master that Fourier didn't make (a build would delete them). Live's own
-    files are Fourier's to replace: "Ableton Folder Info" sidecars and a known file's .asd
-    analysis; so are dotfiles (.DS_Store, AppleDouble) and the review queue being built.
+    files are Fourier's to replace: "Ableton Folder Info" sidecars (a build carries their tags
+    into its own, ratings.live_tags) and a known file's .asd analysis; so are dotfiles
+    (.DS_Store, AppleDouble) and the review queue being built.
     also: other builds whose files count as Fourier's too (a swap that stopped half way
     leaves the master holding files of the old build and the new one)."""
     root = Path(root)
