@@ -47,6 +47,9 @@ Upgrading from 0.1.2: run `fourier doctor` after the upgrade. A config line that
 - `fourier publish --dry-run` exits 0 whenever it can show the plan, moves and removals included, which a rebuild nearly always makes. It exits non-zero only without a master, on a master that fails verify, on a releases folder that needs fixing or a `--base` that isn't there. `fourier render DEVICE --release vN --dry-run` stays the check for a device.
 - `fourier verify` checks outcomes: it measures the master's audio itself, and its own code imports none of the build's rules (it reads ratings through the shared ratings reader); `--quick` replaces validate and reads the master's records only; `--render` checks locked paths.
 - `fourier doctor`'s `classifier` line is now `providers`, listing Sononym and, when its tags are in use, Live. One check in `metadata/providers.py` (`live`) says whether Live's tags are in use.
+- Only `fourier setup` downloads the CLAP model. A build stops with one line pointing to setup only when it can't run without the model; otherwise it says how many new samples won't get CLAP readings and carries on. `fourier doctor` uses the same rule.
+- `fourier demo` names its config `demo.toml`, so commands run inside the demo folder never read it as `./fourier.toml`. An older demo folder's `fourier.toml` is skipped with a note to rerun `fourier demo`.
+- `fourier setup --force` saves the old config as `.bak` (then `.bak.2` and on) and carries over `[output]` and every key it doesn't ask about. With `--yes`, the size and Sononym database you don't give carry over too.
 
 ### Fixed
 
@@ -70,6 +73,8 @@ Upgrading from 0.1.2: run `fourier doctor` after the upgrade. A config line that
 - `--help` on any command prints the help even when fourier.toml has a mistake; the config error shows when a command runs.
 - A scan or build stops with one line when Sononym's database holds no files under the library folder (another machine's database, or a library that moved), naming the database, its asset count and the folder, where it used to import nothing and build an empty or stale master.
 - A file marked missing that is back at its path is unmarked at the start of the next scan or build. Before, only a file Sononym analyzed again was.
+- Help for `publish --from`, `tools audit --from`, `diff`, `render --card-dir` and `devices list` names the places Fourier actually reads.
+- The build spinner shows "checking and finishing" through verify instead of "0 of N categories".
 
 ## [0.1.2] - 2026-10-07
 
