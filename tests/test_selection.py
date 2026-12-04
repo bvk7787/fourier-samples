@@ -7,13 +7,14 @@ from fourier.packs.curate.gate import _quality, _cap_group_spread, _restore_pins
 from fourier.packs.curate.copies import _prune_near_dups
 from fourier.packs.curate.guards import _note_window, NOTE_WINDOW_DEFAULT, _loop_guard_mode, _is_mislabeled_loop
 from fourier.packs.curate.homes import _has_drum_tag, _family_veto
-from fourier.packs.curate.fetch import _name_override, _override_subs_for, _name_override_rule
+from fourier.packs.curate.fetch import _override_subs_for, _name_override_rule
+from helpers import name_override
 from fourier.packs.curate.notes import _pack_key2, _sibling_key
 from fourier.packs.tempo import _filename_bpms, _bar_fit, _resolve_tempo, _fold_tempo
 from fourier.packs.curate.families import _tempo_band_groups
 from fourier.packs.curate.category import _with_pins
 from fourier.packs.naming import tempo_lead as _tempo_lead
-from fourier.packs.rules import _is_loop_row
+from fourier.packs.rules import is_loop_row
 from fourier.packs.curate.reach import _MisfiledIndex
 
 
@@ -191,27 +192,27 @@ def test_family_veto_no_ableton_tags_noop():
 
 
 def test_name_override_routes_mis_slotted_instruments():
-    assert _name_override("Music Box C4.wav") == "ACOUSTIC"
-    assert _name_override("Kalimba C3.wav") == "ACOUSTIC"
-    assert _name_override("Thumb Piano E3.wav") == "ACOUSTIC"
-    assert _name_override("Church Bell.wav") == "ACOUSTIC"
-    assert _name_override("Bell Pluck C3 07.wav") is None     # a synth bell: homes normally
-    assert _name_override("Cello Harmonics 2.wav") == "ACOUSTIC"
-    assert _name_override("Funk Keys The Clav A-2.wav") == "PIANO"
-    assert _name_override("Ah Vox 2.wav") == "VOX"
+    assert name_override("Music Box C4.wav") == "ACOUSTIC"
+    assert name_override("Kalimba C3.wav") == "ACOUSTIC"
+    assert name_override("Thumb Piano E3.wav") == "ACOUSTIC"
+    assert name_override("Church Bell.wav") == "ACOUSTIC"
+    assert name_override("Bell Pluck C3 07.wav") is None     # a synth bell: homes normally
+    assert name_override("Cello Harmonics 2.wav") == "ACOUSTIC"
+    assert name_override("Funk Keys The Clav A-2.wav") == "PIANO"
+    assert name_override("Ah Vox 2.wav") == "VOX"
 
 
 def test_name_override_exempts_synth_versions():
     # a 'Synth <x>' keeps its synth home, not the acoustic instrument's
-    assert _name_override("Synth Kalimba 7.wav") is None
-    assert _name_override("Synth Bell Pad.wav") is None
+    assert name_override("Synth Kalimba 7.wav") is None
+    assert name_override("Synth Bell Pad.wav") is None
 
 
 def test_name_override_leaves_normal_files_alone():
-    assert _name_override("Kick 12.wav") is None
-    assert _name_override("Grand Piano C3.wav") is None
-    assert _name_override("") is None
-    assert _name_override(None) is None
+    assert name_override("Kick 12.wav") is None
+    assert name_override("Grand Piano C3.wav") is None
+    assert name_override("") is None
+    assert name_override(None) is None
 
 
 def test_override_subs_for_by_category():
@@ -337,7 +338,7 @@ def test_overrides_skip_loops():
               ableton_tags=["Drum Loop", "Loop"])
     loop_ab_only = NS(filename="Kalimba Groove.wav", classes=[], ableton_tags=["Loop"])
     note = NS(filename="Kalimba C3.wav", classes=["OneShot"], ableton_tags=["One Shot"])
-    assert _is_loop_row(loop) and _is_loop_row(loop_ab_only) and not _is_loop_row(note)
+    assert is_loop_row(loop) and is_loop_row(loop_ab_only) and not is_loop_row(note)
     assert _row_override(loop) == (None, None)
     assert _row_override(loop_ab_only) == (None, None)
     assert _row_override(note)[1] == "ACOUSTIC"

@@ -5,7 +5,7 @@ from __future__ import annotations
 import click
 
 from ..devices.loader import DeviceLoader
-from ._app import _table_cols, console, log, main, tools  # noqa: F401
+from ._app import console, main
 from ..places import master_dir as _master_dir, publish_root as _publish_root, renders_dir as _renders_dir
 from .build import _run_verify
 
@@ -48,7 +48,7 @@ def render(device_id, master_dir, release, out_dir, max_mb, check, card_dir, dry
       fourier render digitakt_2 --release v2 --new-only   # and v2's new files on their own
     """
     import os as _os
-    from ..packs.releases import RELEASES_ROOT
+    from ..places import releases_root
 
     if new_only and not release:
         raise click.UsageError("--new-only goes with --release (and the path lock it records)")
@@ -66,7 +66,7 @@ def render(device_id, master_dir, release, out_dir, max_mb, check, card_dir, dry
         from ._app import read_only_config
         read_only_config()
     if release:
-        master_dir = _os.path.join(RELEASES_ROOT, release)
+        master_dir = _os.path.join(releases_root(), release)
     if check:
         _check_paths(device_id, master_dir, card_dir, out_dir)
         return
@@ -91,13 +91,13 @@ def render(device_id, master_dir, release, out_dir, max_mb, check, card_dir, dry
     from pathlib import Path
 
     from ..packs.device_lock import lock_path
-    from ..packs.render import RENDER_LOCK, read_render_marker, render_folder
+    from ..packs.render import RENDER_LOCK, read_render_marker
     from ._app import hold_home, stop_note
     new_dir = out_dir.rstrip("/") + f"-new-in-{release}" if new_only else None
     try:        # the render folders, as sync holds them (paths.root included)
         dev = DeviceLoader().load(device_id)
-        base = render_folder(dev, out_dir)
-        new_base = render_folder(dev, new_dir) if new_dir else None
+        base = dev.render_folder(out_dir)
+        new_base = dev.render_folder(new_dir) if new_dir else None
     except Exception:                          # noqa: BLE001 (render_device says what's wrong)
         base, new_base = Path(out_dir), new_dir
     hold_home(reads=(master_dir,), outputs=(base, lock_path(device_id), new_base))
@@ -152,10 +152,10 @@ def _render_stopped(device_id, out_dir, again, given_out=False, say=None):
     import os as _os
     from pathlib import Path
 
-    from ..packs.render import RENDER_LOCK, RENDER_MARKER, recover_render, render_folder
+    from ..packs.render import RENDER_LOCK, RENDER_MARKER, recover_render
     try:
         dev = DeviceLoader().load(device_id)
-        base, card = render_folder(dev, out_dir), dev.load == "card-sync"
+        base, card = dev.render_folder(out_dir), dev.load == "card-sync"
     except Exception:                          # noqa: BLE001 (the render says what's wrong)
         base, card = Path(out_dir), True
     said = recover_render(base)
@@ -524,9 +524,9 @@ def _render_hint(dev, device_id) -> str:
     if not dev.locks:
         return f"fourier render {device_id}"
     from pathlib import Path
-    from ..packs.releases import RELEASES_ROOT
+    from ..places import releases_root
     try:
-        latest = Path(RELEASES_ROOT, "LATEST.txt").read_text().strip()
+        latest = Path(releases_root(), "LATEST.txt").read_text().strip()
     except OSError:
         latest = ""
     return f"fourier render {device_id} --release {latest or 'v1'}"
@@ -694,8 +694,9 @@ def _release_problems(reldir):
         latest = open(lp).read().strip()
         if latest and latest not in have:
             out.append(f"LATEST.txt says {latest}, which isn't there")
-    from ..packs.device_lock import LOCK_DIR
-    for lk in sorted(LOCK_DIR.glob("*.lock.json")) if LOCK_DIR.exists() else []:
+    from ..places import lock_dir
+    locks = lock_dir()
+    for lk in sorted(locks.glob("*.lock.json")) if locks.exists() else []:
         try:
             rels = {e.get("release") for e in _json.loads(lk.read_text()).get("files", {}).values()}
         except Exception:

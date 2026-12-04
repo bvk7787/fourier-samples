@@ -16,6 +16,8 @@ import re
 import unicodedata
 from pathlib import Path, PurePath
 
+from .digest import md5_file
+
 
 class UnsafePath(ValueError):
     pass
@@ -751,15 +753,6 @@ def record_card(device_id: str, render_dir, dest, volume, files, state: dict,
 CARD_TMP = ".fourier-tmp"      # a file sync writes, then renames into place (".name.wav.fourier-tmp")
 
 
-def _md5(p) -> str:
-    import hashlib
-    h = hashlib.md5()
-    with open(p, "rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
-
-
 def card_files(dest, roots=()) -> dict[str, Path]:
     """The files in a card folder outside dot folders and files (what a sync compares), only
     those inside roots when it has some."""
@@ -1007,7 +1000,7 @@ def plan_sync(device_id: str, render_dir, rendered: dict, dest, volume, delete: 
         if old is not None and state is None and pend is None and rel not in old_set:
             return None
         if rel not in sums:
-            sums[rel] = _md5(on_card[rel])
+            sums[rel] = md5_file(on_card[rel])
         return sums[rel]
 
     def recorded_md5(rel, st) -> str | None:
@@ -1099,7 +1092,7 @@ def plan_sync(device_id: str, render_dir, rendered: dict, dest, volume, delete: 
         plan.gone = sorted(k for k in plan.known if k not in on_card and name_key(k) not in folded
                            and plan.key(bank_of(k) or "") not in saved)
     if bank_sets:
-        _set_limit(plan, {plan.key(b.split("/")[0]) for r in rendered if (b := bank_of(r))})
+        _set_limit(plan)
         _pool_limit(plan)
     return plan
 
@@ -1112,7 +1105,7 @@ def _folders(d: Path) -> list[str]:
         return []
 
 
-def _set_limit(plan: SyncPlan, render_sets: set[str]) -> None:
+def _set_limit(plan: SyncPlan) -> None:
     """Stop, before anything is written, when the stick would end the sync with more than
     BANK_SETS_MAX bank sets: those on it, less the ones this sync really removes (the folders
     its --delete leaves empty, as a dry run of empty_folders_left finds them), plus the new

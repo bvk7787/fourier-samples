@@ -17,21 +17,9 @@ from typing import NamedTuple
 
 from sqlalchemy import select
 
+from ..digest import md5_file
 from ..places import releases_root
 from . import manifests
-
-# Canonical releases live here: <[output] publish>/releases (fourier/places.py), read once
-RELEASES_ROOT = releases_root()
-
-def _md5_file(path):
-    import hashlib
-
-    h = hashlib.md5()
-    with open(path, "rb") as f:
-        for block in iter(lambda: f.read(1 << 20), b""):
-            h.update(block)
-    return h.hexdigest()
-
 
 def manifest_counts(manifest: dict) -> dict:
     """What a master or release holds, counted the one way every command reports it:
@@ -70,10 +58,10 @@ class ReleaseFile(NamedTuple):
 
 
 def read_release(session, version, root=None) -> list[ReleaseFile] | None:
-    """The files of release `version` under root (default: RELEASES_ROOT), from its
+    """The files of release `version` under root (default: places.releases_root()), from its
     manifest.json; for an older release without one, its WAVs with their MD5 (no sources).
     None when the release isn't there."""
-    vdir = os.path.join(root or RELEASES_ROOT, version)
+    vdir = os.path.join(root or releases_root(), version)
     mp = os.path.join(vdir, "manifest.json")
     if os.path.exists(mp):
         p2id = _path2id(session) if session is not None else {}
@@ -90,7 +78,7 @@ def read_release(session, version, root=None) -> list[ReleaseFile] | None:
                 rel = os.path.relpath(os.path.join(dp, f), vdir).replace(os.sep, "/")
                 parts = rel.split("/")
                 out.append(ReleaseFile(parts[0], parts[1] if len(parts) > 2 else "", rel, None, None,
-                                       _md5_file(os.path.join(dp, f)), None))
+                                       md5_file(os.path.join(dp, f)), None))
     return out
 
 
@@ -105,12 +93,12 @@ def _master_entries(master_dir):
 
 
 def plan(base_version, master_dir, log=print, root=None):
-    """Diff the current master against a base release (under root, default RELEASES_ROOT).
+    """Diff the current master against a base release (under root, default places.releases_root()).
     Reports adds / removes / content-changes / moves, and whether re-transferring would be
     additive (safe)."""
     base = read_release(None, base_version, root)
     if base is None:
-        log(f"no release {base_version} at {os.path.join(root or RELEASES_ROOT, base_version)}")
+        log(f"no release {base_version} at {os.path.join(root or releases_root(), base_version)}")
         return None
     base_by_path = {r.out_path: r for r in base}
     base_md5 = {r.out_md5: r.out_path for r in base if r.out_md5}

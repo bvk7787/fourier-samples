@@ -30,12 +30,12 @@ from ...metadata import resolve as _resolve   # which source each value the buil
 from .. import why_log
 from .. import vendors as _vendors
 from ..rules import (
-    _has_any_tag, _pack_of, _is_nameable_vendor, _as_list, _canonical_of, _is_wave,
-    _is_long_wavetable, _is_fx_transition, _wave_source, _hat_seconds, _acoustic_tagged,
-    _is_synth_tagged, _is_organ_named, _is_wind_named, _orch_path, _acoustic_reserved, _is_chord,
-    _is_stab, _stab_named, _scratch_named, _drum_named_in, _drum_name_wins, _drum_folder_wins,
-    _key_noise_named, _not_drum_loop, _style_excluded, _fx_folder_veto, _fx_transition_shaped,
-    _is_ir, _is_preview, _name_reserved, _is_loop_row)
+    has_any_tag, pack_of, is_nameable_vendor, as_list, canonical_of, is_wave,
+    is_long_wavetable, is_fx_transition, wave_source, hat_seconds, acoustic_tagged,
+    is_synth_tagged, is_organ_named, is_wind_named, orch_path, acoustic_reserved, is_chord,
+    is_stab, stab_named, scratch_named, drum_named_in, drum_name_wins, drum_folder_wins,
+    key_noise_named, not_drum_loop, style_excluded, fx_folder_veto, fx_transition_shaped,
+    is_ir, is_preview, name_reserved, is_loop_row)
 # the seconds of a file the librosa analysis reads (its onset rate is theirs)
 from ...analysis.librosa_features import _MAX_DURATION_S as ANALYSIS_SECONDS
 
@@ -93,7 +93,7 @@ def _not_here_as_wave(r, rel, category, wave_hashes=None):
     """True if the row can't be in this category as far as waves go: a wave anywhere but
     WAVES, a non-wave in WAVES, or (outside WAVES) a byte-identical copy of a wave that
     sits outside a wave folder, which would put the same audio in two categories."""
-    wave = _is_wave(rel, r.duration_s)
+    wave = is_wave(rel, r.duration_s)
     if category == WAVES_CATEGORY:
         return not wave
     return wave or bool(wave_hashes and r.file_hash and r.file_hash in wave_hashes)
@@ -196,8 +196,8 @@ def _row_override(r):
     sounds, so loops are exempt (a 'kalimba' drum loop is not a tine), and so are synth
     patches named for an instrument: a synth / drum-machine pack's (an FM "Marimba"
     patch) or one Ableton tags as a synth voice ("Synth Mallets")."""
-    if _is_loop_row(r) or _is_synth_tagged(_as_list(getattr(r, "ableton_tags", None))) \
-            or ORCH_PACK_EXCLUDE.search(_pack_of(getattr(r, "rel_path", None), getattr(r, "path", None) or "")):
+    if is_loop_row(r) or is_synth_tagged(as_list(getattr(r, "ableton_tags", None))) \
+            or ORCH_PACK_EXCLUDE.search(pack_of(getattr(r, "rel_path", None), getattr(r, "path", None) or "")):
         return None, None
     return _name_override_rule(r.filename or "")
 
@@ -291,30 +291,30 @@ def _mkrec(r, pack, rel, category, support, id2row):
         is_ab=any(rel.startswith(f"{root}/") for root in INSTRUMENT_ROOTS),
         vendor=_vendors.vendor_of(rel, r.path),        # (first-folder: rel's first folder)
         sup=(support.get((r.id, category), 1) if support else 1),
-        ab=_as_list(r.ableton_tags),
-        labels=sorted(_canonical_of(r)),
+        ab=as_list(r.ableton_tags),
+        labels=sorted(canonical_of(r)),
         fav=(1 if FAVORED_SOURCES.search(r.path or "") else 0),
         row=id2row[r.id],
     )
     if category in RETUNE_CATS:
         d["name_pc"] = _name_root_pc(r.filename)
         d["retune"], d["root_src"] = _retune_shift(category, r.filename, tune)
-    if _is_loop_row(r):
+    if is_loop_row(r):
         d["loop_row"] = True        # exempt from name overrides (_row_override); recorded for why
     _cfg = CATEGORIES.get(category, {})
     if _cfg.get("kind") == "waves":
-        d["wave_src"] = _wave_source(rel)
+        d["wave_src"] = wave_source(rel)
     if _cfg.get("band"):
         # a hat's band goes by how long it sounds, not by the silence its file carries after it
-        _bd = _hat_seconds(r.duration_s, getattr(r, "attack_time_ms", None), getattr(r, "decay_time_ms", None)) \
+        _bd = hat_seconds(r.duration_s, getattr(r, "attack_time_ms", None), getattr(r, "decay_time_ms", None)) \
             if _cfg["band"] == "hat" else r.duration_s
         d["band"] = _band_of(_cfg["band"], r.filename, _bd, getattr(r, "sample_rate", None),
-                             _as_list(getattr(r, "categories", None)), _as_list(r.ableton_tags),
+                             as_list(getattr(r, "categories", None)), as_list(r.ableton_tags),
                              getattr(r, "chroma_concentration", None), getattr(r, "harmonicity", None),
                              _cfg.get("min_chroma", 1.6), pack=pack, rel=rel)
-    if CATEGORIES.get(category, {}).get("name_any") and not _is_synth_tagged(d["ab"]):
+    if CATEGORIES.get(category, {}).get("name_any") and not is_synth_tagged(d["ab"]):
         # the name's instrument word (plucked, tuned percussion, wind, string) names a
-        # folder ahead of Ableton's catch-all tags (_acoustic_label)
+        # folder ahead of Ableton's catch-all tags (acoustic_label)
         d["plk"] = _acoustic_name_label(r.filename)
 
     d["qual"] = _quality(d)
@@ -396,7 +396,7 @@ def _readmit_gated(rec, held, floor, category, support, id2row, seen_hash, seen_
         seen_ck.add(ck)
         if r.file_hash:
             seen_hash.add(r.file_hash, r.id)
-        if _is_nameable_vendor(r.rel_path, r.path):
+        if is_nameable_vendor(r.rel_path, r.path):
             fm.add(pack)
         rec.append(_mkrec(r, pack, rel, category, support, id2row))
         stats[reason] -= 1
@@ -515,7 +515,7 @@ def _select_records(rows, cfg, emb_n, id2row, homes=None, support=None, category
         rel = r.rel_path or (r.path or "")
         if _out_as_demo(g, r, rel):
             continue
-        pack = _pack_of(r.rel_path, r.path)
+        pack = pack_of(r.rel_path, r.path)
         if _out_of_scope(g, r, rel, pack) or _out_of_instrument(g, r, rel, pack):
             continue
         g.stats["total"] += 1
@@ -613,7 +613,7 @@ def _out_as_file(g: _Gate, r) -> bool:
         stats["mirror_copies"] = stats.get("mirror_copies", 0) + 1
         _out(r, "mirror_copies")
         return True                      # a copy in a mirror folder
-    _sx = _style_excluded(r.rel_path or r.path, cfg["path_exclude"]) if cfg.get("path_exclude") else None
+    _sx = style_excluded(r.rel_path or r.path, cfg["path_exclude"]) if cfg.get("path_exclude") else None
     if _sx:
         stats["style_excluded"] = stats.get("style_excluded", 0) + 1
         _out(r, "style_excluded", _sx)
@@ -625,15 +625,15 @@ def _out_as_file(g: _Gate, r) -> bool:
             stats["soft_layers"] = stats.get("soft_layers", 0) + 1
             _out(r, "soft_layers", round(float(_pk), 1))
             return True                  # too quiet to normalize, and a louder take exists
-    if _is_ir(r.rel_path, r.path):
+    if is_ir(r.rel_path, r.path):
         stats["impulse_responses"] = stats.get("impulse_responses", 0) + 1
         _out(r, "ir_preview", "impulse response")
         return True                      # a reverb impulse response: never a sample to play
-    if _is_preview(r.rel_path, r.path):
+    if is_preview(r.rel_path, r.path):
         stats["previews"] = stats.get("previews", 0) + 1
         _out(r, "ir_preview", "preview")
         return True                      # a preset / kit preview render: a demo, not a sample
-    if _is_long_wavetable(r.rel_path or library_rel(r.path or ""), r.duration_s):
+    if is_long_wavetable(r.rel_path or library_rel(r.path or ""), r.duration_s):
         stats["long_wavetables"] = stats.get("long_wavetables", 0) + 1
         _out(r, "long_wavetable", [round(float(r.duration_s), 2), WAVE_MAX_DUR])
         return True                      # a wavetable for a wavetable synth: never a sample to play
@@ -680,7 +680,7 @@ def _out_by_rating_or_reservation(g: _Gate, r) -> bool:
         stats["misfiled_out"] = stats.get("misfiled_out", 0) + 1
         _out(r, "rated_misfiled", misfiled.rated_by(r.path, category, r.file_hash, r.duration_s))
         return True
-    _rv = _name_reserved(r.filename or "")
+    _rv = name_reserved(r.filename or "")
     if category and _rv and _rv != category and pins.get(r.path) != category:
         _out_prev(r, "homed_elsewhere", _rv)
         return True                      # reserved to another category by name
@@ -715,7 +715,7 @@ def _homed_by_keep_or_override(g: _Gate, r) -> bool:
     if _home != category:
         return False
     rel = r.rel_path or (r.path or "")
-    pack = _pack_of(r.rel_path, r.path)
+    pack = pack_of(r.rel_path, r.path)
     # a name override still can't put a wave outside WAVES (a "gamelan" wavetable
     # frame); only a Keep overrides that
     if not _pin and _not_here_as_wave(r, rel, category, g.wave_hashes):
@@ -764,9 +764,9 @@ def _out_by_home_or_guard(g: _Gate, r) -> bool:
     nmin, nmax, guard_mode, chain_mode = g.nmin, g.nmax, g.guard_mode, g.chain_mode
     _out, _out_prev = g.out, g.out_prev
     if g.use_home and homes.get(r.id) != category:
-        # (an FX folder's file the classifier hears as FX only: never PADS, _fx_folder_veto)
-        if category in FX_FOLDER_NOT and not _fx_folder_veto(
-                {category}, _canonical_of(r), r.rel_path or library_rel(r.path or "")):
+        # (an FX folder's file the classifier hears as FX only: never PADS, fx_folder_veto)
+        if category in FX_FOLDER_NOT and not fx_folder_veto(
+                {category}, canonical_of(r), r.rel_path or library_rel(r.path or "")):
             _out(r, "fx_folder", homes.get(r.id))
         else:
             _out_prev(r, "homed_elsewhere", homes.get(r.id))
@@ -785,7 +785,7 @@ def _out_by_home_or_guard(g: _Gate, r) -> bool:
     # Real loops are Sononym Loop class and route to DRUMLOOPS, so never reach here.
     if guard_mode:
         oc = round((r.onset_rate_hz or 0.0) * (r.duration_s or 0.0))
-        if _is_mislabeled_loop(guard_mode, _as_list(r.ableton_tags), oc,
+        if _is_mislabeled_loop(guard_mode, as_list(r.ableton_tags), oc,
                                _resolve.tempo_reliable(r).value):
             stats["loop_gated"] += 1
             _out(r, "loop_gated")
@@ -805,9 +805,9 @@ def _out_by_home_or_guard(g: _Gate, r) -> bool:
         return True
     # drum-loop categories: require Ableton drum evidence (drops bassline/lead/
     # vocal/FX loops that Sononym only calls a generic "Loop"), and never a bass, music
-    # or FX loop Live tags "Drum Loop" (_not_drum_loop)
-    if cfg.get("drum_tag_required") and (_not_drum_loop(r.rel_path or library_rel(r.path or ""))
-                                         or not _has_drum_tag(_as_list(r.ableton_tags))):
+    # or FX loop Live tags "Drum Loop" (not_drum_loop)
+    if cfg.get("drum_tag_required") and (not_drum_loop(r.rel_path or library_rel(r.path or ""))
+                                         or not _has_drum_tag(as_list(r.ableton_tags))):
         stats["nondrum_gated"] += 1
         _out(r, "nondrum_gated")
         return True
@@ -853,46 +853,46 @@ def _out_of_scope(g: _Gate, r, rel, pack) -> bool:
         return True
     # a key or pedal noise recorded beside an instrument's notes is no note (KEY_NOISE_NAME_RE,
     # a release take in a "Releases" folder, or one far quieter than its folder's notes)
-    if category in KEY_NOISE_CATS and (_key_noise_named(r.filename, rel) or _quiet_release(r, g.note_rms, rel)):
+    if category in KEY_NOISE_CATS and (key_noise_named(r.filename, rel) or _quiet_release(r, g.note_rms, rel)):
         stats["key_noise"] = stats.get("key_noise", 0) + 1
         _out(r, "key_noise")
         return True
-    if cfg.get("stab_names") and not _stab_named(r.filename):
+    if cfg.get("stab_names") and not stab_named(r.filename):
         stats["not_stab_named"] = stats.get("not_stab_named", 0) + 1
         _out(r, "not_stab_named")
         return True
-    if cfg.get("scratch_names") and not _scratch_named(r.filename, rel):
+    if cfg.get("scratch_names") and not scratch_named(r.filename, rel):
         stats["not_scratch_named"] = stats.get("not_scratch_named", 0) + 1
         _out(r, "not_scratch_named")
         return True
     # named as another drum, or as a scratch: it belongs there (unless rated Misfiled there)
     if category in DRUM_NAME_FROM and cfg["kind"] == "oneshot":
-        _dn = SCRATCH_HOME if _scratch_named(r.filename, rel) else _drum_named_in(
-            r.filename, rel, _canonical_of(r), _as_list(r.ableton_tags))
+        _dn = SCRATCH_HOME if scratch_named(r.filename, rel) else drum_named_in(
+            r.filename, rel, canonical_of(r), as_list(r.ableton_tags))
         if _dn and _dn != category and _dn not in misfiled.categories(r.path, file_hash=r.file_hash, dur=r.duration_s):
             stats["named_elsewhere"] = stats.get("named_elsewhere", 0) + 1
             _out(r, "named_elsewhere", _dn)
             return True
     # ...and a drum-named one-shot the drum rule takes ahead of the acoustic and organ
-    # reservations (_drum_name_wins, as compute_homes has it) isn't an instrument's
-    elif cfg["kind"] == "instrument" and any("OneShot" in c for c in _as_list(getattr(r, "classes", None))) \
-            and not any("Loop" in c for c in _as_list(getattr(r, "classes", None))):
-        _dn = _drum_name_wins(r.filename, _canonical_of(r), _as_list(r.ableton_tags), rel)
+    # reservations (drum_name_wins, as compute_homes has it) isn't an instrument's
+    elif cfg["kind"] == "instrument" and any("OneShot" in c for c in as_list(getattr(r, "classes", None))) \
+            and not any("Loop" in c for c in as_list(getattr(r, "classes", None))):
+        _dn = drum_name_wins(r.filename, canonical_of(r), as_list(r.ableton_tags), rel)
         if _dn and _dn not in misfiled.categories(r.path, file_hash=r.file_hash, dur=r.duration_s):
             stats["named_elsewhere"] = stats.get("named_elsewhere", 0) + 1
             _out(r, "named_elsewhere", _dn)
             return True
-        # (or one only its drum-hit folder names: _drum_folder_wins)
-        _dn = None if _dn else _drum_folder_wins(r.filename, _canonical_of(r), _as_list(r.ableton_tags), rel)
+        # (or one only its drum-hit folder names: drum_folder_wins)
+        _dn = None if _dn else drum_folder_wins(r.filename, canonical_of(r), as_list(r.ableton_tags), rel)
         if _dn and _dn not in misfiled.categories(r.path, file_hash=r.file_hash, dur=r.duration_s):
             stats["drum_folder"] = stats.get("drum_folder", 0) + 1
             _out(r, "drum_folder", _dn)
             return True
     # ...and a named riser / downlifter / sweep is FX's (compute_homes' transition rule)
     if cfg["kind"] == "instrument" and category in FX_TRANSITION_FROM and "FX" in CATEGORIES:
-        _cl = _as_list(getattr(r, "classes", None))
-        if _fx_transition_shaped(any("OneShot" in c for c in _cl), any("Loop" in c for c in _cl)) \
-                and _is_fx_transition(r.filename, rel) and "FX" not in misfiled.categories(
+        _cl = as_list(getattr(r, "classes", None))
+        if fx_transition_shaped(any("OneShot" in c for c in _cl), any("Loop" in c for c in _cl)) \
+                and is_fx_transition(r.filename, rel) and "FX" not in misfiled.categories(
                     r.path, g.emb_n[g.id2row[r.id]]):
             stats["named_elsewhere"] = stats.get("named_elsewhere", 0) + 1
             _out(r, "named_elsewhere", "FX")
@@ -917,10 +917,10 @@ def _out_of_instrument(g: _Gate, r, rel, pack) -> bool:
             stats["many_onsets"] = stats.get("many_onsets", 0) + 1
             _out(r, "many_onsets", [round(onc, 1), cfg["max_onsets"]])
             return True
-        if cfg.get("chord_band") and _is_chord(r.filename, r.chroma_concentration,
+        if cfg.get("chord_band") and is_chord(r.filename, r.chroma_concentration,
                                                cfg.get("min_chroma", 1.6), r.harmonicity):
             # a chord: welcome if it's a stab (one hit, short, not a bpm phrase)
-            if not _is_stab(r.filename, dur, (getattr(r, "n_events", None) or 1) <= 1):
+            if not is_stab(r.filename, dur, (getattr(r, "n_events", None) or 1) <= 1):
                 stats["chord_not_stab"] = stats.get("chord_not_stab", 0) + 1
                 _out(r, "chord_not_stab")
                 return True
@@ -936,7 +936,7 @@ def _out_of_instrument(g: _Gate, r, rel, pack) -> bool:
             stats["too_long"] = stats.get("too_long", 0) + 1
             _out(r, "too_long", cfg["dur_max"])
             return True
-        _abt = _as_list(r.ableton_tags)
+        _abt = as_list(r.ableton_tags)
         if cfg.get("pack_exclude") and cfg["pack_exclude"].search(pack):
             _out_prev(r, "not_instrument", "pack")
             return True
@@ -947,24 +947,24 @@ def _out_of_instrument(g: _Gate, r, rel, pack) -> bool:
         # compute_homes has it for the other categories (without Live's tags to say
         # otherwise, a horn patch could reach PIANO)
         if category != "ACOUSTIC" and not _pin and not ORCH_PACK_EXCLUDE.search(pack) and (
-                _is_wind_named(r.filename, _abt) or _orch_path(r.rel_path) is not None):
+                is_wind_named(r.filename, _abt) or orch_path(r.rel_path) is not None):
             _out_prev(r, "homed_elsewhere", "ACOUSTIC")
             return True
         # keep foreign instruments out (e.g. classical guitar / strings out of PIANO),
         # unless the filename names this instrument (an auto-tag can misname a piano)
-        if cfg.get("ableton_exclude") and _has_any_tag(_abt, cfg["ableton_exclude"]) and not (
+        if cfg.get("ableton_exclude") and has_any_tag(_abt, cfg["ableton_exclude"]) and not (
                 cfg.get("ableton_exclude_unless_name")
                 and (cfg["ableton_exclude_unless_name"].search(r.filename or "")
-                     or (cfg.get("chord_band") and _is_organ_named(r.filename)))):
+                     or (cfg.get("chord_band") and is_organ_named(r.filename)))):
             _out_prev(r, "not_instrument", "tags")
             return True
         in_pack = bool(cfg["pack_re"].search(pack)) or (
-            bool(cfg.get("ableton_any")) and _acoustic_tagged(_abt, r.filename, pack, cfg["ableton_any"])) or (
-            bool(cfg.get("name_any")) and _acoustic_reserved(r.filename or "", _abt, rel))
+            bool(cfg.get("ableton_any")) and acoustic_tagged(_abt, r.filename, pack, cfg["ableton_any"])) or (
+            bool(cfg.get("name_any")) and acoustic_reserved(r.filename or "", _abt, rel))
         if g.clsrc:
             # named as keys, from a keys pack, or placed with the instrument by CLAP
             ok = in_pack or bool(cfg.get("chord_band") and (KEYBOARD_NAME_RE.search(r.filename or "")
-                                                             or _is_organ_named(r.filename)))
+                                                             or is_organ_named(r.filename)))
             if not ok:
                 v = g.emb_n[g.id2row[r.id]]
                 if float(v @ g.pia_anchor) > float(v @ g.pia_anti) and \
@@ -1062,7 +1062,7 @@ def _copy_of_seen(g: _Gate, r, pack) -> bool:
     seen_ck.add(ck)
     if r.file_hash:
         seen_hash.add(r.file_hash, r.id)
-    if _is_nameable_vendor(r.rel_path, r.path):
+    if is_nameable_vendor(r.rel_path, r.path):
         g.fm.add(pack)
     return False
 

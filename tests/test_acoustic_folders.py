@@ -26,7 +26,7 @@ def test_an_instrument_folder_above_stands_in_for_its_tag():
     assert fetch._name_tags("Acme/Qzv Vibes/Hits/Qzv 01.wav") == []
     # what a Live tag does: ACOUSTIC's, out of the one-shot categories' homing
     tags = fetch._name_tags("Acme/Reeds/Tenor Saxophone/Vibrato/Qzv Tnr C3 v2.wav")
-    assert rules._acoustic_tagged(tags, "Qzv Tnr C3 v2.wav", "Reeds")
+    assert rules.acoustic_tagged(tags, "Qzv Tnr C3 v2.wav", "Reeds")
 
 
 def test_a_vendors_or_packs_name_never_names_the_instrument():

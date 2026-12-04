@@ -30,13 +30,13 @@ def _row(i, fn, cats="[]", tags="[]", h=None):
 # rows whose home a rule decides that why used to skip, so it named other candidates or the
 # votes: (row, the home, the rule that decided, the earlier steps)
 ROWS = [
-    # a drum by Sononym whose only FX evidence is Live's catch-all "Sound FX": no FX (_fx_drum_leak),
+    # a drum by Sononym whose only FX evidence is Live's catch-all "Sound FX": no FX (fx_drum_leak),
     # and Live's fx family vetoes SNARES (_family_veto): no home. why said FX and SNARES voted.
     (_row(1, "Qzv Riser 3.wav", '["Perc Snares"]', '["Sound FX"]'), None, "fx_drum_leak",
      [["family", ["SNARES"]]]),
     # Sononym's stab label alone isn't STABS (the named-only rule): no home. why said STABS voted.
     (_row(2, "Qzv Hit 4.wav", '["Tone Stabs & Orch. Hits"]'), None, "stabs_named", []),
-    # keys never home in SYNTH (_is_keys): no home. why said the votes decided (SYNTH).
+    # keys never home in SYNTH (is_keys): no home. why said the votes decided (SYNTH).
     (_row(3, "Piano 01.wav", '["Tone Leads & MidHiKeys"]'), None, "keys", []),
     # Live's tonal "Synth Bass" vetoes Sononym's KICKS (_family_veto): SUB. why gave KICKS and SUB a vote each.
     (_row(4, "Qzv 12.wav", '["Perc Kicks"]', '["Synth Bass"]'), "SUB", "votes", [["family", ["KICKS"]]]),

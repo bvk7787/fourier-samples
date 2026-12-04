@@ -8,6 +8,7 @@ import soundfile as sf
 
 from fourier.devices.loader import DeviceProfile
 from fourier.packs import render as R
+from helpers import path_violations, publish_at, save_lock
 
 
 def _fake_device(**kw):
@@ -71,10 +72,10 @@ def test_card_paths_match_render_layout_and_flag_long_paths(tmp_path):
     paths = R.card_paths(master, dev)
     assert paths == ["/Samples/Fourier/SAMPLES/01_KICKS/909-house-dark/BD_one.wav",
                      "/Samples/Fourier/SAMPLES/01_KICKS/909-house-dark/BD_two.wav"]
-    bad = R.path_violations(master, dev)
+    bad = path_violations(master, dev)
     assert [n for _, n in bad] == [len(paths[0])] * 2
     dev.max_path_length = 128
-    assert R.path_violations(master, dev) == []
+    assert path_violations(master, dev) == []
     # rendered files land where card_paths says (minus the card_dir)
     out = tmp_path / "out"
     R.render_master_to_device(master, dev, out, log=lambda m: None)
@@ -92,11 +93,11 @@ def test_render_keeps_master_names_within_the_limit_and_cuts_only_what_is_over(t
     dev = _fake_device(folder_depth=3, max_path_length=61)
     dev.card_dir = "/Samples/Fourier"
     # /Samples/Fourier/SAMPLES/01_KICKS/909-house-dark/BD_one.wav is 59 chars: fits, unchanged
-    assert R.path_violations(master, dev) == []
+    assert path_violations(master, dev) == []
     assert R.card_paths(master, dev)[0].endswith("/909-house-dark/BD_one.wav")
     dev.max_path_length = 53                  # 6 over: the family folder is cut
     paths = R.card_paths(master, dev)
-    assert R.path_violations(master, dev) == [] and all(len(p) <= 53 for p in paths)
+    assert path_violations(master, dev) == [] and all(len(p) <= 53 for p in paths)
     assert all("/01_KICKS/909~ark/BD_" in p for p in paths), paths
     long = tmp_path / "long"
     fam = long / "KICKS" / "909-house-dark"
@@ -105,9 +106,9 @@ def test_render_keeps_master_names_within_the_limit_and_cuts_only_what_is_over(t
     sf.write(str(fam / (name + ".wav")), np.zeros(4410, "float32"), 44100)
     dev.max_path_length = 70
     (p,) = R.card_paths(long, dev)
-    assert 64 <= len(p) <= 70 and "~" in p and p.endswith(".wav") and not R.path_violations(long, dev)
+    assert 64 <= len(p) <= 70 and "~" in p and p.endswith(".wav") and not path_violations(long, dev)
     dev.max_path_length = 50                  # can't fit even cut: reported, and not rendered
-    assert len(R.path_violations(long, dev)) == 1
+    assert len(path_violations(long, dev)) == 1
     out = tmp_path / "out"
     with pytest.raises(RuntimeError, match="would exceed its 50-character limit"):
         R.render_master_to_device(long, dev, out, log=lambda m: None)
@@ -130,7 +131,7 @@ def test_a_device_the_master_wasnt_sized_for_gets_one_name_per_folder(tmp_path):
     folders = {p.rsplit("/", 1)[0] for p in a.paths.values()}
     assert len(folders) == 1, folders                       # one folder, not one per cut
     paths = R.card_paths(master, dev)
-    assert all(len(p) <= 70 for p in paths) and R.path_violations(master, dev) == []
+    assert all(len(p) <= 70 for p in paths) and path_violations(master, dev) == []
     assert any(p.endswith("/Pad_01.wav") for p in paths)    # a short name keeps itself
     folders_cut, names_cut = a.shortened
     assert folders_cut == 1 and names_cut >= 1
@@ -165,7 +166,7 @@ def test_depth_limited_render_folds_family_into_name(tmp_path):
     master = _write_master(tmp_path / "master")
     dev = _fake_device(folder_depth=2, max_path_length=None)
     assert R.card_paths(master, dev)[0] == "SAMPLES/01_KICKS/909-house-dark__BD_one.wav"
-    assert R.path_violations(master, dev) == []
+    assert path_violations(master, dev) == []
 
 
 def test_stereo_device_keeps_stereo_and_collapses_dual_mono(tmp_path):
@@ -228,7 +229,7 @@ def _render_with_unsaved_lock(tmp_path, monkeypatch):
     from fourier.packs import device_lock as L
     import fourier.platforms as plat
     locks = tmp_path / "locks"
-    monkeypatch.setattr(L, "LOCK_DIR", locks)
+    monkeypatch.setenv("FOURIER_LOCK_DIR", str(locks))
     monkeypatch.setattr(plat, "mount_points", lambda: [tmp_path / "CARD"])
     render = tmp_path / "FourierRenders" / "m8_tracker"
     (render / "01_KICKS" / "punchy").mkdir(parents=True)
@@ -263,7 +264,7 @@ def test_sync_stops_on_a_render_whose_lock_is_lost(tmp_path, monkeypatch):
     """The lock changed after the render stopped, so its paths aren't reserved: nothing copied."""
     from fourier.packs import device_lock as L
     render, card, locks = _render_with_unsaved_lock(tmp_path, monkeypatch)
-    L.save_lock(L.Lock(device="m8_tracker", card_dir="/Samples/Fourier", files={"KICKS|src/b": dict(
+    save_lock(L.Lock(device="m8_tracker", card_dir="/Samples/Fourier", files={"KICKS|src/b": dict(
         path="01_KICKS/punchy/a.wav", master="KICKS/punchy/b.wav", md5="m-b", release="v2")}))
     r = _sync(tmp_path, render, card)
     out = " ".join(r.output.split())
@@ -535,14 +536,11 @@ def test_recover_render_leaves_others_alone(tmp_path):
 
 def _release_v2(tmp_path, monkeypatch):
     """releases/v2 (two kicks) for m8_tracker, its device locks in tmp_path/locks."""
-    from fourier.packs import device_lock as L
-    from fourier.packs import releases
     from tests.regressions.test_render_regressions import _master
-    rel = tmp_path / "pub" / "releases"
-    monkeypatch.setattr(releases, "RELEASES_ROOT", str(rel))
+    rel = publish_at(monkeypatch, tmp_path / "pub")
     _master(rel / "v2", {"KICKS/dark/BD_01.wav": ("src/bd1", 60),
                          "KICKS/dark/BD_02.wav": ("src/bd2", 70)})
-    monkeypatch.setattr(L, "LOCK_DIR", tmp_path / "locks")
+    monkeypatch.setenv("FOURIER_LOCK_DIR", str(tmp_path / "locks"))
 
 
 def _cli(tmp_path, *args):

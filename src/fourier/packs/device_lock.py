@@ -31,10 +31,9 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from ..places import lock_dir
+from .. import places
+from ..digest import md5_file
 from ..safety import card_fold, name_key   # two names a disk or card may take as one file are one name
-
-LOCK_DIR = lock_dir()    # $FOURIER_LOCK_DIR, else <[output] publish>/devices (fourier/places.py)
 LOCK_VERSION = 1
 
 
@@ -58,7 +57,9 @@ class Lock:
 
 
 def lock_path(device_id: str, lock_dir: Path | None = None) -> Path:
-    return (lock_dir or LOCK_DIR) / f"{device_id}.lock.json"
+    """The device's lock file in lock_dir, else in places.lock_dir() ($FOURIER_LOCK_DIR, else
+    <[output] publish>/devices), read on every call."""
+    return (lock_dir or places.lock_dir()) / f"{device_id}.lock.json"
 
 
 def load_lock(device_id: str, lock_dir: Path | None = None) -> Lock | None:
@@ -99,10 +100,6 @@ def write_lock_text(device_id: str, text: str, lock_dir: Path | None = None) -> 
     return p
 
 
-def save_lock(lock: Lock, lock_dir: Path | None = None) -> Path:
-    return write_lock_text(lock.device, lock_text(lock), lock_dir)
-
-
 def lock_digest(device_id: str, lock_dir: Path | None = None) -> str:
     """sha256 of the device's lock file as it is now, or "" when it has none."""
     import hashlib
@@ -131,16 +128,6 @@ class MasterFile:
     stem: str
 
 
-def _file_md5(path: Path) -> str:
-    import hashlib
-
-    h = hashlib.md5()
-    with open(path, "rb") as f:
-        for block in iter(lambda: f.read(1 << 20), b""):
-            h.update(block)
-    return h.hexdigest()
-
-
 def master_files(master_dir) -> list[MasterFile]:
     """Every WAV in the master (CATEGORY/family/file), keyed by source sample via manifest.json."""
     master = Path(master_dir)
@@ -161,7 +148,7 @@ def master_files(master_dir) -> list[MasterFile]:
             for wav in sorted(p for p in fam.iterdir() if p.suffix.lower() == ".wav"):
                 rel = f"{cat.name}/{fam.name}/{wav.name}"
                 e = by_out.get(rel, {})
-                md5 = e.get("out_md5") or _file_md5(wav)  # no manifest entry: hash the audio
+                md5 = e.get("out_md5") or md5_file(wav)  # no manifest entry: hash the audio
                 # keyed per category: re-homing to another category is a new device file (the
                 # old path stays on the card); the same source in two categories stays two files
                 src = e.get("src")

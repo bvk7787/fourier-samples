@@ -243,8 +243,8 @@ def describe(layouts: dict) -> str:
 
 def detect_folders(roots, cap: int = 20000) -> dict:
     """{library folder: detect()} from the files on disk (setup, doctor before a scan): the
-    first `cap` audio files under each folder, as setup.survey finds them."""
-    from ..cli.setup import survey
+    first `cap` audio files under each folder, as ingest.survey finds them."""
+    from ..ingest.survey import survey
     out = {}
     for r in roots:
         rels: list = []

@@ -17,8 +17,6 @@ from __future__ import annotations
 
 # the command modules register their commands on main (and on tools) when imported
 from . import build, config, db, devices, enrich, ingest, opener, releases, review, setup  # noqa: F401
-from ._app import _table_cols, console, main  # noqa: F401
-from .build import _run_verify, _swap_in  # noqa: F401
-from .releases import _release_problems, _release_staging  # noqa: F401
+from ._app import main
 
 __all__ = ["main"]

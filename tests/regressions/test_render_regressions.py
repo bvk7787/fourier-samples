@@ -11,8 +11,8 @@ import soundfile as sf
 from fourier.devices import exporter as E
 from fourier.devices.loader import DeviceProfile
 from fourier.packs import device_lock as L
-from fourier.packs import releases
 from fourier.packs import render as R
+from helpers import publish_at
 
 
 def _dev(card_dir="/Samples/Fourier", root="", max_path_length=127):
@@ -61,7 +61,7 @@ def test_a_release_render_does_not_lock_files_the_budget_dropped(tmp_path, monke
     """A release render recorded every a.new path even when --max-mb skipped the file, so the lock claims
     it is on the device; next render treats it as locked and exempts it from the budget."""
     rel_root = tmp_path / "releases"
-    monkeypatch.setattr(releases, "RELEASES_ROOT", str(rel_root))
+    publish_at(monkeypatch, tmp_path)
     v1 = _master(rel_root / "v1", {f"KICKS/dark/BD_{i:02d}.wav": (f"src/bd{i}", 60 + i)
                                    for i in range(6)}, n=44100)
     out = tmp_path / "r1"
@@ -78,7 +78,7 @@ def test_plan_unsafe_when_device_root_changes(tmp_path, monkeypatch):
     """Lock paths are relative to the device root (paths.root). If the profile gains a root,
     every on-card path moves, but only card_dir was checked."""
     rel_root = tmp_path / "releases"
-    monkeypatch.setattr(releases, "RELEASES_ROOT", str(rel_root))
+    publish_at(monkeypatch, tmp_path)
     v1 = _master(rel_root / "v1", {"KICKS/dark/BD_01.wav": ("src/bd1", 60)})
     dev1 = _dev()  # root ""
     R.render_master_to_device(v1, dev1, tmp_path / "r1", log=_quiet, release="v1",
@@ -109,7 +109,7 @@ def test_locked_file_without_manifest_md5_keeps_its_audio(tmp_path, monkeypatch)
     entry (key 'master:...', md5 None) can have its audio replaced and the render overwrites the
     locked device path with the new audio while device_plan says SAFE."""
     rel_root = tmp_path / "releases"
-    monkeypatch.setattr(releases, "RELEASES_ROOT", str(rel_root))
+    publish_at(monkeypatch, tmp_path)
     v1 = _master(rel_root / "v1", {"KICKS/dark/BD_01.wav": ("src/bd1", 60)}, manifest=False)
     R.render_master_to_device(v1, _dev(), tmp_path / "r1", log=_quiet, release="v1",
                               lock_dir=tmp_path / "locks")
@@ -128,7 +128,7 @@ def test_render_reports_a_failed_conversion(tmp_path, monkeypatch):
     """A conversion failure is swallowed (failed += 1; continue) and never logged; for a locked
     path this means the image silently lacks a file the device's projects reference."""
     rel_root = tmp_path / "releases"
-    monkeypatch.setattr(releases, "RELEASES_ROOT", str(rel_root))
+    publish_at(monkeypatch, tmp_path)
     v1 = _master(rel_root / "v1", {"KICKS/dark/BD_01.wav": ("src/bd1", 60)})
     R.render_master_to_device(v1, _dev(), tmp_path / "r1", log=_quiet, release="v1",
                               lock_dir=tmp_path / "locks")
@@ -185,7 +185,7 @@ def _releases(tmp_path, monkeypatch, bad=False):
     """v2 (two kicks, the second unreadable when bad) and v3 (the first and a third) under
     releases/."""
     rel_root = tmp_path / "releases"
-    monkeypatch.setattr(releases, "RELEASES_ROOT", str(rel_root))
+    publish_at(monkeypatch, tmp_path)
     v2 = _master(rel_root / "v2", {"KICKS/dark/BD_01.wav": ("src/bd1", 60),
                                    "KICKS/dark/BD_02.wav": ("src/bd2", 70)})
     if bad:

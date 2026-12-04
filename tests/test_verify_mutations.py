@@ -12,6 +12,7 @@ import numpy as np
 import pytest
 import soundfile as sf
 from childproc import run_child
+from helpers import publish_at
 
 from fourier.packs import manifests, why_log
 from fourier.packs.verify import FAIL, verify_master, verify_render
@@ -297,9 +298,8 @@ def test_a_rendered_file_at_the_wrong_rate_and_depth(copy, tmp_path):
 
 @pytest.mark.acceptance("A16")
 def test_a_release_render_missing_a_locked_path_or_changing_its_audio(copy, tmp_path, monkeypatch):
-    from fourier.packs import releases
     from fourier.packs.device_lock import load_lock
-    monkeypatch.setattr(releases, "RELEASES_ROOT", str(tmp_path / "releases"))
+    publish_at(monkeypatch, tmp_path)
     v1 = tmp_path / "releases" / "v1"
     shutil.copytree(copy.root, v1)
     dev, base = _render(v1, "m8_tracker", tmp_path / "render", release="v1", lock=None,

@@ -6,12 +6,12 @@ _level_folder work on a folder, and _rotate_and_slice puts a loop's downbeat fir
 """
 from __future__ import annotations
 
-import hashlib
 import os
 from pathlib import Path
 
 import numpy as np
 
+from ...digest import md5_file
 from ..curate_config import (
     LOOP_LIMIT_DB, NEAR_MONO_SIDE_DB, ONESHOT_RMS_CEIL_DB, END_HOT_DB, END_FADE_MS, EDGE_HOT_DB,
     EDGE_FADE_MS, LIMIT_MS, ONESHOT_TAIL_RMS)
@@ -33,14 +33,6 @@ DC_HPF_HZ = 5.0           # ...with a zero-phase high-pass this low (keeps an 80
 INSTR_TAIL_FLOOR_DB = -60.0   # instrument release tails are trimmed only below this (of the envelope's max)
 TAIL_PEAK_FLOOR_DB = -50.0    # ...and a tail is never kept under this, relative to the sample peak
 TAIL_FADE_MS = 5.0            # ...with a short fade (the cut is at -60 dB: 5 ms is click-free)
-
-
-def _md5(path):
-    h = hashlib.md5()
-    with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
 
 
 def _level_mono(y):
@@ -125,7 +117,7 @@ def _fix_phase(kroot, entries, kind="oneshot", category=None):
         sf.write(str(tmp), y1, sr, subtype=info.subtype if info.subtype.startswith("PCM") else "PCM_24")
         os.replace(tmp, p)
         e["phase_fix"] = "left" if k == 0 else "right"
-        e["out_md5"] = _md5(p)
+        e["out_md5"] = md5_file(p)
         n += 1
     return n
 
@@ -177,7 +169,7 @@ def _level_folder(kroot, entries, tol_db=None, rms_ceil_db=None, up=True):
         sf.write(str(tmp), y, sr, subtype=info.subtype if info.subtype.startswith("PCM") else "PCM_24")
         os.replace(tmp, p)
         e["level_db"] = round(float(gain), 1)
-        e["out_md5"] = _md5(p)
+        e["out_md5"] = md5_file(p)
         n += 1
     return n
 

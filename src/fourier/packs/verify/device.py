@@ -54,14 +54,15 @@ def _same_audio(rendered: Path, original: Path) -> bool:
 def _locked(lock, base: Path, master: Path, missing: set, out_md5: dict):
     """Every locked path is in the render (or listed missing by it: kept on the card) and holds
     the audio it was locked with: its release copy's, else the master file with its md5."""
-    from .. import releases
+    from ...places import releases_root
+    rel_root = Path(releases_root())               # read once: it reads the config
     absent, unsure, changed, gone = [], [], [], []
     for e in lock.files.values():
         p = base / e["path"]
         if not p.is_file():
             (gone if e["path"] in missing else absent).append(e["path"])
             continue
-        orig = Path(releases.RELEASES_ROOT) / (e.get("release") or "") / e.get("master", "")
+        orig = rel_root / (e.get("release") or "") / e.get("master", "")
         if not (e.get("release") and orig.is_file()):
             orig = out_md5.get(e.get("md5"))
         if orig is None:

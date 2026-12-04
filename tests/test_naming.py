@@ -124,12 +124,6 @@ def test_name_length_limit_skips_long_traits():
     assert nm == "x" * 30 + "-dark"
 
 
-def test_unique_name_is_case_insensitive_and_prefers_a_trait():
-    used = {"kick-dark"}
-    assert N.unique_name("Kick-Dark", {"kick", "dark"}, ["dark", "gritty"], used) == "Kick-Dark-gritty"
-    assert N.unique_name("kick-dark", {"kick", "dark"}, ["dark"], used) == "kick-dark-2"
-
-
 # --- end to end -----------------------------------------------------------------------
 
 def _cluster(**kw):

@@ -292,11 +292,6 @@ class DeviceProfile:
                    verified=verified, sources=sources, citations=cites, yaml_path=path, raw=raw,
                    warnings=warnings, **kw)
 
-    @classmethod
-    def from_yaml(cls, path: Path) -> DeviceProfile:
-        with open(path) as f:
-            return cls.from_dict(yaml.safe_load(f), path)
-
     def source(self, name: str) -> str:
         """Where a value comes from, in words: 'manual PDF p.74', 'convention', 'unverified'."""
         s = self.sources.get(name)
@@ -466,13 +461,3 @@ class DeviceLoader:
         prof = DeviceProfile.from_dict(raw, p)
         prof.origin, prof.extends = origin, base
         return prof
-
-    def load_all(self) -> dict[str, DeviceProfile]:
-        """Load all device profiles."""
-        out = {}
-        for device_id in self.list_devices():
-            try:
-                out[device_id] = self.load(device_id)
-            except Exception:
-                pass
-        return out

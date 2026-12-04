@@ -13,7 +13,7 @@ from collections import defaultdict
 import numpy as np
 
 from ..naming import MELODIC_CATS
-from ..rules import _pedal_noise_dir, _release_worded
+from ..rules import pedal_noise_dir, release_worded
 
 
 # Pitch windows (MIDI note) for pitched categories: a confidently-detected note
@@ -142,23 +142,23 @@ def _folder_note_rms(rows) -> dict:
     by = defaultdict(list)
     for r in rows:
         v = getattr(r, "rms_mean", None)
-        if v and v > 0 and not _release_worded(r.filename):
+        if v and v > 0 and not release_worded(r.filename):
             by[os.path.dirname(r.path or "")].append(float(v))
     return {k: float(np.median(v)) for k, v in by.items() if len(v) >= 3}
 
 
 def _quiet_release(r, note_rms, rel=None) -> bool:
-    """A release, pedal or noise take (_release_worded) RELEASE_QUIET_DB or more under the
-    notes of its own folder, or, in a "Pedal" or "Noise" folder (rules._pedal_noise_dir, with
+    """A release, pedal or noise take (release_worded) RELEASE_QUIET_DB or more under the
+    notes of its own folder, or, in a "Pedal" or "Noise" folder (rules.pedal_noise_dir, with
     its library path `rel`), under the notes of the folders beside that one: the key's or
     damper's noise, however its name states a note. An organ's pedal notes and a synth's noise
     patches are as loud as the notes beside them, so they stay notes."""
-    if not note_rms or not _release_worded(r.filename):
+    if not note_rms or not release_worded(r.filename):
         return False
     here = os.path.dirname(r.path or "")
     ref, v = note_rms.get(here), getattr(r, "rms_mean", None)
     if not ref and rel:
-        up = _pedal_noise_dir(rel)
+        up = pedal_noise_dir(rel)
         if up:
             folder = here
             for _ in range(up):

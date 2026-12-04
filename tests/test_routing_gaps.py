@@ -1,9 +1,9 @@
 """Routing gaps a whole-library review found: named risers a classifier or Live also calls a
-loop, or Live tags as a guitar, or whose name repeats a "Pad" pack's name (rules._is_fx_transition:
+loop, or Live tags as a guitar, or whose name repeats a "Pad" pack's name (rules.is_fx_transition:
 compute_homes, which why reads); a hat banded by its folder; a kit's open-hat slot and slots far
 under their role's level (sets); a pack prefix in a folder naming two drums; frame chains
 named "(256xN)"; snare folders without a tune word; drums-only loops in a style-excluded
-pack (rules._style_excluded)."""
+pack (rules.style_excluded)."""
 import os
 import re
 
@@ -26,11 +26,11 @@ from .test_routing_names import _row
 def test_a_pack_name_in_the_file_name_isnt_a_sweep_pad():
     rel = "Acme/Qzv Pad Works by Vqx Zed/Samples/One-Shots/riser 1 - Northwind X - Vqx Zed Qzv Pad Works.wav"
     fn = rel.rsplit("/", 1)[-1]
-    assert rules._is_fx_transition(fn, rel)
-    assert not rules._is_fx_transition(fn)                                 # without its folders: a pad
-    assert not rules._is_fx_transition("Sweep Pad 3.wav", "Acme/Sweep Pad/Sweep Pad 3.wav")
-    assert not rules._is_fx_transition("Riser - Murk Pad.wav", "Acme/Pad Risers/Riser - Murk Pad.wav")
-    assert not rules._is_fx_transition("Riser - Pad.wav", "Acme/Pad/Riser - Pad.wav")   # one word: kept
+    assert rules.is_fx_transition(fn, rel)
+    assert not rules.is_fx_transition(fn)                                 # without its folders: a pad
+    assert not rules.is_fx_transition("Sweep Pad 3.wav", "Acme/Sweep Pad/Sweep Pad 3.wav")
+    assert not rules.is_fx_transition("Riser - Murk Pad.wav", "Acme/Pad Risers/Riser - Murk Pad.wav")
+    assert not rules.is_fx_transition("Riser - Pad.wav", "Acme/Pad/Riser - Pad.wav")   # one word: kept
 
 
 @pytest.mark.parametrize("fn, classes, canon, tags", [
@@ -72,14 +72,14 @@ def test_acoustic_leaves_a_named_transition_to_fx():
 # --- a hat's folder ---------------------------------------------------------------------------
 
 def test_a_hat_takes_its_folders_band_when_its_name_says_neither():
-    assert rules._hat_band("zq_qx005.wav", 0.8, "Acme/Kit/Qzv Takes/Closed Hat/zq_qx005.wav") == "closed"
-    assert rules._hat_band("Qx_3-02.wav", 0.6, "Acme/Qx/Hats/Tuned/Closed/Qx_3-02.wav") == "closed"
-    assert rules._hat_band("zq_qx006.wav", 0.1, "Acme/Kit/Open_Hat/zq_qx006.wav") == "open"
+    assert rules.hat_band("zq_qx005.wav", 0.8, "Acme/Kit/Qzv Takes/Closed Hat/zq_qx005.wav") == "closed"
+    assert rules.hat_band("Qx_3-02.wav", 0.6, "Acme/Qx/Hats/Tuned/Closed/Qx_3-02.wav") == "closed"
+    assert rules.hat_band("zq_qx006.wav", 0.1, "Acme/Kit/Open_Hat/zq_qx006.wav") == "open"
     # the name first; a folder naming both or neither: the length
-    assert rules._hat_band("Qzv Open 2.wav", 0.1, "Acme/Kit/Closed Hat/Qzv Open 2.wav") == "open"
-    assert rules._hat_band("zq_qx007.wav", 0.8, "Acme/Kit/Open and Closed Hats/zq_qx007.wav") == "open"
-    assert rules._hat_band("zq_qx007.wav", 0.8, "Acme/Kit/Hats/zq_qx007.wav") == "open"
-    assert rules._hat_band("zq_qx007.wav", 0.8) == "open"
+    assert rules.hat_band("Qzv Open 2.wav", 0.1, "Acme/Kit/Closed Hat/Qzv Open 2.wav") == "open"
+    assert rules.hat_band("zq_qx007.wav", 0.8, "Acme/Kit/Open and Closed Hats/zq_qx007.wav") == "open"
+    assert rules.hat_band("zq_qx007.wav", 0.8, "Acme/Kit/Hats/zq_qx007.wav") == "open"
+    assert rules.hat_band("zq_qx007.wav", 0.8) == "open"
 
 
 # --- kit slots --------------------------------------------------------------------------------
@@ -123,7 +123,7 @@ def test_a_slot_passes_over_a_take_far_under_its_role_level(tmp_path):
     ("Acme/Kit/Vqx/sd_zq050.wav", None, "SNARES"),                             # no drum in the folder: the prefix
 ])
 def test_a_prefix_in_a_folder_naming_two_drums(rel, canon, want):
-    assert rules._drum_named_in(rel.rsplit("/", 1)[-1], rel, canon, None) == want, rel
+    assert rules.drum_named_in(rel.rsplit("/", 1)[-1], rel, canon, None) == want, rel
 
 
 # --- frame chains -----------------------------------------------------------------------------
@@ -138,7 +138,7 @@ def test_a_prefix_in_a_folder_naming_two_drums(rel, canon, want):
     ("Qzv 128x128.wav", 2048, "cycle"),          # the length doesn't hold the frames it names
 ])
 def test_a_named_frame_chain_is_a_table(fn, frames, band):
-    assert rules._wave_band(frames / 44100, 44100, fn) == band, fn
+    assert rules.wave_band(frames / 44100, 44100, fn) == band, fn
 
 
 # --- snare folder names ----------------------------------------------------------------------
@@ -174,7 +174,7 @@ STYLE = re.compile(r"(?<![a-z])(?:dubstep|brostep|trap|future[ _-]?bass|fx[ _-]?
     ("Acme/Qzv/Drum Loops/Vqx 4.wav", None),                                   # nothing to exclude
 ])
 def test_a_style_exclusion_spares_drums_only_loops(rel, out):
-    assert rules._style_excluded(rel, STYLE) == out, rel
+    assert rules.style_excluded(rel, STYLE) == out, rel
 
 
 def test_the_drum_loops_take_a_drums_only_loop_from_a_style_excluded_pack(monkeypatch):

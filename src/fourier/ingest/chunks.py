@@ -62,30 +62,3 @@ def _acid(data: bytes) -> dict:
     if flags & 0x02 and 0 <= root <= 127:
         out["root_note"] = int(root)
     return out
-
-
-def acid_chunk(bpm: float | None, beats: int = 0, root: int | None = None, one_shot: bool = False) -> bytes:
-    """An acid chunk (id, size and body) for these values: tests and tools that write one."""
-    flags = (0x01 if one_shot else 0) | (0x02 if root is not None else 0)
-    body = struct.pack("<IHHfIHHf", flags, root or 0, 0x8000, 0.0, int(beats), 4, 4, float(bpm or 0.0))
-    return b"acid" + struct.pack("<I", len(body)) + body
-
-
-def smpl_chunk(unity: int) -> bytes:
-    """A sampler chunk with this MIDI unity note and no loops."""
-    body = struct.pack("<9I", 0, 0, 22676, int(unity), 0, 0, 0, 0, 0)
-    return b"smpl" + struct.pack("<I", len(body)) + body
-
-
-def add_chunks(path, *chunks: bytes) -> None:
-    """Append chunks to a RIFF WAVE file and fix its RIFF size (tests' fixtures)."""
-    with open(path, "r+b") as f:
-        data = f.read()
-        if data[:4] != b"RIFF":
-            raise ValueError(f"{path}: not a RIFF file")
-        extra = b"".join(c + (b"\0" if len(c) & 1 else b"") for c in chunks)
-        data = data + extra
-        data = data[:4] + struct.pack("<I", len(data) - 8) + data[8:]
-        f.seek(0)
-        f.write(data)
-        f.truncate()

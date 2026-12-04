@@ -60,7 +60,8 @@ def test_the_tempo_range_folds_breaks_acid_as_before(known):
 
 # --- tempo from names, folders and WAV chunks ---------------------------------------------------
 def test_wav_chunks(tmp_path):
-    from fourier.ingest.chunks import acid_chunk, add_chunks, read_wav_chunks, smpl_chunk
+    from fourier.ingest.chunks import read_wav_chunks
+    from helpers import acid_chunk, add_chunks, smpl_chunk
     p = tmp_path / "Beat.wav"
     sf.write(p, np.zeros(4410, dtype="float32"), 44100, subtype="PCM_16")
     assert read_wav_chunks(p) == {}

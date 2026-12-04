@@ -25,7 +25,7 @@ from ...metadata.names import _NOTE_TOKEN, _note_hits   # (the notes a name stat
 
 
 def _pack_key2(path):
-    """vendor/pack (first two folders under the library folder). Finer than _pack_of, which
+    """vendor/pack (first two folders under the library folder). Finer than pack_of, which
     lumps a whole non-umbrella vendor (every pack in its folder) into one pack."""
     seg = [s for s in library_rel(path or "").split("/") if s]
     return "/".join(seg[:2]) or "?"

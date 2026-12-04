@@ -41,6 +41,7 @@ import time
 from functools import lru_cache
 from pathlib import Path
 
+from ..digest import md5_file
 from ..devices.exporter import _convert_and_copy, _sanitize_filename, _strip_boilerplate  # noqa: F401
 from ..devices.loader import DeviceLoader
 from . import manifests
@@ -76,14 +77,6 @@ def _exporter_fingerprint() -> str:
         except Exception:
             parts.append(f"{mod}=none")
     return hashlib.sha256("\n".join(parts).encode()).hexdigest()[:16]
-
-
-def _md5_file(p) -> str:
-    h = hashlib.md5()
-    with open(p, "rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
 
 
 def _manifest_md5s(master: Path) -> dict:
@@ -269,7 +262,7 @@ def _visible_files(root: Path):
 def write_render_marker(root, device_id: str, **extra) -> dict:
     """Record root as a finished render: each file's [size, md5]. Call it last."""
     root = Path(root)
-    files = {rel: [p.stat().st_size, _md5_file(p)] for rel, p in _visible_files(root)}
+    files = {rel: [p.stat().st_size, md5_file(p)] for rel, p in _visible_files(root)}
     doc = dict(fourier_render=RENDER_FORMAT, device=device_id, files=files, **extra)
     tmp = root / f"{RENDER_MARKER}.tmp"
     tmp.write_text(json.dumps(doc, indent=0, sort_keys=True))
@@ -448,17 +441,11 @@ def settle_lock(base, device_id: str | None, lock_dir=None, act: bool = True) ->
         f"(`fourier render {device_id} --release {marker.get('release') or 'vN'}`)")
 
 
-def render_folder(device, out_dir) -> Path:
-    """Where a render of device into out_dir goes: out_dir, or its device root folder in it."""
-    root = _device_root(device)
-    return Path(out_dir) / root if root else Path(out_dir)
-
-
 def lock_to_render_with(device, out_dir, lock_dir=None, log=print):
     """The device lock a render into out_dir would start from, read only: the saved one, or
     the one settle_lock would save first (said with log)."""
     from .device_lock import load_lock, lock_from_text
-    base = render_folder(device, out_dir)
+    base = device.render_folder(out_dir)
     moved = recover_render(base, act=False)        # a render does that first
     if moved:
         log(moved)
@@ -534,12 +521,6 @@ def _render_fmt(device) -> dict:
     if device.max_duration_s:
         fmt["max_duration_s"] = device.max_duration_s
     return fmt
-
-
-def expected_subtype(device) -> str:
-    """The soundfile subtype every rendered file has (PCM_16, PCM_24, PCM_U8 ...)."""
-    from ..devices.convert import subtype
-    return subtype(device.bit_depth, _out_format(device))
 
 
 def _convert_opts(device, cat: str, plan: dict | None = None) -> dict:
@@ -822,22 +803,16 @@ def card_paths(master_dir, device, lock=None, assignment=None) -> list[str]:
     return sorted({_full(prefix, r) for r in rels})
 
 
-def path_violations(master_dir, device, lock=None) -> list[tuple[str, int]]:
-    """On-card paths longer than the device's max_path_length, longest first."""
-    limit = device.max_path_length
-    if not limit:
-        return []
-    bad = [(p, len(p)) for p in card_paths(master_dir, device, lock) if len(p) > limit]
-    return sorted(bad, key=lambda x: -x[1])
-
-
-def _release_copy(entry: dict) -> Path | None:
-    """The original audio for a locked file: its master path inside the release it was locked from."""
-    from .releases import RELEASES_ROOT
-
+def _release_copy(entry: dict, root=None) -> Path | None:
+    """The original audio for a locked file: its master path inside the release it was locked
+    from, under root (default: places.releases_root(), read from the config: a loop over
+    locked files reads it once and passes it)."""
     if not entry.get("release"):
         return None
-    p = Path(RELEASES_ROOT) / entry["release"] / entry["master"]
+    if root is None:
+        from ..places import releases_root
+        root = releases_root()
+    p = Path(root) / entry["release"] / entry["master"]
     return p if p.exists() else None
 
 
@@ -934,6 +909,8 @@ def _render_into(master, device, base, stage, max_mb, log, lock, release):
 
     # jobs: (key, source audio, device-relative path, category, locked?)
     jobs, kept_orig, missing, queued = [], 0, [], set()
+    from ..places import releases_root
+    rel_root = releases_root()                     # read once: it reads the config
     for f in files:
         if f.key in queued:  # same source twice in one category: assign() gave it one path
             continue
@@ -941,7 +918,7 @@ def _render_into(master, device, base, stage, max_mb, log, lock, release):
         src = master / f.master
         if f.key in a.changed:
             e = lock.files[a.locked_key(f.key)]
-            orig = _release_copy(e)
+            orig = _release_copy(e, rel_root)
             if not orig:
                 # as a retired file with no release copy: left out of the image, so the
                 # marker's missing list keeps the card's copy and the render stops
@@ -951,7 +928,7 @@ def _render_into(master, device, base, stage, max_mb, log, lock, release):
         jobs.append((f.key, src, a.paths[f.key], f.category, f.key not in a.new))
     for k in a.retired:
         e = lock.files[k]
-        orig = _release_copy(e)
+        orig = _release_copy(e, rel_root)
         if orig:
             # the master category ("WAVES"), not the numbered device folder ("16_WAVES"):
             # a retired cycle must stay sample-exact too
@@ -981,7 +958,7 @@ def _render_into(master, device, base, stage, max_mb, log, lock, release):
         cpath = None
         if cdir:
             try:
-                digest = md5s.get(str(src)) or _md5_file(src)
+                digest = md5s.get(str(src)) or md5_file(src)
                 k = _render_key(digest, opts)
                 cpath = cdir / k[:2] / f"{k}.wav"
                 if cpath.exists():
@@ -1083,8 +1060,10 @@ def device_plan(master_dir, device, lock, log=print) -> dict:
         return dict(device=device.device_id, locked=0, new=len(a.new), safe=True)
     mismatch = _lock_mismatch(lock, device)
     card_ok = mismatch is None
-    changed_lost = [k for k in a.changed if not _release_copy(lock.files[a.locked_key(k)])]
-    retired_lost = [k for k in a.retired if not _release_copy(lock.files[k])]
+    from ..places import releases_root
+    rel_root = releases_root()
+    changed_lost = [k for k in a.changed if not _release_copy(lock.files[a.locked_key(k)], rel_root)]
+    retired_lost = [k for k in a.retired if not _release_copy(lock.files[k], rel_root)]
     # a new file with a retired locked file's audio in its category: a source the lock didn't
     # follow, which would go on the card a second time under a new name
     gone = {(lock.files[k].get("master", "").split("/")[0], lock.files[k].get("md5")) for k in a.retired}
@@ -1126,7 +1105,7 @@ def render_device(device_id, master_dir, out_dir, max_mb=None, log=print, releas
     device = DeviceLoader().load(device_id)
     # an earlier render stopped after it was put in place: save its lock (for whichever device
     # it's for: two devices may share a folder) before reading this device's
-    base = render_folder(device, out_dir)
+    base = device.render_folder(out_dir)
     notes = [recover_render(base)]
     try:
         notes.append(settle_lock(base, None, lock_dir))

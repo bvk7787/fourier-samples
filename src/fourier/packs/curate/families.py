@@ -560,11 +560,6 @@ def _medoid_cost(i, centre, rec, P):
             - QUAL_WEIGHT * rec[i]["qual"] - FAVOR_WEIGHT * rec[i]["fav"])
 
 
-def _medoids(idxs, want, rec, P):
-    """`want` files spread over idxs (clipped files only when nothing else is left)."""
-    return _stable_pick(idxs, want, rec, P, stable=False)
-
-
 def _stable_pick(idxs, want, rec, P, stable=True):
     """`want` files of idxs by _spread_keep, nudged toward corroborated, higher-quality and
     favored sources; the previous build's files ("incumbent") first when `stable`."""

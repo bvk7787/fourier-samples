@@ -9,7 +9,7 @@ from rich.table import Table
 from rich.text import Text
 
 from ..devices.loader import DeviceLoader
-from ._app import _table_cols, console, log, main, tools  # noqa: F401
+from ._app import console, main, tools
 
 # ---------------------------------------------------------------------------
 # devices commands

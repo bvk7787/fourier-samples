@@ -18,7 +18,7 @@ from ...db.models import Sample
 from ..curate_config import ORCH_PACKS, KEYBOARD_NAME_RE
 from ...places import library_rel
 from .. import identity as _id   # what counts as the same sound (four tiers)
-from ..rules import _pack_of, _acoustic_reserved, _stab_named
+from ..rules import pack_of, acoustic_reserved, stab_named
 
 from .prompts import load_index
 from .audio import TRIM_FLOOR_DB
@@ -609,8 +609,8 @@ def _named_home(src, cats):
     fn = os.path.basename(src or "")
     rel = library_rel(src or "")
     for c, ok in (("PIANO", bool(KEYBOARD_NAME_RE.search(fn))),
-                  ("STABS", _stab_named(fn)),
-                  ("ACOUSTIC", bool(ORCH_PACKS.search(_pack_of(rel, src)) or _acoustic_reserved(fn, (), rel)))):
+                  ("STABS", stab_named(fn)),
+                  ("ACOUSTIC", bool(ORCH_PACKS.search(pack_of(rel, src)) or acoustic_reserved(fn, (), rel)))):
         if ok and c in cats:
             return c
     return None

@@ -333,7 +333,7 @@ def test_a_one_category_build_keeps_the_users_own_live_tags(tmp_path, monkeypatc
     import shutil
     from fourier import cli
     from fourier.packs import curate
-    from fourier.packs.ratings import read_folder_tags
+    from helpers import read_folder_tags
     monkeypatch.setenv("HOME", str(tmp_path / "h"))
     monkeypatch.delenv("FOURIER_CURATED_DIR", raising=False)
     monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "fhome"))
@@ -434,7 +434,7 @@ def _held(tmp_path):
 def test_a_one_category_build_leaves_the_other_categories_tags_alone(tmp_path, monkeypatch):
     """Tags given in Live in another category while the build runs stay as given."""
     import shutil
-    from fourier.packs.ratings import read_folder_tags
+    from helpers import read_folder_tags
     monkeypatch.setenv("HOME", str(tmp_path / "h"))
     monkeypatch.delenv("FOURIER_CURATED_DIR", raising=False)
     monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "fhome"))
@@ -454,7 +454,7 @@ def test_a_one_category_build_leaves_the_other_categories_tags_alone(tmp_path, m
 
 def test_a_one_category_build_that_stopped_leaves_its_tags_for_the_next(tmp_path, monkeypatch):
     import shutil
-    from fourier.packs.ratings import read_folder_tags
+    from helpers import read_folder_tags
     monkeypatch.setenv("HOME", str(tmp_path / "h"))
     monkeypatch.delenv("FOURIER_CURATED_DIR", raising=False)
     monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "fhome"))
@@ -496,7 +496,8 @@ def _stops(session, cat, out_dir, **kw):
 def test_a_held_snapshot_adds_to_tags_given_since(tmp_path, monkeypatch):
     """A snapshot left by a build that stopped never hides what the master holds now; one
     that built nothing and left its folder as it was leaves none."""
-    from fourier.packs.ratings import hold_live_tags, live_tags, read_folder_tags
+    from fourier.packs.ratings import hold_live_tags, live_tags
+    from helpers import read_folder_tags
     _single_env(tmp_path, monkeypatch)
     out = _with_files(tmp_path / "master", "t1", {"KICKS": [("fam", "za.wav", ZA)]})
     _sidecar(os.path.join(out, "KICKS", "fam"), {"za.wav": ["Zorbl|Old"]})
@@ -557,7 +558,7 @@ def test_sidecars_set_aside_never_overwrite_each_other(tmp_path, monkeypatch):
 
 
 def test_a_tag_removed_in_live_after_a_build_stopped_stays_removed(tmp_path, monkeypatch):
-    from fourier.packs.ratings import read_folder_tags
+    from helpers import read_folder_tags
     _single_env(tmp_path, monkeypatch)
     out = _with_files(tmp_path / "master", "t1", {"KICKS": [("fam", "za.wav", ZA)]})
     _sidecar(os.path.join(out, "KICKS", "fam"), {"za.wav": ["Zorbl|Keep", "Zorbl|Unwanted"]})
@@ -637,7 +638,7 @@ def test_a_snapshot_of_a_master_that_moved_is_named_and_kept(tmp_path, monkeypat
 def test_a_held_snapshot_stays_until_the_swap_lands(tmp_path, monkeypatch):
     """A swap that refuses keeps the snapshot a stopped one-category build held; the next
     whole build carries its tags in, and only then lets it go."""
-    from fourier.packs.ratings import read_folder_tags
+    from helpers import read_folder_tags
     _single_env(tmp_path, monkeypatch)
     out = _with_files(tmp_path / "master", "t1", {"KICKS": [("fam", "za.wav", ZA)]})
     _sidecar(os.path.join(out, "KICKS", "fam"), {"za.wav": ["Zorbl|Kept"]})
@@ -658,7 +659,7 @@ def test_a_held_snapshot_stays_until_the_swap_lands(tmp_path, monkeypatch):
 
 
 def test_each_master_holds_its_own_snapshot(tmp_path, monkeypatch):
-    from fourier.packs.ratings import read_folder_tags
+    from helpers import read_folder_tags
     _single_env(tmp_path, monkeypatch)
     a = _with_files(tmp_path / "A", "t1", {"KICKS": [("fam", "za.wav", ZA)]})
     _sidecar(os.path.join(a, "KICKS", "fam"), {"za.wav": ["Zorbl|InA"]})
@@ -672,7 +673,8 @@ def test_each_master_holds_its_own_snapshot(tmp_path, monkeypatch):
 
 
 def test_a_kit_hit_in_two_kits_gets_its_tags_in_both(tmp_path, monkeypatch):
-    from fourier.packs.ratings import live_tags, read_folder_tags, restore_live_tags
+    from fourier.packs.ratings import live_tags, restore_live_tags
+    from helpers import read_folder_tags
     monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "home"))
 
     def kits(root, names):

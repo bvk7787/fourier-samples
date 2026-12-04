@@ -9,12 +9,13 @@ import numpy as np
 
 import pytest
 
-from fourier.packs.curate import audio, category, copies, families, fetch, gate, homes as curate_homes, notes, parallel, sticky, prompts
+from fourier.packs.curate import audio, category, copies, families, gate, homes as curate_homes, notes, parallel, sticky, prompts
 from fourier.packs import tempo as curate_tempo
 from fourier.packs import limits
 from fourier.packs import rules
 from fourier.packs import naming as N
 from fourier.packs.curate_config import CATEGORIES, RENAMED_CATEGORIES
+from helpers import medoids, name_override
 
 from .test_verify import LIB, _clean, _fails, _hit, _master
 
@@ -30,50 +31,50 @@ def test_renamed_categories():
 def test_tuned_percussion_overrides_to_acoustic_and_cowbell_to_perc():
     for fn in ("Marimba C3.wav", "Xylophone_A4.wav", "Vibraphone Soft.wav", "Glockenspiel 01.wav",
                "Steel Drum G.wav", "Celesta C5.wav", "Gamelan Gong.wav", "Toy Piano E4.wav"):
-        assert fetch._name_override(fn) == "ACOUSTIC", fn
+        assert name_override(fn) == "ACOUSTIC", fn
     for fn in ("Cowbell 808.wav", "Agogo Hi.wav"):
-        assert fetch._name_override(fn) == "PERC", fn
-    assert fetch._name_override("Synth Marimba.wav") is None          # a synth patch keeps its home
+        assert name_override(fn) == "PERC", fn
+    assert name_override("Synth Marimba.wav") is None          # a synth patch keeps its home
 
 
 def test_plucked_strings_by_name():
     for fn in ("Guitar Pluck C3.wav", "Zither A2.wav", "Lyre 04.wav", "Harp Gliss.wav",
                "Cigar Box Pluck C2.wav", "Banjo Roll.wav", "Koto D4.wav"):
-        assert rules._is_plucked(fn), fn
+        assert rules.is_plucked(fn), fn
     for fn in ("Bass Guitar E1.wav", "Harpsichord C4.wav", "Synth Guitar.wav", "Sharp Kick.wav",
                "Absolute Pad.wav"):
-        assert not rules._is_plucked(fn), fn
-    assert rules._plucked_label("Cigar Box Pluck C2") == "cigar-box"
-    assert rules._plucked_label("Acoustic Guitar A") == "guitar"
+        assert not rules.is_plucked(fn), fn
+    assert rules.plucked_label("Cigar Box Pluck C2") == "cigar-box"
+    assert rules.plucked_label("Acoustic Guitar A") == "guitar"
 
 
 # --- bands ----------------------------------------------------------------------------------
 
 def test_hat_band_name_first_then_length():
-    assert rules._hat_band("OH 909.wav", 0.1) == "open"
-    assert rules._hat_band("Closed Hat 03.wav", 0.8) == "closed"
-    assert rules._hat_band("Pedal Hat.wav", 0.6) == "closed"
-    assert rules._hat_band("Hat 12.wav", 0.12) == "closed"
-    assert rules._hat_band("Hat 12.wav", 0.6) == "open"
+    assert rules.hat_band("OH 909.wav", 0.1) == "open"
+    assert rules.hat_band("Closed Hat 03.wav", 0.8) == "closed"
+    assert rules.hat_band("Pedal Hat.wav", 0.6) == "closed"
+    assert rules.hat_band("Hat 12.wav", 0.12) == "closed"
+    assert rules.hat_band("Hat 12.wav", 0.6) == "open"
 
 
 def test_fx_band_follows_the_source_library():
-    assert rules._fx_band(["XFX Explosions & Shots"], []) == "impact"
-    assert rules._fx_band(["XFX Nature & Athmospheric", "XFX Sweeps & Lasers"], []) == "ambience"
-    assert rules._fx_band([], ["Sweep"]) == "sweep"
-    assert rules._fx_band([], []) == "misc"
+    assert rules.fx_band(["XFX Explosions & Shots"], []) == "impact"
+    assert rules.fx_band(["XFX Nature & Athmospheric", "XFX Sweeps & Lasers"], []) == "ambience"
+    assert rules.fx_band([], ["Sweep"]) == "sweep"
+    assert rules.fx_band([], []) == "misc"
 
 
 def test_loop_band_full_vs_tops():
-    assert rules._loop_band("Shaker Loop 120.wav", []) == "tops"
-    assert rules._loop_band("Hat Loop 03.wav", []) == "tops"
-    assert rules._loop_band("Amen Break 170.wav", []) == "classic"            # the classic breaks
-    assert rules._loop_band("Classic Break 03.wav", []) == "classic"
-    assert rules._loop_band("Break 170.wav", []) == "full"
-    assert rules._loop_band("Full Kit Hats 124.wav", []) == "full"            # "full"/"kit" wins
-    assert rules._loop_band("Loop 07.wav", ["Kick", "Closed Hihat"]) == "full"
-    assert rules._loop_band("Loop 07.wav", ["Conga"]) == "tops"
-    assert rules._loop_band("Loop 07.wav", []) == "full"
+    assert rules.loop_band("Shaker Loop 120.wav", []) == "tops"
+    assert rules.loop_band("Hat Loop 03.wav", []) == "tops"
+    assert rules.loop_band("Amen Break 170.wav", []) == "classic"            # the classic breaks
+    assert rules.loop_band("Classic Break 03.wav", []) == "classic"
+    assert rules.loop_band("Break 170.wav", []) == "full"
+    assert rules.loop_band("Full Kit Hats 124.wav", []) == "full"            # "full"/"kit" wins
+    assert rules.loop_band("Loop 07.wav", ["Kick", "Closed Hihat"]) == "full"
+    assert rules.loop_band("Loop 07.wav", ["Conga"]) == "tops"
+    assert rules.loop_band("Loop 07.wav", []) == "full"
 
 
 def test_band_of_dispatch():
@@ -187,14 +188,14 @@ def test_tops_named_only_by_tops_phrases():
 
 
 def test_fx_synth_band_and_drum_leak():
-    assert rules._fx_band(["Tone Leads & MidHiKeys"], ["Sound FX"]) == "synth"
-    assert rules._fx_band(["Perc Zaps & Blips"], []) == "synth"
-    assert rules._fx_band(["XFX Sweeps & Lasers", "Tone Leads & MidHiKeys"], []) == "sweep"   # library type wins
-    assert rules._fx_band(["Tone Pads & Textures"], ["Sound FX"]) == "misc"
-    assert rules._fx_drum_leak(["Perc Cymbal Crashes"], ["Sound FX", "One Shot"])
-    assert not rules._fx_drum_leak(["Perc Snares", "XFX Explosions & Shots"], [])
-    assert not rules._fx_drum_leak(["Perc Snares"], ["Impact"])
-    assert not rules._fx_drum_leak(["Tone Leads & MidHiKeys"], ["Sound FX"])
+    assert rules.fx_band(["Tone Leads & MidHiKeys"], ["Sound FX"]) == "synth"
+    assert rules.fx_band(["Perc Zaps & Blips"], []) == "synth"
+    assert rules.fx_band(["XFX Sweeps & Lasers", "Tone Leads & MidHiKeys"], []) == "sweep"   # library type wins
+    assert rules.fx_band(["Tone Pads & Textures"], ["Sound FX"]) == "misc"
+    assert rules.fx_drum_leak(["Perc Cymbal Crashes"], ["Sound FX", "One Shot"])
+    assert not rules.fx_drum_leak(["Perc Snares", "XFX Explosions & Shots"], [])
+    assert not rules.fx_drum_leak(["Perc Snares"], ["Impact"])
+    assert not rules.fx_drum_leak(["Tone Leads & MidHiKeys"], ["Sound FX"])
 
 
 def test_name_filter_veto_moves_the_home():
@@ -204,24 +205,24 @@ def test_name_filter_veto_moves_the_home():
 
 
 def test_mallet_labels_and_acoustic_names():
-    assert rules._mallet_label("Xylophone B4 v2 rr1.wav") == "xylophone"
-    assert rules._mallet_label("Vibes 02 D2.wav") == "vibraphone"
-    assert rules._mallet_label("Arimba G2.wav") == "marimba"
-    assert rules._mallet_label("Toy Piano Gb3 v3.wav") == "toy-piano"
-    assert rules._mallet_label("Thumb Piano C3.wav") == "kalimba"
-    assert rules._mallet_label("Vibrato Lead.wav") is None
+    assert rules.mallet_label("Xylophone B4 v2 rr1.wav") == "xylophone"
+    assert rules.mallet_label("Vibes 02 D2.wav") == "vibraphone"
+    assert rules.mallet_label("Arimba G2.wav") == "marimba"
+    assert rules.mallet_label("Toy Piano Gb3 v3.wav") == "toy-piano"
+    assert rules.mallet_label("Thumb Piano C3.wav") == "kalimba"
+    assert rules.mallet_label("Vibrato Lead.wav") is None
     for fn in ("Xylophone A4.wav", "Kalimba Tone C4.wav", "Church Bell C3.wav",
                "Tibetan Bowl Soft.wav", "Glockenspiel F5.wav"):
-        assert rules._is_acoustic_named(fn), fn
+        assert rules.is_acoustic_named(fn), fn
     for fn, tags in (("FM Bell C3.wav", []), ("Bell Lead 03.wav", []), ("Synth Marimba.wav", []),
                      ("Marimba Patch E5.wav", ["Synth Mallets"])):
-        assert not rules._is_acoustic_named(fn, tags), fn
+        assert not rules.is_acoustic_named(fn, tags), fn
     assert curate_homes._acoustic_name_label("Cigar Box A2") == "cigar-box"
     assert curate_homes._acoustic_name_label("Xylophone C3") == "xylophone"
 
 
 def test_acoustic_bands(monkeypatch):
-    b = rules._acoustic_band
+    b = rules.acoustic_band
     # a pack of mallet sounds is a library rule (ACOUSTIC_MALLET_PACKS, empty in the code)
     monkeypatch.setitem(b.__globals__, "ACOUSTIC_MALLET_PACKS", re.compile("mallet pack", re.I))
     assert b("Xylophone C3.wav") == "mallet" and b("Timpani Hit 01.wav") == "mallet"
@@ -237,10 +238,10 @@ def test_acoustic_bands(monkeypatch):
 
 def test_acoustic_label_prefers_specific_tag_then_name_then_catch_all():
     tags = CATEGORIES["ACOUSTIC"]["ableton_any"]
-    assert rules._acoustic_label({"ab": ["Misc Plucked"], "plk": "zither"}, tags) == "zither"
-    assert rules._acoustic_label({"ab": ["Misc Plucked", "Harp"], "plk": "zither"}, tags) == "Harp"
-    assert rules._acoustic_label({"ab": ["Misc Strings"]}, tags) == "Misc Strings"
-    assert rules._acoustic_label({"ab": []}, tags) is None
+    assert rules.acoustic_label({"ab": ["Misc Plucked"], "plk": "zither"}, tags) == "zither"
+    assert rules.acoustic_label({"ab": ["Misc Plucked", "Harp"], "plk": "zither"}, tags) == "Harp"
+    assert rules.acoustic_label({"ab": ["Misc Strings"]}, tags) == "Misc Strings"
+    assert rules.acoustic_label({"ab": []}, tags) is None
 
 
 def test_instrument_named_folders_keep_a_phrase_that_names_them():
@@ -273,12 +274,12 @@ def test_impulse_responses_are_blocked(monkeypatch, tmp_path):
     for rel in ("Vendor A/Reverb Pack/IRs/Large Rooms/Hall 01.aif",
                 "Vendor B/Effects Pack/Audio Effect/Reverb/IRs/x.aif",
                 "Vendor C/Impulse Responses/Plate 01.wav", "Pack/IR/Room.wav"):
-        assert rules._is_ir(rel), rel
+        assert rules.is_ir(rel), rel
     for rel in ("Vendor A/Synth Kit/WAV/Bass/Sub/Sub Bass F1-IR.wav",
                 "Vendor B/Synth Pack A/Impulse/Impulse 01.wav",
                 "Vendor A/Sampler Kit/WAV/Synths/FX/Space/Space FX E3.wav",
                 "Pack/Irish Whistle/C4.wav"):
-        assert not rules._is_ir(rel), rel
+        assert not rules.is_ir(rel), rel
     # out of selection even as a Keep
     from tests.regressions.test_curate_regressions import _emb, _pool, _row, _run_select
     rows = _pool()
@@ -334,10 +335,10 @@ def test_preset_and_kit_previews_are_blocked(monkeypatch, tmp_path):
                 "Vendor B/Kit Pack/[Previews]/Kit 01.xpm.mp3",
                 "Vendor C/Guitar Pack/Samples/Guitar-Preset 01.adg.wav",
                 "Kit Pack 2/Preview/Demo Loop.wav"):
-        assert rules._is_preview(rel), rel
+        assert rules.is_preview(rel), rel
     for rel in ("Vendor A/Orchestra Pack/Samples/Tuba/Tuba C2.wav",
                 "Pack/Previewed Hits/Kick 1.wav", "Pack/Kicks/Kick Preview Style.wav"):
-        assert not rules._is_preview(rel), rel
+        assert not rules.is_preview(rel), rel
     from tests.regressions.test_curate_regressions import _emb, _pool, _row, _run_select
     rows = _pool()
     pv = _row(100, "Vendor A", "Tuba Soft.adg.wav")
@@ -351,13 +352,13 @@ def test_preset_and_kit_previews_are_blocked(monkeypatch, tmp_path):
 
 def test_waves_come_from_wave_folders_only():
     # a bare "cycle" in a pack title doesn't make its drums waves; only wave folders count
-    assert not rules._is_wave("Vendor A/Breaks Pack/Samples/Loops/Cycle Drums/"
+    assert not rules.is_wave("Vendor A/Breaks Pack/Samples/Loops/Cycle Drums/"
                           "Hits/Kick/Kick 03.wav", 0.14)
-    assert not rules._is_wave("Vendor B/Synth Pack A/Samples/One Shots/Misc/Glass Wavetable.wav", 0.5)
-    assert rules._is_wave("Vendor B/Synth Pack B/Samples/Warm Wavetable/Warm Wavetable 01.wav", 0.05)
-    assert rules._is_wave("Vendor C/Wavetable Pack/WAVETABLES/Synth A/Vox-C1.wav", 0.02)
-    assert rules._is_wave("Vendor D/Wavetable Pack/Wavetable Pack/Misc/Wave_31.wav", 0.05)
-    assert rules._is_wave("Free/Single Cycle Waves/Set 01/Wave 01.wav", 0.02)
+    assert not rules.is_wave("Vendor B/Synth Pack A/Samples/One Shots/Misc/Glass Wavetable.wav", 0.5)
+    assert rules.is_wave("Vendor B/Synth Pack B/Samples/Warm Wavetable/Warm Wavetable 01.wav", 0.05)
+    assert rules.is_wave("Vendor C/Wavetable Pack/WAVETABLES/Synth A/Vox-C1.wav", 0.02)
+    assert rules.is_wave("Vendor D/Wavetable Pack/Wavetable Pack/Misc/Wave_31.wav", 0.05)
+    assert rules.is_wave("Free/Single Cycle Waves/Set 01/Wave 01.wav", 0.02)
 
 
 def test_a_wave_twin_outside_a_wave_folder_stays_out(monkeypatch):
@@ -416,8 +417,8 @@ def test_acoustic_keeps_synth_named_files_out():
 
 def test_nylon_string_is_plucked_and_tempo_key_names_are_phrases():
     from fourier.packs.curate_config import BPM_NAME_RE
-    assert rules._acoustic_band("string_nylon_01.wav") == "plucked"
-    assert rules._is_plucked("Steel String Gtr C3.wav")
+    assert rules.acoustic_band("string_nylon_01.wav") == "plucked"
+    assert rules.is_plucked("Steel String Gtr C3.wav")
     for fn in ("Strings_120_Amin.wav", "Loop_133_Dmin_Strings.wav",
                "Pad 90 F#m.wav", "Loop 120bpm.wav"):
         assert BPM_NAME_RE.search(fn), fn
@@ -431,7 +432,7 @@ def test_name_words_name_acoustic_folders_before_catch_all_tags():
     assert curate_homes._acoustic_name_label("Strings Pizzicato F#2") == "string"
     assert curate_homes._acoustic_name_label("Bb Clarinet Solo") == "clarinet"
     tags = CATEGORIES["ACOUSTIC"]["ableton_any"]
-    assert rules._acoustic_label({"ab": ["Misc Plucked"], "plk": "bowed"}, tags) == "bowed"
+    assert rules.acoustic_label({"ab": ["Misc Plucked"], "plk": "bowed"}, tags) == "bowed"
 
 
 # --- PHRASES: musical loops kept apart from the one-shots ----------------------------------
@@ -609,13 +610,13 @@ def test_note_leads_only_in_piano():
 def test_chord_named_one_shots_are_stabs():
     for fn in ("C Tone (Chord).wav", "28 Saw Chords E1.wav", "Chord Hit Gm 01.wav",
                "Chord Soft Dbmaj7.wav", "Pad Cm7.wav", "Synth Hit Fsus4.wav"):
-        assert rules._is_named_stab(fn, 1.2, 1), fn
+        assert rules.is_named_stab(fn, 1.2, 1), fn
     for fn in ("Harpsichord_01.wav",                  # a harpsichord, not a chord
                "Bass Fm.wav", "Lead Am 02.wav",       # a bare key labels one note
                "Chord Progression 120bpm.wav"):       # a phrase
-        assert not rules._is_named_stab(fn, 1.2, 1), fn
-    assert not rules._is_named_stab("Soul Chord.wav", 6.0, 1)       # too long for a stab
-    assert not rules._is_named_stab("Soul Chord.wav", 1.0, 3)       # several hits
+        assert not rules.is_named_stab(fn, 1.2, 1), fn
+    assert not rules.is_named_stab("Soul Chord.wav", 6.0, 1)       # too long for a stab
+    assert not rules.is_named_stab("Soul Chord.wav", 1.0, 3)       # several hits
     from fourier.packs.curate_config import STAB_CHORD_FROM
     assert STAB_CHORD_FROM == {"SYNTH", "SUB", "FX", "BLIPS", "PADS", "PERC"}
 
@@ -623,15 +624,15 @@ def test_chord_named_one_shots_are_stabs():
 def test_stabs_holds_named_stabs_only(monkeypatch, tmp_path):
     for fn in ("Synth Stab 03.wav", "Brass Stab 01.wav", "30_OrchestraHit_F#1.wav",
                "Hoover Lead C2.wav", "C Tone (Chord).wav", "Gtr Stb 01.wav", "Lead_G_Synth_Hit_01.wav"):
-        assert rules._stab_named(fn), fn
+        assert rules.stab_named(fn), fn
     for fn in ("Zaps_07_03.wav", "Muted-Hit-01.wav", "Perc Stab 2.wav", "SoftKick_07.wav",
                "Sax_Growl_01.wav", "Beep Tone 01.wav", "Kick Hit.wav"):
-        assert not rules._stab_named(fn), fn
+        assert not rules.stab_named(fn), fn
     # a bass or vocal stab isn't moved out of SUB / VOX; a chord is, whatever else it says
-    assert not rules._is_named_stab("Bass_Stab_Short.wav", 0.5, 1)
-    assert not rules._is_named_stab("Vox Stab 03.wav", 0.5, 1)
-    assert rules._is_named_stab("Bass Chords 01.wav", 0.5, 1)
-    assert rules._is_named_stab("Synth Stab 3.wav", 0.5, 1) and not rules._is_named_stab("Synth Stab 3.wav", 6.0, 1)
+    assert not rules.is_named_stab("Bass_Stab_Short.wav", 0.5, 1)
+    assert not rules.is_named_stab("Vox Stab 03.wav", 0.5, 1)
+    assert rules.is_named_stab("Bass Chords 01.wav", 0.5, 1)
+    assert rules.is_named_stab("Synth Stab 3.wav", 0.5, 1) and not rules.is_named_stab("Synth Stab 3.wav", 6.0, 1)
     assert CATEGORIES["STABS"]["stab_names"]
     # selection drops an unnamed file Sononym calls a stab; a Keep stays
     from tests.regressions.test_curate_regressions import _emb, _pool, _row, _run_select
@@ -650,12 +651,12 @@ def test_stabs_holds_named_stabs_only(monkeypatch, tmp_path):
 
 def test_scratch_and_drum_names():
     for fn in ("Vinyl-Scratch11.wav", "Chirp Scratch 03.wav", "Transformer 01.wav", "Record Stop.wav", "Scr_04.wav"):
-        assert rules._scratch_named(fn), fn
-    assert rules._scratch_named("x 01.wav", "Pack/DJ Scratches/x 01.wav")          # by its folder
+        assert rules.scratch_named(fn), fn
+    assert rules.scratch_named("x 01.wav", "Pack/DJ Scratches/x 01.wav")          # by its folder
     for fn in ("piano scratch.wav", "Perc Scratch Long.wav", "Laser TOM Low.wav", "Hihat Closed Wide.wav",
                "Duck Call 01.wav"):
-        assert not rules._scratch_named(fn), fn
-    D = rules._drum_named
+        assert not rules.scratch_named(fn), fn
+    D = rules.drum_named
     assert D("BD Round Low Thud.wav") == "KICKS" and D("SD Tone 01.wav") == "SNARES" and D("Clap 07.wav") == "CLAPS"
     assert D("HH_SDX_Tight.wav") == "HATS" and D("Synth Tom Low.wav") == "TOMS"
     assert D("Ride 06.wav") == "CYMBALS" and D("Cowbell 808.wav") == "PERC" and D("Zaps_05_08.wav") == "BLIPS"
@@ -708,29 +709,29 @@ def test_scratches_folded_into_fx():
     assert "SCRATCHES" not in CATEGORIES and "SCRATCHES" not in CATEGORY_ORDER and "SCRATCHES" not in BUDGETS
     assert "scratch" in curate_homes.BAND_ORDER["fx"] and abs(sum(FX_BAND_SHARE.values()) - 1) < 1e-9
     assert CATEGORIES["FX"]["band_share"] is FX_BAND_SHARE and BUDGETS["FX"] == 660
-    assert rules._fx_band(["XFX Sweeps & Lasers"], [], "Vinyl-Scratch11.wav") == "scratch"      # the name wins
-    assert rules._fx_band(["XFX Sweeps & Lasers"], [], "Laser Beam 01.wav") == "sweep"
+    assert rules.fx_band(["XFX Sweeps & Lasers"], [], "Vinyl-Scratch11.wav") == "scratch"      # the name wins
+    assert rules.fx_band(["XFX Sweeps & Lasers"], [], "Laser Beam 01.wav") == "sweep"
     assert curate_homes._band_of("fx", "Chirp Scratch 03.wav") == "scratch"
     assert curate_homes._band_phrase_ok("fx", "scratch", "baby scratch") and not curate_homes._band_phrase_ok("fx", "sweep", "baby scratch")
-    assert not rules._scratch_named("Shaker Scratch Soft.wav") and rules._drum_named("Shaker Scratch Soft.wav") == "HATS"
-    assert not rules._scratch_named("scratchy_lead_Dm_120.wav")
+    assert not rules.scratch_named("Shaker Scratch Soft.wav") and rules.drum_named("Shaker Scratch Soft.wav") == "HATS"
+    assert not rules.scratch_named("scratchy_lead_Dm_120.wav")
 
 
 # --- drum names and wave folders -------------------------------------------------------------
 
 def test_drum_names_machine_bass_camelcase_cymb_and_rs_rimshot():
-    assert rules._drum_named("Bass SDS 800 Low.wav") == "KICKS"       # a kit that calls its kicks "Bass"
-    assert rules._drum_named("Tom SDS 800 Low.wav") == "TOMS"         # "SDS" isn't a snare
-    assert rules._drum_named("SoftKick_04.wav") == "KICKS"
-    assert rules._drum_named("Plate Cymb3.wav") == "CYMBALS" and rules._drum_named("softCymb_p_rr1.wav") == "CYMBALS"
-    assert rules._drum_named("RS 09.wav") == "SNARES"              # rims live in SNARES
-    assert rules._drum_named("sd_01.wav") == "SNARES" and rules._drum_named("Kick Snare.wav") is None
-    assert rules._drum_named("Bass Guitar C2.wav") is None and rules._drum_named("Burst.wav") is None
+    assert rules.drum_named("Bass SDS 800 Low.wav") == "KICKS"       # a kit that calls its kicks "Bass"
+    assert rules.drum_named("Tom SDS 800 Low.wav") == "TOMS"         # "SDS" isn't a snare
+    assert rules.drum_named("SoftKick_04.wav") == "KICKS"
+    assert rules.drum_named("Plate Cymb3.wav") == "CYMBALS" and rules.drum_named("softCymb_p_rr1.wav") == "CYMBALS"
+    assert rules.drum_named("RS 09.wav") == "SNARES"              # rims live in SNARES
+    assert rules.drum_named("sd_01.wav") == "SNARES" and rules.drum_named("Kick Snare.wav") is None
+    assert rules.drum_named("Bass Guitar C2.wav") is None and rules.drum_named("Burst.wav") is None
 
 
 def test_drumkit_in_a_wavetable_pack_is_not_waves():
-    assert rules._is_wave("Vendor A/Wavetable Pack/Synth A/Wavetables/Saw/01.wav", 0.05)
-    assert not rules._is_wave("Vendor A/Wavetable Pack/Synth A/Drumkit/"
+    assert rules.is_wave("Vendor A/Wavetable Pack/Synth A/Wavetables/Saw/01.wav", 0.05)
+    assert not rules.is_wave("Vendor A/Wavetable Pack/Synth A/Drumkit/"
                           "Kit 01/Cymb 07.wav", 0.05)
 
 
@@ -761,8 +762,6 @@ def test_names_collide_on_word_set_and_near_tempo():
     assert N.name_collides("127bpm-loop-bright", ["126bpm-loop-bright"])
     assert not N.name_collides("130bpm-loop-bright", ["126bpm-loop-bright"])
     assert not N.name_collides("stab-sustained-dark", ["stab-sustained"])
-    assert N.unique_name("pad-bright-gritty", {"pad", "bright", "gritty"}, ["dark"], {"pad-gritty-bright"}) \
-        == "pad-bright-gritty-dark"
 
 
 def test_synth_folders_not_named_stab():
@@ -802,9 +801,9 @@ def test_machine_label_reads_the_filename_first():
 
 
 def test_fx_transitions_by_name():
-    assert rules._is_fx_transition("Uplifter 01.wav") and rules._is_fx_transition("Sweep_Down_01.wav")
-    assert rules._is_fx_transition("Riser_03.wav") and rules._is_fx_transition("FXUP_Phase_01.wav")
-    assert not rules._is_fx_transition("Sweep Pad C3.wav") and not rules._is_fx_transition("Sunrise Chord.wav")
+    assert rules.is_fx_transition("Uplifter 01.wav") and rules.is_fx_transition("Sweep_Down_01.wav")
+    assert rules.is_fx_transition("Riser_03.wav") and rules.is_fx_transition("FXUP_Phase_01.wav")
+    assert not rules.is_fx_transition("Sweep Pad C3.wav") and not rules.is_fx_transition("Sunrise Chord.wav")
 
 
 def test_end_fade_only_when_the_end_is_loud():
@@ -820,9 +819,9 @@ def test_end_fade_only_when_the_end_is_loud():
 def test_edition_twins_share_a_content_key(monkeypatch):
     from fourier.packs import curate_config as cc
     monkeypatch.setattr(cc, "UMBRELLA_VENDORS", ("Vendor A",))      # one folder per pack below it
-    a = copies._content_key(rules._pack_of("Vendor A/Synth Pack A - 16bit/Synths/x.wav", "/x"), "Clav C3.wav", 1.0)
-    b = copies._content_key(rules._pack_of("Vendor A/Synth Pack A/Synths/x.wav", "/x"), "Clav C3.wav", 1.0)
-    assert a != copies._content_key(rules._pack_of("Vendor A/Synth Pack B/Synths/x.wav", "/x"), "Clav C3.wav", 1.0)
+    a = copies._content_key(rules.pack_of("Vendor A/Synth Pack A - 16bit/Synths/x.wav", "/x"), "Clav C3.wav", 1.0)
+    b = copies._content_key(rules.pack_of("Vendor A/Synth Pack A/Synths/x.wav", "/x"), "Clav C3.wav", 1.0)
+    assert a != copies._content_key(rules.pack_of("Vendor A/Synth Pack B/Synths/x.wav", "/x"), "Clav C3.wav", 1.0)
     assert a == b
     assert copies._content_key("808", "x.wav", 1.0) != copies._content_key("909", "x.wav", 1.0)
 
@@ -889,9 +888,9 @@ def test_pairwise_tiebreak_points_the_right_way():
 
 
 def test_risers_and_downlifters_by_name():
-    assert rules._fx_band(["XFX Sweeps & Lasers"], [], "Uplifter 01.wav") == "riser"
-    assert rules._fx_band([], ["Sweep"], "Sweep_Down_01.wav") == "downlifter"
-    assert rules._fx_band(["XFX Sweeps & Lasers"], [], "Rise and Fall 01.wav") == "sweep"   # says both
+    assert rules.fx_band(["XFX Sweeps & Lasers"], [], "Uplifter 01.wav") == "riser"
+    assert rules.fx_band([], ["Sweep"], "Sweep_Down_01.wav") == "downlifter"
+    assert rules.fx_band(["XFX Sweeps & Lasers"], [], "Rise and Fall 01.wav") == "sweep"   # says both
     from fourier.packs.curate_config import FX_BAND_SHARE
     assert abs(sum(FX_BAND_SHARE.values()) - 1.0) < 1e-9 and FX_BAND_SHARE["riser"] == 0.15
 
@@ -914,7 +913,7 @@ def test_names_cut_in_the_middle_and_boilerplate_stripped(monkeypatch):
 
 
 def test_swap_in_keeps_previous(tmp_path):
-    from fourier.cli import _swap_in
+    from fourier.cli.build import _swap_in
     out, nxt = tmp_path / "M", tmp_path / "M.next"
     out.mkdir(); (out / "old").write_text("o")
     nxt.mkdir(); (nxt / "new").write_text("n")
@@ -925,7 +924,7 @@ def test_swap_in_keeps_previous(tmp_path):
 
 def test_swap_in_touches_only_what_changed(tmp_path):
     import os
-    from fourier.cli import _swap_in
+    from fourier.cli.build import _swap_in
     out, nxt = tmp_path / "M", tmp_path / "M.next"
     for d in (out / "KICKS" / "a", out / "KICKS" / "gone", nxt / "KICKS" / "a", nxt / "SNARES" / "b"):
         d.mkdir(parents=True)
@@ -970,16 +969,16 @@ def test_verify_dsp_fallback(tmp_path):
 # --- cymbal bands, rims, mono, folder splits ---------------------------------------------------
 
 def test_cymbal_bands_and_rims():
-    assert rules._cymbal_band("Ride 909 Tone Test.wav") == "ride" and rules._cymbal_band("Crash_01.wav") == "crash"
-    assert rules._cymbal_band("Cymbal 02.wav", ["Perc Cymbal Rides"]) == "ride"
-    assert rules._cymbal_band("Cym Short.wav") == "cymbal"
+    assert rules.cymbal_band("Ride 909 Tone Test.wav") == "ride" and rules.cymbal_band("Crash_01.wav") == "crash"
+    assert rules.cymbal_band("Cymbal 02.wav", ["Perc Cymbal Rides"]) == "ride"
+    assert rules.cymbal_band("Cym Short.wav") == "cymbal"
     assert curate_homes._band_phrase_ok("cymbal", "ride", "bright ride") and not curate_homes._band_phrase_ok("cymbal", "ride", "crash cymbal")
-    assert rules._drum_named("Rim 808 01.wav") == "SNARES" and rules._drum_named("RS 808 Dry.wav") == "SNARES"
+    assert rules.drum_named("Rim 808 01.wav") == "SNARES" and rules.drum_named("RS 808 Dry.wav") == "SNARES"
 
 
 def test_organs_are_piano_but_organ_stabs_stay():
-    assert rules._is_organ_named("Drawbar_Organ_C3.wav") and rules._is_organ_named("Hammond Slow Swell.wav")
-    assert not rules._is_organ_named("Organ Stab 3.wav") and not rules._is_organ_named("Piano B3.wav")
+    assert rules.is_organ_named("Drawbar_Organ_C3.wav") and rules.is_organ_named("Hammond Slow Swell.wav")
+    assert not rules.is_organ_named("Organ Stab 3.wav") and not rules.is_organ_named("Piano B3.wav")
 
 
 def test_mono_kicks_and_near_mono():
@@ -1206,9 +1205,9 @@ def test_stable_pick_keeps_incumbents_through_a_pool_change():
     rng = np.random.default_rng(0)
     P = rng.normal(size=(200, 8))
     rec = _pick_rec(200)
-    first = families._medoids(list(range(199)), 20, rec, P)            # a pool of 199
+    first = medoids(list(range(199)), 20, rec, P)            # a pool of 199
     rec = _pick_rec(200, inc=set(first))
-    plain = families._medoids(list(range(200)), 20, rec, P)            # one file more: re-picked
+    plain = medoids(list(range(200)), 20, rec, P)            # one file more: re-picked
     stable = families._stable_pick(list(range(200)), 20, rec, P)
     assert len(stable) == 20 and len(set(stable)) == 20
     assert set(first) <= set(stable)
@@ -1274,7 +1273,7 @@ def test_cluster_keeps_previous_members_together():
 def test_swap_in_same_name_other_sample(tmp_path):
     """A name that now belongs to a different sample (same size, other bytes) is replaced,
     and a name changing only in case isn't deleted as dropped on a case-folding disk."""
-    from fourier.cli import _swap_in
+    from fourier.cli.build import _swap_in
     out, nxt = tmp_path / "M", tmp_path / "M.next"
     (out / "K").mkdir(parents=True); (nxt / "K").mkdir(parents=True)
     (out / "K" / "Kick.wav").write_bytes(b"AAAA")

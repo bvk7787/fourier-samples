@@ -27,6 +27,7 @@ from ..curate_config import (
     sibling_cap, SCRATCH_HOME, QUIET_RMS_DB, ONESHOT_RMS_CEIL_DB, FOLDER_MIN_FILES, MIRROR_ROOT_RE,
     MACHINE_SHARE, DRUM_MACHINE_CATS, SYNTH_MACHINE_CATS, CURATION_SEED, BUDGETS)
 from ..limits import MAX_PER_FAMILY   # (verify's too)
+from ...digest import md5_file
 from ...places import library_rel
 from ...metadata import resolve as _resolve   # which source each value the build uses came from
 from ...devices.exporter import FOLD_VERSION, fold_sides, fold_to_stereo
@@ -36,8 +37,8 @@ from .. import why_log
 from .. import vendors as _vendors
 from ..naming import CATEGORY_NOUN, rank_traits as _rank_traits, naming_dims, name_families
 from ..rules import (
-    _as_list, _canonical_of, _mallet_label, _stab_named, _scratch_named, _drum_named_in,
-    _acoustic_label)
+    as_list, canonical_of, mallet_label, stab_named, scratch_named, drum_named_in,
+    acoustic_label)
 
 from . import prompts
 from .prompts import index_stale, load_index, unit_rows
@@ -47,7 +48,7 @@ from .notes import (
     _one_note_per_c_picked, _one_per_round_robin, _renamed_detected_note, _renoted_stem,
     _retuned_stem)
 from .audio import (
-    _clamp_rms, _export_policy, _fix_phase, _level_folder, _loop_tempo, _md5, _process_audio,
+    _clamp_rms, _export_policy, _fix_phase, _level_folder, _loop_tempo, _process_audio,
     _rms_db, _rotate_and_slice, _slice_fields)
 from .fetch import _fetch_rows, _fetch_rows_by_id, _mirror_dups, _sort_rows, _wave_hashes
 from .homes import (
@@ -454,10 +455,10 @@ def _select_pool(b: _Category) -> None:
     rec, fm, stats = _select_records(rows, cfg, b.emb_n, b.id2row, homes, b.support, category,
                                      # (chord stabs are STABS' own, not a routed share)
                                      routed_ids={r.id for r in rows if r.id in _xs and not (
-                                         (category == "STABS" and _stab_named(r.filename))
-                                         or (category == SCRATCH_HOME and _scratch_named(r.filename, r.rel_path))
-                                         or _drum_named_in(r.filename, r.rel_path or r.path, _canonical_of(r),
-                                                           _as_list(r.ableton_tags)) == category)},
+                                         (category == "STABS" and stab_named(r.filename))
+                                         or (category == SCRATCH_HOME and scratch_named(r.filename, r.rel_path))
+                                         or drum_named_in(r.filename, r.rel_path or r.path, canonical_of(r),
+                                                           as_list(r.ableton_tags)) == category)},
                                      wave_hashes=_wave_hashes(session),
                                      mirrors=_mirror_dups(session),
                                      floor=floor, why=_why, gate=_gate, prev=set(_prev_all.values()))
@@ -672,7 +673,7 @@ def _describe_folders(b: _Category) -> None:
             if cfg.get("ableton_any"):
                 # name each family by its dominant orchestral instrument (violin, cello,
                 # classical-guitar, ...) rather than the pack it came from
-                tc = Counter(_acoustic_label(rec[i], cfg["ableton_any"]) for i in c["idxs"])
+                tc = Counter(acoustic_label(rec[i], cfg["ableton_any"]) for i in c["idxs"])
                 tc.pop(None, None)
                 if tc and tc.most_common(1)[0][1] / len(c["idxs"]) >= ACOUSTIC_SOURCE_MIN:
                     c["source"] = re.sub(r"[^a-z0-9]+", "-", tc.most_common(1)[0][0].lower()).strip("-")
@@ -683,7 +684,7 @@ def _describe_folders(b: _Category) -> None:
             else:
                 c["source"] = _instrument_label(topp)
         if cfg.get("name_instruments"):
-            _lab = _phrase_inst_label if cfg["name_instruments"] == "phrase" else _mallet_label
+            _lab = _phrase_inst_label if cfg["name_instruments"] == "phrase" else mallet_label
             ic = Counter(_lab(os.path.basename(rec[i]["path"] or ""), rec[i].get("ab"))
                          for i in idxs)
             lab, ln = max(((k, v) for k, v in ic.items() if k), key=lambda kv: (kv[1], kv[0]),
@@ -1056,7 +1057,7 @@ def _export_folder(b: _Category, c) -> None:
                 b.conv += 1
             file_entries.append(_file_entry(b, c, rec[i], src, outp))
             if file_entries[-1].get("rotate_ms") or file_entries[-1].get("trim_ms"):
-                file_entries[-1]["out_md5"] = _md5(outp)      # rotated or cut after its hash
+                file_entries[-1]["out_md5"] = md5_file(outp)      # rotated or cut after its hash
         except Exception:
             b.failed += 1
     if category != WAVES_CATEGORY:
@@ -1092,7 +1093,7 @@ def _file_entry(b: _Category, c, r, src, outp) -> dict:
     vt = b.votes.get(r["id"], {})
     return dict(
         family=c["name"], out=str(outp.relative_to(kroot)), src=src,
-        out_md5=_md5(outp), support=r["sup"], band=r.get("band"),
+        out_md5=md5_file(outp), support=r["sup"], band=r.get("band"),
         **({"loop_row": True} if r.get("loop_row") else {}),
         sononym=vt.get("son_labels", []), ableton=vt.get("ab_tags") or r.get("ab", []),
         son_cats=vt.get("son_cats", []), ab_cats=vt.get("ab_cats", []),

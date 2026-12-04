@@ -164,7 +164,7 @@ def test_table_cols(tmp_path):
     sess._engine = None
     sess._SessionLocal = None
     sess.init_db(tmp)
-    from fourier.cli import _table_cols
+    from fourier.cli._app import _table_cols
     cols = _table_cols("samples")
     assert "id" in cols
     assert "path" in cols

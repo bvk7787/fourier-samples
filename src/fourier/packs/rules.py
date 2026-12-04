@@ -29,11 +29,11 @@ from .curate_config import (
 )
 
 
-def _has_any_tag(ableton_tags, tagset):
+def has_any_tag(ableton_tags, tagset):
     return any(t in tagset for t in ableton_tags)
 
 
-def _pack_of(rel_path: str | None, path: str) -> str:
+def pack_of(rel_path: str | None, path: str) -> str:
     """The pack a file came from: its first folder, or its second under an umbrella folder
     (UMBRELLA_VENDORS, INSTRUMENT_ROOTS), minus the vendor's suffix (PACK_SUFFIX_RE)."""
     from .curate_config import INSTRUMENT_ROOTS, PACK_SUFFIX_RE, UMBRELLA_VENDORS
@@ -44,14 +44,14 @@ def _pack_of(rel_path: str | None, path: str) -> str:
     return re.sub(r"\s+(?:" + PACK_SUFFIX_RE.pattern + r")\b", "", src, flags=re.I).strip()
 
 
-def _is_nameable_vendor(rel_path: str | None, path: str) -> bool:
+def is_nameable_vendor(rel_path: str | None, path: str) -> bool:
     """A file from an umbrella vendor whose packs may lead a folder name (NAMEABLE_VENDORS)."""
     from .curate_config import NAMEABLE_VENDORS
     rel = rel_path or library_rel(path)
     return rel.split("/", 1)[0] in NAMEABLE_VENDORS
 
 
-def _as_list(v):
+def as_list(v):
     if v is None:
         return []
     if isinstance(v, str):
@@ -63,24 +63,24 @@ def _as_list(v):
     return list(v)
 
 
-def _labels_for(cfg):
+def labels_for(cfg):
     """The canonical labels (metadata/vocab.py) a category accepts from the classifier."""
     return list(cfg.get("labels") or ())
 
 
-def _canonical_of(r):
+def canonical_of(r):
     """A row's classifier labels in the canonical vocabulary: its "canonical" field when the
     row came from metadata/rows.py, else its classes and categories mapped here."""
     canon = getattr(r, "canonical", None)
     if canon is not None:
-        return set(_as_list(canon))
+        return set(as_list(canon))
     from ..metadata.vocab import mapping
     m = mapping("sononym")
-    return ({m[("class", c)] for c in _as_list(getattr(r, "classes", None)) if ("class", c) in m}
-            | {m[("category", c)] for c in _as_list(getattr(r, "categories", None)) if ("category", c) in m})
+    return ({m[("class", c)] for c in as_list(getattr(r, "classes", None)) if ("class", c) in m}
+            | {m[("category", c)] for c in as_list(getattr(r, "categories", None)) if ("category", c) in m})
 
 
-def _classifier_votes(part, canon):
+def classifier_votes(part, canon):
     """Categories a sample's canonical classifier labels put it in: a one-shot category
     for a one-shot with one of its labels, a gated category for any sample with one, and
     every loop category but PHRASES (routed on its own) for a loop."""
@@ -89,7 +89,7 @@ def _classifier_votes(part, canon):
     for cat, cfg in part.items():
         k = cfg["kind"]
         if (k == "oneshot" and is_oneshot) or k == "gated":
-            if canon & set(_labels_for(cfg)):
+            if canon & set(labels_for(cfg)):
                 out.add(cat)
         elif k == "loop" and is_loop and cat != PHRASES_CATEGORY:
             out.add(cat)
@@ -105,13 +105,13 @@ def _in_wave_folder(rel_path, duration):
     return not WAVE_NOT_PATH_RE.search(d) or duration <= WAVE_KIT_CYCLE_MAX_S
 
 
-def _is_wave(rel_path, duration):
+def is_wave(rel_path, duration):
     """A single-cycle waveform or wavetable frame: under a wavetable / single-cycle path
     and no longer than WAVE_MAX_DUR. Waves belong to WAVES and nowhere else."""
     return duration is not None and duration <= WAVE_MAX_DUR and _in_wave_folder(rel_path, duration)
 
 
-def _is_long_wavetable(rel_path, duration):
+def is_long_wavetable(rel_path, duration):
     """A wave-folder file longer than WAVE_MAX_DUR: a multi-frame wavetable for a wavetable
     synth, which a sampler plays as a frame-stepped buzz. Out of every category, like an
     impulse response."""
@@ -133,7 +133,7 @@ def _without_pack_suffix(stem, rel):
     return " - ".join(parts)
 
 
-def _is_fx_transition(name, rel=None):
+def is_fx_transition(name, rel=None):
     """Named as a riser / downlifter / sweep (FX_TRANSITION_NAME_RE), not a sweep pad
     (FX_TRANSITION_NOT_RE, read without a pack's name the file name repeats: a riser from a
     "Pad Works" pack is a riser)."""
@@ -143,13 +143,13 @@ def _is_fx_transition(name, rel=None):
     return not FX_TRANSITION_NOT_RE.search(stem) or not FX_TRANSITION_NOT_RE.search(_without_pack_suffix(stem, rel))
 
 
-def _fx_transition_shaped(is_oneshot, is_loop):
+def fx_transition_shaped(is_oneshot, is_loop):
     """A shape the named-transition rule takes: a one-shot by the classifier's class (even when
     it or Live also says loop: a riser rendered at a tempo), or no shape at all."""
     return is_oneshot or not is_loop
 
 
-def _wave_source(rel_path):
+def wave_source(rel_path):
     """Short source label for a wave: the folder under a WAVETABLES directory
     ("Vendor A - Bass Patches" -> "vendor-a"), else the pack ("Wave Pack A")."""
     segs = [x for x in (rel_path or "").split("/") if x][:-1]
@@ -159,7 +159,7 @@ def _wave_source(rel_path):
             lab = segs[i + 1]
             break
     if lab is None:
-        lab = _pack_of(rel_path, rel_path or "")
+        lab = pack_of(rel_path, rel_path or "")
     words = [w for w in re.split(r"[^a-z0-9]+", lab.lower()) if w]
     return "-".join(words[:2]) or None
 
@@ -168,7 +168,7 @@ def _wave_source(rel_path):
 _WAVE_FRAMES_RE = re.compile(r"(?<![0-9])(\d{2,5}) ?[x\u00d7] ?(\d{1,4})(?![0-9])", re.I)
 
 
-def _wave_band(duration, sample_rate, filename=None):
+def wave_band(duration, sample_rate, filename=None):
     """'cycle' for one frame (<= WAVE_SINGLE_MAX_SAMPLES samples), 'table' for several: by
     length, or by the frames the file's name states when its length holds them ("(128x8)":
     eight 128-sample frames in 1,024 samples)."""
@@ -183,7 +183,7 @@ def _wave_band(duration, sample_rate, filename=None):
     return "cycle"
 
 
-def _cymbal_band(filename, son_labels=(), ab_tags=()):
+def cymbal_band(filename, son_labels=(), ab_tags=()):
     """'ride', 'crash' or 'cymbal': the name, then Sononym, then Ableton (CYMBAL_*_RE)."""
     stem = re.sub(r"[_\-.]+", " ", os.path.splitext(os.path.basename(filename or ""))[0])
     ride, crash = bool(CYMBAL_RIDE_RE.search(stem)), bool(CYMBAL_CRASH_RE.search(stem))
@@ -199,7 +199,7 @@ def _cymbal_band(filename, son_labels=(), ab_tags=()):
     return "cymbal"
 
 
-def _hat_seconds(duration, attack_ms=None, decay_ms=None):
+def hat_seconds(duration, attack_ms=None, decay_ms=None):
     """How long a hat sounds: its attack plus its decay to -40 dB (Fourier's own analysis),
     within the file's length; the file's length when it has no decay. The export trims the
     silence after the sound, so a 0.1 s closed hat in a 1.4 s file plays 0.1 s."""
@@ -209,9 +209,9 @@ def _hat_seconds(duration, attack_ms=None, decay_ms=None):
     return s if duration is None else min(duration, s)
 
 
-def _hat_band(filename, duration, rel=None):
+def hat_band(filename, duration, rel=None):
     """'open' or 'closed': the name decides when it says so, then the file's own folder when
-    it says one of them ("Closed Hat/zq_qx005"), else the length it sounds (_hat_seconds)."""
+    it says one of them ("Closed Hat/zq_qx005"), else the length it sounds (hat_seconds)."""
     stem = os.path.splitext(filename or "")[0]
     if HAT_OPEN_RE.search(stem):
         return "open"
@@ -224,12 +224,12 @@ def _hat_band(filename, duration, rel=None):
     return "open" if (duration or 0.0) >= HAT_OPEN_MIN_S else "closed"
 
 
-def _fx_band(son_labels, ab_tags, filename=None, rel_path=None):
+def fx_band(son_labels, ab_tags, filename=None, rel_path=None):
     """'scratch' for a file named as a turntable scratch (SCRATCHES folded into FX), else
     the source library's FX type (first Sononym XFX label, else an Ableton FX tag). With
     neither: 'synth' when Sononym hears it as pitched (a lead / bass / blip / zap), else
     'misc', which _resolve_misc_fx places by CLAP."""
-    if filename and _scratch_named(filename, rel_path):
+    if filename and scratch_named(filename, rel_path):
         return "scratch"
     if filename:
         stem = re.sub(r"[_\-.]+", " ", os.path.splitext(os.path.basename(filename))[0])
@@ -248,14 +248,14 @@ def _fx_band(son_labels, ab_tags, filename=None, rel_path=None):
     return "misc"
 
 
-def _fx_drum_leak(son_labels, ab_tags):
+def fx_drum_leak(son_labels, ab_tags):
     """A kit drum (by Sononym) whose only FX evidence is Ableton's catch-all "Sound FX"."""
     son = list(son_labels or ())
     return (bool(set(son) & set(FX_DRUM_SON)) and not any("XFX" in lab for lab in son)
             and not any(t in FX_AB_BANDS for t in ab_tags or ()))
 
 
-def _mallet_label(name, ab_tags=()):
+def mallet_label(name, ab_tags=()):
     """Tuned-percussion instrument a file names ("Xylophone A4" -> "xylophone"); a
     "Synth Mallets"-tagged file is a synth-mallet. None if it names none."""
     if "Synth Mallets" in (ab_tags or ()):
@@ -266,7 +266,7 @@ def _mallet_label(name, ab_tags=()):
     return None
 
 
-def _acoustic_tagged(ab_tags, name, pack, tags=None):
+def acoustic_tagged(ab_tags, name, pack, tags=None):
     """Ableton places the file with an acoustic instrument: a specific tag (Cello, Harp,
     Acoustic Guitar, ...) or a catch-all one (Misc Plucked, ...) backed by the name or pack."""
     tags = ACOUSTIC_ABLETON_TAGS if tags is None else tags
@@ -276,7 +276,7 @@ def _acoustic_tagged(ab_tags, name, pack, tags=None):
     return bool(hit) and bool(ACOUSTIC_NAME_RE.search(name or "") or ORCH_PACKS.search(pack or ""))
 
 
-def _loop_band(filename, ab_tags, rel=None):
+def loop_band(filename, ab_tags, rel=None):
     """'classic' for the classic breaks (CLASSIC_BREAK_*), 'tops' for hat / percussion loops
     (layer them over a break), else 'full'."""
     stem = os.path.splitext(filename or "")[0]
@@ -295,18 +295,18 @@ def _loop_band(filename, ab_tags, rel=None):
     return "full"
 
 
-def _acoustic_band(filename, ab_tags=(), pack=None, rel=None):
+def acoustic_band(filename, ab_tags=(), pack=None, rel=None):
     """ACOUSTIC's band: 'mallet' (tuned percussion, timpani, gong), 'plucked', 'wind'
     (woodwind, brass, reeds) or 'string' (bowed and orchestral strings). The name
     decides first, then an orchestra instrument folder (ORCH_PATH_RE), then Ableton's
     instrument tag, then the pack."""
     stem = os.path.splitext(filename or "")[0]
     tags = set(ab_tags or ())
-    if _is_mallet_named(stem) or re.search(r"(?<![a-z])(timpani|gong)(?![a-z])", stem, re.I):
+    if is_mallet_named(stem) or re.search(r"(?<![a-z])(timpani|gong)(?![a-z])", stem, re.I):
         return "mallet"
-    if _is_plucked(stem):
+    if is_plucked(stem):
         return "plucked"
-    op = _orch_path(rel)
+    op = orch_path(rel)
     if op:
         return "plucked" if op[1] == "harp" else ("string" if op[0] == "strings" else "wind")
     if WIND_NAME_RE.search(stem):
@@ -327,52 +327,52 @@ def _acoustic_band(filename, ab_tags=(), pack=None, rel=None):
 # ---------------------------------------------------------------------------
 # Keys (piano / e-piano / clav) routing -- see curate_config KEYS_*
 # ---------------------------------------------------------------------------
-def _is_plucked(name):
+def is_plucked(name):
     """A plucked-string one-shot by name (guitar, zither, lyre, ...), not a synth patch."""
     return bool(PLUCKED_NAME_RE.search(name or "")) and "synth" not in (name or "").lower()
 
 
-def _is_synth_tagged(ab_tags):
+def is_synth_tagged(ab_tags):
     """Ableton calls it a synth voice ("Synth Mallets", "Synth Keys", ...)."""
     return any(t.startswith("Synth ") for t in ab_tags or ())
 
 
-def _is_mallet_named(name):
+def is_mallet_named(name):
     """Tuned percussion by name (xylophone, kalimba, church bell, ...), not a synth / FM patch."""
     nl = (name or "").lower()
     return bool(MALLET_NAME_RE.search(nl)) and "synth" not in nl and not re.search(r"(?<![a-z])fm(?![a-z])", nl)
 
 
-def _is_acoustic_named(name, ab_tags=()):
+def is_acoustic_named(name, ab_tags=()):
     """A one-shot whose name makes it ACOUSTIC's: a plucked string or tuned percussion,
     unless Ableton calls it a synth voice."""
-    return (_is_plucked(name) or _is_mallet_named(name)) and not _is_synth_tagged(ab_tags)
+    return (is_plucked(name) or is_mallet_named(name)) and not is_synth_tagged(ab_tags)
 
 
-def _is_organ_named(name):
+def is_organ_named(name):
     """An organ by name (ORGAN_NAME_RE), not an organ stab (those are STABS')."""
     stem = os.path.splitext(os.path.basename(name or ""))[0]
-    return bool(ORGAN_NAME_RE.search(stem)) and not _stab_named(stem)
+    return bool(ORGAN_NAME_RE.search(stem)) and not stab_named(stem)
 
 
-def _is_wind_named(name, ab_tags=()):
+def is_wind_named(name, ab_tags=()):
     """A one-shot named as a wind or brass instrument (WIND_NAME_RE): not an air horn,
     whistle or FX (WIND_RESERVE_NOT_RE), a stab, or a synth patch."""
     stem = os.path.splitext(os.path.basename(name or ""))[0]
     tags = set(ab_tags or ())
     return (bool(WIND_NAME_RE.search(stem)) and not WIND_RESERVE_NOT_RE.search(stem)
-            and not _stab_named(stem) and not _is_synth_tagged(ab_tags)
+            and not stab_named(stem) and not is_synth_tagged(ab_tags)
             and not tags & set(WIND_RESERVE_NOT_TAGS))
 
 
-def _perc_sourced(rel_path, name):
+def perc_sourced(rel_path, name):
     """A file from a drum / percussion folder or an acoustic-percussion pack (PERC_SOURCE_RE)
     whose name doesn't say synth: a SYNTH candidate so sourced is PERC's."""
     rel = "/" + library_rel(rel_path or "")
     return bool(PERC_SOURCE_RE.search(rel)) and not PERC_SOURCE_NOT_RE.search(os.path.basename(name or ""))
 
 
-def _orch_path(rel_path):
+def orch_path(rel_path):
     """(section, instrument) for a file under an orchestra library's Strings / Brass /
     Woodwinds folders (ORCH_PATH_RE), e.g. ("brass", "trombone"); None elsewhere."""
     m = ORCH_PATH_RE.search("/" + library_rel(rel_path or ""))
@@ -382,21 +382,21 @@ def _orch_path(rel_path):
     return m.group(1).lower(), (inst.group(0).lower() if inst else None)
 
 
-def _acoustic_reserved(name, ab_tags=(), rel_path=None):
+def acoustic_reserved(name, ab_tags=(), rel_path=None):
     """A one-shot that is ACOUSTIC's whatever else votes for it: a named plucked string or
-    tuned percussion (_is_acoustic_named), a named wind / brass instrument, or an
+    tuned percussion (is_acoustic_named), a named wind / brass instrument, or an
     orchestral instrument by folder (ORCH_PATH_RE)."""
-    return (_is_acoustic_named(name, ab_tags) or _is_wind_named(name, ab_tags)
-            or _orch_path(rel_path) is not None)
+    return (is_acoustic_named(name, ab_tags) or is_wind_named(name, ab_tags)
+            or orch_path(rel_path) is not None)
 
 
-def _plucked_label(name):
+def plucked_label(name):
     """Instrument word for a plucked-string file ("Cigar Box C2" -> "cigar-box")."""
     m = PLUCKED_NAME_RE.search(name or "")
     return re.sub(r"[^a-z0-9]+", "-", m.group(0).lower()).strip("-") if m else None
 
 
-def _is_keys(name, vec, harmonicity, anchors):
+def is_keys(name, vec, harmonicity, anchors):
     """A piano / e-piano / clav sample: named as keys, or CLAP puts it with PIANO's
     anchors by KEYS_CLAP_MARGIN and it is clearly pitched (so a paper scrunch or a ride
     that CLAP half-hears as piano stays put)."""
@@ -409,7 +409,7 @@ def _is_keys(name, vec, harmonicity, anchors):
     return a - n >= KEYS_CLAP_MARGIN and (harmonicity or 0.0) >= KEYS_MIN_HARMONICITY
 
 
-def _is_chord(name, chroma, min_chroma, harmonicity=1.0):
+def is_chord(name, chroma, min_chroma, harmonicity=1.0):
     """A chord rather than a single note: named as one, or pitched but with chroma too
     spread for one pitch (below the single-note threshold PIANO uses). Unpitched
     sounds (a piano thud or rattle) also have spread chroma, so that test needs a
@@ -420,14 +420,14 @@ def _is_chord(name, chroma, min_chroma, harmonicity=1.0):
             and (harmonicity or 0.0) >= KEYS_MIN_HARMONICITY)
 
 
-def _is_stab(name, duration, single_event):
+def is_stab(name, duration, single_event):
     """A chord one-shot short and unmetered enough to be a stab (not a progression,
     a bpm-named phrase or a long keys pad)."""
     return (single_event and (duration is None or duration <= KEYS_CHORD_MAX_DUR)
             and not KEYS_PHRASE_NAME_RE.search(name or ""))
 
 
-def _stab_named(name):
+def stab_named(name):
     """Named as a stab: a chord (STAB_CHORD_NAME_RE) or a stab / tonal hit (STAB_NAME_RE),
     with no drum word (STAB_NAME_EXCLUDE). What STABS may hold."""
     stem = os.path.splitext(os.path.basename(name or ""))[0]
@@ -435,16 +435,16 @@ def _stab_named(name):
                 and not STAB_NAME_EXCLUDE.search(stem))
 
 
-def _is_named_stab(name, duration, n_events, oneshot=True):
+def is_named_stab(name, duration, n_events, oneshot=True):
     """A short single-hit one-shot that belongs in STABS by its name: a chord, or a stab /
     tonal hit that isn't a bass or vocal stab (SUB's and VOX's)."""
     stem = os.path.splitext(os.path.basename(name or ""))[0]
-    if not (oneshot and _stab_named(stem) and _is_stab(stem, duration, (n_events or 1) <= 1)):
+    if not (oneshot and stab_named(stem) and is_stab(stem, duration, (n_events or 1) <= 1)):
         return False
     return bool(STAB_CHORD_NAME_RE.search(stem)) or not STAB_MOVE_EXCLUDE.search(stem)
 
 
-def _scratch_named(name, rel_path=None):
+def scratch_named(name, rel_path=None):
     """Named as a turntable scratch (the file, or the folder it sits in), not a scratchy
     texture or a drum (SCRATCH_NAME_RE / SCRATCH_NAME_EXCLUDE)."""
     stem = os.path.splitext(os.path.basename(name or ""))[0]
@@ -454,7 +454,7 @@ def _scratch_named(name, rel_path=None):
     return bool(SCRATCH_NAME_RE.search(stem) or (folder and SCRATCH_NAME_RE.search(folder)))
 
 
-def _drum_named(name):
+def drum_named(name):
     """The drum category a filename names, when it names exactly one kind (DRUM_NAME_RULES);
     None for no drum word or two kinds ("Kick Snare")."""
     stem = os.path.splitext(os.path.basename(name or ""))[0].replace("_", " ")
@@ -479,49 +479,49 @@ def _drum_named_first(text, canon=None, ab_tags=None):
     from .curate_config import ABLETON_TAGS_BY_CATEGORY, CATEGORIES
     part = {c: cfg for c, cfg in CATEGORIES.items() if c in at}
     tags = set(ab_tags or ())
-    said = (_classifier_votes(part, set(canon or ())) | {
+    said = (classifier_votes(part, set(canon or ())) | {
         c for c in part if tags & set(ABLETON_TAGS_BY_CATEGORY.get(c, ()))}) & set(at)
     if len(said) == 1:
         return next(iter(said))
     return min(at, key=lambda c: (at[c], c))
 
 
-def _drum_name_wins(name, canon, ab_tags, rel=None):
-    """The drum category a one-shot's name names (_drum_named_in) when a classifier also files
+def drum_name_wins(name, canon, ab_tags, rel=None):
+    """The drum category a one-shot's name names (drum_named_in) when a classifier also files
     it with a drum (a DRUM_NAME_RULES category, by its canonical labels or Live's tags) and
     not with VOX, else None. Such a file is the drum rule's, ahead of the acoustic and organ
     reservations (a "Bell Kick 3", a "Brass Rim 2", an organ maker's drum machine "Snare"),
     except in an orchestra library's section folders (ORCH_PATH_RE)."""
-    dn = _drum_named_in(name, rel, canon, ab_tags)
-    if not dn or _orch_path(rel) is not None:
+    dn = drum_named_in(name, rel, canon, ab_tags)
+    if not dn or orch_path(rel) is not None:
         return None
     from .curate_config import ABLETON_TAGS_BY_CATEGORY, CATEGORIES
     part = {c: cfg for c, cfg in CATEGORIES.items() if cfg["kind"] in ("oneshot", "loop", "gated")}
     tags = set(ab_tags or ())
-    votes = _classifier_votes(part, set(canon or ())) | {
+    votes = classifier_votes(part, set(canon or ())) | {
         c for c in part if tags & set(ABLETON_TAGS_BY_CATEGORY.get(c, ()))}
     return dn if votes & {cat for _rx, cat in DRUM_NAME_RULES} and "VOX" not in votes else None
 
 
-def _drum_folder_wins(name, canon, ab_tags, rel=None):
+def drum_folder_wins(name, canon, ab_tags, rel=None):
     """The drum category a classifier files a one-shot with (a DRUM_NAME_RULES category, by
     its canonical labels or Live's tags; the one more of them say) when its folder names drum
     hits (DRUM_HITS_FOLDER_RE, read as shape_scope has it) and its name names neither a drum
-    (_drum_name_wins' case) nor an instrument (ACOUSTIC_NAME_RE, keys, organ), and not with
+    (drum_name_wins' case) nor an instrument (ACOUSTIC_NAME_RE, keys, organ), and not with
     VOX: a numbered "017" in a "Drum Hits" folder is a drum, whatever Live's "Timpani" says,
     ahead of the acoustic and organ reservations. None elsewhere, and in an orchestra
     library's section folders (ORCH_PATH_RE)."""
     from .curate_config import ABLETON_TAGS_BY_CATEGORY, CATEGORIES, DRUM_HITS_FOLDER_RE
     folder = re.sub(r"[_-]+", " ", shape_scope(rel or "")[1]).strip()
-    if not folder or not DRUM_HITS_FOLDER_RE.search(folder) or _orch_path(rel) is not None:
+    if not folder or not DRUM_HITS_FOLDER_RE.search(folder) or orch_path(rel) is not None:
         return None
     stem = os.path.splitext(os.path.basename(name or ""))[0]
-    if _drum_named(stem) or ACOUSTIC_NAME_RE.search(stem) or KEYBOARD_NAME_RE.search(stem) \
+    if drum_named(stem) or ACOUSTIC_NAME_RE.search(stem) or KEYBOARD_NAME_RE.search(stem) \
             or ORGAN_NAME_RE.search(stem):
         return None
     part = {c: cfg for c, cfg in CATEGORIES.items() if cfg["kind"] in ("oneshot", "loop", "gated")}
     tags = set(ab_tags or ())
-    son = _classifier_votes(part, set(canon or ()))
+    son = classifier_votes(part, set(canon or ()))
     ab = {c for c in part if tags & set(ABLETON_TAGS_BY_CATEGORY.get(c, ()))}
     drums = (son | ab) & {cat for _rx, cat in DRUM_NAME_RULES}
     if not drums or "VOX" in son | ab:
@@ -545,12 +545,12 @@ def _key_stem(name) -> str:
     return re.sub(r"[_-]+", " ", re.sub(r"(?<=[a-z])(?=[A-Z])", " ", stem))
 
 
-def _release_worded(name) -> bool:
-    """The name has a release, pedal or noise word (_RELEASE_WORD_RE), read as _key_noise_named does."""
+def release_worded(name) -> bool:
+    """The name has a release, pedal or noise word (_RELEASE_WORD_RE), read as key_noise_named does."""
     return bool(_RELEASE_WORD_RE.search(_key_stem(name)))
 
 
-def _pedal_noise_dir(rel):
+def pedal_noise_dir(rel):
     """How many folders up from a file of `rel` its nearest "Pedal" or "Noise" folder is
     (_PEDAL_NOISE_DIR_RE: 1 for its own folder), or None: the folder above that one holds the
     notes a take in it is measured against (curate.guards._quiet_release)."""
@@ -561,18 +561,18 @@ def _pedal_noise_dir(rel):
     return None
 
 
-def _key_noise_named(name, rel=None) -> bool:
+def key_noise_named(name, rel=None) -> bool:
     """Named as a key or pedal noise a sampled instrument records beside its notes
     (KEY_NOISE_NAME_RE: "Key Release", "Key Press", a pedal's noise), read with CamelCase and
     "_" / "-" as spaces; or, with its library path `rel`, a release, pedal or noise take
-    (_release_worded: "Qzv_rel_rr1_B3") in a folder that holds only such takes ("Releases",
+    (release_worded: "Qzv_rel_rr1_B3") in a folder that holds only such takes ("Releases",
     "Key Off"). A note's release take beside the notes ("Vqx G4 rel") stays a note, and so
     does a take in a "Pedal" or "Noise" folder (an organ's pedal notes, a synth's noise
     patch) unless it's far under the notes beside that folder (curate.guards._quiet_release)."""
     from .curate_config import KEY_NOISE_NAME_RE
     if KEY_NOISE_NAME_RE.search(_key_stem(name)):
         return True
-    if rel and _release_worded(name):
+    if rel and release_worded(name):
         return any(_RELEASE_DIR_RE.match(f.strip()) for f in str(rel).replace("\\", "/").split("/")[:-1])
     return False
 
@@ -589,29 +589,29 @@ def _not_drum_votes(canon, ab_tags) -> bool:
     from .curate_config import ABLETON_TAGS_BY_CATEGORY, CATEGORIES
     part = {c: cfg for c, cfg in CATEGORIES.items() if cfg["kind"] in ("oneshot", "loop", "gated")}
     tags = set(ab_tags or ())
-    son = _classifier_votes(part, set(canon or ()))
+    son = classifier_votes(part, set(canon or ()))
     ab = {c for c in part if tags & set(ABLETON_TAGS_BY_CATEGORY.get(c, ()))}
     return bool(son) and bool(ab) and not (son | ab) & {cat for _rx, cat in DRUM_NAME_RULES}
 
 
-def _drum_named_in(name, rel=None, canon=None, ab_tags=None):
-    """_drum_named, read with the file's folder and, given them, its classifier labels and
+def drum_named_in(name, rel=None, canon=None, ab_tags=None):
+    """drum_named, read with the file's folder and, given them, its classifier labels and
     Live's tags (DRUM_NAME_FROM's notes): a pack's prefix ("sd_qz030") yields to a folder
     that names a drum; a drum named only by an abbreviation in a folder named for voices
     (DRUM_ABBR_NOT_FOLDER_RE) is none; a drum word beside a tonal sound's word
     (DRUM_NAME_TONAL_RE) is none when the name carries a note, or when both classifiers speak
     and neither says drum."""
-    dn = _drum_named(name)
+    dn = drum_named(name)
     if not dn:
         return dn
     base = os.path.splitext(os.path.basename(name or ""))[0]
     stem = base.replace("_", " ")
     folder = shape_scope(rel)[1] if rel else ""
     if folder and _DRUM_PREFIX_RE.match(base):
-        fd = _drum_named(folder) or _drum_named_first(folder, canon, ab_tags)
+        fd = drum_named(folder) or _drum_named_first(folder, canon, ab_tags)
         if fd:
             return fd
-    if folder and DRUM_ABBR_NOT_FOLDER_RE.search(folder) and _drum_named(_DRUM_ABBR_RE.sub(" ", stem)) is None:
+    if folder and DRUM_ABBR_NOT_FOLDER_RE.search(folder) and drum_named(_DRUM_ABBR_RE.sub(" ", stem)) is None:
         return None
     rest = stem
     for rx, _cat in DRUM_NAME_RULES:
@@ -622,7 +622,7 @@ def _drum_named_in(name, rel=None, canon=None, ab_tags=None):
     return dn
 
 
-def _keys_candidates(cand, keys, chord, single_event):
+def keys_candidates(cand, keys, chord, single_event):
     """Candidate homes for a keys sample: never KEYS_EXCLUDE; a chord stab may also
     home in KEYS_CHORD_HOME."""
     if not keys:
@@ -633,10 +633,10 @@ def _keys_candidates(cand, keys, chord, single_event):
     return out
 
 
-def _acoustic_label(d, tags):
+def acoustic_label(d, tags):
     """Instrument word for an ACOUSTIC record: a specific Ableton tag (Cello, Harp, ...),
     else the plucked string its name says, else a catch-all tag (Misc Plucked)."""
-    op = _orch_path(d.get("path"))
+    op = orch_path(d.get("path"))
     if op and op[1]:
         return op[1]                 # the orchestra folder beats Ableton's guess ("Piano" on a trombone)
     ab = [t for t in d.get("ab", []) if t in tags]
@@ -648,7 +648,7 @@ _DRUM_FOLDER_RE = re.compile(r"(?<![a-z])(?:drums?|percussion|percs?|breaks?|bre
                              re.I)
 
 
-def _style_excluded(rel, ex):
+def style_excluded(rel, ex):
     """What a style exclusion (DRUMLOOP_STYLE_EXCLUDE) matched in a loop's path, or None when
     nothing did or it doesn't hold: the loop's name, its folder or the folder above says drums
     (DRUMLOOP_STYLE_SPARE_RE) and neither they nor a word the exclusion matched name a sound
@@ -666,7 +666,7 @@ def _style_excluded(rel, ex):
     return hits[0]
 
 
-def _not_drum_loop(rel) -> bool:
+def not_drum_loop(rel) -> bool:
     """A loop that is no drum loop whatever Live's tag says (DRUMLOOP_MUSIC_DIR_RE's notes):
     its name says a key and a bass, or its folder holds bass, music or synth loops and its
     name says either, or its folder is an FX folder that, with the one above it, names no
@@ -684,7 +684,7 @@ def _not_drum_loop(rel) -> bool:
     return bool(FX_FOLDER_RE.search(folder)) and not _DRUM_FOLDER_RE.search(f"{above}/{folder}")
 
 
-def _fx_folder_veto(cand, canon, rel):
+def fx_folder_veto(cand, canon, rel):
     """Candidates less FX_FOLDER_NOT (PADS) for a file under an FX folder (FX_FOLDER_RE) that
     the classifier labels FX only, or not at all (a laser, an uplifter, tape noise Live tags
     "Atmosphere"); an atmosphere it hears as a pad keeps them."""
@@ -697,19 +697,19 @@ def _fx_folder_veto(cand, canon, rel):
     return cand - FX_FOLDER_NOT
 
 
-def _is_ir(rel_path, path=None):
+def is_ir(rel_path, path=None):
     """A reverb impulse response, by the folder it sits in (IR_PATH_RE)."""
     rel = rel_path or library_rel(path or "")
     return bool(IR_PATH_RE.search(rel))
 
 
-def _is_preview(rel_path, path=None):
+def is_preview(rel_path, path=None):
     """A preset or kit preview render (PREVIEW_PATH_RE)."""
     rel = rel_path or library_rel(path or "")
     return bool(PREVIEW_PATH_RE.search(rel))
 
 
-def _name_reserved(name):
+def name_reserved(name):
     """Category a filename is reserved to (NAME_RESERVED), else None."""
     nl = (name or "").lower()
     for subs, cat in NAME_RESERVED:
@@ -718,7 +718,7 @@ def _name_reserved(name):
     return None
 
 
-def _is_loop_row(r):
+def is_loop_row(r):
     """True if Sononym or Ableton classes the sample as a loop."""
-    return any("Loop" in c for c in _as_list(getattr(r, "classes", None))) or \
-        "Loop" in _as_list(getattr(r, "ableton_tags", None))
+    return any("Loop" in c for c in as_list(getattr(r, "classes", None))) or \
+        "Loop" in as_list(getattr(r, "ableton_tags", None))

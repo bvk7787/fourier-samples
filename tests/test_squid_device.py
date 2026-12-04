@@ -487,9 +487,8 @@ def test_the_choke_ring_is_documented_as_what_it_does():
 # --- releases: nothing locked -----------------------------------------------------------------
 
 def test_a_release_render_writes_no_lock_and_new_only_refuses(rendered, tmp_path, monkeypatch):
-    from fourier.packs import device_lock as L
     master, _out, _r, _lines = rendered
-    monkeypatch.setattr(L, "LOCK_DIR", tmp_path / "locks")
+    monkeypatch.setenv("FOURIER_LOCK_DIR", str(tmp_path / "locks"))
     r = R.render_master_to_device(master, _dev(), tmp_path / "rel", log=lambda m: None, release="v1",
                                   lock_dir=tmp_path / "locks")
     assert r["replaced"] and not (tmp_path / "locks").exists()

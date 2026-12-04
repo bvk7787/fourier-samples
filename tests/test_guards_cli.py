@@ -896,8 +896,8 @@ def test_resyncing_an_unchanged_render_reads_no_card_file(env, no_rsync, monkeyp
     with the render's md5, so nothing is hashed."""
     r, vol, card = _synced(env)
     hashed = []
-    real = safety._md5
-    monkeypatch.setattr(safety, "_md5", lambda p: (hashed.append(p), real(p))[1])
+    real = safety.md5_file
+    monkeypatch.setattr(safety, "md5_file", lambda p: (hashed.append(p), real(p))[1])
     res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r), "--delete", "--preview")
     assert res.exit_code == 0 and hashed == [], (res.output, hashed)
 
@@ -948,8 +948,8 @@ def test_a_card_an_older_version_synced_is_checked_by_hashing(env, no_rsync, mon
     assert res.exit_code == 0 and (card / "01_KICKS" / "a.wav").read_bytes() == b"01_KICKS/a.wav", res.output
     assert (card / "01_KICKS" / "b.wav").read_bytes() == b"01_KICKS/b.wav"     # asked: replaced too
     hashed = []
-    real = safety._md5
-    monkeypatch.setattr(safety, "_md5", lambda p: (hashed.append(p), real(p))[1])
+    real = safety.md5_file
+    monkeypatch.setattr(safety, "md5_file", lambda p: (hashed.append(p), real(p))[1])
     res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r))
     assert res.exit_code == 0 and hashed == [] and "Checking" not in res.output, res.output
 
@@ -1051,7 +1051,7 @@ def test_a_record_under_another_case_is_found(env, no_rsync, monkeypatch):
     e["state"] = {"01_KICKS/a.wav": e["state"]["01_kicks/a.wav"]}
     e["files"] = ["01_KICKS/a.wav"]
     f.write_text(json.dumps(rec))
-    rendered = {"01_KICKS/a.wav": [len(b"01_kicks/a.wav"), safety._md5(card / "01_kicks/a.wav")]}
+    rendered = {"01_KICKS/a.wav": [len(b"01_kicks/a.wav"), safety.md5_file(card / "01_kicks/a.wav")]}
     plan = safety.plan_sync("m8_tracker", r, rendered, card, vol)
     # the card's 01_kicks/a.wav is the render's 01_KICKS/a.wav, bytes and all: nothing to copy
     assert plan.unknown == [] and plan.copy == [] and plan.same == ["01_KICKS/a.wav"]

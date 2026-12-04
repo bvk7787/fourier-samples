@@ -12,25 +12,25 @@ KIT = "Acme/Qxvwz Wavetable Pack/For Synth Q/Drumkit/Qzv Kit (frames)/"
 
 
 def test_long_wavetable_is_neither_a_wave_nor_a_sample():
-    assert rules._is_long_wavetable(TABLE, TABLE_S) and not rules._is_wave(TABLE, TABLE_S)
-    assert rules._is_long_wavetable("Free/Single Cycle Waves/Set 01/Pad Table.wav", 1.5)
-    assert rules._is_wave("Acme/Samples/WAVETABLES/Qxvwz Tables/Saw.wav", 2048 / 44100)
-    assert not rules._is_long_wavetable("Acme/Samples/WAVETABLES/Qxvwz Tables/Saw.wav", 2048 / 44100)
-    assert not rules._is_wave(TABLE, curate_config.WAVE_MAX_DUR + 0.001)            # the cap itself is WAVES'
-    assert rules._is_wave(TABLE, curate_config.WAVE_MAX_DUR)
+    assert rules.is_long_wavetable(TABLE, TABLE_S) and not rules.is_wave(TABLE, TABLE_S)
+    assert rules.is_long_wavetable("Free/Single Cycle Waves/Set 01/Pad Table.wav", 1.5)
+    assert rules.is_wave("Acme/Samples/WAVETABLES/Qxvwz Tables/Saw.wav", 2048 / 44100)
+    assert not rules.is_long_wavetable("Acme/Samples/WAVETABLES/Qxvwz Tables/Saw.wav", 2048 / 44100)
+    assert not rules.is_wave(TABLE, curate_config.WAVE_MAX_DUR + 0.001)            # the cap itself is WAVES'
+    assert rules.is_wave(TABLE, curate_config.WAVE_MAX_DUR)
     # not a wave folder, or a drum kit shipped in one: an ordinary sample
-    assert not rules._is_long_wavetable("Acme/Northwind Pads/Pads/Wave Pad 01.wav", 4.0)
-    assert not rules._is_long_wavetable("Acme/Wavetable Pack/Synth A/Drumkit/Kit 01/Crash 03.wav", 2.0)
-    assert not rules._is_long_wavetable(TABLE, None)
+    assert not rules.is_long_wavetable("Acme/Northwind Pads/Pads/Wave Pad 01.wav", 4.0)
+    assert not rules.is_long_wavetable("Acme/Wavetable Pack/Synth A/Drumkit/Kit 01/Crash 03.wav", 2.0)
+    assert not rules.is_long_wavetable(TABLE, None)
 
 
 def test_tiny_cycles_in_a_wavetable_packs_kit_are_waves():
-    assert rules._is_wave(KIT + "07 BD4.wav", 264 / 44100)
-    assert rules._is_wave(KIT + "13 QM.wav", 256 / 22050)               # a 256-sample frame at 22.05 kHz
+    assert rules.is_wave(KIT + "07 BD4.wav", 264 / 44100)
+    assert rules.is_wave(KIT + "13 QM.wav", 256 / 22050)               # a 256-sample frame at 22.05 kHz
     # a real drum hit in a kit beside a 'wave' word stays a drum, even a short one
-    assert not rules._is_wave(KIT + "Hat Closed 03.wav", 0.05)
-    assert not rules._is_wave("Acme/Wavetable Pack/Synth A/Drumkit/Kit 01/Cymb 07.wav", 0.05)
-    assert not rules._is_wave("Acme/Drum Kits/Kit 01/Click 01.wav", 0.006)    # no wave folder above
+    assert not rules.is_wave(KIT + "Hat Closed 03.wav", 0.05)
+    assert not rules.is_wave("Acme/Wavetable Pack/Synth A/Drumkit/Kit 01/Cymb 07.wav", 0.05)
+    assert not rules.is_wave("Acme/Drum Kits/Kit 01/Click 01.wav", 0.006)    # no wave folder above
 
 
 def test_long_wavetable_out_of_selection_even_as_a_keep(monkeypatch):

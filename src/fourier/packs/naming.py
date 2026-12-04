@@ -380,23 +380,6 @@ def pairwise_traits(c, other, dims, blocked=(), banned=(), taken=()):
     return [w for _, w in sorted(out, key=lambda t: -t[0])]
 
 
-def unique_name(nm, seen, traits, used):
-    """Disambiguate against names already used in the category (case-insensitive, word
-    order ignored, name_collides): first by one more whole trait, then by -2, -3, ..."""
-    if not name_collides(nm, used):
-        return nm
-    for t in traits:
-        ws = words(t)
-        if ws and not any(x in seen for x in ws):
-            cand = f"{nm}-{'-'.join(ws)}"
-            if not name_collides(cand, used):
-                return cand
-    i = 2
-    while f"{nm}-{i}".lower() in used:
-        i += 1
-    return f"{nm}-{i}"
-
-
 BAND_DEFAULT = {"wave": "cycle", "hat": "closed", "fx": "misc", "cymbal": "cymbal"}
 
 

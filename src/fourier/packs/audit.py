@@ -18,7 +18,7 @@ from pathlib import Path
 import numpy as np
 
 from .curate import load_index
-from .rules import _pack_of
+from .rules import pack_of
 from .curate_config import CATEGORIES
 
 _MACHINES = {"808", "909", "606", "707", "101", "303", "727", "555"}
@@ -47,7 +47,7 @@ def run_audit(session, master_dir, far=0.55, out_path=None, log=print):
     for sid, path, rel, fn, cats, cls in fetch(
             session, sample_select("id", "path", "rel_path", "filename", "categories", "classes",
                                    session=session)):
-        meta[sid] = dict(pack=_pack_of(rel, path or ""), fn=fn or "", path=path or "",
+        meta[sid] = dict(pack=pack_of(rel, path or ""), fn=fn or "", path=path or "",
                          cats=list(cats or ()))
     w(f"# Curated vs library coverage audit\n\nLibrary: {len(meta):,} samples, "
       f"{len(ids):,} with CLAP embeddings.\n")
