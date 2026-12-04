@@ -1,7 +1,7 @@
-"""Loading the CLAP model makes no network request once it's downloaded
-(analysis/clap_features.py): it loads from the pinned revision's folder in the Hugging Face
-cache with the Hub offline and Transformers' safetensors conversion off. Every test here
-fails any socket connection."""
+"""Loading the CLAP model makes no network request (analysis/clap_features.py): it loads
+from the pinned revision's folder in the Hugging Face cache with the Hub offline and
+Transformers' safetensors conversion off, and stops when it isn't there (only setup
+downloads it). Every test here fails any socket connection."""
 import importlib.util
 import logging
 import socket
@@ -95,14 +95,17 @@ def test_a_downloaded_model_loads_offline(hf_cache, fake_clap, no_network):
     assert logging.getLogger("huggingface_hub.utils._http").level == logging.ERROR
 
 
-def test_the_first_use_downloads_the_pinned_revision(hf_cache, fake_clap, monkeypatch):
+def test_only_setup_downloads_the_model(hf_cache, fake_clap, no_network):
+    """Without the model in the cache, loading it stops with one line pointing at setup:
+    nothing else downloads it (the network is used only when you say yes in setup)."""
+    from fourier.cli._app import user_errors
     assert CF.cached_snapshot() is None
-    CF._load_model_and_processor()
-    del fake_clap[:2]                                              # the quieting
-    assert [(name, what, kw) for name, what, kw, _o, _d in fake_clap] == [
-        ("processor", CF.CLAP_MODEL_ID, {"revision": CF.CLAP_REVISION}),
-        ("model", CF.CLAP_MODEL_ID, {"revision": CF.CLAP_REVISION})]
-    assert all(off is None for *_x, off, _conv in fake_clap)       # online, for the download
+    with pytest.raises(CF.ClapModelMissing) as e:
+        CF._load_model_and_processor()
+    assert str(e.value) == ("the CLAP model isn't downloaded: run `fourier setup`, which "
+                            "downloads it (about 600 MB, once)")
+    assert isinstance(e.value, user_errors())                  # one line, no bug report
+    assert [c for c in fake_clap if c[0] != "quiet"] == []     # from_pretrained never ran
 
 
 def test_an_incomplete_download_is_not_a_cached_model(hf_cache):

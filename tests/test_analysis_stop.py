@@ -255,6 +255,7 @@ def test_a_builds_analysis_runs_on_capped_workers(monkeypatch, cpus, jobs, want)
     from fourier.cli import build
     monkeypatch.setattr(os, "cpu_count", lambda: cpus)
     monkeypatch.setattr(enrich, "clap_extra_missing", lambda: False)
+    monkeypatch.setattr(enrich, "clap_model_missing", lambda: False)       # and its model
     monkeypatch.setattr(ingest, "run_scan", lambda **kw: None)
     _no_counts(monkeypatch)
     ctx = _Ctx()

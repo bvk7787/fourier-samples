@@ -108,7 +108,7 @@ a library folder. What it writes:
 
 | What | Where, by default | Moved by |
 |------|-------------------|----------|
-| Config | `~/.config/fourier/fourier.toml` | `--config` or `$FOURIER_CONFIG` |
+| Config, and `fourier.toml.bak` when setup rewrites it | `~/.config/fourier/fourier.toml` | `--config` or `$FOURIER_CONFIG` |
 | Home: database, CLAP index, caches, ratings, build history | `~/.fourier` | `$FOURIER_HOME` |
 | Master, with `<master>.next` during a build and `<master>.prev` after | `~/Music/FourierCurated` | `[output] master` |
 | Renders | `~/Music/FourierRenders` | `[output] renders` |

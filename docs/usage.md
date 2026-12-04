@@ -249,7 +249,11 @@ A whole new category goes in the same file: see
 ### Configuration
 
 `fourier setup` writes the config Fourier reads: `--config`, then `$FOURIER_CONFIG`, then a
-`fourier.toml` in the current folder, else `~/.config/fourier/fourier.toml`.
+`fourier.toml` in the current folder, else `~/.config/fourier/fourier.toml`. Run again on an
+existing config (`--force` skips the question), it saves the old file as `fourier.toml.bak`
+(or `.bak.2` and on, beside an earlier one), writes your new answers and keeps everything else
+in it, `[output]` included. With `--yes`, a `--size` you leave out keeps the old size; the old
+Sononym database stays only when none is given or found in the library folders you answer.
 
 ```toml
 library = ["~/Samples", "/Volumes/Archive/Drums"]   # your sample folders; a bare name ("Samples") matches it on any drive

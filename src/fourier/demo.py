@@ -7,7 +7,9 @@ builds the master and renders it for the Digitakt 2 and the M8, all inside PATH:
 
     PATH/
       .fourier-demo     the marker: a later `fourier demo --dir PATH` may replace what's here
-      fourier.toml      the demo's own config (library, devices, [output], budgets)
+      demo.toml         the demo's own config (library, devices, [output], budgets); not
+                        named fourier.toml, so a command run inside PATH without demo.env
+                        never picks it up as ./fourier.toml beside your own home
       demo.env          `. PATH/demo.env` points fourier at the demo in this shell
       demo.log          everything the build and renders printed
       library/          the synthetic library (280 generated WAVs) and its stand-in sononym.db
@@ -44,7 +46,8 @@ BUDGETS = {c: 24 for c in ("DRUMLOOPS", "PHRASES", "KICKS", "SNARES", "HATS", "P
                            "PIANO", "WAVES", "ACOUSTIC")}
 
 # what a demo folder holds: a rerun replaces these and leaves anything else alone
-CONTENTS = (MARKER, "fourier.toml", "demo.env", "demo.log", "library", "home", "master",
+# (fourier.toml: the config an older demo wrote)
+CONTENTS = (MARKER, "demo.toml", "fourier.toml", "demo.env", "demo.log", "library", "home", "master",
             "master.next", "master.prev", "renders", "publish")
 
 # the variables that keep their value in the demo: switches, and where every run keeps its
@@ -250,7 +253,7 @@ def prepare(root) -> Path:
 def layout(root: Path) -> dict[str, Path]:
     return {"library": root / "library", "home": root / "home", "master": root / "master",
             "renders": root / "renders", "publish": root / "publish",
-            "config": root / "fourier.toml", "env": root / "demo.env", "log": root / "demo.log",
+            "config": root / "demo.toml", "env": root / "demo.env", "log": root / "demo.log",
             "db": root / "home" / "library.db"}
 
 

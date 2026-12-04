@@ -75,7 +75,7 @@ def test_setup_yes_writes_the_answers(tmp_path, monkeypatch):
     out = _flat(res.output)
     assert "Found 3 audio files." in out and f"Wrote {cfg}." in out
     assert f"Sononym's database: {lib / 'sononym.db'}" in out
-    assert "Skipped. A build needs it" in out
+    assert "Skipped: nothing was downloaded. A build needs it" in out
     assert "CLAP model" in out and "would stop a build" in out
     assert "fourier devices show <id>" in cfg.read_text() and "config/devices" not in cfg.read_text()
     res = _run(tmp_path, monkeypatch, "setup", "--yes", "--force", "--library", str(lib),
@@ -121,10 +121,11 @@ def test_setup_refuses_to_overwrite_a_config(tmp_path, monkeypatch):
     before = cfg.read_text()
     res = _run(tmp_path, monkeypatch, *base)
     assert res.exit_code == 1 and cfg.read_text() == before
-    assert _has(_flat(res.output), f"A config exists at {cfg}; --force replaces it")
+    assert _has(_flat(res.output), f"A config exists at {cfg}; --force rewrites it (saving it "
+                                   f"first as fourier.toml.bak)")
     # asked: no, keep it
     res = _run(tmp_path, monkeypatch, "setup", "--no-clap", input="n\n")
-    assert res.exit_code == 0 and "Replace it?" in res.output and cfg.read_text() == before, res.output
+    assert res.exit_code == 0 and "Rewrite it?" in res.output and cfg.read_text() == before, res.output
     # --yes with no options keeps it and runs the other steps
     res = _run(tmp_path, monkeypatch, "setup", "--yes", "--no-clap")
     assert res.exit_code == 0 and cfg.read_text() == before and _has(res.output, f"Kept the config at {cfg}")
@@ -146,15 +147,22 @@ def test_setup_stops_in_a_shell_pointed_at_the_demo(tmp_path, monkeypatch):
             "m8_tracker", "--no-clap")
     monkeypatch.setenv("FOURIER_HOME", str(d / "home"))                   # `. demo.env`
     res = _run(tmp_path, monkeypatch, *args)
-    monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "fourier-home"))     # the demo's folder
-    monkeypatch.chdir(d)
-    res2 = _run(tmp_path, monkeypatch, *args, config="none")
-    for r in (res, res2):
-        assert r.exit_code == 1, r.output
-        assert ("This shell points Fourier at the demo (`. demo.env`). Open a new Terminal window, "
-                "or `unset FOURIER_CONFIG FOURIER_HOME`, then `fourier setup`.") in _flat(r.output)
+    assert res.exit_code == 1, res.output
+    assert ("This shell points Fourier at the demo (`. demo.env`). Open a new Terminal window, "
+            "or `unset FOURIER_CONFIG FOURIER_HOME`, then `fourier setup`.") in _flat(res.output)
     assert not (tmp_path / "fourier.toml").exists() and not home_cfg.exists()
-    assert (d / "fourier.toml").read_text() == before
+    # in an older demo's folder (its config is ./fourier.toml) or a demo's now (demo.toml):
+    # neither is read as ./fourier.toml, so setup writes your own config, the demo's untouched
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "fourier-home"))
+    monkeypatch.chdir(d)
+    res = _run(tmp_path, monkeypatch, *args, config="none")
+    assert res.exit_code == 0 and home_cfg.exists(), res.output
+    assert (d / "fourier.toml").read_text() == before and not (d / "fourier.toml.bak").exists()
+    home_cfg.unlink()
+    (d / "fourier.toml").rename(d / "demo.toml")
+    res = _run(tmp_path, monkeypatch, *args, config="none")
+    assert res.exit_code == 0 and home_cfg.exists(), res.output
+    assert (d / "demo.toml").read_text() == before and not (d / "fourier.toml").exists()
 
 
 def test_setup_refuses_what_it_cant_use(tmp_path, monkeypatch):
@@ -329,7 +337,7 @@ def clap_env(monkeypatch):
     """The CLAP extra missing until an install runs; the download and load recorded."""
     state = {"installed": False, "ran": [], "downloaded": 0, "loaded": 0}
     monkeypatch.setattr(E, "clap_extra_missing", lambda: not state["installed"])
-    monkeypatch.setattr(S, "clap_model_cached", lambda: False)
+    monkeypatch.setattr(S, "clap_model_cached", lambda: state["downloaded"] > 0)
 
     def run(cmd):
         state["ran"].append(cmd)
@@ -405,10 +413,13 @@ def test_doctor_passes_a_fresh_install_and_fails_what_blocks_a_build(tmp_path, m
     assert "WARN library size: a small library (3 audio files in 1 pack folder)" in out
     assert "the master scales down to it" in out and "names the categories it leaves empty" in out
     assert "OK master size: Your library has 3 audio files: the master will hold up to about" in out
-    # the model not downloaded yet: NEXT too
+    # the model not downloaded: a build never downloads it, so that would stop it
     monkeypatch.setattr(S, "clap_model_cached", lambda: False)
     res = _run(tmp_path, monkeypatch, "doctor")
-    assert res.exit_code == 0 and "NEXT CLAP model: the software is installed; the model" in _flat(res.output)
+    out = _flat(res.output)
+    assert res.exit_code == 1 and ("FAIL CLAP model: the software is installed; the model isn't "
+                                   "downloaded: `fourier setup` downloads it") in out, out
+    assert "first build" not in out.split("CLAP model:")[1].split("CLAP index")[0]
 
 
 def test_doctor_fails_what_blocks_a_build(tmp_path, monkeypatch):
@@ -634,3 +645,131 @@ def test_why_limit_help_and_rated_when():
     assert _rated_when({"rated_at": "2026-01-02T03:04:05+00:00", "source": "cli"}) == \
         " (on 2026-01-02, by fourier review rate)"
     assert _rated_when({"source": "tag"}) == " (by a Live tag)"
+
+
+# --- setup --force ---------------------------------------------------------------------
+def test_setup_force_saves_the_old_config_and_keeps_what_it_does_not_ask(tmp_path, monkeypatch):
+    """--force rewrote fourier.toml from setup's answers alone: [output] (where the master,
+    releases and device locks are), the overlay and every other key went, with no copy."""
+    lib = _lib(tmp_path)
+    cfg = tmp_path / "fourier.toml"
+    old = (f'library = ["{tmp_path / "gone"}"]\ndevices = ["m8_tracker"]\nvendors = "first-folder"\n'
+           f'overlay = "~/.config/fourier/zorbl.yaml"   # my packs\n'
+           f'[output]\nmaster = "{tmp_path / "Big" / "Master"}"\npublish = "{tmp_path / "Big" / "Pub"}"\n')
+    cfg.write_text(old)
+    res = _run(tmp_path, monkeypatch, "setup", "--yes", "--force", "--library", str(lib),
+               "--device", "digitakt_2", "--no-clap")
+    out = _flat(res.output)
+    assert (tmp_path / "fourier.toml.bak").read_text() == old
+    assert f"Saved the old config as {tmp_path / 'fourier.toml.bak'}." in out, out
+    assert "Kept from it: vendors, overlay, [output]." in out and f"Wrote {cfg}." in out, out
+    doc = tomllib.loads(cfg.read_text())
+    assert doc["library"] == [str(lib)] and doc["devices"] == ["digitakt_2"]
+    assert doc["vendors"] == "first-folder" and doc["overlay"] == "~/.config/fourier/zorbl.yaml"
+    assert doc["output"] == {"master": str(tmp_path / "Big" / "Master"),
+                             "publish": str(tmp_path / "Big" / "Pub")}
+    assert "# my packs" in cfg.read_text()
+    # a config that doesn't read: saved, and nothing carried
+    cfg.write_text("library = [\n")
+    res = _run(tmp_path, monkeypatch, "setup", "--yes", "--force", "--library", str(lib),
+               "--device", "digitakt_2", "--no-clap")
+    out = _flat(res.output)
+    assert (tmp_path / "fourier.toml.bak.2").read_text() == "library = [\n"
+    assert f"Saved the old config as {tmp_path / 'fourier.toml.bak.2'}." in out, out   # never over
+    assert (tmp_path / "fourier.toml.bak").read_text() == old                          # the first
+    assert "doesn't read as TOML" in out and "Kept from it" not in out, out
+    assert "carried over" in out.split("doesn't read as TOML")[1] and out.count("carried over") == 1
+    assert tomllib.loads(cfg.read_text())["vendors"] == "auto"
+
+
+def test_setup_force_help_says_what_it_keeps():
+    res = CliRunner().invoke(main, ["setup", "--help"])
+    out = _flat(res.output)
+    assert "Replace an existing config" not in out
+    assert "saved first as <name>.bak (or <name>.bak.2 and on" in out and "carries over" in out, out
+    assert "what this run doesn't give" in out, out
+
+
+def test_setup_refuses_a_config_in_a_demo_folder(tmp_path, monkeypatch):
+    """--config naming a file in a demo folder: setup says where the file is (the shell isn't
+    pointed at the demo)."""
+    from fourier import demo
+    folder = tmp_path / "fourier-demo"
+    folder.mkdir()
+    (folder / demo.MARKER).write_text("")
+    target = folder / "mine.toml"
+    monkeypatch.delenv("FOURIER_CONFIG", raising=False)
+    res = CliRunner().invoke(main, ["--config", str(target), "setup", "--yes", "--library",
+                                    str(_lib(tmp_path)), "--device", "digitakt_2", "--no-clap"])
+    out = _flat(res.output)
+    assert res.exit_code == 1 and f"{target} is in a demo folder ({folder})" in out, out
+    assert "This shell points Fourier at the demo" not in out and not target.exists()
+
+
+# --- help that names the right places --------------------------------------------------
+@pytest.mark.parametrize("args, says, never", [
+    (["publish", "--help"], "Master dir (default: $FOURIER_CURATED_DIR, else [output] master, else "
+     "~/Music/FourierCurated)", "or ~/Music/FourierCurated"),
+    (["tools", "audit", "--help"], "Master to audit (default: $FOURIER_CURATED_DIR, else [output] "
+     "master, else ~/Music/FourierCurated)", None),
+    (["diff", "--help"], "($FOURIER_HOME/builds)", "~/.fourier"),
+    (["render", "--help"], "the device profile's paths.card_dir", None),
+])
+def test_help_names_the_places_the_command_reads(args, says, never):
+    out = _flat(CliRunner().invoke(main, args).output)
+    assert says in out, out
+    assert never is None or never not in out, out
+
+
+def test_devices_list_needs_no_checkout(tmp_path, monkeypatch):
+    """`devices list` sent you to docs/usage.md, a path in the source repository that an
+    installed copy doesn't have."""
+    res = CliRunner().invoke(main, ["devices", "list"])
+    out = _flat(res.output)
+    assert res.exit_code == 0 and "docs/usage.md" not in out, out
+    assert ("Copy a profile's file (`fourier devices show generic_sd_card` says where it is) "
+            "to ~/.config/fourier/devices/<id>.yaml") in out, out
+
+
+def test_setup_force_yes_keeps_the_size_it_was_not_given(tmp_path, monkeypatch):
+    """`setup --force --yes` without --size wrote the default over the old size: a value
+    this run doesn't give carries over."""
+    lib = _lib(tmp_path)
+    cfg = tmp_path / "fourier.toml"
+    cfg.write_text(f'library = ["{tmp_path / "gone"}"]\ndevices = ["m8_tracker"]\nsize = "4GB"\n')
+    res = _run(tmp_path, monkeypatch, "setup", "--yes", "--force", "--library", str(lib),
+               "--device", "digitakt_2", "--no-clap")
+    doc = tomllib.loads(cfg.read_text())
+    assert doc["size"] == "4GB" and doc["library"] == [str(lib)], cfg.read_text()
+    assert "Kept from it: size." in _flat(res.output), res.output
+    res = _run(tmp_path, monkeypatch, "setup", "--yes", "--force", "--library", str(lib),
+               "--device", "digitakt_2", "--size", "starter", "--no-clap")
+    assert tomllib.loads(cfg.read_text())["size"] == "1GB", res.output
+
+
+def test_setup_finds_the_new_librarys_sononym_database_first(tmp_path, monkeypatch):
+    """`setup --yes --force --library NEW` kept the old library's sononym_db. The database in
+    the libraries given wins; the old one carries over only when none is found there and no
+    --library named new folders (an answer typed in at the question)."""
+    from fourier.synthlib import write_sononym_db
+    old_lib = tmp_path / "OldLib"
+    old_lib.mkdir()
+    write_sononym_db(old_lib / "sononym.db", old_lib, [])
+    cfg = tmp_path / "fourier.toml"
+    old = (f'library = ["{old_lib}"]\nsononym_db = "{old_lib / "sononym.db"}"\n'
+           f'devices = ["m8_tracker"]\n')
+    cfg.write_text(old)
+    lib = _lib(tmp_path)                                  # holds its own sononym.db
+    res = _run(tmp_path, monkeypatch, "setup", "--yes", "--force", "--library", str(lib),
+               "--device", "digitakt_2", "--no-clap")
+    assert tomllib.loads(cfg.read_text())["sononym_db"] == str(lib / "sononym.db"), res.output
+    # the library answered at the question, none found in it: the old database carries over
+    bare = tmp_path / "Bare"
+    (bare / "Acme").mkdir(parents=True)
+    (bare / "Acme" / "Kick.wav").write_bytes(b"")
+    cfg.write_text(old)
+    res = _run(tmp_path, monkeypatch, "setup", "--force", "--device", "digitakt_2", "--size",
+               "full", "--no-clap", input=f"{bare}\n")
+    doc = tomllib.loads(cfg.read_text())
+    assert doc["library"] == [str(bare)] and doc["sononym_db"] == str(old_lib / "sononym.db"), res.output
+    assert "Kept from it: sononym_db" in _flat(res.output), res.output

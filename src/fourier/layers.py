@@ -7,8 +7,8 @@ Precedence, lowest to highest:
 Within a file, its add_categories table comes first (below), then its knobs (categories,
 tempo, size, ...: fourier/knobs.py), then its [advanced] table.
 
-Where fourier.toml is found: --config PATH, else $FOURIER_CONFIG, else ./fourier.toml,
-else ~/.config/fourier/fourier.toml. FOURIER_CONFIG=none turns every layer off (the
+Where fourier.toml is found: --config PATH, else $FOURIER_CONFIG, else ./fourier.toml (but
+an older demo's, beside its marker), else ~/.config/fourier/fourier.toml. FOURIER_CONFIG=none turns every layer off (the
 golden harness uses it). With no file, nothing is resolved and the code's defaults apply.
 
     # fourier.toml
@@ -96,7 +96,7 @@ RETIRED: dict[str, Retired] = {
     "preset": Retired("Fourier builds one style (breaks-acid's) now", "breaks-acid",
                       "presets are gone and builds use one style now (breaks-acid's), so this "
                       "config would pick differently; {fix} (`tempo` and `categories` adjust the "
-                      "style; docs/usage.md, \"The style\")"),
+                      "style; docs/usage.md on GitHub, \"The style\")"),
     # folder descriptions from a local LLM: they only filled the manifest's `desc`
     "DESCRIBE": Retired("folder descriptions are gone"),
     # the preparer plug-ins (a fourier.toml key)
@@ -182,9 +182,26 @@ def find_config(explicit: str | None = None) -> Path | None:
             raise ConfigError(f"{ENV_CONFIG}={env}: no such file")
         return p
     for p in (Path.cwd() / "fourier.toml", USER_CONFIG.expanduser()):
-        if p.exists():
+        if p.exists() and not beside_demo(p):
             return p
     return None
+
+
+def beside_demo(p: Path) -> bool:
+    """Whether p is a ./fourier.toml an older `fourier demo` wrote (the demo's marker is
+    beside it): never read as the config, since $FOURIER_HOME isn't the demo's then. The
+    demo's config is demo.toml now."""
+    from .demo import MARKER
+    return p.name == "fourier.toml" and (p.parent / MARKER).is_file()
+
+
+def demo_config_note() -> str | None:
+    """The note for an older demo's ./fourier.toml that find_config passed over, or None."""
+    here = Path.cwd() / "fourier.toml"
+    if os.environ.get(ENV_CONFIG) or not (here.is_file() and beside_demo(here)):
+        return None
+    return (f"Note: {here} is an older demo's config, so it isn't read here; `fourier demo` "
+            f"makes the demo again (`. demo.env` then points a shell at it).")
 
 
 def _defaults_here() -> dict:

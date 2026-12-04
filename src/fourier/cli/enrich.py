@@ -185,12 +185,50 @@ def clap_extra_missing() -> bool:
 
 
 def clap_model_missing() -> bool:
-    """True when the pinned CLAP model isn't downloaded yet (the first use downloads it). A
-    stand-in encoder (tests) needs none."""
+    """True when the pinned CLAP model isn't downloaded yet (only `fourier setup` downloads
+    it). A stand-in encoder (tests) needs none."""
     from ..analysis import clap_features as CF
     if getattr(CF.embed_audio_file, "__module__", CF.__name__) != CF.__name__:
         return False
     return CF.cached_snapshot() is None
+
+
+def clap_todo(session, category_filter=None, force=False):
+    """The query of the samples the CLAP step embeds: the audio steps' candidates
+    (_candidates) without an embedding yet (all of them with force)."""
+    from fourier.db.models import Sample, SampleFeatures, SononymMeta
+    q = _candidates(session, Sample, SononymMeta, category_filter)
+    if not force:
+        q = (q.outerjoin(SampleFeatures, Sample.id == SampleFeatures.sample_id)
+             .filter((SampleFeatures.id == None)  # noqa: E711
+                     | (SampleFeatures.clap_embedding == None)))  # noqa: E711
+    return q
+
+
+def model_need(scanning: bool = True) -> str | None:
+    """Why a build can't run at all without the CLAP model, or None when it can (whether or
+    not the model is there): its text prompts the cache doesn't hold yet, or, for a build
+    that scans, a database with no embedding at all. New samples alone don't need it: a
+    build without the model leaves them without CLAP readings and goes on."""
+    from ..packs.curate.prompts import uncached_prompts
+    if scanning:
+        from ..db.session import peek
+        if not peek("SELECT 1 FROM sample_features WHERE clap_embedding IS NOT NULL LIMIT 1"):
+            return "the library isn't analyzed yet"
+    texts = len(uncached_prompts())
+    if texts:
+        return f"{texts:,} text prompt{'s' if texts != 1 else ''} to encode"
+    return None
+
+
+def model_stop(scanning: bool = True) -> str | None:
+    """The line a build stops with when the model isn't downloaded and the build can't run
+    without it (model_need); None otherwise. Doctor FAILs the same case."""
+    if not clap_model_missing():
+        return None
+    why = model_need(scanning)
+    return (f"The CLAP model isn't downloaded, and this build needs it ({why}): run `fourier "
+            f"setup`, which downloads it (about 600 MB, once).") if why else None
 
 
 def _candidates(session, Sample, SononymMeta, category_filter=None):
@@ -615,9 +653,9 @@ def enrich_clap(limit, category_filter, workers, force, build_index_flag):
     """
     Compute Tier 3 CLAP audio embeddings.
 
-    Downloads laion/clap-htsat-unfused (about 600 MB) on first use unless `fourier setup`
-    already has; after that it loads offline. Encodes each audio file into a 512-dim
-    embedding stored as a BLOB in the database.
+    Loads laion/clap-htsat-unfused offline, from where `fourier setup` downloaded it; without
+    it the step is skipped, as without the [clap] extra. Encodes each audio file into a
+    512-dim embedding stored as a BLOB in the database.
 
     With --build-index it then writes the CLAP index builds read.
 
@@ -634,22 +672,13 @@ def enrich_clap(limit, category_filter, workers, force, build_index_flag):
         embed_audio_file,
         embedding_to_bytes,
     )
-    from fourier.db.models import Sample, SampleFeatures, SononymMeta
     from fourier.db.session import get_session
 
     session = get_session()
     try:
         require_samples(session)
         # --- Embedding pass ---
-        q = _candidates(session, Sample, SononymMeta, category_filter)
-        if not force:
-            q = (
-                q.outerjoin(SampleFeatures, Sample.id == SampleFeatures.sample_id)
-                .filter(
-                    (SampleFeatures.id == None)  # noqa: E711
-                    | (SampleFeatures.clap_embedding == None)  # noqa: E711
-                )
-            )
+        q = clap_todo(session, category_filter, force)
         samples = q.limit(limit).all() if limit else q.all()
 
         if not samples:
@@ -665,14 +694,19 @@ def enrich_clap(limit, category_filter, workers, force, build_index_flag):
                           markup=False, highlight=False)
             return
 
+        if clap_model_missing():         # only `fourier setup` downloads it
+            from .. import platforms
+            n = sum(1 for s in samples if not (s.path and platforms.cloud_only(s.path)))
+            if n:
+                console.print(f"clap: skipped: {n:,} new sample{'s' if n != 1 else ''} won't get "
+                              f"CLAP readings until `fourier setup` installs the model (about "
+                              f"600 MB, once).", style="yellow", markup=False, highlight=False)
+            return
+
         console.print(
             f"[cyan]Computing CLAP embeddings for {len(samples):,} samples "
             f"(model: {CLAP_MODEL_ID}, {workers} worker(s))…[/cyan]"
         )
-        from fourier.analysis.clap_features import cached_snapshot
-        if cached_snapshot() is None:
-            console.print("[dim]The CLAP model isn't downloaded yet: about 600 MB from Hugging Face, "
-                          "once (`fourier setup` does it ahead of time).[/dim]")
 
         paths = _on_this_machine([(s.id, s.path) for s in samples])
         where = dict(paths)

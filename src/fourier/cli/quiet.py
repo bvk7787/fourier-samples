@@ -48,6 +48,24 @@ def log_path() -> Path:
     return d / f"build-{datetime.now().strftime('%Y%m%d-%H%M%S')}.log"
 
 
+class Spun:
+    """What the build spinner says: how many categories are built (the progress files it
+    counts), then "checking and finishing" from when the count reaches the total or the
+    build says every category is built (Quiet.finishing) until the build ends."""
+
+    def __init__(self):
+        self.finishing = False
+
+    def what(self, done: int, total: int, text: dict | None = None) -> str:
+        if text and not done and not self.finishing:   # before any category, at any total
+            return f"CLAP text prompts, {text['done']} of {text['total']} (first build only)"
+        if total <= 1 or done >= total:
+            self.finishing = True
+        if self.finishing:
+            return "checking and finishing"
+        return f"{done} of {total} categories"
+
+
 class Quiet:
     """Started at the Build stage (start()); stopped by `fourier build` when the build ends,
     which then prints summary() or failure()."""
@@ -57,6 +75,7 @@ class Quiet:
         self.out_dir = ""
         self.total = 0
         self.started = False
+        self.spun = Spun()
         self._spin: threading.Thread | None = None
 
     # -- capturing ------------------------------------------------------------------------
@@ -120,6 +139,11 @@ class Quiet:
             self.term.close()
         self.started = False
 
+    def finishing(self) -> None:
+        """Every category is built: the spinner says "checking and finishing" from now on
+        (curation's progress files, which it counts, go before verify runs)."""
+        self.spun.finishing = True
+
     def _spinner(self) -> None:
         frames = "|/-\\"
         prog = Path(self.out_dir.rstrip("/") + ".next") / ".progress"
@@ -130,11 +154,7 @@ class Quiet:
             except OSError:
                 done = 0
             secs = int(time.monotonic() - self.t0)
-            what = (f"{done} of {self.total} categories" if self.total > 1 and done < self.total
-                    else "checking and finishing")
-            text = _text_progress()
-            if text and not done:
-                what = f"CLAP text prompts, {text['done']} of {text['total']} (first build only)"
+            what = self.spun.what(done, self.total, _text_progress())
             self.term.write(f"\r\033[K{frames[i % 4]} Building the master: {what} "
                             f"({secs // 60}:{secs % 60:02d})")
             self.term.flush()

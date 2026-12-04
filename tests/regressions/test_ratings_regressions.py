@@ -216,6 +216,8 @@ def test_build_taxonomy_harvests_the_master_it_replaces(tmp_path, monkeypatch):
         shutil.rmtree(os.path.join(out_dir, cat), ignore_errors=True)
         _write_manifest(out_dir, "t2", {"KICKS": [("808", "BD.wav", "/lib/SampleLibrary/V/P/BD.wav")]})
     monkeypatch.setattr(curate, "build_taxonomy", fake_build)
+    from fourier.cli import enrich
+    monkeypatch.setattr(enrich, "clap_model_missing", lambda: False)    # curation is a stand-in
     r = CliRunner().invoke(cli.main, ["--db", str(tmp_path / "lib.db"), "build",
                                       "KICKS", "--no-scan", "--out", out])
     assert r.exit_code == 0, r.output

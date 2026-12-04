@@ -225,6 +225,7 @@ def stages(monkeypatch, tmp_path):
     monkeypatch.setattr(I, "run_scan", lambda *a, **k: ran.append("scan"))
     monkeypatch.setattr(E, "run_analysis", lambda *a, **k: ran.append("analyze"))
     monkeypatch.setattr(E, "clap_extra_missing", lambda: False)
+    monkeypatch.setattr(E, "clap_model_missing", lambda: False)            # and its model
     yield ran
     places.reset()
 

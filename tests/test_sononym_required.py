@@ -27,6 +27,7 @@ def setup(tmp_path, monkeypatch):
     monkeypatch.delenv("FOURIER_LIBRARY", raising=False)
     from fourier.cli import enrich as E
     monkeypatch.setattr(E, "clap_extra_missing", lambda: False)
+    monkeypatch.setattr(E, "clap_model_missing", lambda: False)            # and its model
     places.reset()
     S._engine = S._SessionLocal = None
     yield tmp_path, lib, home, cfg
