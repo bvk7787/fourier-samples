@@ -35,12 +35,15 @@ sys.path.insert(0, str(ROOT / "src"))
 from fourier.demo import fake_embed_text, fill_db, unit  # noqa: E402,F401
 
 
-def work_config(work: Path, scale: bool = False) -> Path:
-    """<work>/fourier.toml: synthetic.toml (with scale, the code's defaults) and every [output]
-    folder under <work>/out, so the build never names (or locks) a real one."""
+def work_config(work: Path, scale: bool = False, devices: tuple = ()) -> Path:
+    """<work>/fourier.toml: synthetic.toml (with scale, the code's defaults), the devices
+    knob when given, and every [output] folder under <work>/out, so the build never names (or
+    locks) a real one."""
     config = work / "fourier.toml"
     text = ("# the code's defaults: budgets scaled to the library\n" if scale
             else (HERE / "synthetic.toml").read_text())
+    if devices:
+        text = f"devices = {list(devices)!r}\n".replace("'", '"') + text
     out = work / "out"
     config.write_text(text + f'\n[output]\nmaster = "{out / "FourierCurated"}"\n'
                              f'renders = "{out / "FourierRenders"}"\npublish = "{out / "Fourier"}"\n')
@@ -259,6 +262,9 @@ def main(argv=None) -> int:
                          "every category must build and pass verify; no golden")
     ap.add_argument("--interrupt", metavar="CAT,CAT", help="fail these categories in a first build, "
                     "then resume it (serial: -j 1); compare as usual")
+    ap.add_argument("--devices", default="", metavar="ID,ID",
+                    help="build with these devices in the config; with --check, a device that "
+                         "sizes nothing (squid_salmple) must leave the golden as it is")
     ap.add_argument("--own", action="store_true",
                     help="then read Fourier's own analysis (tools analyze --only own) and build again; "
                          "with --check both builds must equal the golden")
@@ -273,7 +279,7 @@ def main(argv=None) -> int:
     home, lib, out = work / "home", work / "lib" / "SampleLibrary", work / "out" / "FourierCurated"
     for d in (home, lib, out.parent, work / "locks"):
         d.mkdir(parents=True, exist_ok=True)
-    config = work_config(work, a.scale)
+    config = work_config(work, a.scale, tuple(x for x in a.devices.split(",") if x))
     os.environ.update(FOURIER_HOME=str(home), FOURIER_CURATED_DIR=str(out),
                       FOURIER_LOCK_DIR=str(work / "locks"), FOURIER_CONFIG=str(config),
                       FOURIER_LIBRARY=str(lib))

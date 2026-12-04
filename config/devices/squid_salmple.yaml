@@ -1,0 +1,105 @@
+id: squid_salmple
+name: ALM Squid Salmple
+# Checked against the ALM022 manual v0.7 (firmware 188), with page citations at the bottom of
+# this file (tests/test_device_citations.py). The PDF's pages are the printed pages ("21 of 38").
+description: >
+  8-channel Eurorack sampler that loads from a FAT32 USB stick: about 11 s of 16-bit / 44.1 kHz
+  mono per channel in RAM, banks of 8 samples in bank sets of up to 99, and a Pool folder to
+  browse single files. Fourier puts the categories under ALM022/Pool/Fourier and one bank set
+  per template (config/squid_templates.yaml) beside the default one, and touches nothing else
+  on the stick. Breaks carry cue sets on their beat grid. Samples are copied into RAM and banks
+  hold their own audio, so nothing is locked.
+manual:
+  title: ALM022 Squid Salmple manual
+  version: 0.7 (firmware 188)
+  url: https://assets.busycircuits.com/docs/alm022-manual.pdf
+  sha256: 5fdf5a501276c0be9769a56f8e9f03a68515517e55f669485d0ac0bcf21e2ac8
+load: card-sync             # a USB stick: fourier sync
+sample_refs: copies         # LOAD copies a bank into RAM (p.19) and a bank's WAVs hold their own
+                            # audio and settings (p.20), so a render keeps no path lock
+
+paths:
+  card_dir: {value: /ALM022, cite: usb-dir}
+  roots: {value: [Pool/Fourier], status: convention, cite: pool-entries}
+    # Fourier's folder in the Pool (p.21). Its bank sets ("Set F-<name>", 8 characters after
+    # "Set ", p.20) are its own only when a sync made them: the card record lists the set and
+    # bank folders it made, and a sync touches no other folder on the stick.
+  folder_depth: {value: 2, status: convention}         # CATEGORY/family under Pool/Fourier
+  files_per_folder: {value: 120, status: convention, cite: pool-entries}
+    # well under the 256 entries a Pool folder takes
+  shown_name_length: {value: 8, cite: first-8}
+    # names are the master's; a render warns when two in one folder or bank look alike in 8
+  bank_sets: {value: true, cite: bank-sets}
+    # at most 16 sets on a stick with the default one (p.20): a sync that would pass it stops
+
+audio:
+  sample_rate: {value: 44100, cite: audio-format}
+  bit_depth: {value: 16, cite: channel-time}      # 24-bit files are converted to 16 (p.21)
+  channels: {value: mono, cite: pool-truncate}    # the Squid folds stereo itself; Fourier's fold
+                                                  # keeps phase-inverted files whole
+  formats: {value: [wav], cite: audio-format}
+  max_duration_s: {value: 11, cite: pool-truncate}
+    # loops keep the most whole bars that fit, other files are cut there, each with a short fade
+  cue_sets: {value: 64, status: unverified, cite: markers}
+    # markers become cue sets (p.14); the 64 comes from the release notes (v88), which the
+    # manual doesn't state. Breaks (DRUMLOOPS, SLICE) get one per beat, every 2nd past 64.
+  dither: {value: true, status: convention}
+  # no max_slices: cue sets aren't the SLICE set's grid, which the Squid must not change
+
+citations:
+  usb-dir:
+    claim: samples live under /ALM022 on a FAT32 USB stick
+    page: 19
+    quote: "Samples are saved and loaded from/to a top level ‘/ALM022’ directory on the inserted USB stick which is fat32 formatted"
+  bank-sets:
+    claim: banks of 8 samples in bank sets of up to 99
+    page: 19
+    quote: "Banks are stored in a ‘bank set’ which can contain up 99 Banks"
+  bank-set-name:
+    claim: a bank set is a folder "Set " plus at most 8 characters
+    page: 20
+    quote: "naming it ‘Set ABCDEFGH’ (with ABCDEFG being anything you want, max 8 characters!)"
+  bank-set-count:
+    claim: at most 16 bank sets per stick
+    page: 20
+    quote: "A maximum of 16 bank sets per USB stick is supported"
+  save-metadata:
+    claim: settings and CV assignments are saved in the WAVs
+    page: 20
+    quote: "Parameter data, cv settings etc will be saved with the Wav files as custom metadata"
+  pool-entries:
+    claim: a Pool folder holds up to 256 entries
+    page: 21
+    quote: "The Pool and any sub directories can contain up to 256 entries per directory"
+  pool-truncate:
+    claim: files over 11 s are cut; stereo is made mono
+    page: 21
+    quote: "Files longer than 11 seconds will be truncated. Stereo files will be made mono"
+  bank-layout:
+    claim: a bank folder holds 8 numbered channel folders of one WAV each
+    page: 22
+    quote: "Each Bank directory contains 8 numbered sub directories which each contain a named wav for their corresponding channel"
+  first-8:
+    claim: only a name's first 8 characters show
+    page: 22
+    quote: "can be named anything you want but only first 8 characters show up"
+  info-txt:
+    claim: info.txt holds the bank name, 8 ASCII characters
+    page: 22
+    quote: "contains the bank name (First 8 ascii characters of file)"
+  audio-format:
+    claim: WAVs must be 16 or 24 bit at 44.1 kHz
+    page: 23
+    quote: "make sure audio files are 16 or 24 bit and 44.1kHz, otherwise they will be ignored"
+  channel-time:
+    claim: about 11 s of 16-bit 44.1 kHz per channel
+    page: 4
+    quote: "Each channel has approx 11 seconds of 16 bit / 44.1Khz CD quality sample time"
+  markers:
+    claim: WAV markers become cue sets on load
+    page: 14
+    quote: "If a Wav file contains ‘markers’ these will automatically get converted into cue sets when the wav file is loaded"
+  cue-cv:
+    claim: CV over cue sets splits 0-5 V evenly across them
+    page: 14
+    quote: "The 0-5v input voltage range is divided up evenly across the number of actual cue sets"

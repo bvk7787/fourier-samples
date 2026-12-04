@@ -1,0 +1,706 @@
+"""The squid_salmple device: its profile, the Pool render, the template banks, and a sync that
+touches only Fourier's folders on the stick."""
+from __future__ import annotations
+
+import hashlib
+import json
+import time
+from pathlib import Path
+
+import numpy as np
+import pytest
+import soundfile as sf
+from click.testing import CliRunner
+
+from fourier.devices import squid_meta as SM
+from fourier.devices.loader import DeviceLoader
+from fourier.packs import render as R
+from fourier.packs import squid as Q
+
+SR = 44100
+
+
+def _dev():
+    return DeviceLoader(user_dirs=[]).load("squid_salmple")
+
+
+def _write(path: Path, seconds: float, bpm: float | None = None, stereo=False, note=220.0):
+    """A tone, with a click on every beat when bpm is given."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    n = int(round(seconds * SR))
+    t = np.arange(n) / SR
+    y = 0.3 * np.sin(2 * np.pi * note * t) * np.exp(-3 * (t % 1.0))
+    if bpm:
+        beat = 60.0 / bpm
+        for k in range(int(seconds / beat) + 1):
+            i = int(round(k * beat * SR))
+            y[i:i + 200] += 0.5
+    y = np.clip(y, -0.95, 0.95).astype("float32")
+    sf.write(str(path), np.stack([y, -y if stereo == "inverted" else y], 1) if stereo else y,
+             SR, subtype="PCM_24")
+    return hashlib.md5(path.read_bytes()).hexdigest()
+
+
+def _master(root: Path) -> Path:
+    """A small master with the fields a build writes: breaks at two tempos in one folder (one
+    over 11 s, one a little long for its beats, one filed at twice its detected tempo), a long
+    phrase and pad, two kits whose kicks and hats have siblings, untuned STABS (a build
+    retunes only those whose root it knows), SYNTH and PIANO one-shots with the retune,
+    root_src and root_midi a build records."""
+    cats: dict = {}
+
+    def add(cat, fam, name, seconds, **e):
+        rel = f"{fam}/{name}.wav"
+        md5 = _write(root / cat / rel, seconds, e.get("bpm"), e.pop("stereo", False))
+        cats.setdefault(cat, {"entries": []})["entries"].append(
+            dict(family=fam, out=rel, src=f"Acme/{cat}/{name}.wav", out_md5=md5,
+                 labels=["class.loop" if e.get("loop_row") else "class.oneshot"], **e))
+
+    loop = dict(bpm_src="name", loop_row=True)
+    for i in range(1, 6):                       # 120 BPM, 2 bars (4 s); Break_05 is 16 bars
+        add("DRUMLOOPS", "120-125bpm", f"Break_{i:02d}", 32.0 if i == 5 else 4.0, bpm=120.0,
+            bpm_fold=120.0, bpm_bars=120.0, bars=16.0 if i == 5 else 2.0, **loop)
+    add("DRUMLOOPS", "120-125bpm", "Break_06", 60 / 124 * 8, bpm=124.0, bpm_fold=124.0,
+        bpm_bars=124.0, bars=2.0, **loop)
+    add("DRUMLOOPS", "120-125bpm", "Break_07", 4.1, bpm=120.0, bpm_fold=120.0, bpm_bars=120.0,
+        bars=2.0, **loop)
+    add("DRUMLOOPS", "170-175bpm", "Amen_Zorbl", 60 / 87 * 4 * 6, bpm=87.0, bpm_fold=174.0,
+        bpm_bars=174.0, bars=12.0, **loop)       # read at half time, filed at 174: 24 s
+    add("PHRASES", "bass-170", "Qzv_Line_C", 60 / 174 * 4 * 9, bpm=174.0, bpm_fold=174.0,
+        bpm_src="name", loop_row=True)
+    add("PADS", "air", "Long_Pad", 14.0, stereo=True)
+    add("PADS", "air", "Wide_Pad", 2.0, stereo="inverted")
+    for cat, fam, names in (("KICKS", "kicks", ("Kick_A", "Kick_B", "Kick_C", "Kick_D")),
+                            ("SNARES", "snares", ("Snare_A",)), ("CLAPS", "claps", ("Clap_B",)),
+                            ("HATS", "hats", ("Hat_A", "Hat_B", "Hat_C"))):
+        for n in names:
+            add(cat, fam, n, 0.3, **({"band": "open"} if n == "Hat_B" else {}))
+    for n in ("Stab_Dark_1", "Stab_Dark_2"):
+        add("STABS", "stab", n, 0.5)
+    for i, n in enumerate(("Lead_1", "Lead_2", "Lead_3", "Lead_4")):
+        add("SYNTH", "lead", n, 0.5, retune=float(i - 1), root_src="detect", root_midi=61.0 - i)
+    add("PIANO", "keys", "Keys_Chord_1", 0.5, retune=0.0, root_src="detect", root_midi=60.0)
+    kits = []
+    for kit, parts in (("kit-acme-a", (("KICKS", "kicks/Kick_A.wav"), ("SNARES", "snares/Snare_A.wav"),
+                                       ("HATS", "hats/Hat_A.wav"))),
+                       ("kit-acme-b", (("KICKS", "kicks/Kick_B.wav"), ("CLAPS", "claps/Clap_B.wav"),
+                                       ("HATS", "hats/Hat_B.wav")))):
+        for cat, out in parts:
+            name = out.split("/")[1]
+            p = root / "KITS" / kit / name
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes((root / cat / out).read_bytes())
+            kits.append(dict(family=kit, out=f"{kit}/{name}", src=f"Acme/{cat}/{name}",
+                             out_md5=hashlib.md5(p.read_bytes()).hexdigest(), came_from=f"{cat}/{out}"))
+    p = root / "SLICE" / "120-125bpm" / "Break_01.wav"
+    p.parent.mkdir(parents=True)
+    p.write_bytes((root / "DRUMLOOPS" / "120-125bpm" / "Break_01.wav").read_bytes())
+    slices = [dict(family="120-125bpm", out="120-125bpm/Break_01.wav", src="Acme/DRUMLOOPS/Break_01.wav",
+                   out_md5=hashlib.md5(p.read_bytes()).hexdigest(), came_from="DRUMLOOPS/120-125bpm/Break_01.wav")]
+    for c in cats.values():
+        c["files"] = len(c["entries"])
+    (root / "manifest.json").write_text(json.dumps(dict(
+        fourier_manifest=2, generated="2026-12-01T00:00:00Z", categories=cats,
+        sets={"KITS": {"entries": kits}, "SLICE": {"entries": slices}})))
+    return root
+
+
+@pytest.fixture(scope="module")
+def rendered(tmp_path_factory):
+    """The master and its squid_salmple render (no lock: a master render)."""
+    tmp = tmp_path_factory.mktemp("squid")
+    master = _master(tmp / "master")
+    lines: list[str] = []
+    r = R.render_master_to_device(master, _dev(), tmp / "out", log=lines.append)
+    return master, tmp / "out", r, lines
+
+
+# --- the profile ------------------------------------------------------------------------------
+
+def test_the_profile_loads():
+    d = _dev()
+    assert (d.load, d.sample_refs, d.locks) == ("card-sync", "copies", False)
+    assert (d.sample_rate, d.bit_depth, d.mono, d.max_duration_s, d.cue_sets) == (44100, 16, True, 11, 64)
+    assert d.card_dir == "/ALM022" and d.roots == ["Pool/Fourier"] and d.bank_sets
+    assert d.max_slices is None and d.max_name_length is None and d.max_path_length is None
+
+
+def test_the_squid_sizes_nothing_in_the_master():
+    """Its 64 cue sets don't reach the SLICE grid and it sets no name or path limit, so a
+    config with it in `devices` builds the picks it builds without it."""
+    from fourier import knobs, layers
+    known = layers.defaults()
+    assert knobs.devices(["squid_salmple"], known) == {}
+    assert knobs.devices(["m8_tracker", "squid_salmple"], known) == knobs.devices(["m8_tracker"], known)
+
+
+# --- the Pool ---------------------------------------------------------------------------------
+
+def _pool(out, rel):
+    return out / "Pool" / "Fourier" / rel
+
+
+def test_the_pool_is_mono_16_bit_44k_and_never_over_11_s(rendered):
+    _m, out, r, _lines = rendered
+    pool = sorted((out / "Pool" / "Fourier").rglob("*.wav"))
+    assert r["failed"] == 0 and len(pool) == r["files"] == 34
+    for p in pool:
+        i = sf.info(str(p))
+        assert (i.samplerate, i.channels, i.subtype) == (44100, 1, "PCM_16"), p
+        assert i.frames <= 11 * SR, p
+    assert {p.relative_to(out).parts[2] for p in pool} >= {"08_DRUMLOOPS", "00_KITS", "00_SLICE"}
+
+
+def test_a_long_loop_keeps_its_most_whole_bars(rendered):
+    _m, out, _r, _lines = rendered
+    brk = sf.read(str(_pool(out, "08_DRUMLOOPS/120-125bpm/Break_05.wav")))[0]
+    assert len(brk) == 5 * 2 * SR                     # 5 bars of 2 s fit in 11 s
+    assert np.max(np.abs(brk[-3:])) < 0.01            # faded, no click
+    line = sf.read(str(next(out.rglob("Qzv_Line_C.wav"))))[0]
+    assert len(line) == int(7 * 4 * 60 / 174 * SR)   # 7 bars at 174 fit, of 9
+    pad = sf.info(str(next(out.rglob("Long_Pad.wav"))))
+    assert pad.frames == 11 * SR                      # a one-shot: cut at 11 s
+
+
+def test_a_half_time_loop_is_cut_in_whole_bars_at_both_tempos(rendered):
+    """Read at 87 and filed at 174: 31 beats at 174 fit in 11 s, and 24 (6 bars at 174, 3
+    at 87) is the most that's whole bars at both."""
+    _m, out, _r, _lines = rendered
+    y = sf.read(str(_pool(out, "08_DRUMLOOPS/170-175bpm/Amen_Zorbl.wav")))[0]
+    assert len(y) == int(24 * 60 / 174 * SR)
+
+
+def test_breaks_carry_cue_markers_on_their_true_beat_grid(rendered):
+    """A beat is 60 / tempo seconds from the loop's start, whatever the file's length: Break_07
+    runs 0.1 s past its 8 beats."""
+    _m, out, _r, _lines = rendered
+    for rel, bpm, beats in (("08_DRUMLOOPS/120-125bpm/Break_01.wav", 120, 8),
+                            ("08_DRUMLOOPS/120-125bpm/Break_07.wav", 120, 8),
+                            ("08_DRUMLOOPS/120-125bpm/Break_05.wav", 120, 20),
+                            ("08_DRUMLOOPS/170-175bpm/Amen_Zorbl.wav", 174, 24),
+                            ("00_SLICE/120-125bpm/Break_01.wav", 120, 8)):
+        marks = SM.wav_markers(_pool(out, rel))
+        assert list(marks) == [round(k * 60 / bpm * SR) for k in range(1, beats)], rel
+    assert SM.wav_markers(next(out.rglob("Qzv_Line_C.wav"))) == ()     # a phrase isn't a break
+    assert SM.wav_markers(next(out.rglob("Kick_A.wav"))) == ()
+
+
+def test_past_the_cue_set_limit_every_second_beat(tmp_path):
+    p = tmp_path / "b.wav"
+    _write(p, 8.0, 120.0)
+    d = _dev()
+    d.cue_sets = 9                    # 16 beats: 8 two-beat sets and a bank's whole-loop set
+    plan = R.loop_plan(d, "DRUMLOOPS", {"bpm": 120.0}, p)
+    assert "cut_frames" not in plan and plan["markers"] == [k * SR for k in range(1, 8)]
+    d.cue_sets = 8                    # every 3rd beat
+    assert R.loop_plan(d, "DRUMLOOPS", {"bpm": 120.0}, p)["markers"] == [
+        round(k * 1.5 * SR) for k in range(1, 6)]
+    d.cue_sets = 64
+    assert len(R.loop_plan(d, "DRUMLOOPS", {"bpm": 120.0}, p)["markers"]) == 15
+    assert R.loop_plan(d, "KICKS", {"bpm": 120.0}, p) == {}
+
+
+def test_a_phase_inverted_pad_keeps_a_channel(rendered):
+    _m, out, _r, _lines = rendered
+    y = sf.read(str(next(out.rglob("Wide_Pad.wav"))))[0]
+    assert np.max(np.abs(y)) > 0.2                    # the fold kept a channel, L+R cancels
+
+
+def test_names_alike_in_8_characters_are_warned_for_files_and_folders(rendered):
+    _m, _out, _r, lines = rendered
+    said = [x.strip() for x in lines if "look alike in the 8 characters" in x]
+    assert said[0] == ("WARN 2 folders hold names that look alike in the 8 characters the device "
+                       "shows (e.g. Pool/Fourier/00_KITS: kit-acme-a, kit-acme-b)")
+    assert len(said) == 1 and Q.alike(["Break_100.wav", "Break_101.wav", "Kick.wav"], 8) == [
+        ["Break_100.wav", "Break_101.wav"]]
+    assert Q.alike_note(["a/punchy/x.wav", "a/punchy-2/y.wav"], 8, "folder") is None
+    assert "(e.g. a: punchy-folder, punchy-folder-2)" in Q.alike_note(
+        ["a/punchy-folder/x.wav", "a/punchy-folder-2/y.wav"], 8, "folder")
+
+
+# --- the banks --------------------------------------------------------------------------------
+
+def _bank(out, folder, n):
+    b = out / folder / f"Bank {n}"
+    return {int(c.name): next(c.iterdir()) for c in b.iterdir() if c.is_dir()}, (b / "info.txt").read_bytes()
+
+
+def _names(out, folder, n):
+    return {c: p.name for c, p in _bank(out, folder, n)[0].items()}
+
+
+def test_each_template_fills_its_banks_as_specified(rendered):
+    _m, out, r, lines = rendered
+    sets = sorted(p.name for p in out.iterdir() if p.is_dir() and p.name.startswith("Set "))
+    assert sets == ["Set F-Brk5", "Set F-Jungle", "Set F-Kit", "Set F-Melody"]
+    # Jungle: pairs of breaks of one tempo (Break_06 is 124 BPM in the same folder: no pair)
+    assert sorted(p.name for p in (out / "Set F-Jungle").iterdir()) == ["Bank 1", "Bank 2", "Bank 3"]
+    chans, info = _bank(out, "Set F-Jungle", 1)
+    assert info == b"JNGL 01" and _names(out, "Set F-Jungle", 1) == {1: "Break_01.wav", 2: "Break_02.wav"}
+    assert _names(out, "Set F-Jungle", 3) == {1: "Break_05.wav", 2: "Break_07.wav"}
+    # Breaks 5: five breaks of one tempo; the STABS have no known pitch, so a tuned chord,
+    # then tuned leads
+    chans, info = _bank(out, "Set F-Brk5", 1)
+    assert info == b"BRK5 01" and not (out / "Set F-Brk5" / "Bank 2").exists()
+    assert [chans[c].name for c in range(1, 6)] == [f"Break_{i:02d}.wav" for i in range(1, 6)]
+    assert [chans[c].name for c in (6, 7, 8)] == ["Keys_Chord_1.wav", "Lead_1.wav", "Lead_2.wav"]
+    # Kit: kick, snare, hat of each kit (a clap for the kit without a snare; the closed hat)
+    k1, info = _bank(out, "Set F-Kit", 1)
+    assert info == b"KIT 01" and _names(out, "Set F-Kit", 1) == {3: "Kick_A.wav", 4: "Snare_A.wav", 5: "Hat_A.wav"}
+    assert _names(out, "Set F-Kit", 2) == {3: "Kick_B.wav", 4: "Clap_B.wav", 5: "Hat_B.wav"}
+    # Melodic: three tuned one-shots of one family (4 leads: one bank; 1 key: none)
+    m1, info = _bank(out, "Set F-Melody", 1)
+    assert info == b"MELO 01" and [m1[c].name for c in (6, 7, 8)] == ["Lead_1.wav", "Lead_2.wav", "Lead_3.wav"]
+    assert not (out / "Set F-Melody" / "Bank 2").exists()
+    assert r["banks"] == dict(sets=4, banks=7, files=23, mb=pytest.approx(r["banks"]["mb"]))
+    # channels a template doesn't use have no folder, and none was left empty
+    assert sorted(p.name for p in (out / "Set F-Kit" / "Bank 1").iterdir()) == ["3", "4", "5", "info.txt"]
+    assert not [x for x in lines if "left empty" in x]
+
+
+def test_kit_channels_hold_several_hits_of_one_family_each_a_cue_set(rendered):
+    _m, out, _r, _lines = rendered
+    kick, k, _b = SM.read_wav(_bank(out, "Set F-Kit", 1)[0][3], 2)
+    hits = [sf.read(str(_pool(out, rel)), dtype="int16")[0] for rel in (
+        "00_KITS/kit-acme-a/Kick_A.wav", "01_KICKS/kicks/Kick_B.wav", "01_KICKS/kicks/Kick_C.wav",
+        "01_KICKS/kicks/Kick_D.wav")]
+    assert np.array_equal(kick, np.concatenate(hits))
+    at = np.cumsum([0] + [len(h) for h in hits])
+    assert k.cue_sets == [SM.CueSet(2 * a, 2 * a, 2 * b) for a, b in zip(at, at[1:])]
+    assert k.channel_flags == SM.CUE_RANDOM
+    hat = SM.read_wav(_bank(out, "Set F-Kit", 1)[0][5], 4)[1]      # the closed hats only
+    assert len(hat.cue_sets) == 2
+    assert Q.KIT_HITS == 8 and Q.MAX_FRAMES == 11 * SR
+
+
+def test_the_real_masters_fields_fill_every_channel_in_time(tmp_path):
+    """The synthetic golden's manifest, as a build writes it: Breaks 5 finds tuned one-shots
+    for channels 6 to 8 (its STABS have no known root), every bank's breaks share one tempo,
+    and kits get their families' hits."""
+    man = json.loads((Path(__file__).parent / "golden" / "synthetic-linux.json").read_text())["manifest"]
+    have = {f"{c}/{e['out']}" for g in ("categories", "sets") for c, cd in man[g].items()
+            for e in cd["entries"]}
+    t = {x.name: x for x in Q.load_templates()}
+    tempo = {f"DRUMLOOPS/{e['out']}": e["bpm_bars"] for e in man["categories"]["DRUMLOOPS"]["entries"]}
+    for name in ("Jungle", "Breaks 5"):
+        banks = Q.fill(t[name], man, have)
+        assert banks
+        for b in banks:
+            assert len({tempo[p[0]] for ch, p in b.items() if ch <= 5}) == 1, b
+    b5 = Q.fill(t["Breaks 5"], man, have)
+    assert all(set(b) == set(range(1, 9)) for b in b5)
+    for b in b5:
+        for chan in (6, 7, 8):
+            cat, _, out = b[chan][0].partition("/")
+            e = next(x for x in man["categories"][cat]["entries"] if x["out"] == out)
+            assert e.get("retune") is not None
+    kits = Q.fill(t["Kit"], man, have)
+    assert kits and all(len(b[3]) > 1 for b in kits)
+
+
+def test_bank_files_carry_the_template_and_the_pool_audio(rendered):
+    _m, out, _r, _lines = rendered
+    t = {x.name: x for x in Q.load_templates()}
+    chans, _ = _bank(out, "Set F-Jungle", 1)
+    pool = _pool(out, "08_DRUMLOOPS/120-125bpm/Break_01.wav")
+    samples, ch, _busy = SM.read_wav(chans[1], 0)
+    assert np.array_equal(samples, sf.read(str(pool), dtype="int16")[0])
+    marks = SM.wav_markers(pool)
+    # cue set 0 is the whole loop (a loaded bank plays the whole break at 0 V), then a set a beat
+    assert ch.cue_sets[0] == SM.CueSet(0, 0, 2 * len(samples)) and ch.cur_cue_set == 0
+    assert len(ch.cue_sets) == 9 and ch.cue_sets[1] == SM.CueSet(0, 0, 2 * marks[0])
+    assert ch.cue_sets[2].start == 2 * marks[0] and ch.end_cue == 2 * len(samples)
+    assert ch.choke == 1
+    assert ch.cv[(0, 0)] == SM.CvAssign(True, 0, 30)               # CV 1: bits, the fill macro
+    assert ch.cv[(1, 11)] == SM.CvAssign(True, 0, 99)              # CV 2: cue set select
+    assert ch.cv[(2, 4)] == SM.CvAssign(True, 0, 125)              # CV 3: speed down 25
+    assert ch == Q.channel(t["Jungle"], 1, len(samples), Q.break_cues(len(samples), marks))
+    _s, k, _b = SM.read_wav(_bank(out, "Set F-Kit", 1)[0][4], 3)
+    assert k.channel_flags == SM.CUE_RANDOM and (1, 11) not in k.cv and k.cv[(2, 16)].attenuation == 10
+    _s, m, _b = SM.read_wav(_bank(out, "Set F-Melody", 1)[0][7], 6)
+    assert (m.quant, m.filter_type, m.filter_frequency) == (1, 1, Q.filter_raw(60)) == (1, 1, 1575)
+    assert m.cv[(0, 13)].attenuation == 39 and m.speed == SM.SPEED_LOCKED
+    assert len(m.cue_sets) == 1
+
+
+def test_an_empty_channel_is_said(tmp_path):
+    t = Q.Template("X", "F-X", "X", {1: {"role": "break"}, 2: {"role": "break"},
+                                     6: {"role": "stab"}}, {})
+    master = _master(tmp_path / "m")
+    out = tmp_path / "o"
+    lines: list[str] = []
+    R.render_master_to_device(master, _dev(), out, log=lambda m: None)
+    man = json.loads((master / "manifest.json").read_text())
+    man["categories"].pop("SYNTH")
+    man["categories"].pop("PIANO")
+    (master / "manifest.json").write_text(json.dumps(man))
+    stage = tmp_path / "stage"
+    import shutil
+    shutil.copytree(out, stage)
+    pool = {f"DRUMLOOPS/120-125bpm/Break_0{i}.wav": f"Pool/Fourier/08_DRUMLOOPS/120-125bpm/Break_0{i}.wav"
+            for i in (1, 2)}
+    Q.write_banks(master, stage, pool, _dev(), lines.append, templates=[t])
+    assert "  Set F-X: channel 6 (stab) left empty in 1 of 1 banks: the master has nothing for it" in lines
+
+
+def test_the_same_master_gives_the_same_banks(rendered, tmp_path):
+    master, out, _r, _lines = rendered
+    R.render_master_to_device(master, _dev(), tmp_path / "again", log=lambda m: None)
+    a = R.read_render_marker(out)["files"]
+    assert R.read_render_marker(tmp_path / "again")["files"] == a
+
+
+def test_a_bank_set_stops_at_99(tmp_path):
+    t = Q.Template("Jungle", "F-Jungle", "JNGL", {1: {"role": "break"}, 2: {"role": "break"}}, {})
+    man = {"categories": {"DRUMLOOPS": {"entries": [
+        {"family": "f", "out": f"f/b{i}.wav", "bpm_bars": 170.0} for i in range(250)]}}}
+    banks = Q.fill(t, man, {f"DRUMLOOPS/f/b{i}.wav" for i in range(250)})
+    assert len(banks) == 99 and banks[-1] == {1: ["DRUMLOOPS/f/b196.wav"], 2: ["DRUMLOOPS/f/b197.wav"]}
+
+
+def test_the_templates_file_is_checked(tmp_path):
+    f = tmp_path / "t.yaml"
+    for bad, why in (("X: {set: F-TooLongName, bank: X, channels: {1: {role: break}}}", "set"),
+                     ("X: {set: F-X, bank: X, channels: {1: {role: drum}}}", "role"),
+                     ("X: {set: F-X, bank: X, channels: {6: {role: tonal}}, cv: {1: {to: [6], speed: 10}}}",
+                      "channels 1 to 5"),
+                     ("X: {set: F-X, bank: X, channels: {1: {role: break, quant: chromatic}}}", "quant")):
+        f.write_text(bad)
+        with pytest.raises(Q.TemplateError, match=why):
+            Q.load_templates(f)
+    assert len(Q.load_templates()) == 4
+
+
+def test_the_choke_ring_is_documented_as_what_it_does():
+    text = Q.TEMPLATES.read_text()
+    assert "one\n#             choke target and has no choke group" in text
+    assert "stops only the next channel" in text
+    usage = (Path(__file__).parents[1] / "docs" / "usage.md").read_text()
+    assert "stops only the next one" in usage
+
+
+# --- releases: nothing locked -----------------------------------------------------------------
+
+def test_a_release_render_writes_no_lock_and_new_only_refuses(rendered, tmp_path, monkeypatch):
+    from fourier.packs import device_lock as L
+    master, _out, _r, _lines = rendered
+    monkeypatch.setattr(L, "LOCK_DIR", tmp_path / "locks")
+    r = R.render_master_to_device(master, _dev(), tmp_path / "rel", log=lambda m: None, release="v1",
+                                  lock_dir=tmp_path / "locks")
+    assert r["replaced"] and not (tmp_path / "locks").exists()
+    assert not (tmp_path / "rel" / R.RENDER_LOCK).exists()
+    assert "lock_before" not in R.read_render_marker(tmp_path / "rel")
+    said: list[str] = []
+    assert R.device_plan(master, _dev(), None, log=said.append)["safe"]
+    assert "no render locks its paths" in said[0]
+    from fourier.cli import main
+    got = CliRunner().invoke(main, ["--db", str(tmp_path / "lib.db"), "render", "squid_salmple",
+                                    "--release", "v1", "--new-only"])
+    assert got.exit_code == 2
+    assert "squid_salmple copies its samples in and keeps none" in " ".join(got.output.split())
+
+
+# --- sync -------------------------------------------------------------------------------------
+
+def _tree(root: Path) -> dict[str, bytes]:
+    return {p.relative_to(root).as_posix(): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+
+
+@pytest.fixture
+def stick(tmp_path, monkeypatch, rendered):
+    """A stick with stock banks, a user's bank sets (one named like Fourier's) and Pool files,
+    and the render to sync."""
+    import shutil
+    import fourier.platforms as plat
+    monkeypatch.setattr(plat, "mount_points", lambda: [tmp_path / "STICK"])
+    alm = tmp_path / "STICK" / "ALM022"
+    for n in (1, 2):
+        (alm / f"Bank {n}" / "1").mkdir(parents=True)
+        (alm / f"Bank {n}" / "1" / "Chan-001.wav").write_bytes(b"RIFF stock")
+        (alm / f"Bank {n}" / "info.txt").write_text("606 DRM")
+    (alm / "Set Mine" / "Bank 1" / "1").mkdir(parents=True)
+    (alm / "Set Mine" / "Bank 1" / "1" / "mine.wav").write_bytes(b"RIFF mine")
+    (alm / "Set F-Mine" / "Bank 1" / "1").mkdir(parents=True)
+    (alm / "Set F-Mine" / "Bank 1" / "1" / "mine.wav").write_bytes(b"RIFF mine too")
+    (alm / "Set F-Mine" / "Bank 1" / "1" / "._mine.wav").write_bytes(b"my mac's")
+    (alm / "Pool" / "Breaks").mkdir(parents=True)
+    (alm / "Pool" / "Kick.wav").write_bytes(b"RIFF kick")
+    (alm / "Pool" / "Breaks" / "._junk.wav").write_bytes(b"not ours to sweep")
+    render = tmp_path / "renders" / "squid_salmple"
+    shutil.copytree(rendered[1], render)
+    return alm, render
+
+
+def _sync(tmp_path, alm, render, *extra):
+    from fourier.cli import main
+    return CliRunner().invoke(main, ["--db", str(tmp_path / "lib.db"), "sync", "squid_salmple",
+                                     str(alm.parent), "--from", str(render), *extra])
+
+
+def _flat(r) -> str:
+    return " ".join(r.output.split())
+
+
+def _users(alm: Path) -> dict[str, bytes]:
+    return {k: v for k, v in _tree(alm).items()
+            if not k.startswith(("Pool/Fourier/", "Set F-Jungle/", "Set F-Kit/", "Set F-Melody/",
+                                 "Set F-Brk5/"))}
+
+
+def _drop(render: Path, *dirs: str) -> None:
+    """The render without these folders (a release with fewer banks)."""
+    import shutil
+    for d in dirs:
+        shutil.rmtree(render / d)
+    R.write_render_marker(render, "squid_salmple")
+
+
+def test_sync_writes_only_fouriers_folders(tmp_path, stick):
+    alm, render = stick
+    before = _users(alm)
+    r = _sync(tmp_path, alm, render)
+    assert r.exit_code == 0, r.output
+    assert _users(alm) == before                                # stock, user sets, user Pool
+    ours = {k: v for k, v in _tree(alm).items() if k not in before}
+    want = {k: v for k, v in _tree(render).items() if not k.startswith(".")}
+    assert {k: v for k, v in ours.items() if not k.endswith(".fourier-card")} == want
+    assert set(ours) - set(want) == {"Pool/Fourier/.fourier-card"}
+    assert (alm / "Pool" / "Breaks" / "._junk.wav").exists()   # the sweep stays in our folders
+    assert (alm / "Set F-Mine" / "Bank 1" / "1" / "._mine.wav").exists()
+    assert f"{sum(1 for k in want if k.endswith('.wav'))} audio files on the card" in _flat(r)
+    from fourier import safety
+    sets, banks = safety.synced_units("squid_salmple", alm, alm.parent, ("Pool/Fourier",))
+    assert sets == {"Set F-Brk5", "Set F-Jungle", "Set F-Kit", "Set F-Melody"}   # what it made
+    assert "Set F-Jungle/Bank 3" in banks and not any("Mine" in b for b in banks)
+
+
+def test_a_set_fourier_didnt_make_is_left_alone_with_its_templates_banks(tmp_path, stick):
+    alm, render = stick
+    (alm / "Set F-Kit" / "Bank 1" / "3").mkdir(parents=True)
+    (alm / "Set F-Kit" / "Bank 1" / "3" / "kick.wav").write_bytes(b"RIFF my kick")
+    (alm / "Set F-Kit" / "Bank 1" / "info.txt").write_text("MY KIT")
+    before = {k: v for k, v in _tree(alm).items() if k.startswith("Set F-Kit/")}
+    for extra in ((), ("--overwrite-changed",), ("--delete",)):
+        r = _sync(tmp_path, alm, render, *extra)
+        assert r.exit_code == 0, r.output
+        assert {k: v for k, v in _tree(alm).items() if k.startswith("Set F-Kit/")} == before
+        assert ("Set F-Kit: on the stick, and this card's sync record doesn't list it, so Fourier "
+                "can't tell who made it: left as it is") in _flat(r)
+        assert "give the template another set in config/squid_templates.yaml and render again" in _flat(r)
+    assert (alm / "Set F-Jungle" / "Bank 1" / "info.txt").exists()
+
+
+def test_a_bank_saved_on_the_module_is_kept_whole_even_with_overwrite_changed(tmp_path, stick):
+    alm, render = stick
+    assert _sync(tmp_path, alm, render).exit_code == 0
+    bank = alm / "Set F-Jungle" / "Bank 1"
+    saved = bank / "1" / "Break_01.wav"
+    time.sleep(1.1)
+    saved.write_bytes(saved.read_bytes()[:-4] + b"edit")        # the module saved the bank
+    before = _tree(bank)
+    for extra in ((), ("--overwrite-changed",)):
+        r = _sync(tmp_path, alm, render, *extra)
+        assert r.exit_code == 0, r.output
+        assert _tree(bank) == before
+        assert "Set F-Jungle/Bank 1: saved on the module; kept as it is" in _flat(r)
+        assert "move the bank folder out of its set" in _flat(r)
+
+
+@pytest.mark.parametrize("how", ["renamed", "fallback"])
+def test_a_bank_the_module_saved_under_other_names_is_not_put_back(tmp_path, stick, how):
+    alm, render = stick
+    assert _sync(tmp_path, alm, render).exit_code == 0
+    bank = alm / "Set F-Jungle" / "Bank 1"
+    import shutil
+    if how == "renamed":
+        (bank / "1" / "Break_01.wav").rename(bank / "1" / "SAVED001.wav")
+    else:                                    # no numbered folder: the Chan-00x.wav fallback
+        shutil.rmtree(bank / "1")
+        (bank / "Chan-001.wav").write_bytes(b"RIFF saved")
+    before = _tree(bank)
+    for extra in ((), ("--overwrite-changed",)):
+        r = _sync(tmp_path, alm, render, *extra)
+        assert r.exit_code == 0, r.output
+        assert _tree(bank) == before, extra
+        assert "Set F-Jungle/Bank 1: saved on the module" in _flat(r)
+
+
+def test_a_bank_made_on_the_module_where_a_release_adds_one_is_kept(tmp_path, stick):
+    alm, render = stick
+    import shutil
+    full = tmp_path / "full"
+    shutil.copytree(render, full)
+    _drop(render, "Set F-Jungle/Bank 3")                        # release 1: two Jungle banks
+    assert _sync(tmp_path, alm, render).exit_code == 0
+    mine = alm / "Set F-Jungle" / "Bank 3"
+    (mine / "1").mkdir(parents=True)
+    (mine / "1" / "Chan-001.wav").write_bytes(b"RIFF my own")
+    r = _sync(tmp_path, alm, full)                              # release 2 adds Bank 3
+    assert r.exit_code == 0, r.output
+    assert _tree(mine) == {"1/Chan-001.wav": b"RIFF my own"}
+    assert "Set F-Jungle/Bank 3: made on the module; kept as it is" in _flat(r)
+
+
+def test_a_bank_the_render_still_has_is_replaced_whole(tmp_path, stick):
+    alm, render = stick
+    assert _sync(tmp_path, alm, render).exit_code == 0
+    (render / "Set F-Jungle" / "Bank 1" / "1" / "Break_01.wav").rename(
+        render / "Set F-Jungle" / "Bank 1" / "1" / "Break_09.wav")
+    R.write_render_marker(render, "squid_salmple")
+    r = _sync(tmp_path, alm, render)                            # no --delete
+    assert r.exit_code == 0, r.output
+    assert sorted(p.name for p in (alm / "Set F-Jungle" / "Bank 1" / "1").iterdir()) == ["Break_09.wav"]
+
+
+def test_delete_removes_banks_the_render_dropped_and_keeps_saved_ones_whole(tmp_path, stick):
+    alm, render = stick
+    assert _sync(tmp_path, alm, render).exit_code == 0
+    before = _users(alm)
+    time.sleep(1.1)
+    saved = alm / "Set F-Kit" / "Bank 2" / "3" / "Kick_B.wav"
+    saved.write_bytes(saved.read_bytes()[:-4] + b"edit")
+    kept = _tree(alm / "Set F-Kit" / "Bank 2")
+    # a new render with fewer banks: Jungle keeps none, Kit loses its second bank
+    _drop(render, "Set F-Jungle", "Set F-Kit/Bank 2")
+    r = _sync(tmp_path, alm, render, "--delete")
+    assert r.exit_code == 0, r.output
+    assert _users(alm) == before
+    assert not (alm / "Set F-Jungle").exists()                  # its banks went, then the set
+    assert _tree(alm / "Set F-Kit" / "Bank 2") == kept          # saved: every channel stays
+    assert "Set F-Kit/Bank 2: saved on the module; kept as it is" in _flat(r)
+    assert (alm / "Set F-Kit" / "Bank 1" / "info.txt").exists()
+
+
+def test_delete_is_refused_for_a_file_of_someone_elses_in_fouriers_pool_folder(tmp_path, stick):
+    alm, render = stick
+    assert _sync(tmp_path, alm, render).exit_code == 0
+    (alm / "Pool" / "Fourier" / "mine.wav").write_bytes(b"RIFF mine")
+    before = _tree(alm)
+    r = _sync(tmp_path, alm, render, "--delete")
+    assert r.exit_code == 1 and "Pool/Fourier/mine.wav" in r.output
+    assert _tree(alm) == before
+
+
+def test_a_sync_past_16_bank_sets_stops_before_writing(tmp_path, stick):
+    alm, render = stick
+    for i in range(10):                     # 12 sets of the user's and the default: 13
+        (alm / f"Set U{i}").mkdir()
+    before = _tree(alm)
+    r = _sync(tmp_path, alm, render)
+    assert r.exit_code == 1 and "the stick would end with 17 bank sets" in _flat(r)
+    assert "the Squid takes 16. Fourier's on the stick: none." in _flat(r)
+    assert _tree(alm) == before and not (alm / "Pool" / "Fourier").exists()
+
+
+def test_a_sets_case_changed_on_a_stick_that_ignores_case_is_one_folder(tmp_path, stick, monkeypatch):
+    """The template's set goes from F-Jungle to F-jungle on a FAT stick: one folder under two
+    spellings (a link stands in for FAT here). It stays one set: nothing in it is deleted as
+    an extra of itself, and the record keeps one spelling."""
+    import os
+    from fourier import safety
+    alm, render = stick
+    assert _sync(tmp_path, alm, render).exit_code == 0
+    wavs = {k: v for k, v in _tree(alm / "Set F-Jungle").items() if k.endswith(".wav")}
+    (render / "Set F-Jungle").rename(render / "Set F-jungle")
+    R.write_render_marker(render, "squid_salmple")
+    os.symlink("Set F-Jungle", alm / "Set F-jungle")
+    monkeypatch.setattr(safety, "ignores_case", lambda dest, names: True)
+    for extra in (("--dry-run",), (), ()):
+        r = _sync(tmp_path, alm, render, "--delete", *extra)
+        assert r.exit_code == 0 and r.exception is None, (extra, r.output)
+        assert "*deleting Set F-Jungle" not in r.output
+        assert extra or "deleted 0" in _flat(r)
+        assert {k: v for k, v in _tree(alm / "Set F-Jungle").items() if k.endswith(".wav")} == wavs
+    sets, banks = safety.synced_units("squid_salmple", alm, alm.parent, ("Pool/Fourier",))
+    assert len([x for x in sets if x.casefold() == "set f-jungle"]) == 1
+    assert len([x for x in banks if x.casefold() == "set f-jungle/bank 1"]) == 1
+
+
+def test_a_link_named_like_a_set_is_never_written_through(tmp_path, stick):
+    import os
+    alm, render = stick
+    (tmp_path / "elsewhere").mkdir()
+    os.symlink(tmp_path / "elsewhere", alm / "Set F-Kit")
+    r = _sync(tmp_path, alm, render)
+    assert r.exit_code == 0 and not list((tmp_path / "elsewhere").iterdir())
+    assert "Set F-Kit: on the stick" in _flat(r)
+
+
+def test_finder_files_dont_keep_a_set_the_render_dropped(tmp_path, stick):
+    from fourier import safety
+    alm, render = stick
+    assert _sync(tmp_path, alm, render).exit_code == 0
+    (alm / "Set F-Jungle" / ".DS_Store").write_bytes(b"finder")
+    (alm / "Set F-Jungle" / "._Bank 1").write_bytes(b"finder")
+    _drop(render, "Set F-Jungle")
+    r = _sync(tmp_path, alm, render, "--delete")
+    assert r.exit_code == 0, r.output
+    assert not (alm / "Set F-Jungle").exists()
+    assert "Set F-Jungle" not in safety.synced_units("squid_salmple", alm, alm.parent, ("Pool/Fourier",))[0]
+
+
+def test_the_16_set_limit_counts_the_sets_a_delete_removes(tmp_path, stick):
+    import shutil
+    alm, render = stick
+    shutil.rmtree(alm / "Set Mine")
+    shutil.rmtree(alm / "Set F-Mine")
+    for i in range(11):                      # 11 of the user's, 4 of Fourier's, the default: 16
+        (alm / f"Set U{i}").mkdir()
+    assert _sync(tmp_path, alm, render).exit_code == 0
+    (render / "Set F-Brk5").rename(render / "Set F-B5")    # a template's set renamed
+    R.write_render_marker(render, "squid_salmple")
+    before = _tree(alm)
+    r = _sync(tmp_path, alm, render)                           # F-Brk5 stays: 17
+    assert r.exit_code == 1 and "the stick would end with 17 bank sets" in _flat(r)
+    assert "Fourier's on the stick: Set F-Brk5, Set F-Jungle, Set F-Kit, Set F-Melody" in _flat(r)
+    assert _tree(alm) == before
+    r = _sync(tmp_path, alm, render, "--delete")               # F-Brk5 goes: 16
+    assert r.exit_code == 0, r.output
+    assert (alm / "Set F-B5").is_dir() and not (alm / "Set F-Brk5").exists()
+
+
+def test_a_delete_dry_run_lists_the_folders_the_run_removes(tmp_path, stick):
+    alm, render = stick
+    assert _sync(tmp_path, alm, render).exit_code == 0
+    (alm / "Set F-Jungle" / ".DS_Store").write_bytes(b"finder")
+    _drop(render, "Set F-Jungle", "Set F-Kit/Bank 2")
+    d = _sync(tmp_path, alm, render, "--delete", "--dry-run")
+    said = {x[len("*deleting "):-1] for x in d.output.splitlines()
+            if x.startswith("*deleting ") and x.endswith("/")}
+    before = {p.relative_to(alm).as_posix() for p in alm.rglob("*") if p.is_dir()}
+    assert _sync(tmp_path, alm, render, "--delete").exit_code == 0
+    after = {p.relative_to(alm).as_posix() for p in alm.rglob("*") if p.is_dir()}
+    assert said == before - after and "Set F-Jungle" in said and "Set F-Kit/Bank 2" in said
+
+
+def test_the_16_set_limit_counts_only_sets_that_really_go(tmp_path, stick):
+    """An empty folder left in a dropped bank keeps its set on the stick, so the set counts."""
+    import shutil
+    alm, render = stick
+    shutil.rmtree(alm / "Set Mine")
+    shutil.rmtree(alm / "Set F-Mine")
+    for i in range(11):
+        (alm / f"Set U{i}").mkdir()
+    assert _sync(tmp_path, alm, render).exit_code == 0
+    (alm / "Set F-Brk5" / "Bank 1" / "9").mkdir()           # an empty slot folder
+    (render / "Set F-Brk5").rename(render / "Set F-B5")
+    R.write_render_marker(render, "squid_salmple")
+    before = _tree(alm)
+    r = _sync(tmp_path, alm, render, "--delete")
+    assert r.exit_code == 1 and "the stick would end with 17 bank sets" in _flat(r)
+    assert _tree(alm) == before and not (alm / "Set F-B5").exists()
+
+
+def test_a_set_renamed_in_case_copies_nothing_once_in_place(tmp_path, stick, monkeypatch):
+    import os
+    from fourier import safety
+    alm, render = stick
+    assert _sync(tmp_path, alm, render).exit_code == 0
+    (render / "Set F-Jungle").rename(render / "Set F-jungle")
+    R.write_render_marker(render, "squid_salmple")
+    os.symlink("Set F-Jungle", alm / "Set F-jungle")
+    monkeypatch.setattr(safety, "ignores_case", lambda dest, names: True)
+    for _ in range(2):
+        r = _sync(tmp_path, alm, render, "--delete")
+        assert r.exit_code == 0, r.output
+        assert "Copied 0, replaced 0, deleted 0" in _flat(r)

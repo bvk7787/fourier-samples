@@ -52,6 +52,14 @@ def render(device_id, master_dir, release, out_dir, max_mb, check, card_dir, dry
 
     if new_only and not release:
         raise click.UsageError("--new-only goes with --release (and the path lock it records)")
+    if new_only:
+        try:
+            copies = not DeviceLoader().load(device_id).locks
+        except Exception:                      # noqa: BLE001 (the render says what's wrong)
+            copies = False
+        if copies:
+            raise click.UsageError(f"--new-only lists the paths a release adds to a device's "
+                                   f"path lock, and {device_id} copies its samples in and keeps none")
     again = _render_cmd(device_id, release, None if release else master_dir, out_dir, max_mb,
                         new_only)
     if check or dry_run:            # reads only
@@ -246,8 +254,9 @@ def _new_only(device_id, release, out_dir, base, again="") -> None:
                    "FourierRenders beside the master, /<device_id>); the render is in its "
                    "paths.root folder when the profile sets one")
 @click.option("--delete", is_flag=True, default=False,
-              help="Also remove files in the card folder (<card_dir>) that the render doesn't have "
-                   "(refused if it holds a file neither this render nor an earlier sync made)")
+              help="Also remove files in the card folder (<card_dir>, only its paths.roots when "
+                   "the profile names some) that the render doesn't have (refused if it holds a "
+                   "file neither this render nor an earlier sync made)")
 @click.option("--overwrite-changed", is_flag=True, default=False,
               help="Replace card files that changed since the last sync (edits or slice points the "
                    "device saved in them) with the render's")
@@ -265,6 +274,12 @@ def sync(device_id, volume, render_dir, delete, dry_run, force, overwrite_change
     (the render marker, .DS_Store) are skipped, any "._" file under the target is removed,
     and the audio file count on the card is checked against the render.
 
+    A profile with paths.roots (the Squid Salmple's Pool/Fourier under /ALM022) owns only those
+    folders in the card folder: the sync lists, copies, deletes and sweeps inside them, keeps
+    the card's id in the first, and leaves the rest of the card alone. With paths.bank_sets it
+    also writes into the bank set and bank folders an earlier sync made (the card record lists
+    them); a bank holding a file no sync wrote unchanged is kept whole and listed.
+
     Only a finished render is copied. A card file is taken as the render's only when its
     contents are: hashed now, or recorded by the sync that wrote it, with its size and time
     unchanged since. A card file that changed since the sync that wrote it (the device saves
@@ -274,6 +289,7 @@ def sync(device_id, volume, render_dir, delete, dry_run, force, overwrite_change
 
     \b
       fourier sync m8_tracker /Volumes/M8
+      fourier sync squid_salmple /Volumes/SQUID
     """
     import os as _os
     from ..devices.loader import DeviceLoader
@@ -335,27 +351,37 @@ def sync(device_id, volume, render_dir, delete, dry_run, force, overwrite_change
     if not _os.path.isdir(volume):
         stop(f"{volume} isn't mounted")
     dest = _os.path.join(volume, _card_prefix(dev).lstrip("/"))
+    # the folders Fourier owns in the card folder (paths.roots); none: all of it
+    roots = tuple(dev.roots or ())
     from ..platforms import is_volume_root, mount_points
     from ..safety import (CARD_MARK, CARD_TMP, UnsafePath, check_card_dest, empty_folders_left,
-                          plan_sync, record_sync)
-    if not (force or is_volume_root(volume) or _os.path.exists(_os.path.join(dest, CARD_MARK))):
+                          mark_dir, plan_sync, record_sync)
+    if not (force or is_volume_root(volume) or (mark_dir(dest, roots) / CARD_MARK).exists()):
         mounted = ", ".join(str(m) for m in mount_points()) or "none found"
         stop(f"{volume} doesn't look like a card: it isn't a mounted volume (mounted now: {mounted}) "
              f"and no earlier `fourier sync` wrote to it. Give the card's mount point, or pass "
              f"--force to sync into {dest} anyway.")
     try:
-        dest = str(check_card_dest(dest, volume, render_dir, delete, device_id))
+        dest = str(check_card_dest(dest, volume, render_dir, delete, device_id, roots))
     except UnsafePath as e:
         stop(str(e))
     if not dry_run:
         hold_home(outputs=(dest,))     # a second sync to this card stops
-    plan = plan_sync(device_id, render_dir, marker["files"], dest, volume, delete=delete,
-                     overwrite_changed=overwrite_changed, protected=marker.get("missing") or (),
-                     log=lambda m: console.print(m, markup=False, highlight=False, soft_wrap=True))
+    try:
+        plan = plan_sync(device_id, render_dir, marker["files"], dest, volume, delete=delete,
+                         overwrite_changed=overwrite_changed, protected=marker.get("missing") or (),
+                         log=lambda m: console.print(m, markup=False, highlight=False, soft_wrap=True),
+                         roots=roots, bank_sets=dev.bank_sets)
+    except UnsafePath as e:
+        stop(f"{e}. Nothing was copied.")
     console.print(f"Copying {render_dir} -> {dest}{' (dry run)' if dry_run else ''} ...",
                   markup=False, highlight=False, soft_wrap=True)
     if dry_run:
         lines = [f">f {r}" for r in plan.copy] + [f"*deleting {r}" for r in plan.delete]
+        if delete or plan.delete:       # the folders the real run removes once they're empty
+            lines += [f"*deleting {d}/" for d in empty_folders_left(
+                dest, plan.delete + plan.gone, roots, removable=plan.removable, dry=True,
+                swept=plan.junk())]
         console.print("\n".join(lines)[-2000:] or "nothing to copy", markup=False, highlight=False)
         _sync_report(plan, again, dry_run=True)
         return
@@ -377,26 +403,25 @@ def sync(device_id, volume, render_dir, delete, dry_run, force, overwrite_change
             raise SystemExit(1) from None
         stop(f"copy failed: {e}")
     junk = 0
-    for dp, _, fns in _os.walk(dest):
-        for fn in fns:
-            if fn.startswith("._") or fn == ".DS_Store" or (fn.startswith(".") and fn.endswith(CARD_TMP)):
-                _os.remove(_os.path.join(dp, fn))
-                junk += 1
-    if delete:              # the folders this delete, or one that stopped, left empty
-        empty_folders_left(dest, plan.delete + plan.gone)
+    for rel in plan.junk():             # inside Fourier's folders, banks and sets only
+        _os.remove(_os.path.join(dest, rel))
+        junk += 1
+    if delete or plan.delete:   # the folders this delete, or one that stopped, left empty
+        empty_folders_left(dest, plan.delete + plan.gone, roots, removable=plan.removable)
     is_audio = lambda f: f.lower().endswith((".wav", ".aif", ".aiff")) and not f.startswith(".")
-    count = lambda root: sum(1 for dp, _, fns in _os.walk(root) for f in fns if is_audio(f))
-    n_src, n_dst = count(render_dir), count(dest)
+    n_src = sum(1 for r in plan.rendered if is_audio(_os.path.basename(r)))
+    n_dst = sum(1 for r in plan.scope_files() if is_audio(_os.path.basename(r)))
     left = sum(1 for r in plan.kept_extra + plan.locked + plan.differ
                if r not in plan.rendered and is_audio(_os.path.basename(r)))
-    msg = f"{n_dst} audio files on the card, {n_src} in the render" + _card_extras(plan, dest, is_audio) \
+    msg = f"{n_dst} audio files on the card, {n_src} in the render" + _card_extras(plan, is_audio) \
         + (f"; removed {junk} '._' / .DS_Store files" if junk else "")
     record_sync(plan, done=True)          # what the card folder now holds of Fourier's
     console.print(plan.summary(), markup=False, highlight=False)
     if n_dst < n_src or (delete and n_dst != n_src + left):
         console.print(f"[red]{msg}[/red]")
         raise SystemExit(1)
-    if not (plan.kept or plan.conflicts or plan.unknown or plan.differ or plan.kept_extra or plan.locked):
+    if not (plan.kept or plan.conflicts or plan.unknown or plan.differ or plan.kept_extra or plan.locked
+            or plan.foreign_sets or plan.user_banks or plan.saved_banks):
         console.print(f"[green]{msg}[/green]. Eject the card before removing it.")
         return
     console.print(f"[green]{msg}[/green].")
@@ -405,12 +430,11 @@ def sync(device_id, volume, render_dir, delete, dry_run, force, overwrite_change
     console.print("Eject the card before removing it.")
 
 
-def _card_extras(plan, dest, is_audio) -> str:
+def _card_extras(plan, is_audio) -> str:
     """Why the card holds more audio files than the render: those the render doesn't have,
     by whose they are ("" when there are none)."""
-    from ..safety import card_files
     have = {k.casefold() for k in plan.rendered}
-    extra = [r for r in card_files(dest) if is_audio(r.rsplit("/", 1)[-1]) and r.casefold() not in have]
+    extra = [r for r in plan.scope_files() if is_audio(r.rsplit("/", 1)[-1]) and r.casefold() not in have]
     if not extra:
         return ""
     ours = sum(1 for r in extra if r in plan.known)
@@ -444,6 +468,23 @@ def _sync_report(plan, again: str, dry_run: bool = False) -> bool:
                          f"Delete them from the card yourself if you don't need them", "yellow")
     say(plan.locked, f"locked on the device but missing from this render: {keep} on the card",
         "yellow")
+    for d in plan.foreign_sets:
+        console.print(f"{d}: on the stick, and this card's sync record doesn't list it, so "
+                      f"Fourier can't tell who made it: left as it is, without this render's banks "
+                      f"for it. If it's yours, give the template another set in "
+                      f"config/squid_templates.yaml and render again; if it's an earlier "
+                      f"Fourier's, move it off the stick and sync again", style="yellow",
+                      markup=False, highlight=False, soft_wrap=True)
+    for b in plan.saved_banks:
+        console.print(f"{b}: saved on the module; {keep} as it is", style="yellow", markup=False,
+                      highlight=False, soft_wrap=True)
+    for b in plan.user_banks:
+        console.print(f"{b}: made on the module; {keep} as it is", style="yellow", markup=False,
+                      highlight=False, soft_wrap=True)
+    if plan.saved_banks or plan.user_banks:
+        console.print("A sync never writes into such a bank. To get Fourier's back, move the bank "
+                      "folder out of its set (or rename the set) and sync again.", markup=False,
+                      highlight=False, soft_wrap=True)
     if plan.differ:
         eg = ", ".join(plan.differ[:5]) + (" ..." if len(plan.differ) > 5 else "")
         console.print(f"{len(plan.differ)} files differ from what an older Fourier recorded ({eg}): "

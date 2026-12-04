@@ -28,6 +28,7 @@ Upgrading from 0.1.2: run `fourier doctor` after the upgrade. A config line that
 
 ### Added
 
+- **The ALM Squid Salmple** (`squid_salmple`): every category in its Pool, mono and at most 11 s (loops cut to whole bars, breaks with beat-grid cue markers), and four template bank sets (Jungle, Kit, Melodic, Breaks 5) with cue sets, chokes and CV assignments. A sync writes only into `Pool/Fourier` and the bank sets and banks it made, and keeps a bank saved on the module whole.
 - `fourier.devices.squid_meta` reads and writes the ALM Squid Salmple's per-channel settings (the `busy` chunk in each WAV). It is a port of SquidManager's MIT-licensed metadata code, byte-identical to its writer on 41 fixtures in `tests/data/squid/`.
 - [docs/acceptance.md](docs/acceptance.md) lists 27 lines a release must meet, the music included, each checked on every pull request; [docs/principles.md](docs/principles.md) and [docs/review.md](docs/review.md) say what every change keeps and how it's reviewed.
 - `fourier review rate <file> drop --set` (and `misfiled --set`, or a `scope` column in `review import`) rates a whole multisample set (#63).

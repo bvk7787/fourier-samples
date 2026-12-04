@@ -12,21 +12,21 @@ Years of sample packs add up to more files than anyone can browse, and a sampler
 about ten names at a time. Fourier Samples (the `fourier` command) picks the best of them, sorts
 them into `CATEGORY/family/file.wav` folders named for what they sound like, fixes what would
 bite on the device (DC offset, phase-flipped stereo, clicks, notes a few cents off) and renders
-the result for the Elektron Digitakt 2 and the Dirtywave M8. Once a release is on a device its
-paths stay put, so your projects keep working.
+the result for the Elektron Digitakt 2, the Dirtywave M8 and the ALM Squid Salmple (its Pool and
+template banks). Once a release is on a device its paths stay put, so your projects keep working.
 
 ![fourier demo builds, verifies and renders a master from a generated library](https://github.com/bvk7787/fourier-samples/raw/main/docs/images/demo.svg)
 
 ## Who it's for
 
 Fourier is built for one setup and has strong opinions about it: a large library analyzed by
-Sononym, a Digitakt 2 and an M8, on a Mac or Linux. It builds one style. Breaks, jungle, drum and
-bass and acid come first, house and techno after, so drum loops get the biggest share, filed in
-5-BPM folders from 85 to 180 BPM. Six settings adjust it, and everything else is a constant.
+Sononym, a Digitakt 2, an M8 and a Squid Salmple, on a Mac or Linux. It builds one style.
+Breaks, jungle, drum and bass and acid come first, house and techno after, so drum loops get the
+biggest share, filed in 5-BPM folders from 85 to 180 BPM. Six settings adjust it, and everything else is a constant.
 
 If your setup is close to that, it fits. If it isn't, fork it. Fourier doesn't browse or tag a
 library (Sononym does that), edit samples or find new ones, and it ships no audio. Any sampler
-that loads WAV folders can use `generic_sd_card` or `generic_folder`, without the care the two
+that loads WAV folders can use `generic_sd_card` or `generic_folder`, without the care the three
 reference devices get.
 
 ## What a build makes
@@ -115,7 +115,7 @@ a library folder. What it writes:
 | Releases and device path locks | `~/Music/Fourier` | `[output] publish` |
 | The CLAP model | `~/.cache/huggingface` | `$HF_HOME` |
 | Run locks: one writing run at a time per output folder | `/tmp/fourier-runs-<uid>` | nothing: all your runs share them |
-| A card's folder | `/Samples/Fourier` on the M8's card | the device profile |
+| A card's folder | `/Samples/Fourier` on the M8's card; `Pool/Fourier` and the bank sets a sync made under `/ALM022` on the Squid's stick | the device profile |
 
 - **Nothing is replaced until it passes.** A build goes into `<master>.next` and replaces the
   master only when every category built and `fourier verify` passed: outcome checks on the
@@ -166,6 +166,6 @@ Copyright 2026 the Fourier Samples authors. Apache-2.0
 including the CLAP model's training data and the MIT license of the code ported from
 SquidManager, in
 [THIRD_PARTY_NOTICES.md](https://github.com/bvk7787/fourier-samples/blob/main/THIRD_PARTY_NOTICES.md).
-Elektron, Digitakt, Dirtywave, M8, Ableton, Live, Sononym and the other product names here are
-trademarks of their owners. Fourier Samples is an independent project, not affiliated with or
-endorsed by any of them.
+Elektron, Digitakt, Dirtywave, M8, ALM, Squid Salmple, Ableton, Live, Sononym and the other
+product names here are trademarks of their owners. Fourier Samples is an independent project, not
+affiliated with or endorsed by any of them.

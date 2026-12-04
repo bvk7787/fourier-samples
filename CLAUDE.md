@@ -26,7 +26,8 @@ verify     packs/verify           outcomes of the finished master, measured anew
 swap       cli/build              <master>.next replaces the master only when verify passed
 publish    packs/releases         releases/vN, which never changes
 render     packs/render           the master or a release for one device profile; locks its paths
-sync       cli/releases           a render copied onto an SD card
+sync       cli/releases           a render copied onto an SD card or stick, only into the
+                                  profile's own folders (paths.roots)
 ```
 
 `route_rows`, `_select_records` and `build_taxonomy` are short lists of named steps that share
@@ -51,9 +52,9 @@ step in `homes.py` (`_STEP_OF`) that records itself with `say`, under its own id
 | `src/fourier/packs/` | Curation and everything after it: curate, curate_config, rules, tempo, naming, sets, verify, why, releases, render, device_lock, ratings. |
 | `src/fourier/packs/curate/` | Curation, one module per stage: notes, audio, fetch, reach, guards, homes, families, copies, sticky, gate, category, parallel. |
 | `src/fourier/metadata/` | The providers (sononym, ableton), name words (`names.py`), the resolver and the rows curation reads. |
-| `src/fourier/ingest/`, `analysis/`, `db/`, `devices/` | The scan, the analysis, the database and its migrations, device profiles and export; `devices/squid_meta.py` reads and writes the Squid Salmple's `busy` chunk, A/B-tested against SquidManager. |
+| `src/fourier/ingest/`, `analysis/`, `db/`, `devices/` | The scan, the analysis, the database and its migrations, device profiles and export; `devices/squid_meta.py` reads and writes the Squid Salmple's `busy` chunk, A/B-tested against SquidManager; `packs/squid.py` writes its template banks. |
 | `src/fourier/settings.py`, `layers.py`, `knobs.py`, `places.py`, `platforms.py` | Settings, config layers, knobs, paths, OS differences. |
-| `config/` | `taxonomy.yaml`, `devices/`, `providers/`. |
+| `config/` | `taxonomy.yaml`, `devices/`, `providers/`, `squid_templates.yaml`. |
 | `tests/`, `tests/golden/` | The suite; the synthetic build and its golden. |
 | `scripts/` | The golden harness for a real library, manifest diffs, the render audit. |
 

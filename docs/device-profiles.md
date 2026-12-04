@@ -4,8 +4,8 @@ Fourier Samples renders for a device from its profile. A profile is only as good
 so **every value cites a page of the device's manual or says it's a convention or unverified**:
 `{value: 127, cite: path-length}` points at a quote and page in the profile's `citations:`, and
 `{value: 128, status: convention}` or `status: unverified` says nobody has cited it. The loader
-refuses a value without one of these. `digitakt_2` and `m8_tracker` are cited; `generic_sd_card`
-and `generic_folder` render a usable library with no limits claimed.
+refuses a value without one of these. `digitakt_2`, `m8_tracker` and `squid_salmple` are cited;
+`generic_sd_card` and `generic_folder` render a usable library with no limits claimed.
 
 The maintainer keeps the manuals and checks device facts in a separate tool, outside this
 repository. When the manual PDFs are present, `FOURIER_MANUALS_DIR` lets
@@ -72,13 +72,18 @@ paths:
 |-----|----------|
 | `audio.sample_rate`, `bit_depth`, `channels` | converts to them (8-bit: TPDF-dithered, unsigned in WAV, signed in AIFF) |
 | `audio.formats` | writes WAV when the list has `wav`, else AIFF (`.aif`) |
-| `audio.max_duration_s` | cuts a longer file there, with a 5 ms fade (never a single-cycle waveform) |
+| `audio.max_duration_s` | cuts a longer file there, with a 5 ms fade (never a single-cycle waveform); a loop keeps the most whole bars that fit |
+| `audio.cue_sets` | gives breaks (`DRUMLOOPS`, `SLICE`) `cue ` markers on their beat grid, at most this many cue sets |
 | `audio.max_slices` | leaves out of the `SLICE` set the loops whose 16th-note grid needs more slices |
 | `paths.card_dir`, `root` | puts the render there on the card (`fourier sync`); `root` is also the render's folder inside `<renders>/<device>` |
 | `paths.folder_depth` | 2: `CATEGORY/family/file`; 1: `CATEGORY/family__file` |
 | `paths.files_per_folder` | continues a full folder in numbered siblings (`punchy`, `punchy-2`, ...); `null`: no limit |
 | `paths.max_path_length` | the build sizes the master's names for it when the device is in `devices`; otherwise the render shortens what doesn't fit (below) |
 | `paths.max_name_length` | cuts a longer file or folder name in the middle (a cut that makes two names equal adds `_2`) |
+| `paths.roots` | the folders under `card_dir` Fourier owns, the first holding the categories. A sync lists, copies and deletes only inside them (and in the bank sets it made, with `bank_sets`) |
+| `paths.shown_name_length` | warns when two names in one folder look alike in that many characters |
+| `paths.bank_sets` | the Squid Salmple's template banks (`config/squid_templates.yaml`); a sync writes only into the set and bank folders it made, a bank as one unit |
+| `sample_refs: copies` | the device copies samples into its memory: a release render locks no paths |
 | `paths.ascii_names` | when set, names are NFC-normalized. `true` also makes them plain ASCII (accents dropped, `ß` as `ss`, anything else `_`) |
 | `storage_mb` | warns when a render is bigger; `size = "auto"` fits the master to it |
 

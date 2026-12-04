@@ -962,6 +962,10 @@ def test_a_record_under_another_case_is_found(env, no_rsync, monkeypatch):
     f.write_text(json.dumps(rec))
     rendered = {"01_KICKS/a.wav": [len(b"01_kicks/a.wav"), safety._md5(card / "01_kicks/a.wav")]}
     plan = safety.plan_sync("m8_tracker", r, rendered, card, vol)
+    # the card's 01_kicks/a.wav is the render's 01_KICKS/a.wav, bytes and all: nothing to copy
+    assert plan.unknown == [] and plan.copy == [] and plan.same == ["01_KICKS/a.wav"]
+    rendered["01_KICKS/a.wav"] = [5, "0" * 32]                 # new audio there: replaced
+    plan = safety.plan_sync("m8_tracker", r, rendered, card, vol)
     assert plan.unknown == [] and plan.copy == plan.replaced == ["01_KICKS/a.wav"]
 
 
