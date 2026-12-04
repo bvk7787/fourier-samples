@@ -1,8 +1,9 @@
 name: Full
 
-# After a merge, every Monday and by hand: five jobs the PR gate (ci.yml) doesn't cover. The
-# end-to-end tests on Linux and macOS, the fast tests on the oldest and newest Pythons, and the
-# golden's variants. A failure or a timeout opens or updates one "CI failing on main" issue.
+# After a merge, every Monday and by hand: six jobs the PR gate (ci.yml) doesn't cover. The
+# end-to-end tests on Linux and macOS, the fast tests on Python 3.11, 3.13 and 3.14, and the
+# golden's variants. Mondays and by hand, two unlocked jobs too. A failure or a timeout opens or
+# updates one "CI failing on main" issue.
 on:
   push:
     branches: [main]
@@ -34,8 +35,9 @@ jobs:
         include:
           - {part: end-to-end, os: ubuntu-latest, python-version: "3.12"}
           - {part: end-to-end, os: macos-latest, python-version: "3.12"}
-          # the oldest and newest Pythons pyproject allows
+          # the Pythons pyproject claims that the gate's 3.12 doesn't cover
           - {part: fast, os: ubuntu-latest, python-version: "3.11"}
+          - {part: fast, os: ubuntu-latest, python-version: "3.13"}
           - {part: fast, os: ubuntu-latest, python-version: "3.14"}
           - {part: build variants, os: ubuntu-latest, python-version: "3.12"}
     steps:
@@ -67,10 +69,82 @@ jobs:
         shell: bash
         run: python tests/golden/synthetic_build.py "$RUNNER_TEMP/resume" --check --interrupt KICKS,PADS
 
+  # pyproject's dependency ranges, not uv.lock: the floors (lowest-direct) on the oldest Python
+  # run the demo, and the newest releases with the [clap] extra, on CPU torch, load the pinned
+  # CLAP model with no network. Weekly, not per merge: what they install changes with the week
+  unlocked:
+    name: unlocked (${{ matrix.leg }}, ${{ matrix.python-version }})
+    if: ${{ !github.event.repository.private && github.event_name != 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {leg: lowest, python-version: "3.11"}
+          - {leg: latest, python-version: "3.12"}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+      - name: Install (lowest-direct)
+        if: ${{ matrix.leg == 'lowest' }}
+        shell: bash
+        run: |
+          uv venv "$RUNNER_TEMP/venv" --python "$(command -v python)"
+          uv pip install --python "$RUNNER_TEMP/venv" --resolution lowest-direct .
+      - name: Install (latest, with [clap] on CPU torch)
+        if: ${{ matrix.leg == 'latest' }}
+        shell: bash
+        run: |
+          uv venv "$RUNNER_TEMP/venv" --python "$(command -v python)"
+          uv pip install --python "$RUNNER_TEMP/venv" --torch-backend cpu ".[clap,dev]"
+      - name: What was installed
+        shell: bash
+        run: uv pip list --python "$RUNNER_TEMP/venv"
+      - name: The demo runs on the floors
+        if: ${{ matrix.leg == 'lowest' }}
+        working-directory: ${{ runner.temp }}     # away from the checkout's src/ and config/
+        shell: bash
+        run: |
+          export PATH="$RUNNER_TEMP/venv/bin:$PATH" FOURIER_HOME="$RUNNER_TEMP/home"
+          fourier demo --dir "$RUNNER_TEMP/demo"
+      - name: The CLAP model's pinned revision
+        id: clap
+        if: ${{ matrix.leg == 'latest' }}
+        shell: bash
+        run: |
+          r=$("$RUNNER_TEMP/venv/bin/python" -c "from fourier.analysis.clap_features import CLAP_REVISION; print(CLAP_REVISION)")
+          echo "revision=$r" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: model
+        if: ${{ matrix.leg == 'latest' }}
+        with:
+          path: ${{ runner.temp }}/hf-hub
+          key: clap-model-${{ steps.clap.outputs.revision }}
+      - name: Download the model (setup's own download, at the pinned revision)
+        if: ${{ matrix.leg == 'latest' && steps.model.outputs.cache-hit != 'true' }}
+        shell: bash
+        run: |
+          HF_HUB_CACHE="$RUNNER_TEMP/hf-hub" "$RUNNER_TEMP/venv/bin/python" -c \
+            "from fourier.cli.setup import download_clap_model; download_clap_model()"
+      - name: The model loads with no network
+        if: ${{ matrix.leg == 'latest' }}
+        shell: bash
+        run: |
+          FOURIER_TEST_HF_CACHE="$RUNNER_TEMP/hf-hub" \
+            "$RUNNER_TEMP/venv/bin/python" -m pytest -q -rs tests/test_clap_offline.py
+
   # a failure after a merge (or on Monday's run) is one open issue, commented on each time
   report:
     name: report a failure on main
-    needs: [full]
+    needs: [full, unlocked]
     # a job that hits its timeout ends cancelled, not failed: count it (a hand-cancelled run isn't)
     if: >-
       ${{ !cancelled() && github.ref == 'refs/heads/main' && !github.event.repository.private

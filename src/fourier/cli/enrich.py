@@ -482,11 +482,12 @@ def enrich_quality(workers, force):
         sample_id, path = item
         if not os.path.exists(path):
             return sample_id, None
-        try:
-            import soundfile as sf
+        # imported outside the try: a broken install stops the step, never marks files unreadable
+        import soundfile as sf
 
-            from fourier.analysis.clap_features import read_seconds
-            from fourier.analysis.librosa_features import CLIP_SHARE, flat_top_share
+        from fourier.analysis.clap_features import read_seconds
+        from fourier.analysis.librosa_features import CLIP_SHARE, flat_top_share
+        try:
             cap = read_seconds(path)            # a very long file: its start
             if cap is None:
                 data, _ = sf.read(path, always_2d=True, dtype="float32")
@@ -927,6 +928,8 @@ def _root_job(item):
     try:
         sf.info(path)                  # unreadable: no "no clear pitch" stored for it
         midi = _detect_pitch(path)
+    except ImportError:                # a broken install stops the step: nothing stored
+        raise
     except Exception:
         return sample_id, None, False
     return sample_id, midi, not _gone(path)

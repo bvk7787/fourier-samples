@@ -19,7 +19,8 @@ import tempfile  # noqa: E402
 # exits. Subprocesses a test starts inherit them.
 WORKER = os.environ.get("PYTEST_XDIST_WORKER", "main")
 # the FOURIER_* variables a test run may take from outside: test inputs, never the user's setup
-TEST_INPUTS = {"FOURIER_MANUALS_DIR", "FOURIER_GOLDEN", "FOURIER_TEST_SONONYM_DB"}
+TEST_INPUTS = {"FOURIER_MANUALS_DIR", "FOURIER_GOLDEN", "FOURIER_TEST_SONONYM_DB",
+               "FOURIER_TEST_HF_CACHE"}
 
 
 def _isolate() -> Path:

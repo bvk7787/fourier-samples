@@ -134,6 +134,23 @@ a library folder. What it writes:
 
 Provided as is, under Apache-2.0, without warranty. Keep backups of anything you can't replace.
 
+## How it's built
+
+Fourier Samples has one maintainer, and coding agents write and review most of its changes. An
+agent that writes a change works from a spec. A reviewer is an agent with a fresh context: it
+hasn't seen the conversation that wrote the change. Code off the sensitive paths gets one
+fresh-context review. A change to a sensitive path (sync and `--delete`, the master swap, locks,
+migrations, publish and releases, verify, CI) gets three fresh-context reviewers; it merges on 2
+of 3 approvals, and the maintainer reads the evidence. A review of the whole repo runs several
+finders in parallel, and separate verifier agents then try to refute each finding; only a
+finding that survives is reported. Each promise to users is a line in
+[docs/acceptance.md](https://github.com/bvk7787/fourier-samples/blob/main/docs/acceptance.md)
+with its own test. A curation change also runs a golden harness that rebuilds a release from
+frozen copies and shows which picks moved, if any, and why.
+[CLAUDE.md](https://github.com/bvk7787/fourier-samples/blob/main/CLAUDE.md) has the rules the
+agents work from, and [docs/review.md](https://github.com/bvk7787/fourier-samples/blob/main/docs/review.md)
+the review in full.
+
 ## Contributing and license
 
 [CONTRIBUTING.md](https://github.com/bvk7787/fourier-samples/blob/main/CONTRIBUTING.md),

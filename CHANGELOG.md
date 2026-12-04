@@ -51,6 +51,8 @@ Upgrading from 0.1.2: run `fourier doctor` after the upgrade. A config line that
 - `fourier demo` names its config `demo.toml`, so commands run inside the demo folder never read it as `./fourier.toml`. An older demo folder's `fourier.toml` is skipped with a note to rerun `fourier demo`.
 - `fourier setup --force` saves the old config as `.bak` (then `.bak.2` and on) and carries over `[output]` and every key it doesn't ask about. With `--yes`, the size and Sononym database you don't give carry over too.
 - Routing runs as named steps in one order, which `fourier why` also reads. Picks and routes don't change. `fourier why` numbers each rule where it acts, so drum_name and drum_folder appear in the order they run.
+- librosa 0.10.2 or later is required: 0.10.0 and 0.10.1 failed every conversion. The next build reads pitch again only for files cached as having no clear pitch.
+- CI installs from uv.lock (`uv sync --locked`) with a pinned uv and checks builds with a pinned twine. A release runs the fast tests before it publishes. A weekly job tests the dependency floors and the newest releases with `[clap]`, and Python 3.13 is tested.
 
 ### Fixed
 
@@ -76,6 +78,7 @@ Upgrading from 0.1.2: run `fourier doctor` after the upgrade. A config line that
 - A file marked missing that is back at its path is unmarked at the start of the next scan or build. Before, only a file Sononym analyzed again was.
 - Help for `publish --from`, `tools audit --from`, `diff`, `render --card-dir` and `devices list` names the places Fourier actually reads.
 - The build spinner shows "checking and finishing" through verify instead of "0 of N categories".
+- A librosa that can't import part of itself no longer caches "no clear pitch", marks files unreadable or stores partial features: the step stops with one line. If you ran librosa 0.10.0 or 0.10.1, run `fourier tools analyze --only own --force` once.
 
 ## [0.1.2] - 2026-10-07
 

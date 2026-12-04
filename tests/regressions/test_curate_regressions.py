@@ -318,3 +318,77 @@ def test_json_pitch_readings_go_into_the_table_once_and_pyin_never_runs(tmp_path
     (cache / keys[3][:2] / f"{keys[3]}.json").write_text(json.dumps({"midi": 70.0}))
     monkeypatch.setattr(notes, "_PITCH_DB", {})
     assert notes._pitch_read(srcs[3]) == (False, None)
+
+
+# ---------------------------------------------------------------------------
+# Guards against: a librosa that can't import a module of its own (0.10.0 and 0.10.1 need
+# pkg_resources) cached "no clear pitch" for every source, and later builds kept reading it
+# ---------------------------------------------------------------------------
+def _pitch_home(tmp_path, monkeypatch):
+    import soundfile as sf
+    from fourier.packs.curate import notes
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(notes, "_PITCH_DB", {})
+    p = tmp_path / "Zorbl Tone A3.wav"
+    t = np.arange(int(22050 * 0.6)) / 22050
+    sf.write(p, 0.5 * np.sin(2 * np.pi * 220.0 * t), 22050)
+    return notes, str(p)
+
+
+def test_a_librosa_that_cant_import_caches_no_pitch(tmp_path, monkeypatch):
+    import librosa
+    notes, p = _pitch_home(tmp_path, monkeypatch)
+    real = librosa.pyin
+
+    def broken(*a, **k):
+        raise ModuleNotFoundError("No module named 'pkg_resources'")
+    monkeypatch.setattr(librosa, "pyin", broken)
+    with pytest.raises(ImportError, match="pkg_resources"):
+        notes._detect_pitch(p)
+    assert notes._pitch_read(p) == (False, None)                # nothing cached
+    monkeypatch.setattr(librosa, "pyin", real)
+    assert abs(notes._detect_pitch(p) - 57.0) < 0.2             # A3, once librosa works
+
+
+def _pyin1_key(p):
+    import hashlib
+    import os
+    st = os.stat(p)
+    return hashlib.md5(f"{p}|{st.st_size}|{st.st_mtime_ns}|pyin1".encode()).hexdigest()
+
+
+def test_no_pitch_cached_under_the_old_key_is_read_again(tmp_path, monkeypatch):
+    notes, p = _pitch_home(tmp_path, monkeypatch)
+    old = _pyin1_key(p)
+    notes._pitch_write(old, None)            # what a broken librosa left under pyin1
+    assert notes._pitch_key(p) != old
+    assert notes._pitch_read(p) == (False, None)
+    assert abs(notes._detect_pitch(p) - 57.0) < 0.2
+
+
+def test_a_pitch_cached_under_the_old_key_is_kept_without_pyin(tmp_path, monkeypatch):
+    import librosa
+    notes, p = _pitch_home(tmp_path, monkeypatch)
+    notes._pitch_write(_pyin1_key(p), 61.5)  # a real reading: no need to run pYIN for it again
+    monkeypatch.setattr(librosa, "pyin", lambda *a, **k: pytest.fail("pYIN ran"))
+    assert notes._detect_pitch(p) == 61.5
+    con = notes._pitch_db()
+    assert con.execute("SELECT midi FROM pitch WHERE key = ?", (notes._pitch_key(p),)).fetchone() == (61.5,)
+
+
+def test_a_groove_envelope_isnt_none_for_a_librosa_that_cant_import(tmp_path, monkeypatch):
+    import librosa
+    import soundfile as sf
+    from fourier.packs.curate import copies
+    p = tmp_path / "Qzv Loop 120.wav"
+    sf.write(p, np.random.default_rng(0).standard_normal(22050).astype("float32") * 0.1, 22050)
+
+    def broken(*a, **k):
+        raise ModuleNotFoundError("No module named 'pkg_resources'")
+    monkeypatch.setattr(librosa.onset, "onset_strength", broken)
+    copies._onset_env_of.cache_clear()
+    try:
+        with pytest.raises(ImportError):
+            copies._onset_env(p)
+    finally:
+        copies._onset_env_of.cache_clear()

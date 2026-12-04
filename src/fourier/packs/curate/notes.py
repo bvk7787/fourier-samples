@@ -512,15 +512,17 @@ def _pitch_cache_dir():
     return home_path("cache", "pitch")
 
 
-def _pitch_key(path):
+def _pitch_key(path, version="pyin2"):
     """The cache key of a source's pYIN reading (its path, size and mtime), or None when the
-    file isn't there."""
+    file isn't there. pyin2: a librosa that couldn't import a module of its own cached None
+    under pyin1 (librosa 0.10.0 and 0.10.1, which need pkg_resources); _pitch_read keeps a
+    pyin1 pitch and reads a pyin1 None again."""
     import hashlib
     try:
         st = os.stat(path)
     except OSError:
         return None
-    return hashlib.md5(f"{path}|{st.st_size}|{st.st_mtime_ns}|pyin1".encode()).hexdigest()
+    return hashlib.md5(f"{path}|{st.st_size}|{st.st_mtime_ns}|{version}".encode()).hexdigest()
 
 
 _PITCH_DB: dict = {}
@@ -577,7 +579,8 @@ def _import_json_readings(con, d) -> None:
 
 def _pitch_read(path):
     """(found, MIDI pitch or None) of a source's cached pYIN reading in the readings table.
-    found is None when the file isn't there."""
+    found is None when the file isn't there. A pitch cached under the old key (pyin1) is kept
+    and written under the new one; a None there may be a broken librosa's, so it's read again."""
     import sqlite3
     key = _pitch_key(path)
     if key is None:
@@ -587,6 +590,13 @@ def _pitch_read(path):
         try:
             with _PITCH_LOCK:
                 row = con.execute("SELECT midi FROM pitch WHERE key = ?", (key,)).fetchone()
+                if row is None:
+                    old = con.execute("SELECT midi FROM pitch WHERE key = ?",
+                                      (_pitch_key(path, "pyin1"),)).fetchone()
+                    if old is not None and old[0] is not None:
+                        con.execute("INSERT OR REPLACE INTO pitch (key, midi) VALUES (?, ?)",
+                                    (key, old[0]))
+                        row = old
             if row is not None:
                 return True, row[0]
         except sqlite3.Error:
@@ -610,7 +620,8 @@ def _pitch_write(key, midi) -> None:
 def _detect_pitch(path):
     """MIDI pitch (float) of a tonal one-shot's steady part by pYIN, or None when it isn't
     clearly pitched (PITCH_VOICED_MIN of the frames voiced, spread under PITCH_SPREAD_MAX
-    semitones). Cached by path, size and mtime under ~/.fourier/cache/pitch (_pitch_read)."""
+    semitones). Cached by path, size and mtime under ~/.fourier/cache/pitch (_pitch_read).
+    A librosa that can't import what pYIN needs raises ImportError, and nothing is cached."""
     import soundfile as sf
     from ..curate_config import PITCH_SPREAD_MAX, PITCH_VOICED_MIN
     found, midi = _pitch_read(path)
@@ -639,6 +650,9 @@ def _detect_pitch(path):
                 q75, q25 = np.percentile(mid, [75, 25])
                 if q75 - q25 <= PITCH_SPREAD_MAX:
                     midi = round(float(np.median(mid)), 2)
+    except ImportError as e:            # a broken install: no reading to keep, so none is cached
+        from ... import REINSTALL
+        raise ImportError(f"librosa can't run pYIN ({e}): {REINSTALL}") from e
     except Exception:
         midi = None
     if key is not None:

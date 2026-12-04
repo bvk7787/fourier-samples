@@ -99,6 +99,8 @@ def _onset_env_of(path, _stamp):
         y = np.concatenate([np.zeros(GROOVE_PAD, dtype=y.dtype), y])
         env = librosa.onset.onset_strength(y=y, sr=sr, hop_length=GROOVE_HOP)
         return np.convolve(env, np.ones(2) / 2.0, mode="same")
+    except ImportError:          # a broken install: never cached as a file that can't be read
+        raise
     except Exception:
         return None
 

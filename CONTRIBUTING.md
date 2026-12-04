@@ -48,10 +48,12 @@ uv run python tests/golden/synthetic_build.py /tmp/syn --check   # the synthetic
 
 A pull request waits on three checks: `gate` (ruff, mypy, the fast tests and the synthetic golden
 on Linux, Python 3.12), `acceptance` (every line of docs/acceptance.md) and `package` (the wheel
-installs and runs). After each merge and every Monday, `full.yml` runs five jobs: the end-to-end
-tests on Linux and macOS, the fast tests on Python 3.11 and 3.14, and the golden's variants
-(`--without ableton`, `--scale`, `--interrupt KICKS,PADS`). A failure there opens or updates one
-"CI failing on main" issue.
+installs and runs). After each merge and every Monday, `full.yml` runs six jobs: the end-to-end
+tests on Linux and macOS, the fast tests on Python 3.11, 3.13 and 3.14, and the golden's variants
+(`--without ableton`, `--scale`, `--interrupt KICKS,PADS`). Every Monday it also installs
+without uv.lock: the lowest versions pyproject allows run the demo, and the newest, with the
+[clap] extra, load the real CLAP model. A failure there opens or updates one "CI failing on
+main" issue.
 
 `-n auto` runs one worker per CPU; drop it for `--pdb`. End-to-end modules that share one sandbox
 are marked `slow` and `xdist_group`, so one worker runs them in order.
@@ -83,9 +85,9 @@ identical; a rule change explains each move.
 ## Releases
 
 A maintainer bumps `version` in `pyproject.toml`, moves the changelog's entries under the new
-version and pushes a matching tag `v<version>`. `.github/workflows/release.yml` builds the
-package, checks that it installs and `fourier demo` runs, and publishes to PyPI with Trusted
-Publishing.
+version and pushes a matching tag `v<version>`. `.github/workflows/release.yml` runs the fast
+tests on the tagged commit, builds the package, checks that it installs and `fourier demo` runs,
+and publishes to PyPI with Trusted Publishing.
 
 Fourier Samples doesn't accept code that circumvents copy protection or DRM. It reads the open
 formats soundfile reads.
