@@ -109,8 +109,10 @@ def devices_list():
     if not wide:
         console.print("`fourier devices show <id>` has a device's full name and limits.",
                       markup=False, highlight=False)
-    console.print("Your device isn't listed? Copy a profile into ~/.config/fourier/devices "
-                  "(docs/usage.md, \"Your own device\").", markup=False, highlight=False)
+    console.print("Your device isn't listed? Copy a profile's file (`fourier devices show "
+                  "generic_sd_card` says where it is) to ~/.config/fourier/devices/<id>.yaml, "
+                  "then set your device's id, name and limits in it.", markup=False,
+                  highlight=False, soft_wrap=True)
 
 
 def _format(p) -> str:

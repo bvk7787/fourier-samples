@@ -71,7 +71,8 @@ Pressing **Return** takes the suggested answer in `[brackets]`. Setup asks for:
 
 It saves the answers to `~/.config/fourier/fourier.toml`, then offers to install CLAP, which
 listens to each sample so Fourier can sort a sound even when its name says nothing. Say yes:
-PyTorch and Transformers take about 1 GB installed, and the model about 600 MB. Last comes the
+PyTorch and Transformers take about 1 GB installed, and the model about 600 MB. Only setup
+downloads them; if you say no, the first build stops and asks you to run setup again. Last comes the
 check: each line is **OK**, **WARN** (worth a look), **NEXT** (the first build does it),
 **FAIL** (would stop a build, with what to do) or **INFO**.
 

@@ -25,7 +25,8 @@ from .build import _run_verify
 @click.option("--check", is_flag=True, default=False,
               help="Only check the on-card paths against the device's path-length limit")
 @click.option("--card-dir", default=None,
-              help="With --check: the folder the render is copied to (default: paths.card_dir)")
+              help="With --check: the folder the render is copied to (default: the device "
+                   "profile's paths.card_dir)")
 @click.option("--dry-run", is_flag=True, default=False,
               help="Only preview what the render would change on the device (its path lock); "
                    "exits non-zero when a path on the device would lose its audio")
@@ -628,7 +629,8 @@ def _release_problems(reldir):
 
 @main.command("publish", short_help="Cut an immutable release from the master.")
 @click.option("--from", "src", default=None,
-              help="Master dir (default: $FOURIER_CURATED_DIR or ~/Music/FourierCurated)")
+              help="Master dir (default: $FOURIER_CURATED_DIR, else [output] master, else "
+                   "~/Music/FourierCurated)")
 @click.option("--to", "root", default=None, help="Publish root (default: [output] publish, else ~/Music/Fourier)")
 @click.option("--notes", default="", help="Release notes, kept in the release's manifest.json")
 @click.option("--dry-run", is_flag=True, default=False,

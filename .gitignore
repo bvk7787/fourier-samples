@@ -20,3 +20,5 @@ fourier.toml
 # local overrides
 /local/
 /CLAUDE.local.md
+# what `fourier demo` writes when run in the checkout (its default folder)
+fourier-demo/

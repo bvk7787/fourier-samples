@@ -157,6 +157,9 @@ def test_demo_builds_and_renders_inside_its_folder_only(tmp_path):
     for device in D.DEVICES:
         assert sum(1 for _ in (root / "renders" / device).rglob("*.wav")) > 200
     assert (root / "home" / "library.db").exists() and (root / "demo.log").stat().st_size
+    # its config isn't ./fourier.toml there: a command run in the folder without demo.env
+    # never reads it beside your own home
+    assert (root / "demo.toml").is_file() and not (root / "fourier.toml").exists()
     # verify ran its checks on the demo's master, and passed
     log = (root / "demo.log").read_text()
     m = re.search(r"verify: PASS -- (\d+) pass, (\d+) warn, (\d+) fail", log)
@@ -179,7 +182,7 @@ def test_demo_builds_and_renders_inside_its_folder_only(tmp_path):
     shim.mkdir()
     (shim / "torch.py").write_text("raise ModuleNotFoundError(\"No module named 'torch'\")\n")
     env.update(PYTHONPATH=os.pathsep.join([str(shim), str(ROOT / "src")]),
-               FOURIER_HOME=str(root / "home"), FOURIER_CONFIG=str(root / "fourier.toml"))
+               FOURIER_HOME=str(root / "home"), FOURIER_CONFIG=str(root / "demo.toml"))
     for jobs in ("1", "2"):
         r = run_child([sys.executable, "-m", "fourier", "build", "-j", jobs], cwd=cwd, env=env)
         assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]

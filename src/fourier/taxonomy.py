@@ -236,7 +236,7 @@ def _check_added(doc: dict, added: dict) -> None:
                         ("name_words", lambda v: isinstance(v, dict) and all(isinstance(x, str) for x in v.values())),
                         ("carve_from", lambda v: isinstance(v, dict) and all(isinstance(x, num) for x in v.values()))):
             if key in e and (isinstance(e[key], bool) or not ok(e[key])):
-                raise TaxonomyError(f"{where}: {key} = {e[key]!r} (see docs/curation.md, Adding a category)")
+                raise TaxonomyError(f"{where}: {key} = {e[key]!r} (see docs/curation.md on GitHub, Adding a category)")
         names.append(name)
 
 

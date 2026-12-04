@@ -23,7 +23,8 @@ It uses the network only for:
 
 - `fourier setup` installing PyTorch and Transformers when you say yes (from PyPI, or PyTorch's
   own index for a CPU-only build);
-- downloading the CLAP model from Hugging Face once, pinned to one revision.
+- `fourier setup` downloading the CLAP model from Hugging Face once, pinned to one revision,
+  when you say yes (nothing else downloads it).
 
 Issues worth reporting privately include:
 

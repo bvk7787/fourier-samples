@@ -20,6 +20,7 @@ def library(monkeypatch, tmp_path):
     write_sononym_db(lib / "sononym.db", lib, [])          # Sononym is required
     monkeypatch.setenv("FOURIER_LIBRARY", str(lib))
     monkeypatch.setattr(E, "clap_extra_missing", lambda: False)
+    monkeypatch.setattr(E, "clap_model_missing", lambda: False)            # and its model
     places.reset()
     yield lib
     places.reset()

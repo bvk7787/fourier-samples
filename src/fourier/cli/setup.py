@@ -11,6 +11,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tomllib
 from datetime import date
 from pathlib import Path
 
@@ -18,8 +19,8 @@ import click
 
 from ._app import console, main
 
-# doctor's levels: NEXT is what the first `fourier build` does itself (scan, analyze, index,
-# download the model); only FAIL stops a build
+# doctor's levels: NEXT is what the first `fourier build` does itself (scan, analyze, index);
+# only FAIL stops a build
 OK, WARN, NEXT, FAIL, INFO = "OK", "WARN", "NEXT", "FAIL", "INFO"
 LEVEL_STYLE = {OK: "green", WARN: "yellow", NEXT: "cyan", FAIL: "red", INFO: "blue"}
 
@@ -56,25 +57,124 @@ def config_target(ctx) -> Path:
     from ..layers import ENV_CONFIG, USER_CONFIG
     given = (ctx.find_root().obj or {}).get("config_args", (None,))[0]
     env = os.environ.get(ENV_CONFIG)
+    from ..layers import beside_demo
     here = Path.cwd() / "fourier.toml"
     if given:
         return Path(given).expanduser()
     if env and env.lower() != "none":
         return Path(env).expanduser()
-    return here if here.is_file() else USER_CONFIG.expanduser()
+    return here if here.is_file() and not beside_demo(here) else USER_CONFIG.expanduser()
+
+
+HEADER = "# Fourier config, written by fourier setup on "
+SHOWS = "# fourier config show prints what it resolves to; fourier doctor checks it."
+# the keys setup asks about: a config it replaces gets them from the answers, and keeps the rest
+ASKED = ("library", "sononym_db", "devices", "size")
+KEPT_NOTE = "# Kept from the config this one replaced (setup doesn't ask about these):"
 
 
 def config_text(library: list[str], devices: list[str], size: str | None = None,
-                sononym_db: str | None = None) -> str:
+                sononym_db: str | None = None, vendors: bool = True) -> str:
+    """The config setup writes from its answers; vendors=False leaves out its vendors line
+    (a replaced config's own vendors carries over)."""
     q = lambda xs: "[" + ", ".join(json.dumps(x) for x in xs) + "]"
-    return (f"# Fourier config, written by fourier setup on {date.today().isoformat()}.\n"
-            "# fourier config show prints what it resolves to; fourier doctor checks it.\n"
+    return (f"{HEADER}{date.today().isoformat()}.\n"
+            f"{SHOWS}\n"
             f"library = {q(library)}     # where your samples are (read, never written)\n"
             + (f"sononym_db = {json.dumps(sononym_db)}     # Sononym's database for that library (required)\n"
                if sononym_db else "") +
             f"devices = {q(devices)}     # fourier devices list; fourier devices show <id>\n"
-            'vendors = "auto"         # a library\'s layout decides its vendors (first-folder: vendor/pack/...)\n'
+            + ('vendors = "auto"         # a library\'s layout decides its vendors (first-folder: vendor/pack/...)\n'
+               if vendors else "")
             + (f"{size}\n" if size else ""))
+
+
+_KEY = re.compile(r"""\s*(?:"([^"]*)"|'([^']*)'|([A-Za-z0-9_-]+))\s*=""")
+
+
+def _old_keys(target: Path) -> set:
+    """The top-level keys of the config at target ({} when there's none or it doesn't read)."""
+    try:
+        return set(tomllib.loads(target.read_text(errors="replace")))
+    except (OSError, tomllib.TOMLDecodeError):
+        return set()
+
+
+def kept_part(old: str, keep=()) -> tuple[str, list[str]]:
+    """What a config setup replaces keeps: its text less the keys setup asks about (ASKED,
+    but those in keep: this run didn't give them) and setup's own header, with its other
+    keys, tables and comments as they were; and the names it keeps (keys, then [tables]).
+    Raises tomllib.TOMLDecodeError when it doesn't parse."""
+    asked = set(ASKED) - set(keep)
+    doc = tomllib.loads(old)
+    lines = old.splitlines(keepends=True)
+    out: list[str] = []
+    i, top = 0, True
+    while i < len(lines):
+        ln = lines[i]
+        if top and ln.lstrip().startswith("["):         # the first table: no more top-level keys
+            top = False
+        m = _KEY.match(ln) if top else None
+        if m:
+            end = len(lines)
+            for j in range(i + 1, len(lines) + 1):       # the value's lines: until it parses alone
+                try:
+                    tomllib.loads("".join(lines[i:j]))
+                except tomllib.TOMLDecodeError:
+                    continue
+                end = j
+                break
+            if next(g for g in m.groups() if g is not None) not in asked:
+                out += lines[i:end]
+            i = end
+            continue
+        if not ln.startswith((HEADER, SHOWS, KEPT_NOTE)):
+            out.append(ln)
+        i += 1
+    names = ([k for k, v in doc.items() if k not in asked and not isinstance(v, dict)]
+             + [f"[{k}]" for k, v in doc.items() if isinstance(v, dict)])
+    return "".join(out).strip("\n"), names
+
+
+def backup_path(target: Path) -> Path:
+    """Where setup saves a config it replaces: <name>.bak, else the first free <name>.bak.N
+    from 2 (an earlier backup is never overwritten)."""
+    bak = target.with_name(target.name + ".bak")
+    n = 2
+    while bak.exists() or bak.is_symlink():
+        bak = target.with_name(f"{target.name}.bak.{n}")
+        n += 1
+    return bak
+
+
+def replace_config(target: Path, keep=(), **answers) -> None:
+    """Write setup's config (config_text(**answers)) over the one at target: the old file
+    saved first (backup_path), and every key setup doesn't ask about, or that this run didn't
+    give (keep), carried over (kept_part), said in one line."""
+    old = target.read_text(errors="replace")
+    bak = backup_path(target)
+    shutil.copy2(target, bak)
+    _say(f"Saved the old config as {bak}.")
+    try:
+        kept, names = kept_part(old, keep)
+    except tomllib.TOMLDecodeError as e:
+        _say(f"The old config doesn't read as TOML ({e}), so nothing in it carried over.",
+             style="yellow")
+        target.write_text(config_text(**answers))
+        return
+    new = config_text(**answers, vendors="vendors" not in names)
+    if kept:
+        new += f"\n{KEPT_NOTE}\n{kept}\n"
+    try:
+        tomllib.loads(new)
+    except tomllib.TOMLDecodeError as e:     # never write a config that doesn't load
+        _say(f"What the old config kept didn't fit the new one ({e}), so nothing carried over.",
+             style="yellow")
+        target.write_text(config_text(**answers))
+        return
+    target.write_text(new)
+    _say(f"Kept from it: {', '.join(names)}." if names else
+         "It held nothing setup doesn't ask about, so nothing else carried over.")
 
 
 def _split(values) -> list[str]:
@@ -564,7 +664,10 @@ class _Ask:
 @click.option("--clap/--no-clap", "clap", default=None,
               help="Install PyTorch, Transformers and the CLAP model a build needs (default: ask; "
                    "yes with --yes)")
-@click.option("--force", is_flag=True, default=False, help="Replace an existing config")
+@click.option("--force", is_flag=True, default=False,
+              help="Rewrite an existing config without asking: it's saved first as "
+                   "<name>.bak (or <name>.bak.2 and on, beside an earlier one), and what this "
+                   "run doesn't give ([output] and the rest) carries over")
 @click.option("--yes", "-y", is_flag=True, default=False,
               help="Ask nothing: the options given, defaults for the rest")
 @click.pass_context
@@ -577,33 +680,52 @@ def setup(ctx, library, sononym, devices, size, clap, force, yes):
     \b
       fourier setup
       fourier setup --yes --library ~/Samples --device digitakt_2
-      fourier setup --yes --force --library ~/Samples --device m8_tracker   # replace a config
+      fourier setup --yes --force --library ~/Samples --device m8_tracker   # redo a config
     """
     a = _Ask(yes)
     target = config_target(ctx)
     from .. import demo
-    if demo.active() is not None or (target.parent / demo.MARKER).is_file():
+    if demo.active() is not None:
         # the check would read the demo's home and config, never the user's
         _say("This shell points Fourier at the demo (`. demo.env`). Open a new Terminal window, "
              "or `unset FOURIER_CONFIG FOURIER_HOME`, then `fourier setup`.", style="red")
         raise SystemExit(1)
+    if (target.parent / demo.MARKER).is_file():         # --config names a file in a demo folder
+        _say(f"{target} is in a demo folder ({target.parent}), which `fourier demo` may replace: "
+             f"run `fourier setup` from another folder, with no --config naming a file there.",
+             style="red")
+        raise SystemExit(1)
     write = force or not target.exists()
     if not write:
         if yes and (library or devices or size or sononym):
-            _say(f"A config exists at {target}; --force replaces it.", style="red")
+            _say(f"A config exists at {target}; --force rewrites it (saving it first as "
+                 f"{backup_path(target).name}).", style="red")
             raise SystemExit(1)
-        write = a.confirm(f"{target} exists. Replace it?", default=False)
+        write = a.confirm(f"{target} exists. Rewrite it? (it's saved first as {backup_path(target).name}, "
+                          f"and what setup doesn't ask about carries over)", default=False)
         if not write:
             _say(f"Kept the config at {target}.")
     if write:
         if yes and not (library and devices):
             raise click.UsageError("setup --yes needs --library and --device")
+        # a value this run doesn't give stays as the config being replaced has it: the size
+        # with --yes and no --size; Sononym's database when none was given or found in the
+        # library folders and --library didn't name new ones
+        had = _old_keys(target)
+        keep = {"size"} if yes and size is None and "size" in had else set()
         libs = _library_step(a, library)
-        sdb = _sononym_step(a, libs, sononym)
+        if (sononym is None and not library and "sononym_db" in had
+                and find_sononym_db(libs) is None):
+            keep.add("sononym_db")
+        sdb = None if "sononym_db" in keep else _sononym_step(a, libs, sononym)
         devs = _devices_step(a, devices)
-        size_set = _size_step(a, size)
+        size_set = None if "size" in keep else _size_step(a, size)
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(config_text(libs, devs, size_set, sdb))
+        answers = dict(library=libs, devices=devs, size=size_set, sononym_db=sdb)
+        if target.exists():
+            replace_config(target, keep, **answers)
+        else:
+            target.write_text(config_text(**answers))
         _say(f"Wrote {target}.")
     _clap_step(a, clap)
     _check_step(ctx, target)
@@ -738,8 +860,8 @@ def _clap_step(a: _Ask, clap) -> None:
     if clap is None:
         clap = a.confirm("Install it now?", default=True)
     if not clap:
-        console.print("Skipped. A build needs it: run `fourier setup` again when you're ready.",
-                      highlight=False)
+        console.print("Skipped: nothing was downloaded. A build needs it and never downloads it "
+                      "itself: run `fourier setup` again when you're ready.", highlight=False)
         return
     if missing and not _install_clap():
         return
@@ -1142,9 +1264,10 @@ def check_size(session=None, demo=None) -> list[tuple]:
 
 
 def check_clap(session, demo=None) -> list[tuple]:
-    """The [clap] extra (a build embeds its prompts with the model, and analyze its samples)
-    and the index: FAIL without either; WARN when the index is behind the database (a
-    build refreshes it). A demo needs no model: its CLAP is a stand-in."""
+    """The [clap] extra and the model (a build embeds its prompts with the model, and analyze
+    its samples; only setup downloads it) and the index: FAIL without the extra, and without
+    the model where a build would stop (enrich.model_need), else WARN; WARN when the index is
+    behind the database (a build refreshes it). A demo needs no model: its CLAP is a stand-in."""
     from ..paths import clap_index_path
     from .enrich import CLAP_INSTALL, clap_extra_missing
     if demo:
@@ -1152,8 +1275,13 @@ def check_clap(session, demo=None) -> list[tuple]:
     elif clap_extra_missing():
         out = [(FAIL, "CLAP model", f"not installed: {CLAP_INSTALL} (a build needs it)")]
     elif not clap_model_cached():
-        out = [(NEXT, "CLAP model", "the software is installed; the model (about 600 MB, once) "
-                                    "downloads on the first build, or now with `fourier setup`")]
+        from .enrich import model_need
+        why = model_need()           # the build's own decision: FAIL only where it stops
+        text = ("the software is installed; the model isn't downloaded: `fourier setup` "
+                "downloads it (about 600 MB, once)")
+        out = [(FAIL, "CLAP model", f"{text}; a build needs it ({why})") if why else
+               (WARN, "CLAP model", f"{text}; a build goes on without it, and new samples get "
+                                    f"no CLAP readings until then")]
     else:
         out = [(OK, "CLAP model", "installed")]
     idx = clap_index_path()
@@ -1277,8 +1405,9 @@ def doctor_rows() -> list[tuple]:
 def doctor(ctx):
     """Check what a build needs: the config, the library and its database (and how many of
     its files a cloud drive keeps only online), the providers (Sononym, Live), the analysis,
-    the CLAP model and index, the master's size and the devices. OK is ready, WARN worth a look, NEXT what the first build does itself (scan, analyze, index,
-    download the model) and FAIL what would stop a build; it exits non-zero only on a FAIL.
+    the CLAP model and index, the master's size and the devices. OK is ready, WARN worth a
+    look, NEXT what the first build does itself (scan, analyze, index) and FAIL what would
+    stop a build; it exits non-zero only on a FAIL.
 
     \b
       fourier doctor

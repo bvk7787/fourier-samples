@@ -52,6 +52,16 @@ def text_prompts() -> list[str]:
 _EMBED_TEXT = embed_text
 
 
+def uncached_prompts() -> list[str]:
+    """The build's prompts the text cache doesn't hold yet: what prepare_prompts encodes with
+    the CLAP model. None with a stand-in text encoder (a demo's, a test's)."""
+    from ...analysis import clap_features as CF
+    from ...demo import active
+    if embed_text is not _EMBED_TEXT or CF.embed_text is not CF._EMBED_TEXT or active():
+        return []
+    return [p for p in text_prompts() if not CF.text_cached(p)]
+
+
 def prepare_prompts(log=print) -> int:
     """Encode the build's prompts the text cache doesn't hold yet, in batches and with a
     progress line, before any category reads them (and before a parallel build's workers
@@ -60,9 +70,7 @@ def prepare_prompts(log=print) -> int:
     import time
 
     from ...analysis import clap_features as CF
-    if embed_text is not _EMBED_TEXT or CF.embed_text is not CF._EMBED_TEXT:
-        return 0
-    todo = [p for p in text_prompts() if not CF.text_cached(p)]
+    todo = uncached_prompts()
     if not todo:
         return 0
     log(f"CLAP text prompts: encoding {len(todo)} (once; later builds reuse them)...")

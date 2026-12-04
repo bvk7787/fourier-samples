@@ -50,7 +50,7 @@ def test_any_other_preset_is_an_error(resolve, name):
     assert str(e.value) == (f'`preset = "{name}"` in {resolve.toml}: presets are gone and builds '
                             f"use one style now (breaks-acid's), so this config would pick "
                             f"differently; delete the line (`tempo` and `categories` adjust the "
-                            f'style; docs/usage.md, "The style")')
+                            f'style; docs/usage.md on GitHub, "The style")')
 
 
 def test_an_overlay_description_warns(resolve, tmp_path):

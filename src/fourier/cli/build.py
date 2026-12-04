@@ -206,6 +206,7 @@ def _scan_library(b: _Build, no_scan) -> None:
     ctx.meta[STAGES_KEY] = (["Build", "Verify"] if no_scan else
                             ["Scan the library", "Analyze what's new", "Build", "Verify"])
     if no_scan:                         # the scan does it first otherwise
+        _stop_without_model(False)      # no analysis: only the prompts can need the model
         from .ingest import files_back
         files_back()
     else:
@@ -246,7 +247,7 @@ def _start_build(b: _Build) -> None:
     from ..settings import overrides as _overrides
     if not any(k in _overrides() for k in (*LIBRARY_RULES, "curate_config.ADDED_CATEGORIES")):
         console.print("No library overlay: no rules for your own packs (optional; docs/usage.md "
-                      "shows one).", style="dim", markup=False, highlight=False, soft_wrap=True)
+                      "on GitHub shows one).", style="dim", markup=False, highlight=False, soft_wrap=True)
 
 
 def _harvest_ratings(b: _Build) -> None:
@@ -349,6 +350,9 @@ def _verify_next(b: _Build) -> None:
             (Path(build_dir) / PROGRESS_DIR / f"{cat}.json").unlink(missing_ok=True)
         _stop_partial(build_dir, out_dir, _export_failure_message(short, out_dir))
     if not failed:
+        _q = b.ctx.meta.get(QUIET_KEY)
+        if _q is not None:              # the spinner's count goes with the progress files
+            _q.finishing()
         progress.finish()
     if failed:
         say_plain(f"{len(failed)} categor{'y' if len(failed) == 1 else 'ies'} failed "
@@ -726,10 +730,22 @@ def _os_basename(p):
     return _os.path.basename(p)
 
 
+def _stop_without_model(scanning: bool = True) -> None:
+    """Stop the build with one line when it can't run at all without the CLAP model and the
+    model isn't downloaded (enrich.model_stop: only `fourier setup` downloads it)."""
+    from .enrich import model_stop
+    msg = model_stop(scanning)
+    if msg:
+        console.print(msg, style="red", markup=False, highlight=False, soft_wrap=True)
+        raise SystemExit(1)
+
+
 def _scan_and_analyze(ctx, out_dir=None, jobs=None) -> None:
     """A build's first two stages: the library scan (as `fourier tools scan`), then every
     analysis step on what's new (as `fourier tools analyze`), saying first how many samples
-    are new. Without the CLAP model it stops before scanning: a build needs it. Each step
+    are new. Without the CLAP extra it stops before scanning: a build needs it. Without the
+    CLAP model it stops before scanning only when the build can't run at all without it
+    (enrich.model_stop); otherwise the CLAP step says which new samples go without. Each step
     runs on one worker per CPU, raised by a larger -j (jobs), at most its own cap
     (enrich._workers, WORKER_CAPS); the CLAP step on its own default."""
     from .enrich import clap_extra_missing, run_analysis
@@ -743,6 +759,7 @@ def _scan_and_analyze(ctx, out_dir=None, jobs=None) -> None:
                       + (" (or build from the database as it is with --no-scan)." if analyzed
                          else "."), style="red", markup=False, highlight=False)
         raise SystemExit(1)
+    _stop_without_model()
     _stage("Scan the library")
     run_scan()
     _stage("Analyze what's new")
@@ -827,7 +844,7 @@ def why(query, master_dir, rules, limit, detail):
 def diff(old, new):
     """What changed between two builds: folders renamed / new / gone, files added,
     removed or moved. OLD and NEW are master folders, manifest files or archived build
-    stamps (~/.fourier/builds); defaults: the previous archived build vs your current master.
+    stamps ($FOURIER_HOME/builds); defaults: the previous archived build vs your current master.
 
     \b
       fourier diff
@@ -854,7 +871,8 @@ def diff(old, new):
 # ---------------------------------------------------------------------------
 @tools.command("audit", short_help="Find what the master leaves out of the library.")
 @click.option("--from", "master_dir", default=None,
-              help="Master to audit (default: $FOURIER_CURATED_DIR)")
+              help="Master to audit (default: $FOURIER_CURATED_DIR, else [output] master, "
+                   "else ~/Music/FourierCurated)")
 @click.option("--out", "out_path", default=None,
               help="Write the markdown report to this path")
 @click.option("--far", default=0.55, type=float, show_default=True,
