@@ -525,7 +525,7 @@ def test_sync_delete_refuses_a_user_file_on_the_card(env, no_rsync):
     card = vol / "Samples" / "Fourier"
     (card / "01_KICKS").mkdir(parents=True)
     (card / "01_KICKS" / "mine.wav").write_bytes(b"mine")
-    res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r), "--delete")
+    res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r), "--delete", "--preview")
     assert res.exit_code == 1 and "01_KICKS/mine.wav" in _flat(res.output), res.output
     assert _files(card) == {"01_KICKS/mine.wav": b"mine"}
 
@@ -539,7 +539,7 @@ def test_sync_prunes_what_earlier_syncs_put_there_in_python(env, no_rsync):
     r = _render(env, files=("01_KICKS/a.wav", "02_SNARES/c.wav"))
     res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r))      # b stays on the card
     assert res.exit_code == 0 and (card / "01_KICKS" / "b.wav").exists(), res.output
-    res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r), "--delete")
+    res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r), "--delete", "--preview")
     assert res.exit_code == 0, res.output
     assert set(_files(card)) == {"01_KICKS/a.wav", "02_SNARES/c.wav", safety.CARD_MARK}
     assert safety.synced_files("m8_tracker", card, vol) == {"01_KICKS/a.wav", "02_SNARES/c.wav"}
@@ -554,10 +554,10 @@ def test_a_record_from_another_card_is_not_trusted(env, no_rsync):
     shutil.copytree(a / "Samples", b / "Samples", ignore=shutil.ignore_patterns(safety.CARD_MARK))
     r = _render(env, files=("01_KICKS/a.wav",))
     before = _files(b)
-    res = _run(env, "sync", "m8_tracker", str(b), "--from", str(r), "--delete")
+    res = _run(env, "sync", "m8_tracker", str(b), "--from", str(r), "--delete", "--preview")
     assert res.exit_code == 1 and "01_KICKS/b.wav" in _flat(res.output), res.output
     assert _files(b) == before
-    assert _run(env, "sync", "m8_tracker", str(a), "--from", str(r), "--delete").exit_code == 0
+    assert _run(env, "sync", "m8_tracker", str(a), "--from", str(r), "--delete", "--preview").exit_code == 0
 
 
 def test_a_copy_that_stops_half_way_leaves_its_files_recorded(env, no_rsync, monkeypatch):
@@ -578,7 +578,7 @@ def test_a_copy_that_stops_half_way_leaves_its_files_recorded(env, no_rsync, mon
         res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r))
     assert res.exit_code == 1, res.output
     r = _render(env, files=("01_KICKS/b.wav",))               # the next version retired a.wav
-    res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r), "--delete")
+    res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r), "--delete", "--preview")
     assert res.exit_code == 0, res.output
     assert set(_files(card)) == {"01_KICKS/b.wav", safety.CARD_MARK}
 
@@ -612,6 +612,96 @@ def _synced(env, files=("01_KICKS/a.wav", "01_KICKS/b.wav")):
     res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r))
     assert res.exit_code == 0, res.output
     return r, vol, vol / "Samples" / "Fourier"
+
+
+def test_a_preview_on_a_device_that_locks_its_paths_is_said_and_deletes_only_when_asked(
+        env, no_rsync):
+    """Songs on the M8 load samples by path, and the next build can move a preview's: a sync
+    of one warns, and --delete from one refuses unless --preview."""
+    from fourier.packs.render import write_render_marker
+    r = _render(env, files=("01_KICKS/fam/a.wav",))
+    vol = env.tmp / "CARD"
+    vol.mkdir()
+    res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r))
+    out = _flat(res.output)
+    assert res.exit_code == 0 and "WARNING" in out and "preview of the master" in out, out
+    assert "`fourier render m8_tracker --release v1`" in out, out
+    card = vol / "Samples" / "Fourier"
+    before = _files(card)
+    r = _render(env, files=("01_KICKS/fam-x/a.wav",))         # the next build moved it
+    res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r), "--delete")
+    out = _flat(res.output)
+    assert res.exit_code == 1 and "Nothing was copied" in out and "--preview" in out, out
+    assert _files(card) == before
+    res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r), "--delete", "--preview")
+    assert res.exit_code == 0 and "WARNING" not in _flat(res.output), res.output
+    assert [k for k in _files(card) if k.endswith(".wav")] == ["01_KICKS/fam-x/a.wav"]
+    write_render_marker(r, "m8_tracker", release="v1")       # a release's render: neither
+    res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r), "--delete")
+    assert res.exit_code == 0 and "WARNING" not in _flat(res.output), res.output
+
+
+def test_a_twin_gone_or_listed_decomposed_is_swept_without_a_stop(env, no_rsync, monkeypatch):
+    """On a real exFAT card the sync stopped with a bug report: "._Café_X.wav doesn't exist".
+    macOS removes a "._" twin itself when the file beside it is replaced, and lists an exFAT name
+    decomposed while it looks names up precomposed. A twin already gone is swept; one listed
+    decomposed is removed under its precomposed spelling."""
+    import unicodedata
+    r = _render(env, files=("01_KICKS/fam/Caf\u00e9.wav",))
+    vol = env.tmp / "CARD"
+    vol.mkdir()
+    fam = vol / "Samples" / "Fourier" / "01_KICKS" / "fam"
+
+    def junk(plan):                             # as the card lists it
+        if fam.is_dir():
+            (fam / "._Caf\u00e9.wav").write_bytes(b"\x00\x05\x16\x07")
+        return ["01_KICKS/fam/" + unicodedata.normalize("NFD", "._Caf\u00e9.wav"),
+                "01_KICKS/fam/._gone.wav"]
+    monkeypatch.setattr(safety.SyncPlan, "junk", junk)
+    listdir = os.listdir
+
+    def listed(path="."):                       # the card lists the folder's names decomposed
+        names = listdir(path)
+        return [unicodedata.normalize("NFD", n) for n in names] if Path(path) == fam else names
+    monkeypatch.setattr(safety.os, "listdir", listed)
+    res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r), "--preview")
+    assert res.exit_code == 0, res.output
+    assert not (fam / "._Caf\u00e9.wav").exists() and (fam / "Caf\u00e9.wav").is_file()
+
+
+def test_two_render_names_a_card_opens_as_one_stop_the_sync(env, no_rsync):
+    """A render made on a disk that minds case can hold Kick_Z.wav and KICK_Z.wav: a card opens
+    them as one file, so the sync names both and copies nothing. Kiss_Z.wav and Kiß_Z.wav, which
+    FAT and exFAT keep apart, are two files on the card."""
+    vol = env.tmp / "CARD"
+    vol.mkdir()
+    for pair in (("Kick_Z.wav", "KICK_Z.wav"), ("Kiss_Z.wav", "Ki\u00df_Z.wav")):
+        r = _render(env, files=tuple(f"01_KICKS/fam/{n}" for n in pair))
+        if len(list((r / "01_KICKS" / "fam").iterdir())) < 2:
+            pytest.skip("the render's own disk opens the two names as one file (a Mac's APFS)")
+    r = _render(env, files=("01_KICKS/fam/Kick_Z.wav", "01_KICKS/fam/KICK_Z.wav"))
+    res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r), "--preview")
+    out = _flat(res.output)
+    assert res.exit_code == 1 and "KICK_Z.wav" in out and "Kick_Z.wav" in out, out
+    assert "Nothing was copied" in out and not list(vol.rglob("*.wav"))
+    r = _render(env, files=("01_KICKS/fam/Kiss_Z.wav", "01_KICKS/fam/Ki\u00df_Z.wav"))
+    res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r), "--preview")
+    assert res.exit_code == 0, res.output
+    assert sorted(p.name for p in vol.rglob("*.wav")) == ["Kiss_Z.wav", "Ki\u00df_Z.wav"]
+
+
+def test_the_twin_macos_leaves_beside_the_card_folder_goes(env, no_rsync, monkeypatch):
+    """Samples/._Fourier, the twin of the M8's card folder, is Fourier's; the user's twins and
+    the one beside Samples (the card's folder) stay."""
+    from . import squid_module_sim as sim
+    r = _render(env, files=("01_KICKS/fam/a.wav",))
+    vol = env.tmp / "CARD"
+    vol.mkdir()
+    (vol / "._Mine.wav").write_bytes(b"theirs")
+    sim.apple_double(monkeypatch, vol)
+    res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r), "--preview")
+    assert res.exit_code == 0, res.output
+    assert sorted(p.relative_to(vol).as_posix() for p in vol.rglob("._*")) == ["._Mine.wav", "._Samples"]
 
 
 def _rerender(r, rel, data):
@@ -727,13 +817,13 @@ def test_sync_delete_removes_only_unchanged_files_a_sync_wrote(env, no_rsync):
     r, vol, card = _synced(env, files=("01_KICKS/a.wav", "01_KICKS/b.wav", "02_SNARES/c.wav"))
     edited = _device_edit(card, "01_KICKS/b.wav")
     r = _render(env, files=("01_KICKS/a.wav",))               # b and c retired
-    res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r), "--delete")
+    res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r), "--delete", "--preview")
     out = _flat(res.output)
     assert res.exit_code == 0 and "01_KICKS/b.wav" in out and "stayed on the card" in out, out
     assert (card / "01_KICKS" / "b.wav").read_bytes() == edited
     assert not (card / "02_SNARES").exists()
     assert set(_files(card)) == {"01_KICKS/a.wav", "01_KICKS/b.wav", safety.CARD_MARK}
-    res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r), "--delete")   # still kept
+    res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r), "--delete", "--preview")   # still kept
     assert res.exit_code == 0 and (card / "01_KICKS" / "b.wav").read_bytes() == edited, res.output
 
 
@@ -744,7 +834,7 @@ def test_sync_takes_a_card_file_whose_time_alone_moved(env, no_rsync):
     p = card / "01_KICKS" / "a.wav"
     os.utime(p, (p.stat().st_atime, p.stat().st_mtime + 1))
     _rerender(r, "01_KICKS/a.wav", b"newer")
-    res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r), "--delete")
+    res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r), "--delete", "--preview")
     assert res.exit_code == 0 and "changed on the card" not in res.output, res.output
     assert p.read_bytes() == b"newer"
 
@@ -758,7 +848,7 @@ def test_sync_keeps_a_differing_file_no_sync_recorded_writing(env, no_rsync):
         e.pop("state"), e.pop("pending")
     safety.card_record("m8_tracker").write_text(json.dumps(rec))
     edited = _device_edit(card, "01_KICKS/a.wav")
-    res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r), "--delete")
+    res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r), "--delete", "--preview")
     out = _flat(res.output)
     assert res.exit_code == 1 and "no sync recorded writing them" in out, out
     assert (card / "01_KICKS" / "a.wav").read_bytes() == edited
@@ -808,7 +898,7 @@ def test_resyncing_an_unchanged_render_reads_no_card_file(env, no_rsync, monkeyp
     hashed = []
     real = safety._md5
     monkeypatch.setattr(safety, "_md5", lambda p: (hashed.append(p), real(p))[1])
-    res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r), "--delete")
+    res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r), "--delete", "--preview")
     assert res.exit_code == 0 and hashed == [], (res.output, hashed)
 
 
@@ -876,7 +966,7 @@ def test_sync_delete_never_removes_a_dropped_file_edited_on_the_card(env, no_rsy
     mine = _edit_in_place(card, "01_KICKS/b.wav")
     r = _render(env, files=("01_KICKS/a.wav",))             # b retired
     for extra in ([], ["--overwrite-changed"]):
-        res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r), "--delete", *extra)
+        res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r), "--delete", "--preview", *extra)
         out = _flat(res.output)
         assert res.exit_code == 0 and (card / "01_KICKS" / "b.wav").read_bytes() == mine, out
         assert "1 file(s) the render no longer has stayed on the card" in out and "01_KICKS/b.wav" in out, out
@@ -942,9 +1032,9 @@ def test_a_delete_that_stopped_has_its_folders_removed_next_time(env, no_rsync, 
     r = _render(env, files=("01_KICKS/a.wav",))
     with monkeypatch.context() as mp:                   # stopped after its deletes
         mp.setattr(safety, "empty_folders_left", lambda *a: (_ for _ in ()).throw(KeyboardInterrupt()))
-        assert _run(env, "sync", "m8_tracker", str(vol), "--from", str(r), "--delete").exit_code != 0
+        assert _run(env, "sync", "m8_tracker", str(vol), "--from", str(r), "--delete", "--preview").exit_code != 0
     assert not (card / "02_SNARES" / "c.wav").exists()
-    res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r), "--delete")
+    res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r), "--delete", "--preview")
     assert res.exit_code == 0, res.output
     assert {p.relative_to(card).as_posix() for p in card.rglob("*") if p.is_dir()} == {"01_KICKS", "MySongs"}
 
@@ -990,7 +1080,7 @@ def test_a_sync_says_what_it_did(env, no_rsync):
     _device_edit(card, "01_KICKS/b.wav")
     r = _render(env, files=("01_KICKS/a.wav", "01_KICKS/b.wav", "02_SNARES/d.wav"))
     _rerender(r, "01_KICKS/a.wav", b"new a")
-    res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r), "--delete")
+    res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r), "--delete", "--preview")
     out = _flat(res.output)
     assert res.exit_code == 0, out
     assert "Copied 1, replaced 1, deleted 1; kept 1 changed on the card" in out, out
@@ -1055,7 +1145,7 @@ def test_sync_delete_keeps_a_file_edited_in_place(env, no_rsync):
     r, vol, card = _synced(env)
     edited = _edit_in_place(card, "01_KICKS/b.wav")
     r = _render(env, files=("01_KICKS/a.wav",))               # b retired
-    res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r), "--delete")
+    res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r), "--delete", "--preview")
     out = _flat(res.output)
     assert res.exit_code == 0 and "01_KICKS/b.wav" in out and "stayed on the card" in out, out
     assert (card / "01_KICKS" / "b.wav").read_bytes() == edited
@@ -1067,9 +1157,9 @@ def test_sync_delete_removes_only_the_folders_it_emptied(env, no_rsync):
     (card / "MySongs" / "wip").mkdir(parents=True)            # the user's own empty folders
     (card / "01_KICKS" / "my_empty").mkdir()
     (card / "09_QZV" / "mine").mkdir()                          # inside a folder the delete empties
-    (card / "03_PERC" / "deep" / "._d.wav").write_bytes(b"x")  # macOS's twin of a file that goes
+    (card / "03_PERC" / "deep" / "._d.wav").write_bytes(safety.APPLE_DOUBLE)  # macOS's twin of a file that goes
     r = _render(env, files=("01_KICKS/a.wav",))
-    res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r), "--delete")
+    res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r), "--delete", "--preview")
     assert res.exit_code == 0, res.output
     folders = {p.relative_to(card).as_posix() for p in card.rglob("*") if p.is_dir()}
     assert folders == {"01_KICKS", "01_KICKS/my_empty", "MySongs", "MySongs/wip", "09_QZV", "09_QZV/mine"}

@@ -412,6 +412,7 @@ def summary(r: dict) -> list[str]:
             ("fourier build", "scan, analyze, build and verify (resumable)"),
             ("fourier publish", "save it as release v1, which never changes"),
             (f"fourier render {DEVICES[0]} --release v1", "the folders to load with Elektron Transfer"),
-            (f"fourier sync {DEVICES[1]} <card>", "or onto the M8's SD card (after its render)"))),
+            (f"fourier sync {DEVICES[1]} <card>",
+             f"or onto the M8's SD card (after `render {DEVICES[1]} --release v1`)"))),
     ]
     return lines

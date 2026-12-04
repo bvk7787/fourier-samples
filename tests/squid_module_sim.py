@@ -15,7 +15,6 @@ Only the module's file effects are modelled. Nothing here plays audio.
 from __future__ import annotations
 
 import os
-import shutil
 import struct
 import unicodedata
 from dataclasses import dataclass, replace
@@ -225,7 +224,7 @@ class Module:
 # --- what the user does on a computer ------------------------------------------------------
 
 def delete_bank(alm: Path, set_name: str | None, bank: int) -> None:
-    shutil.rmtree(_bank_dir(Path(alm), set_name, bank))
+    rmtree(_bank_dir(Path(alm), set_name, bank))
 
 
 def rename_bank(alm: Path, set_name: str | None, bank: int, to: int) -> str:
@@ -297,16 +296,18 @@ def fat_touch(root: Path, fold: bool = True) -> None:
                 os.symlink(d.lower(), p)
 
 
-# FAT's fold: FatFs (ff_wtoupper) and macOS msdosfs (case_fold, below U+0100 only) both upper-
-# case a-z and Latin-1 à-ö, ø-þ and nothing else, so "ß", "ı", "ſ" and "µ" stay themselves.
-# exFAT (and case-insensitive APFS) fold all of Unicode, one character to one. A Mac lists
-# names decomposed and looks them up precomposed, so both take NFC first
+# The folds macOS's drivers showed on real volumes (os.path.samefile on each pair, 2026-12):
+# FAT (msdos) upper-cases a-z and Latin-1 à-ö, ø-þ and nothing else, so "ß", "ı", "ſ", "µ",
+# Cyrillic and Latin Extended-A stay themselves. exFAT upper-cases one character to one, Cyrillic
+# and Latin Extended-A included, and still keeps "ß", "ı", "ſ" and "µ" apart from "ss", "i",
+# "s" and "Μ". A Mac lists names decomposed and looks them up precomposed, so both take NFC
+# first (which also makes the Kelvin sign a K)
 _FAT_UPPER = str.maketrans({c: c.upper() for c in (
     "abcdefghijklmnopqrstuvwxyz" + "".join(map(chr, [*range(0xE0, 0xF7), *range(0xF8, 0xFF)])))})
 FOLDS = {
     "fat": lambda n: unicodedata.normalize("NFC", n).translate(_FAT_UPPER),
-    "exfat": lambda n: "".join(u if len(u := c.upper()) == 1 else c
-                               for c in unicodedata.normalize("NFC", n)),
+    "exfat": lambda n: "".join(u if len(u := c.upper()) == 1 and c not in "\u00df\u0131\u017f\u00b5"
+                               else c for c in unicodedata.normalize("NFC", n)),
 }
 
 
@@ -335,6 +336,47 @@ def fat_card(monkeypatch, fs: str = "fat") -> None:
     monkeypatch.setattr(safety, "ignores_case", lambda dest, names: True)
     monkeypatch.setattr(safety, "_same_file", lambda dest, a, b: (
         (x := fat_open(dest, a, fs)) is not None and x == fat_open(dest, b, fs)))
+
+
+def rmtree(path: Path) -> None:
+    """Remove a folder on the stick bottom up by name, the way a person deleting it would: a
+    file or "._" twin already gone counts as removed. (shutil.rmtree's descriptor-relative walk
+    fails on macOS's FAT and exFAT drivers, and macOS removes a twin itself when the file or
+    folder beside it goes.)"""
+    for dp, dns, fns in os.walk(path, topdown=False):
+        for f in fns:
+            try:
+                os.remove(os.path.join(dp, f))
+            except FileNotFoundError:
+                pass
+        for d in dns:
+            q = os.path.join(dp, d)
+            try:
+                os.remove(q) if os.path.islink(q) else os.rmdir(q)
+            except FileNotFoundError:
+                pass
+    try:
+        os.rmdir(path)
+    except FileNotFoundError:
+        pass
+
+
+def apple_double(monkeypatch, root: Path) -> None:
+    """Have each file a sync copies under root leave what macOS left on real FAT and exFAT
+    volumes: a "._" twin beside the file and beside each folder under root made since this call
+    (macOS gives each a com.apple.provenance attribute, which those file systems keep in
+    "._<name>")."""
+    from fourier import platforms
+    real = platforms.copy_file_whole
+    root = Path(root)
+    there = {Path(dp) for dp, _dns, _fns in os.walk(root)}
+
+    def copy(src, dst, *a, **k):
+        real(src, dst, *a, **k)
+        dst = Path(dst)
+        for p in (dst, *(d for d in dst.parents if root in d.parents and d not in there)):
+            (p.parent / f"._{p.name}").write_bytes(b"\x00\x05\x16\x07")   # AppleDouble's magic
+    monkeypatch.setattr(platforms, "copy_file_whole", copy)
 
 
 # --- what the module can load --------------------------------------------------------------

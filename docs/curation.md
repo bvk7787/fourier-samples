@@ -438,7 +438,14 @@ first sound, by a cut when that leaves it whole beats (`trim_ms`).
 
 Drop beats Misfiled beats Keep, and a Keep on the file itself beats a sibling's Misfiled. A Live
 Favorite with no Fourier tag counts as Keep. Each build harvests Live's tags first (a failed
-harvest stops it) and writes ratings back after, changing only `Fourier|` keywords.
+harvest stops it) and writes ratings back after, changing only `Fourier|` keywords. Your other
+keywords, colors and the Live tags you hid follow each file to its new folder or name, matched
+by its source (a file the build leaves out takes them with it). A folder's own color, keywords
+and hidden tags, which Live keeps in the folder's own `Ableton Folder Info` sidecar, stay while
+the build keeps the folder; a `Fourier|` tag on a folder rates nothing, and the harvest says so.
+A one-category build touches only that category's folders and the sets. A sidecar with a field
+Fourier doesn't read goes back whole only when every file it names is the same file at the same
+path; otherwise the build names it and keeps a copy in `~/.fourier/live-tags-kept`.
 `fourier review misfiles` marks files whose CLAP vector sits more than 0.4 closer to another
 category (`AUTO_MISFILE_MARGIN`); they act as Misfiled until you rate them.
 

@@ -287,17 +287,19 @@ def stopped_by_user() -> None:
 
 def user_errors() -> tuple:
     """The errors that mean a setting or a file of the user's is wrong (a config, a device
-    profile, a provider named there) or that something setup provides is missing (the CLAP
-    model): each says what and where, so it ends in its own message, with no bug report."""
+    profile, a provider named there, a device lock) or that something setup provides is
+    missing (the CLAP model): each says what and where, so it ends in its own message, with
+    no bug report."""
     from ..analysis.clap_features import ClapModelMissing
     from ..db.migrations import OlderHomeError
     from ..db.session import DuckDBHomeError
     from ..devices.loader import DeviceProfileError
     from ..metadata.providers import ProviderError
+    from ..packs.device_lock import LockClash
     from ..places import PlacesError
     from ..settings import ConfigError
     from ..taxonomy import TaxonomyError
-    return (ClapModelMissing, ConfigError, DeviceProfileError, DuckDBHomeError, OlderHomeError,
+    return (ClapModelMissing, ConfigError, DeviceProfileError, DuckDBHomeError, LockClash, OlderHomeError,
             PlacesError, ProviderError, TaxonomyError)
 
 

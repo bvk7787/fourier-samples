@@ -35,6 +35,8 @@ Upgrading from 0.1.2: run `fourier doctor` after the upgrade. A config line that
 - `fourier review rate <file> drop --set` (and `misfiled --set`, or a `scope` column in `review import`) rates a whole multisample set (#63).
 - `phrases.csv` lists each phrase's tempo and the key its pack states (#43, #50). The why log gives a reason for every file left out, and each build lists its leavers and joiners in `<stamp>.changes.csv` (#61).
 - `fourier verify` fails a master that breaks a build rule: copies left in, two notes on one C, oversized retunes, loop bar math, kit slots, ratings (#52, #69).
+- `fourier sync --preview`. Syncing a master preview to a device that locks its paths warns, and `--delete` from one refuses unless `--preview` is given.
+- `scripts/real_card_check.sh` (macOS) runs the card-sync scenarios on real FAT32 and exFAT disk images; run it before merging a sync change.
 
 ### Changed
 
@@ -55,6 +57,7 @@ Upgrading from 0.1.2: run `fourier doctor` after the upgrade. A config line that
 - Routing runs as named steps in one order, which `fourier why` also reads. Picks and routes don't change. `fourier why` numbers each rule where it acts, so drum_name and drum_folder appear in the order they run.
 - librosa 0.10.2 or later is required: 0.10.0 and 0.10.1 failed every conversion. The next build reads pitch again only for files cached as having no clear pitch.
 - CI installs from uv.lock (`uv sync --locked`) with a pinned uv and checks builds with a pinned twine. A release runs the fast tests before it publishes. A weekly job tests the dependency floors and the newest releases with `[clap]`, and Python 3.13 is tested.
+- README and sync's hints say `fourier render <device> --release vN` for devices that lock paths.
 
 ### Fixed
 
@@ -82,6 +85,12 @@ Upgrading from 0.1.2: run `fourier doctor` after the upgrade. A config line that
 - Help for `publish --from`, `tools audit --from`, `diff`, `render --card-dir` and `devices list` names the places Fourier actually reads.
 - The build spinner shows "checking and finishing" through verify instead of "0 of N categories".
 - A librosa that can't import part of itself no longer caches "no clear pitch", marks files unreadable or stores partial features: the step stops with one line. If you ran librosa 0.10.0 or 0.10.1, run `fourier tools analyze --only own --force` once.
+- A build keeps your own Live keywords and colors on master files and folders, following a file to its new folder or name. Writing a rating into a folder you colored or tagged in Live no longer drops the folder's color and tags. A stopped build keeps them for the next one in your home folder, and a tag file Fourier can't merge is set aside under `live-tags-kept/` with a warning.
+- A rating saved with `review rate` while a build reads Live's tags is no longer lost.
+- Audio cache entries, and the master files linked to them, are read-only, so an edit saved into a master file no longer carries into later builds.
+- `render --max-mb` counts the Squid's bank sets: banks past the budget are left out, with a line saying so.
+- `fourier sync` to an exFAT card no longer stops on a file with an accented name. It also removes the AppleDouble "._" files macOS leaves beside the folders it writes on a FAT or exFAT card (only real AppleDouble files beside Fourier's own files and folders), and never treats two render files as one because their names look alike.
+- A device lock holding two names a card opens as one file stops the render with both paths and the lock entries to drop, where the sync used to refuse every time.
 
 ## [0.1.2] - 2026-10-07
 

@@ -13,7 +13,7 @@ is always current.
 | | `doctor` | Shows what a build needs, what's missing, and roughly how long a first build takes |
 | Build and load | `build` | Scans, analyzes what's new, builds the master and verifies it (`CATEGORY`, `--dry-run`, `--resume`, `-j N`, `--no-scan`) |
 | | `render` | Converts the master or a release for one device (`--release vN`, `--dry-run`, `--check`, `--new-only`) |
-| | `sync` | Copies a render onto a mounted SD card (`--delete`, `--dry-run`, `--overwrite-changed`) |
+| | `sync` | Copies a render onto a mounted SD card (`--delete`, `--dry-run`, `--overwrite-changed`, `--preview`) |
 | Releases | `publish` | Cuts an immutable release from the master (`--dry-run`) |
 | | `releases` | Lists the releases on disk, which is latest, and each one's notes |
 | Look inside | `open` | Opens the master, a device's render, the releases, the logs, the home, or `config` (your fourier.toml) (`--print`: the path) |
@@ -127,6 +127,9 @@ last sync wrote it isn't read again.
 - `--delete` also removes files the render no longer has, but only unchanged files a sync put
   there, and only the folders that leaves empty. A file neither the render nor a sync made
   stops it.
+- Songs on the M8 load samples by path, so sync a release's render (`render m8_tracker
+  --release v1`). A preview of the master gets a warning, since the next build can move its
+  paths, and `--delete` refuses one unless you pass `--preview`.
 - Sync copies only a finished render. A render is written beside the previous one and replaces
   it once it finishes, so it needs room for both.
 

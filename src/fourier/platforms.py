@@ -172,8 +172,8 @@ def is_volume_root(path) -> bool:
 
 
 def copy_file_whole(src, dst, tmp_suffix: str = ".fourier-tmp") -> None:
-    """Copy one file's bytes (no extended attributes, so no "._" twins on a FAT/exFAT card)
-    and its times into dst through a hidden temporary file beside it, renamed into place: a
+    """Copy one file's bytes (no extended attributes; macOS still leaves a "._" twin on a
+    FAT or exFAT card, which the sync sweeps) and its times into dst through a hidden temporary file beside it, renamed into place: a
     copy that stops leaves dst as it was."""
     src, dst = Path(src), Path(dst)
     dst.parent.mkdir(parents=True, exist_ok=True)

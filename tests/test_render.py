@@ -199,11 +199,11 @@ def test_card_sync_copies_clean(tmp_path, monkeypatch):
     render = tmp_path / "FourierRenders" / "m8_tracker"
     (render / "01_KICKS" / "punchy").mkdir(parents=True)
     (render / "01_KICKS" / "punchy" / "a.wav").write_bytes(b"RIFFxxxxWAVE")
-    (render / "01_KICKS" / "punchy" / "._a.wav").write_bytes(b"junk")
+    (render / "01_KICKS" / "punchy" / "._a.wav").write_bytes(b"\x00\x05\x16\x07junk")
     R.write_render_marker(render, "m8_tracker")
     card = tmp_path / "CARD"
     (card / "Samples" / "Fourier" / "01_KICKS").mkdir(parents=True)
-    (card / "Samples" / "Fourier" / "01_KICKS" / "._old.wav").write_bytes(b"junk")
+    (card / "Samples" / "Fourier" / "01_KICKS" / "._old.wav").write_bytes(b"\x00\x05\x16\x07junk")
     r = CliRunner().invoke(main, ["--db", str(tmp_path / "lib.db"), "sync", "m8_tracker",
                                   str(card), "--from", str(render)])
     assert r.exit_code == 0, r.output

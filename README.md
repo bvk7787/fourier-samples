@@ -80,7 +80,8 @@ fourier setup                           # your samples, Sononym's database, devi
 fourier build                           # scan, analyze what's new, build and verify (resumable)
 fourier publish --notes "first set"     # releases/v1, which never changes
 fourier render digitakt_2 --release v1  # v1 for the device, its paths locked there
-fourier sync m8_tracker /Volumes/M8     # or onto the M8's card, after rendering for it
+fourier render m8_tracker --release v1  # and for the M8,
+fourier sync m8_tracker /Volumes/M8     # onto its card
 ```
 
 New to Terminal? [Getting started on a Mac](https://github.com/bvk7787/fourier-samples/blob/main/docs/start.md)

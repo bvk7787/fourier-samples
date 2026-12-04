@@ -26,6 +26,8 @@ A change that touches one sensitive file is sensitive as a whole. The sensitive 
 ones where a bug costs something that can't be rebuilt: a device's audio, a release, the
 user's master, or the database's analysis. A change to verify, which gates the swap and
 publish, is proven by `tests/test_verify_boundary.py` and `tests/test_verify_mutations.py`.
+Before a change to sync merges, `scripts/real_card_check.sh` runs its scenarios on real FAT32
+and exFAT disk images on a Mac, and its output goes in the pull request.
 
 ## Finders and verifiers
 

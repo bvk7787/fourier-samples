@@ -445,6 +445,24 @@ def test_a_bank_set_stops_at_99(tmp_path):
     assert len(banks) == 99 and banks[-1] == {1: ["DRUMLOOPS/f/b196.wav"], 2: ["DRUMLOOPS/f/b197.wav"]}
 
 
+def test_max_mb_counts_the_bank_sets(rendered, tmp_path):
+    """--max-mb caps the whole image: the banks get what the Pool's files leave, and the bank
+    that would pass the cap is left out with every one after it, and a line says so."""
+    master, out, r, _lines = rendered
+    size = lambda d, glob: sum(p.stat().st_size for p in _dev().render_folder(d).glob(glob))
+    pool, full = size(out, "Pool/**/*.wav"), size(out, "**/*.wav")
+    cap = (pool + (full - pool) / 2) / 2**20
+    lines: list[str] = []
+    got = R.render_master_to_device(master, _dev(), tmp_path / "cap", max_mb=cap, log=lines.append)
+    assert size(tmp_path / "cap", "**/*.wav") <= cap * 2**20
+    assert size(tmp_path / "cap", "Pool/**/*.wav") == pool
+    assert 0 < got["banks"]["banks"] < r["banks"]["banks"]
+    assert any("--max-mb is spent" in m for m in lines), lines
+    for s in _dev().render_folder(tmp_path / "cap").glob("Set *"):     # no bank missing between
+        ns = sorted(int(b.name.split()[1]) for b in s.glob("Bank *"))
+        assert ns == list(range(1, len(ns) + 1)), (s, ns)
+
+
 def test_the_templates_file_is_checked(tmp_path):
     f = tmp_path / "t.yaml"
     for bad, why in (("X: {set: F-TooLongName, bank: X, channels: {1: {role: break}}}", "set"),
@@ -719,7 +737,7 @@ def test_finder_files_dont_keep_a_set_the_render_dropped(tmp_path, stick):
     alm, render = stick
     assert _sync(tmp_path, alm, render).exit_code == 0
     (alm / "Set F-Jungle" / ".DS_Store").write_bytes(b"finder")
-    (alm / "Set F-Jungle" / "._Bank 1").write_bytes(b"finder")
+    (alm / "Set F-Jungle" / "._Bank 1").write_bytes(b"\x00\x05\x16\x07finder")
     _drop(render, "Set F-Jungle")
     r = _sync(tmp_path, alm, render, "--delete")
     assert r.exit_code == 0, r.output

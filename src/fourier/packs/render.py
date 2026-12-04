@@ -444,7 +444,8 @@ def settle_lock(base, device_id: str | None, lock_dir=None, act: bool = True) ->
                              "a render or sync saves it first, and this preview counts it saved."))
     raise LockNotSaved(
         f"{base} holds a render of {rel} whose device lock was never saved, and {device_id}'s "
-        f"lock has changed since, so its new paths aren't reserved: render {device_id} again")
+        f"lock has changed since, so its new paths aren't reserved: render {device_id} again "
+        f"(`fourier render {device_id} --release {marker.get('release') or 'vN'}`)")
 
 
 def render_folder(device, out_dir) -> Path:
@@ -1029,7 +1030,8 @@ def _render_into(master, device, base, stage, max_mb, log, lock, release):
     if device.bank_sets and not failed:
         from .squid import write_banks
         banks = write_banks(master, stage, {f.master: a.paths[f.key] for f in files
-                                            if f.key in written}, device, log)
+                                            if f.key in written}, device, log,
+                            budget=None if budget is None else max(0, budget - total))
     if lock:
         log(f"  lock: {len(a.kept)} locked paths kept, {len(a.new)} new, {len(a.retired)} retired "
             f"(kept on the card), {len(a.changed)} with changed audio ({kept_orig} rendered from "

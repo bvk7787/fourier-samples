@@ -193,12 +193,12 @@ def test_the_key_finds_every_spelling_a_card_may_fold(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("fs,card_name,render_name", [
     ("exfat", "бас.wav", "Бас.wav"), ("exfat", "šum.wav", "Šum.wav"), ("exfat", "écho.wav", "Écho.wav"),
-    ("exfat", "k\u0131ck.wav", "Kick.wav"), ("fat", "écho.wav", "Écho.wav")])
+    ("fat", "écho.wav", "Écho.wav")])
 def test_a_users_file_the_card_folds_onto_the_renders_is_left(tmp_path, monkeypatch, fs,
                                                                card_name, render_name):
-    """exFAT (M8 cards) and case-insensitive APFS fold all of Unicode: the user's бас.wav is the
-    render's Бас.wav there, so it's the user's file, left alone, never a fresh copy that the
-    card would write over it."""
+    """exFAT (M8 cards over 32 GB) folds Cyrillic, Latin-1 and Latin Extended-A, as macOS's
+    driver showed on a real volume: the user's бас.wav is the render's Бас.wav there, so it's
+    the user's file, left alone, never a fresh copy that the card would write over it."""
     import hashlib
 
     from .squid_module_sim import fat_card
@@ -367,3 +367,34 @@ def test_places_compare_as_the_disk_does(tmp_path, monkeypatch, case_insensitive
     assert places.library_root_of(str(home / "music" / "SAMPLES" / "Acme" / "k.wav")) == str(lib)
     safety.check_master_dir("~/Music/FourierCurated")
     places.reset()
+
+
+def test_the_sweep_takes_only_apple_double_twins_of_fouriers_folders(tmp_path):
+    """A "._" file goes only when it is an AppleDouble twin (its first bytes), and a folder's
+    twin only while the folder is Fourier's and there: a user's file named "._kick.wav", the
+    twin of a set no longer there and the twins of the user's folders all stay."""
+    dest = tmp_path / "ALM022"
+    twin = safety.APPLE_DOUBLE + b"\0" * 28
+    for d in ("Pool/Fourier", "Pool/Mine", "Set F-Kit/Bank 1", "Set F-Kit/Mine"):
+        (dest / d).mkdir(parents=True)
+    for f, data in (("Pool/._Fourier", twin), ("Pool/._Mine", twin), ("Pool/Fourier/._a.wav", twin),
+                    ("Pool/Fourier/._kick.wav", b"RIFF the user's sample"), ("._Set F-Kit", twin),
+                    ("._Set F-Gone", twin), ("._Set F-Kit2", b"the user's"),
+                    ("Set F-Kit/._Bank 1", twin), ("Set F-Kit/._Mine", twin)):
+        (dest / f).write_bytes(data)
+    plan = safety.SyncPlan("squid_salmple", tmp_path / "render", dest, tmp_path, {}, False,
+                           ("Pool/Fourier",))
+    plan.sets, plan.banks = {"Set F-Kit", "Set F-Gone", "Set F-Kit2"}, {"Set F-Kit/Bank 1"}
+    assert plan.junk() == ["._Set F-Kit", "Pool/._Fourier", "Pool/Fourier/._a.wav",
+                           "Set F-Kit/._Bank 1"]
+
+
+def test_a_name_a_disk_keeps_apart_is_never_removed_for_another(tmp_path):
+    """remove_card_file tries the precomposed spelling only for a name the card still lists
+    (macOS's exFAT): on a disk that keeps the two spellings apart, Café.wav stays when the
+    decomposed one, not there, is removed."""
+    import unicodedata
+    nfc = tmp_path / unicodedata.normalize("NFC", "Café.wav")
+    nfc.write_bytes(b"the user's")
+    assert safety.remove_card_file(tmp_path / unicodedata.normalize("NFD", "Café.wav")) is False
+    assert nfc.read_bytes() == b"the user's"
