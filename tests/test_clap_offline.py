@@ -4,6 +4,7 @@ Transformers' safetensors conversion off, and stops when it isn't there (only se
 downloads it). Every test here fails any socket connection."""
 import importlib.util
 import logging
+import os
 import socket
 import sys
 import types
@@ -126,16 +127,19 @@ def test_setup_and_doctor_find_the_model_without_the_hub(hf_cache, no_network, m
     assert S.clap_model_cached() and not E.clap_model_missing()
 
 
-@pytest.mark.skipif(not (importlib.util.find_spec("transformers") and importlib.util.find_spec("torch")
-                         and CF.cached_snapshot()),
-                    reason="needs the [clap] extra and the downloaded model")
-def test_the_real_model_loads_with_no_network(no_network, monkeypatch):
-    CF._load_model_and_processor.cache_clear()
-    try:
-        model, processor, device = CF._load_model_and_processor()
-        assert model is not None and processor is not None
-    finally:
-        CF._load_model_and_processor.cache_clear()
+# a Hugging Face cache holding the pinned model, which full.yml's weekly job downloads; the
+# suite otherwise never reads the machine's own cache (conftest.py)
+REAL_HF_CACHE = os.environ.get("FOURIER_TEST_HF_CACHE")
+
+
+@pytest.mark.skipif(not REAL_HF_CACHE, reason="needs FOURIER_TEST_HF_CACHE, a Hugging Face cache "
+                                              "with the pinned CLAP model, and the [clap] extra")
+def test_the_real_model_loads_with_no_network(hf_cache, no_network, monkeypatch):
+    assert importlib.util.find_spec("transformers") and importlib.util.find_spec("torch")
+    monkeypatch.setenv("HF_HUB_CACHE", REAL_HF_CACHE)
+    assert CF.cached_snapshot(), f"the pinned revision isn't in {REAL_HF_CACHE}"
+    model, processor, device = CF._load_model_and_processor()     # (hf_cache clears it after)
+    assert model is not None and processor is not None
 
 
 def test_setup_downloads_the_model_with_one_progress_bar(hf_cache, monkeypatch, capsys):

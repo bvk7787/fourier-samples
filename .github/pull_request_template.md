@@ -2,6 +2,15 @@
 
 <!-- What and why. Link the issue if there is one. -->
 
+## Acceptance line
+
+<!-- The line of docs/acceptance.md this adds, edits or proves (A1, A2, ...), or "none" and why. -->
+
+## Risk and how to revert
+
+<!-- What could break, and for whom; whether it touches a sensitive path (docs/review.md).
+How to undo it: a revert of this pull request, or what else a revert needs. -->
+
 ## Checks
 
 - [ ] Tests run (`pytest -q -n auto tests`), and a behavior change comes with a test

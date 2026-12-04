@@ -198,6 +198,45 @@ def test_own_roots_store_nothing_for_a_file_that_cant_be_read(db):
     assert enrich._root_job((3, paths[3]))[2] is False
 
 
+# A broken install (a librosa that can't import a module of its own, as 0.10.0 and 0.10.1 can't
+# without pkg_resources) stops a step: nothing is stored as read, or read with no value
+def _no_module(*a, **k):
+    raise ModuleNotFoundError("No module named 'pkg_resources'")
+
+
+def test_own_roots_stop_on_a_broken_install(db, monkeypatch):
+    from fourier.packs import curate
+    paths = _files(db)
+    monkeypatch.setattr(curate, "_detect_pitch", _no_module)
+    with pytest.raises(ImportError):
+        enrich._root_job((1, paths[1]))
+
+
+def test_the_librosa_step_stops_on_a_part_of_librosa_it_cant_import(db, monkeypatch):
+    import sys
+
+    import librosa
+    from fourier.analysis.librosa_features import compute_features
+    paths = _files(db)
+    monkeypatch.delattr(librosa, "onset", raising=False)     # imported again on first use...
+    monkeypatch.setitem(sys.modules, "librosa.onset", None)  # ...which fails
+    with pytest.raises(ImportError, match="librosa can't be imported"):
+        compute_features(paths[1])
+
+
+def test_the_quality_step_marks_nothing_unreadable_on_a_broken_install(db, monkeypatch):
+    from click.testing import CliRunner
+
+    from fourier.analysis import librosa_features
+    from fourier.cli import main
+    paths = _files(db)
+    _samples({1: paths[1]})
+    monkeypatch.delattr(librosa_features, "flat_top_share")
+    r = CliRunner().invoke(main, ["--db", str(db / "t.db"), "tools", "analyze", "--only", "quality"])
+    assert r.exit_code != 0 and "unreadable" not in r.output
+    assert _col("clip_rule") == {1: None}                      # not marked read
+
+
 def test_worker_counts_follow_the_machine(monkeypatch):
     monkeypatch.setattr(os, "cpu_count", lambda: 2)
     assert enrich._workers(None, 6) == 2 and enrich._workers(None, 4) == 2

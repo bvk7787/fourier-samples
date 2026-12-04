@@ -137,17 +137,25 @@ def compute_features(path: str | Path, sr: int = _SR) -> dict:
 
     Returns:
         Dict with keys matching SampleFeatures column names.
-        Returns an empty dict on any error (caller decides how to handle).
+        Returns an empty dict when the file can't be read (caller decides how to handle).
+        Raises ImportError when librosa, or a part of it used here, can't be imported: a
+        broken install stops the step, and no row is stored without those features.
 
     Keys returned on success: those in the module docstring, each a float.
     """
+    import numpy as np
     try:
         import librosa
-        import numpy as np
-    except ImportError:
+        # librosa imports these on first use: each feature below would otherwise catch the
+        # ImportError and leave its feature out of a row that is never computed again
+        import librosa.beat
+        import librosa.core
+        import librosa.decompose
+        import librosa.feature
+        import librosa.onset
+    except ImportError as e:
         from .. import REINSTALL
-        log.error(f"librosa can't be imported: {REINSTALL}")
-        return {}
+        raise ImportError(f"librosa can't be imported ({e}): {REINSTALL}") from e
 
     path = Path(path)
     if not path.exists():

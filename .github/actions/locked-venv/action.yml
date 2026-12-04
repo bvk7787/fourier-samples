@@ -3,13 +3,20 @@ description: Python, a venv on PATH with the uv.lock versions (core + dev), prec
 inputs:
   python-version:
     required: true
+  enable-cache:
+    description: setup-uv's uv cache ("false" where a run publishes)
+    required: false
+    default: "auto"
 runs:
   using: composite
   steps:
     - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
         python-version: ${{ inputs.python-version }}
-        cache: pip
+    - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        version: "0.11.32"
+        enable-cache: ${{ inputs.enable-cache }}
     # the versions in uv.lock: the synthetic golden's audio holds only for these (CLAP and torch
     # left out: the tests use a stand-in). The venv goes on PATH for every later step, so the
     # tests' subprocesses find the same packages as pytest (on a macOS runner a child of the
@@ -17,13 +24,8 @@ runs:
     - name: Install (locked versions; core + dev)
       shell: bash
       run: |
-        python -m venv "$RUNNER_TEMP/venv"
+        UV_PROJECT_ENVIRONMENT="$RUNNER_TEMP/venv" uv sync --locked --extra dev --python "$(command -v python)"
         echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
-        . "$RUNNER_TEMP/venv/bin/activate"
-        python -m pip install --upgrade pip uv
-        uv export --frozen --no-hashes --extra dev --no-emit-project > "$RUNNER_TEMP/requirements.lock.txt"
-        python -m pip install -r "$RUNNER_TEMP/requirements.lock.txt"
-        python -m pip install -e . --no-deps
     # a package may ship a file that doesn't compile (an old example, a template): a warning
     - name: Precompile the venv and the checkout
       shell: bash

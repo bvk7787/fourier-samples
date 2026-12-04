@@ -620,7 +620,7 @@ stretch = [
 requires-dist = [
     { name = "click", specifier = ">=8.1" },
     { name = "duckdb", specifier = ">=0.10" },
-    { name = "librosa", specifier = ">=0.10" },
+    { name = "librosa", specifier = ">=0.10.2" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.11" },
     { name = "numpy", specifier = ">=1.26" },
     { name = "pypdfium2", marker = "extra == 'dev'", specifier = ">=4.0" },

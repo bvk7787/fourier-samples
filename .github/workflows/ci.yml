@@ -71,7 +71,8 @@ jobs:
 
   package:
     # what `pip install` gives a user: the sdist and wheel build, their metadata passes twine,
-    # and the wheel installed with its declared dependencies (no checkout, no [clap]) runs
+    # and the wheel installed with its declared dependencies (no checkout, no [clap]) runs.
+    # The install is unlocked on purpose: it gets the newest releases, as a user does
     name: package (build, install, run)
     if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
@@ -84,18 +85,21 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
       - name: Build the sdist and wheel
         run: |
-          python -m pip install --upgrade pip uv
           uv build
           ls -l dist
       - name: Check the metadata
-        run: uvx twine check --strict dist/*
+        run: uv tool run twine==7.0.0 check --strict dist/*
       - name: Check what the wheel holds
         run: |
           python -m zipfile -l dist/*.whl > "$RUNNER_TEMP/wheel.txt"
           for f in fourier/__main__.py fourier/demo.py fourier/_config/taxonomy.yaml \
-                   fourier/_config/devices/m8_tracker.yaml licenses/LICENSE licenses/NOTICE; do
+                   fourier/_config/devices/m8_tracker.yaml licenses/LICENSE licenses/NOTICE \
+                   licenses/THIRD_PARTY_NOTICES.md; do
             grep -q "$f" "$RUNNER_TEMP/wheel.txt" || { echo "missing from the wheel: $f"; exit 1; }
           done
       - name: Install the wheel into a clean venv
