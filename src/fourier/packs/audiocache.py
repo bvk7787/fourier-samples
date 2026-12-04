@@ -6,7 +6,10 @@ result under ~/.fourier/cache/audio, keyed by the source file (path, size, mtime
 processing argument, and a fingerprint of the DSP code itself (the source of
 curate.audio._process_audio and every function and constant it reaches), so any DSP change
 misses the cache on its own. A hit is hardlinked into the build (same volume: no copy, no
-extra space); a "too quiet" verdict is cached too.
+extra space); a "too quiet" verdict is cached too. An entry and the master files linked to it
+share their audio, so both are read-only (CACHE_MODE): an edit saved into a master file in
+place would change the cache, and every later build would reuse it. Fourier's own passes over
+a master file write a new file and rename it over the old one.
 
 Pruning drops entries no master links to any more (link count 1) that weren't used (access
 time) for PRUNE_DAYS. FOURIER_NO_AUDIO_CACHE=1 turns the cache off.
@@ -26,6 +29,7 @@ PRUNE_DAYS = 14
 # RMS clamp, output subtype): those steps aren't in dsp_fingerprint
 EXPORT_VERSION = 1
 _FP = None
+CACHE_MODE = 0o444          # as render.CACHE_MODE
 
 
 def cache_dir() -> Path:
@@ -111,9 +115,11 @@ def lookup(k, out: Path):
     if not wav.exists():
         return None
     try:
+        os.chmod(wav, CACHE_MODE)       # an entry an older version cached
         os.link(wav, out)
-    except OSError:
+    except OSError:                     # a copy: writable, as an unlinked file is
         shutil.copy2(wav, out)
+        os.chmod(out, 0o644)
     _touch(wav)
     return "hit"
 
@@ -136,6 +142,7 @@ def store(k, out: Path | None):
             os.link(out, tmp)
         except OSError:
             shutil.copy2(out, tmp)
+        os.chmod(tmp, CACHE_MODE)       # out too, when it's a link
         os.replace(tmp, wav)
     except OSError:
         pass

@@ -40,6 +40,41 @@ def test_store_then_hit_links(tmp_path):
     assert out2.read_bytes() == b"processed"
 
 
+def test_a_cached_file_and_the_master_files_linked_to_it_are_read_only(tmp_path):
+    """They share their audio: an edit saved into a master file in place would change the
+    cache, and every later build would reuse it."""
+    import stat
+    mode = lambda p: stat.S_IMODE(os.stat(p).st_mode)
+    src = tmp_path / "a.wav"; src.write_bytes(b"x")
+    k = A.key(str(src), kind="oneshot")
+    out1 = tmp_path / "b1" / "a.wav"; out1.parent.mkdir(); out1.write_bytes(b"processed")
+    A.store(k, out1)
+    cached = A._path(k).with_suffix(".wav")
+    assert mode(cached) == mode(out1) == 0o444
+    out2 = tmp_path / "b2" / "a.wav"; out2.parent.mkdir()
+    os.chmod(cached, 0o644)                      # as an older version stored it
+    assert A.lookup(k, out2) == "hit"
+    assert mode(cached) == mode(out2) == 0o444
+
+
+def test_the_passes_over_a_master_file_leave_the_cache_alone(tmp_path):
+    """A pass that changes a master file (leveling here) writes a new one in its place: the
+    cached audio stays as it was."""
+    import numpy as np
+    import soundfile as sf
+    from fourier.packs.curate.audio import _level_folder
+    kroot, entries = tmp_path / "PADS", []
+    for i, amp in enumerate((0.05, 0.3, 0.3, 0.3)):            # the first 15 dB under the rest
+        p = kroot / "fam" / f"p{i}.wav"; p.parent.mkdir(parents=True, exist_ok=True)
+        sf.write(str(p), amp * np.sin(np.arange(44100) / 20.0), 44100, subtype="PCM_16")
+        A.store(A.key(str(p), n=i), p)
+        entries.append({"out": f"fam/p{i}.wav"})
+    cached = A._path(A.key(str(kroot / "fam" / "p0.wav"), n=0)).with_suffix(".wav")
+    before = cached.read_bytes()
+    assert _level_folder(kroot, entries) >= 1
+    assert cached.read_bytes() == before and not os.path.samefile(cached, kroot / "fam" / "p0.wav")
+
+
 def test_quiet_verdict_cached(tmp_path):
     src = tmp_path / "q.wav"; src.write_bytes(b"x")
     k = A.key(str(src), kind="oneshot")
