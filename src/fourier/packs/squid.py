@@ -40,6 +40,7 @@ saves.
 from __future__ import annotations
 
 import os
+import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -413,50 +414,67 @@ def _slot(t: Template, ch: int, paths: list[str], stage: Path, pool: dict[str, s
     return np.concatenate(parts), hit_cues(map(len, parts)), Path(pool[paths[0]]).name
 
 
-def write_banks(master, stage, pool: dict[str, str], device, log=print, templates=None) -> dict:
+def write_banks(master, stage, pool: dict[str, str], device, log=print, templates=None,
+                budget=None) -> dict:
     """Every template's bank set into stage (the render being written), from the Pool files
-    it already holds (pool: {master path: render path}). Returns {sets, banks, files, mb}."""
+    it already holds (pool: {master path: render path}). budget: the bytes the banks may take
+    (render's --max-mb, less the Pool's files); the bank that would pass it is left out with
+    every one after it, and a line says so. Returns {sets, banks, files, mb}."""
     templates = load_templates() if templates is None else templates
     man = manifests.read(Path(master) / "manifest.json")
     stage = Path(stage)
     sets = banks = files = size = 0
     alike_banks = []
+    spent = None                # the first bank the budget left out
     for t in templates:
+        if spent:
+            break
         filled = fill(t, man, set(pool))
         if not filled:
             log(f"  {t.folder}: nothing in the master fills a bank")
             continue
-        sets += 1
         empty: dict[int, int] = {}
+        kept = 0
         for n, bank in enumerate(filled, 1):
             bdir = stage / t.folder / f"Bank {n}"
             bdir.mkdir(parents=True)
             (bdir / "info.txt").write_bytes(f"{t.bank} {n:02d}".encode("ascii"))
-            for chan in t.channels:
-                if chan not in bank:
-                    empty[chan] = empty.get(chan, 0) + 1
-            names = []
+            names, n_files, n_bytes = [], 0, 0
             for ch, paths in bank.items():
                 samples, cues, name = _slot(t, ch, paths, stage, pool, SM.wav_markers)
                 dest = bdir / str(ch) / name
                 dest.parent.mkdir()
                 SM.write_wav(dest, samples, channel(t, ch, len(samples), cues))
                 names.append(name)
-                files += 1
-                size += os.path.getsize(dest)
+                n_files += 1
+                n_bytes += os.path.getsize(dest)
             for ch in range(1, 9):              # an unused one empty, at the bank's top (p.22's
                 if ch not in bank:              # Chan-00x), so a LOAD clears the last bank's
                     dest = bdir / EMPTY_NAME.format(ch)
                     SM.write_wav(dest, np.zeros(0, np.int16), empty_channel(ch))
-                    files += 1
-                    size += os.path.getsize(dest)
+                    n_files += 1
+                    n_bytes += os.path.getsize(dest)
+            if budget is not None and size + n_bytes > budget:
+                shutil.rmtree(bdir)
+                spent = f"{t.folder}/Bank {n}"
+                break
+            files, size, kept = files + n_files, size + n_bytes, kept + 1
+            for chan in t.channels:
+                if chan not in bank:
+                    empty[chan] = empty.get(chan, 0) + 1
             if device.shown_name_length and alike(names, device.shown_name_length):
                 alike_banks.append(f"{t.folder}/Bank {n}")
-        banks += len(filled)
-        log(f"  {t.folder}: {len(filled)} bank{'' if len(filled) == 1 else 's'}")
+        if not kept:
+            (stage / t.folder).rmdir()
+            continue
+        sets += 1
+        banks += kept
+        log(f"  {t.folder}: {kept} bank{'' if kept == 1 else 's'}")
         for ch, k in sorted(empty.items()):
             log(f"  {t.folder}: channel {ch} ({t.channels[ch]['role']}) left empty in {k} of "
-                f"{len(filled)} banks: the master has nothing for it")
+                f"{kept} banks: the master has nothing for it")
+    if spent:
+        log(f"  WARNING: --max-mb is spent, so the banks from {spent} on are left out")
     if alike_banks:
         log(f"  WARN {len(alike_banks):,} bank{' holds' if len(alike_banks) == 1 else 's hold'} names that "
             f"look alike in the {device.shown_name_length} characters the device shows "

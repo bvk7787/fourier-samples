@@ -21,7 +21,7 @@ from .build import _run_verify
 @click.option("--out", "out_dir", default=None,
               help="Output dir (default: [output] renders, else FourierRenders beside the master)")
 @click.option("--max-mb", default=None, type=float,
-              help="Cap the rendered image size in MB (default: full)")
+              help="Cap the rendered image size in MB, bank sets included (default: full)")
 @click.option("--check", is_flag=True, default=False,
               help="Only check the on-card paths against the device's path-length limit")
 @click.option("--card-dir", default=None,
@@ -263,7 +263,11 @@ def _new_only(device_id, release, out_dir, base, again="") -> None:
 @click.option("--dry-run", is_flag=True, default=False, help="Show what would be copied")
 @click.option("--force", is_flag=True, default=False,
               help="Sync into VOLUME even when it isn't a mounted card or drive (a folder you chose)")
-def sync(device_id, volume, render_dir, delete, dry_run, force, overwrite_changed=False):
+@click.option("--preview", is_flag=True, default=False,
+              help="Sync a render of the master (no --release) to a device that locks its paths "
+                   "without the warning, and with --delete")
+def sync(device_id, volume, render_dir, delete, dry_run, force, overwrite_changed=False,
+         preview=False):
     """Copy a device render onto a mounted card, such as the M8's SD card.
 
     VOLUME must be where the card is mounted (/Volumes/M8, /media/<you>/M8), or a card an
@@ -287,6 +291,10 @@ def sync(device_id, volume, render_dir, delete, dry_run, force, overwrite_change
     --delete removes only files a sync wrote that are unchanged, and the folders that leaves
     empty.
 
+    A render of the master (no --release) for a device that locks its paths gets a warning:
+    songs on the device load samples by path, and the next build can move a preview's paths.
+    --delete refuses one unless --preview is given.
+
     \b
       fourier sync m8_tracker /Volumes/M8
       fourier sync squid_salmple /Volumes/SQUID
@@ -308,7 +316,8 @@ def sync(device_id, volume, render_dir, delete, dry_run, force, overwrite_change
         stop(str(e))
     import shlex
     again = " ".join(shlex.quote(x) for x in ["fourier", "sync", device_id, volume]
-                     + (["--from", render_dir] if render_dir else []) + (["--delete"] if delete else []))
+                     + (["--from", render_dir] if render_dir else []) + (["--delete"] if delete else [])
+                     + (["--preview"] if preview else []))
     # where render put it: paths.root inside the renders folder, as on the card
     render_dir = str(dev.render_folder(render_dir or _renders_dir(device_id)))
     if not dry_run:                 # the render it reads and the lock it may settle; the card below
@@ -318,20 +327,20 @@ def sync(device_id, volume, render_dir, delete, dry_run, force, overwrite_change
     note = recover_render(render_dir, act=not dry_run)
     if note and dry_run:
         stop(f"{note.replace(' goes', ' would go')} Run the sync without --dry-run (it does "
-             f"that first), or `fourier render {device_id}`.")
+             f"that first), or `{_render_hint(dev, device_id)}`.")
     if note:
         console.print(note, markup=False, highlight=False, soft_wrap=True)
     if not _os.path.exists(render_dir):
-        stop(f"no render yet: run `fourier render {device_id}` (it writes {render_dir})")
+        stop(f"no render yet: run `{_render_hint(dev, device_id)}` (it writes {render_dir})")
     problem = render_problem(render_dir)
     if problem:
-        stop(f"{problem}. Nothing was copied: run `fourier render {device_id}` and sync once it "
-             f"finishes.")
+        stop(f"{problem}. Nothing was copied: run `{_render_hint(dev, device_id)}` and sync once "
+             f"it finishes.")
     marker = read_render_marker(render_dir) or {}
     if marker.get("device") and marker["device"] != device_id:
         stop(f"{render_dir} is a render for {marker['device']}. Nothing was copied: sync it with "
              f"`fourier sync {marker['device']}`, or render {device_id} with "
-             f"`fourier render {device_id}`.")
+             f"`{_render_hint(dev, device_id)}`.")
     # a release render stopped before it saved its device lock: save it, or stop
     from ..packs.render import LockNotSaved, settle_lock
     try:
@@ -365,6 +374,16 @@ def sync(device_id, volume, render_dir, delete, dry_run, force, overwrite_change
         dest = str(check_card_dest(dest, volume, render_dir, delete, device_id, roots))
     except UnsafePath as e:
         stop(str(e))
+    if dev.locks and not marker.get("release") and not preview:
+        why = (f"{render_dir} is a preview of the master, with no release. Songs on the "
+               f"{dev.name} load samples by path, and the next build can move a preview's paths; "
+               f"a release keeps them (`{_render_hint(dev, device_id)}`).")
+        if delete:
+            stop(f"{why} --delete would remove the files a song loads once a preview moved them. "
+                 f"Nothing was copied: sync a release's render, or pass --preview to sync this "
+                 f"one with --delete.")
+        console.print(f"WARNING: {why}", style="yellow", markup=False, highlight=False,
+                      soft_wrap=True)
     if not dry_run:
         hold_home(outputs=(dest,))     # a second sync to this card stops
     try:
@@ -496,6 +515,20 @@ def _sync_report(plan, again: str, dry_run: bool = False) -> bool:
                       f"audio; without it they stay as they are.", style="red", markup=False,
                       highlight=False, soft_wrap=True)
     return bool(plan.conflicts or plan.unknown or plan.differ)
+
+
+def _render_hint(dev, device_id) -> str:
+    """The render a sync message points to: for a device that locks its paths, a release (the
+    latest one, else v1), since its songs load samples by path and only a release keeps them."""
+    if not dev.locks:
+        return f"fourier render {device_id}"
+    from pathlib import Path
+    from ..packs.releases import RELEASES_ROOT
+    try:
+        latest = Path(RELEASES_ROOT, "LATEST.txt").read_text().strip()
+    except OSError:
+        latest = ""
+    return f"fourier render {device_id} --release {latest or 'v1'}"
 
 
 def _load_how(dev) -> str:

@@ -485,7 +485,7 @@ def test_sync_before_any_render_says_to_render(tmp_path):
     b = Sandbox(tmp_path)
     b.run("setup", "--yes", "--library", str(b.lib), "--device", "m8_tracker", "--no-clap")
     out = _flat(b.run("sync", "m8_tracker", str(tmp_path / "card"), ok=False))
-    assert "no render yet: run `fourier render m8_tracker`" in out
+    assert "no render yet: run `fourier render m8_tracker --release v1`" in out
 
 
 def test_config_show_is_readable(tmp_path):
