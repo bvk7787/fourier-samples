@@ -5,7 +5,7 @@ import sys
 
 import click
 
-from ._app import _table_cols, console, log, main, say_plain  # noqa: F401
+from ._app import console, main, say_plain
 from .build import _print_scorecard
 
 

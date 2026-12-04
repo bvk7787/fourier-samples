@@ -10,8 +10,9 @@ from fourier.cli import main
 from fourier.cli import review as RV
 from fourier.packs.ratings import (
     LIVE_USER_XMP, MANUAL_STAMP, drop_set, find_rateable, harvest, keep_pins, load_store,
-    misfiled_map, move_targets, read_folder_tags, scorecard,
+    misfiled_map, scorecard,
 )
+from helpers import move_targets, read_folder_tags
 
 LIB = "/lib/SampleLibrary/Northwind/Pack One"
 ENTRIES = {"KICKS": [("round", "Tone_Kick_01.wav", f"{LIB}/Tone Kick 01.wav"),

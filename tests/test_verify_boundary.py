@@ -36,7 +36,7 @@ def test_verify_imports_nothing_of_the_builds_logic():
 
 def test_the_check_sees_a_forbidden_import(tmp_path):
     p = tmp_path / "x.py"
-    p.write_text("from ..curate import _is_ir\nfrom .. import naming\nimport fourier.metadata.names\n")
+    p.write_text("from ..curate import is_ir\nfrom .. import naming\nimport fourier.metadata.names\n")
     assert {"fourier.packs.curate", "fourier.packs.naming", "fourier.metadata.names"} <= imports(p)
 
 

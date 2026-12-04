@@ -164,8 +164,11 @@ Set F-Kit/  Set F-Melody/  Set F-Brk5/                     the other templates
   fade. Breaks (`DRUMLOOPS`, `SLICE`) carry markers on their beat grid from sample 0, before
   the audio as editors write them, which the Squid turns into one cue set per beat (every 2nd
   beat past 64).
-- **The banks** come from `config/squid_templates.yaml`, one bank set per template, up to 99
-  banks each. Each channel starts from the Squid's defaults at the speed the module saves
+- **The banks** come from the templates file, one bank set per template, up to 99 banks each:
+  yours, `~/.config/fourier/squid_templates.yaml`, when it's there, else the package's
+  (`config/squid_templates.yaml`). Like device profiles, a `squid_templates.yaml` in a
+  `$FOURIER_DEVICES` folder comes first, and `FOURIER_DEVICES=none` uses the package's. `fourier devices show squid_salmple` and each render name the
+  file in use. Each channel starts from the Squid's defaults at the speed the module saves
   (32750), and the template sets only what it lists:
 
   | Template | Channels | CV 1 | CV 2 | CV 3 |
@@ -185,10 +188,12 @@ Set F-Kit/  Set F-Melody/  Set F-Brk5/                     the other templates
   an empty `Bank N/chan-00N.wav` with no numbered folder, the way the module's own saves hold
   an empty channel, so loading the bank clears what the last bank left there.
 
-  Edit the file to change a template; the next render writes it. The same master always
-  gives the same banks. Names are plain ASCII (`Café` is `Cafe`), as the Squid's screen is. It
-  shows 8 characters of a name, and the render warns when two files in one folder or bank look
-  alike that far.
+  To change a template, copy the package's file (`fourier devices show squid_salmple` names it)
+  to `~/.config/fourier/squid_templates.yaml` and edit the copy; the next render writes it. A
+  mistake in it stops the render with one line naming the file and the template, or the line of a
+  YAML error. The same master always gives the same banks. Names are plain ASCII (`Café` is
+  `Cafe`), as the Squid's screen is. It shows 8 characters of a name, and the render warns when
+  two files in one folder or bank look alike that far.
 - **Nothing is locked.** The Squid copies a bank into its memory, so a release render records
   no paths and `--new-only` doesn't apply.
 - **`fourier tools squid-check <path>`** reads a stick, its `ALM022` folder, a render or one WAV
@@ -196,7 +201,10 @@ Set F-Kit/  Set F-Melody/  Set F-Brk5/                     the other templates
   with the names the Squid shows, then each problem with the manual page or firmware note it
   comes from: ERROR when the Squid would ignore or lose something, WARN when what it does is
   unknown or likely surprising, INFO when it's worth knowing. `--json` gives the full report;
-  it exits 1 on any ERROR.
+  it exits 1 on any ERROR. The 11 s a channel holds and the 8 characters a name shows are the
+  profile's (`audio.max_duration_s`, `paths.shown_name_length`): a `squid_salmple` profile of
+  your own that overrides them changes what the render's banks hold and what the check holds
+  files to.
 
 `fourier sync squid_salmple /Volumes/SQUID` copies the render into `Pool/Fourier` and into the
 bank sets and banks a sync made, which the card record lists, and touches nothing else on the
@@ -354,7 +362,8 @@ it its own `[output]` folders so it gets its own master, renders and releases, a
 - `FOURIER_LIBRARY`: the library folders, separated like `PATH`, in place of `library`.
 - `FOURIER_CURATED_DIR`: the master, in place of `[output] master`.
 - `FOURIER_LOCK_DIR`: the device path locks, in place of `<publish>/devices`.
-- `FOURIER_DEVICES`: folders of your own device profiles, separated like `PATH`; `none` reads none.
+- `FOURIER_DEVICES`: folders of your own device profiles and Squid templates
+  (`squid_templates.yaml`), separated like `PATH`; `none` reads none.
 - `FOURIER_NO_STICKY=1`: fresh picks, without the last build's.
 - `FOURIER_NO_AUDIO_CACHE=1`, `FOURIER_NO_RENDER_CACHE=1`: build or render without the caches.
 - `FOURIER_RENDER_CACHE`, `FOURIER_STAGING_DIR`: the render cache and the release staging folder.

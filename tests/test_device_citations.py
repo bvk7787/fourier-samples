@@ -48,8 +48,8 @@ def _manual_pdf(sha256: str) -> Path | None:
 
 @pytest.mark.parametrize("path", PROFILES, ids=lambda p: p.stem)
 def test_every_profile_loads_and_every_value_has_a_source(path):
-    p = DeviceProfile.from_yaml(path)
     raw = _raw(path)
+    p = DeviceProfile.from_dict(raw, path)
     given = [f"{sec}.{k}" for sec in ("paths", "audio") for k in (raw.get(sec) or {})]
     given += ["storage_mb"] if "storage_mb" in raw else []
     assert sorted(p.sources) == sorted(given)

@@ -11,8 +11,8 @@ license = "Apache-2.0 AND MIT"
 license-files = ["LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md"]
 authors = [{name = "The Fourier Samples authors"}]
 requires-python = ">=3.11"
-keywords = ["sampler", "sample-library", "digitakt", "elektron", "m8", "dirtywave", "audio",
-            "music", "clap", "cli"]
+keywords = ["sampler", "sample-library", "digitakt", "elektron", "m8", "dirtywave", "squid-salmple",
+            "alm", "eurorack", "audio", "music", "clap", "cli"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Environment :: Console",

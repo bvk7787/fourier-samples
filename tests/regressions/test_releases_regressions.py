@@ -197,7 +197,6 @@ def test_releases_folder_problems_block_publish_and_show_in_versions(tmp_path, d
     from re-cuts: versions lists them, publish refuses until they're
     fixed, and a device lock serving a missing release is a problem too."""
     from fourier import cli
-    from fourier.packs import device_lock
     root = tmp_path / "Fourier"
     rel = root / "releases"
     (rel / "v1.partial").mkdir(parents=True)
@@ -206,8 +205,8 @@ def test_releases_folder_problems_block_publish_and_show_in_versions(tmp_path, d
     locks = tmp_path / "locks"
     locks.mkdir()
     (locks / "m8_tracker.lock.json").write_text(json.dumps({"files": {"k": {"release": "v1"}}}))
-    monkeypatch.setattr(device_lock, "LOCK_DIR", locks)
-    probs = cli._release_problems(str(rel))
+    monkeypatch.setenv("FOURIER_LOCK_DIR", str(locks))
+    probs = cli.releases._release_problems(str(rel))
     assert any(p.startswith("leftover copy: v1.partial") for p in probs)
     assert "sync duplicate: 'v1 2'" in probs
     assert "LATEST.txt says v1, which isn't there" in probs
@@ -231,10 +230,10 @@ def test_release_staged_outside_a_cloud_synced_folder(tmp_path, db, fake_rsync, 
     synced.mkdir(parents=True)
     st = tmp_path / "staging"
     monkeypatch.setenv("FOURIER_STAGING_DIR", str(st))
-    assert cli._release_staging(str(synced)) == str(st)
+    assert cli.releases._release_staging(str(synced)) == str(st)
     plain = tmp_path / "plain" / "releases"
     plain.mkdir(parents=True)
-    assert cli._release_staging(str(plain)) == str(plain)
+    assert cli.releases._release_staging(str(plain)) == str(plain)
     # end to end: the release appears whole under its name, nothing is left in staging
     root = tmp_path / "Dropbox" / "Fourier"
     master = _write_tree(tmp_path / "master", "2000-01-02T00:00:00Z",
@@ -245,3 +244,22 @@ def test_release_staged_outside_a_cloud_synced_folder(tmp_path, db, fake_rsync, 
     assert res.exit_code == 0, res.output
     assert (root / "releases" / "v1" / "KICKS" / "deep" / "k.wav").exists()
     assert not list(st.iterdir()) and not list((root / "releases").glob("*.partial"))
+
+
+def test_release_and_lock_folders_follow_the_config_after_import(tmp_path, monkeypatch):
+    """releases.RELEASES_ROOT and device_lock.LOCK_DIR were read once, at import: a config or
+    $FOURIER_LOCK_DIR set after that (a setup that rewrote fourier.toml, a test) was never seen,
+    so a render looked for its release copies and locks in the old places."""
+    from fourier.packs import device_lock, render, verify  # noqa: F401 (imported first)
+    monkeypatch.setenv("FOURIER_LOCK_DIR", str(tmp_path / "locks"))
+    assert device_lock.lock_path("m8_tracker") == tmp_path / "locks" / "m8_tracker.lock.json"
+    pub = tmp_path / "pub"
+    (pub / "releases" / "v1" / "KICKS").mkdir(parents=True)
+    (pub / "releases" / "v1" / "KICKS" / "a.wav").write_bytes(b"RIFF")
+    (tmp_path / "fourier.toml").write_text(f'[output]\npublish = "{pub}"\n')
+    monkeypatch.setenv("FOURIER_CONFIG", str(tmp_path / "fourier.toml"))
+    got = render._release_copy({"release": "v1", "master": "KICKS/a.wav"})
+    assert got == pub / "releases" / "v1" / "KICKS" / "a.wav"
+    said: list[str] = []
+    assert R.plan("v9", tmp_path / "master", log=said.append) is None
+    assert said == [f"no release v9 at {pub / 'releases' / 'v9'}"]

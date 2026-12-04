@@ -19,7 +19,7 @@ from ..curate_config import (
 from ...places import library_rel
 from ...metadata.providers import live   # Live's tags are in use, or NAME_TAGS stand in
 from ...metadata.rows import CANDIDATE_FIELDS, fetch, like_any, sample_select
-from ..rules import _as_list, _labels_for, _is_wave
+from ..rules import as_list, labels_for, is_wave
 
 from ...metadata.names import _note_hits
 
@@ -35,7 +35,7 @@ def _wave_hashes(session):
     if key not in _WAVE_HASHES:
         from ..curate_config import WAVE_PATH_WORDS
         like = ["%wavetable%", "%wave table%", "%single cycle%", "%single-cycle%", "%single_cycle%",
-                "%singlecycle%"] + [f"%{w.lower()}%" for w in WAVE_PATH_WORDS]   # a superset; _is_wave decides
+                "%singlecycle%"] + [f"%{w.lower()}%" for w in WAVE_PATH_WORDS]   # a superset; is_wave decides
         cond = " OR ".join(f"lower(samples.rel_path) LIKE :w{i}" for i in range(len(like)))
         q = (select(Sample.rel_path, Sample.path, Sample.duration_s, Sample.file_hash)
              .where(Sample.file_hash.isnot(None))
@@ -43,7 +43,7 @@ def _wave_hashes(session):
         q = _not_missing(session, q)
         _WAVE_HASHES.clear()
         _WAVE_HASHES[key] = {h for rel, pth, dur, h in session.execute(q).all()
-                             if _is_wave(rel or library_rel(pth or ""), dur)}
+                             if is_wave(rel or library_rel(pth or ""), dur)}
     return _WAVE_HASHES[key]
 
 
@@ -197,7 +197,7 @@ def _with_name_tags(session, rows):
 
 
 def _row_is_loop(r) -> bool:
-    classes = _as_list(getattr(r, "classes", None))
+    classes = as_list(getattr(r, "classes", None))
     return any("Loop" in c for c in classes) and not any("OneShot" in c for c in classes)
 
 
@@ -229,7 +229,7 @@ def _fetch_rows_raw(session, cfg, category=None):
         son, sp = like_any("canonical", ["class.oneshot" if kind == "oneshot" else "class.loop"],
                            "cls", quoted=True, session=session)
         params.update(sp)
-        cats = _labels_for(cfg)
+        cats = labels_for(cfg)
         if cats:
             cc, cp = like_any("canonical", cats, "c", quoted=True, session=session)
             params.update(cp)
@@ -242,7 +242,7 @@ def _fetch_rows_raw(session, cfg, category=None):
         else:
             where.append(f"({son})")
     elif kind == "gated":
-        cc, cp = like_any("canonical", _labels_for(cfg), "g", quoted=True, session=session)
+        cc, cp = like_any("canonical", labels_for(cfg), "g", quoted=True, session=session)
         params.update(cp)
         where.append(f"({cc})")
     if where:
@@ -277,7 +277,7 @@ def _fetch_rows_raw(session, cfg, category=None):
                         "thumb piano", "mbira", "music box", "toy piano", "steel drum", "steel pan",
                         "steelpan", "celest", "gamelan", "chime", "tubular", "church bell",
                         "hand bell", "handbell", "singing bowl", "tibetan", "bell tree", "handpan",
-                        # named winds / brass (reserved for ACOUSTIC by _is_wind_named, so
+                        # named winds / brass (reserved for ACOUSTIC by is_wind_named, so
                         # the prefilter must fetch them, or they'd be left out of every
                         # category)
                         "flute", "clarinet", "oboe", "bassoon", "sax", "recorder", "harmonica",
@@ -363,13 +363,6 @@ def _name_override_rule(name):
         if any(s in nl for s in subs):
             return i, cat
     return None, None
-
-
-def _name_override(name):
-    """Filename-keyed home for a few instruments the two analyzers mis-slot
-    (a music box tagged as an orchestral mallet -> ACOUSTIC when it is really a
-    MALLETS tine sound). Category or None."""
-    return _name_override_rule(name)[1]
 
 
 def _override_subs_for(category):

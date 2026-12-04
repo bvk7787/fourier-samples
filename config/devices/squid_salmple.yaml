@@ -6,9 +6,9 @@ description: >
   8-channel Eurorack sampler that loads from a FAT32 USB stick: about 11 s of 16-bit / 44.1 kHz
   mono per channel in RAM, banks of 8 samples in bank sets of up to 99, and a Pool folder to
   browse single files. Fourier puts the categories under ALM022/Pool/Fourier and one bank set
-  per template (config/squid_templates.yaml) beside the default one, and touches nothing else
-  on the stick. Breaks carry cue sets on their beat grid. Samples are copied into RAM and banks
-  hold their own audio, so nothing is locked.
+  per template (squid_templates.yaml: yours in ~/.config/fourier, else the package's) beside
+  the default one, and touches nothing else on the stick. Breaks carry cue sets on their beat
+  grid. Samples are copied into RAM and banks hold their own audio, so nothing is locked.
 manual:
   title: ALM022 Squid Salmple manual
   version: 0.7 (firmware 188)

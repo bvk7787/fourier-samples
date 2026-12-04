@@ -46,7 +46,7 @@ MACHINE_ALIASES = _setting("MACHINE_ALIASES", {},
 # Acoustic/orchestral multisample instrument libraries. Each such pack is
 # capped to INSTRUMENT_CAP CLAP-spread samples during selection, so chromatic
 # note-by-note multisamples (pianos, strings, winds and brass) don't flood the
-# melodic categories. Matched on the provenance pack name (_pack_of). Drum and
+# melodic categories. Matched on the provenance pack name (pack_of). Drum and
 # breakbeat packs never match, so they pass through untouched.
 INSTRUMENT_PACKS = _setting("INSTRUMENT_PACKS", _re.compile(_NEVER, _re.I),
     "Acoustic and orchestral multisample packs (a regex on the pack name), each capped to "
@@ -92,7 +92,7 @@ ORCH_PACKS = _setting("ORCH_PACKS", _re.compile(_NEVER, _re.I),
     "Orchestral and acoustic instrument packs (a regex on the pack name), routed to ACOUSTIC "
     "and kept out of the general categories.")
 # ...and the acoustic packs of struck objects, whose files take ACOUSTIC's mallet band when
-# nothing else in their name or tags gives one (rules._acoustic_band)
+# nothing else in their name or tags gives one (rules.acoustic_band)
 ACOUSTIC_MALLET_PACKS = _setting("ACOUSTIC_MALLET_PACKS", _re.compile(_NEVER, _re.I),
     "Packs of struck objects (a regex on the pack name), whose files take ACOUSTIC's mallet "
     "band when nothing else names one.")
@@ -304,7 +304,7 @@ NAME_PHRASES = {
 # Digitakt II's FORWARD LOOP (manual p. 70). A wave is a file under a wavetable /
 # single-cycle folder (or one named for a single-cycle waveform collection,
 # WAVE_PATH_WORDS) no longer than WAVE_MAX_DUR; it may live nowhere else.
-# Matched against the FOLDERS only (rules._is_wave), not the filename: a bare "cycle"
+# Matched against the FOLDERS only (rules.is_wave), not the filename: a bare "cycle"
 # in a pack title doesn't make its drums waves, and a one-shot named "... Wavetable.wav"
 # isn't one. Wave sources sit in wave folders.
 WAVE_PATH_RE = _re.compile(r"wave ?tables?|single[ _-]?cycles?", _re.I)
@@ -324,7 +324,7 @@ WAVE_NOT_PATH_RE = _re.compile(r"(?:^|/)drum ?kits?(?:/|$)", _re.I)
 WAVE_KIT_CYCLE_MAX_S = 0.012
 # Longer files in a wave folder are wavetables for a wavetable synth (a common format is 2048
 # samples a frame, up to 256 frames): out of scope like impulse responses, in no category
-# (rules._is_long_wavetable), since a sampler plays one as a frame-stepped buzz.
+# (rules.is_long_wavetable), since a sampler plays one as a frame-stepped buzz.
 # (WAVE_MAX_DUR, 1 s, and WAVE_MIN_SAMPLES, 256: limits.py)
 WAVE_SINGLE_MAX_SAMPLES = 4097     # up to one 4096-sample frame: "cycle"; longer: "table"
 WAVE_PHRASES = _tax.prompts("WAVES")
@@ -458,7 +458,7 @@ PHRASE_DIMS = [("br", ("dark", "bright")), ("noi", ("clean", "gritty")), ("atk",
 #   hat   HATS: closed / open (name first, then its sounding length)
 #   fx    FX: the source library's own FX types
 #   loop  DRUMLOOPS: full kits / tops (hat and percussion loops, for layering)
-# (judged on attack + decay, rules._hat_seconds: a short hat in a long file is closed)
+# (judged on attack + decay, rules.hat_seconds: a short hat in a long file is closed)
 HAT_OPEN_MIN_S = 0.35
 # "+OH" is a recording's overhead-mic tag ("Closed Hat +OH 3"), not an open hat; "Clsd",
 # "cl_hat" / "ClHH" and a foot (pedal) hat are closed.
@@ -520,7 +520,7 @@ ORCH_ABLETON_TAGS = ["Violin", "Viola", "Cello", "Double Bass", "Upright Bass", 
                      "Trumpet", "Trombone", "Tuba", "French Horn", "Brass Ensemble",
                      "Timpani", "Gong", "Classical Guitar", "Acoustic Guitar", "Electric Guitar"]
 # Tuned-percussion instrument words, for naming ACOUSTIC's mallet folders by instrument
-# (rules._mallet_label), so a folder is named for what it holds. First match wins.
+# (rules.mallet_label), so a folder is named for what it holds. First match wins.
 MALLET_INSTRUMENTS: list = [          # (pattern, name), compiled below
     (r"toy ?piano", "toy-piano"), (r"music ?box", "music-box"), (r"xylo", "xylophone"),
     (r"marimba|(?<![a-z])arimba", "marimba"), (r"vibraphone|(?<![a-z])vibes?(?![a-z])|(?<![a-z])vibra(?![a-z])", "vibraphone"),
@@ -539,7 +539,7 @@ ACOUSTIC_NAME_EXCLUDE = _re.compile(
 MALLET_ABLETON_TAGS = ["Xylophone", "Vibraphone", "Marimba", "Glockenspiel", "Misc Mallets",
                        "Bell Chromatic", "Chime"]
 ACOUSTIC_ABLETON_TAGS = ORCH_ABLETON_TAGS + MALLET_ABLETON_TAGS
-# ACOUSTIC bands (rules._acoustic_band): name first, then Ableton tag, then pack
+# ACOUSTIC bands (rules.acoustic_band): name first, then Ableton tag, then pack
 ACOUSTIC_BAND_TAGS = {
     "mallet": set(MALLET_ABLETON_TAGS) | {"Timpani", "Gong"},
     "plucked": {"Harp", "Sitar", "Misc Plucked", "Classical Guitar", "Acoustic Guitar", "Electric Guitar"},
@@ -595,7 +595,7 @@ DRUMLOOP_STYLE_EXCLUDE = _re.compile(
 # (DRUMLOOP_STYLE_SPARE_RE: "Vqx Trap/Drum Loops/Kick Snare 3", "Dubstep Drum Loops Qzv/..._hats";
 # "Full" in a drum folder is the full kit) unless they or one of the words the exclusion
 # matched also name a sound that isn't drums (DRUMLOOP_STYLE_CONTENT_RE: "FX Loops", "Synth
-# Bass", "Brass Stab", a "Full Mix"): rules._style_excluded.
+# Bass", "Brass Stab", a "Full Mix"): rules.style_excluded.
 DRUMLOOP_STYLE_SPARE_RE = _re.compile(
     r"(?<![a-z])(?:drums?|drm|beats?|breaks?|breakbeats?|tops?|hats?|hi[ -]?hats?|hihats?|percs?|percussions?"
     r"|kicks?|snares?|grooves?|kit[ -]?loops?)(?![a-z])", _re.I)
@@ -603,7 +603,7 @@ DRUMLOOP_STYLE_CONTENT_RE = _re.compile(
     r"(?<![a-z])(?:s?fx|effects?|impacts?|synths?|stabs?|brass|music(?:al)?|melod(?:y|ic|ies)|chords?|keys"
     r"|leads?|pads?|vocals?|vox|full[ -]?mix(?:es)?)(?![a-z])"
     r"|(?<![a-z])(?<!future )bass(?:lines?)?(?![a-z])(?! ?drum)", _re.I)
-# Loops that are no drum loops whatever Live's "Drum Loop" tag says (rules._not_drum_loop): a
+# Loops that are no drum loops whatever Live's "Drum Loop" tag says (rules.not_drum_loop): a
 # loop whose name says a key and a bass (DRUMLOOP_KEY_NAME_RE, DRUMLOOP_BASS_NAME_RE:
 # "Vqx_166_E_Bass_7"), one from a folder of bass, music or synth loops (DRUMLOOP_MUSIC_DIR_RE)
 # whose name says either (such a folder in a drum & bass pack may hold breaks, which don't), and
@@ -1117,7 +1117,7 @@ LOOP_DIR_ONESHOT_CATS = {"SUB", "SYNTH", "PADS", "STABS", "VOX"}
 # plays only in parallel, so it's used like a stab, not a lead or a bassline. By name
 # only: the chroma test for "chord" also fired on cymbals and toms. A bare key ("Bass Fm")
 # labels a single note, so it doesn't count; vocal chords stay in VOX and keys chords in
-# PIANO. Short and single-hit as for keys (rules._is_stab: <= KEYS_CHORD_MAX_DUR s).
+# PIANO. Short and single-hit as for keys (rules.is_stab: <= KEYS_CHORD_MAX_DUR s).
 # A quality glued to a number and more letters, or a "sus" to another number, is part of a
 # random ID token ("..._C1-M93Q" reads no m9, "..._C4-SUS7" no sus): _ABBR_END.
 STAB_CHORD_NAME_RE = _re.compile(
@@ -1187,7 +1187,7 @@ DRUM_NAME_RULES = [
 ]
 DRUM_NAME_FROM = {"KICKS", "SNARES", "CLAPS", "HATS", "CYMBALS", "TOMS", "PERC", "SUB", "SYNTH",
                   "FX", "BLIPS", "PADS"}
-# Where the name alone misleads (rules._drum_named_in):
+# Where the name alone misleads (rules.drum_named_in):
 # - a two-letter drum abbreviation, "_" and a letters+digits code opening a name ("sd_qz030")
 #   is a pack's prefix: when the file's folder names a drum ("Vqx Toms"), the folder decides;
 # - a name that names its drum only by such an abbreviation, in a folder named for voices
@@ -1202,7 +1202,7 @@ DRUM_NAME_TONAL_RE = _re.compile(
 # A folder named for drum hits ("Drum Hits", "Drumhit", "Drums", "Drum One Shots", "Drum
 # Kits", "XX_DRUM_HITS"; above a generic "WAV" or "Samples" folder) speaks for a one-shot
 # whose name names nothing (a numbered "017"): when a classifier files it with a drum, it's
-# that drum's, ahead of the acoustic and organ reservations (rules._drum_folder_wins), so
+# that drum's, ahead of the acoustic and organ reservations (rules.drum_folder_wins), so
 # Live's "Timpani" on a tom doesn't make it ACOUSTIC's. Read with "_" and "-" as spaces. A
 # tonal drum's folder (steel, tongue, slit, log, tank drums, a handpan) isn't one, nor is
 # "Drum Loops" or "Drum Machine" (a synth patch).
@@ -1213,7 +1213,7 @@ DRUM_HITS_FOLDER_RE = _re.compile(
 # Key and pedal noises a sampled keyboard or instrument records beside its notes (a key's
 # release thump, a key press click, a pedal's noise) aren't notes: out of the tonal
 # categories (KEY_NOISE_CATS; why reason key_noise), read with CamelCase and "_" / "-" as
-# spaces (rules._key_noise_named). A note's release take ("Vqx G4 rel", "Qzv Rel A5") is a
+# spaces (rules.key_noise_named). A note's release take ("Vqx G4 rel", "Qzv Rel A5") is a
 # note, and an organ's pedal notes ("Pedal G1") are notes.
 KEY_NOISE_NAME_RE = _re.compile(
     r"(?<![a-z])key ?(?:releases?|rels?|press(?:es)?|offs?|clicks?|noises?)(?![a-z])"
@@ -1308,7 +1308,7 @@ MIRROR_ROOT_RE = _setting("MIRROR_ROOT_RE", _re.compile(_NEVER, _re.I),
     " and its ratings go to the twin.")
 # Named transitions are FX's, wherever the classifiers put them (a "Sweep Down" or an
 # "Uplifter" in a pad pack, or one Live tags as a guitar). A "sweep pad" is a pad (the name
-# read without a pack's name it repeats: rules._is_fx_transition).
+# read without a pack's name it repeats: rules.is_fx_transition).
 FX_TRANSITION_NAME_RE = _re.compile(
     r"(?<![a-z])(?:up ?lift(?:er)?s?|down ?lift(?:er)?s?|risers?|sweep(?:s|ing)?|build ?ups?"
     r"|fx ?up|fx ?down)(?![a-z])", _re.I)

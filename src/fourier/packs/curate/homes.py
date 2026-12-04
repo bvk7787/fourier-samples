@@ -32,14 +32,13 @@ from ..curate_config import (
 from ...places import library_rel
 from ...metadata.rows import HOME_FIELDS, fetch, sample_select
 from ..rules import (
-    _pack_of, _as_list, _canonical_of, _classifier_votes, _is_long_wavetable, _is_fx_transition,
-    _wave_band, _cymbal_band, _hat_band, _fx_band, _mallet_label, _acoustic_tagged,
-    _loop_band, _acoustic_band, _is_plucked, _is_mallet_named, _is_acoustic_named, _is_organ_named,
-    _is_wind_named, _perc_sourced, _orch_path, _plucked_label, _is_keys, _is_chord, _is_stab,
-    _stab_named, _is_named_stab, _scratch_named, _drum_named_in, _drum_name_wins,
-    _drum_folder_wins, _fx_folder_veto, _fx_transition_shaped, _keys_candidates, _is_ir,
-    _is_preview, _name_reserved, _is_loop_row)
-from ..rules import _fx_drum_leak as _is_fx_drum_leak
+    pack_of, as_list, canonical_of, classifier_votes, is_long_wavetable, is_fx_transition,
+    wave_band, cymbal_band, hat_band, fx_band, fx_drum_leak, mallet_label, acoustic_tagged,
+    loop_band, acoustic_band, is_plucked, is_mallet_named, is_acoustic_named, is_organ_named,
+    is_wind_named, perc_sourced, orch_path, plucked_label, is_keys, is_chord, is_stab,
+    stab_named, is_named_stab, scratch_named, drum_named_in, drum_name_wins,
+    drum_folder_wins, fx_folder_veto, fx_transition_shaped, keys_candidates, is_ir,
+    is_preview, name_reserved, is_loop_row)
 
 from .. import why_log
 from ..why import READ_ROW, READ_VOTES, ROUTE_STEPS
@@ -135,19 +134,19 @@ def _band_of(btype, filename, duration=None, sample_rate=None, son_labels=(), ab
              chroma=None, harmonicity=None, min_chroma=1.6, pack=None, rel=None):
     """Band label for a sample under a category's band rule (None if it has none)."""
     if btype == "wave":
-        return _wave_band(duration, sample_rate, filename)
+        return wave_band(duration, sample_rate, filename)
     if btype == "chord":
-        return "chord" if _is_chord(filename, chroma, min_chroma, harmonicity) else "note"
+        return "chord" if is_chord(filename, chroma, min_chroma, harmonicity) else "note"
     if btype == "hat":
-        return _hat_band(filename, duration, rel)
+        return hat_band(filename, duration, rel)
     if btype == "cymbal":
-        return _cymbal_band(filename, son_labels, ab_tags)
+        return cymbal_band(filename, son_labels, ab_tags)
     if btype == "fx":
-        return _fx_band(son_labels, ab_tags, filename, rel)
+        return fx_band(son_labels, ab_tags, filename, rel)
     if btype == "loop":
-        return _loop_band(filename, ab_tags, rel)
+        return loop_band(filename, ab_tags, rel)
     if btype == "acoustic":
-        return _acoustic_band(filename, ab_tags, pack, rel)
+        return acoustic_band(filename, ab_tags, pack, rel)
     if btype == "phrase":
         return _phrase_role(filename, rel, ab_tags, son_labels)
     return None
@@ -186,10 +185,10 @@ _NAME_WORD = {"pizz": "pizzicato", "sax": "sax", "horns": "horn", "vibes": "vibr
 def _acoustic_name_label(name):
     """Instrument word from an ACOUSTIC file's name: plucked string, tuned percussion,
     then a wind or string word ("Bowed Glass" -> "bowed")."""
-    if _is_plucked(name):
-        return _plucked_label(name)
-    if _is_mallet_named(name):
-        return _mallet_label(name)
+    if is_plucked(name):
+        return plucked_label(name)
+    if is_mallet_named(name):
+        return mallet_label(name)
     for rx in (WIND_NAME_RE, STRING_NAME_RE):
         m = rx.search(name or "")
         if m:
@@ -445,7 +444,7 @@ def _inst_pack(t: _Route, row: _Row) -> bool:
     """Reads the row's pack. An instrument-routed pack: no home (its instrument category
     takes it)."""
     r = row.r
-    row.pack = _pack_of(r.rel_path, r.path)
+    row.pack = pack_of(r.rel_path, r.path)
     if INST_ROUTED_PACKS.search(row.pack):
         t.say("inst_pack", None, row.pack)
         return True
@@ -455,13 +454,13 @@ def _inst_pack(t: _Route, row: _Row) -> bool:
 def _ir_preview(t: _Route, row: _Row) -> bool:
     """An impulse response, a preview or a long wavetable: left out."""
     r = row.r
-    if _is_ir(r.rel_path, r.path):
+    if is_ir(r.rel_path, r.path):
         t.say("ir_preview", None, "impulse response")
         return True
-    if _is_preview(r.rel_path, r.path):
+    if is_preview(r.rel_path, r.path):
         t.say("ir_preview", None, "preview")
         return True
-    if _is_long_wavetable(r.rel_path or library_rel(r.path or ""), r.duration_s):
+    if is_long_wavetable(r.rel_path or library_rel(r.path or ""), r.duration_s):
         t.say("ir_preview", None, "long wavetable")
         return True
     return False
@@ -472,10 +471,10 @@ def _phrase(t: _Route, row: _Row) -> bool:
     reservation: a guitar riff is a phrase), unless it was rated Misfiled there."""
     r = row.r
     if t.phrases_on and _is_phrase(r) and PHRASES_CATEGORY not in t.misfiled_in(r) \
-            and _name_reserved(r.filename) in (None, PHRASES_CATEGORY):
+            and name_reserved(r.filename) in (None, PHRASES_CATEGORY):
         t.homes[r.id] = PHRASES_CATEGORY
         t.support[(r.id, PHRASES_CATEGORY)] = 2
-        t.votes[r.id] = dict(son_labels=_as_list(r.categories), ab_tags=_as_list(r.ableton_tags),
+        t.votes[r.id] = dict(son_labels=as_list(r.categories), ab_tags=as_list(r.ableton_tags),
                              son_cats=[PHRASES_CATEGORY], ab_cats=[PHRASES_CATEGORY])
         t.n_phrases += 1
         t.say("phrase", PHRASES_CATEGORY)
@@ -488,9 +487,9 @@ def _read_row(t: _Route, row: _Row) -> bool:
     its name or drum-hit folder names, a named transition, and what reserves it for ACOUSTIC.
     Decides nothing."""
     r = row.r
-    row.son_labels = _as_list(r.categories)
-    classes = _as_list(r.classes)
-    row.ab_tags = _as_list(r.ableton_tags)
+    row.son_labels = as_list(r.categories)
+    classes = as_list(r.classes)
+    row.ab_tags = as_list(r.ableton_tags)
     row.fn = os.path.basename(r.path or "")
     row.is_oneshot = any("OneShot" in c for c in classes)
     row.is_loop = any("Loop" in c for c in classes)
@@ -498,7 +497,7 @@ def _read_row(t: _Route, row: _Row) -> bool:
     _read_drum(t, row)
     # a named riser / downlifter / sweep (a one-shot by its class, or no shape) is FX's,
     # ahead of the acoustic reservations too when ACOUSTIC is in FX_TRANSITION_FROM
-    row.trn_named = bool(_fx_transition_shaped(row.is_oneshot, row.is_loop) and _is_fx_transition(
+    row.trn_named = bool(fx_transition_shaped(row.is_oneshot, row.is_loop) and is_fx_transition(
         row.fn, r.rel_path or library_rel(r.path or "")))
     row.trn = row.trn_named and "FX" not in t.misfiled_in(r)
     _read_reservation(row)
@@ -511,9 +510,9 @@ def _read_drum(t: _Route, row: _Row) -> None:
     drum rule's, not the acoustic or organ reservation's; and so is one only its drum-hit
     folder names, a drum by a classifier's vote (a numbered hit Live tags "Timpani")."""
     r, fn, ab_tags = row.r, row.fn, row.ab_tags
-    drum = _drum_name_wins(fn, _canonical_of(r), ab_tags, r.rel_path or r.path) \
+    drum = drum_name_wins(fn, canonical_of(r), ab_tags, r.rel_path or r.path) \
         if row.oneshot else None
-    dfold = _drum_folder_wins(fn, _canonical_of(r), ab_tags, r.rel_path or r.path) \
+    dfold = drum_folder_wins(fn, canonical_of(r), ab_tags, r.rel_path or r.path) \
         if row.oneshot and not drum else None
     drum = drum or dfold
     if drum and drum in t.misfiled_in(r):
@@ -527,10 +526,10 @@ def _read_reservation(row: _Row) -> None:
     orchestra folder (ORCH_PATH_RE), loop class or not (a sustained tremolo reads as a loop to
     Sononym). Not in a pack ORCH_PACK_EXCLUDE names."""
     fn, ab_tags = row.fn, row.ab_tags
-    row.acu_by = ("tags" if _acoustic_tagged(ab_tags, fn, row.pack)
-                  else "name" if row.oneshot and _is_acoustic_named(fn, ab_tags)
-                  else "wind" if not row.is_loop and _is_wind_named(fn, ab_tags)
-                  else "folder" if _orch_path(row.r.rel_path) is not None else None)
+    row.acu_by = ("tags" if acoustic_tagged(ab_tags, fn, row.pack)
+                  else "name" if row.oneshot and is_acoustic_named(fn, ab_tags)
+                  else "wind" if not row.is_loop and is_wind_named(fn, ab_tags)
+                  else "folder" if orch_path(row.r.rel_path) is not None else None)
     row.reserved = row.acu_by is not None and not ORCH_PACK_EXCLUDE.search(row.pack)
 
 
@@ -546,7 +545,7 @@ def _acoustic(t: _Route, row: _Row) -> bool:
 
 def _organ(t: _Route, row: _Row) -> bool:
     """A named organ one-shot (not a stab) is PIANO's, unless the drum rule takes it."""
-    row.organ = not row.is_loop and _is_organ_named(row.fn)
+    row.organ = not row.is_loop and is_organ_named(row.fn)
     if row.organ and not row.drum:
         t.say("organ", "PIANO")
         return True
@@ -570,7 +569,7 @@ def _drum_folder_claim(t: _Route, row: _Row) -> bool:
 def _read_votes(t: _Route, row: _Row) -> bool:
     """Reads the votes: the categories Sononym and Live's tags place the row in are its
     candidates. Decides nothing."""
-    son_cats, ab_cats = _classifier_votes(t.part, _canonical_of(row.r)), set()
+    son_cats, ab_cats = classifier_votes(t.part, canonical_of(row.r)), set()
     for tag in row.ab_tags:
         ab_cats |= t.tag2cats.get(tag, set())
     t.say.votes(son_cats, ab_cats)
@@ -603,7 +602,7 @@ def _noise(t: _Route, row: _Row) -> bool:
 
 def _fx_drum_leak(t: _Route, row: _Row) -> bool:
     """A drum by Sononym whose only FX evidence is Live's "Sound FX": never FX."""
-    if "FX" in row.cand and _is_fx_drum_leak(row.son_labels, row.ab_tags):
+    if "FX" in row.cand and fx_drum_leak(row.son_labels, row.ab_tags):
         row.cand = t.say.veto("fx_drum_leak", row.cand, row.cand - {"FX"})
         if not row.cand:
             t.say("fx_drum_leak", None, ["FX"])
@@ -615,8 +614,8 @@ def _fx_folder(t: _Route, row: _Row) -> bool:
     """A laser, an uplifter or tape noise from an FX folder that the classifier hears as FX
     only (or not at all) isn't a pad, whatever Live's "Atmosphere" tag says."""
     r, before = row.r, row.cand
-    row.cand = t.say.veto("fx_folder", row.cand, _fx_folder_veto(
-        row.cand, _canonical_of(r), r.rel_path or library_rel(r.path or "")))
+    row.cand = t.say.veto("fx_folder", row.cand, fx_folder_veto(
+        row.cand, canonical_of(r), r.rel_path or library_rel(r.path or "")))
     if not row.cand:
         t.say("fx_folder", None, sorted(before))
         return True
@@ -626,14 +625,14 @@ def _fx_folder(t: _Route, row: _Row) -> bool:
 def _keys(t: _Route, row: _Row) -> bool:
     """Keys never home in SYNTH/SUB/FX; a keys chord one-shot may home in STABS."""
     r = row.r
-    if row.cand & KEYS_EXCLUDE and _is_keys(row.fn, t.emb_n[t.id2row[r.id]], r.harmonicity,
+    if row.cand & KEYS_EXCLUDE and is_keys(row.fn, t.emb_n[t.id2row[r.id]], r.harmonicity,
                                              t.keys_anchors):
         row.keyz = True
         t.n_keys += 1
-        chord = row.is_oneshot and not row.is_loop and _is_chord(
+        chord = row.is_oneshot and not row.is_loop and is_chord(
             row.fn, r.chroma_concentration, t.piano_min_chroma, r.harmonicity)
         before = row.cand
-        row.cand = t.say.veto("keys", row.cand, _keys_candidates(row.cand, True, chord, _is_stab(
+        row.cand = t.say.veto("keys", row.cand, keys_candidates(row.cand, True, chord, is_stab(
             row.fn, r.duration_s, (r.n_events or 1) <= 1)))
         if KEYS_CHORD_HOME and KEYS_CHORD_HOME in row.cand \
                 and KEYS_CHORD_HOME not in row.son_cats | row.ab_cats:
@@ -648,7 +647,7 @@ def _keys(t: _Route, row: _Row) -> bool:
 def _scratch(t: _Route, row: _Row) -> bool:
     """A named scratch homes in FX (its scratch band) from any one-shot category
     (curate_config SCRATCH_NAME_RE; SCRATCHES was folded into FX)."""
-    row.scr = bool(row.oneshot and _scratch_named(row.fn, row.r.rel_path))
+    row.scr = bool(row.oneshot and scratch_named(row.fn, row.r.rel_path))
     if row.scr and row.cand & SCRATCH_FROM and SCRATCH_HOME not in t.misfiled_in(row.r):
         row.cand = t.say.force("scratch", {SCRATCH_HOME})
         row.ab_cats = row.ab_cats | {SCRATCH_HOME}
@@ -670,7 +669,7 @@ def _drum_name(t: _Route, row: _Row) -> bool:
     """The drum rule's second act: a file named as exactly one kind of drum homes in that drum
     category."""
     r = row.r
-    dn = row.dn = _drum_named_in(row.fn, r.rel_path or r.path, _canonical_of(r), row.ab_tags) \
+    dn = row.dn = drum_named_in(row.fn, r.rel_path or r.path, canonical_of(r), row.ab_tags) \
         if (row.oneshot and not row.scr) else None
     row.dn_took = bool(dn and "VOX" not in row.cand and row.cand & DRUM_NAME_FROM
                        and dn not in t.misfiled_in(r))
@@ -683,7 +682,7 @@ def _drum_name(t: _Route, row: _Row) -> bool:
 
 
 def _drum_folder(t: _Route, row: _Row) -> bool:
-    """...and one only its drum-hit folder names keeps its drum votes (_drum_folder_wins),
+    """...and one only its drum-hit folder names keeps its drum votes (drum_folder_wins),
     when drum_name didn't take it."""
     drums = {c for _rx, c in DRUM_NAME_RULES}
     if not row.dn_took and row.dfold and not row.scr and set() < row.cand & drums < row.cand:
@@ -697,7 +696,7 @@ def _perc_source(t: _Route, row: _Row) -> bool:
     an acoustic-percussion pack homes in PERC; a file no classifier gave a shape counts as a
     one-shot here."""
     r = row.r
-    if not row.is_loop and not row.scr and "SYNTH" in row.cand and _perc_sourced(r.rel_path, row.fn) \
+    if not row.is_loop and not row.scr and "SYNTH" in row.cand and perc_sourced(r.rel_path, row.fn) \
             and "PERC" not in t.misfiled_in(r):
         row.cand = t.say.force("perc_source", {"PERC"})
         row.ab_cats = row.ab_cats | {"PERC"}
@@ -717,7 +716,7 @@ def _keys_named(t: _Route, row: _Row) -> bool:
 
 def _stabs_named(t: _Route, row: _Row) -> bool:
     """STABS holds named stabs only: Sononym's stab label alone isn't enough."""
-    if "STABS" in row.cand and not _stab_named(row.fn):
+    if "STABS" in row.cand and not stab_named(row.fn):
         row.cand = t.say.veto("stabs_named", row.cand, row.cand - {"STABS"})
         if not row.cand:
             t.say("stabs_named", None, ["STABS"])
@@ -730,7 +729,7 @@ def _stab(t: _Route, row: _Row) -> bool:
     pad (a named riser / downlifter / sweep stays FX's, "Riser Chord", in the shapes the
     transition rule takes)."""
     r = row.r
-    if not row.keyz and not row.dn and _is_named_stab(row.fn, r.duration_s, r.n_events, row.oneshot) \
+    if not row.keyz and not row.dn and is_named_stab(row.fn, r.duration_s, r.n_events, row.oneshot) \
             and row.cand & STAB_CHORD_FROM and not row.trn_named and "STABS" not in t.misfiled_in(r):
         row.cand = t.say.force("stab", (row.cand - STAB_CHORD_FROM) | {"STABS"}, {"STABS"})
         row.ab_cats = row.ab_cats | {"STABS"}                    # counts as one vote
@@ -752,7 +751,7 @@ def _misfiled(t: _Route, row: _Row) -> bool:
 
 def _reserved(t: _Route, row: _Row) -> bool:
     """A NAME_RESERVED word: that category only."""
-    rv = _name_reserved(os.path.basename(row.r.path or ""))
+    rv = name_reserved(os.path.basename(row.r.path or ""))
     if rv:
         row.cand = t.say.veto("reserved", row.cand, row.cand & {rv}, rv)
         if not row.cand:
@@ -956,18 +955,18 @@ def _is_phrase(r):
     dur = getattr(r, "duration_s", None)
     if not dur or not (PHRASE_DUR[0] <= dur <= PHRASE_DUR[1]):
         return False
-    if _phrase_marked(rel, fn, _is_loop_row(r)) is None:
+    if _phrase_marked(rel, fn, is_loop_row(r)) is None:
         return False
     if PHRASE_NOT_RE.search(_phrase_near_text(rel, fn)):
         return False
-    if (_is_ir(rel) or _is_preview(rel) or DEMO_PATH.search(rel)
-            or WAVE_PATH_RE.search(os.path.dirname(rel)) or _pack_of(rel, path) in PACK_HOME):
+    if (is_ir(rel) or is_preview(rel) or DEMO_PATH.search(rel)
+            or WAVE_PATH_RE.search(os.path.dirname(rel)) or pack_of(rel, path) in PACK_HOME):
         return False
-    ab = _as_list(getattr(r, "ableton_tags", None))
+    ab = as_list(getattr(r, "ableton_tags", None))
     fams = {_AB_FAMILY[t] for t in ab if t in _AB_FAMILY}
     if _has_drum_tag(ab) or fams & {"drum", "vocal"} or fams == {"fx"}:
         return False
-    son = _as_list(getattr(r, "categories", None))
+    son = as_list(getattr(r, "categories", None))
     if "tonal" not in fams and son and (not any(s.startswith("Tone") for s in son)
                                         or "Tone Voice & Acapella" in son):
         return False            # Sononym hears drums, FX or a voice, and Ableton no instrument

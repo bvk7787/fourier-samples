@@ -10,7 +10,7 @@ from rich.table import Table
 
 from ..db.models import Sample, SononymMeta
 from ..db.session import get_session, session_scope
-from ._app import _table_cols, console, log, main, tools  # noqa: F401
+from ._app import console, tools
 
 # what each of Sononym's categories is good for, beside its count
 SONONYM_HINTS = {

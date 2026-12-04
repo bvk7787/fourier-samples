@@ -32,7 +32,7 @@ def _all_state_paths():
         "pitch_cache": notes._pitch_cache_dir(),
         "clap_text_cache": clap_features._text_cache_path("kick").parent,
         "clap_index": clap_features._index_path(),
-        "staging": Path(cli._release_staging(str(Path(ratings.default_store()).parent
+        "staging": Path(cli.releases._release_staging(str(Path(ratings.default_store()).parent
                                                    / "Dropbox"))),
     }
 

@@ -5,9 +5,10 @@ import os
 import pytest
 
 from fourier.packs.ratings import (
-    LIVE_USER_XMP, apply_tags, keep_pins, misfiled_map, format_scorecard, harvest, load_store, read_folder_tags,
+    LIVE_USER_XMP, apply_tags, keep_pins, misfiled_map, format_scorecard, harvest, load_store,
     scorecard, verdict_of,
 )
+from helpers import move_targets, read_folder_tags
 
 
 def _xmp(items):
@@ -281,7 +282,7 @@ def test_renamed_categories_map_on_load(tmp_path):
 
 # --- Move-<CAT> tags and hash rekeying (E6 / E4) ----------------------------------------------
 def test_move_tag_is_misfiled_with_target(tmp_path):
-    from fourier.packs.ratings import move_target, move_targets, tag_label
+    from fourier.packs.ratings import move_target, tag_label
     assert verdict_of(["Fourier|Move-SNARES"]) == "misfiled"
     assert verdict_of(["Fourier|move to perc"]) == "misfiled"
     assert verdict_of(["Fourier|Move-NOWHERE"]) is None

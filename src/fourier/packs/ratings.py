@@ -160,12 +160,6 @@ def _parses(xmp_path):
         return False
 
 
-def read_folder_tags(master_dir):
-    """{path relative to master: [keyword, ...]} for every file Live tagged."""
-    return {rel: it["keywords"] for rel, it in read_folder_items(master_dir).items()
-            if it["keywords"]}
-
-
 # "Fourier|Move-SNARES": misfiled here AND belongs in SNARES. Stored
 # as a Misfiled with a target; curation pins the file in the target category.
 MOVE_RE = re.compile(r"^move(?:[-_ ]to)?[-_ ]+([a-z0-9_]+)$", re.I)
@@ -252,8 +246,8 @@ def _renamed_category(category, path, verdict):
     from .curate_config import ORCH_PACK_EXCLUDE, RENAMED_CATEGORIES
     new = RENAMED_CATEGORIES[category]
     if category in ("MALLETS", "BELLS") and verdict == "keep":
-        from .rules import _pack_of
-        pack = _pack_of(None, path or "")
+        from .rules import pack_of
+        pack = pack_of(None, path or "")
         if ORCH_PACK_EXCLUDE.search(pack if pack != "?" else ""):
             return "SYNTH"
     return new
@@ -918,16 +912,6 @@ def keep_pins(store_path=None):
     pins.update({src: r["target"] for src, r in R.items()
                  if r.get("verdict") == "misfiled" and r.get("target")})
     return _without_mirror_twins(pins)
-
-
-def move_targets(store_path=None):
-    """{source path: target category} for every Move-<CAT> rating."""
-    try:
-        R = load_store(store_path)["ratings"]
-    except (OSError, ValueError):
-        return {}
-    return {src: r["target"] for src, r in R.items()
-            if r.get("verdict") == "misfiled" and r.get("target")}
 
 
 @locks_store

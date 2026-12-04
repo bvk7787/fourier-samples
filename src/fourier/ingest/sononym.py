@@ -205,10 +205,6 @@ class SononymAsset:
     def is_loop(self) -> bool:
         return "Loop" in self.classes
 
-    @property
-    def primary_category(self) -> str | None:
-        return self.categories[0] if self.categories else None
-
 
 def _parse_json_list(value: str | list | None, fallback: list | None = None) -> list:
     """Parse a JSON array string or pass through a native list (DuckDB)."""
@@ -302,10 +298,6 @@ class SononymReader:
             from .. import REINSTALL
             raise ImportError(f"reading a Sononym 1.6+ database needs duckdb: {REINSTALL}") from e
         return duckdb.connect(str(self.db_path), read_only=True)
-
-    def _connect(self):
-        """Backward-compat alias used by importer.py."""
-        return self._connect_sqlite()
 
     # -------------------------------------------------------------------------
     # Public API

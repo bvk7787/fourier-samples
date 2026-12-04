@@ -1,10 +1,10 @@
 # Contributing
 
 Fourier Samples is kept by one person in their spare time, so answers are best effort. It serves
-one setup (a large Sononym-analyzed library, a Digitakt 2 and an M8, macOS and Linux) and is
-shared as is: a change that widens it to other setups is more likely a fork. Questions go in
-[Discussions](https://github.com/bvk7787/fourier-samples/discussions), bugs and requests in
-issues. Follow the [code of conduct](CODE_OF_CONDUCT.md), and report security problems privately
+one setup (a large Sononym-analyzed library, a Digitakt 2, an M8 and a Squid Salmple, macOS and
+Linux) and is shared as is: a change that widens it to other setups is more likely a fork.
+Questions go in [Discussions](https://github.com/bvk7787/fourier-samples/discussions), bugs and
+requests in issues. Follow the [code of conduct](CODE_OF_CONDUCT.md), and report security problems privately
 as [SECURITY.md](SECURITY.md) says. Open an issue and wait for a go-ahead before you write code,
 tests included.
 

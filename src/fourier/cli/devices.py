@@ -9,7 +9,7 @@ from rich.table import Table
 from rich.text import Text
 
 from ..devices.loader import DeviceLoader
-from ._app import _table_cols, console, log, main, tools  # noqa: F401
+from ._app import console, main, tools
 
 # ---------------------------------------------------------------------------
 # devices commands
@@ -20,7 +20,9 @@ def devices():
     """The device profiles: what each device plays and its limits, each value cited from the
     device's manual or marked a convention or unverified. `fourier devices show <id>` prints
     a profile's file; your own go in ~/.config/fourier/devices (or the folders in
-    $FOURIER_DEVICES).
+    $FOURIER_DEVICES). For the Squid Salmple it also names the bank set templates in use:
+    yours (squid_templates.yaml in a $FOURIER_DEVICES folder or in ~/.config/fourier), else
+    the package's.
 
     \b
       fourier devices list
@@ -124,7 +126,8 @@ def _format(p) -> str:
 @click.argument("device_id")
 def devices_show(device_id):
     """Show a device profile: its file, and each value with the manual page it comes from,
-    or its status (convention, unverified)."""
+    or its status (convention, unverified). For squid_salmple, also the bank set templates
+    file in use."""
     loader = DeviceLoader()
     try:
         profile = loader.load(device_id)
@@ -134,6 +137,12 @@ def devices_show(device_id):
     console.print(profile.summary(), markup=False, highlight=False, soft_wrap=True)
     for msg in profile.warnings:
         console.print(f"warning: {msg}", style="yellow", markup=False, highlight=False)
+    if profile.bank_sets:
+        from ..packs.squid import TEMPLATES, templates_path, where_to_edit
+        used = templates_path()
+        how = "yours" if used != TEMPLATES else f"the package's; to change them, put yours in {where_to_edit()}"
+        console.print(f"bank set templates: {used} ({how})", markup=False, highlight=False,
+                      soft_wrap=True)
 
 
 @tools.command("squid-check", short_help="Check what a Squid Salmple would load from a stick.")

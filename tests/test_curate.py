@@ -18,18 +18,18 @@ from fourier.packs import manifests
 def test_pack_of_umbrella_and_plain():
     # an umbrella vendor's packs are nested one level deeper; the pack, minus the vendor's
     # suffix, is the pack name
-    assert rules._pack_of("Acme/Kit Pack 1 Acme/Kicks/Kick.wav", "x") == "Kit Pack 1"
-    assert rules._pack_of("Vendor B/kick.wav", "x") == "Vendor B"
-    assert rules._pack_of(None, "/lib/SampleLibrary/Acme/MPC60 Kit/Kick.wav") == "MPC60 Kit"
-    assert rules._is_nameable_vendor("Acme/909 Kit/Kick.wav", "x") is True
-    assert rules._is_nameable_vendor("Vendor B/Kick.wav", "x") is False
+    assert rules.pack_of("Acme/Kit Pack 1 Acme/Kicks/Kick.wav", "x") == "Kit Pack 1"
+    assert rules.pack_of("Vendor B/kick.wav", "x") == "Vendor B"
+    assert rules.pack_of(None, "/lib/SampleLibrary/Acme/MPC60 Kit/Kick.wav") == "MPC60 Kit"
+    assert rules.is_nameable_vendor("Acme/909 Kit/Kick.wav", "x") is True
+    assert rules.is_nameable_vendor("Vendor B/Kick.wav", "x") is False
 
 
 def test_pack_of_without_umbrella_vendors():
     # the code's defaults: no umbrella folder (no folder name is special), no vendor is nameable
-    assert rules._pack_of("Acme/909 Kit/Kicks/Kick.wav", "x") == "Acme"
-    assert rules._pack_of("Ableton/Kit Pack 1/Samples/Kick.wav", "x") == "Ableton"
-    assert rules._is_nameable_vendor("Acme/909 Kit/Kick.wav", "x") is False
+    assert rules.pack_of("Acme/909 Kit/Kicks/Kick.wav", "x") == "Acme"
+    assert rules.pack_of("Ableton/Kit Pack 1/Samples/Kick.wav", "x") == "Ableton"
+    assert rules.is_nameable_vendor("Acme/909 Kit/Kick.wav", "x") is False
 
 
 def test_instrument_roots_are_umbrellas_and_instrument_pools(monkeypatch):
@@ -40,7 +40,7 @@ def test_instrument_roots_are_umbrellas_and_instrument_pools(monkeypatch):
     assert fetch._roots_sql() == "(1 = 0)" and fetch._roots_params() == {}
     monkeypatch.setattr(CC, "INSTRUMENT_ROOTS", ("Collections",))
     monkeypatch.setattr(fetch, "INSTRUMENT_ROOTS", ("Collections",))
-    assert rules._pack_of("Collections/Grand Piano/Samples/C3.wav", "x") == "Grand Piano"
+    assert rules.pack_of("Collections/Grand Piano/Samples/C3.wav", "x") == "Grand Piano"
     assert fetch._roots_sql() == "(samples.rel_path LIKE :iroot0)"
     assert fetch._roots_params() == {"iroot0": "Collections/%"}
 

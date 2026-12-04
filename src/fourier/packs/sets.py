@@ -17,7 +17,6 @@ file turned down to its role's level (KIT_LEVEL_DB, `gain_db` in the manifest).
 from __future__ import annotations
 
 import csv
-import hashlib
 import os
 import re
 import shutil
@@ -26,6 +25,7 @@ from pathlib import Path
 
 import numpy as np
 
+from ..digest import md5_file
 from ..settings import for_module as _for_module
 from .limits import SLICE_BARS as SLICE_BARS   # (verify holds SLICE to it too)
 from . import manifests
@@ -168,10 +168,6 @@ def slice_ready(e):
     return ((e.get("slice_clean") or 0) >= SLICE_READY and (e.get("swing") or 50.0) < SWING_FLAG
             and (1.0 if hits is None else hits) >= SLICE_MIN_HITS
             and e.get("bars") in SLICE_BARS and (e.get("bar_err") or 0.0) <= SLICE_BAR_ERR)
-
-
-def _md5(p):
-    return hashlib.md5(Path(p).read_bytes()).hexdigest()
 
 
 def _copy(src, dst):
@@ -432,7 +428,7 @@ def build_sets(master_dir, log=print):
                 continue
             g = _write_kit_file(src, dst, _role(cat, e))
             sets["KITS"]["entries"].append(dict(family=kit, out=f"{kit}/{name}", src=e["src"],
-                                                out_md5=(e.get("out_md5") if g == 0.0 else None) or _md5(dst),
+                                                out_md5=(e.get("out_md5") if g == 0.0 else None) or md5_file(dst),
                                                 came_from=f"{cat}/{e['out']}",
                                                 **({"gain_db": g} if g else {})))
     rows = []
@@ -448,7 +444,7 @@ def build_sets(master_dir, log=print):
             dst = root / "SLICE" / e["out"]
             _copy(root / "DRUMLOOPS" / e["out"], dst)
             sets["SLICE"]["entries"].append(dict(family=e["family"], out=e["out"], src=e["src"],
-                                                 out_md5=e.get("out_md5") or _md5(dst),
+                                                 out_md5=e.get("out_md5") or md5_file(dst),
                                                  came_from=f"DRUMLOOPS/{e['out']}"))
     with open(root / "loops.csv", "w", newline="") as f:
         w = csv.writer(f)

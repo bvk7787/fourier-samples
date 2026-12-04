@@ -1,11 +1,16 @@
-"""The Squid Salmple's template banks: one bank set per template in config/squid_templates.yaml,
-written into a squid_salmple render beside its Pool folder (packs/render.py).
+"""The Squid Salmple's template banks: one bank set per template, written into a squid_salmple
+render beside its Pool folder (packs/render.py). The templates are yours when you have them,
+looked for as device profiles are: squid_templates.yaml in each $FOURIER_DEVICES folder, then
+~/.config/fourier/squid_templates.yaml (FOURIER_DEVICES=none: none of yours). Otherwise they
+are the package's (config/squid_templates.yaml, which `fourier devices show squid_salmple`
+names). To change them, copy the package's to your folder and edit the copy.
 
     Set F-Jungle/Bank 1/info.txt          "JNGL 01"
     Set F-Jungle/Bank 1/1/Break_A.wav     a Pool file's audio and cue sets, and the template's
     Set F-Jungle/Bank 1/2/Break_B.wav     settings in its `busy` chunk (devices/squid_meta)
 
-A bank file is the render's own Pool audio: already mono, 16-bit, 44.1 kHz and within 11 s. A
+A bank file is the render's own Pool audio: already mono, 16-bit, 44.1 kHz and within the
+profile's audio.max_duration_s (11 s). The stick's own limits are devices/squid_facts.py's. A
 break's cue set 0 is the whole loop, so a loaded bank plays the whole break at 0 V, and a set
 per beat (the Pool file's markers) follows it. A kit channel holds up to KIT_HITS hits of one
 family end to end, each hit a cue set, for the random cue set on each trigger. The template
@@ -17,9 +22,9 @@ set stops at 99 (manual p.19). The rules, per channel role:
                     their bars are counted at (bpm_bars), so choked channels swap in time
   kick, snare, hat  one 00_KITS kit per bank, in the sets' order: the kit's hit first, then
                     the other hits of its family in the master (a hat: closed or open as the
-                    kit's is), up to KIT_HITS and 11 s. A kit without a snare gives its clap;
-                    the hat is its closed one, else its open one; a kit without a kick is
-                    skipped
+                    kit's is), up to KIT_HITS and the profile's 11 s. A kit without a snare
+                    gives its clap; the hat is its closed one, else its open one; a kit
+                    without a kick is skipped
   tonal             consecutive SYNTH, STABS, then PIANO one-shots of one family whose pitch the
                     build knows and tuned to C (a `retune` in the manifest, 0 when it was at C)
   stab              such STABS one-shots, then such chords in SYNTH and PIANO, then the other
@@ -47,15 +52,15 @@ from pathlib import Path
 import numpy as np
 import yaml
 
+from ..devices import squid_facts as SF
 from ..devices import squid_meta as SM
+from ..devices.convert import limit_frames
+from ..devices.loader import USER_DEVICES_DIR, user_devices_dirs
 from ..paths import config_dir
 from . import manifests
 
-TEMPLATES = config_dir() / "squid_templates.yaml"
-MAX_BANKS = 99                  # per bank set (manual p.19)
-MAX_SETS = 16                   # per stick, the default set included (p.20)
-SET_PREFIX = "Set "
-NAME_CHARS = 8                  # a bank set's name after "Set " (p.20) and info.txt's (p.22)
+TEMPLATES = config_dir() / "squid_templates.yaml"                   # the package's
+USER_TEMPLATES = USER_DEVICES_DIR.parent / "squid_templates.yaml"   # yours: ~/.config/fourier
 ROLES = ("break", "kick", "snare", "hat", "tonal", "stab")
 TONAL = ("SYNTH", "STABS", "PIANO")
 FILTERS = {"off": 0, "lp": 1, "bp": 2, "notch": 3, "hp": 4}
@@ -67,17 +72,43 @@ PARAMS = {name: pid for pid, name in SM.CV_PARAM_NAMES.items()}
 PITCHED = range(1, 6)           # speed and pitch shift: channels 1 to 5 (p.8)
 QUANTIZED = range(6, 9)         # quantize: channels 6 to 8 (p.9)
 KIT_HITS = 8                    # hits in a kit channel, one cue set each
-MAX_FRAMES = 11 * SM.SAMPLE_RATE   # what a render keeps of a file (the profile's 11 s)
 SPEED = SM.SPEED_LOCKED         # 32750 on every channel. Research (2026-12-02): the empty
 #                                 channels the module saved hold 32750 on channels 1 to 5 too.
 #                                 SquidManager gives a new sample 32767 on 1 to 5 (32750 on 6
 #                                 to 8): about 0.9 cents higher, and the panel shows 50 for both
-EMPTY_NAME = "chan-{:03d}.wav"  # an unused channel's file at the bank's top, spelled as the
-#                                 module's own (research: 1900-byte Bank N/chan-00N.wav)
 
 
 class TemplateError(ValueError):
-    """config/squid_templates.yaml can't be used as it is."""
+    """The templates file can't be used as it is."""
+
+
+def user_templates() -> list[Path]:
+    """Where your templates are looked for, in the order they win, as device profiles are:
+    squid_templates.yaml in each $FOURIER_DEVICES folder, then USER_TEMPLATES.
+    FOURIER_DEVICES=none: [] (the package's only)."""
+    dirs = user_devices_dirs()
+    if not dirs:
+        return []
+    default = USER_DEVICES_DIR.expanduser()
+    return [d / USER_TEMPLATES.name for d in dirs if d != default] + [USER_TEMPLATES.expanduser()]
+
+
+def templates_path() -> Path:
+    """The templates file in use: the first of yours that's there, else the package's."""
+    return next((p for p in user_templates() if p.is_file()), TEMPLATES)
+
+
+def where_to_edit() -> str:
+    """Where to change the templates, for a message: your file, or where to start one."""
+    used = templates_path()
+    if used != TEMPLATES:
+        return str(used)
+    mine = user_templates()
+    start = "start it as a copy of the package's, the file `fourier devices show squid_salmple` names"
+    if not mine:
+        return f"{USER_TEMPLATES} ({start}; it's read once FOURIER_DEVICES isn't none)"
+    first = USER_TEMPLATES if mine[0] == USER_TEMPLATES.expanduser() else mine[0]
+    return f"{first} ({start})"
 
 
 @dataclass
@@ -90,38 +121,53 @@ class Template:
 
     @property
     def folder(self) -> str:
-        return SET_PREFIX + self.set
+        return SF.SET_PREFIX + self.set
 
     def first_role(self) -> str:
         return self.channels[min(self.channels)]["role"]
 
 
 def load_templates(path=None) -> list[Template]:
-    """The templates, checked; raises TemplateError with one line saying what's wrong."""
-    path = Path(path or TEMPLATES)
+    """The templates (path, else templates_path()), checked; raises TemplateError with one line
+    saying what's wrong and in which file."""
+    path = Path(path) if path else templates_path()
+    try:
+        return _load_templates(path)
+    except TemplateError as e:
+        if path == TEMPLATES:
+            raise TemplateError(f"{e}. To change the templates, put yours in {where_to_edit()}") \
+                from None
+        raise
+
+
+def _load_templates(path: Path) -> list[Template]:
     try:
         doc = yaml.safe_load(path.read_text())
-    except (OSError, yaml.YAMLError) as e:
+    except OSError as e:
         raise TemplateError(f"{path}: {e}") from None
+    except yaml.YAMLError as e:
+        mark = getattr(e, "problem_mark", None)
+        where = f"{path}: line {mark.line + 1}" if mark else str(path)
+        raise TemplateError(f"{where}: {getattr(e, 'problem', None) or e}") from None
     if not isinstance(doc, dict) or not doc:
         raise TemplateError(f"{path}: a mapping of templates")
     out, folders = [], set()
     for name, t in doc.items():
-        where = f"{path.name}: {name}"
+        where = f"{path}: {name}"
         if not isinstance(t, dict) or set(t) - {"set", "bank", "channels", "cv"}:
             raise TemplateError(f"{where}: give set, bank, channels and cv")
         sname, bank = str(t.get("set") or ""), str(t.get("bank") or "")
-        if not sname.isascii() or not 0 < len(sname) <= NAME_CHARS or "/" in sname:
-            raise TemplateError(f"{where}: set {sname!r}: 1 to {NAME_CHARS} ASCII characters")
+        if not sname.isascii() or not 0 < len(sname) <= SF.SET_NAME_MAX or "/" in sname:
+            raise TemplateError(f"{where}: set {sname!r}: 1 to {SF.SET_NAME_MAX} ASCII characters")
         if sname.casefold() in folders:
             raise TemplateError(f"{where}: set {sname!r} is another template's")
         folders.add(sname.casefold())
-        if not bank.isascii() or not 0 < len(bank) <= NAME_CHARS - 3:
-            raise TemplateError(f"{where}: bank {bank!r}: 1 to {NAME_CHARS - 3} ASCII characters "
+        if not bank.isascii() or not 0 < len(bank) <= SF.INFO_CHARS - 3:
+            raise TemplateError(f"{where}: bank {bank!r}: 1 to {SF.INFO_CHARS - 3} ASCII characters "
                                 f"(the number takes 3)")
         chans = t.get("channels") or {}
         if not isinstance(chans, dict) or not chans:
-            raise TemplateError(f"{where}: channels: at least one, 1 to 8")
+            raise TemplateError(f"{where}: channels: at least one, 1 to {SF.CHANNELS}")
         for ch, c in chans.items():
             _check_channel(where, ch, c)
         cvs = t.get("cv") or {}
@@ -131,22 +177,22 @@ def load_templates(path=None) -> list[Template]:
             _check_cv(where, inp, a, chans)
         out.append(Template(str(name), sname, bank, dict(sorted(chans.items())),
                             dict(sorted(cvs.items()))))
-    if len(out) + 1 > MAX_SETS:
-        raise TemplateError(f"{path.name}: {len(out)} templates; a stick takes {MAX_SETS} bank sets "
+    if len(out) + 1 > SF.MAX_SETS:
+        raise TemplateError(f"{path}: {len(out)} templates; a stick takes {SF.MAX_SETS} bank sets "
                             f"with the default one")
     return out
 
 
 def _check_channel(where, ch, c) -> None:
-    if not isinstance(ch, int) or not 1 <= ch <= 8 or not isinstance(c, dict):
-        raise TemplateError(f"{where}: channel {ch!r}: 1 to 8, with its role")
+    if not isinstance(ch, int) or not 1 <= ch <= SF.CHANNELS or not isinstance(c, dict):
+        raise TemplateError(f"{where}: channel {ch!r}: 1 to {SF.CHANNELS}, with its role")
     extra = set(c) - {"role", "choke", "flags", "quant", "filter", "filter_frequency"}
     if extra or c.get("role") not in ROLES:
         raise TemplateError(f"{where}: channel {ch}: role one of {', '.join(ROLES)}"
                             + (f"; unknown {sorted(extra)}" if extra else ""))
-    if "choke" in c and (not isinstance(c["choke"], int) or not 1 <= c["choke"] <= 8
+    if "choke" in c and (not isinstance(c["choke"], int) or not 1 <= c["choke"] <= SF.CHANNELS
                          or c["choke"] == ch):
-        raise TemplateError(f"{where}: channel {ch}: choke another channel, 1 to 8")
+        raise TemplateError(f"{where}: channel {ch}: choke another channel, 1 to {SF.CHANNELS}")
     if any(f not in FLAGS for f in c.get("flags") or ()):
         raise TemplateError(f"{where}: channel {ch}: flags from {', '.join(FLAGS)}")
     if "quant" in c and (c["quant"] not in QUANTS or ch not in QUANTIZED):
@@ -239,7 +285,7 @@ def _runs(groups: list[list[str]], n: int) -> list[list[str]]:
 
 def fill(template: Template, man: dict, have) -> list[dict[int, list[str]]]:
     """The banks of a template: {channel: [master paths]} (several hits for a kit channel,
-    one file for any other), at most MAX_BANKS. have: the master paths the render holds a Pool
+    one file for any other), at most SF.MAX_BANKS. have: the master paths the render holds a Pool
     file for."""
     entries = lambda c: [e for e in ((man.get("categories") or {}).get(c) or {}).get("entries", [])
                          if f"{c}/{e['out']}" in have]   # noqa: E731
@@ -283,7 +329,7 @@ def fill(template: Template, man: dict, have) -> list[dict[int, list[str]]]:
     stabs += [f"{c}/{e['out']}" for c, e in rest if _chord(e)]
     stabs += [f"{c}/{e['out']}" for c, e in rest if not _chord(e)]
     banks = []
-    for i, unit in enumerate(units[:MAX_BANKS]):
+    for i, unit in enumerate(units[:SF.MAX_BANKS]):
         bank = dict(unit)
         chans = by_role.get("stab", [])
         if stabs and chans:
@@ -397,21 +443,32 @@ def alike_note(rels, shown: int, what: str) -> str | None:
 
 # --- writing --------------------------------------------------------------------------------
 
-def _slot(t: Template, ch: int, paths: list[str], stage: Path, pool: dict[str, str], markers_of):
-    """(samples, cue sets, file name) of one bank channel from its Pool files."""
+def _slot(t: Template, ch: int, paths: list[str], stage: Path, pool: dict[str, str], markers_of,
+          max_frames: int):
+    """(samples, cue sets, file name) of one bank channel from its Pool files, max_frames at
+    most: one file cut there, or a kit channel's hits end to end."""
     role = t.channels[ch]["role"]
-    if len(paths) == 1:
+    if len(paths) == 1:                         # one Pool file, cut to max_frames at most
         src = stage / pool[paths[0]]
-        samples, _meta, _busy = SM.read_wav(src)
+        samples = SM.read_wav(src)[0][:max_frames]
         cues = break_cues(len(samples), markers_of(src)) if role == "break" else None
         return samples, cues, src.name
     parts: list = []
-    for rel in paths:                           # a kit channel: its hits end to end, in 11 s
+    for rel in paths:                           # a kit channel: its hits end to end
         y = SM.read_wav(stage / pool[rel])[0]
-        if parts and sum(map(len, parts)) + len(y) > MAX_FRAMES:
+        if parts and sum(map(len, parts)) + len(y) > max_frames:
             break
-        parts.append(y[:MAX_FRAMES])
+        parts.append(y[:max_frames])
     return np.concatenate(parts), hit_cues(map(len, parts)), Path(pool[paths[0]]).name
+
+
+def max_frames(device) -> int:
+    """The frames a channel holds: the profile's audio.max_duration_s (11 s), never past
+    SquidManager's limit (about 11.9 s), which a bank file can't pass."""
+    if not device.max_duration_s:
+        return SM.MAX_FRAMES
+    return min(limit_frames(float(device.max_duration_s), SM.SAMPLE_RATE, SM.SAMPLE_RATE),
+               SM.MAX_FRAMES)
 
 
 def write_banks(master, stage, pool: dict[str, str], device, log=print, templates=None,
@@ -420,7 +477,11 @@ def write_banks(master, stage, pool: dict[str, str], device, log=print, template
     it already holds (pool: {master path: render path}). budget: the bytes the banks may take
     (render's --max-mb, less the Pool's files); the bank that would pass it is left out with
     every one after it, and a line says so. Returns {sets, banks, files, mb}."""
-    templates = load_templates() if templates is None else templates
+    if templates is None:
+        path = templates_path()
+        log(f"  bank set templates: {path}")
+        templates = load_templates(path)
+    room = max_frames(device)
     man = manifests.read(Path(master) / "manifest.json")
     stage = Path(stage)
     sets = banks = files = size = 0
@@ -436,34 +497,34 @@ def write_banks(master, stage, pool: dict[str, str], device, log=print, template
         empty: dict[int, int] = {}
         kept = 0
         for n, bank in enumerate(filled, 1):
-            bdir = stage / t.folder / f"Bank {n}"
+            bdir = stage / t.folder / f"{SF.BANK_PREFIX}{n}"
             bdir.mkdir(parents=True)
-            (bdir / "info.txt").write_bytes(f"{t.bank} {n:02d}".encode("ascii"))
+            (bdir / SF.INFO_TXT).write_bytes(f"{t.bank} {n:02d}".encode("ascii"))
             names, n_files, n_bytes = [], 0, 0
             for ch, paths in bank.items():
-                samples, cues, name = _slot(t, ch, paths, stage, pool, SM.wav_markers)
+                samples, cues, name = _slot(t, ch, paths, stage, pool, SM.wav_markers, room)
                 dest = bdir / str(ch) / name
                 dest.parent.mkdir()
                 SM.write_wav(dest, samples, channel(t, ch, len(samples), cues))
                 names.append(name)
                 n_files += 1
                 n_bytes += os.path.getsize(dest)
-            for ch in range(1, 9):              # an unused one empty, at the bank's top (p.22's
-                if ch not in bank:              # Chan-00x), so a LOAD clears the last bank's
-                    dest = bdir / EMPTY_NAME.format(ch)
+            for ch in range(1, SF.CHANNELS + 1):   # an unused one empty, at the bank's top
+                if ch not in bank:              # (p.22's Chan-00x), so a LOAD clears the last bank's
+                    dest = bdir / SF.CHANNEL_FILE.format(ch)
                     SM.write_wav(dest, np.zeros(0, np.int16), empty_channel(ch))
                     n_files += 1
                     n_bytes += os.path.getsize(dest)
             if budget is not None and size + n_bytes > budget:
                 shutil.rmtree(bdir)
-                spent = f"{t.folder}/Bank {n}"
+                spent = f"{t.folder}/{SF.BANK_PREFIX}{n}"
                 break
             files, size, kept = files + n_files, size + n_bytes, kept + 1
             for chan in t.channels:
                 if chan not in bank:
                     empty[chan] = empty.get(chan, 0) + 1
             if device.shown_name_length and alike(names, device.shown_name_length):
-                alike_banks.append(f"{t.folder}/Bank {n}")
+                alike_banks.append(f"{t.folder}/{SF.BANK_PREFIX}{n}")
         if not kept:
             (stage / t.folder).rmdir()
             continue

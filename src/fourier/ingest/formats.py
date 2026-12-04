@@ -1,4 +1,4 @@
-"""The audio file extensions Fourier reads, in one place: setup's survey and doctor, and
+"""The audio file extensions Fourier reads, in one place: setup and doctor (ingest/survey.py), and
 Live's tags.
 
 AUDIO_EXTS names every format a sample library ships in. A format counts as readable when the

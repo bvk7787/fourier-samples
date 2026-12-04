@@ -9,7 +9,8 @@ import soundfile as sf
 
 from fourier.devices.loader import DeviceLoader, DeviceProfile
 from fourier.packs import render as R
-from fourier.packs.device_lock import load_lock, record, save_lock
+from fourier.packs.device_lock import load_lock, record
+from helpers import expected_subtype, save_lock
 
 SR = 44100
 
@@ -51,7 +52,7 @@ def test_the_package_profiles_get_the_settings_they_always_had():
                 target_sr=p.sample_rate, target_bit_depth=p.bit_depth, convert_to_mono=p.mono,
                 dither=p.dither, collapse_dual_mono=not p.mono, preserve_length=cat == "WAVES")
         assert R._render_fmt(p) == dict(sample_rate=p.sample_rate, bit_depth=p.bit_depth, mono=p.mono)
-        assert not R._names_apply(p) and R._ext(p) == ".wav" and R.expected_subtype(p) == "PCM_16"
+        assert not R._names_apply(p) and R._ext(p) == ".wav" and expected_subtype(p) == "PCM_16"
         assert R._rel_dest("KICKS", "f", "A b", 2, p) == R._rel_dest("KICKS", "f", "A b", 2)
 
 
@@ -65,7 +66,7 @@ def test_aiff_and_8_bit(tmp_path):
     for f in files:
         info = sf.info(str(f))
         assert (info.format, info.subtype, info.samplerate) == ("AIFF", "PCM_S8", 44100)
-        assert info.subtype == R.expected_subtype(dev)
+        assert info.subtype == expected_subtype(dev)
         assert 0.3 < float(np.max(np.abs(sf.read(str(f))[0]))) < 0.6
     out8 = tmp_path / "wav8"
     R.render_master_to_device(master, _dev(bit_depth=8), out8, log=lambda m: None)

@@ -5,8 +5,9 @@ import re
 
 import numpy as np
 
-from fourier.packs.curate import families, fetch, gate
+from fourier.packs.curate import families, gate
 from fourier.packs import rules
+from helpers import name_override
 from fourier.packs.curate_config import CATEGORIES, KEYBOARD_NAME_RE, KEYS_EXCLUDE, NAME_SUPPORT_MIN, VOX_CHOIR_RE
 
 LIB = "/lib/SampleLibrary"
@@ -15,20 +16,20 @@ LIB = "/lib/SampleLibrary"
 def test_acoustic_percussion_and_named_instruments_are_acoustics():
     # SYNTH gives a drum or percussion folder's file to PERC, and a named plucked string,
     # tuned percussion or wind to ACOUSTIC
-    assert rules._perc_sourced(f"{LIB}/Acme/Percussion/Shaker Zx.wav", "Shaker Zx.wav")
-    assert not rules._perc_sourced(f"{LIB}/Acme/Drums/Synth Perc Zx.wav", "Synth Perc Zx.wav")
-    assert not rules._perc_sourced(f"{LIB}/Acme/Leads/Lead 1.wav", "Lead 1.wav")
+    assert rules.perc_sourced(f"{LIB}/Acme/Percussion/Shaker Zx.wav", "Shaker Zx.wav")
+    assert not rules.perc_sourced(f"{LIB}/Acme/Drums/Synth Perc Zx.wav", "Synth Perc Zx.wav")
+    assert not rules.perc_sourced(f"{LIB}/Acme/Leads/Lead 1.wav", "Lead 1.wav")
     for fn in ("Acoustic Guitar C3.wav", "Marimba C3.wav", "Sax_Growl_02.wav"):
-        assert rules._acoustic_reserved(fn), fn
-    assert not rules._acoustic_reserved("Fat Bass 01.wav")
+        assert rules.acoustic_reserved(fn), fn
+    assert not rules.acoustic_reserved("Fat Bass 01.wav")
 
 
 def test_acoustic_tags_need_an_instrument_behind_a_catch_all():
     any_ = CATEGORIES["ACOUSTIC"]["ableton_any"]
-    assert rules._acoustic_tagged(["Misc Plucked"], "Zither Hit C1.wav", "Acme", any_)
-    assert not rules._acoustic_tagged(["Misc Plucked"], "Chord Chop 01.wav", "Acme", any_)
+    assert rules.acoustic_tagged(["Misc Plucked"], "Zither Hit C1.wav", "Acme", any_)
+    assert not rules.acoustic_tagged(["Misc Plucked"], "Chord Chop 01.wav", "Acme", any_)
     # a voice Live calls a synth isn't an acoustic one
-    assert rules._is_synth_tagged(["Synth Bass"]) and not rules._acoustic_tagged(["Synth Bass"], "Fat Bass 01.wav", "Acme")
+    assert rules.is_synth_tagged(["Synth Bass"]) and not rules.acoustic_tagged(["Synth Bass"], "Fat Bass 01.wav", "Acme")
 
 
 def test_keys_names_and_vocal_choirs():
@@ -39,7 +40,7 @@ def test_keys_names_and_vocal_choirs():
 
 
 def test_name_overrides_and_filters():
-    assert fetch._name_override("Cowbell 808.wav") == "PERC" and fetch._name_override("Vibraphone 02.wav") == "ACOUSTIC"
+    assert name_override("Cowbell 808.wav") == "PERC" and name_override("Vibraphone 02.wav") == "ACOUSTIC"
     assert re.search(CATEGORIES["FX"]["noise"], "Clap Verb.wav", re.I)          # no drum hits in FX
     assert not re.search(CATEGORIES["FX"]["noise"], "Qzv Riser 3.wav", re.I)
 
@@ -72,7 +73,7 @@ def test_a_long_file_from_a_loop_folder_is_no_tonal_one_shot():
 
 def test_a_pack_with_a_home_stays_out_of_other_categories(monkeypatch):
     rel = "Acme/Qzv Drums/Qzv Pad 1.wav"
-    monkeypatch.setattr(gate, "PACK_HOME", {rules._pack_of(rel, f"{LIB}/{rel}"): "KICKS"})
+    monkeypatch.setattr(gate, "PACK_HOME", {rules.pack_of(rel, f"{LIB}/{rel}"): "KICKS"})
     why = _select("PADS", [_file(1, rel, 2.0)])
     assert why.get("pack_homed") == {1: "KICKS"}, why
 
@@ -84,6 +85,6 @@ def test_a_synth_packs_instrument_named_patch_is_no_acoustic(monkeypatch):
     row = NS(filename="Vibraphone 02.wav", classes=["OneShot"], ableton_tags=["One Shot"],
              rel_path="Acme/Qzv Synth Kit/Vibraphone 02.wav", path=f"{LIB}/Acme/Qzv Synth Kit/Vibraphone 02.wav")
     assert gate._row_override(row)[1] == "ACOUSTIC"
-    pack = rules._pack_of(row.rel_path, row.path)
+    pack = rules.pack_of(row.rel_path, row.path)
     monkeypatch.setattr(gate, "ORCH_PACK_EXCLUDE", re.compile(rf"^{re.escape(pack)}$", re.I))
     assert gate._row_override(row) == (None, None)

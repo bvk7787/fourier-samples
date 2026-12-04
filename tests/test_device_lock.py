@@ -8,8 +8,8 @@ import soundfile as sf
 
 from fourier.devices.loader import DeviceProfile
 from fourier.packs import device_lock as L
-from fourier.packs import releases
 from fourier.packs import render as R
+from helpers import publish_at
 
 
 def _device(card_dir="/Samples/Fourier", max_path_length=127):
@@ -105,7 +105,7 @@ def test_a_lock_pinning_two_names_a_card_opens_as_one_stops_the_render():
 @pytest.mark.acceptance("A16")
 def test_release_render_locks_and_rebuilds_never_move_device_paths(tmp_path, monkeypatch):
     rel_root = tmp_path / "releases"
-    monkeypatch.setattr(releases, "RELEASES_ROOT", str(rel_root))
+    publish_at(monkeypatch, tmp_path)
     lock_dir = tmp_path / "locks"
     dev = _device()
 
@@ -143,7 +143,7 @@ def test_release_render_locks_and_rebuilds_never_move_device_paths(tmp_path, mon
 
 @pytest.mark.acceptance("A16")
 def test_plan_is_unsafe_when_original_audio_is_gone(tmp_path, monkeypatch):
-    monkeypatch.setattr(releases, "RELEASES_ROOT", str(tmp_path / "no_releases"))
+    publish_at(monkeypatch, tmp_path / "no_publish")
     lock = L.Lock("m8_test", "/Samples/Fourier", files={
         "src/bd2": dict(path="KICKS/dark/BD_02.wav", master="KICKS/dark/BD_02.wav", md5="x",
                         release="v1")})
@@ -161,7 +161,7 @@ def test_a_changed_file_without_its_release_copy_stops_the_render(tmp_path, monk
 
     from fourier.cli import main
     from fourier.cli import releases as CR
-    monkeypatch.setattr(releases, "RELEASES_ROOT", str(tmp_path / "no_releases"))
+    publish_at(monkeypatch, tmp_path / "no_publish")
     lock = L.Lock("m8_test", "/Samples/Fourier", files={
         "KICKS|src/bd1": dict(path="01_KICKS/dark/BD_01.wav", master="KICKS/dark/BD_01.wav", md5="old",
                         release="v1")})
@@ -193,7 +193,7 @@ def test_uppercase_wav_and_cross_category_moves(tmp_path, monkeypatch):
     """.WAV files render (some sources use an upper-case extension); a move to another category keeps the old
     device file and adds a new one; the same source in two categories stays two files."""
     rel_root = tmp_path / "releases"
-    monkeypatch.setattr(releases, "RELEASES_ROOT", str(rel_root))
+    publish_at(monkeypatch, tmp_path)
     dev = _device()
     v1 = _master(rel_root / "v1", {"SYNTH/keys/EP_C3.WAV": ("src/ep", 130),
                                    "PIANO/grand/EP_C3.wav": ("src/ep", 130)})
@@ -216,7 +216,7 @@ def test_uppercase_wav_and_cross_category_moves(tmp_path, monkeypatch):
 def test_lock_pins_the_audio_format(tmp_path, monkeypatch):
     """Changing the profile's rate/depth/mono would silently change every locked file's audio."""
     rel_root = tmp_path / "releases"
-    monkeypatch.setattr(releases, "RELEASES_ROOT", str(rel_root))
+    publish_at(monkeypatch, tmp_path)
     v1 = _master(rel_root / "v1", {"KICKS/dark/BD_01.wav": ("src/bd1", 60)})
     R.render_master_to_device(v1, _device(), tmp_path / "r1", log=lambda m: None, release="v1",
                               lock_dir=tmp_path / "locks")
@@ -239,7 +239,7 @@ def _moved(files: dict, old: str, new: str) -> dict:
 
 def test_library_root_change_keeps_every_locked_path(tmp_path, monkeypatch):
     rel_root = tmp_path / "releases"
-    monkeypatch.setattr(releases, "RELEASES_ROOT", str(rel_root))
+    publish_at(monkeypatch, tmp_path)
     lock_dir, dev = tmp_path / "locks", _device()
     files = {f"KICKS/dark/BD_{i:02d}.wav": (f"{OLD_LIB}/Acme/Qxvwz Kit/Qk {i}.wav", 50 + i, f"m{i}")
              for i in range(1, 6)}
@@ -327,7 +327,7 @@ def test_plan_is_unsafe_when_a_new_file_repeats_locked_audio(tmp_path, monkeypat
     """A source the lock can't follow (pack renamed and re-homed to another family at once)
     would go on the card twice: render --dry-run says so instead of SAFE."""
     rel_root = tmp_path / "releases"
-    monkeypatch.setattr(releases, "RELEASES_ROOT", str(rel_root))
+    publish_at(monkeypatch, tmp_path)
     v1 = _master(rel_root / "v1", {"KICKS/dark/BD_01.wav": (f"{OLD_LIB}/Acme/Qxvwz Kit/Qk 1.wav", 60, "m1")})
     R.render_master_to_device(v1, _device(), tmp_path / "r1", log=lambda m: None, release="v1",
                               lock_dir=tmp_path / "locks")

@@ -6,7 +6,7 @@ from pathlib import Path
 import click
 
 from ..ingest.importer import sync_from_sononym
-from ._app import _table_cols, console, log, main, say_plain, tools  # noqa: F401
+from ._app import console, say_plain, tools
 
 # ---------------------------------------------------------------------------
 # fourier tools scan (and the first stage of fourier build)

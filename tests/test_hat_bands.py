@@ -9,16 +9,16 @@ from fourier.packs import sets as S
 
 
 def test_a_hat_sounds_for_its_attack_and_decay_within_the_file():
-    assert rules._hat_seconds(1.36, 9.0, 95.0) == 0.104            # a short hit in a long file
-    assert rules._hat_seconds(0.5, 20.0, 900.0) == 0.5             # never past the file's end
-    assert rules._hat_seconds(0.8, None, None) == 0.8              # not analyzed: the file's length
-    assert rules._hat_seconds(None, None, 120.0) == 0.12
+    assert rules.hat_seconds(1.36, 9.0, 95.0) == 0.104            # a short hit in a long file
+    assert rules.hat_seconds(0.5, 20.0, 900.0) == 0.5             # never past the file's end
+    assert rules.hat_seconds(0.8, None, None) == 0.8              # not analyzed: the file's length
+    assert rules.hat_seconds(None, None, 120.0) == 0.12
 
 
 def test_a_short_hat_in_a_long_file_is_closed():
-    assert rules._hat_band("Qzv Hat 3.wav", rules._hat_seconds(1.36, 9.0, 95.0)) == "closed"
-    assert rules._hat_band("Qzv Hat 3.wav", rules._hat_seconds(1.36, 9.0, 600.0)) == "open"
-    assert rules._hat_band("Qzv Open Hat Vqx.wav", rules._hat_seconds(1.36, 9.0, 95.0)) == "open"   # the name decides
+    assert rules.hat_band("Qzv Hat 3.wav", rules.hat_seconds(1.36, 9.0, 95.0)) == "closed"
+    assert rules.hat_band("Qzv Hat 3.wav", rules.hat_seconds(1.36, 9.0, 600.0)) == "open"
+    assert rules.hat_band("Qzv Open Hat Vqx.wav", rules.hat_seconds(1.36, 9.0, 95.0)) == "open"   # the name decides
 
 
 def _row(**kw):
@@ -38,9 +38,9 @@ def test_the_build_bands_a_hat_on_its_sounding_length():
 
 def test_a_cl_hat_is_closed():
     for n in ("zq_cl_hat_b2", "Qx_clhat_loose", "Vqx ClHH 2", "Acme Cl HiHat 3", "QX cl-hi-hat"):
-        assert rules._hat_band(f"{n}.wav", 1.0) == "closed", n
+        assert rules.hat_band(f"{n}.wav", 1.0) == "closed", n
     for n in ("Clap Hat Vqx", "Click Hat Qzv", "Cyclhat Vqx", "Uncl_hat Qzv"):    # not the token
-        assert rules._hat_band(f"{n}.wav", 1.0) == "open", n
+        assert rules.hat_band(f"{n}.wav", 1.0) == "open", n
 
 
 H = lambda n: ("HATS", dict(src=f"/x/{n}.wav", out=f"f/{n}.wav"))      # noqa: E731

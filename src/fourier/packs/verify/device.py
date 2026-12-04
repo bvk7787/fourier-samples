@@ -1,5 +1,10 @@
 """verify's checks on a device render: every master file there in the device's format and
-limits, and every path its lock holds there with the audio it was locked with."""
+limits, and every path its lock holds there with the audio it was locked with.
+
+A render holds the categories (under the profile's first paths.roots folder, else at its top)
+and, for a profile with paths.bank_sets (the Squid Salmple), bank sets beside them. Every
+audio file is checked as audio; a bank's info.txt is checked as the bank's name; any other
+file is reported, never read as audio."""
 from __future__ import annotations
 
 import json
@@ -14,10 +19,12 @@ from pathlib import Path
 import numpy as np
 
 from .. import manifests
+from ...devices import squid_facts as SF
 from . import FAIL, PASS, WARN, Result, judged
 from .master import WAVES
 
 BITS = {"PCM_U8": 8, "PCM_S8": 8, "PCM_16": 16, "PCM_24": 24, "PCM_32": 32, "FLOAT": 32, "DOUBLE": 64}
+AUDIO = (".wav", ".aif", ".aiff")  # what a render writes (loader.WRITABLE_FORMATS)
 MARKER = ".fourier-render"          # a finished render's record of its files (packs/render.py)
 SAME_CORR = 0.98                    # a locked file's audio against its release copy's
 
@@ -54,14 +61,15 @@ def _same_audio(rendered: Path, original: Path) -> bool:
 def _locked(lock, base: Path, master: Path, missing: set, out_md5: dict):
     """Every locked path is in the render (or listed missing by it: kept on the card) and holds
     the audio it was locked with: its release copy's, else the master file with its md5."""
-    from .. import releases
+    from ...places import releases_root
+    rel_root = Path(releases_root())               # read once: it reads the config
     absent, unsure, changed, gone = [], [], [], []
     for e in lock.files.values():
         p = base / e["path"]
         if not p.is_file():
             (gone if e["path"] in missing else absent).append(e["path"])
             continue
-        orig = Path(releases.RELEASES_ROOT) / (e.get("release") or "") / e.get("master", "")
+        orig = rel_root / (e.get("release") or "") / e.get("master", "")
         if not (e.get("release") and orig.is_file()):
             orig = out_md5.get(e.get("md5"))
         if orig is None:
@@ -73,6 +81,27 @@ def _locked(lock, base: Path, master: Path, missing: set, out_md5: dict):
     if gone or unsure:
         yield Result(WARN, "locked paths verify can't check (kept on the card without a release copy, or "
                            "no copy of their audio)", "; ".join((gone + unsure)[:10]))
+
+
+def _bank_info(rel: Path) -> bool:
+    """Whether rel is a bank's name file: <set>/Bank N/info.txt, or Bank N/info.txt."""
+    parts = rel.parts
+    return (len(parts) in (2, 3) and parts[-1].casefold() == SF.INFO_TXT
+            and parts[-2].casefold().startswith(SF.BANK_PREFIX.casefold())
+            and (len(parts) == 2 or parts[0].casefold().startswith(SF.SET_PREFIX.casefold())))
+
+
+def _bad_name(p: Path) -> str | None:
+    """What's wrong with a bank's info.txt, the name the Squid shows (manual p.22), or None."""
+    line = p.read_bytes().splitlines()[:1]
+    text = line[0] if line else b""
+    if not text:
+        return "empty"
+    if not text.isascii():
+        return f"{text!r} isn't ASCII"
+    if len(text) > SF.INFO_CHARS:
+        return f"'{text.decode()}' is {len(text)} characters"
+    return None
 
 
 def check_render(master_dir, render_out, device, lock=None):
@@ -87,16 +116,32 @@ def check_render(master_dir, render_out, device, lock=None):
         marker = json.loads((base / MARKER).read_text())
     except (OSError, ValueError):
         marker = {}
-    files = sorted(p for p in base.rglob("*") if p.is_file() and not any(
+    everything = sorted(p for p in base.rglob("*") if p.is_file() and not any(
         part.startswith(".") for part in p.relative_to(base).parts))
-    got = Counter(re.sub(r"^\d+_", "", p.relative_to(base).parts[0]) for p in files if len(p.relative_to(base).parts) > 1)
+    files = [p for p in everything if p.suffix.lower() in AUDIO]
+    names = [p for p in everything if device.bank_sets and _bank_info(p.relative_to(base))]
+    known = set(files) | set(names)
+    other = [p for p in everything if p not in known]
+    yield judged(f"{did}: only files the device reads", [(p.relative_to(base).as_posix(), "not audio")
+                                                         for p in other])
+    if device.bank_sets:
+        yield judged(f"{did}: bank names (info.txt) of {SF.INFO_CHARS} ASCII characters",
+                     [(p.relative_to(base).as_posix(), why) for p in names if (why := _bad_name(p))])
+    tree = base / device.roots[0].strip("/") if device.roots else base
+    cats = [p.relative_to(tree) for p in files if tree in p.parents]
+    got = Counter(re.sub(r"^\d+_", "", r.parts[0]) for r in cats if len(r.parts) > 1)
     yield judged(f"{did}: every master file rendered", [(c, f"{got[c]} of {n}") for c, n in sorted(have.items())
                                                         if got[c] < n], note=f"{sum(have.values())} expected")
     wrong, long_, clipped, waves = [], [], [], Counter()
     max_s = float(device.max_duration_s) if device.max_duration_s else None
     for p in files:
-        rel, cat = p.relative_to(base).as_posix(), re.sub(r"^\d+_", "", p.relative_to(base).parts[0])
-        info = sf.info(str(p))
+        rel = p.relative_to(base).as_posix()
+        cat = re.sub(r"^\d+_", "", p.relative_to(tree).parts[0]) if tree in p.parents else ""
+        try:
+            info = sf.info(str(p))
+        except (RuntimeError, OSError) as e:        # soundfile's LibsndfileError is a RuntimeError
+            wrong.append((rel, f"unreadable: {e}"))
+            continue
         if (info.samplerate != device.sample_rate or BITS.get(info.subtype) != device.bit_depth
                 or info.channels > (1 if device.mono else 2)):
             wrong.append((rel, f"{info.samplerate} Hz, {info.subtype}, {info.channels} ch"))

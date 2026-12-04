@@ -88,7 +88,7 @@ def test_the_taxonomy_names_only_canonical_labels():
 
 def test_votes_match_the_old_predicates_for_every_combination():
     diffs = [(x["classes"], x["categories"], sorted(_old_votes(x["classes"], x["categories"])),
-              sorted(rules._classifier_votes(VOTING, _canon(x["classes"], x["categories"]))))
+              sorted(rules.classifier_votes(VOTING, _canon(x["classes"], x["categories"]))))
              for x in COMBOS]
     diffs = [d for d in diffs if d[2] != d[3]]
     assert not diffs, diffs[:5]

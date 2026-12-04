@@ -76,15 +76,15 @@ def test_instrument_tail_trimmed_below_minus_60_with_fade():
 
 
 def test_waves_detection_and_labels():
-    assert rules._is_wave("Vendor A/Synth Pack/WAVETABLES/Synth Waves/Saw C3.wav", 0.004)
-    assert rules._is_wave("Vendor B/Wavetable Pack 1/x/Table 1 (2048x32)/Table_31.wav", 0.046)
-    assert not rules._is_wave("Vendor C/Drum Pack/Samples/Waveforms/Drums/Snare/Snare_07.wav", 0.2)
-    assert not rules._is_wave("Vendor A/Synth Pack/WAVETABLES/Synth Waves/Long Drone.wav", 4.0)
-    assert not rules._is_wave("Vendor C/Drum Machine Pack/WAV/Hat Closed 27.wav", 0.09)
-    assert rules._wave_source("Vendor A/Synth Pack/WAVETABLES/Soft Synth - Set 2/Soft_WT_71.wav") == "soft-synth"
-    assert rules._wave_source("Vendor B/Wavetable Pack 1/General/Table_31.wav") == "vendor-b"
-    assert rules._wave_band(2048 / 44100, 44100) == "cycle"
-    assert rules._wave_band(32768 / 44100, 44100) == "table"
+    assert rules.is_wave("Vendor A/Synth Pack/WAVETABLES/Synth Waves/Saw C3.wav", 0.004)
+    assert rules.is_wave("Vendor B/Wavetable Pack 1/x/Table 1 (2048x32)/Table_31.wav", 0.046)
+    assert not rules.is_wave("Vendor C/Drum Pack/Samples/Waveforms/Drums/Snare/Snare_07.wav", 0.2)
+    assert not rules.is_wave("Vendor A/Synth Pack/WAVETABLES/Synth Waves/Long Drone.wav", 4.0)
+    assert not rules.is_wave("Vendor C/Drum Machine Pack/WAV/Hat Closed 27.wav", 0.09)
+    assert rules.wave_source("Vendor A/Synth Pack/WAVETABLES/Soft Synth - Set 2/Soft_WT_71.wav") == "soft-synth"
+    assert rules.wave_source("Vendor B/Wavetable Pack 1/General/Table_31.wav") == "vendor-b"
+    assert rules.wave_band(2048 / 44100, 44100) == "cycle"
+    assert rules.wave_band(32768 / 44100, 44100) == "table"
 
 
 def test_twin_homes_unified():

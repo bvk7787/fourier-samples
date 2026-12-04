@@ -225,14 +225,14 @@ def explain_row(r, route=None, manifest=None, store_path=None, live=True, why_do
     routes: the master's build recorded routes (else a missing route is said as NO_ROUTES)."""
     from .curate_config import CATEGORIES
     from .ratings import load_store
-    from .rules import _is_loop_row
+    from .rules import is_loop_row
     w = Why(path=r.path, route=route, routes=routes)
     try:
         R = load_store(store_path)["ratings"]
     except (OSError, ValueError):
         R = {}
     w.rating = R.get(r.path)
-    if _is_loop_row(r):
+    if is_loop_row(r):
         from ..metadata.resolve import loop_tempo
         got, _chain = loop_tempo(r)
         bpm = got.value

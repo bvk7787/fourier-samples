@@ -1,8 +1,8 @@
 # Fourier Samples
 
 The `fourier` command curates a large Sononym-analyzed sample library into one **master** of
-`CATEGORY/family/file.wav` folders, then renders it for the Digitakt 2 and the M8. This file is
-for whoever changes the code, people and coding agents alike.
+`CATEGORY/family/file.wav` folders, then renders it for the Digitakt 2, the M8 and the Squid
+Salmple. This file is for whoever changes the code, people and coding agents alike.
 
 Every change keeps [docs/principles.md](docs/principles.md) and is checked against
 [docs/acceptance.md](docs/acceptance.md). [CONTRIBUTING.md](CONTRIBUTING.md), "How a change is
@@ -52,10 +52,10 @@ step in `homes.py` (`_STEP_OF`) that records itself with `say`, under its own id
 | `src/fourier/packs/` | Curation and everything after it: curate, curate_config, rules, tempo, naming, sets, verify, why, releases, render, device_lock, ratings. |
 | `src/fourier/packs/curate/` | Curation, one module per stage: notes, audio, fetch, reach, guards, homes, families, copies, sticky, gate, category, parallel. |
 | `src/fourier/metadata/` | The providers (sononym, ableton), name words (`names.py`), the resolver and the rows curation reads. |
-| `src/fourier/ingest/`, `analysis/`, `db/`, `devices/` | The scan, the analysis, the database and its migrations, device profiles and export; `devices/squid_meta.py` reads and writes the Squid Salmple's `busy` chunk, A/B-tested against SquidManager; `packs/squid.py` writes its template banks. |
-| `src/fourier/settings.py`, `layers.py`, `knobs.py`, `places.py`, `platforms.py` | Settings, config layers, knobs, paths, OS differences. |
-| `config/` | `taxonomy.yaml`, `devices/`, `providers/`, `squid_templates.yaml`. |
-| `tests/`, `tests/golden/` | The suite; the synthetic build and its golden. |
+| `src/fourier/ingest/`, `analysis/`, `db/`, `devices/` | The scan (and `ingest/survey.py`, the file count setup and doctor make), the analysis, the database and its migrations, device profiles and export. For the Squid Salmple: `devices/squid_facts.py` holds its stick layout and counts, `devices/squid_meta.py` reads and writes its `busy` chunk, A/B-tested against SquidManager, `devices/squid_check.py` models its loader, and `packs/squid.py` writes its template banks. |
+| `src/fourier/settings.py`, `layers.py`, `knobs.py`, `places.py`, `platforms.py`, `digest.py` | Settings, config layers, knobs, paths, OS differences, a file's md5. |
+| `config/` | `taxonomy.yaml`, `devices/`, `providers/`, `squid_templates.yaml` (a user's own in `~/.config/fourier` comes first). |
+| `tests/`, `tests/golden/` | The suite, with `helpers.py` for code only tests need; the synthetic build and its golden. |
 | `scripts/` | The golden harness for a real library, manifest diffs, the render audit. |
 
 ## Rules the code keeps
@@ -92,6 +92,9 @@ step in `homes.py` (`_STEP_OF`) that records itself with `say`, under its own id
   `config/providers/sononym.yaml`. Nothing keeps a second copy of them; the `labels` and
   `descriptors` tables older databases hold are left alone.
 - **Device facts cite the manual**: `{value, cite: <id>}` or `{value, status: convention | unverified}`.
+  Code reads a value the profile states from the profile, so a user's override applies. The
+  Squid's stick layout, which no profile sets, is `devices/squid_facts.py`, each value with its
+  page.
 - **No one's library in the code.** Tests use invented names (Acme, Northwind, Zorbl, Qzv).
 - **Builds are deterministic and stable.** Earlier picks stay while eligible
   (`FOURIER_NO_STICKY=1` builds fresh), and every exclusion records its reason in the why log.

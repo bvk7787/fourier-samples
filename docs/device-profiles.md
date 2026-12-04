@@ -82,7 +82,7 @@ paths:
 | `paths.max_name_length` | cuts a longer file or folder name in the middle (a cut that makes two names equal adds `_2`) |
 | `paths.roots` | the folders under `card_dir` Fourier owns, the first holding the categories. A sync lists, copies and deletes only inside them (and in the bank sets it made, with `bank_sets`) |
 | `paths.shown_name_length` | warns when two names in one folder look alike in that many characters |
-| `paths.bank_sets` | the Squid Salmple's template banks (`config/squid_templates.yaml`); a sync writes only into the set and bank folders it made, a bank as one unit |
+| `paths.bank_sets` | the Squid Salmple's template banks (yours in `~/.config/fourier/squid_templates.yaml`, else the package's `config/squid_templates.yaml`); a sync writes only into the set and bank folders it made, a bank as one unit |
 | `sample_refs: copies` | the device copies samples into its memory: a release render locks no paths |
 | `paths.ascii_names` | when set, names are NFC-normalized. `true` also makes them plain ASCII (accents dropped, `ß` as `ss`, anything else `_`) |
 | `storage_mb` | warns when a render is bigger; `size = "auto"` fits the master to it |

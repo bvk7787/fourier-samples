@@ -1,9 +1,9 @@
 """Routing where the name alone misleads, so other signals decide: a pack's drum-abbreviation
 prefix against the folder that names the drum, the word "Oh" and a voice folder's "oh", a drum
-word beside a tonal sound's word (rules._drum_named_in: compute_homes and verify); loops of
+word beside a tonal sound's word (rules.drum_named_in: compute_homes and verify); loops of
 bass, music or effects that Live tags "Drum Loop", and sample chains, out of the drum loops
-(rules._not_drum_loop, SAMPLE_CHAIN_PATH_RE); an FX folder's lasers and noise out of PADS
-(rules._fx_folder_veto); and a Live Set's recordings as demo paths."""
+(rules.not_drum_loop, SAMPLE_CHAIN_PATH_RE); an FX folder's lasers and noise out of PADS
+(rules.fx_folder_veto); and a Live Set's recordings as demo paths."""
 
 import pytest
 
@@ -31,16 +31,16 @@ from .test_routing_names import _row
 ])
 def test_a_pack_prefix_yields_to_the_folder_that_names_the_drum(rel, want):
     fn = rel.rsplit("/", 1)[-1]
-    assert rules._drum_named_in(fn, rel) == want, rel
+    assert rules.drum_named_in(fn, rel) == want, rel
 
 
 # --- "Oh" and a voice folder ---------------------------------------------------------------
 
 def test_oh_is_a_word_unless_written_as_the_abbreviation():
-    assert rules._drum_named("Qzv_Oh_Vqx_D4.wav") is None
-    assert rules._drum_named("Vqx_Oh_Zq_1.wav") is None
-    assert rules._drum_named("OH Qzv 2.wav") == "HATS" and rules._drum_named("oh_3.wav") == "HATS"
-    assert rules._drum_named("Qzv OH.wav") == "HATS"
+    assert rules.drum_named("Qzv_Oh_Vqx_D4.wav") is None
+    assert rules.drum_named("Vqx_Oh_Zq_1.wav") is None
+    assert rules.drum_named("OH Qzv 2.wav") == "HATS" and rules.drum_named("oh_3.wav") == "HATS"
+    assert rules.drum_named("Qzv OH.wav") == "HATS"
 
 
 @pytest.mark.parametrize("rel, want", [
@@ -51,7 +51,7 @@ def test_oh_is_a_word_unless_written_as_the_abbreviation():
     ("Acme/Pack/Speech Qzv/Hat Qzv Vqx.wav", "HATS"),        # a drum word, not an abbreviation
 ])
 def test_an_abbreviation_in_a_voice_folder_is_a_word(rel, want):
-    assert rules._drum_named_in(rel.rsplit("/", 1)[-1], rel) == want, rel
+    assert rules.drum_named_in(rel.rsplit("/", 1)[-1], rel) == want, rel
 
 
 # --- a drum word beside a tonal sound's word ---------------------------------------------------
@@ -77,7 +77,7 @@ SNARE = ({"class.oneshot", "snare"}, ["One Shot", "Snare Hit"])
     ("Clap Vqx Pad 2.wav", SNARE, "CLAPS"),
 ])
 def test_a_drum_word_beside_a_tonal_word(fn, votes, want):
-    assert rules._drum_named_in(fn, f"Acme/Pack/Vqx/{fn}", *votes) == want, fn
+    assert rules.drum_named_in(fn, f"Acme/Pack/Vqx/{fn}", *votes) == want, fn
 
 
 def test_why_reads_the_classifiers_as_the_build_does(tmp_path, monkeypatch):
@@ -113,7 +113,7 @@ def test_why_reads_the_classifiers_as_the_build_does(tmp_path, monkeypatch):
     ("Acme/Qzv/Drum Loops/Vqx Risers/Vqx Build 127bpm.wav", False),
 ])
 def test_loops_that_are_no_drum_loops(rel, out):
-    assert rules._not_drum_loop(rel) is out, rel
+    assert rules.not_drum_loop(rel) is out, rel
 
 
 @pytest.mark.parametrize("rel, chain", [
@@ -164,9 +164,9 @@ def test_style_exclusions_read_any_separator():
     ({"class.oneshot", "fx.noise"}, "Acme/Qzv/Vqx Effected/Vqx Wet 9.wav", True),
 ])
 def test_an_fx_folder_sound_the_classifier_calls_fx_is_no_pad(canon, rel, pads):
-    got = rules._fx_folder_veto({"PADS", "FX"}, canon, rel)
+    got = rules.fx_folder_veto({"PADS", "FX"}, canon, rel)
     assert ("PADS" in got) is pads and "FX" in got, rel
-    assert rules._fx_folder_veto({"SYNTH"}, canon, rel) == {"SYNTH"}
+    assert rules.fx_folder_veto({"SYNTH"}, canon, rel) == {"SYNTH"}
 
 
 # --- a Live Set's recordings -------------------------------------------------------------------

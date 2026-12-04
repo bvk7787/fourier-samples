@@ -219,7 +219,7 @@ def test_a_copy_that_stops_leaves_its_files_pending_until_a_sync_finishes(tmp_pa
     """Before copying, record_sync records each file it will copy as pending, with the
     render's [size, mtime, md5]; the card file is then either the old one or the render's,
     and the next sync that finishes records it as the card holds it."""
-    from fourier.safety import _md5
+    from fourier.digest import md5_file
     render, vol = tmp_path / "render", tmp_path / "CARD"
     card = vol / "Samples" / "Fourier"
     (render / "K").mkdir(parents=True)
@@ -230,12 +230,12 @@ def test_a_copy_that_stops_leaves_its_files_pending_until_a_sync_finishes(tmp_pa
     plan = _sync(render, card, vol, stop=True)
     assert plan.copy == ["K/a.wav"]
     e = _entry()
-    assert e["pending"]["K/a.wav"][2] == _md5(render / "K" / "a.wav")
-    assert e["state"]["K/a.wav"][2] == _md5(card / "K" / "a.wav")  # still the old file
+    assert e["pending"]["K/a.wav"][2] == md5_file(render / "K" / "a.wav")
+    assert e["state"]["K/a.wav"][2] == md5_file(card / "K" / "a.wav")  # still the old file
     plan = _sync(render, card, vol)
     assert plan.copy == ["K/a.wav"] and (card / "K" / "a.wav").read_bytes() == b"new!"
     e = _entry()
-    assert e["pending"] == {} and e["state"]["K/a.wav"][2] == _md5(card / "K" / "a.wav")
+    assert e["pending"] == {} and e["state"]["K/a.wav"][2] == md5_file(card / "K" / "a.wav")
 
 
 def test_the_guards_fail_closed(tmp_path, monkeypatch):

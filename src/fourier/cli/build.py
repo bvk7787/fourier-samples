@@ -11,7 +11,7 @@ from ..db.session import session_scope
 from rich import box
 from rich.table import Table
 
-from ._app import _table_cols, console, log, main, say_plain, tools  # noqa: F401
+from ._app import console, main, say_plain, tools
 from ..places import master_dir as _master_dir
 from ..safety import CloudOnlySources, rmtree_own, unwritable
 
@@ -1420,7 +1420,8 @@ def _library_files() -> int:
     """The audio files under the library folders (setup's count, capped), or 0."""
     try:
         from ..places import library_roots
-        from .setup import COUNT_CAP, survey
+        from ..ingest.survey import survey
+        from .setup import COUNT_CAP
         return survey(library_roots(), COUNT_CAP)[0]
     except Exception:
         return 0

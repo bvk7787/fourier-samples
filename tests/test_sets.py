@@ -8,6 +8,7 @@ import soundfile as sf
 
 from fourier.packs import sets as S
 from fourier.packs import manifests
+from fourier.digest import md5_file
 
 SR = 44100
 
@@ -92,7 +93,7 @@ def _master(tmp_path):
         d.mkdir(parents=True, exist_ok=True)
         sf.write(str(d / name), np.random.default_rng(len(name)).normal(0, .1, 2000), SR)
         e = dict(family=fam, out=f"{fam}/{name}", src=pack + name, band=band,
-                 out_md5=S._md5(d / name), **kw)
+                 out_md5=md5_file(d / name), **kw)
         cats.setdefault(cat, {"entries": []})["entries"].append(e)
     for r, (cat, band) in {"k": ("KICKS", None), "s": ("SNARES", None), "c": ("CLAPS", None),
                            "hc": ("HATS", "closed"), "ho": ("HATS", "open"), "cy": ("CYMBALS", None),
@@ -103,7 +104,7 @@ def _master(tmp_path):
     d.mkdir(parents=True)
     _loop(d / "straight.wav"); _loop(d / "swung.wav", swing=64)
     cats["DRUMLOOPS"] = {"entries": [
-        dict(family="120bpm", out=f"120bpm/{n}", src=pack + n, bpm=120, out_md5=S._md5(d / n),
+        dict(family="120bpm", out=f"120bpm/{n}", src=pack + n, bpm=120, out_md5=md5_file(d / n),
              **S.slice_metrics(d / n, 120))
         for n in ("straight.wav", "swung.wav")]}
     (root / "manifest.json").write_text(json.dumps({"categories": cats}))
@@ -236,7 +237,7 @@ def test_kit_slots_turned_down_to_their_role_level(tmp_path):
     for e in man["categories"]["KICKS"]["entries"]:
         p = root / "KICKS" / e["out"]
         sf.write(str(p), loud, SR, subtype="PCM_16")
-        e["out_md5"] = S._md5(p)
+        e["out_md5"] = md5_file(p)
     (root / "manifest.json").write_text(json.dumps(man))
     s = S.build_sets(root, log=lambda *a: None)
     kick = next(e for e in s["KITS"]["entries"] if e["came_from"].startswith("KICKS/"))

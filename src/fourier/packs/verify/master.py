@@ -2,7 +2,6 @@
 sets, ratings and the why logs. Audio checks are in audio.py."""
 from __future__ import annotations
 
-import hashlib
 import os
 import re
 from collections import Counter, defaultdict
@@ -11,6 +10,7 @@ from pathlib import Path
 import numpy as np
 
 from ... import taxonomy
+from ...digest import md5_file
 from .. import limits, manifests, why_log
 from . import FAIL, WARN, Result, judged
 
@@ -83,10 +83,6 @@ def _rows(session, paths) -> dict:
     return out
 
 
-def _md5(p: Path) -> str:
-    return hashlib.md5(p.read_bytes()).hexdigest()
-
-
 def check_files(m: Master):
     """The manifest lists every file on disk, each with the audio its out_md5 records."""
     on_disk = {p.relative_to(m.root).as_posix() for p in m.root.rglob("*")
@@ -98,7 +94,7 @@ def check_files(m: Master):
     yield judged("every file has an out_md5", [f"{c}/{e['out']}" for c, e in m.entries + m.sets if not e.get("out_md5")])
     yield judged("every file's audio matches its out_md5", [
         f"{c}/{e['out']}" for c, e in m.entries + m.sets
-        if e.get("out_md5") and m.path(c, e).is_file() and _md5(m.path(c, e)) != e["out_md5"]])
+        if e.get("out_md5") and m.path(c, e).is_file() and md5_file(m.path(c, e)) != e["out_md5"]])
 
 
 def check_copies(m: Master):

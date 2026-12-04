@@ -32,8 +32,7 @@ def test_own_folders_inside_the_library_are_named(outputs, tmp_path, monkeypatch
     assert not I._is_own("Fourier Pack/Kick 01.wav", ("Fourier/",))      # a pack that merely starts so
 
 
-@pytest.mark.parametrize("how", ["sync", "import"])
-def test_the_sononym_scan_skips_fouriers_own_folders(outputs, tmp_path, monkeypatch, how):
+def test_the_sononym_scan_skips_fouriers_own_folders(outputs, tmp_path, monkeypatch):
     rels = ["Acme/Kicks/Kick 01.wav", "Fourier/releases/v1/KICKS/kick/Kick_01.wav"]
     for rel in rels:
         (outputs / rel).parent.mkdir(parents=True, exist_ok=True)
@@ -43,10 +42,7 @@ def test_the_sononym_scan_skips_fouriers_own_folders(outputs, tmp_path, monkeypa
     S._engine = S._SessionLocal = None
     try:
         S.init_db(tmp_path / "fourier.db")
-        if how == "sync":
-            I.sync_from_sononym(sononym_db=outputs / "sononym.db", library_root=outputs)
-        else:
-            I.import_from_sononym(sononym_db=outputs / "sononym.db", library_root=outputs)
+        I.sync_from_sononym(sononym_db=outputs / "sononym.db", library_root=outputs)
         with S.session_scope() as s:
             got = sorted(p for (p,) in s.query(Sample.path))
         assert got == [str(outputs / rels[0])]

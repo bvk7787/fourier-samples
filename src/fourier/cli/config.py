@@ -6,7 +6,7 @@ import click
 
 from ..db.session import session_scope
 from ..settings import LIBRARY_RULES, SETTABLE
-from ._app import _table_cols, console, log, main  # noqa: F401
+from ._app import console, main
 
 # ---------------------------------------------------------------------------
 # Config: what the layers resolved to (fourier/layers.py, fourier/settings.py)

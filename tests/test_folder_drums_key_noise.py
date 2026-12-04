@@ -1,6 +1,6 @@
-"""A drum hit named only by its folder ("Drum Hits/017.wav", rules._drum_folder_wins) isn't an
+"""A drum hit named only by its folder ("Drum Hits/017.wav", rules.drum_folder_wins) isn't an
 acoustic or organ instrument's, and a key or pedal noise recorded beside an instrument's notes
-("Key Release", "Key Press", rules._key_noise_named) stays out of the tonal categories: the
+("Key Release", "Key Press", rules.key_noise_named) stays out of the tonal categories: the
 build (compute_homes, _select_records) and why."""
 import re
 
@@ -25,12 +25,12 @@ TOM = ({"class.oneshot", "tom"}, ["One Shot", "Timpani"])
     ("Drumulatqz", False),
 ])
 def test_drum_hit_folders(folder, hit):
-    # (read with "_" and "-" as spaces, as rules._drum_folder_wins does)
+    # (read with "_" and "-" as spaces, as rules.drum_folder_wins does)
     assert bool(DRUM_HITS_FOLDER_RE.search(re.sub(r"[_-]+", " ", folder))) is hit, folder
 
 
 def test_a_drum_hit_named_by_its_folder_only():
-    W = rules._drum_folder_wins
+    W = rules.drum_folder_wins
     canon, tags = TOM
     assert W("017_QXV.WAV", canon, tags, "Acme/Qzv Loops/Drumhit/017_QXV.WAV") == "TOMS"
     assert W("017.wav", canon, tags, "Acme/Qzv/Drum_Hits/WAV/017.wav") == "TOMS"    # above a generic folder
@@ -92,7 +92,7 @@ def test_why_homes_a_folder_named_drum_hit_with_the_drums(tmp_path, monkeypatch)
     ("Monkey Press.wav", False), ("Key Lead C3.wav", False), ("Qzv Release C4.wav", False),
 ])
 def test_key_noise_names(fn, noise):
-    assert rules._key_noise_named(fn) is noise, fn
+    assert rules.key_noise_named(fn) is noise, fn
 
 
 def test_the_tonal_categories_leave_a_key_noise(monkeypatch):
@@ -128,7 +128,7 @@ def test_the_tonal_categories_leave_a_key_noise(monkeypatch):
     ("Qzv_vl1_rr1_B3.wav", "Acme/Upright Qzv/Releases/Qzv_vl1_rr1_B3.wav", False),
 ])
 def test_release_takes_in_their_folder_are_key_noise(fn, rel, noise):
-    assert rules._key_noise_named(fn, rel) is noise, rel
+    assert rules.key_noise_named(fn, rel) is noise, rel
 
 
 def test_a_release_take_far_under_its_folders_notes_is_key_noise(monkeypatch):

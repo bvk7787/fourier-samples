@@ -114,14 +114,6 @@ class Sample(Base):
     def mono(self) -> bool:
         return self.channels == 1
 
-    @property
-    def primary_category(self) -> str | None:
-        """Best single category label, preferring Sononym data."""
-        if self.sononym and self.sononym.categories:
-            cats = self.sononym.categories
-            if cats:
-                return cats[0]
-        return None
 
     @property
     def is_oneshot(self) -> bool | None:

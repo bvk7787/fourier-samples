@@ -1,7 +1,7 @@
 """Name rules that misread a pack's prefix, an ID token or a mic tag: drum abbreviations glued to
 a number and more letters, chord qualities inside a random ID, the "+OH" overhead tag in a hat's
 name, a closed hat in a kit's open-hat slot, Live's own render folders, and drum names that an
-acoustic or organ reservation took (rules._drum_name_wins: compute_homes, which why reads)."""
+acoustic or organ reservation took (rules.drum_name_wins: compute_homes, which why reads)."""
 import os
 import re
 from collections import namedtuple
@@ -32,11 +32,11 @@ from fourier.packs.curate_config import CATEGORIES, DEMO_PATH, STAB_CHORD_NAME_R
     ("Kick Qzv +OH 2.wav", "KICKS"), ("Qzv Hat +OH 2.wav", "HATS"),
 ])
 def test_drum_abbreviations(fn, want):
-    assert rules._drum_named(fn) == want, fn
+    assert rules.drum_named(fn) == want, fn
 
 
 def test_the_other_abbreviation_rules_read_a_prefix_the_same_way():
-    assert rules._stab_named("SD4q Vqx Stab.wav") and not rules._stab_named("SD Vqx Stab.wav")
+    assert rules.stab_named("SD4q Vqx Stab.wav") and not rules.stab_named("SD Vqx Stab.wav")
     fx = CATEGORIES["FX"]["noise"]
     assert re.search(fx, "OH 3.wav", re.I) and not re.search(fx, "CH7z-Vqx_05.wav", re.I)
 
@@ -58,14 +58,14 @@ def test_an_id_token_is_no_chord(stem):
 # --- hat bands and the kits' open-hat slot ---------------------------------------------------
 
 def test_hat_band_reads_past_the_overhead_tag():
-    assert rules._hat_band("Qzv Hat Closed +OH 5.wav", 0.8) == "closed"
-    assert rules._hat_band("Qzv Hat Half Open +OH 9.wav", 0.1) == "open"
-    assert rules._hat_band("Qzv Hat +OH 2.wav", 0.1) == "closed"          # no word: the length decides
-    assert rules._hat_band("Qzv Hat +OH 2.wav", 0.8) == "open"
-    assert rules._hat_band("Acme Hat Clsd 3.wav", 0.8) == "closed"
-    assert rules._hat_band("Qzv Hat Foot 2.wav", 0.8) == "closed"         # a foot (pedal) hat
-    assert rules._hat_band("OH 6061.wav", 0.1) == "open" and rules._hat_band("CH 6061.wav", 0.8) == "closed"
-    assert rules._hat_band("CH7z-Vqx_05.wav", 0.8) == "open"              # a pack's prefix says neither
+    assert rules.hat_band("Qzv Hat Closed +OH 5.wav", 0.8) == "closed"
+    assert rules.hat_band("Qzv Hat Half Open +OH 9.wav", 0.1) == "open"
+    assert rules.hat_band("Qzv Hat +OH 2.wav", 0.1) == "closed"          # no word: the length decides
+    assert rules.hat_band("Qzv Hat +OH 2.wav", 0.8) == "open"
+    assert rules.hat_band("Acme Hat Clsd 3.wav", 0.8) == "closed"
+    assert rules.hat_band("Qzv Hat Foot 2.wav", 0.8) == "closed"         # a foot (pedal) hat
+    assert rules.hat_band("OH 6061.wav", 0.1) == "open" and rules.hat_band("CH 6061.wav", 0.8) == "closed"
+    assert rules.hat_band("CH7z-Vqx_05.wav", 0.8) == "open"              # a pack's prefix says neither
 
 
 def test_the_open_hat_slot_skips_a_hat_named_closed():
@@ -99,7 +99,7 @@ def test_demo_paths(rel, demo):
 def test_a_drum_name_a_classifier_agrees_on_wins(monkeypatch):
     from fourier.packs import rules
     monkeypatch.setattr(rules, "ORCH_PATH_RE", re.compile(r"/Orchestra Pack/(Strings)/([^/]+)/", re.I))
-    W = rules._drum_name_wins
+    W = rules.drum_name_wins
     assert W("Chimes Kick Qv.wav", {"class.oneshot", "kick"}, ["Kick", "One Shot"]) == "KICKS"
     assert W("Kick Flute 2.wav", {"class.oneshot", "hat"}, []) == "KICKS"        # any drum vote
     assert W("Organ Snare Qv.wav", {"class.oneshot"}, ["Snare Hit", "One Shot"]) == "SNARES"

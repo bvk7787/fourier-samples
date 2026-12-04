@@ -7,7 +7,7 @@ from rich import box
 from rich.markup import escape
 from rich.table import Table
 
-from ._app import _table_cols, console, log, main, tools  # noqa: F401
+from ._app import console, tools
 
 # ---------------------------------------------------------------------------
 # the analysis steps, run in order by fourier tools analyze and fourier build
