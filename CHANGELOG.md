@@ -50,6 +50,7 @@ Upgrading from 0.1.2: run `fourier doctor` after the upgrade. A config line that
 - Only `fourier setup` downloads the CLAP model. A build stops with one line pointing to setup only when it can't run without the model; otherwise it says how many new samples won't get CLAP readings and carries on. `fourier doctor` uses the same rule.
 - `fourier demo` names its config `demo.toml`, so commands run inside the demo folder never read it as `./fourier.toml`. An older demo folder's `fourier.toml` is skipped with a note to rerun `fourier demo`.
 - `fourier setup --force` saves the old config as `.bak` (then `.bak.2` and on) and carries over `[output]` and every key it doesn't ask about. With `--yes`, the size and Sononym database you don't give carry over too.
+- Routing runs as named steps in one order, which `fourier why` also reads. Picks and routes don't change. `fourier why` numbers each rule where it acts, so drum_name and drum_folder appear in the order they run.
 
 ### Fixed
 
