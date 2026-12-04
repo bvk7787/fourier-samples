@@ -162,6 +162,59 @@ def test_a_sync_keeps_recording_the_files_it_left_on_the_card(tmp_path):
     assert (card / "K" / "b.wav").read_bytes() == b"b" * 4 + b"cue edit"
 
 
+def test_a_locked_file_the_card_spells_otherwise_stays(tmp_path, monkeypatch):
+    """On a card that ignores case, a locked file is the render's under any spelling: --delete
+    keeps it as locked, never as one of its own to delete."""
+    render, vol = tmp_path / "render", tmp_path / "CARD"
+    card = vol / "Samples" / "Fourier"
+    (render / "K").mkdir(parents=True)
+    for n in ("a", "c"):
+        (render / "K" / f"{n}.wav").write_bytes(n.encode() * 4)
+    _sync(render, card, vol)
+    (card / "K" / "c.wav").rename(card / "K" / "C.wav")           # the card's own spelling
+    (render / "K" / "c.wav").unlink()                             # retired, and locked
+    monkeypatch.setattr(safety, "ignores_case", lambda dest, names: True)
+    plan = _sync(render, card, vol, delete=True, protected={"K/c.wav"})
+    assert (plan.delete, plan.kept_extra, plan.locked) == ([], [], ["K/C.wav"])
+    assert (card / "K" / "C.wav").read_bytes() == b"cccc"
+
+
+def test_the_key_finds_every_spelling_a_card_may_fold(tmp_path, monkeypatch):
+    """name_key folds at least as much as any card (FAT, exFAT, APFS, a Mac's NFD listing), so
+    it finds every candidate; the card says which is one file. ignores_case probes by
+    swapping one letter that swaps one to one."""
+    k = safety.name_key
+    assert k("kick_a.wav") == k("KICK_A.WAV") and k("Бас") == k("бас") and k("Šum") == k("šum")
+    assert k("café") == k("CAFÉ") == k("cafe\u0301") and k("Kiß") == k("Kiss") == k("K\u0131ss")
+    seen = []
+    monkeypatch.setattr(safety.os.path, "samefile", lambda a, b: seen.append(Path(b).name) or True)
+    assert safety.ignores_case(tmp_path, ["ßo.wav"]) and seen == ["ßO.wav"]
+
+
+@pytest.mark.parametrize("fs,card_name,render_name", [
+    ("exfat", "бас.wav", "Бас.wav"), ("exfat", "šum.wav", "Šum.wav"), ("exfat", "écho.wav", "Écho.wav"),
+    ("exfat", "k\u0131ck.wav", "Kick.wav"), ("fat", "écho.wav", "Écho.wav")])
+def test_a_users_file_the_card_folds_onto_the_renders_is_left(tmp_path, monkeypatch, fs,
+                                                               card_name, render_name):
+    """exFAT (M8 cards) and case-insensitive APFS fold all of Unicode: the user's бас.wav is the
+    render's Бас.wav there, so it's the user's file, left alone, never a fresh copy that the
+    card would write over it."""
+    import hashlib
+
+    from .squid_module_sim import fat_card
+    render, card = tmp_path / "render", tmp_path / "card"
+    (render / "Fourier").mkdir(parents=True)
+    (card / "Fourier").mkdir(parents=True)
+    (render / "Fourier" / render_name).write_bytes(b"render" * 100)
+    (card / "Fourier" / card_name).write_bytes(b"Qzv own" * 100)
+    rel = f"Fourier/{render_name}"
+    fat_card(monkeypatch, fs)
+    plan = safety.plan_sync("m8_tracker", render, {rel: [600, hashlib.md5(b"render" * 100).hexdigest()]},
+                            card, tmp_path, roots=("Fourier",))
+    assert plan.unknown == [rel] and plan.copy == []
+    assert plan.card_names == {rel: f"Fourier/{card_name}"}
+
+
 def test_a_copy_that_stops_leaves_its_files_pending_until_a_sync_finishes(tmp_path):
     """Before copying, record_sync records each file it will copy as pending, with the
     render's [size, mtime, md5]; the card file is then either the old one or the render's,

@@ -26,7 +26,16 @@ set stops at 99 (manual p.19). The rules, per channel role:
                     such SYNTH and PIANO one-shots, taken in turn across the banks
 A bank needs every channel of its first role filled (two breaks for Jungle, a kick for Kit,
 three tonal one-shots for Melodic, five breaks for Breaks 5); other roles fill what they can,
-and the render says which channels stayed empty.
+and the render says which channels stayed empty. Every bank fills all 8 channels: a channel
+Fourier fills has its numbered folder, and an unused one is an empty file at the bank's top,
+Bank N/chan-00N.wav, which the Squid loads when folder N doesn't exist (manual p.22). That is
+how the module's own saves in the research hold an empty channel. Ours has no audio and a
+busy chunk whose settings match theirs field by field, but for the attenuation of CV slots
+that are off (0 in theirs, SquidManager's 99 in ours); it's 2048 bytes in SquidManager's
+layout (version 119) where theirs are 1900 in the older one (116). Loading the bank then
+clears what the last one left in that channel, and a module save in either layout never sits
+behind a folder of Fourier's. Every channel is written at speed 32750, the value the module
+saves.
 """
 from __future__ import annotations
 
@@ -34,6 +43,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+import numpy as np
 import yaml
 
 from ..devices import squid_meta as SM
@@ -57,6 +67,12 @@ PITCHED = range(1, 6)           # speed and pitch shift: channels 1 to 5 (p.8)
 QUANTIZED = range(6, 9)         # quantize: channels 6 to 8 (p.9)
 KIT_HITS = 8                    # hits in a kit channel, one cue set each
 MAX_FRAMES = 11 * SM.SAMPLE_RATE   # what a render keeps of a file (the profile's 11 s)
+SPEED = SM.SPEED_LOCKED         # 32750 on every channel. Research (2026-12-02): the empty
+#                                 channels the module saved hold 32750 on channels 1 to 5 too.
+#                                 SquidManager gives a new sample 32767 on 1 to 5 (32750 on 6
+#                                 to 8): about 0.9 cents higher, and the panel shows 50 for both
+EMPTY_NAME = "chan-{:03d}.wav"  # an unused channel's file at the bank's top, spelled as the
+#                                 module's own (research: 1900-byte Bank N/chan-00N.wav)
 
 
 class TemplateError(ValueError):
@@ -286,12 +302,14 @@ def filter_raw(ui: int) -> int:
 
 
 def break_cues(frames: int, markers) -> list[SM.CueSet]:
-    """A break's cue sets in a bank: the whole loop first, then one per beat (from its Pool
-    file's markers, as the Squid would import them)."""
+    """A break's cue sets in a bank: the whole loop first, then one per marker of its Pool
+    file (the first at sample 0), each running to the next and the last to the end, as the
+    Squid makes them (manual p.14, v108). SquidManager's import would leave a (0, 0, 0) set for
+    a marker at 0, so the sets are made here."""
     whole = SM.CueSet(0, 0, 2 * frames)
-    if not markers:
-        return [whole]
-    return [whole] + SM.SquidChannel.new(0, frames, tuple(markers)).cue_sets
+    starts = sorted({0, *(m for m in markers if 0 <= m < frames)}) if markers else []
+    ends = starts[1:] + [frames]
+    return [whole] + [SM.CueSet(2 * a, 2 * a, 2 * b) for a, b in zip(starts, ends, strict=True)]
 
 
 def hit_cues(lengths) -> list[SM.CueSet]:
@@ -303,11 +321,21 @@ def hit_cues(lengths) -> list[SM.CueSet]:
     return out
 
 
+def empty_channel(ch: int) -> SM.SquidChannel:
+    """An unused channel's settings (1 to 8): a new channel's, with no audio, at the speed the
+    module saves. They match the module's own empty channel field by field, but for the
+    attenuation of CV slots that are off."""
+    s = SM.SquidChannel.new(ch - 1, 0)
+    s.speed = SPEED
+    return s
+
+
 def channel(template: Template, ch: int, frames: int, cues=None) -> SM.SquidChannel:
-    """Channel ch's settings (1 to 8): a new sample's, with cues as its cue sets (cue set 0
-    current; None: one set, the whole sample), then the template's."""
+    """Channel ch's settings (1 to 8): a new sample's at the speed the module saves, with cues
+    as its cue sets (cue set 0 current; None: one set, the whole sample), then the template's."""
     c = template.channels[ch]
     s = SM.SquidChannel.new(ch - 1, frames)
+    s.speed = SPEED
     if cues:
         s.cue_sets = list(cues)
     if "choke" in c:
@@ -370,7 +398,6 @@ def alike_note(rels, shown: int, what: str) -> str | None:
 
 def _slot(t: Template, ch: int, paths: list[str], stage: Path, pool: dict[str, str], markers_of):
     """(samples, cue sets, file name) of one bank channel from its Pool files."""
-    import numpy as np
     role = t.channels[ch]["role"]
     if len(paths) == 1:
         src = stage / pool[paths[0]]
@@ -417,6 +444,12 @@ def write_banks(master, stage, pool: dict[str, str], device, log=print, template
                 names.append(name)
                 files += 1
                 size += os.path.getsize(dest)
+            for ch in range(1, 9):              # an unused one empty, at the bank's top (p.22's
+                if ch not in bank:              # Chan-00x), so a LOAD clears the last bank's
+                    dest = bdir / EMPTY_NAME.format(ch)
+                    SM.write_wav(dest, np.zeros(0, np.int16), empty_channel(ch))
+                    files += 1
+                    size += os.path.getsize(dest)
             if device.shown_name_length and alike(names, device.shown_name_length):
                 alike_banks.append(f"{t.folder}/Bank {n}")
         banks += len(filled)

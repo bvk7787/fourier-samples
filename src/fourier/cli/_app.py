@@ -7,6 +7,7 @@ import click
 from rich.console import Console
 
 console = Console()
+notes = Console(stderr=True)    # notes beside a command's own output, which may be JSON
 log = logging.getLogger("fourier")
 
 
@@ -170,10 +171,10 @@ def _check_home() -> None:
                       f"use) and run this again.", style="red", markup=False, highlight=False,
                       soft_wrap=True)
         raise SystemExit(1)
-    console.print(f"Note: FOURIER_HOME is {home}, which doesn't exist yet: this is a new, "
-                  f"empty Fourier home (no database, analysis or ratings). If your home is "
-                  f"somewhere else, point FOURIER_HOME there.", style="yellow", markup=False,
-                  highlight=False, soft_wrap=True)
+    notes.print(f"Note: FOURIER_HOME is {home}, which doesn't exist yet: this is a new, "
+                f"empty Fourier home (no database, analysis or ratings). If your home is "
+                f"somewhere else, point FOURIER_HOME there.", style="yellow", markup=False,
+                highlight=False, soft_wrap=True)
 
 
 def hold_home(ctx=None, outputs=(), reads=()) -> None:
@@ -239,6 +240,8 @@ def _help_asked(ctx) -> bool:
 # commands that set up their own home and config: the root doesn't resolve the user's
 # config or open the user's database for them
 SELF_CONTAINED = ("demo",)
+# commands that read only the paths they're given: no home, config or database at all
+STANDALONE = (("tools", "squid-check"),)
 # commands that write the config: nothing to resolve yet (setup resolves it once written)
 WRITES_CONFIG = ("setup",)
 # commands that still run with a config that doesn't load (each says so where it matters):
@@ -313,7 +316,7 @@ def said(ctx, e: Exception) -> None:
     """One plain line for a user error (user_errors), and how to open a config it names."""
     msg = " ".join(str(e).split()) or type(e).__name__
     console.print(f"{_command(ctx, e)} stopped: {msg}", style="red", markup=False,
-                  highlight=False, soft_wrap=True)
+                highlight=False, soft_wrap=True)
     from ..settings import ConfigError
     fix = config_fix(msg, config_args(ctx)) if ".toml" in msg or isinstance(e, ConfigError) else None
     if fix:
@@ -443,6 +446,8 @@ def main(ctx, db, config_path, verbose):
     ctx.ensure_object(dict)
     if _help_asked(ctx):
         return
+    if (ctx.invoked_subcommand, *ctx.meta.get(ARGS_KEY, [])[:1]) in STANDALONE:
+        return
     if ctx.invoked_subcommand in SELF_CONTAINED:
         if db or config_path:
             console.print(f"[yellow]fourier {ctx.invoked_subcommand} uses its own database and "
@@ -474,7 +479,7 @@ def main(ctx, db, config_path, verbose):
             except Exception:                        # a database from before those columns
                 _n = max(0, (peek("SELECT COUNT(*) FROM sample_features") or 0) - _idx_n)
             if _n > 0:
-                console.print(
+                notes.print(
                     f"[yellow]Note: {_n:,} sample(s) aren't in the CLAP index yet "
                     f"({_idx_n:,} indexed). `fourier build` refreshes it.[/yellow]")
     except Exception:
@@ -483,12 +488,13 @@ def main(ctx, db, config_path, verbose):
 
 @main.group("tools", short_help="Power tools: scan, analyze, audit and the database.")
 def tools():
-    """Power tools for the steps `fourier build` runs for you, and for looking after the
-    library and its database.
+    """Power tools for the steps `fourier build` runs for you, for looking after the
+    library and its database, and for checking a Squid Salmple stick.
 
     \b
-      fourier tools scan               # bring new and changed files into the database
-      fourier tools analyze --status   # how far each analysis step has got
-      fourier tools audit              # what the master leaves out of the library
-      fourier tools db-stats           # what the database holds
+      fourier tools scan                 # bring new and changed files into the database
+      fourier tools analyze --status     # how far each analysis step has got
+      fourier tools audit                # what the master leaves out of the library
+      fourier tools db-stats             # what the database holds
+      fourier tools squid-check <stick>  # what a Squid Salmple would load from it
     """

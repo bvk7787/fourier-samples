@@ -10,7 +10,7 @@ All commands print structured, human-readable output. `fourier --help` lists the
   Look inside        fourier open | why | verify | diff
   Settings           fourier config edit|show|explain | devices list|show
   Listen and rate    fourier review rate|import|queue|score|misfiles|ratings
-  Advanced           fourier tools scan|analyze|audit|db-stats
+  Advanced           fourier tools scan|analyze|audit|db-stats|squid-check
 """
 
 from __future__ import annotations

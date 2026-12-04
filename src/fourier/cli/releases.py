@@ -394,7 +394,8 @@ def sync(device_id, volume, render_dir, delete, dry_run, force, overwrite_change
               f"{device_id}` again to finish before you eject it.")
     try:
         for rel in plan.copy:
-            copy_file_whole(_os.path.join(render_dir, rel), _os.path.join(dest, rel), CARD_TMP)
+            copy_file_whole(_os.path.join(render_dir, rel),     # over the card's spelling of it
+                            _os.path.join(dest, plan.card_names.get(rel, rel)), CARD_TMP)
         for rel in plan.delete:
             _os.remove(_os.path.join(dest, rel))
     except OSError as e:
@@ -433,11 +434,13 @@ def sync(device_id, volume, render_dir, delete, dry_run, force, overwrite_change
 def _card_extras(plan, is_audio) -> str:
     """Why the card holds more audio files than the render: those the render doesn't have,
     by whose they are ("" when there are none)."""
-    have = {k.casefold() for k in plan.rendered}
-    extra = [r for r in plan.scope_files() if is_audio(r.rsplit("/", 1)[-1]) and r.casefold() not in have]
+    from ..safety import name_key
+    have = {name_key(k) for k in plan.rendered}
+    extra = [r for r in plan.scope_files() if is_audio(r.rsplit("/", 1)[-1]) and name_key(r) not in have]
     if not extra:
         return ""
-    ours = sum(1 for r in extra if r in plan.known)
+    known = {plan.key(k) for k in plan.known}       # the records' spellings, as the card compares
+    ours = sum(1 for r in extra if plan.key(r) in known)
     why = [f"{n} {what}" for n, what in ((ours, "an earlier sync wrote"),
                                         (len(extra) - ours, "that " + ("isn't" if len(extra) - ours == 1
                                                                        else "aren't") + " Fourier's")) if n]

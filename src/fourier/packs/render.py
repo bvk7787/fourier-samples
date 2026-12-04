@@ -607,9 +607,9 @@ def loop_plan(device, cat: str, entry: dict | None, src) -> dict:
     audio.max_duration_s: cut_frames keeps the most whole bars that fit (_bar_beats: whole
     bars at its other tempo too; whole beats when not a bar fits; nothing when not a beat
     does, and the plain cut applies). A break (DRUMLOOPS, SLICE) on a profile with
-    audio.cue_sets gets markers, in the device's samples: one at each beat after the first,
-    or every 2nd beat (and so on) so the beat sets and a bank's whole-loop set
-    (packs/squid.py) fit within cue_sets."""
+    audio.cue_sets gets markers, in the device's samples: one at sample 0 and one at each beat
+    after it, or every 2nd beat (and so on) so the beat sets and a bank's whole-loop set
+    (packs/squid.py) fit within cue_sets. The Squid makes a cue set of a marker at 0 (v108)."""
     import math
     if cat not in _loop_categories() or not entry:
         return {}
@@ -641,7 +641,7 @@ def loop_plan(device, cat: str, entry: dict | None, src) -> dict:
     if marks:
         step = math.ceil(keep / max(1, device.cue_sets - 1))
         to_dev = lambda n: (n * device.sample_rate + sr // 2) // sr   # noqa: E731
-        out["markers"] = [to_dev(int(round(k * beat))) for k in range(step, keep, step)
+        out["markers"] = [to_dev(int(round(k * beat))) for k in range(0, keep, step)
                           if round(k * beat) < end]
     return out
 

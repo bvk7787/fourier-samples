@@ -1,4 +1,4 @@
-"""fourier devices: the device profiles (list and show)."""
+"""fourier devices: the device profiles (list and show); fourier tools squid-check."""
 from __future__ import annotations
 
 import click
@@ -9,7 +9,7 @@ from rich.table import Table
 from rich.text import Text
 
 from ..devices.loader import DeviceLoader
-from ._app import _table_cols, console, log, main  # noqa: F401
+from ._app import _table_cols, console, log, main, tools  # noqa: F401
 
 # ---------------------------------------------------------------------------
 # devices commands
@@ -134,3 +134,24 @@ def devices_show(device_id):
     console.print(profile.summary(), markup=False, highlight=False, soft_wrap=True)
     for msg in profile.warnings:
         console.print(f"warning: {msg}", style="yellow", markup=False, highlight=False)
+
+
+@tools.command("squid-check", short_help="Check what a Squid Salmple would load from a stick.")
+@click.argument("path", type=click.Path(exists=True))
+@click.option("--json", "as_json", is_flag=True, help="Print the full report as JSON")
+def squid_check(path, as_json):
+    """Check what an ALM Squid Salmple would load from PATH: a USB stick, its ALM022 folder,
+    a squid_salmple render or one WAV. It prints the bank sets and banks with their channels'
+    names, then each problem with the manual page or firmware note it comes from. ERROR: the
+    Squid ignores or loses something; WARN: what it does is unknown or surprising. Exits 1 on
+    any ERROR. It reads only.
+
+    \b
+      fourier tools squid-check /Volumes/SQUID
+      fourier tools squid-check ~/FourierRenders/squid_salmple --json
+    """
+    from ..devices import squid_check as C
+    report = C.check(path)
+    click.echo(report.to_json() if as_json else C.summary(report))
+    if report.count(C.ERROR):
+        raise SystemExit(1)

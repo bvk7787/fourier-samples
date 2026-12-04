@@ -23,7 +23,7 @@ is always current.
 | Settings | `config` | `edit` opens fourier.toml, `show` what's in effect, `explain NAME` what a setting does |
 | | `devices` | The device profiles: `list` and `show ID` |
 | Listen and rate | `review` | `rate`, `import`, `queue`, `score`, `misfiles`, and `ratings` (harvests Live's tags) |
-| Advanced | `tools` | `scan` and `analyze` (the steps a build runs), `audit` (what the master leaves out), `db-stats` |
+| Advanced | `tools` | `scan` and `analyze` (the steps a build runs), `audit` (what the master leaves out), `db-stats`, `squid-check` (what a Squid Salmple would load) |
 
 ## Words used here
 
@@ -158,11 +158,12 @@ Set F-Kit/  Set F-Melody/  Set F-Brk5/                     the other templates
 - **The Pool** holds every category, mono, 16-bit, 44.1 kHz, folded the way every mono render
   folds (a phase-inverted file keeps one channel). The Squid holds about 11 s a channel: a loop
   over 11 s keeps the most whole bars that fit, anything else is cut at 11 s, both with a short
-  fade. Breaks (`DRUMLOOPS`, `SLICE`) carry markers on their beat grid, which the Squid turns
-  into one cue set per beat (every 2nd beat past 64).
+  fade. Breaks (`DRUMLOOPS`, `SLICE`) carry markers on their beat grid from sample 0, before
+  the audio as editors write them, which the Squid turns into one cue set per beat (every 2nd
+  beat past 64).
 - **The banks** come from `config/squid_templates.yaml`, one bank set per template, up to 99
-  banks each. Each channel starts from the Squid's defaults and the template sets only what it
-  lists:
+  banks each. Each channel starts from the Squid's defaults at the speed the module saves
+  (32750), and the template sets only what it lists:
 
   | Template | Channels | CV 1 | CV 2 | CV 3 |
   |---|---|---|---|---|
@@ -176,14 +177,23 @@ Set F-Kit/  Set F-Melody/  Set F-Brk5/                     the other templates
   family end to end, one cue set each. The Squid gives each channel one choke target and has no
   choke group: Jungle's two channels stop each other, while Breaks 5's ring (1 stops 2, 2 stops
   3, and so on, 5 stops 1) stops only the next one, so two breaks can still sound together.
-  Tuned means the build knows the pitch and played it at C; a channel the master has nothing for
-  stays empty, and the render says so.
+  Tuned means the build knows the pitch and played it at C. Every bank fills all 8 channels:
+  a channel the template doesn't use, or the master has nothing for (the render says so), is
+  an empty `Bank N/chan-00N.wav` with no numbered folder, the way the module's own saves hold
+  an empty channel, so loading the bank clears what the last bank left there.
 
   Edit the file to change a template; the next render writes it. The same master always
-  gives the same banks. The Squid shows 8 characters of a name, and the render warns when two
-  files in one folder or bank look alike that far.
+  gives the same banks. Names are plain ASCII (`Café` is `Cafe`), as the Squid's screen is. It
+  shows 8 characters of a name, and the render warns when two files in one folder or bank look
+  alike that far.
 - **Nothing is locked.** The Squid copies a bank into its memory, so a release render records
   no paths and `--new-only` doesn't apply.
+- **`fourier tools squid-check <path>`** reads a stick, its `ALM022` folder, a render or one WAV
+  the way the Squid's loader would, and changes nothing. It prints the bank sets and banks
+  with the names the Squid shows, then each problem with the manual page or firmware note it
+  comes from: ERROR when the Squid would ignore or lose something, WARN when what it does is
+  unknown or likely surprising, INFO when it's worth knowing. `--json` gives the full report;
+  it exits 1 on any ERROR.
 
 `fourier sync squid_salmple /Volumes/SQUID` copies the render into `Pool/Fourier` and into the
 bank sets and banks a sync made, which the card record lists, and touches nothing else on the
@@ -204,6 +214,8 @@ stick: the default banks, your own bank sets and the rest of `Pool` stay as they
 - A stick takes 16 bank sets, the default one included. A sync that would end with more (a
   `--delete` counts the sets it removes) stops before it writes anything and names Fourier's.
   `--delete --dry-run` lists the files and folders the real run removes.
+- A Pool folder lists 256 entries. A sync that would add past that, in `Pool` or in one of
+  Fourier's folders under it, stops before it writes anything and names the folder.
 
 ### Your own device
 

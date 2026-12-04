@@ -26,7 +26,11 @@ paths:
     # bank folders it made, and a sync touches no other folder on the stick.
   folder_depth: {value: 2, status: convention}         # CATEGORY/family under Pool/Fourier
   files_per_folder: {value: 120, status: convention, cite: pool-entries}
-    # well under the 256 entries a Pool folder takes
+    # a family past it goes on in numbered siblings, well under the 256 entries a Pool folder
+    # lists (p.21, firmware v186)
+  ascii_names: {value: true, status: convention, cite: info-txt}
+    # plain ASCII names: the screen shows ASCII (info.txt is ASCII, p.22), and a FAT stick on a
+    # Mac lists accented names decomposed, which no sync could match to the render's
   shown_name_length: {value: 8, cite: first-8}
     # names are the master's; a render warns when two in one folder or bank look alike in 8
   bank_sets: {value: true, cite: bank-sets}

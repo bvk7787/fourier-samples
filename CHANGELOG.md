@@ -28,7 +28,8 @@ Upgrading from 0.1.2: run `fourier doctor` after the upgrade. A config line that
 
 ### Added
 
-- **The ALM Squid Salmple** (`squid_salmple`): every category in its Pool, mono and at most 11 s (loops cut to whole bars, breaks with beat-grid cue markers), and four template bank sets (Jungle, Kit, Melodic, Breaks 5) with cue sets, chokes and CV assignments. A sync writes only into `Pool/Fourier` and the bank sets and banks it made, and keeps a bank saved on the module whole.
+- **The ALM Squid Salmple** (`squid_salmple`): every category in its Pool, mono and at most 11 s (loops cut to whole bars, breaks with beat-grid cue markers), and four template bank sets (Jungle, Kit, Melodic, Breaks 5) with cue sets, chokes and CV assignments. A sync writes only into `Pool/Fourier` and the bank sets and banks it made, and keeps a bank saved on the module whole. Pool breaks get a cue marker at sample 0, every bank has all 8 channels (an unused one holds an empty file the module loads as silence), names are plain ASCII, and a sync stops before a Pool folder would pass the module's 256 entries.
+- `fourier tools squid-check <path>` reports what an ALM Squid Salmple would load from a stick, its ALM022 folder, a render or one WAV, each problem with the manual page or firmware note it comes from. It exits 1 on any ERROR and writes nothing.
 - `fourier.devices.squid_meta` reads and writes the ALM Squid Salmple's per-channel settings (the `busy` chunk in each WAV). It is a port of SquidManager's MIT-licensed metadata code, byte-identical to its writer on 41 fixtures in `tests/data/squid/`.
 - [docs/acceptance.md](docs/acceptance.md) lists 27 lines a release must meet, the music included, each checked on every pull request; [docs/principles.md](docs/principles.md) and [docs/review.md](docs/review.md) say what every change keeps and how it's reviewed.
 - `fourier review rate <file> drop --set` (and `misfiled --set`, or a `scope` column in `review import`) rates a whole multisample set (#63).
@@ -57,6 +58,7 @@ Upgrading from 0.1.2: run `fourier doctor` after the upgrade. A config line that
 
 ### Fixed
 
+- A sync to a card that ignores case or lists names decomposed (FAT or exFAT on a Mac) pairs a card file with the render's only when the card says both names are the same file. A file the user or the device made under a near-alike name (`Kiß` beside `Kiss`, `бас` beside `Бас`) is never written over, and a file the device edited under an accented name is kept.
 - A Ctrl-C during a build before curation, or after the new master is in place, says what it left: it ended with a bare "Stopped (Ctrl-C)." there.
 - `render --release` saves the device lock once the render is in place. A render that fails or is stopped leaves the lock as it was, and a stop between the two is finished by the next render or sync of that folder. A discarded render no longer prints DONE.
 - Build, render, sync and publish lock the places they write and share a lock on the places they only read, so renders of one release run together while a build can't replace a master a render is reading, even from another `FOURIER_HOME`.

@@ -139,6 +139,50 @@ def _split(p: Path) -> tuple[Path, tuple[str, ...]]:
     return cur, tuple(reversed(tail))
 
 
+def name_key(name: str) -> str:
+    """A broad key for names a card may take as one: NFC, then str.casefold. Card file systems
+    fold differently (FAT a-z and Latin-1, exFAT and APFS all of Unicode, macOS lists FAT names
+    decomposed), so the key only finds candidates, folding more than any of them ("ß" is
+    "ss"), and the card itself says whether two spellings are one file (_same_file). Where no
+    file can be asked, records alone, matching more only makes a sync more cautious. Dotless ı
+    keys as i: exFAT upper-cases it to I, and casefold alone keeps it apart."""
+    name = unicodedata.normalize("NFC", name).replace("\u0131", "i")
+    return unicodedata.normalize("NFC", name.casefold())
+
+
+def _same_file(dest, a: str, b: str) -> bool:
+    """Whether two names in the card folder open the same file; False when either doesn't."""
+    try:
+        return os.path.samefile(Path(dest) / a, Path(dest) / b)
+    except OSError:
+        return False
+
+
+def _by_key(names) -> dict[str, list[str]]:
+    """{name_key: the names with it}, each list sorted."""
+    out: dict[str, list[str]] = {}
+    for n in sorted(names):
+        out.setdefault(name_key(n), []).append(n)
+    return out
+
+
+def _one_file(dest, name: str, by_key: dict[str, list[str]]) -> str | None:
+    """The name in by_key that is name's own file on the card: itself, else a candidate with
+    its key that the card opens as the same file."""
+    return next((c for c in by_key.get(name_key(name), ())
+                 if c == name or _same_file(dest, name, c)), None)
+
+
+def _case_swapped(name: str) -> str | None:
+    """name with its first letter whose case swaps one to one swapped ("Kiß" -> "kiß"), or None
+    when it has none: a probe for whether a file system ignores case."""
+    for i, c in enumerate(name):
+        o = c.swapcase()
+        if len(o) == 1 and o != c and o.swapcase() == c:
+            return name[:i] + o + name[i + 1:]
+    return None
+
+
 def _case_insensitive(d: Path) -> bool:
     """Whether names in folder d ignore case. Unknown (no name with letters to try): True,
     which makes the overlap checks refuse more, never less."""
@@ -148,8 +192,9 @@ def _case_insensitive(d: Path) -> bool:
     except OSError:
         pass
     for x in probes:
-        if x.name and x.name != x.name.swapcase():
-            a, b = _stat(x), _stat(x.parent / x.name.swapcase())
+        other = _case_swapped(x.name)
+        if other:
+            a, b = _stat(x), _stat(x.parent / other)
             if a is not None:
                 return a == b
     return True
@@ -476,11 +521,12 @@ CARD_MARK = ".fourier-card"     # in the card folder: this card's id (sync skips
 # module saved, or one you made) is kept whole and listed, and a set folder Fourier didn't make
 # is left alone with its template's banks.
 BANK_SETS_MAX = 16       # bank sets a stick takes, the default one included (Squid manual p.20)
-_BANK_RE = re.compile(r"(Set [^/]+)/(Bank \d+)(?:/|$)")
+POOL_ENTRIES_MAX = 256   # entries a Pool folder lists (Squid manual p.21, firmware v186)
+_BANK_RE = re.compile(r"(Set [^/]+)/(Bank \d+)(?:/|$)", re.IGNORECASE | re.ASCII)   # as FAT
 
 
 def _parts(rel) -> list[str]:
-    return [x for x in str(rel).casefold().strip("/").split("/") if x and x != "."]
+    return [x for x in name_key(str(rel)).strip("/").split("/") if x and x != "."]
 
 
 def in_roots(rel, roots=()) -> bool:
@@ -738,11 +784,21 @@ class SyncPlan:
         self.clean_banks: set[str] = set()     # banks a sync made, holding only its own files
         self.skipped: list[str] = []
         self.fold = False                      # the card ignores case (ignores_case)
-        self.set_names: dict[str, str] = {}    # the card's bank set folders, by key()
+        self.card_names: dict[str, str] = {}   # a render file the card spells otherwise: its spelling
+        self.set_names: list[str] = []         # the card's bank set folders, as it lists them
 
     def key(self, name: str) -> str:
         """A name as the card compares it: case-folded on a card that ignores case."""
-        return name.casefold() if self.fold else name
+        return name_key(name) if self.fold else name
+
+    def is_one(self, a: str, b: str) -> bool:
+        """Whether two names (relative to dest) are one entry on the card: equal, or, on a card
+        that ignores case, with one key and one file or folder to the card (_same_file)."""
+        return a == b or (self.fold and name_key(a) == name_key(b) and _same_file(self.dest, a, b))
+
+    def find(self, name: str, names) -> str | None:
+        """name's own entry among names (relative to dest), as is_one() decides; None."""
+        return next((n for n in names if self.is_one(name, n)), None)
 
     def own_sets(self) -> set[str]:
         return self.sets | set(self.new_sets)
@@ -757,8 +813,8 @@ class SyncPlan:
             return True
         b = bank_of(folder)
         if b:
-            return self.key(b) in {self.key(x) for x in self.clean_banks | set(self.new_banks)}
-        return self.key(folder) in {self.key(x) for x in self.own_sets()}
+            return self.find(b, self.clean_banks | set(self.new_banks)) is not None
+        return self.find(folder, self.own_sets()) is not None
 
     def junk(self) -> list[str]:
         """The "._" twins, .DS_Store files and stopped copies a sync sweeps (relative to
@@ -769,9 +825,8 @@ class SyncPlan:
                for fn in fns if bad(fn)]
         for b in sorted(self.clean_banks | set(self.new_banks)):
             out += [f for f in _folder_files(self.dest / b, self.dest) if bad(Path(f).name)]
-        own = {self.key(x) for x in self.own_sets()}
-        for k_, name in sorted(self.set_names.items()):
-            if k_ in own:
+        for name in self.set_names:
+            if self.find(name, self.own_sets()):
                 try:
                     out += [f"{name}/{e.name}" for e in os.scandir(self.dest / name)
                             if e.is_file(follow_symlinks=False) and bad(e.name)]
@@ -809,8 +864,8 @@ def ignores_case(dest, names) -> bool:
     names (relative to dest) with a letter, under its swapped-case name, is the same file.
     False when there's no such file to look at."""
     for rel in names:
-        other = rel.swapcase()
-        if other != rel:
+        other = _case_swapped(rel)
+        if other:
             try:
                 return os.path.samefile(Path(dest) / rel, Path(dest) / other)
             except OSError:
@@ -853,18 +908,19 @@ def plan_sync(device_id: str, render_dir, rendered: dict, dest, volume, delete: 
     # and its record can be under either spelling. Every name is compared through plan.key, and
     # a folder or file is taken under the one spelling the card lists, so one file is never
     # both the render's and an extra
-    tops = _folders(Path(dest), False)
-    fold = plan.fold = ignores_case(dest, list(on_card) + list(tops.values()))
+    tops = _folders(Path(dest))
+    fold = plan.fold = ignores_case(dest, list(on_card) + tops)
     if bank_sets:
         _bank_units(plan, rendered, on_card)
-    folded = {k.casefold(): k for k in on_card} if fold else {}
-    tables = [(t, {k.casefold(): v for k, v in t.items()} if fold else {})
+    folded = _by_key(on_card) if fold else {}
+    tables = [(t, _by_key(t) if fold else {})
               for t in (plan.state, plan.pending, plan.old)]
     sums: dict[str, str] = {}
 
     def recs(rel) -> list:
         """The state, pending and old records of a card file: [state, pending, old], or None each."""
-        return [t[rel] if rel in t else ft.get(rel.casefold()) for t, ft in tables]
+        return [t[rel] if rel in t else t[k] if (k := _one_file(dest, rel, ft)) else None
+                for t, ft in tables]
 
     def untouched(rec, st) -> bool:
         return rec is not None and (st.st_size, int(st.st_mtime)) == (rec[0], rec[1])
@@ -904,7 +960,7 @@ def plan_sync(device_id: str, render_dir, rendered: dict, dest, volume, delete: 
         for k in inside:
             if bank_of(k) in plan.saved_banks:
                 del on_card[k]
-        folded = {k.casefold(): k for k in on_card} if fold else {}
+        folded = _by_key(on_card) if fold else {}
     kept = {plan.key(b) for b in plan.saved_banks + plan.user_banks}
     alien = {plan.key(s) for s in plan.foreign_sets}
     plan.skipped = sorted(r for r in rendered if plan.key(bank_of(r) or "") in kept
@@ -913,10 +969,14 @@ def plan_sync(device_id: str, render_dir, rendered: dict, dest, volume, delete: 
     plan.rendered = rendered
     pairs = []                                  # (render file, card file or None)
     for rel in sorted(rendered):
-        crel = rel if rel in on_card else folded.get(rel.casefold())
+        # another spelling is the render file's only when the card opens both as one file
+        crel = rel if rel in on_card else _one_file(dest, rel, folded)
         pairs.append((rel, crel))
     matched = {crel for _rel, crel in pairs if crel}
-    extras = sorted(set(on_card) - set(rendered) - matched - set(protected)) if delete else []
+    plan.card_names = {rel: crel for rel, crel in pairs if crel and crel != rel}
+    locked = {plan.key(k) for k in protected}   # the render's spellings, compared as the card does
+    extras = sorted(k for k in set(on_card) - set(rendered) - matched
+                    if plan.key(k) not in locked) if delete else []
     # a bank the render has is replaced whole: the files it no longer has go, --delete or not
     renewed = {plan.key(b) for r in rendered if (b := bank_of(r))} & {plan.key(b) for b in banks}
     stale = sorted(k for k in set(on_card) - set(rendered) - matched
@@ -939,7 +999,7 @@ def plan_sync(device_id: str, render_dir, rendered: dict, dest, volume, delete: 
             continue
         st = stats[crel]
         if plan.key(crel) == plan.key(rel) and st.st_size == size and (
-                recorded_md5(rel, st) == md5 or card_md5(rel) == md5):
+                recorded_md5(crel, st) == md5 or card_md5(crel) == md5):
             plan.same.append(rel)                  # the render's bytes, recorded or hashed
             continue
         if overwrite_changed or as_written(crel, st):
@@ -955,7 +1015,7 @@ def plan_sync(device_id: str, render_dir, rendered: dict, dest, volume, delete: 
         else:
             plan.unknown.append(rel)
     if delete:
-        plan.locked = sorted((set(on_card) - set(rendered) - matched) & set(protected))
+        plan.locked = sorted(k for k in set(on_card) - set(rendered) - matched if plan.key(k) in locked)
     for rel in extras:
         if as_written(rel, stats[rel]):
             plan.delete.append(rel)
@@ -963,20 +1023,20 @@ def plan_sync(device_id: str, render_dir, rendered: dict, dest, volume, delete: 
             plan.kept_extra.append(rel)
     if delete:
         saved = {plan.key(b) for b in plan.saved_banks}
-        plan.gone = sorted(k for k in plan.known if k not in on_card and k.casefold() not in folded
+        plan.gone = sorted(k for k in plan.known if k not in on_card and name_key(k) not in folded
                            and plan.key(bank_of(k) or "") not in saved)
     if bank_sets:
         _set_limit(plan, {plan.key(b.split("/")[0]) for r in rendered if (b := bank_of(r))})
+        _pool_limit(plan)
     return plan
 
 
-def _folders(d: Path, fold: bool) -> dict[str, str]:
-    """The folders in d (not links), by name, or by case-folded name when fold."""
+def _folders(d: Path) -> list[str]:
+    """The folders in d (not links), each as d lists it: two the card keeps apart stay two."""
     try:
-        return {(e.name.casefold() if fold else e.name): e.name
-                for e in sorted(os.scandir(d), key=lambda e: e.name) if e.is_dir(follow_symlinks=False)}
+        return sorted(e.name for e in os.scandir(d) if e.is_dir(follow_symlinks=False))
     except OSError:
-        return {}
+        return []
 
 
 def _set_limit(plan: SyncPlan, render_sets: set[str]) -> None:
@@ -986,16 +1046,14 @@ def _set_limit(plan: SyncPlan, render_sets: set[str]) -> None:
     ones, plus the default set."""
     if not plan.new_sets:
         return
-    own = {plan.key(s) for s in plan.sets}
-    going = []
+    going: list[str] = []
     if plan.pruning or plan.delete:
-        removed = {plan.key(d) for d in empty_folders_left(
-            plan.dest, plan.delete + plan.gone, plan.roots, removable=plan.removable, dry=True,
-            swept=plan.junk())}
-        going = [n for k_, n in plan.set_names.items() if plan.key(n) in removed]
+        removed = empty_folders_left(plan.dest, plan.delete + plan.gone, plan.roots,
+                                     removable=plan.removable, dry=True, swept=plan.junk())
+        going = [n for n in plan.set_names if n in removed]      # the card's own spellings
     end = len(plan.set_names) - len(going) + len(plan.new_sets) + 1
     if end > BANK_SETS_MAX:
-        mine = sorted(n for k_, n in plan.set_names.items() if k_ in own)
+        mine = [n for n in plan.set_names if plan.find(n, plan.sets)]
         raise UnsafePath(f"the stick would end with {end} bank sets (the default one, "
                          f"{len(plan.set_names) - len(going)} on it now and {len(plan.new_sets)} new: "
                          f"{', '.join(plan.new_sets)}), and the Squid takes {BANK_SETS_MAX}. "
@@ -1004,49 +1062,97 @@ def _set_limit(plan: SyncPlan, render_sets: set[str]) -> None:
                          f"again")
 
 
+def _pool_limit(plan: SyncPlan) -> None:
+    """Stop, before anything is written, when the sync would add entries to a Pool folder and
+    leave it listing more than POOL_ENTRIES_MAX: the folder holding the first root (the
+    stick's Pool) and each folder of the render inside the roots. Entries count as the Squid
+    lists them (squid_check.pool_listed: folders and WAVs; links left out), less the files and
+    folders this sync's --delete removes (as _set_limit finds them, then by inode), and a render
+    name counts as new when the card can't open it: the card's own lookup decides."""
+    from .devices.squid_check import pool_listed
+    going = list(plan.delete)
+    if plan.pruning or plan.delete:
+        going += empty_folders_left(plan.dest, plan.delete + plan.gone, plan.roots,
+                                    removable=plan.removable, dry=True, swept=plan.junk())
+    gone = set()                                 # the card's own files and folders, by inode
+    for x in going:
+        try:
+            st = os.stat(plan.dest / x, follow_symlinks=False)
+            gone.add((st.st_dev, st.st_ino))
+        except OSError:
+            pass
+    root = plan.roots[0].strip("/") if plan.roots else ""
+    top = root.rsplit("/", 1)[0] if "/" in root else None
+    adds: dict[str, set[str]] = {}
+    for r in plan.rendered:
+        parts = r.split("/")
+        for i in range(1, len(parts)):
+            folder = "/".join(parts[:i])
+            if folder == top or owned_dir(folder, plan.roots):
+                adds.setdefault(folder, set()).add(parts[i])
+    over: list[tuple[str, int, int]] = []
+    for folder, names in sorted(adds.items()):
+        try:
+            there = [e for e in os.scandir(plan.dest / folder)
+                     if pool_listed(e.name, e.is_dir()) and not e.is_symlink()
+                     and (e.stat(follow_symlinks=False).st_dev,
+                          e.stat(follow_symlinks=False).st_ino) not in gone]
+        except OSError:
+            there = []
+        new = [n for n in names if not os.path.lexists(plan.dest / folder / n)]   # as the card looks up
+        if new and len(there) + len(new) > POOL_ENTRIES_MAX:
+            over.append((folder, len(there), len(there) + len(new)))
+    if over:
+        eg = "; ".join(f"{f}: {a:,} entries now, {b:,} after" for f, a, b in over[:3])
+        raise UnsafePath(f"the Squid lists {POOL_ENTRIES_MAX} entries a Pool folder, and this sync "
+                         f"would go past that ({eg}). Move some of your own files or folders out "
+                         f"of {over[0][0]} and sync again")
+
+
 def _bank_units(plan: SyncPlan, rendered: dict, on_card: dict) -> None:
     """Sort the bank sets and banks of a sync (plan's new_sets, foreign_sets, new_banks,
     user_banks, clean_banks), and add the files of the banks a sync made to on_card, to be
     checked whole (plan_sync moves a bank holding a file no sync wrote unchanged to
-    saved_banks). Names compare through plan.key, and a set or bank on the card is taken under
-    the spelling the card lists."""
-    dest, key = plan.dest, plan.key
-    plan.set_names = {k_: n for k_, n in _folders(dest, plan.fold).items()
-                      if n.casefold().startswith("set ")}
-    ours = {key(s) for s in plan.sets}
-    render_banks: dict[str, str] = {key(b): b for r in rendered if (b := bank_of(r))}
-    for s in sorted({b.split("/")[0] for b in render_banks.values()}):
-        if key(s) not in plan.set_names and os.path.lexists(dest / s):
+    saved_banks). A set or bank of the render or the record is a folder on the card when the
+    card says so (plan.find), and is then taken under the spelling the card lists; two
+    folders the card keeps apart stay two."""
+    dest = plan.dest
+    plan.set_names = [n for n in _folders(dest) if name_key(n).startswith("set ")]
+    render_banks = sorted({b for r in rendered if (b := bank_of(r))})
+    on_card_set = {s: plan.find(s, plan.set_names)
+                   for s in {b.split("/")[0] for b in (*render_banks, *plan.banks)}}
+    for s in sorted({b.split("/")[0] for b in render_banks}):
+        cs = on_card_set[s]
+        if cs is None and os.path.lexists(dest / s):
             plan.foreign_sets.append(s)         # a link or a file by that name: never written through
-        elif key(s) in plan.set_names and key(s) not in ours:
-            plan.foreign_sets.append(plan.set_names[key(s)])
-        elif key(s) not in plan.set_names:
+        elif cs is not None and not plan.find(cs, plan.sets):
+            plan.foreign_sets.append(cs)
+        elif cs is None:
             plan.new_sets.append(s)
-    foreign = {key(s) for s in plan.foreign_sets}
-    own_sets = {key(s) for s in plan.own_sets()}
-    ours_b = {key(b) for b in plan.banks}
-    units = dict(render_banks)
-    for b in sorted(plan.banks):
-        units.setdefault(key(b), b)
-    for k_, b in sorted(units.items()):
-        sk = key(b.split("/")[0])
-        if sk in foreign or sk not in own_sets:
+    seen: set[str] = set()
+    for b in [*render_banks, *sorted(set(plan.banks) - set(render_banks))]:
+        s, bank = b.split("/")
+        cs = on_card_set[s]
+        mine = s in plan.new_sets or (plan.find(cs, plan.sets) if cs else s in plan.sets)
+        if not mine or cs in plan.foreign_sets:
             continue
-        set_name = plan.set_names.get(sk)
-        bank_name = _folders(dest / set_name, plan.fold).get(key(b.split("/")[1])) if set_name else None
-        if bank_name is None:
-            if k_ in render_banks and set_name and os.path.lexists(dest / set_name / b.split("/")[1]):
-                plan.user_banks.append(f"{set_name}/{b.split('/')[1]}")   # a link or a file
-            elif k_ in render_banks:
+        ours = b in render_banks
+        cb = plan.find(f"{cs}/{bank}", [f"{cs}/{n}" for n in _folders(dest / cs)]) if cs else None
+        if cb is None:
+            if ours and cs and os.path.lexists(dest / cs / bank):
+                plan.user_banks.append(f"{cs}/{bank}")   # a link or a file
+            elif ours:
                 plan.new_banks.append(b)
             continue
-        card = f"{set_name}/{bank_name}"
-        if k_ not in ours_b:
-            if k_ in render_banks:
-                plan.user_banks.append(card)
+        if cb in seen:                          # the render's and the record's spelling of one
             continue
-        plan.clean_banks.add(card)
-        on_card.update({f: dest / f for f in _folder_files(dest / card, dest)
+        seen.add(cb)
+        if not plan.find(cb, plan.banks):
+            if ours:
+                plan.user_banks.append(cb)
+            continue
+        plan.clean_banks.add(cb)
+        on_card.update({f: dest / f for f in _folder_files(dest / cb, dest)
                         if not Path(f).name.startswith(".")})
 
 
@@ -1064,30 +1170,45 @@ def record_sync(plan: SyncPlan, done: bool = False) -> None:
     deleted one leaves them. Without --delete the files earlier syncs wrote stay Fourier's:
     they're still on the card."""
     p = plan
+
+    def name(r: str) -> str:                    # a render file as the card spells it
+        return p.card_names.get(r, r)
+
     if not done:
         mtime = lambda rel: int(os.stat(p.render_dir / rel).st_mtime)
-        pending = {**p.pending, **{r: [p.rendered[r][0], mtime(r), p.rendered[r][1]] for r in p.copy}}
-        record_card(p.device_id, p.render_dir, p.dest, p.volume, p.known | set(p.rendered),
+        pending = {**p.pending,
+                   **{name(r): [p.rendered[r][0], mtime(r), p.rendered[r][1]] for r in p.copy}}
+        record_card(p.device_id, p.render_dir, p.dest, p.volume, p.known | set(map(name, p.rendered)),
                     p.state, pending=pending, old=p.old, roots=p.roots, sets=p.own_sets(),
                     banks=p.own_banks())
         return
     saved = {p.key(b) for b in p.saved_banks}
-    files = set(p.rendered) | set(p.kept_extra) | set(p.locked) | set(p.differ) \
+    ours = set(map(name, p.rendered))           # records go under the card's spelling of a file
+    files = ours | set(p.kept_extra) | set(p.locked) | set(map(name, p.differ)) \
         | (set() if p.pruning else p.known) | {k for k in p.known if p.key(bank_of(k) or "") in saved}
     files -= set(p.delete)
-    if p.fold:                         # one spelling per file: the render's, else the card's
-        by = {k.casefold(): k for k in sorted(files - set(p.rendered))}
-        by.update({k.casefold(): k for k in p.rendered if k in files})
-        gone = {k.casefold() for k in p.delete}
-        files = {k for c, k in by.items() if c not in gone}
-    finished = {k.casefold() for k in (*p.copy, *p.same, *p.delete)}
-    left = lambda t: {k: v for k, v in t.items() if k in files and k.casefold() not in finished}
+    finished = set(map(name, (*p.copy, *p.same))) | set(p.delete)
+    # another spelling of a file recorded here goes; the card says which name is which file
+    by_ours, by_finished = _by_key(ours), _by_key(finished)
+
+    def other(k: str, by: dict[str, list[str]]) -> bool:
+        return p.fold and any(c != k and _same_file(p.dest, k, c) for c in by.get(name_key(k), ()))
+
+    files = {k for k in files if k in ours or not other(k, by_ours)}
+    left = lambda t: {k: v for k, v in t.items()                                # noqa: E731
+                      if k in files and k not in finished and not other(k, by_finished)}
     state = left(p.state)
     for rel in p.copy + p.same:
-        st = os.stat(p.dest / rel)
-        state[rel] = [st.st_size, int(st.st_mtime), p.rendered[rel][1]]
+        st = os.stat(p.dest / name(rel))
+        state[name(rel)] = [st.st_size, int(st.st_mtime), p.rendered[rel][1]]
     there = lambda d: (p.dest / d).is_dir()                       # noqa: E731
-    one = lambda names: {p.key(d): d for d in sorted(names) if there(d)}.values()   # noqa: E731
+
+    def one(names) -> list[str]:                # each folder once, under the first spelling
+        out: list[str] = []
+        for d in sorted(names):
+            if there(d) and not any(p.is_one(d, e) for e in out):
+                out.append(d)
+        return out
     record_card(p.device_id, p.render_dir, p.dest, p.volume, files, state, pending=left(p.pending),
                 old=left(p.old), roots=p.roots, sets=set(one(p.own_sets())),
                 banks=set(one(p.own_banks())))
@@ -1176,6 +1297,9 @@ def check_card_dest(dest, volume, render_dir, delete: bool, device_id: str | Non
                 continue
             if not (render / rel).exists() and rel.as_posix() not in known:
                 strange.append(rel.as_posix())
+        if strange and ignores_case(d, strange):     # the card's own file, under any spelling
+            ours = _by_key({*known, *(p.relative_to(render).as_posix() for p in render.rglob("*"))})
+            strange = [x for x in strange if not _one_file(d, x, ours)]
         if strange:
             strange.sort()
             raise UnsafePath(f"--delete would remove files neither this render nor an earlier sync "

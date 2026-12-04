@@ -952,7 +952,8 @@ def test_a_delete_that_stopped_has_its_folders_removed_next_time(env, no_rsync, 
 def test_a_record_under_another_case_is_found(env, no_rsync, monkeypatch):
     """A card's file system usually ignores case: the render renamed 01_kicks to 01_KICKS, the
     card kept 01_kicks, and the last sync recorded the file under the render's spelling."""
-    monkeypatch.setattr(safety, "ignores_case", lambda *a: True)     # a FAT card
+    from .squid_module_sim import fat_card
+    fat_card(monkeypatch)                                           # a FAT card
     r, vol, card = _synced(env, files=("01_kicks/a.wav",))
     f = safety.card_record("m8_tracker")
     rec = json.loads(f.read_text())
@@ -967,6 +968,21 @@ def test_a_record_under_another_case_is_found(env, no_rsync, monkeypatch):
     rendered["01_KICKS/a.wav"] = [5, "0" * 32]                 # new audio there: replaced
     plan = safety.plan_sync("m8_tracker", r, rendered, card, vol)
     assert plan.unknown == [] and plan.copy == plan.replaced == ["01_KICKS/a.wav"]
+
+
+def test_an_m8_card_that_folds_all_of_unicode_keeps_the_users_file(env, no_rsync, monkeypatch):
+    """On an exFAT card the user's бас.wav and the render's Бас.wav are one name: the sync
+    leaves the user's file and says so, and writes nothing under the render's spelling."""
+    from .squid_module_sim import fat_card
+    r, vol, card = _synced(env)
+    (card / "01_KICKS" / "бас.wav").write_bytes(b"Qzv own bass")
+    r = _render(env, files=("01_KICKS/a.wav", "01_KICKS/b.wav", "01_KICKS/Бас.wav"))
+    fat_card(monkeypatch, "exfat")
+    res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r))
+    out = _flat(res.output)
+    assert res.exit_code == 1 and "left 1 that isn't Fourier's" in out, out
+    assert (card / "01_KICKS" / "бас.wav").read_bytes() == b"Qzv own bass"
+    assert not (card / "01_KICKS" / "Бас.wav").exists()
 
 
 def test_a_sync_says_what_it_did(env, no_rsync):
