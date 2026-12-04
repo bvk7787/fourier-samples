@@ -41,7 +41,7 @@ def test_precedence_ids_unique_and_ordered():
     assert len(set(W.RULE_IDS)) == len(W.RULE_IDS)
     assert W.RULE_IDS.index("pin") < W.RULE_IDS.index("override") < W.RULE_IDS.index("drum_name") \
         < W.RULE_IDS.index("votes")
-    assert len(W.precedence_table()) == len(W.PRECEDENCE)
+    assert len(W.precedence_table()) == len(W.ACTS)
 
 
 def test_drum_name_decides(tmp_path, monkeypatch):
@@ -53,7 +53,7 @@ def test_drum_name_decides(tmp_path, monkeypatch):
 
 def test_the_votes_line_says_each_category_and_its_votes(tmp_path):
     w = W.explain_row(_row("/lib/SampleLibrary/V/P/Kick 1.wav"), KICK, store_path=str(tmp_path / "n.json"))
-    assert "    27. votes          KICKS 1" in W.format_why(w)
+    assert "    29. votes          KICKS 1" in W.format_why(w)
 
 
 def test_routes_are_read_a_file_at_a_time_and_only_for_the_build_that_made_the_master(tmp_path, monkeypatch):
@@ -87,6 +87,109 @@ def test_every_rule_the_routes_name_is_in_the_table():
     src = (ROOT / "src" / "fourier" / "packs" / "curate" / "homes.py").read_text()
     said = set(re.findall(r'say(?:\.veto|\.force)?\("([a-z_]+)"', src)) | {"twin", "votes", "clap"}
     assert said and said <= set(W.RULE_IDS), said - set(W.RULE_IDS)
+
+
+def test_routing_runs_route_steps_and_precedence_follows_them():
+    """route_rows runs one step per entry of ROUTE_STEPS, in that order (two read, and the drum
+    rules act twice); ACTS numbers every act of a rule and PRECEDENCE lists each rule once,
+    where it first acts."""
+    from fourier.packs.curate import homes
+    assert [step for step, _fn in homes._STEPS] == list(W.ROUTE_STEPS)
+    assert {step: len(fns) for step, fns in homes._STEP_OF.items()} == \
+        {step: W.ROUTE_STEPS.count(step) for step in W.ROUTE_STEPS}
+    rules = [s for s in W.ROUTE_STEPS if s not in (W.READ_ROW, W.READ_VOTES)]
+    assert list(W.ACTS[3:3 + len(rules)]) == rules
+    assert [rule for rule in W.RULE_IDS if rule in rules] == list(dict.fromkeys(rules))
+    assert W.ROUTE_STEPS.index(W.READ_ROW) < W.ROUTE_STEPS.index("acoustic")
+    assert W.ROUTE_STEPS.index(W.READ_VOTES) < W.ROUTE_STEPS.index("unvoted")
+    assert W.RULE_IDS[:3] == ["drop", "pin", "override"]
+    assert W.RULE_IDS[-4:] == ["clap", "twin", "pack_home", "scope"]
+
+
+def test_why_numbers_a_drum_route_in_order(tmp_path):
+    """A drum rule's two acts have their own numbers: the one that took the file from the
+    acoustic rule is listed before the vetoes, the one that decided after them."""
+    first, second = [i + 1 for i, a in enumerate(W.ACTS) if a == "drum_folder"]
+    route = ["drum_folder", "TOMS", None, ["TOMS", "PERC"], ["TOMS"],
+             [["drum_folder", ["TOMS"]], ["family", ["PERC"]]]]
+    w = W.explain_row(_row("/lib/SampleLibrary/V/P/Drum Hits/017.wav"), route,
+                      store_path=str(tmp_path / "n.json"))
+    nums = [int(line.split(".")[0]) for line in W.format_why(w) if line.startswith("    ")]
+    assert nums == [first, W.ACTS.index("family") + 1, second] and nums == sorted(nums)
+    # --rules says what each act does; a file's own "decided by" line keeps the rule's one line
+    table = W.precedence_table()
+    assert "first act" in table[first - 1] and "second act" in table[second - 1]
+    assert "act" not in dict((r, d) for r, d, _ in W.PRECEDENCE)["drum_folder"]
+
+
+def _route_positions(route):
+    """Where in ROUTE_STEPS each part of a recorded route was said, in the order it was said:
+    the steps, then the decision. A CLAP tie and a home a naming rule forced are said by the
+    votes step; twin rewrites the decision once every row is routed."""
+    rule, home = route[0], route[1]
+    said = [st[0] for st in (route[5] if len(route) > 5 else [])]
+    if rule != "twin":
+        terminal = home is None or rule in ("phrase", "acoustic", "organ")
+        said.append(rule if terminal else "votes")
+    pos, out = 0, []
+    for rid in said:
+        rid = "votes" if rid == "clap" else rid
+        nxt = [i for i, s in enumerate(W.ROUTE_STEPS) if s == rid and i >= pos]
+        out.append(nxt[0] if nxt else None)
+        pos = nxt[0] if nxt else pos
+    return said, out
+
+
+def test_routing_records_its_rules_in_route_steps_order(monkeypatch):
+    """Every route route_rows records says its rules in ROUTE_STEPS' order, over rows of many
+    shapes: drum hits an acoustic or organ name would take, keys, transitions, scratches, stabs,
+    named reservations and Misfiled ratings."""
+    import random
+    from fourier.demo import fake_embed_text
+    from fourier.packs import ratings, rules
+    from fourier.packs.curate import homes, prompts
+    monkeypatch.setattr(prompts, "embed_text", fake_embed_text)
+    monkeypatch.setattr(rules, "NAME_RESERVED", [(("zorblword",), "SYNTH"), (("qzvkick",), "KICKS")])
+    rng = random.Random(7)
+    names = ["Kick", "Snare", "Tom", "Hat", "Violin", "Organ", "Piano", "Flute", "Riser", "Sweep",
+             "Scratch", "Stab", "Chord", "Pad", "Laser", "Vox", "Synth", "Zorblword", "Qzvkick", ""]
+    folders = ["FX", "Drum Hits", "Drums", "Percussion", "Loops/Music Loops", "Keys", "One Shots",
+               "Hits"]
+    son = ["Perc Kicks", "Perc Snares", "Perc Toms", "Tone Leads", "Tone Pads", "Tone Bass",
+           "Tone Stabs & Orch. Hits", "FX Misc", "Tone Voice & Acapella"]
+    tags = ["Kick", "Snare Hit", "Low Tom", "Timpani", "Violin", "Organ", "Piano", "Pad", "Sound FX",
+            "Sweep", "Synth Keys", "Solo Voice", "Lead"]
+    rows = []
+    for i in range(1200):
+        name = " ".join(rng.sample(names, rng.choice((1, 1, 2)))).strip() or "Hit"
+        rel = f"Acme {rng.choice(('Drums', 'Keys', 'Hits'))}/{rng.choice(folders)}/{name} {i:03d}.wav"
+        rows.append(SimpleNamespace(
+            id=i + 1, rel_path=rel, path="/lib/SampleLibrary/" + rel, filename=rel.rsplit("/", 1)[-1],
+            categories=rng.sample(son, rng.choice((0, 1, 1, 2))),
+            ableton_tags=rng.sample(tags, rng.choice((0, 1, 2))),
+            classes=rng.choice((["OneShot"], ["OneShot"], ["Loop"], [])), harmonicity=rng.random(),
+            chroma_concentration=rng.uniform(0.5, 3.5), n_events=rng.choice((1, 1, 3)),
+            duration_s=rng.choice((0.3, 1.2, 4.0)), file_hash=f"h{rng.randrange(1100)}", bpm=None,
+            tempo_bpm=None, canonical=None))
+    misfiled = {r.path: rng.choice(("KICKS", "SNARES", "SYNTH", "FX", "STABS")) for r in rows[::25]}
+    monkeypatch.setattr(ratings, "misfiled_map", lambda *a, **k: dict(misfiled))
+    E = np.random.default_rng(7).normal(size=(len(rows), len(fake_embed_text("x")))).astype("float32")
+    routes: dict = {}
+    emb_n = E / np.linalg.norm(E, axis=1, keepdims=True)
+    homes.route_rows(rows, emb_n, {r.id: i for i, r in enumerate(rows)}, log=lambda *a: None,
+                     routes=routes)
+    seen = set()
+    for sid, route in routes.items():
+        said, at = _route_positions(route)
+        assert None not in at and at == sorted(at), (sid, route, said, at)
+        seen |= set(said) | {route[0]}
+    # a drum hit an acoustic name would take is the drum rule's before any vote is read
+    early = (["drum_name", "family"], ["drum_folder", "family"])
+    assert any(len(r) > 5 and [st[0] for st in r[5]][:2] in early for r in routes.values())
+    # and every rule after phrase is said (the five before it need paths these rows lack; the
+    # read steps say nothing)
+    skip = {"not_analyzed", "mirror", "inst_pack", "ir_preview", "phrase", W.READ_ROW, W.READ_VOTES}
+    assert set(W.ROUTE_STEPS) - skip <= seen
 
 
 def test_keep_pin_beats_name(tmp_path):
