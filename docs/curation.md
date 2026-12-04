@@ -93,10 +93,13 @@ steps in order) and `audio.py` (6).
 ### 3.1 Homes and routing precedence
 
 A Keep, a Drop and a name override act first, in each category's selection. Then routing
-(`compute_homes`) gives each sample one home, or none, and its first rule to decide wins. The
-build records which rule decided each sample's home and which earlier ones changed its
-candidates (`_routes.json` beside the why log), and `fourier why <name>` reads that record:
-it never runs the rules itself. `fourier why --rules` prints this list.
+(`compute_homes`) gives each sample one home, or none, and its first rule to decide wins.
+`route_rows` runs its steps in the order of `ROUTE_STEPS` (`packs/why.py`): two read the row
+and its votes, and the rest are the rules below, in this order. The drum rules act twice, so
+they're listed twice. The build records which rule decided each sample's home and which
+earlier ones changed its candidates (`_routes.json` beside the why log), and `fourier why
+<name>` reads that record and numbers each step by this list: it never runs the rules itself.
+`fourier why --rules` prints this list.
 
 1. **drop**: rated Drop, out of every category.
 2. **pin**: rated Keep in a category, or Move-`<CAT>`, goes there whatever follows.
@@ -109,29 +112,33 @@ it never runs the rules itself. `fourier why --rules` prints this list.
 9. **acoustic**: an acoustic instrument by tag, name or orchestra folder goes to ACOUSTIC,
    unless a classifier agrees with a drum name or a drum-hit folder.
 10. **organ**: a named organ one-shot goes to PIANO, with the same exception.
-11. **unvoted**: no classifier votes for a category that takes files by home: no home.
-12. **family**: Live's tag family (drum, tonal, vocal, fx) vetoes a candidate of another family.
-13. **noise**: a category's `noise` filename filter vetoes it.
-14. **fx_drum_leak**: a drum by Sononym whose only FX evidence is Live's "Sound FX" isn't an FX sound.
-15. An FX folder's sound the classifier hears as FX only isn't a pad (**fx_folder**).
-16. **keys**: keys (by name, or CLAP's piano anchor) never go to SYNTH, SUB, FX or STABS; a keys
+11. **drum_name**, first act: a file named as exactly one kind of drum (`DRUM_NAME_RULES`) that
+    a classifier also files with that drum isn't taken by the acoustic or organ rule.
+12. **drum_folder**, first act: the same for an unnamed hit in a drum-hit folder.
+13. **unvoted**: no classifier votes for a category that takes files by home: no home.
+14. **family**: Live's tag family (drum, tonal, vocal, fx) vetoes a candidate of another family.
+15. **noise**: a category's `noise` filename filter vetoes it.
+16. The **fx_drum_leak** rule: a drum by Sononym whose only FX evidence is Live's "Sound FX" isn't an FX sound.
+17. An FX folder's sound the classifier hears as FX only isn't a pad (**fx_folder**).
+18. **keys**: keys (by name, or CLAP's piano anchor) never go to SYNTH, SUB, FX or STABS; a keys
     chord one-shot may go to STABS.
-17. **scratch**: FX takes a named scratch.
-18. **fx_transition**: FX takes a named riser, downlifter or sweep.
-19. **drum_name**: named as exactly one kind of drum (`DRUM_NAME_RULES`) goes to that drum.
-20. **drum_folder**: an unnamed hit in a drum-hit folder that a classifier files with a drum.
-21. **perc_source**: PERC takes a SYNTH candidate from a percussion folder or pack.
-22. **keys_named**: a file named as keys is no drum.
-23. **stabs_named**: STABS holds named stabs only.
-24. **stab**: a short stab- or chord-named one-shot goes to STABS.
-25. **misfiled**: never the category it was rated Misfiled in.
-26. **reserved**: a `NAME_RESERVED` word keeps a file to one category.
-27. **votes**: Sononym and Live's tags vote; most votes wins.
-28. **clap**: a tie in votes goes to the category whose CLAP anchor is closest.
-29. **twin**: byte-identical copies share one home (PHRASES if either is a phrase).
-30. **pack_home**: a pack sent to one category (`PACK_HOME`, the `sources.home` knob) is out
+19. **scratch**: FX takes a named scratch.
+20. **fx_transition**: FX takes a named riser, downlifter or sweep.
+21. **drum_name**, second act: named as exactly one kind of drum goes to that drum.
+22. **drum_folder**, second act: an unnamed hit in a drum-hit folder that a classifier files with
+    a drum goes to that drum, when drum_name didn't take it.
+23. **perc_source**: PERC takes a SYNTH candidate from a percussion folder or pack.
+24. **keys_named**: a file named as keys is no drum.
+25. **stabs_named**: STABS holds named stabs only.
+26. **stab**: a short stab- or chord-named one-shot goes to STABS.
+27. **misfiled**: never the category it was rated Misfiled in.
+28. **reserved**: a `NAME_RESERVED` word keeps a file to one category.
+29. **votes**: Sononym and Live's tags vote; most votes wins.
+30. **clap**: a tie in votes goes to the category whose CLAP anchor is closest.
+31. **twin**: byte-identical copies share one home (PHRASES if either is a phrase).
+32. **pack_home**: a pack sent to one category (`PACK_HOME`, the `sources.home` knob) is out
     of every other.
-31. **scope**: PIANO, ACOUSTIC and WAVES (and a CLAP-gated category) take files by their own
+33. **scope**: PIANO, ACOUSTIC and WAVES (and a CLAP-gated category) take files by their own
     rules (3.2), whatever their home.
 
 ### 3.2 Selection gates

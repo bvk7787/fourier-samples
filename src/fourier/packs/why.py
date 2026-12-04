@@ -1,10 +1,10 @@
 """`fourier why <file>`: where a sample landed and which rule put it there.
 
 PRECEDENCE is the order the rules apply in: a Keep, a Drop and a name override first
-(curate.gate._select_records, in each category), then routing (curate.homes.route_rows),
-whose first rule to decide a file's home wins. Each build records how routing homed every
-sample (packs/why_log.py: route_of), and which Keep or override took a file into a
-category; `explain` reads those records for one sample and reports the rule that decided,
+(curate.gate._select_records, in each category), then routing (curate.homes.route_rows runs
+ROUTE_STEPS in order), whose first rule to decide a file's home wins. Each build records how
+routing homed every sample (packs/why_log.py: route_of), and which Keep or override took a
+file into a category; `explain` reads those records for one sample and reports the rule that decided,
 the rules before it that changed its candidates, the classifier votes, and where the
 current master holds the file. It runs no rule itself. A file with a home but no place in
 the master says what the last build recorded for it (the per-vendor share, a near-duplicate
@@ -16,49 +16,81 @@ import os
 from dataclasses import dataclass, field
 from ..places import library_rel
 
-# (rule id, what it does, where it applies). Order = precedence.
-PRECEDENCE = [
-    ("drop", "rated Drop: out of every category", "selection"),
-    ("pin", "rated Keep in X, or Move-X: in X, whatever the rules below say", "selection"),
-    ("override", "a NAME_OVERRIDES word (kalimba, cowbell, ...): that category, whatever the rules below "
+# What each rule does and where it applies, by rule id. PRECEDENCE puts them in order.
+_RULES = {
+    "drop": ("rated Drop: out of every category", "selection"),
+    "pin": ("rated Keep in X, or Move-X: in X, whatever the rules below say", "selection"),
+    "override": ("a NAME_OVERRIDES word (kalimba, cowbell, ...): that category, whatever the rules below "
                  "say", "selection"),
-    ("not_analyzed", "no CLAP embedding yet: no home until it's analyzed", "homes"),
-    ("mirror", "a copy in a mirror folder (a pack reorganised into another folder): left out, the original counts", "homes"),
-    ("inst_pack", "an instrument-routed pack (INST_ROUTED_PACKS): its instrument category only", "homes"),
-    ("ir_preview", "a reverb impulse response, a preset preview or a wavetable over WAVE_MAX_DUR "
+    "not_analyzed": ("no CLAP embedding yet: no home until it's analyzed", "homes"),
+    "mirror": ("a copy in a mirror folder (a pack reorganised into another folder): left out, the original "
+               "counts", "homes"),
+    "inst_pack": ("an instrument-routed pack (INST_ROUTED_PACKS): its instrument category only", "homes"),
+    "ir_preview": ("a reverb impulse response, a preset preview or a wavetable over WAVE_MAX_DUR "
                    "(for a wavetable synth): left out", "homes"),
-    ("phrase", "a musical phrase (producer-marked, whole bars): PHRASES", "homes"),
-    ("acoustic", "an acoustic instrument by tag, name or orchestra folder (ORCH_PATH_RE): ACOUSTIC, "
+    "phrase": ("a musical phrase (producer-marked, whole bars): PHRASES", "homes"),
+    "acoustic": ("an acoustic instrument by tag, name or orchestra folder (ORCH_PATH_RE): ACOUSTIC, "
                  "unless a classifier agrees with a drum name or a drum-hit folder", "homes"),
-    ("organ", "a named organ one-shot (not a stab): PIANO, unless a classifier agrees with a drum name or "
+    "organ": ("a named organ one-shot (not a stab): PIANO, unless a classifier agrees with a drum name or "
               "a drum-hit folder", "homes"),
-    ("unvoted", "no classifier votes for a category that takes files by home: no home (PIANO, ACOUSTIC "
-                "or WAVES may still take it)", "homes"),
-    ("family", "Live's tags name one family (drum, tonal, vocal, fx): never a category of another", "homes"),
-    ("noise", "a category's noise words in its name: never that category", "homes"),
-    ("fx_drum_leak", "a drum by Sononym whose only FX evidence is Live's \"Sound FX\": never FX", "homes"),
-    ("fx_folder", "an FX folder's sound the classifier hears as FX only: never PADS (FX_FOLDER_NOT)", "homes"),
-    ("keys", "keys (by name, or CLAP's piano anchor): never SYNTH / SUB / FX; a keys chord one-shot may go "
-             "to STABS", "homes"),
-    ("scratch", "a named scratch: FX", "homes"),
-    ("fx_transition", "a named riser / downlifter / sweep: FX", "homes"),
-    ("drum_name", "named as exactly one kind of drum (DRUM_NAME_RULES): that drum category", "homes"),
-    ("drum_folder", "named for nothing, in a drum-hit folder (DRUM_HITS_FOLDER_RE), and a classifier files "
+    "drum_name": ("named as exactly one kind of drum (DRUM_NAME_RULES): that drum category", "homes"),
+    "drum_folder": ("named for nothing, in a drum-hit folder (DRUM_HITS_FOLDER_RE), and a classifier files "
                     "it with a drum: that drum category", "homes"),
-    ("perc_source", "a SYNTH candidate from a drum / percussion folder or pack (PERC_SOURCE_RE): PERC", "homes"),
-    ("keys_named", "named as keys: never a drum category", "homes"),
-    ("stabs_named", "STABS holds named stabs only: not STABS by a classifier's label alone", "homes"),
-    ("stab", "named as a stab or chord, short: STABS", "homes"),
-    ("misfiled", "rated Misfiled in X (or auto-detected): never X", "homes + selection"),
-    ("reserved", "a NAME_RESERVED word: that category only", "homes + selection"),
-    ("votes", "Sononym and Live's tags (else path words) vote; most votes wins", "homes"),
-    ("clap", "a tie in votes: the category whose CLAP anchor is closest", "homes"),
-    ("twin", "a byte-identical copy: its twin's home (PHRASES if either is a phrase)", "homes"),
-    ("pack_home", "a pack with a fixed home (PACK_HOME, set by a library overlay): out of every other "
+    "unvoted": ("no classifier votes for a category that takes files by home: no home (PIANO, ACOUSTIC "
+                "or WAVES may still take it)", "homes"),
+    "family": ("Live's tags name one family (drum, tonal, vocal, fx): never a category of another", "homes"),
+    "noise": ("a category's noise words in its name: never that category", "homes"),
+    "fx_drum_leak": ("a drum by Sononym whose only FX evidence is Live's \"Sound FX\": never FX", "homes"),
+    "fx_folder": ("an FX folder's sound the classifier hears as FX only: never PADS (FX_FOLDER_NOT)",
+                  "homes"),
+    "keys": ("keys (by name, or CLAP's piano anchor): never SYNTH / SUB / FX; a keys chord one-shot may go "
+             "to STABS", "homes"),
+    "scratch": ("a named scratch: FX", "homes"),
+    "fx_transition": ("a named riser / downlifter / sweep: FX", "homes"),
+    "perc_source": ("a SYNTH candidate from a drum / percussion folder or pack (PERC_SOURCE_RE): PERC",
+                    "homes"),
+    "keys_named": ("named as keys: never a drum category", "homes"),
+    "stabs_named": ("STABS holds named stabs only: not STABS by a classifier's label alone", "homes"),
+    "stab": ("named as a stab or chord, short: STABS", "homes"),
+    "misfiled": ("rated Misfiled in X (or auto-detected): never X", "homes + selection"),
+    "reserved": ("a NAME_RESERVED word: that category only", "homes + selection"),
+    "votes": ("Sononym and Live's tags (else path words) vote; most votes wins", "homes"),
+    "clap": ("a tie in votes: the category whose CLAP anchor is closest", "homes"),
+    "twin": ("a byte-identical copy: its twin's home (PHRASES if either is a phrase)", "homes"),
+    "pack_home": ("a pack with a fixed home (PACK_HOME, set by a library overlay): out of every other "
                   "category", "selection"),
-    ("scope", "PIANO, ACOUSTIC, WAVES and a CLAP-gated category take files by their own rules (instrument, "
+    "scope": ("PIANO, ACOUSTIC, WAVES and a CLAP-gated category take files by their own rules (instrument, "
               "waves, gate), not by home", "selection"),
-]
+}
+
+# Routing's steps: curate.homes.route_rows runs them on each row, in this order, until a rule
+# decides. READ_ROW and READ_VOTES read the row and the classifiers' votes and decide nothing.
+# The drum rules act twice: they take a drum-named file from the acoustic or organ rule, and
+# after the vetoes they name its drum. The last step, votes, breaks a tie by CLAP.
+READ_ROW, READ_VOTES = "read_row", "read_votes"
+ROUTE_STEPS = ("not_analyzed", "mirror", "inst_pack", "ir_preview", "phrase", READ_ROW, "acoustic",
+               "organ", "drum_name", "drum_folder", READ_VOTES, "unvoted", "family", "noise",
+               "fx_drum_leak", "fx_folder", "keys", "scratch", "fx_transition", "drum_name",
+               "drum_folder", "perc_source", "keys_named", "stabs_named", "stab", "misfiled",
+               "reserved", "votes")
+
+# Every place a rule acts, in order: a Drop, a Keep and a name override first, in each
+# category's selection; then routing's rules (its read steps left out), the votes step's CLAP
+# tie-break, and twins once every row is routed; then the selection rules that read a home.
+# `fourier why --rules` prints this list and `fourier why` numbers each step by it.
+ACTS = (("drop", "pin", "override") + tuple(s for s in ROUTE_STEPS if s not in (READ_ROW, READ_VOTES))
+        + ("clap", "twin", "pack_home", "scope"))
+# what each act of a rule that acts twice does there (the --rules table says it)
+_ACT_NOTES = {
+    ("drum_name", 1): "first act: takes a file a classifier also files with that drum from the "
+                      "acoustic or organ rule",
+    ("drum_name", 2): "second act: decides, once the vetoes and a scratch or transition name ran",
+    ("drum_folder", 1): "first act: as drum_name's",
+    ("drum_folder", 2): "second act: decides, when drum_name didn't",
+}
+
+# (rule id, what it does, where it applies), each rule once, where it first acts.
+PRECEDENCE = [(rid, *_RULES[rid]) for rid in dict.fromkeys(ACTS)]
 RULE_IDS = [r[0] for r in PRECEDENCE]
 
 
@@ -442,8 +474,8 @@ def format_why(w: Why) -> list[str]:
     if w.votes:
         out.append("  votes: " + " | ".join(f"{_SOURCE.get(p, p)}: {', '.join(cats) or '-'}"
                                              for p, cats in w.votes.items()))
-    for rule, detail in w.matched:
-        out.append(f"    {RULE_IDS.index(rule) + 1:2d}. {rule:<14} {detail}")
+    for n, (rule, detail) in zip(act_numbers(w.matched, w.route[0] if w.route else None), w.matched):
+        out.append(f"    {n:2d}. {rule:<14} {detail}")
     for cat, why in w.left_out:
         out.append(f"  left out of {cat}: {why}")
     for cat, g in w.gate:
@@ -528,4 +560,27 @@ def explain(session, query, master_dir=None, store_path=None, limit=5):
 
 
 def precedence_table() -> list[str]:
-    return [f"{i + 1:2d}. {rid:<14} {desc}  [{where}]" for i, (rid, desc, where) in enumerate(PRECEDENCE)]
+    """ACTS, numbered: each rule at each place it acts (`fourier why --rules`)."""
+    out, nth = [], {}
+    for i, rid in enumerate(ACTS):
+        nth[rid] = nth.get(rid, 0) + 1
+        desc, where = _RULES[rid]
+        note = _ACT_NOTES.get((rid, nth[rid]))
+        out.append(f"{i + 1:2d}. {rid:<14} {desc}{'; ' + note if note else ''}  [{where}]")
+    return out
+
+
+def act_numbers(matched, decided=None) -> list[int]:
+    """The number (1-based, in ACTS) of each (rule id, detail) in `matched`, read in order: each
+    at the first place its rule acts at or after the one before, so a route that names a drum
+    rule twice reads in order. `decided`, the rule that decided the route: the last of its
+    items is numbered by its rule's last act from there (a drum rule decides at its second)."""
+    last = max((i for i, (rule, _d) in enumerate(matched) if rule == decided), default=None)
+    pos, out = 0, []
+    for i, (rule, _d) in enumerate(matched):
+        at = [k for k, a in enumerate(ACTS) if a == rule]
+        ahead = [k for k in at if k >= pos]
+        k = (ahead[-1] if i == last else ahead[0]) if ahead else at[-1]
+        out.append(k + 1)
+        pos = max(pos, k)
+    return out

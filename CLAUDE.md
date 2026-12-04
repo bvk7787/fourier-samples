@@ -29,17 +29,19 @@ render     packs/render           the master or a release for one device profile
 sync       cli/releases           a render copied onto an SD card
 ```
 
-`_select_records` and `build_taxonomy` are short lists of named steps that share one state
-object (`_Gate`, `_Category`). A new rule goes inside the step that decides it, at its place in
-the order: moving a gate or a loop changes picks. Its code goes in the module of that stage:
-routing in `homes.py`, a gate in `gate.py` or `guards.py`, families and picks in `families.py`,
-DSP in `audio.py` (the list is in `packs/curate/__init__.py`).
+`route_rows`, `_select_records` and `build_taxonomy` are short lists of named steps that share
+one state object (`_Route`, with a fresh `_Row` per row; `_Gate`; `_Category`). A new rule goes
+inside the step that decides it, at its place in the order: moving a step, a gate or a loop
+changes picks. Its code goes in the module of that stage: routing in `homes.py`, a gate in
+`gate.py` or `guards.py`, families and picks in `families.py`, DSP in `audio.py` (the list is
+in `packs/curate/__init__.py`).
 
 [docs/curation.md](docs/curation.md) has the rules each stage applies; `fourier why <name>`
 explains one file from what the build recorded (`packs/why_log.py`): the rule that decided its
-home, and why each category left it out. It runs no rule of its own: a new routing rule
-records itself with `say` where `route_rows` applies it, and gets a line in `packs/why.py`'s
-PRECEDENCE.
+home, and why each category left it out. It runs no rule of its own. A new routing rule is a
+step in `homes.py` (`_STEP_OF`) that records itself with `say`, under its own id; its place in
+`packs/why.py`'s `ROUTE_STEPS` sets the order routing runs it and `fourier why` numbers it
+(`ACTS`), and its line goes in `_RULES`.
 
 ## Where things are
 
