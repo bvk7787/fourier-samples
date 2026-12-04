@@ -15,7 +15,8 @@ pinned by unit tests.
            whole-beat loops and SLICE copies, re-detected pitch
   render   device.py: (--render DEVICE) a scratch render, with the device's lock, checked
            for count, format, length, path and folder limits, clipping, and every locked
-           path present with its audio
+           path present with its audio; a Squid render's bank names (info.txt) too, and
+           any file that is neither audio nor a bank name is a FAIL
 
 Results are (level, check, detail), level PASS / WARN / FAIL; any FAIL fails the run.
 """

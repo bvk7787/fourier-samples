@@ -662,6 +662,32 @@ def test_the_choke_ring_is_documented_as_what_it_does():
     assert "stops only the next one" in usage
 
 
+def test_verify_checks_a_squid_render_its_banks_and_their_names(rendered, tmp_path):
+    """verify --render squid_salmple stopped on every render: it read each bank's info.txt as
+    audio, and counted the categories by the render's top folder (Pool) instead of
+    Pool/Fourier. The bank WAVs are checked as audio, info.txt as the bank's name, and any
+    other file is a FAIL, never a crash."""
+    import shutil
+    from fourier.packs.verify import FAIL, verify_render
+    master, out, _r, _lines = rendered
+    ok, res = verify_render(master, out, _dev(), log=lambda m: None)
+    fails = [(r.check, r.detail) for r in res if r.level == FAIL]
+    assert ok and not fails, fails
+    checks = {r.check for r in res}
+    assert "squid_salmple: every master file rendered" in checks
+    assert "squid_salmple: bank names (info.txt) of 8 ASCII characters" in checks
+    bad = tmp_path / "out"
+    shutil.copytree(out, bad)
+    (bad / "Set F-Kit" / "Bank 1" / "info.txt").write_bytes("KITé 01 and more".encode())
+    (bad / "Pool" / "Fourier" / "notes.txt").write_text("mine")
+    ok, res = verify_render(master, bad, _dev(), log=lambda m: None)
+    fails = {r.check: r.detail for r in res if r.level == FAIL}
+    assert not ok and set(fails) == {"squid_salmple: bank names (info.txt) of 8 ASCII characters",
+                                     "squid_salmple: only files the device reads"}, fails
+    assert "Set F-Kit/Bank 1/info.txt" in fails["squid_salmple: bank names (info.txt) of 8 ASCII characters"]
+    assert "Pool/Fourier/notes.txt" in fails["squid_salmple: only files the device reads"]
+
+
 # --- releases: nothing locked -----------------------------------------------------------------
 
 def test_a_release_render_writes_no_lock_and_new_only_refuses(rendered, tmp_path, monkeypatch):
