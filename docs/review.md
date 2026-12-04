@@ -38,8 +38,8 @@ change. It gets the spec, the plan and the diff, with the whole repo to read, an
   changed code now behave differently?
 - **Product and docs.** Does what a user sees match the docs, the principles and the
   acceptance lines, and is the writing plain?
-- **The maintainer's setup.** A large Sononym-analyzed library, a Digitakt 2 and an M8, on Mac
-  and Linux. Do picks, names and locked device paths hold for it?
+- **The maintainer's setup.** A large Sononym-analyzed library, a Digitakt 2, an M8 and a Squid
+  Salmple, on Mac and Linux. Do picks, names and locked device paths hold for it?
 - **Tests.** Would the new tests fail on `main`, and do they prove the claim the pull request
   makes?
 
