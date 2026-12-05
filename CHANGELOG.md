@@ -7,6 +7,10 @@ change the CLI or the config).
 
 ## [Unreleased]
 
+### Changed
+
+- `fourier setup` run from a checkout's uv environment (`uv run`) installs the CLAP software with `uv sync --locked --inexact --extra clap`, the versions in `uv.lock`, where it used `uv pip install` and took the newest. docs/usage.md shows how to run a checkout through uv.
+
 ## [0.2.0] - 2026-12-04
 
 Upgrading from 0.1.2: run `fourier doctor` after the upgrade. A config line that no longer works stops with one line saying what to do.

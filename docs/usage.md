@@ -56,6 +56,20 @@ uv tool install --reinstall "fourier-samples @ git+https://github.com/bvk7787/fo
 fourier setup      # puts back the CLAP software a reinstall leaves out
 ```
 
+**From a checkout.** Run it through uv, which installs the versions in `uv.lock`, the ones CI
+tests:
+
+```bash
+uv sync --locked --extra clap      # once (fourier setup runs this too)
+uv run --locked --extra clap fourier doctor
+```
+
+An alias runs it from any folder:
+`alias fourier='uv run --project ~/path/to/fourier-samples --locked --extra clap fourier'`. With
+`--locked`, uv stops when pyproject.toml and uv.lock disagree, and after a `git pull` that changes
+the lock, the next run installs what it pins. On Linux without an NVIDIA GPU, `fourier setup` installs
+PyTorch's CPU build instead: the lock's is the CUDA one, several GB larger.
+
 **Updating.** `uv tool upgrade fourier-samples`, then `fourier doctor`. `fourier setup`
 installs PyTorch and Transformers into the uv tool as `--with` requirements, which an upgrade
 keeps and updates; on Linux without an NVIDIA GPU it installs PyTorch's CPU build.

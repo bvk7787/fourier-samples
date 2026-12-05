@@ -423,6 +423,20 @@ def uv_tool_receipt(prefix: str | None = None) -> dict | None:
         return None
 
 
+def uv_project_root(prefix: str | None = None) -> Path | None:
+    """The checkout of this project whose uv environment this Python is (`uv sync` and `uv run`
+    make <checkout>/.venv), when it is one: its uv.lock pins every package, the [clap] extra too."""
+    env = Path(prefix or sys.prefix)
+    if env.name != ".venv":
+        return None
+    root = env.parent
+    try:
+        project = tomllib.loads((root / "pyproject.toml").read_text()).get("project") or {}
+    except (OSError, ValueError):
+        return None
+    return root if project.get("name") == DIST and (root / "uv.lock").is_file() else None
+
+
 def _requirement(req: dict) -> list[str]:
     """A uv receipt's requirement as `uv tool install` arguments: "name>=1", "name @ git+URL@rev",
     "name @ file:///path", or --editable PATH."""
@@ -478,7 +492,9 @@ def uv_tool_install(uv: str, receipt: dict, reqs: list[str], cpu: bool) -> list[
 def clap_install(exe: str | None = None) -> tuple[str | None, list[list[str]]]:
     """(the installer, the commands) that add the [clap] extra to the Python running this:
     in a uv tool environment, `uv tool install --reinstall --with ...` (so upgrades keep it);
-    else uv when it's on PATH, else this Python's pip; (None, the commands to run by hand) with
+    in a checkout's own uv environment, `uv sync --locked --inexact --extra clap` (the lock's
+    versions, the ones CI tests; the lock's PyTorch is the CUDA build on Linux, so a Linux
+    machine without an NVIDIA GPU takes the uv pip route below); else uv when it's on PATH, else this Python's pip; (None, the commands to run by hand) with
     neither. On Linux without an NVIDIA GPU, PyTorch comes from its CPU index."""
     exe = exe or sys.executable
     reqs = clap_requirements()
@@ -487,6 +503,13 @@ def clap_install(exe: str | None = None) -> tuple[str | None, list[list[str]]]:
     cpu = cpu_only_torch()
     if receipt is not None and uv:
         return "uv tool", [uv_tool_install(uv, receipt, reqs, cpu)]
+    root = uv_project_root()
+    other_env = os.environ.get("UV_PROJECT_ENVIRONMENT")
+    if other_env and Path(other_env).resolve() != Path(sys.prefix).resolve():
+        root = None                      # uv sync would install into that environment instead
+    if root is not None and uv and not cpu:   # a checkout run with `uv run`: the lock's versions
+        return "uv sync", [[uv, "sync", "--project", str(root), "--locked", "--inexact",
+                            "--extra", CLAP_EXTRA]]
     targets = reqs if installed_from_url() else [f"{DIST}[{CLAP_EXTRA}]=={_version()}"]
     torch = [r for r in reqs if re.match(r"torch(?![\w.-])", r)]
     if uv:
@@ -846,6 +869,11 @@ def _install_clap() -> bool:
     for c in cmds:
         _say(f"$ {shlex.join(c)}")
         if _run(c) != 0:
+            if tool == "uv sync":
+                _say("The install failed (what it said is above). If uv says the lockfile needs "
+                     f"updating, run `uv lock --project {shlex.quote(c[3])}`, then `fourier setup` "
+                     "again.", style="red")
+                return False
             _say("The install failed (what it said is above). Fix that or run the command again, "
                  "then `fourier setup` again.", style="red")
             return False
