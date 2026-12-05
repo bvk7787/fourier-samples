@@ -1,6 +1,6 @@
 """Capture `fourier demo` as the SVG at the top of the README.
 
-    python scripts/capture_demo.py [--out docs/images/demo.svg]
+    uv run --locked python scripts/capture_demo.py [--out docs/images/demo.svg]
 
 Runs the demo in a scratch folder (its own home and config, as always) and writes what it
 prints as a terminal picture (rich's SVG export), with the scratch path shown as

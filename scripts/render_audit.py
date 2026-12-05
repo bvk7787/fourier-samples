@@ -1,6 +1,6 @@
 """Independent checks of a device render (a second opinion next to `fourier verify --render`):
 hard starts, loop-point jumps, long quiet tails, peaks, tiny cycles, unpaired brackets, flipped
-stereo, bars at the folder tempo. python scripts/render_audit.py <render dir> <master dir>"""
+stereo, bars at the folder tempo. uv run --locked python scripts/render_audit.py <render dir> <master dir>"""
 import collections
 import json
 import os

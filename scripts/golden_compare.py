@@ -1,6 +1,6 @@
 """The golden check: exit 0 when a build reproduces a reference build exactly, 1 otherwise.
 
-    python scripts/golden_compare.py <reference manifest.json | master dir> <candidate ...>
+    uv run --locked python scripts/golden_compare.py <reference manifest.json | master dir> <candidate ...>
         [--root PREFIX ...]   library root(s) to strip from source paths
                               (default: fourier.toml's library, fourier/places.py)
         [--ignore FIELD ...]  entry or summary fields to leave out (for a documented drift)

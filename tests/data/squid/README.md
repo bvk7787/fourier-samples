@@ -19,7 +19,7 @@ To regenerate, from the harness's checkout with SquidManager built beside it:
 
 ```bash
 python make_cases.py                       # writes cases/*.json
-PYTHONPATH=<repo>/src <repo>/.venv/bin/python ab.py --repo <repo> --install
+uv run --project <repo> --locked python ab.py --repo <repo> --install
 ```
 
 `--install` copies the cases and SquidManager's WAVs here; without it, `ab.py` only compares.
