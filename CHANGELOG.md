@@ -7,6 +7,8 @@ change the CLI or the config).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-04
+
 Upgrading from 0.1.2: run `fourier doctor` after the upgrade. A config line that no longer works stops with one line saying what to do.
 
 ### Breaking changes
@@ -211,7 +213,8 @@ The first public release.
 
 The [README](README.md) has the full tour.
 
-[Unreleased]: https://github.com/bvk7787/fourier-samples/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/bvk7787/fourier-samples/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/bvk7787/fourier-samples/compare/v0.1.2...v0.2.0
 [0.1.2]: https://github.com/bvk7787/fourier-samples/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/bvk7787/fourier-samples/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/bvk7787/fourier-samples/releases/tag/v0.1.0
