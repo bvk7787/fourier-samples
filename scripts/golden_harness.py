@@ -1,7 +1,7 @@
 """The sealed golden harness: rebuild the master from frozen inputs and compare it to a
 reference build (normally a release), without touching the real Fourier home or master.
 
-    python scripts/golden_harness.py --reference <manifest.json | master dir>
+    uv run --locked python scripts/golden_harness.py --reference <manifest.json | master dir>
         [--work DIR]            fresh folder for this run (default ~/.fourier-golden/<stamp>)
         [--home DIR]            the Fourier home to freeze (default $FOURIER_HOME or ~/.fourier)
         [--lock-dir DIR]        device path locks to freeze (default: <publish root>/devices)

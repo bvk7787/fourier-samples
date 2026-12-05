@@ -109,6 +109,9 @@ step in `homes.py` (`_STEP_OF`) that records itself with `say`, under its own id
 
 ## Checks
 
+Run them through uv with the locked versions (`uv run --locked --extra dev ...`, as CI does;
+shown without the prefix):
+
 ```bash
 ruff check src tests && mypy
 pytest -q -n auto -m "not slow" tests                    # the fast tests (CI's gate)

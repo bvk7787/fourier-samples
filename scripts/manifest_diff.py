@@ -1,5 +1,5 @@
 """Files gone, new, moved and with changed audio between two master manifests (a stable
-rebuild shows none). python scripts/manifest_diff.py <old manifest.json> <new manifest.json>"""
+rebuild shows none). uv run --locked python scripts/manifest_diff.py <old manifest.json> <new manifest.json>"""
 import os
 import sys
 from pathlib import Path
