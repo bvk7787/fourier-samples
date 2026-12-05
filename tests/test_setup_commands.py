@@ -13,6 +13,7 @@ from fourier.cli import setup as S
 
 PY = sys.executable
 REAL_UV_TOOL_RECEIPT = S.uv_tool_receipt
+REAL_UV_PROJECT_ROOT = S.uv_project_root
 
 
 @pytest.fixture(autouse=True)
@@ -24,6 +25,7 @@ def same_machine(monkeypatch, tmp_path):
     monkeypatch.setattr(E, "clap_extra_missing", lambda: ["torch", "transformers"])
     monkeypatch.setattr(S, "clap_model_cached", lambda: False)
     monkeypatch.setattr(S, "uv_tool_receipt", lambda prefix=None: None)    # not a uv tool
+    monkeypatch.setattr(S, "uv_project_root", lambda prefix=None: None)    # not a checkout's .venv
     home = tmp_path / "home"
     home.mkdir(exist_ok=True)
     monkeypatch.setenv("HOME", str(home))
@@ -773,3 +775,33 @@ def test_setup_finds_the_new_librarys_sononym_database_first(tmp_path, monkeypat
     doc = tomllib.loads(cfg.read_text())
     assert doc["library"] == [str(bare)] and doc["sononym_db"] == str(old_lib / "sononym.db"), res.output
     assert "Kept from it: sononym_db" in _flat(res.output), res.output
+
+
+def test_clap_install_in_a_checkouts_uv_environment_syncs_the_lock(monkeypatch, tmp_path):
+    """Run from a checkout with `uv run`, the [clap] extra comes from uv.lock: `uv sync
+    --locked --inexact --extra clap`, which keeps the dev tools and installs the versions CI
+    tests (a `uv pip install` there would take the newest instead)."""
+    root = tmp_path / "fs"
+    (root / ".venv").mkdir(parents=True)
+    (root / "pyproject.toml").write_text('[project]\nname = "fourier-samples"\n')
+    assert REAL_UV_PROJECT_ROOT(str(root / ".venv")) is None           # no lock: not the project's
+    (root / "uv.lock").write_text("version = 1\n")
+    assert REAL_UV_PROJECT_ROOT(str(root / ".venv")) == root
+    assert REAL_UV_PROJECT_ROOT(str(root)) is None                        # not its .venv
+    (tmp_path / "other" / ".venv").mkdir(parents=True)
+    (tmp_path / "other" / "pyproject.toml").write_text('[project]\nname = "acme"\n')
+    (tmp_path / "other" / "uv.lock").write_text("version = 1\n")
+    assert REAL_UV_PROJECT_ROOT(str(tmp_path / "other" / ".venv")) is None   # another project
+    monkeypatch.setattr(S, "uv_project_root", lambda prefix=None: root)
+    monkeypatch.setattr(S, "cpu_only_torch", lambda: False)   # a Mac, or Linux with a GPU
+    _which(monkeypatch, uv="/bin/uv")
+    assert S.clap_install(PY) == ("uv sync", [["/bin/uv", "sync", "--project", str(root), "--locked",
+                                               "--inexact", "--extra", "clap"]])
+    monkeypatch.setenv("UV_PROJECT_ENVIRONMENT", str(tmp_path / "elsewhere"))   # sync goes there
+    assert S.clap_install(PY)[0] == "uv"
+    monkeypatch.delenv("UV_PROJECT_ENVIRONMENT")
+    monkeypatch.setattr(S, "cpu_only_torch", lambda: True)   # the lock's PyTorch is CUDA's
+    assert S.clap_install(PY)[0] == "uv"
+    _which(monkeypatch)                                                    # no uv: as before
+    monkeypatch.setattr(S, "has_pip", lambda: True)
+    assert S.clap_install(PY)[0] == "pip"

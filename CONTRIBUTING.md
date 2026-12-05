@@ -12,7 +12,7 @@ tests included.
 
 ```bash
 git clone https://github.com/bvk7787/fourier-samples.git && cd fourier-samples
-uv sync --extra dev                # the locked versions; add --extra clap for real builds
+uv sync --locked --extra dev       # the locked versions; add --extra clap for real builds
 uv run fourier demo                # the whole pipeline on a generated library
 ```
 
