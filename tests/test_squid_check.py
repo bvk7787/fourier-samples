@@ -398,3 +398,16 @@ def test_squidmanagers_reader_reads_every_bank_channel_as_squid_meta(tmp_path, m
     assert not [w for w in read if w.path.startswith("Pool/")]
     assert len([w for w in read if w.path.startswith("Set ")]) == 14 * 8
     assert r.count("ERROR") == 0 and not [f for f in r.findings if f.rule == "oracle-differs"]
+
+
+@pytest.mark.skipif(not os.environ.get("FOURIER_TEST_SQUID_ALM_BANKS"),
+                    reason="FOURIER_TEST_SQUID_ALM_BANKS names folders of ALM's own banks, "
+                           "each holding ALM022/ (os.pathsep between them)")
+def test_alms_own_banks_check_clean():
+    """ALM's downloadable and factory banks are what the module is known to load, so the
+    checker finds no ERROR in them other than a file past 11 s, which ALM ships and the
+    manual says is cut."""
+    for root in os.environ["FOURIER_TEST_SQUID_ALM_BANKS"].split(os.pathsep):
+        r = C.check(root)
+        assert r.kind == "stick", root
+        assert {f.rule for f in r.findings if f.severity == "ERROR"} <= {"too-long"}, root

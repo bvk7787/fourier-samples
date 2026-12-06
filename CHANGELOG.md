@@ -18,6 +18,7 @@ change the CLI or the config).
 ### Changed
 
 - `fourier setup` run from a checkout's uv environment (`uv run`) installs the CLAP software with `uv sync --locked --inexact --extra clap`, the versions in `uv.lock`, where it used `uv pip install` and took the newest. docs/usage.md shows how to run a checkout through uv.
+- `fourier verify` on a Squid stick lists a cue chunk after the audio as INFO, where it warned: ALM's own downloadable banks ship sliced loops that way.
 - **Squid bank channel files are named for what they hold:** role letter, channel and a break's tempo, then the Pool name (`B1_174_Amen.wav`), so the 8 characters the module shows tell a bank's channels apart.
 
 ### Fixed
