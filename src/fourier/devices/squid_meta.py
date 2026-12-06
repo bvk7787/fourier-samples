@@ -39,6 +39,9 @@ What SquidManager does that this port copies:
   slots past the count) are written as zeros.
 - A WAV with markers and no `busy` chunk gets one cue set per marker gap (`SquidChannel.new`).
 
+What it adds: `break_cue_sets` gives a bank's break its cue sets: the whole sample, then one
+set per marker.
+
 What it doesn't copy:
 - SquidManager holds audio as floats, so each save turns every positive sample above 16384
   into one less. `write_wav` writes the samples it's given; `squidmanager_requantize` gives
@@ -323,6 +326,17 @@ def write_wav(path: str | Path, samples: np.ndarray, ch: SquidChannel) -> None:
         b"data", struct.pack("<I", len(data))))
     meta = busy_chunk(ch)
     Path(path).write_bytes(head + data + b"busy" + struct.pack("<I", len(meta)) + meta)
+
+
+def break_cue_sets(frames: int, markers) -> list[CueSet]:
+    """A break's cue sets: the whole sample first, then one per marker (sample positions, the
+    first at 0), each running to the next and the last to the end, as the Squid makes them of
+    markers (manual p.14, v108), so CV over cue sets plays the whole loop at 0 V. SquidManager's
+    import would leave a (0, 0, 0) set for a marker at 0, so the sets are made here."""
+    whole = CueSet(0, 0, 2 * frames)
+    starts = sorted({0, *(m for m in markers if 0 <= m < frames)}) if markers else []
+    ends = starts[1:] + [frames]
+    return [whole] + [CueSet(2 * a, 2 * a, 2 * b) for a, b in zip(starts, ends, strict=True)]
 
 
 def squidmanager_requantize(samples: np.ndarray) -> np.ndarray:

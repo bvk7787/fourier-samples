@@ -275,3 +275,4 @@ def test_busy_chunk_is_found_after_the_riff_chunk(tmp_path):
     riff_size = struct.unpack_from("<I", blob, 4)[0]
     assert blob[8 + riff_size:12 + riff_size] == b"busy"
     assert find_busy(blob) == busy_chunk(ch)
+

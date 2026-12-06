@@ -49,10 +49,10 @@ step in `homes.py` (`_STEP_OF`) that records itself with `say`, under its own id
 | Path | What it holds |
 |------|---------------|
 | `src/fourier/cli/` | One module per command group. `_app.py` is the root group; `setup.py` is setup, demo and doctor. |
-| `src/fourier/packs/` | Curation and everything after it: curate, curate_config, rules, tempo, naming, sets, verify, why, releases, render, device_lock, ratings. |
+| `src/fourier/packs/` | Curation and everything after it: curate, curate_config, rules, tempo, naming, sets, verify, why, releases, render, device_lock, ratings, squid and squid_scenes. |
 | `src/fourier/packs/curate/` | Curation, one module per stage: notes, audio, fetch, reach, guards, homes, families, copies, sticky, gate, category, parallel. |
 | `src/fourier/metadata/` | The providers (sononym, ableton), name words (`names.py`), the resolver and the rows curation reads. |
-| `src/fourier/ingest/`, `analysis/`, `db/`, `devices/` | The scan (and `ingest/survey.py`, the file count setup and doctor make), the analysis, the database and its migrations, device profiles and export. For the Squid Salmple: `devices/squid_facts.py` holds its stick layout and counts, `devices/squid_meta.py` reads and writes its `busy` chunk, A/B-tested against SquidManager, `devices/squid_check.py` models its loader, and `packs/squid.py` writes its template banks. |
+| `src/fourier/ingest/`, `analysis/`, `db/`, `devices/` | The scan (and `ingest/survey.py`, the file count setup and doctor make), the analysis, the database and its migrations, device profiles and export. For the Squid Salmple: `devices/squid_facts.py` holds its stick layout and counts, `devices/squid_meta.py` reads and writes its `busy` chunk, A/B-tested against SquidManager, `devices/squid_check.py` models its loader, `packs/squid.py` writes its bank sets and `packs/squid_scenes.py` picks its scenes and keeps them in the scenes lock. |
 | `src/fourier/settings.py`, `layers.py`, `knobs.py`, `places.py`, `platforms.py`, `digest.py` | Settings, config layers, knobs, paths, OS differences, a file's md5. |
 | `config/` | `taxonomy.yaml`, `devices/`, `providers/`, `squid_templates.yaml` (a user's own in `~/.config/fourier` comes first). |
 | `tests/`, `tests/golden/` | The suite, with `helpers.py` for code only tests need; the synthetic build and its golden. |
@@ -79,7 +79,8 @@ step in `homes.py` (`_STEP_OF`) that records itself with `say`, under its own id
   that passes verify, and always locks its paths when rendered. There is no `--force`,
   `--no-verify` or `--no-lock` on publish or render; don't add one. The device lock
   (`packs/device_lock.py`) alone keeps a device whole across releases, so a build never has to
-  extend an earlier release. What a release holds is read from `releases/vN/manifest.json`; the
+  extend an earlier release. The Squid's scenes lock (`packs/squid_scenes.py`) keeps its scene
+  banks' picks the same way, saved with the render as the device lock is. What a release holds is read from `releases/vN/manifest.json`; the
   `release` tables older databases hold are left alone.
 - **SQLite only** (`<home>/library.db`). A DuckDB home stops with one line
   (`db/session.check_sqlite`); the `duckdb` package stays only to read Sononym's database.

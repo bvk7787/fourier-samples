@@ -155,7 +155,7 @@ last sync wrote it isn't read again.
 |---------|---------|
 | Elektron Digitakt 2 | `digitakt_2`: `NN_CATEGORY/family`, 48 kHz / 16-bit, stereo kept |
 | Dirtywave M8 | `m8_tracker`: `/Samples/Fourier/NN_CATEGORY/family`, 44.1 kHz / 16-bit, paths under 128 characters |
-| ALM Squid Salmple | `squid_salmple`: `/ALM022/Pool/Fourier/NN_CATEGORY/family` and four template bank sets, 44.1 kHz / 16-bit mono, 11 s at most |
+| ALM Squid Salmple | `squid_salmple`: `/ALM022/Pool/Fourier/NN_CATEGORY/family` and four bank sets, 44.1 kHz / 16-bit mono, 11 s at most |
 | Another sampler that reads WAV from an SD card | `generic_sd_card`: 44.1 kHz / 16-bit, 128 files a folder, plain-ASCII names; unverified |
 | A DAW or a folder you copy yourself | `generic_folder`: 44.1 kHz / 24-bit, no limits |
 
@@ -167,9 +167,9 @@ Every value in a profile cites the device's manual or says it's a convention or 
 
 ```
 Pool/Fourier/08_DRUMLOOPS/170-175bpm/Break_174_dusty.wav     every category, for the Pool browser
-Set F-Jungle/Bank 1/info.txt                                 "JNGL 01"
-Set F-Jungle/Bank 1/1/Break_174_dusty.wav                    a bank channel, settings inside
-Set F-Kit/  Set F-Melody/  Set F-Brk5/                     the other templates
+Set F-Scene/Bank 1/info.txt                                  "S174 01"
+Set F-Scene/Bank 1/1/B1_174_Break_174_dusty.wav              a bank channel, settings inside
+Set F-Brk/  Set F-Kit/  Set F-Tone/                          the parts bins
 ```
 
 - **The Pool** holds every category, mono, 16-bit, 44.1 kHz, folded the way every mono render
@@ -177,39 +177,67 @@ Set F-Kit/  Set F-Melody/  Set F-Brk5/                     the other templates
   over 11 s keeps the most whole bars that fit, anything else is cut at 11 s, both with a short
   fade. Breaks (`DRUMLOOPS`, `SLICE`) carry markers on their beat grid from sample 0, before
   the audio as editors write them, which the Squid turns into one cue set per beat (every 2nd
-  beat past 64).
-- **The banks** come from the templates file, one bank set per template, up to 99 banks each:
-  yours, `~/.config/fourier/squid_templates.yaml`, when it's there, else the package's
-  (`config/squid_templates.yaml`). Like device profiles, a `squid_templates.yaml` in a
-  `$FOURIER_DEVICES` folder comes first, and `FOURIER_DEVICES=none` uses the package's. `fourier devices show squid_salmple` and each render name the
-  file in use. Each channel starts from the Squid's defaults at the speed the module saves
-  (32750), and the template sets only what it lists:
+  beat past 64). So a Pool break's cue set 0 is its first beat, where a bank's break has the
+  whole loop as cue set 0 and the beats after it. A Pool file carries no settings chunk: the
+  Squid's would name the channel it was made for, and a Pool file goes into any channel.
+- **One layout for every bank.** A channel can move its output only to its neighbour within its
+  group of four (manual p.16), so the channels follow the Squid's output pairs, and the kick
+  stays outside the Squid:
 
-  | Template | Channels | CV 1 | CV 2 | CV 3 |
-  |---|---|---|---|---|
-  | Jungle | 1-2 breaks of one tempo, choking each other | bits, rate and decay | cue set | speed down, pitch up (half time) |
-  | Kit | 3-5 kick, snare and hat of one `00_KITS` kit, up to 8 hits of its family each, random cue set on trigger | decay | free | pitch drift |
-  | Melodic | 6-8 tuned one-shots of one family, chromatic quantize, LP filter | filter | decay | free |
-  | Breaks 5 | 1-5 breaks of one tempo in a choke ring; 6-8 tuned stabs, chords or synths | bits, rate and decay | cue set | half time |
+  | Out | Channels | What they hold |
+  |---|---|---|
+  | 1+2 | 1 break A, 2 break B | breaks of one tempo, choking each other; cue set 0 the whole loop, then one per beat |
+  | 3+4 | 3 hit A, 4 hit B | one `00_KITS` kit: 3 its snare (else clap), then its clap, toms and percs; 4 its closed hat (else open), then its open hat and cymbal; up to 8 hits each, more of the family after the kit's own, a random one on each trigger |
+  | 5+6 | 5 vox, 6 texture | `VOX`; `PADS`, then `FX` |
+  | 7+8 | 7 tonal, 8 tonal | two one-shots of one family, tuned to C, chromatic quantize, low-pass filter |
 
-  A break channel's cue set 0 is the whole loop, so a loaded bank plays the whole break at 0 V,
-  and a set per beat follows. A kit channel holds its kit's hit and up to 7 more of the same
-  family end to end, one cue set each. The Squid gives each channel one choke target and has no
-  choke group: Jungle's two channels stop each other, while Breaks 5's ring (1 stops 2, 2 stops
-  3, and so on, 5 stops 1) stops only the next one, so two breaks can still sound together.
-  Tuned means the build knows the pitch and played it at C. Every bank fills all 8 channels:
-  a channel the template doesn't use, or the master has nothing for (the render says so), is
-  an empty `Bank N/chan-00N.wav` with no numbered folder, the way the module's own saves hold
-  an empty channel, so loading the bank clears what the last bank left there.
+  **One CV map**, so a CV input does the same whatever bank is loaded: CV 1 is the fill macro
+  (bits, rate and decay on the breaks, decay on the kit: rising CV crunches and shortens them),
+  CV 2 selects the breaks' cue set (0 V the whole loop), and CV 3 is left free for a jam's own
+  assignments. The tonal filter and decay are meant for Axon-2 inputs, left unassigned until
+  which input is which slot is checked on the module.
+- **The bank sets**, at most 99 banks each:
 
-  To change a template, copy the package's file (`fourier devices show squid_salmple` names it)
-  to `~/.config/fourier/squid_templates.yaml` and edit the copy; the next render writes it. A
-  mistake in it stops the render with one line naming the file and the template, or the line of a
-  YAML error. The same master always gives the same banks. Names are plain ASCII (`Café` is
-  `Cafe`), as the Squid's screen is. It shows 8 characters of a name, and the render warns when
-  two files in one folder or bank look alike that far.
-- **Nothing is locked.** The Squid copies a bank into its memory, so a release render records
-  no paths and `--new-only` doesn't apply.
+  | Set | Banks | What it is |
+  |---|---|---|
+  | `F-Scene` | 16 (`banks`), named `S174 03` | complete scenes: every channel filled with parts that go together (two breaks of one tempo, one kit, a vox and a texture, a tonal pair of one family), spread over three tempo bands (85-100, 125-140, 160-175, the template's `bands`), each band in turn; within a band, breaks you rated Keep or Favorite come first, then the master's order |
+  | `F-Brk` | one per two breaks, named `B174 03` | every break, two of one tempo a bank on channels 1-2, in tempo order; past 99 banks every tempo keeps a bank before any keeps two, and the render says how many didn't fit; a tempo's odd break shares a bank with another tempo's within 3%, else goes alone |
+  | `F-Kit` | one per kit | each kit on channels 3-4 |
+  | `F-Tone` | one per tonal pair, vox or texture | tonal pairs on 7-8, vox on 5 and texture on 6 |
+
+  A parts bin's channel sits at its layout channel, so LOAD 1 of a channel from `F-Kit`,
+  `F-Brk` or `F-Tone` drops it into the same slot of a scene with the same settings and CV.
+  A bank channel's file name starts with its role's letter, its channel and a break's tempo
+  (`B1_174_`, `S3_`, `T7_`), so the 8 characters the Squid shows tell the channels apart.
+  Every bank fills all 8 channels: a channel the set doesn't use, or the master has nothing
+  for (the render says so), is an empty `Bank N/chan-00N.wav` with no numbered folder, the way
+  the module's own saves hold an empty channel, so loading the bank clears what the last bank
+  left there. Tuned means the build knows the pitch and played it at C. Names are plain ASCII
+  (`Café` is `Cafe`), as the Squid's screen is.
+- **Saving into your own set.** A bank you save on the module, in any set, is yours from then
+  on: a sync keeps it whole. To build up a set of your own, make a `Set <name>` folder on the
+  stick (one with a name that doesn't start with `F-`) and save banks into it on the module:
+  load a scene, swap channels in with LOAD 1 from the parts bins, then SAVE.
+- **The scenes lock.** A release render records each scene bank's picks, channel by channel,
+  in `squid_salmple.scenes.json` beside the device path locks (the `publish` folder's
+  `devices`), and the next release starts from it: a scene keeps its bank number and its
+  picks while they're in the master; a channel whose file left is refilled from the same role
+  (a break from the same tempo band), the others left alone; one nothing can refill is empty,
+  with a WARNING; new material only adds scenes after the locked ones, up to `banks`. The lock
+  is saved with the render, once it's in place, as a device lock is. A render of the master
+  (no `--release`) reads it and never writes it, and `fourier render squid_salmple --release
+  vN --dry-run` says how many scenes it would keep, refill and add. The parts bins aren't
+  locked and may change between releases.
+- **The templates file** is yours, `~/.config/fourier/squid_templates.yaml`, when it's there,
+  else the package's (`config/squid_templates.yaml`). Like device profiles, a
+  `squid_templates.yaml` in a `$FOURIER_DEVICES` folder comes first, and
+  `FOURIER_DEVICES=none` uses the package's. `fourier devices show squid_salmple` and each
+  render name the file in use. Its `layout` and `cv` hold the layout and the CV map, and each
+  set names the layout channels it fills. Each channel starts from the Squid's defaults at the
+  speed the module saves (32750), and the layout sets only what it lists. To change them, copy
+  the package's file to `~/.config/fourier/squid_templates.yaml` and edit the copy; the next
+  render writes it. A mistake in it stops the render with one line naming the file and the
+  set, or the line of a YAML error.
 - **`fourier tools squid-check <path>`** reads a stick, its `ALM022` folder, a render or one WAV
   the way the Squid's loader would, and changes nothing. It prints the bank sets and banks
   with the names the Squid shows, then each problem with the manual page or firmware note it

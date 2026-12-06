@@ -23,3 +23,7 @@ uv run --project <repo> --locked python ab.py --repo <repo> --install
 ```
 
 `--install` copies the cases and SquidManager's WAVs here; without it, `ab.py` only compares.
+
+`templates-0.2.0.yaml` is the package's bank set templates file as Fourier 0.2.0 shipped it.
+`tests/test_squid_module_sim.py` renders a 0.2.0 stick with it, to check what a sync with
+today's sets does to one.
