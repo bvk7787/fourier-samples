@@ -683,13 +683,16 @@ def max_frames(device) -> int:
 
 
 def write_banks(master, stage, pool: dict[str, str], device, log=print, templates=None,
-                budget=None, scenes=None, rated=None) -> dict:
+                budget=None, scenes=None, rated=None, held=frozenset()) -> dict:
     """Every template's bank set into stage (the render being written), from the Pool files
     it already holds (pool: {master path: render path}). budget: the bytes the banks may take
     (render's --max-mb, less the Pool's files); the bank that would pass it is left out with
     every one after it, and a line says so. scenes: the scenes lock to start from
-    (squid_scenes.load), rated: the sources rated Keep (squid_scenes.rated()). Returns {sets,
-    banks, files, mb, scenes}, scenes the lock of the scene banks written."""
+    (squid_scenes.load), rated: the sources rated Keep (squid_scenes.rated()), held: the master
+    paths --max-mb left out of the Pool (a locked scene's pick of one stays locked). Returns
+    {sets, banks, files, mb, scenes}, scenes the lock of the scene banks written: a scenes set
+    the budget or the master left out keeps its locked scenes, and so do locked scenes past a
+    lowered `banks`."""
     from . import squid_scenes
     if templates is None:
         path = templates_path()
@@ -705,17 +708,22 @@ def write_banks(master, stage, pool: dict[str, str], device, log=print, template
     tempo_of = dict(breaks(man, set(pool)))     # a break channel's name carries its own tempo
     for t in templates:
         if spent:
-            break
+            if t.scenes and squid_scenes.pinned(scenes, t):
+                new_lock["sets"][t.set] = squid_scenes.pinned(scenes, t)
+            continue
         picks: list = []
         filled: list[Bank]
         if t.scenes:
             got = squid_scenes.fill(t, man, set(pool), squid_scenes.pinned(scenes, t),
-                                    squid_scenes.rated() if rated is None else rated, log)
+                                    squid_scenes.rated() if rated is None else rated, log,
+                                    held=held)
             filled, picks = list(got), [s.keys for s in got]
         else:
             filled = fill(t, man, set(pool), log)
         if not filled:
             log(f"  {t.folder}: nothing in the master fills a bank")
+            if t.scenes and squid_scenes.pinned(scenes, t):
+                new_lock["sets"][t.set] = squid_scenes.pinned(scenes, t)
             continue
         empty: dict[int, int] = {}
         kept = 0
@@ -749,9 +757,9 @@ def write_banks(master, stage, pool: dict[str, str], device, log=print, template
                     empty[chan] = empty.get(chan, 0) + 1
             if device.shown_name_length and alike(names, device.shown_name_length):
                 alike_banks.append(f"{t.folder}/{SF.BANK_PREFIX}{n}")
-        if t.scenes:                    # a locked scene the budget left out stays in the lock
+        if t.scenes:                    # a locked scene the budget or banks left out stays
             old = squid_scenes.pinned(scenes, t)
-            new_lock["sets"][t.set] = picks[:kept] + old[kept:len(picks)]
+            new_lock["sets"][t.set] = picks[:kept] + old[kept:]
         if not kept:
             (stage / t.folder).rmdir()
             continue

@@ -866,7 +866,8 @@ def render_master_to_device(master_dir, device, out_dir, max_mb=None, log=print,
         raise
     missing = summary.pop("_missing")
     new_lock, locked_new, done = summary.pop("_lock"), summary.pop("_locked_new"), summary.pop("_done")
-    new_scenes = summary.pop("_scenes") if release else None
+    new_scenes = summary.pop("_scenes")
+    new_scenes = new_scenes if release else None
     no_room = summary.pop("_no_room") or (summary["failed"] and _disk_full(stage))
     if summary["failed"]:
         shutil.rmtree(stage, ignore_errors=True)
@@ -965,6 +966,7 @@ def _render_into(master, device, base, stage, max_mb, log, lock, release, scenes
     total = 0; nfiles = 0; skipped = 0; failed = 0
     per_cat: dict[str, int] = {}
     written: set[str] = set()
+    cut: set[str] = set()           # the keys the size budget left out
     # convert (cache hits are hardlinked, misses converted in parallel), then apply the
     # size budget in job order, as a one-by-one render would
     cdir = _render_cache_dir()
@@ -1016,7 +1018,7 @@ def _render_into(master, device, base, stage, max_mb, log, lock, release, scenes
             continue
         sz = dest.stat().st_size
         if budget is not None and not locked and total + sz > budget:
-            dest.unlink(missing_ok=True); skipped += 1
+            dest.unlink(missing_ok=True); skipped += 1; cut.add(key)
             continue
         total += sz; nfiles += 1; per_cat[cat] = per_cat.get(cat, 0) + 1
         written.add(key)
@@ -1034,7 +1036,7 @@ def _render_into(master, device, base, stage, max_mb, log, lock, release, scenes
         banks = write_banks(master, stage, {f.master: a.paths[f.key] for f in files
                                             if f.key in written}, device, log,
                             budget=None if budget is None else max(0, budget - total),
-                            scenes=scenes)
+                            scenes=scenes, held={f.master for f in files if f.key in cut})
     if lock:
         log(f"  lock: {len(a.kept)} locked paths kept, {len(a.new)} new, {len(a.retired)} retired "
             f"(kept on the card), {len(a.changed)} with changed audio ({kept_orig} rendered from "

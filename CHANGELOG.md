@@ -13,7 +13,7 @@ change the CLI or the config).
 
 ### Added
 
-- **Squid scenes keep their picks across releases.** A release render saves `squid_salmple.scenes.json` beside the device path locks: each scene bank's files by source. The next release keeps them, refills only a channel whose file left the master (from the same role and tempo band, else leaves it empty with a WARNING), and only adds new scenes after the locked ones. It's saved with the render, once it's in place; a render of the master reads it and never writes it, and `render squid_salmple --release vN --dry-run` says how many scenes it would keep, refill and add.
+- **Squid scenes keep their picks across releases.** A release render saves `squid_salmple.scenes.json` beside the device path locks: each scene bank's files by source. The next release keeps them, refills only a channel whose file left the master (from the same role and tempo band, else leaves it empty with a WARNING), and only adds new scenes after the locked ones. A file `--max-mb` leaves out of the Pool, a lowered `banks` or a changed layout doesn't lose a pick: the first two keep it in the lock for the next release with room, and a channel whose role changed is refilled. It's saved with the render, once it's in place; a render of the master reads it and never writes it, and `render squid_salmple --release vN --dry-run` says how many scenes it would keep, refill and add.
 
 ### Changed
 

@@ -3,6 +3,7 @@ its picks across releases: pins reused, a lost file refilled in place, new mater
 appended, a preview that never writes, and a render that stops before its lock is saved."""
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 from pathlib import Path
@@ -364,3 +365,152 @@ def test_a_release_dry_run_says_what_the_scenes_lock_would_keep(first, tmp_path,
     said = " ".join(got.output.split())
     assert f"squid_salmple: scenes lock {S.lock_path('squid_salmple', locks)}" in said
     assert "Set F-Scene: 3 kept, 1 refilled, 1 new" in said
+
+
+# --- round 2 review: what the lock keeps when the layout, the budget or banks change ------
+
+def _have(man):
+    return {f"{c}/{e['out']}" for g in ("categories", "sets") for c, cd in man[g].items()
+            for e in cd["entries"]}
+
+
+def _layout_before(cur):
+    """The layout before the kick came in: 5 vox, 6 texture, 7 and 8 tonal."""
+    old = copy.deepcopy(cur)
+    old.channels = {**cur.channels, 5: {"role": "vox"}, 6: {"role": "texture"},
+                    7: {"role": "tonal"}, 8: {"role": "tonal"}}
+    return old
+
+
+@pytest.mark.parametrize("roles", [True, False])
+def test_a_channel_locked_for_another_role_is_refilled(tmp_path, roles):
+    """A lock saved under another layout: a channel whose role changed is refilled with its
+    new role's file, by the role the record keeps, else by its keys' categories."""
+    man = _manifest(_master(tmp_path / "m"))
+    have = _have(man)
+    cur = {x.name: x for x in Q.load_templates()}["Scenes"]
+    pins = [s.keys for s in S.fill(_layout_before(cur), man, have, [], set(), log=lambda m: None)]
+    if not roles:
+        pins = [{k: v for k, v in p.items() if k != "roles"} for p in pins]
+    got = S.fill(cur, man, have, pins, set(), log=lambda m: None)
+    for s, p in zip(got, pins):
+        assert s.status == "refilled"
+        assert s.chans[5][0].startswith(("KITS/", "KICKS/"))
+        assert s.chans[6][0].startswith("VOX/") and s.chans[7][0].startswith(("PADS/", "FX/"))
+        assert s.chans[1] and s.keys["channels"]["1"] == p["channels"]["1"]   # breaks kept
+        assert s.keys["roles"]["5"] == "kick"
+
+
+def test_a_stab_channel_in_a_scenes_template_is_filled(tmp_path):
+    man = _manifest(_master(tmp_path / "m"))
+    t = copy.deepcopy({x.name: x for x in Q.load_templates()}["Scenes"])
+    t.channels[8] = {"role": "stab"}
+    got = S.fill(t, man, _have(man), [], set(), log=lambda m: None)
+    assert all(s.chans[8][0] in Q.stabs(man, _have(man)) for s in got)
+
+
+def test_a_pick_max_mb_leaves_out_of_the_pool_stays_locked(tmp_path):
+    """The master doesn't change; the next release's --max-mb leaves a scene's long vox out of
+    the Pool. Its channel is empty in that render, with a WARNING, and the lock keeps the
+    pick for the release that has room."""
+    master = _master(tmp_path / "master")
+    drop = [f"DRUMLOOPS/{x}" for x in (
+        "120-125bpm/Break_01.wav", "120-125bpm/Break_02.wav", "120-125bpm/Break_03.wav",
+        "120-125bpm/Break_04.wav", "120-125bpm/Break_05.wav", "120-125bpm/Break_06.wav",
+        "120-125bpm/Break_07.wav", "170-175bpm/Amen_Zorbl.wav", "170-175bpm/Amen_Qzv.wav")]
+    drop += ["PADS/air/Long_Pad.wav", "PADS/air/Wide_Pad.wav", "PHRASES/bass-170/Qzv_Line_C.wav"]
+    loop = dict(bpm=174.0, bpm_fold=174.0, bpm_bars=174.0, bars=1.0, bpm_src="name", loop_row=True)
+    _edit(master, drop=drop, add=[("DRUMLOOPS", "170-175bpm", n, 60 / 174 * 4, loop)
+                                  for n in ("Short_A", "Short_B")]
+          + [("VOX", "zz", "Long", 11.0, {})])
+    man = _manifest(master)
+    vox = man["categories"]["VOX"]["entries"]
+    vox.insert(0, vox.pop())                               # the long vox first
+    man["sets"]["SLICE"]["entries"] = []
+    (master / "manifest.json").write_text(json.dumps(man))
+    locks = tmp_path / "locks"
+    _render(master, tmp_path / "v1", locks, release="v1")
+    v1 = json.loads(S.lock_path("squid_salmple", locks).read_text())["sets"]["F-Scene"]
+    assert v1[0]["channels"]["6"] == ["VOX|Acme/VOX/Long.wav"]
+    pool = sum(p.stat().st_size for p in (tmp_path / "v1" / "Pool").rglob("*.wav"))
+    long_ = next((tmp_path / "v1" / "Pool").rglob("Long.wav")).stat().st_size
+    lines: list[str] = []
+    R.render_master_to_device(master, _dev(), tmp_path / "v2", release="v2", lock_dir=locks,
+                              log=lines.append, max_mb=(pool - 0.05 * long_) / 2**20)
+    assert not list((tmp_path / "v2" / "Pool").rglob("Long.wav"))
+    v2 = json.loads(S.lock_path("squid_salmple", locks).read_text())["sets"]["F-Scene"]
+    assert v2 == v1
+    bank1 = tmp_path / "v2" / "Set F-Scene" / "Bank 1"
+    assert (bank1 / "1").is_dir() and not (bank1 / "6").exists()    # rendered, 6 left empty
+    assert any("channel 6 (vox) plays without its locked file in this render: --max-mb" in x
+               for x in lines)
+    assert not [x for x in lines if "left the master" in x]
+
+
+TWO_SCENES = """
+layout:
+  1: {role: break, choke: 2}
+  2: {role: break, choke: 1}
+  3: {role: snare, flags: [cue_random]}
+  4: {role: hat, flags: [cue_random]}
+  5: {role: kick}
+  6: {role: vox}
+  7: {role: texture}
+  8: {role: tonal}
+A:
+  set: F-SA
+  bank: "A{tempo}"
+  scenes: true
+  banks: %d
+  channels: [1, 2, 3, 4, 5, 6, 7, 8]
+B:
+  set: F-SB
+  bank: "B{tempo}"
+  scenes: true
+  banks: 4
+  channels: [1, 2, 3, 4, 5, 6, 7, 8]
+"""
+
+
+def _two_scenes(tmp_path, monkeypatch, banks=4):
+    devices = tmp_path / "devices"
+    devices.mkdir(exist_ok=True)
+    (devices / "squid_templates.yaml").write_text(TWO_SCENES % banks)
+    monkeypatch.setenv("FOURIER_DEVICES", str(devices))
+
+
+def test_a_scenes_set_the_budget_never_reached_keeps_its_lock(tmp_path, monkeypatch):
+    _two_scenes(tmp_path, monkeypatch)
+    master = _master(tmp_path / "master")
+    locks = tmp_path / "locks"
+    _render(master, tmp_path / "v1", locks, release="v1")
+    v1 = json.loads(S.lock_path("squid_salmple", locks).read_text())["sets"]
+    assert set(v1) == {"F-SA", "F-SB"}
+    pool = sum(p.stat().st_size for p in (tmp_path / "v1" / "Pool").rglob("*.wav"))
+    b1 = sum(p.stat().st_size for p in (tmp_path / "v1" / "Set F-SA" / "Bank 1").rglob("*.wav"))
+    R.render_master_to_device(master, _dev(), tmp_path / "v2", release="v2", lock_dir=locks,
+                              log=lambda m: None, max_mb=(pool + 1.5 * b1) / 2**20)
+    assert not (tmp_path / "v2" / "Set F-SB").exists()
+    assert json.loads(S.lock_path("squid_salmple", locks).read_text())["sets"] == v1
+
+
+def test_locked_scenes_past_a_lowered_banks_stay_locked_and_unused(tmp_path, monkeypatch):
+    """banks 4, then 2, then 4: the two scenes past 2 stay in the lock, their breaks aren't
+    picked for anything else meanwhile, and they come back as they were."""
+    _two_scenes(tmp_path, monkeypatch)
+    master = _master(tmp_path / "master")
+    locks = tmp_path / "locks"
+    _render(master, tmp_path / "v1", locks, release="v1")
+    v1 = json.loads(S.lock_path("squid_salmple", locks).read_text())["sets"]["F-SA"]
+    _two_scenes(tmp_path, monkeypatch, banks=2)
+    _render(master, tmp_path / "v2", locks, release="v2")
+    assert json.loads(S.lock_path("squid_salmple", locks).read_text())["sets"]["F-SA"] == v1
+    assert sorted(p.name for p in (tmp_path / "v2" / "Set F-SA").iterdir()) == ["Bank 1", "Bank 2"]
+    _two_scenes(tmp_path, monkeypatch, banks=4)
+    _render(master, tmp_path / "v3", locks, release="v3")
+    assert json.loads(S.lock_path("squid_salmple", locks).read_text())["sets"]["F-SA"] == v1
+
+
+def test_a_preview_render_returns_no_private_scenes_key(tmp_path):
+    r = _render(_master(tmp_path / "master"), tmp_path / "p", tmp_path / "locks")
+    assert "_scenes" not in r
