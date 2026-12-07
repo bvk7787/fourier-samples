@@ -119,6 +119,21 @@ def test_a_lost_kit_hit_takes_the_scenes_other_kit_channels_kit_else_the_next(fi
     assert after[1] == banks[1] and after[3] == banks[3]
 
 
+def test_a_scene_kick_comes_with_its_kit_and_a_lost_one_takes_the_next_kits(first, tmp_path):
+    """Channel 5 is the scene kit's kick, then kicks of its family; when the kit's kick leaves
+    the master, the scenes it was in take the next kit's, and nothing else moves."""
+    master, locks, banks = first
+    assert [b[5] for b in banks] == ["K5_Kick_A.wav", "K5_Kick_B.wav"] * 2
+    assert [b[3][:7] for b in banks] == ["S3_Snar", "S3_Clap"] * 2
+    _edit(master, drop=["KITS/kit-acme-a/Kick_A.wav"])
+    _render(master, tmp_path / "v2", locks, release="v2")
+    after = _scenes(tmp_path / "v2")
+    for i in (0, 2):
+        assert after[i][5] == "K5_Kick_B.wav"
+        assert {k: v for k, v in after[i].items() if k != 5} == {k: v for k, v in banks[i].items() if k != 5}
+    assert after[1] == banks[1] and after[3] == banks[3]
+
+
 def test_a_channel_nothing_refills_is_empty_with_a_warning(first, tmp_path):
     master, locks, banks = first
     _edit(master, drop=["DRUMLOOPS/170-175bpm/Amen_Zorbl.wav", "DRUMLOOPS/170-175bpm/Amen_Qzv.wav"])

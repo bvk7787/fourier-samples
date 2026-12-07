@@ -14,11 +14,14 @@ import shutil
 import traceback
 from pathlib import Path
 
+import numpy as np
 import pytest
 from click.testing import CliRunner
 
 from fourier.devices import squid_check
+from fourier.devices import squid_meta as SM
 from fourier.packs import render as R
+from fourier.packs import squid as Q
 
 from . import squid_module_sim as sim
 from .test_squid_device import _dev, _master
@@ -844,11 +847,12 @@ def test_11_a_pool_break_loaded_into_channel_2_is_channel_2s(stick, tmp_path):
 
 def test_12_a_020_stick_loses_the_retired_sets_with_delete_and_keeps_what_the_module_saved(
         stick, tmp_path, monkeypatch):
-    """0.2.0 synced F-Jungle, F-Kit (channels 3 to 5), F-Melody and F-Brk5. The new render
-    has F-Scene, F-Brk, F-Kit (3 and 4) and F-Tone. Without --delete the retired sets stay; an
-    F-Kit bank nobody touched is replaced whole, its old channel 5 folder gone (it would hide
-    the empty chan-005.wav). With --delete the retired sets go, but for a bank the module
-    saved inside one, which stays whole with its set."""
+    """0.2.0 synced F-Jungle, F-Kit (kick, snare, hat on 3 to 5), F-Melody and F-Brk5. The
+    new render has F-Scene, F-Brk, F-Kit (snare, hat, kick on 3 to 5) and F-Tone. Without
+    --delete the retired sets stay; an F-Kit bank nobody touched is replaced whole, and when
+    its new kit has no kick, its old channel 5 folder goes (it would hide the empty
+    chan-005.wav). With --delete the retired sets go, but for a bank the module saved inside
+    one, which stays whole with its set."""
     alm, render, mod = stick
     old = tmp_path / "old"
     devices = tmp_path / "devices"
@@ -868,6 +872,10 @@ def test_12_a_020_stick_loses_the_retired_sets_with_delete_and_keeps_what_the_mo
     assert (alm / "Set F-Kit" / "Bank 1" / "5").is_dir()
     fsets = (*FSETS, "set f-jungle", "set f-melody", "set f-brk5")
     before = _theirs(alm, mod, fsets=fsets)
+    nokick = render / "Set F-Kit" / "Bank 1"            # this release's kit 1 has no kick
+    shutil.rmtree(nokick / "5")
+    SM.write_wav(nokick / "chan-005.wav", np.zeros(0, np.int16), Q.empty_channel(5))
+    R.write_render_marker(render, "squid_salmple")
     r = _sync(tmp_path, alm, render)
     _ok(r)
     assert _theirs(alm, mod, fsets=fsets) == before

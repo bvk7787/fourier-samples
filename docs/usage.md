@@ -181,18 +181,20 @@ Set F-Brk/  Set F-Kit/  Set F-Tone/                          the parts bins
   whole loop as cue set 0 and the beats after it. A Pool file carries no settings chunk: the
   Squid's would name the channel it was made for, and a Pool file goes into any channel.
 - **One layout for every bank.** A channel can move its output only to its neighbour within its
-  group of four (manual p.16), so the channels follow the Squid's output pairs, and the kick
-  stays outside the Squid:
+  group of four (manual p.16), so the channels follow the Squid's output pairs. Outputs 1+2,
+  3+4 and 5+6 carry drum bus material; 7+8 is the melodic pair, meant to be patched apart
+  from it (its own mixer channel):
 
   | Out | Channels | What they hold |
   |---|---|---|
   | 1+2 | 1 break A, 2 break B | breaks of one tempo, choking each other; cue set 0 the whole loop, then one per beat |
   | 3+4 | 3 hit A, 4 hit B | one `00_KITS` kit: 3 its snare (else clap), then its clap, toms and percs; 4 its closed hat (else open), then its open hat and cymbal; up to 8 hits each, more of the family after the kit's own, a random one on each trigger |
-  | 5+6 | 5 vox, 6 texture | `VOX`; `PADS`, then `FX` |
-  | 7+8 | 7 tonal, 8 tonal | two one-shots of one family, tuned to C, chromatic quantize, low-pass filter |
+  | 5+6 | 5 kick, 6 vox | 5 the kit's kick, then kicks of its family, each a cue set (the kit's plays; pick another on the module); 6 `VOX` |
+  | 7+8 | 7 texture, 8 tonal | 7 `PADS`, then `FX`; 8 a one-shot tuned to C, chromatic quantize, low-pass filter |
 
   **One CV map**, so a CV input does the same whatever bank is loaded: CV 1 is the fill macro
-  (bits, rate and decay on the breaks, decay on the kit: rising CV crunches and shortens them),
+  (bits, rate and decay on the breaks, decay on the snare and hat channels: rising CV crunches
+  and shortens them; the kick is left as it is),
   CV 2 selects the breaks' cue set (0 V the whole loop), and CV 3 is left free for a jam's own
   assignments. The tonal filter and decay are meant for Axon-2 inputs, left unassigned until
   which input is which slot is checked on the module.
@@ -200,15 +202,15 @@ Set F-Brk/  Set F-Kit/  Set F-Tone/                          the parts bins
 
   | Set | Banks | What it is |
   |---|---|---|
-  | `F-Scene` | 16 (`banks`), named `S174 03` | complete scenes: every channel filled with parts that go together (two breaks of one tempo, one kit, a vox and a texture, a tonal pair of one family), spread over three tempo bands (85-100, 125-140, 160-175, the template's `bands`), each band in turn; within a band, breaks you rated Keep or Favorite come first, then the master's order |
+  | `F-Scene` | 16 (`banks`), named `S174 03` | complete scenes: every channel filled with parts that go together (two breaks of one tempo, one kit with its kick, a vox, a texture and a tonal one-shot), spread over three tempo bands (85-100, 125-140, 160-175, the template's `bands`), each band in turn; within a band, breaks you rated Keep or Favorite come first, then the master's order |
   | `F-Brk` | one per two breaks, named `B174 03` | every break, two of one tempo a bank on channels 1-2, in tempo order; past 99 banks every tempo keeps a bank before any keeps two, and the render says how many didn't fit; a tempo's odd break shares a bank with another tempo's within 3%, else goes alone |
-  | `F-Kit` | one per kit | each kit on channels 3-4 |
-  | `F-Tone` | one per tonal pair, vox or texture | tonal pairs on 7-8, vox on 5 and texture on 6 |
+  | `F-Kit` | one per kit | each kit on channels 3-5, its kick on 5 (a kit with no snare or clap is skipped) |
+  | `F-Tone` | one per tonal one-shot, vox or texture | vox on 6, texture on 7, tonal on 8 |
 
   A parts bin's channel sits at its layout channel, so LOAD 1 of a channel from `F-Kit`,
   `F-Brk` or `F-Tone` drops it into the same slot of a scene with the same settings and CV.
   A bank channel's file name starts with its role's letter, its channel and a break's tempo
-  (`B1_174_`, `S3_`, `T7_`), so the 8 characters the Squid shows tell the channels apart.
+  (`B1_174_`, `S3_`, `K5_`, `T8_`), so the 8 characters the Squid shows tell the channels apart.
   Every bank fills all 8 channels: a channel the set doesn't use, or the master has nothing
   for (the render says so), is an empty `Bank N/chan-00N.wav` with no numbered folder, the way
   the module's own saves hold an empty channel, so loading the bank clears what the last bank

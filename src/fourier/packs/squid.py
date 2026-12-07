@@ -29,8 +29,8 @@ banks, and a set stops at its `banks` (99 at most, manual p.19). The rules, per 
                     has left over share a bank with the nearest tempo within NEAR, else go
                     alone. Banks are in tempo order, and past the cap every tempo keeps a bank
                     before any keeps two; the render says how many breaks didn't fit
-  kick, snare, hat  one 00_KITS kit per bank, in the sets' order (a kit without the first hit
-                    role is skipped). Each channel holds the kit's hit, the kit's other hits
+  kick, snare, hat  one 00_KITS kit per bank, in the sets' order (a kit without the hit of its
+                    lowest hit channel is skipped). Each channel holds the kit's hit, the kit's other hits
                     of its kind and then others of the hit's family in the master, up to
                     KIT_HITS and the profile's 11 s: snare (else the clap), then the kit's
                     clap, toms and percs; hat, the closed one (else the open), then the kit's
@@ -507,7 +507,8 @@ def fill(template: Template, man: dict, have, log=None) -> list[Bank]:
             said.append(f"{lost} break{'' if lost == 1 else 's'} didn't fit in its {cap} banks")
         units = [Bank(dict(zip(role_chans["break"], ([p] for p in ps))), t) for t, ps in kept]
     elif any(r in role_chans for r in HIT_ROLES):
-        first = next(r for r in HIT_ROLES if r in role_chans)
+        # the kit's hit on the lowest channel decides: a kit without it is skipped
+        first = min((r for r in HIT_ROLES if r in role_chans), key=lambda r: min(role_chans[r]))
         for kit in kits(man):
             if not kit_hits(man, kit, first, have):
                 continue

@@ -1,9 +1,8 @@
 """The Squid Salmple's scenes: a template with `scenes: true` (the package's F-Scene) fills
 every channel of each bank with parts that go together, and keeps its picks across releases.
 
-A scene is two breaks of one bar tempo (channels 1 and 2), one kit (3 and 4), a vox and a
-texture (5 and 6) and two tonal one-shots of one family (7 and 8), as the template's layout
-puts them. The breaks decide a scene: each break is in one scene at most, and the other parts
+A scene is two breaks of one bar tempo (channels 1 and 2), one kit (3 to 5, its kick on 5), a
+vox (6), a texture (7) and a tonal one-shot (8), as the template's layout puts them. The breaks decide a scene: each break is in one scene at most, and the other parts
 go round the scenes in turn (a kit can be in two scenes). Scenes come from the template's
 tempo `bands` ([low, high] each; a break outside every band belongs to the nearest), each band
 taking a scene in turn, the band with the fewest first, so the scenes spread over the tempo

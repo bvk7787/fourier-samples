@@ -322,9 +322,9 @@ def test_a_render_and_what_it_says_about_the_export(tmp_path):
     # before the export wrote files the way the module saves them: 0 ERROR, 74 WARN (33
     # channel-missing, 9 cue-after-data, 9 marker-lead-in, 17 speed-default, 4 set-name-long,
     # 2 names-alike), 0 INFO
-    assert (r.count("ERROR"), r.count("WARN"), r.count("INFO")) == (0, 0, 63)
+    assert (r.count("ERROR"), r.count("WARN"), r.count("INFO")) == (0, 0, 77)
     assert Counter(f.rule for f in r.findings) == {
-        "no-audio": 57,         # the unused channels hold the module's empty file
+        "no-audio": 71,         # the unused channels hold the module's empty file
         "set-name-long": 4,     # F-Scene and the rest are past 4 characters, within 8
         "pool-names-alike": 2,  # Pool names that share their first 8 characters (they scroll)
     }
@@ -334,7 +334,7 @@ def test_a_render_and_what_it_says_about_the_export(tmp_path):
     assert [c.via for c in brk.channels] == ["folder"] * 2 + ["fallback"] * 6
     scene = r.sets[3].banks[0]
     assert scene.name == "S120 01" and [c.shown for c in scene.channels] == [
-        "B1_120_B", "B2_120_B", "S3_Snare", "H4_Hat_A", "V5_Shout", "X6_Long_", "T7_Lead_",
+        "B1_120_B", "B2_120_B", "S3_Snare", "H4_Hat_A", "K5_Kick_", "V6_Shout", "X7_Long_",
         "T8_Lead_"]
     pool = next(w for w in r.wavs if w.path == "Pool/Fourier/08_DRUMLOOPS/120-125bpm/Break_01.wav")
     bank = next(w for w in r.wavs if w.path == "Set F-Brk/Bank 1/1/B1_120_Break_01.wav")

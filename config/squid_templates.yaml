@@ -4,14 +4,15 @@
 # so a channel and a CV input do the same whatever bank is loaded, and a channel loaded alone
 # from a parts bank (LOAD 1) lands in the same slot of a scene. The layout follows the
 # Squid's output pairs (manual p.16: a channel moves only to its neighbour within its group of
-# four), and the kick stays outside the Squid:
+# four). Outputs 1 to 6 are drum bus material; 7+8 is the melodic pair, patched apart from it:
 #
 #   out 1+2   1 break A   2 break B     choke each other; cue set 0 the whole loop, then a beat each
 #   out 3+4   3 hit A     4 hit B       a kit: snare (or clap), then its clap, toms and percs;
 #                                       closed hat, then its open hat and cymbal; up to 8 hits a
 #                                       channel, a random one on each trigger
-#   out 5+6   5 vox       6 texture     VOX; PADS and FX
-#   out 7+8   7 tonal     8 tonal       two of one family, tuned to C, chromatic, low-pass
+#   out 5+6   5 kick      6 vox         the kit's kick, then kicks of its family, each a cue set
+#                                       (the first plays; pick another on the module); VOX
+#   out 7+8   7 texture   8 tonal       PADS and FX; one-shots tuned to C, chromatic, low-pass
 #
 # Each channel starts from the settings SquidManager gives a new sample
 # (devices/squid_meta.SquidChannel.new) at speed 32750, the module's own, and the layout changes
@@ -25,7 +26,7 @@
 #                        are counted at
 #               kick, snare, hat  one 00_KITS kit's hits (packs/squid.py), each a cue set
 #               tonal    a SYNTH, STABS or PIANO one-shot whose pitch the build knows, tuned to
-#                        C; a bank's come from one family
+#                        C; with two tonal channels, a bank's come from one family
 #               vox      a VOX file
 #               texture  a PADS or FX file
 #               stab     a STABS one-shot, else a chord, else a SYNTH or PIANO one, in turn
@@ -61,15 +62,16 @@ layout:
   2: {role: break, choke: 1}
   3: {role: snare, flags: [cue_random]}
   4: {role: hat, flags: [cue_random]}
-  5: {role: vox}
-  6: {role: texture}
-  7: {role: tonal, quant: chromatic, filter: lp, filter_frequency: 60}
+  5: {role: kick}
+  6: {role: vox}
+  7: {role: texture}
   8: {role: tonal, quant: chromatic, filter: lp, filter_frequency: 60}
 
 cv:
   1:                                                    # the fill macro: rising CV crunches and
     - {to: [1, 2], bits: 30, rate: 30, decay: 40}       # shortens the breaks (decay shortens as
-    - {to: [3, 4], decay: 40}                           # it rises, p.11) and makes the kit sparser
+    - {to: [3, 4], decay: 40}                           # it rises, p.11) and makes the kit sparser;
+                                                        # the kick stays as it is
   2: {to: [1, 2], cue_set: 99}                          # cue set select, 0-5 V over all of them
   # CV 3: free
 
@@ -89,9 +91,9 @@ Breaks:
 Kits:
   set: F-Kit
   bank: KIT
-  channels: [3, 4]
+  channels: [3, 4, 5]
 
 Tones:
   set: F-Tone
   bank: TONE
-  channels: [5, 6, 7, 8]
+  channels: [6, 7, 8]

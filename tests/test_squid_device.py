@@ -238,8 +238,9 @@ def _names(out, folder, n):
 
 
 def test_each_set_fills_the_layouts_channels(rendered):
-    """One layout for every set: breaks on 1-2, a kit on 3-4, vox and texture on 5-6, a tonal
-    pair on 7-8. Scenes fill all eight; each parts bin fills its own channels."""
+    """One layout for every set: breaks on 1-2, a kit on 3-5 (its kick on 5), vox on 6,
+    texture on 7, a tonal one-shot on 8. Scenes fill all eight; each parts bin fills its own
+    channels."""
     _m, out, r, lines = rendered
     sets = sorted(p.name for p in out.iterdir() if p.is_dir() and p.name.startswith("Set "))
     assert sets == ["Set F-Brk", "Set F-Kit", "Set F-Scene", "Set F-Tone"]
@@ -251,14 +252,17 @@ def test_each_set_fills_the_layouts_channels(rendered):
     assert _names(out, "Set F-Brk", 3) == {1: "B1_120_Break_05.wav", 2: "B2_120_Break_07.wav"}
     assert _names(out, "Set F-Brk", 4) == {1: "B1_124_Break_06.wav"}
     assert _names(out, "Set F-Brk", 5) == {1: "B1_174_Amen_Zorbl.wav", 2: "B2_174_Amen_Qzv.wav"}
-    # Kit: snare (a clap for the kit without one) on 3, the closed hat (else the open) on 4
+    # Kit: snare (a clap for the kit without one) on 3, the closed hat (else the open) on 4,
+    # the kick on 5
     assert _bank(out, "Set F-Kit", 1)[1] == b"KIT 01"
-    assert _names(out, "Set F-Kit", 1) == {3: "S3_Snare_A.wav", 4: "H4_Hat_A.wav"}
-    assert _names(out, "Set F-Kit", 2) == {3: "S3_Clap_B.wav", 4: "H4_Hat_B.wav"}
-    # Tone: vox and texture on 5-6, tuned pairs of one family on 7-8, the last one alone
-    assert [_names(out, "Set F-Tone", n) for n in (1, 3)] == [
-        {5: "V5_Shout_A.wav", 6: "X6_Long_Pad.wav", 7: "T7_Lead_1.wav", 8: "T8_Lead_2.wav"},
-        {6: "X6_Riser_Qzv.wav", 7: "T7_Keys_Chord_1.wav"}]
+    assert _names(out, "Set F-Kit", 1) == {3: "S3_Snare_A.wav", 4: "H4_Hat_A.wav",
+                                           5: "K5_Kick_A.wav"}
+    assert _names(out, "Set F-Kit", 2) == {3: "S3_Clap_B.wav", 4: "H4_Hat_B.wav",
+                                           5: "K5_Kick_B.wav"}
+    # Tone: vox on 6 and texture on 7 while they last, a tuned one-shot on 8
+    assert [_names(out, "Set F-Tone", n) for n in (1, 3, 5)] == [
+        {6: "V6_Shout_A.wav", 7: "X7_Long_Pad.wav", 8: "T8_Lead_1.wav"},
+        {7: "X7_Riser_Qzv.wav", 8: "T8_Lead_3.wav"}, {8: "T8_Keys_Chord_1.wav"}]
     # Scenes: every channel, the breaks of one tempo, the 120s first (in the 125-140 band)
     assert [_bank(out, "Set F-Scene", n)[1] for n in range(1, 5)] == [
         b"S120 01", b"S120 02", b"S120 03", b"S174 04"]
@@ -266,9 +270,9 @@ def test_each_set_fills_the_layouts_channels(rendered):
         assert sorted(_bank(out, "Set F-Scene", n)[0]) == list(range(1, 9)), n
     assert _names(out, "Set F-Scene", 4) == {
         1: "B1_174_Amen_Zorbl.wav", 2: "B2_174_Amen_Qzv.wav", 3: "S3_Clap_B.wav",
-        4: "H4_Hat_B.wav", 5: "V5_Shout_B.wav", 6: "X6_Long_Pad.wav", 7: "T7_Lead_3.wav",
+        4: "H4_Hat_B.wav", 5: "K5_Kick_B.wav", 6: "V6_Shout_B.wav", 7: "X7_Long_Pad.wav",
         8: "T8_Lead_4.wav"}
-    assert r["banks"]["sets"] == 4 and r["banks"]["banks"] == 14
+    assert r["banks"]["sets"] == 4 and r["banks"]["banks"] == 16
     assert "  Set F-Brk: channel 2 (break) left empty in 1 of 5 banks: the master has nothing for it" in lines
     assert not [x for x in lines if "didn't fit" in x]
 
@@ -299,7 +303,7 @@ def test_kit_channels_hold_the_kits_hits_then_their_family(rendered):
 
 def test_the_real_masters_fields_fill_every_channel_in_time(tmp_path):
     """The synthetic golden's manifest, as a build writes it: every scene fills all 8
-    channels, its breaks share one tempo, its tonal pair one family; the scenes spread over
+    channels, its breaks share one tempo, its kick is a kick; the scenes spread over
     the three bands; every break is in a Brk bank; and kits get their families' hits."""
     man = json.loads((Path(__file__).parent / "golden" / "synthetic-linux.json").read_text())["manifest"]
     have = {f"{c}/{e['out']}" for g in ("categories", "sets") for c, cd in man[g].items()
@@ -313,20 +317,21 @@ def test_the_real_masters_fields_fill_every_channel_in_time(tmp_path):
     for s in scenes:
         assert set(s.chans) == set(range(1, 9)), s
         assert tempo[s.chans[1][0]] == tempo[s.chans[2][0]] == s.tempo
-        assert fam[s.chans[7][0]] == fam[s.chans[8][0]] and s.chans[7] != s.chans[8]
-        assert len(s.chans[3]) > 1 and len(s.chans[4]) > 1
+        assert s.chans[8][0] in fam and s.chans[5][0].startswith(("KITS/", "KICKS/"))
+        assert len(s.chans[3]) > 1 and len(s.chans[4]) > 1 and len(s.chans[5]) > 1
     brk = Q.fill(t["Breaks"], man, have)
     assert sorted(p for b in brk for ps in b.chans.values() for p in ps) == sorted(tempo)
     kits = Q.fill(t["Kits"], man, have)
-    assert kits and all(set(b.chans) == {3, 4} and len(b.chans[3]) > 1 for b in kits)
+    assert kits and all(set(b.chans) <= {3, 4, 5} and len(b.chans[3]) > 1 for b in kits)
+    assert any(5 in b.chans for b in kits)
     tone = Q.fill(t["Tones"], man, have)
-    assert {ch for b in tone for ch in b.chans} == {5, 6, 7, 8}
+    assert {ch for b in tone for ch in b.chans} == {6, 7, 8}
 
 
 def test_bank_files_carry_the_layout_and_the_pool_audio(rendered):
     """A bank channel's settings are the layout's and the one CV map's, the same in every set:
-    CV 1 the fill macro (bits, rate, decay on the breaks; decay on the kit), CV 2 cue set
-    select on the breaks, CV 3 free."""
+    CV 1 the fill macro (bits, rate, decay on the breaks; decay on the kit's 3 and 4, the kick
+    left as it is), CV 2 cue set select on the breaks, CV 3 free."""
     _m, out, _r, _lines = rendered
     t = {x.name: x for x in Q.load_templates()}
     chans, _ = _bank(out, "Set F-Brk", 1)
@@ -349,12 +354,15 @@ def test_bank_files_carry_the_layout_and_the_pool_audio(rendered):
     assert (scene.cv, scene.choke) == (ch.cv, ch.choke)              # the same in a scene
     _s, k, _b = SM.read_wav(_bank(out, "Set F-Kit", 1)[0][3], 2)
     assert k.channel_flags == SM.CUE_RANDOM and k.cv == {(0, 3): SM.CvAssign(True, 0, 40)}
-    _s, v, _b = SM.read_wav(_bank(out, "Set F-Tone", 1)[0][5], 4)
+    _s, kick, _b = SM.read_wav(_bank(out, "Set F-Kit", 1)[0][5], 4)
+    assert kick.channel_flags == 0 and kick.cv == {} and kick.cur_cue_set == 0
+    assert len(kick.cue_sets) == 4 and kick.choke == 4              # the kit's kick plays first
+    _s, v, _b = SM.read_wav(_bank(out, "Set F-Tone", 1)[0][6], 5)
     assert v.cv == {} and v.quant == 0 and len(v.cue_sets) == 1
-    _s, m, _b = SM.read_wav(_bank(out, "Set F-Tone", 1)[0][7], 6)
+    _s, m, _b = SM.read_wav(_bank(out, "Set F-Tone", 1)[0][8], 7)
     assert (m.quant, m.filter_type, m.filter_frequency) == (1, 1, Q.filter_raw(60)) == (1, 1, 1575)
     assert m.cv == {} and m.speed == SM.SPEED_LOCKED and len(m.cue_sets) == 1
-    assert not any(inp == 2 for c in (ch, k, v, m) for inp, _p in c.cv)   # CV 3 free
+    assert not any(inp == 2 for c in (ch, k, kick, v, m) for inp, _p in c.cv)   # CV 3 free
 
 
 def test_an_empty_channel_is_said(tmp_path):
@@ -405,7 +413,7 @@ def test_every_bank_fills_8_channels_the_unused_ones_empty_and_flat(rendered):
     at speed 32750."""
     _m, out, _r, _lines = rendered
     banks = sorted(b for s in out.glob("Set F-*") for b in s.iterdir())
-    assert len(banks) == 14
+    assert len(banks) == 16
     for b in banks:
         filled = sorted(int(p.name) for p in b.iterdir() if p.is_dir())
         unused = [c for c in range(1, 9) if c not in filled]
@@ -419,8 +427,8 @@ def test_every_bank_fills_8_channels_the_unused_ones_empty_and_flat(rendered):
                 assert len(samples) == 0 and meta == Q.empty_channel(ch)
                 assert (meta.channel_source, meta.choke, meta.cue_sets) == (ch - 1, ch - 1, [(0, 0, 0)])
     assert sorted(p.name for p in (out / "Set F-Kit" / "Bank 1").iterdir()) == [
-        "3", "4", "chan-001.wav", "chan-002.wav", "chan-005.wav", "chan-006.wav",
-        "chan-007.wav", "chan-008.wav", "info.txt"]
+        "3", "4", "5", "chan-001.wav", "chan-002.wav", "chan-006.wav", "chan-007.wav",
+        "chan-008.wav", "info.txt"]
 
 
 def test_bank_channel_names_tell_the_channels_apart_in_8_characters(rendered):
@@ -1093,3 +1101,17 @@ def test_a_set_renamed_in_case_copies_nothing_once_in_place(tmp_path, stick, mon
         r = _sync(tmp_path, alm, render, "--delete")
         assert r.exit_code == 0, r.output
         assert "Copied 0, replaced 0, deleted 0" in _flat(r)
+
+
+def test_a_parts_bin_kit_without_a_kick_still_gets_a_bank(tmp_path):
+    """F-Kit's lowest channel is the snare: a kit with no kick fills 3 and 4 and leaves the
+    kick channel empty; a kit with no snare or clap is the one skipped."""
+    man = json.loads((_master(tmp_path / "m") / "manifest.json").read_text())
+    have = {f"{c}/{e['out']}" for g in ("categories", "sets") for c, cd in man[g].items()
+            for e in cd["entries"]}
+    es = man["sets"]["KITS"]["entries"]
+    es[:] = [e for e in es if e["out"] != "kit-acme-b/Kick_B.wav"]
+    kits = Q.fill({x.name: x for x in Q.load_templates()}["Kits"], man, have)
+    assert [sorted(b.chans) for b in kits] == [[3, 4, 5], [3, 4]]
+    es[:] = [e for e in es if e["out"] != "kit-acme-b/Clap_B.wav"]
+    assert len(Q.fill({x.name: x for x in Q.load_templates()}["Kits"], man, have)) == 1
