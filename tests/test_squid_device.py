@@ -263,7 +263,7 @@ def test_each_set_fills_the_layouts_channels(rendered):
     assert [_names(out, "Set F-Tone", n) for n in (1, 3, 5)] == [
         {6: "V6_Shout_A.wav", 7: "X7_Long_Pad.wav", 8: "T8_Lead_1.wav"},
         {7: "X7_Riser_Qzv.wav", 8: "T8_Lead_3.wav"}, {8: "T8_Keys_Chord_1.wav"}]
-    # Scenes: every channel, the breaks of one tempo, the 120s first (in the 125-140 band)
+    # Scenes: every channel, two breaks of one tempo, the 120s first (in the 125-140 band)
     assert [_bank(out, "Set F-Scene", n)[1] for n in range(1, 5)] == [
         b"S120 01", b"S120 02", b"S120 03", b"S174 04"]
     for n in range(1, 5):
@@ -296,8 +296,9 @@ def test_kit_channels_hold_the_kits_hits_then_their_family(rendered):
         "KITS/kit-acme-a/Kick_A.wav", "KICKS/kicks/Kick_B.wav", "KICKS/kicks/Kick_C.wav",
         "KICKS/kicks/Kick_D.wav"]
     kit.hits.setdefault("perc", []).append(("KITS/kit-acme-a/Kick_A.wav", "KICKS/kicks/Kick_A.wav"))
-    assert Q.kit_hits(man, kit, "snare", have)[:2] == ["KITS/kit-acme-a/Snare_A.wav",
-                                                        "KITS/kit-acme-a/Kick_A.wav"]
+    first_two = [
+        "KITS/kit-acme-a/Snare_A.wav", "KITS/kit-acme-a/Kick_A.wav"]
+    assert Q.kit_hits(man, kit, "snare", have)[:2] == first_two
     assert Q.KIT_HITS == 8 and Q.max_frames(_dev()) == 11 * SR
 
 
@@ -330,8 +331,8 @@ def test_the_real_masters_fields_fill_every_channel_in_time(tmp_path):
 
 def test_bank_files_carry_the_layout_and_the_pool_audio(rendered):
     """A bank channel's settings are the layout's and the one CV map's, the same in every set:
-    CV 1 the fill macro (bits, rate, decay on the breaks; decay on the kit's 3 and 4, the kick
-    left as it is), CV 2 cue set select on the breaks, CV 3 free."""
+    CV 1 the fill macro (bits, rate, decay on break channels; decay on the kit's 3 and 4, the
+    kick left as it is), CV 2 cue set select on break channels, CV 3 free."""
     _m, out, _r, _lines = rendered
     t = {x.name: x for x in Q.load_templates()}
     chans, _ = _bank(out, "Set F-Brk", 1)

@@ -193,9 +193,9 @@ Set F-Brk/  Set F-Kit/  Set F-Tone/                          the parts bins
   | 7+8 | 7 texture, 8 tonal | 7 `PADS`, then `FX`; 8 a one-shot tuned to C, chromatic quantize, low-pass filter |
 
   **One CV map**, so a CV input does the same whatever bank is loaded: CV 1 is the fill macro
-  (bits, rate and decay on the breaks, decay on the snare and hat channels: rising CV crunches
+  (bits, rate and decay on break channels 1 and 2, decay on the snare and hat channels: rising CV crunches
   and shortens them; the kick is left as it is),
-  CV 2 selects the breaks' cue set (0 V the whole loop), and CV 3 is left free for a jam's own
+  CV 2 selects the cue set on 1 and 2 (0 V the whole loop), and CV 3 is left free for a jam's own
   assignments. The tonal filter and decay are meant for Axon-2 inputs, left unassigned until
   which input is which slot is checked on the module.
 - **The bank sets**, at most 99 banks each:

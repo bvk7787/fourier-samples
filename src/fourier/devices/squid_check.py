@@ -115,7 +115,7 @@ RULES: dict[str, tuple[str, str]] = {
     # markers
     "cue-chunk": (ERROR, "RIFF: a cue chunk too short for its points; markers are lost"),
     "cue-after-data": (INFO, "research: ALM's own downloadable banks put the cue chunk after "
-                             "data in sliced loops; files the module saves have it before"),
+                             "data in loops with markers; files the module saves have it before"),
     "marker-lead-in": (WARN, "manual p14 makes markers cue sets, v108 honours one at 0; the "
                              "audio before a later first marker is unknown"),
     "marker-past-end": (ERROR, "v88: a bad cue point is trimmed"),

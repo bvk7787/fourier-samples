@@ -872,9 +872,9 @@ def test_12_a_020_stick_loses_the_retired_sets_with_delete_and_keeps_what_the_mo
     assert (alm / "Set F-Kit" / "Bank 1" / "5").is_dir()
     fsets = (*FSETS, "set f-jungle", "set f-melody", "set f-brk5")
     before = _theirs(alm, mod, fsets=fsets)
-    nokick = render / "Set F-Kit" / "Bank 1"            # this release's kit 1 has no kick
-    shutil.rmtree(nokick / "5")
-    SM.write_wav(nokick / "chan-005.wav", np.zeros(0, np.int16), Q.empty_channel(5))
+    kickless = render / "Set F-Kit" / "Bank 1"            # this release's kit 1 has no kick
+    shutil.rmtree(kickless / "5")
+    SM.write_wav(kickless / "chan-005.wav", np.zeros(0, np.int16), Q.empty_channel(5))
     R.write_render_marker(render, "squid_salmple")
     r = _sync(tmp_path, alm, render)
     _ok(r)

@@ -69,7 +69,7 @@ layout:
 
 cv:
   1:                                                    # the fill macro: rising CV crunches and
-    - {to: [1, 2], bits: 30, rate: 30, decay: 40}       # shortens the breaks (decay shortens as
+    - {to: [1, 2], bits: 30, rate: 30, decay: 40}       # shortens break channels (decay shortens as
     - {to: [3, 4], decay: 40}                           # it rises, p.11) and makes the kit sparser;
                                                         # the kick stays as it is
   2: {to: [1, 2], cue_set: 99}                          # cue set select, 0-5 V over all of them
