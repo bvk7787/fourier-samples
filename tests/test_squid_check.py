@@ -322,17 +322,24 @@ def test_a_render_and_what_it_says_about_the_export(tmp_path):
     # before the export wrote files the way the module saves them: 0 ERROR, 74 WARN (33
     # channel-missing, 9 cue-after-data, 9 marker-lead-in, 17 speed-default, 4 set-name-long,
     # 2 names-alike), 0 INFO
-    assert (r.count("ERROR"), r.count("WARN"), r.count("INFO")) == (0, 0, 39)
+    assert (r.count("ERROR"), r.count("WARN"), r.count("INFO")) == (0, 0, 77)
     assert Counter(f.rule for f in r.findings) == {
-        "no-audio": 33,         # the unused channels hold the module's empty file
-        "set-name-long": 4,     # F-Jungle and the rest are past 4 characters, within 8
+        "no-audio": 71,         # the unused channels hold the module's empty file
+        "set-name-long": 4,     # F-Scene and the rest are past 4 characters, within 8
         "pool-names-alike": 2,  # Pool names that share their first 8 characters (they scroll)
     }
-    assert [s.folder for s in r.sets] == ["", "Set F-Brk5", "Set F-Jungle", "Set F-Kit",
-                                          "Set F-Melody"]
-    jungle = r.sets[2].banks[0]
-    assert jungle.name == "JNGL 01"                 # its unused channels are flat Chan-00x files
-    assert [c.via for c in jungle.channels] == ["folder"] * 2 + ["fallback"] * 6
+    assert [s.folder for s in r.sets] == ["", "Set F-Brk", "Set F-Kit", "Set F-Scene", "Set F-Tone"]
+    brk = r.sets[1].banks[0]
+    assert brk.name == "B120 01"                    # its unused channels are flat Chan-00x files
+    assert [c.via for c in brk.channels] == ["folder"] * 2 + ["fallback"] * 6
+    scene = r.sets[3].banks[0]
+    assert scene.name == "S120 01" and [c.shown for c in scene.channels] == [
+        "B1_120_B", "B2_120_B", "S3_Snare", "H4_Hat_A", "K5_Kick_", "V6_Shout", "X7_Long_",
+        "T8_Lead_"]
+    pool = next(w for w in r.wavs if w.path == "Pool/Fourier/08_DRUMLOOPS/120-125bpm/Break_01.wav")
+    bank = next(w for w in r.wavs if w.path == "Set F-Brk/Bank 1/1/B1_120_Break_01.wav")
+    assert (pool.cue_source, bank.cue_source) == ("markers", "busy")
+    assert pool.cue_sets == bank.cue_sets[1:]       # the bank has the whole loop first
 
 
 # --- the CLI --------------------------------------------------------------------------------
@@ -373,3 +380,34 @@ def test_the_cli_needs_no_home_or_config_and_keeps_json_alone(tmp_path, monkeypa
     assert r.exit_code == 0, r.output
     assert json.loads(r.stdout)["kind"] == "stick"
     assert not (tmp_path / "nohome").exists() and not (tmp_path / ".fourier").exists()
+
+
+@pytest.mark.skipif(not os.environ.get("FOURIER_TEST_SQUID_ORACLE"),
+                    reason="FOURIER_TEST_SQUID_ORACLE names SquidManager's own reader (squid_oracle)")
+def test_squidmanagers_reader_reads_every_bank_channel_as_squid_meta(tmp_path, monkeypatch):
+    """Every busy chunk a render writes (the bank channels'; the Pool has none), read by
+    SquidManager's own reader: no field it reads otherwise."""
+    from test_squid_device import _dev, _master
+
+    from fourier.packs import render as R
+    R.render_master_to_device(_master(tmp_path / "master"), _dev(), tmp_path / "out",
+                              log=lambda *_: None)
+    monkeypatch.setenv(C.ORACLE_ENV, os.environ["FOURIER_TEST_SQUID_ORACLE"])
+    r = C.check(tmp_path / "out")
+    read = [w for w in r.wavs if w.cue_source == "busy"]
+    assert not [w for w in read if w.path.startswith("Pool/")]
+    assert len([w for w in read if w.path.startswith("Set ")]) == 14 * 8
+    assert r.count("ERROR") == 0 and not [f for f in r.findings if f.rule == "oracle-differs"]
+
+
+@pytest.mark.skipif(not os.environ.get("FOURIER_TEST_SQUID_ALM_BANKS"),
+                    reason="FOURIER_TEST_SQUID_ALM_BANKS names folders of ALM's own banks, "
+                           "each holding ALM022/ (os.pathsep between them)")
+def test_alms_own_banks_check_clean():
+    """ALM's downloadable and factory banks are what the module is known to load, so the
+    checker finds no ERROR in them other than a file past 11 s, which ALM ships and the
+    manual says is cut."""
+    for root in os.environ["FOURIER_TEST_SQUID_ALM_BANKS"].split(os.pathsep):
+        r = C.check(root)
+        assert r.kind == "stick", root
+        assert {f.rule for f in r.findings if f.severity == "ERROR"} <= {"too-long"}, root

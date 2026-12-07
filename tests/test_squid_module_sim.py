@@ -14,16 +14,19 @@ import shutil
 import traceback
 from pathlib import Path
 
+import numpy as np
 import pytest
 from click.testing import CliRunner
 
 from fourier.devices import squid_check
+from fourier.devices import squid_meta as SM
 from fourier.packs import render as R
+from fourier.packs import squid as Q
 
 from . import squid_module_sim as sim
 from .test_squid_device import _dev, _master
 
-FSETS = ("set f-jungle", "set f-kit", "set f-melody", "set f-brk5")
+FSETS = ("set f-brk", "set f-kit", "set f-scene", "set f-tone")
 
 
 @pytest.fixture(scope="module")
@@ -77,15 +80,15 @@ def _md5s(root: Path) -> dict[str, str]:
     return out
 
 
-def _theirs(alm: Path, mod: sim.Module, also=()) -> dict[str, str]:
-    """The user's files: everything outside Pool/Fourier and Fourier's sets, and everything in
-    a bank the module wrote or in the folders `also` names (relative to alm)."""
+def _theirs(alm: Path, mod: sim.Module, also=(), fsets=FSETS) -> dict[str, str]:
+    """The user's files: everything outside Pool/Fourier and Fourier's sets (fsets), and
+    everything in a bank the module wrote or in the folders `also` names (relative to alm)."""
     mine = {t.casefold() for t in (*mod.touched, *also)}
     out = {}
     for rel, m in _md5s(alm).items():
         low = rel.casefold()
         if any(low.startswith(t + "/") for t in mine) or not (
-                low.startswith("pool/fourier/") or low.split("/")[0] in FSETS):
+                low.startswith("pool/fourier/") or low.split("/")[0] in fsets):
             out[rel] = m
     return out
 
@@ -110,7 +113,7 @@ def _render_files(render: Path) -> dict[str, str]:
     return {k: v for k, v in _md5s(render).items() if not k.startswith(".")}
 
 
-def _new_release(render: Path, drop=("Set F-Kit/Bank 2",), swap=("Set F-Jungle/Bank 1/1",)) -> None:
+def _new_release(render: Path, drop=("Set F-Kit/Bank 2",), swap=("Set F-Brk/Bank 1/1",)) -> None:
     """The next release: banks dropped and channels holding other audio under another name
     (the render rewritten in place, its marker last)."""
     for d in drop:
@@ -153,13 +156,13 @@ def test_the_sims_save_looks_like_the_modules(stick, tmp_path):
     bank = mod.save_bank("Set F-Kit", 1)
     assert sorted(p.relative_to(bank).as_posix() for p in bank.rglob("*")
                   if p.is_file() and not p.name.startswith("._"))[:3] == [
-        "1/chan-001.wav", "2/chan-002.wav", "3/Kick_A.wav"]
+        "1/chan-001.wav", "2/chan-002.wav", "3/S3_Snare_A.wav"]
     empty = bank / "1" / "chan-001.wav"
     assert empty.stat().st_size == 1900 and SM.find_busy(empty.read_bytes())[:4] == bytes.fromhex("74563412")
     for ch in range(1, 9):
         f = sim.channel_file(bank, ch)
         assert SM.read_wav(f, ch - 1)[1].speed == 32750
-    sets = SM.read_wav(bank / "3" / "Kick_A.wav", 2)[1].cue_sets
+    sets = SM.read_wav(bank / "4" / "H4_Hat_A.wav", 3)[1].cue_sets
     assert len(sets) > 1 and all(a.end == b.start for a, b in zip(sets, sets[1:]))
     _loads(alm, mod)
     assert int(empty.stat().st_mtime) == sim.MODULE_MTIME
@@ -185,9 +188,9 @@ def test_the_sims_folds_are_the_real_drivers(a, b, fat, exfat):
 def test_1_a_bank_saved_on_the_module_is_kept(stick, tmp_path, release, delete):
     alm, render, mod = stick
     assert _sync(tmp_path, alm, render).exit_code == 0
-    mod.save_bank("Set F-Jungle", 1)
+    mod.save_bank("Set F-Brk", 1)
     r = _second_sync(tmp_path, alm, render, mod, release, delete)
-    assert "Set F-Jungle/Bank 1: saved on the module; kept as it is" in _flat(r)
+    assert "Set F-Brk/Bank 1: saved on the module; kept as it is" in _flat(r)
 
 
 def test_1_a_saved_bank_stays_with_overwrite_changed(stick, tmp_path):
@@ -206,9 +209,9 @@ def test_1_a_saved_bank_stays_with_overwrite_changed(stick, tmp_path):
 def test_2_a_channel_edited_on_the_module_keeps_its_bank(stick, tmp_path, release, delete):
     alm, render, mod = stick
     assert _sync(tmp_path, alm, render).exit_code == 0
-    mod.edit_settings(next((alm / "Set F-Jungle" / "Bank 1" / "2").glob("*.wav")))
+    mod.edit_settings(next((alm / "Set F-Brk" / "Bank 1" / "2").glob("*.wav")))
     r = _second_sync(tmp_path, alm, render, mod, release, delete)
-    assert "Set F-Jungle/Bank 1: saved on the module" in _flat(r)
+    assert "Set F-Brk/Bank 1: saved on the module" in _flat(r)
 
 
 # --- 3. a new bank the module saved into a Fourier set ----------------------------------------
@@ -217,28 +220,28 @@ def test_2_a_channel_edited_on_the_module_keeps_its_bank(stick, tmp_path, releas
 def test_3_a_bank_the_module_added_to_a_fourier_set_is_kept(stick, tmp_path, release, delete):
     alm, render, mod = stick
     assert _sync(tmp_path, alm, render).exit_code == 0
-    n = mod.new_bank("Set F-Jungle", from_bank=("Set F-Jungle", 2))
-    assert n == 4
+    n = mod.new_bank("Set F-Brk", from_bank=("Set F-Brk", 2))
+    assert n == 6
     _second_sync(tmp_path, alm, render, mod, release, delete)
-    assert (alm / "Set F-Jungle" / "Bank 4" / "1").is_dir()
+    assert (alm / "Set F-Brk" / "Bank 6" / "1").is_dir()
 
 
 @pytest.mark.parametrize("delete", [False, True])
 def test_3_a_release_that_adds_the_bank_the_module_made_keeps_the_modules(stick, tmp_path, delete):
     alm, render, mod = stick
-    shutil.rmtree(render / "Set F-Jungle" / "Bank 3")         # release 1: two Jungle banks
+    shutil.rmtree(render / "Set F-Brk" / "Bank 5")         # release 1: four Brk banks
     R.write_render_marker(render, "squid_salmple")
     assert _sync(tmp_path, alm, render).exit_code == 0
-    assert mod.new_bank("Set F-Jungle", from_bank=(None, 1)) == 3
+    assert mod.new_bank("Set F-Brk", from_bank=(None, 1)) == 5
     before = _theirs(alm, mod)
-    shutil.copytree(tmp_path / "renders" / "squid_salmple" / "Set F-Jungle" / "Bank 1",
-                    render / "Set F-Jungle" / "Bank 3")       # release 2 adds Bank 3
+    shutil.copytree(tmp_path / "renders" / "squid_salmple" / "Set F-Brk" / "Bank 1",
+                    render / "Set F-Brk" / "Bank 5")       # release 2 adds Bank 5
     R.write_render_marker(render, "squid_salmple")
     r = _sync(tmp_path, alm, render, *(["--delete"] if delete else []))
     _ok(r)
     assert _theirs(alm, mod) == before
     _loads(alm, mod)
-    assert "Set F-Jungle/Bank 3: made on the module; kept as it is" in _flat(r)
+    assert "Set F-Brk/Bank 5: made on the module; kept as it is" in _flat(r)
 
 
 # --- 4. a bank renamed or deleted by hand ----------------------------------------------------
@@ -250,15 +253,15 @@ def test_4_a_bank_renamed_or_deleted_by_hand(stick, tmp_path, release, delete, h
     assert _sync(tmp_path, alm, render).exit_code == 0
     also = ()
     if how == "deleted":
-        sim.delete_bank(alm, "Set F-Jungle", 2)
+        sim.delete_bank(alm, "Set F-Brk", 2)
     elif how == "renamed":
-        also = (sim.rename_bank(alm, "Set F-Jungle", 2, 9),)
+        also = (sim.rename_bank(alm, "Set F-Brk", 2, 9),)
     else:
-        also = (sim.rename_info(alm, "Set F-Jungle", 1, "MY BREAKS LONG"),)
+        also = (sim.rename_info(alm, "Set F-Brk", 1, "MY BREAKS LONG"),)
     _second_sync(tmp_path, alm, render, mod, release, delete, also=also)
     if how != "info":                       # Fourier's Bank 2 comes back where it was
-        assert sorted(_md5s(alm / "Set F-Jungle" / "Bank 2").values()) == sorted(
-            _render_files(render / "Set F-Jungle" / "Bank 2").values())
+        assert sorted(_md5s(alm / "Set F-Brk" / "Bank 2").values()) == sorted(
+            _render_files(render / "Set F-Brk" / "Bank 2").values())
 
 
 # --- 5. the user's own sets beside Fourier's -------------------------------------------------
@@ -279,10 +282,10 @@ def test_5_a_users_set_made_after_the_sync_with_a_release_adding_a_set(stick, tm
     for i in range(11):
         sim.add_own_set(alm, f"Qzv{i}")
     sim.rmtree(alm / "Set Northwnd")
-    (render / "Set F-Melody").rename(tmp_path / "melody")    # release 1: three sets
+    (render / "Set F-Tone").rename(tmp_path / "tone")      # release 1: three sets
     R.write_render_marker(render, "squid_salmple")
     assert _sync(tmp_path, alm, render).exit_code == 0
-    (tmp_path / "melody").rename(render / "Set F-Melody")     # release 2 adds the fourth
+    (tmp_path / "tone").rename(render / "Set F-Tone")       # release 2 adds the fourth
     R.write_render_marker(render, "squid_salmple")
     sim.add_own_set(alm, "Zorbl")                             # 16 on the stick already
     whole = _md5s(alm)
@@ -512,7 +515,7 @@ def test_7_a_name_the_card_lists_decomposed_is_the_renders(stick, tmp_path, monk
 
 def test_7_the_twins_macos_leaves_beside_fouriers_folders_go(stick, tmp_path, monkeypatch):
     """macOS gives every file and folder it writes on FAT or exFAT a "._" twin. On real volumes
-    the sweep left the folders' ones: ALM022/._Set F-Jungle, Pool/._Fourier, Set F-Kit/._Bank 1.
+    the sweep left the folders' ones: ALM022/._Set F-Brk, Pool/._Fourier, Set F-Kit/._Bank 1.
     A sync sweeps the twins of Fourier's files and folders, a --delete's removed set's too, and
     never one of the user's."""
     alm, render, mod = stick
@@ -666,10 +669,10 @@ def test_8_a_sync_killed_between_files_then_the_next(stick, tmp_path, monkeypatc
     import fourier.platforms as plat
     alm, render, mod = stick
     assert _sync(tmp_path, alm, render).exit_code == 0
-    mod.save_bank("Set F-Jungle", 2)
+    mod.save_bank("Set F-Brk", 2)
     before = _theirs(alm, mod)
-    _new_release(render, swap=("Set F-Jungle/Bank 1/1", "Set F-Jungle/Bank 1/2",
-                               "Set F-Brk5/Bank 1/1", "Set F-Brk5/Bank 1/2"))
+    _new_release(render, swap=("Set F-Brk/Bank 1/1", "Set F-Brk/Bank 1/2",
+                               "Set F-Scene/Bank 1/1", "Set F-Scene/Bank 1/2"))
     real, n = plat.copy_file_whole, [0]
 
     def dying(src, dst, tmp_suffix=".fourier-tmp"):
@@ -689,9 +692,9 @@ def test_8_a_sync_killed_between_files_then_the_next(stick, tmp_path, monkeypatc
     _loads(alm, mod)
     card = _md5s(alm)
     for rel, m in _render_files(render).items():     # Fourier's, but for the saved bank
-        if not rel.startswith("Set F-Jungle/Bank 2/"):
+        if not rel.startswith("Set F-Brk/Bank 2/"):
             assert card.get(rel) == m, rel
-    assert not (alm / "Set F-Jungle" / "Bank 1" / "1" / "Break_01.wav").exists()
+    assert not (alm / "Set F-Brk" / "Bank 1" / "1" / "B1_120_Break_01.wav").exists()
 
 
 # --- 9. a release that drops a set or a bank, with --delete ----------------------------------
@@ -700,19 +703,19 @@ def test_9_delete_takes_fouriers_banks_and_keeps_what_the_module_touched(stick, 
     alm, render, mod = stick
     assert _sync(tmp_path, alm, render).exit_code == 0
     mod.save_bank("Set F-Kit", 2)                                  # saved
-    mod.edit_settings(next((alm / "Set F-Jungle" / "Bank 3" / "1").glob("*.wav")))   # edited
-    added = mod.new_bank("Set F-Melody", from_bank=("Set F-Melody", 1))              # added
+    mod.edit_settings(next((alm / "Set F-Brk" / "Bank 3" / "1").glob("*.wav")))   # edited
+    added = mod.new_bank("Set F-Tone", from_bank=("Set F-Tone", 1))              # added
     before = _theirs(alm, mod)
-    _new_release(render, drop=("Set F-Kit", "Set F-Melody", "Set F-Jungle/Bank 3",
-                               "Set F-Jungle/Bank 2"), swap=())
+    _new_release(render, drop=("Set F-Kit", "Set F-Tone", "Set F-Brk/Bank 3",
+                               "Set F-Brk/Bank 2"), swap=())
     r = _sync(tmp_path, alm, render, "--delete")
     _ok(r)
     assert _theirs(alm, mod) == before
     _loads(alm, mod)
     assert not (alm / "Set F-Kit" / "Bank 1").exists()
-    assert not (alm / "Set F-Melody" / "Bank 1").exists()
-    assert not (alm / "Set F-Jungle" / "Bank 2").exists()
-    assert (alm / "Set F-Melody" / f"Bank {added}").is_dir()
+    assert not (alm / "Set F-Tone" / "Bank 1").exists()
+    assert not (alm / "Set F-Brk" / "Bank 2").exists()
+    assert (alm / "Set F-Tone" / f"Bank {added}").is_dir()
     assert {p.name for p in (alm / "Set F-Kit").iterdir()} == {"Bank 2"}
 
 
@@ -728,13 +731,13 @@ def test_10_an_older_layout_on_the_stick(stick, tmp_path, release, delete, newli
     sim.rename_info(alm, None, 2, "Qzv OLD", newline=newline)
     assert _sync(tmp_path, alm, render).exit_code == 0
     mod.save_bank(None, 1)
-    fb = alm / "Set F-Jungle" / "Bank 2"
+    fb = alm / "Set F-Brk" / "Bank 2"
     sim.rmtree(fb / "2")
     sim.plain_wav(fb / "Chan-002.wav", seed=3)
-    sim.rename_info(alm, "Set F-Jungle", 2, "OLD", newline=newline)
+    sim.rename_info(alm, "Set F-Brk", 2, "OLD", newline=newline)
     r = _second_sync(tmp_path, alm, render, mod, release, delete,
-                     also=("Set F-Jungle/Bank 2",))
-    assert "Set F-Jungle/Bank 2: saved on the module" in _flat(r)
+                     also=("Set F-Brk/Bank 2",))
+    assert "Set F-Brk/Bank 2: saved on the module" in _flat(r)
 
 
 def test_8_a_delete_killed_between_removes_then_the_next(stick, tmp_path, monkeypatch):
@@ -742,7 +745,7 @@ def test_8_a_delete_killed_between_removes_then_the_next(stick, tmp_path, monkey
     assert _sync(tmp_path, alm, render).exit_code == 0
     mod.save_bank("Set F-Kit", 1)
     before = _theirs(alm, mod)
-    _new_release(render, drop=("Set F-Jungle", "Set F-Kit"), swap=())
+    _new_release(render, drop=("Set F-Brk", "Set F-Kit"), swap=())
     real, n = os.remove, [0]
 
     def dying(path, *a, **k):               # (a real card's "._" twins go too: not counted)
@@ -762,15 +765,15 @@ def test_8_a_delete_killed_between_removes_then_the_next(stick, tmp_path, monkey
     _ok(r)
     assert _theirs(alm, mod) == before
     _loads(alm, mod)
-    assert not (alm / "Set F-Jungle").exists() and not (alm / "Set F-Kit" / "Bank 2").exists()
+    assert not (alm / "Set F-Brk").exists() and not (alm / "Set F-Kit" / "Bank 2").exists()
 
 
 def test_8_the_module_saves_into_a_set_a_killed_first_sync_left_half_made(stick, tmp_path, monkeypatch):
-    """The first sync dies once Set F-Jungle/Bank 1 is on the stick; the user plays it and
+    """The first sync dies once Set F-Brk/Bank 1 is on the stick; the user plays it and
     saves a new bank, which takes Bank 2, a bank the record already counts as Fourier's."""
     import fourier.platforms as plat
     alm, render, mod = stick
-    first = sorted(k for k in _render_files(render) if k < "Set F-Jungle/Bank 2")
+    first = sorted(k for k in _render_files(render) if k < "Set F-Brk/Bank 2")
     real, n = plat.copy_file_whole, [0]
 
     def dying(src, dst, tmp_suffix=".fourier-tmp"):
@@ -783,13 +786,113 @@ def test_8_the_module_saves_into_a_set_a_killed_first_sync_left_half_made(stick,
     with pytest.raises(Killed):
         _sync(tmp_path, alm, render)
     monkeypatch.setattr(plat, "copy_file_whole", real)
-    assert (alm / "Set F-Jungle" / "Bank 1" / "info.txt").exists()
-    assert not (alm / "Set F-Jungle" / "Bank 2").exists()
-    assert mod.new_bank("Set F-Jungle", from_bank=("Set F-Jungle", 1)) == 2
+    assert (alm / "Set F-Brk" / "Bank 1" / "info.txt").exists()
+    assert not (alm / "Set F-Brk" / "Bank 2").exists()
+    assert mod.new_bank("Set F-Brk", from_bank=("Set F-Brk", 1)) == 2
     for extra in ((), ("--delete",)):
         before = _theirs(alm, mod)
         r = _sync(tmp_path, alm, render, *extra)
         _ok(r)
         assert _theirs(alm, mod) == before
         _loads(alm, mod)
-        assert "Set F-Jungle/Bank 2: saved on the module; kept as it is" in _flat(r)
+        assert "Set F-Brk/Bank 2: saved on the module; kept as it is" in _flat(r)
+
+
+# --- 11. the layout: a parts-bin channel into a scene, a Pool break at 0 V -------------------
+
+def test_11_a_parts_channel_loaded_into_a_scene_keeps_the_layouts_settings(stick, tmp_path):
+    """LOAD 1 of a kit's channel 3 into a loaded scene, then SAVE into a bank of the user's:
+    the channel brings the same settings and CV map a scene's channel 3 has, so the scene
+    plays the same with the other kit."""
+    from fourier.devices import squid_meta as SM
+    alm, render, mod = stick
+    assert _sync(tmp_path, alm, render).exit_code == 0
+    mod.load_bank("Set F-Scene", 1)
+    scene3 = mod.ram[2].meta
+    mod.load_one(3, "Set F-Kit", 2)
+    assert mod.ram[2].name == "S3_Clap_B.wav"
+    got = mod.ram[2].meta
+    assert (got.cv, got.channel_flags, got.choke, got.quant) == (
+        scene3.cv, scene3.channel_flags, scene3.choke, scene3.quant)
+    assert got.cv == {(0, 3): SM.CvAssign(True, 0, 40)}
+    mod.new_bank("Northwnd")
+    _loads(alm, mod)
+
+
+def test_11_a_pool_break_loaded_into_channel_2_is_channel_2s(stick, tmp_path):
+    """A Pool break has no busy chunk, so the channel it's loaded into keeps its own channel
+    source, choke and record channel; its markers make its cue sets, cue set 0 its first beat
+    (a bank's break has the whole loop first). A busy chunk made for channel 1 would bring
+    channel 1's source with it, which is why the Pool carries none."""
+    from fourier.devices import squid_meta as SM
+    alm, render, mod = stick
+    assert _sync(tmp_path, alm, render).exit_code == 0
+    rel = "Fourier/08_DRUMLOOPS/120-125bpm/Break_01.wav"
+    assert SM.find_busy((alm / "Pool" / rel).read_bytes()) is None
+    mod.load_pool(2, rel)
+    got = mod.ram[1].meta
+    assert (got.channel_source, got.choke, got.rec_dest) == (1, 1, 1)
+    beat = round(60 / 120 * 44100)
+    assert got.cue_sets[0] == (0, 0, 2 * beat) and len(got.cue_sets) == 8
+    mod.load_bank("Set F-Brk", 1)
+    assert mod.ram[0].meta.cue_sets[0] == (0, 0, 2 * len(mod.ram[0].samples))
+    made_for_1 = tmp_path / "one.wav"                    # a file with channel 1's busy chunk
+    SM.write_wav(made_for_1, mod.ram[0].samples, mod.ram[0].meta)
+    shutil.copy(made_for_1, alm / "Pool" / "one.wav")
+    mod.load_pool(2, "one.wav")
+    assert mod.ram[1].meta.channel_source == 0          # still channel 1's: the hazard
+
+
+# --- 12. a 0.2.0 stick: the retired sets go with --delete ------------------------------------
+
+def test_12_a_020_stick_loses_the_retired_sets_with_delete_and_keeps_what_the_module_saved(
+        stick, tmp_path, monkeypatch):
+    """0.2.0 synced F-Jungle, F-Kit (kick, snare, hat on 3 to 5), F-Melody and F-Brk5. The
+    new render has F-Scene, F-Brk, F-Kit (snare, hat, kick on 3 to 5) and F-Tone. Without
+    --delete the retired sets stay; an F-Kit bank nobody touched is replaced whole, and when
+    its new kit has no kick, its old channel 5 folder goes (it would hide the empty
+    chan-005.wav). With --delete the retired sets go, but for a bank the module saved inside
+    one, which stays whole with its set."""
+    alm, render, mod = stick
+    old = tmp_path / "old"
+    devices = tmp_path / "devices"
+    devices.mkdir()
+    (devices / "squid_templates.yaml").write_text(
+        (Path(__file__).parent / "data" / "squid" / "templates-0.2.0.yaml").read_text())
+    monkeypatch.setenv("FOURIER_DEVICES", str(devices))
+    from .test_squid_device import _dev, _master
+    R.render_master_to_device(_master(tmp_path / "master"), _dev(), old, log=lambda m: None)
+    monkeypatch.setenv("FOURIER_DEVICES", "none")
+    assert sorted(p.name for p in old.glob("Set *")) == [
+        "Set F-Brk5", "Set F-Jungle", "Set F-Kit", "Set F-Melody"]
+    assert _sync(tmp_path, alm, old).exit_code == 0
+    mod.save_bank("Set F-Jungle", 1)                         # the module saved these two
+    mod.save_bank("Set F-Kit", 2)
+    jungle, kit2 = _md5s(alm / "Set F-Jungle" / "Bank 1"), _md5s(alm / "Set F-Kit" / "Bank 2")
+    assert (alm / "Set F-Kit" / "Bank 1" / "5").is_dir()
+    fsets = (*FSETS, "set f-jungle", "set f-melody", "set f-brk5")
+    before = _theirs(alm, mod, fsets=fsets)
+    kickless = render / "Set F-Kit" / "Bank 1"            # this release's kit 1 has no kick
+    shutil.rmtree(kickless / "5")
+    SM.write_wav(kickless / "chan-005.wav", np.zeros(0, np.int16), Q.empty_channel(5))
+    R.write_render_marker(render, "squid_salmple")
+    r = _sync(tmp_path, alm, render)
+    _ok(r)
+    assert _theirs(alm, mod, fsets=fsets) == before
+    _loads(alm, mod)
+    assert sorted(p.name for p in alm.glob("Set F-*")) == [
+        "Set F-Brk", "Set F-Brk5", "Set F-Jungle", "Set F-Kit", "Set F-Melody", "Set F-Scene",
+        "Set F-Tone"]
+    k1 = alm / "Set F-Kit" / "Bank 1"
+    assert not (k1 / "5").exists() and (k1 / "chan-005.wav").is_file()
+    assert sim.channel_file(k1, 5).name == "chan-005.wav"
+    r = _sync(tmp_path, alm, render, "--delete")
+    _ok(r)
+    assert _theirs(alm, mod, fsets=fsets) == before
+    _loads(alm, mod)
+    assert sorted(p.name for p in alm.glob("Set F-*")) == [
+        "Set F-Brk", "Set F-Jungle", "Set F-Kit", "Set F-Scene", "Set F-Tone"]
+    assert [p.name for p in (alm / "Set F-Jungle").iterdir() if not p.name.startswith(".")] == ["Bank 1"]
+    assert _md5s(alm / "Set F-Jungle" / "Bank 1") == jungle
+    assert _md5s(alm / "Set F-Kit" / "Bank 2") == kit2
+    assert "Set F-Jungle/Bank 1: saved on the module; kept as it is" in _flat(r)

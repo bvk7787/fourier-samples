@@ -8,7 +8,8 @@ description: >
   browse single files. Fourier puts the categories under ALM022/Pool/Fourier and one bank set
   per template (squid_templates.yaml: yours in ~/.config/fourier, else the package's) beside
   the default one, and touches nothing else on the stick. Breaks carry cue sets on their beat
-  grid. Samples are copied into RAM and banks hold their own audio, so nothing is locked.
+  grid. Samples are copied into RAM and banks hold their own audio, so no path is locked; the
+  scene banks keep their picks in the scenes lock.
 manual:
   title: ALM022 Squid Salmple manual
   version: 0.7 (firmware 188)

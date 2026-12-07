@@ -24,7 +24,7 @@ import numpy as np
 
 from fourier.devices import squid_facts as SF
 from fourier.devices import squid_meta as SM
-from fourier.devices.squid_check import pool_listed
+from fourier.devices.squid_check import marker_cue_sets, pool_listed
 
 SPEED_SAVED = 32750          # sticks: every channel of a module save, channels 1 to 5 too
 EMPTY_SIZE = 1900            # sticks: an empty channel's WAV
@@ -126,16 +126,31 @@ class Module:
         self.bank_name = info.read_bytes()[:8].decode("ascii", "replace") if info.exists() else ""
 
     def load_pool(self, ch: int, rel: str) -> None:
-        """LOAD a Pool file (Pool/<rel>) into channel ch (manual p.21)."""
+        """LOAD a Pool file (Pool/<rel>) into channel ch (manual p.21), as _read loads it."""
         self.ram[ch - 1] = self._read(self.alm / SF.POOL_DIR / rel, ch - 1)
 
+    def load_one(self, ch: int, set_name: str | None, bank: int, from_ch: int | None = None) -> None:
+        """LOAD 1: a bank's channel from_ch (ch by default) into channel ch alone, the rest of
+        RAM as it was (manual p.20). guess: the channel takes the file's settings with its
+        audio, as a bank load does."""
+        f = channel_file(_bank_dir(self.alm, set_name, bank), from_ch or ch)
+        self.ram[ch - 1] = self._read(f, ch - 1) if f else None
+
     def _read(self, path: Path, index: int) -> Chan | None:
+        """A file loaded into channel index (0 to 7). meta: a busy chunk's settings come whole,
+        its channel source, choke and record channel too, whatever channel it goes into
+        (SquidMetaDataReader.cpp:88-104); a file without one gets the target channel's
+        (:331-339), with its markers as cue sets (p.14; one at sample 0 makes a set, v108,
+        where SquidManager's import leaves (0, 0, 0))."""
         samples, meta, _ = SM.read_wav(path, index)
         if not len(samples):
             return None                             # an empty channel's file
-        if meta is None:                            # meta: markers become cue sets (p.14)
-            meta = SM.SquidChannel.new(index, len(samples), SM.wav_markers(path))
-        meta.channel_index = index
+        if meta is None:
+            meta = SM.SquidChannel.new(index, len(samples))
+            markers = SM.wav_markers(path)
+            if markers:
+                meta.cue_sets = marker_cue_sets(markers, len(samples))[0] or meta.cue_sets
+        meta.channel_index = index                  # the folder says it; the chunk doesn't
         return Chan(path.name, samples[:SM.MAX_FRAMES], meta)
 
     # --- what the module writes ---------------------------------------------------------

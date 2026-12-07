@@ -1,52 +1,68 @@
-"""The Squid Salmple's template banks: one bank set per template, written into a squid_salmple
+"""The Squid Salmple's bank sets: one bank set per template, written into a squid_salmple
 render beside its Pool folder (packs/render.py). The templates are yours when you have them,
 looked for as device profiles are: squid_templates.yaml in each $FOURIER_DEVICES folder, then
 ~/.config/fourier/squid_templates.yaml (FOURIER_DEVICES=none: none of yours). Otherwise they
 are the package's (config/squid_templates.yaml, which `fourier devices show squid_salmple`
 names). To change them, copy the package's to your folder and edit the copy.
 
-    Set F-Jungle/Bank 1/info.txt          "JNGL 01"
-    Set F-Jungle/Bank 1/1/Break_A.wav     a Pool file's audio and cue sets, and the template's
-    Set F-Jungle/Bank 1/2/Break_B.wav     settings in its `busy` chunk (devices/squid_meta)
+    Set F-Brk/Bank 1/info.txt                  "B174 01"
+    Set F-Brk/Bank 1/1/B1_174_Break_A.wav      a Pool file's audio and cue sets, and the
+    Set F-Brk/Bank 1/2/B2_174_Break_B.wav      template's settings in its `busy` chunk
+
+The file's `layout` gives every channel its role and settings and `cv` the one CV map, so a
+channel and a CV input do the same in every set: a template lists the layout's channels it
+fills. A template with `scenes: true` fills every channel of each bank with parts that go
+together, and keeps its picks across releases (packs/squid_scenes.py); the others are parts
+bins, whose banks may move between releases.
 
 A bank file is the render's own Pool audio: already mono, 16-bit, 44.1 kHz and within the
 profile's audio.max_duration_s (11 s). The stick's own limits are devices/squid_facts.py's. A
 break's cue set 0 is the whole loop, so a loaded bank plays the whole break at 0 V, and a set
-per beat (the Pool file's markers) follows it. A kit channel holds up to KIT_HITS hits of one
-family end to end, each hit a cue set, for the random cue set on each trigger. The template
-then sets choke, flags, quantize, filter and CV assignments.
+per beat (the Pool file's markers) follows it. A kit channel holds up to KIT_HITS hits end to
+end, each hit a cue set, for the random cue set on each trigger. The template then sets choke,
+flags, quantize, filter and CV assignments.
 
-Banks are filled in the master's order, so the same master always gives the same banks, and a
-set stops at 99 (manual p.19). The rules, per channel role:
-  break             each bank's breaks are consecutive DRUMLOOPS files of one tempo, the one
-                    their bars are counted at (bpm_bars), so choked channels swap in time
-  kick, snare, hat  one 00_KITS kit per bank, in the sets' order: the kit's hit first, then
-                    the other hits of its family in the master (a hat: closed or open as the
-                    kit's is), up to KIT_HITS and the profile's 11 s. A kit without a snare
-                    gives its clap; the hat is its closed one, else its open one; a kit
-                    without a kick is skipped
-  tonal             consecutive SYNTH, STABS, then PIANO one-shots of one family whose pitch the
-                    build knows and tuned to C (a `retune` in the manifest, 0 when it was at C)
+A parts bin's banks follow from the master alone, so the same master always gives the same
+banks, and a set stops at its `banks` (99 at most, manual p.19). The rules, per channel role:
+  break             each bank's breaks are DRUMLOOPS files of one tempo, the one their bars are
+                    counted at (bpm_bars), so choked channels swap in time; the ones a tempo
+                    has left over share a bank with the nearest tempo within NEAR, else go
+                    alone. Banks are in tempo order, and past the cap every tempo keeps a bank
+                    before any keeps two; the render says how many breaks didn't fit
+  kick, snare, hat  one 00_KITS kit per bank, in the sets' order (a kit without the hit of its
+                    lowest hit channel is skipped). Each channel holds the kit's hit, the kit's other hits
+                    of its kind and then others of the hit's family in the master, up to
+                    KIT_HITS and the profile's 11 s: snare (else the clap), then the kit's
+                    clap, toms and percs; hat, the closed one (else the open), then the kit's
+                    open hat and cymbal, then hats of the same band; kick, then kicks
+  tonal             SYNTH, STABS, then PIANO one-shots of one family whose pitch the build knows,
+                    tuned to C (a `retune` in the manifest, 0 when it was at C)
+  vox               VOX files, in the master's order
+  texture           PADS, then FX files, in the master's order
   stab              such STABS one-shots, then such chords in SYNTH and PIANO, then the other
                     such SYNTH and PIANO one-shots, taken in turn across the banks
-A bank needs every channel of its first role filled (two breaks for Jungle, a kick for Kit,
-three tonal one-shots for Melodic, five breaks for Breaks 5); other roles fill what they can,
-and the render says which channels stayed empty. Every bank fills all 8 channels: a channel
-Fourier fills has its numbered folder, and an unused one is an empty file at the bank's top,
-Bank N/chan-00N.wav, which the Squid loads when folder N doesn't exist (manual p.22). That is
-how the module's own saves in the research hold an empty channel. Ours has no audio and a
-busy chunk whose settings match theirs field by field, but for the attenuation of CV slots
-that are off (0 in theirs, SquidManager's 99 in ours); it's 2048 bytes in SquidManager's
-layout (version 119) where theirs are 1900 in the older one (116). Loading the bank then
-clears what the last one left in that channel, and a module save in either layout never sits
-behind a folder of Fourier's. Every channel is written at speed 32750, the value the module
-saves.
+A template with a break channel has a bank per break unit; else one with a kit channel a bank
+per kit; else a bank per unit of its longest role. Other roles fill their channels in turn and
+leave them empty once the master has no more (a stab goes round again). Every bank fills all
+8 channels: a channel Fourier fills has its numbered folder, and any other is an empty file
+at the bank's top, Bank N/chan-00N.wav, which the Squid loads when folder N doesn't exist
+(manual p.22). That is how the module's own saves in the research hold an empty channel. Ours
+has no audio and a busy chunk whose settings match theirs field by field, but for the
+attenuation of CV slots that are off (0 in theirs, SquidManager's 99 in ours); it's 2048
+bytes in SquidManager's layout (version 119) where theirs are 1900 in the older one (116).
+Loading the bank then clears what the last one left in that channel, and a module save in
+either layout never sits behind a folder of Fourier's. Every channel is written at speed
+32750, the value the module saves.
+
+A bank channel's file is named so the 8 characters the Squid shows tell the channels apart and
+say what they hold: its role's letter (ROLE_LETTER) and channel number, a break's tempo, then
+the Pool file's name: "B1_174_Amen_Brother.wav", "S3_Snare_05.wav".
 """
 from __future__ import annotations
 
 import os
 import shutil
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
@@ -61,8 +77,14 @@ from . import manifests
 
 TEMPLATES = config_dir() / "squid_templates.yaml"                   # the package's
 USER_TEMPLATES = USER_DEVICES_DIR.parent / "squid_templates.yaml"   # yours: ~/.config/fourier
-ROLES = ("break", "kick", "snare", "hat", "tonal", "stab")
+ROLES = ("break", "kick", "snare", "hat", "tonal", "stab", "vox", "texture")
+HIT_ROLES = ("kick", "snare", "hat")
+ROLE_LETTER = {"break": "B", "kick": "K", "snare": "S", "hat": "H", "tonal": "T", "stab": "C",
+               "vox": "V", "texture": "X"}
+SHARED = ("layout", "cv")        # the file's keys every template draws on; any other is a template
+TEMPO = "{tempo}"                # in a bank name: the bank's tempo, "S174 03"
 TONAL = ("SYNTH", "STABS", "PIANO")
+TEXTURE = ("PADS", "FX")
 FILTERS = {"off": 0, "lp": 1, "bp": 2, "notch": 3, "hp": 4}
 QUANTS = ("off", "chromatic", "octave", "major", "minor", "harmonic_minor", "pentatonic_major",
           "pentatonic_minor", "lydian", "phrygian", "japanese", "root_fifth", "i_chord",
@@ -72,6 +94,8 @@ PARAMS = {name: pid for pid, name in SM.CV_PARAM_NAMES.items()}
 PITCHED = range(1, 6)           # speed and pitch shift: channels 1 to 5 (p.8)
 QUANTIZED = range(6, 9)         # quantize: channels 6 to 8 (p.9)
 KIT_HITS = 8                    # hits in a kit channel, one cue set each
+NEAR = 0.03                     # breaks left over at two tempos this close share a bank
+SCENES_DEFAULT = 16             # a scenes template's banks when it doesn't say
 SPEED = SM.SPEED_LOCKED         # 32750 on every channel. Research (2026-12-02): the empty
 #                                 channels the module saved hold 32750 on channels 1 to 5 too.
 #                                 SquidManager gives a new sample 32767 on 1 to 5 (32750 on 6
@@ -115,16 +139,27 @@ def where_to_edit() -> str:
 class Template:
     name: str
     set: str                    # the folder after "Set "
-    bank: str                   # info.txt's name before the number
+    bank: str                   # info.txt's name before the number; TEMPO is the bank's tempo
     channels: dict[int, dict]   # channel 1-8: {role, choke, flags, quant, filter, filter_frequency}
-    cv: dict[int, dict]         # CV input 1-3: {to: [channels], <param>: depth}
+    cv: dict[int, list[dict]]   # CV input 1-3: [{to: [channels], <param>: depth}]
+    scenes: bool = False        # every channel filled with parts that go together, picks locked
+    banks: int = SF.MAX_BANKS   # the most banks it writes
+    bands: list[tuple[float, float]] = field(default_factory=list)   # scenes: tempo bands
 
     @property
     def folder(self) -> str:
         return SF.SET_PREFIX + self.set
 
-    def first_role(self) -> str:
-        return self.channels[min(self.channels)]["role"]
+    def by_role(self) -> dict[str, list[int]]:
+        out: dict[str, list[int]] = {}
+        for ch, spec in self.channels.items():
+            out.setdefault(spec["role"], []).append(ch)
+        return out
+
+    def bank_name(self, n: int, tempo: float | None) -> str:
+        """info.txt's name for bank n: "S174 03"."""
+        head = self.bank.replace(TEMPO, str(int(round(tempo))) if tempo else "")
+        return f"{head} {n:02d}"
 
 
 def load_templates(path=None) -> list[Template]:
@@ -151,36 +186,83 @@ def _load_templates(path: Path) -> list[Template]:
         raise TemplateError(f"{where}: {getattr(e, 'problem', None) or e}") from None
     if not isinstance(doc, dict) or not doc:
         raise TemplateError(f"{path}: a mapping of templates")
+    layout = doc.get("layout") or {}
+    if not isinstance(layout, dict):
+        raise TemplateError(f"{path}: layout: channels 1 to {SF.CHANNELS}, each with its role")
+    for ch, c in layout.items():
+        _check_channel(f"{path}: layout", ch, c)
+    shared_cv = _cvs(f"{path}: cv", doc.get("cv"), layout)
     out, folders = [], set()
     for name, t in doc.items():
+        if name in SHARED:
+            continue
         where = f"{path}: {name}"
-        if not isinstance(t, dict) or set(t) - {"set", "bank", "channels", "cv"}:
-            raise TemplateError(f"{where}: give set, bank, channels and cv")
+        if not isinstance(t, dict) or set(t) - {"set", "bank", "channels", "cv", "scenes", "banks",
+                                                "bands"}:
+            raise TemplateError(f"{where}: give set, bank, channels and cv (and scenes, banks, "
+                                f"bands)")
         sname, bank = str(t.get("set") or ""), str(t.get("bank") or "")
         if not sname.isascii() or not 0 < len(sname) <= SF.SET_NAME_MAX or "/" in sname:
             raise TemplateError(f"{where}: set {sname!r}: 1 to {SF.SET_NAME_MAX} ASCII characters")
         if sname.casefold() in folders:
             raise TemplateError(f"{where}: set {sname!r} is another template's")
         folders.add(sname.casefold())
-        if not bank.isascii() or not 0 < len(bank) <= SF.INFO_CHARS - 3:
-            raise TemplateError(f"{where}: bank {bank!r}: 1 to {SF.INFO_CHARS - 3} ASCII characters "
-                                f"(the number takes 3)")
         chans = t.get("channels") or {}
+        if isinstance(chans, list):         # the layout's channels
+            if not layout or any(c not in layout for c in chans) or len(set(chans)) != len(chans):
+                raise TemplateError(f"{where}: channels: a list of the layout's channels"
+                                    + ("" if layout else " (the file has no layout)"))
+            chans = {c: layout[c] for c in chans}
         if not isinstance(chans, dict) or not chans:
             raise TemplateError(f"{where}: channels: at least one, 1 to {SF.CHANNELS}")
         for ch, c in chans.items():
             _check_channel(where, ch, c)
-        cvs = t.get("cv") or {}
-        if not isinstance(cvs, dict):
-            raise TemplateError(f"{where}: cv: CV inputs 1 to 3")
-        for inp, a in cvs.items():
-            _check_cv(where, inp, a, chans)
+        roles = {c["role"] for c in chans.values()}
+        shown = bank.replace(TEMPO, "999")
+        if not shown.isascii() or not 0 < len(shown) <= SF.INFO_CHARS - 3:
+            raise TemplateError(f"{where}: bank {bank!r}: 1 to {SF.INFO_CHARS - 3} ASCII characters "
+                                f"(the number takes 3, a tempo 3)")
+        if TEMPO in bank and "break" not in roles:
+            raise TemplateError(f"{where}: bank {bank!r}: {TEMPO} needs a break channel")
+        if "cv" in t:
+            cvs = _cvs(f"{where}: cv", t["cv"], chans)
+        else:                               # the file's CV map, on this template's channels
+            cvs = {}
+            for inp, alist in shared_cv.items():
+                mine = [dict(a, to=[c for c in a["to"] if c in chans]) for a in alist]
+                mine = [a for a in mine if a["to"]]
+                if mine:
+                    cvs[inp] = mine
+        scenes = t.get("scenes", False)
+        if not isinstance(scenes, bool):
+            raise TemplateError(f"{where}: scenes: true or false")
+        n = t.get("banks", SCENES_DEFAULT if scenes else SF.MAX_BANKS)
+        if not isinstance(n, int) or isinstance(n, bool) or not 1 <= n <= SF.MAX_BANKS:
+            raise TemplateError(f"{where}: banks: 1 to {SF.MAX_BANKS}")
+        bands = _bands(where, t.get("bands"), scenes)
+        if scenes and "break" not in roles:
+            raise TemplateError(f"{where}: scenes: a scene's tempo is its breaks', so it needs a "
+                                f"break channel")
         out.append(Template(str(name), sname, bank, dict(sorted(chans.items())),
-                            dict(sorted(cvs.items()))))
+                            dict(sorted(cvs.items())), scenes, n, bands))
+    if not out:
+        raise TemplateError(f"{path}: no templates, only {', '.join(SHARED)}")
     if len(out) + 1 > SF.MAX_SETS:
         raise TemplateError(f"{path}: {len(out)} templates; a stick takes {SF.MAX_SETS} bank sets "
                             f"with the default one")
     return out
+
+
+def _bands(where, bands, scenes) -> list[tuple[float, float]]:
+    if bands is None:
+        return []
+    ok = isinstance(bands, list) and bands and all(
+        isinstance(b, list) and len(b) == 2 and all(isinstance(v, (int, float))
+                                                    and not isinstance(v, bool) for v in b)
+        and 0 < b[0] <= b[1] for b in bands)
+    if not ok or not scenes:
+        raise TemplateError(f"{where}: bands: tempo ranges [low, high] of a scenes template")
+    return sorted((float(a), float(b)) for a, b in bands)
 
 
 def _check_channel(where, ch, c) -> None:
@@ -205,24 +287,49 @@ def _check_channel(where, ch, c) -> None:
         raise TemplateError(f"{where}: channel {ch}: filter_frequency 0 to 99")
 
 
+def _cvs(where, cvs, chans) -> dict[int, list[dict]]:
+    """CV inputs 1 to 3, each one assignment or a list of them, checked."""
+    if cvs is None:
+        return {}
+    if not isinstance(cvs, dict):
+        raise TemplateError(f"{where}: CV inputs 1 to 3")
+    out = {}
+    for inp, a in cvs.items():
+        alist = a if isinstance(a, list) else [a]
+        if not isinstance(inp, int) or not 1 <= inp <= 3 or not alist:
+            raise TemplateError(f"{where} {inp!r}: CV inputs 1 to 3")
+        for one in alist:
+            _check_cv(where, inp, one, chans)
+        out[inp] = list(alist)
+    return out
+
+
 def _check_cv(where, inp, a, chans) -> None:
-    if not isinstance(inp, int) or not 1 <= inp <= 3 or not isinstance(a, dict):
-        raise TemplateError(f"{where}: cv {inp!r}: CV inputs 1 to 3")
+    if not isinstance(a, dict):
+        raise TemplateError(f"{where} {inp!r}: CV inputs 1 to 3")
     on = a.get("to")
     if not isinstance(on, list) or not on or any(c not in chans for c in on):
-        raise TemplateError(f"{where}: cv {inp}: to: channels of this template")
+        raise TemplateError(f"{where} {inp}: to: channels of this template")
     for p, d in a.items():
         if p == "to":
             continue
         if p not in PARAMS:
-            raise TemplateError(f"{where}: cv {inp}: unknown parameter {p!r}")
+            raise TemplateError(f"{where} {inp}: unknown parameter {p!r}")
         if not isinstance(d, int) or isinstance(d, bool) or not -99 <= d <= 99 or d == 0:
-            raise TemplateError(f"{where}: cv {inp}: {p}: a depth from -99 to 99 other than 0")
+            raise TemplateError(f"{where} {inp}: {p}: a depth from -99 to 99 other than 0")
         if p in ("speed", "pitch_shift") and any(c not in PITCHED for c in on):
-            raise TemplateError(f"{where}: cv {inp}: {p} acts on channels 1 to 5 only")
+            raise TemplateError(f"{where} {inp}: {p} acts on channels 1 to 5 only")
 
 
-# --- filling banks --------------------------------------------------------------------------
+# --- what fills a channel -------------------------------------------------------------------
+
+@dataclass
+class Bank:
+    """One bank: {channel: [master paths]} (several hits for a kit channel, one file for any
+    other) and its tempo (its breaks', for the name)."""
+    chans: dict[int, list[str]]
+    tempo: float | None = None
+
 
 def _tuned(e: dict) -> bool:
     """A one-shot whose pitch the build knows, played at C: the manifest's retune (0 when it
@@ -234,109 +341,207 @@ def _chord(e: dict) -> bool:
     return "chord" in " ".join(e.get("labels") or ()).lower() or "chord" in e["out"].lower()
 
 
-def _bar_tempo(e: dict) -> float | None:
+def bar_tempo(e: dict) -> float | None:
     t = e.get("bpm_bars") or e.get("bpm_fold") or e.get("bpm")
     return round(float(t), 1) if t else None
 
 
-def _kits(man: dict) -> list[dict[str, str]]:
-    """{role: master path} of each 00_KITS kit, in the sets' order, and for each role the
-    master path its file came from (role + "_from")."""
+def entries(man: dict, have, cat: str) -> list[dict]:
+    """A category's manifest entries the render holds a Pool file for, in the master's order."""
+    return [e for e in ((man.get("categories") or {}).get(cat) or {}).get("entries", [])
+            if f"{cat}/{e['out']}" in have]
+
+
+def breaks(man: dict, have) -> list[tuple[str, float]]:
+    """(master path, bar tempo) of every DRUMLOOPS file with a tempo, in the master's order."""
+    return [(f"DRUMLOOPS/{e['out']}", t) for e in entries(man, have, "DRUMLOOPS")
+            if (t := bar_tempo(e))]
+
+
+def near(a: float, b: float) -> bool:
+    return abs(a - b) <= NEAR * min(a, b)
+
+
+def break_units(items: list[tuple[str, float]], n: int) -> list[tuple[float, list[str]]]:
+    """(tempo, n breaks) units: runs of n at one tempo, in the master's order; then the ones
+    each tempo has left over, in tempo order, packed n at a time while the tempos stay NEAR the
+    first one's, else alone. Every break is in one unit."""
+    tempos: dict[float, list[str]] = {}
+    for p, t in items:
+        tempos.setdefault(t, []).append(p)
+    units, left = [], []
+    for t, ps in tempos.items():
+        k = len(ps) // n * n
+        units += [(t, ps[i:i + n]) for i in range(0, k, n)]
+        left += [(t, p) for p in ps[k:]]
+    left.sort(key=lambda x: x[0])
+    while left:
+        t0, p0 = left.pop(0)
+        unit = [p0]
+        while left and len(unit) < n and near(left[0][0], t0):
+            unit.append(left.pop(0)[1])
+        units.append((t0, unit))
+    return units
+
+
+def spread(units: list[tuple[float, list[str]]], cap: int) -> list[tuple[float, list[str]]]:
+    """At most cap units in tempo order: every tempo keeps one before any keeps two (with more
+    tempos than cap, cap tempos spread evenly from the slowest to the fastest)."""
+    groups: dict[float, list[tuple[float, list[str]]]] = {}
+    for u in units:
+        groups.setdefault(u[0], []).append(u)
+    order = sorted(groups)
+    if len(order) > cap:
+        order = [order[round(i * (len(order) - 1) / max(1, cap - 1))] for i in range(cap)]
+    kept: dict[float, int] = dict.fromkeys(order, 0)
+    total = 0
+    while total < min(cap, sum(len(groups[t]) for t in order)):
+        for t in order:
+            if kept[t] < len(groups[t]) and total < cap:
+                kept[t] += 1
+                total += 1
+    return [u for t in order for u in groups[t][:kept[t]]]
+
+
+@dataclass
+class Kit:
+    """A 00_KITS kit: each hit of it (role: [(KITS path, the master path it came from)])."""
+    name: str
+    hits: dict[str, list[tuple[str, str]]] = field(default_factory=dict)
+    srcs: set[str] = field(default_factory=set)
+
+    def first(self, role: str) -> tuple[str, str] | None:
+        """The hit a kit channel starts with: kick; snare, else clap; closed hat, else open."""
+        for r in {"kick": ("kick",), "snare": ("snare", "clap"), "hat": ("hat", "hat_open")}[role]:
+            if self.hits.get(r):
+                return self.hits[r][0]
+        return None
+
+    def kind(self, role: str) -> list[tuple[str, str]]:
+        """The kit's hits of a channel's kind, its first one first."""
+        roles = {"kick": ("kick",), "snare": ("snare", "clap", "tom", "perc"),
+                 "hat": ("hat", "hat_open", "cymbal")}[role]
+        return [h for r in roles for h in self.hits.get(r, ())]
+
+
+def kits(man: dict) -> list[Kit]:
+    """Each 00_KITS kit, in the sets' order."""
     cats = {f"{c}/{e['out']}": (c, e) for c, cd in (man.get("categories") or {}).items()
             for e in cd.get("entries", [])}
-    kits: dict[str, dict[str, str]] = {}
+    out: dict[str, Kit] = {}
     for e in ((man.get("sets") or {}).get("KITS") or {}).get("entries", []):
-        kit = kits.setdefault(e["family"], {})
+        kit = out.setdefault(e["family"], Kit(e["family"]))
         cat, src = cats.get(e.get("came_from") or "", (None, {}))
-        role = {"KICKS": "kick", "SNARES": "snare", "CLAPS": "clap"}.get(cat or "")
+        role = {"KICKS": "kick", "SNARES": "snare", "CLAPS": "clap", "TOMS": "tom",
+                "PERC": "perc", "CYMBALS": "cymbal"}.get(cat or "")
         if cat == "HATS":
             role = "hat_open" if src.get("band") == "open" else "hat"
-        if role and role not in kit:
-            kit[role], kit[role + "_from"] = f"KITS/{e['out']}", e["came_from"]
+        if role:
+            kit.hits.setdefault(role, []).append((f"KITS/{e['out']}", e["came_from"]))
+            if e.get("src"):
+                kit.srcs.add(e["src"])
+    return list(out.values())
+
+
+def kit_hits(man: dict, kit: Kit, role: str, have) -> list[str]:
+    """A kit channel's hits: the kit's own of its kind, then the others of the first hit's
+    family in the master (the same hat band), in the master's order, KIT_HITS at most."""
+    first = kit.first(role)
+    if not first or first[0] not in have:
+        return []
+    own = [first[0]] + [p for p, _ in kit.kind(role) if p != first[0] and p in have]
+    came_from = first[1]
+    cat, fam = came_from.split("/")[:2]
+    es = ((man.get("categories") or {}).get(cat) or {}).get("entries", [])
+    mine = next((e for e in es if f"{cat}/{e['out']}" == came_from), {})
+    open_ = mine.get("band") == "open"
+    took = {c for _p, c in kit.kind(role)}
+    more = [f"{cat}/{e['out']}" for e in es if e["family"] == fam
+            and f"{cat}/{e['out']}" not in took and f"{cat}/{e['out']}" in have
+            and (cat != "HATS" or (e.get("band") == "open") == open_)]
+    return (own + more)[:KIT_HITS]
+
+
+def tonal_units(man: dict, have, n: int, pairs_only: bool = False) -> list[list[str]]:
+    """Units of n tuned one-shots of one family (SYNTH, STABS, then PIANO, in the master's
+    order); a family's last, shorter unit too unless pairs_only."""
     out = []
-    for kit in kits.values():
-        k = {}
-        for role, picks in (("kick", ("kick",)), ("snare", ("snare", "clap")),
-                            ("hat", ("hat", "hat_open"))):
-            got = next((r for r in picks if r in kit), None)
-            if got:
-                k[role], k[role + "_from"] = kit[got], kit[got + "_from"]
-        out.append(k)
+    for c in TONAL:
+        fams: dict[str, list[str]] = {}
+        for e in entries(man, have, c):
+            if _tuned(e):
+                fams.setdefault(e["family"], []).append(f"{c}/{e['out']}")
+        for ps in fams.values():
+            out += [ps[i:i + n] for i in range(0, len(ps), n)
+                    if not pairs_only or len(ps[i:i + n]) == n]
     return out
 
 
-def _hits(man: dict, first: str, came_from: str, have) -> list[str]:
-    """A kit channel's hits: the kit's own, then the others of its family in the master (the
-    same hat band), in the master's order, KIT_HITS at most."""
-    cat, fam = came_from.split("/")[:2]
-    entries = ((man.get("categories") or {}).get(cat) or {}).get("entries", [])
-    own = next((e for e in entries if f"{cat}/{e['out']}" == came_from), {})
-    open_ = own.get("band") == "open"
-    more = [f"{cat}/{e['out']}" for e in entries if e["family"] == fam
-            and f"{cat}/{e['out']}" != came_from and f"{cat}/{e['out']}" in have
-            and (cat != "HATS" or (e.get("band") == "open") == open_)]
-    return [first] + more[:KIT_HITS - 1]
+def singles(man: dict, have, role: str) -> list[str]:
+    cats = {"vox": ("VOX",), "texture": TEXTURE}[role]
+    return [f"{c}/{e['out']}" for c in cats for e in entries(man, have, c)]
 
 
-def _runs(groups: list[list[str]], n: int) -> list[list[str]]:
-    """Consecutive runs of n from each group, in order."""
-    return [g[i:i + n] for g in groups for i in range(0, len(g) - n + 1, n)]
+def stabs(man: dict, have) -> list[str]:
+    out = [f"STABS/{e['out']}" for e in entries(man, have, "STABS") if _tuned(e)]
+    rest = [(c, e) for c in TONAL if c != "STABS" for e in entries(man, have, c) if _tuned(e)]
+    out += [f"{c}/{e['out']}" for c, e in rest if _chord(e)]
+    return out + [f"{c}/{e['out']}" for c, e in rest if not _chord(e)]
 
 
-def fill(template: Template, man: dict, have) -> list[dict[int, list[str]]]:
-    """The banks of a template: {channel: [master paths]} (several hits for a kit channel,
-    one file for any other), at most SF.MAX_BANKS. have: the master paths the render holds a Pool
-    file for."""
-    entries = lambda c: [e for e in ((man.get("categories") or {}).get(c) or {}).get("entries", [])
-                         if f"{c}/{e['out']}" in have]   # noqa: E731
-    by_role: dict[str, list[int]] = {}
-    for ch, spec in template.channels.items():
-        by_role.setdefault(spec["role"], []).append(ch)
-    first = template.first_role()
-    # the bank units of the first role; the other roles are filled around them
-    units: list[dict[int, list[str]]]
-    if first == "break":
-        tempos: dict[float, list[str]] = {}
-        for e in entries("DRUMLOOPS"):
-            t = _bar_tempo(e)
-            if t:
-                tempos.setdefault(t, []).append(f"DRUMLOOPS/{e['out']}")
-        units = [{ch: [p] for ch, p in zip(by_role["break"], run)}
-                 for run in _runs(list(tempos.values()), len(by_role["break"]))]
-    elif first == "tonal":
-        groups = []
-        for c in TONAL:
-            fams: dict[str, list[str]] = {}
-            for e in entries(c):
-                if _tuned(e):
-                    fams.setdefault(e["family"], []).append(f"{c}/{e['out']}")
-            groups += list(fams.values())
-        units = [{ch: [p] for ch, p in zip(by_role["tonal"], run)}
-                 for run in _runs(groups, len(by_role["tonal"]))]
-    elif first in ("kick", "snare", "hat"):
-        units = []
-        for kit in _kits(man):
-            if first not in kit or kit[first] not in have:
+def fill(template: Template, man: dict, have, log=None) -> list[Bank]:
+    """A parts bin's banks, at most template.banks. have: the master paths the render holds a
+    Pool file for. log: a line for what the cap left out."""
+    if template.scenes:
+        raise TemplateError(f"{template.name}: a scenes template fills with squid_scenes.fill")
+    role_chans = template.by_role()
+    cap = template.banks
+    said = []
+    # the bank units: breaks, else kits, else the longest role's
+    units: list[Bank] = []
+    if "break" in role_chans:
+        bs = break_units(breaks(man, have), len(role_chans["break"]))
+        kept = spread(bs, cap)
+        lost = sum(len(u[1]) for u in bs) - sum(len(u[1]) for u in kept)
+        if lost:
+            said.append(f"{lost} break{'' if lost == 1 else 's'} didn't fit in its {cap} banks")
+        units = [Bank(dict(zip(role_chans["break"], ([p] for p in ps))), t) for t, ps in kept]
+    elif any(r in role_chans for r in HIT_ROLES):
+        # the kit's hit on the lowest channel decides: a kit without it is skipped
+        first = min((r for r in HIT_ROLES if r in role_chans), key=lambda r: min(role_chans[r]))
+        for kit in kits(man):
+            if not kit_hits(man, kit, first, have):
                 continue
-            units.append({ch: _hits(man, kit[r], kit[r + "_from"], have)
-                          for r in ("kick", "snare", "hat") for ch in by_role.get(r, ())
-                          if r in kit and kit[r] in have})
-    else:
-        raise TemplateError(f"{template.name}: a template's first channel is a break, tonal, "
-                            f"kick, snare or hat")
-    stabs = [f"STABS/{e['out']}" for e in entries("STABS") if _tuned(e)]
-    rest = [(c, e) for c in TONAL if c != "STABS" for e in entries(c) if _tuned(e)]
-    stabs += [f"{c}/{e['out']}" for c, e in rest if _chord(e)]
-    stabs += [f"{c}/{e['out']}" for c, e in rest if not _chord(e)]
-    banks = []
-    for i, unit in enumerate(units[:SF.MAX_BANKS]):
-        bank = dict(unit)
-        chans = by_role.get("stab", [])
-        if stabs and chans:
-            for j, ch in enumerate(chans[:len(stabs)]):
-                bank[ch] = [stabs[(i * len(chans) + j) % len(stabs)]]
-        banks.append(dict(sorted(bank.items())))
-    return banks
+            units.append(Bank({ch: hits for r in HIT_ROLES for ch in role_chans.get(r, ())
+                               if (hits := kit_hits(man, kit, r, have))}))
+    pools: dict[str, list[list[str]]] = {}
+    if "tonal" in role_chans:
+        pools["tonal"] = tonal_units(man, have, len(role_chans["tonal"]))
+    for role in ("vox", "texture"):
+        if role in role_chans:
+            n = len(role_chans[role])
+            got = singles(man, have, role)
+            pools[role] = [got[i:i + n] for i in range(0, len(got), n)]
+    if not units and pools:
+        units = [Bank({}) for _ in range(max(len(p) for p in pools.values()))]
+    if len(units) > cap:
+        if not said:
+            said.append(f"{len(units) - cap} bank{'' if len(units) - cap == 1 else 's'} of parts "
+                        f"didn't fit in its {cap}")
+        units = units[:cap]
+    st = stabs(man, have) if "stab" in role_chans else []
+    for i, bank in enumerate(units):
+        for role, pool in pools.items():
+            if i < len(pool):
+                bank.chans.update(zip(role_chans[role], ([p] for p in pool[i])))
+        chans = role_chans.get("stab", [])
+        for j, ch in enumerate(chans[:len(st)]):
+            bank.chans[ch] = [st[(i * len(chans) + j) % len(st)]]
+        bank.chans = dict(sorted(bank.chans.items()))
+    for line in said:
+        if log:
+            log(f"  {template.folder}: {line}")
+    return units
 
 
 # --- channel settings -----------------------------------------------------------------------
@@ -350,13 +555,8 @@ def filter_raw(ui: int) -> int:
 
 def break_cues(frames: int, markers) -> list[SM.CueSet]:
     """A break's cue sets in a bank: the whole loop first, then one per marker of its Pool
-    file (the first at sample 0), each running to the next and the last to the end, as the
-    Squid makes them (manual p.14, v108). SquidManager's import would leave a (0, 0, 0) set for
-    a marker at 0, so the sets are made here."""
-    whole = SM.CueSet(0, 0, 2 * frames)
-    starts = sorted({0, *(m for m in markers if 0 <= m < frames)}) if markers else []
-    ends = starts[1:] + [frames]
-    return [whole] + [SM.CueSet(2 * a, 2 * a, 2 * b) for a, b in zip(starts, ends, strict=True)]
+    file (squid_meta.break_cue_sets, which the Pool file's own busy chunk carries too)."""
+    return SM.break_cue_sets(frames, markers)
 
 
 def hit_cues(lengths) -> list[SM.CueSet]:
@@ -394,16 +594,26 @@ def channel(template: Template, ch: int, frames: int, cues=None) -> SM.SquidChan
     if "filter" in c:
         s.filter_type = FILTERS[c["filter"]]
         s.filter_frequency = filter_raw(c.get("filter_frequency", 99))
-    for inp, a in template.cv.items():
-        if ch in a["to"]:
-            for p, depth in a.items():
-                if p != "to":
-                    s.cv[(inp - 1, PARAMS[p])] = SM.CvAssign(
-                        True, 0, depth if depth > 0 else 100 - depth)
+    for inp, alist in template.cv.items():
+        for a in alist:
+            if ch in a["to"]:
+                for p, depth in a.items():
+                    if p != "to":
+                        s.cv[(inp - 1, PARAMS[p])] = SM.CvAssign(
+                            True, 0, depth if depth > 0 else 100 - depth)
     return s
 
 
 # --- names ----------------------------------------------------------------------------------
+
+def channel_name(role: str, ch: int, pool_name: str, tempo: float | None = None) -> str:
+    """A bank channel's file name: its role's letter and channel, a break's tempo, then the
+    Pool file's name ("B1_174_Amen.wav", "S3_Snare_05.wav"), so the 8 characters the Squid
+    shows (p.22) differ for every channel of a bank and say what it holds. ASCII, as the Pool
+    names are; two channels never differ in case alone."""
+    head = f"{ROLE_LETTER[role]}{ch}_" + (f"{int(round(tempo))}_" if role == "break" and tempo else "")
+    return head + pool_name
+
 
 def _shown(name: str, is_file: bool, shown: int) -> str:
     return (Path(name).stem if is_file else name)[:shown].casefold()
@@ -444,7 +654,7 @@ def alike_note(rels, shown: int, what: str) -> str | None:
 # --- writing --------------------------------------------------------------------------------
 
 def _slot(t: Template, ch: int, paths: list[str], stage: Path, pool: dict[str, str], markers_of,
-          max_frames: int):
+          max_frames: int, tempo: float | None = None):
     """(samples, cue sets, file name) of one bank channel from its Pool files, max_frames at
     most: one file cut there, or a kit channel's hits end to end."""
     role = t.channels[ch]["role"]
@@ -452,14 +662,15 @@ def _slot(t: Template, ch: int, paths: list[str], stage: Path, pool: dict[str, s
         src = stage / pool[paths[0]]
         samples = SM.read_wav(src)[0][:max_frames]
         cues = break_cues(len(samples), markers_of(src)) if role == "break" else None
-        return samples, cues, src.name
+        return samples, cues, channel_name(role, ch, src.name, tempo)
     parts: list = []
     for rel in paths:                           # a kit channel: its hits end to end
         y = SM.read_wav(stage / pool[rel])[0]
         if parts and sum(map(len, parts)) + len(y) > max_frames:
             break
         parts.append(y[:max_frames])
-    return np.concatenate(parts), hit_cues(map(len, parts)), Path(pool[paths[0]]).name
+    return (np.concatenate(parts), hit_cues(map(len, parts)),
+            channel_name(role, ch, Path(pool[paths[0]]).name, tempo))
 
 
 def max_frames(device) -> int:
@@ -472,11 +683,17 @@ def max_frames(device) -> int:
 
 
 def write_banks(master, stage, pool: dict[str, str], device, log=print, templates=None,
-                budget=None) -> dict:
+                budget=None, scenes=None, rated=None, held=frozenset()) -> dict:
     """Every template's bank set into stage (the render being written), from the Pool files
     it already holds (pool: {master path: render path}). budget: the bytes the banks may take
     (render's --max-mb, less the Pool's files); the bank that would pass it is left out with
-    every one after it, and a line says so. Returns {sets, banks, files, mb}."""
+    every one after it, and a line says so. scenes: the scenes lock to start from
+    (squid_scenes.load), rated: the sources rated Keep (squid_scenes.rated()), held: the master
+    paths --max-mb left out of the Pool (a locked scene's pick of one stays locked). Returns
+    {sets, banks, files, mb, scenes}, scenes the lock of the scene banks written: a scenes set
+    the budget or the master left out keeps its locked scenes, and so do locked scenes past a
+    lowered `banks`."""
+    from . import squid_scenes
     if templates is None:
         path = templates_path()
         log(f"  bank set templates: {path}")
@@ -487,22 +704,37 @@ def write_banks(master, stage, pool: dict[str, str], device, log=print, template
     sets = banks = files = size = 0
     alike_banks = []
     spent = None                # the first bank the budget left out
+    new_lock = squid_scenes.new_lock(device.device_id)
+    tempo_of = dict(breaks(man, set(pool)))     # a break channel's name carries its own tempo
     for t in templates:
         if spent:
-            break
-        filled = fill(t, man, set(pool))
+            if t.scenes and squid_scenes.pinned(scenes, t):
+                new_lock["sets"][t.set] = squid_scenes.pinned(scenes, t)
+            continue
+        picks: list = []
+        filled: list[Bank]
+        if t.scenes:
+            got = squid_scenes.fill(t, man, set(pool), squid_scenes.pinned(scenes, t),
+                                    squid_scenes.rated() if rated is None else rated, log,
+                                    held=held)
+            filled, picks = list(got), [s.keys for s in got]
+        else:
+            filled = fill(t, man, set(pool), log)
         if not filled:
             log(f"  {t.folder}: nothing in the master fills a bank")
+            if t.scenes and squid_scenes.pinned(scenes, t):
+                new_lock["sets"][t.set] = squid_scenes.pinned(scenes, t)
             continue
         empty: dict[int, int] = {}
         kept = 0
         for n, bank in enumerate(filled, 1):
             bdir = stage / t.folder / f"{SF.BANK_PREFIX}{n}"
             bdir.mkdir(parents=True)
-            (bdir / SF.INFO_TXT).write_bytes(f"{t.bank} {n:02d}".encode("ascii"))
+            (bdir / SF.INFO_TXT).write_bytes(t.bank_name(n, bank.tempo).encode("ascii"))
             names, n_files, n_bytes = [], 0, 0
-            for ch, paths in bank.items():
-                samples, cues, name = _slot(t, ch, paths, stage, pool, SM.wav_markers, room)
+            for ch, paths in bank.chans.items():
+                samples, cues, name = _slot(t, ch, paths, stage, pool, SM.wav_markers, room,
+                                            tempo_of.get(paths[0], bank.tempo))
                 dest = bdir / str(ch) / name
                 dest.parent.mkdir()
                 SM.write_wav(dest, samples, channel(t, ch, len(samples), cues))
@@ -510,7 +742,7 @@ def write_banks(master, stage, pool: dict[str, str], device, log=print, template
                 n_files += 1
                 n_bytes += os.path.getsize(dest)
             for ch in range(1, SF.CHANNELS + 1):   # an unused one empty, at the bank's top
-                if ch not in bank:              # (p.22's Chan-00x), so a LOAD clears the last bank's
+                if ch not in bank.chans:        # (p.22's Chan-00x), so a LOAD clears the last bank's
                     dest = bdir / SF.CHANNEL_FILE.format(ch)
                     SM.write_wav(dest, np.zeros(0, np.int16), empty_channel(ch))
                     n_files += 1
@@ -521,10 +753,13 @@ def write_banks(master, stage, pool: dict[str, str], device, log=print, template
                 break
             files, size, kept = files + n_files, size + n_bytes, kept + 1
             for chan in t.channels:
-                if chan not in bank:
+                if chan not in bank.chans:
                     empty[chan] = empty.get(chan, 0) + 1
             if device.shown_name_length and alike(names, device.shown_name_length):
                 alike_banks.append(f"{t.folder}/{SF.BANK_PREFIX}{n}")
+        if t.scenes:                    # a locked scene the budget or banks left out stays
+            old = squid_scenes.pinned(scenes, t)
+            new_lock["sets"][t.set] = picks[:kept] + old[kept:]
         if not kept:
             (stage / t.folder).rmdir()
             continue
@@ -540,4 +775,5 @@ def write_banks(master, stage, pool: dict[str, str], device, log=print, template
         log(f"  WARN {len(alike_banks):,} bank{' holds' if len(alike_banks) == 1 else 's hold'} names that "
             f"look alike in the {device.shown_name_length} characters the device shows "
             f"(e.g. {alike_banks[0]})")
-    return dict(sets=sets, banks=banks, files=files, mb=size / 1024 / 1024)
+    return dict(sets=sets, banks=banks, files=files, mb=size / 1024 / 1024,
+                scenes=new_lock if new_lock["sets"] else None)

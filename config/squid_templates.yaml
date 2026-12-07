@@ -1,88 +1,99 @@
-# The Squid Salmple's bank templates. `fourier render squid_salmple` writes one bank set per
-# template beside the stick's default set, ALM022/Set <set>/Bank N/<channel>/<file>.wav with
-# an info.txt naming the bank (packs/squid.py). Each channel starts from the settings
-# SquidManager gives a new sample (devices/squid_meta.SquidChannel.new) at speed 32750, the
-# module's own, and a template changes
-# only what it lists here. A channel a template doesn't list, or the master can't fill, is an
-# empty file at the bank's top, Bank N/chan-00N.wav, with no numbered folder (manual p.22's
-# fallback): no audio and a default busy chunk, the way the module's own saves hold one.
+# The Squid Salmple's bank sets. `fourier render squid_salmple` writes one bank set per
+# template beside the stick's default set, ALM022/Set <set>/Bank N/<channel>/<file>.wav with an
+# info.txt naming the bank (packs/squid.py). Every set uses one channel layout and one CV map,
+# so a channel and a CV input do the same whatever bank is loaded, and a channel loaded alone
+# from a parts bank (LOAD 1) lands in the same slot of a scene. The layout follows the
+# Squid's output pairs (manual p.16: a channel moves only to its neighbour within its group of
+# four). Outputs 1 to 6 are drum bus material; 7+8 is the melodic pair, patched apart from it:
 #
-#   set       the bank set's folder after "Set ": "F-" and at most 6 more ASCII characters
-#             (8 in all, manual p.20; "Set F-*" is the folder pattern sync owns)
-#   bank      info.txt's bank name, before the bank's number: "JNGL 03" (8 characters in all)
-#   channels  channel 1 to 8:
-#     role    what fills it, bank by bank:
-#               break  a DRUMLOOPS loop; a bank's breaks share one tempo (their bars'); cue
-#                      set 0 is the whole loop, one set per beat after it
-#               kick, snare, hat  one 00_KITS kit per bank (snare: a clap when the kit has
-#                      none; hat: the closed one first), with up to 7 more hits of its family
-#                      after it, each hit a cue set
-#               tonal  a SYNTH, STABS or PIANO one-shot whose pitch the build knows, tuned to C;
-#                      a bank's come from one family
-#               stab   such a STABS one-shot, else a chord, else a SYNTH or PIANO one, in turn
+#   out 1+2   1 break A   2 break B     choke each other; cue set 0 the whole loop, then a beat each
+#   out 3+4   3 hit A     4 hit B       a kit: snare (or clap), then its clap, toms and percs;
+#                                       closed hat, then its open hat and cymbal; up to 8 hits a
+#                                       channel, a random one on each trigger
+#   out 5+6   5 kick      6 vox         the kit's kick, then kicks of its family, each a cue set
+#                                       (the first plays; pick another on the module); VOX
+#   out 7+8   7 texture   8 tonal       PADS and FX; one-shots tuned to C, chromatic, low-pass
+#
+# Each channel starts from the settings SquidManager gives a new sample
+# (devices/squid_meta.SquidChannel.new) at speed 32750, the module's own, and the layout changes
+# only what it lists. A channel a set doesn't fill, or the master can't, is an empty file at
+# the bank's top, Bank N/chan-00N.wav, with no numbered folder (manual p.22's fallback): no
+# audio and a default busy chunk, the way the module's own saves hold one.
+#
+#   layout    channel 1 to 8:
+#     role    what fills it:
+#               break    a DRUMLOOPS loop; a bank's breaks share one tempo, the one their bars
+#                        are counted at
+#               kick, snare, hat  one 00_KITS kit's hits (packs/squid.py), each a cue set
+#               tonal    a SYNTH, STABS or PIANO one-shot whose pitch the build knows, tuned to
+#                        C; with two tonal channels, a bank's come from one family
+#               vox      a VOX file
+#               texture  a PADS or FX file
+#               stab     a STABS one-shot, else a chord, else a SYNTH or PIANO one, in turn
 #     choke   the channel this one stops when it plays. The Squid gives each channel one
-#             choke target and has no choke group: Jungle's 1 and 2 stop each other, a true
-#             pair; Breaks 5's ring (1 stops 2, 2 stops 3, 3 stops 4, 4 stops 5, 5 stops 1)
-#             stops only the next channel, so 1 and 3, say, can still sound together.
+#             choke target and has no choke group: 1 and 2 stop each other, a true pair.
 #     flags   cue_random: a random cue set on each trigger (also cue_stepped, no_gate)
 #     quant   chromatic (and the Squid's other scales; channels 6 to 8 only)
 #     filter  lp, bp, notch or hp (low, band, notch, high), and filter_frequency 0 to 99 (the panel's)
-#   cv        CV input 1 to 3: `to`, the channels it drives, and a depth for each parameter,
-#             -99 to 99 (minus inverts it). The parameters: bits, rate, level, decay, speed,
-#             loop_mode, reverse, start_cue, end_cue, loop_cue, attack, cue_set, e_trig,
-#             filter_frequency, filter_resonance, pitch_shift.
+#   cv        CV input 1 to 3: `to`, the layout channels it drives, and a depth for each
+#             parameter, -99 to 99 (minus inverts it), or a list of such. The parameters: bits,
+#             rate, level, decay, speed, loop_mode, reverse, start_cue, end_cue, loop_cue,
+#             attack, cue_set, e_trig, filter_frequency, filter_resonance, pitch_shift. A set
+#             takes the assignments on the channels it fills.
+#   a set     set: the bank set's folder after "Set ": "F-" and at most 6 more ASCII
+#             characters (8 in all, manual p.20; "Set F-*" is the folder pattern sync owns)
+#             bank: info.txt's name before the bank's number, 8 characters in all; {tempo} is
+#             the bank's tempo: "S{tempo}" names a bank "S174 03"
+#             channels: the layout's channels it fills (or a mapping of its own, as `layout`,
+#             with its own cv)
+#             scenes: true fills every channel with parts that go together and keeps the picks
+#             across releases (the scenes lock, packs/squid_scenes.py); banks: how many
+#             (default 16; a parts bin's default is 99, the most a set holds); bands: the
+#             tempo ranges a scenes set spreads its banks over
 #
-# The depths are a moderate first guess: the owner's notes say what each input does and leave
-# out how far. Speed and pitch_shift act on channels 1 to 5 only, quant on 6 to 8 (manual p.8-9).
+# The CV map keeps CV 1 and CV 2 the same in every set and leaves CV 3 free for a jam's own
+# assignments, which add up with any already there (v88). The tonal filter and decay belong on
+# Axon-2 inputs, left unassigned until which input is which slot is checked on the module.
+# Depths are a moderate first guess. Speed and pitch_shift act on channels 1 to 5 only, quant
+# on 6 to 8 (manual p.8-9).
 
-Jungle:
-  set: F-Jungle
-  bank: JNGL
-  channels:
-    1: {role: break, choke: 2}
-    2: {role: break, choke: 1}
-  cv:
-    1: {to: [1, 2], bits: 30, rate: 30, decay: 40}       # the fill macro
-    2: {to: [1, 2], cue_set: 99}                          # cue set select, 0-5 V over all of them
-    3: {to: [1, 2], speed: -25, pitch_shift: 25}         # toward half time
+layout:
+  1: {role: break, choke: 2}
+  2: {role: break, choke: 1}
+  3: {role: snare, flags: [cue_random]}
+  4: {role: hat, flags: [cue_random]}
+  5: {role: kick}
+  6: {role: vox}
+  7: {role: texture}
+  8: {role: tonal, quant: chromatic, filter: lp, filter_frequency: 60}
 
-Kit:
+cv:
+  1:                                                    # the fill macro: rising CV crunches and
+    - {to: [1, 2], bits: 30, rate: 30, decay: 40}       # shortens break channels (decay shortens as
+    - {to: [3, 4], decay: 40}                           # it rises, p.11) and makes the kit sparser;
+                                                        # the kick stays as it is
+  2: {to: [1, 2], cue_set: 99}                          # cue set select, 0-5 V over all of them
+  # CV 3: free
+
+Scenes:
+  set: F-Scene
+  bank: "S{tempo}"
+  scenes: true
+  banks: 16
+  bands: [[85, 100], [125, 140], [160, 175]]
+  channels: [1, 2, 3, 4, 5, 6, 7, 8]
+
+Breaks:
+  set: F-Brk
+  bank: "B{tempo}"
+  channels: [1, 2]
+
+Kits:
   set: F-Kit
   bank: KIT
-  channels:
-    3: {role: kick, flags: [cue_random]}
-    4: {role: snare, flags: [cue_random]}
-    5: {role: hat, flags: [cue_random]}
-  cv:
-    1: {to: [3, 4, 5], decay: 40}
-    3: {to: [3, 4, 5], pitch_shift: 10}                  # pitch drift
-    # CV 2: free (the random cue set is a channel flag)
+  channels: [3, 4, 5]
 
-Melodic:
-  set: F-Melody
-  bank: MELO
-  channels:
-    6: {role: tonal, quant: chromatic, filter: lp, filter_frequency: 60}
-    7: {role: tonal, quant: chromatic, filter: lp, filter_frequency: 60}
-    8: {role: tonal, quant: chromatic, filter: lp, filter_frequency: 60}
-  cv:
-    1: {to: [6, 7, 8], filter_frequency: 39}             # opens the filter all the way at 5 V
-    2: {to: [6, 7, 8], decay: 40}
-    # CV 3: free
-
-Breaks 5:
-  set: F-Brk5
-  bank: BRK5
-  channels:
-    1: {role: break, choke: 2}
-    2: {role: break, choke: 3}
-    3: {role: break, choke: 4}
-    4: {role: break, choke: 5}
-    5: {role: break, choke: 1}
-    6: {role: stab}
-    7: {role: stab}
-    8: {role: stab}
-  cv:
-    1: {to: [1, 2, 3, 4, 5], bits: 30, rate: 30, decay: 40}
-    2: {to: [1, 2, 3, 4, 5], cue_set: 99}
-    3: {to: [1, 2, 3, 4, 5], speed: -25, pitch_shift: 25}
+Tones:
+  set: F-Tone
+  bank: TONE
+  channels: [6, 7, 8]

@@ -132,7 +132,7 @@ class DeviceProfile:
     # whole card folder.
     roots: list[str] | None = None
     shown_name_length: int | None = None  # the characters of a name the device shows
-    bank_sets: bool = False           # the Squid Salmple's template banks (packs/squid.py), synced
+    bank_sets: bool = False           # the Squid Salmple's bank sets (packs/squid.py), synced
     #                                   into the bank set and bank folders a sync made (safety.py)
     # audio
     sample_rate: int = 44100

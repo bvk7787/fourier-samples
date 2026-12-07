@@ -1,0 +1,90 @@
+# The package's bank set templates as Fourier 0.2.0 shipped them (F-Jungle, F-Kit on channels
+# 3 to 5, F-Melody, F-Brk5): tests/test_squid_module_sim.py renders a 0.2.0 stick with them.
+
+# The Squid Salmple's bank templates. `fourier render squid_salmple` writes one bank set per
+# template beside the stick's default set, ALM022/Set <set>/Bank N/<channel>/<file>.wav with
+# an info.txt naming the bank (packs/squid.py). Each channel starts from the settings
+# SquidManager gives a new sample (devices/squid_meta.SquidChannel.new) at speed 32750, the
+# module's own, and a template changes
+# only what it lists here. A channel a template doesn't list, or the master can't fill, is an
+# empty file at the bank's top, Bank N/chan-00N.wav, with no numbered folder (manual p.22's
+# fallback): no audio and a default busy chunk, the way the module's own saves hold one.
+#
+#   set       the bank set's folder after "Set ": "F-" and at most 6 more ASCII characters
+#             (8 in all, manual p.20; "Set F-*" is the folder pattern sync owns)
+#   bank      info.txt's bank name, before the bank's number: "JNGL 03" (8 characters in all)
+#   channels  channel 1 to 8:
+#     role    what fills it, bank by bank:
+#               break  a DRUMLOOPS loop; a bank's breaks share one tempo (their bars'); cue
+#                      set 0 is the whole loop, one set per beat after it
+#               kick, snare, hat  one 00_KITS kit per bank (snare: a clap when the kit has
+#                      none; hat: the closed one first), with up to 7 more hits of its family
+#                      after it, each hit a cue set
+#               tonal  a SYNTH, STABS or PIANO one-shot whose pitch the build knows, tuned to C;
+#                      a bank's come from one family
+#               stab   such a STABS one-shot, else a chord, else a SYNTH or PIANO one, in turn
+#     choke   the channel this one stops when it plays. The Squid gives each channel one
+#             choke target and has no choke group: Jungle's 1 and 2 stop each other, a true
+#             pair; Breaks 5's ring (1 stops 2, 2 stops 3, 3 stops 4, 4 stops 5, 5 stops 1)
+#             stops only the next channel, so 1 and 3, say, can still sound together.
+#     flags   cue_random: a random cue set on each trigger (also cue_stepped, no_gate)
+#     quant   chromatic (and the Squid's other scales; channels 6 to 8 only)
+#     filter  lp, bp, notch or hp (low, band, notch, high), and filter_frequency 0 to 99 (the panel's)
+#   cv        CV input 1 to 3: `to`, the channels it drives, and a depth for each parameter,
+#             -99 to 99 (minus inverts it). The parameters: bits, rate, level, decay, speed,
+#             loop_mode, reverse, start_cue, end_cue, loop_cue, attack, cue_set, e_trig,
+#             filter_frequency, filter_resonance, pitch_shift.
+#
+# The depths are a moderate first guess. Speed and pitch_shift act on channels 1 to 5 only, quant on 6 to 8 (manual p.8-9).
+
+Jungle:
+  set: F-Jungle
+  bank: JNGL
+  channels:
+    1: {role: break, choke: 2}
+    2: {role: break, choke: 1}
+  cv:
+    1: {to: [1, 2], bits: 30, rate: 30, decay: 40}       # the fill macro
+    2: {to: [1, 2], cue_set: 99}                          # cue set select, 0-5 V over all of them
+    3: {to: [1, 2], speed: -25, pitch_shift: 25}         # toward half time
+
+Kit:
+  set: F-Kit
+  bank: KIT
+  channels:
+    3: {role: kick, flags: [cue_random]}
+    4: {role: snare, flags: [cue_random]}
+    5: {role: hat, flags: [cue_random]}
+  cv:
+    1: {to: [3, 4, 5], decay: 40}
+    3: {to: [3, 4, 5], pitch_shift: 10}                  # pitch drift
+    # CV 2: free (the random cue set is a channel flag)
+
+Melodic:
+  set: F-Melody
+  bank: MELO
+  channels:
+    6: {role: tonal, quant: chromatic, filter: lp, filter_frequency: 60}
+    7: {role: tonal, quant: chromatic, filter: lp, filter_frequency: 60}
+    8: {role: tonal, quant: chromatic, filter: lp, filter_frequency: 60}
+  cv:
+    1: {to: [6, 7, 8], filter_frequency: 39}             # opens the filter all the way at 5 V
+    2: {to: [6, 7, 8], decay: 40}
+    # CV 3: free
+
+Breaks 5:
+  set: F-Brk5
+  bank: BRK5
+  channels:
+    1: {role: break, choke: 2}
+    2: {role: break, choke: 3}
+    3: {role: break, choke: 4}
+    4: {role: break, choke: 5}
+    5: {role: break, choke: 1}
+    6: {role: stab}
+    7: {role: stab}
+    8: {role: stab}
+  cv:
+    1: {to: [1, 2, 3, 4, 5], bits: 30, rate: 30, decay: 40}
+    2: {to: [1, 2, 3, 4, 5], cue_set: 99}
+    3: {to: [1, 2, 3, 4, 5], speed: -25, pitch_shift: 25}

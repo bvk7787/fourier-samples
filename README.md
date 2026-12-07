@@ -13,7 +13,7 @@ about ten names at a time. Fourier Samples (the `fourier` command) picks the bes
 them into `CATEGORY/family/file.wav` folders named for what they sound like, fixes what would
 bite on the device (DC offset, phase-flipped stereo, clicks, notes a few cents off) and renders
 the result for the Elektron Digitakt 2, the Dirtywave M8 and the ALM Squid Salmple (its Pool and
-template banks). Once a release is on a device its paths stay put, so your projects keep working.
+bank sets). Once a release is on a device its paths stay put, so your projects keep working.
 
 ![fourier demo builds, verifies and renders a master from a generated library](https://github.com/bvk7787/fourier-samples/raw/main/docs/images/demo.svg)
 

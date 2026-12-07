@@ -7,9 +7,23 @@ change the CLI or the config).
 
 ## [Unreleased]
 
+### Breaking changes
+
+- **The Squid Salmple's bank sets are new.** Every set uses one channel layout that follows the module's output pairs (1-2 breaks, 3-4 a kit's snare and hats, 5 its kick and 6 vox, all drum bus material; 7 texture and 8 tonal, the melodic pair) and one CV map (CV 1 the fill macro, CV 2 the cue set of channels 1 and 2, CV 3 free). The sets are `F-Scene` (16 complete scenes over three tempo bands), and the parts bins `F-Brk` (every break, two of one tempo a bank), `F-Kit` (a kit on 3-5) and `F-Tone` (vox, texture and tonal). `F-Jungle`, `F-Melody` and `F-Brk5` are retired, and `F-Kit` keeps channels 3-5 with the kick moved from 3 to 5. On a stick synced with 0.2.0, `fourier sync squid_salmple <stick> --delete` removes the retired sets; a bank the module saved inside one stays whole, and so does its set. Without `--delete` they stay beside the new ones. A templates file of your own keeps working; to use the layout, start a copy from the package's again.
+
+### Added
+
+- **Squid scenes keep their picks across releases.** A release render saves `squid_salmple.scenes.json` beside the device path locks: each scene bank's files by source. The next release keeps them, refills only a channel whose file left the master (from the same role and tempo band, else leaves it empty with a WARNING), and only adds new scenes after the locked ones. A file `--max-mb` leaves out of the Pool, a lowered `banks` or a changed layout doesn't lose a pick: the first two keep it in the lock for the next release with room, and a channel whose role changed is refilled. It's saved with the render, once it's in place; a render of the master reads it and never writes it, and `render squid_salmple --release vN --dry-run` says how many scenes it would keep, refill and add.
+
 ### Changed
 
 - `fourier setup` run from a checkout's uv environment (`uv run`) installs the CLAP software with `uv sync --locked --inexact --extra clap`, the versions in `uv.lock`, where it used `uv pip install` and took the newest. docs/usage.md shows how to run a checkout through uv.
+- `fourier verify` on a Squid stick lists a cue chunk after the audio as INFO, where it warned: ALM's own downloadable banks put it there in loops with markers.
+- **Squid bank channel files are named for what they hold:** role letter, channel and a break's tempo, then the Pool name (`B1_174_Amen.wav`), so the 8 characters the module shows tell a bank's channels apart.
+
+### Fixed
+
+- The Squid's break banks covered the tempos in the master's order, so the 99-bank cap could leave out the 170s, and a tempo's odd break was dropped without a word. `F-Brk` gives every tempo a bank before any gets two, numbers its banks in tempo order, puts an odd break with a near tempo or alone, and says how many breaks didn't fit.
 
 ## [0.2.0] - 2026-12-04
 
