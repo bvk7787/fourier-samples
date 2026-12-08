@@ -1168,11 +1168,10 @@ def _pool_limit(plan: SyncPlan) -> None:
     leave it listing more than SF.POOL_ENTRIES: the folder holding the first root (the
     stick's Pool) and each folder of the render inside the roots. Entries count as the Squid
     lists them (squid_check.pool_listed: folders and WAVs; links left out), less the files and
-    folders this sync's --delete removes (as _set_limit finds them, then by inode) and the
-    "._" twins and stopped copies it sweeps (junk), and a render
+    folders this sync's --delete removes (as _set_limit finds them, then by inode), and a render
     name counts as new when the card can't open it: the card's own lookup decides."""
     from .devices.squid_check import pool_listed
-    going = list(plan.delete) + plan.junk()     # the "._" twins it sweeps count as gone too
+    going = list(plan.delete)
     if plan.pruning or plan.delete:
         going += empty_folders_left(plan.dest, plan.delete + plan.gone, plan.roots,
                                     removable=plan.removable, dry=True, swept=plan.junk())

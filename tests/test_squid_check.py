@@ -285,22 +285,22 @@ def test_cues_between_11_s_and_the_sure_cut_are_a_warning(tmp_path):
     assert [(x.severity, x.rule) for x in C.check(f).findings] == [("ERROR", "marker-past-end")]
 
 
-def test_hidden_wavs_count_toward_a_pool_folders_256(tmp_path):
-    """Whether the Squid lists macOS's '._' files is unknown, so they count; a dot folder
-    doesn't."""
-    assert C.pool_listed("._Acme.wav", False) and C.pool_listed("Acme.WAV", False)
+def test_hidden_wavs_dont_count_toward_a_pool_folders_256(tmp_path):
+    """macOS's '._' twins ride along on FAT, one beside every file a Mac wrote: whether the
+    Squid lists them is unknown, so they don't count (else most Mac-written sticks would stop
+    a sync) and hidden-wav warns about each. A dot folder doesn't count either."""
+    assert not C.pool_listed("._Acme.wav", False) and C.pool_listed("Acme.WAV", False)
     assert not C.pool_listed("._Acme", False) and not C.pool_listed(".Trashes", True)
     full = tmp_path / "ALM022" / "Pool" / "full"
-    for i in range(SF.POOL_ENTRIES - 1):
+    for i in range(SF.POOL_ENTRIES):
         plain(full / f"Acme_{i:03d}.wav", frames=1)
-    (full / "._Acme_000.wav").write_bytes(b"\0\x05\x16\x07")
+        (full / f"._Acme_{i:03d}.wav").write_bytes(b"\0\x05\x16\x07")
     (full / ".Trashes").mkdir()
     r = C.check(tmp_path)
-    assert not [f for f in r.findings if f.rule == "pool-entries"]
-    (full / "._Acme_001.wav").write_bytes(b"\0\x05\x16\x07")
+    assert {f.rule for f in r.findings} == {"hidden-wav"}
+    plain(full / "Acme_256.wav", frames=1)
     r = C.check(tmp_path)
     assert [f.where for f in r.findings if f.rule == "pool-entries"] == ["Pool/full"]
-    assert {f.rule for f in r.findings} == {"pool-entries", "hidden-wav"}
 
 
 def test_no_alm022_folder(tmp_path):

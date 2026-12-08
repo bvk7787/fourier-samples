@@ -401,12 +401,12 @@ def _alike(names, shown, r: Report) -> list[list[str]]:
 
 
 def pool_listed(name: str, is_dir: bool) -> bool:
-    """Whether an entry of a Pool folder counts toward its 256 (manual p21): a folder or a WAV.
-    A WAV counts whatever its name, macOS's '._' files included (research: they ride along on
-    FAT; whether the Squid lists them is unknown, so they count); a folder starting with a dot
-    doesn't (assumed: a system's own, like .Trashes). The sync's 256-entry check
-    (safety._pool_limit) counts with this too."""
-    return not name.startswith(".") if is_dir else name.casefold().endswith(".wav")
+    """Whether an entry of a Pool folder counts toward its 256 (manual p21, v186): a folder or
+    a WAV whose name doesn't start with a dot. Research: macOS writes a '._' twin beside every
+    file it puts on FAT, and whether the Squid lists those is unknown; counting them would
+    stop a sync on most sticks a Mac wrote, so they don't count and hidden-wav warns about
+    them instead. The sync's 256-entry check (safety._pool_limit) counts with this too."""
+    return not name.startswith(".") and (is_dir or name.casefold().endswith(".wav"))
 
 
 def _check_pool(alm: Path, pool: Path, r: Report) -> None:
