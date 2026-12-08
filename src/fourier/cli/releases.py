@@ -758,9 +758,10 @@ def publish(src, root, notes, dry_run, base):
         console.print(f"No master yet at {src}: `fourier build` makes it, then publish saves it "
                       "as a release.", style="red", markup=False, highlight=False)
         raise SystemExit(1)
-    from ..safety import UnsafePath, check_output_place
+    from ..safety import UnsafePath, check_output_place, published_releases
     try:
         check_output_place(root, "the publish root", "publish", masters=(src,))
+        published_releases()        # the record this release joins, read before anything is copied
     except UnsafePath as err:
         console.print(str(err), style="red", markup=False, highlight=False, soft_wrap=True)
         raise SystemExit(1) from None
@@ -858,7 +859,12 @@ def publish(src, root, notes, dry_run, base):
                       f"{'; '.join(_release_problems(reldir)) or 'folder missing'})")
         raise SystemExit(1)
     from ..safety import record_release_path
-    record_release_path(target, f"v{n}")
+    try:
+        record_release_path(target, f"v{n}")
+    except UnsafePath as err:
+        console.print(f"v{n} is in place at {target} but isn't recorded: {err}", style="red",
+                      markup=False, highlight=False, soft_wrap=True)
+        raise SystemExit(1) from None
     open(_os.path.join(reldir, "LATEST.txt"), "w").write(f"v{n}\n")
     from ..packs.releases import describe_counts, manifest_counts
     cnt = sum(len(f) for _, _, f in _os.walk(target))

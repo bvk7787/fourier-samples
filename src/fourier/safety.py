@@ -289,17 +289,15 @@ def published_releases() -> list[Path]:
     try:
         return [Path(e["path"]) for e in json.loads(f.read_text()).get("releases", [])]
     except Exception as e:
-        raise UnsafePath(f"can't read {f} ({e}), which lists the releases Fourier published: "
-                         f"fix or restore it first") from None
+        raise UnsafePath(f"{f}, which lists the releases Fourier published, is damaged ({e}): "
+                         f"restore it from a backup or fix it by hand, then run this again") from None
 
 
 def record_release_path(path, version: str) -> None:
     """Remember a published release's folder, so no build or sync ever writes into it."""
     f = published_record()
-    try:
-        doc = json.loads(f.read_text()) if f.exists() else {}
-    except Exception:
-        doc = {}
+    published_releases()          # a damaged record stops here: rewriting it loses the releases it lists
+    doc = json.loads(f.read_text()) if f.exists() else {}
     p = str(_resolve(path))
     rels = [e for e in doc.get("releases", []) if e.get("path") != p]
     rels.append({"version": version, "path": p})

@@ -1457,6 +1457,19 @@ def test_publish_never_overwrites_a_release(env):
     assert (rel / "v3").read_text() == "a file of yours" and _files(rel / "v1") == v1
 
 
+def test_publish_stops_on_a_damaged_release_record(env):
+    """A releases.json publish can't read stops it before it copies anything, and is left as
+    it was for the user to restore."""
+    m = _master(env.master)
+    assert _run(env, "publish", "--from", str(m)).exit_code == 0
+    f = safety.published_record()
+    damaged = f.read_text()[:-3]
+    f.write_text(damaged)
+    res = _run(env, "publish", "--from", str(m))
+    assert res.exit_code == 1 and "is damaged" in _flat(res.output), res.output
+    assert f.read_text() == damaged and not (env.pub / "releases" / "v2").exists()
+
+
 @pytest.mark.acceptance("A14")
 def test_publish_refuses_an_unverified_master(env, monkeypatch):
     """Publish runs the real verify first, every time: a master that fails it (this one's

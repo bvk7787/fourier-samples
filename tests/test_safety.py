@@ -296,6 +296,18 @@ def test_a_release_is_never_a_master(tmp_path):
         safety.check_master_dir(rel / "KICKS")
 
 
+def test_a_damaged_release_record_is_never_rewritten(tmp_path):
+    """record_release_path on a record it can't read stops, and the record stays as it was:
+    rewriting it would drop every release it lists from the guards."""
+    safety.record_release_path(tmp_path / "a" / "releases" / "v1", "v1")
+    f = safety.published_record()
+    damaged = f.read_text()[:-3]
+    f.write_text(damaged)
+    with pytest.raises(safety.UnsafePath, match="is damaged"):
+        safety.record_release_path(tmp_path / "b" / "releases" / "v2", "v2")
+    assert f.read_text() == damaged
+
+
 def test_a_file_is_never_a_master(tmp_path):
     (tmp_path / "notes.txt").write_text("x")
     with pytest.raises(safety.UnsafePath, match="is a file"):
