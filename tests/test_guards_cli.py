@@ -207,8 +207,9 @@ def test_swap_in_never_deletes_a_user_file(env):
 
 
 def test_swap_in_keeps_the_users_dot_folders(env):
-    """.git or .stfolder in the master, which the files check doesn't count: two builds keep
-    them whole, and still clean the .DS_Store and "._" files beside Fourier's."""
+    """.git or .stfolder in the master, which the files check doesn't count, and dot files
+    (.gitignore, a worktree's .git file, .gitkeep): two builds keep them whole, and still
+    clean the .DS_Store and "._" files beside Fourier's."""
     from fourier.cli.build import _swap_in
     m = _master(env.master, files=(("KICKS", "fam", "k1.wav"), ("KICKS", "fam", "k0.wav")))
     (m / ".git" / "objects").mkdir(parents=True)
@@ -217,12 +218,17 @@ def test_swap_in_keeps_the_users_dot_folders(env):
     (m / ".stfolder").mkdir()
     (m / "KICKS" / ".mine").mkdir()
     (m / "KICKS" / ".mine" / "notes.txt").write_text("mine")
+    (m / ".gitignore").write_text("*.asd\n")
+    (m / "KICKS" / ".gitkeep").write_text("")
+    (m / "KICKS" / "fam" / ".stignore").write_text("x\n")
     (m / "KICKS" / "fam" / ".DS_Store").write_bytes(b"finder")
     (m / "KICKS" / "fam" / "._k1.wav").write_bytes(b"\x00\x05\x16\x07")
-    mine = {k: v for k, v in _files(m).items() if k.startswith((".", "KICKS/.mine"))}
+    mine = {k: v for k, v in _files(m).items() if k.startswith((".", "KICKS/."))
+            or k.endswith(".stignore")}
+    assert {".gitignore", "KICKS/.gitkeep", "KICKS/fam/.stignore"} <= set(mine)
     for files in ((("KICKS", "fam", "k0.wav"),), (("KICKS", "fam", "k2.wav"),)):
         _swap_in(str(_master(Path(str(m) + ".next"), files=files)), str(m))
-        assert {k: v for k, v in _files(m).items() if k.startswith((".", "KICKS/.mine"))} == mine
+        assert {k: v for k, v in _files(m).items() if k.startswith((".", "KICKS/.")) or k.endswith(".stignore")} == mine
         assert (m / ".stfolder").is_dir()
     assert not (m / "KICKS" / "fam" / ".DS_Store").exists()
     assert not (m / "KICKS" / "fam" / "._k1.wav").exists()
@@ -1468,6 +1474,27 @@ def test_publish_stops_on_a_damaged_release_record(env):
     res = _run(env, "publish", "--from", str(m))
     assert res.exit_code == 1 and "is damaged" in _flat(res.output), res.output
     assert f.read_text() == damaged and not (env.pub / "releases" / "v2").exists()
+
+
+def test_a_release_publish_cant_record_is_never_put_in_place(env, monkeypatch):
+    """The record of published releases fails last (damaged while publish copied): the
+    release isn't put in place unguarded, LATEST still names the last one, and the next
+    publish takes its place."""
+    m = _master(env.master)
+    assert _run(env, "publish", "--from", str(m)).exit_code == 0
+    real = safety.record_release_path
+
+    def damaged(path, version):
+        raise safety.UnsafePath("the record is damaged")
+    monkeypatch.setattr(safety, "record_release_path", damaged)
+    res = _run(env, "publish", "--from", str(m))
+    rel = env.pub / "releases"
+    assert res.exit_code == 1 and "v2 wasn't put in place" in _flat(res.output), res.output
+    assert not (rel / "v2").exists() and (rel / "LATEST.txt").read_text() == "v1\n"
+    monkeypatch.setattr(safety, "record_release_path", real)
+    assert _run(env, "publish", "--from", str(m)).exit_code == 0
+    assert (rel / "v2").is_dir() and (rel / "LATEST.txt").read_text() == "v2\n"
+    assert [e["version"] for e in json.loads(safety.published_record().read_text())["releases"]][-1] == "v2"
 
 
 @pytest.mark.acceptance("A14")

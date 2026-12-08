@@ -847,6 +847,15 @@ def publish(src, root, notes, dry_run, base):
     # or sync ever writes into it (fourier/safety.py)
     _mp = _os.path.join(partial, "manifest.json")
     manifests.write(_mp, dict(man, release=f"v{n}", **({"notes": notes} if notes else {})))
+    # recorded before it's put in place, so a release in place is always a guarded one
+    from ..safety import record_release_path
+    try:
+        record_release_path(target, f"v{n}")
+    except UnsafePath as err:
+        console.print(f"v{n} wasn't put in place: {err}. Its copy stays in {partial}, which the "
+                      f"next publish replaces.", style="red", markup=False, highlight=False,
+                      soft_wrap=True)
+        raise SystemExit(1) from None
     _os.remove(_os.path.join(partial, PUBLISH_MARK))
     _os.rename(partial, target)
     stop_note(None)
@@ -858,13 +867,6 @@ def publish(src, root, notes, dry_run, base):
         console.print(f"[red]v{n} isn't in place after publishing[/red] ({got} of {want} files; "
                       f"{'; '.join(_release_problems(reldir)) or 'folder missing'})")
         raise SystemExit(1)
-    from ..safety import record_release_path
-    try:
-        record_release_path(target, f"v{n}")
-    except UnsafePath as err:
-        console.print(f"v{n} is in place at {target} but isn't recorded: {err}", style="red",
-                      markup=False, highlight=False, soft_wrap=True)
-        raise SystemExit(1) from None
     open(_os.path.join(reldir, "LATEST.txt"), "w").write(f"v{n}\n")
     from ..packs.releases import describe_counts, manifest_counts
     cnt = sum(len(f) for _, _, f in _os.walk(target))

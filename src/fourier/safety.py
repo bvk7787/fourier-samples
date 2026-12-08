@@ -778,11 +778,12 @@ def inside_card(path, dest) -> bool:
     return real == root or real.startswith(root.rstrip(os.sep) + os.sep)
 
 
-def check_no_linked_folders(dest, rels) -> None:
+def check_no_linked_folders(dest, rels, fold: bool = False) -> None:
     """Refuse a sync when a folder on the card that holds one of rels (files it writes,
     relative to dest) opens another folder: a link to one off the card, or elsewhere on it.
-    A copy into it would write over files the sync never looked at. A link to the same path
-    in another case opens what a card that ignores case opens, and passes."""
+    A copy into it would write over files the sync never looked at. fold: the card ignores
+    case (ignores_case), so a link to the same path in another spelling opens what the card
+    itself opens, and passes; on a card that doesn't, it's another folder."""
     root = os.path.realpath(dest)
     seen: set[str] = set()
     for rel in sorted(rels):
@@ -796,8 +797,9 @@ def check_no_linked_folders(dest, rels) -> None:
             if not os.path.lexists(p):
                 break                           # made by the copy, as a real folder
             real = os.path.realpath(p)
+            there = Path(os.path.relpath(real, root)).as_posix()
             if not (inside_card(p, dest)
-                    and name_key(Path(os.path.relpath(real, root)).as_posix()) == name_key(f)):
+                    and (there == f or fold and name_key(there) == name_key(f))):
                 raise UnsafePath(f"{p} on the card is a link to {real}, so the sync would write "
                                  f"its files there: replace the link with a real folder, or "
                                  f"remove it, and sync again")
@@ -1123,7 +1125,7 @@ def plan_sync(device_id: str, render_dir, rendered: dict, dest, volume, delete: 
         saved = {plan.key(b) for b in plan.saved_banks}
         plan.gone = sorted(k for k in plan.known if k not in on_card and name_key(k) not in folded
                            and plan.key(bank_of(k) or "") not in saved)
-    check_no_linked_folders(dest, [plan.card_names.get(r, r) for r in plan.copy])
+    check_no_linked_folders(dest, [plan.card_names.get(r, r) for r in plan.copy], plan.fold)
     if bank_sets:
         _set_limit(plan)
         _pool_limit(plan)
@@ -1166,10 +1168,11 @@ def _pool_limit(plan: SyncPlan) -> None:
     leave it listing more than SF.POOL_ENTRIES: the folder holding the first root (the
     stick's Pool) and each folder of the render inside the roots. Entries count as the Squid
     lists them (squid_check.pool_listed: folders and WAVs; links left out), less the files and
-    folders this sync's --delete removes (as _set_limit finds them, then by inode), and a render
+    folders this sync's --delete removes (as _set_limit finds them, then by inode) and the
+    "._" twins and stopped copies it sweeps (junk), and a render
     name counts as new when the card can't open it: the card's own lookup decides."""
     from .devices.squid_check import pool_listed
-    going = list(plan.delete)
+    going = list(plan.delete) + plan.junk()     # the "._" twins it sweeps count as gone too
     if plan.pruning or plan.delete:
         going += empty_folders_left(plan.dest, plan.delete + plan.gone, plan.roots,
                                     removable=plan.removable, dry=True, swept=plan.junk())

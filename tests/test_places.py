@@ -91,6 +91,10 @@ def test_output_folders_are_whole_paths(toml, monkeypatch, tmp_path):
     toml('[output]\nmaster = "Curated"\n')
     rows = D.check_output()
     assert rows[0][0] == D.FAIL and "[output] master = 'Curated' is a relative path" in rows[0][2]
+    for key in ("publish", "renders"):                  # each folder doctor names
+        toml(f'[output]\nmaster = "~/M"\n{key} = "R"\n')
+        rows = D.check_output()
+        assert rows[0][0] == D.FAIL and f"[output] {key} = 'R' is a relative path" in rows[0][2]
 
 
 def test_devices_and_the_sononym_db(toml, tmp_path):

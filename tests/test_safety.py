@@ -236,6 +236,43 @@ def test_a_sync_refuses_a_linked_folder_in_its_roots(tmp_path, linked, on_card):
     assert plan.copy == ["Pool/Fourier/01_KICKS/a.wav"]
 
 
+@pytest.mark.parametrize("theirs, link", [("01_kicks", "01_KICKS"), ("Straße", "Strasse")])
+def test_a_link_to_another_spelling_is_another_folder_on_a_card_that_keeps_case(
+        tmp_path, theirs, link, monkeypatch):
+    """A card that tells case apart: a link to the same name in another spelling opens a
+    different folder, the user's, so the sync stops before writing over its files. On a card
+    that ignores case, the link opens what the card opens under either name, and passes."""
+    import os
+    render, card = tmp_path / "render", tmp_path / "card"
+    files = {f"{link}/a.wav": [1, "x"]}
+    (card / theirs).mkdir(parents=True)
+    (card / theirs / "a.wav").write_bytes(b"theirs")
+    os.symlink(theirs, card / link)
+    monkeypatch.setattr(safety, "ignores_case", lambda *a: False)
+    with pytest.raises(safety.UnsafePath, match="is a link to"):
+        safety.plan_sync("m8_tracker", render, files, card, tmp_path)
+    monkeypatch.setattr(safety, "ignores_case", lambda *a: True)
+    safety.plan_sync("m8_tracker", render, files, card, tmp_path)
+    assert (card / theirs / "a.wav").read_bytes() == b"theirs"
+
+
+@pytest.mark.parametrize("twins", [False, True])
+def test_a_pool_folders_count_leaves_out_the_twins_the_sync_sweeps(tmp_path, twins):
+    """A Pool folder holding 200 WAVs, each maybe with the "._" twin macOS wrote: the render
+    adds one. The twins are swept by this sync, so they don't count toward the 256."""
+    render, card = tmp_path / "render", tmp_path / "stick"
+    d = card / "Pool" / "Fourier" / "01_KICKS"
+    d.mkdir(parents=True)
+    files = {f"Pool/Fourier/01_KICKS/k{i:03}.wav": [1, "x"] for i in range(201)}
+    for i in range(200):
+        (d / f"k{i:03}.wav").write_bytes(b"x")
+        if twins:
+            (d / f"._k{i:03}.wav").write_bytes(b"\x00\x05\x16\x07" + bytes(60))
+    plan = safety.plan_sync("squid_salmple", render, files, card, tmp_path,
+                            roots=("Pool/Fourier",), bank_sets=True)
+    assert len(plan.junk()) == (200 if twins else 0)
+
+
 def test_a_copy_that_stops_leaves_its_files_pending_until_a_sync_finishes(tmp_path):
     """Before copying, record_sync records each file it will copy as pending, with the
     render's [size, mtime, md5]; the card file is then either the old one or the render's,

@@ -213,8 +213,8 @@ def _load_templates(path: Path) -> list[Template]:
             raise TemplateError(f"{where}: set {sname!r}: 1 to {SF.SET_NAME_MAX} ASCII characters")
         if FAT_BAD.search(sname):
             raise TemplateError(f"{where}: set {sname!r}: a FAT32 stick can't hold that name (no "
-                                f"\\ / : * ? \" < > | or control characters, no dot or space "
-                                f"at the end)")
+                                f"\\ / : * ? \" < > | or control characters, and no trailing dot "
+                                f"or space)")
         if sname.casefold() in folders:
             raise TemplateError(f"{where}: set {sname!r} is another template's")
         folders.add(sname.casefold())
@@ -558,9 +558,9 @@ def fill(template: Template, man: dict, have, log=None) -> list[Bank]:
         for role, pool in pools.items():
             if i < len(pool):
                 bank.chans.update(zip(role_chans[role], ([p] for p in pool[i])))
-        chans = role_chans.get("stab", [])
-        for j, ch in enumerate(chans[:len(st)]):
-            bank.chans[ch] = [st[(i * len(chans) + j) % len(st)]]
+        stab_chs = role_chans.get("stab", [])
+        for j, ch in enumerate(stab_chs[:len(st)]):
+            bank.chans[ch] = [st[(i * len(stab_chs) + j) % len(st)]]
         bank.chans = dict(sorted(bank.chans.items()))
     for line in said:
         if log:

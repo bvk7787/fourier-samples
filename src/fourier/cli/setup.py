@@ -1315,9 +1315,10 @@ def check_devices(devices: list[str]) -> list[tuple]:
 
 
 def check_output() -> list[tuple]:
-    from ..places import PlacesError, master_dir, publish_root
+    from ..places import PlacesError, master_dir, publish_root, renders_dir
     try:
-        where = (("master", master_dir()), ("publish root", publish_root()))
+        where = (("master", master_dir()), ("publish root", publish_root()),
+                 ("renders", renders_dir()))
     except PlacesError as e:
         return [(FAIL, "output", str(e))]
     out = []
