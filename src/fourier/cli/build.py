@@ -1333,7 +1333,8 @@ def _swap_in(build_dir, out_dir, resume=None):
 
 def _sync_into(build_dir, out_dir) -> dict:
     """_swap_in's update of the master from the build, manifest.json last (it says which
-    files are Fourier's). Running it again after it stopped finishes the same update."""
+    files are Fourier's). A dot folder the build doesn't have is left as it is. Running it
+    again after it stopped finishes the same update."""
     import filecmp as _fc
     import os as _os
     new_files, n = set(), dict(same=0, changed=0, added=0, removed=0)
@@ -1373,12 +1374,19 @@ def _sync_into(build_dir, out_dir) -> dict:
                 continue
             n["changed" if had else "added"] += 1
             put(src, dst, f)
-    for root, dirs, files in _os.walk(out_dir, topdown=False):
+    walked = []
+    for root, dirs, files in _os.walk(out_dir):
+        # a dot folder the build doesn't have is the user's (.git, .stfolder): never entered
+        rel_root = _os.path.relpath(root, out_dir)
+        dirs[:] = [d for d in dirs if not d.startswith(".")
+                   or _os.path.isdir(_os.path.join(build_dir, rel_root, d))]
+        walked.append(root)
         for f in files:
-            rel = _os.path.normpath(_os.path.relpath(_os.path.join(root, f), out_dir))
+            rel = _os.path.normpath(_os.path.join(rel_root, f))
             if rel not in new_files:
                 _os.remove(_os.path.join(root, f))
                 n["removed"] += 1
+    for root in reversed(walked):           # a folder after the ones in it
         if root != out_dir and not _os.listdir(root):
             _os.rmdir(root)
     src, dst = _os.path.join(build_dir, "manifest.json"), _os.path.join(out_dir, "manifest.json")

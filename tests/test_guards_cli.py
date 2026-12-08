@@ -206,6 +206,29 @@ def test_swap_in_never_deletes_a_user_file(env):
     assert Path(str(m) + ".prev").exists() and not nxt.exists()
 
 
+def test_swap_in_keeps_the_users_dot_folders(env):
+    """.git or .stfolder in the master, which the files check doesn't count: two builds keep
+    them whole, and still clean the .DS_Store and "._" files beside Fourier's."""
+    from fourier.cli.build import _swap_in
+    m = _master(env.master, files=(("KICKS", "fam", "k1.wav"), ("KICKS", "fam", "k0.wav")))
+    (m / ".git" / "objects").mkdir(parents=True)
+    (m / ".git" / "config").write_text("[core]\n")
+    (m / ".git" / "objects" / "ab").write_bytes(b"blob")
+    (m / ".stfolder").mkdir()
+    (m / "KICKS" / ".mine").mkdir()
+    (m / "KICKS" / ".mine" / "notes.txt").write_text("mine")
+    (m / "KICKS" / "fam" / ".DS_Store").write_bytes(b"finder")
+    (m / "KICKS" / "fam" / "._k1.wav").write_bytes(b"\x00\x05\x16\x07")
+    mine = {k: v for k, v in _files(m).items() if k.startswith((".", "KICKS/.mine"))}
+    for files in ((("KICKS", "fam", "k0.wav"),), (("KICKS", "fam", "k2.wav"),)):
+        _swap_in(str(_master(Path(str(m) + ".next"), files=files)), str(m))
+        assert {k: v for k, v in _files(m).items() if k.startswith((".", "KICKS/.mine"))} == mine
+        assert (m / ".stfolder").is_dir()
+    assert not (m / "KICKS" / "fam" / ".DS_Store").exists()
+    assert not (m / "KICKS" / "fam" / "._k1.wav").exists()
+    assert sorted(p for p in _files(m) if p.endswith(".wav")) == ["KICKS/fam/k2.wav"]
+
+
 def _old_and_new(env):
     """A master (k1) and a verified build in .next that drops k1 and adds k2."""
     m = _master(env.master, files=(("KICKS", "fam", "k1.wav"), ("KICKS", "fam", "k0.wav")))
