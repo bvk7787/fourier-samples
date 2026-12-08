@@ -76,7 +76,7 @@ paths:
 | `audio.cue_sets` | gives breaks (`DRUMLOOPS`, `SLICE`) `cue ` markers on their beat grid, at most this many cue sets |
 | `audio.max_slices` | leaves out of the `SLICE` set the loops whose 16th-note grid needs more slices |
 | `paths.card_dir`, `root` | puts the render there on the card (`fourier sync`); `root` is also the render's folder inside `<renders>/<device>` |
-| `paths.folder_depth` | 2: `CATEGORY/family/file`; 1: `CATEGORY/family__file` |
+| `paths.folder_depth` | 2: `CATEGORY/family/file`; 1: `CATEGORY/family__file`. `root` counts as one level, so a profile with `root` needs 2 or more |
 | `paths.files_per_folder` | continues a full folder in numbered siblings (`punchy`, `punchy-2`, ...); `null`: no limit |
 | `paths.max_path_length` | the build sizes the master's names for it when the device is in `devices`; otherwise the render shortens what doesn't fit (below) |
 | `paths.max_name_length` | cuts a longer file or folder name in the middle (a cut that makes two names equal adds `_2`) |
