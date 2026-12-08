@@ -215,6 +215,27 @@ def test_a_users_file_the_card_folds_onto_the_renders_is_left(tmp_path, monkeypa
     assert plan.card_names == {rel: f"Fourier/{card_name}"}
 
 
+@pytest.mark.parametrize("linked", ["Pool", "Pool/Fourier", "Pool/Fourier/01_KICKS"])
+@pytest.mark.parametrize("on_card", [False, True])
+def test_a_sync_refuses_a_linked_folder_in_its_roots(tmp_path, linked, on_card):
+    """The Squid's layout (paths.roots): a folder on the stick the sync would copy into that
+    is a link, to a folder off the stick or elsewhere on it, stops the plan before anything is
+    copied. (A link named like a bank set is someone's set, never written: test_squid_device.)"""
+    import os
+    render, card = tmp_path / "render", tmp_path / "stick"
+    away = card / "Mine" if on_card else tmp_path / "away"
+    files = {"Pool/Fourier/01_KICKS/a.wav": [1, "x"]}
+    away.mkdir(parents=True)
+    (card / linked).parent.mkdir(parents=True, exist_ok=True)
+    os.symlink(away, card / linked)
+    with pytest.raises(safety.UnsafePath, match="is a link to"):
+        safety.plan_sync("squid_salmple", render, files, card, tmp_path, roots=("Pool/Fourier",))
+    assert list(away.iterdir()) == []
+    os.remove(card / linked)
+    plan = safety.plan_sync("squid_salmple", render, files, card, tmp_path, roots=("Pool/Fourier",))
+    assert plan.copy == ["Pool/Fourier/01_KICKS/a.wav"]
+
+
 def test_a_copy_that_stops_leaves_its_files_pending_until_a_sync_finishes(tmp_path):
     """Before copying, record_sync records each file it will copy as pending, with the
     render's [size, mtime, md5]; the card file is then either the old one or the render's,

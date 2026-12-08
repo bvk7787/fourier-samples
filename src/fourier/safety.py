@@ -773,6 +773,38 @@ def card_files(dest, roots=()) -> dict[str, Path]:
     return out
 
 
+def inside_card(path, dest) -> bool:
+    """Whether path, links followed, is in the card folder dest (or is it)."""
+    root = os.path.realpath(dest)
+    real = os.path.realpath(path)
+    return real == root or real.startswith(root.rstrip(os.sep) + os.sep)
+
+
+def check_no_linked_folders(dest, rels) -> None:
+    """Refuse a sync when a folder on the card that holds one of rels (files it writes,
+    relative to dest) opens another folder: a link to one off the card, or elsewhere on it.
+    A copy into it would write over files the sync never looked at. A link to the same path
+    in another case opens what a card that ignores case opens, and passes."""
+    root = os.path.realpath(dest)
+    seen: set[str] = set()
+    for rel in sorted(rels):
+        parts = rel.split("/")[:-1]
+        for i in range(1, len(parts) + 1):
+            f = "/".join(parts[:i])
+            if f in seen:
+                continue
+            seen.add(f)
+            p = os.path.join(dest, f)
+            if not os.path.lexists(p):
+                break                           # made by the copy, as a real folder
+            real = os.path.realpath(p)
+            if not (inside_card(p, dest)
+                    and name_key(Path(os.path.relpath(real, root)).as_posix()) == name_key(f)):
+                raise UnsafePath(f"{p} on the card is a link to {real}, so the sync would write "
+                                 f"its files there: replace the link with a real folder, or "
+                                 f"remove it, and sync again")
+
+
 class SyncPlan:
     """What a sync does with each file. copy: the render's to write (replaced: those that
     write over a card file); same: on the card with the render's contents; kept: changed on
@@ -955,7 +987,8 @@ def plan_sync(device_id: str, render_dir, rendered: dict, dest, volume, delete: 
     change on the card, as with any record. log says when that hashing starts and how far
     it got. A record is looked up under another case only when the card ignores case. With
     roots, only the card's files inside them are looked at, and the render must hold no other,
-    except bank folders with bank_sets (plan_banks)."""
+    except bank folders with bank_sets (plan_banks). A file it would copy into a folder on the
+    card that's a link stops the sync (check_no_linked_folders)."""
     outside = sorted(r for r in rendered if not in_roots(r, roots) and not (bank_sets and bank_of(r)))
     if outside:
         raise UnsafePath(f"the render holds files outside the folders {device_id} owns on the "
@@ -1092,6 +1125,7 @@ def plan_sync(device_id: str, render_dir, rendered: dict, dest, volume, delete: 
         saved = {plan.key(b) for b in plan.saved_banks}
         plan.gone = sorted(k for k in plan.known if k not in on_card and name_key(k) not in folded
                            and plan.key(bank_of(k) or "") not in saved)
+    check_no_linked_folders(dest, [plan.card_names.get(r, r) for r in plan.copy])
     if bank_sets:
         _set_limit(plan)
         _pool_limit(plan)

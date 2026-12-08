@@ -519,6 +519,42 @@ def no_rsync(monkeypatch):
     monkeypatch.setattr(plat.shutil, "which", lambda n, *a, **k: None if n == "rsync" else real(n, *a, **k))
 
 
+def test_sync_refuses_a_linked_folder_on_the_card(env, no_rsync):
+    """A folder on the card that's a link to one elsewhere: the sync stops before it copies
+    anything, and the files the link opens are as they were."""
+    r = _render(env)
+    vol = env.tmp / "CARD"
+    card = vol / "Samples" / "Fourier"
+    card.mkdir(parents=True)
+    mine = env.tmp / "elsewhere" / "MyKicks"
+    mine.mkdir(parents=True)
+    (mine / "a.wav").write_bytes(b"USER AUDIO")
+    os.symlink(mine, card / "01_KICKS")
+    res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r))
+    assert res.exit_code == 1 and "is a link to" in _flat(res.output), res.output
+    assert "Nothing was copied" in _flat(res.output)
+    assert _files(mine) == {"a.wav": b"USER AUDIO"}
+    assert not (card / "02_SNARES").exists()
+
+
+def test_a_sync_copy_never_writes_outside_the_card(tmp_path):
+    """copy_file_whole with inside: a folder that opens outside it (a link made after the
+    plan) stops the copy before a byte is written."""
+    import fourier.platforms as plat
+    card, away = tmp_path / "card", tmp_path / "away"
+    card.mkdir()
+    away.mkdir()
+    (away / "a.wav").write_bytes(b"mine")
+    os.symlink(away, card / "01_KICKS")
+    (tmp_path / "src.wav").write_bytes(b"render")
+    for dst in (card / "01_KICKS" / "a.wav", card / "01_KICKS" / "new" / "b.wav"):
+        with pytest.raises(safety.UnsafePath, match="outside the card folder"):
+            plat.copy_file_whole(tmp_path / "src.wav", dst, ".fourier-tmp", card)
+    assert _files(away) == {"a.wav": b"mine"}
+    plat.copy_file_whole(tmp_path / "src.wav", card / "02_SNARES" / "c.wav", ".fourier-tmp", card)
+    assert (card / "02_SNARES" / "c.wav").read_bytes() == b"render"
+
+
 def test_sync_delete_refuses_a_user_file_on_the_card(env, no_rsync):
     r = _render(env)
     vol = env.tmp / "CARD"

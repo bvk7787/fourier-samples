@@ -24,6 +24,7 @@ change the CLI or the config).
 ### Fixed
 
 - The Squid's break banks covered the tempos in the master's order, so the 99-bank cap could leave out the 170s, and a tempo's odd break was dropped without a word. `F-Brk` gives every tempo a bank before any gets two, numbers its banks in tempo order, puts an odd break with a near tempo or alone, and says how many breaks didn't fit.
+- `fourier sync` stops, before it copies anything, when a folder on the card it would write into is a link to a folder elsewhere: it wrote through the link and replaced files off the card.
 
 ## [0.2.0] - 2026-12-04
 

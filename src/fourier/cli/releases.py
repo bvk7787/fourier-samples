@@ -426,9 +426,12 @@ def sync(device_id, volume, render_dir, delete, dry_run, force, overwrite_change
     try:
         for rel in plan.copy:
             copy_file_whole(_os.path.join(render_dir, rel),     # over the card's spelling of it
-                            _os.path.join(dest, plan.card_names.get(rel, rel)), CARD_TMP)
+                            _os.path.join(dest, plan.card_names.get(rel, rel)), CARD_TMP,
+                            dest)                           # never outside the card folder
         for rel in plan.delete:         # (one already gone is done)
             remove_card_file(_os.path.join(dest, rel))
+    except UnsafePath as e:
+        stop(str(e))
     except OSError as e:
         from ._app import say_unwritable
         if say_unwritable(f"fourier sync {device_id}", e):
