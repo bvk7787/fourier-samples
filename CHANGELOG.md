@@ -29,6 +29,7 @@ change the CLI or the config).
 - `fourier publish` stops, before it copies anything, when the record of published releases (`releases.json` in the Fourier home) is damaged: it replaced the record with one listing only the new release, so the guards no longer knew the others.
 - A device profile that sets `paths.root` with `folder_depth` 1 stops with a line saying to raise it: the render put its files one folder deeper than the profile allows.
 - A render for a device with a path limit and `files_per_folder` no longer stops when a full folder sends a file to its numbered sibling (`fam-2`): the file's name is cut to keep the longer path within the limit.
+- A relative `[output]` folder in `fourier.toml` (`master = "Curated"`) stops with a line saying to give the whole path or one starting with `~/`, and `fourier doctor` lists it as a FAIL: it was taken from the folder fourier ran in, so each run could use another master. A value that isn't text stops the same way.
 
 ## [0.2.0] - 2026-12-04
 
