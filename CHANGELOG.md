@@ -17,6 +17,7 @@ change the CLI or the config).
 
 ### Changed
 
+- **Squid kit channels vary the hit instead of swapping the drum.** The snare and hat channels hold the kit's hit and up to 3 close takes of it (same category and source folder, a hat of the same band, takes named as it first), and the random cue set picks among those, the way a round-robin kit plays. They used to hold the kit's claps, toms and percs or its open hat and cymbal too, which random cue sets played as often as the hit. Those stay in the Pool. A locked scene keeps its hit and takes its takes as the master has them.
 - `fourier setup` run from a checkout's uv environment (`uv run`) installs the CLAP software with `uv sync --locked --inexact --extra clap`, the versions in `uv.lock`, where it used `uv pip install` and took the newest. docs/usage.md shows how to run a checkout through uv.
 - `fourier verify` on a Squid stick lists a cue chunk after the audio as INFO, where it warned: ALM's own downloadable banks put it there in loops with markers.
 - The Squid profile's 64 cue sets are no longer marked unverified: firmware v88, v125 and v141 and SquidManager all give 64.

@@ -7,9 +7,9 @@
 # four). Outputs 1 to 6 are drum bus material; 7+8 is the melodic pair, patched apart from it:
 #
 #   out 1+2   1 break A   2 break B     choke each other; cue set 0 the whole loop, then a beat each
-#   out 3+4   3 hit A     4 hit B       a kit: snare (or clap), then its clap, toms and percs;
-#                                       closed hat, then its open hat and cymbal; up to 8 hits a
-#                                       channel, a random one on each trigger
+#   out 3+4   3 hit A     4 hit B       a kit's snare (or clap) and its closed hat (or open),
+#                                       each with up to 3 close takes of it, a random one on
+#                                       each trigger
 #   out 5+6   5 kick      6 vox         the kit's kick, then kicks of its family, each a cue set
 #                                       (the first plays; pick another on the module); VOX
 #   out 7+8   7 texture   8 tonal       PADS and FX; one-shots tuned to C, chromatic, low-pass

@@ -188,7 +188,7 @@ Set F-Brk/  Set F-Kit/  Set F-Tone/                          the parts bins
   | Out | Channels | What they hold |
   |---|---|---|
   | 1+2 | 1 break A, 2 break B | breaks of one tempo, choking each other; cue set 0 the whole loop, then one per beat |
-  | 3+4 | 3 hit A, 4 hit B | one `00_KITS` kit: 3 its snare (else clap), then its clap, toms and percs; 4 its closed hat (else open), then its open hat and cymbal; up to 8 hits each, more of the family after the kit's own, a random one on each trigger |
+  | 3+4 | 3 hit A, 4 hit B | one `00_KITS` kit: 3 its snare (else clap), 4 its closed hat (else open), each with up to 3 close takes of it (files of its category from its source folder, a hat of its band, the ones named as it but for a number first), a random one on each trigger, the way a round-robin kit plays; the kit's other drums stay in the Pool |
   | 5+6 | 5 kick, 6 vox | 5 the kit's kick, then kicks of its family, each a cue set (the kit's plays; pick another on the module); 6 `VOX` |
   | 7+8 | 7 texture, 8 tonal | 7 `PADS`, then `FX`; 8 a one-shot tuned to C, chromatic quantize, low-pass filter |
 

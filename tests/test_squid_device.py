@@ -277,9 +277,11 @@ def test_each_set_fills_the_layouts_channels(rendered):
     assert not [x for x in lines if "didn't fit" in x]
 
 
-def test_kit_channels_hold_the_kits_hits_then_their_family(rendered):
-    """A kit channel holds the kit's hits of its kind, then more of the first one's family in
-    the master, end to end, one cue set each, a random one on each trigger."""
+def test_kit_channels_hold_the_kits_hit_and_its_close_takes(rendered):
+    """A snare or hat channel holds the kit's hit and its close takes (the master's files of
+    its category from the hit's source folder, a hat of its band), end to end, one cue set
+    each, a random one on each trigger: never another drum. A kick channel holds the kit's
+    kick, then kicks of its family, picked on the module."""
     master, out, _r, _lines = rendered
     hat, h, _b = SM.read_wav(_bank(out, "Set F-Kit", 1)[0][4], 3)
     hits = [sf.read(str(_pool(out, rel)), dtype="int16")[0] for rel in (
@@ -295,11 +297,25 @@ def test_kit_channels_hold_the_kits_hits_then_their_family(rendered):
     assert Q.kit_hits(man, kit, "kick", have) == [
         "KITS/kit-acme-a/Kick_A.wav", "KICKS/kicks/Kick_B.wav", "KICKS/kicks/Kick_C.wav",
         "KICKS/kicks/Kick_D.wav"]
-    kit.hits.setdefault("perc", []).append(("KITS/kit-acme-a/Kick_A.wav", "KICKS/kicks/Kick_A.wav"))
-    first_two = [
-        "KITS/kit-acme-a/Snare_A.wav", "KITS/kit-acme-a/Kick_A.wav"]
-    assert Q.kit_hits(man, kit, "snare", have)[:2] == first_two
-    assert Q.KIT_HITS == 8 and Q.max_frames(_dev()) == 11 * SR
+    # the kit's other drums never join the snare channel; takes of the snare do, the ones
+    # named as it first, KIT_TAKES in all
+    kit.hits.setdefault("tom", []).append(("KITS/kit-acme-a/Kick_A.wav", "KICKS/kicks/Kick_A.wav"))
+    snares = man["categories"]["SNARES"]["entries"]
+    for name, folder in (("Crack_1", "Acme/SNARES"), ("Snare_A RR2", "Acme/SNARES"),
+                         ("Crack_2", "Acme/SNARES"), ("Crack_3", "Acme/SNARES"),
+                         ("Snare_A RR3", "Elsewhere/SNARES")):
+        snares.append(dict(family="snares", out=f"snares/{name}.wav", src=f"{folder}/{name}.wav"))
+        have.add(f"SNARES/snares/{name}.wav")
+    assert Q.kit_hits(man, kit, "snare", have) == [
+        "KITS/kit-acme-a/Snare_A.wav", "SNARES/snares/Snare_A RR2.wav",
+        "SNARES/snares/Crack_1.wav", "SNARES/snares/Crack_2.wav"]
+    assert Q.KIT_HITS == 8 and Q.KIT_TAKES == 4 and Q.max_frames(_dev()) == 11 * SR
+
+
+def test_a_take_stem_drops_take_and_round_robin_numbers():
+    assert {Q.take_stem(n) for n in ("Snare RR2.wav", "snare_03.wav", "Snare-v1.wav",
+                                     "a/b/SNARE take 4.WAV")} == {"snare"}
+    assert Q.take_stem("Hat.wav") == "hat" and Q.take_stem("07.wav") == "07"
 
 
 def test_the_real_masters_fields_fill_every_channel_in_time(tmp_path):

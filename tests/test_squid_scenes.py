@@ -120,6 +120,22 @@ def test_a_lost_kit_hit_takes_the_scenes_other_kit_channels_kit_else_the_next(fi
     assert after[1] == banks[1] and after[3] == banks[3]
 
 
+def test_a_locked_hat_channel_takes_its_hits_new_takes(first, tmp_path):
+    """A hat or snare channel locks its hit; its close takes follow the master: a new take of
+    the hit (its source folder, its band, its name but for the number) joins it, first."""
+    master, locks, banks = first
+    _edit(master, add=[("HATS", "hats", "Hat_A RR2", 0.3, {})])
+    lines: list[str] = []
+    _render(master, tmp_path / "v2", locks, release="v2", lines=lines)
+    after = _scenes(tmp_path / "v2")
+    assert after == banks                                    # every bank's names as they were
+    rec = json.loads(S.lock_path("squid_salmple", locks).read_text())["sets"]["F-Scene"]
+    assert rec[0]["channels"]["4"] == ["KITS|Acme/HATS/Hat_A.wav", "HATS|Acme/HATS/Hat_A RR2.wav",
+                                       "HATS|Acme/HATS/Hat_C.wav"]
+    assert rec[1]["channels"]["4"] == ["KITS|Acme/HATS/Hat_B.wav"]   # the open one: its band
+    assert not [x for x in lines if "WARNING" in x]
+
+
 def test_a_scene_kick_comes_with_its_kit_and_a_lost_one_takes_the_next_kits(first, tmp_path):
     """Channel 5 is the scene kit's kick, then kicks of its family; when the kit's kick leaves
     the master, the scenes it was in take the next kit's, and nothing else moves."""
