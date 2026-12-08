@@ -203,6 +203,24 @@ def test_wav_without_busy_chunk_reads_as_audio_only(tmp_path):
     assert (new.choke, new.rec_dest, new.end_of_data, new.end_cue) == (2, 2, 600, 200)
 
 
+def test_markers_are_the_points_the_cue_chunk_holds(tmp_path):
+    """A cue chunk whose count is more than it holds gives the points it holds, as
+    squid_check reads them, never the bytes of the chunk after it."""
+    fmt = b"fmt " + struct.pack("<IHHIIHH", 16, 1, 1, 44100, 88200, 2, 16)
+    point = struct.pack("<II4sIII", 1, 50, b"data", 0, 0, 50)
+    for cue, want in ((struct.pack("<I", 3) + point, (50,)),       # says 3, holds 1
+                      (struct.pack("<I", 2), ()),                  # says 2, holds none
+                      (b"\1\0", ())):                              # too short for a count
+        body = b"WAVE" + fmt + b"cue " + struct.pack("<I", len(cue)) + cue \
+            + b"data" + struct.pack("<I", 200) + bytes(200)
+        (tmp_path / "x.wav").write_bytes(b"RIFF" + struct.pack("<I", len(body)) + body)
+        assert wav_markers(tmp_path / "x.wav") == want, cue
+    body = b"WAVE" + fmt + b"data" + struct.pack("<I", 4) + bytes(4) \
+        + b"cue " + struct.pack("<II", 100, 4) + point                # runs past the file
+    (tmp_path / "x.wav").write_bytes(b"RIFF" + struct.pack("<I", len(body)) + body)
+    assert wav_markers(tmp_path / "x.wav") == (50,)
+
+
 def busy_wav(tmp_path: Path, chunk: bytes) -> Path:
     path = tmp_path / "x.wav"
     write_wav(path, np.zeros(100, dtype=np.int16), BASE)
@@ -265,6 +283,25 @@ def test_layout_186():
     assert ch.reserved[8] == bytes(range(80)) + bytes(8)
     again = busy_chunk(ch)
     assert again[L190["r9"][0]:L190["r9"][0] + 88] == bytes(range(80)) + bytes(8)
+
+
+def test_layout_186_offsets_are_the_modules_own():
+    """Layout 186 as a version 116 file ALM ships has it (research: a channel 6 of 16384
+    frames and 64 cue sets of 512 bytes): a 1848-byte chunk, end_of_data at byte 20, speed at
+    58, the cue sets at 824 (start, end, loop, 4 bytes each), their count at 1592 and the
+    current one at 1594. Built byte by byte, not from L186."""
+    chunk = bytearray(1848)
+    struct.pack_into("<I", chunk, 0, 0x12345674)
+    struct.pack_into("<I", chunk, 20, 32768)
+    struct.pack_into("<H", chunk, 58, SPEED_LOCKED)
+    for i in range(64):
+        struct.pack_into("<III", chunk, 824 + 12 * i, 512 * i, 512 * (i + 1), 512 * i)
+    chunk[1592], chunk[1594] = 64, 3
+    ch = parse_busy(bytes(chunk), 5)
+    assert (ch.end_of_data, ch.speed, ch.cur_cue_set) == (32768, SPEED_LOCKED, 3)
+    assert ch.cue_sets == [CueSet(512 * i, 512 * i, 512 * (i + 1)) for i in range(64)]
+    assert (SIZE_186, L186["cues"][0], L186["cue_count"][0], L186["cue_selected"][0]) == (
+        1848, 824, 1592, 1594)
 
 
 def test_busy_chunk_is_found_after_the_riff_chunk(tmp_path):

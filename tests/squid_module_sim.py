@@ -140,7 +140,7 @@ class Module:
         """A file loaded into channel index (0 to 7). meta: a busy chunk's settings come whole,
         its channel source, choke and record channel too, whatever channel it goes into
         (SquidMetaDataReader.cpp:88-104); a file without one gets the target channel's
-        (:331-339), with its markers as cue sets (p.14; one at sample 0 makes a set, v108,
+        (:331-339), with its markers as cue sets (p.14; one at sample 0 makes a set,
         where SquidManager's import leaves (0, 0, 0))."""
         samples, meta, _ = SM.read_wav(path, index)
         if not len(samples):

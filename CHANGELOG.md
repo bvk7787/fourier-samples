@@ -19,6 +19,8 @@ change the CLI or the config).
 
 - `fourier setup` run from a checkout's uv environment (`uv run`) installs the CLAP software with `uv sync --locked --inexact --extra clap`, the versions in `uv.lock`, where it used `uv pip install` and took the newest. docs/usage.md shows how to run a checkout through uv.
 - `fourier verify` on a Squid stick lists a cue chunk after the audio as INFO, where it warned: ALM's own downloadable banks put it there in loops with markers.
+- The Squid profile's 64 cue sets are no longer marked unverified: firmware v88, v125 and v141 and SquidManager all give 64.
+- `fourier tools squid-check` and the sync's 256-entry check count macOS's `._` WAV files in a Pool folder, since whether the module lists them is unknown.
 - **Squid bank channel files are named for what they hold:** role letter, channel and a break's tempo, then the Pool name (`B1_174_Amen.wav`), so the 8 characters the module shows tell a bank's channels apart.
 
 ### Fixed
@@ -30,6 +32,10 @@ change the CLI or the config).
 - A device profile that sets `paths.root` with `folder_depth` 1 stops with a line saying to raise it: the render put its files one folder deeper than the profile allows.
 - A render for a device with a path limit and `files_per_folder` no longer stops when a full folder sends a file to its numbered sibling (`fam-2`): the file's name is cut to keep the longer path within the limit.
 - A relative `[output]` folder in `fourier.toml` (`master = "Curated"`) stops with a line saying to give the whole path or one starting with `~/`, and `fourier doctor` lists it as a FAIL: it was taken from the folder fourier ran in, so each run could use another master. A value that isn't text stops the same way.
+- `fourier tools squid-check` stopped with an error on a WAV with no marker before its 11 s (or no audio at all); it now reports the markers and goes on.
+- `squid-check` called a cue or marker between 11 s and 524,287 frames an ERROR; where the module cuts there is unknown, so it's a WARN, and an ERROR only past that or past the audio.
+- Reading a WAV's markers read past a cue chunk shorter than its count says, or failed; it reads the points the chunk holds.
+- `squid-check`'s sources for markers and hidden Pool files say what firmware v108 and the manual actually state.
 
 ## [0.2.0] - 2026-12-04
 

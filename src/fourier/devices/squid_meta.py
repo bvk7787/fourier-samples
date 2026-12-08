@@ -76,7 +76,7 @@ VERSION = 119               # the low byte: SquidManager writes 119 (layout 190)
 OLDEST_VERSION = 115        # 115 to 118 are layout 186
 SAMPLE_RATE = 44100
 MAX_FRAMES = 524287         # SquidManager's kMaxSampleLength, about 11.9 s
-MAX_CUE_SETS = 64
+MAX_CUE_SETS = 64           # SquidManager's kCueNumSets; the firmware's since v88
 CV_INPUTS = 8               # CV 1 to 3 on the panel, 4 to 8 on the expander
 # the CV parameter ids SquidManager models (15 is unused, 17 to 21 are spare slots)
 CV_PARAMS: tuple[int, ...] = (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16)
@@ -331,7 +331,7 @@ def write_wav(path: str | Path, samples: np.ndarray, ch: SquidChannel) -> None:
 def break_cue_sets(frames: int, markers) -> list[CueSet]:
     """A break's cue sets: the whole sample first, then one per marker (sample positions, the
     first at 0), each running to the next and the last to the end, as the Squid makes them of
-    markers (manual p.14, v108), so CV over cue sets plays the whole loop at 0 V. SquidManager's
+    markers (manual p.14), so CV over cue sets plays the whole loop at 0 V. SquidManager's
     import would leave a (0, 0, 0) set for a marker at 0, so the sets are made here."""
     whole = CueSet(0, 0, 2 * frames)
     starts = sorted({0, *(m for m in markers if 0 <= m < frames)}) if markers else []
@@ -372,7 +372,9 @@ def _audio(blob: bytes, path: Path) -> tuple[np.ndarray, tuple[int, ...]]:
             samples = np.frombuffer(blob, dtype="<i2", count=min(size, len(blob) - at) // 2,
                                     offset=at).astype(np.int16)
         elif cid == b"cue ":
-            count = struct.unpack_from("<I", blob, at)[0]
+            size = min(size, len(blob) - at)
+            count = struct.unpack_from("<I", blob, at)[0] if size >= 4 else 0
+            count = min(count, max(0, (size - 4) // 24))    # the points the chunk holds
             cues = tuple(struct.unpack_from("<I", blob, at + 4 + i * 24 + 4)[0]
                          for i in range(count))
     if fmt is None or samples is None:
@@ -458,6 +460,7 @@ def read_wav(path: str | Path, channel_index: int = 0
 
 
 def wav_markers(path: str | Path) -> tuple[int, ...]:
-    """The sample positions in a WAV's `cue ` chunk, in file order."""
+    """The sample positions in a WAV's `cue ` chunk, in file order: the points the chunk
+    holds, however many its count says (as squid_check reads them)."""
     path = Path(path)
     return _audio(path.read_bytes(), path)[1]

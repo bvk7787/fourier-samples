@@ -41,7 +41,7 @@ RATE = SM.SAMPLE_RATE           # manual p23: 44.1 kHz, otherwise ignored
 BITS = (16, 24)                 # manual p23; 24 bit becomes 16 (v165)
 SURE_FRAMES = SM.MAX_FRAMES     # SquidManager's 524,287; research: ALM's own bank ships
 #                                 507,150-frame files, so the real cut lies between
-MAX_CUE_SETS = SM.MAX_CUE_SETS  # v88: 64 cue sets
+MAX_CUE_SETS = SM.MAX_CUE_SETS  # v88, v125, v141: 64 cue sets
 SPEED_DEVICE = 32750            # research: the device saves 32750 on every channel
 SPEED_MANAGER = 32767           # SquidManager: a new sample's speed on channels 1 to 5
 ORACLE_ENV = "FOURIER_SQUID_ORACLE"
@@ -101,6 +101,9 @@ RULES: dict[str, tuple[str, str]] = {
                                "chunk; inside it is unknown"),
     "busy-too-many": (ERROR, "v88: 64 cue sets at most"),
     "busy-cue": (ERROR, "v88: a bad cue point is trimmed"),
+    "cue-near-11-s": (WARN, "manual p21 cuts at 11 s, ALM's bank ships 507,150 frames, "
+                            "SquidManager allows 524,287: whether a cue past 11 s is kept is "
+                            "unknown"),
     "busy-cue-odd": (WARN, "SquidManager: cues count bytes, 2 a sample"),
     "busy-cue-empty": (WARN, "SquidManager: a (0, 0, 0) cue set plays nothing"),
     "busy-current": (ERROR, "SquidManager: the current cue set is one of the sets"),
@@ -116,8 +119,9 @@ RULES: dict[str, tuple[str, str]] = {
     "cue-chunk": (ERROR, "RIFF: a cue chunk too short for its points; markers are lost"),
     "cue-after-data": (INFO, "research: ALM's own downloadable banks put the cue chunk after "
                              "data in loops with markers; files the module saves have it before"),
-    "marker-lead-in": (WARN, "manual p14 makes markers cue sets, v108 honours one at 0; the "
-                             "audio before a later first marker is unknown"),
+    "marker-lead-in": (WARN, "manual p14 makes markers cue sets, and v108 stopped ignoring a "
+                             "first marker after the start; whether the audio before it is a "
+                             "set is unknown"),
     "marker-past-end": (ERROR, "v88: a bad cue point is trimmed"),
     "marker-order": (WARN, "manual p14: markers become cue sets; out of order or doubled is "
                            "unknown"),
@@ -397,10 +401,12 @@ def _alike(names, shown, r: Report) -> list[list[str]]:
 
 
 def pool_listed(name: str, is_dir: bool) -> bool:
-    """Whether the Squid lists an entry of a Pool folder: a folder or a WAV, its name not
-    starting with a dot (manual p21). The sync's 256-entry check (safety._pool_limit) counts
-    with this too."""
-    return not name.startswith(".") and (is_dir or name.casefold().endswith(".wav"))
+    """Whether an entry of a Pool folder counts toward its 256 (manual p21): a folder or a WAV.
+    A WAV counts whatever its name, macOS's '._' files included (research: they ride along on
+    FAT; whether the Squid lists them is unknown, so they count); a folder starting with a dot
+    doesn't (assumed: a system's own, like .Trashes). The sync's 256-entry check
+    (safety._pool_limit) counts with this too."""
+    return not name.startswith(".") if is_dir else name.casefold().endswith(".wav")
 
 
 def _check_pool(alm: Path, pool: Path, r: Report) -> None:
@@ -422,10 +428,11 @@ def _check_pool(alm: Path, pool: Path, r: Report) -> None:
         if len(order) > n:
             r.add("pool-entries", where, f"{len(order)} entries; past {n}: "
                                          f"{', '.join(order[n:n + 3])}")
-        for group in _alike(order, lambda n: n, r):
+        shown = [f for f in order if not f.startswith(".")]     # hidden-wav says the rest
+        for group in _alike(shown, lambda n: n, r):
             r.add("pool-names-alike", where, f"alike in {r.shown} characters "
                                              f"('{_shown(group[0], r)}'): {', '.join(group[:4])}")
-        for f in order:
+        for f in shown:
             if f in fns:
                 r.wavs.append(check_wav(here / f, f"{where}/{f}", None, r))
 
@@ -547,21 +554,28 @@ def _markers(blob, inner, ids, where, w: Wav, r: Report) -> list[int]:
 def marker_cue_sets(markers, frames: int) -> tuple[list[SM.CueSet], int]:
     """The cue sets the Squid makes of a WAV's markers (sample positions) when it has no busy
     chunk (manual p14): one a marker, each running to the next and the last to the end, in
-    bytes. A marker at 0 makes a set (v108). The frames before a later first marker are left
-    out and returned: whether they become a set (SquidManager makes one) is unknown."""
+    bytes. A first marker after the start makes one too (v108). The frames before it are left
+    out and returned: whether they become a set (SquidManager makes one) is unknown. No marker
+    before frames: no sets."""
     ms = sorted({m for m in markers if 0 <= m < frames})
+    if not ms:
+        return [], 0
     ends = ms[1:] + [frames]
-    return [SM.CueSet(2 * a, 2 * a, 2 * b) for a, b in zip(ms, ends, strict=True)], \
-        (ms[0] if ms else 0)
+    return [SM.CueSet(2 * a, 2 * a, 2 * b) for a, b in zip(ms, ends, strict=True)], ms[0]
 
 
 def _marker_sets(markers, where, w: Wav, r: Report) -> None:
     if list(markers) != sorted(set(markers)):
         r.add("marker-order", where, f"markers out of order or doubled: {list(markers)[:6]}")
-    past = [m for m in markers if m >= w.kept_frames]
+    sure = min(w.frames, SURE_FRAMES)       # past it, no audio loads; before kept_frames, all
+    past = [m for m in markers if m >= sure]
     if past:
-        r.add("marker-past-end", where, f"{len(past)} markers at or past frame "
-                                        f"{w.kept_frames:,}, the end of what loads")
+        r.add("marker-past-end", where, f"{len(past)} markers at or past frame {sure:,}, the "
+                                        f"end of what loads")
+    near = [m for m in markers if w.kept_frames <= m < sure]
+    if near:
+        r.add("cue-near-11-s", where, f"{len(near)} markers from frame {w.kept_frames:,} to "
+                                      f"{sure:,}, where the Squid's cut may fall")
     sets, lead = marker_cue_sets(markers, w.kept_frames)
     if lead:
         r.add("marker-lead-in", where, f"the first marker is at frame {lead:,}; the "
@@ -570,7 +584,7 @@ def _marker_sets(markers, where, w: Wav, r: Report) -> None:
         r.add("marker-too-many", where, f"{len(sets) + bool(lead)} cue sets; past "
                                         f"{MAX_CUE_SETS} are lost")
     w.cue_sets = [list(c) for c in sets[:MAX_CUE_SETS]]
-    w.cue_source = "markers"
+    w.cue_source = "markers" if sets else ""
 
 
 def _check_busy(chunk: bytes, path, where, channel, w: Wav, r: Report) -> None:
@@ -593,7 +607,7 @@ def _check_busy(chunk: bytes, path, where, channel, w: Wav, r: Report) -> None:
         return
     w.speed, w.cue_source, w.current_cue_set = ch.speed, "busy", ch.cur_cue_set
     w.cue_sets = [list(c) for c in ch.cue_sets]
-    data_end = 2 * w.kept_frames
+    data_end, sure_end = 2 * w.kept_frames, 2 * min(w.frames, SURE_FRAMES)
     if ch.end_of_data != 2 * w.frames:
         r.add("busy-end", where, f"end_of_data {ch.end_of_data}, the audio is "
                                  f"{2 * w.frames} bytes")
@@ -609,9 +623,12 @@ def _check_busy(chunk: bytes, path, where, channel, w: Wav, r: Report) -> None:
             continue
         if any(v % 2 for v in c):
             r.add("busy-cue-odd", where, f"cue set {i} {tuple(c)}")
-        if any(v > data_end for v in c) or not c.start <= c.loop < c.end:
+        if any(v > sure_end for v in c) or not c.start <= c.loop < c.end:
             r.add("busy-cue", where, f"cue set {i} {tuple(c)}: start <= loop < end <= "
-                                     f"{data_end} fails")
+                                     f"{sure_end} fails")
+        elif any(v > data_end for v in c):
+            r.add("cue-near-11-s", where, f"cue set {i} {tuple(c)} runs past byte {data_end:,}, "
+                                          f"where the Squid's cut may fall")
     if channel in range(1, 6) and ch.speed == SPEED_MANAGER:
         r.add("speed-default", where, f"channel {channel} speed {ch.speed}")
     if channel in range(6, 9) and ch.speed != SPEED_DEVICE:

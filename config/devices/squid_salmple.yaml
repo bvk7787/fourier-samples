@@ -45,9 +45,11 @@ audio:
   formats: {value: [wav], cite: audio-format}
   max_duration_s: {value: 11, cite: pool-truncate}
     # loops keep the most whole bars that fit, other files are cut there, each with a short fade
-  cue_sets: {value: 64, status: unverified, cite: markers}
-    # markers become cue sets (p.14); the 64 comes from the release notes (v88), which the
-    # manual doesn't state. Breaks (DRUMLOOPS, SLICE) get one per beat, every 2nd past 64.
+  cue_sets: {value: 64, cite: markers}
+    # markers become cue sets (p.14); the manual doesn't state the 64, the firmware changelog
+    # does (v88: 64 cue sets; v125: cue split makes 64; v141 fixed loading a WAV with more
+    # than 64 markers), and SquidManager's kCueNumSets is 64. Breaks (DRUMLOOPS, SLICE) get
+    # one per beat, every 2nd past 64.
   dither: {value: true, status: convention}
   # no max_slices: cue sets aren't the SLICE set's grid, which the Squid must not change
 
