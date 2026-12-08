@@ -35,6 +35,9 @@ change the CLI or the config).
 - `fourier tools squid-check` stopped with an error on a WAV with no marker before its 11 s (or no audio at all); it now reports the markers and goes on.
 - `squid-check` called a cue or marker between 11 s and 524,287 frames an ERROR; where the module cuts there is unknown, so it's a WARN, and an ERROR only past that or past the audio.
 - Reading a WAV's markers read past a cue chunk shorter than its count says, or failed; it reads the points the chunk holds.
+- `render squid_salmple --release vN --dry-run` missed the pending scenes lock of a render stopped while it was moved into place; it reads that render as the next render recovers it.
+- A parts bin template with break and kit channels left the kit channels empty; the kits now fill them in turn, one a bank. One with only stab channels wrote no banks.
+- The Squid templates file accepted a set name a FAT32 stick can't hold (`:`, `*`, `?`, a trailing dot and the like) and `true` or `false` as a channel, choke, filter frequency or CV input; it refuses them.
 - `squid-check`'s sources for markers and hidden Pool files say what firmware v108 and the manual actually state.
 
 ## [0.2.0] - 2026-12-04
