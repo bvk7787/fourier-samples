@@ -179,98 +179,165 @@ def acoustic(monkeypatch):
 
 
 @pytest.mark.usefixtures("acoustic")
-def test_a_programs_hits_and_takes_are_pinned_and_a_pack_without_one_keeps_its_pin(tmp_path):
+def test_a_programs_files_are_marked_and_the_name_pins_are_as_without_it(tmp_path):
+    """The kit-source pins are the ones a pack gets with no program, every pack; a program's
+    hit is marked with its program, role and takes, and a take of a hit in the pool with its
+    hit, none of them pinned for it; a Keep stays a Keep."""
     pack = _pack(tmp_path, {"Kit.xpm": KIT})
     s = f"{pack}/Samples"
     plain = tmp_path / "SampleLibrary" / "Acme" / "Plain Kit"
     _touch(plain, *(f"Zorblax Snare Qvert {i}.wav" for i in range(1, 6)))
-    rec = [dict(path=f"{s}/Qzv Snare Center mf{t}.wav") for t in ("", "1", "2", "3")]
-    rec += [dict(path=f"{s}/Qzv Hat Clsd pp.wav")]            # a layer of no hit's dynamic
-    rec += [dict(path=f"{plain}/Zorblax Snare Qvert {i}.wav") for i in range(1, 6)]
-    rec[2]["pin"] = True                                      # a Keep stays a Keep
-    assert gate._kit_source_pins(rec, "SNARES") == 4
+
+    def pool():
+        rec = [dict(path=f"{s}/Qzv Snare Center mf{t}.wav") for t in ("", "1", "2", "3")]
+        rec += [dict(path=f"{s}/Qzv Hat Clsd pp.wav")]        # a layer of no hit's dynamic
+        rec += [dict(path=f"{plain}/Zorblax Snare Qvert {i}.wav") for i in range(1, 6)]
+        rec[2]["pin"] = True                                  # a Keep
+        return rec
+    rec, bare = pool(), pool()
+    assert gate._kit_source_pins(rec, "SNARES") == 1
+    marked = gate._program_kit_files(rec, "SNARES")
+    (pack / "Kit.xpm").unlink()
+    assert gate._kit_source_pins(bare, "SNARES") == 1 and gate._program_kit_files(bare, "SNARES") == []
+    assert [d.get("pin") for d in rec] == [d.get("pin") for d in bare]
     hit = f"{s}/Qzv Snare Center mf.wav"
-    assert [(d.get("pin"), d.get("program"), d.get("program_role"), d.get("take_of")) for d in rec[:5]] == [
-        ("kit", "Kit.xpm", "snare", None), ("take", None, None, hit), (True, None, None, None),
-        ("take", None, None, hit), (None, None, None, None)]
-    assert [os.path.basename(d["path"]) for d in rec[5:] if d.get("pin")] == ["Zorblax Snare Qvert 3.wav"]
+    assert [(d.get("program"), d.get("program_role"), d.get("kit_takes"), d.get("kit_take"))
+            for d in rec[:5]] == [
+        ("Kit.xpm", "snare", [f"{s}/Qzv Snare Center mf{i}.wav" for i in (1, 2, 3)], None),
+        (None, None, None, hit), (None, None, None, hit), (None, None, None, hit),
+        (None, None, None, None)]
+    assert marked == rec[:4] and rec[2]["pin"] is True
 
 
 @pytest.mark.usefixtures("acoustic")
-def test_takes_ride_beside_the_pool_and_move_none_of_its_picks(tmp_path):
-    """A program's takes leave the pool before its caps and near-duplicate prune and come back
-    last: the pool keeps what it keeps without them (here a file near-identical to a take,
-    which the prune dropped while the take was in it), and every take keeps its take_of, which
-    its manifest entry carries."""
+def test_the_pool_is_what_it_is_without_the_program_and_its_left_out_files_ride(tmp_path):
+    """A program changes nothing the pool's caps and near-duplicate prune decide (here they
+    keep one of five alike snares, and the pack's name pin); the program files they left out
+    come back last, marked riders, with their marks, which their manifest entries carry."""
     pack = _pack(tmp_path, {"Kit.xpm": KIT})
     s = f"{pack}/Samples"
     other = tmp_path / "SampleLibrary" / "Acme" / "Other"
     _touch(other, "Qzv Snare Other.wav")
-    paths = [f"{s}/Qzv Snare Center mf{t}.wav" for t in ("", "1", "2", "3")] + [f"{other}/Qzv Snare Other.wav"]
+    paths = [f"{other}/Qzv Snare Other.wav"] + [f"{s}/Qzv Snare Center mf{t}.wav" for t in ("", "1", "2", "3")]
     rows, E, id2row = _rows(paths)
-    E[:] = 0.0
-    E[0, 0] = 1.0                                             # the hit: apart
-    E[1:4, 1] = 1.0                                           # the takes: alike...
-    E[4, 1], E[4, 2] = 1.0, 0.01                              # ...and the other pack's snare like them
-    E /= np.linalg.norm(E, axis=1, keepdims=True)
     rec, _fm, st = gate._select_records(rows, CATEGORIES["SNARES"], E, id2row, category="SNARES")
-    alone, _fm, _st = gate._select_records([rows[0], rows[4]], CATEGORIES["SNARES"], E, id2row,
-                                           category="SNARES")
-    assert [d["path"] for d in rec if not d.get("take_of")] == [d["path"] for d in alone] == [paths[0], paths[4]]
-    assert [(d["path"], d["take_of"]) for d in rec if d.get("take_of")] == [(p, paths[0]) for p in paths[1:4]]
-    assert st["near_dup"] == 0 and st["pinned"] == 1
+    (pack / "Kit.xpm").unlink()
+    bare, _fm, st0 = gate._select_records(rows, CATEGORIES["SNARES"], E, id2row, category="SNARES")
+    assert [d["path"] for d in rec if not d.get("rider")] == [d["path"] for d in bare] == [paths[0], paths[3]]
+    assert st == st0
+    riders = [d for d in rec if d.get("rider")]
+    assert [d["path"] for d in riders] == [paths[1], paths[2], paths[4]]
+    assert riders[0]["program_role"] == "snare" and all(d["kit_take"] == paths[1] for d in riders[1:])
+    assert rec[1]["kit_take"] == paths[1] and "rider" not in rec[1]       # the name pin
     from fourier.packs.curate.category import _file_entry
     out = tmp_path / "M" / "SNARES" / "f" / "t.wav"
     _write(out, 0.1)
     b = SimpleNamespace(category="SNARES", cfg=CATEGORIES["SNARES"], kroot=tmp_path / "M" / "SNARES",
                         loudness=False, votes={}, dsp_fallback=set())
-    take = next(d for d in rec if d.get("take_of"))
-    hit = next(d for d in rec if d.get("program"))
-    assert _file_entry(b, {"name": "f"}, take, take["path"], out)["take_of"] == paths[0]
-    e = _file_entry(b, {"name": "f"}, hit, hit["path"], out)
-    assert (e["program"], e["program_role"]) == ("Kit.xpm", "snare") and "take_of" not in e
+    e = _file_entry(b, {"name": "f"}, riders[0], riders[0]["path"], out)
+    assert (e["program"], e["program_role"], e["kit_takes"], e["rider"]) == ("Kit.xpm", "snare", paths[2:], True)
+    riders[1]["take_of"] = riders[1]["kit_take"]
+    assert _file_entry(b, {"name": "f"}, riders[1], riders[1]["path"], out)["take_of"] == paths[1]
 
 
-def test_a_take_sits_with_its_hit_on_top_of_its_folder(monkeypatch):
-    """_seat_takes: each take joins the folder its hit was picked in, after its picks, which
-    stay as they were; a take whose hit wasn't picked, or whose folder is full, is left out."""
+def test_kit_files_ride_on_top_of_their_folder(monkeypatch):
+    """_seat_kit_files: a hit the folders didn't pick rides in the folder its pool file was in,
+    else the one whose picks sound most like it; a take rides with its hit (and only then
+    gets take_of); picked files and every other folder's picks stay as they were; a file with
+    no folder, or a full one, is left out (why: kit_unseated), and a seated rider's reasons
+    are dropped."""
     from fourier.packs.curate import category as C
-    rec = [dict(id=1, path="/l/a/Hit.wav"), dict(id=2, path="/l/a/Other.wav")]
-    takes = [dict(id=3, path="/l/a/Hit 2.wav", take_of="/l/a/Hit.wav"),
-             dict(id=4, path="/l/a/Wuzzle Qvert 2.wav", take_of="/l/a/Wuzzle.wav")]
-    clusters = [{"_pick": [1]}, {"_pick": [0]}]
-    b = SimpleNamespace(rec=list(rec), takes=takes, clusters=clusters, why={})
-    C._seat_takes(b)
-    assert [c["_pick"] for c in clusters] == [[1], [0, 2]] and b.rec[2]["id"] == 3
-    assert b.why == {"take_unseated": {4: None}}
-    monkeypatch.setattr(C, "MAX_PER_FAMILY", 1)
-    b = SimpleNamespace(rec=list(rec), takes=takes[:1], clusters=[{"_pick": [0]}], why={})
-    C._seat_takes(b)
-    assert b.clusters[0]["_pick"] == [0] and b.why == {"take_unseated": {3: None}}
+    E = np.eye(4, dtype="float32")
+    rec = [dict(id=1, row=0, path="/l/a/Kick.wav"), dict(id=2, row=1, path="/l/a/Clap.wav"),
+           dict(id=3, row=2, path="/l/z/Hit.wav", program="K.xpm", kit_takes=["/l/z/Hit 2.wav"]),
+           dict(id=4, row=0, path="/l/z/Picked.wav", program="K.xpm", kit_takes=[])]
+    riders = [dict(id=5, row=1, path="/l/z/Other.wav", program="K.xpm", kit_takes=[], rider=True),
+              dict(id=6, row=2, path="/l/z/Hit 2.wav", kit_take="/l/z/Hit.wav", rider=True),
+              dict(id=7, row=3, path="/l/z/Zorbquist Qvert 2.wav", kit_take="/l/z/Zorbquist Qvert.wav", rider=True)]
+    clusters = [{"idxs": [0, 3], "_pick": [0, 3]}, {"idxs": [1, 2], "_pick": [1]}]
+    b = SimpleNamespace(rec=list(rec), riders=riders, clusters=clusters, emb_n=E,
+                        why={"near_dup": {3: 1, 6: 3}, "over_budget": {5: None}})
+    C._seat_kit_files(b)
+    assert [c["_pick"] for c in clusters] == [[0, 3], [1, 2, 4, 5]]
+    assert [d["id"] for d in b.rec] == [1, 2, 3, 4, 5, 6]
+    assert b.rec[5]["take_of"] == "/l/z/Hit.wav" and "take_of" not in b.rec[3] and "rider" not in b.rec[3]
+    assert b.why == {"near_dup": {}, "over_budget": {}, "kit_unseated": {7: None}}
+    monkeypatch.setattr(C, "MAX_PER_FAMILY", 2)
+    clusters = [{"idxs": [0, 2], "_pick": [0, 1]}]
+    b = SimpleNamespace(rec=list(rec[:3]), riders=[], clusters=clusters, emb_n=E, why={})
+    C._seat_kit_files(b)
+    assert clusters[0]["_pick"] == [0, 1] and b.why == {"kit_unseated": {3: None}}
 
 
-def test_takes_are_named_last_and_move_no_folder_level(tmp_path):
-    """A take's name never moves another file's (_export_order puts takes last), and a drum
-    folder's level is its own files' median: its takes follow it and move none of them."""
+def test_riders_are_named_last_and_move_no_folder_level(tmp_path):
+    """A rider's name never moves another file's (_export_order puts riders last), and a drum
+    folder's level is its own files' median: its riders follow it and move none of them."""
     from fourier.packs.curate import category as C
     from fourier.packs.curate.audio import _level_folder
-    rec = [dict(path="/l/b/Snare.wav"), dict(path="/l/a/Snare.wav", take_of="/l/a/Hit.wav")]
+    rec = [dict(path="/l/b/Snare.wav"), dict(path="/l/a/Snare.wav", rider=True)]
     assert C._export_order([0, 1], rec, {}) == [0, 1] and C._naming_order([0, 1], rec, {}) == [1, 0]
     entries = []
-    for i, (amp, take) in enumerate([(0.05, False), (0.06, False), (0.3, False)] + [(0.01, True)] * 4):
+    for i, (amp, rider) in enumerate([(0.05, False), (0.06, False), (0.3, False)] + [(0.01, True)] * 4):
         p = tmp_path / "f" / f"{i}.wav"
         p.parent.mkdir(exist_ok=True)
         sf.write(str(p), amp * np.sin(np.arange(8000) * 0.05), SR, subtype="PCM_16")
-        entries.append(dict(out=f"f/{i}.wav", **({"take_of": "x"} if take else {})))
+        entries.append(dict(out=f"f/{i}.wav", **({"rider": True} if rider else {})))
     _level_folder(tmp_path, entries, tol_db=3.0, up=False)
     assert [bool(e.get("level_db")) for e in entries] == [False, False, True] + [False] * 4
+
+
+@pytest.mark.usefixtures("acoustic")
+@pytest.mark.parametrize("loudness", [False, True])
+def test_a_category_built_with_a_program_is_the_one_without_plus_its_kit_files(tmp_path, monkeypatch, loudness):
+    """SNARES built through the gate and the folders twice, with the program file and without:
+    every other file is picked into the same folder under the same name with the same audio,
+    and the program's hit and its takes are there on top (a take the folders left out as a
+    take of its hit), named last."""
+    from fourier.packs import curate
+    from fourier.packs.curate import category, prompts as curate_prompts
+    pack = _pack(tmp_path, {"Kit.xpm": KIT})
+    lib = tmp_path / "SampleLibrary" / "Acme"
+    paths = [f"{lib}/Other{i % 4}/Zorblax Snare Qvert {i}.wav" for i in range(24)]
+    prog = [f"{pack}/Samples/Qzv Snare Center mf{t}.wav" for t in ("", "1", "2", "3")]
+    paths += prog
+    rng = np.random.default_rng(5)
+    for i, p in enumerate(paths):
+        Path(p).parent.mkdir(parents=True, exist_ok=True)
+        sf.write(p, rng.normal(0, 0.05 + 0.01 * (i % 7), 2000), SR, subtype="PCM_16")
+    rows, _E, _id2row = _rows(paths)
+    emb = rng.standard_normal((len(rows), 16)).astype("float32")
+    emb[-3:] = emb[-4] + 0.001 * rng.standard_normal((3, 16)).astype("float32")   # the takes: alike
+    monkeypatch.setattr(category, "index_stale", lambda s: (False, len(rows), len(rows)))
+    monkeypatch.setattr(category, "load_index", lambda: (np.array([r.id for r in rows]), emb))
+    monkeypatch.setattr(category, "_fetch_rows", lambda *a, **k: list(rows))
+    monkeypatch.setattr(curate_prompts, "embed_text",
+                        lambda t: np.random.default_rng(abs(hash(t)) % 2**32).standard_normal(16)
+                        .astype("float32"))
+
+    def build(out):
+        _s, entries = curate.build_taxonomy(None, "SNARES", str(out), homes={r.id: "SNARES" for r in rows}, support={}, votes={},
+                                            loudness=loudness, return_entries=True, budget_override=12,
+                                            log=lambda m: None)
+        return {e["src"]: e for e in entries}
+    got = build(tmp_path / "with")
+    (pack / "Kit.xpm").unlink()
+    bare = build(tmp_path / "bare")
+    same = lambda e: (e["family"], e["out"], e["out_md5"])   # noqa: E731
+    assert {k: same(e) for k, e in got.items() if not e.get("rider")} == {k: same(e) for k, e in bare.items()}
+    assert {k for k, e in got.items() if e.get("rider")} == set(prog) - set(bare) != set()
+    hit = got[prog[0]]
+    assert hit["program_role"] == "snare" and hit["kit_takes"] == prog[1:]
+    for p in prog[1:]:
+        assert got[p]["family"] == hit["family"]
+        assert got[p].get("take_of") == (prog[0] if got[p].get("rider") else None)
 
 
 # --- 00_KITS -------------------------------------------------------------------------------------------
 
 def _kit_master(tmp_path) -> Path:
-    """A master with a program pack (its hits marked `program`, a snare and a hat with takes,
-    a loud snare) and another acoustic pack beside it."""
+    """A master with a program pack (its hits marked `program`, a snare and a hat with takes:
+    the snare's first one a pick of the folders, the rest riders; a loud snare) and another
+    acoustic pack beside it."""
     root = tmp_path / "M"
     cats: dict = {}
     lib = "/x/SampleLibrary/Acme/"
@@ -289,18 +356,20 @@ def _kit_master(tmp_path) -> Path:
     role = lambda r: dict(prog, program_role=r)   # noqa: E731
     snare = f"{lib}Zorbl Kit/Qzv Snare Center mf.wav"
     hat = f"{lib}Zorbl Kit/Qzv Hat Clsd mf.wav"
-    add("KICKS", "Qzv Kick mf", **role("kick"))
+    add("KICKS", "Qzv Kick mf", **role("kick"), kit_takes=[])
     add("KICKS", "Qzv Kick Zed")                            # a file of the pack, no hit
-    add("SNARES", "Qzv Snare Center mf", loud=True, **role("snare"))
-    for i in (1, 2, 3, 4):
-        add("SNARES", f"Qzv Snare Center mf{i}", loud=True, take_of=snare)
-    add("HATS", "Qzv Hat Clsd mf", band="closed", **role("hat_closed"))
-    add("HATS", "Qzv Hat Clsd mf1", band="closed", take_of=hat)
-    add("HATS", "Qzv Hat Open mf", band="open", **role("hat_open"))
+    add("SNARES", "Qzv Snare Center mf", loud=True, **role("snare"),
+        kit_takes=[f"{lib}Zorbl Kit/Qzv Snare Center mf{i}.wav" for i in (1, 2, 3, 4)])
+    add("SNARES", "Qzv Snare Center mf1", loud=True)
+    for i in (2, 3, 4):
+        add("SNARES", f"Qzv Snare Center mf{i}", loud=True, take_of=snare, rider=True)
+    add("HATS", "Qzv Hat Clsd mf", band="closed", **role("hat_closed"), kit_takes=[f"{lib}Zorbl Kit/Qzv Hat Clsd mf1.wav"])
+    add("HATS", "Qzv Hat Clsd mf1", band="closed", take_of=hat, rider=True)
+    add("HATS", "Qzv Hat Open mf", band="open", **role("hat_open"), kit_takes=[])
     add("HATS", "Qzv Hat Open Room", band="open")           # a file of the pack, no hit
     for cat, name, r in (("CLAPS", "Qzv Clap", "clap"), ("CYMBALS", "Qzv Crash", "cymbal"),
                          ("TOMS", "Qzv Tom", "tom"), ("PERC", "Qzv Conga", "perc")):
-        add(cat, name, **role(r))
+        add(cat, name, **role(r), kit_takes=[])
     for cat, name, band in (("KICKS", "Kick", None), ("SNARES", "Snare", None), ("CLAPS", "Clap", None),
                             ("HATS", "Hat Closed", "closed"), ("HATS", "Hat Open", "open"),
                             ("CYMBALS", "Crash", None), ("TOMS", "Tom", None)):
@@ -409,19 +478,24 @@ def test_a_take_is_one_only_in_its_hits_category(tmp_path):
     and 00_KITS copies a hit's takes only from its own category."""
     pack = _pack(tmp_path, {"Kit.xpm": KIT})
     rec = [dict(path=f"{pack}/Samples/Qzv Hat Clsd mf1.wav")]
-    gate._kit_source_pins(rec, "CYMBALS")
-    assert "take_of" not in rec[0] and not rec[0].get("pin")
+    assert gate._program_kit_files(rec, "CYMBALS") == [] and "kit_take" not in rec[0]
     root = _kit_master(tmp_path / "m")
     man = manifests.read(root / "manifest.json")
     d = root / "CLAPS" / "f"
     sf.write(str(d / "Qzv Snare Center mf9.wav"), np.zeros(100), SR, subtype="PCM_16")
     man["categories"]["CLAPS"]["entries"].insert(0, dict(
         family="f", out="f/Qzv Snare Center mf9.wav", out_md5=hashlib.md5((d / "Qzv Snare Center mf9.wav").read_bytes()).hexdigest(),
-        src="/x/SampleLibrary/Acme/Zorbl Kit/Qzv Snare Center mf9.wav",
-        take_of="/x/SampleLibrary/Acme/Zorbl Kit/Qzv Snare Center mf.wav"))
+        src="/x/SampleLibrary/Acme/Zorbl Kit/Qzv Snare Center mf9.wav"))
+    _first_take(man, "/x/SampleLibrary/Acme/Zorbl Kit/Qzv Snare Center mf9.wav")
     (root / "manifest.json").write_text(json.dumps(man))
     s = S.build_sets(root, log=lambda *a: None)
     assert "kit-zorbl/Qzv Snare Center mf9.wav" not in {e["out"] for e in s["KITS"]["entries"]}
+
+
+def _first_take(man, src):
+    """src first among the program snare's takes (`kit_takes`)."""
+    hit = next(e for e in man["categories"]["SNARES"]["entries"] if e.get("program_role") == "snare")
+    hit["kit_takes"].insert(0, src)
 
 
 @pytest.mark.usefixtures("acoustic")
@@ -435,8 +509,8 @@ def test_a_take_never_takes_a_hits_name_in_its_kit(tmp_path):
     sf.write(str(d / "Qzv Tom.wav"), np.zeros(100), SR, subtype="PCM_16")
     man["categories"]["SNARES"]["entries"].insert(0, dict(
         family="g", out="g/Qzv Tom.wav", out_md5=hashlib.md5((d / "Qzv Tom.wav").read_bytes()).hexdigest(),
-        src="/x/SampleLibrary/Acme/Zorbl Kit/Rooms/Qzv Tom.wav",
-        take_of="/x/SampleLibrary/Acme/Zorbl Kit/Qzv Snare Center mf.wav"))
+        src="/x/SampleLibrary/Acme/Zorbl Kit/Rooms/Qzv Tom.wav"))
+    _first_take(man, "/x/SampleLibrary/Acme/Zorbl Kit/Rooms/Qzv Tom.wav")
     (root / "manifest.json").write_text(json.dumps(man))
     s = S.build_sets(root, log=lambda *a: None)
     tom = next(e for e in s["KITS"]["entries"] if e["out"] == "kit-zorbl/Qzv Tom.wav")
@@ -477,13 +551,47 @@ def test_a_packs_programs_are_read_once_while_they_dont_change(tmp_path, monkeyp
     assert mpc.pack_kit(str(pack)) is not None and len(reads) == 2
 
 
+@pytest.mark.usefixtures("acoustic")
+def test_other_kits_are_the_ones_a_master_without_programs_gets(tmp_path):
+    """A program kit takes its pack's kit's place; every other kit, a drum machine's too, is
+    the one the master without the program's riders and marks gets, in the same order, though
+    a riding hit's name says the machine."""
+    root = _kit_master(tmp_path)
+    man = manifests.read(root / "manifest.json")
+    lib = "/x/SampleLibrary/Acme/"
+    es = man["categories"]
+    for cat, name, band in (("KICKS", "909 Kick A", None), ("SNARES", "909 Snare", None),
+                            ("CLAPS", "909 Clap", None), ("HATS", "909 Hat Closed", "closed"),
+                            ("HATS", "909 Hat Open", "open"), ("TOMS", "909 Tom", None)):
+        es[cat]["entries"].append(dict(family="f", out=f"f/{name}.wav", src=f"{lib}Nine/{name}.wav", band=band))
+    es["KICKS"]["entries"].append(dict(family="f", out="f/Qzv 909 Kick Zap.wav", band=None,
+                                       src=f"{lib}Zorbl Kit/Qzv 909 Kick Zap.wav", program="Kit.xpm",
+                                       program_role="tom", kit_takes=[], rider=True))
+    bare = json.loads(json.dumps(man))
+    for cd in bare["categories"].values():
+        cd["entries"] = [e for e in cd["entries"] if not e.get("rider")]
+        for e in cd["entries"]:
+            for k in ("program", "program_role", "kit_takes"):
+                e.pop(k, None)
+    got, was = S._kits(man), S._kits(bare)
+    assert [n for n, _p in got] == [n for n, _p in was] and "kit-909" in dict(got)
+    assert [(n, p) for n, p in got if n != "kit-zorbl"] == [(n, p) for n, p in was if n != "kit-zorbl"]
+    assert "Qzv Kick mf.wav" in {os.path.basename(e["out"]) for _c, e in dict(got)["kit-zorbl"]}
+
+
 # --- renders -----------------------------------------------------------------------------------------
 
-def _with_takes(root: Path, decoy=True) -> Path:
+def _with_takes(root: Path, decoy=True, rider=False) -> Path:
     """The Squid tests' master, with three recorded takes of kit A's snare in SNARES and in
-    KITS, and (decoy) a snare of its folder that is no take."""
+    KITS, (decoy) a snare of its folder that is no take, and (rider) a program hit riding in
+    SNARES."""
     master = _master(root)
     man = json.loads((master / "manifest.json").read_text())
+    if rider:
+        md5 = _write(master / "SNARES" / "snares" / "Rim_Wuzzle.wav", 0.3, note=440.0)
+        man["categories"]["SNARES"]["entries"].append(dict(
+            family="snares", out="snares/Rim_Wuzzle.wav", src="Acme/SNARES/Rim_Wuzzle.wav", out_md5=md5,
+            program="Kit.xpm", program_role="perc", kit_takes=[], rider=True))
     for name, take in (("Snare_A_Wuzzle_mf1", True), ("Snare_A_Wuzzle_mf2", True), ("Snare_A_Wuzzle_mf3", True),
                        ("Crack_1", False))[:None if decoy else 3]:
         md5 = _write(master / "SNARES" / "snares" / f"{name}.wav", 0.3, note=330.0)
@@ -508,14 +616,15 @@ def _files(base: Path) -> dict[str, bytes]:
 @pytest.mark.parametrize("did", ["digitakt_2", "m8_tracker"])
 def test_a_device_without_takes_renders_as_it_did_and_locks_no_take(tmp_path, did):
     """digitakt_2 and m8_tracker set no paths.takes: a master with takes renders, file for
-    file and byte for byte, what it renders without them, and their path locks are the same."""
+    file and byte for byte, what it renders without them, and their path locks are the same;
+    a program hit riding in a category is a real hit: it's rendered and locked too."""
     from fourier.packs.device_lock import load_lock
     from fourier.packs.verify import PASS
     from fourier.packs.verify.device import check_render
     dev = DeviceLoader(user_dirs=[]).load(did)
     assert dev.takes is False
     plain = _master(tmp_path / "a")
-    takes = _with_takes(tmp_path / "b", decoy=False)
+    takes = _with_takes(tmp_path / "b", decoy=False, rider=True)
     got = []
     for name, master in (("a", plain), ("b", takes)):
         locks = tmp_path / f"locks-{name}"
@@ -523,8 +632,10 @@ def test_a_device_without_takes_renders_as_it_did_and_locks_no_take(tmp_path, di
                                   log=lambda m: None)
         lock = load_lock(did, locks)
         got.append((_files(tmp_path / f"out-{name}"), {k: v["path"] for k, v in lock.files.items()}))
-    assert got[0] == got[1]
-    assert not [k for k in got[1][1] if "mf" in k]
+    hit = [k for k in got[1][0] if "Rim_Wuzzle" in k]
+    assert len(hit) == 1 and {k: v for k, v in got[1][0].items() if k not in hit} == got[0][0]
+    assert {k: v for k, v in got[1][1].items() if "Rim_Wuzzle" not in k} == got[0][1]
+    assert "SNARES|Acme/SNARES/Rim_Wuzzle.wav" in got[1][1] and not [k for k in got[1][1] if "mf" in k]
     res = {r.check: r.level for r in check_render(takes, tmp_path / "out-b", dev)}
     assert res[f"{did}: every master file rendered"] == PASS
 
