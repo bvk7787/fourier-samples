@@ -15,9 +15,12 @@ change the CLI or the config).
 
 - **Squid scenes keep their picks across releases.** A release render saves `squid_salmple.scenes.json` beside the device path locks: each scene bank's files by source. The next release keeps them, refills only a channel whose file left the master (from the same role and tempo band, else leaves it empty with a WARNING), and only adds new scenes after the locked ones. A file `--max-mb` leaves out of the Pool, a lowered `banks` or a changed layout doesn't lose a pick: the first two keep it in the lock for the next release with room, and a channel whose role changed is refilled. It's saved with the render, once it's in place; a render of the master reads it and never writes it, and `render squid_salmple --release vN --dry-run` says how many scenes it would keep, refill and add.
 
+- **MPC program kits.** An acoustic kit pack (`KIT_ACOUSTIC_PACKS`) that holds MPC drum programs (`.xpm`) gets the kit of the program with the most recorded takes on its snare and closed hat, in place of the kit picked from its files, under the same name. The build pins its hits and the snare's and closed hat's takes (a pad's other layers of the hit's dynamic, 3 at most) into the master, where caps and near-duplicate pruning used to drop them; a take's manifest entry names its hit (`take_of`), and `00_KITS` holds the takes beside their hits at the hit's level. A program that can't be read is skipped, and a pack without one is built as before.
+- **`paths.takes` in a device profile.** Only a render whose profile sets it holds a kit hit's takes; the Squid Salmple's does, so its kit channels can play them. Every other profile leaves them out of the render and its path lock, and renders as before.
+
 ### Changed
 
-- **Squid kit channels vary the hit instead of swapping the drum.** The snare and hat channels hold the kit's hit and up to 3 close takes of it (same category and source folder, a hat of the same band, takes named as it first), and the random cue set picks among those, the way a round-robin kit plays. They used to hold the kit's claps, toms and percs or its open hat and cymbal too, which random cue sets played as often as the hit. Those stay in the Pool. A locked scene keeps its hit and takes its takes as the master has them.
+- **Squid kit channels vary the hit instead of swapping the drum.** The snare and hat channels hold the kit's hit and up to 3 recorded takes of it (an MPC program kit's round robins, below), and the random cue set picks among those, the way a round-robin kit plays; a hit without takes plays alone. They used to hold the kit's claps, toms and percs or its open hat and cymbal too, which random cue sets played as often as the hit. Those stay in the Pool. A locked scene keeps its hit and takes its takes as the master has them. docs/usage.md shows a module-side patch for per-hit variation on kits without takes.
 - `fourier setup` run from a checkout's uv environment (`uv run`) installs the CLAP software with `uv sync --locked --inexact --extra clap`, the versions in `uv.lock`, where it used `uv pip install` and took the newest. docs/usage.md shows how to run a checkout through uv.
 - `fourier verify` on a Squid stick lists a cue chunk after the audio as INFO, where it warned: ALM's own downloadable banks put it there in loops with markers.
 - The Squid profile's 64 cue sets are no longer marked unverified: firmware v88, v125 and v141 and SquidManager all give 64.
@@ -76,6 +79,9 @@ Upgrading from 0.1.2: run `fourier doctor` after the upgrade. A config line that
 - `fourier sync --preview`. Syncing a master preview to a device that locks its paths warns, and `--delete` from one refuses unless `--preview` is given.
 - `scripts/real_card_check.sh` (macOS) runs the card-sync scenarios on real FAT32 and exFAT disk images; run it before merging a sync change.
 - Your own Squid templates: `~/.config/fourier/squid_templates.yaml` comes before the package's copy, and `fourier devices show squid_salmple` and each render name the file in use.
+
+- **MPC program kits.** An acoustic kit pack (`KIT_ACOUSTIC_PACKS`) that holds MPC drum programs (`.xpm`) gets the kit of the program with the most recorded takes on its snare and closed hat, in place of the kit picked from its files, under the same name. The build pins its hits and the snare's and closed hat's takes (a pad's other layers of the hit's dynamic, 3 at most) into the master, where caps and near-duplicate pruning used to drop them; a take's manifest entry names its hit (`take_of`), and `00_KITS` holds the takes beside their hits at the hit's level. A program that can't be read is skipped, and a pack without one is built as before.
+- **`paths.takes` in a device profile.** Only a render whose profile sets it holds a kit hit's takes; the Squid Salmple's does, so its kit channels can play them. Every other profile leaves them out of the render and its path lock, and renders as before.
 
 ### Changed
 
@@ -142,6 +148,9 @@ Upgrading from 0.1.2: run `fourier doctor` after the upgrade. A config line that
   threshold, so a weak category (often SYNTH, PADS or FX) shows where its placements stop being
   trustworthy ([#3](https://github.com/bvk7787/fourier-samples/issues/3)).
 
+- **MPC program kits.** An acoustic kit pack (`KIT_ACOUSTIC_PACKS`) that holds MPC drum programs (`.xpm`) gets the kit of the program with the most recorded takes on its snare and closed hat, in place of the kit picked from its files, under the same name. The build pins its hits and the snare's and closed hat's takes (a pad's other layers of the hit's dynamic, 3 at most) into the master, where caps and near-duplicate pruning used to drop them; a take's manifest entry names its hit (`take_of`), and `00_KITS` holds the takes beside their hits at the hit's level. A program that can't be read is skipped, and a pack without one is built as before.
+- **`paths.takes` in a device profile.** Only a render whose profile sets it holds a kit hit's takes; the Squid Salmple's does, so its kit channels can play them. Every other profile leaves them out of the render and its path lock, and renders as before.
+
 ### Changed
 
 - Without Sononym, the count of samples the library's names label (which decides whether to
@@ -168,6 +177,9 @@ Upgrading from 0.1.2: run `fourier doctor` after the upgrade. A config line that
 - `fourier --help` lists `tools train` with the other power tools.
 
 ## [0.1.1] - 2026-10-06
+
+- **MPC program kits.** An acoustic kit pack (`KIT_ACOUSTIC_PACKS`) that holds MPC drum programs (`.xpm`) gets the kit of the program with the most recorded takes on its snare and closed hat, in place of the kit picked from its files, under the same name. The build pins its hits and the snare's and closed hat's takes (a pad's other layers of the hit's dynamic, 3 at most) into the master, where caps and near-duplicate pruning used to drop them; a take's manifest entry names its hit (`take_of`), and `00_KITS` holds the takes beside their hits at the hit's level. A program that can't be read is skipped, and a pack without one is built as before.
+- **`paths.takes` in a device profile.** Only a render whose profile sets it holds a kit hit's takes; the Squid Salmple's does, so its kit channels can play them. Every other profile leaves them out of the render and its path lock, and renders as before.
 
 ### Changed
 

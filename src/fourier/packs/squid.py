@@ -31,9 +31,11 @@ banks, and a set stops at its `banks` (99 at most, manual p.19). The rules, per 
   kick, snare, hat  one 00_KITS kit per bank, in the sets' order (a kit without the hit of its
                     lowest hit channel is skipped). A snare channel holds the kit's snare
                     (else its clap) and a hat channel its closed hat (else the open), each
-                    with its close takes (hit_takes), KIT_TAKES in all, for a random one on
-                    each trigger; a kick channel the kit's kick, then kicks of its family, up
-                    to KIT_HITS; all within the profile's 11 s
+                    with its recorded takes (an MPC program's round robins, packs/mpc.py:
+                    KITS entries whose take_of is the hit), KIT_TAKES in all, for a random
+                    one on each trigger; a hit without takes plays alone. A kick channel
+                    holds the kit's kick, then kicks of its family, up to KIT_HITS; all
+                    within the profile's 11 s
   tonal             SYNTH, STABS, then PIANO one-shots of one family whose pitch the build knows,
                     tuned to C (a `retune` in the manifest, 0 when it was at C)
   vox               VOX files, in the master's order
@@ -76,6 +78,7 @@ from ..devices.convert import limit_frames
 from ..devices.loader import USER_DEVICES_DIR, user_devices_dirs
 from ..paths import config_dir
 from . import manifests
+from .sets import KIT_TAKES as KIT_TAKES
 
 TEMPLATES = config_dir() / "squid_templates.yaml"                   # the package's
 USER_TEMPLATES = USER_DEVICES_DIR.parent / "squid_templates.yaml"   # yours: ~/.config/fourier
@@ -96,7 +99,7 @@ PARAMS = {name: pid for pid, name in SM.CV_PARAM_NAMES.items()}
 PITCHED = range(1, 6)           # speed and pitch shift: channels 1 to 5 (p.8)
 QUANTIZED = range(6, 9)         # quantize: channels 6 to 8 (p.9)
 KIT_HITS = 8                    # hits in a kick channel, one cue set each
-KIT_TAKES = 4                   # in a snare or hat channel: the hit and its close takes
+# (sets.KIT_TAKES: a snare or hat channel's hit and its recorded takes, at most)
 NEAR = 0.03                     # breaks left over at two tempos this close share a bank
 SCENES_DEFAULT = 16             # a scenes template's banks when it doesn't say
 SPEED = SM.SPEED_LOCKED         # 32750 on every channel. Research (2026-12-02): the empty
@@ -421,7 +424,8 @@ def spread(units: list[tuple[float, list[str]]], cap: int) -> list[tuple[float, 
 
 @dataclass
 class Kit:
-    """A 00_KITS kit: each hit of it (role: [(KITS path, the master path it came from)])."""
+    """A 00_KITS kit: each hit of it (role: [(KITS path, the master path it came from)]); a
+    hit's recorded takes are no hits of their own (hit_takes)."""
     name: str
     hits: dict[str, list[tuple[str, str]]] = field(default_factory=dict)
     srcs: set[str] = field(default_factory=set)
@@ -447,6 +451,8 @@ def kits(man: dict) -> list[Kit]:
     out: dict[str, Kit] = {}
     for e in ((man.get("sets") or {}).get("KITS") or {}).get("entries", []):
         kit = out.setdefault(e["family"], Kit(e["family"]))
+        if e.get("take_of"):
+            continue
         cat, src = cats.get(e.get("came_from") or "", (None, {}))
         role = {"KICKS": "kick", "SNARES": "snare", "CLAPS": "clap", "TOMS": "tom",
                 "PERC": "perc", "CYMBALS": "cymbal"}.get(cat or "")
@@ -460,7 +466,7 @@ def kits(man: dict) -> list[Kit]:
 
 
 def kit_hits(man: dict, kit: Kit, role: str, have) -> list[str]:
-    """A kit channel's hits. A snare or hat channel: the kit's hit and its close takes
+    """A kit channel's hits. A snare or hat channel: the kit's hit and its recorded takes
     (hit_takes), for the random cue set on each trigger. A kick channel: the kit's kick, its
     other kicks, then the others of its family in the master, KIT_HITS at most, picked on the
     module."""
@@ -479,40 +485,14 @@ def kit_hits(man: dict, kit: Kit, role: str, have) -> list[str]:
     return (own + more)[:KIT_HITS]
 
 
-_TAKE_TAIL = re.compile(r"(?:[\s_.-]*(?:rr|take|tk|var|alt|v)?\s*\d+)+$")
-
-
-def take_stem(name: str) -> str:
-    """A file name without its take or round-robin number: "Snare RR2.wav", "snare_03" and
-    "Snare-v1" are all "snare"."""
-    stem = os.path.splitext(os.path.basename(name))[0].casefold()
-    return _TAKE_TAIL.sub("", stem).strip(" _.-") or stem
-
-
 def hit_takes(man: dict, kit_path: str, have) -> list[str]:
-    """A kit hit (its KITS path) and its close takes, KIT_TAKES at most: the master files of
-    its category whose source sits in the hit's source folder (a hat of the same band), the
-    ones whose name is the hit's but for a take number first, then the master's order. So a
-    random cue set varies the hit, the way a round-robin kit does, and never swaps it for
-    another drum."""
-    kit_e = next((e for e in ((man.get("sets") or {}).get("KITS") or {}).get("entries", [])
-                  if f"KITS/{e['out']}" == kit_path), None)
-    if kit_e is None or not kit_e.get("came_from"):
-        return [kit_path]
-    cat = kit_e["came_from"].split("/")[0]
-    es = ((man.get("categories") or {}).get(cat) or {}).get("entries", [])
-    mine = next((e for e in es if f"{cat}/{e['out']}" == kit_e["came_from"]), None)
-    src = (mine or kit_e).get("src") or ""
-    if not src:
-        return [kit_path]
-    folder, stem = os.path.dirname(src), take_stem(src)
-    band = (mine or {}).get("band") == "open"
-    near = [e for e in es if f"{cat}/{e['out']}" != kit_e["came_from"]
-            and f"{cat}/{e['out']}" in have and e.get("src")
-            and os.path.dirname(e["src"]) == folder
-            and (cat != "HATS" or (e.get("band") == "open") == band)]
-    near.sort(key=lambda e: take_stem(e["src"]) != stem)         # stable: the master's order
-    return [kit_path] + [f"{cat}/{e['out']}" for e in near][:KIT_TAKES - 1]
+    """A kit hit (its KITS path) and its recorded takes there (KITS entries whose take_of is
+    the hit, in the sets' order), KIT_TAKES at most, the ones the render holds. So a random
+    cue set varies the hit, the way a round-robin kit plays, and never swaps it for another
+    drum; a hit without takes plays alone."""
+    takes = [f"KITS/{e['out']}" for e in ((man.get("sets") or {}).get("KITS") or {}).get("entries", [])
+             if e.get("take_of") == kit_path]
+    return [kit_path] + [p for p in takes if p in have][:KIT_TAKES - 1]
 
 
 def tonal_units(man: dict, have, n: int, pairs_only: bool = False) -> list[list[str]]:

@@ -162,7 +162,7 @@ def test_the_sims_save_looks_like_the_modules(stick, tmp_path):
     for ch in range(1, 9):
         f = sim.channel_file(bank, ch)
         assert SM.read_wav(f, ch - 1)[1].speed == 32750
-    sets = SM.read_wav(bank / "4" / "H4_Hat_A.wav", 3)[1].cue_sets
+    sets = SM.read_wav(bank / "5" / "K5_Kick_A.wav", 4)[1].cue_sets      # the kit's kicks
     assert len(sets) > 1 and all(a.end == b.start for a, b in zip(sets, sets[1:]))
     _loads(alm, mod)
     assert int(empty.stat().st_mtime) == sim.MODULE_MTIME

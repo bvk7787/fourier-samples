@@ -14,7 +14,7 @@ scene bank's channels by their master keys (CATEGORY|source, as device_lock keys
 family renamed or a file moved within its category keeps its scene. A render starts from it:
   - a channel whose files are all still in the master keeps them (a kit channel, while its
     first hit is: the kick's hits gone drop out, and a snare or hat channel takes that hit's
-    close takes as squid.hit_takes finds them now);
+    recorded takes as the master has them now, squid.hit_takes);
   - any other is refilled: a break from the unused breaks of its scene's band, the tempo of the
     other break first; a kit channel from the kit of the scene's other kit channel, else the
     next kit; a tonal one from its partner's family, else the next pair; vox and texture from

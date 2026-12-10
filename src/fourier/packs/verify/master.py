@@ -172,7 +172,7 @@ def check_sets(m: Master):
             if sra != srb or ya.shape != yb.shape or (
                     ya.size and float(np.max(np.abs(ya - yb * 10 ** (g / 20.0)))) > 3.0 / 32768):
                 bad.append(f"{s}/{e['out']}")
-        if s == "KITS" and e.get("came_from") in ent:
+        if s == "KITS" and e.get("came_from") in ent and not e.get("take_of"):    # (a take: no role)
             c, ce = ent[e["came_from"]]
             roles[e["family"]].add(("HATS", ce.get("band") == "open") if c == "HATS" else c)
     yield judged("set files are copies of curated files (kit files maybe turned down)", bad)

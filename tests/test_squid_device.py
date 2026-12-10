@@ -277,18 +277,16 @@ def test_each_set_fills_the_layouts_channels(rendered):
     assert not [x for x in lines if "didn't fit" in x]
 
 
-def test_kit_channels_hold_the_kits_hit_and_its_close_takes(rendered):
-    """A snare or hat channel holds the kit's hit and its close takes (the master's files of
-    its category from the hit's source folder, a hat of its band), end to end, one cue set
-    each, a random one on each trigger: never another drum. A kick channel holds the kit's
-    kick, then kicks of its family, picked on the module."""
+def test_kit_channels_hold_the_kits_hit_and_its_recorded_takes(rendered):
+    """A snare or hat channel holds the kit's hit and its recorded takes (KITS entries whose
+    take_of is the hit), end to end, one cue set each, a random one on each trigger: never
+    another drum, nor a file named or filed like a take; a hit without takes plays alone. A
+    kick channel holds the kit's kick, then kicks of its family, picked on the module."""
     master, out, _r, _lines = rendered
     hat, h, _b = SM.read_wav(_bank(out, "Set F-Kit", 1)[0][4], 3)
-    hits = [sf.read(str(_pool(out, rel)), dtype="int16")[0] for rel in (
-        "00_KITS/kit-acme-a/Hat_A.wav", "04_HATS/hats/Hat_C.wav")]      # the open Hat_B: no
-    assert np.array_equal(hat, np.concatenate(hits))
-    at = np.cumsum([0] + [len(x) for x in hits])
-    assert h.cue_sets == [SM.CueSet(2 * a, 2 * a, 2 * b) for a, b in zip(at, at[1:])]
+    alone = sf.read(str(_pool(out, "00_KITS/kit-acme-a/Hat_A.wav")), dtype="int16")[0]
+    assert np.array_equal(hat, alone)               # Hat_C, of its folder and band: no take
+    assert h.cue_sets == [SM.CueSet(0, 0, 2 * len(alone))]
     assert h.channel_flags == SM.CUE_RANDOM
     man = json.loads((master / "manifest.json").read_text())
     have = {f"{c}/{e['out']}" for g in ("categories", "sets") for c, cd in man[g].items()
@@ -297,25 +295,21 @@ def test_kit_channels_hold_the_kits_hit_and_its_close_takes(rendered):
     assert Q.kit_hits(man, kit, "kick", have) == [
         "KITS/kit-acme-a/Kick_A.wav", "KICKS/kicks/Kick_B.wav", "KICKS/kicks/Kick_C.wav",
         "KICKS/kicks/Kick_D.wav"]
-    # the kit's other drums never join the snare channel; takes of the snare do, the ones
-    # named as it first, KIT_TAKES in all
     kit.hits.setdefault("tom", []).append(("KITS/kit-acme-a/Kick_A.wav", "KICKS/kicks/Kick_A.wav"))
-    snares = man["categories"]["SNARES"]["entries"]
-    for name, folder in (("Crack_1", "Acme/SNARES"), ("Snare_A RR2", "Acme/SNARES"),
-                         ("Crack_2", "Acme/SNARES"), ("Crack_3", "Acme/SNARES"),
-                         ("Snare_A RR3", "Elsewhere/SNARES")):
-        snares.append(dict(family="snares", out=f"snares/{name}.wav", src=f"{folder}/{name}.wav"))
-        have.add(f"SNARES/snares/{name}.wav")
+    man["categories"]["SNARES"]["entries"].append(dict(
+        family="snares", out="snares/Snare_A RR2.wav", src="Acme/SNARES/Snare_A RR2.wav"))
+    have.add("SNARES/snares/Snare_A RR2.wav")
+    for i in range(1, 6):
+        man["sets"]["KITS"]["entries"].append(dict(
+            family="kit-acme-a", out=f"kit-acme-a/Snare_A mf{i}.wav", src=f"Acme/SNARES/Snare_A mf{i}.wav",
+            came_from=f"SNARES/snares/Snare_A mf{i}.wav", take_of="KITS/kit-acme-a/Snare_A.wav"))
+        have.add(f"KITS/kit-acme-a/Snare_A mf{i}.wav")
+    have.discard("KITS/kit-acme-a/Snare_A mf2.wav")          # not in this render
     assert Q.kit_hits(man, kit, "snare", have) == [
-        "KITS/kit-acme-a/Snare_A.wav", "SNARES/snares/Snare_A RR2.wav",
-        "SNARES/snares/Crack_1.wav", "SNARES/snares/Crack_2.wav"]
+        "KITS/kit-acme-a/Snare_A.wav", "KITS/kit-acme-a/Snare_A mf1.wav",
+        "KITS/kit-acme-a/Snare_A mf3.wav", "KITS/kit-acme-a/Snare_A mf4.wav"]
+    assert Q.kit_hits(man, kit, "hat", have) == ["KITS/kit-acme-a/Hat_A.wav"]
     assert Q.KIT_HITS == 8 and Q.KIT_TAKES == 4 and Q.max_frames(_dev()) == 11 * SR
-
-
-def test_a_take_stem_drops_take_and_round_robin_numbers():
-    assert {Q.take_stem(n) for n in ("Snare RR2.wav", "snare_03.wav", "Snare-v1.wav",
-                                     "a/b/SNARE take 4.WAV")} == {"snare"}
-    assert Q.take_stem("Hat.wav") == "hat" and Q.take_stem("07.wav") == "07"
 
 
 def test_the_real_masters_fields_fill_every_channel_in_time(tmp_path):
@@ -335,11 +329,12 @@ def test_the_real_masters_fields_fill_every_channel_in_time(tmp_path):
         assert set(s.chans) == set(range(1, 9)), s
         assert tempo[s.chans[1][0]] == tempo[s.chans[2][0]] == s.tempo
         assert s.chans[8][0] in fam and s.chans[5][0].startswith(("KITS/", "KICKS/"))
-        assert len(s.chans[3]) > 1 and len(s.chans[4]) > 1 and len(s.chans[5]) > 1
+        # (its library has no MPC programs: a snare or hat channel holds its hit alone)
+        assert len(s.chans[3]) == len(s.chans[4]) == 1 and len(s.chans[5]) > 1
     brk = Q.fill(t["Breaks"], man, have)
     assert sorted(p for b in brk for ps in b.chans.values() for p in ps) == sorted(tempo)
     kits = Q.fill(t["Kits"], man, have)
-    assert kits and all(set(b.chans) <= {3, 4, 5} and len(b.chans[3]) > 1 for b in kits)
+    assert kits and all(set(b.chans) <= {3, 4, 5} and len(b.chans[3]) == 1 for b in kits)
     assert any(5 in b.chans for b in kits)
     tone = Q.fill(t["Tones"], man, have)
     assert {ch for b in tone for ch in b.chans} == {6, 7, 8}

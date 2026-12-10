@@ -1119,6 +1119,9 @@ def _file_entry(b: _Category, c, r, src, outp) -> dict:
         **({"pitch_conflict": r["pitch_conflict"]} if r.get("pitch_conflict") else {}),
         # a mirror-folder file here has no twin elsewhere (its twins were left out)
         **({"mirror_only": True} if MIRROR_ROOT_RE.search(library_rel(src)) else {}),
+        # an MPC program kit's hit (its program) or a recorded take (its hit's source)
+        **({"program": r["program"]} if r.get("program") else {}),
+        **({"take_of": r["take_of"]} if r.get("take_of") else {}),
     )
 
 

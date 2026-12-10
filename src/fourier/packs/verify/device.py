@@ -109,8 +109,17 @@ def check_render(master_dir, render_out, device, lock=None):
     did, master = device.device_id, Path(master_dir)
     root = (device.root or "").strip("/")
     base = device.render_folder(render_out)
+    try:
+        man = manifests.read(master / "manifest.json")
+    except (OSError, ValueError):
+        man = {}
+    # a kit hit's recorded takes are rendered only for a profile with paths.takes
+    takes = set() if device.takes else {
+        f"{c}/{e['out']}" for sect in ("categories", "sets") for c, cd in (man.get(sect) or {}).items()
+        for e in cd.get("entries", []) if e.get("take_of")}
     mine = [p.relative_to(master) for p in master.rglob("*.wav")
-            if not any(part.startswith((".", "_")) for part in p.relative_to(master).parts)]
+            if not any(part.startswith((".", "_")) for part in p.relative_to(master).parts)
+            and p.relative_to(master).as_posix() not in takes]
     have = Counter(p.parts[0] for p in mine)
     try:
         marker = json.loads((base / MARKER).read_text())
@@ -170,10 +179,6 @@ def check_render(master_dir, render_out, device, lock=None):
         yield judged(f"{did}: folders within {device.files_per_folder} files",
                      [(d.relative_to(base).as_posix(), n) for d, n in per.items() if n > device.files_per_folder])
     if lock is not None:
-        try:
-            man = manifests.read(master / "manifest.json")
-        except (OSError, ValueError):
-            man = {}
         out_md5 = {e.get("out_md5"): master / c / e["out"] for sect in ("categories", "sets")
                    for c, cd in (man.get(sect) or {}).items() for e in cd.get("entries", [])}
         yield from _locked(lock, base, master, set(marker.get("missing") or ()), out_md5)

@@ -36,6 +36,9 @@ paths:
     # names are the master's; a render warns when two in one folder or bank look alike in 8
   bank_sets: {value: true, cite: bank-sets}
     # at most 16 sets on a stick with the default one (p.20): a sync that would pass it stops
+  takes: {value: true, status: convention}
+    # a kit's snare and closed hat bring their recorded takes (an MPC program's round robins)
+    # into the Pool, so a kit channel's random cue set varies the hit (packs/squid.py)
 
 audio:
   sample_rate: {value: 44100, cite: audio-format}

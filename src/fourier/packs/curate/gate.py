@@ -227,17 +227,35 @@ def _exported_seconds(path, category):
 
 
 def _kit_source_pins(rec, category):
-    """Pin one file a kit role (two toms, two percs) from each acoustic kit pack
-    (sets.KIT_ACOUSTIC_PACKS) into this category, so the kit can be built from the curated files.
-    Chosen as sets._kits chooses: files whose names say the role, spread by name."""
+    """Pin each acoustic kit pack's (sets.KIT_ACOUSTIC_PACKS) kit into this category, so the kit
+    can be built from the curated files. A pack whose MPC programs make a kit (mpc.pack_kit):
+    that program's hits (pin "kit", `program` its path in the pack) and their recorded takes
+    (pin "take", `take_of` the hit's source). Any other pack: one file a role (two toms, two
+    percs), chosen as sets._kits chooses: files whose names say the role, spread by name.
+    A pin is a selection pin only; export gates still apply."""
+    from ..mpc import pack_folder, pack_kit, path_key
     from ..sets import KIT_ACOUSTIC_PACKS, KIT_PER_ROLE, _role, _slot_candidates, _spread_pick
-    by = defaultdict(list)
+    by, progs, n = defaultdict(list), {}, 0
     for j, d in enumerate(rec):
         pk = _pack_key2(d["path"])
-        r = _role(category, d) if KIT_ACOUSTIC_PACKS.search(pk) else None
+        if not KIT_ACOUSTIC_PACKS.search(pk):
+            continue
+        if pk not in progs:
+            folder = pack_folder(d["path"])
+            kit = pack_kit(folder) if folder else None
+            progs[pk] = kit and (kit, kit.hit_keys(), kit.take_of())
+        if progs[pk]:
+            kit, hits, takes = progs[pk]
+            k = path_key(d["path"])
+            if k in hits:
+                d["pin"], d["program"] = d.get("pin") or "kit", kit.rel
+            elif k in takes:
+                d["pin"], d["take_of"] = d.get("pin") or "take", takes[k]
+            n += k in hits or k in takes
+            continue
+        r = _role(category, d)
         if r:
             by[(pk, r)].append(j)
-    n = 0
     for (pk, r), js in sorted(by.items()):
         k = KIT_PER_ROLE.get(r, 1) - sum(1 for j in js if rec[j].get("pin"))
         if k <= 0:
@@ -246,7 +264,7 @@ def _kit_source_pins(rec, category):
                                  if not rec[j].get("pin")])
         c = sorted(c, key=lambda ce: (os.path.basename(ce[1]["src"]).lower(), ce[1]["src"]))
         for ce in _spread_pick(c, k):
-            rec[ce[1]["j"]]["pin"] = "kit"   # a selection pin only; export gates still apply
+            rec[ce[1]["j"]]["pin"] = "kit"
             n += 1
     return n
 

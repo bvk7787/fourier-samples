@@ -3,7 +3,10 @@ beside the categories. Built after a whole build from its manifest.
 
   KITS/<kit>/    ready drum kits: one pack (and drum machine) each, kick / snare / clap /
                  closed and open hat / cymbal / toms / percussion;
-                 every drum machine's best kit first
+                 every drum machine's best kit first. An acoustic pack with an MPC program
+                 the build pinned (packs/mpc.py; its hits carry `program` in the manifest)
+                 gets that program's kit, and its snare's and closed hat's recorded takes
+                 beside them (`take_of`: the hit's KITS path)
   SLICE/<family>/  drum loops that slice cleanly on an equal 16th grid (the Digitakt 2
                  Slice machine's CREATE SLICE GRID, the M8's even slices), not swung
   loops.csv      every drum loop's tempo, bars, swing and slice verdict
@@ -12,7 +15,8 @@ beside the categories. Built after a whole build from its manifest.
 Renders number them 00_KITS / 00_SLICE (curate_config.DERIVED_DIRS). The manifest lists
 them under "sets" (not "categories"), so category rules don't apply to the copies. SLICE
 files are byte-identical to the curated file they came from; a kit file is too, or that
-file turned down to its role's level (KIT_LEVEL_DB, `gain_db` in the manifest).
+file turned down to its role's level (KIT_LEVEL_DB, `gain_db` in the manifest). A take is
+turned down by its hit's gain, so a hit and its takes play at one level.
 """
 from __future__ import annotations
 
@@ -56,6 +60,7 @@ KIT_GENERIC = {"presets", "samples", "sample-pack", "kits", "drums", "one-shots"
 KIT_ROLES = ("kick", "snare", "clap", "hat_closed", "hat_open", "cymbal", "tom", "perc")
 KIT_REQUIRED = ("kick", "snare", "hat_closed", "hat_open")
 KIT_PER_ROLE = {"tom": 2, "perc": 2}
+KIT_TAKES = 4              # a program kit's hit and its recorded takes, at most (packs/mpc.py)
 # Kit levelling (kits play at one common level): every drum one-shot is
 # peak-normalized, so a kit's short-term level depends on the pack, and a kick can sit as
 # loud as the loops' peaks. Each kit slot is turned down to its role's
@@ -198,11 +203,12 @@ def kit_gain_db(y, sr, role):
     return round(float(t - st), 2)
 
 
-def _write_kit_file(src, dst, role):
-    """Copy src to dst at its role's level; returns the gain applied (dB)."""
+def _write_kit_file(src, dst, role, gain=None):
+    """Copy src to dst at its role's level (or turned by `gain`, dB, when given: a take at its
+    hit's); returns the gain applied (dB)."""
     import soundfile as sf
     y, sr = sf.read(str(src), always_2d=True)
-    g = kit_gain_db(y, sr, role)
+    g = kit_gain_db(y, sr, role) if gain is None else float(gain)
     if g == 0.0:
         _copy(src, dst)
         return 0.0
@@ -341,26 +347,55 @@ def _quiet_check(root):
     return quiet
 
 
+def _program_kits(man):
+    """{pack: [(category, entry)]}: each acoustic pack's kit from the MPC program the build
+    pinned (its hits carry `program`, curate/gate.py), one file a role (two toms, two percs)
+    by name, when its files in the master hold every KIT_REQUIRED role."""
+    from .curate import _pack_key2
+    by: dict = defaultdict(lambda: defaultdict(list))
+    for cat, cd in (man.get("categories") or {}).items():
+        for e in cd.get("entries", []):
+            r = _role(cat, e)
+            pk = _pack_key2(e["src"])
+            if r and e.get("program") and not e.get("take_of") and KIT_ACOUSTIC_PACKS.search(pk):
+                by[(pk, e["program"])][r].append((cat, e))
+    out: dict = {}
+    for (pk, _prog), roles in sorted(by.items()):
+        if pk in out or not all(roles.get(r) for r in KIT_REQUIRED):
+            continue
+        out[pk] = [ce for r in KIT_ROLES for ce in sorted(
+            roles.get(r, []), key=lambda ce: os.path.basename(ce[1]["out"]).lower())[:KIT_PER_ROLE.get(r, 1)]]
+    return out
+
+
 def _kits(man, root=None):
     """[(kit name, [(category, entry)])]: per (pack, drum machine), one file a role
     (two toms, two percs). The best kit of each drum machine comes first (acid and house
     reach for a 909 or an 808 kit), then the kits with the most roles; KIT_COUNT of them.
     With the master's folder (`root`), a slot passes over a file far under its role's level
-    (_quiet_check)."""
+    (_quiet_check). A pack with a program kit (_program_kits) has that kit in its place, and
+    a take (`take_of`) fills no slot."""
     quiet = _quiet_check(root)
     from .curate import _machine_label, _pack_key2
     groups = defaultdict(lambda: defaultdict(list))
     for cat, cd in (man.get("categories") or {}).items():
         for e in cd.get("entries", []):
             r = _role(cat, e)
-            if r:
+            if r and not e.get("take_of"):
                 mach = _machine_label(e["src"])
                 # a drum machine's kit draws on every source of that machine (the master
                 # keeps a 909 pack's kicks but maybe not its hats); other kits, one pack
                 key = ("*", mach) if mach else (_pack_key2(e["src"]), None)
                 groups[key][r].append((cat, e))
     kits = []
+    progs = _program_kits(man)
+    for pack, pick in progs.items():
+        roles = groups.get((pack, None)) or {}
+        kits.append((len({_role(c, e) for c, e in pick}), sum(len(v) for v in roles.values()),
+                     pack, None, pick))
     for (pack, mach), roles in groups.items():
+        if not mach and pack in progs:
+            continue
         slots = {r: sorted(_slot_candidates(r, roles.get(r, [])), key=lambda ce: os.path.basename(ce[1]["out"]).lower())
                  for r in KIT_ROLES}
         if not all(slots.get(r) for r in KIT_REQUIRED):
@@ -419,6 +454,12 @@ def build_sets(master_dir, log=print):
         if (root / d).exists():
             shutil.rmtree(root / d)
     sets: dict = {"KITS": {"entries": []}, "SLICE": {"entries": []}}
+    from .mpc import path_key
+    takes = defaultdict(list)            # a hit's source -> its takes, in the master's order
+    for cat, cd in (man.get("categories") or {}).items():
+        for e in cd.get("entries", []):
+            if e.get("take_of"):
+                takes[path_key(e["take_of"])].append((cat, e))
     for kit, pick in _kits(man, root):
         for cat, e in pick:
             src = root / cat / e["out"]
@@ -431,6 +472,17 @@ def build_sets(master_dir, log=print):
                                                 out_md5=(e.get("out_md5") if g == 0.0 else None) or md5_file(dst),
                                                 came_from=f"{cat}/{e['out']}",
                                                 **({"gain_db": g} if g else {})))
+            for tc, te in takes.get(path_key(e["src"]), [])[:KIT_TAKES - 1]:
+                tname = os.path.basename(te["out"])
+                tdst = root / "KITS" / kit / tname
+                if tdst.exists():
+                    continue
+                tg = _write_kit_file(root / tc / te["out"], tdst, _role(tc, te), gain=g)
+                sets["KITS"]["entries"].append(dict(
+                    family=kit, out=f"{kit}/{tname}", src=te["src"],
+                    out_md5=(te.get("out_md5") if tg == 0.0 else None) or md5_file(tdst),
+                    came_from=f"{tc}/{te['out']}", take_of=f"KITS/{kit}/{name}",
+                    **({"gain_db": tg} if tg else {})))
     rows = []
     for e in (man.get("categories", {}).get("DRUMLOOPS") or {}).get("entries", []):
         ready = slice_ready(e)
