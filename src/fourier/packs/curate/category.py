@@ -1190,7 +1190,7 @@ def _file_entry(b: _Category, c, r, src, outp) -> dict:
         # folder's picks (_seat_kit_files), and a riding take's hit
         **({"program": r["program"], "program_role": r.get("program_role"),
             "kit_takes": r.get("kit_takes") or []} if r.get("program") else {}),
-        **({"rider": True} if r.get("rider") else {}),
+        **({"rider": True, "rider_id": r["id"]} if r.get("rider") else {}),
         **({"take_of": r["take_of"]} if r.get("take_of") else {}),
     )
 

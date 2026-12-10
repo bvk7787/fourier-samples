@@ -475,7 +475,7 @@ files, except leveled kit files.
 (`SLICE_MIN_HITS`), and swing is under 56% (`SWING_FLAG`, MPC-style, 50 = straight). The grid is
 at most `SLICE_MAX` (64) slices, lowered by the `devices` knob.
 
-**Kits.** Up to 24 kits (`KIT_COUNT`): acoustic kit packs first (`KIT_ACOUSTIC_PACKS`, at most
+**Kits.** Up to 24 kits (`KIT_COUNT`, MPC program kits aside): acoustic kit packs first (`KIT_ACOUSTIC_PACKS`, at most
 10), then up to 10 drum machines (`KIT_MACHINE_MAX`), then the most complete packs. Slots
 (`KIT_ROLES`) are kick, snare, clap, closed hat, open hat, cymbal, two toms and two percs,
 picked by name; a kit needs kick, snare and both hats (`KIT_REQUIRED`) and 6 of the 8 roles.
@@ -496,9 +496,11 @@ in the folder it was clustered into, else the one that sounds most like it; a ta
 hit, and only then a take (`take_of`). A rider holds no seat, is named last and stays out of
 the folder's level median, so every other file is what it is without the program; one with
 no folder, or a full one, is left out (`kit_unseated`). In `00_KITS` the kits are the ones a
-master without programs gets, but for the program pack's kit, whose slots take the program's
-hit for each role, else a pick by name, under the same kit name, with the takes beside their
-hits at the hit's level. Only a render whose profile sets `paths.takes` holds takes (the Squid's). A program
+master without programs gets, and each program pack's kit takes its pack kit's place, else
+follows them in pack order (it doesn't count toward `KIT_COUNT`; 10 program kits at most,
+`KIT_ACOUSTIC_MAX`): its slots take the program's hit for each role, else a pick by name,
+with the takes beside their hits at the hit's level. A pack whose program kit isn't made
+takes its riders out of the master again (`kit_unmade`), since they'd serve no kit. Only a render whose profile sets `paths.takes` holds takes (the Squid's). A program
 that can't be read is skipped; a pack without a program keeps the pick above.
 
 ## 10. Swap and publish

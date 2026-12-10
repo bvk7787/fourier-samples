@@ -236,6 +236,7 @@ def test_the_pool_is_what_it_is_without_the_program_and_its_left_out_files_ride(
                         loudness=False, votes={}, dsp_fallback=set())
     e = _file_entry(b, {"name": "f"}, riders[0], riders[0]["path"], out)
     assert (e["program"], e["program_role"], e["kit_takes"], e["rider"]) == ("Kit.xpm", "snare", paths[2:], True)
+    assert e["rider_id"] == riders[0]["id"]
     riders[1]["take_of"] = riders[1]["kit_take"]
     assert _file_entry(b, {"name": "f"}, riders[1], riders[1]["path"], out)["take_of"] == paths[1]
 
@@ -362,9 +363,9 @@ def _kit_master(tmp_path) -> Path:
         kit_takes=[f"{lib}Zorbl Kit/Qzv Snare Center mf{i}.wav" for i in (1, 2, 3, 4)])
     add("SNARES", "Qzv Snare Center mf1", loud=True)
     for i in (2, 3, 4):
-        add("SNARES", f"Qzv Snare Center mf{i}", loud=True, take_of=snare, rider=True)
+        add("SNARES", f"Qzv Snare Center mf{i}", loud=True, take_of=snare, rider=True, rider_id=100 + i)
     add("HATS", "Qzv Hat Clsd mf", band="closed", **role("hat_closed"), kit_takes=[f"{lib}Zorbl Kit/Qzv Hat Clsd mf1.wav"])
-    add("HATS", "Qzv Hat Clsd mf1", band="closed", take_of=hat, rider=True)
+    add("HATS", "Qzv Hat Clsd mf1", band="closed", take_of=hat, rider=True, rider_id=200)
     add("HATS", "Qzv Hat Open mf", band="open", **role("hat_open"), kit_takes=[])
     add("HATS", "Qzv Hat Open Room", band="open")           # a file of the pack, no hit
     for cat, name, r in (("CLAPS", "Qzv Clap", "clap"), ("CYMBALS", "Qzv Crash", "cymbal"),
@@ -577,6 +578,59 @@ def test_other_kits_are_the_ones_a_master_without_programs_gets(tmp_path):
     assert [n for n, _p in got] == [n for n, _p in was] and "kit-909" in dict(got)
     assert [(n, p) for n, p in got if n != "kit-zorbl"] == [(n, p) for n, p in was if n != "kit-zorbl"]
     assert "Qzv Kick mf.wav" in {os.path.basename(e["out"]) for _c, e in dict(got)["kit-zorbl"]}
+
+
+@pytest.mark.usefixtures("acoustic")
+def test_a_program_kit_counts_toward_no_kit_cap(tmp_path, monkeypatch):
+    """With KIT_COUNT kits already made, a program pack whose files make no kit without the
+    program (its open hat rides) still gets its program kit, after the others; the others are
+    as they were."""
+    root = _kit_master(tmp_path)
+    man = manifests.read(root / "manifest.json")
+    hats = man["categories"]["HATS"]["entries"]
+    man["categories"]["HATS"]["entries"] = [e for e in hats if e["out"] != "f/Qzv Hat Open Room.wav"]
+    for e in man["categories"]["HATS"]["entries"]:
+        if e["out"] == "f/Qzv Hat Open mf.wav":
+            e.update(rider=True, rider_id=300)
+    monkeypatch.setattr(S, "KIT_COUNT", 1)
+    bare = json.loads(json.dumps(man))
+    for cd in bare["categories"].values():
+        cd["entries"] = [e for e in cd["entries"] if not e.get("program")]
+    assert [n for n, _p in S._kits(bare)] == ["kit-plain"]
+    got, made = S._kit_plan(man)
+    assert [n for n, _p in got] == ["kit-plain", "kit-zorbl"] and made == {"Acme/Zorbl Kit"}
+    assert got[0] == S._kits(bare)[0]
+    monkeypatch.setattr(S, "KIT_ACOUSTIC_MAX", 0)                # past the program kits' cap
+    assert S._kit_plan(man) == (S._kits(bare), set())
+
+
+@pytest.mark.usefixtures("acoustic")
+def test_a_packs_riders_leave_when_it_gets_no_program_kit(tmp_path, monkeypatch):
+    """A program kit that isn't made (here past KIT_ACOUSTIC_MAX) takes its riders out of the
+    master: their files, entries and folder counts, each in the why log as kit_unmade; its
+    other files, and every other kit, stay."""
+    from fourier.packs import why_log
+    root = _kit_master(tmp_path)
+    man = manifests.read(root / "manifest.json")
+    man["categories"]["SNARES"]["files"] = len(man["categories"]["SNARES"]["entries"])
+    (root / "manifest.json").write_text(json.dumps(man))
+    (root / "SNARES" / "_manifest.json").write_text(json.dumps([{"family": "f", "copied": 7}]))
+    why_log.write(root, "SNARES", {"category": "SNARES", "out": {}, "counts": {}, "files": 7})
+    monkeypatch.setattr(S, "KIT_ACOUSTIC_MAX", 0)
+    s = S.build_sets(root, log=lambda *a: None)
+    man = manifests.read(root / "manifest.json")
+    left = {e["out"] for e in man["categories"]["SNARES"]["entries"]}
+    assert "f/Qzv Snare Center mf1.wav" in left and "f/Qzv Snare Center mf.wav" in left
+    assert not [o for o in left if o.endswith(("mf2.wav", "mf3.wav", "mf4.wav"))]
+    assert not (root / "SNARES" / "f" / "Qzv Snare Center mf2.wav").exists()
+    assert "f/Qzv Hat Clsd mf1.wav" not in {e["out"] for e in man["categories"]["HATS"]["entries"]}
+    assert man["categories"]["SNARES"]["files"] == len(left)
+    assert json.loads((root / "SNARES" / "_manifest.json").read_text()) == [{"family": "f", "copied": 4}]
+    doc = why_log.read(root, "SNARES")
+    assert doc["out"]["kit_unmade"] == {"102": None, "103": None, "104": None} and doc["files"] == 4
+    zorbl = {os.path.basename(e["out"]) for e in s["KITS"]["entries"] if e["family"] == "kit-zorbl"}
+    assert "Qzv Kick Zed.wav" in zorbl                       # the pack's kit as without the program
+    assert not [e for e in s["KITS"]["entries"] if e.get("take_of")]
 
 
 # --- renders -----------------------------------------------------------------------------------------

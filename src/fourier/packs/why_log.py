@@ -75,6 +75,7 @@ FILTER_WORDS = {
     "over_budget": "over the budget",
     "sibling_capped": "over a multisample set's cap in a folder",
     "kit_unseated": "MPC program kit files with no folder in {cat} to ride in (or a full one)",
+    "kit_unmade": "MPC program kit files whose pack got no kit in 00_KITS",
     "one_note_per_c": "notes of a set retuned onto a C it already plays",
     "cross_note": "notes of a set another category plays on the same C",
     "long_wavetable": "wavetables for a wavetable synth",
