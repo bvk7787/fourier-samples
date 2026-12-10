@@ -155,6 +155,7 @@ def hand_built(root: Path) -> Path:
     plain(pool / "stereo.wav", channels=2)
     plain(pool / "long.wav", frames=SM.MAX_FRAMES + 1)
     plain(pool / "near.wav", frames=ELEVEN_S + 1)
+    wav(pool / "near_cue.wav", fmt(), cue([0, ELEVEN_S + 5]), data(ELEVEN_S + 10))
     plain(pool / "empty.wav", frames=0)
     wav(pool / "busy_other.wav", fmt(), data(100), outside=busy(signature=0x0A0B0C00))
     wav(pool / "busy_old.wav", fmt(), data(100), outside=busy(version=0x70))
@@ -241,11 +242,65 @@ def test_the_model_of_what_loads(hand):
 
 
 def test_markers_become_cue_sets():
-    # a marker at 0 makes a set (v108); each set runs to the next marker, the last to the end
+    # a marker at 0 makes a set (p14); each set runs to the next marker, the last to the end
     assert C.marker_cue_sets([0, 50], 100) == ([(0, 0, 100), (100, 100, 200)], 0)
     # before a later first marker: left out, and said
     assert C.marker_cue_sets([30], 100) == ([(60, 60, 200)], 30)
     assert C.marker_cue_sets([50, 0, 50, 400], 100) == ([(0, 0, 100), (100, 100, 200)], 0)
+    # no marker before the end: no sets
+    assert C.marker_cue_sets([500_000], ELEVEN_S) == ([], 0)
+    assert C.marker_cue_sets([0], 0) == ([], 0)
+
+
+def test_markers_past_what_surely_loads_are_said_and_the_report_goes_on(tmp_path):
+    """A marker past 11 s but inside the audio may or may not load (WARN); one past the audio
+    doesn't (ERROR). Neither stops the report."""
+    pool = tmp_path / "ALM022" / "Pool"
+    wav(pool / "Long.wav", fmt(), cue([500_000]), data(510_000))
+    wav(pool / "Empty.wav", fmt(), cue([0]), data(0))
+    plain(pool / "Acme.wav")
+    r = C.check(tmp_path)
+    got = {(f.where, f.severity, f.rule) for f in r.findings}
+    assert got == {("Pool/Long.wav", "WARN", "near-11-s"), ("Pool/Long.wav", "WARN", "cue-near-11-s"),
+                   ("Pool/Empty.wav", "INFO", "no-audio"), ("Pool/Empty.wav", "ERROR", "marker-past-end")}
+    w = {x.path: x for x in r.wavs}
+    assert (w["Pool/Long.wav"].cue_sets, w["Pool/Long.wav"].cue_source) == ([], "")
+    out = CliRunner().invoke(main, ["tools", "squid-check", str(tmp_path)])
+    assert out.exit_code == 1 and "marker-past-end (1)" in out.output, out.output
+
+
+def test_cues_between_11_s_and_the_sure_cut_are_a_warning(tmp_path):
+    """Where the Squid cuts between 11 s and 524,287 frames is unknown, so a cue there is a
+    WARN like the audio's near-11-s; past the audio it's an ERROR."""
+    n = 507_150                                     # the length ALM's own bank ships
+    f = saved(tmp_path / "Bank 1" / "Chan-006.wav", frames=n, sets=((0, 0, 2 * n),))
+    assert sorted((x.severity, x.rule) for x in C.check(f).findings) == [
+        ("WARN", "cue-near-11-s"), ("WARN", "near-11-s")]
+    f = saved(tmp_path / "Bank 1" / "Chan-007.wav", frames=n, sets=((0, 0, 2 * n + 2),))
+    assert "busy-cue" in {x.rule for x in C.check(f).findings if x.severity == "ERROR"}
+    f = wav(tmp_path / "Loop.wav", fmt(), cue([0, 490_000]), data(n))
+    assert sorted((x.severity, x.rule) for x in C.check(f).findings) == [
+        ("WARN", "cue-near-11-s"), ("WARN", "near-11-s")]
+    f = wav(tmp_path / "Short.wav", fmt(), cue([0, 100]), data(100))
+    assert [(x.severity, x.rule) for x in C.check(f).findings] == [("ERROR", "marker-past-end")]
+
+
+def test_hidden_wavs_dont_count_toward_a_pool_folders_256(tmp_path):
+    """macOS's '._' twins ride along on FAT, one beside every file a Mac wrote: whether the
+    Squid lists them is unknown, so they don't count (else most Mac-written sticks would stop
+    a sync) and hidden-wav warns about each. A dot folder doesn't count either."""
+    assert not C.pool_listed("._Acme.wav", False) and C.pool_listed("Acme.WAV", False)
+    assert not C.pool_listed("._Acme", False) and not C.pool_listed(".Trashes", True)
+    full = tmp_path / "ALM022" / "Pool" / "full"
+    for i in range(SF.POOL_ENTRIES):
+        plain(full / f"Acme_{i:03d}.wav", frames=1)
+        (full / f"._Acme_{i:03d}.wav").write_bytes(b"\0\x05\x16\x07")
+    (full / ".Trashes").mkdir()
+    r = C.check(tmp_path)
+    assert {f.rule for f in r.findings} == {"hidden-wav"}
+    plain(full / "Acme_256.wav", frames=1)
+    r = C.check(tmp_path)
+    assert [f.where for f in r.findings if f.rule == "pool-entries"] == ["Pool/full"]
 
 
 def test_no_alm022_folder(tmp_path):
@@ -299,6 +354,22 @@ def test_a_plain_wav_with_an_editors_chunks(tmp_path):
     assert r.findings == []
     assert (r.wavs[0].cue_sets, r.wavs[0].cue_source) == ([[0, 0, 8820]], "markers")
     assert r.wavs[0].chunks == ["JUNK", "fmt ", "bext", "smpl", "cue ", "LIST", "data"]
+
+
+def test_a_24_bit_file_with_a_pad_byte_and_markers_after_it(tmp_path):
+    """3-byte frames, 33 of them: 99 bytes of audio and a pad byte, then a cue chunk. It loads
+    as 16-bit mono, its markers in 16-bit bytes."""
+    f = wav(tmp_path / "Acme.wav", fmt(bits=24), data(33, bits=24), cue([0, 10]))
+    assert f.read_bytes()[44 + 99:44 + 100] == b"\0"
+    r = C.check(f)
+    assert [(x.rule, x.text) for x in r.findings] == [
+        ("converted", "24 bit, 1 channels: loads as 16-bit mono"),
+        ("cue-after-data", "the cue chunk follows the data chunk")]
+    w = r.wavs[0]
+    assert (w.loads, w.bits, w.frames, w.chunks) == (True, 24, 33, ["fmt ", "data", "cue "])
+    assert w.cue_sets == [[0, 0, 20], [20, 20, 66]]
+    r = C.check(wav(tmp_path / "Odd.wav", fmt(bits=24), chunk(b"data", bytes(100))))
+    assert [x.rule for x in r.findings] == ["converted", "riff-size"] and r.wavs[0].frames == 33
 
 
 def test_a_long_stereo_file_like_alms_own_bank(tmp_path):

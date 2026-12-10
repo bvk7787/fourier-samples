@@ -426,9 +426,12 @@ def sync(device_id, volume, render_dir, delete, dry_run, force, overwrite_change
     try:
         for rel in plan.copy:
             copy_file_whole(_os.path.join(render_dir, rel),     # over the card's spelling of it
-                            _os.path.join(dest, plan.card_names.get(rel, rel)), CARD_TMP)
+                            _os.path.join(dest, plan.card_names.get(rel, rel)), CARD_TMP,
+                            dest)                           # never outside the card folder
         for rel in plan.delete:         # (one already gone is done)
             remove_card_file(_os.path.join(dest, rel))
+    except UnsafePath as e:
+        stop(str(e))
     except OSError as e:
         from ._app import say_unwritable
         if say_unwritable(f"fourier sync {device_id}", e):
@@ -755,9 +758,10 @@ def publish(src, root, notes, dry_run, base):
         console.print(f"No master yet at {src}: `fourier build` makes it, then publish saves it "
                       "as a release.", style="red", markup=False, highlight=False)
         raise SystemExit(1)
-    from ..safety import UnsafePath, check_output_place
+    from ..safety import UnsafePath, check_output_place, published_releases
     try:
         check_output_place(root, "the publish root", "publish", masters=(src,))
+        published_releases()        # the record this release joins, read before anything is copied
     except UnsafePath as err:
         console.print(str(err), style="red", markup=False, highlight=False, soft_wrap=True)
         raise SystemExit(1) from None
@@ -843,6 +847,15 @@ def publish(src, root, notes, dry_run, base):
     # or sync ever writes into it (fourier/safety.py)
     _mp = _os.path.join(partial, "manifest.json")
     manifests.write(_mp, dict(man, release=f"v{n}", **({"notes": notes} if notes else {})))
+    # recorded before it's put in place, so a release in place is always a guarded one
+    from ..safety import record_release_path
+    try:
+        record_release_path(target, f"v{n}")
+    except UnsafePath as err:
+        console.print(f"v{n} wasn't put in place: {err}. Its copy stays in {partial}, which the "
+                      f"next publish replaces.", style="red", markup=False, highlight=False,
+                      soft_wrap=True)
+        raise SystemExit(1) from None
     _os.remove(_os.path.join(partial, PUBLISH_MARK))
     _os.rename(partial, target)
     stop_note(None)
@@ -854,8 +867,6 @@ def publish(src, root, notes, dry_run, base):
         console.print(f"[red]v{n} isn't in place after publishing[/red] ({got} of {want} files; "
                       f"{'; '.join(_release_problems(reldir)) or 'folder missing'})")
         raise SystemExit(1)
-    from ..safety import record_release_path
-    record_release_path(target, f"v{n}")
     open(_os.path.join(reldir, "LATEST.txt"), "w").write(f"v{n}\n")
     from ..packs.releases import describe_counts, manifest_counts
     cnt = sum(len(f) for _, _, f in _os.walk(target))

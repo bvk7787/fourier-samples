@@ -19,11 +19,26 @@ change the CLI or the config).
 
 - `fourier setup` run from a checkout's uv environment (`uv run`) installs the CLAP software with `uv sync --locked --inexact --extra clap`, the versions in `uv.lock`, where it used `uv pip install` and took the newest. docs/usage.md shows how to run a checkout through uv.
 - `fourier verify` on a Squid stick lists a cue chunk after the audio as INFO, where it warned: ALM's own downloadable banks put it there in loops with markers.
+- The Squid profile's 64 cue sets are no longer marked unverified: firmware v88, v125 and v141 and SquidManager all give 64.
+- `fourier tools squid-check` and the sync's 256-entry check count macOS's `._` WAV files in a Pool folder, since whether the module lists them is unknown.
 - **Squid bank channel files are named for what they hold:** role letter, channel and a break's tempo, then the Pool name (`B1_174_Amen.wav`), so the 8 characters the module shows tell a bank's channels apart.
 
 ### Fixed
 
 - The Squid's break banks covered the tempos in the master's order, so the 99-bank cap could leave out the 170s, and a tempo's odd break was dropped without a word. `F-Brk` gives every tempo a bank before any gets two, numbers its banks in tempo order, puts an odd break with a near tempo or alone, and says how many breaks didn't fit.
+- `fourier sync` stops, before it copies anything, when a folder on the card it would write into is a link to a folder elsewhere: it wrote through the link and replaced files off the card.
+- `fourier build` keeps the dot folders and dot files you keep in the master, such as `.git`, `.stfolder` or `.gitignore`: putting a new build in place deleted them. It still clears the `.DS_Store` and `._` files macOS leaves.
+- `fourier publish` stops, before it copies anything, when the record of published releases (`releases.json` in the Fourier home) is damaged: it replaced the record with one listing only the new release, so the guards no longer knew the others. A release publish can't record is never put in place.
+- A device profile that sets `paths.root` with `folder_depth` 1 stops with a line saying to raise it: the render put its files one folder deeper than the profile allows.
+- A render for a device with a path limit and `files_per_folder` no longer stops when a full folder sends a file to its numbered sibling (`fam-2`): the file's name is cut to keep the longer path within the limit.
+- A relative `[output]` folder in `fourier.toml` (`master = "Curated"`) stops with a line saying to give the whole path or one starting with `~/`, and `fourier doctor` lists it as a FAIL (renders included): it was taken from the folder fourier ran in, so each run could use another master. A value that isn't text stops the same way.
+- `fourier tools squid-check` stopped with an error on a WAV with no marker before its 11 s (or no audio at all); it now reports the markers and goes on.
+- `squid-check` called a cue or marker between 11 s and 524,287 frames an ERROR; where the module cuts there is unknown, so it's a WARN, and an ERROR only past that or past the audio.
+- Reading a WAV's markers read past a cue chunk shorter than its count says, or failed; it reads the points the chunk holds.
+- `render squid_salmple --release vN --dry-run` missed the pending scenes lock of a render stopped while it was moved into place; it reads that render as the next render recovers it.
+- A parts bin template with break and kit channels left the kit channels empty; the kits now fill them in turn, one a bank. One with only stab channels wrote no banks.
+- The Squid templates file accepted a set name a FAT32 stick can't hold (`:`, `*`, `?`, a trailing dot and the like) and `true` or `false` as a channel, choke, filter frequency or CV input; it refuses them.
+- `squid-check`'s sources for markers and hidden Pool files say what firmware v108 and the manual actually state.
 
 ## [0.2.0] - 2026-12-04
 

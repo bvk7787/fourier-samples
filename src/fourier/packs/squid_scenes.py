@@ -387,9 +387,14 @@ def fill(t: Template, man: dict, have, pins: list[dict], rated_srcs: set[str], l
 def preview(master, device, base, lock_dir=None, log=print) -> None:
     """render --dry-run: the scenes lock a release render of master would start from (a
     pending one in the render folder base, settled first) and, per scenes set, how many
-    scenes it would keep, refill and add. Writes nothing."""
+    scenes it would keep, refill and add. Writes nothing. A render stopped while it was moved
+    into place is read as recover_render would leave it, as a render does first
+    (render.lock_to_render_with says so)."""
     from . import manifests
+    from .render import _recovered, recover_render
     from .squid import load_templates
+    if recover_render(base, act=False):
+        base = _recovered(Path(base)) or base
     note = settle(base, device.device_id, lock_dir, act=False)
     if note:
         log(note)

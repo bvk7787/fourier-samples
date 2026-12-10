@@ -215,6 +215,47 @@ def test_a_users_file_the_card_folds_onto_the_renders_is_left(tmp_path, monkeypa
     assert plan.card_names == {rel: f"Fourier/{card_name}"}
 
 
+@pytest.mark.parametrize("linked", ["Pool", "Pool/Fourier", "Pool/Fourier/01_KICKS"])
+@pytest.mark.parametrize("on_card", [False, True])
+def test_a_sync_refuses_a_linked_folder_in_its_roots(tmp_path, linked, on_card):
+    """The Squid's layout (paths.roots): a folder on the stick the sync would copy into that
+    is a link, to a folder off the stick or elsewhere on it, stops the plan before anything is
+    copied. (A link named like a bank set is someone's set, never written: test_squid_device.)"""
+    import os
+    render, card = tmp_path / "render", tmp_path / "stick"
+    away = card / "Mine" if on_card else tmp_path / "away"
+    files = {"Pool/Fourier/01_KICKS/a.wav": [1, "x"]}
+    away.mkdir(parents=True)
+    (card / linked).parent.mkdir(parents=True, exist_ok=True)
+    os.symlink(away, card / linked)
+    with pytest.raises(safety.UnsafePath, match="is a link to"):
+        safety.plan_sync("squid_salmple", render, files, card, tmp_path, roots=("Pool/Fourier",))
+    assert list(away.iterdir()) == []
+    os.remove(card / linked)
+    plan = safety.plan_sync("squid_salmple", render, files, card, tmp_path, roots=("Pool/Fourier",))
+    assert plan.copy == ["Pool/Fourier/01_KICKS/a.wav"]
+
+
+@pytest.mark.parametrize("theirs, link", [("01_kicks", "01_KICKS"), ("Straße", "Strasse")])
+def test_a_link_to_another_spelling_is_another_folder_on_a_card_that_keeps_case(
+        tmp_path, theirs, link, monkeypatch):
+    """A card that tells case apart: a link to the same name in another spelling opens a
+    different folder, the user's, so the sync stops before writing over its files. On a card
+    that ignores case, the link opens what the card opens under either name, and passes."""
+    import os
+    render, card = tmp_path / "render", tmp_path / "card"
+    files = {f"{link}/a.wav": [1, "x"]}
+    (card / theirs).mkdir(parents=True)
+    (card / theirs / "a.wav").write_bytes(b"theirs")
+    os.symlink(theirs, card / link)
+    monkeypatch.setattr(safety, "ignores_case", lambda *a: False)
+    with pytest.raises(safety.UnsafePath, match="is a link to"):
+        safety.plan_sync("m8_tracker", render, files, card, tmp_path)
+    monkeypatch.setattr(safety, "ignores_case", lambda *a: True)
+    safety.plan_sync("m8_tracker", render, files, card, tmp_path)
+    assert (card / theirs / "a.wav").read_bytes() == b"theirs"
+
+
 def test_a_copy_that_stops_leaves_its_files_pending_until_a_sync_finishes(tmp_path):
     """Before copying, record_sync records each file it will copy as pending, with the
     render's [size, mtime, md5]; the card file is then either the old one or the render's,
@@ -273,6 +314,18 @@ def test_a_release_is_never_a_master(tmp_path):
     safety.record_release_path(rel, "v3")                          # publish --to recorded it
     with pytest.raises(safety.UnsafePath, match="release"):
         safety.check_master_dir(rel / "KICKS")
+
+
+def test_a_damaged_release_record_is_never_rewritten(tmp_path):
+    """record_release_path on a record it can't read stops, and the record stays as it was:
+    rewriting it would drop every release it lists from the guards."""
+    safety.record_release_path(tmp_path / "a" / "releases" / "v1", "v1")
+    f = safety.published_record()
+    damaged = f.read_text()[:-3]
+    f.write_text(damaged)
+    with pytest.raises(safety.UnsafePath, match="is damaged"):
+        safety.record_release_path(tmp_path / "b" / "releases" / "v2", "v2")
+    assert f.read_text() == damaged
 
 
 def test_a_file_is_never_a_master(tmp_path):

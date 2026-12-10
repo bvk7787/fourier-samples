@@ -240,6 +240,11 @@ class DeviceProfile:
         for key in ("root", "card_dir"):
             if key in kw and not isinstance(kw[key], str):
                 raise DeviceProfileError(f"{where}: paths.{key} {kw[key]!r}: a folder path (text)")
+        root = str(kw.get("root") or "").strip("/")
+        if root and fd < 2:
+            raise DeviceProfileError(f"{where}: paths.folder_depth {fd} leaves no level for the "
+                                     f"CATEGORY folders under paths.root ({root}), which counts "
+                                     f"as one: set folder_depth to 2 or more, or remove root")
         if "dither" in kw and not isinstance(kw["dither"], bool):
             raise DeviceProfileError(f"{where}: audio.dither {kw['dither']!r}: true or false")
         v = kw.get("storage_mb")

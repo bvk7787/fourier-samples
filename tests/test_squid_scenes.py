@@ -367,6 +367,29 @@ def test_a_release_dry_run_says_what_the_scenes_lock_would_keep(first, tmp_path,
     assert "Set F-Scene: 3 kept, 1 refilled, 1 new" in said
 
 
+def test_a_dry_run_reads_a_render_stopped_while_it_was_moved_into_place(first, tmp_path,
+                                                                       monkeypatch):
+    """A stop between put_render_in_place's two renames leaves the new render beside its
+    folder, its scenes lock pending in it: the preview reads it there, as a render recovers it
+    first."""
+    master, locks, _banks = first
+    _edit(master, drop=["DRUMLOOPS/120-125bpm/Break_03.wav"],
+          add=[("DRUMLOOPS", "090bpm", n, 60 / 90 * 8, dict(bpm=90.0, bpm_fold=90.0, bpm_bars=90.0,
+                                                           bars=2.0, loop_row=True))
+               for n in ("Slow_A", "Slow_B")])
+    out = tmp_path / "renders"
+    monkeypatch.setattr(S, "commit", lambda *a, **k: (_ for _ in ()).throw(KeyboardInterrupt()))
+    with pytest.raises(KeyboardInterrupt):
+        _render(master, out, locks, release="v2")
+    out.rename(R._beside(out, "partial"))
+    said: list[str] = []
+    S.preview(master, _dev(), out, lock_dir=locks, log=said.append)
+    said_all = " ".join(said)
+    assert "stopped before it saved the scenes lock; a render or sync saves it first." in said_all
+    assert "Set F-Scene: 5 kept, 0 refilled, 0 new" in said_all     # from the pending lock
+    assert not out.exists() and (R._beside(out, "partial") / S.PENDING).is_file()
+
+
 # --- round 2 review: what the lock keeps when the layout, the budget or banks change ------
 
 def _have(man):

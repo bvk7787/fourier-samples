@@ -206,6 +206,35 @@ def test_swap_in_never_deletes_a_user_file(env):
     assert Path(str(m) + ".prev").exists() and not nxt.exists()
 
 
+def test_swap_in_keeps_the_users_dot_folders(env):
+    """.git or .stfolder in the master, which the files check doesn't count, and dot files
+    (.gitignore, a worktree's .git file, .gitkeep): two builds keep them whole, and still
+    clean the .DS_Store and "._" files beside Fourier's."""
+    from fourier.cli.build import _swap_in
+    m = _master(env.master, files=(("KICKS", "fam", "k1.wav"), ("KICKS", "fam", "k0.wav")))
+    (m / ".git" / "objects").mkdir(parents=True)
+    (m / ".git" / "config").write_text("[core]\n")
+    (m / ".git" / "objects" / "ab").write_bytes(b"blob")
+    (m / ".stfolder").mkdir()
+    (m / "KICKS" / ".mine").mkdir()
+    (m / "KICKS" / ".mine" / "notes.txt").write_text("mine")
+    (m / ".gitignore").write_text("*.asd\n")
+    (m / "KICKS" / ".gitkeep").write_text("")
+    (m / "KICKS" / "fam" / ".stignore").write_text("x\n")
+    (m / "KICKS" / "fam" / ".DS_Store").write_bytes(b"finder")
+    (m / "KICKS" / "fam" / "._k1.wav").write_bytes(b"\x00\x05\x16\x07")
+    mine = {k: v for k, v in _files(m).items() if k.startswith((".", "KICKS/."))
+            or k.endswith(".stignore")}
+    assert {".gitignore", "KICKS/.gitkeep", "KICKS/fam/.stignore"} <= set(mine)
+    for files in ((("KICKS", "fam", "k0.wav"),), (("KICKS", "fam", "k2.wav"),)):
+        _swap_in(str(_master(Path(str(m) + ".next"), files=files)), str(m))
+        assert {k: v for k, v in _files(m).items() if k.startswith((".", "KICKS/.")) or k.endswith(".stignore")} == mine
+        assert (m / ".stfolder").is_dir()
+    assert not (m / "KICKS" / "fam" / ".DS_Store").exists()
+    assert not (m / "KICKS" / "fam" / "._k1.wav").exists()
+    assert sorted(p for p in _files(m) if p.endswith(".wav")) == ["KICKS/fam/k2.wav"]
+
+
 def _old_and_new(env):
     """A master (k1) and a verified build in .next that drops k1 and adds k2."""
     m = _master(env.master, files=(("KICKS", "fam", "k1.wav"), ("KICKS", "fam", "k0.wav")))
@@ -517,6 +546,42 @@ def no_rsync(monkeypatch):
     import fourier.platforms as plat
     real = plat.shutil.which
     monkeypatch.setattr(plat.shutil, "which", lambda n, *a, **k: None if n == "rsync" else real(n, *a, **k))
+
+
+def test_sync_refuses_a_linked_folder_on_the_card(env, no_rsync):
+    """A folder on the card that's a link to one elsewhere: the sync stops before it copies
+    anything, and the files the link opens are as they were."""
+    r = _render(env)
+    vol = env.tmp / "CARD"
+    card = vol / "Samples" / "Fourier"
+    card.mkdir(parents=True)
+    mine = env.tmp / "elsewhere" / "MyKicks"
+    mine.mkdir(parents=True)
+    (mine / "a.wav").write_bytes(b"USER AUDIO")
+    os.symlink(mine, card / "01_KICKS")
+    res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r))
+    assert res.exit_code == 1 and "is a link to" in _flat(res.output), res.output
+    assert "Nothing was copied" in _flat(res.output)
+    assert _files(mine) == {"a.wav": b"USER AUDIO"}
+    assert not (card / "02_SNARES").exists()
+
+
+def test_a_sync_copy_never_writes_outside_the_card(tmp_path):
+    """copy_file_whole with inside: a folder that opens outside it (a link made after the
+    plan) stops the copy before a byte is written."""
+    import fourier.platforms as plat
+    card, away = tmp_path / "card", tmp_path / "away"
+    card.mkdir()
+    away.mkdir()
+    (away / "a.wav").write_bytes(b"mine")
+    os.symlink(away, card / "01_KICKS")
+    (tmp_path / "src.wav").write_bytes(b"render")
+    for dst in (card / "01_KICKS" / "a.wav", card / "01_KICKS" / "new" / "b.wav"):
+        with pytest.raises(safety.UnsafePath, match="outside the card folder"):
+            plat.copy_file_whole(tmp_path / "src.wav", dst, ".fourier-tmp", card)
+    assert _files(away) == {"a.wav": b"mine"}
+    plat.copy_file_whole(tmp_path / "src.wav", card / "02_SNARES" / "c.wav", ".fourier-tmp", card)
+    assert (card / "02_SNARES" / "c.wav").read_bytes() == b"render"
 
 
 def test_sync_delete_refuses_a_user_file_on_the_card(env, no_rsync):
@@ -1396,6 +1461,40 @@ def test_publish_never_overwrites_a_release(env):
     res = _run(env, "publish", "--from", str(m))
     assert res.exit_code == 1 and "in the way of release v3" in _flat(res.output), res.output
     assert (rel / "v3").read_text() == "a file of yours" and _files(rel / "v1") == v1
+
+
+def test_publish_stops_on_a_damaged_release_record(env):
+    """A releases.json publish can't read stops it before it copies anything, and is left as
+    it was for the user to restore."""
+    m = _master(env.master)
+    assert _run(env, "publish", "--from", str(m)).exit_code == 0
+    f = safety.published_record()
+    damaged = f.read_text()[:-3]
+    f.write_text(damaged)
+    res = _run(env, "publish", "--from", str(m))
+    assert res.exit_code == 1 and "is damaged" in _flat(res.output), res.output
+    assert f.read_text() == damaged and not (env.pub / "releases" / "v2").exists()
+
+
+def test_a_release_publish_cant_record_is_never_put_in_place(env, monkeypatch):
+    """The record of published releases fails last (damaged while publish copied): the
+    release isn't put in place unguarded, LATEST still names the last one, and the next
+    publish takes its place."""
+    m = _master(env.master)
+    assert _run(env, "publish", "--from", str(m)).exit_code == 0
+    real = safety.record_release_path
+
+    def damaged(path, version):
+        raise safety.UnsafePath("the record is damaged")
+    monkeypatch.setattr(safety, "record_release_path", damaged)
+    res = _run(env, "publish", "--from", str(m))
+    rel = env.pub / "releases"
+    assert res.exit_code == 1 and "v2 wasn't put in place" in _flat(res.output), res.output
+    assert not (rel / "v2").exists() and (rel / "LATEST.txt").read_text() == "v1\n"
+    monkeypatch.setattr(safety, "record_release_path", real)
+    assert _run(env, "publish", "--from", str(m)).exit_code == 0
+    assert (rel / "v2").is_dir() and (rel / "LATEST.txt").read_text() == "v2\n"
+    assert [e["version"] for e in json.loads(safety.published_record().read_text())["releases"]][-1] == "v2"
 
 
 @pytest.mark.acceptance("A14")

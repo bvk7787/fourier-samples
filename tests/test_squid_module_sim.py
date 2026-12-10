@@ -675,11 +675,11 @@ def test_8_a_sync_killed_between_files_then_the_next(stick, tmp_path, monkeypatc
                                "Set F-Scene/Bank 1/1", "Set F-Scene/Bank 1/2"))
     real, n = plat.copy_file_whole, [0]
 
-    def dying(src, dst, tmp_suffix=".fourier-tmp"):
+    def dying(src, dst, *a):
         if n[0] == after:
             raise Killed
         n[0] += 1
-        real(src, dst, tmp_suffix)
+        real(src, dst, *a)
 
     monkeypatch.setattr(plat, "copy_file_whole", dying)
     with pytest.raises(Killed):
@@ -776,11 +776,11 @@ def test_8_the_module_saves_into_a_set_a_killed_first_sync_left_half_made(stick,
     first = sorted(k for k in _render_files(render) if k < "Set F-Brk/Bank 2")
     real, n = plat.copy_file_whole, [0]
 
-    def dying(src, dst, tmp_suffix=".fourier-tmp"):
+    def dying(src, dst, *a):
         if n[0] == len(first):
             raise Killed
         n[0] += 1
-        real(src, dst, tmp_suffix)
+        real(src, dst, *a)
 
     monkeypatch.setattr(plat, "copy_file_whole", dying)
     with pytest.raises(Killed):

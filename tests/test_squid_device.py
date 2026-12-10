@@ -179,7 +179,7 @@ def test_a_half_time_loop_is_cut_in_whole_bars_at_both_tempos(rendered):
 def test_breaks_carry_cue_markers_on_their_true_beat_grid(rendered):
     """A beat is 60 / tempo seconds from the loop's start, whatever the file's length: Break_07
     runs 0.1 s past its 8 beats. The first marker is at sample 0, which the Squid makes a cue
-    set (v108), so no audio comes before the first set."""
+    set (manual p.14), so no audio comes before the first set."""
     _m, out, _r, _lines = rendered
     for rel, bpm, beats in (("08_DRUMLOOPS/120-125bpm/Break_01.wav", 120, 8),
                             ("08_DRUMLOOPS/120-125bpm/Break_07.wav", 120, 8),
@@ -613,6 +613,19 @@ _ONE = "X: {set: F-X, bank: XB, channels: {1: {role: break}}}\n"
     ("X: {set: F-X, bank: XB, channels: {1: {role: break, filter: comb}}}", "filter one of off"),
     ("X: {set: F-X, bank: XB, channels: {1: {role: break, filter: lp, filter_frequency: 100}}}",
      "filter_frequency 0 to 99"),
+    *[(f"X: {{set: '{n}', bank: XB, channels: {{1: {{role: break}}}}}}",
+       "a FAT32 stick can't hold that name")
+      for n in ("F:Kit", "F*K?", "Kit.", "Kit ", "A\\B", 'F"K', "F<K>", "F|K", "F\tK")],
+    ("X: {set: F-X, bank: XB, channels: {true: {role: break}}}",
+     "channel True: 1 to 8"),
+    ("X: {set: F-X, bank: XB, channels: {1: {role: break}, 2: {role: break, choke: true}}}",
+     "choke another channel"),
+    ("X: {set: F-X, bank: XB, channels: {1: {role: break, filter: lp, filter_frequency: true}}}",
+     "filter_frequency 0 to 99"),
+    ("X: {set: F-X, bank: XB, channels: {1: {role: break}}, cv: {true: {to: [1], decay: 9}}}",
+     "cv True: CV inputs 1 to 3"),
+    ("X: {set: F-X, bank: XB, channels: {1: {role: break}}, cv: {1: {to: [true], decay: 9}}}",
+     "cv 1: to: channels of this template"),
     ("X: {set: F-X, bank: XB, channels: {1: {role: break}}, cv: [1]}", "cv: CV inputs 1 to 3"),
     ("X: {set: F-X, bank: XB, channels: {1: {role: break}}, cv: {4: {to: [1]}}}", "cv 4: CV inputs 1 to 3"),
     ("X: {set: F-X, bank: XB, channels: {1: {role: break}}, cv: {1: {to: [2]}}}",
@@ -633,6 +646,13 @@ def test_every_template_check_says_what_and_where(tmp_path, bad, why):
     with pytest.raises(Q.TemplateError) as e:
         Q.load_templates(f)
     assert why in str(e.value) and str(e.value).startswith(str(f)), str(e.value)
+
+
+def test_a_set_named_like_a_device_name_is_fine_behind_its_prefix(tmp_path):
+    """The folder is "Set CON", which a FAT stick holds; only a bare CON is Windows' own."""
+    f = tmp_path / "squid_templates.yaml"
+    f.write_text("X: {set: CON, bank: XB, channels: {1: {role: break}}}")
+    assert [t.folder for t in Q.load_templates(f)] == ["Set CON"]
 
 
 def _mine(tmp_path, monkeypatch, text: str) -> Path:
@@ -1116,3 +1136,42 @@ def test_a_parts_bin_kit_without_a_kick_still_gets_a_bank(tmp_path):
     assert [sorted(b.chans) for b in kits] == [[3, 4, 5], [3, 4]]
     es[:] = [e for e in es if e["out"] != "kit-acme-b/Clap_B.wav"]
     assert len(Q.fill({x.name: x for x in Q.load_templates()}["Kits"], man, have)) == 1
+
+
+def _parts_bin(tmp_path, channels) -> tuple:
+    """A parts bin with these channels of a layout with breaks on 1 and 2, a kit on 3 to 5 and
+    stabs on 6 and 7, the test master's manifest and the master paths it holds."""
+    f = tmp_path / "t.yaml"
+    f.write_text("layout:\n  1: {role: break, choke: 2}\n  2: {role: break, choke: 1}\n"
+                 "  3: {role: snare}\n  4: {role: hat}\n  5: {role: kick}\n  6: {role: stab}\n"
+                 "  7: {role: stab}\n  8: {role: tonal}\n"
+                 f"Mix: {{set: F-Mix, bank: M, channels: {channels}}}\n")
+    t, = Q.load_templates(f)
+    man = json.loads((_master(tmp_path / "m") / "manifest.json").read_text())
+    have = {f"{c}/{e['out']}" for g in ("categories", "sets") for c, cd in man[g].items()
+            for e in cd["entries"]}
+    return t, man, have
+
+
+def test_a_parts_bin_with_breaks_and_a_kit_fills_both(tmp_path):
+    """The banks follow the break channels, and kits fill channels 3 to 5 in turn, one a bank,
+    while there are kits."""
+    t, man, have = _parts_bin(tmp_path, [1, 2, 3, 4, 5])
+    banks = Q.fill(t, man, have)
+    kits = [k for k in Q.kits(man) if Q.kit_hits(man, k, "snare", have)]
+    assert len(banks) > len(kits) == 2
+    for b, k in zip(banks, kits, strict=False):
+        assert sorted(b.chans) == [1, 2, 3, 4, 5]
+        assert b.chans[3] == Q.kit_hits(man, k, "snare", have)
+        assert b.chans[5] == Q.kit_hits(man, k, "kick", have)
+    assert not [b for b in banks[len(kits):] if set(b.chans) - {1, 2}]
+
+
+def test_a_parts_bin_of_stabs_alone_has_banks(tmp_path):
+    """Stabs size the banks when nothing else does: as many as their channels take, the last
+    going round again."""
+    t, man, have = _parts_bin(tmp_path, [6, 7])
+    st = Q.stabs(man, have)
+    banks = Q.fill(t, man, have)
+    assert len(st) == 5 and [b.chans for b in banks] == [
+        {6: [st[0]], 7: [st[1]]}, {6: [st[2]], 7: [st[3]]}, {6: [st[4]], 7: [st[0]]}]

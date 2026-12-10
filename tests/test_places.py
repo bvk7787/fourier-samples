@@ -71,6 +71,32 @@ def test_output_folders(toml, monkeypatch, tmp_path):
         places.releases_root()
 
 
+def test_output_folders_are_whole_paths(toml, monkeypatch, tmp_path):
+    """[output] takes a folder's whole path (or ~/...): a relative one would move with the
+    folder fourier runs from, and a number or a list is no folder. doctor says so in its row."""
+    from fourier.cli import setup as D
+    monkeypatch.delenv("FOURIER_CURATED_DIR", raising=False)
+    monkeypatch.chdir(tmp_path)
+    toml('[output]\nmaster = "~/Curated"\npublish = "~/Pub"\nrenders = "~/R"\n')
+    home = os.path.expanduser("~")
+    assert places.master_dir() == f"{home}/Curated" and places.publish_root() == f"{home}/Pub"
+    assert places.renders_dir() == f"{home}/R"
+    for key, call in (("master", places.master_dir), ("renders", places.renders_dir),
+                      ("publish", places.publish_root)):
+        for bad, why in (('"Curated"', "is a relative path"), ('"./x"', "is a relative path"),
+                         ("5", "isn't a folder"), ('["/a"]', "isn't a folder"), ('""', "isn't a folder")):
+            toml(f"[output]\n{key} = {bad}\n")
+            with pytest.raises(places.PlacesError, match=why):
+                call()
+    toml('[output]\nmaster = "Curated"\n')
+    rows = D.check_output()
+    assert rows[0][0] == D.FAIL and "[output] master = 'Curated' is a relative path" in rows[0][2]
+    for key in ("publish", "renders"):                  # each folder doctor names
+        toml(f'[output]\nmaster = "~/M"\n{key} = "R"\n')
+        rows = D.check_output()
+        assert rows[0][0] == D.FAIL and f"[output] {key} = 'R' is a relative path" in rows[0][2]
+
+
 def test_devices_and_the_sononym_db(toml, tmp_path):
     lib = tmp_path / "Samples"
     lib.mkdir()

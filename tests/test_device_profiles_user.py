@@ -74,3 +74,27 @@ def test_names_in_the_output_are_never_rich_markup(tmp_path, monkeypatch):
     with _app.console.capture() as cap:
         _app.say_plain("KICKS: Acme/[bonus]/Kick [a-z] 01.wav")
     assert cap.get().strip() == "KICKS: Acme/[bonus]/Kick [a-z] 01.wav"
+
+
+def test_a_root_needs_a_folder_level_for_the_categories(tmp_path):
+    """paths.root counts as one of folder_depth's levels: with folder_depth 1 the render would
+    still write root/CATEGORY, one level more than the profile allows, so it's refused."""
+    import pytest
+
+    from fourier.devices.loader import DeviceProfileError
+    mine = tmp_path / "mine"
+    mine.mkdir()
+    paths = ("paths:\n  root: {{value: SAMPLES, status: unverified}}\n"
+             "  folder_depth: {{value: {d}, status: unverified}}\n")
+    for d in (1, 2):
+        (mine / "flat.yaml").write_text("id: zz_flat\nname: Flat\nstatus: unverified\n"
+                                        "load: card-sync\n" + paths.format(d=d))
+        loader = DeviceLoader(user_dirs=[mine])
+        if d == 1:
+            with pytest.raises(DeviceProfileError, match="folder_depth 1 leaves no level"):
+                loader.load("zz_flat")
+        else:
+            assert loader.load("zz_flat").folder_depth == 2
+    (mine / "flat.yaml").write_text("id: zz_flat\nname: Flat\nstatus: unverified\nload: card-sync\n"
+                                    "paths:\n  folder_depth: {value: 1, status: unverified}\n")
+    assert DeviceLoader(user_dirs=[mine]).load("zz_flat").folder_depth == 1    # no root: fine

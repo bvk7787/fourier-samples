@@ -195,10 +195,12 @@ class Assignment:
         return self.rekeyed.get(key, key)
 
 
-def _folder_with_room(rel: str, held: dict[str, int], limit: int, name_len: int | None = None) -> str:
+def _folder_with_room(rel: str, held: dict[str, int], limit: int, name_len: int | None = None,
+                      limit_len: int | None = None, prefix_len: int = 0) -> str:
     """rel in its folder, or in the first numbered sibling of it ("fam-2", "fam-3", ...)
     holding fewer than `limit` files (held: lowercase folder -> files). A sibling's name
-    stays within name_len."""
+    stays within name_len, and the file's name is cut in the middle to keep the path within
+    limit_len (rel was fitted to it in its own folder)."""
     if "/" not in rel:
         return rel
     head, name = rel.rsplit("/", 1)
@@ -209,6 +211,12 @@ def _folder_with_room(rel: str, held: dict[str, int], limit: int, name_len: int 
         sfx = f"-{k}"
         stem = last[:max(1, name_len - len(sfx))] if name_len else last
         folder = f"{parent}/{stem}{sfx}" if parent else f"{stem}{sfx}"
+    if folder != head and limit_len:
+        from ..devices.exporter import _truncate_middle
+        stem, ext = os.path.splitext(name)
+        room = limit_len - prefix_len - len(folder) - 1 - len(ext)
+        if len(stem) > room:
+            name = _truncate_middle(stem, max(1, room)) + ext
     return f"{folder}/{name}"
 
 
@@ -319,7 +327,7 @@ def assign(files: list[MasterFile], lock: Lock | None, fresh_name, limit_len: in
             continue
         rel = fresh_name(f)
         if folder_limit:
-            rel = _folder_with_room(rel, held, folder_limit, name_len)
+            rel = _folder_with_room(rel, held, folder_limit, name_len, limit_len, prefix_len)
         rel = _unique(rel, taken, limit_len, prefix_len, name_len)
         if folder_limit and "/" in rel:
             d = rel.rsplit("/", 1)[0].lower()

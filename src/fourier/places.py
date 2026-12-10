@@ -284,7 +284,20 @@ def _output(key: str) -> str | None:
     extra = set(out) - {"master", "renders", "publish"}
     if extra:
         raise PlacesError(f"{where}: [output]: unknown keys {sorted(extra)} (master, renders, publish)")
-    return out.get(key)
+    v = out.get(key)
+    if v is None:
+        return None
+    if not isinstance(v, str) or not v.strip():
+        raise PlacesError(f"{where}: [output] {key} = {v!r} isn't a folder: give its path in "
+                          f"quotes, such as {key} = \"~/Music/{_EXAMPLE[key]}\"")
+    if not os.path.isabs(os.path.expanduser(v)):
+        raise PlacesError(f"{where}: [output] {key} = {v!r} is a relative path, so it would "
+                          f"change with the folder you run fourier from: give the whole path "
+                          f"(starting with / or ~/)")
+    return v
+
+
+_EXAMPLE = {"master": "FourierCurated", "renders": "FourierRenders", "publish": "Fourier"}
 
 
 def master_dir() -> str:

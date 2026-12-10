@@ -592,8 +592,9 @@ def loop_plan(device, cat: str, entry: dict | None, src) -> dict:
     does, and the plain cut applies). A break (DRUMLOOPS, SLICE) on a profile with
     audio.cue_sets gets markers, in the device's samples: one at sample 0 and one at each beat
     after it, or every 2nd beat (and so on) so the beat sets and a bank's whole-loop set
-    (packs/squid.py) fit within cue_sets. The Squid makes a cue set of a marker at 0 (v108), so
-    a Pool break's cue set 0 is its first beat; a bank's break has the whole loop before it.
+    (packs/squid.py) fit within cue_sets. The Squid makes a cue set of a marker at 0 (manual
+    p.14), so a Pool break's cue set 0 is its first beat; a bank's break has the whole loop
+    before it.
     A Pool file carries no busy chunk: SquidManager's reader takes a busy chunk's channel
     source, choke and record channel whatever channel the file is loaded into
     (SquidMetaDataReader.cpp), and a Pool file goes into any channel."""

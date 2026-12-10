@@ -149,6 +149,25 @@ def test_a_device_the_master_wasnt_sized_for_gets_one_name_per_folder(tmp_path):
     assert a.shortened == (0, 0) and R.shortened_note(dev, a.shortened) is None
 
 
+@pytest.mark.parametrize("limit", [70, 73, 76, 82, 85, 88])
+def test_a_full_folders_sibling_keeps_a_fitted_path_within_the_limit(tmp_path, limit):
+    """files_per_folder sends a third file to "fam-2", two characters longer than the folder
+    its path was fitted in: its name is cut to keep the path within the limit, and the
+    render goes ahead."""
+    master = tmp_path / "master"
+    fam = master / "KICKS" / "a-very-long-family-name-for-these-kicks"
+    fam.mkdir(parents=True)
+    for i in range(3):
+        sf.write(str(fam / f"Kick_Long_Descriptive_Name_Number_{i}.wav"), np.zeros(441, "float32"), 44100)
+    dev = _fake_device(folder_depth=3, max_path_length=limit, files_per_folder=2)
+    dev.card_dir = "/Samples"
+    out = tmp_path / "out"
+    R.render_master_to_device(master, dev, out, log=lambda m: None)
+    paths = sorted("/Samples/" + p.relative_to(out).as_posix() for p in out.rglob("*.wav"))
+    assert len(paths) == 3 and all(len(p) <= limit for p in paths), paths
+    assert len({p.rsplit("/", 1)[0] for p in paths}) == 2 and paths == R.card_paths(master, dev)
+
+
 def test_names_match_across_devices():
     from fourier.devices.exporter import canonical_stem
     from fourier.packs.curate_config import STEM_MAX, FAMILY_NAME_MAX

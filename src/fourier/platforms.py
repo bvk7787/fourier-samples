@@ -171,12 +171,26 @@ def is_volume_root(path) -> bool:
         return False
 
 
-def copy_file_whole(src, dst, tmp_suffix: str = ".fourier-tmp") -> None:
+def copy_file_whole(src, dst, tmp_suffix: str = ".fourier-tmp", inside=None) -> None:
     """Copy one file's bytes (no extended attributes; macOS still leaves a "._" twin on a
     FAT or exFAT card, which the sync sweeps) and its times into dst through a hidden temporary file beside it, renamed into place: a
-    copy that stops leaves dst as it was."""
+    copy that stops leaves dst as it was. inside: a folder dst's folder must be in, links
+    followed (the card folder); UnsafePath before anything is written when it isn't."""
     src, dst = Path(src), Path(dst)
+
+    def check(folder):
+        from .safety import UnsafePath, inside_card
+        while not os.path.lexists(folder) and folder.parent != folder:
+            folder = folder.parent
+        if not inside_card(folder, inside):
+            raise UnsafePath(f"{folder} opens outside the card folder {inside} (a link), so "
+                             f"{dst.name} wasn't copied: replace the link with a real folder, or "
+                             f"remove it, and sync again")
+    if inside is not None:
+        check(dst.parent)
     dst.parent.mkdir(parents=True, exist_ok=True)
+    if inside is not None:
+        check(dst.parent)
     tmp = dst.with_name(f".{dst.name}{tmp_suffix}")
     st = src.stat()
     try:

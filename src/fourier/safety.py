@@ -289,17 +289,15 @@ def published_releases() -> list[Path]:
     try:
         return [Path(e["path"]) for e in json.loads(f.read_text()).get("releases", [])]
     except Exception as e:
-        raise UnsafePath(f"can't read {f} ({e}), which lists the releases Fourier published: "
-                         f"fix or restore it first") from None
+        raise UnsafePath(f"{f}, which lists the releases Fourier published, is damaged ({e}): "
+                         f"restore it from a backup or fix it by hand, then run this again") from None
 
 
 def record_release_path(path, version: str) -> None:
     """Remember a published release's folder, so no build or sync ever writes into it."""
     f = published_record()
-    try:
-        doc = json.loads(f.read_text()) if f.exists() else {}
-    except Exception:
-        doc = {}
+    published_releases()          # a damaged record stops here: rewriting it loses the releases it lists
+    doc = json.loads(f.read_text()) if f.exists() else {}
     p = str(_resolve(path))
     rels = [e for e in doc.get("releases", []) if e.get("path") != p]
     rels.append({"version": version, "path": p})
@@ -773,6 +771,40 @@ def card_files(dest, roots=()) -> dict[str, Path]:
     return out
 
 
+def inside_card(path, dest) -> bool:
+    """Whether path, links followed, is in the card folder dest (or is it)."""
+    root = os.path.realpath(dest)
+    real = os.path.realpath(path)
+    return real == root or real.startswith(root.rstrip(os.sep) + os.sep)
+
+
+def check_no_linked_folders(dest, rels, fold: bool = False) -> None:
+    """Refuse a sync when a folder on the card that holds one of rels (files it writes,
+    relative to dest) opens another folder: a link to one off the card, or elsewhere on it.
+    A copy into it would write over files the sync never looked at. fold: the card ignores
+    case (ignores_case), so a link to the same path in another spelling opens what the card
+    itself opens, and passes; on a card that doesn't, it's another folder."""
+    root = os.path.realpath(dest)
+    seen: set[str] = set()
+    for rel in sorted(rels):
+        parts = rel.split("/")[:-1]
+        for i in range(1, len(parts) + 1):
+            f = "/".join(parts[:i])
+            if f in seen:
+                continue
+            seen.add(f)
+            p = os.path.join(dest, f)
+            if not os.path.lexists(p):
+                break                           # made by the copy, as a real folder
+            real = os.path.realpath(p)
+            there = Path(os.path.relpath(real, root)).as_posix()
+            if not (inside_card(p, dest)
+                    and (there == f or fold and name_key(there) == name_key(f))):
+                raise UnsafePath(f"{p} on the card is a link to {real}, so the sync would write "
+                                 f"its files there: replace the link with a real folder, or "
+                                 f"remove it, and sync again")
+
+
 class SyncPlan:
     """What a sync does with each file. copy: the render's to write (replaced: those that
     write over a card file); same: on the card with the render's contents; kept: changed on
@@ -955,7 +987,8 @@ def plan_sync(device_id: str, render_dir, rendered: dict, dest, volume, delete: 
     change on the card, as with any record. log says when that hashing starts and how far
     it got. A record is looked up under another case only when the card ignores case. With
     roots, only the card's files inside them are looked at, and the render must hold no other,
-    except bank folders with bank_sets (plan_banks)."""
+    except bank folders with bank_sets (plan_banks). A file it would copy into a folder on the
+    card that's a link stops the sync (check_no_linked_folders)."""
     outside = sorted(r for r in rendered if not in_roots(r, roots) and not (bank_sets and bank_of(r)))
     if outside:
         raise UnsafePath(f"the render holds files outside the folders {device_id} owns on the "
@@ -1092,6 +1125,7 @@ def plan_sync(device_id: str, render_dir, rendered: dict, dest, volume, delete: 
         saved = {plan.key(b) for b in plan.saved_banks}
         plan.gone = sorted(k for k in plan.known if k not in on_card and name_key(k) not in folded
                            and plan.key(bank_of(k) or "") not in saved)
+    check_no_linked_folders(dest, [plan.card_names.get(r, r) for r in plan.copy], plan.fold)
     if bank_sets:
         _set_limit(plan)
         _pool_limit(plan)

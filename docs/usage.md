@@ -391,7 +391,7 @@ library = ["~/Samples", "/Volumes/Archive/Drums"]   # your sample folders; a bar
 sononym_db = "~/Samples/sononym.db"                  # setup writes it
 devices = ["digitakt_2"]
 [output]
-master = "~/Music/FourierCurated"                    # the default; renders and publish are set the same way
+master = "~/Music/FourierCurated"                    # the default; renders and publish are set the same way, each a whole path or ~/
 ```
 
 **A second library or set**: `fourier --config ~/house.toml setup` writes a second config. Give

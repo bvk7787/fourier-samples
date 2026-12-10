@@ -42,14 +42,15 @@ banks, and a set stops at its `banks` (99 at most, manual p.19). The rules, per 
   stab              such STABS one-shots, then such chords in SYNTH and PIANO, then the other
                     such SYNTH and PIANO one-shots, taken in turn across the banks
 A template with a break channel has a bank per break unit; else one with a kit channel a bank
-per kit; else a bank per unit of its longest role. Other roles fill their channels in turn and
-leave them empty once the master has no more (a stab goes round again). Every bank fills all
-8 channels: a channel Fourier fills has its numbered folder, and any other is an empty file
-at the bank's top, Bank N/chan-00N.wav, which the Squid loads when folder N doesn't exist
-(manual p.22). That is how the module's own saves in the research hold an empty channel. Ours
-has no audio and a busy chunk whose settings match theirs field by field, but for the
-attenuation of CV slots that are off (0 in theirs, SquidManager's 99 in ours); it's 2048
-bytes in SquidManager's layout (version 119) where theirs are 1900 in the older one (116).
+per kit; else a bank per unit of its longest role (for stabs, as many banks as their channels
+take). Other roles, kits beside breaks too, fill their channels in turn and leave them empty
+once the master has no more (a stab goes round again). Every bank fills all 8 channels: a
+channel Fourier fills has its numbered folder, and any other is an empty file at the bank's
+top, Bank N/chan-00N.wav, which the Squid loads when folder N doesn't exist (manual p.22).
+That is how the module's own saves in the research hold an empty channel. Ours has no audio
+and a busy chunk whose settings match theirs field by field, but for the attenuation of CV
+slots that are off (0 in theirs, SquidManager's 99 in ours); it's 2048 bytes in
+SquidManager's layout (version 119) where theirs are 1900 in the older one (116).
 Loading the bank then clears what the last one left in that channel, and a module save in
 either layout never sits behind a folder of Fourier's. Every channel is written at speed
 32750, the value the module saves.
@@ -60,7 +61,9 @@ the Pool file's name: "B1_174_Amen_Brother.wav", "S3_Snare_05.wav".
 """
 from __future__ import annotations
 
+import math
 import os
+import re
 import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -100,6 +103,10 @@ SPEED = SM.SPEED_LOCKED         # 32750 on every channel. Research (2026-12-02):
 #                                 channels the module saved hold 32750 on channels 1 to 5 too.
 #                                 SquidManager gives a new sample 32767 on 1 to 5 (32750 on 6
 #                                 to 8): about 0.9 cents higher, and the panel shows 50 for both
+# what a FAT32 or exFAT stick (p.19) can't hold in a folder name: these characters, or a
+# name ending in a dot or space (Windows drops it). The folder is "Set <name>", so a device
+# name Windows reserves (CON, NUL) is no problem there.
+FAT_BAD = re.compile(r'[\\/:*?"<>|\x00-\x1f]|[. ]$')
 
 
 class TemplateError(ValueError):
@@ -202,8 +209,12 @@ def _load_templates(path: Path) -> list[Template]:
             raise TemplateError(f"{where}: give set, bank, channels and cv (and scenes, banks, "
                                 f"bands)")
         sname, bank = str(t.get("set") or ""), str(t.get("bank") or "")
-        if not sname.isascii() or not 0 < len(sname) <= SF.SET_NAME_MAX or "/" in sname:
+        if not sname.isascii() or not 0 < len(sname) <= SF.SET_NAME_MAX:
             raise TemplateError(f"{where}: set {sname!r}: 1 to {SF.SET_NAME_MAX} ASCII characters")
+        if FAT_BAD.search(sname):
+            raise TemplateError(f"{where}: set {sname!r}: a FAT32 stick can't hold that name (no "
+                                f"\\ / : * ? \" < > | or control characters, and no trailing dot "
+                                f"or space)")
         if sname.casefold() in folders:
             raise TemplateError(f"{where}: set {sname!r} is another template's")
         folders.add(sname.casefold())
@@ -265,14 +276,19 @@ def _bands(where, bands, scenes) -> list[tuple[float, float]]:
     return sorted((float(a), float(b)) for a, b in bands)
 
 
+def _whole(v) -> bool:
+    """A whole number, true and false aside (YAML's bools are ints to Python)."""
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
 def _check_channel(where, ch, c) -> None:
-    if not isinstance(ch, int) or not 1 <= ch <= SF.CHANNELS or not isinstance(c, dict):
+    if not _whole(ch) or not 1 <= ch <= SF.CHANNELS or not isinstance(c, dict):
         raise TemplateError(f"{where}: channel {ch!r}: 1 to {SF.CHANNELS}, with its role")
     extra = set(c) - {"role", "choke", "flags", "quant", "filter", "filter_frequency"}
     if extra or c.get("role") not in ROLES:
         raise TemplateError(f"{where}: channel {ch}: role one of {', '.join(ROLES)}"
                             + (f"; unknown {sorted(extra)}" if extra else ""))
-    if "choke" in c and (not isinstance(c["choke"], int) or not 1 <= c["choke"] <= SF.CHANNELS
+    if "choke" in c and (not _whole(c["choke"]) or not 1 <= c["choke"] <= SF.CHANNELS
                          or c["choke"] == ch):
         raise TemplateError(f"{where}: channel {ch}: choke another channel, 1 to {SF.CHANNELS}")
     if any(f not in FLAGS for f in c.get("flags") or ()):
@@ -283,7 +299,7 @@ def _check_channel(where, ch, c) -> None:
     if "filter" in c and c["filter"] not in FILTERS:
         raise TemplateError(f"{where}: channel {ch}: filter one of {', '.join(FILTERS)}")
     f = c.get("filter_frequency", 99)
-    if not isinstance(f, int) or not 0 <= f <= 99:
+    if not _whole(f) or not 0 <= f <= 99:
         raise TemplateError(f"{where}: channel {ch}: filter_frequency 0 to 99")
 
 
@@ -296,7 +312,7 @@ def _cvs(where, cvs, chans) -> dict[int, list[dict]]:
     out = {}
     for inp, a in cvs.items():
         alist = a if isinstance(a, list) else [a]
-        if not isinstance(inp, int) or not 1 <= inp <= 3 or not alist:
+        if not _whole(inp) or not 1 <= inp <= 3 or not alist:
             raise TemplateError(f"{where} {inp!r}: CV inputs 1 to 3")
         for one in alist:
             _check_cv(where, inp, one, chans)
@@ -308,14 +324,14 @@ def _check_cv(where, inp, a, chans) -> None:
     if not isinstance(a, dict):
         raise TemplateError(f"{where} {inp!r}: CV inputs 1 to 3")
     on = a.get("to")
-    if not isinstance(on, list) or not on or any(c not in chans for c in on):
+    if not isinstance(on, list) or not on or any(not _whole(c) or c not in chans for c in on):
         raise TemplateError(f"{where} {inp}: to: channels of this template")
     for p, d in a.items():
         if p == "to":
             continue
         if p not in PARAMS:
             raise TemplateError(f"{where} {inp}: unknown parameter {p!r}")
-        if not isinstance(d, int) or isinstance(d, bool) or not -99 <= d <= 99 or d == 0:
+        if not _whole(d) or not -99 <= d <= 99 or d == 0:
             raise TemplateError(f"{where} {inp}: {p}: a depth from -99 to 99 other than 0")
         if p in ("speed", "pitch_shift") and any(c not in PITCHED for c in on):
             raise TemplateError(f"{where} {inp}: {p} acts on channels 1 to 5 only")
@@ -497,8 +513,17 @@ def fill(template: Template, man: dict, have, log=None) -> list[Bank]:
     role_chans = template.by_role()
     cap = template.banks
     said = []
-    # the bank units: breaks, else kits, else the longest role's
+    # the bank units: breaks, else kits, else the longest role's (kits fill break banks)
     units: list[Bank] = []
+    kit_chans: list[dict[int, list[str]]] = []
+    if any(r in role_chans for r in HIT_ROLES):
+        # the kit's hit on the lowest channel decides: a kit without it is skipped
+        first = min((r for r in HIT_ROLES if r in role_chans), key=lambda r: min(role_chans[r]))
+        for kit in kits(man):
+            if not kit_hits(man, kit, first, have):
+                continue
+            kit_chans.append({ch: hits for r in HIT_ROLES for ch in role_chans.get(r, ())
+                              if (hits := kit_hits(man, kit, r, have))})
     if "break" in role_chans:
         bs = break_units(breaks(man, have), len(role_chans["break"]))
         kept = spread(bs, cap)
@@ -506,14 +531,10 @@ def fill(template: Template, man: dict, have, log=None) -> list[Bank]:
         if lost:
             said.append(f"{lost} break{'' if lost == 1 else 's'} didn't fit in its {cap} banks")
         units = [Bank(dict(zip(role_chans["break"], ([p] for p in ps))), t) for t, ps in kept]
-    elif any(r in role_chans for r in HIT_ROLES):
-        # the kit's hit on the lowest channel decides: a kit without it is skipped
-        first = min((r for r in HIT_ROLES if r in role_chans), key=lambda r: min(role_chans[r]))
-        for kit in kits(man):
-            if not kit_hits(man, kit, first, have):
-                continue
-            units.append(Bank({ch: hits for r in HIT_ROLES for ch in role_chans.get(r, ())
-                               if (hits := kit_hits(man, kit, r, have))}))
+        for bank, chans in zip(units, kit_chans, strict=False):     # the kits in turn
+            bank.chans.update(chans)
+    else:
+        units = [Bank(chans) for chans in kit_chans]
     pools: dict[str, list[list[str]]] = {}
     if "tonal" in role_chans:
         pools["tonal"] = tonal_units(man, have, len(role_chans["tonal"]))
@@ -522,21 +543,24 @@ def fill(template: Template, man: dict, have, log=None) -> list[Bank]:
             n = len(role_chans[role])
             got = singles(man, have, role)
             pools[role] = [got[i:i + n] for i in range(0, len(got), n)]
-    if not units and pools:
-        units = [Bank({}) for _ in range(max(len(p) for p in pools.values()))]
+    st = stabs(man, have) if "stab" in role_chans else []
+    sizes = [len(p) for p in pools.values()]
+    if st:
+        sizes.append(math.ceil(len(st) / len(role_chans["stab"])))
+    if not units and sizes:
+        units = [Bank({}) for _ in range(max(sizes))]
     if len(units) > cap:
         if not said:
             said.append(f"{len(units) - cap} bank{'' if len(units) - cap == 1 else 's'} of parts "
                         f"didn't fit in its {cap}")
         units = units[:cap]
-    st = stabs(man, have) if "stab" in role_chans else []
     for i, bank in enumerate(units):
         for role, pool in pools.items():
             if i < len(pool):
                 bank.chans.update(zip(role_chans[role], ([p] for p in pool[i])))
-        chans = role_chans.get("stab", [])
-        for j, ch in enumerate(chans[:len(st)]):
-            bank.chans[ch] = [st[(i * len(chans) + j) % len(st)]]
+        stab_chs = role_chans.get("stab", [])
+        for j, ch in enumerate(stab_chs[:len(st)]):
+            bank.chans[ch] = [st[(i * len(stab_chs) + j) % len(st)]]
         bank.chans = dict(sorted(bank.chans.items()))
     for line in said:
         if log:

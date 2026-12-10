@@ -1315,9 +1315,14 @@ def check_devices(devices: list[str]) -> list[tuple]:
 
 
 def check_output() -> list[tuple]:
-    from ..places import master_dir, publish_root
+    from ..places import PlacesError, master_dir, publish_root, renders_dir
+    try:
+        where = (("master", master_dir()), ("publish root", publish_root()),
+                 ("renders", renders_dir()))
+    except PlacesError as e:
+        return [(FAIL, "output", str(e))]
     out = []
-    for label, p in (("master", master_dir()), ("publish root", publish_root())):
+    for label, p in where:
         near = Path(p)
         while not near.exists() and near != near.parent:      # the nearest folder that exists
             near = near.parent
