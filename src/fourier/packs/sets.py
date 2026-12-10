@@ -373,7 +373,7 @@ def _kits(man, root=None):
 
 
 def _kit_plan(man, root=None):
-    """([(kit name, [(category, entry)])], the packs whose program kit is made): per (pack,
+    """([(kit name, [(category, entry)])], the names of the program kits): per (pack,
     drum machine), one file a role
     (two toms, two percs). The best kit of each drum machine comes first (acid and house
     reach for a 909 or an 808 kit), then the kits with the most roles; KIT_COUNT of them.
@@ -445,52 +445,57 @@ def _kit_plan(man, root=None):
         if pack not in made and len(made) < KIT_ACOUSTIC_MAX:
             top.append((pack, None, pick))
             made.append(pack)
-    out, used = [], Counter()
+    out, used, progs_made = [], Counter(), set()
     for pack, mach, pick in top:
         base = kit_name(pack, mach)
         used[base] += 1
         out.append((base if used[base] == 1 else f"{base}-{used[base]}", pick))
-    return out, set(made)
+        if not mach and pack in made:
+            progs_made.add(out[-1][0])
+    return out, progs_made
 
 
-def _drop_unmade_riders(root, man, made, log=print) -> int:
-    """A program kit's riders (curate/category._seat_kit_files) whose pack got no program kit
-    (_kit_plan: none it can make, or past KIT_ACOUSTIC_MAX) leave the master, its manifest and
-    its folders' counts: they'd serve no kit. Each goes in its category's why log as
-    kit_unmade. Returns how many left."""
+def _drop_unused_riders(root, man, used, log=print) -> int:
+    """A program kit's riders (curate/category._seat_kit_files) that no 00_KITS kit copied
+    (`used`: the master paths KITS came from) leave the master: its files, manifest and
+    folders' counts. They'd serve no kit: their pack got no program kit (_kit_plan: none it
+    can make, or past KIT_ACOUSTIC_MAX), or its kit has no slot for them. Each goes in its
+    category's why log as kit_unused. The counts are taken anew from the entries left, so a
+    second run after a stopped one counts nothing twice. Returns how many left."""
     from . import why_log
-    from .curate import _pack_key2
     n = 0
     for cat, cd in (man.get("categories") or {}).items():
         es = cd.get("entries", [])
-        gone = [e for e in es if e.get("rider") and _pack_key2(e["src"]) not in made]
+        gone = [e for e in es if e.get("rider") and f"{cat}/{e['out']}" not in used]
         if not gone:
             continue
         for e in gone:
             (Path(root) / cat / e["out"]).unlink(missing_ok=True)
         ids = {id(e) for e in gone}
-        cd["entries"] = [e for e in es if id(e) not in ids]
+        cd["entries"] = left = [e for e in es if id(e) not in ids]
         if isinstance(cd.get("files"), int):
-            cd["files"] -= len(gone)
+            cd["files"] = len(left)
+        per = Counter(e["family"] for e in left)
         fams = Path(root) / cat / "_manifest.json"
         try:
             doc = json.loads(fams.read_text())
             for f in doc:
-                f["copied"] = f.get("copied", 0) - sum(1 for e in gone if e["family"] == f.get("family"))
+                if f.get("family") in {e["family"] for e in gone}:
+                    f["copied"] = per[f["family"]]
             fams.write_text(json.dumps(doc, indent=2))
         except (OSError, ValueError, TypeError, AttributeError):
             pass
         why = why_log.read(root, cat)
         if why is not None:
-            out = why.setdefault("out", {}).setdefault("kit_unmade", {})
+            out = why.setdefault("out", {}).setdefault("kit_unused", {})
             out.update({str(e["rider_id"]): None for e in gone if e.get("rider_id") is not None})
-            why.setdefault("counts", {})["kit_unmade"] = len(out)
+            why.setdefault("counts", {})["kit_unused"] = len(out)
             if isinstance(why.get("files"), int):
-                why["files"] -= len(gone)
+                why["files"] = len(left)
             why_log.write(root, cat, why)
         n += len(gone)
     if n:
-        log(f"sets: {n} program kit file(s) left out of the master: their pack got no kit")
+        log(f"sets: {n} program kit file(s) no kit uses left out of the master")
     return n
 
 
@@ -523,8 +528,7 @@ def build_sets(master_dir, log=print):
             shutil.rmtree(root / d)
     sets: dict = {"KITS": {"entries": []}, "SLICE": {"entries": []}}
     from .mpc import path_key
-    kits, made = _kit_plan(man, root)
-    _drop_unmade_riders(root, man, made, log)
+    kits, progs = _kit_plan(man, root)
     # (category, source) -> entry: a program hit's takes (`kit_takes`) are found in its category
     held = {(cat, path_key(e["src"])): e for cat, cd in (man.get("categories") or {}).items()
             for e in cd.get("entries", [])}
@@ -542,7 +546,8 @@ def build_sets(master_dir, log=print):
                                                 came_from=f"{cat}/{e['out']}",
                                                 **({"gain_db": g} if g else {})))
             hits.append((cat, e, name, g))
-        for cat, e, name, g in hits:          # every hit first: a take never takes a hit's name
+        for cat, e, name, g in hits if kit in progs else ():   # (takes: a program kit's only)
+            # every hit first: a take never takes a hit's name
             # (a take in another category than its hit's isn't one of its takes)
             ts = [(cat, held[(cat, path_key(t))]) for t in e.get("kit_takes") or ()
                   if (cat, path_key(t)) in held]
@@ -579,6 +584,8 @@ def build_sets(master_dir, log=print):
         w.writerows(rows)
     write_phrases(root, man)
     man["sets"] = sets
+    # last, and saved at once: a rider no kit copied leaves the master
+    _drop_unused_riders(root, man, {e["came_from"] for e in sets["KITS"]["entries"]}, log)
     manifests.write(mp, man)
     log(f"sets: {len({e['family'] for e in sets['KITS']['entries']})} kits "
         f"({len(sets['KITS']['entries'])} files), {len(sets['SLICE']['entries'])} slice-ready loops")

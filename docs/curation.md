@@ -493,15 +493,17 @@ acoustic pack gets, and its hits (`program`, `program_role`, `kit_takes` in the 
 the snare's and closed hat's takes in their hit's category go through the pool as any file
 does. The ones the folders don't pick then ride on top of a folder's picks (`rider`): a hit
 in the folder it was clustered into, else the one that sounds most like it; a take with its
-hit, and only then a take (`take_of`). A rider holds no seat, is named last and stays out of
-the folder's level median, so every other file is what it is without the program; one with
-no folder, or a full one, is left out (`kit_unseated`). In `00_KITS` the kits are the ones a
-master without programs gets, and each program pack's kit takes its pack kit's place, else
-follows them in pack order (it doesn't count toward `KIT_COUNT`; 10 program kits at most,
-`KIT_ACOUSTIC_MAX`): its slots take the program's hit for each role, else a pick by name,
-with the takes beside their hits at the hit's level. A pack whose program kit isn't made
-takes its riders out of the master again (`kit_unmade`), since they'd serve no kit. Only a render whose profile sets `paths.takes` holds takes (the Squid's). A program
-that can't be read is skipped; a pack without a program keeps the pick above.
+hit, and only then a take (`take_of`). A rider holds no seat, is named after the other new
+files (a name the last build gave it stays) and stays out of the folder's level median, so
+every other file is what it is without the program; one with no folder, or a full one, is
+left out (`kit_unseated`). In `00_KITS` the kits are the ones a master without programs gets,
+and each program pack's kit takes its pack kit's place, else follows them in pack order (it
+doesn't count toward `KIT_COUNT`; 10 program kits at most, `KIT_ACOUSTIC_MAX`): its slots
+take the program's hit for each role, else a pick by name, with the takes beside their hits
+at the hit's level. A rider no kit copied (its pack got no program kit, or the kit has no
+slot for it) leaves the master again (`kit_unused`). Only a render whose profile sets
+`paths.takes` holds takes (the Squid's). A program that can't be read is skipped; a pack
+without a program keeps the pick above.
 
 ## 10. Swap and publish
 

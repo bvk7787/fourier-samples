@@ -1093,9 +1093,12 @@ def _export_folders(b: _Category) -> None:
 
 
 def _export_order(picks, rec, prev_names):
-    """The order a folder's picks are exported and named in: _naming_order, a program kit's
-    riders last (_seat_kit_files), so a rider's name never moves another file's."""
-    return sorted(_naming_order(picks, rec, prev_names), key=lambda i: bool(rec[i].get("rider")))
+    """The order a folder's picks are exported and named in: _naming_order (the files the
+    last build named first, so a path never starts holding a different sample), but a new
+    rider of a program kit (_seat_kit_files) after the other new files, so its name never
+    moves theirs."""
+    return sorted(_naming_order(picks, rec, prev_names),
+                  key=lambda i: rec[i]["path"] not in prev_names and bool(rec[i].get("rider")))
 
 
 def _export_folder(b: _Category, c) -> None:

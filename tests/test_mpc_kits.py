@@ -598,7 +598,7 @@ def test_a_program_kit_counts_toward_no_kit_cap(tmp_path, monkeypatch):
         cd["entries"] = [e for e in cd["entries"] if not e.get("program")]
     assert [n for n, _p in S._kits(bare)] == ["kit-plain"]
     got, made = S._kit_plan(man)
-    assert [n for n, _p in got] == ["kit-plain", "kit-zorbl"] and made == {"Acme/Zorbl Kit"}
+    assert [n for n, _p in got] == ["kit-plain", "kit-zorbl"] and made == {"kit-zorbl"}
     assert got[0] == S._kits(bare)[0]
     monkeypatch.setattr(S, "KIT_ACOUSTIC_MAX", 0)                # past the program kits' cap
     assert S._kit_plan(man) == (S._kits(bare), set())
@@ -607,8 +607,8 @@ def test_a_program_kit_counts_toward_no_kit_cap(tmp_path, monkeypatch):
 @pytest.mark.usefixtures("acoustic")
 def test_a_packs_riders_leave_when_it_gets_no_program_kit(tmp_path, monkeypatch):
     """A program kit that isn't made (here past KIT_ACOUSTIC_MAX) takes its riders out of the
-    master: their files, entries and folder counts, each in the why log as kit_unmade; its
-    other files, and every other kit, stay."""
+    master: their files and entries, the folder counts taken anew from the files left, each
+    in the why log as kit_unused; its other files, and every other kit, stay."""
     from fourier.packs import why_log
     root = _kit_master(tmp_path)
     man = manifests.read(root / "manifest.json")
@@ -625,12 +625,83 @@ def test_a_packs_riders_leave_when_it_gets_no_program_kit(tmp_path, monkeypatch)
     assert not (root / "SNARES" / "f" / "Qzv Snare Center mf2.wav").exists()
     assert "f/Qzv Hat Clsd mf1.wav" not in {e["out"] for e in man["categories"]["HATS"]["entries"]}
     assert man["categories"]["SNARES"]["files"] == len(left)
-    assert json.loads((root / "SNARES" / "_manifest.json").read_text()) == [{"family": "f", "copied": 4}]
+    assert json.loads((root / "SNARES" / "_manifest.json").read_text()) == [{"family": "f", "copied": len(left)}]
     doc = why_log.read(root, "SNARES")
-    assert doc["out"]["kit_unmade"] == {"102": None, "103": None, "104": None} and doc["files"] == 4
+    assert doc["out"]["kit_unused"] == {"102": None, "103": None, "104": None} and doc["files"] == len(left)
     zorbl = {os.path.basename(e["out"]) for e in s["KITS"]["entries"] if e["family"] == "kit-zorbl"}
     assert "Qzv Kick Zed.wav" in zorbl                       # the pack's kit as without the program
     assert not [e for e in s["KITS"]["entries"] if e.get("take_of")]
+
+
+@pytest.mark.usefixtures("acoustic")
+def test_dropping_riders_counts_nothing_twice(tmp_path, monkeypatch):
+    """A build_sets that stops partway (here at a kit file it can't write) has dropped nothing,
+    and dropping again on a manifest that still lists dropped riders takes the counts from
+    the files left, so a rerun ends where one clean run does."""
+    from fourier.packs import why_log
+    root = _kit_master(tmp_path)
+    man = manifests.read(root / "manifest.json")
+    man["categories"]["SNARES"]["files"] = len(man["categories"]["SNARES"]["entries"])
+    (root / "manifest.json").write_text(json.dumps(man))
+    (root / "SNARES" / "_manifest.json").write_text(json.dumps([{"family": "f", "copied": 7}]))
+    why_log.write(root, "SNARES", {"category": "SNARES", "out": {}, "counts": {}, "files": 7})
+    monkeypatch.setattr(S, "KIT_ACOUSTIC_MAX", 0)
+    real = S._write_kit_file
+
+    def full(*a, **k):
+        raise OSError("No space left on device")
+    monkeypatch.setattr(S, "_write_kit_file", full)
+    with pytest.raises(OSError):
+        S.build_sets(root, log=lambda *a: None)
+    assert (root / "SNARES" / "f" / "Qzv Snare Center mf2.wav").exists()
+    monkeypatch.setattr(S, "_write_kit_file", real)
+    stale = manifests.read(root / "manifest.json")
+    S.build_sets(root, log=lambda *a: None)
+    assert S._drop_unused_riders(root, stale, set(), log=lambda *a: None) > 0     # a rerun on the old list
+    left = [e for e in manifests.read(root / "manifest.json")["categories"]["SNARES"]["entries"]]
+    assert json.loads((root / "SNARES" / "_manifest.json").read_text())[0]["copied"] == len(left)
+    assert why_log.read(root, "SNARES")["files"] == len(left)
+
+
+@pytest.mark.usefixtures("acoustic")
+def test_a_rider_no_kit_copies_leaves_though_its_kit_is_made(tmp_path):
+    """The program's kit is made, but a rider it has no slot for (a rim SNARES gives the snare
+    role, its program the perc one; a take past KIT_TAKES - 1) leaves the master; every rider
+    left is in a kit."""
+    root = _kit_master(tmp_path)
+    man = manifests.read(root / "manifest.json")
+    d = root / "SNARES" / "f"
+    sf.write(str(d / "Qzv Rim mf.wav"), np.random.default_rng(1).normal(0, .1, 4000), SR, subtype="PCM_16")
+    man["categories"]["SNARES"]["entries"].append(dict(
+        family="f", out="f/Qzv Rim mf.wav", src="/x/SampleLibrary/Acme/Zorbl Kit/Qzv Rim mf.wav",
+        out_md5=hashlib.md5((d / "Qzv Rim mf.wav").read_bytes()).hexdigest(), program="Kit.xpm",
+        program_role="perc", kit_takes=[], rider=True, rider_id=999))
+    (root / "manifest.json").write_text(json.dumps(man))
+    s = S.build_sets(root, log=lambda *a: None)
+    used = {e["came_from"] for e in s["KITS"]["entries"]}
+    man = manifests.read(root / "manifest.json")
+    riders = {f"{c}/{e['out']}" for c, cd in man["categories"].items() for e in cd["entries"] if e.get("rider")}
+    assert riders and riders <= used
+    snares = {e["out"] for e in man["categories"]["SNARES"]["entries"]}
+    assert not {"f/Qzv Rim mf.wav", "f/Qzv Snare Center mf4.wav"} & snares
+    assert not (d / "Qzv Rim mf.wav").exists() and "kit-zorbl" in {e["family"] for e in s["KITS"]["entries"]}
+
+
+def test_a_name_the_last_build_gave_a_rider_stays_its_own():
+    """Riders are named after the other new files, but a rider the last build named keeps its
+    name: a new pick of the same stem gets the next one."""
+    from fourier.packs.curate.category import _export_order
+    from fourier.packs.curate.sticky import _choose_outname
+    rec = [dict(path="/lib/P/Rooms/Snare.wav"), dict(path="/lib/P/Samples/Snare.wav", rider=True),
+           dict(path="/lib/P/Aaa/Snare.wav", rider=True)]
+    prev = {"/lib/P/Samples/Snare.wav": "Snare.wav"}
+    taken, got = set(), {}
+    for i in _export_order([0, 1, 2], rec, prev):
+        n = _choose_outname("Snare", taken, prev.get(rec[i]["path"]))
+        taken.add(n.lower())
+        got[rec[i]["path"]] = n
+    assert got == {"/lib/P/Samples/Snare.wav": "Snare.wav", "/lib/P/Rooms/Snare.wav": "Snare_2.wav",
+                   "/lib/P/Aaa/Snare.wav": "Snare_3.wav"}
 
 
 # --- renders -----------------------------------------------------------------------------------------
