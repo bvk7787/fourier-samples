@@ -351,13 +351,15 @@ def _quiet_check(root):
 
 def _program_hits(man):
     """{pack: {role: [(category, entry)]}}: each acoustic pack's hits from the MPC program the
-    build found (curate/gate.py: `program`, and `program_role` the hit's role in it), by that
-    role where the master gives the file the same one; the first program of a pack only."""
-    from .curate import _pack_key2
+    build found (curate/gate.py: `program`, its library path, whose pack this is, and
+    `program_role` the hit's role in it), by that role where the master gives the file the
+    same one; the first program of a pack only."""
+    from .mpc import program_pack
     by: dict = defaultdict(lambda: defaultdict(list))
     for cat, cd in (man.get("categories") or {}).items():
         for e in cd.get("entries", []):
-            r, pk = e.get("program_role"), _pack_key2(e["src"])
+            # (the program's pack: its hit may be a byte copy from another folder)
+            r, pk = e.get("program_role"), program_pack(e.get("program") or "")
             if (r and e.get("program") and r == _role(cat, e)
                     and KIT_ACOUSTIC_PACKS.search(pk)):
                 by[(pk, e["program"])][r].append((cat, e))

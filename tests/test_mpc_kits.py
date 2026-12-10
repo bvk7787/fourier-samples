@@ -203,7 +203,7 @@ def test_a_programs_files_are_marked_and_the_name_pins_are_as_without_it(tmp_pat
     hit = f"{s}/Qzv Snare Center mf.wav"
     assert [(d.get("program"), d.get("program_role"), d.get("kit_takes"), d.get("kit_take"))
             for d in rec[:5]] == [
-        ("Kit.xpm", "snare", [f"{s}/Qzv Snare Center mf{i}.wav" for i in (1, 2, 3)], None),
+        ("Acme/Zorbl Kit/Kit.xpm", "snare", [f"{s}/Qzv Snare Center mf{i}.wav" for i in (1, 2, 3)], None),
         (None, None, None, hit), (None, None, None, hit), (None, None, None, hit),
         (None, None, None, None)]
     assert marked == rec[:4] and rec[2]["pin"] is True
@@ -235,10 +235,41 @@ def test_the_pool_is_what_it_is_without_the_program_and_its_left_out_files_ride(
     b = SimpleNamespace(category="SNARES", cfg=CATEGORIES["SNARES"], kroot=tmp_path / "M" / "SNARES",
                         loudness=False, votes={}, dsp_fallback=set())
     e = _file_entry(b, {"name": "f"}, riders[0], riders[0]["path"], out)
-    assert (e["program"], e["program_role"], e["kit_takes"], e["rider"]) == ("Kit.xpm", "snare", paths[2:], True)
+    assert (e["program"], e["program_role"], e["kit_takes"], e["rider"]) == ("Acme/Zorbl Kit/Kit.xpm", "snare", paths[2:], True)
     assert e["rider_id"] == riders[0]["id"]
     riders[1]["take_of"] = riders[1]["kit_take"]
     assert _file_entry(b, {"name": "f"}, riders[1], riders[1]["path"], out)["take_of"] == paths[1]
+
+
+@pytest.mark.usefixtures("acoustic")
+def test_a_programs_file_is_found_by_its_audio_when_a_copy_took_its_place(tmp_path):
+    """The library holds a byte copy of the program's open hat in another folder, and the
+    copy took the pool's place (the program's own file left as its twin): the copy is the
+    program's hit, its role the program's, and the pool is as it is without the program. A
+    copy with the same hash that the rows don't list is found by hashing the program's file."""
+    pack = _pack(tmp_path, {"Kit.xpm": KIT})
+    own = f"{pack}/Samples/Qzv Hat Open mf.wav"
+    elsewhere = tmp_path / "SampleLibrary" / "Elsewhere" / "Zorbl Copy"
+    elsewhere.mkdir(parents=True)
+    copy = f"{elsewhere}/Qzv Hat Open mf.wav"
+    Path(own).write_bytes(b"RIFF open hat")
+    Path(copy).write_bytes(Path(own).read_bytes())
+    rows, E, id2row = _rows([copy, own, f"{pack}/Samples/Qzv Hat Clsd mf.wav"])
+    rows[1].file_hash = rows[0].file_hash
+    rec, _fm, st = gate._select_records(rows, CATEGORIES["HATS"], E, id2row, category="HATS")
+    assert st["twins"] == 1 and own not in {d["path"] for d in rec}
+    hit = next(d for d in rec if d["path"] == copy)
+    assert (hit["program"], hit["program_role"]) == ("Acme/Zorbl Kit/Kit.xpm", "hat_open")
+    (pack / "Kit.xpm").unlink()
+    bare, _fm, st0 = gate._select_records(rows, CATEGORIES["HATS"], E, id2row, category="HATS")
+    assert [d["path"] for d in rec if not d.get("rider")] == [d["path"] for d in bare] and st == st0
+    (pack / "Kit.xpm").write_text(_xpm(KIT))
+    from fourier.ingest.importer import _hashes
+    one = [dict(id=1, path=copy)]
+    listed = [SimpleNamespace(id=1, path=copy, file_hash=_hashes(copy)[1]),
+              SimpleNamespace(id=2, path=f"{pack}/Samples/Qzv Hat Clsd mf.wav", file_hash="h2")]
+    assert gate._program_kit_files(one, "HATS", listed) == one
+    assert one[0]["program_role"] == "hat_open"
 
 
 def test_kit_files_ride_on_top_of_their_folder(monkeypatch):
@@ -353,7 +384,7 @@ def _kit_master(tmp_path) -> Path:
         cats.setdefault(cat, {"entries": []})["entries"].append(dict(
             family="f", out=f"f/{name}.wav", src=f"{lib}{pack}/{name}.wav", band=band,
             out_md5=hashlib.md5((d / f"{name}.wav").read_bytes()).hexdigest(), **kw))
-    prog = dict(program="Kit.xpm")
+    prog = dict(program="Acme/Zorbl Kit/Kit.xpm")
     role = lambda r: dict(prog, program_role=r)   # noqa: E731
     snare = f"{lib}Zorbl Kit/Qzv Snare Center mf.wav"
     hat = f"{lib}Zorbl Kit/Qzv Hat Clsd mf.wav"
@@ -444,7 +475,7 @@ def test_a_program_kit_fills_each_slot_by_the_programs_role(tmp_path):
     sf.write(str(d / "Qzv Rim mf.wav"), np.random.default_rng(1).normal(0, .1, 4000), SR, subtype="PCM_16")
     man["categories"]["SNARES"]["entries"].append(dict(
         family="f", out="f/Qzv Rim mf.wav", src="/x/SampleLibrary/Acme/Zorbl Kit/Qzv Rim mf.wav",
-        out_md5=hashlib.md5((d / "Qzv Rim mf.wav").read_bytes()).hexdigest(), program="Kit.xpm",
+        out_md5=hashlib.md5((d / "Qzv Rim mf.wav").read_bytes()).hexdigest(), program="Acme/Zorbl Kit/Kit.xpm",
         program_role="perc"))
     man["categories"]["HATS"]["entries"] = [e for e in man["categories"]["HATS"]["entries"]
                                             if e["out"] != "f/Qzv Hat Open mf.wav"]
@@ -566,7 +597,7 @@ def test_other_kits_are_the_ones_a_master_without_programs_gets(tmp_path):
                             ("HATS", "909 Hat Open", "open"), ("TOMS", "909 Tom", None)):
         es[cat]["entries"].append(dict(family="f", out=f"f/{name}.wav", src=f"{lib}Nine/{name}.wav", band=band))
     es["KICKS"]["entries"].append(dict(family="f", out="f/Qzv 909 Kick Zap.wav", band=None,
-                                       src=f"{lib}Zorbl Kit/Qzv 909 Kick Zap.wav", program="Kit.xpm",
+                                       src=f"{lib}Zorbl Kit/Qzv 909 Kick Zap.wav", program="Acme/Zorbl Kit/Kit.xpm",
                                        program_role="tom", kit_takes=[], rider=True))
     bare = json.loads(json.dumps(man))
     for cd in bare["categories"].values():
@@ -578,6 +609,19 @@ def test_other_kits_are_the_ones_a_master_without_programs_gets(tmp_path):
     assert [n for n, _p in got] == [n for n, _p in was] and "kit-909" in dict(got)
     assert [(n, p) for n, p in got if n != "kit-zorbl"] == [(n, p) for n, p in was if n != "kit-zorbl"]
     assert "Qzv Kick mf.wav" in {os.path.basename(e["out"]) for _c, e in dict(got)["kit-zorbl"]}
+
+
+@pytest.mark.usefixtures("acoustic")
+def test_a_program_hit_from_a_copy_in_another_folder_is_its_programs_kits(tmp_path):
+    """The program's open hat came into the master as a byte copy from another folder: it
+    still fills the program kit's slot, since a hit's kit is its program's pack."""
+    root = _kit_master(tmp_path)
+    man = manifests.read(root / "manifest.json")
+    for e in man["categories"]["HATS"]["entries"]:
+        if e["out"] == "f/Qzv Hat Open mf.wav":
+            e["src"] = "/x/SampleLibrary/Elsewhere/Zorbl Copy/Qzv Hat Open mf.wav"
+    kit = dict(S._kits(man))["kit-zorbl"]
+    assert "/x/SampleLibrary/Elsewhere/Zorbl Copy/Qzv Hat Open mf.wav" in {e["src"] for _c, e in kit}
 
 
 @pytest.mark.usefixtures("acoustic")
@@ -674,7 +718,7 @@ def test_a_rider_no_kit_copies_leaves_though_its_kit_is_made(tmp_path):
     sf.write(str(d / "Qzv Rim mf.wav"), np.random.default_rng(1).normal(0, .1, 4000), SR, subtype="PCM_16")
     man["categories"]["SNARES"]["entries"].append(dict(
         family="f", out="f/Qzv Rim mf.wav", src="/x/SampleLibrary/Acme/Zorbl Kit/Qzv Rim mf.wav",
-        out_md5=hashlib.md5((d / "Qzv Rim mf.wav").read_bytes()).hexdigest(), program="Kit.xpm",
+        out_md5=hashlib.md5((d / "Qzv Rim mf.wav").read_bytes()).hexdigest(), program="Acme/Zorbl Kit/Kit.xpm",
         program_role="perc", kit_takes=[], rider=True, rider_id=999))
     (root / "manifest.json").write_text(json.dumps(man))
     s = S.build_sets(root, log=lambda *a: None)
@@ -692,16 +736,16 @@ def test_a_name_the_last_build_gave_a_rider_stays_its_own():
     name: a new pick of the same stem gets the next one."""
     from fourier.packs.curate.category import _export_order
     from fourier.packs.curate.sticky import _choose_outname
-    rec = [dict(path="/lib/P/Rooms/Snare.wav"), dict(path="/lib/P/Samples/Snare.wav", rider=True),
-           dict(path="/lib/P/Aaa/Snare.wav", rider=True)]
-    prev = {"/lib/P/Samples/Snare.wav": "Snare.wav"}
+    rec = [dict(path="/lib/P/Rooms/Zwonkqvert.wav"), dict(path="/lib/P/Samples/Zwonkqvert.wav", rider=True),
+           dict(path="/lib/P/Aaa/Zwonkqvert.wav", rider=True)]
+    prev = {"/lib/P/Samples/Zwonkqvert.wav": "Zwonkqvert.wav"}
     taken, got = set(), {}
     for i in _export_order([0, 1, 2], rec, prev):
-        n = _choose_outname("Snare", taken, prev.get(rec[i]["path"]))
+        n = _choose_outname("Zwonkqvert", taken, prev.get(rec[i]["path"]))
         taken.add(n.lower())
         got[rec[i]["path"]] = n
-    assert got == {"/lib/P/Samples/Snare.wav": "Snare.wav", "/lib/P/Rooms/Snare.wav": "Snare_2.wav",
-                   "/lib/P/Aaa/Snare.wav": "Snare_3.wav"}
+    assert got == {"/lib/P/Samples/Zwonkqvert.wav": "Zwonkqvert.wav", "/lib/P/Rooms/Zwonkqvert.wav": "Zwonkqvert_2.wav",
+                   "/lib/P/Aaa/Zwonkqvert.wav": "Zwonkqvert_3.wav"}
 
 
 # --- renders -----------------------------------------------------------------------------------------
@@ -716,7 +760,7 @@ def _with_takes(root: Path, decoy=True, rider=False) -> Path:
         md5 = _write(master / "SNARES" / "snares" / "Rim_Wuzzle.wav", 0.3, note=440.0)
         man["categories"]["SNARES"]["entries"].append(dict(
             family="snares", out="snares/Rim_Wuzzle.wav", src="Acme/SNARES/Rim_Wuzzle.wav", out_md5=md5,
-            program="Kit.xpm", program_role="perc", kit_takes=[], rider=True))
+            program="Acme/Zorbl Kit/Kit.xpm", program_role="perc", kit_takes=[], rider=True))
     for name, take in (("Snare_A_Wuzzle_mf1", True), ("Snare_A_Wuzzle_mf2", True), ("Snare_A_Wuzzle_mf3", True),
                        ("Crack_1", False))[:None if decoy else 3]:
         md5 = _write(master / "SNARES" / "snares" / f"{name}.wav", 0.3, note=330.0)

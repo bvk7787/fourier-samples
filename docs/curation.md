@@ -491,7 +491,8 @@ dynamic are one group), and its takes are the rest of that group, 3 at most (`KI
 the hit). A program changes nothing curation decides: the pack's files get the pins any
 acoustic pack gets, and its hits (`program`, `program_role`, `kit_takes` in the manifest) and
 the snare's and closed hat's takes in their hit's category go through the pool as any file
-does. The ones the folders don't pick then ride on top of a folder's picks (`rider`): a hit
+does. A program's file is the pool's by its path, else by its audio: a byte copy in another
+folder that took its place as a twin stands for it, in the program's kit. The ones the folders don't pick then ride on top of a folder's picks (`rider`): a hit
 in the folder it was clustered into, else the one that sounds most like it; a take with its
 hit, and only then a take (`take_of`). A rider holds no seat, is named after the other new
 files (a name the last build gave it stays) and stays out of the folder's level median, so

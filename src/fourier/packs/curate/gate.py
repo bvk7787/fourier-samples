@@ -251,37 +251,56 @@ def _kit_source_pins(rec, category):
     return n
 
 
-def _program_kit_files(rec, category):
+def _program_kit_files(rec, category, rows=()):
     """Each acoustic kit pack's MPC program kit (mpc.pack_kit), as its files in this pool:
-    a hit gets `program` (the program's path in the pack), `program_role` (its role there)
-    and `kit_takes` (its recorded takes' paths); a take of a hit in this pool gets `kit_take`
-    (the hit's path). No pin: the pool treats them as it would without the program, and the
-    ones it leaves out ride on top of their family (category._seat_kit_files). Returns them."""
-    from ..mpc import pack_folder, pack_kit, path_key
+    a hit gets `program` (the program's library path), `program_role` (its role there) and
+    `kit_takes` (its recorded takes' paths in the pool); a take of a hit in this pool gets
+    `kit_take` (the hit's path in the pool). A program's file is found in the pool by its path,
+    else by its audio: the pool's file with its content hash (a byte copy in another folder,
+    which took its place as a twin). The packs are the acoustic ones among the pool's and the
+    category's rows (`rows`, whose hashes these are). No pin: the pool treats them as it would
+    without the program, and the ones it leaves out ride on top of their family
+    (category._seat_kit_files). Returns them, in the pool's order."""
+    from ..mpc import content_hash, pack_folder, pack_kit, path_key
     from ..sets import KIT_ACOUSTIC_PACKS
-    progs: dict = {}
-    marked = []
-    here = {path_key(d["path"]) for d in rec}
+    rows = list(rows)
+    row_hash = {path_key(r.path): r.file_hash for r in rows if r.path and getattr(r, "file_hash", None)}
+    hash_of = {r.id: r.file_hash for r in rows if getattr(r, "file_hash", None)}
+    by_path = {path_key(d["path"]): d for d in rec}
+    by_hash: dict = {}
     for d in rec:
-        pk = _pack_key2(d["path"])
-        if not KIT_ACOUSTIC_PACKS.search(pk):
+        if hash_of.get(d.get("id")):
+            by_hash.setdefault(hash_of[d["id"]], d)
+    packs: dict = {}
+    for p in [d["path"] for d in rec] + [r.path for r in rows if r.path]:
+        pk = _pack_key2(p)
+        if pk not in packs and KIT_ACOUSTIC_PACKS.search(pk):
+            packs[pk] = pack_folder(p)
+
+    def find(path):
+        d = by_path.get(path_key(path))
+        if d is None:
+            h = row_hash.get(path_key(path)) or content_hash(path)
+            d = by_hash.get(h) if h else None
+        return d if d is not None and "program" not in d and "kit_take" not in d else None
+    for pk, folder in sorted(packs.items()):
+        kit = pack_kit(folder) if folder else None
+        if kit is None:
             continue
-        if pk not in progs:
-            folder = pack_folder(d["path"])
-            kit = pack_kit(folder) if folder else None
-            progs[pk] = kit and (kit, kit.hit_roles(), kit.take_of())
-        if not progs[pk]:
-            continue
-        kit, hits, takes = progs[pk]
-        k = path_key(d["path"])
-        if k in hits:
-            d["program"], d["program_role"] = kit.rel, hits[k]
-            d["kit_takes"] = next((list(ts) for h, ts in kit.takes.items() if path_key(h) == k), [])
-            marked.append(d)
-        elif k in takes and path_key(takes[k]) in here:
-            d["kit_take"] = takes[k]
-            marked.append(d)
-    return marked
+        hits = {}
+        for r, hs in kit.hits.items():
+            for h in hs:
+                d = find(h)
+                if d is not None:
+                    d["program"], d["program_role"], d["kit_takes"] = f"{pk}/{kit.rel}", r, []
+                    hits[h] = d
+        for h, ts in kit.takes.items():
+            for t in ts if h in hits else ():
+                d = find(t)
+                if d is not None:
+                    d["kit_take"] = hits[h]["path"]
+                    hits[h]["kit_takes"].append(d["path"])
+    return [d for d in rec if "program" in d or "kit_take" in d]
 
 
 def _restore_pins(rec, pinned):
@@ -1117,7 +1136,7 @@ def _settle_pool(g: _Gate) -> None:
     if category in KIT_CATS:
         stats["kit_pins"] = _kit_source_pins(rec, category)
     # an MPC program kit's files: marked, not pinned (the pool is what it is without them)
-    g.kit_files = _program_kit_files(rec, category) if category in KIT_CATS else []
+    g.kit_files = _program_kit_files(rec, category, g.rows) if category in KIT_CATS else []
     g.pinned = [d for d in rec if d.get("pin")]
     stats["pinned"] = len(g.pinned)
     # the previous build's files win the spread caps and near-dup ties (_spread_keep)

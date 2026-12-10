@@ -297,6 +297,33 @@ def _pack_kit(folder: str, progs: list[str]) -> ProgramKit | None:
     return best
 
 
+_HASHES: dict[tuple, str | None] = {}
+
+
+def content_hash(path: str) -> str | None:
+    """A file's content hash as the library database records it (file_hash), or None when it
+    can't be read. Kept while the file keeps its size and time."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    key = (path, st.st_mtime_ns, st.st_size)
+    if key not in _HASHES:
+        if len(_HASHES) >= 4096:
+            _HASHES.clear()
+        from ..ingest.importer import _hashes
+        try:
+            _HASHES[key] = _hashes(path)[1]
+        except OSError:
+            _HASHES[key] = None
+    return _HASHES[key]
+
+
+def program_pack(program: str) -> str:
+    """The pack (vendor/pack) a program's library path (a hit's `program`) is in."""
+    return "/".join((program or "").split("/")[:2])
+
+
 def pack_folder(path: str) -> str | None:
     """The pack folder (vendor/pack under the library folder) a library file sits in."""
     from ..places import library_rel
