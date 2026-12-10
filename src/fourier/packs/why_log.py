@@ -74,6 +74,7 @@ FILTER_WORDS = {
     "dup_source": "picked by another category too, which kept them",
     "over_budget": "over the budget",
     "sibling_capped": "over a multisample set's cap in a folder",
+    "take_unseated": "kit takes whose hit {cat} didn't pick (or whose folder was full)",
     "one_note_per_c": "notes of a set retuned onto a C it already plays",
     "cross_note": "notes of a set another category plays on the same C",
     "long_wavetable": "wavetables for a wavetable synth",

@@ -301,13 +301,13 @@ def test_kit_channels_hold_the_kits_hit_and_its_recorded_takes(rendered):
     have.add("SNARES/snares/Snare_A RR2.wav")
     for i in range(1, 6):
         man["sets"]["KITS"]["entries"].append(dict(
-            family="kit-acme-a", out=f"kit-acme-a/Snare_A mf{i}.wav", src=f"Acme/SNARES/Snare_A mf{i}.wav",
-            came_from=f"SNARES/snares/Snare_A mf{i}.wav", take_of="KITS/kit-acme-a/Snare_A.wav"))
-        have.add(f"KITS/kit-acme-a/Snare_A mf{i}.wav")
-    have.discard("KITS/kit-acme-a/Snare_A mf2.wav")          # not in this render
+            family="kit-acme-a", out=f"kit-acme-a/Snare_A Wuzzle mf{i}.wav", src=f"Acme/SNARES/Snare_A Wuzzle mf{i}.wav",
+            came_from=f"SNARES/snares/Snare_A Wuzzle mf{i}.wav", take_of="KITS/kit-acme-a/Snare_A.wav"))
+        have.add(f"KITS/kit-acme-a/Snare_A Wuzzle mf{i}.wav")
+    have.discard("KITS/kit-acme-a/Snare_A Wuzzle mf2.wav")          # not in this render
     assert Q.kit_hits(man, kit, "snare", have) == [
-        "KITS/kit-acme-a/Snare_A.wav", "KITS/kit-acme-a/Snare_A mf1.wav",
-        "KITS/kit-acme-a/Snare_A mf3.wav", "KITS/kit-acme-a/Snare_A mf4.wav"]
+        "KITS/kit-acme-a/Snare_A.wav", "KITS/kit-acme-a/Snare_A Wuzzle mf1.wav",
+        "KITS/kit-acme-a/Snare_A Wuzzle mf3.wav", "KITS/kit-acme-a/Snare_A Wuzzle mf4.wav"]
     assert Q.kit_hits(man, kit, "hat", have) == ["KITS/kit-acme-a/Hat_A.wav"]
     assert Q.KIT_HITS == 8 and Q.KIT_TAKES == 4 and Q.max_frames(_dev()) == 11 * SR
 
@@ -329,7 +329,7 @@ def test_the_real_masters_fields_fill_every_channel_in_time(tmp_path):
         assert set(s.chans) == set(range(1, 9)), s
         assert tempo[s.chans[1][0]] == tempo[s.chans[2][0]] == s.tempo
         assert s.chans[8][0] in fam and s.chans[5][0].startswith(("KITS/", "KICKS/"))
-        # (its library has no MPC programs: a snare or hat channel holds its hit alone)
+        # (its library has no MPC program files: a snare or hat channel holds its hit alone)
         assert len(s.chans[3]) == len(s.chans[4]) == 1 and len(s.chans[5]) > 1
     brk = Q.fill(t["Breaks"], man, have)
     assert sorted(p for b in brk for ps in b.chans.values() for p in ps) == sorted(tempo)

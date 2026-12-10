@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import os
 import re
+import stat
 import unicodedata
 from dataclasses import dataclass, field
 
@@ -103,13 +104,16 @@ def parse_program(text: str) -> list[tuple[int, list[str], int | None]]:
 
 
 def read_text(path: str) -> str | None:
-    """A program file's text, or None when it can't be read."""
+    """A program file's text, or None when it can't be read: not a regular file (a FIFO or a
+    device would block or never end), or over PROGRAM_MAX_BYTES."""
     try:
-        if os.path.getsize(path) > PROGRAM_MAX_BYTES:
+        if not stat.S_ISREG(os.stat(path).st_mode):
             return None
         with open(path, "rb") as f:
-            raw = f.read()
+            raw = f.read(PROGRAM_MAX_BYTES + 1)
     except OSError:
+        return None
+    if len(raw) > PROGRAM_MAX_BYTES:
         return None
     if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
         return raw.decode("utf-16", errors="replace")
@@ -210,14 +214,13 @@ class ProgramKit:
     def score(self) -> int:
         return sum(len(self.takes.get(h, ())) for r in TAKE_ROLES for h in self.hits.get(r, ()))
 
-    def hit_keys(self) -> set[str]:
-        return {path_key(h) for hs in self.hits.values() for h in hs}
+    def hit_roles(self) -> dict[str, str]:
+        """{hit's path key: its role in the program}."""
+        return {path_key(h): r for r, hs in self.hits.items() for h in hs}
 
     def take_of(self) -> dict[str, str]:
-        """{take's path key: its hit's path}; a file that is also a hit isn't a take."""
-        hits = self.hit_keys()
-        return {path_key(t): h for h, ts in self.takes.items() for t in ts
-                if path_key(t) not in hits}
+        """{take's path key: its hit's path} (program_kit gives a file to one hit at most)."""
+        return {path_key(t): h for h, ts in self.takes.items() for t in ts}
 
 
 def program_kit(path: str, rel: str, index: dict[str, str] | None = None) -> ProgramKit | None:
@@ -229,13 +232,19 @@ def program_kit(path: str, rel: str, index: dict[str, str] | None = None) -> Pro
             by.setdefault(r, []).append(pad)
     if not all(by.get(r) for r in KIT_REQUIRED):
         return None
-    kit = ProgramKit(path, rel)
-    for r, pads in by.items():
-        for pad in sorted(pads, key=lambda p: (-len(p.takes), p.number))[:KIT_PER_ROLE.get(r, 1)]:
-            if pad.hit and pad.hit not in {h for hs in kit.hits.values() for h in hs}:
-                kit.hits.setdefault(r, []).append(pad.hit)
-                if r in TAKE_ROLES and pad.takes:
-                    kit.takes[pad.hit] = list(pad.takes)
+    chosen = sorted(((pad.number, r, pad) for r, pads in by.items()
+                     for pad in sorted(pads, key=lambda p: (-len(p.takes), p.number))[:KIT_PER_ROLE.get(r, 1)]),
+                    key=lambda t: (t[0], KIT_ROLES.index(t[1])))
+    kit, used = ProgramKit(path, rel), set()
+    for _n, r, pad in chosen:                 # every hit first: a file that is a hit is no take
+        if pad.hit and pad.hit not in used:
+            kit.hits.setdefault(r, []).append(pad.hit)
+            used.add(pad.hit)
+    for _n, r, pad in chosen:                 # then each hit's takes, the lowest pad first
+        takes = [t for t in pad.takes if t not in used]
+        if r in TAKE_ROLES and pad.hit and pad.hit in kit.hits.get(r, ()) and takes:
+            kit.takes[pad.hit] = takes
+            used.update(takes)
     return kit
 
 
@@ -249,11 +258,33 @@ def programs(folder: str) -> list[str]:
     return sorted(out)
 
 
+_KITS: dict[tuple, ProgramKit | None] = {}     # pack_kit's, by folder and its programs' stats
+_KITS_MAX = 64
+
+
 def pack_kit(folder: str) -> ProgramKit | None:
     """A pack folder's kit: of the kits its programs make, the one with the most takes on its
-    snare and closed hat (ties: path order); None when no program makes one."""
+    snare and closed hat (ties: path order); None when no program makes one. Read once while
+    the folder's programs keep their size and time (each kit category of a build asks)."""
+    progs = programs(folder)
+    sig: list = []
+    for p in progs:
+        try:
+            st = os.stat(p)
+            sig.append((p, st.st_mtime_ns, st.st_size))
+        except OSError:
+            sig.append((p, None, None))
+    key = (folder, tuple(sig))
+    if key not in _KITS:
+        if len(_KITS) >= _KITS_MAX:
+            _KITS.clear()
+        _KITS[key] = _pack_kit(folder, progs)
+    return _KITS[key]
+
+
+def _pack_kit(folder: str, progs: list[str]) -> ProgramKit | None:
     best, indexes = None, {}
-    for p in programs(folder):
+    for p in progs:
         d = os.path.dirname(p)
         if d not in indexes:
             indexes[d] = audio_index(d)

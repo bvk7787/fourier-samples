@@ -488,12 +488,15 @@ one of them as its kit: of the programs with a pad for each required role (a pad
 hit's name), the one with the most recorded takes on its snare and closed hat. A pad's hit is
 the first layer of its largest group of one dynamic (`mf`, `mf1`, `mf2`; names without a
 dynamic are one group), and its takes are the rest of that group, 3 at most (`KIT_TAKES` 4 with
-the hit). Curation pins the program's hits and the snare's and closed hat's takes into their
-categories (the caps, round robin and near-duplicate passes keep them; export gates still
-apply), and a take's manifest entry names its hit's source (`take_of`). In `00_KITS` the kit
-takes the pack's place under the same name, its takes beside their hits at the hit's level.
-Only a render whose profile sets `paths.takes` holds takes (the Squid's). A program that can't
-be read is skipped; a pack without a program keeps the pick above.
+the hit). Curation pins the program's hits, each standing for its role (`program_role`), and
+a role whose hit isn't in a category's pool gets a pin by name as any pack does. The snare's
+and closed hat's takes in their hit's category stay out of the pool while it's capped, pruned,
+budgeted and picked, then join their hit's folder on top of its picks (export gates still
+apply), so they move none of its other files; a take's manifest entry names its hit's source
+(`take_of`). In `00_KITS` each slot of the pack's kit takes the program's hit for that role,
+else a pick by name, under the same kit name, with the takes beside their hits at the hit's
+level. Only a render whose profile sets `paths.takes` holds takes (the Squid's). A program
+that can't be read is skipped; a pack without a program keeps the pick above.
 
 ## 10. Swap and publish
 

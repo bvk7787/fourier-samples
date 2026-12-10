@@ -4,9 +4,10 @@ beside the categories. Built after a whole build from its manifest.
   KITS/<kit>/    ready drum kits: one pack (and drum machine) each, kick / snare / clap /
                  closed and open hat / cymbal / toms / percussion;
                  every drum machine's best kit first. An acoustic pack with an MPC program
-                 the build pinned (packs/mpc.py; its hits carry `program` in the manifest)
-                 gets that program's kit, and its snare's and closed hat's recorded takes
-                 beside them (`take_of`: the hit's KITS path)
+                 the build pinned (packs/mpc.py; its hits carry `program` and
+                 `program_role` in the manifest) has that program's hits in their slots,
+                 and its snare's and closed hat's recorded takes beside them (`take_of`:
+                 the hit's KITS path)
   SLICE/<family>/  drum loops that slice cleanly on an equal 16th grid (the Digitakt 2
                  Slice machine's CREATE SLICE GRID, the M8's even slices), not swung
   loops.csv      every drum loop's tempo, bars, swing and slice verdict
@@ -347,24 +348,21 @@ def _quiet_check(root):
     return quiet
 
 
-def _program_kits(man):
-    """{pack: [(category, entry)]}: each acoustic pack's kit from the MPC program the build
-    pinned (its hits carry `program`, curate/gate.py), one file a role (two toms, two percs)
-    by name, when its files in the master hold every KIT_REQUIRED role."""
+def _program_hits(man):
+    """{pack: {role: [(category, entry)]}}: each acoustic pack's hits from the MPC program the
+    build pinned (curate/gate.py: `program`, and `program_role` the hit's role in it), by that
+    role where the master gives the file the same one; the first program of a pack only."""
     from .curate import _pack_key2
     by: dict = defaultdict(lambda: defaultdict(list))
     for cat, cd in (man.get("categories") or {}).items():
         for e in cd.get("entries", []):
-            r = _role(cat, e)
-            pk = _pack_key2(e["src"])
-            if r and e.get("program") and not e.get("take_of") and KIT_ACOUSTIC_PACKS.search(pk):
+            r, pk = e.get("program_role"), _pack_key2(e["src"])
+            if (r and e.get("program") and not e.get("take_of") and r == _role(cat, e)
+                    and KIT_ACOUSTIC_PACKS.search(pk)):
                 by[(pk, e["program"])][r].append((cat, e))
     out: dict = {}
     for (pk, _prog), roles in sorted(by.items()):
-        if pk in out or not all(roles.get(r) for r in KIT_REQUIRED):
-            continue
-        out[pk] = [ce for r in KIT_ROLES for ce in sorted(
-            roles.get(r, []), key=lambda ce: os.path.basename(ce[1]["out"]).lower())[:KIT_PER_ROLE.get(r, 1)]]
+        out.setdefault(pk, roles)
     return out
 
 
@@ -373,8 +371,9 @@ def _kits(man, root=None):
     (two toms, two percs). The best kit of each drum machine comes first (acid and house
     reach for a 909 or an 808 kit), then the kits with the most roles; KIT_COUNT of them.
     With the master's folder (`root`), a slot passes over a file far under its role's level
-    (_quiet_check). A pack with a program kit (_program_kits) has that kit in its place, and
-    a take (`take_of`) fills no slot."""
+    (_quiet_check). A pack with an MPC program's hits (_program_hits) fills each slot of its
+    kit with the program's hit for that role, and only a role the program has none for in the
+    master is picked from its files as above; a take (`take_of`) fills no slot."""
     quiet = _quiet_check(root)
     from .curate import _machine_label, _pack_key2
     groups = defaultdict(lambda: defaultdict(list))
@@ -388,16 +387,22 @@ def _kits(man, root=None):
                 key = ("*", mach) if mach else (_pack_key2(e["src"]), None)
                 groups[key][r].append((cat, e))
     kits = []
-    progs = _program_kits(man)
-    for pack, pick in progs.items():
-        roles = groups.get((pack, None)) or {}
-        kits.append((len({_role(c, e) for c, e in pick}), sum(len(v) for v in roles.values()),
-                     pack, None, pick))
+    progs = _program_hits(man)
     for (pack, mach), roles in groups.items():
-        if not mach and pack in progs:
-            continue
         slots = {r: sorted(_slot_candidates(r, roles.get(r, [])), key=lambda ce: os.path.basename(ce[1]["out"]).lower())
                  for r in KIT_ROLES}
+        own = progs.get(pack) if not mach else None
+        if own:
+            by_name = lambda ce: os.path.basename(ce[1]["out"]).lower()   # noqa: E731
+            if not all(own.get(r) or slots[r] for r in KIT_REQUIRED):
+                continue
+            pick = []
+            for r in KIT_ROLES:
+                k = KIT_PER_ROLE.get(r, 1)
+                pick += sorted(own.get(r, []), key=by_name)[:k] or _spread_pick(slots[r], k, quiet)
+            kits.append((len({_role(c, e) for c, e in pick}), sum(len(v) for v in roles.values()),
+                         pack, mach, pick))
+            continue
         if not all(slots.get(r) for r in KIT_REQUIRED):
             continue
         have = [r for r in KIT_ROLES if slots[r]]
@@ -461,6 +466,7 @@ def build_sets(master_dir, log=print):
             if e.get("take_of"):
                 takes[path_key(e["take_of"])].append((cat, e))
     for kit, pick in _kits(man, root):
+        hits = []
         for cat, e in pick:
             src = root / cat / e["out"]
             name = os.path.basename(e["out"])
@@ -472,7 +478,10 @@ def build_sets(master_dir, log=print):
                                                 out_md5=(e.get("out_md5") if g == 0.0 else None) or md5_file(dst),
                                                 came_from=f"{cat}/{e['out']}",
                                                 **({"gain_db": g} if g else {})))
-            for tc, te in takes.get(path_key(e["src"]), [])[:KIT_TAKES - 1]:
+            hits.append((cat, e, name, g))
+        for cat, e, name, g in hits:          # every hit first: a take never takes a hit's name
+            # (a take in another category than its hit's isn't one of its takes)
+            for tc, te in [t for t in takes.get(path_key(e["src"]), []) if t[0] == cat][:KIT_TAKES - 1]:
                 tname = os.path.basename(te["out"])
                 tdst = root / "KITS" / kit / tname
                 if tdst.exists():

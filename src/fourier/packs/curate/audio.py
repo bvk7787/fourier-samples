@@ -127,7 +127,9 @@ def _level_folder(kroot, entries, tol_db=None, rms_ceil_db=None, up=True):
     short-term loudness: down freely, up only to the -1 dBFS peak ceiling (not at all with
     up=False: drum folders, DRUM_LEVEL_CATS, only turn their loudest hits down). A changed file
     is written anew (never in place: it may be a hardlink into the audio cache); its entry
-    gets level_db and a fresh out_md5. Returns files changed."""
+    gets level_db and a fresh out_md5. The median is the folder's files but a kit hit's
+    recorded takes (`take_of`), which follow it, so they move no other file. Returns files
+    changed."""
     import soundfile as sf
     from ..curate_config import LEVEL_TOL_DB
     tol = LEVEL_TOL_DB if tol_db is None else tol_db
@@ -142,9 +144,10 @@ def _level_folder(kroot, entries, tol_db=None, rms_ceil_db=None, up=True):
         v = _short_term_db(np.asarray(y, dtype="float64"), sr)
         if np.isfinite(v):
             loud[e["out"]] = v
-    if len(loud) < 3:
+    ref = [v for e in entries if not e.get("take_of") and (v := loud.get(e["out"])) is not None]
+    if len(ref) < 3:
         return 0
-    med = float(np.median(list(loud.values())))
+    med = float(np.median(ref))
     ceiling = _amp_from_db(PEAK_CEILING_DB)
     n = 0
     for e in entries:

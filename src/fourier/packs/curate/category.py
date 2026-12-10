@@ -299,6 +299,7 @@ class _Category:
     n: Any = None               # the pool's size
     gate_doc: Any = None        # the CLAP gate's scores, for the why log
     prev_srcs: Any = None       # the previous build's files, as sources
+    takes: Any = None           # kit hits' recorded takes, out of the pool (_seat_takes)
     # set by _cluster_families
     P: Any = None               # the pool's PCA coordinates (from CLAP)
     fmax: Any = None            # the most folders
@@ -373,6 +374,7 @@ def build_taxonomy(session, category, out_dir, rebuild_index=False, homes=None, 
     _allocate_files(b)
     _pick_files(b)
     _name_folders(b)
+    _seat_takes(b)
     _ready_picks(b)
     _export_folders(b)
     return _finish_category(b, return_entries)
@@ -462,6 +464,9 @@ def _select_pool(b: _Category) -> None:
                                      wave_hashes=_wave_hashes(session),
                                      mirrors=_mirror_dups(session),
                                      floor=floor, why=_why, gate=_gate, prev=set(_prev_all.values()))
+    # a kit hit's recorded takes stay out of the pool until its picks are made (_seat_takes)
+    b.takes = [d for d in rec if d.get("take_of")]
+    rec = [d for d in rec if not d.get("take_of")] if b.takes else rec
     b.rec, b.fm, b.stats = rec, fm, stats
     n = b.n = len(rec)
     # each CLAP-gated candidate's scores, for `fourier why` (a gated category only)
@@ -880,6 +885,25 @@ def _name_folders(b: _Category) -> None:
         c["clap_support"] = round(c["_support"].get(_q, 0.0), 2) if _q is not None else None
 
 
+def _seat_takes(b: _Category) -> None:
+    """Puts each recorded take of a kit hit (curate/gate.py: pin "take") in its hit's folder,
+    on top of the folder's picks: a take holds no seat, cap or budget the folder's other
+    files would have. A take whose hit this category didn't pick, or whose folder is full
+    (MAX_PER_FAMILY), is left out (why: take_unseated)."""
+    if not b.takes:
+        return
+    from ..mpc import path_key
+    where = {path_key(b.rec[i]["path"]): c for c in b.clusters for i in c["_pick"]}
+    out = b.why.setdefault("take_unseated", {})
+    for d in b.takes:
+        c = where.get(path_key(d["take_of"]))
+        if c is None or len(c["_pick"]) >= MAX_PER_FAMILY:
+            out[d["id"]] = None
+            continue
+        b.rec.append(d)
+        c["_pick"].append(len(b.rec) - 1)
+
+
 def _ready_picks(b: _Category) -> None:
     """Brings every pick onto this machine, clears the category's folder, and checks the
     picks' pitches (one note per C again after them, in a retuned set)."""
@@ -1031,13 +1055,19 @@ def _export_folders(b: _Category) -> None:
     (b.kroot / "_manifest.json").write_text(json.dumps(b.manifest, indent=2))
 
 
+def _export_order(picks, rec, prev_names):
+    """The order a folder's picks are exported and named in: _naming_order, a kit hit's
+    recorded takes last, so a take's name never moves another file's."""
+    return sorted(_naming_order(picks, rec, prev_names), key=lambda i: bool(rec[i].get("take_of")))
+
+
 def _export_folder(b: _Category, c) -> None:
     """Exports one folder's picks in naming order, then fixes their phase and levels them."""
     category, cfg, rec, kroot, loudness = b.category, b.cfg, b.rec, b.kroot, b.loudness
     file_entries, _prev_names = b.file_entries, b.prev_names
     dest = kroot / c["name"]; dest.mkdir(parents=True, exist_ok=True)
     cop = 0
-    for i in _naming_order(c["_pick"], rec, _prev_names):
+    for i in _export_order(c["_pick"], rec, _prev_names):
         src = rec[i]["path"]
         try:
             outp = _export_one(b, src, dest, pinned=rec[i].get("pin") is True, retune=rec[i].get("retune"),
@@ -1120,7 +1150,7 @@ def _file_entry(b: _Category, c, r, src, outp) -> dict:
         # a mirror-folder file here has no twin elsewhere (its twins were left out)
         **({"mirror_only": True} if MIRROR_ROOT_RE.search(library_rel(src)) else {}),
         # an MPC program kit's hit (its program) or a recorded take (its hit's source)
-        **({"program": r["program"]} if r.get("program") else {}),
+        **({"program": r["program"], "program_role": r.get("program_role")} if r.get("program") else {}),
         **({"take_of": r["take_of"]} if r.get("take_of") else {}),
     )
 

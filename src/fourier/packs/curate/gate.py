@@ -228,14 +228,18 @@ def _exported_seconds(path, category):
 
 def _kit_source_pins(rec, category):
     """Pin each acoustic kit pack's (sets.KIT_ACOUSTIC_PACKS) kit into this category, so the kit
-    can be built from the curated files. A pack whose MPC programs make a kit (mpc.pack_kit):
-    that program's hits (pin "kit", `program` its path in the pack) and their recorded takes
-    (pin "take", `take_of` the hit's source). Any other pack: one file a role (two toms, two
-    percs), chosen as sets._kits chooses: files whose names say the role, spread by name.
-    A pin is a selection pin only; export gates still apply."""
+    can be built from the curated files: one file a role (two toms, two percs), chosen as
+    sets._kits chooses (files whose names say the role, spread by name). A pack one of whose
+    MPC program files makes a kit (mpc.pack_kit) has that program's hits pinned first (pin "kit",
+    `program` its path in the pack, `program_role` the hit's role there), each standing for
+    its role when this category gives it that role, and a role still short gets a pin by name
+    as any pack does. A hit's recorded takes here (pin "take", `take_of` the hit's source)
+    stand for no role, and only a take of a hit in this category's pool is one; a Keep stays
+    a Keep. A pin is a selection pin only; export gates still apply."""
     from ..mpc import pack_folder, pack_kit, path_key
     from ..sets import KIT_ACOUSTIC_PACKS, KIT_PER_ROLE, _role, _slot_candidates, _spread_pick
     by, progs, n = defaultdict(list), {}, 0
+    here = {path_key(d["path"]) for d in rec}
     for j, d in enumerate(rec):
         pk = _pack_key2(d["path"])
         if not KIT_ACOUSTIC_PACKS.search(pk):
@@ -243,17 +247,21 @@ def _kit_source_pins(rec, category):
         if pk not in progs:
             folder = pack_folder(d["path"])
             kit = pack_kit(folder) if folder else None
-            progs[pk] = kit and (kit, kit.hit_keys(), kit.take_of())
+            progs[pk] = kit and (kit, kit.hit_roles(), kit.take_of())
+        r = _role(category, d)
         if progs[pk]:
             kit, hits, takes = progs[pk]
             k = path_key(d["path"])
             if k in hits:
-                d["pin"], d["program"] = d.get("pin") or "kit", kit.rel
+                d["pin"], d["program"], d["program_role"] = d.get("pin") or "kit", kit.rel, hits[k]
+                n += 1
+                if r != hits[k]:
+                    continue                 # pinned, but it doesn't stand for this role here
             elif k in takes:
-                d["pin"], d["take_of"] = d.get("pin") or "take", takes[k]
-            n += k in hits or k in takes
-            continue
-        r = _role(category, d)
+                if not d.get("pin") and path_key(takes[k]) in here:
+                    d["pin"], d["take_of"] = "take", takes[k]
+                    n += 1
+                continue
         if r:
             by[(pk, r)].append(j)
     for (pk, r), js in sorted(by.items()):
@@ -482,6 +490,7 @@ class _Gate:
     held: Any = None            # loops only the CLAP gate kept out, for the floor
     # set by _settle_pool
     pinned: Any = None          # the pool's Keeps, restored after the caps
+    takes: Any = None           # kit hits' recorded takes, beside the pool (returned last)
 
     def out(self, r, reason, detail=None):
         if self.why is not None:
@@ -544,7 +553,7 @@ def _select_records(rows, cfg, emb_n, id2row, homes=None, support=None, category
         g.rec.append(_mkrec(r, pack, rel, category, support, id2row))
     _settle_pool(g)
     _cap_pool(g)
-    rec = _restore_pins(g.rec, g.pinned)
+    rec = _restore_pins(g.rec, g.pinned) + list(g.takes or [])
     if why is not None:            # a restored Keep isn't out
         for d in g.pinned:
             for reason, got in why.items():
@@ -1094,6 +1103,11 @@ def _settle_pool(g: _Gate) -> None:
                        stats, g.why, g.gate_scores)
     if category in KIT_CATS:
         stats["kit_pins"] = _kit_source_pins(rec, category)
+    # a kit hit's recorded takes ride beside the pool: no cap, share or near-duplicate pass
+    # counts them, so they move none of its picks (category._seat_takes puts them with their hit)
+    g.takes = [d for d in rec if d.get("pin") == "take"]
+    if g.takes:
+        g.rec = rec = [d for d in rec if d.get("pin") != "take"]
     g.pinned = [d for d in rec if d.get("pin")]
     stats["pinned"] = len(g.pinned)
     # the previous build's files win the spread caps and near-dup ties (_spread_keep)
