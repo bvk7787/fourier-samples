@@ -323,6 +323,64 @@ def test_a_program_hit_too_long_for_its_category_rides_cut_to_the_cap(tmp_path, 
     assert why_log.reason_for(doc, next(r.id for r in rows if r.path == long_other)) == ("too_long", cap)
 
 
+@pytest.mark.usefixtures("acoustic")
+@pytest.mark.parametrize("seconds", [0.4, 5.0])
+def test_a_too_long_program_file_rides_only_past_the_other_checks(tmp_path, seconds):
+    """A program hit named as a tempo-named loop: the bpm guard leaves it out at any length,
+    so past HATS' length cap it doesn't ride either."""
+    kit = dict(KIT)
+    kit[4] = ["Qzv Hat Open 120bpm mf"]
+    pack = _pack(tmp_path, {"Kit.xpm": kit})
+    s = f"{pack}/Samples"
+    hat = f"{s}/Qzv Hat Open 120bpm mf.wav"
+    rows, E, id2row = _rows([f"{s}/Qzv Hat Clsd mf.wav", hat])
+    rows[1].duration_s = seconds
+    rec, _fm, _st = gate._select_records(rows, CATEGORIES["HATS"], E, id2row, category="HATS")
+    assert hat not in {d["path"] for d in rec}
+
+
+@pytest.mark.usefixtures("acoustic")
+def test_a_too_long_program_file_a_name_rule_homes_rides_too(tmp_path, monkeypatch):
+    """A name override homes the program's open hat here, and the override's own length check
+    leaves it out (past HATS' cap even once exported): it rides cut, as at the category's own
+    cap; a non-program file it homes as long stays out."""
+    from fourier.packs.limits import DUR_CAP
+    pack = _pack(tmp_path, {"Kit.xpm": KIT})
+    s = f"{pack}/Samples"
+    hat, other = f"{s}/Qzv Hat Open mf.wav", f"{tmp_path}/SampleLibrary/Acme/Other/Zorblax Hat Qvert.wav"
+    n = int((DUR_CAP["HATS"] + 2.0) * SR)
+    for i, p in enumerate((hat, other)):
+        Path(p).parent.mkdir(parents=True, exist_ok=True)
+        sf.write(p, np.random.default_rng(i).normal(0, 0.3, n), SR, subtype="PCM_16")
+    rows, E, id2row = _rows([f"{s}/Qzv Hat Clsd mf.wav", hat, other])
+    rows[1].duration_s = rows[2].duration_s = n / SR
+    monkeypatch.setattr(gate, "_row_override", lambda r: (0, "HATS") if r.path in (hat, other) else (None, None))
+    rec, _fm, st = gate._select_records(rows, CATEGORIES["HATS"], E, id2row, category="HATS")
+    riders = {d["path"]: d for d in rec if d.get("rider")}
+    assert riders[hat]["dur_cap"] == DUR_CAP["HATS"] and other not in {d["path"] for d in rec}
+    assert st["too_long"] == 2
+
+
+@pytest.mark.usefixtures("acoustic")
+def test_a_programs_own_file_is_its_own_before_a_copy_is_anyones(tmp_path):
+    """Two programs hold a byte-identical open hat, and the pool has the second pack's own
+    file: it's that program's by its path, though the first pack's program matches it by
+    its audio."""
+    from fourier.ingest.importer import _hashes
+    z = _pack(tmp_path, {"Kit.xpm": KIT})                      # Acme/Zorbl Kit
+    plain = tmp_path / "SampleLibrary" / "Acme" / "Plain Kit"  # sorts first
+    _touch(plain / "Samples", *(f"{n}.wav" for ns in KIT.values() for n in ns))
+    (plain / "Kit.xpm").write_text(_xpm(KIT))
+    z_hat, p_hat = f"{z}/Samples/Qzv Hat Open mf.wav", f"{plain}/Samples/Qzv Hat Open mf.wav"
+    for p in (z_hat, p_hat):
+        Path(p).write_bytes(b"RIFF one open hat")
+    rec = [dict(id=1, path=z_hat)]
+    rows = [SimpleNamespace(id=1, path=z_hat, file_hash=_hashes(z_hat)[1]),
+            SimpleNamespace(id=2, path=p_hat, file_hash=_hashes(p_hat)[1])]
+    gate._program_kit_files(rec, "HATS", rows)
+    assert rec[0]["program"] == "Acme/Zorbl Kit/Kit.xpm"
+
+
 def test_kit_files_ride_on_top_of_their_folder(monkeypatch):
     """_seat_kit_files: a hit the folders didn't pick rides in the folder its pool file was in,
     else the one whose picks sound most like it; a take rides with its hit (and only then
@@ -710,7 +768,8 @@ def test_a_packs_riders_leave_when_it_gets_no_program_kit(tmp_path, monkeypatch)
     man["categories"]["SNARES"]["files"] = len(man["categories"]["SNARES"]["entries"])
     (root / "manifest.json").write_text(json.dumps(man))
     (root / "SNARES" / "_manifest.json").write_text(json.dumps([{"family": "f", "copied": 7}]))
-    why_log.write(root, "SNARES", {"category": "SNARES", "out": {}, "counts": {}, "files": 7})
+    why_log.write(root, "SNARES", {"category": "SNARES", "out": {}, "counts": {}, "files": 7,
+                                   "cut": {"1": 4.0, "103": 3.0}})
     monkeypatch.setattr(S, "KIT_ACOUSTIC_MAX", 0)
     s = S.build_sets(root, log=lambda *a: None)
     man = manifests.read(root / "manifest.json")
@@ -723,6 +782,7 @@ def test_a_packs_riders_leave_when_it_gets_no_program_kit(tmp_path, monkeypatch)
     assert json.loads((root / "SNARES" / "_manifest.json").read_text()) == [{"family": "f", "copied": len(left)}]
     doc = why_log.read(root, "SNARES")
     assert doc["out"]["kit_unused"] == {"102": None, "103": None, "104": None} and doc["files"] == len(left)
+    assert doc["cut"] == {"1": 4.0}                        # a dropped rider's cut is gone
     zorbl = {os.path.basename(e["out"]) for e in s["KITS"]["entries"] if e["family"] == "kit-zorbl"}
     assert "Qzv Kick Zed.wav" in zorbl                       # the pack's kit as without the program
     assert not [e for e in s["KITS"]["entries"] if e.get("take_of")]

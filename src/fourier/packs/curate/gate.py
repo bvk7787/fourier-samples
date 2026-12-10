@@ -7,6 +7,7 @@ and readmits what the floor needs (_readmit_gated). The guards it applies are in
 """
 from __future__ import annotations
 
+import copy
 import os
 import re
 from collections import defaultdict
@@ -306,23 +307,37 @@ def _program_kit_files(rec, category, rows=()):
         if hash_of.get(d.get("id")):
             by_hash.setdefault(hash_of[d["id"]], d)
 
-    def find(path):
-        d = by_path.get(path_key(path))
-        if d is None:
-            h = row_hash.get(path_key(path)) or content_hash(path)
-            d = by_hash.get(h) if h else None
-        return d if d is not None and "program" not in d and "kit_take" not in d else None
-    for pk, kit in _program_kits([d["path"] for d in rec] + [r.path for r in rows if r.path]):
+    kits = _program_kits([d["path"] for d in rec] + [r.path for r in rows if r.path])
+    # every program's own files by path first, then by their audio what's left, so a byte
+    # copy never takes another program's own file
+    got: dict = {}
+    claimed: set = set()
+    for by_audio in (False, True):
+        for pk, kit in kits:
+            files = [h for hs in kit.hits.values() for h in hs] + [t for ts in kit.takes.values() for t in ts]
+            for f in files:
+                if (pk, f) in got:
+                    continue
+                d = by_path.get(path_key(f))
+                if by_audio and d is None:
+                    h = row_hash.get(path_key(f)) or content_hash(f)
+                    d = by_hash.get(h) if h else None
+                elif by_audio:
+                    d = None                     # (its own file was taken by path already)
+                if d is not None and id(d) not in claimed:
+                    got[(pk, f)] = d
+                    claimed.add(id(d))
+    for pk, kit in kits:
         hits = {}
         for r, hs in kit.hits.items():
             for h in hs:
-                d = find(h)
+                d = got.get((pk, h))
                 if d is not None:
                     d["program"], d["program_role"], d["kit_takes"] = f"{pk}/{kit.rel}", r, []
                     hits[h] = d
         for h, ts in kit.takes.items():
             for t in ts if h in hits else ():
-                d = find(t)
+                d = got.get((pk, t))
                 if d is not None:
                     d["kit_take"] = hits[h]["path"]
                     hits[h]["kit_takes"].append(d["path"])
@@ -545,6 +560,7 @@ class _Gate:
     kit_files: Any = None       # MPC program kit files in the pool (_program_kit_files)
     kit_keys: Any = None        # (path keys, hashes) of the rows' program kit files
     kit_long: Any = None        # program kit files the length cap alone left out (records)
+    lift_cap: bool = False      # a probe of one (_kit_file_too_long): the length cap is lifted
 
     def out(self, r, reason, detail=None):
         if self.why is not None:
@@ -819,6 +835,8 @@ def _homed_by_keep_or_override(g: _Gate, r) -> bool:
             and _exported_seconds(r.path, category) > _cap + _DUR_CAP_SLACK_S:
         stats["too_long"] = stats.get("too_long", 0) + 1
         _out(r, "too_long", _cap)
+        _kit_file_too_long(g, r, rel, pack, _cap, lambda p, r, _rel, pack: bool(
+            _mostly_silent(r, p.cfg)) or _copy_of_seen(p, r, pack))
         return True
     # ...nor a loop that is mostly silence
     _ms = None if _pin else _mostly_silent(r, cfg)
@@ -904,16 +922,37 @@ def _out_by_home_or_guard(g: _Gate, r) -> bool:
     return False
 
 
-def _kit_file_too_long(g: _Gate, r, rel, pack, cap) -> None:
+def _kit_file_too_long(g: _Gate, r, rel, pack, cap, rest) -> None:
     """A program kit's file the length cap left out (as it leaves out any file: the pool and
     its counts are as without the program) is kept aside to ride (category._seat_kit_files),
-    cut to the cap with a fade by the export (`dur_cap`, audio._process_audio)."""
+    cut to the cap with a fade by the export (`dur_cap`, audio._process_audio), when it passes
+    the checks after the cap, `rest(probe, r, rel, pack)` (True: out), with the cap lifted. The
+    probe is a copy of the gate whose counts, reasons and seen copies are its own, so the
+    pool's are as they'd be without the program."""
     from ..mpc import path_key
     paths, hashes = g.kit_keys or (set(), set())
-    if (path_key(r.path or "") in paths or (r.file_hash and r.file_hash in hashes)) and r.id in g.id2row:
-        d = _mkrec(r, pack, rel, g.category, g.support, g.id2row)
-        d["dur_cap"] = cap
-        g.kit_long.append(d)
+    if not ((path_key(r.path or "") in paths or (r.file_hash and r.file_hash in hashes))
+            and r.id in g.id2row):
+        return
+    p = copy.copy(g)
+    p.stats, p.why, p.gate_scores, p.lift_cap = dict(g.stats), None, {}, True
+    p.rec, p.held, p.kit_long = [], list(g.held or ()), []
+    p.seen_hash, p.seen_ck, p.fm = _Seen(g.seen_hash), set(g.seen_ck), set(g.fm)
+    if rest(p, r, rel, pack):
+        return
+    d = _mkrec(r, pack, rel, g.category, g.support, g.id2row)
+    d["dur_cap"] = cap
+    g.kit_long.append(d)
+
+
+def _out_after_home(g: _Gate, r, rel, pack) -> bool:
+    """The selection's checks from the category's scope on (_select_records' order): True
+    when one leaves the row out."""
+    if _out_of_scope(g, r, rel, pack) or _out_of_instrument(g, r, rel, pack):
+        return True
+    if _out_by_clap(g, r, rel, pack) or _out_as_silent(g, r):
+        return True
+    return _copy_of_seen(g, r, pack)
 
 
 def _out_of_scope(g: _Gate, r, rel, pack) -> bool:
@@ -945,10 +984,10 @@ def _out_of_scope(g: _Gate, r, rel, pack) -> bool:
         return True
     # length cap and bpm-named phrases (a Keep above still wins over both)
     _cap = DUR_CAP.get(category)
-    if _cap and r.duration_s and r.duration_s > _cap:
+    if _cap and r.duration_s and r.duration_s > _cap and not g.lift_cap:
         stats["too_long"] = stats.get("too_long", 0) + 1
         _out(r, "too_long", _cap)
-        _kit_file_too_long(g, r, rel, pack, _cap)
+        _kit_file_too_long(g, r, rel, pack, _cap, _out_after_home)
         return True
     if category in BPM_NAME_GUARD and _bpm_named(r.filename, r.duration_s):
         stats["bpm_named"] = stats.get("bpm_named", 0) + 1

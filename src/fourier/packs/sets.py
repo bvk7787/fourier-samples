@@ -492,6 +492,8 @@ def _drop_unused_riders(root, man, used, log=print) -> int:
             out = why.setdefault("out", {}).setdefault("kit_unused", {})
             out.update({str(e["rider_id"]): None for e in gone if e.get("rider_id") is not None})
             why.setdefault("counts", {})["kit_unused"] = len(out)
+            for e in gone:                          # (not in the master: cut to nothing)
+                (why.get("cut") or {}).pop(str(e.get("rider_id")), None)
             if isinstance(why.get("files"), int):
                 why["files"] = len(left)
             why_log.write(root, cat, why)
