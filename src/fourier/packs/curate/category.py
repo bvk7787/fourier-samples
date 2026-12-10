@@ -233,7 +233,8 @@ def left_out_doc(category, status, n, floor, stats, why, **extra) -> dict:
     the selection's stats don't count (a set's cap, one note per C, ...) counts its files."""
     readmitted = why.get(why_log.READMITTED) or {}
     admitted = why.get(why_log.ADMITTED) or {}
-    marks = (why_log.READMITTED, why_log.ADMITTED)
+    cut = why.get(why_log.CUT) or {}
+    marks = (why_log.READMITTED, why_log.ADMITTED, why_log.CUT)
     counts = {k: int(v) for k, v in stats.items() if isinstance(v, int) and v}
     counts.update({k: len(ids) for k, ids in why.items()
                    if ids and k not in counts and k not in marks})
@@ -244,6 +245,7 @@ def left_out_doc(category, status, n, floor, stats, why, **extra) -> dict:
                      if ids and reason not in marks},
                 **({"readmitted": {str(k): v for k, v in readmitted.items()}} if readmitted else {}),
                 **({"admitted": {str(k): v for k, v in admitted.items()}} if admitted else {}),
+                **({"cut": {str(k): v for k, v in cut.items()}} if cut else {}),
                 **extra)
 
 
@@ -891,9 +893,10 @@ def _seat_kit_files(b: _Category) -> None:
     last and stay out of the folder's level median, so the folders' other files are what
     they'd be without the program. A hit rides in the folder its pool file was clustered
     into, else the one whose picks sound most like it (CLAP); a take rides with its hit, and
-    is a take (`take_of`) only then: a take the folders picked is an ordinary file. A file
-    with no such folder, or whose folder is full (MAX_PER_FAMILY), is left out (why:
-    kit_unseated)."""
+    is a take (`take_of`) only then: a take the folders picked is an ordinary file. One only
+    the length cap left out (curate/gate.py _kit_file_too_long, `dur_cap`) is exported cut to
+    the cap (why: cut). A file with no such folder, or whose folder is full (MAX_PER_FAMILY),
+    is left out (why: kit_unseated)."""
     from ..mpc import path_key
     rec, clusters = b.rec, b.clusters
     kit = [i for i, d in enumerate(rec) if d.get("program") or d.get("kit_take")]
@@ -926,6 +929,8 @@ def _seat_kit_files(b: _Category) -> None:
         for reason, got in b.why.items():          # in the master: left out for nothing
             if reason != why_log.ADMITTED and isinstance(got, dict):
                 got.pop(d["id"], None)
+        if d.get("dur_cap"):                       # too long for the category: cut to its cap
+            b.why.setdefault(why_log.CUT, {})[d["id"]] = d["dur_cap"]
         return True
 
     todo = [(rec[i], i) for i in kit if i not in picked] + [(d, None) for d in b.riders or ()]
@@ -1117,7 +1122,9 @@ def _export_folder(b: _Category, c) -> None:
                                renote=rec[i].get("renote"),
                                # a sustained note past the instrument's length cap: cut to it
                                cap=cfg["dur_max"] if cfg["kind"] == "instrument" and cfg.get("dur_max")
-                               and (rec[i].get("dur") or 0) > cfg["dur_max"] else None)
+                               and (rec[i].get("dur") or 0) > cfg["dur_max"]
+                               # a program kit's file cut to the length cap (_seat_kit_files)
+                               else rec[i].get("dur_cap"))
             if outp is None:
                 b.n_quiet += 1
                 b.quiet_ids.add(rec[i]["id"])

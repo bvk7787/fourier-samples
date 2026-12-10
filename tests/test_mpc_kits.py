@@ -272,6 +272,57 @@ def test_a_programs_file_is_found_by_its_audio_when_a_copy_took_its_place(tmp_pa
     assert one[0]["program_role"] == "hat_open"
 
 
+@pytest.mark.usefixtures("acoustic")
+def test_a_program_hit_too_long_for_its_category_rides_cut_to_the_cap(tmp_path, monkeypatch):
+    """The program's open hat runs past HATS' length cap: it rides, cut to the cap with a fade,
+    and the why log says it was cut; a non-program file as long is still left out, and every
+    other file is as without the program."""
+    from fourier.packs import curate, why_log
+    from fourier.packs.curate import category, prompts as curate_prompts
+    from fourier.packs.limits import DUR_CAP, DUR_CAP_SLACK_S
+    cap = DUR_CAP["HATS"]
+    pack = _pack(tmp_path, {"Kit.xpm": KIT})
+    lib = tmp_path / "SampleLibrary" / "Acme"
+    own = f"{pack}/Samples/Qzv Hat Open mf.wav"
+    long_other = f"{lib}/Other9/Zorblax Hat Open Qvert.wav"
+    paths = [f"{lib}/Other{i % 4}/Zorblax Hat Qvert {i}.wav" for i in range(16)] + [own, long_other]
+    rng = np.random.default_rng(7)
+    for p in paths:
+        Path(p).parent.mkdir(parents=True, exist_ok=True)
+        n = int((cap + 2.0) * SR) if p in (own, long_other) else 4000
+        sf.write(p, rng.normal(0, 0.1, n) * np.exp(-np.arange(n) / (2.0 * SR)), SR, subtype="PCM_16")
+    rows, _E, _id2row = _rows(paths)
+    for r in rows:
+        r.duration_s = sf.info(r.path).duration
+    emb = rng.standard_normal((len(rows), 16)).astype("float32")
+    monkeypatch.setattr(category, "index_stale", lambda s: (False, len(rows), len(rows)))
+    monkeypatch.setattr(category, "load_index", lambda: (np.array([r.id for r in rows]), emb))
+    monkeypatch.setattr(category, "_fetch_rows", lambda *a, **k: list(rows))
+    monkeypatch.setattr(curate_prompts, "embed_text",
+                        lambda t: np.random.default_rng(abs(hash(t)) % 2**32).standard_normal(16)
+                        .astype("float32"))
+
+    def build(out):
+        _s, entries = curate.build_taxonomy(None, "HATS", str(out), homes={r.id: "HATS" for r in rows},
+                                            support={}, votes={}, loudness=True, return_entries=True,
+                                            budget_override=10, log=lambda m: None)
+        return {e["src"]: e for e in entries}
+    got = build(tmp_path / "with")
+    (pack / "Kit.xpm").unlink()
+    bare = build(tmp_path / "bare")
+    same = lambda e: (e["family"], e["out"], e["out_md5"])   # noqa: E731
+    assert {k: same(e) for k, e in got.items() if not e.get("rider")} == {k: same(e) for k, e in bare.items()}
+    assert own not in bare and long_other not in got and long_other not in bare
+    hit = got[own]
+    assert (hit["program_role"], hit["rider"]) == ("hat_open", True)
+    y, sr = sf.read(str(tmp_path / "with" / "HATS" / hit["out"]))
+    assert len(y) / sr <= cap + DUR_CAP_SLACK_S and abs(y[-1]) < 1e-3
+    doc = why_log.read(tmp_path / "with", "HATS")
+    sid = next(r.id for r in rows if r.path == own)
+    assert doc["cut"] == {str(sid): cap} and why_log.reason_for(doc, sid) is None
+    assert why_log.reason_for(doc, next(r.id for r in rows if r.path == long_other)) == ("too_long", cap)
+
+
 def test_kit_files_ride_on_top_of_their_folder(monkeypatch):
     """_seat_kit_files: a hit the folders didn't pick rides in the folder its pool file was in,
     else the one whose picks sound most like it; a take rides with its hit (and only then

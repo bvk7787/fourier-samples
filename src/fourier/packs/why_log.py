@@ -101,6 +101,9 @@ READMITTED = "_readmitted"
 # (curate.gate._homed_by_keep_or_override): {sample id: ["pin", None] or ["override", rule]};
 # a doc's "admitted"
 ADMITTED = "_admitted"
+# ...and for program kit files that ride cut to the category's length cap (they'd be too long:
+# curate.gate._kit_file_too_long): {sample id: the cap, seconds}; a doc's "cut"
+CUT = "_cut"
 ROUTES = "_routes"          # the routes' folder in the why folder (no category's name)
 ROUTES_PART = 4096         # sample ids per routes file: 62 files for 250k samples
 _STAMP = "stamp.json"
