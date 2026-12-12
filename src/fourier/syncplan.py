@@ -6,7 +6,9 @@ does the copying.
 from __future__ import annotations
 
 import os
+from enum import Enum
 from pathlib import Path, PurePath
+from typing import overload
 
 # ignores_case and _same_file are looked up through card (card.ignores_case), so one place
 # decides how this card compares names, for the plan and for card.py's checks alike
@@ -20,25 +22,101 @@ from .digest import md5_file
 from .guards import UnsafePath, _resolve
 
 
-class SyncPlan:
-    """What a sync does with each file. copy: the render's to write (replaced: those that
-    write over a card file); same: on the card with the render's contents; kept: changed on
-    the card since a sync wrote it, the render's unchanged; conflicts: changed on the card and
-    in the render; unknown: on the card, differing from the render, with no record of a sync
-    writing it; differ: files of the render with a format 2 record whose size and time are
-    the recorded ones and whose bytes are neither the render's nor the recorded ones (old
-    audio an older sync left, or an edit on the device: left until overwrite_changed); with
-    delete, delete: files the render doesn't have whose bytes are a sync's; kept_extra: such
-    files whose bytes aren't, or have no record; locked: locked files the render couldn't
-    hold. Neither of the last two is ever deleted, overwrite_changed or not. gone: files
-    earlier syncs wrote that aren't on the card any more (a delete that stopped). It also
-    holds what record_sync needs: what earlier syncs to this card recorded (known, state,
-    pending, old) and the render's marker (rendered: the part of it this sync writes).
+class Outcome(str, Enum):
+    """What a sync does with a file (or, for the bank sets, a folder) on the card. Each is
+    one of SyncPlan's lists, by the same name."""
 
-    With bank sets: new_sets and new_banks, the folders this sync creates; foreign_sets, set
-    folders on the card no sync made, whose banks the render had (left alone); user_banks,
-    bank folders on the card no sync made, and saved_banks, ones a sync made that hold a file
-    no sync wrote unchanged (both kept whole); skipped, the render's files in any of those."""
+    COPY = "copy"
+    """The render's files to write."""
+    REPLACED = "replaced"
+    """Those of copy that write over a card file."""
+    SAME = "same"
+    """On the card with the render's contents."""
+    KEPT = "kept"
+    """Changed on the card since a sync wrote it, the render's unchanged."""
+    CONFLICTS = "conflicts"
+    """Changed on the card and in the render."""
+    UNKNOWN = "unknown"
+    """On the card, differing from the render, with no record of a sync writing it."""
+    DIFFER = "differ"
+    """The render's, with a format 2 record whose size and time are the recorded ones and
+    bytes that are neither the render's nor the recorded ones (old audio an older sync left,
+    or an edit on the device): left until overwrite_changed."""
+    DELETE = "delete"
+    """With --delete (and in a bank the render replaces whole): files the render doesn't have
+    whose bytes are a sync's."""
+    KEPT_EXTRA = "kept_extra"
+    """Such files whose bytes aren't a sync's, or have no record. Never deleted."""
+    LOCKED = "locked"
+    """With --delete: locked files the render couldn't hold. Never deleted."""
+    GONE = "gone"
+    """Files earlier syncs wrote that aren't on the card any more (a delete that stopped)."""
+    SKIPPED = "skipped"
+    """The render's files in a foreign set, a user bank or a saved bank: not written."""
+    NEW_SETS = "new_sets"
+    """Bank set folders this sync creates."""
+    NEW_BANKS = "new_banks"
+    """Bank folders this sync creates."""
+    FOREIGN_SETS = "foreign_sets"
+    """Set folders on the card no sync made, whose banks the render had: left alone."""
+    USER_BANKS = "user_banks"
+    """Bank folders on the card no sync made: kept whole."""
+    SAVED_BANKS = "saved_banks"
+    """Bank folders a sync made that hold a file no sync wrote unchanged: kept whole."""
+
+
+class _Outcome:
+    """A SyncPlan attribute that is the plan's list for one Outcome: plan.copy is
+    plan.outcomes[Outcome.COPY], and setting one sets the other."""
+
+    def __init__(self, outcome: Outcome):
+        self.outcome = outcome
+
+    @overload
+    def __get__(self, plan: None, owner: type) -> _Outcome:
+        ...
+
+    @overload
+    def __get__(self, plan: SyncPlan, owner: type) -> list[str]:
+        ...
+
+    def __get__(self, plan, owner=None):
+        return self if plan is None else plan.outcomes[self.outcome]
+
+    def __set__(self, plan: SyncPlan, files: list[str]) -> None:
+        plan.outcomes[self.outcome] = files
+
+
+class SyncPlan:
+    """What a sync does with each file of the render and of the card folder.
+
+    - outcomes: a list of files (or bank folders) for each Outcome, also read and set by its
+      name (plan.copy, plan.kept, ...). Only delete's files are ever removed.
+    - What record_sync needs: what earlier syncs to this card recorded (known, state,
+      pending, old) and the render's marker (rendered: the part of it this sync writes).
+    - With bank sets: the sets and banks earlier syncs made, and clean_banks, the ones a sync
+      made that hold only its own files (the banks it may write into).
+    - How the card compares names: fold, and card_names, the card's spelling of a render file
+      it spells otherwise.
+    """
+
+    copy = _Outcome(Outcome.COPY)
+    replaced = _Outcome(Outcome.REPLACED)
+    same = _Outcome(Outcome.SAME)
+    kept = _Outcome(Outcome.KEPT)
+    conflicts = _Outcome(Outcome.CONFLICTS)
+    unknown = _Outcome(Outcome.UNKNOWN)
+    differ = _Outcome(Outcome.DIFFER)
+    delete = _Outcome(Outcome.DELETE)
+    kept_extra = _Outcome(Outcome.KEPT_EXTRA)
+    locked = _Outcome(Outcome.LOCKED)
+    gone = _Outcome(Outcome.GONE)
+    skipped = _Outcome(Outcome.SKIPPED)
+    new_sets = _Outcome(Outcome.NEW_SETS)
+    new_banks = _Outcome(Outcome.NEW_BANKS)
+    foreign_sets = _Outcome(Outcome.FOREIGN_SETS)
+    user_banks = _Outcome(Outcome.USER_BANKS)
+    saved_banks = _Outcome(Outcome.SAVED_BANKS)
 
     def __init__(self, device_id: str, render_dir, dest, volume, rendered: dict, pruning: bool,
                  roots=()):
@@ -49,25 +127,9 @@ class SyncPlan:
         self.roots = tuple(roots)              # the profile's paths.roots ((): the card folder)
         self.known = synced_files(device_id, dest, volume, roots)
         self.state, self.pending, self.old = synced_state(device_id, dest, volume, roots)
-        self.copy: list[str] = []
-        self.replaced: list[str] = []
-        self.same: list[str] = []
-        self.kept: list[str] = []
-        self.conflicts: list[str] = []
-        self.unknown: list[str] = []
-        self.differ: list[str] = []
-        self.delete: list[str] = []
-        self.kept_extra: list[str] = []
-        self.locked: list[str] = []
-        self.gone: list[str] = []
+        self.outcomes: dict[Outcome, list[str]] = {o: [] for o in Outcome}
         self.sets, self.banks = synced_units(device_id, dest, volume, roots)
-        self.new_sets: list[str] = []
-        self.new_banks: list[str] = []
-        self.foreign_sets: list[str] = []
-        self.user_banks: list[str] = []
-        self.saved_banks: list[str] = []
         self.clean_banks: set[str] = set()     # banks a sync made, holding only its own files
-        self.skipped: list[str] = []
         self.fold = False                      # the card ignores case (ignores_case)
         self.card_names: dict[str, str] = {}   # a render file the card spells otherwise: its spelling
         self.set_names: list[str] = []         # the card's bank set folders, as it lists them
@@ -101,6 +163,7 @@ class SyncPlan:
             return self.find(b, self.clean_banks | set(self.new_banks)) is not None
         return self.find(folder, self.own_sets()) is not None
 
+
     def junk(self) -> list[str]:
         """The "._" twins, .DS_Store files and stopped copies a sync sweeps (relative to
         dest): any in its roots and its banks, and the twin of each folder of Fourier's that
@@ -109,35 +172,32 @@ class SyncPlan:
         macOS gives every file and folder it writes on FAT or exFAT a "._" twin. A "._" file is
         taken only when it is one (AppleDouble, by its first bytes), and a folder's only while
         the folder is there: one of the user's, or a file of theirs named "._", stays."""
-        def bad(path: Path) -> bool:
-            fn = path.name
-            if fn.startswith("._"):
-                return _apple_double(path)
-            return fn == ".DS_Store" or (fn.startswith(".") and fn.endswith(CARD_TMP))
         out = [f"{rel}/{fn}".lstrip("/") for dp, rel, fns in walk_roots(self.dest, self.roots)
-               for fn in fns if bad(Path(dp) / fn)]
+               for fn in fns if _sweepable(Path(dp) / fn)]
         for b in sorted(self.clean_banks | set(self.new_banks)):
-            out += [f for f in _folder_files(self.dest / b, self.dest) if bad(self.dest / f)]
-
-        def twin(folder: str, name: str) -> list[str]:   # folder/._name, name a folder there
-            t = self.dest / folder / f"._{name}"
-            ok = (self.dest / folder / name).is_dir() and t.is_file() and _apple_double(t)
-            return [f"{folder}/._{name}".lstrip("/")] if ok else []
+            out += [f for f in _folder_files(self.dest / b, self.dest) if _sweepable(self.dest / f)]
         for s in _folders(self.dest):
             if self.find(s, self.own_sets()):
-                out += twin("", s)
+                out += self._twin("", s)
                 for b in _folders(self.dest / s):
                     if self.find(f"{s}/{b}", self.own_banks()):
-                        out += twin(s, b)
+                        out += self._twin(s, b)
                 out += [f"{s}/{e.name}" for e in os.scandir(self.dest / s)
                         if e.is_file(follow_symlinks=False) and not e.name.startswith("._")
-                        and bad(Path(e.path))]
+                        and _sweepable(Path(e.path))]
         for r in self.roots:
             head, _, name = r.strip("/").rpartition("/")
-            out += twin(head, name)
+            out += self._twin(head, name)
         if not self.roots and _resolve(self.dest) != _resolve(self.volume):
-            out += twin("..", self.dest.name)
+            out += self._twin("..", self.dest.name)
         return sorted(set(out))
+
+    def _twin(self, folder: str, name: str) -> list[str]:
+        """[folder/._name] when name is a folder in folder (relative to dest) and ._name beside
+        it is its AppleDouble twin; [] otherwise."""
+        t = self.dest / folder / f"._{name}"
+        ok = (self.dest / folder / name).is_dir() and t.is_file() and _apple_double(t)
+        return [f"{folder}/._{name}".lstrip("/")] if ok else []
 
     def scope_files(self) -> dict[str, Path]:
         """The card files this sync looks after: those in its roots and in the banks it may
@@ -163,6 +223,15 @@ class SyncPlan:
                 line += "; " + what.format(n)
         return line
 
+
+
+def _sweepable(path: Path) -> bool:
+    """Whether a sync sweeps this file: a "._" twin that is one (AppleDouble, by its first
+    bytes), a .DS_Store, or a copy that stopped (".name.wav.fourier-tmp")."""
+    fn = path.name
+    if fn.startswith("._"):
+        return _apple_double(path)
+    return fn == ".DS_Store" or (fn.startswith(".") and fn.endswith(CARD_TMP))
 
 
 def plan_sync(device_id: str, render_dir, rendered: dict, dest, volume, delete: bool = False,
