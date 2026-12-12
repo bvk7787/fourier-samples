@@ -1,9 +1,9 @@
 name: CI
 
-# A pull request waits on four checks, side by side: `gate` (lint, types, the fast tests and
-# the synthetic golden on Linux), `acceptance` (every line of docs/acceptance.md), `macos` (the
-# tests whose answer depends on the disk) and `package`. Everything else runs after the merge,
-# in full.yml.
+# A pull request waits on four checks, side by side: `gate` (lint, types, the fast tests with
+# coverage floors on the sensitive modules, and the synthetic golden on Linux), `acceptance`
+# (every line of docs/acceptance.md), `macos` (the tests whose answer depends on the disk) and
+# `package`. Everything else runs after the merge, in full.yml.
 on:
   push:
     branches: [main]
@@ -42,12 +42,39 @@ jobs:
         run: ruff check src tests
       - name: mypy (settings in pyproject.toml)
         run: mypy
-      - name: Fast tests (coverage reported, not gated)
+      - name: Fast tests (coverage reported)
         shell: bash
         # one worker per CPU (pytest-xdist; conftest.py isolates each)
         run: |
           pytest -q -n auto -m "not slow" --cov --cov-report= tests
           coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
+      # the modules where a bug can cost a user's files (card sync, the master swap, releases,
+      # locks) keep a coverage floor each, a few points under what the fast tests reached on
+      # 2026-12-12 (measured on a subset of them, so the whole run is at or above it)
+      - name: Coverage floors on the sensitive modules
+        shell: bash
+        run: |
+          status=0
+          while read -r floor path; do
+            if ! coverage report --include="src/fourier/$path" --fail-under="$floor" > /dev/null; then
+              echo "::error::src/fourier/$path is under its coverage floor of $floor%"
+              coverage report --include="src/fourier/$path"
+              status=1
+            fi
+          done <<'FLOORS'
+          90 safety.py
+          90 guards.py
+          92 card.py
+          90 cardrecord.py
+          95 syncplan.py
+          64 cli/build.py
+          88 cli/releases.py
+          88 packs/releases.py
+          78 homelock.py
+          78 platforms.py
+          94 packs/device_lock.py
+          FLOORS
+          exit $status
       - name: Synthetic golden build
         shell: bash
         run: python tests/golden/synthetic_build.py "$RUNNER_TEMP/synthetic" --check
