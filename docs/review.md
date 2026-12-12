@@ -62,6 +62,8 @@ a change that still isn't converging goes back to its plan.
 An approval never stands in for the evidence. The test output, the golden and the harness
 report are in the pull request for anyone to read.
 
+[review-record.md](review-record.md) lists what each review round found and what it led to.
+
 ## Curation changes: the harness
 
 The synthetic golden (`tests/golden/synthetic_build.py --check`) runs in CI on 280 generated
