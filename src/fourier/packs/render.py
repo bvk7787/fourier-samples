@@ -585,14 +585,20 @@ def _bar_beats(entry: dict, grid: float) -> int:
     return unit
 
 
+def _pow2(n: int) -> int:
+    """The largest power of two not past n (0 for 0): 7 bars keep 4, so a cut loop is 1, 2, 4
+    or 8 bars and still lines up with 16-step patterns when it loops."""
+    return 1 << (n.bit_length() - 1) if n > 0 else 0
+
+
 def loop_plan(device, cat: str, entry: dict | None, src) -> dict:
     """How a loop is cut and marked for this device: {cut_frames, markers}, or {}.
 
     The grid is the tempo the loop's bars were counted at (bpm_bars, else its folder tempo),
     a beat its true length at that tempo, anchored at the loop's start. Longer than
-    audio.max_duration_s: cut_frames keeps the most whole bars that fit (_bar_beats: whole
-    bars at its other tempo too; whole beats when not a bar fits; nothing when not a beat
-    does, and the plain cut applies). A break (DRUMLOOPS, SLICE) on a profile with
+    audio.max_duration_s: cut_frames keeps the most whole bars that fit, rounded down to a
+    power of two (_pow2: 7 bars keep 4; _bar_beats: whole bars at its other tempo too; whole
+    beats when not a bar fits; nothing when not a beat does, and the plain cut applies). A break (DRUMLOOPS, SLICE) on a profile with
     audio.cue_sets gets markers, in the device's samples: one at sample 0 and one at each beat
     after it, or every 2nd beat (and so on) so the beat sets and a bank's whole-loop set
     (packs/squid.py) fit within cue_sets. The Squid makes a cue set of a marker at 0 (manual
@@ -624,7 +630,7 @@ def loop_plan(device, cat: str, entry: dict | None, src) -> dict:
         if frames > room:
             fit = int(room // beat)
             unit = _bar_beats(entry, float(grid))
-            keep = fit // unit * unit or fit // 4 * 4 or fit
+            keep = _pow2(fit // unit) * unit or _pow2(fit // 4) * 4 or fit
             if keep < 1:
                 return {}
             end = out["cut_frames"] = min(room, int(math.floor(keep * beat)))

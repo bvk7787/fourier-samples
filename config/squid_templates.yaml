@@ -9,7 +9,10 @@
 #   out 1+2   1 break A   2 break B     choke each other; cue set 0 the whole loop, then a beat each
 #   out 3+4   3 hit A     4 hit B       a kit's snare (or clap) and its closed hat (or open),
 #                                       each with up to 3 recorded takes of it (an MPC
-#                                       program's round robins), a random one on each trigger
+#                                       program's round robins), a random one on each trigger;
+#                                       a hit without takes comes with the kit's other hits of
+#                                       its kind (claps, toms, perc; open hats, cymbals), each
+#                                       a cue set picked on the module, and no random cue
 #   out 5+6   5 kick      6 vox         the kit's kick, then kicks of its family, each a cue set
 #                                       (the first plays; pick another on the module); VOX
 #   out 7+8   7 texture   8 tonal       PADS and FX; one-shots tuned to C, chromatic, low-pass
@@ -22,13 +25,15 @@
 #
 #   layout    channel 1 to 8:
 #     role    what fills it:
-#               break    a DRUMLOOPS loop; a bank's breaks share one tempo, the one their bars
-#                        are counted at
+#               break    a DRUMLOOPS loop, but tops loops; a bank's breaks share one tempo, the
+#                        one their bars are counted at, and one length in bars
 #               kick, snare, hat  one 00_KITS kit's hits (packs/squid.py), each a cue set
 #               tonal    a SYNTH, STABS or PIANO one-shot whose pitch the build knows, tuned to
-#                        C; with two tonal channels, a bank's come from one family
+#                        C, the ones playing within C2 to C5 first; with two tonal channels, a
+#                        bank's come from one family
 #               vox      a VOX file
-#               texture  a PADS or FX file
+#               texture  a PADS or FX file, two PADS to each FX
+#                        (tonal, vox and texture go round their families and categories in turn)
 #               stab     a STABS one-shot, else a chord, else a SYNTH or PIANO one, in turn
 #     choke   the channel this one stops when it plays. The Squid gives each channel one
 #             choke target and has no choke group: 1 and 2 stop each other, a true pair.
@@ -49,7 +54,9 @@
 #             scenes: true fills every channel with parts that go together and keeps the picks
 #             across releases (the scenes lock, packs/squid_scenes.py); banks: how many
 #             (default 16; a parts bin's default is 99, the most a set holds); bands: the
-#             tempo ranges a scenes set spreads its banks over
+#             tempo ranges a scenes set spreads its banks over, or the ones a parts bin with a
+#             break channel takes its breaks from (both ends in). A parts bin gives each tempo
+#             banks in proportion to the loops it has
 #
 # The CV map keeps CV 1 and CV 2 the same in every set and leaves CV 3 free for a jam's own
 # assignments, which add up with any already there (v88). The tonal filter and decay belong on
@@ -80,12 +87,19 @@ Scenes:
   bank: "S{tempo}"
   scenes: true
   banks: 16
-  bands: [[85, 100], [125, 140], [160, 175]]
+  bands: [[85, 100], [118, 140], [160, 175]]
   channels: [1, 2, 3, 4, 5, 6, 7, 8]
 
 Breaks:
   set: F-Brk
   bank: "B{tempo}"
+  bands: [[80, 152]]
+  channels: [1, 2]
+
+DnB:
+  set: F-DnB
+  bank: "D{tempo}"
+  bands: [[153, 185]]
   channels: [1, 2]
 
 Kits:

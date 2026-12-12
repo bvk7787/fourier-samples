@@ -192,11 +192,11 @@ def test_a_scenes_set_stops_at_its_banks(tmp_path):
     have = {f"{c}/{e['out']}" for g in ("categories", "sets") for c, cd in man[g].items()
             for e in cd["entries"]}
     t.banks = 2
-    got = S.fill(t, man, have, [], set(), log=lambda m: None)
+    got = S.fill(t, man, have, [], set(), log=lambda m: None, max_s=11)
     assert [s.tempo for s in got] == [120.0, 174.0]          # a scene a band, the band's share
     t.banks = 16
     pins = [s.keys for s in got]
-    assert [s.tempo for s in S.fill(t, man, have, pins, set(), log=lambda m: None)] == [
+    assert [s.tempo for s in S.fill(t, man, have, pins, set(), log=lambda m: None, max_s=11)] == [
         120.0, 174.0, 120.0, 120.0]                          # locked first, then appended
 
 
@@ -206,10 +206,10 @@ def test_keep_rated_breaks_come_first_in_their_band(tmp_path):
     have = {f"{c}/{e['out']}" for g in ("categories", "sets") for c, cd in man[g].items()
             for e in cd["entries"]}
     rated = {"Acme/DRUMLOOPS/Break_05.wav", "Acme/DRUMLOOPS/Break_07.wav"}
-    got = S.fill(t, man, have, [], rated, log=lambda m: None)
+    got = S.fill(t, man, have, [], rated, log=lambda m: None, max_s=11)
     assert (got[0].chans[1], got[0].chans[2]) == (
         ["DRUMLOOPS/120-125bpm/Break_05.wav"], ["DRUMLOOPS/120-125bpm/Break_07.wav"])
-    plain = S.fill(t, man, have, [], set(), log=lambda m: None)
+    plain = S.fill(t, man, have, [], set(), log=lambda m: None, max_s=11)
     assert plain[0].chans[1] == ["DRUMLOOPS/120-125bpm/Break_01.wav"]
     assert S.band_of([(85, 100), (125, 140), (160, 175)], 120.0) == 1
     assert S.band_of([(85, 100), (125, 140), (160, 175)], 150.0) == 1    # the nearer first
@@ -561,3 +561,18 @@ def test_locked_scenes_past_a_lowered_banks_stay_locked_and_unused(tmp_path, mon
 def test_a_preview_render_returns_no_private_scenes_key(tmp_path):
     r = _render(_master(tmp_path / "master"), tmp_path / "p", tmp_path / "locks")
     assert "_scenes" not in r
+
+
+def test_a_locked_kit_channel_without_takes_keeps_its_kits_hits_of_its_kind():
+    """A snare or hat channel whose hit has no recorded takes holds the kit's hits of its kind
+    (squid.kit_hits); the next render reads it back from the lock as the same channel, the
+    scene kept, where taking the hit's takes alone would have dropped its claps and toms."""
+    man = json.loads((Path(__file__).parent / "golden" / "synthetic-linux.json").read_text())["manifest"]
+    have = {f"{c}/{e['out']}" for g in ("categories", "sets") for c, cd in man[g].items()
+            for e in cd["entries"]}
+    t = {x.name: x for x in Q.load_templates()}["Scenes"]
+    got = S.fill(t, man, have, [], set(), log=lambda m: None, max_s=11)
+    assert got and all(len(s.chans[3]) > 1 for s in got)
+    again = S.fill(t, man, have, [s.keys for s in got], set(), log=lambda m: None, max_s=11)
+    assert [s.chans for s in again] == [s.chans for s in got]
+    assert {s.status for s in again} == {"kept"}

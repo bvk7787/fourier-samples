@@ -169,12 +169,13 @@ Every value in a profile cites the device's manual or says it's a convention or 
 Pool/Fourier/08_DRUMLOOPS/170-175bpm/Break_174_dusty.wav     every category, for the Pool browser
 Set F-Scene/Bank 1/info.txt                                  "S174 01"
 Set F-Scene/Bank 1/1/B1_174_Break_174_dusty.wav              a bank channel, settings inside
-Set F-Brk/  Set F-Kit/  Set F-Tone/                          the parts bins
+Set F-Brk/  Set F-DnB/  Set F-Kit/  Set F-Tone/             the parts bins
 ```
 
 - **The Pool** holds every category, mono, 16-bit, 44.1 kHz, folded the way every mono render
   folds (a phase-inverted file keeps one channel). The Squid holds about 11 s a channel: a loop
-  over 11 s keeps the most whole bars that fit, anything else is cut at 11 s, both with a short
+  over 11 s keeps the most whole bars that fit, down to a power of two (7 bars keep 4, so it
+  still lines up with a 16-step pattern), anything else is cut at 11 s, both with a short
   fade. Breaks (`DRUMLOOPS`, `SLICE`) carry markers on their beat grid from sample 0, before
   the audio as editors write them, which the Squid turns into one cue set per beat (every 2nd
   beat past 64). So a Pool break's cue set 0 is its first beat, where a bank's break has the
@@ -187,10 +188,10 @@ Set F-Brk/  Set F-Kit/  Set F-Tone/                          the parts bins
 
   | Out | Channels | What they hold |
   |---|---|---|
-  | 1+2 | 1 break A, 2 break B | breaks of one tempo, choking each other; cue set 0 the whole loop, then one per beat |
-  | 3+4 | 3 hit A, 4 hit B | one `00_KITS` kit: 3 its snare (else clap), 4 its closed hat (else open), each with up to 3 recorded takes of it (an MPC program's round robins of the hit's dynamic, `take_of` in the manifest), a random one on each trigger, the way a round-robin kit plays; a hit without takes plays alone; the kit's other drums stay in the Pool |
+  | 1+2 | 1 break A, 2 break B | breaks of one tempo and one length in bars, choking each other; cue set 0 the whole loop, then one per beat; tops loops (hats and percussion alone) stay in the Pool |
+  | 3+4 | 3 hit A, 4 hit B | one `00_KITS` kit: 3 its snare (else clap), 4 its closed hat (else open), each with up to 3 recorded takes of it (an MPC program's round robins of the hit's dynamic, `take_of` in the manifest), a random one on each trigger, the way a round-robin kit plays; a hit without takes comes with the kit's other hits of its kind instead (3: claps, toms, perc; 4: open hats, cymbals), each a cue set picked on the module, with no random cue |
   | 5+6 | 5 kick, 6 vox | 5 the kit's kick, then kicks of its family, each a cue set (the kit's plays; pick another on the module); 6 `VOX` |
-  | 7+8 | 7 texture, 8 tonal | 7 `PADS`, then `FX`; 8 a one-shot tuned to C, chromatic quantize, low-pass filter |
+  | 7+8 | 7 texture, 8 tonal | 7 `PADS` and `FX`, two pads to each FX file; 8 a `SYNTH`, `STABS` or `PIANO` one-shot tuned to C (playing within C2 to C5 first), chromatic quantize, low-pass filter; both go round their categories and families in turn, as 6 does |
 
   **One CV map**, so a CV input does the same whatever bank is loaded: CV 1 is the fill macro
   (bits, rate and decay on break channels 1 and 2, decay on the snare and hat channels: rising CV crunches
@@ -204,13 +205,14 @@ Set F-Brk/  Set F-Kit/  Set F-Tone/                          the parts bins
 
   | Set | Banks | What it is |
   |---|---|---|
-  | `F-Scene` | 16 (`banks`), named `S174 03` | complete scenes: every channel filled with parts that go together (two breaks of one tempo, one kit with its kick, a vox, a texture and a tonal one-shot), spread over three tempo bands (85-100, 125-140, 160-175, the template's `bands`), each band in turn; within a band, breaks you rated Keep or Favorite come first, then the master's order |
-  | `F-Brk` | one per two breaks, named `B174 03` | every break, two of one tempo a bank on channels 1-2, in tempo order; past 99 banks every tempo keeps a bank before any keeps two, and the render says how many didn't fit; a tempo's odd break shares a bank with another tempo's within 3%, else goes alone |
+  | `F-Scene` | 16 (`banks`), named `S174 03` | complete scenes: every channel filled with parts that go together (two breaks of one tempo, one kit with its kick, a vox, a texture and a tonal one-shot), spread over three tempo bands (85-100, 118-140, 160-175, the template's `bands`), each band in turn; within a band, breaks you rated Keep or Favorite come first, then the master's order |
+  | `F-Brk` | one per two breaks, named `B124 03` | breaks from 80 to 152 BPM (its `bands`), two of one tempo and length a bank on channels 1-2, in tempo order; past 99 banks each tempo keeps banks in proportion to the loops it has, and the render says how many didn't fit; a tempo's odd break shares a bank with another tempo's within 3% and of its length, else goes alone |
+  | `F-DnB` | the same, named `D174 03` | breaks from 153 to 185 BPM, the same way |
   | `F-Kit` | one per kit | each kit on channels 3-5, its kick on 5 (a kit with no snare or clap is skipped) |
-  | `F-Tone` | one per tonal one-shot, vox or texture | vox on 6, texture on 7, tonal on 8 |
+  | `F-Tone` | one per tonal one-shot, vox or texture | vox on 6, texture on 7, tonal on 8, each going round its families; the render says how many of each didn't fit |
 
   A parts bin's channel sits at its layout channel, so LOAD 1 of a channel from `F-Kit`,
-  `F-Brk` or `F-Tone` drops it into the same slot of a scene with the same settings and CV.
+  `F-Brk`, `F-DnB` or `F-Tone` drops it into the same slot of a scene with the same settings and CV.
   A bank channel's file name starts with its role's letter, its channel and a break's tempo
   (`B1_174_`, `S3_`, `K5_`, `T8_`), so the 8 characters the Squid shows tell the channels apart.
   Every bank fills all 8 channels: a channel the set doesn't use, or the master has nothing
