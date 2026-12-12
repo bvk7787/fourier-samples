@@ -245,7 +245,8 @@ def test_each_set_fills_the_layouts_channels(rendered):
     channels."""
     _m, out, r, lines = rendered
     sets = sorted(p.name for p in out.iterdir() if p.is_dir() and p.name.startswith("Set "))
-    assert sets == ["Set F-Brk", "Set F-DnB", "Set F-Drum", "Set F-Kit", "Set F-Scene", "Set F-Tone"]
+    assert sets == ["Set F-Brk", "Set F-Chop", "Set F-DnB", "Set F-Drum", "Set F-Kit", "Set F-Rec",
+                    "Set F-Rise", "Set F-Scene", "Set F-Tone"]      # no WAVES: no F-Wave
     # Brk: two breaks of one tempo and length a bank, in tempo order, the lone 124 alone,
     # nothing dropped; the 174s are in DnB, the set whose band holds them
     assert sorted(p.name for p in (out / "Set F-Brk").iterdir()) == [f"Bank {n}" for n in range(1, 5)]
@@ -283,7 +284,7 @@ def test_each_set_fills_the_layouts_channels(rendered):
         1: "B1_174_amen_zorbl.wav", 2: "B2_174_amen_qzv.wav", 3: "S3_clap_b.wav",
         4: "H4_hat_b.wav", 5: "K5_kick_b.wav", 6: "V6_shout_b.wav", 7: "X7_long_pad.wav",
         8: "T8_lead_3.wav"}
-    assert r["banks"]["sets"] == 6 and r["banks"]["banks"] == 17
+    assert r["banks"]["sets"] == 9 and r["banks"]["banks"] == 20
     assert "  Set F-Brk: channel 2 (break) left empty in 1 of 4 banks: the master has nothing for it" in lines
     assert not [x for x in lines if "didn't fit" in x]
 
@@ -445,7 +446,7 @@ def test_every_bank_fills_8_channels_the_unused_ones_empty_and_flat(rendered):
     at speed 32750."""
     _m, out, _r, _lines = rendered
     banks = sorted(b for s in out.glob("Set F-*") for b in s.iterdir())
-    assert len(banks) == 17
+    assert len(banks) == 20
     for b in banks:
         filled = sorted(int(p.name) for p in b.iterdir() if p.is_dir())
         unused = [c for c in range(1, 9) if c not in filled]
@@ -455,7 +456,11 @@ def test_every_bank_fills_8_channels_the_unused_ones_empty_and_flat(rendered):
             f = next((b / str(ch)).iterdir()) if ch in filled else b / SF.CHANNEL_FILE.format(ch)
             samples, meta, _busy = SM.read_wav(f, ch - 1)
             assert meta is not None and meta.speed == Q.SPEED == 32750, f
-            if ch in unused:
+            if ch in unused and b.parent.name == "Set F-Rec":    # a buffer with its settings
+                t = {x.set: x for x in Q.load_templates()}["F-Rec"]
+                assert len(samples) == 0 and meta == (
+                    Q.channel(t, ch, 0) if ch in t.channels else Q.empty_channel(ch))
+            elif ch in unused:
                 assert len(samples) == 0 and meta == Q.empty_channel(ch)
                 assert (meta.channel_source, meta.choke, meta.cue_sets) == (ch - 1, ch - 1, [(0, 0, 0)])
     assert sorted(p.name for p in (out / "Set F-Kit" / "Bank 1").iterdir()) == [
@@ -671,7 +676,7 @@ def test_the_templates_file_is_checked(tmp_path):
         f.write_text(bad)
         with pytest.raises(Q.TemplateError, match=why):
             Q.load_templates(f)
-    assert len(Q.load_templates()) == 6
+    assert len(Q.load_templates()) == 10
 
 
 _ONE = "X: {set: F-X, bank: XB, channels: {1: {role: break}}}\n"
@@ -940,8 +945,9 @@ def _flat(r) -> str:
 
 def _users(alm: Path) -> dict[str, bytes]:
     return {k: v for k, v in _tree(alm).items()
-            if not k.startswith(("Pool/Fourier/", "Set F-Brk/", "Set F-DnB/", "Set F-Drum/",
-                                 "Set F-Kit/", "Set F-Scene/", "Set F-Tone/"))}
+            if not k.startswith(("Pool/Fourier/", "Set F-Brk/", "Set F-Chop/", "Set F-DnB/",
+                                 "Set F-Drum/", "Set F-Kit/", "Set F-Rec/", "Set F-Rise/",
+                                 "Set F-Scene/", "Set F-Tone/", "Set F-Wave/"))}
 
 
 def _drop(render: Path, *dirs: str) -> None:
@@ -967,8 +973,8 @@ def test_sync_writes_only_fouriers_folders(tmp_path, stick):
     assert f"{sum(1 for k in want if k.endswith('.wav'))} audio files on the card" in _flat(r)
     from fourier import safety
     sets, banks = safety.synced_units("squid_salmple", alm, alm.parent, ("Pool/Fourier",))
-    assert sets == {"Set F-Brk", "Set F-DnB", "Set F-Drum", "Set F-Kit", "Set F-Scene",
-                    "Set F-Tone"}                                     # what it made
+    assert sets == {"Set F-Brk", "Set F-Chop", "Set F-DnB", "Set F-Drum", "Set F-Kit",
+                    "Set F-Rec", "Set F-Rise", "Set F-Scene", "Set F-Tone"}   # what it made
     assert "Set F-Brk/Bank 3" in banks and not any("Mine" in b for b in banks)
 
 
@@ -1084,7 +1090,7 @@ def test_delete_is_refused_for_a_file_of_someone_elses_in_fouriers_pool_folder(t
 
 def test_a_sync_past_16_bank_sets_stops_before_writing(tmp_path, stick):
     alm, render = stick
-    for i in range(8):                      # 10 sets of the user's and the default: 11
+    for i in range(5):                      # 7 sets of the user's and the default: 8
         (alm / f"Set U{i}").mkdir()
     before = _tree(alm)
     r = _sync(tmp_path, alm, render)
@@ -1147,7 +1153,7 @@ def test_the_16_set_limit_counts_the_sets_a_delete_removes(tmp_path, stick):
     alm, render = stick
     shutil.rmtree(alm / "Set Mine")
     shutil.rmtree(alm / "Set F-Mine")
-    for i in range(9):                       # 9 of the user's, 6 of Fourier's, the default: 16
+    for i in range(6):                       # 6 of the user's, 9 of Fourier's, the default: 16
         (alm / f"Set U{i}").mkdir()
     assert _sync(tmp_path, alm, render).exit_code == 0
     (render / "Set F-Tone").rename(render / "Set F-T2")    # a template's set renamed
@@ -1155,8 +1161,8 @@ def test_the_16_set_limit_counts_the_sets_a_delete_removes(tmp_path, stick):
     before = _tree(alm)
     r = _sync(tmp_path, alm, render)                           # F-Tone stays: 17
     assert r.exit_code == 1 and "the stick would end with 17 bank sets" in _flat(r)
-    assert ("Fourier's on the stick: Set F-Brk, Set F-DnB, Set F-Drum, Set F-Kit, Set F-Scene, "
-            "Set F-Tone") in _flat(r)
+    assert ("Fourier's on the stick: Set F-Brk, Set F-Chop, Set F-DnB, Set F-Drum, Set F-Kit, "
+            "Set F-Rec, Set F-Rise, Set F-Scene, Set F-Tone") in _flat(r)
     assert _tree(alm) == before
     r = _sync(tmp_path, alm, render, "--delete")               # F-Tone goes: 16
     assert r.exit_code == 0, r.output
@@ -1183,7 +1189,7 @@ def test_the_16_set_limit_counts_only_sets_that_really_go(tmp_path, stick):
     alm, render = stick
     shutil.rmtree(alm / "Set Mine")
     shutil.rmtree(alm / "Set F-Mine")
-    for i in range(9):
+    for i in range(6):
         (alm / f"Set U{i}").mkdir()
     assert _sync(tmp_path, alm, render).exit_code == 0
     (alm / "Set F-Tone" / "Bank 1" / "9").mkdir()           # an empty slot folder
@@ -1448,3 +1454,170 @@ def test_a_scene_takes_a_kit_made_for_its_tempo_first():
     for s in got:                                        # each band's first scene
         kick.setdefault(s.tempo, s.chans[5][0].split("/")[1])
     assert kick[125.0] == "slow" and kick[170.0] == "fast"
+
+
+# --- the sampler bins: wavetables, vocal chops, riser snap, recording ---------------------------
+
+def test_sampler_channel_keys_set_the_busy_chunk_and_are_checked(tmp_path):
+    """A template channel can set its loop mode, crossfade, reverse, level, attack, decay and
+    e_trig (a channel, self or the trigger jack), stored the way SquidManager stores them."""
+    t = Q.Template("X", "F-X", "X", {
+        5: {"role": "crash", "reverse": True, "e_trig": 6},
+        6: {"role": "wavetable", "loop": "gate", "level": 20, "attack": 1, "decay": 50, "xfade": 5},
+        7: {"role": "riser", "e_trig": "out"}, 8: {"role": "wavetable", "e_trig": "self"}}, {})
+    c5, c6, c7, c8 = (Q.channel(t, ch, 100) for ch in (5, 6, 7, 8))
+    assert (c5.reverse, c5.e_trig) == (1, 6) and (c7.e_trig, c8.e_trig) == (9, 8)
+    assert (c6.loop_mode, c6.level, c6.attack, c6.decay, c6.xfade) == (3, 13107, 655, 32768, 5)
+    assert Q.panel_raw(30) == SM.SquidChannel.new(0, 0).level         # the module's own 30
+    f = tmp_path / "t.yaml"
+    for bad, why in (("X: {set: F-X, bank: X, channels: {7: {role: riser, e_trig: 8, loop: loop}}}",
+                      "never stops"),
+                     ("X: {set: F-X, bank: X, channels: {7: {role: riser, e_trig: 9}}}", "e_trig"),
+                     ("X: {set: F-X, bank: X, channels: {7: {role: riser, loop: forever}}}", "loop one of"),
+                     ("X: {set: F-X, bank: X, channels: {7: {role: riser, level: 120}}}", "level 0 to 99"),
+                     ("X: {set: F-X, bank: X, scenes: true, channels: {1: {role: break}, "
+                      "8: {role: wavetable}}}", "a scene holds no wavetable")):
+        f.write_text(bad)
+        with pytest.raises(Q.TemplateError, match=why):
+            Q.load_templates(f)
+
+
+def _sine(n, harmonics=1):
+    t = np.arange(n) / n
+    return sum(np.sin(2 * np.pi * h * t) / h for h in range(1, harmonics + 1))
+
+
+def test_a_wavetable_is_64_cycles_of_337_samples_in_tune_at_c3():
+    """ALM's own wavetable banks: 64 single cycles end to end, a cue set each (CV on the cue set
+    scans the table). Their cycles are 256 samples, which plays F3 23 cents flat on a quantized
+    channel; Fourier's are 337 (130.86 Hz, C3), resampled keeping the harmonics, DC removed."""
+    ys = [_sine(2048, h) + 0.2 for h in (1, 3, 9)]          # three single cycles, an offset
+    y, cues = Q.wavetable_audio(ys, [(0, False)] * 3)
+    assert len(y) == 64 * 337 and y.dtype == np.int16 and len(cues) == 64
+    assert cues[0] == SM.CueSet(0, 0, 2 * 337) and cues[-1] == SM.CueSet(2 * 63 * 337, 2 * 63 * 337, 2 * 64 * 337)
+    first = y[:337].astype(float)
+    spec = np.abs(np.fft.rfft(first))
+    assert int(np.argmax(spec)) == 1 and abs(first.mean()) < 50     # one cycle a frame, no DC
+    assert abs(44100 / 337 - 130.81) < 0.1                        # C3 within a cent
+    assert np.max(np.abs(y)) == round(Q.WT_PEAK * 32767)
+    # loose single cycles go dark to bright; a smooth table is interpolated between them
+    bright = [Q._centroid(y[i * 337:(i + 1) * 337].astype(float)) for i in (0, 32, 63)]
+    assert bright[0] < bright[1] < bright[2]
+    # a stepped (gritty) table repeats its cycles instead
+    ys2 = [_sine(256), _sine(256, 5)]
+    st, _c = Q.wavetable_audio(ys2, [(0, True)] * 2)
+    assert np.array_equal(st[:337], st[31 * 337:32 * 337]) and not np.array_equal(st[:337], st[32 * 337:33 * 337])
+
+
+def test_a_wavetable_takes_its_frame_size_from_the_name_and_keeps_an_authored_order():
+    """A file named "(128x10)" holds 10 frames of 128 even when it's a sample short (1279); a
+    folder whose name gives a frame size keeps its files' order; a file of 2048-sample frames
+    splits into them; a file that's none of these and too long for one cycle gives nothing."""
+    five = np.concatenate([_sine(128, h) for h in (9, 1, 5, 3, 7, 2, 4, 6, 8, 1)])[:1279]
+    assert [len(f) for f in Q._frames(five, 128)] == [128] * 10
+    assert [len(f) for f in Q._frames(np.zeros(4096), 0)] == [4096]
+    assert [len(f) for f in Q._frames(np.zeros(10000), 0)] == []
+    assert [len(f) for f in Q._frames(np.zeros(5 * 2048), 0)] == [2048] * 5
+    y, _c = Q.wavetable_audio([five], [(128, False)])
+    harm = [int(np.argmax(np.abs(np.fft.rfft(y[i * 337:(i + 1) * 337].astype(float)))[1:])) + 1
+            for i in (0, 63)]
+    assert harm == [1, 1]          # each frame's loudest harmonic is its fundamental
+    man = {"categories": {"WAVES": {"entries": [
+        dict(family="cycle-a", out=f"cycle-a/w_{n}.wav", src=f"Acme/Tables/Glass (4096x3)/w_{n}.wav")
+        for n in (10, 2, 1)] + [
+        dict(family="cycle-b", out="cycle-b/lone.wav", src="Acme/Lone/lone.wav"),
+        dict(family="table-grit", out="table-grit/g.wav", src="Acme/Grit/g_1024.wav")]}}}
+    have = {f"WAVES/{e['out']}" for e in man["categories"]["WAVES"]["entries"]}
+    assert Q.wave_tables(man, have) == [
+        ["WAVES/cycle-a/w_1.wav", "WAVES/cycle-a/w_2.wav", "WAVES/cycle-a/w_10.wav"],
+        ["WAVES/table-grit/g.wav"], ["WAVES/cycle-b/lone.wav"]]
+    hints = Q.wave_hints(man)
+    assert hints["WAVES/cycle-a/w_1.wav"] == (4096, False)
+    assert hints["WAVES/table-grit/g.wav"] == (1024, True) and hints["WAVES/cycle-b/lone.wav"] == (0, False)
+
+
+def test_the_sampler_pools_pick_chops_impacts_crashes_risers_and_phrases():
+    man = {"categories": {
+        "VOX": {"entries": [dict(family="shouts", out=f"shouts/s{i}.wav") for i in range(15)]
+                + [dict(family="phr", out="phr/p.wav", loop_row=True),
+                   dict(family="sing", out="sing/c.wav", retune=0.0, root_midi=60.0)]},
+        "FX": {"entries": [dict(family="riser-build", out="riser-build/up.wav"),
+                           dict(family="downlifter-fall", out="downlifter-fall/riser_down.wav"),
+                           dict(family="noise", out="noise/Uplift_3.wav"),
+                           dict(family="boom", out="boom/b1.wav", labels=["fx.impact"]),
+                           dict(family="boom", out="boom/tom.wav", labels=["tom"])]},
+        "CYMBALS": {"entries": [dict(family="crash-bright", out="crash-bright/c.wav"),
+                                dict(family="ride-x", out="ride-x/r.wav", labels=["cymbal.crash"])]}}}
+    have = {f"{c}/{e['out']}" for c, cd in man["categories"].items() for e in cd["entries"]}
+    chops = Q.sampler_pool(man, have, "chops", 1)
+    assert [len(u[0]) for u in chops] == [12, 1, 3]       # one family's, 12 a channel, in turn
+    assert Q.sampler_pool(man, have, "phrase", 1) == [[["VOX/phr/p.wav"]]]
+    assert Q.sampler_pool(man, have, "sung", 1) == [[["VOX/sing/c.wav"]]]
+    assert Q.sampler_pool(man, have, "riser", 1) == [[["FX/riser-build/up.wav"]], [["FX/noise/Uplift_3.wav"]]]
+    assert Q.sampler_pool(man, have, "impact", 1) == [[["FX/boom/b1.wav"]]]
+    assert Q.sampler_pool(man, have, "crash", 2) == [[["CYMBALS/crash-bright/c.wav"]] * 2]
+    t = {x.name: x for x in Q.load_templates()}["Rise"]
+    banks = Q.fill(t, man, have)
+    assert len(banks) == 2 and banks[0].chans[5] == banks[0].chans[6] == ["CYMBALS/crash-bright/c.wav"]
+    assert banks[0].chans[7] == ["FX/riser-build/up.wav"] and 5 not in banks[1].chans
+
+
+def test_a_phrase_is_cut_at_its_onsets_and_a_riser_lands_every_length_on_its_end():
+    sr = SM.SAMPLE_RATE
+    y = np.zeros(sr * 2, dtype=np.float64)
+    for at in (0.0, 0.5, 1.2):
+        n = int(at * sr)
+        y[n:n + 4000] = np.sin(np.arange(4000) / 4000 * 2 * np.pi * 40) * np.exp(-np.arange(4000) / 800)
+    cues = Q.onset_cues(np.round(y * 20000).astype(np.int16))
+    starts = [c.start // 2 for c in cues]
+    assert len(cues) == 3 and all(abs(s - t * sr) < 0.01 * sr for s, t in zip(starts, (0.0, 0.5, 1.2), strict=True))
+    assert [c.end for c in cues] == [cues[1].start, cues[2].start, 2 * len(y)]
+    assert Q.riser_cues(800) == [SM.CueSet(0, 0, 1600), SM.CueSet(800, 800, 1600),
+                                 SM.CueSet(1200, 1200, 1600), SM.CueSet(1400, 1400, 1600)]
+
+
+def test_the_sampler_bins_render(rendered):
+    """F-Chop packs the shouts on 6, a random one a trigger; F-Rise's riser on 7 carries its
+    four landing cue sets and E-Triggers 8; F-Rec is one bank of empty buffers with their
+    settings (a looper on 7, a chromatic takes channel on 8, CV 2 picking takes)."""
+    _m, out, _r, lines = rendered
+    chop = _bank(out, "Set F-Chop", 1)[0][6]
+    y, h, _b = SM.read_wav(chop, 5)
+    assert chop.name.startswith("A6_") and len(h.cue_sets) == 2 and h.channel_flags == SM.CUE_RANDOM
+    riser = _bank(out, "Set F-Rise", 1)[0][7]
+    y, h, _b = SM.read_wav(riser, 6)
+    assert riser.name == "R7_riser_qzv.wav" and h.e_trig == 8 and len(h.cue_sets) == 4
+    assert {c.end for c in h.cue_sets} == {2 * len(y)} and (h.cv[(1, 11)].enabled is True)
+    rec = out / "Set F-Rec" / "Bank 1"
+    assert sorted(p.name for p in rec.iterdir()) == ["chan-00%d.wav" % c for c in range(1, 9)] + ["info.txt"]
+    y7, h7, _b = SM.read_wav(rec / "chan-007.wav", 6)
+    y8, h8, _b = SM.read_wav(rec / "chan-008.wav", 7)
+    assert len(y7) == len(y8) == 0 and (h7.loop_mode, h7.xfade, h7.attack) == (3, 5, 655)
+    assert h8.quant == 1 and (1, 11) in h8.cv
+    assert not [x for x in lines if "F-Rec" in x and "left empty" in x]
+
+
+def test_f_wave_renders_tables_from_the_pool(tmp_path):
+    """WAVES files in the master make F-Wave banks: 6 and 7 gate-looped notes, 8 running free
+    (it E-Triggers itself), 64 cue sets of 337 samples each, chromatic, level 20, CV 2 on the
+    cue set."""
+    master = _master(tmp_path / "master")
+    man = json.loads((master / "manifest.json").read_text())
+    es = []
+    for k, (fam, folder) in enumerate((("cycle-a", "A"), ("cycle-a", "A"), ("table-b", "B (256x4)"))):
+        rel = f"{fam}/w{k}.wav"
+        p = master / "WAVES" / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        sf.write(str(p), (_sine(1024, k + 1) * 0.5).astype("float32"), SR, subtype="PCM_16")
+        es.append(dict(family=fam, out=rel, src=f"Acme/{folder}/w{k}.wav",
+                       out_md5=hashlib.md5(p.read_bytes()).hexdigest()))
+    man["categories"]["WAVES"] = {"entries": es, "files": len(es)}
+    (master / "manifest.json").write_text(json.dumps(man))
+    R.render_master_to_device(master, _dev(), tmp_path / "out", log=lambda m: None)
+    chans, info = _bank(tmp_path / "out", "Set F-Wave", 1)
+    assert info == b"WAVE 01" and sorted(chans) == [6, 7]
+    for ch, f in chans.items():
+        y, h, _b = SM.read_wav(f, ch - 1)
+        assert len(y) == 64 * 337 and len(h.cue_sets) == 64 and h.quant == 1 and h.level == 13107
+        assert (h.loop_mode, h.e_trig) == (3, 0) and (1, 11) in h.cv
+    assert Q.channel({x.name: x for x in Q.load_templates()}["Waves"], 8, 10).e_trig == 8

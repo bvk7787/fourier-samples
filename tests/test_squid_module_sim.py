@@ -31,8 +31,21 @@ FSETS = ("set f-brk", "set f-dnb", "set f-drum", "set f-kit", "set f-scene", "se
 
 @pytest.fixture(scope="module")
 def built(tmp_path_factory):
+    """The render these scenarios sync: the package's drum and tone sets (its sampler bins left
+    out, so a stick holds the default set, the user's and Fourier's within 16 even when the
+    simulated FAT card lists every one twice)."""
+    import yaml
+
+    from fourier.packs import squid as Q
     tmp = tmp_path_factory.mktemp("sq4")
-    R.render_master_to_device(_master(tmp / "master"), _dev(), tmp / "out", log=lambda m: None)
+    doc = yaml.safe_load(Q.TEMPLATES.read_text())
+    for name in ("Waves", "Chops", "Rise", "Record"):
+        doc.pop(name)
+    (tmp / "devices").mkdir()
+    (tmp / "devices" / "squid_templates.yaml").write_text(yaml.safe_dump(doc))
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setenv("FOURIER_DEVICES", str(tmp / "devices"))
+        R.render_master_to_device(_master(tmp / "master"), _dev(), tmp / "out", log=lambda m: None)
     return tmp / "out"
 
 

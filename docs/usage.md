@@ -210,8 +210,15 @@ Set F-Brk/  Set F-DnB/  Set F-Kit/  Set F-Tone/             the parts bins
   | `F-DnB` | the same, named `D174 03` | breaks from 153 to 185 BPM, the same way |
   | `F-Kit` | one per kit | each kit on channels 3-5, its kick on 5 (a kit with no snare or clap is skipped) |
   | `F-Drum` | one per kit, named `DRUM 01` | a full kit, one drum per gate, each with its takes: 1 clap, 2 tom, 3 snare, 4 closed hat (choking the open hat on 6), 5 kick, 6 open hat, 7 crash or ride, 8 perc. 3, 4 and 5 match the scenes, so a gate means the same in every bank. Its own CV map: CV 1 decay on 1-4 and 6, CV 2 the tom's speed. A kit without a snare of its own is skipped |
+  | `F-Wave` | one per 3 wavetables, named `WAVE 01` | 6, 7 and 8 each a wavetable: a WAVES folder's cycles (a table's frames in order, or loose single cycles dark to bright) as 64 cycles of 337 samples (C3 at 0 V), one cue set each, chromatic, level 20. 6 and 7 play a note while the gate is high, the cue set chosen as it starts; 8 runs free (it E-Triggers itself at each cycle's end, ALM's own recipe), so CV 2 sweeps it while it plays |
+  | `F-Chop` | one per vocal phrase or pack, named `CHOP 01` | 6 twelve VOX one-shots of one family, a random one each trigger (on the drum bus); 7 a VOX loop cut at its onsets, CV 2 picking the word and the gate how much of it plays (held, it loops); 8 a VOX note tuned to C, chromatic |
+  | `F-Rise` | one per riser, named `RISE 01` | 7 a riser whose end E-Triggers 8, eight impacts of one family (a random one), so the drop always lands; CV 2 picks the whole riser or its last half, quarter or 8th, every one ending on the drop. 5 plays 6's crash reversed and fires it at its end |
+  | `F-Rec` | one, named `REC 01` | empty channels set up to record into: 1 a buffer to resample a break into, 7 a looper (held, its gate loops the take), 8 a takes channel (record with Extend: each take is a cue set, CV 2 picks it, chromatic). Record mode, the record lock and monitoring are set on the module |
   | `F-Tone` | one per tonal one-shot, vox or texture | vox on 6, texture on 7, tonal on 8, each going round its families; the render says how many of each didn't fit |
 
+  The sampler bins (`F-Wave`, `F-Chop`, `F-Rise`, `F-Rec`) sit on fixed channels: load a whole
+  bank, or LOAD 1 a channel into the same channel of another bank, since its e_trig, choke and
+  CV name channels by number. CV 2 picks the cue set in all of them, as it does on breaks.
   The kits are the `00_KITS` kits, then the kits the build's kit plan makes past its count
   from packs with a kick, a snare and a closed hat (they play at their pack's level), up to 99.
   A new scene takes the kit the fewest new scenes have, one whose packs' loops sit in its
