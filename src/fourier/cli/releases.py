@@ -1,6 +1,8 @@
 """fourier render, sync, publish and releases: releases and devices."""
 from __future__ import annotations
 
+from dataclasses import dataclass
+from typing import Any, NoReturn
 
 import click
 
@@ -308,21 +310,65 @@ def sync(device_id, volume, render_dir, delete, dry_run, force, overwrite_change
       fourier sync m8_tracker /Volumes/M8
       fourier sync squid_salmple /Volumes/SQUID
     """
-    import os as _os
-    from ..devices.loader import DeviceLoader
-    from ..packs.render import _card_prefix, read_render_marker, recover_render, render_problem
-    from ..platforms import copy_file_whole
-    def stop(msg):
-        console.print(msg, style="red", markup=False, highlight=False, soft_wrap=True)
-        raise SystemExit(1)
+    s = _Sync(device_id, volume, render_dir, delete, dry_run, force, overwrite_changed, preview)
+    _open_render(s)
+    _check_render(s)
+    _guard_card(s)
+    _plan(s)
+    console.print(f"Copying {s.render_dir} -> {s.dest}{' (dry run)' if dry_run else ''} ...",
+                  markup=False, highlight=False, soft_wrap=True)
+    if dry_run:
+        _show_dry_run(s)
+        return
+    _record_before_copying(s)
+    _copy_and_delete(s)
+    _sweep(s)
+    msg, short = _count_audio(s)
+    from ..syncplan import record_sync
+    record_sync(s.plan, done=True)          # what the card folder now holds of Fourier's
+    _report(s, msg, short)
 
+
+@dataclass
+class _Sync:
+    """What sync's steps share: its arguments, then the device, the command that repeats it
+    (again) and the render's marker; the card folder (dest) and the profile's roots there;
+    the plan; and how many twins and .DS_Store files the sweep removed."""
+    device_id: Any
+    volume: Any
+    render_dir: Any                 # the --from folder; then the render, in paths.root
+    delete: Any
+    dry_run: Any
+    force: Any
+    overwrite_changed: Any
+    preview: Any
+    dev: Any = None                 # set by _open_render
+    again: Any = None
+    marker: Any = None              # set by _check_render
+    dest: Any = None                # set by _guard_card
+    roots: Any = None
+    plan: Any = None                # set by _plan
+    junk: Any = 0                   # set by _sweep
+
+
+def _stop(msg) -> NoReturn:
+    console.print(msg, style="red", markup=False, highlight=False, soft_wrap=True)
+    raise SystemExit(1)
+
+
+def _open_render(s: _Sync) -> None:
+    """Loads the device and finds its render (in paths.root inside the renders folder, as on
+    the card), holding the home and the render; sets dev, again and render_dir."""
+    from ..devices.loader import DeviceLoader
+    device_id, volume, render_dir, delete = s.device_id, s.volume, s.render_dir, s.delete
+    dry_run, preview = s.dry_run, s.preview
     if not dry_run:
         from ._app import hold_home
         hold_home()
     try:
         dev = DeviceLoader().load(device_id)
     except Exception as e:
-        stop(str(e))
+        _stop(str(e))
     import shlex
     again = " ".join(shlex.quote(x) for x in ["fourier", "sync", device_id, volume]
                      + (["--from", render_dir] if render_dir else []) + (["--delete"] if delete else [])
@@ -333,98 +379,148 @@ def sync(device_id, volume, render_dir, delete, dry_run, force, overwrite_change
         from ..packs.device_lock import lock_path
         from ..packs.squid_scenes import lock_path as scenes_path
         hold_home(reads=(render_dir,), outputs=(lock_path(device_id), scenes_path(device_id)))
+    s.dev, s.again, s.render_dir = dev, again, render_dir
+
+
+def _check_render(s: _Sync) -> None:
+    """Stops unless the render is a finished one for this device, after putting a render
+    that stopped between its renames in place and saving the locks a release render left
+    unsaved; sets marker."""
+    import os as _os
+    from ..packs.render import read_render_marker, recover_render, render_problem
+    device_id, render_dir, delete, dry_run, dev = s.device_id, s.render_dir, s.delete, s.dry_run, s.dev
     # a render stopped between its two renames: put the finished or the previous one in place
     note = recover_render(render_dir, act=not dry_run)
     if note and dry_run:
-        stop(f"{note.replace(' goes', ' would go')} Run the sync without --dry-run (it does "
-             f"that first), or `{_render_hint(dev, device_id)}`.")
+        _stop(f"{note.replace(' goes', ' would go')} Run the sync without --dry-run (it does "
+              f"that first), or `{_render_hint(dev, device_id)}`.")
     if note:
         console.print(note, markup=False, highlight=False, soft_wrap=True)
     if not _os.path.exists(render_dir):
-        stop(f"no render yet: run `{_render_hint(dev, device_id)}` (it writes {render_dir})")
+        _stop(f"no render yet: run `{_render_hint(dev, device_id)}` (it writes {render_dir})")
     problem = render_problem(render_dir)
     if problem:
-        stop(f"{problem}. Nothing was copied: run `{_render_hint(dev, device_id)}` and sync once "
-             f"it finishes.")
+        _stop(f"{problem}. Nothing was copied: run `{_render_hint(dev, device_id)}` and sync once "
+              f"it finishes.")
     marker = read_render_marker(render_dir) or {}
     if marker.get("device") and marker["device"] != device_id:
-        stop(f"{render_dir} is a render for {marker['device']}. Nothing was copied: sync it with "
-             f"`fourier sync {marker['device']}`, or render {device_id} with "
-             f"`{_render_hint(dev, device_id)}`.")
+        _stop(f"{render_dir} is a render for {marker['device']}. Nothing was copied: sync it with "
+              f"`fourier sync {marker['device']}`, or render {device_id} with "
+              f"`{_render_hint(dev, device_id)}`.")
     # a release render stopped before it saved its device lock: save it, or stop
     from ..packs.render import LockNotSaved, settle_lock
     try:
         note = settle_lock(render_dir, device_id, act=not dry_run)
     except LockNotSaved as e:
-        stop(f"{e}, and sync once it finishes. Nothing was copied.")
+        _stop(f"{e}, and sync once it finishes. Nothing was copied.")
     from ..packs.squid_scenes import settle as settle_scenes
     for note in (note, settle_scenes(render_dir, device_id, act=not dry_run)):
         if note:
             console.print(note, markup=False, highlight=False, soft_wrap=True)
     if delete and marker.get("new_only"):
-        stop(f"{render_dir} holds only the files {marker.get('release') or 'a release'} adds (a "
-             f"--new-only folder), so --delete would remove every other file Fourier put on the "
-             f"card. Nothing was copied: sync it without --delete, or sync the full render with "
-             f"--delete (leave out --from for the default one).")
+        _stop(f"{render_dir} holds only the files {marker.get('release') or 'a release'} adds (a "
+              f"--new-only folder), so --delete would remove every other file Fourier put on the "
+              f"card. Nothing was copied: sync it without --delete, or sync the full render with "
+              f"--delete (leave out --from for the default one).")
+    s.marker = marker
+
+
+def _guard_card(s: _Sync) -> None:
+    """Stops unless the device loads from a card and the volume is one (or --force), the card
+    folder passes check_card_dest, and a preview of a device that locks its paths comes with
+    --preview for --delete (warned about otherwise); then holds the card folder. Sets dest and
+    roots."""
+    import os as _os
+    from ..packs.render import _card_prefix
+    device_id, volume, render_dir, delete = s.device_id, s.volume, s.render_dir, s.delete
+    dry_run, force, preview, dev, marker = s.dry_run, s.force, s.preview, s.dev, s.marker
     if dev.load != "card-sync":
-        stop(f"{dev.name} doesn't load from a card, so there's nothing to sync: {_load_how(dev)}. "
-             f"The render is in {render_dir}.")
+        _stop(f"{dev.name} doesn't load from a card, so there's nothing to sync: {_load_how(dev)}. "
+              f"The render is in {render_dir}.")
     if not _os.path.isdir(volume):
-        stop(f"{volume} isn't mounted")
+        _stop(f"{volume} isn't mounted")
     dest = _os.path.join(volume, _card_prefix(dev).lstrip("/"))
     # the folders Fourier owns in the card folder (paths.roots); none: all of it
     roots = tuple(dev.roots or ())
     from ..platforms import is_volume_root, mount_points
-    from ..card import CARD_TMP, check_card_dest, remove_card_file
+    from ..card import check_card_dest
     from ..cardrecord import CARD_MARK, mark_dir
     from ..guards import UnsafePath
-    from ..syncplan import empty_folders_left, plan_sync, record_sync
     if not (force or is_volume_root(volume) or (mark_dir(dest, roots) / CARD_MARK).exists()):
         mounted = ", ".join(str(m) for m in mount_points()) or "none found"
-        stop(f"{volume} doesn't look like a card: it isn't a mounted volume (mounted now: {mounted}) "
-             f"and no earlier `fourier sync` wrote to it. Give the card's mount point, or pass "
-             f"--force to sync into {dest} anyway.")
+        _stop(f"{volume} doesn't look like a card: it isn't a mounted volume (mounted now: {mounted}) "
+              f"and no earlier `fourier sync` wrote to it. Give the card's mount point, or pass "
+              f"--force to sync into {dest} anyway.")
     try:
         dest = str(check_card_dest(dest, volume, render_dir, delete, device_id, roots))
     except UnsafePath as e:
-        stop(str(e))
+        _stop(str(e))
     if dev.locks and not marker.get("release") and not preview:
         why = (f"{render_dir} is a preview of the master, with no release. Songs on the "
                f"{dev.name} load samples by path, and the next build can move a preview's paths; "
                f"a release keeps them (`{_render_hint(dev, device_id)}`).")
         if delete:
-            stop(f"{why} --delete would remove the files a song loads once a preview moved them. "
-                 f"Nothing was copied: sync a release's render, or pass --preview to sync this "
-                 f"one with --delete.")
+            _stop(f"{why} --delete would remove the files a song loads once a preview moved them. "
+                  f"Nothing was copied: sync a release's render, or pass --preview to sync this "
+                  f"one with --delete.")
         console.print(f"WARNING: {why}", style="yellow", markup=False, highlight=False,
                       soft_wrap=True)
     if not dry_run:
+        from ._app import hold_home
         hold_home(outputs=(dest,))     # a second sync to this card stops
+    s.dest, s.roots = dest, roots
+
+
+def _plan(s: _Sync) -> None:
+    """What the sync copies, keeps and deletes (plan_sync), or a stop before anything is
+    copied; sets plan."""
+    from ..guards import UnsafePath
+    from ..syncplan import plan_sync
     try:
-        plan = plan_sync(device_id, render_dir, marker["files"], dest, volume, delete=delete,
-                         overwrite_changed=overwrite_changed, protected=marker.get("missing") or (),
-                         log=lambda m: console.print(m, markup=False, highlight=False, soft_wrap=True),
-                         roots=roots, bank_sets=dev.bank_sets)
+        s.plan = plan_sync(s.device_id, s.render_dir, s.marker["files"], s.dest, s.volume,
+                           delete=s.delete, overwrite_changed=s.overwrite_changed,
+                           protected=s.marker.get("missing") or (),
+                           log=lambda m: console.print(m, markup=False, highlight=False, soft_wrap=True),
+                           roots=s.roots, bank_sets=s.dev.bank_sets)
     except UnsafePath as e:
-        stop(f"{e}. Nothing was copied.")
-    console.print(f"Copying {render_dir} -> {dest}{' (dry run)' if dry_run else ''} ...",
-                  markup=False, highlight=False, soft_wrap=True)
-    if dry_run:
-        lines = [f">f {r}" for r in plan.copy] + [f"*deleting {r}" for r in plan.delete]
-        if delete or plan.delete:       # the folders the real run removes once they're empty
-            lines += [f"*deleting {d}/" for d in empty_folders_left(
-                dest, plan.delete + plan.gone, roots, removable=plan.removable, dry=True,
-                swept=plan.junk())]
-        console.print("\n".join(lines)[-2000:] or "nothing to copy", markup=False, highlight=False)
-        _sync_report(plan, again, dry_run=True)
-        return
-    _os.makedirs(dest, exist_ok=True)
+        _stop(f"{e}. Nothing was copied.")
+
+
+def _show_dry_run(s: _Sync) -> None:
+    """--dry-run: the files the sync would copy and delete, the folders that leaves empty,
+    and the files it would leave on the card."""
+    from ..syncplan import empty_folders_left
+    plan, dest, roots = s.plan, s.dest, s.roots
+    lines = [f">f {r}" for r in plan.copy] + [f"*deleting {r}" for r in plan.delete]
+    if s.delete or plan.delete:       # the folders the real run removes once they're empty
+        lines += [f"*deleting {d}/" for d in empty_folders_left(
+            dest, plan.delete + plan.gone, roots, removable=plan.removable, dry=True,
+            swept=plan.junk())]
+    console.print("\n".join(lines)[-2000:] or "nothing to copy", markup=False, highlight=False)
+    _sync_report(plan, s.again, dry_run=True)
+
+
+def _record_before_copying(s: _Sync) -> None:
+    """Records the sync on the card before anything is copied (record_sync)."""
+    import os as _os
+    from ..syncplan import record_sync
+    _os.makedirs(s.dest, exist_ok=True)
     # recorded before copying: a copy that stops half way leaves every file Fourier wrote
     # known, and each one as it was or as rendered
-    record_sync(plan)
+    record_sync(s.plan)
     from ._app import stop_note
     stop_note(f"Some files are on the card and some aren't yet: run the same `fourier sync "
-              f"{device_id}` again to finish before you eject it.")
+              f"{s.device_id}` again to finish before you eject it.")
+
+
+def _copy_and_delete(s: _Sync) -> None:
+    """Copies the render's files onto the card, each through a temporary file and never
+    outside the card folder, then deletes the plan's; a copy that fails stops the sync."""
+    import os as _os
+    from ..card import CARD_TMP, remove_card_file
+    from ..guards import UnsafePath
+    from ..platforms import copy_file_whole
+    plan, dest, render_dir = s.plan, s.dest, s.render_dir
     try:
         for rel in plan.copy:
             copy_file_whole(_os.path.join(render_dir, rel),     # over the card's spelling of it
@@ -433,27 +529,54 @@ def sync(device_id, volume, render_dir, delete, dry_run, force, overwrite_change
         for rel in plan.delete:         # (one already gone is done)
             remove_card_file(_os.path.join(dest, rel))
     except UnsafePath as e:
-        stop(str(e))
+        _stop(str(e))
     except OSError as e:
         from ._app import say_unwritable
-        if say_unwritable(f"fourier sync {device_id}", e):
+        if say_unwritable(f"fourier sync {s.device_id}", e):
             raise SystemExit(1) from None
-        stop(f"copy failed: {e}")
+        _stop(f"copy failed: {e}")
+
+
+def _sweep(s: _Sync) -> None:
+    """Removes the twins, .DS_Store files and stopped copies of Fourier's (plan.junk), and the
+    folders this delete, or one that stopped, left empty; sets junk."""
+    import os as _os
+    from ..card import remove_card_file
+    from ..syncplan import empty_folders_left
+    plan, dest = s.plan, s.dest
     junk = 0
     for rel in plan.junk():             # Fourier's folders, banks and sets, and their twins
         junk += remove_card_file(_os.path.join(dest, rel))
-    if delete or plan.delete:   # the folders this delete, or one that stopped, left empty
-        empty_folders_left(dest, plan.delete + plan.gone, roots, removable=plan.removable)
-    is_audio = lambda f: f.lower().endswith((".wav", ".aif", ".aiff")) and not f.startswith(".")
-    n_src = sum(1 for r in plan.rendered if is_audio(_os.path.basename(r)))
-    n_dst = sum(1 for r in plan.scope_files() if is_audio(_os.path.basename(r)))
+    if s.delete or plan.delete:   # the folders this delete, or one that stopped, left empty
+        empty_folders_left(dest, plan.delete + plan.gone, s.roots, removable=plan.removable)
+    s.junk = junk
+
+
+def _is_audio(f) -> bool:
+    return f.lower().endswith((".wav", ".aif", ".aiff")) and not f.startswith(".")
+
+
+def _count_audio(s: _Sync) -> tuple[str, bool]:
+    """The line that counts the audio files on the card and in the render, and whether the
+    card is short of them: fewer than the render has, or, with --delete, more than it has
+    besides the ones the sync kept."""
+    import os as _os
+    plan = s.plan
+    n_src = sum(1 for r in plan.rendered if _is_audio(_os.path.basename(r)))
+    n_dst = sum(1 for r in plan.scope_files() if _is_audio(_os.path.basename(r)))
     left = sum(1 for r in plan.kept_extra + plan.locked + plan.differ
-               if r not in plan.rendered and is_audio(_os.path.basename(r)))
-    msg = f"{n_dst} audio files on the card, {n_src} in the render" + _card_extras(plan, is_audio) \
-        + (f"; removed {junk} '._' / .DS_Store files" if junk else "")
-    record_sync(plan, done=True)          # what the card folder now holds of Fourier's
+               if r not in plan.rendered and _is_audio(_os.path.basename(r)))
+    msg = f"{n_dst} audio files on the card, {n_src} in the render" + _card_extras(plan, _is_audio) \
+        + (f"; removed {s.junk} '._' / .DS_Store files" if s.junk else "")
+    return msg, n_dst < n_src or (s.delete and n_dst != n_src + left)
+
+
+def _report(s: _Sync, msg: str, short: bool) -> None:
+    """Says what the sync did and what it left on the card; exits 1 when the card is short of
+    the render's files or doesn't hold what the render has (_sync_report)."""
+    plan = s.plan
     console.print(plan.summary(), markup=False, highlight=False)
-    if n_dst < n_src or (delete and n_dst != n_src + left):
+    if short:
         console.print(f"[red]{msg}[/red]")
         raise SystemExit(1)
     if not (plan.kept or plan.conflicts or plan.unknown or plan.differ or plan.kept_extra or plan.locked
@@ -461,10 +584,9 @@ def sync(device_id, volume, render_dir, delete, dry_run, force, overwrite_change
         console.print(f"[green]{msg}[/green]. Eject the card before removing it.")
         return
     console.print(f"[green]{msg}[/green].")
-    if _sync_report(plan, again):
+    if _sync_report(plan, s.again):
         raise SystemExit(1)
     console.print("Eject the card before removing it.")
-
 
 def _card_extras(plan, is_audio) -> str:
     """Why the card holds more audio files than the render: those the render doesn't have,

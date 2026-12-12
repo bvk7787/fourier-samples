@@ -1700,3 +1700,35 @@ def test_an_unwritable_place_is_named_by_the_nearest_folder_there(tmp_path, err,
     err.filename = "Kick.wav"                  # no folder to name: the error as it is
     assert unwritable(err) is None
     assert unwritable(OSError(28, "No space left on device", str(tmp_path))) is None
+
+
+def _counted(env, rendered, on_card, delete=False, junk=0, kept_extra=(), known=()):
+    """sync's _count_audio on a new card folder holding on_card, for a render of rendered."""
+    from fourier.cli import releases as rel
+    vol = env.tmp / f"CARD{len(list(env.tmp.glob('CARD*')))}"
+    card = vol / "Samples" / "Fourier"
+    for f in on_card:
+        (card / f).parent.mkdir(parents=True, exist_ok=True)
+        (card / f).write_bytes(b"x")
+    card.mkdir(parents=True, exist_ok=True)
+    plan = syncplan.SyncPlan("m8_tracker", env.tmp / "r", card, vol, {f: [1, "x"] for f in rendered},
+                             delete)
+    plan.kept_extra, plan.known = list(kept_extra), set(known)
+    return rel._count_audio(rel._Sync("m8_tracker", str(vol), None, delete, False, False, False,
+                                      False, plan=plan, junk=junk))
+
+
+def test_the_audio_count_says_when_the_card_is_short_of_the_render(env):
+    """The count a sync ends with: fewer audio files on the card than in the render fails, and
+    so, with --delete, does any the sync didn't keep on purpose; dotfiles and other files
+    don't count."""
+    assert _counted(env, ["K/a.wav", "K/b.aif"], ["K/a.wav", "K/b.aif", "K/notes.txt", "K/.c.wav"],
+                    junk=3) == ("2 audio files on the card, 2 in the render; removed 3 '._' / "
+                                ".DS_Store files", False)
+    msg, short = _counted(env, ["K/a.wav", "K/c.wav"], ["K/a.wav"])
+    assert short and msg == "1 audio files on the card, 2 in the render", msg
+    msg, short = _counted(env, ["K/a.wav"], ["K/a.wav", "K/mine.wav"], delete=True)
+    assert short and "(1 the render doesn't have: 1 that isn't Fourier's)" in msg, msg
+    msg, short = _counted(env, ["K/a.wav"], ["K/a.wav", "K/old.wav"], delete=True, kept_extra=["K/old.wav"],
+                          known=["K/old.wav"])
+    assert not short and "(1 the render doesn't have: 1 an earlier sync wrote)" in msg, msg
