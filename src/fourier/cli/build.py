@@ -1347,13 +1347,21 @@ def _sync_into(build_dir, out_dir) -> dict:
         _link_or_copy(src, tmp)
         _os.replace(tmp, dst)
 
-    for root, _dirs, files in _os.walk(build_dir):
+    for root, dirs, files in _os.walk(build_dir):
         rel_root = _os.path.relpath(root, build_dir)
         odir = _os.path.join(out_dir, rel_root)
         _os.makedirs(odir, exist_ok=True)
         # names on disk by lowercase: APFS (and FAT32) fold case, so "kick.wav" replacing
         # "Kick.wav" would otherwise match the old file and then be deleted as dropped
         actual = {x.lower(): x for x in _os.listdir(odir)}
+        for d in dirs:
+            # a folder renamed only in case takes the new name: makedirs would find "fam" as
+            # the old "Fam", and the clean-up below delete the files put in it as Fam's
+            old, new = _os.path.join(odir, actual.get(d.lower(), d)), _os.path.join(odir, d)
+            if old != new and _os.path.isdir(old) and not _os.path.islink(old) and (
+                    not _os.path.lexists(new) or _os.path.samefile(old, new)):
+                _os.rename(old, new)
+                actual[d.lower()] = d
         for f in files:
             rel = _os.path.normpath(_os.path.join(rel_root, f))
             if rel in (SWAP_MARK, SWAP_MARK + ".tmp"):
