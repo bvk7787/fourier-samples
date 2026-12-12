@@ -892,7 +892,7 @@ def _ready_picks(b: _Category) -> None:
     # export): a read that starts a cloud drive's download can fail and fall back to a
     # verbatim copy or skip a check, so two builds of one library could differ. A pick
     # that won't download stops the build before anything is written.
-    from ...safety import ensure_local
+    from ...guards import ensure_local
     b.n_cloud += ensure_local([rec[i]["path"] for c in clusters for i in c["_pick"]],
                               log=lambda m: log(f"{category}: {m}"))
     if kroot.is_dir():

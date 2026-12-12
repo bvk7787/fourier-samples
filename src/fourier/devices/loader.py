@@ -133,7 +133,7 @@ class DeviceProfile:
     roots: list[str] | None = None
     shown_name_length: int | None = None  # the characters of a name the device shows
     bank_sets: bool = False           # the Squid Salmple's bank sets (packs/squid.py), synced
-    #                                   into the bank set and bank folders a sync made (safety.py)
+    #                                   into the bank set and bank folders a sync made (syncplan.py)
     # audio
     sample_rate: int = 44100
     bit_depth: int = 16

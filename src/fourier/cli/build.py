@@ -13,7 +13,7 @@ from rich.table import Table
 
 from ._app import console, main, say_plain, tools
 from ..places import master_dir as _master_dir
-from ..safety import CloudOnlySources, rmtree_own, unwritable
+from ..guards import CloudOnlySources, rmtree_own, unwritable
 
 # ---------------------------------------------------------------------------
 # fourier build: scan, analyze, curate CATEGORY/family/file trees, verify
@@ -1025,7 +1025,7 @@ def _check_build_target(out_dir):
     <out>.prev sit beside the path as given (a symlinked master keeps them where they were)
     and must be clear too. Returns the path to build into; exits 1 on anything unsafe."""
     import os as _os
-    from ..safety import UnsafePath, check_clear, check_master_contents, check_master_dir
+    from ..guards import UnsafePath, check_clear, check_master_contents, check_master_dir
     given = _os.path.abspath(_os.path.expanduser(str(out_dir))).rstrip("/\\") or str(out_dir)
     try:
         real = check_master_dir(given)
@@ -1104,7 +1104,7 @@ def _build_files(build_dir) -> list[str]:
     every file in it when it has no manifest to read): what its swap mark records when the
     swap begins."""
     import os as _os
-    from ..safety import UnsafePath, master_known_files
+    from ..guards import UnsafePath, master_known_files
     try:
         known = master_known_files(build_dir)
     except UnsafePath:                      # no manifest to read: every file it holds
@@ -1123,7 +1123,7 @@ def _missing_from_build(build_dir, out_dir=None) -> list[str]:
     files a build writes beside them (a category's _manifest.json, CHANGELOG.md, loops.csv,
     phrases.csv) that the master out_dir holds and the build doesn't."""
     import os as _os
-    from ..safety import master_known_files
+    from ..guards import master_known_files
     listed = (_read_swap_mark(build_dir) or {}).get("files")
     if isinstance(listed, list):
         return sorted(k for k in listed if isinstance(k, str)
@@ -1280,7 +1280,7 @@ def _swap_in(build_dir, out_dir, resume=None):
     if _os.path.exists(_os.path.join(out_dir, "manifest.json")):
         # files the user added since the build started would be deleted below; a swap that
         # stopped half way leaves files of the old master (.prev) and the new build (.next)
-        from ..safety import UnsafePath, check_master_contents
+        from ..guards import UnsafePath, check_master_contents
         try:
             check_master_contents(out_dir, also=(prev, build_dir) if resume == "sync" else ())
         except UnsafePath as e:

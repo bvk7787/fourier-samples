@@ -328,8 +328,8 @@ def said(ctx, e: Exception) -> None:
 
 def say_unwritable(cmd: str, e: BaseException) -> bool:
     """For a permission error or a read-only drive: one plain line naming the folder, and what
-    to do (safety.unwritable). False, saying nothing, for any other error."""
-    from ..safety import unwritable
+    to do (guards.unwritable). False, saying nothing, for any other error."""
+    from ..guards import unwritable
     plain = unwritable(e)
     if not plain:
         return False

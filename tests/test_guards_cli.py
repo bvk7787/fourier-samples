@@ -11,7 +11,8 @@ from types import SimpleNamespace
 import pytest
 from click.testing import CliRunner
 
-from fourier import safety
+from fourier import card as cardmod
+from fourier import guards, safety, syncplan
 from fourier.cli import main
 from fourier.packs import manifests
 
@@ -165,8 +166,8 @@ def test_build_refuses_the_library(env):
 
 def test_build_refuses_the_library_spelled_in_another_case(env, monkeypatch):
     from tests.test_safety import _ci_stat
-    monkeypatch.setattr(safety, "_stat", _ci_stat)            # as APFS and FAT compare names
-    monkeypatch.setattr(safety, "_case_insensitive", lambda d: True)
+    monkeypatch.setattr(guards, "_stat", _ci_stat)            # as APFS and FAT compare names
+    monkeypatch.setattr(guards, "_case_insensitive", lambda d: True)
     res = _run(env, "build", "KICKS", "--out", str(env.home / "music" / "SAMPLES" / "Curated"))
     assert res.exit_code == 1 and "a library folder" in _flat(res.output), res.output
     assert not (env.home / "music" / "SAMPLES" / "Curated").exists()   # case-insensitive disks too
@@ -728,7 +729,7 @@ def test_a_twin_gone_or_listed_decomposed_is_swept_without_a_stop(env, no_rsync,
     def listed(path="."):                       # the card lists the folder's names decomposed
         names = listdir(path)
         return [unicodedata.normalize("NFD", n) for n in names] if Path(path) == fam else names
-    monkeypatch.setattr(safety.os, "listdir", listed)
+    monkeypatch.setattr(cardmod.os, "listdir", listed)
     res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r), "--preview")
     assert res.exit_code == 0, res.output
     assert not (fam / "._Caf\u00e9.wav").exists() and (fam / "Caf\u00e9.wav").is_file()
@@ -962,7 +963,7 @@ def test_resyncing_an_unchanged_render_reads_no_card_file(env, no_rsync, monkeyp
     r, vol, card = _synced(env)
     hashed = []
     real = safety.md5_file
-    monkeypatch.setattr(safety, "md5_file", lambda p: (hashed.append(p), real(p))[1])
+    monkeypatch.setattr(syncplan, "md5_file", lambda p: (hashed.append(p), real(p))[1])
     res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r), "--delete", "--preview")
     assert res.exit_code == 0 and hashed == [], (res.output, hashed)
 
@@ -1014,7 +1015,7 @@ def test_a_card_an_older_version_synced_is_checked_by_hashing(env, no_rsync, mon
     assert (card / "01_KICKS" / "b.wav").read_bytes() == b"01_KICKS/b.wav"     # asked: replaced too
     hashed = []
     real = safety.md5_file
-    monkeypatch.setattr(safety, "md5_file", lambda p: (hashed.append(p), real(p))[1])
+    monkeypatch.setattr(syncplan, "md5_file", lambda p: (hashed.append(p), real(p))[1])
     res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r))
     assert res.exit_code == 0 and hashed == [] and "Checking" not in res.output, res.output
 
@@ -1058,7 +1059,7 @@ def _stop_before_the_last_record(monkeypatch):
         if done:
             raise KeyboardInterrupt
         real(plan, done)
-    monkeypatch.setattr(safety, "record_sync", stop)
+    monkeypatch.setattr(syncplan, "record_sync", stop)
 
 
 def test_a_copy_that_stopped_leaves_no_trusted_record(env, no_rsync, monkeypatch):
@@ -1096,7 +1097,7 @@ def test_a_delete_that_stopped_has_its_folders_removed_next_time(env, no_rsync, 
     (card / "MySongs").mkdir()
     r = _render(env, files=("01_KICKS/a.wav",))
     with monkeypatch.context() as mp:                   # stopped after its deletes
-        mp.setattr(safety, "empty_folders_left", lambda *a: (_ for _ in ()).throw(KeyboardInterrupt()))
+        mp.setattr(syncplan, "empty_folders_left", lambda *a: (_ for _ in ()).throw(KeyboardInterrupt()))
         assert _run(env, "sync", "m8_tracker", str(vol), "--from", str(r), "--delete", "--preview").exit_code != 0
     assert not (card / "02_SNARES" / "c.wav").exists()
     res = _run(env, "sync", "m8_tracker", str(vol), "--from", str(r), "--delete", "--preview")
@@ -1232,7 +1233,7 @@ def test_sync_delete_removes_only_the_folders_it_emptied(env, no_rsync):
 
 
 def test_sync_keeps_its_record_only_through_record_sync(env, no_rsync, monkeypatch):
-    """The real sync makes its card record in safety.record_sync, before copying and after,
+    """The real sync makes its card record in syncplan.record_sync, before copying and after,
     so the tests of record_sync test what sync does."""
     calls, inside = [], []
     real_sync, real_card = safety.record_sync, safety.record_card
@@ -1248,8 +1249,8 @@ def test_sync_keeps_its_record_only_through_record_sync(env, no_rsync, monkeypat
     def spy_card(*a, **k):
         assert inside, "a card record made outside record_sync"
         real_card(*a, **k)
-    monkeypatch.setattr(safety, "record_sync", spy_sync)
-    monkeypatch.setattr(safety, "record_card", spy_card)
+    monkeypatch.setattr(syncplan, "record_sync", spy_sync)
+    monkeypatch.setattr(syncplan, "record_card", spy_card)
     r, vol, card = _synced(env)
     assert calls == [False, True]
     assert safety.synced_files("m8_tracker", card, vol) == {"01_KICKS/a.wav", "01_KICKS/b.wav"}
@@ -1486,12 +1487,12 @@ def test_a_release_publish_cant_record_is_never_put_in_place(env, monkeypatch):
 
     def damaged(path, version):
         raise safety.UnsafePath("the record is damaged")
-    monkeypatch.setattr(safety, "record_release_path", damaged)
+    monkeypatch.setattr(guards, "record_release_path", damaged)
     res = _run(env, "publish", "--from", str(m))
     rel = env.pub / "releases"
     assert res.exit_code == 1 and "v2 wasn't put in place" in _flat(res.output), res.output
     assert not (rel / "v2").exists() and (rel / "LATEST.txt").read_text() == "v1\n"
-    monkeypatch.setattr(safety, "record_release_path", real)
+    monkeypatch.setattr(guards, "record_release_path", real)
     assert _run(env, "publish", "--from", str(m)).exit_code == 0
     assert (rel / "v2").is_dir() and (rel / "LATEST.txt").read_text() == "v2\n"
     assert [e["version"] for e in json.loads(safety.published_record().read_text())["releases"]][-1] == "v2"
@@ -1699,3 +1700,35 @@ def test_an_unwritable_place_is_named_by_the_nearest_folder_there(tmp_path, err,
     err.filename = "Kick.wav"                  # no folder to name: the error as it is
     assert unwritable(err) is None
     assert unwritable(OSError(28, "No space left on device", str(tmp_path))) is None
+
+
+def _counted(env, rendered, on_card, delete=False, junk=0, kept_extra=(), known=()):
+    """sync's _count_audio on a new card folder holding on_card, for a render of rendered."""
+    from fourier.cli import releases as rel
+    vol = env.tmp / f"CARD{len(list(env.tmp.glob('CARD*')))}"
+    card = vol / "Samples" / "Fourier"
+    for f in on_card:
+        (card / f).parent.mkdir(parents=True, exist_ok=True)
+        (card / f).write_bytes(b"x")
+    card.mkdir(parents=True, exist_ok=True)
+    plan = syncplan.SyncPlan("m8_tracker", env.tmp / "r", card, vol, {f: [1, "x"] for f in rendered},
+                             delete)
+    plan.kept_extra, plan.known = list(kept_extra), set(known)
+    return rel._count_audio(rel._Sync("m8_tracker", str(vol), None, delete, False, False, False,
+                                      False, plan=plan, junk=junk))
+
+
+def test_the_audio_count_says_when_the_card_is_short_of_the_render(env):
+    """The count a sync ends with: fewer audio files on the card than in the render fails, and
+    so, with --delete, does any the sync didn't keep on purpose; dotfiles and other files
+    don't count."""
+    assert _counted(env, ["K/a.wav", "K/b.aif"], ["K/a.wav", "K/b.aif", "K/notes.txt", "K/.c.wav"],
+                    junk=3) == ("2 audio files on the card, 2 in the render; removed 3 '._' / "
+                                ".DS_Store files", False)
+    msg, short = _counted(env, ["K/a.wav", "K/c.wav"], ["K/a.wav"])
+    assert short and msg == "1 audio files on the card, 2 in the render", msg
+    msg, short = _counted(env, ["K/a.wav"], ["K/a.wav", "K/mine.wav"], delete=True)
+    assert short and "(1 the render doesn't have: 1 that isn't Fourier's)" in msg, msg
+    msg, short = _counted(env, ["K/a.wav"], ["K/a.wav", "K/old.wav"], delete=True, kept_extra=["K/old.wav"],
+                          known=["K/old.wav"])
+    assert not short and "(1 the render doesn't have: 1 an earlier sync wrote)" in msg, msg

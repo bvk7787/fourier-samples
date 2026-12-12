@@ -405,7 +405,7 @@ def pool_listed(name: str, is_dir: bool) -> bool:
     a WAV whose name doesn't start with a dot. Research: macOS writes a '._' twin beside every
     file it puts on FAT, and whether the Squid lists those is unknown; counting them would
     stop a sync on most sticks a Mac wrote, so they don't count and hidden-wav warns about
-    them instead. The sync's 256-entry check (safety._pool_limit) counts with this too."""
+    them instead. The sync's 256-entry check (syncplan._pool_limit) counts with this too."""
     return not name.startswith(".") and (is_dir or name.casefold().endswith(".wav"))
 
 

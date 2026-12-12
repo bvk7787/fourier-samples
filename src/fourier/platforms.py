@@ -179,7 +179,8 @@ def copy_file_whole(src, dst, tmp_suffix: str = ".fourier-tmp", inside=None) -> 
     src, dst = Path(src), Path(dst)
 
     def check(folder):
-        from .safety import UnsafePath, inside_card
+        from .card import inside_card
+        from .guards import UnsafePath
         while not os.path.lexists(folder) and folder.parent != folder:
             folder = folder.parent
         if not inside_card(folder, inside):

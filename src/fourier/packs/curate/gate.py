@@ -211,7 +211,7 @@ def _exported_seconds(path, category):
     import soundfile as sf
     from ..curate_config import CATEGORIES as _CATS
     cfg = _CATS[category]
-    from ...safety import ensure_local
+    from ...guards import ensure_local
     ensure_local([path])                 # a cloud-only file is downloaded before it's read
     try:
         data, sr = sf.read(path, always_2d=False)
