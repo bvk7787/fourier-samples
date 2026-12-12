@@ -9,6 +9,7 @@ import click
 
 from ..db.session import session_scope
 from rich import box
+from rich.console import JustifyMethod
 from rich.table import Table
 
 from ._app import console, main, say_plain, tools
@@ -1480,8 +1481,10 @@ def _dry_run(cats):
         console.print("Can't size the master before the first scan: no audio files found in the "
                       "library folders yet (the budgets below are the style's).", highlight=False)
     t = Table(title="fourier build --dry-run", box=box.SIMPLE)
-    for col, j in (("Category", "left"), ("Budget", "right"), ("MB", "right"),
-                   ("Home samples", "right"), ("", "left")):
+    cols: tuple[tuple[str, JustifyMethod], ...] = (
+        ("Category", "left"), ("Budget", "right"), ("MB", "right"), ("Home samples", "right"),
+        ("", "left"))
+    for col, j in cols:
         t.add_column(col, justify=j)
     for r in p["rows"]:
         h = r["homes"]
