@@ -25,6 +25,7 @@ change the CLI or the config).
 
 ### Fixed
 
+- A setting of the wrong kind ends in one plain line that says what to change, where some crashed with a bug-report file: `size = "5GB"` with every category off or weighted 0, a number in `sources.favor`, a `sources.home` that isn't a table, an infinite weight. `vendor_max = true` and a category weight above 1000 now stop, and `size = "auto"` stops on a device profile that doesn't load, where it sized the master for the other devices.
 - The Squid's break banks covered the tempos in the master's order, so the 99-bank cap could leave out the 170s, and a tempo's odd break was dropped without a word. `F-Brk` gives every tempo a bank before any gets two, numbers its banks in tempo order, puts an odd break with a near tempo or alone, and says how many breaks didn't fit.
 - `fourier sync` stops, before it copies anything, when a folder on the card it would write into is a link to a folder elsewhere: it wrote through the link and replaced files off the card.
 - `fourier build` keeps the dot folders and dot files you keep in the master, such as `.git`, `.stfolder` or `.gitignore`: putting a new build in place deleted them. It still clears the `.DS_Store` and `._` files macOS leaves.

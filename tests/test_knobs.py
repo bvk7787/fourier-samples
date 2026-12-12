@@ -210,3 +210,59 @@ def test_devices_size_the_names_for_the_tightest_path(known, tmp_path, monkeypat
     assert got["curate_config.STEM_MAX"] + got["curate_config.FAMILY_NAME_MAX"] == room
     with pytest.raises(ConfigError):
         knobs.apply({"devices": ["walkman"]}, known)
+
+
+def test_a_size_with_no_budgets_to_scale_says_what_to_change(known):
+    """Every category off or weighted 0 leaves nothing to scale to a card size: one plain
+    line, where it divided by zero."""
+    every = known["curate_config.CATEGORY_ORDER"]
+    for cats in ({c: "off" for c in every}, {c: 0 for c in every}):
+        with pytest.raises(ConfigError, match="no category has a budget to scale"):
+            knobs.apply({"categories": cats, "size": "5GB"}, known)
+    assert knobs._scaled({"KICKS": 0, "PADS": 0}, 100) == {"KICKS": 0, "PADS": 0}
+
+
+def test_sources_take_only_text_patterns_and_a_numeric_share(known):
+    for favor in ([1], ["ok", 2], 5, 0, True, False, "", {"a": "b"}, [""], ["  "]):
+        with pytest.raises(ConfigError, match="sources.favor"):
+            knobs.apply({"sources": {"favor": favor}}, known)
+    for home in (["KICKS"], "KICKS", 3, 0, False):
+        with pytest.raises(ConfigError, match="sources.home"):
+            knobs.apply({"sources": {"home": home}}, known)
+    for share in (True, False, "0.5", float("nan"), float("inf")):
+        with pytest.raises(ConfigError, match="vendor_max"):
+            knobs.apply({"sources": {"vendor_max": share}}, known)
+
+
+def test_a_weight_is_a_finite_number(known):
+    for w in (float("inf"), float("nan"), -1):
+        with pytest.raises(ConfigError, match="off, on or a weight"):
+            knobs.apply({"categories": {"VOX": w}}, known)
+
+
+def test_a_size_too_big_to_count_says_so(known):
+    with pytest.raises(ConfigError, match="size"):
+        knobs.apply({"size": "9" * 400 + "GB"}, known)
+
+
+def test_a_device_profile_that_doesnt_load_stops_size_auto(known, tmp_path, monkeypatch):
+    """size = "auto" sizes for the smallest card among the devices: a profile it can't read
+    stops with its name, where it was left out and the master sized for the others."""
+    from fourier import places
+    from fourier.devices import loader as L
+    cfg = tmp_path / "fourier.toml"
+    cfg.write_text('devices = ["m8_tracker", "digitakt_2"]\n')
+    monkeypatch.setenv("FOURIER_CONFIG", str(cfg))
+    places.reset()
+    real = L.DeviceLoader.load
+
+    def load(self, device_id, *a, **kw):
+        if device_id == "digitakt_2":
+            raise L.DeviceProfileError("digitakt_2.yaml: storage_mb 'lots': a number of MB above 0 (or null)")
+        return real(self, device_id, *a, **kw)
+    monkeypatch.setattr(L.DeviceLoader, "load", load)
+    try:
+        with pytest.raises(ConfigError, match=r"digitakt_2.*storage_mb 'lots'"):
+            knobs.storage_limit_mb(known)
+    finally:
+        places.reset()
