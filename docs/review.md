@@ -7,9 +7,9 @@ is made", has the steps; this is the review part in detail.
 ## Every change is a pull request
 
 Nothing is pushed to `main` directly, the maintainer's changes included. A change is a branch
-and a pull request, and it merges only when CI's three checks pass: `gate` (ruff, mypy, the
-fast tests, the synthetic golden), `acceptance` (every line of [acceptance.md](acceptance.md))
-and `package` (the wheel installs and runs). No admin bypass.
+and a pull request, and it merges only when CI's four checks pass: `gate` (ruff, mypy, the
+fast tests, the synthetic golden), `acceptance` (every line of [acceptance.md](acceptance.md)),
+`macos` (the disk-sensitive tests on APFS) and `package` (the wheel installs and runs). No admin bypass.
 
 The pull request body says what changed and why, the lines added and removed, how it was
 tested (the commands and their output), the risk, and how to revert it.
@@ -27,7 +27,8 @@ ones where a bug costs something that can't be rebuilt: a device's audio, a rele
 user's master, or the database's analysis. A change to verify, which gates the swap and
 publish, is proven by `tests/test_verify_boundary.py` and `tests/test_verify_mutations.py`.
 Before a change to sync merges, `scripts/real_card_check.sh` runs its scenarios on real FAT32
-and exFAT disk images on a Mac, and its output goes in the pull request.
+and exFAT disk images on a Mac, and its output goes in the pull request. CI's `macos` check
+covers APFS only.
 
 ## Finders and verifiers
 
