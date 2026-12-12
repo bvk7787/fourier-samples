@@ -260,6 +260,46 @@ def plan_sync(device_id: str, render_dir, rendered: dict, dest, volume, delete: 
     roots, only the card's files inside them are looked at, and the render must hold no other,
     except bank folders with bank_sets (plan_banks). A file it would copy into a folder on the
     card that's a link stops the sync (check_no_linked_folders)."""
+    _check_render_names(device_id, rendered, roots, bank_sets)
+    plan = SyncPlan(device_id, render_dir, dest, volume, rendered, delete, roots)
+    on_card = card_files(dest, roots)
+    # a card's file system usually ignores case: a render's "Kick.wav" is the card's "kick.wav",
+    # and its record can be under either spelling. Every name is compared through plan.key, and
+    # a folder or file is taken under the one spelling the card lists, so one file is never
+    # both the render's and an extra
+    tops = _folders(Path(dest))
+    fold = plan.fold = card.ignores_case(dest, list(on_card) + tops)
+    if bank_sets:
+        _bank_units(plan, rendered, on_card)
+    recs = _Records(plan, dest, on_card)
+    if plan.clean_banks:                        # a bank a sync made is one unit: hashed whole
+        _save_changed_banks(plan, on_card, recs)
+    folded = _by_key(on_card) if fold else {}
+    rendered = _skip_kept_banks(plan, rendered)
+    pairs = _pair_files(plan, dest, rendered, on_card, folded)
+    matched = {crel for _rel, crel in pairs if crel}
+    locked = {plan.key(k) for k in protected}   # the render's spellings, compared as the card does
+    extras = _extras(plan, rendered, on_card, matched, locked, delete)
+    stats = {k: on_card[k].stat() for k in sorted(matched | set(extras))}
+    _hash_old_records(recs, stats, log)
+    _sort_render_files(plan, pairs, stats, recs, overwrite_changed)
+    if delete:
+        plan.locked = sorted(k for k in set(on_card) - set(rendered) - matched if plan.key(k) in locked)
+    _sort_extras(plan, extras, stats, recs)
+    if delete:
+        saved = {plan.key(b) for b in plan.saved_banks}
+        plan.gone = sorted(k for k in plan.known if k not in on_card and name_key(k) not in folded
+                           and plan.key(bank_of(k) or "") not in saved)
+    check_no_linked_folders(dest, [plan.card_names.get(r, r) for r in plan.copy], plan.fold)
+    if bank_sets:
+        _set_limit(plan)
+        _pool_limit(plan)
+    return plan
+
+
+def _check_render_names(device_id: str, rendered: dict, roots, bank_sets: bool) -> None:
+    """Stop on a render holding a file outside the folders the device owns on the card
+    (roots; with bank_sets, bank folders too), or two files a card opens as one."""
     outside = sorted(r for r in rendered if not in_roots(r, roots) and not (bank_sets and bank_of(r)))
     if outside:
         raise UnsafePath(f"the render holds files outside the folders {device_id} owns on the "
@@ -273,134 +313,157 @@ def plan_sync(device_id: str, render_dir, rendered: dict, dest, volume, delete: 
         if other != rel:
             raise UnsafePath(f"the render holds {other} and {rel}, which a card can open as one "
                              f"file, so one would be written over the other: render it again")
-    plan = SyncPlan(device_id, render_dir, dest, volume, rendered, delete, roots)
-    on_card = card_files(dest, roots)
-    # a card's file system usually ignores case: a render's "Kick.wav" is the card's "kick.wav",
-    # and its record can be under either spelling. Every name is compared through plan.key, and
-    # a folder or file is taken under the one spelling the card lists, so one file is never
-    # both the render's and an extra
-    tops = _folders(Path(dest))
-    fold = plan.fold = card.ignores_case(dest, list(on_card) + tops)
-    if bank_sets:
-        _bank_units(plan, rendered, on_card)
-    folded = _by_key(on_card) if fold else {}
-    tables = [(t, _by_key(t) if fold else {})
-              for t in (plan.state, plan.pending, plan.old)]
-    sums: dict[str, str] = {}
 
-    def recs(rel) -> list:
+
+def _untouched(rec, st) -> bool:
+    """Whether a card file's size and mtime (st) are still the ones its record holds."""
+    return rec is not None and (st.st_size, int(st.st_mtime)) == (rec[0], rec[1])
+
+
+class _Records:
+    """What earlier syncs recorded for each card file (state, pending, old), found under the
+    card's spelling or, on a card that ignores case, another one it opens as the same file;
+    and the card files' md5s, each hashed at most once (sums). old_set: the files whose old
+    (format 2) record still has their size and time, which plan_sync fills before it sorts
+    the files."""
+
+    def __init__(self, plan: SyncPlan, dest, on_card: dict):
+        self.dest, self.on_card = dest, on_card
+        self.tables = [(t, _by_key(t) if plan.fold else {})
+                       for t in (plan.state, plan.pending, plan.old)]
+        self.old_set: set[str] = set()
+        self.sums: dict[str, str] = {}
+
+    def recs(self, rel) -> list:
         """The state, pending and old records of a card file: [state, pending, old], or None each."""
-        return [t[rel] if rel in t else t[k] if (k := _one_file(dest, rel, ft)) else None
-                for t, ft in tables]
+        return [t[rel] if rel in t else t[k] if (k := _one_file(self.dest, rel, ft)) else None
+                for t, ft in self.tables]
 
-    def untouched(rec, st) -> bool:
-        return rec is not None and (st.st_size, int(st.st_mtime)) == (rec[0], rec[1])
-
-    old_set: set[str] = set()
-
-    def card_md5(rel) -> str | None:
+    def card_md5(self, rel) -> str | None:
         """The card file's md5; None for a file whose one record is a format 2 one with its
         size or time moved: a change on the card, never read."""
-        state, pend, old = recs(rel)
-        if old is not None and state is None and pend is None and rel not in old_set:
+        state, pend, old = self.recs(rel)
+        if old is not None and state is None and pend is None and rel not in self.old_set:
             return None
-        if rel not in sums:
-            sums[rel] = md5_file(on_card[rel])
-        return sums[rel]
+        if rel not in self.sums:
+            self.sums[rel] = md5_file(self.on_card[rel])
+        return self.sums[rel]
 
-    def recorded_md5(rel, st) -> str | None:
+    def recorded_md5(self, rel, st) -> str | None:
         """The md5 a sync recorded for this card file, while its size and mtime are as
         recorded and no copy that stopped may have replaced it."""
-        state, pend, _old = recs(rel)
-        return state[2] if pend is None and untouched(state, st) else None
+        state, pend, _old = self.recs(rel)
+        return state[2] if pend is None and _untouched(state, st) else None
 
-    def as_written(rel, st) -> bool:
+    def as_written(self, rel, st) -> bool:
         """Whether the card file is, by its hash, what a sync wrote or what a copy that stopped
         meant to write."""
-        return any(r is not None and r[0] == st.st_size and card_md5(rel) == r[2] for r in recs(rel))
+        return any(r is not None and r[0] == st.st_size and self.card_md5(rel) == r[2]
+                   for r in self.recs(rel))
 
+
+def _save_changed_banks(plan: SyncPlan, on_card: dict, recs: _Records) -> None:
+    """Move each bank a sync made that holds a file no sync wrote unchanged from clean_banks
+    to saved_banks, and its files out of on_card: such a bank is kept whole."""
     banks = plan.clean_banks
-    if banks:                                   # a bank a sync made is one unit: hashed whole
-        inside = [k for k in on_card if bank_of(k) in banks]       # the card's spellings
-        for k in inside:
-            st = on_card[k].stat()
-            if recorded_md5(k, st) is None and not as_written(k, st):
-                plan.saved_banks.append(str(bank_of(k)))
-        plan.saved_banks = sorted(set(plan.saved_banks))
-        banks -= set(plan.saved_banks)
-        for k in inside:
-            if bank_of(k) in plan.saved_banks:
-                del on_card[k]
-        folded = _by_key(on_card) if fold else {}
+    inside = [k for k in on_card if bank_of(k) in banks]       # the card's spellings
+    for k in inside:
+        st = on_card[k].stat()
+        if recs.recorded_md5(k, st) is None and not recs.as_written(k, st):
+            plan.saved_banks.append(str(bank_of(k)))
+    plan.saved_banks = sorted(set(plan.saved_banks))
+    banks -= set(plan.saved_banks)
+    for k in inside:
+        if bank_of(k) in plan.saved_banks:
+            del on_card[k]
+
+
+def _skip_kept_banks(plan: SyncPlan, rendered: dict) -> dict:
+    """The render's files this sync writes: all but those in a bank kept whole (saved or the
+    user's) or in a set folder no sync made, which go to skipped. Sets plan.rendered to them."""
     kept = {plan.key(b) for b in plan.saved_banks + plan.user_banks}
     alien = {plan.key(s) for s in plan.foreign_sets}
     plan.skipped = sorted(r for r in rendered if plan.key(bank_of(r) or "") in kept
                           or plan.key(r.split("/")[0]) in alien)
     rendered = {k: v for k, v in rendered.items() if k not in set(plan.skipped)}
     plan.rendered = rendered
+    return rendered
+
+
+def _pair_files(plan: SyncPlan, dest, rendered: dict, on_card: dict, folded: dict) -> list:
+    """(render file, its card file in dest or None) for each file of the render, sorted;
+    sets plan.card_names, the card's spelling of each one it spells otherwise."""
     pairs = []                                  # (render file, card file or None)
     for rel in sorted(rendered):
         # another spelling is the render file's only when the card opens both as one file
         crel = rel if rel in on_card else _one_file(dest, rel, folded)
         pairs.append((rel, crel))
-    matched = {crel for _rel, crel in pairs if crel}
     plan.card_names = {rel: crel for rel, crel in pairs if crel and crel != rel}
-    locked = {plan.key(k) for k in protected}   # the render's spellings, compared as the card does
+    return pairs
+
+
+def _extras(plan: SyncPlan, rendered: dict, on_card: dict, matched: set, locked: set,
+            delete: bool) -> list[str]:
+    """The card files the render doesn't have that this sync may delete, sorted: with
+    delete, all but the locked ones; and, --delete or not, those of a bank the render has."""
     extras = sorted(k for k in set(on_card) - set(rendered) - matched
                     if plan.key(k) not in locked) if delete else []
     # a bank the render has is replaced whole: the files it no longer has go, --delete or not
-    renewed = {plan.key(b) for r in rendered if (b := bank_of(r))} & {plan.key(b) for b in banks}
+    renewed = {plan.key(b) for r in rendered if (b := bank_of(r))} & {plan.key(b) for b in plan.clean_banks}
     stale = sorted(k for k in set(on_card) - set(rendered) - matched
                    if plan.key(bank_of(k) or "") in renewed)
-    extras = sorted(set(extras) | set(stale))
-    stats = {k: on_card[k].stat() for k in sorted(matched | set(extras))}
-    old = [k for k in sorted(stats) if untouched(recs(k)[2], stats[k])]
-    old_set.update(old)
+    return sorted(set(extras) | set(stale))
+
+
+def _hash_old_records(recs: _Records, stats: dict, log) -> None:
+    """Hash the files whose format 2 record still has their size and time (recs.old_set), and
+    say so through log: they're hashed first, so the line is true."""
+    old = [k for k in sorted(stats) if _untouched(recs.recs(k)[2], stats[k])]
+    recs.old_set.update(old)
     if old and log:
         log(f"Checking the {len(old):,} files an older Fourier recorded on this card")
     for i, k in enumerate(old, 1):              # hashed first, so the line above is true
-        card_md5(k)
+        recs.card_md5(k)
         if log and i % 500 == 0 and i < len(old):
             log(f"  {i:,}/{len(old):,}")
 
+
+def _sort_render_files(plan: SyncPlan, pairs: list, stats: dict, recs: _Records,
+                       overwrite_changed: bool) -> None:
+    """Sort each render file into copy (and replaced), same, differ, kept, conflicts or
+    unknown, by what its card file holds."""
     for rel, crel in pairs:
-        size, md5 = rendered[rel][0], rendered[rel][1]
+        size, md5 = plan.rendered[rel][0], plan.rendered[rel][1]
         if crel is None:
             plan.copy.append(rel)
             continue
         st = stats[crel]
         if plan.key(crel) == plan.key(rel) and st.st_size == size and (
-                recorded_md5(crel, st) == md5 or card_md5(crel) == md5):
+                recs.recorded_md5(crel, st) == md5 or recs.card_md5(crel) == md5):
             plan.same.append(rel)                  # the render's bytes, recorded or hashed
             continue
-        if overwrite_changed or as_written(crel, st):
+        if overwrite_changed or recs.as_written(crel, st):
             plan.copy.append(rel)
             plan.replaced.append(rel)
             continue
-        if crel in old_set:
+        if crel in recs.old_set:
             plan.differ.append(rel)
             continue
-        found = [r for r in recs(crel) if r]
+        found = [r for r in recs.recs(crel) if r]
         if found:
             (plan.kept if any(r[2] == md5 for r in found) else plan.conflicts).append(rel)
         else:
             plan.unknown.append(rel)
-    if delete:
-        plan.locked = sorted(k for k in set(on_card) - set(rendered) - matched if plan.key(k) in locked)
+
+
+def _sort_extras(plan: SyncPlan, extras: list[str], stats: dict, recs: _Records) -> None:
+    """Sort the card files the render doesn't have into delete, when their bytes are a sync's,
+    or kept_extra."""
     for rel in extras:
-        if as_written(rel, stats[rel]):
+        if recs.as_written(rel, stats[rel]):
             plan.delete.append(rel)
         else:                                      # only a sync's own bytes are ever deleted
             plan.kept_extra.append(rel)
-    if delete:
-        saved = {plan.key(b) for b in plan.saved_banks}
-        plan.gone = sorted(k for k in plan.known if k not in on_card and name_key(k) not in folded
-                           and plan.key(bank_of(k) or "") not in saved)
-    check_no_linked_folders(dest, [plan.card_names.get(r, r) for r in plan.copy], plan.fold)
-    if bank_sets:
-        _set_limit(plan)
-        _pool_limit(plan)
-    return plan
 
 
 def _set_limit(plan: SyncPlan) -> None:
