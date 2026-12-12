@@ -1358,8 +1358,10 @@ def _sync_into(build_dir, out_dir) -> dict:
             # a folder renamed only in case takes the new name: makedirs would find "fam" as
             # the old "Fam", and the clean-up below delete the files put in it as Fam's
             old, new = _os.path.join(odir, actual.get(d.lower(), d)), _os.path.join(odir, d)
+            # (only where the disk shows both spellings as one folder: on a disk that keeps
+            # case they are two, and the clean-up removes the old one as before)
             if old != new and _os.path.isdir(old) and not _os.path.islink(old) and (
-                    not _os.path.lexists(new) or _os.path.samefile(old, new)):
+                    _os.path.lexists(new) and _os.path.samefile(old, new)):
                 _os.rename(old, new)
                 actual[d.lower()] = d
         for f in files:

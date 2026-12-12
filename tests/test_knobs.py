@@ -223,10 +223,10 @@ def test_a_size_with_no_budgets_to_scale_says_what_to_change(known):
 
 
 def test_sources_take_only_text_patterns_and_a_numeric_share(known):
-    for favor in ([1], ["ok", 2], 5, 0, True, False, "", {"a": "b"}, [""], ["  "]):
+    for favor in ([1], ["ok", 2], 5, True, " ", {"a": "b"}, [""], ["  "]):
         with pytest.raises(ConfigError, match="sources.favor"):
             knobs.apply({"sources": {"favor": favor}}, known)
-    for home in (["KICKS"], "KICKS", 3, 0, False):
+    for home in (["KICKS"], "KICKS", 3, True):
         with pytest.raises(ConfigError, match="sources.home"):
             knobs.apply({"sources": {"home": home}}, known)
     for share in (True, False, "0.5", float("nan"), float("inf")):
@@ -266,3 +266,22 @@ def test_a_device_profile_that_doesnt_load_stops_size_auto(known, tmp_path, monk
             knobs.storage_limit_mb(known)
     finally:
         places.reset()
+
+
+def test_an_empty_sources_entry_is_none(known, tmp_path, monkeypatch):
+    """An overlay's sources.home: or favor: with every line commented out is YAML's null: no
+    entries, as "" is for favor. A message never shows Python's None."""
+    for empty in ({"home": None}, {"favor": None}, {"favor": ""}, {"favor": []}, {"home": {}}):
+        assert knobs.apply({"sources": empty}, known) == []
+    monkeypatch.delenv(layers.ENV_CONFIG, raising=False)
+    monkeypatch.setattr(layers, "USER_CONFIG", tmp_path / "none.toml")
+    (tmp_path / "mine.yaml").write_text('sources:\n  home:\n    # "Acme Pads": PADS\n'
+                                        '  favor:\n    # - Acme\n')
+    (tmp_path / "fourier.toml").write_text('overlay = "mine.yaml"\n')
+    monkeypatch.chdir(tmp_path)
+    assert not {"curate_config.PACK_HOME", "curate_config.FAVORED_SOURCES"} & set(layers.resolve().values)
+    for doc in ({"tempo": None}, {"size": None}, {"vendors": None}, {"categories": {"VOX": None}},
+                {"sources": {"vendor_max": None}}, {"sources": {"home": {"Acme": None}}}):
+        with pytest.raises(ConfigError, match="is empty") as e:
+            knobs.apply(doc, known)
+        assert "None" not in str(e.value), e.value

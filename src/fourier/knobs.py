@@ -48,9 +48,14 @@ def _number(v) -> bool:
     return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
 
 
+def _said(name, value) -> str:
+    """name = value as a message shows it; a YAML key left with no value is "empty"."""
+    return f"{name} is empty" if value is None else f"{name} = {value!r}"
+
+
 def _choice(name, value, choices):
     if value not in choices:
-        raise ConfigError(f"{name} = {value!r}: one of {', '.join(map(repr, choices))}")
+        raise ConfigError(f"{_said(name, value)}: one of {', '.join(map(repr, choices))}")
     return value
 
 
@@ -220,7 +225,7 @@ def categories(value, known) -> dict:
             if c in budgets:
                 budgets[c] = int(round(budgets[c] * float(v)))
         else:
-            raise ConfigError(f"categories: {cat} = {v!r}: off, on or a weight (0 to {WEIGHT_MAX})")
+            raise ConfigError(f"categories: {_said(cat, v)}: off, on or a weight (0 to {WEIGHT_MAX})")
     out: dict[str, Any] = {}
     if off != was:
         out["curate_config.CATEGORIES_OFF"] = off
@@ -265,7 +270,7 @@ def tempo(value, known) -> dict:
     never out of the range (fold_window)."""
     m = re.fullmatch(r"\s*(\d{2,3})\s*-\s*(\d{2,3})\s*", str(value))
     if not m:
-        raise ConfigError(f"tempo = {value!r}: a range like \"85-180\"")
+        raise ConfigError(f"{_said('tempo', value)}: a range like \"85-180\"")
     lo, hi = int(m.group(1)), int(m.group(2))
     if not (TEMPO_FLOOR < lo < hi < TEMPO_CEIL - 10):
         raise ConfigError(f"tempo = {value!r}: {TEMPO_FLOOR} < low < high < {TEMPO_CEIL - 10}")
@@ -357,7 +362,7 @@ def size(value, known) -> dict:
         return out
     m = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*(GB|MB)\s*", str(value), re.I)
     if not m:
-        raise ConfigError(f"size = {value!r}: library, fixed, auto, or a size like \"5GB\" or \"800MB\"")
+        raise ConfigError(f"{_said('size', value)}: library, fixed, auto, or a size like \"5GB\" or \"800MB\"")
     mb = float(m.group(1)) * (1000 if m.group(2).upper() == "GB" else 1)
     if not master_mb(live, known):
         raise ConfigError(f"size = {value!r}: no category has a budget to scale (each is off or "
@@ -396,7 +401,8 @@ def sources(value, known) -> dict:
     if extra:
         raise ConfigError(f"sources: unknown keys {sorted(extra)} (favor, home, vendor_max)")
     out: dict[str, Any] = {}
-    pats = value.get("favor", [])
+    # an empty YAML key (its lines commented out) or "" is no pattern
+    pats = value.get("favor") or []
     pats = [pats] if isinstance(pats, str) else pats
     if not isinstance(pats, list) or not all(isinstance(p, str) and p.strip() for p in pats):
         raise ConfigError(f"sources.favor = {value['favor']!r}: a pattern or a list of patterns "
@@ -408,18 +414,18 @@ def sources(value, known) -> dict:
             except re.error as e:
                 raise ConfigError(f"sources.favor: {p!r}: {e}") from None
         out["curate_config.FAVORED_SOURCES"] = re.compile("|".join(f"(?:{p})" for p in pats), re.I)
-    if not isinstance(value.get("home", {}), dict):
+    if not isinstance(value.get("home") or {}, dict):
         raise ConfigError(f"sources.home = {value['home']!r}: a table of pack = CATEGORY")
     if value.get("home"):
         order = known["curate_config.CATEGORY_ORDER"]
-        bad = {k: v for k, v in value["home"].items() if str(v).upper() not in order}
+        bad = [_said(repr(k), v) for k, v in value["home"].items() if str(v).upper() not in order]
         if bad:
-            raise ConfigError(f"sources.home: not categories: {bad}")
+            raise ConfigError(f"sources.home: not categories: {', '.join(bad)}")
         out["curate_config.PACK_HOME"] = {k: str(v).upper() for k, v in value["home"].items()}
     if "vendor_max" in value:
         v = value["vendor_max"]
         if not _number(v) or not 0 < v <= 1:
-            raise ConfigError(f"sources.vendor_max = {v!r}: a share, above 0 and at most 1")
+            raise ConfigError(f"{_said('sources.vendor_max', v)}: a share, above 0 and at most 1")
         if float(v) != known["curate_config.VENDOR_MAX_SHARE"]:
             out["curate_config.VENDOR_MAX_SHARE"] = float(v)
     return out

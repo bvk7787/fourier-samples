@@ -349,6 +349,29 @@ def test_a_folder_renamed_by_case_on_a_disk_that_keeps_case(env):
     _swap_a_folder_renamed_by_case(env)
 
 
+def test_a_swap_stopped_after_a_folder_renamed_by_case_is_finished_on_a_disk_that_keeps_case(
+        env, monkeypatch):
+    """Where "Fam" and "fam" are two folders, the old one stays until the clean-up: a swap
+    stopped before it is finished by the next build, which renaming "Fam" broke (its files
+    then looked like the user's)."""
+    from fourier.cli.build import _check_build_target, _swap_in
+    if _disk_folds_case(env.tmp):
+        pytest.skip("this disk folds case")
+    m = _master(env.master, files=(("KICKS", "Fam", "k0.wav"), ("KICKS", "Fam", "k1.wav")))
+    nxt = _master(Path(str(m) + ".next"), files=(("KICKS", "fam", "k0.wav"), ("KICKS", "fam", "k2.wav")))
+    man = json.loads((nxt / "manifest.json").read_text())
+    man["generated"] = "2000-01-03T00:00:00Z"
+    (nxt / "manifest.json").write_text(json.dumps(man))
+    want = _files(nxt)
+    with monkeypatch.context() as mp:
+        _stop_at(mp, "k2.wav")
+        with pytest.raises(KeyboardInterrupt):
+            _swap_in(str(nxt), str(m))
+    assert (m / "KICKS" / "Fam" / "k1.wav").exists()
+    _check_build_target(str(m))
+    assert _files(m) == want
+
+
 def _old_and_new(env):
     """A master (k1) and a verified build in .next that drops k1 and adds k2."""
     m = _master(env.master, files=(("KICKS", "fam", "k1.wav"), ("KICKS", "fam", "k0.wav")))
