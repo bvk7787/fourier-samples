@@ -328,14 +328,17 @@ def write_wav(path: str | Path, samples: np.ndarray, ch: SquidChannel) -> None:
     Path(path).write_bytes(head + data + b"busy" + struct.pack("<I", len(meta)) + meta)
 
 
-def break_cue_sets(frames: int, markers) -> list[CueSet]:
+def break_cue_sets(frames: int, markers, through: bool = False) -> list[CueSet]:
     """A break's cue sets: the whole sample first, then one per marker (sample positions, the
     first at 0), each running to the next and the last to the end, as the Squid makes them of
-    markers (manual p.14), so CV over cue sets plays the whole loop at 0 V. SquidManager's
-    import would leave a (0, 0, 0) set for a marker at 0, so the sets are made here."""
+    markers (manual p.14), so CV over cue sets plays the whole loop at 0 V. through: each
+    runs on to the end of the sample instead (cue sets may overlap, manual p.13), so a trigger
+    plays the break from its slice until the next trigger or the choke, the way a start-point
+    retrigger does. SquidManager's import would leave a (0, 0, 0) set for a marker at 0, so the
+    sets are made here."""
     whole = CueSet(0, 0, 2 * frames)
     starts = sorted({0, *(m for m in markers if 0 <= m < frames)}) if markers else []
-    ends = starts[1:] + [frames]
+    ends = [frames] * len(starts) if through else starts[1:] + [frames]
     return [whole] + [CueSet(2 * a, 2 * a, 2 * b) for a, b in zip(starts, ends, strict=True)]
 
 

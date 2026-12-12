@@ -26,7 +26,7 @@ from fourier.packs import squid as Q
 from . import squid_module_sim as sim
 from .test_squid_device import _dev, _master
 
-FSETS = ("set f-brk", "set f-dnb", "set f-kit", "set f-scene", "set f-tone")
+FSETS = ("set f-brk", "set f-dnb", "set f-drum", "set f-kit", "set f-scene", "set f-tone")
 
 
 @pytest.fixture(scope="module")
@@ -156,13 +156,13 @@ def test_the_sims_save_looks_like_the_modules(stick, tmp_path):
     bank = mod.save_bank("Set F-Kit", 1)
     assert sorted(p.relative_to(bank).as_posix() for p in bank.rglob("*")
                   if p.is_file() and not p.name.startswith("._"))[:3] == [
-        "1/chan-001.wav", "2/chan-002.wav", "3/S3_Snare_A.wav"]
+        "1/chan-001.wav", "2/chan-002.wav", "3/S3_snare_a.wav"]
     empty = bank / "1" / "chan-001.wav"
     assert empty.stat().st_size == 1900 and SM.find_busy(empty.read_bytes())[:4] == bytes.fromhex("74563412")
     for ch in range(1, 9):
         f = sim.channel_file(bank, ch)
         assert SM.read_wav(f, ch - 1)[1].speed == 32750
-    sets = SM.read_wav(bank / "5" / "K5_Kick_A.wav", 4)[1].cue_sets      # the kit's kicks
+    sets = SM.read_wav(bank / "5" / "K5_kick_a.wav", 4)[1].cue_sets      # the kit's kicks
     assert len(sets) > 1 and all(a.end == b.start for a, b in zip(sets, sets[1:]))
     _loads(alm, mod)
     assert int(empty.stat().st_mtime) == sim.MODULE_MTIME
@@ -269,8 +269,8 @@ def test_4_a_bank_renamed_or_deleted_by_hand(stick, tmp_path, release, delete, h
 @both
 def test_5_a_users_set_beside_fouriers_with_16_sets(stick, tmp_path, release, delete):
     alm, render, mod = stick
-    for name in ("Acme", "Zorbl", "Qzv", "Acme2", "Zorbl2", "Qzv2", "Acme3", "Zorbl3", "Qzv3"):
-        sim.add_own_set(alm, name)                 # 10 of the user's, 5 of Fourier's, default
+    for name in ("Acme", "Zorbl", "Qzv", "Acme2", "Zorbl2", "Qzv2", "Acme3", "Zorbl3"):
+        sim.add_own_set(alm, name)                 # 9 of the user's, 6 of Fourier's, default
     assert _sync(tmp_path, alm, render).exit_code == 0
     assert len([p for p in alm.iterdir() if p.name.startswith("Set ")]) + 1 == 16
     _second_sync(tmp_path, alm, render, mod, release, delete)
@@ -278,13 +278,13 @@ def test_5_a_users_set_beside_fouriers_with_16_sets(stick, tmp_path, release, de
 
 def test_5_a_users_set_made_after_the_sync_with_a_release_adding_a_set(stick, tmp_path):
     alm, render, mod = stick
-    for i in range(10):
+    for i in range(9):
         sim.add_own_set(alm, f"Qzv{i}")
     sim.rmtree(alm / "Set Northwnd")
-    (render / "Set F-Tone").rename(tmp_path / "tone")      # release 1: four sets
+    (render / "Set F-Tone").rename(tmp_path / "tone")      # release 1: five sets
     R.write_render_marker(render, "squid_salmple")
     assert _sync(tmp_path, alm, render).exit_code == 0
-    (tmp_path / "tone").rename(render / "Set F-Tone")       # release 2 adds the fifth
+    (tmp_path / "tone").rename(render / "Set F-Tone")       # release 2 adds the sixth
     R.write_render_marker(render, "squid_salmple")
     sim.add_own_set(alm, "Zorbl")                             # 16 on the stick already
     whole = _md5s(alm)
@@ -337,7 +337,7 @@ def test_5_a_full_fourier_folder_a_delete_keeps_at_256(stick, tmp_path):
         (kicks / f"Zorbl_{i:03d}").mkdir(parents=True)
     _ok(_sync(tmp_path, alm, render))
     rkicks = render / "Pool" / "Fourier" / "01_KICKS" / "kicks"
-    (rkicks / "Kick_C.wav").rename(rkicks / "Kick_E.wav")
+    (rkicks / "kick_c.wav").rename(rkicks / "Kick_E.wav")
     R.write_render_marker(render, "squid_salmple")
     whole = _md5s(alm)
     r = _sync(tmp_path, alm, render)
@@ -346,7 +346,7 @@ def test_5_a_full_fourier_folder_a_delete_keeps_at_256(stick, tmp_path):
     assert "Pool/Fourier/01_KICKS/kicks: 256 entries now, 257 after" in _flat(r)
     _ok(_sync(tmp_path, alm, render, "--delete"))
     names = [p.name for p in kicks.iterdir()]
-    assert len(names) == 256 and "Kick_E.wav" in names and "Kick_C.wav" not in names
+    assert len(names) == 256 and "Kick_E.wav" in names and "kick_c.wav" not in names
     _loads(alm, mod)
 
 
@@ -357,7 +357,7 @@ def test_5_a_full_fourier_folder_a_delete_keeps_at_256(stick, tmp_path):
 def test_6_a_pool_file_saved_into_a_bank(stick, tmp_path, release, delete, into):
     alm, render, mod = stick
     assert _sync(tmp_path, alm, render).exit_code == 0
-    kick = next(p for p in (alm / "Pool" / "Fourier").rglob("Kick_B.wav"))
+    kick = next(p for p in (alm / "Pool" / "Fourier").rglob("kick_b.wav"))
     rel = kick.relative_to(alm / "Pool").as_posix()
 
     def put(ram):
@@ -411,7 +411,7 @@ def test_7_a_new_release_replaces_a_file_under_the_cards_spelling(stick, tmp_pat
     assert _sync(tmp_path, alm, render).exit_code == 0
     sim.fat_touch(alm, fold=True)
     sim.fat_card(monkeypatch)
-    kick = render / "Pool" / "Fourier" / "01_KICKS" / "kicks" / "Kick_C.wav"
+    kick = render / "Pool" / "Fourier" / "01_KICKS" / "kicks" / "kick_c.wav"
     data = bytearray(kick.read_bytes())
     data[-10:] = b"\x22" * 10                  # other audio, same name
     kick.write_bytes(bytes(data))
@@ -435,7 +435,7 @@ def _beside(stick, tmp_path, ours, theirs, fat=True):
     "ſ" and "µ" stay themselves, as this disk keeps them."""
     alm, render, mod = stick
     assert _sync(tmp_path, alm, render).exit_code == 0
-    shutil.copy(render / KICKS / "Kick_A.wav", render / KICKS / ours)
+    shutil.copy(render / KICKS / "kick_a.wav", render / KICKS / ours)
     R.write_render_marker(render, "squid_salmple")
     user = alm / KICKS / theirs
     sim.plain_wav(user, seed=99)
@@ -484,7 +484,7 @@ def test_7_latin_1_letters_still_pair(stick, tmp_path, monkeypatch):
     """É is é's upper case on FAT: a card that spells Café_X.wav as CAFÉ_X.wav holds the
     render's file, and the sync finds it there."""
     alm, render, mod = stick
-    shutil.copy(render / KICKS / "Kick_A.wav", render / KICKS / "Café_X.wav")
+    shutil.copy(render / KICKS / "kick_a.wav", render / KICKS / "Café_X.wav")
     R.write_render_marker(render, "squid_salmple")
     assert _sync(tmp_path, alm, render).exit_code == 0
     (alm / KICKS / "Café_X.wav").rename(alm / KICKS / "CAFÉ_X.wav")
@@ -505,7 +505,7 @@ def test_7_a_name_the_card_lists_decomposed_is_the_renders(stick, tmp_path, monk
     from fourier import safety
     alm, render, mod = stick
     nfc = unicodedata.normalize("NFC", "Café_K.wav")
-    shutil.copy(render / KICKS / "Kick_A.wav", render / KICKS / nfc)
+    shutil.copy(render / KICKS / "kick_a.wav", render / KICKS / nfc)
     R.write_render_marker(render, "squid_salmple")
     assert _sync(tmp_path, alm, render).exit_code == 0
     nfd = unicodedata.normalize("NFD", nfc)
@@ -595,8 +595,8 @@ def test_7_two_files_fourier_wrote_alike_keep_a_record_each(stick, tmp_path, mon
     and --delete never takes the user's Kiß_X.wav for Fourier's Kiss_X.wav."""
     from fourier import safety
     alm, render, mod = stick
-    shutil.copy(render / KICKS / "Kick_A.wav", render / KICKS / "Kiss_X.wav")
-    shutil.copy(render / KICKS / "Kick_B.wav", render / KICKS / "Kiß_X.wav")
+    shutil.copy(render / KICKS / "kick_a.wav", render / KICKS / "Kiss_X.wav")
+    shutil.copy(render / KICKS / "kick_b.wav", render / KICKS / "Kiß_X.wav")
     if os.path.samefile(render / KICKS / "Kiss_X.wav", render / KICKS / "Kiß_X.wav"):
         pytest.skip("the render's own disk opens Kiss_X.wav and Kiß_X.wav as one file (a Mac's "
                     "APFS folds ß), so the render can't hold both")
@@ -622,7 +622,7 @@ def test_7_delete_takes_fouriers_file_and_not_the_users_alike(stick, tmp_path, m
     """Fourier wrote Kiss_X.wav, the user adds Kiß_X.wav, the release drops Kiss_X: --delete
     names the user's file and stops, and never takes it for Fourier's."""
     alm, render, mod = stick
-    shutil.copy(render / KICKS / "Kick_A.wav", render / KICKS / "Kiss_X.wav")
+    shutil.copy(render / KICKS / "kick_a.wav", render / KICKS / "Kiss_X.wav")
     R.write_render_marker(render, "squid_salmple")
     _ok(_sync(tmp_path, alm, render))
     user = alm / KICKS / "Kiß_X.wav"
@@ -703,7 +703,7 @@ def test_8_a_sync_killed_between_files_then_the_next(stick, tmp_path, monkeypatc
     for rel, m in _render_files(render).items():     # Fourier's, but for the saved bank
         if not rel.startswith("Set F-Brk/Bank 2/"):
             assert card.get(rel) == m, rel
-    assert not (alm / "Set F-Brk" / "Bank 1" / "1" / "B1_120_Break_01.wav").exists()
+    assert not (alm / "Set F-Brk" / "Bank 1" / "1" / "B1_120_break_01.wav").exists()
 
 
 # --- 9. a release that drops a set or a bank, with --delete ----------------------------------
@@ -819,7 +819,7 @@ def test_11_a_parts_channel_loaded_into_a_scene_keeps_the_layouts_settings(stick
     mod.load_bank("Set F-Scene", 1)
     scene3 = mod.ram[2].meta
     mod.load_one(3, "Set F-Kit", 2)
-    assert mod.ram[2].name == "S3_Clap_B.wav"
+    assert mod.ram[2].name == "S3_clap_b.wav"
     got = mod.ram[2].meta
     assert (got.cv, got.channel_flags, got.choke, got.quant) == (
         scene3.cv, scene3.channel_flags, scene3.choke, scene3.quant)
@@ -836,13 +836,13 @@ def test_11_a_pool_break_loaded_into_channel_2_is_channel_2s(stick, tmp_path):
     from fourier.devices import squid_meta as SM
     alm, render, mod = stick
     assert _sync(tmp_path, alm, render).exit_code == 0
-    rel = "Fourier/08_DRUMLOOPS/120-125bpm/Break_01.wav"
+    rel = "Fourier/08_DRUMLOOPS/120-125bpm/break_01.wav"
     assert SM.find_busy((alm / "Pool" / rel).read_bytes()) is None
     mod.load_pool(2, rel)
     got = mod.ram[1].meta
     assert (got.channel_source, got.choke, got.rec_dest) == (1, 1, 1)
-    beat = round(60 / 120 * 44100)
-    assert got.cue_sets[0] == (0, 0, 2 * beat) and len(got.cue_sets) == 8
+    eighth = round(30 / 120 * 44100)
+    assert got.cue_sets[0] == (0, 0, 2 * eighth) and len(got.cue_sets) == 16
     mod.load_bank("Set F-Brk", 1)
     assert mod.ram[0].meta.cue_sets[0] == (0, 0, 2 * len(mod.ram[0].samples))
     made_for_1 = tmp_path / "one.wav"                    # a file with channel 1's busy chunk
@@ -890,8 +890,8 @@ def test_12_a_020_stick_loses_the_retired_sets_with_delete_and_keeps_what_the_mo
     assert _theirs(alm, mod, fsets=fsets) == before
     _loads(alm, mod)
     assert sorted(p.name for p in alm.glob("Set F-*")) == [
-        "Set F-Brk", "Set F-Brk5", "Set F-DnB", "Set F-Jungle", "Set F-Kit", "Set F-Melody",
-        "Set F-Scene", "Set F-Tone"]
+        "Set F-Brk", "Set F-Brk5", "Set F-DnB", "Set F-Drum", "Set F-Jungle", "Set F-Kit",
+        "Set F-Melody", "Set F-Scene", "Set F-Tone"]
     k1 = alm / "Set F-Kit" / "Bank 1"
     assert not (k1 / "5").exists() and (k1 / "chan-005.wav").is_file()
     assert sim.channel_file(k1, 5).name == "chan-005.wav"
@@ -900,7 +900,8 @@ def test_12_a_020_stick_loses_the_retired_sets_with_delete_and_keeps_what_the_mo
     assert _theirs(alm, mod, fsets=fsets) == before
     _loads(alm, mod)
     assert sorted(p.name for p in alm.glob("Set F-*")) == [
-        "Set F-Brk", "Set F-DnB", "Set F-Jungle", "Set F-Kit", "Set F-Scene", "Set F-Tone"]
+        "Set F-Brk", "Set F-DnB", "Set F-Drum", "Set F-Jungle", "Set F-Kit", "Set F-Scene",
+        "Set F-Tone"]
     assert [p.name for p in (alm / "Set F-Jungle").iterdir() if not p.name.startswith(".")] == ["Bank 1"]
     assert _md5s(alm / "Set F-Jungle" / "Bank 1") == jungle
     assert _md5s(alm / "Set F-Kit" / "Bank 2") == kit2

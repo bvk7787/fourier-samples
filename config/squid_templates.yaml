@@ -6,13 +6,12 @@
 # Squid's output pairs (manual p.16: a channel moves only to its neighbour within its group of
 # four). Outputs 1 to 6 are drum bus material; 7+8 is the melodic pair, patched apart from it:
 #
-#   out 1+2   1 break A   2 break B     choke each other; cue set 0 the whole loop, then a beat each
+#   out 1+2   1 break A   2 break B     choke each other; cue set 0 the whole loop, then one from
+#                                       each 8th, playing through to the loop's end
 #   out 3+4   3 hit A     4 hit B       a kit's snare (or clap) and its closed hat (or open),
 #                                       each with up to 3 recorded takes of it (an MPC
 #                                       program's round robins), a random one on each trigger;
-#                                       a hit without takes comes with the kit's other hits of
-#                                       its kind (claps, toms, perc; open hats, cymbals), each
-#                                       a cue set picked on the module, and no random cue
+#                                       a hit without takes plays alone
 #   out 5+6   5 kick      6 vox         the kit's kick, then kicks of its family, each a cue set
 #                                       (the first plays; pick another on the module); VOX
 #   out 7+8   7 texture   8 tonal       PADS and FX; one-shots tuned to C, chromatic, low-pass
@@ -27,7 +26,9 @@
 #     role    what fills it:
 #               break    a DRUMLOOPS loop, but tops loops; a bank's breaks share one tempo, the
 #                        one their bars are counted at, and one length in bars
-#               kick, snare, hat  one 00_KITS kit's hits (packs/squid.py), each a cue set
+#               kick, snare, hat, clap, hat_open, tom, perc, cymbal
+#                        one kit's hit (packs/squid.py) with its recorded takes, each a cue
+#                        set: a cue set only ever holds a take of the channel's one drum
 #               tonal    a SYNTH, STABS or PIANO one-shot whose pitch the build knows, tuned to
 #                        C, the ones playing within C2 to C5 first; with two tonal channels, a
 #                        bank's come from one family
@@ -56,7 +57,9 @@
 #             (default 16; a parts bin's default is 99, the most a set holds); bands: the
 #             tempo ranges a scenes set spreads its banks over, or the ones a parts bin with a
 #             break channel takes its breaks from (both ends in). A parts bin gives each tempo
-#             banks in proportion to the loops it has
+#             banks in proportion to the loops it has. kit_tempos (scenes): the tempo a kit
+#             suits by a pattern on its name, for a kit whose packs' loops don't give one; a
+#             new scene takes a kit of its band first
 #
 # The CV map keeps CV 1 and CV 2 the same in every set and leaves CV 3 free for a jam's own
 # assignments, which add up with any already there (v88). The tonal filter and decay belong on
@@ -88,6 +91,12 @@ Scenes:
   scenes: true
   banks: 16
   bands: [[85, 100], [118, 140], [160, 175]]
+  # a kit's tempo for picking scene kits, when its packs have too few loops to give one:
+  # drum machines for house and techno, the sampling drum machines for hip-hop. A pattern on
+  # the kit's name (the first that matches wins); a kit no pattern matches fits any scene.
+  kit_tempos:
+    "kit-(808|909|707|606|505|626|rytm|digitakt|cr78)": 125
+    "kit-(sp1200|mpc60|mpc3000|linndrum|dmx|drumtraks)": 92
   channels: [1, 2, 3, 4, 5, 6, 7, 8]
 
 Breaks:
@@ -111,3 +120,23 @@ Tones:
   set: F-Tone
   bank: TONE
   channels: [6, 7, 8]
+
+# A full kit, one drum per gate, for a jam where the kit is the Squid's job. Snare, closed hat
+# and kick sit on the scenes' channels (3, 4, 5), so a gate means the same in every bank; the
+# closed hat chokes the open hat; 7+8 (crash or ride, and perc) sit off the drum bus with the
+# melodic pair. Its own CV map: CV 1 the fill macro (decay), CV 2 tunes the tom.
+Drums:
+  set: F-Drum
+  bank: DRUM
+  channels:
+    1: {role: clap, flags: [cue_random]}
+    2: {role: tom, flags: [cue_random]}
+    3: {role: snare, flags: [cue_random]}
+    4: {role: hat, choke: 6, flags: [cue_random]}
+    5: {role: kick}
+    6: {role: hat_open, flags: [cue_random]}
+    7: {role: cymbal}
+    8: {role: perc, flags: [cue_random]}
+  cv:
+    1: {to: [1, 2, 3, 4, 6], decay: 40}
+    2: {to: [2], speed: 40}

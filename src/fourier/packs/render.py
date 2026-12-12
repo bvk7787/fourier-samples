@@ -23,6 +23,7 @@ them unset renders exactly as before, byte for byte and path for path):
                       cut makes equal to another's gets "_2"
   paths.ascii_names   set (true or false): names NFC-normalized; true: also plain ASCII
                       (NFKD, accents dropped, a few letters spelled out, the rest "_")
+  paths.lowercase_names  true: family folders and file names in lower case
   paths.files_per_folder  a folder over the limit continues in numbered siblings
                       ("punchy", "punchy-2", ...), filled in the master's order; a path lock's
                       paths never move, and new files fill the room its folders have left
@@ -194,14 +195,19 @@ def _ascii(name: str) -> str:
 
 
 def _names_apply(device) -> bool:
-    """Whether the profile sets a name rule (paths.ascii_names, paths.max_name_length)."""
-    return device is not None and (device.ascii_names is not None or bool(device.max_name_length))
+    """Whether the profile sets a name rule (paths.ascii_names, paths.max_name_length,
+    paths.lowercase_names)."""
+    return device is not None and (device.ascii_names is not None or bool(device.max_name_length)
+                                   or bool(getattr(device, "lowercase_names", False)))
 
 
-def _device_name(name: str, device, ext: str = "") -> str:
+def _device_name(name: str, device, ext: str = "", lower: bool = False) -> str:
     """A file or folder name under the profile's name rules: NFC (and ASCII with
-    ascii_names: true), then cut in the middle to max_name_length, extension included."""
+    ascii_names: true; lower case with lowercase_names: true, for a family folder or file name,
+    lower), then cut in the middle to max_name_length, extension included."""
     from ..devices.exporter import _truncate_middle
+    if lower and getattr(device, "lowercase_names", False):
+        name = name.lower()
     if device.ascii_names is not None:
         name = unicodedata.normalize("NFC", name)
         if device.ascii_names:
@@ -229,9 +235,10 @@ def _rel_dest(category: str, family: str, stem: str, allowed_sub: int, device=No
     if ext != ".wav" or _names_apply(device):
         cdir = _device_name(_sanitize_filename(category_dir(category)), device)
         if allowed_sub >= 2:
-            return (Path(cdir) / _device_name(_sanitize_filename(family, None), device)
-                    / _device_name(_sanitize_filename(stem, None), device, ext))
-        return Path(cdir) / _device_name(_sanitize_filename(f"{family}__{stem}", None), device, ext)
+            return (Path(cdir) / _device_name(_sanitize_filename(family, None), device, lower=True)
+                    / _device_name(_sanitize_filename(stem, None), device, ext, lower=True))
+        return Path(cdir) / _device_name(_sanitize_filename(f"{family}__{stem}", None), device, ext,
+                                         lower=True)
     cdir = _sanitize_filename(category_dir(category))
     # the file's name is the master's (curate: exporter.canonical_stem), the same on every
     # device: a render never shortens it ("learn the library once")
@@ -547,6 +554,7 @@ def _convert_opts(device, cat: str, plan: dict | None = None) -> dict:
 
 
 BREAK_SETS = ("DRUMLOOPS", "SLICE")     # breaks: whole beats at their tempo (cue markers)
+SLICE_PER_BEAT = 2                      # a break's cue markers: one an 8th note (two a beat)
 
 
 def _loop_categories() -> set[str]:
@@ -598,12 +606,12 @@ def loop_plan(device, cat: str, entry: dict | None, src) -> dict:
     a beat its true length at that tempo, anchored at the loop's start. Longer than
     audio.max_duration_s: cut_frames keeps the most whole bars that fit, rounded down to a
     power of two (_pow2: 7 bars keep 4; _bar_beats: whole bars at its other tempo too; whole
-    beats when not a bar fits; nothing when not a beat does, and the plain cut applies). A break (DRUMLOOPS, SLICE) on a profile with
-    audio.cue_sets gets markers, in the device's samples: one at sample 0 and one at each beat
-    after it, or every 2nd beat (and so on) so the beat sets and a bank's whole-loop set
-    (packs/squid.py) fit within cue_sets. The Squid makes a cue set of a marker at 0 (manual
-    p.14), so a Pool break's cue set 0 is its first beat; a bank's break has the whole loop
-    before it.
+    beats when not a bar fits; nothing when not a beat does, and the plain cut applies).
+    A break (DRUMLOOPS, SLICE) on a profile with audio.cue_sets gets markers, in the device's
+    samples: one at sample 0 and one at each 8th note after it (SLICE_PER_BEAT), or every 2nd
+    (and so on) so the slices and a bank's whole-loop set (packs/squid.py) fit within
+    cue_sets. The Squid makes a cue set of a marker at 0 (manual p.14), so a Pool break's cue
+    set 0 is its first 8th; a bank's break has the whole loop before it.
     A Pool file carries no busy chunk: SquidManager's reader takes a busy chunk's channel
     source, choke and record channel whatever channel the file is loaded into
     (SquidMetaDataReader.cpp), and a Pool file goes into any channel."""
@@ -634,11 +642,13 @@ def loop_plan(device, cat: str, entry: dict | None, src) -> dict:
             if keep < 1:
                 return {}
             end = out["cut_frames"] = min(room, int(math.floor(keep * beat)))
-    if marks:
-        step = math.ceil(keep / max(1, device.cue_sets - 1))
+    if marks:                                  # an 8th each: SLICE_PER_BEAT a beat
+        n = keep * SLICE_PER_BEAT
+        step = math.ceil(n / max(1, device.cue_sets - 1))
+        part = beat / SLICE_PER_BEAT
         to_dev = lambda n: (n * device.sample_rate + sr // 2) // sr   # noqa: E731
-        out["markers"] = [to_dev(int(round(k * beat))) for k in range(0, keep, step)
-                          if round(k * beat) < end]
+        out["markers"] = [to_dev(int(round(k * part))) for k in range(0, n, step)
+                          if round(k * part) < end]
     return out
 
 
