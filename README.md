@@ -128,8 +128,8 @@ a library folder. What it writes:
   pinned to one revision. No telemetry.
 - **Your master, renders and releases are copies of your samples**, under their licenses. Keep
   them for your own use. The manifest and logs name your packs, so check them before posting.
-- **How it's tested.** Every pull request runs lint, types, the fast tests, a synthetic build and
-  the [acceptance lines](https://github.com/bvk7787/fourier-samples/blob/main/docs/acceptance.md).
+- **How it's tested.** Every pull request runs lint, types, the fast tests, a synthetic build,
+  the sync and swap tests on macOS and the [acceptance lines](https://github.com/bvk7787/fourier-samples/blob/main/docs/acceptance.md).
   Changes are reviewed as [docs/review.md](https://github.com/bvk7787/fourier-samples/blob/main/docs/review.md)
   says. Tested on hardware with a Digitakt 2 (OS 1.16) and an M8.
 

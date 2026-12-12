@@ -163,3 +163,39 @@ def _fresh_vendor_layouts():
     from fourier.packs import vendors
     vendors.forget()
     yield
+
+
+# A test that makes a FAT or exFAT card out of the temp disk (names a card folds kept apart, or
+# a link under another spelling) runs only where the temp disk keeps those names apart: Linux,
+# not a Mac's APFS. A module whose card is a real volume sets CARD_NOT_TMP (test_real_card.py).
+TMP_FOLDS = ("simulates a folding card: needs a temp disk that keeps case and spellings apart "
+             "(real FAT and exFAT: scripts/real_card_check.sh)")
+_KEPT_APART: dict[str, bool] = {}
+
+
+def tmp_keeps_names_apart(where) -> bool:
+    """Whether the disk at `where` (once per disk) keeps apart the names a card folds: letter
+    case, "ß" and "ss", and a name precomposed and decomposed (APFS takes each pair as one)."""
+    import unicodedata
+    d = Path(where)
+    while not d.is_dir():
+        d = d.parent
+    key = str(d)
+    if key not in _KEPT_APART:
+        probe = Path(tempfile.mkdtemp(prefix="fourier-fold-probe-", dir=d))
+        try:
+            pairs = [("Fold", "fold"), ("Straße", "Strasse"),
+                     (unicodedata.normalize("NFC", "Café"), unicodedata.normalize("NFD", "Café"))]
+            for a, _b in pairs:
+                (probe / a).write_bytes(b"")
+            _KEPT_APART[key] = not any((probe / b).exists() for _a, b in pairs)
+        finally:
+            shutil.rmtree(probe, ignore_errors=True)
+    return _KEPT_APART[key]
+
+
+def pytest_runtest_setup(item):
+    if (item.get_closest_marker("needs_case_sensitive_tmp")
+            and not getattr(item.module, "CARD_NOT_TMP", False)
+            and not tmp_keeps_names_apart(item.config.option.basetemp or tempfile.gettempdir())):
+        pytest.skip(TMP_FOLDS)

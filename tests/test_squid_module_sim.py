@@ -388,6 +388,7 @@ def test_7_fat_times_alone(stick, tmp_path, release, delete):
         assert "Copied 0, replaced 0, deleted 0" in _flat(r)
 
 
+@pytest.mark.needs_case_sensitive_tmp
 @both
 def test_7_fat_case_folding_and_times(stick, tmp_path, monkeypatch, release, delete):
     """SQ4-1: the card's files are found, hashed and recorded under the card's spelling;
@@ -403,6 +404,7 @@ def test_7_fat_case_folding_and_times(stick, tmp_path, monkeypatch, release, del
         assert "(8 the render doesn't have: 8 an earlier sync wrote)" in _flat(r)
 
 
+@pytest.mark.needs_case_sensitive_tmp
 def test_7_a_new_release_replaces_a_file_under_the_cards_spelling(stick, tmp_path, monkeypatch):
     """A file the render changed is written over the card's spelling of it, so a folder never
     holds it twice."""
@@ -441,8 +443,12 @@ def _beside(stick, tmp_path, ours, theirs, fat=True):
     return alm, render, mod, user
 
 
-APART = [("Kiss_X.wav", "Kiß_X.wav"), ("Kiss_X.wav", "K\u0131ss_X.wav"),
-         ("Kiss_X.wav", "Ki\u017fs_X.wav"), ("\u039cu_X.wav", "\u00b5u_X.wav")]
+# "ß", "ſ" and "µ" fold on a Mac's APFS, so its temp disk can't stand in for the card there
+_APFS_FOLDS = pytest.mark.needs_case_sensitive_tmp
+APART = [pytest.param("Kiss_X.wav", "Kiß_X.wav", marks=_APFS_FOLDS),
+         ("Kiss_X.wav", "K\u0131ss_X.wav"),
+         pytest.param("Kiss_X.wav", "Ki\u017fs_X.wav", marks=_APFS_FOLDS),
+         pytest.param("\u039cu_X.wav", "\u00b5u_X.wav", marks=_APFS_FOLDS)]
 
 
 @pytest.mark.parametrize("ours,theirs", APART)
@@ -461,6 +467,7 @@ def test_7_a_name_fat_keeps_apart_is_never_the_renders(stick, tmp_path, monkeypa
     assert (alm / KICKS / ours).read_bytes() == (render / KICKS / ours).read_bytes()
 
 
+@pytest.mark.needs_case_sensitive_tmp
 def test_7_a_pair_is_one_file_on_the_card_or_two(stick, tmp_path, monkeypatch):
     """The key folds Kiß_X.wav onto Kiss_X.wav, and this disk, asked itself (os.path.samefile),
     keeps them apart: the sync pairs a render file with another spelling only when the card
@@ -473,6 +480,7 @@ def test_7_a_pair_is_one_file_on_the_card_or_two(stick, tmp_path, monkeypatch):
     assert user.read_bytes() == before and (alm / KICKS / "Kiss_X.wav").is_file()
 
 
+@pytest.mark.needs_case_sensitive_tmp
 def test_7_latin_1_letters_still_pair(stick, tmp_path, monkeypatch):
     """É is é's upper case on FAT: a card that spells Café_X.wav as CAFÉ_X.wav holds the
     render's file, and the sync finds it there."""
@@ -609,6 +617,7 @@ def test_7_two_files_fourier_wrote_alike_keep_a_record_each(stick, tmp_path, mon
     assert (alm / KICKS / "Kiss_X.wav").read_bytes() == (render / KICKS / "Kiss_X.wav").read_bytes()
 
 
+@pytest.mark.needs_case_sensitive_tmp
 @pytest.mark.parametrize("fs", ["fat", "exfat"])
 def test_7_delete_takes_fouriers_file_and_not_the_users_alike(stick, tmp_path, monkeypatch, fs):
     """Fourier wrote Kiss_X.wav, the user adds Kiß_X.wav, the release drops Kiss_X: --delete
@@ -629,6 +638,7 @@ def test_7_delete_takes_fouriers_file_and_not_the_users_alike(stick, tmp_path, m
         assert user.read_bytes() == before and "Kiß_X.wav" in _flat(r)
 
 
+@pytest.mark.needs_case_sensitive_tmp
 def test_7_a_saved_bank_in_folded_folders_stays_whole(stick, tmp_path, monkeypatch):
     """SQ4-2: a bank folder is one under any case, so a bank the module saved in 'set f-kit/bank
     1' stays whole with --overwrite-changed. Only the set and bank folders fold (as the module

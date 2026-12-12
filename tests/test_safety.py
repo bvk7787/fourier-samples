@@ -239,6 +239,7 @@ def test_a_sync_refuses_a_linked_folder_in_its_roots(tmp_path, linked, on_card):
     assert plan.copy == ["Pool/Fourier/01_KICKS/a.wav"]
 
 
+@pytest.mark.needs_case_sensitive_tmp
 @pytest.mark.parametrize("theirs, link", [("01_kicks", "01_KICKS"), ("Straße", "Strasse")])
 def test_a_link_to_another_spelling_is_another_folder_on_a_card_that_keeps_case(
         tmp_path, theirs, link, monkeypatch):
@@ -445,6 +446,7 @@ def test_the_sweep_takes_only_apple_double_twins_of_fouriers_folders(tmp_path):
                            "Set F-Kit/._Bank 1"]
 
 
+@pytest.mark.needs_case_sensitive_tmp
 def test_a_name_a_disk_keeps_apart_is_never_removed_for_another(tmp_path):
     """remove_card_file tries the precomposed spelling only for a name the card still lists
     (macOS's exFAT): on a disk that keeps the two spellings apart, Café.wav stays when the

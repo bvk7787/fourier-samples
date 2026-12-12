@@ -236,6 +236,143 @@ def test_swap_in_keeps_the_users_dot_folders(env):
     assert sorted(p for p in _files(m) if p.endswith(".wav")) == ["KICKS/fam/k2.wav"]
 
 
+@pytest.fixture
+def folding(monkeypatch):
+    """The master's disk folds case, as APFS and FAT do: fold(path, name) gives the folder at
+    path a second spelling, a link the listings leave out, so it's found under either and
+    listed under its own. Renaming it to that spelling swaps the two, as the disk would."""
+    aliases: set[str] = set()
+    key = lambda p: os.path.abspath(os.fspath(p))
+    real_scandir, real_listdir, real_rename, real_rmdir = os.scandir, os.listdir, os.rename, os.rmdir
+
+    class Listing:
+        def __init__(self, it):
+            self.it = it
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            self.it.close()
+
+        def __iter__(self):
+            return self
+
+        def __next__(self):
+            e = next(self.it)
+            while key(e.path) in aliases:
+                e = next(self.it)
+            return e
+
+        def close(self):
+            self.it.close()
+
+    def scandir(path="."):
+        it = real_scandir(path)
+        return it if isinstance(path, int) else Listing(it)
+
+    def listdir(path="."):
+        names = real_listdir(path)
+        return names if isinstance(path, int) else [
+            n for n in names if key(os.path.join(path, n)) not in aliases]
+
+    def rename(src, dst, *a, **k):
+        if key(dst) in aliases and os.path.samefile(src, dst):
+            os.unlink(dst)
+            aliases.discard(key(dst))
+            real_rename(src, dst, *a, **k)
+            os.symlink(os.path.basename(dst), src)
+            aliases.add(key(src))
+            return None
+        return real_rename(src, dst, *a, **k)
+
+    def rmdir(path, *a, **k):
+        real_rmdir(path, *a, **k)                  # the folder goes under either spelling
+        for x in [x for x in aliases if os.path.dirname(x) == os.path.dirname(key(path))
+                  and os.readlink(x) == os.path.basename(key(path))]:
+            os.unlink(x)
+            aliases.discard(x)
+
+    def fold(path, name):
+        other = Path(path).with_name(name)
+        other.symlink_to(Path(path).name)
+        aliases.add(key(other))
+
+    monkeypatch.setattr(os, "scandir", scandir)
+    monkeypatch.setattr(os, "listdir", listdir)
+    monkeypatch.setattr(os, "rename", rename)
+    monkeypatch.setattr(os, "rmdir", rmdir)
+    return fold
+
+
+def _disk_folds_case(d) -> bool:
+    probe = Path(d, "Fold-Probe")
+    probe.mkdir()
+    try:
+        return Path(d, "fold-probe").exists()
+    finally:
+        probe.rmdir()
+
+
+def _swap_a_folder_renamed_by_case(env, fold=None):
+    """A master whose family folder is "Fam", and a build that names it "fam" and keeps k0,
+    adds k2 and drops k1."""
+    from fourier.cli.build import _swap_in
+    m = _master(env.master, files=(("KICKS", "Fam", "k0.wav"), ("KICKS", "Fam", "k1.wav")))
+    if fold:
+        fold(m / "KICKS" / "Fam", "fam")
+    nxt = _master(Path(str(m) + ".next"), files=(("KICKS", "fam", "k0.wav"), ("KICKS", "fam", "k2.wav")))
+    want = _files(nxt)
+    _swap_in(str(nxt), str(m))
+    assert os.listdir(m / "KICKS") == ["fam"]
+    assert sorted(os.listdir(m / "KICKS" / "fam")) == ["k0.wav", "k2.wav"]
+    assert _files(m) == want
+
+
+@pytest.mark.needs_case_sensitive_tmp
+def test_a_folder_renamed_by_case_keeps_its_files_on_a_disk_that_folds_case(env, folding):
+    """makedirs found "fam" as the old "Fam", the build's files went into it, and the clean-up
+    then deleted them as files of "Fam" the build doesn't have: the folder takes the new case."""
+    _swap_a_folder_renamed_by_case(env, folding)
+
+
+def test_a_folder_renamed_by_case_on_this_disk(env):
+    """The same on a real disk that folds case (macOS's APFS: the macOS CI job runs it)."""
+    if not _disk_folds_case(env.tmp):
+        pytest.skip("this disk keeps case apart")
+    _swap_a_folder_renamed_by_case(env)
+
+
+def test_a_folder_renamed_by_case_on_a_disk_that_keeps_case(env):
+    """Where "Fam" and "fam" are two folders, the same swap leaves only the new one."""
+    if _disk_folds_case(env.tmp):
+        pytest.skip("this disk folds case")
+    _swap_a_folder_renamed_by_case(env)
+
+
+def test_a_swap_stopped_after_a_folder_renamed_by_case_is_finished_on_a_disk_that_keeps_case(
+        env, monkeypatch):
+    """Where "Fam" and "fam" are two folders, the old one stays until the clean-up: a swap
+    stopped before it is finished by the next build, which renaming "Fam" broke (its files
+    then looked like the user's)."""
+    from fourier.cli.build import _check_build_target, _swap_in
+    if _disk_folds_case(env.tmp):
+        pytest.skip("this disk folds case")
+    m = _master(env.master, files=(("KICKS", "Fam", "k0.wav"), ("KICKS", "Fam", "k1.wav")))
+    nxt = _master(Path(str(m) + ".next"), files=(("KICKS", "fam", "k0.wav"), ("KICKS", "fam", "k2.wav")))
+    man = json.loads((nxt / "manifest.json").read_text())
+    man["generated"] = "2000-01-03T00:00:00Z"
+    (nxt / "manifest.json").write_text(json.dumps(man))
+    want = _files(nxt)
+    with monkeypatch.context() as mp:
+        _stop_at(mp, "k2.wav")
+        with pytest.raises(KeyboardInterrupt):
+            _swap_in(str(nxt), str(m))
+    assert (m / "KICKS" / "Fam" / "k1.wav").exists()
+    _check_build_target(str(m))
+    assert _files(m) == want
+
+
 def _old_and_new(env):
     """A master (k1) and a verified build in .next that drops k1 and adds k2."""
     m = _master(env.master, files=(("KICKS", "fam", "k1.wav"), ("KICKS", "fam", "k0.wav")))
@@ -1126,6 +1263,7 @@ def test_a_record_under_another_case_is_found(env, no_rsync, monkeypatch):
     assert plan.unknown == [] and plan.copy == plan.replaced == ["01_KICKS/a.wav"]
 
 
+@pytest.mark.needs_case_sensitive_tmp
 def test_an_m8_card_that_folds_all_of_unicode_keeps_the_users_file(env, no_rsync, monkeypatch):
     """On an exFAT card the user's бас.wav and the render's Бас.wav are one name: the sync
     leaves the user's file and says so, and writes nothing under the render's spelling."""
@@ -1165,6 +1303,7 @@ def test_a_sync_says_whose_files_it_left(env, no_rsync):
     assert "4 audio files on the card, 3 in the render (1 the render doesn't have: 1 that isn't Fourier's)" in out, out
 
 
+@pytest.mark.needs_case_sensitive_tmp
 def test_a_card_that_minds_case_keeps_records_apart(env, no_rsync):
     """On a card folder that tells b.wav from B.wav, B.wav never gets b.wav's record."""
     from fourier.packs.render import write_render_marker

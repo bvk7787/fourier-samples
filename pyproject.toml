@@ -86,6 +86,7 @@ include = ["src/", "config/", "tests/", "scripts/", "docs/*.md", "README.md", "L
 markers = [
     "slow: an end-to-end run (CLI subprocesses or whole builds); -m 'not slow' leaves them out",
     "acceptance(*ids): proves the lines of docs/acceptance.md it names (tests/test_acceptance.py)",
+    "needs_case_sensitive_tmp: simulates a folding card on the temp disk; skipped where that disk folds names itself (conftest.py)",
 ]
 # librosa imports audioread, whose import warns about modules Python 3.13 removed (aifc, sunau,
 # audioop); Fourier never decodes through it (fourier/audioio.py)

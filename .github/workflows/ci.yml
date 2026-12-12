@@ -1,8 +1,9 @@
 name: CI
 
-# A pull request waits on three checks, side by side: `gate` (lint, types, the fast tests and
-# the synthetic golden on Linux), `acceptance` (every line of docs/acceptance.md) and `package`.
-# Everything else runs after the merge, in full.yml.
+# A pull request waits on four checks, side by side: `gate` (lint, types, the fast tests and
+# the synthetic golden on Linux), `acceptance` (every line of docs/acceptance.md), `macos` (the
+# tests whose answer depends on the disk) and `package`. Everything else runs after the merge,
+# in full.yml.
 on:
   push:
     branches: [main]
@@ -68,6 +69,35 @@ jobs:
         run: pytest -q tests/test_acceptance.py
       - name: The acceptance tests
         run: pytest -q -n auto -m acceptance tests
+
+  # the fast tests whose answer depends on the disk, on APFS: it ignores case where Linux's
+  # disks keep "Kick.wav" and "kick.wav" apart. Card sync and its guards, the master swap, the
+  # device and home locks, the Squid stick. The tests that fake a FAT card on the temp disk
+  # (needs_case_sensitive_tmp, conftest.py) skip here and run in gate; real FAT and exFAT
+  # cards: scripts/real_card_check.sh
+  macos:
+    name: macos
+    if: ${{ !github.event.repository.private }}
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/locked-venv
+        with:
+          python-version: "3.12"
+      # the tests that need a disk that folds case skip on one that doesn't: fail instead, so
+      # this job runs them and skips the simulated cards
+      - name: The temp disk ignores case
+        run: python -c "import os, tempfile; d = tempfile.mkdtemp(); os.mkdir(os.path.join(d, 'Fold')); assert os.path.isdir(os.path.join(d, 'fold')), d"
+      - name: Disk-sensitive tests
+        shell: bash
+        run: |
+          pytest -q -n auto -m "not slow" tests/test_safety.py tests/test_guards_cli.py \
+            tests/test_ctrl_c.py tests/test_device_lock.py tests/test_home_lock.py \
+            tests/test_platforms.py tests/test_squid_device.py tests/test_squid_module_sim.py
+          pytest -q tests/test_taxonomy.py -k swap_in
 
   package:
     # what `pip install` gives a user: the sdist and wheel build, their metadata passes twine,

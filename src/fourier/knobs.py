@@ -24,6 +24,7 @@ A knob writes settings (settings.SETTABLE) and reads them, plus the constants in
 """
 from __future__ import annotations
 
+import math
 import re
 from typing import Any
 
@@ -42,9 +43,19 @@ def knob(name):
     return wrap
 
 
+def _number(v) -> bool:
+    """A finite int or float, and not a bool (TOML's true is an int to Python)."""
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+def _said(name, value) -> str:
+    """name = value as a message shows it; a YAML key left with no value is "empty"."""
+    return f"{name} is empty" if value is None else f"{name} = {value!r}"
+
+
 def _choice(name, value, choices):
     if value not in choices:
-        raise ConfigError(f"{name} = {value!r}: one of {', '.join(map(repr, choices))}")
+        raise ConfigError(f"{_said(name, value)}: one of {', '.join(map(repr, choices))}")
     return value
 
 
@@ -210,17 +221,20 @@ def categories(value, known) -> dict:
             off.add(c)
         elif v in ("on", True):
             off.discard(c)                  # on again, over an earlier layer's off
-        elif isinstance(v, (int, float)) and not isinstance(v, bool) and v >= 0:
+        elif _number(v) and 0 <= v <= WEIGHT_MAX:
             if c in budgets:
                 budgets[c] = int(round(budgets[c] * float(v)))
         else:
-            raise ConfigError(f"categories: {cat} = {v!r}: off, on or a weight (0 or more)")
+            raise ConfigError(f"categories: {_said(cat, v)}: off, on or a weight (0 to {WEIGHT_MAX})")
     out: dict[str, Any] = {}
     if off != was:
         out["curate_config.CATEGORIES_OFF"] = off
     if budgets != known["curate_config.BUDGETS"]:
         out["curate_config.BUDGETS"] = budgets
     return out
+
+
+WEIGHT_MAX = 1000          # a category's largest weight: far more files than any library holds
 
 
 TEMPO_FLOOR, TEMPO_CEIL = 60, 201      # the outermost band edges (DRUMLOOPS keeps 60-200 BPM)
@@ -256,7 +270,7 @@ def tempo(value, known) -> dict:
     never out of the range (fold_window)."""
     m = re.fullmatch(r"\s*(\d{2,3})\s*-\s*(\d{2,3})\s*", str(value))
     if not m:
-        raise ConfigError(f"tempo = {value!r}: a range like \"85-180\"")
+        raise ConfigError(f"{_said('tempo', value)}: a range like \"85-180\"")
     lo, hi = int(m.group(1)), int(m.group(2))
     if not (TEMPO_FLOOR < lo < hi < TEMPO_CEIL - 10):
         raise ConfigError(f"tempo = {value!r}: {TEMPO_FLOOR} < low < high < {TEMPO_CEIL - 10}")
@@ -276,6 +290,8 @@ def tempo(value, known) -> dict:
 def _scaled(budgets: dict, total: int) -> dict:
     """The budgets in the same proportions, summing to total (largest remainders)."""
     s = sum(budgets.values())
+    if not s:
+        return dict(budgets)
     raw = {c: b * total / s for c, b in budgets.items()}
     out = {c: int(v) for c, v in raw.items()}
     for c in sorted(raw, key=lambda c: raw[c] - out[c], reverse=True)[:total - sum(out.values())]:
@@ -307,8 +323,9 @@ def storage_limit_mb(known) -> tuple[float, str] | None:
     for d in ids:
         try:
             p = DeviceLoader().load(d)
-        except Exception:
-            continue
+        except ValueError as e:              # DeviceProfileError, or no such profile
+            raise ConfigError(f"size = \"auto\" reads the storage of each device, and the {d} "
+                              f"profile doesn't load: {e}") from None
         if p.storage_mb:
             sizes.append((p.storage_mb, d))
     if not sizes:
@@ -345,9 +362,15 @@ def size(value, known) -> dict:
         return out
     m = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*(GB|MB)\s*", str(value), re.I)
     if not m:
-        raise ConfigError(f"size = {value!r}: library, fixed, auto, or a size like \"5GB\" or \"800MB\"")
+        raise ConfigError(f"{_said('size', value)}: library, fixed, auto, or a size like \"5GB\" or \"800MB\"")
     mb = float(m.group(1)) * (1000 if m.group(2).upper() == "GB" else 1)
-    total = int(sum(live.values()) * mb / master_mb(live, known))
+    if not master_mb(live, known):
+        raise ConfigError(f"size = {value!r}: no category has a budget to scale (each is off or "
+                          f"weighted 0); switch one on in categories = {{...}}, or leave size out")
+    files = mb / master_mb(live, known) * sum(live.values())
+    if not math.isfinite(files):
+        raise ConfigError(f"size = {value!r}: too big to count; give a card size like \"5GB\"")
+    total = int(files)
     if total < 100:
         raise ConfigError(f"size = {value!r}: too small for a master (about {total} files)")
     new = {**known["curate_config.BUDGETS"], **_scaled(live, total)}
@@ -378,24 +401,31 @@ def sources(value, known) -> dict:
     if extra:
         raise ConfigError(f"sources: unknown keys {sorted(extra)} (favor, home, vendor_max)")
     out: dict[str, Any] = {}
-    if value.get("favor"):
-        pats = [value["favor"]] if isinstance(value["favor"], str) else list(value["favor"])
+    # an empty YAML key (its lines commented out) or "" is no pattern
+    pats = value.get("favor") or []
+    pats = [pats] if isinstance(pats, str) else pats
+    if not isinstance(pats, list) or not all(isinstance(p, str) and p.strip() for p in pats):
+        raise ConfigError(f"sources.favor = {value['favor']!r}: a pattern or a list of patterns "
+                          f"(text, not empty)")
+    if pats:
         for p in pats:
             try:
                 re.compile(p)
             except re.error as e:
                 raise ConfigError(f"sources.favor: {p!r}: {e}") from None
         out["curate_config.FAVORED_SOURCES"] = re.compile("|".join(f"(?:{p})" for p in pats), re.I)
+    if not isinstance(value.get("home") or {}, dict):
+        raise ConfigError(f"sources.home = {value['home']!r}: a table of pack = CATEGORY")
     if value.get("home"):
         order = known["curate_config.CATEGORY_ORDER"]
-        bad = {k: v for k, v in value["home"].items() if str(v).upper() not in order}
+        bad = [_said(repr(k), v) for k, v in value["home"].items() if str(v).upper() not in order]
         if bad:
-            raise ConfigError(f"sources.home: not categories: {bad}")
+            raise ConfigError(f"sources.home: not categories: {', '.join(bad)}")
         out["curate_config.PACK_HOME"] = {k: str(v).upper() for k, v in value["home"].items()}
     if "vendor_max" in value:
         v = value["vendor_max"]
-        if not isinstance(v, (int, float)) or not 0 < v <= 1:
-            raise ConfigError(f"sources.vendor_max = {v!r}: a share, above 0 and at most 1")
+        if not _number(v) or not 0 < v <= 1:
+            raise ConfigError(f"{_said('sources.vendor_max', v)}: a share, above 0 and at most 1")
         if float(v) != known["curate_config.VENDOR_MAX_SHARE"]:
             out["curate_config.VENDOR_MAX_SHARE"] = float(v)
     return out

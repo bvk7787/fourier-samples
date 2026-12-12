@@ -2,7 +2,8 @@
 # The card sync's scenarios on real FAT32 and exFAT volumes (macOS only): makes a disk image of
 # each with hdiutil, mounts it out of Finder's sight, runs tests/test_real_card.py with the
 # stick on it, and detaches it. Nothing touches a real card. Run it from the repo before
-# merging any change to sync; extra arguments go to pytest (-n 4, -k ...).
+# merging any change to sync; extra arguments go to pytest (-n 4, -k ...). CI's macos job runs
+# the simulator's scenarios on APFS only, not on these.
 set -u
 [ "$(uname)" = Darwin ] || { echo "real_card_check.sh runs on macOS only (it needs hdiutil)"; exit 2; }
 cd "$(dirname "$0")/.." || exit 2

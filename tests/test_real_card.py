@@ -17,6 +17,9 @@ from . import squid_module_sim as sim
 from .test_squid_module_sim import *  # noqa: F401,F403  (the scenarios, collected again here)
 
 CARD = os.environ.get("FOURIER_TEST_REAL_CARD")
+# the stick is on that card, not the temp disk: conftest.py's needs_case_sensitive_tmp skip,
+# for a card simulated on a temp disk that folds names itself, doesn't apply here
+CARD_NOT_TMP = True
 pytestmark = [pytest.mark.slow,
               pytest.mark.skipif(not CARD, reason="$FOURIER_TEST_REAL_CARD names no mounted card")]
 
