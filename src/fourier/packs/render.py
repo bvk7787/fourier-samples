@@ -24,6 +24,8 @@ them unset renders exactly as before, byte for byte and path for path):
   paths.ascii_names   set (true or false): names NFC-normalized; true: also plain ASCII
                       (NFKD, accents dropped, a few letters spelled out, the rest "_")
   paths.lowercase_names  true: family folders and file names in lower case
+  paths.pool_categories  the categories kept in the device's folder; a profile with bank sets
+                      still renders the ones its banks draw on, then leaves them out
   paths.files_per_folder  a folder over the limit continues in numbered siblings
                       ("punchy", "punchy-2", ...), filled in the master's order; a path lock's
                       paths never move, and new files fill the room its folders have left
@@ -780,6 +782,23 @@ def _fit_all(rels: list[Path], prefix: str, limit: int | None) -> list[Path]:
     return out
 
 
+def pool_category(device, category: str) -> bool:
+    """Whether a master category (or set) goes in the device's browsable folder: every one,
+    unless the profile lists them (paths.pool_categories)."""
+    pc = getattr(device, "pool_categories", None)
+    return not pc or category in pc
+
+
+def _rendered_category(device, category: str) -> bool:
+    """Whether a render converts a category: the Pool's, and on a profile with bank sets the
+    ones its banks draw on (squid.BANK_CATEGORIES), which leave the image once the banks are
+    written."""
+    if pool_category(device, category):
+        return True
+    from .squid import BANK_CATEGORIES
+    return bool(device.bank_sets) and category in BANK_CATEGORIES
+
+
 def _assignment(master_dir, device, lock=None):
     """(files, Assignment) for rendering master_dir to device, honoring its path lock. The
     Assignment's `shortened` is (family folders, file names) cut to fit the path limit."""
@@ -790,6 +809,7 @@ def _assignment(master_dir, device, lock=None):
     over = _slice_overflow(Path(master_dir), device)
     if not device.takes:
         over |= take_files(Path(master_dir))
+    over |= {f.master for f in files if not _rendered_category(device, f.category)}
     if over:
         files = [f for f in files if f.master not in over]
     # the profile's own name rules and extension (None/".wav" for a profile that sets neither)
@@ -999,6 +1019,7 @@ def _render_into(master, device, base, stage, max_mb, log, lock, release, scenes
     total = 0; nfiles = 0; skipped = 0; failed = 0
     per_cat: dict[str, int] = {}
     written: set[str] = set()
+    feed: dict[str, str] = {}       # key -> path of a file only the bank sets use (pool_categories)
     cut: set[str] = set()           # the keys the size budget left out
     # convert (cache hits are hardlinked, misses converted in parallel), then apply the
     # size budget in job order, as a one-by-one render would
@@ -1049,6 +1070,9 @@ def _render_into(master, device, base, stage, max_mb, log, lock, release, scenes
             log(f"  {'ERROR (locked path, projects on the device use it)' if locked else 'FAILED'}: "
                 f"{rel} from {src}: {errors[i]}")
             continue
+        if not pool_category(device, cat):          # converted for the banks, then removed
+            feed[key] = rel
+            continue
         sz = dest.stat().st_size
         if budget is not None and not locked and total + sz > budget:
             dest.unlink(missing_ok=True); skipped += 1; cut.add(key)
@@ -1067,9 +1091,21 @@ def _render_into(master, device, base, stage, max_mb, log, lock, release, scenes
     if device.bank_sets and not failed:
         from .squid import write_banks
         banks = write_banks(master, stage, {f.master: a.paths[f.key] for f in files
-                                            if f.key in written}, device, log,
+                                            if f.key in written or f.key in feed}, device, log,
                             budget=None if budget is None else max(0, budget - total),
                             scenes=scenes, held={f.master for f in files if f.key in cut})
+    if feed:                        # the bank sets' own copies hold what they used
+        for rel in feed.values():
+            (stage / rel).unlink(missing_ok=True)
+        for d in sorted({(stage / r).parent for r in feed.values()}, key=lambda p: -len(p.parts)):
+            for p in (d, d.parent):
+                try:
+                    p.rmdir()                   # only when it's left empty
+                except OSError:
+                    pass
+        cats = sorted({jobs[i][3] for i in range(len(jobs)) if jobs[i][0] in feed})
+        log(f"  {len(feed):,} files of {', '.join(cats)} feed the bank sets only: the profile's "
+            f"paths.pool_categories leaves them out of the Pool")
     if lock:
         log(f"  lock: {len(a.kept)} locked paths kept, {len(a.new)} new, {len(a.retired)} retired "
             f"(kept on the card), {len(a.changed)} with changed audio ({kept_orig} rendered from "

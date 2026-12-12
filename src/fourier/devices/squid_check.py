@@ -41,6 +41,9 @@ RATE = SM.SAMPLE_RATE           # manual p23: 44.1 kHz, otherwise ignored
 BITS = (16, 24)                 # manual p23; 24 bit becomes 16 (v165)
 SURE_FRAMES = SM.MAX_FRAMES     # SquidManager's 524,287; research: ALM's own bank ships
 #                                 507,150-frame files, so the real cut lies between
+FACTORY_FRAMES = 524288         # research (2026-12-12): the stick that ships with the module
+#                                 holds 16 files of 524,288 frames (11.89 s, its CV banks), so
+#                                 the module loads that long a file; past it is an ERROR
 MAX_CUE_SETS = SM.MAX_CUE_SETS  # v88, v125, v141: 64 cue sets
 SPEED_DEVICE = 32750            # research: the device saves 32750 on every channel
 SPEED_MANAGER = 32767           # SquidManager: a new sample's speed on channels 1 to 5
@@ -89,9 +92,11 @@ RULES: dict[str, tuple[str, str]] = {
     "format-unknown": (WARN, "manual p21, p23 name mono and stereo PCM; extensible headers or "
                              "more channels are unknown"),
     "converted": (INFO, "manual p21: stereo is made mono; v165: 24 bit becomes 16"),
-    "too-long": (ERROR, "manual p21: past 11 s is truncated"),
-    "near-11-s": (WARN, "manual p21 cuts at 11 s, ALM's bank ships 507,150 frames, "
-                        "SquidManager allows 524,287: where it cuts is unknown"),
+    "too-long": (ERROR, "manual p21: past 11 s is truncated; past the 524,288 frames of the "
+                        "module's own factory files nothing is sure"),
+    "near-11-s": (WARN, "manual p21 cuts at 11 s, ALM's bank ships 507,150 frames and its "
+                        "factory stick 524,288, SquidManager allows 524,287: where it cuts is "
+                        "unknown"),
     "no-audio": (INFO, "research: an empty channel is a WAV with no audio"),
     # the busy chunk
     "busy-unknown": (ERROR, "v88: metadata the Squid doesn't know is ignored"),
@@ -508,7 +513,7 @@ def check_wav(path, where: str, channel: int | None, r: Report) -> Wav:
         r.add("riff-size", where, f"data holds {data_size} bytes, not whole {align}-byte frames")
     w.frames = data_size // align
     w.kept_frames = min(w.frames, r.max_frames)
-    if w.frames > SURE_FRAMES:
+    if w.frames > FACTORY_FRAMES:
         r.add("too-long", where, f"{w.frames:,} frames ({w.frames / RATE:.1f} s): past about "
                                  f"{r.max_frames:,} is lost")
     elif w.frames > r.max_frames:

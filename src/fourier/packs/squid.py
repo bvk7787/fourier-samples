@@ -109,6 +109,10 @@ SHARED = ("layout", "cv")        # the file's keys every template draws on; any 
 TEMPO = "{tempo}"                # in a bank name: the bank's tempo, "S174 03"
 TONAL = ("SYNTH", "STABS", "PIANO")
 TEXTURE = ("PADS", "FX")
+# the master categories and sets a bank channel draws on: a category a profile leaves out of
+# its Pool (paths.pool_categories) is still rendered for the banks when it's one of these
+BANK_CATEGORIES = ("DRUMLOOPS", "KITS", "KICKS", "SNARES", "CLAPS", "HATS", "TOMS", "PERC",
+                   "CYMBALS", *TONAL, *TEXTURE, "VOX", "WAVES")
 TEXTURE_SHARE = {"PADS": 2, "FX": 1}     # a texture channel's files: two PADS to each FX
 FILTERS = {"off": 0, "lp": 1, "bp": 2, "notch": 3, "hp": 4}
 QUANTS = ("off", "chromatic", "octave", "major", "minor", "harmonic_minor", "pentatonic_major",

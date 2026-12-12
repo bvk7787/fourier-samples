@@ -21,8 +21,13 @@ from fourier.packs import squid as Q
 SR = 44100
 
 
-def _dev():
-    return DeviceLoader(user_dirs=[]).load("squid_salmple")
+def _dev(curated: bool = False):
+    """The package's squid_salmple profile; its Pool holds every category unless curated (the
+    profile's paths.pool_categories), so these tests see each category's Pool files."""
+    d = DeviceLoader(user_dirs=[]).load("squid_salmple")
+    if not curated:
+        d.pool_categories = None
+    return d
 
 
 def _write(path: Path, seconds: float, bpm: float | None = None, stereo=False, note=220.0):
@@ -810,6 +815,7 @@ def test_a_channel_never_passes_squidmanagers_limit(tmp_path, monkeypatch):
         "audio:\n  max_duration_s: {value: 14.0, status: convention}\n")
     monkeypatch.setenv("FOURIER_DEVICES", str(mine))
     dev = DeviceLoader().load("squid_salmple")
+    dev.pool_categories = None                    # every category in the Pool, the pad too
     assert Q.max_frames(dev) == SM.MAX_FRAMES < int(14.0 * SR)
     master = _master(tmp_path / "master")         # Long_Pad is 14 s: its Pool file keeps it all
     R.render_master_to_device(master, dev, tmp_path / "out", log=lambda m: None)
@@ -1628,3 +1634,29 @@ def test_f_wave_renders_tables_from_the_pool(tmp_path):
         assert len(y) == 64 * 337 and len(h.cue_sets) == 64 and h.quant == 1 and h.level == 13107
         assert (h.loop_mode, h.e_trig) == (3, 0) and (1, 11) in h.cv
     assert Q.channel({x.name: x for x in Q.load_templates()}["Waves"], 8, 10).e_trig == 8
+
+
+def test_the_curated_pool_keeps_the_banks_whole(tmp_path):
+    """The Squid's Pool is curated for a 4 GB stick (paths.pool_categories): the drums, breaks,
+    vox and FX a channel takes on the fly. Pads, synths, keys and wavetables are still rendered
+    for the bank sets, which keep their own copies, and leave the Pool; the SLICE set and the
+    phrases aren't rendered at all. verify --render expects only the Pool's categories."""
+    d = _dev(curated=True)
+    assert d.pool_categories and "PADS" not in d.pool_categories and "DRUMLOOPS" in d.pool_categories
+    master = _master(tmp_path / "master")
+    lines: list[str] = []
+    r = R.render_master_to_device(master, d, tmp_path / "out", log=lines.append)
+    out = tmp_path / "out"
+    cats = sorted(p.name for p in (out / "Pool" / "Fourier").iterdir())
+    assert cats == ["00_KITS", "01_KICKS", "02_SNARES", "03_CLAPS", "04_HATS", "08_DRUMLOOPS",
+                    "12_STABS", "17_FX", "19_VOX"]
+    assert any("feed the bank sets only" in x and "PADS" in x and "SYNTH" in x for x in lines), lines
+    tone = _bank(out, "Set F-Tone", 1)[0]
+    assert tone[7].name == "X7_long_pad.wav" and tone[8].name == "T8_lead_1.wav"   # banks keep them
+    assert not list(out.rglob("qzv_line_c.wav"))           # PHRASES: not on the Squid at all
+    assert r["banks"]["banks"] == 20
+    from fourier.packs.verify import FAIL
+    from fourier.packs.verify.device import check_render
+    assert not [x for x in check_render(master, out, d) if x.level == FAIL]
+    full = _dev()
+    assert R.pool_category(full, "PADS") and not R.pool_category(d, "PADS")

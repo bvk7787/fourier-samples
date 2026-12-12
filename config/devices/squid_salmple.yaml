@@ -31,6 +31,14 @@ paths:
     # lists (p.21, firmware v186)
   ascii_names: {value: true, status: convention, cite: info-txt}
   lowercase_names: {value: true, status: convention, cite: pool-entries}
+  pool_categories:
+    value: [KITS, KICKS, SNARES, CLAPS, HATS, CYMBALS, TOMS, PERC, DRUMLOOPS, STABS, VOX, FX, BLIPS]
+    status: convention
+    # a curated Pool for a 4 GB stick: the drums, breaks, vox and FX a channel takes on the
+    # fly. Pads, synths, keys and wavetables still feed the bank sets (F-Tone, F-Wave...) and
+    # leave the Pool; the SLICE set (the Digitakt's slice grid; the Squid's breaks carry their
+    # own markers), SUB, PHRASES, ACOUSTIC and BIRDS aren't rendered for the Squid at all.
+    # Browsing the whole library is easier on the M8 and the Digitakt.
     # the Pool lists a folder alphabetically (v137) and where case puts a name is unknown, so
     # family folders and file names are lower case and list in the order Fourier expects
     # plain ASCII names: the screen shows ASCII (info.txt is ASCII, p.22), and a FAT stick on a
