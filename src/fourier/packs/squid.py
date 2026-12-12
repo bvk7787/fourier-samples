@@ -94,11 +94,17 @@ from .sets import KIT_TAKES as KIT_TAKES
 TEMPLATES = config_dir() / "squid_templates.yaml"                   # the package's
 USER_TEMPLATES = USER_DEVICES_DIR.parent / "squid_templates.yaml"   # yours: ~/.config/fourier
 ROLES = ("break", "kick", "snare", "hat", "clap", "hat_open", "tom", "perc", "cymbal", "tonal",
-         "stab", "vox", "texture")
+         "stab", "vox", "texture", "wavetable", "chops", "phrase", "sung", "riser", "impact",
+         "crash", "rec")
 HIT_ROLES = ("kick", "snare", "hat", "clap", "hat_open", "tom", "perc", "cymbal")
 ROLE_LETTER = {"break": "B", "kick": "K", "snare": "S", "hat": "H", "clap": "L", "hat_open": "O",
                "tom": "M", "perc": "P", "cymbal": "Y", "tonal": "T", "stab": "C",
-               "vox": "V", "texture": "X"}
+               "vox": "V", "texture": "X", "wavetable": "W", "chops": "A", "phrase": "F",
+               "sung": "G", "riser": "R", "impact": "I", "crash": "Z", "rec": "E"}
+# the roles a scenes template can't hold: the scenes lock keeps picks by role (squid_scenes)
+SAMPLER_ROLES = ("wavetable", "chops", "phrase", "sung", "riser", "impact", "crash", "rec")
+LOOPS = ("none", "loop", "zigzag", "gate", "zigzag_gate")     # busy chunk loop_mode 0 to 4
+PANEL = ("level", "attack", "decay")    # panel 0 to 99, stored as 0 to 65535
 SHARED = ("layout", "cv")        # the file's keys every template draws on; any other is a template
 TEMPO = "{tempo}"                # in a bank name: the bank's tempo, "S174 03"
 TONAL = ("SYNTH", "STABS", "PIANO")
@@ -270,6 +276,10 @@ def _load_templates(path: Path) -> list[Template]:
             raise TemplateError(f"{where}: banks: 1 to {SF.MAX_BANKS}")
         bands = _bands(where, t.get("bands"), scenes, roles)
         kit_t = _kit_tempos(where, t.get("kit_tempos"), scenes)
+        if scenes and roles & set(SAMPLER_ROLES):
+            raise TemplateError(f"{where}: scenes: a scene holds no "
+                                f"{', '.join(sorted(roles & set(SAMPLER_ROLES)))} channel; give "
+                                f"it a parts bin of its own")
         if scenes and "break" not in roles:
             raise TemplateError(f"{where}: scenes: a scene's tempo is its breaks', so it needs a "
                                 f"break channel")
@@ -325,7 +335,8 @@ def _whole(v) -> bool:
 def _check_channel(where, ch, c) -> None:
     if not _whole(ch) or not 1 <= ch <= SF.CHANNELS or not isinstance(c, dict):
         raise TemplateError(f"{where}: channel {ch!r}: 1 to {SF.CHANNELS}, with its role")
-    extra = set(c) - {"role", "choke", "flags", "quant", "filter", "filter_frequency"}
+    extra = set(c) - {"role", "choke", "flags", "quant", "filter", "filter_frequency", "e_trig",
+                      "loop", "level", "attack", "decay", "xfade", "reverse"}
     if extra or c.get("role") not in ROLES:
         raise TemplateError(f"{where}: channel {ch}: role one of {', '.join(ROLES)}"
                             + (f"; unknown {sorted(extra)}" if extra else ""))
@@ -342,6 +353,21 @@ def _check_channel(where, ch, c) -> None:
     f = c.get("filter_frequency", 99)
     if not _whole(f) or not 0 <= f <= 99:
         raise TemplateError(f"{where}: channel {ch}: filter_frequency 0 to 99")
+    for k in (*PANEL, "xfade"):
+        if k in c and (not _whole(c[k]) or not 0 <= c[k] <= 99):
+            raise TemplateError(f"{where}: channel {ch}: {k} 0 to 99 (the panel's)")
+    if "loop" in c and c["loop"] not in LOOPS:
+        raise TemplateError(f"{where}: channel {ch}: loop one of {', '.join(LOOPS)}")
+    if "reverse" in c and not isinstance(c["reverse"], bool):
+        raise TemplateError(f"{where}: channel {ch}: reverse true or false")
+    if "e_trig" in c:
+        e = c["e_trig"]
+        if not (e in ("self", "out") or (_whole(e) and 1 <= e <= SF.CHANNELS)):
+            raise TemplateError(f"{where}: channel {ch}: e_trig a channel 1 to {SF.CHANNELS}, "
+                                f"self or out")
+        if c.get("loop") in ("loop", "zigzag"):
+            raise TemplateError(f"{where}: channel {ch}: e_trig fires when playback stops, and "
+                                f"a {c['loop']} channel never stops")
 
 
 def _cvs(where, cvs, chans) -> dict[int, list[dict]]:
@@ -689,6 +715,92 @@ def stabs(man: dict, have) -> list[str]:
     return out + [f"{c}/{e['out']}" for c, e in rest if not _chord(e)]
 
 
+CHOPS = 12                      # one-shot vocal chops a chops channel packs, one cue set each
+IMPACTS = 8                     # impacts an impact channel packs, a random one a trigger
+RISER_RE = re.compile(r"riser|uplift|build.?up|upsweep", re.I)
+NOT_RISER_RE = re.compile(r"down|fall", re.I)
+
+
+def _packs(fams: list[list[str]], n: int) -> list[list[str]]:
+    """Each family's files n at a time, the families taken in turn."""
+    return in_turn([[ps[i:i + n] for i in range(0, len(ps), n)] for ps in fams])
+
+
+def wave_tables(man: dict, have) -> list[list[str]]:
+    """WAVES files grouped into wavetables by the library folder they came from (one table's
+    frames, or a folder of single cycles), each group's files in the order of their names'
+    numbers; groups of two or more files first, then lone files, the families taken in turn.
+    A family is the build's grouping of like-sounding files, and one folder's frames can land
+    in several, so the folder makes the table."""
+    def natural(e):
+        name = os.path.basename(e.get("src") or e["out"])
+        return [int(t) if t.isdigit() else t.lower() for t in re.split(r"(\d+)", name)]
+    groups: dict[str, list[dict]] = {}
+    fam_of: dict[str, str] = {}
+    for e in entries(man, have, "WAVES"):
+        key = os.path.dirname(e.get("src") or e["out"])
+        groups.setdefault(key, []).append(e)
+        fam_of.setdefault(key, e["family"])
+    tables = {k: [f"WAVES/{e['out']}" for e in sorted(es, key=natural)] for k, es in groups.items()}
+    order = sorted(tables, key=lambda k: (len(tables[k]) < 2, k))
+    by_fam: dict[str, list[list[str]]] = {}
+    for k in order:
+        by_fam.setdefault(fam_of[k], []).append(tables[k])
+    return in_turn(list(by_fam.values()))
+
+
+def wave_hints(man: dict) -> dict[str, tuple[int, bool]]:
+    """{WAVES master path: (frame size its library name gives, or 0; whether its table stays
+    stepped)}: a name like "Glass (4096x3)" or "Saw_512" says the frames' size; a gritty, bitcrushed or
+    8-bit table keeps its steps when it's stretched to 64 frames (the steps are the sound),
+    any other is interpolated."""
+    out = {}
+    for e in ((man.get("categories") or {}).get("WAVES") or {}).get("entries", []):
+        src = e.get("src") or e["out"]
+        m = (re.search(r"\((\d+)\s*x\s*\d+\)", src)
+             or re.search(r"[_ -](256|512|1024|2048|4096)\.wav$", src, re.I))
+        stepped = bool(re.search(r"grit|crush|8.?bit|lo.?fi", f"{e['family']} {src}", re.I))
+        out[f"WAVES/{e['out']}"] = (int(m.group(1)) if m else 0, stepped)
+    return out
+
+
+def sampler_pool(man: dict, have, role: str, n: int) -> list[list[list[str]]]:
+    """A sampler role's banks: for each bank, its n channels' files.
+      wavetable  a WAVES folder's files (wave_tables), built into one table (wavetable_audio)
+      chops      CHOPS VOX one-shots of one family, end to end, one cue set each
+      phrase     a VOX loop, cut at its onsets (onset_cues)
+      sung       a VOX one-shot whose pitch the build knows, tuned to C, within REGISTER first
+      riser      an FX riser, its cue sets the last whole, half, quarter and 8th of it
+      impact     IMPACTS FX impacts of one family, end to end
+      crash      one CYMBALS crash, the same on every crash channel of the bank (one played
+                 reversed into the other, by the template's e_trig and reverse)
+    Families are taken in turn, so the banks go round the library."""
+    if role == "wavetable":
+        tables = wave_tables(man, have)
+        return [tables[i:i + n] for i in range(0, len(tables), n)]
+    if role == "crash":
+        crash = in_turn(_families(man, have, ("CYMBALS",), lambda e: "crash" in e["family"] or (
+            "cymbal.crash" in (e.get("labels") or ())
+            and "ride" not in f"{e['family']} {e['out']}".lower())))
+        return [[[p]] * n for p in crash]
+    if role in ("chops", "impact"):
+        if role == "chops":
+            fams = _families(man, have, ("VOX",), lambda e: not e.get("loop_row"))
+        else:
+            fams = _families(man, have, ("FX",), lambda e: "fx.impact" in (e.get("labels") or ()))
+        packs = _packs(fams, CHOPS if role == "chops" else IMPACTS)
+        return [packs[i:i + n] for i in range(0, len(packs), n)]
+    if role == "phrase":
+        got = in_turn(_families(man, have, ("VOX",), lambda e: bool(e.get("loop_row"))))
+    elif role == "sung":
+        got = in_turn(_families(man, have, ("VOX",), _tuned, key=_register))
+    else:                               # riser
+        got = in_turn(_families(man, have, ("FX",), lambda e: (
+            bool(RISER_RE.search(f"{e['family']} {os.path.basename(e['out'])}"))
+            and not NOT_RISER_RE.search(f"{e['family']} {os.path.basename(e['out'])}"))))
+    return [[[p] for p in got[i:i + n]] for i in range(0, len(got), n)]
+
+
 def fill(template: Template, man: dict, have, log=None, max_s: float | None = None,
          kit_list: list[Kit] | None = None) -> list[Bank]:
     """A parts bin's banks, at most template.banks. have: the master paths the render holds a
@@ -737,11 +849,18 @@ def fill(template: Template, man: dict, have, log=None, max_s: float | None = No
             got = singles(man, have, role)
             pools[role] = [got[i:i + n] for i in range(0, len(got), n)]
     st = stabs(man, have) if "stab" in role_chans else []
-    sizes = [len(p) for p in pools.values()]
+    # the sampler roles: per bank, each of the role's channels' files (sampler_pool)
+    packs = {r: sampler_pool(man, have, r, len(role_chans[r])) for r in SAMPLER_ROLES
+             if r in role_chans and r != "rec"}
+    # (a crash comes with what the bank is for: it never makes banks of its own)
+    sizes = [len(p) for p in pools.values()] + [len(p) for r, p in packs.items()
+                                                  if r != "crash" or len(packs) == 1]
     if st:
         sizes.append(math.ceil(len(st) / len(role_chans["stab"])))
     if not units and sizes:
         units = [Bank({}) for _ in range(max(sizes))]
+    if not units and set(role_chans) == {"rec"}:    # a recording bin: its settings only
+        units = [Bank({}) for _ in range(cap)]
     if len(units) > cap:
         units = units[:cap]
     for role, pool in pools.items():        # what each channel's role lost to the cap
@@ -749,10 +868,18 @@ def fill(template: Template, man: dict, have, log=None, max_s: float | None = No
         if lost:
             said.append(f"{lost} {role} file{'' if lost == 1 else 's'} didn't fit in its "
                         f"{len(units)} banks")
+    for role, pack in packs.items():
+        lost = len({p for u in pack[len(units):] for ps in u for p in ps}) if role != "crash" else 0
+        if lost:
+            said.append(f"{lost} {role} file{'' if lost == 1 else 's'} didn't fit in its "
+                        f"{len(units)} banks")
     for i, bank in enumerate(units):
         for role, pool in pools.items():
             if i < len(pool):
                 bank.chans.update(zip(role_chans[role], ([p] for p in pool[i])))
+        for role, pack in packs.items():
+            if i < len(pack):
+                bank.chans.update(zip(role_chans[role], pack[i]))
         stab_chs = role_chans.get("stab", [])
         for j, ch in enumerate(stab_chs[:len(st)]):
             bank.chans[ch] = [st[(i * len(stab_chs) + j) % len(st)]]
@@ -764,6 +891,12 @@ def fill(template: Template, man: dict, have, log=None, max_s: float | None = No
 
 
 # --- channel settings -----------------------------------------------------------------------
+
+def panel_raw(ui: int) -> int:
+    """The stored value (0 to 65535) of a level, attack or decay the panel shows as ui (0 to
+    99): ALM's wavetable banks store level 20 as 13100, SquidManager's scale is 655.35 a step."""
+    return min(65535, round(ui * 655.35))
+
 
 def filter_raw(ui: int) -> int:
     """The stored filter frequency of a panel value 0 to 99 (SquidManager's
@@ -814,6 +947,17 @@ def channel(template: Template, ch: int, frames: int, cues=None) -> SM.SquidChan
     if "filter" in c:
         s.filter_type = FILTERS[c["filter"]]
         s.filter_frequency = filter_raw(c.get("filter_frequency", 99))
+    for k in PANEL:
+        if k in c:
+            setattr(s, k, panel_raw(c[k]))
+    if "xfade" in c:
+        s.xfade = c["xfade"]
+    if "loop" in c:
+        s.loop_mode = LOOPS.index(c["loop"])
+    if c.get("reverse"):
+        s.reverse = 1
+    if "e_trig" in c:                   # SquidManager: 0 off, 1 to 8 "> N", 9 On (the jack)
+        s.e_trig = {"self": ch, "out": 9}.get(c["e_trig"], c["e_trig"])
     for inp, alist in template.cv.items():
         for a in alist:
             if ch in a["to"]:
@@ -874,14 +1018,22 @@ def alike_note(rels, shown: int, what: str) -> str | None:
 # --- writing --------------------------------------------------------------------------------
 
 def _slot(t: Template, ch: int, paths: list[str], stage: Path, pool: dict[str, str], markers_of,
-          max_frames: int, tempo: float | None = None):
+          max_frames: int, tempo: float | None = None, hints=None):
     """(samples, cue sets, file name) of one bank channel from its Pool files, max_frames at
-    most: one file cut there, or a kit channel's hits end to end."""
+    most: one file cut there (a break's cue sets on its markers, a phrase's on its onsets, a
+    riser's at its end), a wavetable built from its folder's files (hints: wave_hints), or a
+    kit or chops channel's hits end to end."""
     role = t.channels[ch]["role"]
+    if role == "wavetable":
+        ys = [SM.read_wav(stage / pool[p])[0] for p in paths]
+        table, sets = wavetable_audio(ys, [(hints or {}).get(p, (0, False)) for p in paths])
+        return table, sets, channel_name(role, ch, Path(pool[paths[0]]).name, tempo)
     if len(paths) == 1:                         # one Pool file, cut to max_frames at most
         src = stage / pool[paths[0]]
         samples = SM.read_wav(src)[0][:max_frames]
-        cues = break_cues(len(samples), markers_of(src)) if role == "break" else None
+        cues: list[SM.CueSet] | None = (break_cues(len(samples), markers_of(src)) if role == "break"
+                else onset_cues(samples) if role == "phrase"
+                else riser_cues(len(samples)) if role == "riser" else None)
         return samples, cues, channel_name(role, ch, src.name, tempo)
     parts: list = []
     for rel in paths:                           # a kit channel: its hits end to end
@@ -891,6 +1043,110 @@ def _slot(t: Template, ch: int, paths: list[str], stage: Path, pool: dict[str, s
         parts.append(y[:max_frames])
     return (np.concatenate(parts), hit_cues(map(len, parts)),
             channel_name(role, ch, Path(pool[paths[0]]).name, tempo))
+
+
+CYCLE = 337                     # a wavetable cycle's samples: 44100 / 337 = 130.86 Hz, C3
+#                                 (+0.6 cents), so a quantized channel plays in tune at 0 V (a
+#                                 256-sample cycle, ALM's, plays F3 23 cents flat)
+WT_FRAMES = 64                  # a wavetable's cycles, one cue set each (the most cue sets)
+WT_PEAK = 0.89                  # -1 dBFS
+
+
+SINGLE_MAX = 8192               # a WAVES file this short with no frame size is one cycle
+
+
+def _frames(y: np.ndarray, size: int) -> list[np.ndarray]:
+    """A WAVES file's single cycles: frames of size (its name's) when it's a whole number of
+    them, give or take 2 samples (a "(128x10)" file of 1279); else the whole file when it's one
+    cycle (SINGLE_MAX samples at most); else 2048-sample frames when it divides into them;
+    else none."""
+    n = len(y)
+    if size:
+        k = round(n / size)
+        if k >= 1 and abs(n - k * size) <= 2:
+            y = np.concatenate([y, np.repeat(y[-1:], k * size - n)]) if n < k * size else y[:k * size]
+            return [y[i:i + size] for i in range(0, k * size, size)]
+    if 0 < n <= SINGLE_MAX:
+        return [y]
+    if n % 2048 == 0:
+        return [y[i:i + 2048] for i in range(0, n, 2048)]
+    return []
+
+
+def _cycle(frame: np.ndarray, n: int = CYCLE) -> np.ndarray:
+    """One cycle resampled to n samples, its harmonics kept (none past n's Nyquist), its DC
+    removed: a periodic resample, so the cycle still joins end to start."""
+    x = np.fft.rfft(np.asarray(frame, dtype=np.float64))
+    out = np.zeros(n // 2 + 1, dtype=complex)
+    k = min(len(x), len(out) - 1)
+    out[1:k] = x[1:k]
+    return np.fft.irfft(out, n) * (n / len(frame))
+
+
+def _centroid(c: np.ndarray) -> float:
+    mag = np.abs(np.fft.rfft(c))
+    return float((mag * np.arange(len(mag))).sum() / max(mag.sum(), 1e-12))
+
+
+def wavetable_audio(ys: list[np.ndarray], hints: list[tuple[int, bool]],
+                    n: int = CYCLE, frames: int = WT_FRAMES) -> tuple[np.ndarray, list[SM.CueSet]]:
+    """A wavetable for a channel (ALM's recipe, their CC0 WT banks): `frames` single cycles of
+    n samples end to end, one cue set each (start and loop at the cycle, end at its end), so a
+    gate-looped channel plays one cycle as a held note and a channel that E-Triggers itself
+    runs free, and CV on the cue set scans the table. ys: the folder's files in order, hints
+    their (frame size, stepped). Cycles from loose single-cycle files are sorted dark to
+    bright; a table's keep their order. Fewer cycles than `frames` are spread over the table:
+    interpolated, or repeated when the table stays stepped (hints); more are picked evenly.
+    A folder whose name gives a frame size is an authored table: its files keep their order."""
+    per = [_frames(np.asarray(y, dtype=np.float64), size) for y, (size, _s) in zip(ys, hints, strict=True)]
+    cycles = [_cycle(f, n) for fs in per for f in fs]
+    if not cycles:
+        cycles = [_cycle(np.asarray(ys[0][:SINGLE_MAX], dtype=np.float64), n)]
+    if all(len(fs) <= 1 for fs in per) and not any(z for z, _s in hints) and len(cycles) > 1:
+        cycles.sort(key=_centroid)          # loose single cycles: dark to bright
+    stepped = any(s for _z, s in hints)
+    m = len(cycles)
+    table = []
+    for i in range(frames):
+        pos = i * (m - 1) / max(1, frames - 1)
+        lo = int(pos)
+        if m >= frames:
+            table.append(cycles[round(pos)])
+        elif stepped or m == 1:
+            table.append(cycles[i * m // frames])
+        else:
+            f = pos - lo
+            table.append(cycles[lo] if lo + 1 >= m else cycles[lo] * (1 - f) + cycles[lo + 1] * f)
+    y = np.concatenate(table)
+    y = y / max(float(np.max(np.abs(y))), 1e-9) * WT_PEAK
+    samples = np.round(y * 32767).astype(np.int16)
+    return samples, [SM.CueSet(2 * i * n, 2 * i * n, 2 * (i + 1) * n) for i in range(frames)]
+
+
+ONSET_GAP_S = 0.08              # a phrase's chops at least this far apart
+
+
+def onset_cues(samples: np.ndarray, sr: int = SM.SAMPLE_RATE) -> list[SM.CueSet]:
+    """A vocal phrase's cue sets: one from each onset (a word or syllable, sets._onsets) to the
+    next, at most 64; CV picks one, a step walks them. None found: the whole phrase."""
+    from .sets import _onsets
+    y = np.asarray(samples, dtype=np.float32) / 32768.0
+    ts = sorted({0, *(int(t * sr) for t in _onsets(y, sr))})
+    starts: list[int] = []
+    for a in ts:
+        if a < len(y) and (not starts or a - starts[-1] >= ONSET_GAP_S * sr):
+            starts.append(a)
+    starts = starts[:SM.MAX_CUE_SETS]
+    ends = [*starts[1:], len(y)]
+    return [SM.CueSet(2 * a, 2 * a, 2 * b) for a, b in zip(starts, ends, strict=True)]
+
+
+def riser_cues(frames: int) -> list[SM.CueSet]:
+    """A riser's cue sets, every one ending at its end: the whole of it, then its last half,
+    quarter and 8th, so CV picks how long the build is and every one lands where the riser
+    E-Triggers its impact."""
+    return [SM.CueSet(2 * (frames - frames // d), 2 * (frames - frames // d), 2 * frames)
+            for d in (1, 2, 4, 8)]
 
 
 def max_frames(device) -> int:
@@ -927,6 +1183,7 @@ def write_banks(master, stage, pool: dict[str, str], device, log=print, template
     new_lock = squid_scenes.new_lock(device.device_id)
     tempo_of = dict(breaks(man, set(pool)))     # a break channel's name carries its own tempo
     kit_list = squid_kits(man, set(pool), master)
+    hints = wave_hints(man)
     for t in templates:
         if spent:
             if t.scenes and squid_scenes.pinned(scenes, t):
@@ -955,7 +1212,7 @@ def write_banks(master, stage, pool: dict[str, str], device, log=print, template
             names, n_files, n_bytes = [], 0, 0
             for ch, paths in bank.chans.items():
                 samples, cues, name = _slot(t, ch, paths, stage, pool, SM.wav_markers, room,
-                                            tempo_of.get(paths[0], bank.tempo))
+                                            tempo_of.get(paths[0], bank.tempo), hints)
                 dest = bdir / str(ch) / name
                 dest.parent.mkdir()
                 SM.write_wav(dest, samples, channel(t, ch, len(samples), cues))
@@ -965,7 +1222,9 @@ def write_banks(master, stage, pool: dict[str, str], device, log=print, template
             for ch in range(1, SF.CHANNELS + 1):   # an unused one empty, at the bank's top
                 if ch not in bank.chans:        # (p.22's Chan-00x), so a LOAD clears the last bank's
                     dest = bdir / SF.CHANNEL_FILE.format(ch)
-                    SM.write_wav(dest, np.zeros(0, np.int16), empty_channel(ch))
+                    rec = t.channels.get(ch, {}).get("role") == "rec"   # a recording buffer:
+                    SM.write_wav(dest, np.zeros(0, np.int16),          # empty, with its settings
+                                 channel(t, ch, 0) if rec else empty_channel(ch))
                     n_files += 1
                     n_bytes += os.path.getsize(dest)
             if budget is not None and size + n_bytes > budget:
@@ -974,7 +1233,7 @@ def write_banks(master, stage, pool: dict[str, str], device, log=print, template
                 break
             files, size, kept = files + n_files, size + n_bytes, kept + 1
             for chan in t.channels:
-                if chan not in bank.chans:
+                if chan not in bank.chans and t.channels[chan]["role"] != "rec":
                     empty[chan] = empty.get(chan, 0) + 1
             if device.shown_name_length and alike(names, device.shown_name_length):
                 alike_banks.append(f"{t.folder}/{SF.BANK_PREFIX}{n}")

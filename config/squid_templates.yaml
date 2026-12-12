@@ -36,11 +36,26 @@
 #               texture  a PADS or FX file, two PADS to each FX
 #                        (tonal, vox and texture go round their families and categories in turn)
 #               stab     a STABS one-shot, else a chord, else a SYNTH or PIANO one, in turn
+#             the sampler roles, for parts bins of their own (a scene holds none):
+#               wavetable  a WAVES folder built into a table of 64 single cycles of 337
+#                        samples (C3), a cue set each: CV on the cue set scans it
+#               chops    12 VOX one-shots of one family end to end, a cue set each
+#               phrase   a VOX loop cut at its onsets, a cue set a word or syllable
+#               sung     a VOX one-shot whose pitch the build knows, tuned to C
+#               riser    an FX riser; its cue sets are its whole, last half, quarter and 8th,
+#                        all ending at its end
+#               impact   8 FX impacts of one family end to end
+#               crash    a CYMBALS crash, the same one on every crash channel of the bank
+#               rec      nothing: an empty channel with its settings, to record into
 #     choke   the channel this one stops when it plays. The Squid gives each channel one
 #             choke target and has no choke group: 1 and 2 stop each other, a true pair.
 #     flags   cue_random: a random cue set on each trigger (also cue_stepped, no_gate)
 #     quant   chromatic (and the Squid's other scales; channels 6 to 8 only)
 #     filter  lp, bp, notch or hp (low, band, notch, high), and filter_frequency 0 to 99 (the panel's)
+#     loop    none, loop, zigzag, gate or zigzag_gate (gate: plays and loops while the gate is
+#             high); xfade 0 to 99; reverse true; level, attack, decay 0 to 99 (the panel's)
+#     e_trig  the channel (1 to 8) this one triggers when its playback stops, self, or out (the
+#             trigger jack); never on a loop or zigzag channel, which doesn't stop
 #   cv        CV input 1 to 3: `to`, the layout channels it drives, and a depth for each
 #             parameter, -99 to 99 (minus inverts it), or a list of such. The parameters: bits,
 #             rate, level, decay, speed, loop_mode, reverse, start_cue, end_cue, loop_cue,
@@ -140,3 +155,62 @@ Drums:
   cv:
     1: {to: [1, 2, 3, 4, 6], decay: 40}
     2: {to: [2], speed: 40}
+
+# The sampler bins. Each is a parts bin on fixed channels, the way F-Kit and F-Tone are: load
+# a whole bank, or LOAD 1 a channel into the same channel of another bank (its e_trig, choke
+# and CV name channels by number). CV 2 picks the cue set in all of them, as it does on breaks.
+
+# Wavetables (ALM's recipe, their CC0 WT banks): 6 and 7 play a note while the gate is high,
+# one cycle looped, the cue set chosen as the note starts; 8 runs free (it E-Triggers itself
+# at each cycle's end), so CV 2 sweeps it while it plays. Chromatic, level 20 as ALM's.
+Waves:
+  set: F-Wave
+  bank: WAVE
+  channels:
+    6: {role: wavetable, quant: chromatic, loop: gate, level: 20}
+    7: {role: wavetable, quant: chromatic, loop: gate, level: 20}
+    8: {role: wavetable, quant: chromatic, e_trig: self, level: 20}
+  cv:
+    2: {to: [6, 7, 8], cue_set: 99}
+
+# Vocal chops: 6 one-shots of one family (shouts, ad-libs), a random one each trigger, on the
+# drum bus; 7 a phrase cut at its words, CV 2 picks the word and the gate decides how much of
+# it plays (held, it loops); 8 a sung note tuned to C, chromatic.
+Chops:
+  set: F-Chop
+  bank: CHOP
+  channels:
+    6: {role: chops, flags: [cue_random]}
+    7: {role: phrase, loop: gate}
+    8: {role: sung, quant: chromatic}
+  cv:
+    2: {to: [7], cue_set: 99}
+
+# Riser snap: 7's riser triggers 8's impact the moment it ends, so the drop always lands; CV 2
+# picks how much of the riser plays (whole, half, quarter, 8th), every length ending on the
+# drop. 5 plays 6's crash reversed and fires it at its end: a swell into the hit.
+Rise:
+  set: F-Rise
+  bank: RISE
+  channels:
+    5: {role: crash, reverse: true, e_trig: 6}
+    6: {role: crash}
+    7: {role: riser, e_trig: 8}
+    8: {role: impact, flags: [cue_random]}
+  cv:
+    2: {to: [7], cue_set: 99}
+
+# Recording: one bank of empty channels set up to record into (record mode, the record lock
+# and monitoring are set on the module). 1 a buffer to resample a break into; 7 a looper:
+# held, its gate loops the take (a beat repeat); 8 a takes channel: record with Extend and
+# each take is a cue set, which CV 2 picks, played chromatic from V/Oct.
+Record:
+  set: F-Rec
+  bank: REC
+  banks: 1
+  channels:
+    1: {role: rec}
+    7: {role: rec, loop: gate, xfade: 5, attack: 1}
+    8: {role: rec, quant: chromatic}
+  cv:
+    2: {to: [8], cue_set: 99}
