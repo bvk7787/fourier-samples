@@ -26,7 +26,7 @@ from fourier.packs import squid as Q
 from . import squid_module_sim as sim
 from .test_squid_device import _dev, _master
 
-FSETS = ("set f-brk", "set f-kit", "set f-scene", "set f-tone")
+FSETS = ("set f-brk", "set f-dnb", "set f-kit", "set f-scene", "set f-tone")
 
 
 @pytest.fixture(scope="module")
@@ -221,27 +221,27 @@ def test_3_a_bank_the_module_added_to_a_fourier_set_is_kept(stick, tmp_path, rel
     alm, render, mod = stick
     assert _sync(tmp_path, alm, render).exit_code == 0
     n = mod.new_bank("Set F-Brk", from_bank=("Set F-Brk", 2))
-    assert n == 6
+    assert n == 5
     _second_sync(tmp_path, alm, render, mod, release, delete)
-    assert (alm / "Set F-Brk" / "Bank 6" / "1").is_dir()
+    assert (alm / "Set F-Brk" / "Bank 5" / "1").is_dir()
 
 
 @pytest.mark.parametrize("delete", [False, True])
 def test_3_a_release_that_adds_the_bank_the_module_made_keeps_the_modules(stick, tmp_path, delete):
     alm, render, mod = stick
-    shutil.rmtree(render / "Set F-Brk" / "Bank 5")         # release 1: four Brk banks
+    shutil.rmtree(render / "Set F-Brk" / "Bank 4")         # release 1: three Brk banks
     R.write_render_marker(render, "squid_salmple")
     assert _sync(tmp_path, alm, render).exit_code == 0
-    assert mod.new_bank("Set F-Brk", from_bank=(None, 1)) == 5
+    assert mod.new_bank("Set F-Brk", from_bank=(None, 1)) == 4
     before = _theirs(alm, mod)
     shutil.copytree(tmp_path / "renders" / "squid_salmple" / "Set F-Brk" / "Bank 1",
-                    render / "Set F-Brk" / "Bank 5")       # release 2 adds Bank 5
+                    render / "Set F-Brk" / "Bank 4")       # release 2 adds Bank 4
     R.write_render_marker(render, "squid_salmple")
     r = _sync(tmp_path, alm, render, *(["--delete"] if delete else []))
     _ok(r)
     assert _theirs(alm, mod) == before
     _loads(alm, mod)
-    assert "Set F-Brk/Bank 5: made on the module; kept as it is" in _flat(r)
+    assert "Set F-Brk/Bank 4: made on the module; kept as it is" in _flat(r)
 
 
 # --- 4. a bank renamed or deleted by hand ----------------------------------------------------
@@ -269,9 +269,8 @@ def test_4_a_bank_renamed_or_deleted_by_hand(stick, tmp_path, release, delete, h
 @both
 def test_5_a_users_set_beside_fouriers_with_16_sets(stick, tmp_path, release, delete):
     alm, render, mod = stick
-    for name in ("Acme", "Zorbl", "Qzv", "Acme2", "Zorbl2", "Qzv2", "Acme3", "Zorbl3", "Qzv3",
-                 "Acme4"):
-        sim.add_own_set(alm, name)                 # 11 of the user's, 4 of Fourier's, default
+    for name in ("Acme", "Zorbl", "Qzv", "Acme2", "Zorbl2", "Qzv2", "Acme3", "Zorbl3", "Qzv3"):
+        sim.add_own_set(alm, name)                 # 10 of the user's, 5 of Fourier's, default
     assert _sync(tmp_path, alm, render).exit_code == 0
     assert len([p for p in alm.iterdir() if p.name.startswith("Set ")]) + 1 == 16
     _second_sync(tmp_path, alm, render, mod, release, delete)
@@ -279,13 +278,13 @@ def test_5_a_users_set_beside_fouriers_with_16_sets(stick, tmp_path, release, de
 
 def test_5_a_users_set_made_after_the_sync_with_a_release_adding_a_set(stick, tmp_path):
     alm, render, mod = stick
-    for i in range(11):
+    for i in range(10):
         sim.add_own_set(alm, f"Qzv{i}")
     sim.rmtree(alm / "Set Northwnd")
-    (render / "Set F-Tone").rename(tmp_path / "tone")      # release 1: three sets
+    (render / "Set F-Tone").rename(tmp_path / "tone")      # release 1: four sets
     R.write_render_marker(render, "squid_salmple")
     assert _sync(tmp_path, alm, render).exit_code == 0
-    (tmp_path / "tone").rename(render / "Set F-Tone")       # release 2 adds the fourth
+    (tmp_path / "tone").rename(render / "Set F-Tone")       # release 2 adds the fifth
     R.write_render_marker(render, "squid_salmple")
     sim.add_own_set(alm, "Zorbl")                             # 16 on the stick already
     whole = _md5s(alm)
@@ -891,8 +890,8 @@ def test_12_a_020_stick_loses_the_retired_sets_with_delete_and_keeps_what_the_mo
     assert _theirs(alm, mod, fsets=fsets) == before
     _loads(alm, mod)
     assert sorted(p.name for p in alm.glob("Set F-*")) == [
-        "Set F-Brk", "Set F-Brk5", "Set F-Jungle", "Set F-Kit", "Set F-Melody", "Set F-Scene",
-        "Set F-Tone"]
+        "Set F-Brk", "Set F-Brk5", "Set F-DnB", "Set F-Jungle", "Set F-Kit", "Set F-Melody",
+        "Set F-Scene", "Set F-Tone"]
     k1 = alm / "Set F-Kit" / "Bank 1"
     assert not (k1 / "5").exists() and (k1 / "chan-005.wav").is_file()
     assert sim.channel_file(k1, 5).name == "chan-005.wav"
@@ -901,7 +900,7 @@ def test_12_a_020_stick_loses_the_retired_sets_with_delete_and_keeps_what_the_mo
     assert _theirs(alm, mod, fsets=fsets) == before
     _loads(alm, mod)
     assert sorted(p.name for p in alm.glob("Set F-*")) == [
-        "Set F-Brk", "Set F-Jungle", "Set F-Kit", "Set F-Scene", "Set F-Tone"]
+        "Set F-Brk", "Set F-DnB", "Set F-Jungle", "Set F-Kit", "Set F-Scene", "Set F-Tone"]
     assert [p.name for p in (alm / "Set F-Jungle").iterdir() if not p.name.startswith(".")] == ["Bank 1"]
     assert _md5s(alm / "Set F-Jungle" / "Bank 1") == jungle
     assert _md5s(alm / "Set F-Kit" / "Bank 2") == kit2
