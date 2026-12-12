@@ -47,8 +47,11 @@ resolved.json under $FOURIER_HOME/run and returns its path for $FOURIER_RESOLVED
 from __future__ import annotations
 
 import importlib
+import json
 import os
 import re
+import subprocess
+import sys
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -214,8 +217,6 @@ def _defaults_here() -> dict:
 
 
 def _dump_defaults() -> None:
-    import json
-    import sys
 
     from .settings import encode
     json.dump({k: encode(v) for k, v in _defaults_here().items()}, sys.stdout)
@@ -232,9 +233,6 @@ def defaults() -> dict:
     can still set $FOURIER_RESOLVED_CONFIG before they are first imported here."""
     global _DEFAULTS
     if _DEFAULTS is None:
-        import json
-        import subprocess
-        import sys
         if any(f"fourier.packs.{m}" in sys.modules for m in TUNABLE_MODULES):
             _DEFAULTS = _defaults_here()
         else:

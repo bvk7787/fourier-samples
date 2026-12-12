@@ -150,7 +150,8 @@ with its own test. A curation change also runs a golden harness that rebuilds a 
 frozen copies and shows which picks moved, if any, and why.
 [CLAUDE.md](https://github.com/bvk7787/fourier-samples/blob/main/CLAUDE.md) has the rules the
 agents work from, and [docs/review.md](https://github.com/bvk7787/fourier-samples/blob/main/docs/review.md)
-the review in full.
+the review in full. [docs/review-record.md](https://github.com/bvk7787/fourier-samples/blob/main/docs/review-record.md)
+records what each review round found.
 
 ## Contributing and license
 

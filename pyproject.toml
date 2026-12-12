@@ -120,6 +120,16 @@ warn_unused_ignores = true
 warn_redundant_casts = true
 
 [[tool.mypy.overrides]]
+# where a type error can cost a user's data (card sync, the master swap, releases, locks): mypy
+# checks the bodies of unannotated functions here too
+module = [
+    "fourier.safety", "fourier.guards", "fourier.card", "fourier.cardrecord", "fourier.syncplan",
+    "fourier.cli.build", "fourier.cli.releases", "fourier.packs.releases", "fourier.homelock",
+    "fourier.platforms", "fourier.packs.device_lock",
+]
+check_untyped_defs = true
+
+[[tool.mypy.overrides]]
 # its two ignores are for transformers, which CI leaves out (the [clap] extra)
 module = "fourier.analysis.clap_features"
 warn_unused_ignores = false

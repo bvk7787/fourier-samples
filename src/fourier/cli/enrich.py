@@ -1,6 +1,12 @@
 """fourier tools analyze: the audio analysis curation reads (fourier build runs it)."""
 from __future__ import annotations
 
+import importlib.util
+import os
+import signal
+import time
+from contextlib import contextmanager
+from datetime import datetime, timezone
 
 import click
 from rich import box
@@ -49,7 +55,6 @@ def _workers(n, cap: int, jobs=None) -> int:
     """A step's worker count: n when given (--workers), else one per CPU, at most cap. A
     build's -j (jobs) can raise that up to cap and never lowers it: -j counts category
     workers, and setup passes one fewer than the CPUs."""
-    import os
     if n:
         return max(1, n)
     return max(1, min(cap, max(os.cpu_count() or 1, jobs or 0)))
@@ -58,7 +63,6 @@ def _workers(n, cap: int, jobs=None) -> int:
 def _gone(path) -> bool:
     """Whether a file a step couldn't read isn't there at all (a drive unplugged, a file moved
     away), as opposed to there and unreadable."""
-    import os
     return not path or not os.path.exists(path)
 
 
@@ -72,7 +76,6 @@ def _say_missing(n: int) -> None:
 
 def _ignore_sigint() -> None:
     """A worker process leaves Ctrl-C to its parent, which stops the step (_results)."""
-    import signal
     signal.signal(signal.SIGINT, signal.SIG_IGN)
 
 
@@ -136,7 +139,6 @@ def _keep_on_stop(save, step: str):
     (save()) before the step stops; a worker process that died (out of memory, killed) ends
     the step with one line and the next step, its finished results saved too."""
     from concurrent.futures.process import BrokenProcessPool
-    from contextlib import contextmanager
 
     @contextmanager
     def ctx():
@@ -176,8 +178,6 @@ CLAP_INSTALL = "`fourier setup` installs it"
 def clap_extra_missing() -> bool:
     """True when the [clap] extra (torch, transformers) isn't installed, so CLAP embeddings
     can't be computed here. A stand-in encoder put in its place (tests) needs no model."""
-    import importlib.util
-
     from ..analysis import clap_features as CF
     if getattr(CF.embed_audio_file, "__module__", CF.__name__) != CF.__name__:
         return False
@@ -274,9 +274,6 @@ def enrich_derived(limit, force):
 
     Runs in `fourier tools analyze` (--only derived).
     """
-    import time
-    from datetime import datetime, timezone
-
     from fourier.analysis.derived import compute_derived
     from fourier.db.models import SampleFeatures, SononymMeta
     from fourier.db.session import get_session
@@ -361,8 +358,6 @@ def enrich_librosa(limit, workers, force, category_filter):
 
     Runs in `fourier tools analyze` (--only librosa).
     """
-    import time
-
     from rich.progress import BarColumn, Progress, TaskProgressColumn, TextColumn, TimeRemainingColumn
 
 
@@ -467,9 +462,6 @@ def enrich_quality(workers, force):
 
     Runs in `fourier tools analyze` (--only quality).
     """
-    import os
-    import time
-
     import numpy as np
     from rich.progress import BarColumn, Progress, TaskProgressColumn, TextColumn, TimeRemainingColumn
 
@@ -631,8 +623,6 @@ LIBROSA_COLUMNS = ("onset_rate_hz", "tempo_bpm", "spectral_flatness_mean", "rms_
 def _upsert_librosa_batch(session, batch: list[tuple[int, dict]]) -> None:
     """Store librosa features for a batch of (sample_id, feats) pairs, and stamp computed_at:
     the sample is done."""
-    from datetime import datetime, timezone
-
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     rows = feature_rows(session, [sid for sid, _f in batch])
     for sample_id, feats in batch:
@@ -663,8 +653,6 @@ def enrich_clap(limit, category_filter, workers, force, build_index_flag):
     Runs in `fourier tools analyze` (--only clap). Needs the CLAP model (`fourier setup`
     installs it).
     """
-    import time
-
     from rich.progress import BarColumn, Progress, TaskProgressColumn, TextColumn, TimeRemainingColumn
 
     from fourier.analysis.clap_features import (
@@ -845,9 +833,6 @@ def enrich_events(workers, force, limit, max_dur):
 
     Runs in `fourier tools analyze` (--only events).
     """
-    import time
-    from datetime import datetime, timezone
-
     from rich.progress import BarColumn, Progress, TaskProgressColumn, TextColumn, TimeRemainingColumn
 
     from fourier.db.models import Sample, SampleFeatures
@@ -968,9 +953,6 @@ def enrich_own(workers, force, limit):
 
     Runs in `fourier tools analyze` (--only own).
     """
-    import time
-    from datetime import datetime, timezone
-
     from rich.progress import BarColumn, Progress, TaskProgressColumn, TextColumn, TimeRemainingColumn
     from sqlalchemy import text
 

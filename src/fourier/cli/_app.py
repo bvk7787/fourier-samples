@@ -2,6 +2,14 @@
 from __future__ import annotations
 
 import logging
+import os
+import shlex
+import shutil
+import sys
+import tempfile
+import traceback
+from datetime import datetime
+from pathlib import Path
 
 import click
 from rich.console import Console
@@ -22,15 +30,14 @@ def _resolve_config(ctx, config_path):
     them to this process and its workers as $FOURIER_RESOLVED_CONFIG (fourier/layers.py).
     A resolved config already in the environment (the golden harness, a parent process)
     wins. Any config error stops here, not mid-build."""
-    import os as _os
     from ..settings import ENV, ConfigError, load_all_and_check
     try:
         if config_path:
             # the keys that aren't settings (providers) are read wherever they're
             # needed, workers included, from the fourier.toml find_config() names
             from .. import layers
-            _os.environ[layers.ENV_CONFIG] = str(layers.find_config(config_path).resolve())
-        if _os.environ.get(ENV):
+            os.environ[layers.ENV_CONFIG] = str(layers.find_config(config_path).resolve())
+        if os.environ.get(ENV):
             if config_path:
                 console.print(f"[yellow]${ENV} is set, so --config is ignored[/yellow]")
         else:
@@ -48,21 +55,18 @@ def _resolve_config(ctx, config_path):
                         # config only reads: its modules still see the values (config explain
                         # categories lists an overlay's added folders), but from a throwaway
                         # file, so it leaves nothing under $FOURIER_HOME/run
-                        import shutil
-                        import tempfile
-                        from pathlib import Path
                         tmp = tempfile.mkdtemp(prefix="fourier-config-")
                         ctx.call_on_close(lambda: shutil.rmtree(tmp, ignore_errors=True))
-                        _os.environ[ENV] = str(layers.write(r, Path(tmp)))
+                        os.environ[ENV] = str(layers.write(r, Path(tmp)))
                     else:
                         from ..paths import home_path
                         run = home_path("run")
                         made = [d for d in (run.parent, run) if not d.exists()]
                         new = not (run / f"resolved-{r.hash}.json").exists()
-                        _os.environ[ENV] = str(layers.write(r))
+                        os.environ[ENV] = str(layers.write(r))
                         # a command that turns out to only read (build --dry-run) takes it back
-                        ctx.obj["resolved_written"] = (_os.environ[ENV], new, made)
-        if _os.environ.get(ENV):
+                        ctx.obj["resolved_written"] = (os.environ[ENV], new, made)
+        if os.environ.get(ENV):
             load_all_and_check()
     except ConfigError as e:
         if ctx.invoked_subcommand in CONFIG_ERROR_OK:
@@ -83,8 +87,6 @@ def config_fix(err: str, config_path: str | None = None) -> str | None:
     """What to run for a config error: for a config that --config (config_path) or
     $FOURIER_CONFIG names and isn't there, the setup that writes it; for an error in a
     fourier.toml that's there, `fourier config edit`."""
-    import shlex
-
     from .. import layers
     from ..settings import ConfigError
     try:
@@ -121,10 +123,6 @@ def read_only_config(ctx=None) -> None:
     wrote under $FOURIER_HOME/run moves to a temporary folder removed on exit, and the
     folders it made for it go, as `fourier config` has it. Called first thing, so an early
     exit leaves nothing either."""
-    import os as _os
-    import shutil
-    import tempfile
-    from pathlib import Path
     from ..settings import ENV
     ctx = ctx or click.get_current_context(silent=True)
     if ctx is None:
@@ -138,11 +136,11 @@ def read_only_config(ctx=None) -> None:
 
     def done():
         shutil.rmtree(tmp, ignore_errors=True)
-        if _os.environ.get(ENV) == str(moved):     # a later command in this process resolves anew
-            _os.environ.pop(ENV, None)
+        if os.environ.get(ENV) == str(moved):     # a later command in this process resolves anew
+            os.environ.pop(ENV, None)
     root.call_on_close(done)
     shutil.move(path, moved)
-    _os.environ[ENV] = str(moved)
+    os.environ[ENV] = str(moved)
     for d in reversed(made):          # the run folder, then the home, when this run made them
         try:
             Path(d).rmdir()
@@ -155,8 +153,7 @@ def _check_home() -> None:
     """$FOURIER_HOME naming a folder that isn't there: on a volume that isn't mounted, stop
     before anything is written (a new home would start on the system disk, under the empty
     mount point); elsewhere, say once that this is a new, empty home."""
-    import os as _os
-    env = _os.environ.get("FOURIER_HOME")
+    env = os.environ.get("FOURIER_HOME")
     if not env:
         return
     from ..paths import fourier_home
@@ -215,7 +212,6 @@ HELP_WIDTH = 100
 def _help_width() -> int | None:
     """Help text wraps at the terminal's width (at most HELP_WIDTH); piped or redirected,
     there is no terminal, so at HELP_WIDTH rather than click's 80-column fallback."""
-    import sys
     try:
         return None if sys.stdout.isatty() else HELP_WIDTH
     except (AttributeError, ValueError):     # a replaced or closed stdout
@@ -306,7 +302,6 @@ def user_errors() -> tuple:
 
 def _command(ctx, e: BaseException) -> str:
     """`fourier <command>` that was running when e was raised."""
-    import traceback
     cmd = " ".join(["fourier", *([ctx.invoked_subcommand] if ctx.invoked_subcommand else [])])
     for frame, _line in traceback.walk_tb(e.__traceback__):     # the command that was running
         c = frame.f_locals.get("ctx")
@@ -343,8 +338,6 @@ def say_unwritable(cmd: str, e: BaseException) -> bool:
 def unhandled(ctx, e: Exception) -> None:
     """One plain line for an error no command handled, the traceback kept in a file for a
     bug report."""
-    import traceback
-    from datetime import datetime
     cmd = _command(ctx, e)
     if say_unwritable(cmd, e):            # a folder of the user's: nothing for a bug report
         return
@@ -442,9 +435,8 @@ def main(ctx, db, config_path, verbose):
         format="%(levelname)s %(name)s: %(message)s",
     )
     if verbose:              # librosa's and numba's warnings too, here and in every worker
-        import os as _os
         from .. import VERBOSE_ENV, quiet_library_warnings
-        _os.environ[VERBOSE_ENV] = "1"
+        os.environ[VERBOSE_ENV] = "1"
         quiet_library_warnings(False)
     ctx.ensure_object(dict)
     if _help_asked(ctx):
@@ -463,10 +455,9 @@ def main(ctx, db, config_path, verbose):
     from ..db.session import db_exists, use_db
     use_db(db)                # opened on first use: --help and doctor leave no database behind
     try:
-        import os as _os
         from fourier.paths import clap_index_path as _cip
         _idx = str(_cip())
-        if _os.path.exists(_idx) and db_exists():
+        if os.path.exists(_idx) and db_exists():
             from fourier.analysis.clap_features import load_index_fast as _lif
             _idx_n = len(_lif(ids_only=True)[0])
             from ..db.session import peek           # read-only: a dry run changes nothing
