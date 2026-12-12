@@ -153,7 +153,7 @@ def hand_built(root: Path) -> Path:
                       struct.pack("<H", 1) + bytes(14))
     wav(pool / "ext.wav", chunk(b"fmt ", ext), data(100))
     plain(pool / "stereo.wav", channels=2)
-    plain(pool / "long.wav", frames=SM.MAX_FRAMES + 1)
+    plain(pool / "long.wav", frames=C.FACTORY_FRAMES + 1)
     plain(pool / "near.wav", frames=ELEVEN_S + 1)
     wav(pool / "near_cue.wav", fmt(), cue([0, ELEVEN_S + 5]), data(ELEVEN_S + 10))
     plain(pool / "empty.wav", frames=0)
@@ -487,3 +487,15 @@ def test_alms_own_banks_check_clean():
         r = C.check(root)
         assert r.kind == "stick", root
         assert {f.rule for f in r.findings if f.severity == "ERROR"} <= {"too-long"}, root
+
+
+def test_the_factory_sticks_longest_files_are_a_warning(tmp_path):
+    """The stick that ships with the module holds 16 files of 524,288 frames (11.89 s, its CV
+    banks), one past SquidManager's 524,287, and the module loads them: up to that length a
+    file is near-11-s (WARN); only past it is too-long (ERROR)."""
+    for n, rule in ((C.FACTORY_FRAMES, "near-11-s"), (C.FACTORY_FRAMES + 1, "too-long")):
+        f = tmp_path / f"f{n}.wav"
+        plain(f, frames=n)
+        r = C.check(f)
+        assert rule in {x.rule for x in r.findings}, n
+    assert C.FACTORY_FRAMES == SM.MAX_FRAMES + 1

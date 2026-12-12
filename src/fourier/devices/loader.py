@@ -98,7 +98,8 @@ FACTS: dict[str | None, dict[str, tuple[str, Any]]] = {
               "ascii_names": ("ascii_names", None), "roots": ("roots", None),
               "shown_name_length": ("shown_name_length", None),
               "bank_sets": ("bank_sets", False), "takes": ("takes", False),
-              "lowercase_names": ("lowercase_names", False)},
+              "lowercase_names": ("lowercase_names", False),
+              "pool_categories": ("pool_categories", None)},
     "audio": {"sample_rate": ("sample_rate", 44100), "bit_depth": ("bit_depth", 16),
               "channels": ("channels", "stereo"), "formats": ("formats", ["wav"]),
               "max_slices": ("max_slices", None), "max_duration_s": ("max_duration_s", None),
@@ -132,6 +133,9 @@ class DeviceProfile:
     # family folders and file names in lower case, so a device that sorts by byte (or whose
     # sort by case is unknown) lists them in the order the master's names sort
     lowercase_names: bool = False
+    # the master categories (and sets) the device's browsable folder holds; None: all. On a
+    # profile with bank_sets, the others still feed the bank sets that draw on them
+    pool_categories: list[str] | None = None
     # the folders under card_dir Fourier owns on the card, the first holding the categories
     # ("Pool/Fourier"). A sync touches nothing else, bank sets aside (bank_sets). None: the
     # whole card folder.
@@ -296,6 +300,11 @@ class DeviceProfile:
             raise DeviceProfileError(f"{where}: paths.takes must be true or false")
         if not isinstance(kw.get("lowercase_names", False), bool):
             raise DeviceProfileError(f"{where}: paths.lowercase_names must be true or false")
+        pc = kw.get("pool_categories")
+        if pc is not None and (not isinstance(pc, list) or not pc
+                               or not all(isinstance(c, str) and c for c in pc)):
+            raise DeviceProfileError(f"{where}: paths.pool_categories must be a list of category "
+                                     f"names")
         if kw.get("ascii_names") is not None and not isinstance(kw["ascii_names"], bool):
             raise DeviceProfileError(f"{where}: paths.ascii_names must be true or false")
         if "extends" in raw:

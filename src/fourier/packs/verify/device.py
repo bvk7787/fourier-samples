@@ -120,7 +120,8 @@ def check_render(master_dir, render_out, device, lock=None):
     mine = [p.relative_to(master) for p in master.rglob("*.wav")
             if not any(part.startswith((".", "_")) for part in p.relative_to(master).parts)
             and p.relative_to(master).as_posix() not in takes]
-    have = Counter(p.parts[0] for p in mine)
+    from ..render import pool_category
+    have = Counter(p.parts[0] for p in mine if pool_category(device, p.parts[0]))
     try:
         marker = json.loads((base / MARKER).read_text())
     except (OSError, ValueError):
