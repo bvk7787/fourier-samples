@@ -18,7 +18,7 @@ tested (the commands and their output), the risk, and how to revert it.
 
 | Tier | What it touches | Review |
 |------|-----------------|--------|
-| Sensitive | sync and `--delete` (`cli/releases.py`, `safety.py`), the master swap through `.next` and `.prev` (`cli/build.py`), device and home locks (`packs/device_lock.py`, `homelock.py`), database migrations (`db/migrations.py`), publish and releases (`packs/releases.py`), verify (`packs/verify/`), CI (`.github/workflows/`, `.github/actions/`) | three fresh-context reviewers; merges on 2 of 3 approvals, and the maintainer reads the evidence |
+| Sensitive | sync and `--delete` (`cli/releases.py`, `guards.py`, `card.py`, `cardrecord.py`, `syncplan.py`), the master swap through `.next` and `.prev` (`cli/build.py`), device and home locks (`packs/device_lock.py`, `homelock.py`), database migrations (`db/migrations.py`), publish and releases (`packs/releases.py`), verify (`packs/verify/`), CI (`.github/workflows/`, `.github/actions/`) | three fresh-context reviewers; merges on 2 of 3 approvals, and the maintainer reads the evidence |
 | Code | everything else under `src/` and `scripts/` | one fresh-context review |
 | Docs, tests, dependencies | Markdown, tests only, lock file updates | merges once CI is green |
 

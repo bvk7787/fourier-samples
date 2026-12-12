@@ -26,7 +26,7 @@ verify     packs/verify           outcomes of the finished master, measured anew
 swap       cli/build              <master>.next replaces the master only when verify passed
 publish    packs/releases         releases/vN, which never changes
 render     packs/render           the master or a release for one device profile; locks its paths
-sync       cli/releases           a render copied onto an SD card or stick, only into the
+sync       cli/releases, syncplan a render copied onto an SD card or stick, only into the
                                   profile's own folders (paths.roots)
 ```
 
@@ -54,6 +54,7 @@ step in `homes.py` (`_STEP_OF`) that records itself with `say`, under its own id
 | `src/fourier/metadata/` | The providers (sononym, ableton), name words (`names.py`), the resolver and the rows curation reads. |
 | `src/fourier/ingest/`, `analysis/`, `db/`, `devices/` | The scan (and `ingest/survey.py`, the file count setup and doctor make), the analysis, the database and its migrations, device profiles and export. For the Squid Salmple: `devices/squid_facts.py` holds its stick layout and counts, `devices/squid_meta.py` reads and writes its `busy` chunk, A/B-tested against SquidManager, `devices/squid_check.py` models its loader, `packs/squid.py` writes its bank sets and `packs/squid_scenes.py` picks its scenes and keeps them in the scenes lock. |
 | `src/fourier/settings.py`, `layers.py`, `knobs.py`, `places.py`, `platforms.py`, `digest.py` | Settings, config layers, knobs, paths, OS differences, a file's md5. |
+| `src/fourier/guards.py`, `card.py`, `cardrecord.py`, `syncplan.py` | The guards on commands that delete or replace files. `guards.py`: Fourier's own places and the master, output and release checks (curation's gates are `packs/curate/guards.py`). `card.py`: a card's names, the folders a profile owns there and the checks before a sync writes. `cardrecord.py`: what earlier syncs wrote on a card. `syncplan.py`: `plan_sync`'s named steps sort each file into a `SyncPlan` by `Outcome`, and `record_sync` records it. `safety.py` re-exports them all under the old name; a test patches a name where the code looks it up. |
 | `config/` | `taxonomy.yaml`, `devices/`, `providers/`, `squid_templates.yaml` (a user's own in `~/.config/fourier` comes first). |
 | `tests/`, `tests/golden/` | The suite, with `helpers.py` for code only tests need; the synthetic build and its golden. |
 | `scripts/` | The golden harness for a real library, manifest diffs, the render audit. |
