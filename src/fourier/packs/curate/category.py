@@ -233,7 +233,8 @@ def left_out_doc(category, status, n, floor, stats, why, **extra) -> dict:
     the selection's stats don't count (a set's cap, one note per C, ...) counts its files."""
     readmitted = why.get(why_log.READMITTED) or {}
     admitted = why.get(why_log.ADMITTED) or {}
-    marks = (why_log.READMITTED, why_log.ADMITTED)
+    cut = why.get(why_log.CUT) or {}
+    marks = (why_log.READMITTED, why_log.ADMITTED, why_log.CUT)
     counts = {k: int(v) for k, v in stats.items() if isinstance(v, int) and v}
     counts.update({k: len(ids) for k, ids in why.items()
                    if ids and k not in counts and k not in marks})
@@ -244,6 +245,7 @@ def left_out_doc(category, status, n, floor, stats, why, **extra) -> dict:
                      if ids and reason not in marks},
                 **({"readmitted": {str(k): v for k, v in readmitted.items()}} if readmitted else {}),
                 **({"admitted": {str(k): v for k, v in admitted.items()}} if admitted else {}),
+                **({"cut": {str(k): v for k, v in cut.items()}} if cut else {}),
                 **extra)
 
 
@@ -299,6 +301,7 @@ class _Category:
     n: Any = None               # the pool's size
     gate_doc: Any = None        # the CLAP gate's scores, for the why log
     prev_srcs: Any = None       # the previous build's files, as sources
+    riders: Any = None          # MPC program kit files the pool left out (_seat_kit_files)
     # set by _cluster_families
     P: Any = None               # the pool's PCA coordinates (from CLAP)
     fmax: Any = None            # the most folders
@@ -373,6 +376,7 @@ def build_taxonomy(session, category, out_dir, rebuild_index=False, homes=None, 
     _allocate_files(b)
     _pick_files(b)
     _name_folders(b)
+    _seat_kit_files(b)
     _ready_picks(b)
     _export_folders(b)
     return _finish_category(b, return_entries)
@@ -462,6 +466,9 @@ def _select_pool(b: _Category) -> None:
                                      wave_hashes=_wave_hashes(session),
                                      mirrors=_mirror_dups(session),
                                      floor=floor, why=_why, gate=_gate, prev=set(_prev_all.values()))
+    # a program kit's files the pool left out wait until its picks are made (_seat_kit_files)
+    b.riders = [d for d in rec if d.get("rider")]
+    rec = [d for d in rec if not d.get("rider")] if b.riders else rec
     b.rec, b.fm, b.stats = rec, fm, stats
     n = b.n = len(rec)
     # each CLAP-gated candidate's scores, for `fourier why` (a gated category only)
@@ -880,6 +887,65 @@ def _name_folders(b: _Category) -> None:
         c["clap_support"] = round(c["_support"].get(_q, 0.0), 2) if _q is not None else None
 
 
+def _seat_kit_files(b: _Category) -> None:
+    """Puts an MPC program kit's files (curate/gate.py _program_kit_files) the folders didn't
+    pick on top of a folder's picks, as riders: they hold no seat, cap or budget, are named
+    last and stay out of the folder's level median, so the folders' other files are what
+    they'd be without the program. A hit rides in the folder its pool file was clustered
+    into, else the one whose picks sound most like it (CLAP); a take rides with its hit, and
+    is a take (`take_of`) only then: a take the folders picked is an ordinary file. One only
+    the length cap left out (curate/gate.py _kit_file_too_long, `dur_cap`) is exported cut to
+    the cap (why: cut). A file with no such folder, or whose folder is full (MAX_PER_FAMILY),
+    is left out (why: kit_unseated)."""
+    from ..mpc import path_key
+    rec, clusters = b.rec, b.clusters
+    kit = [i for i, d in enumerate(rec) if d.get("program") or d.get("kit_take")]
+    if not kit and not b.riders:
+        return
+    picked = {i for c in clusters for i in c["_pick"]}
+    home = {i: c for c in clusters for i in c["idxs"]}
+    out = b.why.setdefault("kit_unseated", {})
+    live = [c for c in clusters if c["_pick"]]
+    cent = None
+
+    def nearest(d):
+        nonlocal cent
+        if not live:
+            return None
+        if cent is None:
+            cent = np.stack([b.emb_n[[rec[i]["row"] for i in c["_pick"]]].mean(axis=0) for c in live])
+        sims = cent @ b.emb_n[d["row"]]
+        return live[int(np.argmax(sims))]
+
+    def seat(d, i, c):
+        if c is None or len(c["_pick"]) >= MAX_PER_FAMILY:
+            out[d["id"]] = None
+            return False
+        if i is None:
+            rec.append(d)
+            i = len(rec) - 1
+        d["rider"] = True
+        c["_pick"].append(i)
+        for reason, got in b.why.items():          # in the master: left out for nothing
+            if reason != why_log.ADMITTED and isinstance(got, dict):
+                got.pop(d["id"], None)
+        if d.get("dur_cap"):                       # too long for the category: cut to its cap
+            b.why.setdefault(why_log.CUT, {})[d["id"]] = d["dur_cap"]
+        return True
+
+    todo = [(rec[i], i) for i in kit if i not in picked] + [(d, None) for d in b.riders or ()]
+    for d, i in todo:                                  # hits first
+        if d.get("program"):
+            c = home.get(i) if i is not None else None
+            seat(d, i, c if c is not None and any(c is x for x in live) else nearest(d))
+    where = {path_key(rec[i]["path"]): c for c in clusters for i in c["_pick"]}
+    for d, i in todo:                                  # then the takes of hits the folders hold
+        if d.get("kit_take") and not d.get("program"):
+            c = where.get(path_key(d["kit_take"]))
+            if seat(d, i, c):
+                d["take_of"] = d["kit_take"]
+
+
 def _ready_picks(b: _Category) -> None:
     """Brings every pick onto this machine, clears the category's folder, and checks the
     picks' pitches (one note per C again after them, in a retuned set)."""
@@ -1031,13 +1097,22 @@ def _export_folders(b: _Category) -> None:
     (b.kroot / "_manifest.json").write_text(json.dumps(b.manifest, indent=2))
 
 
+def _export_order(picks, rec, prev_names):
+    """The order a folder's picks are exported and named in: _naming_order (the files the
+    last build named first, so a path never starts holding a different sample), but a new
+    rider of a program kit (_seat_kit_files) after the other new files, so its name never
+    moves theirs."""
+    return sorted(_naming_order(picks, rec, prev_names),
+                  key=lambda i: rec[i]["path"] not in prev_names and bool(rec[i].get("rider")))
+
+
 def _export_folder(b: _Category, c) -> None:
     """Exports one folder's picks in naming order, then fixes their phase and levels them."""
     category, cfg, rec, kroot, loudness = b.category, b.cfg, b.rec, b.kroot, b.loudness
     file_entries, _prev_names = b.file_entries, b.prev_names
     dest = kroot / c["name"]; dest.mkdir(parents=True, exist_ok=True)
     cop = 0
-    for i in _naming_order(c["_pick"], rec, _prev_names):
+    for i in _export_order(c["_pick"], rec, _prev_names):
         src = rec[i]["path"]
         try:
             outp = _export_one(b, src, dest, pinned=rec[i].get("pin") is True, retune=rec[i].get("retune"),
@@ -1047,7 +1122,9 @@ def _export_folder(b: _Category, c) -> None:
                                renote=rec[i].get("renote"),
                                # a sustained note past the instrument's length cap: cut to it
                                cap=cfg["dur_max"] if cfg["kind"] == "instrument" and cfg.get("dur_max")
-                               and (rec[i].get("dur") or 0) > cfg["dur_max"] else None)
+                               and (rec[i].get("dur") or 0) > cfg["dur_max"]
+                               # a program kit's file cut to the length cap (_seat_kit_files)
+                               else rec[i].get("dur_cap"))
             if outp is None:
                 b.n_quiet += 1
                 b.quiet_ids.add(rec[i]["id"])
@@ -1119,6 +1196,12 @@ def _file_entry(b: _Category, c, r, src, outp) -> dict:
         **({"pitch_conflict": r["pitch_conflict"]} if r.get("pitch_conflict") else {}),
         # a mirror-folder file here has no twin elsewhere (its twins were left out)
         **({"mirror_only": True} if MIRROR_ROOT_RE.search(library_rel(src)) else {}),
+        # an MPC program kit's hit (its program, role and takes), a rider on top of the
+        # folder's picks (_seat_kit_files), and a riding take's hit
+        **({"program": r["program"], "program_role": r.get("program_role"),
+            "kit_takes": r.get("kit_takes") or []} if r.get("program") else {}),
+        **({"rider": True, "rider_id": r["id"]} if r.get("rider") else {}),
+        **({"take_of": r["take_of"]} if r.get("take_of") else {}),
     )
 
 

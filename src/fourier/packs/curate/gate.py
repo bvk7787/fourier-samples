@@ -7,6 +7,7 @@ and readmits what the floor needs (_readmit_gated). The guards it applies are in
 """
 from __future__ import annotations
 
+import copy
 import os
 import re
 from collections import defaultdict
@@ -251,6 +252,98 @@ def _kit_source_pins(rec, category):
     return n
 
 
+def _program_kits(paths):
+    """[(pack, mpc.ProgramKit)]: the program kit of each acoustic kit pack among these
+    library paths (sets.KIT_ACOUSTIC_PACKS), in pack order."""
+    from ..mpc import pack_folder, pack_kit
+    from ..sets import KIT_ACOUSTIC_PACKS
+    packs: dict = {}
+    for p in paths:
+        pk = _pack_key2(p)
+        if pk not in packs and KIT_ACOUSTIC_PACKS.search(pk):
+            packs[pk] = pack_folder(p)
+    out = []
+    for pk, folder in sorted(packs.items()):
+        kit = pack_kit(folder) if folder else None
+        if kit is not None:
+            out.append((pk, kit))
+    return out
+
+
+def _program_file_keys(rows):
+    """(path keys, content hashes) of the category's rows' program kits' hits and takes: a row
+    is one of their files by its path, or by its audio (a byte copy in another folder)."""
+    from ..mpc import content_hash, path_key
+    rows = list(rows)
+    row_hash = {path_key(r.path): r.file_hash for r in rows if r.path and getattr(r, "file_hash", None)}
+    paths, hashes = set(), set()
+    for _pk, kit in _program_kits([r.path for r in rows if r.path]):
+        for f in [h for hs in kit.hits.values() for h in hs] + [t for ts in kit.takes.values() for t in ts]:
+            k = path_key(f)
+            paths.add(k)
+            h = row_hash.get(k) or content_hash(f)
+            if h:
+                hashes.add(h)
+    return paths, hashes
+
+
+def _program_kit_files(rec, category, rows=()):
+    """Each acoustic kit pack's MPC program kit (mpc.pack_kit), as its files in this pool:
+    a hit gets `program` (the program's library path), `program_role` (its role there) and
+    `kit_takes` (its recorded takes' paths in the pool); a take of a hit in this pool gets
+    `kit_take` (the hit's path in the pool). A program's file is found in the pool by its path,
+    else by its audio: the pool's file with its content hash (a byte copy in another folder,
+    which took its place as a twin). The packs are the acoustic ones among the pool's and the
+    category's rows (`rows`, whose hashes these are). No pin: the pool treats them as it would
+    without the program, and the ones it leaves out ride on top of their family
+    (category._seat_kit_files). Returns them, in the pool's order."""
+    from ..mpc import content_hash, path_key
+    rows = list(rows)
+    row_hash = {path_key(r.path): r.file_hash for r in rows if r.path and getattr(r, "file_hash", None)}
+    hash_of = {r.id: r.file_hash for r in rows if getattr(r, "file_hash", None)}
+    by_path = {path_key(d["path"]): d for d in rec}
+    by_hash: dict = {}
+    for d in rec:
+        if hash_of.get(d.get("id")):
+            by_hash.setdefault(hash_of[d["id"]], d)
+
+    kits = _program_kits([d["path"] for d in rec] + [r.path for r in rows if r.path])
+    # every program's own files by path first, then by their audio what's left, so a byte
+    # copy never takes another program's own file
+    got: dict = {}
+    claimed: set = set()
+    for by_audio in (False, True):
+        for pk, kit in kits:
+            files = [h for hs in kit.hits.values() for h in hs] + [t for ts in kit.takes.values() for t in ts]
+            for f in files:
+                if (pk, f) in got:
+                    continue
+                d = by_path.get(path_key(f))
+                if by_audio and d is None:
+                    h = row_hash.get(path_key(f)) or content_hash(f)
+                    d = by_hash.get(h) if h else None
+                elif by_audio:
+                    d = None                     # (its own file was taken by path already)
+                if d is not None and id(d) not in claimed:
+                    got[(pk, f)] = d
+                    claimed.add(id(d))
+    for pk, kit in kits:
+        hits = {}
+        for r, hs in kit.hits.items():
+            for h in hs:
+                d = got.get((pk, h))
+                if d is not None:
+                    d["program"], d["program_role"], d["kit_takes"] = f"{pk}/{kit.rel}", r, []
+                    hits[h] = d
+        for h, ts in kit.takes.items():
+            for t in ts if h in hits else ():
+                d = got.get((pk, t))
+                if d is not None:
+                    d["kit_take"] = hits[h]["path"]
+                    hits[h]["kit_takes"].append(d["path"])
+    return [d for d in rec if "program" in d or "kit_take" in d]
+
+
 def _restore_pins(rec, pinned):
     """Re-add pinned records that a cap or dedup pass removed (a Keep is a human call)."""
     have = {d["id"] for d in rec}
@@ -464,6 +557,10 @@ class _Gate:
     held: Any = None            # loops only the CLAP gate kept out, for the floor
     # set by _settle_pool
     pinned: Any = None          # the pool's Keeps, restored after the caps
+    kit_files: Any = None       # MPC program kit files in the pool (_program_kit_files)
+    kit_keys: Any = None        # (path keys, hashes) of the rows' program kit files
+    kit_long: Any = None        # program kit files the length cap alone left out (records)
+    lift_cap: bool = False      # a probe of one (_kit_file_too_long): the length cap is lifted
 
     def out(self, r, reason, detail=None):
         if self.why is not None:
@@ -527,6 +624,12 @@ def _select_records(rows, cfg, emb_n, id2row, homes=None, support=None, category
     _settle_pool(g)
     _cap_pool(g)
     rec = _restore_pins(g.rec, g.pinned)
+    # a program kit's files the pool left out come back last, as riders (category._seat_kit_files)
+    held = {d["id"] for d in rec}
+    for d in g.kit_files or ():
+        if d["id"] not in held:
+            d["rider"] = True
+            rec.append(d)
     if why is not None:            # a restored Keep isn't out
         for d in g.pinned:
             for reason, got in why.items():
@@ -543,6 +646,9 @@ def _gate_setup(g: _Gate) -> None:
     g.stats = dict(twins=0, gated_out=0, total=0, near_dup=0, note_gated=0, loop_gated=0,
                    nondrum_gated=0)
     g.use_home = cfg["kind"] in ("oneshot", "loop") and g.homes is not None
+    # the program kits' files, known before any gate runs (_kit_file_too_long)
+    g.kit_keys = _program_file_keys(rows) if category in KIT_CATS else (set(), set())
+    g.kit_long = []
     g.nmin, g.nmax = _note_window(category, cfg)
     g.guard_mode = _loop_guard_mode(category, cfg)
     g.chain_mode = _chain_guard_mode(category, cfg)
@@ -729,6 +835,8 @@ def _homed_by_keep_or_override(g: _Gate, r) -> bool:
             and _exported_seconds(r.path, category) > _cap + _DUR_CAP_SLACK_S:
         stats["too_long"] = stats.get("too_long", 0) + 1
         _out(r, "too_long", _cap)
+        _kit_file_too_long(g, r, rel, pack, _cap, lambda p, r, _rel, pack: bool(
+            _mostly_silent(r, p.cfg)) or _copy_of_seen(p, r, pack))
         return True
     # ...nor a loop that is mostly silence
     _ms = None if _pin else _mostly_silent(r, cfg)
@@ -814,6 +922,39 @@ def _out_by_home_or_guard(g: _Gate, r) -> bool:
     return False
 
 
+def _kit_file_too_long(g: _Gate, r, rel, pack, cap, rest) -> None:
+    """A program kit's file the length cap left out (as it leaves out any file: the pool and
+    its counts are as without the program) is kept aside to ride (category._seat_kit_files),
+    cut to the cap with a fade by the export (`dur_cap`, audio._process_audio), when it passes
+    the checks after the cap, `rest(probe, r, rel, pack)` (True: out), with the cap lifted. The
+    probe is a copy of the gate whose counts, reasons and seen copies are its own, so the
+    pool's are as they'd be without the program."""
+    from ..mpc import path_key
+    paths, hashes = g.kit_keys or (set(), set())
+    if not ((path_key(r.path or "") in paths or (r.file_hash and r.file_hash in hashes))
+            and r.id in g.id2row):
+        return
+    p = copy.copy(g)
+    p.stats, p.why, p.gate_scores, p.lift_cap = dict(g.stats), None, {}, True
+    p.rec, p.held, p.kit_long = [], list(g.held or ()), []
+    p.seen_hash, p.seen_ck, p.fm = _Seen(g.seen_hash), set(g.seen_ck), set(g.fm)
+    if rest(p, r, rel, pack):
+        return
+    d = _mkrec(r, pack, rel, g.category, g.support, g.id2row)
+    d["dur_cap"] = cap
+    g.kit_long.append(d)
+
+
+def _out_after_home(g: _Gate, r, rel, pack) -> bool:
+    """The selection's checks from the category's scope on (_select_records' order): True
+    when one leaves the row out."""
+    if _out_of_scope(g, r, rel, pack) or _out_of_instrument(g, r, rel, pack):
+        return True
+    if _out_by_clap(g, r, rel, pack) or _out_as_silent(g, r):
+        return True
+    return _copy_of_seen(g, r, pack)
+
+
 def _out_of_scope(g: _Gate, r, rel, pack) -> bool:
     """Leaves out what the category's own scope rules keep out: a pack homed elsewhere, a wave
     outside WAVES, a long file from a loop folder, the length cap, bpm-named phrases, key
@@ -843,9 +984,10 @@ def _out_of_scope(g: _Gate, r, rel, pack) -> bool:
         return True
     # length cap and bpm-named phrases (a Keep above still wins over both)
     _cap = DUR_CAP.get(category)
-    if _cap and r.duration_s and r.duration_s > _cap:
+    if _cap and r.duration_s and r.duration_s > _cap and not g.lift_cap:
         stats["too_long"] = stats.get("too_long", 0) + 1
         _out(r, "too_long", _cap)
+        _kit_file_too_long(g, r, rel, pack, _cap, _out_after_home)
         return True
     if category in BPM_NAME_GUARD and _bpm_named(r.filename, r.duration_s):
         stats["bpm_named"] = stats.get("bpm_named", 0) + 1
@@ -1076,6 +1218,10 @@ def _settle_pool(g: _Gate) -> None:
                        stats, g.why, g.gate_scores)
     if category in KIT_CATS:
         stats["kit_pins"] = _kit_source_pins(rec, category)
+    # an MPC program kit's files: marked, not pinned (the pool is what it is without them)
+    # (with the files only the length cap left out, which can only ride: they're no pool's)
+    g.kit_files = _program_kit_files(rec + list(g.kit_long or ()), category, g.rows) \
+        if category in KIT_CATS else []
     g.pinned = [d for d in rec if d.get("pin")]
     stats["pinned"] = len(g.pinned)
     # the previous build's files win the spread caps and near-dup ties (_spread_keep)

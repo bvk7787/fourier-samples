@@ -29,6 +29,9 @@ them unset renders exactly as before, byte for byte and path for path):
   paths.roots         the categories go in the first root ("Pool/Fourier")
   paths.shown_name_length  the render warns of names in one folder that look alike that far
   paths.bank_sets     the Squid Salmple's bank sets beside them (packs/squid.py)
+  paths.takes         a kit hit's recorded takes (manifest entries with `take_of`, in their
+                      categories and in 00_KITS); without it they're left out of the render
+                      and of its path lock
   sample_refs copies  a release render locks no paths (the Squid's scenes lock its picks,
                       packs/squid_scenes.py)
 """
@@ -665,6 +668,19 @@ def _slice_overflow(master: Path, device) -> set[str]:
     return out
 
 
+def take_files(master: Path) -> set[str]:
+    """Master paths of the recorded takes of kit hits (manifest entries with `take_of`, in
+    the categories and in KITS); a render whose profile doesn't set paths.takes leaves them
+    out."""
+    try:
+        man = manifests.read(master / "manifest.json")
+    except (OSError, ValueError):
+        return set()
+    return {f"{name}/{e['out']}" for group in ("categories", "sets")
+            for name, cd in (man.get(group) or {}).items() for e in cd.get("entries", [])
+            if e.get("take_of")}
+
+
 def _lock_mismatch(lock, device) -> str | None:
     """Why this lock's files would not come out the same (path or audio format) under the
     profile as it is now, if they wouldn't."""
@@ -758,6 +774,8 @@ def _assignment(master_dir, device, lock=None):
     sub, prefix, limit = _allowed_sub(device), _card_prefix(device), device.max_path_length
     files = master_files(master_dir)
     over = _slice_overflow(Path(master_dir), device)
+    if not device.takes:
+        over |= take_files(Path(master_dir))
     if over:
         files = [f for f in files if f.master not in over]
     # the profile's own name rules and extension (None/".wav" for a profile that sets neither)

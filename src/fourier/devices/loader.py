@@ -21,6 +21,7 @@ profile's file.
       roots:            {value: [Pool/Fourier], ...}  # the folders Fourier owns
       shown_name_length: {value: 8, ...}          # a render warns of names alike that far
       bank_sets:        {value: true, ...}        # the squid_templates.yaml banks (packs/squid.py)
+      takes:            {value: true, ...}        # a kit hit's recorded takes (packs/mpc.py)
     audio:
       sample_rate: {value: 44100, cite: render-format}
       ...
@@ -96,7 +97,7 @@ FACTS: dict[str | None, dict[str, tuple[str, Any]]] = {
               "max_name_length": ("max_name_length", None),
               "ascii_names": ("ascii_names", None), "roots": ("roots", None),
               "shown_name_length": ("shown_name_length", None),
-              "bank_sets": ("bank_sets", False)},
+              "bank_sets": ("bank_sets", False), "takes": ("takes", False)},
     "audio": {"sample_rate": ("sample_rate", 44100), "bit_depth": ("bit_depth", 16),
               "channels": ("channels", "stereo"), "formats": ("formats", ["wav"]),
               "max_slices": ("max_slices", None), "max_duration_s": ("max_duration_s", None),
@@ -134,6 +135,7 @@ class DeviceProfile:
     shown_name_length: int | None = None  # the characters of a name the device shows
     bank_sets: bool = False           # the Squid Salmple's bank sets (packs/squid.py), synced
     #                                   into the bank set and bank folders a sync made (syncplan.py)
+    takes: bool = False               # renders a kit hit's recorded takes (manifest `take_of`)
     # audio
     sample_rate: int = 44100
     bit_depth: int = 16
@@ -286,6 +288,8 @@ class DeviceProfile:
                                      f"card_dir")
         if not isinstance(kw.get("bank_sets", False), bool):
             raise DeviceProfileError(f"{where}: paths.bank_sets must be true or false")
+        if not isinstance(kw.get("takes", False), bool):
+            raise DeviceProfileError(f"{where}: paths.takes must be true or false")
         if kw.get("ascii_names") is not None and not isinstance(kw["ascii_names"], bool):
             raise DeviceProfileError(f"{where}: paths.ascii_names must be true or false")
         if "extends" in raw:

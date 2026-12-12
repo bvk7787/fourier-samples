@@ -120,6 +120,30 @@ def test_a_lost_kit_hit_takes_the_scenes_other_kit_channels_kit_else_the_next(fi
     assert after[1] == banks[1] and after[3] == banks[3]
 
 
+def test_a_locked_hat_channel_takes_its_hits_recorded_takes(first, tmp_path):
+    """A hat or snare channel locks its hit; its takes follow the master: recorded takes of
+    the hit (KITS entries whose take_of is it) join it, and a file of its folder, band and
+    name but for a number doesn't."""
+    master, locks, banks = first
+    _edit(master, add=[("HATS", "hats", "Hat_A RR2", 0.3, {})])
+    man = _manifest(master)
+    for n in ("Hat_A mf1", "Hat_A mf2"):
+        md5 = _write(master / "KITS" / "kit-acme-a" / f"{n}.wav", 0.3)
+        man["sets"]["KITS"]["entries"].append(dict(
+            family="kit-acme-a", out=f"kit-acme-a/{n}.wav", src=f"Acme/HATS/{n}.wav", out_md5=md5,
+            came_from="HATS/hats/Hat_A RR2.wav", take_of="KITS/kit-acme-a/Hat_A.wav"))
+    (master / "manifest.json").write_text(json.dumps(man))
+    lines: list[str] = []
+    _render(master, tmp_path / "v2", locks, release="v2", lines=lines)
+    after = _scenes(tmp_path / "v2")
+    assert after == banks                                    # every bank's names as they were
+    rec = json.loads(S.lock_path("squid_salmple", locks).read_text())["sets"]["F-Scene"]
+    assert rec[0]["channels"]["4"] == ["KITS|Acme/HATS/Hat_A.wav", "KITS|Acme/HATS/Hat_A mf1.wav",
+                                       "KITS|Acme/HATS/Hat_A mf2.wav"]
+    assert rec[1]["channels"]["4"] == ["KITS|Acme/HATS/Hat_B.wav"]   # the open one: no takes
+    assert not [x for x in lines if "WARNING" in x]
+
+
 def test_a_scene_kick_comes_with_its_kit_and_a_lost_one_takes_the_next_kits(first, tmp_path):
     """Channel 5 is the scene kit's kick, then kicks of its family; when the kit's kick leaves
     the master, the scenes it was in take the next kit's, and nothing else moves."""

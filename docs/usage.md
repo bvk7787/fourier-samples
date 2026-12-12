@@ -188,7 +188,7 @@ Set F-Brk/  Set F-Kit/  Set F-Tone/                          the parts bins
   | Out | Channels | What they hold |
   |---|---|---|
   | 1+2 | 1 break A, 2 break B | breaks of one tempo, choking each other; cue set 0 the whole loop, then one per beat |
-  | 3+4 | 3 hit A, 4 hit B | one `00_KITS` kit: 3 its snare (else clap), then its clap, toms and percs; 4 its closed hat (else open), then its open hat and cymbal; up to 8 hits each, more of the family after the kit's own, a random one on each trigger |
+  | 3+4 | 3 hit A, 4 hit B | one `00_KITS` kit: 3 its snare (else clap), 4 its closed hat (else open), each with up to 3 recorded takes of it (an MPC program's round robins of the hit's dynamic, `take_of` in the manifest), a random one on each trigger, the way a round-robin kit plays; a hit without takes plays alone; the kit's other drums stay in the Pool |
   | 5+6 | 5 kick, 6 vox | 5 the kit's kick, then kicks of its family, each a cue set (the kit's plays; pick another on the module); 6 `VOX` |
   | 7+8 | 7 texture, 8 tonal | 7 `PADS`, then `FX`; 8 a one-shot tuned to C, chromatic quantize, low-pass filter |
 
@@ -196,7 +196,9 @@ Set F-Brk/  Set F-Kit/  Set F-Tone/                          the parts bins
   (bits, rate and decay on break channels 1 and 2, decay on the snare and hat channels: rising CV crunches
   and shortens them; the kick is left as it is),
   CV 2 selects the cue set on 1 and 2 (0 V the whole loop), and CV 3 is left free for a jam's own
-  assignments. The tonal filter and decay are meant for Axon-2 inputs, left unassigned until
+  assignments. For per-hit variation on a kit without takes, patch a random S&H (Pam's outputs 7
+  and 8, say) into CV 3 and assign it to pitch_shift or decay on channels 3 and 4 at a low depth,
+  so each hit comes out a little different. The tonal filter and decay are meant for Axon-2 inputs, left unassigned until
   which input is which slot is checked on the module.
 - **The bank sets**, at most 99 banks each:
 

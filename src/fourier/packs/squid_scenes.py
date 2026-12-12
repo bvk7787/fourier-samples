@@ -13,7 +13,8 @@ The scenes lock, <lock folder>/<device>.scenes.json beside the device path locks
 scene bank's channels by their master keys (CATEGORY|source, as device_lock keys a file), so a
 family renamed or a file moved within its category keeps its scene. A render starts from it:
   - a channel whose files are all still in the master keeps them (a kit channel, while its
-    first hit is: the hits gone drop out);
+    first hit is: the kick's hits gone drop out, and a snare or hat channel takes that hit's
+    recorded takes as the master has them now, squid.hit_takes);
   - any other is refilled: a break from the unused breaks of its scene's band, the tempo of the
     other break first; a kit channel from the kit of the scene's other kit channel, else the
     next kit; a tonal one from its partner's family, else the next pair; vox and texture from
@@ -39,7 +40,7 @@ from pathlib import Path
 
 from .. import places
 from .squid import (HIT_ROLES, TEXTURE, TONAL, Bank, Kit, Template, _tuned, breaks, entries,
-                    kit_hits, kits, singles, stabs, tonal_units)
+                    hit_takes, kit_hits, kits, singles, stabs, tonal_units)
 
 LOCK_VERSION = 1
 PENDING = ".fourier-scenes.json"     # a release render's scenes lock, until it's saved
@@ -317,7 +318,9 @@ def fill(t: Template, man: dict, have, pins: list[dict], rated_srcs: set[str], l
             if keep and role[ch] == "break" and not all(p in parts.tempo for p in ps
                                                         if p not in held):
                 keep = False                         # a break that lost its tempo: refilled
-            whole_ch = keep and len(ps) == len(ks)
+            if keep and role[ch] in ("snare", "hat"):
+                ps = hit_takes(man, ps[0], set(have) | set(held))  # the hit's takes, as now
+            whole_ch = keep and [keys[p] for p in ps] == ks
             if keep:
                 if role[ch] == "break":
                     used.update(ps)
