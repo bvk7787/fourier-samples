@@ -762,7 +762,8 @@ ROUTED_MAX_SHARE = 0.35
 KEYS_CHORD_NAME_RE = _re.compile(
     r"chord|(?<![a-z])(?:maj|min|major|minor|m7|maj7|min7|sus[24]?|dim|aug|add9)(?![a-z])"
     # root + quality ("Am", "F#m7", "Cmaj7"): case-sensitive, so an upper-case prefix isn't one
-    r"|(?-i:(?<![A-Za-z])[A-G](?:#|s|b)?(?:m|maj|min|dim|aug|sus)\d*(?![A-Za-z]))", _re.I)
+    # (a minor's number is 6, 7, 9, 11 or 13: "Dm1", "Dm3" are a bank or patch number)
+    r"|(?-i:(?<![A-Za-z])[A-G](?:#|s|b)?(?:m(?:(?![0-9])|(?=(?:6|7|9|11|13)(?![0-9])))|maj|min|dim|aug|sus)\d*(?![A-Za-z]))", _re.I)
 
 # Packs whose every sample has exactly one home: a pack that belongs to one category puts
 # its files there or nowhere, where a category's CLAP gate alone would let a few slip into
