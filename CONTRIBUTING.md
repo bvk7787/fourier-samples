@@ -48,7 +48,8 @@ uv run python tests/golden/synthetic_build.py /tmp/syn --check   # the synthetic
 
 A pull request waits on four checks: `gate` (ruff, mypy, the fast tests and the synthetic golden
 on Linux, Python 3.12), `acceptance` (every line of docs/acceptance.md), `macos` (the fast tests
-of sync, the master swap, the locks and the Squid stick, on a disk that ignores case) and
+of sync, the master swap, the locks and the Squid stick, on a disk that ignores case; the ones
+that fake a FAT card on the temp disk, marked `needs_case_sensitive_tmp`, run only in `gate`) and
 `package` (the wheel installs and runs). After each merge and every Monday, `full.yml` runs six jobs: the end-to-end
 tests on Linux and macOS, the fast tests on Python 3.11, 3.13 and 3.14, and the golden's variants
 (`--without ableton`, `--scale`, `--interrupt KICKS,PADS`). Every Monday it also installs

@@ -1009,6 +1009,7 @@ def test_a_sync_past_16_bank_sets_stops_before_writing(tmp_path, stick):
     assert _tree(alm) == before and not (alm / "Pool" / "Fourier").exists()
 
 
+@pytest.mark.needs_case_sensitive_tmp
 def test_a_sets_case_changed_on_a_stick_that_ignores_case_is_one_folder(tmp_path, stick, monkeypatch):
     """The template's set goes from F-Brk to F-brk on a FAT stick: one folder under two
     spellings (a link stands in for FAT here). It stays one set: nothing in it is deleted as
@@ -1109,6 +1110,7 @@ def test_the_16_set_limit_counts_only_sets_that_really_go(tmp_path, stick):
     assert _tree(alm) == before and not (alm / "Set F-T2").exists()
 
 
+@pytest.mark.needs_case_sensitive_tmp
 def test_a_set_renamed_in_case_copies_nothing_once_in_place(tmp_path, stick, monkeypatch):
     import os
     alm, render = stick

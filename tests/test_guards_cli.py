@@ -329,6 +329,7 @@ def _swap_a_folder_renamed_by_case(env, fold=None):
     assert _files(m) == want
 
 
+@pytest.mark.needs_case_sensitive_tmp
 def test_a_folder_renamed_by_case_keeps_its_files_on_a_disk_that_folds_case(env, folding):
     """makedirs found "fam" as the old "Fam", the build's files went into it, and the clean-up
     then deleted them as files of "Fam" the build doesn't have: the folder takes the new case."""
@@ -1262,6 +1263,7 @@ def test_a_record_under_another_case_is_found(env, no_rsync, monkeypatch):
     assert plan.unknown == [] and plan.copy == plan.replaced == ["01_KICKS/a.wav"]
 
 
+@pytest.mark.needs_case_sensitive_tmp
 def test_an_m8_card_that_folds_all_of_unicode_keeps_the_users_file(env, no_rsync, monkeypatch):
     """On an exFAT card the user's бас.wav and the render's Бас.wav are one name: the sync
     leaves the user's file and says so, and writes nothing under the render's spelling."""
@@ -1301,6 +1303,7 @@ def test_a_sync_says_whose_files_it_left(env, no_rsync):
     assert "4 audio files on the card, 3 in the render (1 the render doesn't have: 1 that isn't Fourier's)" in out, out
 
 
+@pytest.mark.needs_case_sensitive_tmp
 def test_a_card_that_minds_case_keeps_records_apart(env, no_rsync):
     """On a card folder that tells b.wav from B.wav, B.wav never gets b.wav's record."""
     from fourier.packs.render import write_render_marker

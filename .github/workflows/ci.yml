@@ -72,7 +72,9 @@ jobs:
 
   # the fast tests whose answer depends on the disk, on APFS: it ignores case where Linux's
   # disks keep "Kick.wav" and "kick.wav" apart. Card sync and its guards, the master swap, the
-  # device and home locks, the Squid stick. FAT and exFAT cards: scripts/real_card_check.sh
+  # device and home locks, the Squid stick. The tests that fake a FAT card on the temp disk
+  # (needs_case_sensitive_tmp, conftest.py) skip here and run in gate; real FAT and exFAT
+  # cards: scripts/real_card_check.sh
   macos:
     name: macos
     if: ${{ !github.event.repository.private }}
@@ -85,7 +87,8 @@ jobs:
       - uses: ./.github/actions/locked-venv
         with:
           python-version: "3.12"
-      # the tests that need a disk that folds case skip on one that doesn't: fail instead
+      # the tests that need a disk that folds case skip on one that doesn't: fail instead, so
+      # this job runs them and skips the simulated cards
       - name: The temp disk ignores case
         run: python -c "import os, tempfile; d = tempfile.mkdtemp(); os.mkdir(os.path.join(d, 'Fold')); assert os.path.isdir(os.path.join(d, 'fold')), d"
       - name: Disk-sensitive tests
