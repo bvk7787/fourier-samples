@@ -779,10 +779,11 @@ def _remove_own_partials(*dirs) -> None:
                               highlight=False, soft_wrap=True)
 
 
-def _release_problems(reldir):
+def _release_problems(reldir, behind=True):
     """What's wrong with a releases folder: leftover .partial copies, a sync
-    client's duplicate folders ("vN 2"), LATEST naming a missing release, and device locks whose
-    files come from a missing release (they serve locked audio from it)."""
+    client's duplicate folders ("vN 2"), LATEST naming a missing release or (behind) one older
+    than the newest, and device locks whose files come from a missing release (they serve
+    locked audio from it)."""
     out = []
     if not os.path.isdir(reldir):
         return out
@@ -816,6 +817,12 @@ def _release_problems(reldir):
         latest = open(lp).read().strip()
         if latest and latest not in have:
             out.append(f"LATEST.txt says {latest}, which isn't there")
+        newest = max(have, key=lambda v: int(v[1:]), default=None)
+        if behind and not latest and newest:
+            out.append(f"LATEST.txt is empty, and {newest} is the newest release: put {newest} in {lp}")
+        if behind and latest in have and newest and int(newest[1:]) > int(latest[1:]):
+            out.append(f"LATEST.txt says {latest}, but {newest} is the newest release (a publish "
+                       f"stopped before writing it): put {newest} in {lp}")
     from ..places import lock_dir
     locks = lock_dir()
     for lk in sorted(locks.glob("*.lock.json")) if locks.exists() else []:
@@ -962,17 +969,42 @@ def publish(src, root, notes, dry_run, base):
     want = sum(len(f) for d_, _d, f in os.walk(src)
                if os.path.relpath(d_, src).split(os.sep)[0] != "_REVIEW")
     got = sum(len(f) for _, _, f in os.walk(target)) if os.path.isdir(target) else 0
-    if got != want or _release_problems(reldir):
+    if got != want or _release_problems(reldir, behind=False):     # LATEST is written next
         console.print(f"[red]v{n} isn't in place after publishing[/red] ({got} of {want} files; "
-                      f"{'; '.join(_release_problems(reldir)) or 'folder missing'})")
+                      f"{'; '.join(_release_problems(reldir, behind=False)) or 'folder missing'})")
         raise SystemExit(1)
-    open(os.path.join(reldir, "LATEST.txt"), "w").write(f"v{n}\n")
+    _write_latest(reldir, f"v{n}")
     from ..packs.releases import describe_counts, manifest_counts
     cnt = sum(len(f) for _, _, f in os.walk(target))
     console.print(f"[green]Released[/green] v{n}: {describe_counts(manifest_counts(man))}; {cnt:,} files "
                   f"in all with the manifest and notes. In {target}", highlight=False)
     console.print(f"LATEST -> v{n}. Immutable; transfer to hardware. "
                   f"Working draft stays local at {src}.")
+
+
+def _write_latest(reldir, v: str, tries: int = 4, wait_s: float = 15.0) -> None:
+    """LATEST.txt naming v, once the release is in place: a cloud-synced folder can time out
+    (Errno 60), so it tries again a few times, then says how to finish by hand."""
+    import time
+    lp = os.path.join(reldir, "LATEST.txt")
+    why = "it read back wrong"
+    tmp = lp + ".writing"
+    for i in range(tries):
+        try:                        # a whole file or none: a failed write leaves the old LATEST
+            with open(tmp, "w") as f:
+                f.write(f"{v}\n")
+            os.replace(tmp, lp)
+            with open(lp) as f:
+                if f.read().strip() == v:
+                    return
+        except OSError as e:
+            why = str(e)
+        if i < tries - 1:
+            time.sleep(wait_s)
+    console.print(f"{v} is in place, but LATEST.txt couldn't be written ({why}): put {v} in {lp}, "
+                  f"then run fourier releases", style="red", markup=False, highlight=False,
+                  soft_wrap=True)
+    raise SystemExit(1)
 
 
 def _release_preview(base, master_dir, reldir) -> bool:

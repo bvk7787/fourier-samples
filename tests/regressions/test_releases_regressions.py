@@ -263,3 +263,40 @@ def test_release_and_lock_folders_follow_the_config_after_import(tmp_path, monke
     said: list[str] = []
     assert R.plan("v9", tmp_path / "master", log=said.append) is None
     assert said == [f"no release v9 at {pub / 'releases' / 'v9'}"]
+
+
+def test_latest_behind_the_newest_release_is_a_problem_and_publish_retries_it(tmp_path, monkeypatch):
+    """Pre-cut review (2026-12-12): a publish whose LATEST.txt write hit an iCloud timeout
+    left v3 in place with LATEST at v2, and `fourier releases` said nothing. Now it's a
+    problem with its fix, and publish tries the write again before saying how to finish."""
+    from fourier import cli
+    rel = tmp_path / "releases"
+    for v in ("v1", "v2", "v3"):
+        (rel / v).mkdir(parents=True)
+    (rel / "LATEST.txt").write_text("v2\n")
+    monkeypatch.setenv("FOURIER_LOCK_DIR", str(tmp_path / "locks"))
+    probs = cli.releases._release_problems(str(rel))
+    assert any(p.startswith("LATEST.txt says v2, but v3 is the newest release") for p in probs), probs
+    assert not cli.releases._release_problems(str(rel), behind=False)     # publish's own check
+    (rel / "LATEST.txt").write_text("v3\n")
+    assert not cli.releases._release_problems(str(rel))
+    tries = []
+    real_open = open
+
+    def flaky(path, mode="r", *a, **k):
+        if str(path).endswith((".writing", "LATEST.txt")) and "w" in mode and len(tries) < 2:
+            tries.append(path)
+            raise OSError(60, "Operation timed out")
+        return real_open(path, mode, *a, **k)
+    monkeypatch.setattr("builtins.open", flaky)
+    cli.releases._write_latest(str(rel), "v4", wait_s=0)
+    assert len(tries) == 2 and (rel / "LATEST.txt").read_text() == "v4\n"
+    monkeypatch.setattr("builtins.open", lambda p, m="r", *a, **k: (_ for _ in ()).throw(
+        OSError(60, "Operation timed out")) if str(p).endswith((".writing", "LATEST.txt")) and "w" in m
+        else real_open(p, m, *a, **k))
+    with pytest.raises(SystemExit):
+        cli.releases._write_latest(str(rel), "v5", tries=2, wait_s=0)
+    assert (rel / "LATEST.txt").read_text() == "v4\n"          # a failed write keeps the old one
+    monkeypatch.setattr("builtins.open", real_open)
+    (rel / "LATEST.txt").write_text("")
+    assert any(p.startswith("LATEST.txt is empty") for p in cli.releases._release_problems(str(rel)))

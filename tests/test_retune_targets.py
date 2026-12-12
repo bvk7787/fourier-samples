@@ -110,3 +110,17 @@ def test_numbered_takes_with_a_measured_root_all_stay():
            for n, t, rt in ((2, 43.0, 5.0), (5, 45.0, 3.0), (7, 50.0, -2.0))]
     groups, n = notes._one_per_retune_target([[0, 1, 2]], rec)
     assert n == 0 and groups == [[0, 1, 2]]
+
+
+def test_a_bank_number_after_a_d_minor_is_no_chord():
+    """Pre-cut review (2026-12-12): drum machine banks named "707 Dm1" read as D minor chords,
+    so a tonal file there would be retuned -2 semitones by name, unchecked. A minor chord's
+    number is 6, 7, 9, 11 or 13; any other after the m is a bank or patch number."""
+    from fourier.packs import curate_config as C
+    from fourier.packs.curate import notes as N
+    for name in ("M5N Dm1 Chime.wav", "707 Dm2 Cabasa.wav", "707 Dm3 Cabasa.wav", "Am21 x.wav",
+                 "Cm10 x.wav"):
+        assert N._name_root_pc(name) is None and not C.KEYS_CHORD_NAME_RE.search(name), name
+    for name in ("Pad Dm7.wav", "Dm11 Pad.wav", "Dm13 Keys.wav", "Dm Pad.wav", "Am9.wav",
+                 "Cm6 Stab.wav", "F#m7 Chord.wav"):
+        assert N._name_root_pc(name) is not None and C.KEYS_CHORD_NAME_RE.search(name), name

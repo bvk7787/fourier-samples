@@ -353,7 +353,9 @@ def _under_folder(folder):
 _PC = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
 # a bare key with an accidental as its own token ("Stab C#", "Chord F# 01")
 _KEY_TOKEN = re.compile(r"(?<![A-Za-z0-9#])([A-G])(#|b)(?![A-Za-z0-9#])")
-_CHORD_TOKEN = re.compile(r"(?<![A-Za-z])([A-G])(#|b)?(?:maj|min|m(?![a-z])|dim|aug|sus\d?|add\d+|M7|6|7|9|11|13)(?![a-z])")
+# a minor chord's number is 6, 7, 9, 11 or 13: "Dm1", "Dm3" are a bank or patch number ("707
+# Dm1 Cabasa" is a drum machine's first bank), not a chord
+_CHORD_TOKEN = re.compile(r"(?<![A-Za-z])([A-G])(#|b)?(?:maj|min|m(?:(?![a-z0-9])|(?=(?:6|7|9|11|13)(?![0-9])))|dim|aug|sus\d?|add\d+|M7|6|7|9|11|13)(?![a-z])")
 
 
 def _note_of(g):

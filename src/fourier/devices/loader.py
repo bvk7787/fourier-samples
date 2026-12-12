@@ -316,6 +316,9 @@ class DeviceProfile:
                 for k, v in fm.items())):
             raise DeviceProfileError(f"{where}: paths.pool_family_max must map default and category "
                                      f"names to a number of files (1 or more), or to null for no cap")
+        if fm and pc and (odd := sorted(k for k in fm if k != "default" and k not in pc)):
+            raise DeviceProfileError(f"{where}: paths.pool_family_max names {', '.join(odd)}, which "
+                                     f"paths.pool_categories doesn't keep in the Pool")
         if kw.get("ascii_names") is not None and not isinstance(kw["ascii_names"], bool):
             raise DeviceProfileError(f"{where}: paths.ascii_names must be true or false")
         if "extends" in raw:

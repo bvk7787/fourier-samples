@@ -1741,7 +1741,7 @@ def test_bank_names_name_the_kit_and_a_template_checks_it(tmp_path):
     assert t2.bank_name(12, None, "kit-909") == "D909 12" and len(t2.bank_name(1, None, "kit-abcdefg")) == 8
     f = tmp_path / "t.yaml"
     f.write_text("V: {set: F-V, bank: '{kit}', channels: {6: {role: vox}}}\n")
-    with pytest.raises(Q.TemplateError, match="needs kit channels"):
+    with pytest.raises(Q.TemplateError, match="with kit channels"):
         Q.load_templates(f)
 
 
@@ -1784,3 +1784,68 @@ def test_f_keys_holds_keys_a_pad_and_a_synth_each_tuned_and_chromatic():
         {8: ["SYNTH/lead/Ld_2.wav"]}]
     ch = Q.channel(t, 7, 100)
     assert (ch.quant, ch.loop_mode) == (1, 3)
+
+
+# --- the second pre-cut review ------------------------------------------------------------------
+
+def test_a_hit_named_for_another_drum_takes_no_gate():
+    """F-Drum showed a "perc_zorbl" on the tom gate and a "tom_qzv" on perc: the master filed
+    them there, but a gate holds one drum, so a hit whose name says another drum stays off
+    (an unnamed one is taken as filed; a shaker or tambourine is perc as well as hats)."""
+    assert Q.named_otherwise("tom", "TOMS/t/perc_zorbl_08.wav")
+    assert Q.named_otherwise("perc", "PERC/p/tom_qzv_low_12.wav")
+    assert not Q.named_otherwise("perc", "PERC/p/tambourine_01.wav")
+    assert not Q.named_otherwise("tom", "TOMS/t/noise.wav") and not Q.named_otherwise("tom", "TOMS/t/tom_zorbl.wav")
+    man = _kit_packs_manifest()
+    man["categories"]["TOMS"] = {"entries": [dict(family="fast", out="fast/Fast_Perc_Trap.wav",
+                                                  src="Acme/Fast/Fast_Perc_Trap.wav")]}
+    have = {f"{c}/{e['out']}" for g in ("categories", "sets") for c, cd in man[g].items()
+            for e in cd["entries"]}
+    fast = next(k for k in Q.squid_kits(man, have) if k.name == "kit-fast")
+    assert "tom" not in fast.hits
+
+
+def test_two_kits_never_read_alike_in_a_bank_set():
+    """A real F-Drum had two kits reading alike: a set's kit names stay apart."""
+    taken: set[str] = set()
+    t = Q.Template("D", "F-D", "{kit}", {3: {"role": "snare"}}, {})
+    names = [t.bank_name(n, None, k, taken) for n, k in enumerate(
+        ("kit-acmework-mixtape", "kit-acmework-dusty", "kit-acmew", "kit-acmework-mixtape"), 1)]
+    # the joined name, else the last word, else a digit
+    assert names == ["acmew 01", "dusty 02", "acme2 03", "mixta 04"], names
+    assert Q.kit_short("kit-acme-tape", 5, {"acmet"}) == "tape"
+    taken = set()
+    for _ in range(12):                 # one character of room: a digit never takes it all
+        taken.add(Q.kit_short("kit-a", 1, taken))
+    assert max(map(len, taken)) == 1
+
+
+def test_template_and_profile_checks_from_the_second_review(tmp_path):
+    f = tmp_path / "t.yaml"
+    f.write_text("D: {set: F-D, bank: '{kit}{kit}', channels: {3: {role: snare}}}\n")
+    with pytest.raises(Q.TemplateError, match="once"):
+        Q.load_templates(f)
+    f.write_text("S: {set: F-S, bank: S, scenes: true, channels: {1: {role: break}, 6: {role: keys}}}\n")
+    with pytest.raises(Q.TemplateError, match="keys"):
+        Q.load_templates(f)
+    import yaml
+
+    from fourier.devices.loader import DeviceProfile, DeviceProfileError
+    from fourier.paths import config_dir
+    doc = yaml.safe_load((config_dir() / "devices" / "squid_salmple.yaml").read_text())
+    doc["paths"]["pool_family_max"]["value"] = {"default": 24, "DRUMLOOP": None}   # a typo
+    with pytest.raises(DeviceProfileError, match="DRUMLOOP"):
+        DeviceProfile.from_dict(doc)
+
+
+def test_a_source_twice_in_a_category_is_capped_as_the_render_writes_it():
+    """pool_capped keeps a key's first family, the one the render writes it into."""
+    from fourier.packs.device_lock import MasterFile
+    d = _dev(curated=True)
+    d.pool_family_max = {"default": 2}
+
+    def mf(fam, name, src):
+        return MasterFile(key=f"KICKS|V/{src}.wav", master=f"KICKS/{fam}/{name}.wav", md5=None,
+                          category="KICKS", family=fam, stem=name)
+    files = [mf("a", "x0", "x0"), mf("b", "b0", "b0"), mf("b", "b1", "b1"), mf("b", "dup", "x0")]
+    assert "KICKS|V/x0.wav" not in R.pool_capped("/nowhere", files, d)

@@ -814,7 +814,11 @@ def pool_capped(master_dir, files, device, rated=frozenset(), locked=frozenset()
     except (OSError, ValueError):
         pass
     fams: dict[tuple[str, str], list] = {}
-    for f in files:
+    seen: set[str] = set()
+    for f in files:                 # a source twice in one category: its first family's, as
+        if f.key in seen:           # the render writes it (_render_into's queued)
+            continue
+        seen.add(f.key)
         if family_max(device, f.category) is not None:
             fams.setdefault((f.category, f.family), []).append(f)
     out = set()

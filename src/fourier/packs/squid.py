@@ -82,6 +82,7 @@ import math
 import os
 import re
 import shutil
+from collections.abc import MutableSet
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -199,20 +200,40 @@ class Template:
             out.setdefault(spec["role"], []).append(ch)
         return out
 
-    def bank_name(self, n: int, tempo: float | None, kit: str | None = None) -> str:
-        """info.txt's name for bank n: "S174 03", "909 07"."""
+    def bank_name(self, n: int, tempo: float | None, kit: str | None = None,
+                  taken: MutableSet[str] | None = None) -> str:
+        """info.txt's name for bank n: "S174 03", "909 07". taken: the kit names the set's
+        banks show so far, which the kit's (kit_short) keeps clear of and joins."""
         head = self.bank.replace(TEMPO, str(int(round(tempo))) if tempo else "")
         if KIT in head:
             room = SF.INFO_CHARS - 3 - len(head.replace(KIT, ""))
-            head = head.replace(KIT, kit_short(kit, room))
+            short = kit_short(kit, room, taken or ())
+            if taken is not None:
+                taken.add(short)
+            head = head.replace(KIT, short)
         return f"{head} {n:02d}"
 
 
-def kit_short(name: str | None, room: int) -> str:
+def kit_short(name: str | None, room: int, taken=()) -> str:
     """A kit's name in room characters, for a bank name: without "kit-" and anything but
-    letters and digits ("kit-acme-tape" is "acmet" in 5), else "kit"."""
-    s = re.sub(r"[^a-z0-9]", "", re.sub(r"^kit-", "", (name or "").lower()))
-    return (s or "kit")[:max(room, 1)]
+    letters and digits ("kit-acme-tape" is "acmet" in 5), else "kit". One taken by another
+    bank of the set tries the name's last word ("tape"), then its first two letters and the
+    last word's ("actap"), then a digit at the end, so two kits never read alike."""
+    words = [w for w in re.split(r"[^a-z0-9]+", re.sub(r"^kit-", "", (name or "").lower())) if w]
+    room = max(room, 1)
+    tries = ["".join(words)[:room] or "kit"]
+    if len(words) > 1:
+        tries += [words[-1][:room], (words[0][:2] + words[-1])[:room]]
+    for t in tries:
+        if t not in taken:
+            return t
+    for d in range(2, 100):
+        if len(str(d)) >= room:         # keep a letter: the bank name stays in its 8
+            break
+        t = tries[0][:room - len(str(d))] + str(d)
+        if t not in taken:
+            return t
+    return tries[0]
 
 
 def load_templates(path=None) -> list[Template]:
@@ -281,9 +302,10 @@ def _load_templates(path: Path) -> list[Template]:
                                 f"(the number takes 3, a tempo 3)")
         if TEMPO in bank and "break" not in roles:
             raise TemplateError(f"{where}: bank {bank!r}: {TEMPO} needs a break channel")
-        if KIT in bank and (not roles & set(HIT_ROLES) or "break" in roles):
-            raise TemplateError(f"{where}: bank {bank!r}: {KIT} needs kit channels and no break "
-                                f"channel")
+        if KIT in bank and (not roles & set(HIT_ROLES) or "break" in roles
+                            or bank.count(KIT) > 1):
+            raise TemplateError(f"{where}: bank {bank!r}: {KIT} once, with kit channels and no "
+                                f"break channel")
         if "cv" in t:
             cvs = _cvs(f"{where}: cv", t["cv"], chans)
         else:                               # the file's CV map, on this template's channels
@@ -301,10 +323,10 @@ def _load_templates(path: Path) -> list[Template]:
             raise TemplateError(f"{where}: banks: 1 to {SF.MAX_BANKS}")
         bands = _bands(where, t.get("bands"), scenes, roles)
         kit_t = _kit_tempos(where, t.get("kit_tempos"), scenes)
-        if scenes and roles & set(SAMPLER_ROLES):
+        if scenes and roles & {*SAMPLER_ROLES, *CAT_ROLES}:
             raise TemplateError(f"{where}: scenes: a scene holds no "
-                                f"{', '.join(sorted(roles & set(SAMPLER_ROLES)))} channel; give "
-                                f"it a parts bin of its own")
+                                f"{', '.join(sorted(roles & {*SAMPLER_ROLES, *CAT_ROLES}))} channel; "
+                                f"give it a parts bin of its own")
         if scenes and "break" not in roles:
             raise TemplateError(f"{where}: scenes: a scene's tempo is its breaks', so it needs a "
                                 f"break channel")
@@ -584,6 +606,22 @@ class Kit:
         return None
 
 
+ROLE_CAT = {"kick": "KICKS", "snare": "SNARES", "clap": "CLAPS", "hat": "HATS", "hat_open": "HATS",
+            "tom": "TOMS", "perc": "PERC", "cymbal": "CYMBALS"}
+ROLE_NAMED_TOO = {"perc": {"HATS"}}     # a shaker or tambourine is named for the hats, and is perc
+PERC_WORD = re.compile(r"(?<![a-z])perc(?:ussion)?(?![a-z])")   # the drum rules leave "perc" out
+
+
+def named_otherwise(role: str, path: str) -> bool:
+    """Whether a kit hit's file name names another drum than its role's ("perc_zorbl_08" on a
+    tom gate, "tom_qzv" on perc): the master filed it there, but a gate holds one drum, so it
+    stays off (an unnamed hit is taken as filed)."""
+    from .rules import drum_named
+    stem = os.path.splitext(os.path.basename(path))[0].replace("_", " ").lower()
+    named = drum_named(os.path.basename(path)) or ("PERC" if PERC_WORD.search(stem) else None)
+    return bool(named) and named != ROLE_CAT[role] and named not in ROLE_NAMED_TOO.get(role, ())
+
+
 def kits(man: dict) -> list[Kit]:
     """Each 00_KITS kit, in the sets' order."""
     cats = {f"{c}/{e['out']}": (c, e) for c, cd in (man.get("categories") or {}).items()
@@ -598,7 +636,7 @@ def kits(man: dict) -> list[Kit]:
                 "PERC": "perc", "CYMBALS": "cymbal"}.get(cat or "")
         if cat == "HATS":
             role = "hat_open" if src.get("band") == "open" else "hat"
-        if role:
+        if role and not named_otherwise(role, e["out"]):
             kit.hits.setdefault(role, []).append((f"KITS/{e['out']}", e["came_from"]))
             if e.get("src"):
                 kit.srcs.add(e["src"])
@@ -633,7 +671,7 @@ def squid_kits(man: dict, have, root=None) -> list[Kit]:
         for cat, e in pick:
             path = f"{cat}/{e['out']}"
             role = {"hat_closed": "hat"}.get(sets._role(cat, e) or "", sets._role(cat, e))
-            if role and path in have:
+            if role and path in have and not named_otherwise(role, path):
                 kit.hits.setdefault(role, []).append((path, path))
                 kit.srcs.add(e["src"])
         mine = {m for hs in kit.hits.values() for _p, m in hs}
@@ -1284,11 +1322,13 @@ def write_banks(master, stage, pool: dict[str, str], device, log=print, template
                 new_lock["sets"][t.set] = squid_scenes.pinned(scenes, t)
             continue
         empty: dict[int, int] = {}
+        taken: set[str] = set()         # the kit names this set's banks show
         kept = 0
         for n, bank in enumerate(filled, 1):
             bdir = stage / t.folder / f"{SF.BANK_PREFIX}{n}"
             bdir.mkdir(parents=True)
-            (bdir / SF.INFO_TXT).write_bytes(t.bank_name(n, bank.tempo, bank.kit).encode("ascii"))
+            (bdir / SF.INFO_TXT).write_bytes(          # a kit bin's kits never read alike
+                t.bank_name(n, bank.tempo, bank.kit, taken).encode("ascii"))
             names, n_files, n_bytes = [], 0, 0
             for ch, paths in bank.chans.items():
                 samples, cues, name = _slot(t, ch, paths, stage, pool, SM.wav_markers, room,
