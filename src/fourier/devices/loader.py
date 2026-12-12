@@ -99,7 +99,8 @@ FACTS: dict[str | None, dict[str, tuple[str, Any]]] = {
               "shown_name_length": ("shown_name_length", None),
               "bank_sets": ("bank_sets", False), "takes": ("takes", False),
               "lowercase_names": ("lowercase_names", False),
-              "pool_categories": ("pool_categories", None)},
+              "pool_categories": ("pool_categories", None),
+              "pool_family_max": ("pool_family_max", None)},
     "audio": {"sample_rate": ("sample_rate", 44100), "bit_depth": ("bit_depth", 16),
               "channels": ("channels", "stereo"), "formats": ("formats", ["wav"]),
               "max_slices": ("max_slices", None), "max_duration_s": ("max_duration_s", None),
@@ -136,6 +137,9 @@ class DeviceProfile:
     # the master categories (and sets) the device's browsable folder holds; None: all. On a
     # profile with bank_sets, the others still feed the bank sets that draw on them
     pool_categories: list[str] | None = None
+    # the most files a family folder of the browsable folder holds: {"default": n, CATEGORY: n
+    # or None (no cap)}; None: no cap. The rest still feed the bank sets (packs/render.py)
+    pool_family_max: dict[str, int | None] | None = None
     # the folders under card_dir Fourier owns on the card, the first holding the categories
     # ("Pool/Fourier"). A sync touches nothing else, bank sets aside (bank_sets). None: the
     # whole card folder.
@@ -305,6 +309,13 @@ class DeviceProfile:
                                or not all(isinstance(c, str) and c for c in pc)):
             raise DeviceProfileError(f"{where}: paths.pool_categories must be a list of category "
                                      f"names")
+        fm = kw.get("pool_family_max")
+        if fm is not None and (not isinstance(fm, dict) or not fm or not all(
+                isinstance(k, str) and k and (v is None or (isinstance(v, int)
+                                                             and not isinstance(v, bool) and v >= 1))
+                for k, v in fm.items())):
+            raise DeviceProfileError(f"{where}: paths.pool_family_max must map default and category "
+                                     f"names to a number of files (1 or more), or to null for no cap")
         if kw.get("ascii_names") is not None and not isinstance(kw["ascii_names"], bool):
             raise DeviceProfileError(f"{where}: paths.ascii_names must be true or false")
         if "extends" in raw:

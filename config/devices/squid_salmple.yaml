@@ -32,13 +32,21 @@ paths:
   ascii_names: {value: true, status: convention, cite: info-txt}
   lowercase_names: {value: true, status: convention, cite: pool-entries}
   pool_categories:
-    value: [KITS, KICKS, SNARES, CLAPS, HATS, CYMBALS, TOMS, PERC, DRUMLOOPS, STABS, VOX, FX, BLIPS]
+    value: [KITS, KICKS, SNARES, CLAPS, HATS, CYMBALS, TOMS, PERC, DRUMLOOPS, STABS, PADS, SYNTH,
+            PIANO, VOX, FX, BLIPS]
     status: convention
-    # a curated Pool for a 4 GB stick: the drums, breaks, vox and FX a channel takes on the
-    # fly. Pads, synths, keys and wavetables still feed the bank sets (F-Tone, F-Wave...) and
-    # leave the Pool; the SLICE set (the Digitakt's slice grid; the Squid's breaks carry their
-    # own markers), SUB, PHRASES, ACOUSTIC and BIRDS aren't rendered for the Squid at all.
-    # Browsing the whole library is easier on the M8 and the Digitakt.
+    # a curated Pool for a 4 GB stick: the drums, breaks, tonal one-shots, vox and FX a channel
+    # takes on the fly (pads, synths and keys come tuned to C, for V/Oct on channels 6 to 8).
+    # Wavetables feed F-Wave and leave the Pool; the SLICE set (the Digitakt's slice grid; the
+    # Squid's breaks carry their own markers), SUB, PHRASES, ACOUSTIC and BIRDS aren't
+    # rendered for the Squid at all. Browsing the whole library is easier on the M8 and the
+    # Digitakt.
+  pool_family_max:
+    value: {default: 24, DRUMLOOPS: null}
+    status: convention
+    # a short Pool folder to audition on an 8-character screen: each family keeps 24, the ones
+    # rated Keep first, then its packs in turn. The rest still feed the bank sets. Breaks keep
+    # every loop: they're the Squid's job, and F-Brk and F-DnB hold only some of them.
     # the Pool lists a folder alphabetically (v137) and where case puts a name is unknown, so
     # family folders and file names are lower case and list in the order Fourier expects
     # plain ASCII names: the screen shows ASCII (info.txt is ASCII, p.22), and a FAT stick on a

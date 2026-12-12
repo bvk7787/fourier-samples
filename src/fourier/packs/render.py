@@ -789,6 +789,58 @@ def pool_category(device, category: str) -> bool:
     return not pc or category in pc
 
 
+def family_max(device, category: str) -> int | None:
+    """The most files a family folder of category holds in the device's browsable folder
+    (paths.pool_family_max): the category's own cap, else the default; None: no cap."""
+    fm = getattr(device, "pool_family_max", None) or {}
+    return fm[category] if category in fm else fm.get("default")
+
+
+def pool_capped(master_dir, files, device, rated=frozenset(), locked=frozenset()) -> set[str]:
+    """The keys of files past their family's cap (family_max) in the browsable folder, which
+    feed the bank sets only. A family keeps its locked files, then the ones rated Keep (rated:
+    sources), then its packs' files in turn (the first of each pack, then the second...), in
+    the master's order, so a capped folder reaches every pack it holds."""
+    if not getattr(device, "pool_family_max", None):
+        return set()
+    from .curate import _pack_key2
+    order = {}
+    try:
+        man = manifests.read(Path(master_dir) / "manifest.json")
+        for group in ("categories", "sets"):
+            for cat, cd in (man.get(group) or {}).items():
+                for i, e in enumerate(cd.get("entries", [])):
+                    order[f"{cat}/{e['out']}"] = i
+    except (OSError, ValueError):
+        pass
+    fams: dict[tuple[str, str], list] = {}
+    for f in files:
+        if family_max(device, f.category) is not None:
+            fams.setdefault((f.category, f.family), []).append(f)
+    out = set()
+    for (cat, _fam), fs in fams.items():
+        n = family_max(device, cat)
+        fs.sort(key=lambda f: order.get(f.master, len(order)))
+        src = {f.key: f.key.split("|", 1)[1] if "|" in f.key else None for f in fs}
+        packs: dict[str, list] = {}
+        for f in fs:
+            packs.setdefault(_pack_key2(src[f.key]) if src[f.key] else f.master, []).append(f)
+        turn = [p[i] for i in range(max(map(len, packs.values()))) for p in packs.values()
+                if i < len(p)]
+        ranked = sorted(turn, key=lambda f: (f.key not in locked, src[f.key] not in rated))
+        out |= {f.key for f in ranked[n:] if f.key not in locked}
+    return out
+
+
+def _keep_sources() -> set[str]:
+    """The sources rated Keep (a Favorite included), which a capped Pool folder keeps first."""
+    try:
+        from .ratings import keep_pins
+        return set(keep_pins())
+    except (OSError, ValueError):
+        return set()
+
+
 def _rendered_category(device, category: str) -> bool:
     """Whether a render converts a category: the Pool's, and on a profile with bank sets the
     ones its banks draw on (squid.BANK_CATEGORIES), which leave the image once the banks are
@@ -1020,6 +1072,9 @@ def _render_into(master, device, base, stage, max_mb, log, lock, release, scenes
     per_cat: dict[str, int] = {}
     written: set[str] = set()
     feed: dict[str, str] = {}       # key -> path of a file only the bank sets use (pool_categories)
+    capped = pool_capped(master, files, device, _keep_sources() if device.pool_family_max else (),
+                         {j[0] for j in jobs if j[4]})     # past paths.pool_family_max: feed too
+    n_capped = 0
     cut: set[str] = set()           # the keys the size budget left out
     # convert (cache hits are hardlinked, misses converted in parallel), then apply the
     # size budget in job order, as a one-by-one render would
@@ -1070,8 +1125,9 @@ def _render_into(master, device, base, stage, max_mb, log, lock, release, scenes
             log(f"  {'ERROR (locked path, projects on the device use it)' if locked else 'FAILED'}: "
                 f"{rel} from {src}: {errors[i]}")
             continue
-        if not pool_category(device, cat):          # converted for the banks, then removed
+        if not pool_category(device, cat) or key in capped:   # converted for the banks, then removed
             feed[key] = rel
+            n_capped += pool_category(device, cat)
             continue
         sz = dest.stat().st_size
         if budget is not None and not locked and total + sz > budget:
@@ -1103,9 +1159,14 @@ def _render_into(master, device, base, stage, max_mb, log, lock, release, scenes
                     p.rmdir()                   # only when it's left empty
                 except OSError:
                     pass
-        cats = sorted({jobs[i][3] for i in range(len(jobs)) if jobs[i][0] in feed})
-        log(f"  {len(feed):,} files of {', '.join(cats)} feed the bank sets only: the profile's "
-            f"paths.pool_categories leaves them out of the Pool")
+        cats = sorted({jobs[i][3] for i in range(len(jobs)) if jobs[i][0] in feed
+                       and not pool_category(device, jobs[i][3])})
+        if len(feed) > n_capped:
+            log(f"  {len(feed) - n_capped:,} files of {', '.join(cats)} feed the bank sets only: "
+                f"the profile's paths.pool_categories leaves them out of the Pool")
+        if n_capped:
+            log(f"  {n_capped:,} more feed the bank sets only: past paths.pool_family_max, the "
+                f"most files a Pool family folder holds")
     if lock:
         log(f"  lock: {len(a.kept)} locked paths kept, {len(a.new)} new, {len(a.retired)} retired "
             f"(kept on the card), {len(a.changed)} with changed audio ({kept_orig} rendered from "

@@ -87,6 +87,7 @@ paths:
 | `sample_refs: copies` | the device copies samples into its memory: a release render locks no paths |
 | `paths.ascii_names` | when set, names are NFC-normalized. `true` also makes them plain ASCII (accents dropped, `ß` as `ss`, anything else `_`) |
 | `paths.pool_categories` | the master categories (and sets) the render keeps in the device's folder; unset, every one. On a profile with bank sets, a category the banks draw on is still rendered for them and left out once they're written |
+| `paths.pool_family_max` | the most files a family folder keeps in the device's folder: `{default: 24, DRUMLOOPS: null}` caps every family at 24, but for breaks. A family keeps its locked files, then the ones rated Keep, then its packs' files in turn. Unset, no cap. On a profile with bank sets, the rest still feed the banks |
 | `paths.lowercase_names` | `true` puts family folders and file names in lower case (category folders keep theirs), for a device that lists a folder in an order case could change |
 | `storage_mb` | warns when a render is bigger; `size = "auto"` fits the master to it |
 
