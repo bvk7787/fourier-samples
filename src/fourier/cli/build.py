@@ -1,8 +1,14 @@
 """fourier build, why, diff and verify, and fourier tools audit: the master."""
 from __future__ import annotations
 
+import filecmp
+import glob
+import json
+import os
+import shutil
 from collections import Counter
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import click
@@ -166,7 +172,6 @@ def _check_library(b: _Build, do_all) -> None:
     """Stops before the scan without a library, on a device that leaves no room for the
     master's names, and on the library and master checks (_check_library_roots,
     _check_master_library)."""
-    import os as _os
     out_dir = b.out_dir
     # curation reads each sample's path under the library (vendor/pack/...), and verify reads
     # the master's sources the same way: without a library they disagree about every pack rule
@@ -187,7 +192,7 @@ def _check_library(b: _Build, do_all) -> None:
         console.print(f"device {_d}: {_why}.", style="red", markup=False, highlight=False, soft_wrap=True)
     if device_problems():
         raise SystemExit(2)
-    if do_all and _os.path.exists(out_dir.rstrip("/") + ".next"):
+    if do_all and os.path.exists(out_dir.rstrip("/") + ".next"):
         _check_own(out_dir.rstrip("/") + ".next")     # before a scan that can take a while
     _check_library_roots(out_dir)
     _check_master_library(out_dir)
@@ -254,7 +259,6 @@ def _start_build(b: _Build) -> None:
 def _harvest_ratings(b: _Build) -> None:
     """Harvests Live's ratings from the masters a rebuild replaces (a failed harvest stops
     the build), rekeys ratings to files the library moved, and warns of keeps that are gone."""
-    import os as _os
     from ..packs.ratings import harvest, live_master_dir
     out_dir = b.out_dir
     # harvest Ableton "Fourier|..." ratings BEFORE a rebuild replaces the folders holding
@@ -263,8 +267,8 @@ def _harvest_ratings(b: _Build) -> None:
     # the build, since continuing would throw the unharvested ratings away.
     targets = []
     for d in (out_dir, live_master_dir()):
-        if d and _os.path.exists(_os.path.join(d, "manifest.json")) \
-                and _os.path.realpath(d) not in {_os.path.realpath(t) for t in targets}:
+        if d and os.path.exists(os.path.join(d, "manifest.json")) \
+                and os.path.realpath(d) not in {os.path.realpath(t) for t in targets}:
             targets.append(d)
     for d in targets:
         try:
@@ -287,13 +291,12 @@ def _curate_next(b: _Build) -> None:
     """A whole build's curation into <out>.next: every category (a worker pool with -j),
     keeping what an unfinished build made when --resume is given. Stops when it fails before
     or between categories, or when no category had enough samples."""
-    import os as _os
     from ._app import stop_note
     from ..packs.progress import Progress, fingerprint, resumable
     out_dir, cats, rebuild_index, jobs, resume = b.out_dir, b.cats, b.rebuild_index, b.jobs, b.resume
     build_dir = out_dir.rstrip("/") + ".next"
     opts: dict = {}
-    if _os.path.exists(build_dir):
+    if os.path.exists(build_dir):
         _check_own(build_dir)
     _preflight()
     _scaled = _library_scale()
@@ -341,7 +344,6 @@ def _curate_next(b: _Build) -> None:
 def _verify_next(b: _Build) -> None:
     """Checks <out>.next: stops, leaving the master as it was, when an export fell short, a
     category failed or verify failed. Writes the build's CHANGELOG.md either way."""
-    from pathlib import Path
     from ..packs.builddiff import write_changelog
     from ..packs.progress import PROGRESS_DIR
     out_dir, build_dir, progress, res, failed = b.out_dir, b.build_dir, b.progress, b.res, b.failed
@@ -371,14 +373,13 @@ def _verify_next(b: _Build) -> None:
 def _swap_next(b: _Build) -> None:
     """Carries ratings and tags made in Live during the build into <out>.next, swaps it in for
     the master (the old one kept as <out>.prev), archives the build and prunes the audio cache."""
-    import os as _os
     from ._app import stop_note
     from ..packs.builddiff import archive_build
     from ..packs.ratings import harvest
     out_dir, build_dir = b.out_dir, b.build_dir
     # ratings and tags made in Live while this build ran are in the old master's sidecars:
     # harvest them and write them into the new one before it replaces the old
-    if _os.path.exists(_os.path.join(out_dir, "manifest.json")):
+    if os.path.exists(os.path.join(out_dir, "manifest.json")):
         try:
             from ..packs.ratings import apply_tags, live_tags, restore_live_tags, writes_sidecars
             harvest(out_dir, log=lambda m: console.print(m, markup=False, highlight=False))
@@ -453,12 +454,11 @@ def _build_single(b: _Build, build_taxonomy) -> None:
 def _let_go_if_intact(out_dir, cats) -> None:
     """A one-category build that built nothing: when every file the master lists in its
     categories is still there, their tags are too, and the snapshot it held goes."""
-    import os as _os
     from ..packs import manifests
     from ..packs.ratings import let_go_live_tags
-    mp = _os.path.join(out_dir, "manifest.json")
-    cd = manifests.read(mp).get("categories", {}) if _os.path.exists(mp) else {}
-    if all(_os.path.exists(_os.path.join(out_dir, c, e["out"]))
+    mp = os.path.join(out_dir, "manifest.json")
+    cd = manifests.read(mp).get("categories", {}) if os.path.exists(mp) else {}
+    if all(os.path.exists(os.path.join(out_dir, c, e["out"]))
            for c in cats for e in (cd.get(c) or {}).get("entries", [])):
         let_go_live_tags(out_dir)
 
@@ -574,17 +574,16 @@ def _check_missing_sources(out_dir) -> None:
     manifest) are gone from disk and still in the database unmarked: the build would pick
     them again and fail to export them. Sources marked missing (missing_files), or that the
     database no longer has, don't count: the build leaves them out on its own."""
-    import os as _os
     from sqlalchemy import text
     from ..metadata.rows import missing_marked
     try:
         from ..packs import manifests
-        doc = manifests.read(_os.path.join(out_dir, "manifest.json"))
+        doc = manifests.read(os.path.join(out_dir, "manifest.json"))
         srcs = sorted({e["src"] for c in (doc.get("categories") or {}).values()
                        for e in (c.get("entries") or []) if e.get("src")})
     except (OSError, ValueError, TypeError, KeyError, AttributeError):
         return
-    gone = [p for p in srcs if not _os.path.lexists(p)]
+    gone = [p for p in srcs if not os.path.lexists(p)]
     if not gone or len(gone) < MISSING_SOURCES_MIN or len(gone) <= MISSING_SOURCES_SHARE * len(srcs):
         return
     with session_scope() as s:
@@ -663,14 +662,11 @@ def _library_scale() -> dict | None:
 def _built_any(build_dir) -> bool:
     """Whether an unfinished whole build has finished categories a --resume would keep."""
     from ..packs.progress import PROGRESS_DIR
-    import glob as _glob
-    import os as _os
-    return bool(_glob.glob(_os.path.join(build_dir, PROGRESS_DIR, "*.json")))
+    return bool(glob.glob(os.path.join(build_dir, PROGRESS_DIR, "*.json")))
 
 
 def _remove_partial(build_dir) -> None:
-    import shutil as _sh
-    _sh.rmtree(build_dir, ignore_errors=True)
+    shutil.rmtree(build_dir, ignore_errors=True)
 
 
 def _stop_partial(build_dir, out_dir, why=None):
@@ -750,8 +746,7 @@ def _warn_gone_keeps() -> None:
 
 
 def _os_basename(p):
-    import os as _os
-    return _os.path.basename(p)
+    return os.path.basename(p)
 
 
 def _stop_without_model(scanning: bool = True) -> None:
@@ -820,7 +815,6 @@ def why(query, master_dir, rules, limit, detail):
       fourier why "Kick Round 03"
       fourier why --rules
     """
-    import os as _os
     from ._app import read_only_config
     read_only_config()
     from ..packs.ratings import live_master_dir
@@ -829,11 +823,11 @@ def why(query, master_dir, rules, limit, detail):
         for line in precedence_table():
             console.print(line, markup=False, highlight=False)
         return
-    master_dir = master_dir or _os.environ.get("FOURIER_CURATED_DIR") or live_master_dir()
+    master_dir = master_dir or os.environ.get("FOURIER_CURATED_DIR") or live_master_dir()
     want = limit or 5
     with session_scope() as session:
         ws = explain(session, query, master_dir=master_dir, limit=want + 1)
-        if not ws and master_dir and _os.path.isfile(_os.path.join(master_dir, "manifest.json")):
+        if not ws and master_dir and os.path.isfile(os.path.join(master_dir, "manifest.json")):
             # a master path (KICKS/family/file.wav, as Finder shows it)
             from ..packs.ratings import find_rateable
             for t in find_rateable(master_dir, query)[:want + 1]:
@@ -874,10 +868,9 @@ def diff(old, new):
       fourier diff
       fourier diff ~/Music/FourierCurated.prev ~/Music/FourierCurated
     """
-    import os as _os
     from ..packs.builddiff import archived, diff_manifests, format_diff, load_manifest
     from ..packs.ratings import live_master_dir
-    new = new or _os.environ.get("FOURIER_CURATED_DIR") or live_master_dir()
+    new = new or os.environ.get("FOURIER_CURATED_DIR") or live_master_dir()
     if not old:
         arch = archived()
         if len(arch) < 2:
@@ -923,8 +916,7 @@ def audit(master_dir, out_path, far):
 
 def _need_master(master_dir) -> None:
     """Stop with one line when there's no built master to check."""
-    import os as _os
-    if not master_dir or not _os.path.exists(_os.path.join(master_dir, "manifest.json")):
+    if not master_dir or not os.path.exists(os.path.join(master_dir, "manifest.json")):
         console.print(f"no master at {master_dir} yet: run `fourier build` first",
                       style="red", markup=False, highlight=False)
         raise SystemExit(1)
@@ -1025,15 +1017,14 @@ def _check_build_target(out_dir):
     contents; `fourier build CATEGORY` rewrites <out>/CATEGORY outright). <out>.next and
     <out>.prev sit beside the path as given (a symlinked master keeps them where they were)
     and must be clear too. Returns the path to build into; exits 1 on anything unsafe."""
-    import os as _os
     from ..guards import UnsafePath, check_clear, check_master_contents, check_master_dir
-    given = _os.path.abspath(_os.path.expanduser(str(out_dir))).rstrip("/\\") or str(out_dir)
+    given = os.path.abspath(os.path.expanduser(str(out_dir))).rstrip("/\\") or str(out_dir)
     try:
         real = check_master_dir(given)
         for suffix in (".next", ".prev"):
             check_clear(given + suffix, f"the master's {suffix} folder")
         _finish_swap(given)                 # a swap the last build didn't finish
-        if real.is_dir() and _os.path.exists(_os.path.join(real, "manifest.json")):
+        if real.is_dir() and os.path.exists(os.path.join(real, "manifest.json")):
             check_master_contents(real)
     except UnsafePath as e:
         console.print(str(e), style="red", markup=False, highlight=False)
@@ -1044,16 +1035,14 @@ def _check_build_target(out_dir):
 def _check_own(d):
     """Refuse to remove a .next / .prev folder that isn't a Fourier build (a user's folder that
     happens to carry the name): a build has a Fourier manifest or its .progress folder."""
-    import json as _json
-    import os as _os
-    if not _os.path.isdir(d):
+    if not os.path.isdir(d):
         say_plain(f"{d} exists and isn't a folder: move it aside first", style="red")
         raise SystemExit(1)
-    ok = not _os.listdir(d) or _os.path.isdir(_os.path.join(d, ".progress"))
+    ok = not os.listdir(d) or os.path.isdir(os.path.join(d, ".progress"))
     if not ok:
         try:
-            with open(_os.path.join(d, "manifest.json")) as f:
-                ok = "fourier_manifest" in _json.load(f)
+            with open(os.path.join(d, "manifest.json")) as f:
+                ok = "fourier_manifest" in json.load(f)
         except (OSError, ValueError, TypeError):
             ok = False
     if not ok:
@@ -1064,11 +1053,10 @@ def _check_own(d):
 def _kept_note(prev, out_dir) -> str:
     """The note after "New master in place at <out>": where the previous master is kept and
     that CHANGELOG.md says what changed, each only when it's there (a first build has neither)."""
-    import os as _os
     parts = []
-    if prev and _os.path.isdir(prev):
+    if prev and os.path.isdir(prev):
         parts.append(f"previous kept at {prev}")
-    if _os.path.exists(_os.path.join(out_dir, "CHANGELOG.md")):
+    if os.path.exists(os.path.join(out_dir, "CHANGELOG.md")):
         parts.append("CHANGELOG.md says what changed")
     return f" ({'; '.join(parts)})" if parts else ""
 
@@ -1079,20 +1067,16 @@ SWAP_MARK = ".fourier-swap.json"    # in <master>.next while it's being put in p
 def _write_swap_mark(build_dir, stage, files=None) -> None:
     """Record the swap's stage in the build folder, and the build's files (_build_files) when
     given."""
-    import json as _json
-    import os as _os
-    p = _os.path.join(build_dir, SWAP_MARK)
+    p = os.path.join(build_dir, SWAP_MARK)
     with open(p + ".tmp", "w") as f:
-        _json.dump({"stage": stage} if files is None else {"stage": stage, "files": files}, f)
-    _os.replace(p + ".tmp", p)
+        json.dump({"stage": stage} if files is None else {"stage": stage, "files": files}, f)
+    os.replace(p + ".tmp", p)
 
 
 def _read_swap_mark(build_dir) -> dict | None:
-    import json as _json
-    import os as _os
     try:
-        with open(_os.path.join(build_dir, SWAP_MARK)) as f:
-            mark = _json.load(f)
+        with open(os.path.join(build_dir, SWAP_MARK)) as f:
+            mark = json.load(f)
         return mark if isinstance(mark, dict) else {}
     except FileNotFoundError:
         return None
@@ -1104,17 +1088,16 @@ def _build_files(build_dir) -> list[str]:
     """The files of a build that a swap puts in place (master_known_files that it holds, or
     every file in it when it has no manifest to read): what its swap mark records when the
     swap begins."""
-    import os as _os
     from ..guards import UnsafePath, master_known_files
     try:
         known = master_known_files(build_dir)
     except UnsafePath:                      # no manifest to read: every file it holds
-        known = {_os.path.relpath(_os.path.join(dp, f), build_dir).replace(_os.sep, "/")
-                 for dp, _dns, fns in _os.walk(build_dir) for f in fns
+        known = {os.path.relpath(os.path.join(dp, f), build_dir).replace(os.sep, "/")
+                 for dp, _dns, fns in os.walk(build_dir) for f in fns
                  if f not in (SWAP_MARK, SWAP_MARK + ".tmp")}
     return sorted(k for k in known
                   if k != "manifest.json" and not k.startswith("_REVIEW/")
-                  and _os.path.isfile(_os.path.join(build_dir, k)))
+                  and os.path.isfile(os.path.join(build_dir, k)))
 
 
 def _missing_from_build(build_dir, out_dir=None) -> list[str]:
@@ -1123,17 +1106,16 @@ def _missing_from_build(build_dir, out_dir=None) -> list[str]:
     version, with no list: the files its manifest lists that aren't in its folder, and the
     files a build writes beside them (a category's _manifest.json, CHANGELOG.md, loops.csv,
     phrases.csv) that the master out_dir holds and the build doesn't."""
-    import os as _os
     from ..guards import master_known_files
     listed = (_read_swap_mark(build_dir) or {}).get("files")
     if isinstance(listed, list):
         return sorted(k for k in listed if isinstance(k, str)
-                      and not _os.path.isfile(_os.path.join(build_dir, k)))
+                      and not os.path.isfile(os.path.join(build_dir, k)))
     beside = lambda k: "/" not in k or k.endswith("/_manifest.json")      # noqa: E731
     known = [k for k in master_known_files(build_dir)
              if k != "manifest.json" and not k.startswith("_REVIEW/")]
-    return sorted(k for k in known if not _os.path.isfile(_os.path.join(build_dir, k))
-                  and (not beside(k) or (out_dir and _os.path.isfile(_os.path.join(out_dir, k)))))
+    return sorted(k for k in known if not os.path.isfile(os.path.join(build_dir, k))
+                  and (not beside(k) or (out_dir and os.path.isfile(os.path.join(out_dir, k)))))
 
 
 def pending_swap(out_dir) -> str | None:
@@ -1141,17 +1123,15 @@ def pending_swap(out_dir) -> str | None:
     to .prev; "sync": updating the master; "done": removing .next), or None when none stopped.
     A swap by an earlier version left no record, but it replaced manifest.json first: a
     master whose manifest is that of a whole .next is one it left half way."""
-    import filecmp as _fc
-    import os as _os
     nxt = out_dir.rstrip("/") + ".next"
-    mark = _read_swap_mark(nxt) if _os.path.isfile(_os.path.join(nxt, SWAP_MARK)) else None
+    mark = _read_swap_mark(nxt) if os.path.isfile(os.path.join(nxt, SWAP_MARK)) else None
     if mark is not None:
         stage = mark.get("stage")
         return stage if stage in ("snapshot", "sync", "done") else "sync"
-    a, b = _os.path.join(out_dir, "manifest.json"), _os.path.join(nxt, "manifest.json")
+    a, b = os.path.join(out_dir, "manifest.json"), os.path.join(nxt, "manifest.json")
     try:
-        if _os.path.isfile(a) and _os.path.isfile(b) and (
-                _os.path.samefile(a, b) or _fc.cmp(a, b, shallow=False)) \
+        if os.path.isfile(a) and os.path.isfile(b) and (
+                os.path.samefile(a, b) or filecmp.cmp(a, b, shallow=False)) \
                 and not _missing_from_build(nxt, out_dir):
             return "sync"
     except (OSError, ValueError):
@@ -1162,7 +1142,6 @@ def pending_swap(out_dir) -> str | None:
 def _finish_swap(out_dir) -> None:
     """Finish putting <out>.next in place when a build stopped while doing it: the new build
     passed verify before the swap began, and .prev already holds the old master."""
-    import os as _os
     stage = pending_swap(out_dir)
     if not stage:
         return
@@ -1179,7 +1158,7 @@ def _finish_swap(out_dir) -> None:
                 f"The last build stopped while it put the new master in place at {out_dir}, and "
                 f"the new build in {nxt} is missing {len(gone)} file(s) (e.g. {gone[0]}), so it "
                 f"can't be finished. To go back to the previous master, move {out_dir} aside and "
-                f"rename {prev} to {_os.path.basename(out_dir)}; then build again.",
+                f"rename {prev} to {os.path.basename(out_dir)}; then build again.",
                 style="red", markup=False, highlight=False, soft_wrap=True)
             raise SystemExit(1)
         console.print(f"The last build stopped while it put the new master in place at {out_dir}: "
@@ -1199,17 +1178,16 @@ def _drop_swap(out_dir, nxt, prev, gone) -> None:
     when its build has since lost files it can't be put in place, so it's dropped: its mark is
     removed, and so is the copy at .prev when it's unfinished (one that's whole is kept). The
     build that found it goes ahead."""
-    import os as _os
     whole = False
-    if _os.path.isfile(_os.path.join(prev, "manifest.json")):
+    if os.path.isfile(os.path.join(prev, "manifest.json")):
         try:
             whole = not _missing_from_build(prev)
         except Exception:
             whole = False
-    removed = _os.path.isdir(prev) and not whole
+    removed = os.path.isdir(prev) and not whole
     if removed:
         rmtree_own(prev)
-    _os.remove(_os.path.join(nxt, SWAP_MARK))
+    os.remove(os.path.join(nxt, SWAP_MARK))
     console.print(
         f"The last build stopped while it copied the master to {prev}, before it changed the "
         f"master: {out_dir} is unchanged. The new build in {nxt} has since lost {len(gone)} "
@@ -1246,19 +1224,17 @@ def _swap_failed(e, stage, build_dir, out_dir, prev) -> None:
 def _remove_build(build_dir) -> None:
     """Remove a build folder that's in place, its swap mark last: until then a stop here
     leaves it marked done (nothing to finish but this)."""
-    import os as _os
-    import shutil as _sh
     _write_swap_mark(build_dir, "done")
-    for name in sorted(_os.listdir(build_dir), key=lambda n: n != "manifest.json"):
-        p = _os.path.join(build_dir, name)
+    for name in sorted(os.listdir(build_dir), key=lambda n: n != "manifest.json"):
+        p = os.path.join(build_dir, name)
         if name == SWAP_MARK:
             continue
-        if _os.path.isdir(p) and not _os.path.islink(p):
-            _sh.rmtree(p)
+        if os.path.isdir(p) and not os.path.islink(p):
+            shutil.rmtree(p)
         else:
-            _os.remove(p)
-    _os.remove(_os.path.join(build_dir, SWAP_MARK))
-    _os.rmdir(build_dir)
+            os.remove(p)
+    os.remove(os.path.join(build_dir, SWAP_MARK))
+    os.rmdir(build_dir)
 
 
 def _swap_in(build_dir, out_dir, resume=None):
@@ -1272,13 +1248,11 @@ def _swap_in(build_dir, out_dir, resume=None):
 
     A mark in the build folder (SWAP_MARK) records the stage, so a swap that stops is
     finished by the next build (resume: the stage it stopped at, pending_swap)."""
-    import os as _os
-    import shutil as _sh
     prev = out_dir.rstrip("/") + ".prev"
-    if not _os.path.exists(out_dir):
-        _os.rename(build_dir, out_dir)
+    if not os.path.exists(out_dir):
+        os.rename(build_dir, out_dir)
         return prev
-    if _os.path.exists(_os.path.join(out_dir, "manifest.json")):
+    if os.path.exists(os.path.join(out_dir, "manifest.json")):
         # files the user added since the build started would be deleted below; a swap that
         # stopped half way leaves files of the old master (.prev) and the new build (.next)
         from ..guards import UnsafePath, check_master_contents
@@ -1289,7 +1263,7 @@ def _swap_in(build_dir, out_dir, resume=None):
                           + ("." if resume == "sync" else "; the master is unchanged."),
                           style="red", markup=False, highlight=False)
             raise SystemExit(1) from None
-    if resume != "sync" and _os.path.exists(prev) and resume is None:
+    if resume != "sync" and os.path.exists(prev) and resume is None:
         _check_own(prev)                    # a snapshot that stopped is ours to replace
     # the build's files when the swap began: a file missing from them later is lost
     files = (_read_swap_mark(build_dir) or {}).get("files") if resume else None
@@ -1300,9 +1274,9 @@ def _swap_in(build_dir, out_dir, resume=None):
         if resume != "sync":
             _write_swap_mark(build_dir, "snapshot", files)
             stage = "snapshot"
-            if _os.path.exists(prev):
+            if os.path.exists(prev):
                 rmtree_own(prev)
-            _sh.copytree(out_dir, prev, copy_function=_link_or_copy)
+            shutil.copytree(out_dir, prev, copy_function=_link_or_copy)
         _write_swap_mark(build_dir, "sync", files)
         stage = "sync"
         n = _sync_into(build_dir, out_dir)
@@ -1337,72 +1311,70 @@ def _sync_into(build_dir, out_dir) -> dict:
     files are Fourier's). A dot folder the build doesn't have is left as it is, and so is a
     dot file (.gitignore, a worktree's .git file) but for the ones macOS and Fourier make
     (_ours_hidden). Running it again after it stopped finishes the same update."""
-    import filecmp as _fc
-    import os as _os
     new_files, n = set(), dict(same=0, changed=0, added=0, removed=0)
 
     def put(src, dst, f):
-        tmp = _os.path.join(_os.path.dirname(dst), f".{f}.fourier-swap")
-        if _os.path.lexists(tmp):
-            _os.remove(tmp)
+        tmp = os.path.join(os.path.dirname(dst), f".{f}.fourier-swap")
+        if os.path.lexists(tmp):
+            os.remove(tmp)
         _link_or_copy(src, tmp)
-        _os.replace(tmp, dst)
+        os.replace(tmp, dst)
 
-    for root, dirs, files in _os.walk(build_dir):
-        rel_root = _os.path.relpath(root, build_dir)
-        odir = _os.path.join(out_dir, rel_root)
-        _os.makedirs(odir, exist_ok=True)
+    for root, dirs, files in os.walk(build_dir):
+        rel_root = os.path.relpath(root, build_dir)
+        odir = os.path.join(out_dir, rel_root)
+        os.makedirs(odir, exist_ok=True)
         # names on disk by lowercase: APFS (and FAT32) fold case, so "kick.wav" replacing
         # "Kick.wav" would otherwise match the old file and then be deleted as dropped
-        actual = {x.lower(): x for x in _os.listdir(odir)}
+        actual = {x.lower(): x for x in os.listdir(odir)}
         for d in dirs:
             # a folder renamed only in case takes the new name: makedirs would find "fam" as
             # the old "Fam", and the clean-up below delete the files put in it as Fam's
-            old, new = _os.path.join(odir, actual.get(d.lower(), d)), _os.path.join(odir, d)
+            old, new = os.path.join(odir, actual.get(d.lower(), d)), os.path.join(odir, d)
             # (only where the disk shows both spellings as one folder: on a disk that keeps
             # case they are two, and the clean-up removes the old one as before)
-            if old != new and _os.path.isdir(old) and not _os.path.islink(old) and (
-                    _os.path.lexists(new) and _os.path.samefile(old, new)):
-                _os.rename(old, new)
+            if old != new and os.path.isdir(old) and not os.path.islink(old) and (
+                    os.path.lexists(new) and os.path.samefile(old, new)):
+                os.rename(old, new)
                 actual[d.lower()] = d
         for f in files:
-            rel = _os.path.normpath(_os.path.join(rel_root, f))
+            rel = os.path.normpath(os.path.join(rel_root, f))
             if rel in (SWAP_MARK, SWAP_MARK + ".tmp"):
                 continue
             new_files.add(rel)
             if rel == "manifest.json":
                 continue                         # last, below
-            src, dst = _os.path.join(build_dir, rel), _os.path.join(out_dir, rel)
+            src, dst = os.path.join(build_dir, rel), os.path.join(out_dir, rel)
             if actual.get(f.lower(), f) != f:
-                _os.remove(_os.path.join(odir, actual[f.lower()]))    # same name, other case
+                os.remove(os.path.join(odir, actual[f.lower()]))    # same name, other case
                 actual[f.lower()] = f
                 n["changed"] += 1
                 _link_or_copy(src, dst)
                 continue
-            had = _os.path.exists(dst)
-            if had and (_os.path.samefile(src, dst) or (
-                    _os.path.getsize(src) == _os.path.getsize(dst) and _fc.cmp(src, dst, shallow=False))):
+            had = os.path.exists(dst)
+            if had and (os.path.samefile(src, dst) or (
+                    os.path.getsize(src) == os.path.getsize(dst) and filecmp.cmp(src, dst, shallow=False))):
                 n["same"] += 1
                 continue
             n["changed" if had else "added"] += 1
             put(src, dst, f)
     walked = []
-    for root, dirs, files in _os.walk(out_dir):
+    for root, dirs, files in os.walk(out_dir):
         # a dot folder the build doesn't have is the user's (.git, .stfolder): never entered
-        rel_root = _os.path.relpath(root, out_dir)
+        rel_root = os.path.relpath(root, out_dir)
         dirs[:] = [d for d in dirs if not d.startswith(".")
-                   or _os.path.isdir(_os.path.join(build_dir, rel_root, d))]
+                   or os.path.isdir(os.path.join(build_dir, rel_root, d))]
         walked.append(root)
         for f in files:
-            rel = _os.path.normpath(_os.path.join(rel_root, f))
+            rel = os.path.normpath(os.path.join(rel_root, f))
             if rel not in new_files and (not f.startswith(".") or _ours_hidden(f)):
-                _os.remove(_os.path.join(root, f))
+                os.remove(os.path.join(root, f))
                 n["removed"] += 1
     for root in reversed(walked):           # a folder after the ones in it
-        if root != out_dir and not _os.listdir(root):
-            _os.rmdir(root)
-    src, dst = _os.path.join(build_dir, "manifest.json"), _os.path.join(out_dir, "manifest.json")
-    if _os.path.exists(src) and not (_os.path.exists(dst) and _os.path.samefile(src, dst)):
+        if root != out_dir and not os.listdir(root):
+            os.rmdir(root)
+    src, dst = os.path.join(build_dir, "manifest.json"), os.path.join(out_dir, "manifest.json")
+    if os.path.exists(src) and not (os.path.exists(dst) and os.path.samefile(src, dst)):
         put(src, dst, "manifest.json")
     return n
 
@@ -1414,21 +1386,18 @@ def _ours_hidden(name: str) -> bool:
 
 
 def _link_or_copy(src, dst):
-    import os as _os
-    import shutil as _sh
     try:
-        _os.link(src, dst)
+        os.link(src, dst)
     except OSError:
-        _sh.copy2(src, dst)
+        shutil.copy2(src, dst)
     return dst
 
 
 def _print_scorecard(master_dir, always=False):
     """Score a built master against the Ableton ratings store; never blocks a build."""
-    import os as _os
     try:
         from ..packs.ratings import format_scorecard, save_scorecard, scorecard
-        if not master_dir or not _os.path.exists(_os.path.join(master_dir, "manifest.json")):
+        if not master_dir or not os.path.exists(os.path.join(master_dir, "manifest.json")):
             if always:
                 say_plain(f"no manifest.json at {master_dir}", style="red")
             return

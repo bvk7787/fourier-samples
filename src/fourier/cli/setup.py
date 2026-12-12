@@ -6,14 +6,17 @@ import importlib
 import importlib.metadata
 import json
 import os
+import platform
 import re
 import shlex
 import shutil
 import subprocess
 import sys
+import threading
 import tomllib
 from datetime import date
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit, urlunsplit
 
 import click
 
@@ -405,7 +408,6 @@ def uv_has_torch_backend(uv: str, group: str = "pip") -> bool:
 
 def has_pip() -> bool:
     """Whether the running Python has pip (a uv tool environment doesn't)."""
-    import importlib.util
     return importlib.util.find_spec("pip") is not None
 
 
@@ -415,7 +417,6 @@ UV_RECEIPT = "uv-receipt.toml"
 def uv_tool_receipt(prefix: str | None = None) -> dict | None:
     """The receipt uv keeps in a tool's environment (`uv tool install`), when this Python is
     one: what the tool was installed from and with."""
-    import tomllib
     p = Path(prefix or sys.prefix) / UV_RECEIPT
     try:
         return tomllib.loads(p.read_text()).get("tool") or {}
@@ -440,7 +441,6 @@ def uv_project_root(prefix: str | None = None) -> Path | None:
 def _requirement(req: dict) -> list[str]:
     """A uv receipt's requirement as `uv tool install` arguments: "name>=1", "name @ git+URL@rev",
     "name @ file:///path", or --editable PATH."""
-    from urllib.parse import parse_qs, urlsplit, urlunsplit
     name = req["name"] + (f"[{','.join(req['extras'])}]" if req.get("extras") else "")
     if req.get("editable"):
         return ["--editable", req["editable"]]
@@ -547,8 +547,6 @@ def download_clap_model() -> str:
     """The pinned CLAP model from Hugging Face (about 600 MB, once), with one progress bar of
     ours: the Hub's own bars (one per file, and its downloader's) are off, and ours follows
     the bytes arriving in the cache."""
-    import threading
-
     from ..analysis.clap_features import CLAP_MODEL_ID, CLAP_REVISION, hf_hub_cache, quiet_hub
     quiet_hub()
     os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
@@ -1186,7 +1184,6 @@ NO_GPU_SLOWER = 3
 def has_gpu() -> bool:
     """Whether CLAP gets a GPU, without importing PyTorch: an Apple silicon Mac's (MPS), or
     an NVIDIA one on Linux (cpu_only_torch)."""
-    import platform
     if sys.platform == "darwin":
         return platform.machine() == "arm64"
     return not cpu_only_torch()

@@ -7,8 +7,11 @@ _check_name_pitches, _fill_roots).
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import re
+import sqlite3
 import threading
 from collections import defaultdict
 
@@ -517,7 +520,6 @@ def _pitch_key(path, version="pyin2"):
     file isn't there. pyin2: a librosa that couldn't import a module of its own cached None
     under pyin1 (librosa 0.10.0 and 0.10.1, which need pkg_resources); _pitch_read keeps a
     pyin1 pitch and reads a pyin1 None again."""
-    import hashlib
     try:
         st = os.stat(path)
     except OSError:
@@ -533,7 +535,6 @@ def _pitch_db():
     """This process's connection to the readings table (readings.sqlite in the pitch cache
     folder: one file for every reading), or None when it can't be opened there (nothing is
     cached then)."""
-    import sqlite3
     d = _pitch_cache_dir()
     k = (os.getpid(), str(d))
     con = _PITCH_DB.get(k)
@@ -557,7 +558,6 @@ def _import_json_readings(con, d) -> None:
     """Once per pitch cache: the readings older versions kept one JSON file a source
     (<d>/<ab>/<key>.json) go into the table, in one transaction, where the table has none
     for that key. A meta row records that it ran; the files stay where they are."""
-    import json as _json
     if con.execute("SELECT 1 FROM meta WHERE name = 'json_imported'").fetchone():
         return
     con.execute("BEGIN IMMEDIATE")
@@ -566,7 +566,7 @@ def _import_json_readings(con, d) -> None:
             rows = []
             for f in d.glob("*/*.json"):
                 try:
-                    rows.append((f.stem, _json.loads(f.read_text())["midi"]))
+                    rows.append((f.stem, json.loads(f.read_text())["midi"]))
                 except (OSError, ValueError, KeyError, TypeError):
                     continue
             con.executemany("INSERT OR IGNORE INTO pitch (key, midi) VALUES (?, ?)", rows)
@@ -581,7 +581,6 @@ def _pitch_read(path):
     """(found, MIDI pitch or None) of a source's cached pYIN reading in the readings table.
     found is None when the file isn't there. A pitch cached under the old key (pyin1) is kept
     and written under the new one; a None there may be a broken librosa's, so it's read again."""
-    import sqlite3
     key = _pitch_key(path)
     if key is None:
         return None, None
@@ -606,7 +605,6 @@ def _pitch_read(path):
 
 def _pitch_write(key, midi) -> None:
     """Keep a reading: a row of the readings table (nothing when it can't be opened)."""
-    import sqlite3
     con = _pitch_db()
     if con is None:
         return

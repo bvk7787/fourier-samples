@@ -1,6 +1,12 @@
 """fourier config: what the config layers resolved to."""
 from __future__ import annotations
 
+import inspect
+import json
+import os
+import shlex
+import subprocess
+from pathlib import Path
 
 import click
 
@@ -34,15 +40,14 @@ def _short(v, n=70):
 def _category_examples(n=3) -> dict:
     """{category: [file names]} from the current master's manifest, else from the library
     (files with one of the category's labels), else nothing."""
-    import os as _os
     from ..packs.curate_config import CATEGORIES
     try:
         from ..packs.ratings import live_master_dir
-        man = _os.path.join(live_master_dir(), "manifest.json")
-        if _os.path.exists(man):
+        man = os.path.join(live_master_dir(), "manifest.json")
+        if os.path.exists(man):
             from ..packs import manifests
             doc = manifests.read(man)
-            return {c: [_os.path.basename(e.get("out") or "") for e in (v.get("entries") or [])[:n]]
+            return {c: [os.path.basename(e.get("out") or "") for e in (v.get("entries") or [])[:n]]
                     for c, v in (doc.get("categories") or {}).items()}
     except Exception:
         pass
@@ -115,10 +120,6 @@ def config_edit(ctx):
     the next command uses it. `fourier config show` checks what it sets. A config that
     --config or $FOURIER_CONFIG names and isn't there yet: `fourier setup` writes it, with
     your answers."""
-    import os
-    import shlex
-    import subprocess
-
     from .. import layers
     from ..platforms import open_path
     from ..settings import ConfigError
@@ -154,8 +155,6 @@ def config_edit(ctx):
 def _knob_settings(r) -> list[tuple[str, str, str]]:
     """[(knob, value, file)]: each Tier 1 knob a config file sets (the last file wins, as in
     resolve)."""
-    from pathlib import Path
-
     from .. import layers
     from ..knobs import KNOBS
     got = {}
@@ -183,15 +182,12 @@ def config_show(ctx, show_all):
     """The knobs the config files set, and the library rules and advanced settings your own
     files set directly, with where each came from (--all: every setting, the ones the knobs
     stand for included)."""
-    import os as _os
-
     from .. import layers
     from ..settings import ENV, decode
     r = (ctx.obj or {}).get("resolved")
-    envf = _os.environ.get(ENV)
+    envf = os.environ.get(ENV)
     if r is None and envf:
-        import json as _json
-        doc = _json.loads(open(envf).read())
+        doc = json.loads(open(envf).read())
         r = layers.Resolved(values={k: decode(v) for k, v in doc["values"].items()},
                             sources={k: f"${ENV}" for k in doc["values"]}, files=[envf])
     r = r or layers.Resolved()
@@ -269,8 +265,6 @@ def _scale_line(r) -> str:
 def _explain_knob(name, detail=False) -> None:
     """A Tier 1 knob: what it does, an example line for fourier.toml, and with detail the
     exact rule and the settings behind it."""
-    import inspect
-
     from .. import layers
     from ..knobs import KNOBS, PLAIN_HELP
     plain, example = PLAIN_HELP.get(name, ("", ""))

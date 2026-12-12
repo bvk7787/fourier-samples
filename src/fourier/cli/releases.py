@@ -1,7 +1,14 @@
 """fourier render, sync, publish and releases: releases and devices."""
 from __future__ import annotations
 
+import hashlib
+import json
+import os
+import re
+import shlex
+import shutil
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, NoReturn
 
 import click
@@ -49,7 +56,6 @@ def render(device_id, master_dir, release, out_dir, max_mb, check, card_dir, dry
       fourier render m8_tracker --check           # on-card paths vs the path-length limit
       fourier render digitakt_2 --release v2 --new-only   # and v2's new files on their own
     """
-    import os as _os
     from ..places import releases_root
 
     if new_only and not release:
@@ -68,7 +74,7 @@ def render(device_id, master_dir, release, out_dir, max_mb, check, card_dir, dry
         from ._app import read_only_config
         read_only_config()
     if release:
-        master_dir = _os.path.join(releases_root(), release)
+        master_dir = os.path.join(releases_root(), release)
     if check:
         _check_paths(device_id, master_dir, card_dir, out_dir)
         return
@@ -90,7 +96,6 @@ def render(device_id, master_dir, release, out_dir, max_mb, check, card_dir, dry
     except UnsafePath as e:
         console.print(str(e), style="red", markup=False, highlight=False, soft_wrap=True)
         raise SystemExit(1) from None
-    from pathlib import Path
 
     from ..packs.device_lock import lock_path
     from ..packs.render import RENDER_LOCK, read_render_marker
@@ -140,7 +145,6 @@ def render(device_id, master_dir, release, out_dir, max_mb, check, card_dir, dry
 
 def _render_cmd(device_id, release, master_dir, out_dir, max_mb, new_only) -> str:
     """The `fourier render` command as it was given (its options that say what and where)."""
-    import shlex
     bits = ["fourier", "render", device_id]
     for opt, v in (("--release", release), ("--from", master_dir), ("--out", out_dir),
                    ("--max-mb", f"{max_mb:g}" if max_mb else None)):
@@ -154,9 +158,6 @@ def _render_stopped(device_id, out_dir, again, given_out=False, say=None):
     it was, or the new render in place with its device lock saved or still to save. A render
     an earlier run left between its two renames is put in place first (recover_render), so
     the line compares against what's there when this run starts."""
-    import os as _os
-    from pathlib import Path
-
     from ..packs.render import RENDER_LOCK, RENDER_MARKER, recover_render
     from ..packs.squid_scenes import PENDING
     try:
@@ -170,7 +171,7 @@ def _render_stopped(device_id, out_dir, again, given_out=False, say=None):
 
     def marker_id():
         try:
-            st = _os.stat(base / RENDER_MARKER)
+            st = os.stat(base / RENDER_MARKER)
             return st.st_ino, st.st_mtime_ns
         except OSError:
             return None
@@ -211,10 +212,6 @@ def _new_only(device_id, release, out_dir, base, again="") -> None:
     can't sync (Transfer). Laid out like a render, so `fourier sync --from` takes it, and
     written beside it and moved in when finished, so a copy that stops leaves the previous
     one as it was."""
-    import os as _os
-    import shutil
-    from pathlib import Path
-
     from ..packs.device_lock import load_lock
     from ..packs.render import RENDER_MARKER, put_render_in_place, start_render_folder, write_render_marker
     lock = load_lock(device_id)
@@ -242,9 +239,9 @@ def _new_only(device_id, release, out_dir, base, again="") -> None:
             if src.is_file():
                 (stage / rel).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(src, stage / rel)
-                _os.chmod(stage / rel, 0o644)    # a copy: only files linked to the cache are read-only
+                os.chmod(stage / rel, 0o644)    # a copy: only files linked to the cache are read-only
                 n += 1
-        mb = sum(_os.path.getsize(p) for p in stage.rglob("*") if p.is_file() and p.name != RENDER_MARKER) / 2**20
+        mb = sum(os.path.getsize(p) for p in stage.rglob("*") if p.is_file() and p.name != RENDER_MARKER) / 2**20
         write_render_marker(stage, device_id, release=release, new_only=True)
         put_render_in_place(stage, out)
     except BaseException:
@@ -369,7 +366,6 @@ def _open_render(s: _Sync) -> None:
         dev = DeviceLoader().load(device_id)
     except Exception as e:
         _stop(str(e))
-    import shlex
     again = " ".join(shlex.quote(x) for x in ["fourier", "sync", device_id, volume]
                      + (["--from", render_dir] if render_dir else []) + (["--delete"] if delete else [])
                      + (["--preview"] if preview else []))
@@ -386,7 +382,6 @@ def _check_render(s: _Sync) -> None:
     """Stops unless the render is a finished one for this device, after putting a render
     that stopped between its renames in place and saving the locks a release render left
     unsaved; sets marker."""
-    import os as _os
     from ..packs.render import read_render_marker, recover_render, render_problem
     device_id, render_dir, delete, dry_run, dev = s.device_id, s.render_dir, s.delete, s.dry_run, s.dev
     # a render stopped between its two renames: put the finished or the previous one in place
@@ -396,7 +391,7 @@ def _check_render(s: _Sync) -> None:
               f"that first), or `{_render_hint(dev, device_id)}`.")
     if note:
         console.print(note, markup=False, highlight=False, soft_wrap=True)
-    if not _os.path.exists(render_dir):
+    if not os.path.exists(render_dir):
         _stop(f"no render yet: run `{_render_hint(dev, device_id)}` (it writes {render_dir})")
     problem = render_problem(render_dir)
     if problem:
@@ -430,16 +425,15 @@ def _guard_card(s: _Sync) -> None:
     folder passes check_card_dest, and a preview of a device that locks its paths comes with
     --preview for --delete (warned about otherwise); then holds the card folder. Sets dest and
     roots."""
-    import os as _os
     from ..packs.render import _card_prefix
     device_id, volume, render_dir, delete = s.device_id, s.volume, s.render_dir, s.delete
     dry_run, force, preview, dev, marker = s.dry_run, s.force, s.preview, s.dev, s.marker
     if dev.load != "card-sync":
         _stop(f"{dev.name} doesn't load from a card, so there's nothing to sync: {_load_how(dev)}. "
               f"The render is in {render_dir}.")
-    if not _os.path.isdir(volume):
+    if not os.path.isdir(volume):
         _stop(f"{volume} isn't mounted")
-    dest = _os.path.join(volume, _card_prefix(dev).lstrip("/"))
+    dest = os.path.join(volume, _card_prefix(dev).lstrip("/"))
     # the folders Fourier owns in the card folder (paths.roots); none: all of it
     roots = tuple(dev.roots or ())
     from ..platforms import is_volume_root, mount_points
@@ -502,9 +496,8 @@ def _show_dry_run(s: _Sync) -> None:
 
 def _record_before_copying(s: _Sync) -> None:
     """Records the sync on the card before anything is copied (record_sync)."""
-    import os as _os
     from ..syncplan import record_sync
-    _os.makedirs(s.dest, exist_ok=True)
+    os.makedirs(s.dest, exist_ok=True)
     # recorded before copying: a copy that stops half way leaves every file Fourier wrote
     # known, and each one as it was or as rendered
     record_sync(s.plan)
@@ -516,18 +509,17 @@ def _record_before_copying(s: _Sync) -> None:
 def _copy_and_delete(s: _Sync) -> None:
     """Copies the render's files onto the card, each through a temporary file and never
     outside the card folder, then deletes the plan's; a copy that fails stops the sync."""
-    import os as _os
     from ..card import CARD_TMP, remove_card_file
     from ..guards import UnsafePath
     from ..platforms import copy_file_whole
     plan, dest, render_dir = s.plan, s.dest, s.render_dir
     try:
         for rel in plan.copy:
-            copy_file_whole(_os.path.join(render_dir, rel),     # over the card's spelling of it
-                            _os.path.join(dest, plan.card_names.get(rel, rel)), CARD_TMP,
+            copy_file_whole(os.path.join(render_dir, rel),     # over the card's spelling of it
+                            os.path.join(dest, plan.card_names.get(rel, rel)), CARD_TMP,
                             dest)                           # never outside the card folder
         for rel in plan.delete:         # (one already gone is done)
-            remove_card_file(_os.path.join(dest, rel))
+            remove_card_file(os.path.join(dest, rel))
     except UnsafePath as e:
         _stop(str(e))
     except OSError as e:
@@ -540,13 +532,12 @@ def _copy_and_delete(s: _Sync) -> None:
 def _sweep(s: _Sync) -> None:
     """Removes the twins, .DS_Store files and stopped copies of Fourier's (plan.junk), and the
     folders this delete, or one that stopped, left empty; sets junk."""
-    import os as _os
     from ..card import remove_card_file
     from ..syncplan import empty_folders_left
     plan, dest = s.plan, s.dest
     junk = 0
     for rel in plan.junk():             # Fourier's folders, banks and sets, and their twins
-        junk += remove_card_file(_os.path.join(dest, rel))
+        junk += remove_card_file(os.path.join(dest, rel))
     if s.delete or plan.delete:   # the folders this delete, or one that stopped, left empty
         empty_folders_left(dest, plan.delete + plan.gone, s.roots, removable=plan.removable)
     s.junk = junk
@@ -560,12 +551,11 @@ def _count_audio(s: _Sync) -> tuple[str, bool]:
     """The line that counts the audio files on the card and in the render, and whether the
     card is short of them: fewer than the render has, or, with --delete, more than it has
     besides the ones the sync kept."""
-    import os as _os
     plan = s.plan
-    n_src = sum(1 for r in plan.rendered if _is_audio(_os.path.basename(r)))
-    n_dst = sum(1 for r in plan.scope_files() if _is_audio(_os.path.basename(r)))
+    n_src = sum(1 for r in plan.rendered if _is_audio(os.path.basename(r)))
+    n_dst = sum(1 for r in plan.scope_files() if _is_audio(os.path.basename(r)))
     left = sum(1 for r in plan.kept_extra + plan.locked + plan.differ
-               if r not in plan.rendered and _is_audio(_os.path.basename(r)))
+               if r not in plan.rendered and _is_audio(os.path.basename(r)))
     msg = f"{n_dst} audio files on the card, {n_src} in the render" + _card_extras(plan, _is_audio) \
         + (f"; removed {s.junk} '._' / .DS_Store files" if s.junk else "")
     return msg, n_dst < n_src or (s.delete and n_dst != n_src + left)
@@ -662,7 +652,6 @@ def _render_hint(dev, device_id) -> str:
     latest one, else v1), since its songs load samples by path and only a release keeps them."""
     if not dev.locks:
         return f"fourier render {device_id}"
-    from pathlib import Path
     from ..places import releases_root
     try:
         latest = Path(releases_root(), "LATEST.txt").read_text().strip()
@@ -682,9 +671,8 @@ def _load_how(dev) -> str:
 
 def need_master(master_dir) -> str:
     """master_dir (default: the master), or a plain stop when nothing is built there yet."""
-    import os as _os
     master_dir = master_dir or _master_dir()
-    if not _os.path.isfile(_os.path.join(master_dir, "manifest.json")):
+    if not os.path.isfile(os.path.join(master_dir, "manifest.json")):
         console.print(f"Nothing built yet at {master_dir}: `fourier build` makes the master.",
                       style="red", markup=False, highlight=False, soft_wrap=True)
         raise SystemExit(1)
@@ -749,16 +737,15 @@ def _release_staging(reldir, create: bool = True):
     renamed inside a synced folder can be renamed back by the sync client, which can also leave
     empty "vN 2" copies behind. create=False only looks (a staging folder not made yet is
     reldir's)."""
-    import os as _os
     from ..platforms import cloud_synced
     if not cloud_synced(reldir):
         return reldir
     from fourier.paths import home_path
-    st = _os.environ.get("FOURIER_STAGING_DIR") or str(home_path("staging"))
+    st = os.environ.get("FOURIER_STAGING_DIR") or str(home_path("staging"))
     if create:
-        _os.makedirs(st, exist_ok=True)
+        os.makedirs(st, exist_ok=True)
     try:
-        return st if _os.stat(st).st_dev == _os.stat(reldir).st_dev else reldir
+        return st if os.stat(st).st_dev == os.stat(reldir).st_dev else reldir
     except OSError:
         return reldir
 
@@ -768,16 +755,14 @@ PUBLISH_MARK = ".fourier-publish"     # in v<N>.partial while publish fills it
 
 def _own_partial(path) -> bool:
     """A v<N>.partial folder this version's publish made (it marks one before copying)."""
-    import os as _os
-    return _os.path.isdir(path) and _os.path.isfile(_os.path.join(path, PUBLISH_MARK))
+    return os.path.isdir(path) and os.path.isfile(os.path.join(path, PUBLISH_MARK))
 
 
 def _partial_manifest(path) -> dict | None:
     """The manifest in a v<N>.partial folder, or None."""
-    import os as _os
     from ..packs import manifests
     try:
-        doc = manifests.read(_os.path.join(path, "manifest.json"))
+        doc = manifests.read(os.path.join(path, "manifest.json"))
     except (OSError, ValueError):
         return None
     return doc if isinstance(doc, dict) else None
@@ -785,13 +770,10 @@ def _partial_manifest(path) -> dict | None:
 
 def _remove_own_partials(*dirs) -> None:
     """Remove the v<N>.partial copies a publish that stopped left in dirs (only marked ones)."""
-    import os as _os
-    import re as _re
-    import shutil
     for d in dict.fromkeys(dirs):
-        for name in sorted(_os.listdir(d)) if _os.path.isdir(d) else ():
-            p = _os.path.join(d, name)
-            if _re.fullmatch(r"v\d+\.partial", name) and _own_partial(p):
+        for name in sorted(os.listdir(d)) if os.path.isdir(d) else ():
+            p = os.path.join(d, name)
+            if re.fullmatch(r"v\d+\.partial", name) and _own_partial(p):
                 shutil.rmtree(p)
                 console.print(f"removed {p}, left by a publish that stopped", markup=False,
                               highlight=False, soft_wrap=True)
@@ -801,24 +783,21 @@ def _release_problems(reldir):
     """What's wrong with a releases folder: leftover .partial copies, a sync
     client's duplicate folders ("vN 2"), LATEST naming a missing release, and device locks whose
     files come from a missing release (they serve locked audio from it)."""
-    import os as _os
-    import re as _re
-    import json as _json
     out = []
-    if not _os.path.isdir(reldir):
+    if not os.path.isdir(reldir):
         return out
-    names = _os.listdir(reldir)
-    have = {d for d in names if _re.fullmatch(r"v\d+", d) and _os.path.isdir(_os.path.join(reldir, d))}
+    names = os.listdir(reldir)
+    have = {d for d in names if re.fullmatch(r"v\d+", d) and os.path.isdir(os.path.join(reldir, d))}
     places = [(reldir, names)]
     staging = _release_staging(reldir, create=False)      # outside a cloud-synced publish root
-    if staging != reldir and _os.path.isdir(staging):
-        places.append((staging, _os.listdir(staging)))
+    if staging != reldir and os.path.isdir(staging):
+        places.append((staging, os.listdir(staging)))
     for where, ds in places:
         for d in sorted(ds):
-            p, v = _os.path.join(where, d), d.split(".")[0]
+            p, v = os.path.join(where, d), d.split(".")[0]
             # where vN goes: named as is in the releases folder, by its path from staging
-            to_v = v if where == reldir else _os.path.join(reldir, v)
-            if _re.fullmatch(r"v\d+\.partial", d):
+            to_v = v if where == reldir else os.path.join(reldir, v)
+            if re.fullmatch(r"v\d+\.partial", d):
                 if _own_partial(p):
                     out.append(f"leftover copy: {p if where != reldir else d} (a publish that "
                                f"stopped; the next publish removes it)")
@@ -831,9 +810,9 @@ def _release_problems(reldir):
                 else:
                     out.append(f"leftover copy: {d} (a publish that stopped before it finished; "
                                f"nothing uses it: delete {p}, then publish again)")
-    out += [f"sync duplicate: {d!r}" for d in names if _re.fullmatch(r"v\d+ \d+", d)]
-    lp = _os.path.join(reldir, "LATEST.txt")
-    if _os.path.exists(lp):
+    out += [f"sync duplicate: {d!r}" for d in names if re.fullmatch(r"v\d+ \d+", d)]
+    lp = os.path.join(reldir, "LATEST.txt")
+    if os.path.exists(lp):
         latest = open(lp).read().strip()
         if latest and latest not in have:
             out.append(f"LATEST.txt says {latest}, which isn't there")
@@ -841,7 +820,7 @@ def _release_problems(reldir):
     locks = lock_dir()
     for lk in sorted(locks.glob("*.lock.json")) if locks.exists() else []:
         try:
-            rels = {e.get("release") for e in _json.loads(lk.read_text()).get("files", {}).values()}
+            rels = {e.get("release") for e in json.loads(lk.read_text()).get("files", {}).values()}
         except Exception:
             continue
         for r in sorted(x for x in rels if x and x not in have):
@@ -873,12 +852,9 @@ def publish(src, root, notes, dry_run, base):
       fourier publish --dry-run          # what the release would change, against the last one
       fourier publish --notes "first set"
     """
-    import os as _os
-    import re as _re
-    import shutil
     src = (src or _master_dir()).rstrip("/")
     root = (root or _publish_root()).rstrip("/")
-    if not _os.path.isdir(src):
+    if not os.path.isdir(src):
         console.print(f"No master yet at {src}: `fourier build` makes it, then publish saves it "
                       "as a release.", style="red", markup=False, highlight=False)
         raise SystemExit(1)
@@ -893,9 +869,9 @@ def publish(src, root, notes, dry_run, base):
         from ._app import hold_home
         hold_home(reads=(src,), outputs=(root,))
     _stop_on_pending_swap(src)
-    reldir = _os.path.join(root, "releases")
+    reldir = os.path.join(root, "releases")
     if not dry_run:                 # a dry run writes nothing, folders included
-        _os.makedirs(reldir, exist_ok=True)
+        os.makedirs(reldir, exist_ok=True)
         _remove_own_partials(reldir, _release_staging(reldir))
     probs = _release_problems(reldir)
     if probs:
@@ -903,13 +879,13 @@ def publish(src, root, notes, dry_run, base):
                       + " (fourier releases)", style="red", markup=False, highlight=False,
                       soft_wrap=True)
         raise SystemExit(1)
-    existing = sorted((d for d in (_os.listdir(reldir) if _os.path.isdir(reldir) else ())
-                       if _re.fullmatch(r"v\d+", d) and _os.path.isdir(_os.path.join(reldir, d))),
+    existing = sorted((d for d in (os.listdir(reldir) if os.path.isdir(reldir) else ())
+                       if re.fullmatch(r"v\d+", d) and os.path.isdir(os.path.join(reldir, d))),
                       key=lambda d: int(d[1:]))
     latest = existing[-1] if existing else None
     n = int(latest[1:]) + 1 if latest else 1
-    target = _os.path.join(reldir, f"v{n}")
-    if _os.path.lexists(target):            # releases are never overwritten
+    target = os.path.join(reldir, f"v{n}")
+    if os.path.lexists(target):            # releases are never overwritten
         console.print(f"{target} is in the way of release v{n}: move it aside, then publish again",
                       style="red", markup=False, highlight=False, soft_wrap=True)
         raise SystemExit(1)
@@ -925,18 +901,18 @@ def publish(src, root, notes, dry_run, base):
     if dry_run:
         console.print(f"Would publish {src} as {target} (dry run: nothing written)")
         code = (copy_tree(src, target, exclude_top=("_REVIEW",), dry_run=True)[0]
-                if _os.path.isdir(reldir) else 0)        # rsync can't dry-run into a missing folder
+                if os.path.isdir(reldir) else 0)        # rsync can't dry-run into a missing folder
         planned = _release_preview(base or latest, src, reldir)
         raise SystemExit(0 if code == 0 and planned else 1)
     staging = _release_staging(reldir)
-    partial = _os.path.join(staging, f"v{n}.partial")
-    if _os.path.exists(partial):
+    partial = os.path.join(staging, f"v{n}.partial")
+    if os.path.exists(partial):
         shutil.rmtree(partial)
     console.print(f"Cutting RELEASE {src} -> {target} ...")
     from ._app import stop_note
     stop_note("Nothing was published: `fourier publish` starts again.")
-    _os.makedirs(partial)
-    open(_os.path.join(partial, PUBLISH_MARK), "w").write(f"v{n}\n")    # this copy is publish's
+    os.makedirs(partial)
+    open(os.path.join(partial, PUBLISH_MARK), "w").write(f"v{n}\n")    # this copy is publish's
     try:
         code, lines = copy_tree(src, partial, exclude_top=("_REVIEW",))
     except BaseException:
@@ -944,24 +920,23 @@ def publish(src, root, notes, dry_run, base):
         raise
     if code != 0:
         shutil.rmtree(partial, ignore_errors=True)
-        need = sum(_os.path.getsize(_os.path.join(d_, f)) for d_, _d, fs in _os.walk(src)
-                   if _os.path.relpath(d_, src).split(_os.sep)[0] != "_REVIEW" for f in fs)
+        need = sum(os.path.getsize(os.path.join(d_, f)) for d_, _d, fs in os.walk(src)
+                   if os.path.relpath(d_, src).split(os.sep)[0] != "_REVIEW" for f in fs)
         why = (lines[0] if lines else "")
         console.print(f"copy failed: {why[:300]}{' ...' if len(why) > 300 else ''}", style="red",
                       markup=False, highlight=False, soft_wrap=True)
         console.print(f"A release needs about {need / 2**20:,.0f} MB free in {staging}. Nothing was "
                       f"published.", style="red", markup=False, highlight=False, soft_wrap=True)
         raise SystemExit(1)
-    import hashlib as _h
     from ..packs import manifests
-    man = manifests.read(_os.path.join(partial, "manifest.json"))
+    man = manifests.read(os.path.join(partial, "manifest.json"))
     bad = []
     for sect in ("categories", "sets"):
         for c, cd in (man.get(sect) or {}).items():
             for e in cd.get("entries", []):
-                p = _os.path.join(partial, c, e["out"])
-                if not _os.path.isfile(p) or (e.get("out_md5") and
-                                              _h.md5(open(p, "rb").read()).hexdigest() != e["out_md5"]):
+                p = os.path.join(partial, c, e["out"])
+                if not os.path.isfile(p) or (e.get("out_md5") and
+                                              hashlib.md5(open(p, "rb").read()).hexdigest() != e["out_md5"]):
                     bad.append(f"{c}/{e['out']}")
     if bad:
         console.print(f"[red]the copy doesn't match the manifest ({len(bad)} files, e.g. {bad[0]}); "
@@ -969,7 +944,7 @@ def publish(src, root, notes, dry_run, base):
         raise SystemExit(1)
     # the release's manifest says it's one, wherever it's moved or published (--to): no build
     # or sync ever writes into it (fourier/guards.py)
-    _mp = _os.path.join(partial, "manifest.json")
+    _mp = os.path.join(partial, "manifest.json")
     manifests.write(_mp, dict(man, release=f"v{n}", **({"notes": notes} if notes else {})))
     # recorded before it's put in place, so a release in place is always a guarded one
     from ..guards import record_release_path
@@ -980,20 +955,20 @@ def publish(src, root, notes, dry_run, base):
                       f"next publish replaces.", style="red", markup=False, highlight=False,
                       soft_wrap=True)
         raise SystemExit(1) from None
-    _os.remove(_os.path.join(partial, PUBLISH_MARK))
-    _os.rename(partial, target)
+    os.remove(os.path.join(partial, PUBLISH_MARK))
+    os.rename(partial, target)
     stop_note(None)
     # the release must be there, whole, under its name (a sync can rename it back)
-    want = sum(len(f) for d_, _d, f in _os.walk(src)
-               if _os.path.relpath(d_, src).split(_os.sep)[0] != "_REVIEW")
-    got = sum(len(f) for _, _, f in _os.walk(target)) if _os.path.isdir(target) else 0
+    want = sum(len(f) for d_, _d, f in os.walk(src)
+               if os.path.relpath(d_, src).split(os.sep)[0] != "_REVIEW")
+    got = sum(len(f) for _, _, f in os.walk(target)) if os.path.isdir(target) else 0
     if got != want or _release_problems(reldir):
         console.print(f"[red]v{n} isn't in place after publishing[/red] ({got} of {want} files; "
                       f"{'; '.join(_release_problems(reldir)) or 'folder missing'})")
         raise SystemExit(1)
-    open(_os.path.join(reldir, "LATEST.txt"), "w").write(f"v{n}\n")
+    open(os.path.join(reldir, "LATEST.txt"), "w").write(f"v{n}\n")
     from ..packs.releases import describe_counts, manifest_counts
-    cnt = sum(len(f) for _, _, f in _os.walk(target))
+    cnt = sum(len(f) for _, _, f in os.walk(target))
     console.print(f"[green]Released[/green] v{n}: {describe_counts(manifest_counts(man))}; {cnt:,} files "
                   f"in all with the manifest and notes. In {target}", highlight=False)
     console.print(f"LATEST -> v{n}. Immutable; transfer to hardware. "
@@ -1022,29 +997,27 @@ def releases(root):
 
 def _list_releases(root):
     """The releases under the publish root and which is LATEST."""
-    import os as _os
-    import re as _re
     root = (root or _publish_root()).rstrip("/")
-    reldir = _os.path.join(root, "releases")
-    if not _os.path.isdir(reldir):
+    reldir = os.path.join(root, "releases")
+    if not os.path.isdir(reldir):
         console.print("[yellow]no releases yet[/yellow] (fourier publish)"); return
     for p_ in _release_problems(reldir):
         console.print(f"  problem: {p_}", style="red", markup=False, highlight=False, soft_wrap=True)
     latest = None
-    lp = _os.path.join(reldir, "LATEST.txt")
-    if _os.path.exists(lp):
+    lp = os.path.join(reldir, "LATEST.txt")
+    if os.path.exists(lp):
         latest = open(lp).read().strip()
-    vs = sorted((d for d in _os.listdir(reldir)
-                 if _re.fullmatch(r"v\d+", d) and _os.path.isdir(_os.path.join(reldir, d))),
+    vs = sorted((d for d in os.listdir(reldir)
+                 if re.fullmatch(r"v\d+", d) and os.path.isdir(os.path.join(reldir, d))),
                 key=lambda d: int(d[1:]))
     if not vs:
         console.print("[yellow]no releases yet[/yellow] (fourier publish)"); return
     from ..packs.releases import describe_counts, manifest_counts
     older = _notes_in_db()
     for v in vs:
-        mp = _os.path.join(reldir, v, "manifest.json"); meta = ""
+        mp = os.path.join(reldir, v, "manifest.json"); meta = ""
         try:
-            if _os.path.exists(mp):
+            if os.path.exists(mp):
                 from ..packs import manifests
                 d = manifests.read(mp)
                 stamp = ", ".join(str(x) for x in (str(d.get("generated") or "")[:10],
@@ -1065,11 +1038,10 @@ def _notes_in_db() -> dict:
     One read-only query, {} when there's no such table. Publish and import filled in
     "released", "from manifest" or "legacy scan (no source map)" when they had no notes, which
     says nothing."""
-    import json as _json
     from ..db.session import peek
     try:
         got = peek("SELECT json_group_object(version, notes) FROM release WHERE notes <> ''")
-        return {v: n for v, n in _json.loads(got or "{}").items()
+        return {v: n for v, n in json.loads(got or "{}").items()
                 if n not in ("released", "from manifest", "legacy scan (no source map)")}
     except Exception:
         return {}

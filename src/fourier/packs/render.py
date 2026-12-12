@@ -37,11 +37,15 @@ them unset renders exactly as before, byte for byte and path for path):
 """
 from __future__ import annotations
 
+import errno
 import hashlib
+import inspect
 import json
+import math
 import os
 import shutil
 import time
+import unicodedata
 from functools import lru_cache
 from pathlib import Path
 
@@ -69,7 +73,6 @@ def _render_cache_dir() -> Path | None:
 
 @lru_cache(maxsize=1)
 def _exporter_fingerprint() -> str:
-    import inspect
     import numpy
     import scipy
     import soundfile
@@ -176,7 +179,6 @@ _ASCII_SPELLED = {"ß": "ss", "æ": "ae", "Æ": "AE", "œ": "oe", "Œ": "OE", "�
 def _ascii(name: str) -> str:
     """name in plain ASCII: NFKD splits accented letters (the accents are dropped), a few
     letters without a decomposition are spelled out (_ASCII_SPELLED), anything else is "_"."""
-    import unicodedata
     out = []
     for ch in unicodedata.normalize("NFKD", name):
         if ord(ch) < 128:
@@ -199,7 +201,6 @@ def _names_apply(device) -> bool:
 def _device_name(name: str, device, ext: str = "") -> str:
     """A file or folder name under the profile's name rules: NFC (and ASCII with
     ascii_names: true), then cut in the middle to max_name_length, extension included."""
-    import unicodedata
     from ..devices.exporter import _truncate_middle
     if device.ascii_names is not None:
         name = unicodedata.normalize("NFC", name)
@@ -328,7 +329,6 @@ RENDER_FULL_FREE = 64 * 2**20     # a render that failed with less room left tha
 
 
 def _out_of_room(err: str) -> bool:
-    import errno
     return "Errno 28" in err or os.strerror(errno.ENOSPC) in err
 
 
@@ -601,7 +601,6 @@ def loop_plan(device, cat: str, entry: dict | None, src) -> dict:
     A Pool file carries no busy chunk: SquidManager's reader takes a busy chunk's channel
     source, choke and record channel whatever channel the file is loaded into
     (SquidMetaDataReader.cpp), and a Pool file goes into any channel."""
-    import math
     if cat not in _loop_categories() or not entry:
         return {}
     marks = bool(device.cue_sets) and cat in BREAK_SETS
@@ -639,7 +638,6 @@ def loop_plan(device, cat: str, entry: dict | None, src) -> dict:
 
 @lru_cache(maxsize=1)
 def _convert_fingerprint() -> str:
-    import inspect
     from ..devices import convert
     return hashlib.sha256(inspect.getsource(convert).encode()).hexdigest()[:16]
 
