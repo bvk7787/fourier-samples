@@ -31,16 +31,19 @@ FSETS = ("set f-brk", "set f-dnb", "set f-drum", "set f-kit", "set f-scene", "se
 
 @pytest.fixture(scope="module")
 def built(tmp_path_factory):
-    """The render these scenarios sync: the package's drum and tone sets (its sampler bins left
-    out, so a stick holds the default set, the user's and Fourier's within 16 even when the
+    """The render these scenarios sync: the package's drum and tone sets and a kit bin (its
+    sampler bins and F-Keys left out, so a stick holds the default set, the user's and Fourier's within 16 even when the
     simulated FAT card lists every one twice)."""
     import yaml
 
     from fourier.packs import squid as Q
     tmp = tmp_path_factory.mktemp("sq4")
     doc = yaml.safe_load(Q.TEMPLATES.read_text())
-    for name in ("Waves", "Chops", "Rise", "Record"):
+    for name in ("Waves", "Chops", "Rise", "Record", "Keys"):
         doc.pop(name)
+    # a kit bin of two banks on the scenes' 3 to 5 (the retired F-Kit), which these scenarios
+    # save into and drop banks from
+    doc["Kits"] = {"set": "F-Kit", "bank": "KIT", "channels": [3, 4, 5]}
     (tmp / "devices").mkdir()
     (tmp / "devices" / "squid_templates.yaml").write_text(yaml.safe_dump(doc))
     with pytest.MonkeyPatch.context() as mp:
@@ -169,13 +172,13 @@ def test_the_sims_save_looks_like_the_modules(stick, tmp_path):
     bank = mod.save_bank("Set F-Kit", 1)
     assert sorted(p.relative_to(bank).as_posix() for p in bank.rglob("*")
                   if p.is_file() and not p.name.startswith("._"))[:3] == [
-        "1/chan-001.wav", "2/chan-002.wav", "3/S3_snare_a.wav"]
+        "1/chan-001.wav", "2/chan-002.wav", "3/S3snare_a.wav"]
     empty = bank / "1" / "chan-001.wav"
     assert empty.stat().st_size == 1900 and SM.find_busy(empty.read_bytes())[:4] == bytes.fromhex("74563412")
     for ch in range(1, 9):
         f = sim.channel_file(bank, ch)
         assert SM.read_wav(f, ch - 1)[1].speed == 32750
-    sets = SM.read_wav(bank / "5" / "K5_kick_a.wav", 4)[1].cue_sets      # the kit's kicks
+    sets = SM.read_wav(bank / "5" / "K5kick_a.wav", 4)[1].cue_sets      # the kit's kicks
     assert len(sets) > 1 and all(a.end == b.start for a, b in zip(sets, sets[1:]))
     _loads(alm, mod)
     assert int(empty.stat().st_mtime) == sim.MODULE_MTIME
@@ -716,7 +719,7 @@ def test_8_a_sync_killed_between_files_then_the_next(stick, tmp_path, monkeypatc
     for rel, m in _render_files(render).items():     # Fourier's, but for the saved bank
         if not rel.startswith("Set F-Brk/Bank 2/"):
             assert card.get(rel) == m, rel
-    assert not (alm / "Set F-Brk" / "Bank 1" / "1" / "B1_120_break_01.wav").exists()
+    assert not (alm / "Set F-Brk" / "Bank 1" / "1" / "B1break_01.wav").exists()
 
 
 # --- 9. a release that drops a set or a bank, with --delete ----------------------------------
@@ -832,7 +835,7 @@ def test_11_a_parts_channel_loaded_into_a_scene_keeps_the_layouts_settings(stick
     mod.load_bank("Set F-Scene", 1)
     scene3 = mod.ram[2].meta
     mod.load_one(3, "Set F-Kit", 2)
-    assert mod.ram[2].name == "S3_clap_b.wav"
+    assert mod.ram[2].name == "S3clap_b.wav"
     got = mod.ram[2].meta
     assert (got.cv, got.channel_flags, got.choke, got.quant) == (
         scene3.cv, scene3.channel_flags, scene3.choke, scene3.quant)

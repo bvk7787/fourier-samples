@@ -929,7 +929,7 @@ def test_the_squid_renders_takes_and_a_snare_channel_plays_the_hit_and_its_recor
     pool = out / "Pool" / "Fourier"
     assert (pool / "00_KITS" / "kit-acme-a" / "snare_a_wuzzle_mf1.wav").is_file()
     assert len(list(pool.glob("*_SNARES/snares/snare_a_wuzzle_mf*.wav"))) == 3
-    b = out / "Set F-Kit" / "Bank 1" / "3"
+    b = out / "Set F-Drum" / "Bank 1" / "3"
     y, h, _b = SM.read_wav(next(b.iterdir()), 3)
     parts = [sf.read(str(pool / "00_KITS" / "kit-acme-a" / f"{n}.wav"), dtype="int16")[0]
              for n in ("snare_a", "snare_a_wuzzle_mf1", "snare_a_wuzzle_mf2", "snare_a_wuzzle_mf3")]

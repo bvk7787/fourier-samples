@@ -36,6 +36,8 @@
 #               texture  a PADS or FX file, two PADS to each FX
 #                        (tonal, vox and texture go round their families and categories in turn)
 #               stab     a STABS one-shot, else a chord, else a SYNTH or PIANO one, in turn
+#               keys, pad, synth
+#                        a PIANO, PADS or SYNTH one-shot alone, chosen as tonal's
 #             the sampler roles, for parts bins of their own (a scene holds none):
 #               wavetable  a WAVES folder built into a table of 64 single cycles of 337
 #                        samples (C3), a cue set each: CV on the cue set scans it
@@ -64,7 +66,8 @@
 #   a set     set: the bank set's folder after "Set ": "F-" and at most 6 more ASCII
 #             characters (8 in all, manual p.20; "Set F-*" is the folder pattern sync owns)
 #             bank: info.txt's name before the bank's number, 8 characters in all; {tempo} is
-#             the bank's tempo: "S{tempo}" names a bank "S174 03"
+#             the bank's tempo: "S{tempo}" names a bank "S174 03"; {kit} a kit bin's kit
+#             in the room left: "{kit}" names a bank "909 07"
 #             channels: the layout's channels it fills (or a mapping of its own, as `layout`,
 #             with its own cv)
 #             scenes: true fills every channel with parts that go together and keeps the picks
@@ -126,23 +129,30 @@ DnB:
   bands: [[153, 185]]
   channels: [1, 2]
 
-Kits:
-  set: F-Kit
-  bank: KIT
-  channels: [3, 4, 5]
-
 Tones:
   set: F-Tone
   bank: TONE
   channels: [6, 7, 8]
 
+# Keys, pads and synths on the V/Oct channels, each alone and tuned to C, chromatic, so a
+# sequencer's V/Oct plays them in key: 6 a keys one-shot, 7 a pad that loops while its gate is
+# high (its gate length is the note's), 8 a synth one-shot, low-pass as the scenes' 8.
+Keys:
+  set: F-Keys
+  bank: KEYS
+  channels:
+    6: {role: keys, quant: chromatic}
+    7: {role: pad, quant: chromatic, loop: gate, xfade: 20, attack: 5}
+    8: {role: synth, quant: chromatic, filter: lp, filter_frequency: 60}
+
 # A full kit, one drum per gate, for a jam where the kit is the Squid's job. Snare, closed hat
 # and kick sit on the scenes' channels (3, 4, 5), so a gate means the same in every bank; the
 # closed hat chokes the open hat; 7+8 (crash or ride, and perc) sit off the drum bus with the
-# melodic pair. Its own CV map: CV 1 the fill macro (decay), CV 2 tunes the tom.
+# melodic pair. Its own CV map: CV 1 the fill macro (decay), CV 2 tunes the tom. A bank is
+# named for its kit ("909 07"); the kits filling the most gates come first.
 Drums:
   set: F-Drum
-  bank: DRUM
+  bank: "{kit}"
   channels:
     1: {role: clap, flags: [cue_random]}
     2: {role: tom, flags: [cue_random]}
@@ -156,7 +166,7 @@ Drums:
     1: {to: [1, 2, 3, 4, 6], decay: 40}
     2: {to: [2], speed: 40}
 
-# The sampler bins. Each is a parts bin on fixed channels, the way F-Kit and F-Tone are: load
+# The sampler bins. Each is a parts bin on fixed channels, the way F-Tone and F-Keys are: load
 # a whole bank, or LOAD 1 a channel into the same channel of another bank (its e_trig, choke
 # and CV name channels by number). CV 2 picks the cue set in all of them, as it does on breaks.
 

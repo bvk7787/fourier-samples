@@ -120,8 +120,13 @@ def check_render(master_dir, render_out, device, lock=None):
     mine = [p.relative_to(master) for p in master.rglob("*.wav")
             if not any(part.startswith((".", "_")) for part in p.relative_to(master).parts)
             and p.relative_to(master).as_posix() not in takes]
-    from ..render import pool_category
-    have = Counter(p.parts[0] for p in mine if pool_category(device, p.parts[0]))
+    from ..render import family_max, pool_category
+    fam = Counter((p.parts[0], p.parts[1] if len(p.parts) > 2 else "") for p in mine
+                  if pool_category(device, p.parts[0]))
+    have: Counter = Counter()       # a capped family counts its cap (paths.pool_family_max)
+    for (c, _f), n in fam.items():
+        cap = family_max(device, c)
+        have[c] += n if cap is None else min(n, cap)
     try:
         marker = json.loads((base / MARKER).read_text())
     except (OSError, ValueError):
