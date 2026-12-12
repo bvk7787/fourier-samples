@@ -30,6 +30,9 @@ paths:
     # a family past it goes on in numbered siblings, well under the 256 entries a Pool folder
     # lists (p.21, firmware v186)
   ascii_names: {value: true, status: convention, cite: info-txt}
+  lowercase_names: {value: true, status: convention, cite: pool-entries}
+    # the Pool lists a folder alphabetically (v137) and where case puts a name is unknown, so
+    # family folders and file names are lower case and list in the order Fourier expects
     # plain ASCII names: the screen shows ASCII (info.txt is ASCII, p.22), and a FAT stick on a
     # Mac lists accented names decomposed, which no sync could match to the render's
   shown_name_length: {value: 8, cite: first-8}

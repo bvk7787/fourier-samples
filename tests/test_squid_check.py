@@ -393,24 +393,28 @@ def test_a_render_and_what_it_says_about_the_export(tmp_path):
     # before the export wrote files the way the module saves them: 0 ERROR, 74 WARN (33
     # channel-missing, 9 cue-after-data, 9 marker-lead-in, 17 speed-default, 4 set-name-long,
     # 2 names-alike), 0 INFO
-    assert (r.count("ERROR"), r.count("WARN"), r.count("INFO")) == (0, 0, 78)
+    assert (r.count("ERROR"), r.count("WARN"), r.count("INFO")) == (0, 0, 84)
     assert Counter(f.rule for f in r.findings) == {
-        "no-audio": 71,         # the unused channels hold the module's empty file
-        "set-name-long": 5,     # F-Scene and the rest are past 4 characters, within 8
+        "no-audio": 76,         # the unused channels hold the module's empty file
+        "set-name-long": 6,     # F-Scene and the rest are past 4 characters, within 8
         "pool-names-alike": 2,  # Pool names that share their first 8 characters (they scroll)
     }
-    assert [s.folder for s in r.sets] == ["", "Set F-Brk", "Set F-DnB", "Set F-Kit", "Set F-Scene", "Set F-Tone"]
+    assert [s.folder for s in r.sets] == ["", "Set F-Brk", "Set F-DnB", "Set F-Drum", "Set F-Kit",
+                                         "Set F-Scene", "Set F-Tone"]
     brk = r.sets[1].banks[0]
     assert brk.name == "B120 01"                    # its unused channels are flat Chan-00x files
     assert [c.via for c in brk.channels] == ["folder"] * 2 + ["fallback"] * 6
-    scene = r.sets[4].banks[0]
+    scene = r.sets[5].banks[0]
     assert scene.name == "S120 01" and [c.shown for c in scene.channels] == [
-        "B1_120_B", "B2_120_B", "S3_Snare", "H4_Hat_A", "K5_Kick_", "V6_Shout", "X7_Long_",
-        "T8_Lead_"]
-    pool = next(w for w in r.wavs if w.path == "Pool/Fourier/08_DRUMLOOPS/120-125bpm/Break_01.wav")
-    bank = next(w for w in r.wavs if w.path == "Set F-Brk/Bank 1/1/B1_120_Break_01.wav")
+        "B1_120_b", "B2_120_b", "S3_snare", "H4_hat_a", "K5_kick_", "V6_shout", "X7_long_",
+        "T8_lead_"]
+    pool = next(w for w in r.wavs if w.path == "Pool/Fourier/08_DRUMLOOPS/120-125bpm/break_01.wav")
+    bank = next(w for w in r.wavs if w.path == "Set F-Brk/Bank 1/1/B1_120_break_01.wav")
     assert (pool.cue_source, bank.cue_source) == ("markers", "busy")
-    assert pool.cue_sets == bank.cue_sets[1:]       # the bank has the whole loop first
+    # the bank has the whole loop first, then a set from each of the Pool file's markers,
+    # playing through to the loop's end where the module stops a marker's at the next
+    assert [c[0] for c in pool.cue_sets] == [c[0] for c in bank.cue_sets[1:]]
+    assert {c[2] for c in bank.cue_sets} == {bank.cue_sets[0][2]}
 
 
 # --- the CLI --------------------------------------------------------------------------------

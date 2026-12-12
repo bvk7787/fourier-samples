@@ -927,18 +927,18 @@ def test_the_squid_renders_takes_and_a_snare_channel_plays_the_hit_and_its_recor
     out = tmp_path / "out"
     R.render_master_to_device(master, dev, out, log=lambda m: None)
     pool = out / "Pool" / "Fourier"
-    assert (pool / "00_KITS" / "kit-acme-a" / "Snare_A_Wuzzle_mf1.wav").is_file()
-    assert len(list(pool.glob("*_SNARES/snares/Snare_A_Wuzzle_mf*.wav"))) == 3
+    assert (pool / "00_KITS" / "kit-acme-a" / "snare_a_wuzzle_mf1.wav").is_file()
+    assert len(list(pool.glob("*_SNARES/snares/snare_a_wuzzle_mf*.wav"))) == 3
     b = out / "Set F-Kit" / "Bank 1" / "3"
     y, h, _b = SM.read_wav(next(b.iterdir()), 3)
     parts = [sf.read(str(pool / "00_KITS" / "kit-acme-a" / f"{n}.wav"), dtype="int16")[0]
-             for n in ("Snare_A", "Snare_A_Wuzzle_mf1", "Snare_A_Wuzzle_mf2", "Snare_A_Wuzzle_mf3")]
+             for n in ("snare_a", "snare_a_wuzzle_mf1", "snare_a_wuzzle_mf2", "snare_a_wuzzle_mf3")]
     assert np.array_equal(y, np.concatenate(parts)) and h.channel_flags == SM.CUE_RANDOM
     assert len(h.cue_sets) == 4
     man = json.loads((master / "manifest.json").read_text())
     have = {f"{c}/{e['out']}" for g in ("categories", "sets") for c, cd in man[g].items() for e in cd["entries"]}
     kit = Q.kits(man)[0]
-    assert [p for p, _c in kit.kind("snare")] == ["KITS/kit-acme-a/Snare_A.wav"]   # takes are no hits
+    assert [p for p, _c in kit.hits["snare"]] == ["KITS/kit-acme-a/Snare_A.wav"]   # takes are no hits
     have.discard("KITS/kit-acme-a/Snare_A_Wuzzle_mf2.wav")
     assert Q.kit_hits(man, kit, "snare", have) == [
         "KITS/kit-acme-a/Snare_A.wav", "KITS/kit-acme-a/Snare_A_Wuzzle_mf1.wav", "KITS/kit-acme-a/Snare_A_Wuzzle_mf3.wav"]

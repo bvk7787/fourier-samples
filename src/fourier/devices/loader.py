@@ -97,7 +97,8 @@ FACTS: dict[str | None, dict[str, tuple[str, Any]]] = {
               "max_name_length": ("max_name_length", None),
               "ascii_names": ("ascii_names", None), "roots": ("roots", None),
               "shown_name_length": ("shown_name_length", None),
-              "bank_sets": ("bank_sets", False), "takes": ("takes", False)},
+              "bank_sets": ("bank_sets", False), "takes": ("takes", False),
+              "lowercase_names": ("lowercase_names", False)},
     "audio": {"sample_rate": ("sample_rate", 44100), "bit_depth": ("bit_depth", 16),
               "channels": ("channels", "stereo"), "formats": ("formats", ["wav"]),
               "max_slices": ("max_slices", None), "max_duration_s": ("max_duration_s", None),
@@ -128,6 +129,9 @@ class DeviceProfile:
     max_name_length: int | None = None    # a render cuts longer file and folder names (in the middle)
     # None: names as the master has them; False: NFC-normalized; True: NFC and plain ASCII
     ascii_names: bool | None = None
+    # family folders and file names in lower case, so a device that sorts by byte (or whose
+    # sort by case is unknown) lists them in the order the master's names sort
+    lowercase_names: bool = False
     # the folders under card_dir Fourier owns on the card, the first holding the categories
     # ("Pool/Fourier"). A sync touches nothing else, bank sets aside (bank_sets). None: the
     # whole card folder.
@@ -290,6 +294,8 @@ class DeviceProfile:
             raise DeviceProfileError(f"{where}: paths.bank_sets must be true or false")
         if not isinstance(kw.get("takes", False), bool):
             raise DeviceProfileError(f"{where}: paths.takes must be true or false")
+        if not isinstance(kw.get("lowercase_names", False), bool):
+            raise DeviceProfileError(f"{where}: paths.lowercase_names must be true or false")
         if kw.get("ascii_names") is not None and not isinstance(kw["ascii_names"], bool):
             raise DeviceProfileError(f"{where}: paths.ascii_names must be true or false")
         if "extends" in raw:

@@ -99,7 +99,7 @@ def test_a_lost_file_is_refilled_in_place_from_its_band(first, tmp_path):
     lines: list[str] = []
     _render(master, tmp_path / "v2", locks, release="v2", lines=lines)
     after = _scenes(tmp_path / "v2")
-    assert after[1][1] == "B1_124_Break_06.wav"
+    assert after[1][1] == "B1_124_break_06.wav"
     assert {k: v for k, v in after[1].items() if k != 1} == {k: v for k, v in banks[1].items() if k != 1}
     assert after[1][0] == "S120 02"                           # its tempo: Break_04's still
     assert after[0] == banks[0] and after[2:] == banks[2:]
@@ -114,8 +114,8 @@ def test_a_lost_kit_hit_takes_the_scenes_other_kit_channels_kit_else_the_next(fi
     _render(master, tmp_path / "v2", locks, release="v2")
     after = _scenes(tmp_path / "v2")
     for i in (0, 2):                                         # the scenes kit A is in
-        assert after[i][3] == banks[i][3] == "S3_Snare_A.wav"
-        assert after[i][4] == "H4_Hat_B.wav"                 # the next kit's
+        assert after[i][3] == banks[i][3] == "S3_snare_a.wav"
+        assert after[i][4] == "H4_hat_b.wav"                 # the next kit's
         assert {k: v for k, v in after[i].items() if k != 4} == {k: v for k, v in banks[i].items() if k != 4}
     assert after[1] == banks[1] and after[3] == banks[3]
 
@@ -148,13 +148,13 @@ def test_a_scene_kick_comes_with_its_kit_and_a_lost_one_takes_the_next_kits(firs
     """Channel 5 is the scene kit's kick, then kicks of its family; when the kit's kick leaves
     the master, the scenes it was in take the next kit's, and nothing else moves."""
     master, locks, banks = first
-    assert [b[5] for b in banks] == ["K5_Kick_A.wav", "K5_Kick_B.wav"] * 2
-    assert [b[3][:7] for b in banks] == ["S3_Snar", "S3_Clap"] * 2
+    assert [b[5] for b in banks] == ["K5_kick_a.wav", "K5_kick_b.wav"] * 2
+    assert [b[3][:7] for b in banks] == ["S3_snar", "S3_clap"] * 2
     _edit(master, drop=["KITS/kit-acme-a/Kick_A.wav"])
     _render(master, tmp_path / "v2", locks, release="v2")
     after = _scenes(tmp_path / "v2")
     for i in (0, 2):
-        assert after[i][5] == "K5_Kick_B.wav"
+        assert after[i][5] == "K5_kick_b.wav"
         assert {k: v for k, v in after[i].items() if k != 5} == {k: v for k, v in banks[i].items() if k != 5}
     assert after[1] == banks[1] and after[3] == banks[3]
 
@@ -182,7 +182,7 @@ def test_new_material_only_appends_scenes(first, tmp_path):
     _render(master, tmp_path / "v2", locks, release="v2")
     after = _scenes(tmp_path / "v2")
     assert after[:4] == banks and after[4][0] == "S90 05"
-    assert (after[4][1], after[4][2]) == ("B1_90_Slow_A.wav", "B2_90_Slow_B.wav")
+    assert (after[4][1], after[4][2]) == ("B1_90_slow_a.wav", "B2_90_slow_b.wav")
     assert len(json.loads(S.lock_path("squid_salmple", locks).read_text())["sets"]["F-Scene"]) == 5
 
 
@@ -222,7 +222,7 @@ def test_a_preview_reads_the_lock_and_never_writes_it(first, tmp_path):
     _edit(master, drop=["DRUMLOOPS/120-125bpm/Break_03.wav"])
     _render(master, tmp_path / "preview", locks)
     assert lock.read_bytes() == before
-    assert _scenes(tmp_path / "preview")[1][1] == "B1_124_Break_06.wav"     # read: refilled
+    assert _scenes(tmp_path / "preview")[1][1] == "B1_124_break_06.wav"     # read: refilled
     assert not (tmp_path / "preview" / S.PENDING).exists()
     fresh = tmp_path / "nolocks"
     _render(master, tmp_path / "preview2", fresh)
@@ -325,7 +325,7 @@ def test_a_pinned_break_that_lost_its_tempo_is_refilled_and_nothing_crashes(firs
     _render(master, tmp_path / "preview", locks)
     _render(master, tmp_path / "v2", locks, release="v2")
     after = _scenes(tmp_path / "v2")
-    assert after[1][1] == "B1_124_Break_06.wav" and after[0] == banks[0]
+    assert after[1][1] == "B1_124_break_06.wav" and after[0] == banks[0]
     rec = json.loads(S.lock_path("squid_salmple", locks).read_text())["sets"]["F-Scene"][1]
     assert rec["channels"]["1"] == ["DRUMLOOPS|Acme/DRUMLOOPS/Break_06.wav"]
 
@@ -480,11 +480,11 @@ def test_a_pick_max_mb_leaves_out_of_the_pool_stays_locked(tmp_path):
     v1 = json.loads(S.lock_path("squid_salmple", locks).read_text())["sets"]["F-Scene"]
     assert v1[0]["channels"]["6"] == ["VOX|Acme/VOX/Long.wav"]
     pool = sum(p.stat().st_size for p in (tmp_path / "v1" / "Pool").rglob("*.wav"))
-    long_ = next((tmp_path / "v1" / "Pool").rglob("Long.wav")).stat().st_size
+    long_ = next((tmp_path / "v1" / "Pool").rglob("long.wav")).stat().st_size
     lines: list[str] = []
     R.render_master_to_device(master, _dev(), tmp_path / "v2", release="v2", lock_dir=locks,
                               log=lines.append, max_mb=(pool - 0.05 * long_) / 2**20)
-    assert not list((tmp_path / "v2" / "Pool").rglob("Long.wav"))
+    assert not list((tmp_path / "v2" / "Pool").rglob("long.wav"))
     v2 = json.loads(S.lock_path("squid_salmple", locks).read_text())["sets"]["F-Scene"]
     assert v2 == v1
     bank1 = tmp_path / "v2" / "Set F-Scene" / "Bank 1"
@@ -563,16 +563,22 @@ def test_a_preview_render_returns_no_private_scenes_key(tmp_path):
     assert "_scenes" not in r
 
 
-def test_a_locked_kit_channel_without_takes_keeps_its_kits_hits_of_its_kind():
-    """A snare or hat channel whose hit has no recorded takes holds the kit's hits of its kind
-    (squid.kit_hits); the next render reads it back from the lock as the same channel, the
-    scene kept, where taking the hit's takes alone would have dropped its claps and toms."""
+def test_a_locked_kit_channel_reads_back_as_the_same_one_drum():
+    """A snare or hat channel holds one drum and its takes (squid.kit_hits; here no takes);
+    the next render reads it back from the lock as the same channel, the scene kept. A lock
+    whose kit channel held several drums (#223's) keeps its first and is refilled once."""
     man = json.loads((Path(__file__).parent / "golden" / "synthetic-linux.json").read_text())["manifest"]
     have = {f"{c}/{e['out']}" for g in ("categories", "sets") for c, cd in man[g].items()
             for e in cd["entries"]}
     t = {x.name: x for x in Q.load_templates()}["Scenes"]
     got = S.fill(t, man, have, [], set(), log=lambda m: None, max_s=11)
-    assert got and all(len(s.chans[3]) > 1 for s in got)
+    assert got and all(len(s.chans[3]) == 1 for s in got)
     again = S.fill(t, man, have, [s.keys for s in got], set(), log=lambda m: None, max_s=11)
     assert [s.chans for s in again] == [s.chans for s in got]
     assert {s.status for s in again} == {"kept"}
+    old = copy.deepcopy([s.keys for s in got])          # #223 put the kit's other drums on 3
+    keys = S.master_keys(man)
+    clap = next(k for p, k in keys.items() if p.startswith("KITS/") and "Clap" in p)
+    old[0]["channels"]["3"] = old[0]["channels"]["3"] + [clap]
+    back = S.fill(t, man, have, old, set(), log=lambda m: None, max_s=11)
+    assert back[0].chans[3] == got[0].chans[3] and back[0].status == "refilled"

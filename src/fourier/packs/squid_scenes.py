@@ -1,9 +1,13 @@
 """The Squid Salmple's scenes: a template with `scenes: true` (the package's F-Scene) fills
 every channel of each bank with parts that go together, and keeps its picks across releases.
 
-A scene is two breaks of one bar tempo and length (channels 1 and 2; no tops loops), one kit (3 to 5, its kick on 5), a
-vox (6), a texture (7) and a tonal one-shot (8), as the template's layout puts them. Its breaks decide a scene: each break is in one scene at most, and the other parts
-go round the scenes in turn (a kit can be in two scenes). Scenes come from the template's
+A scene is two breaks of one bar tempo and length (channels 1 and 2; no tops loops), one kit
+(3 to 5, its kick on 5), a vox (6), a texture (7) and a tonal one-shot (8), as the template's
+layout puts them. Its breaks decide a scene: each break is in one scene at most, and the other
+parts go round the scenes in turn (a kit can be in two scenes). A new scene takes the kit the
+fewest new scenes have; among those, one whose packs' loops sit in the scene's band first, then
+one with no such tempo, then the rest (squid.kit_tempos), so a pack made for house doesn't land
+in a jungle scene while another kit is free. Scenes come from the template's
 tempo `bands` ([low, high] each; a break outside every band belongs to the nearest), each band
 taking a scene in turn, the band with the fewest first, so the scenes spread over the tempo
 range. Within a band, breaks rated Keep (a Favorite counts: ratings.keep_pins) come first,
@@ -13,9 +17,8 @@ The scenes lock, <lock folder>/<device>.scenes.json beside the device path locks
 scene bank's channels by their master keys (CATEGORY|source, as device_lock keys a file), so a
 family renamed or a file moved within its category keeps its scene. A render starts from it:
   - a channel whose files are all still in the master keeps them (a kit channel, while its
-    first hit is: the kick's hits gone drop out, and a snare or hat channel takes that hit's
-    channel as the master has it now, squid.kit_hits: its recorded takes, else the kit's hits
-    of its kind);
+    first hit is: the kick's hits gone drop out, and any other kit channel takes that hit's
+    recorded takes as the master has them now, squid.kit_hits);
   - any other is refilled: a break from the unused breaks of its scene's band, the tempo of the
     other break first, then its length; a kit channel from the kit of the scene's other kit channel, else the
     next kit; a tonal one from its partner's family, else the next pair; vox and texture from
@@ -36,12 +39,14 @@ import hashlib
 import json
 import os
 import time
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from .. import places
 from .squid import (HIT_ROLES, TEXTURE, TONAL, Bank, Kit, Template, _tuned, break_bars, breaks,
-                    entries, hit_takes, kit_hits, kits, singles, stabs, tonal_units)
+                    entries, hit_takes, kit_hits, kit_tempos, singles, squid_kits, stabs,
+                    tonal_units)
 
 LOCK_VERSION = 1
 PENDING = ".fourier-scenes.json"     # a release render's scenes lock, until it's saved
@@ -50,7 +55,7 @@ PENDING = ".fourier-scenes.json"     # a release render's scenes lock, until it'
 # the categories a channel's files come from, by role: a lock record without roles is checked
 # against them
 HIT_CATS = ("KITS", "KICKS", "SNARES", "CLAPS", "TOMS", "PERC", "CYMBALS", "HATS")
-ROLE_CATS = {"break": ("DRUMLOOPS",), "kick": HIT_CATS, "snare": HIT_CATS, "hat": HIT_CATS,
+ROLE_CATS = {"break": ("DRUMLOOPS",), **dict.fromkeys(HIT_ROLES, HIT_CATS),
              "tonal": TONAL, "stab": TONAL, "vox": ("VOX",), "texture": TEXTURE}
 
 
@@ -183,7 +188,8 @@ def band_of(bands: list[tuple[float, float]], tempo: float | None) -> int:
 class _Parts:
     """What scenes are made of, each list rated first, then in the master's order."""
 
-    def __init__(self, t: Template, man: dict, have, rated_srcs: set[str], max_s=None):
+    def __init__(self, t: Template, man: dict, have, rated_srcs: set[str], max_s=None,
+                 kit_list: list[Kit] | None = None):
         self.t, self.man, self.have = t, man, have
         self.roles = t.by_role()
         self.bands = t.bands or [(0.0, 10_000.0)]
@@ -196,8 +202,12 @@ class _Parts:
         self.bars = break_bars(man, have, max_s)
         hit_roles = [r for r in HIT_ROLES if r in self.roles]
         self.kits: list[Kit] = sorted(
-            [k for k in kits(man) if any(kit_hits(man, k, r, have) for r in hit_roles)],
+            [k for k in (squid_kits(man, have) if kit_list is None else kit_list)
+             if any(kit_hits(man, k, r, have) for r in hit_roles)],
             key=lambda k: not (k.srcs & rated_srcs))
+        self.kit_band = {n: None if bpm is None else self.band(bpm)
+                         for n, bpm in kit_tempos(man, self.kits, t.kit_tempos).items()}
+        self.kit_uses: Counter[str] = Counter()     # the new scenes each kit went to
         n = len(self.roles.get("tonal", ()))
         self.tonal = first(tonal_units(man, have, n, pairs_only=True), lambda u: u) if n else []
         self.single: dict[str, list[str]] = {r: first(singles(man, have, r), lambda p: [p])
@@ -232,9 +242,8 @@ class _Parts:
         return out
 
     def kit_channel(self, role: str, hit: str, have) -> list[str]:
-        """A locked snare or hat channel's hits as the master has them now: the kit channel
-        whose hit it is (squid.kit_hits: its takes, else the kit's hits of its kind), else the
-        hit's takes."""
+        """A locked kit channel's hits (not the kick's) as the master has them now: the kit
+        channel whose hit it is (squid.kit_hits), else the hit's recorded takes."""
         for k in self.kits:
             got = kit_hits(self.man, k, role, have)
             if got and got[0] == hit:
@@ -264,9 +273,18 @@ class _Parts:
             hit = {chans[c][0] for r in HIT_ROLES for c in self.roles.get(r, ()) if c in chans}
             firsts = lambda k: {h[0] for r in HIT_ROLES if (h := kit_hits(self.man, k, r, self.have))}  # noqa: E731
             own = [k for k in self.kits if firsts(k) & hit]
-            turn = i % len(self.kits)
-            for k in own + self.kits[turn:] + self.kits[:turn]:
+            tempo = next((self.tempo.get(chans[c][0]) for c in self.roles.get("break", ())
+                          if c in chans), None)
+            band = None if tempo is None else self.band(tempo)
+            n = len(self.kits)
+            rank = lambda x: (self.kit_uses[self.kits[x].name],    # noqa: E731
+                              0 if self.kit_band[self.kits[x].name] == band
+                              else 1 if self.kit_band[self.kits[x].name] is None else 2,
+                              (x - i) % n)
+            for k in own + [self.kits[x] for x in sorted(range(n), key=rank)]:
                 if hits := kit_hits(self.man, k, role, self.have):
+                    if k not in own:
+                        self.kit_uses[k.name] += 1
                     return hits
             return None
         if role == "tonal":
@@ -297,13 +315,14 @@ def _fits(rec: dict, ch: int, role: str, ks: list[str]) -> bool:
 
 
 def fill(t: Template, man: dict, have, pins: list[dict], rated_srcs: set[str], log=print,
-         held=frozenset(), max_s: float | None = None) -> list[Scene]:
+         held=frozenset(), max_s: float | None = None, kit_list: list[Kit] | None = None) -> list[Scene]:
     """t's scenes: the locked ones (pins, from the lock) kept, their lost channels refilled,
     then new ones up to t.banks. have: the master paths the render holds a Pool file for;
     held: the master paths the render's --max-mb left out of the Pool, which haven't left the
     master (a locked pick of one keeps its record, and its channel is empty this render).
-    max_s: the profile's audio.max_duration_s, which decides a long break's bars."""
-    parts = _Parts(t, man, have, rated_srcs, max_s)
+    max_s: the profile's audio.max_duration_s, which decides a long break's bars. kit_list:
+    the kits (squid.squid_kits)."""
+    parts = _Parts(t, man, have, rated_srcs, max_s, kit_list)
     keys = master_keys(man)
     path_of = {k: p for p, k in keys.items() if p in have or p in held}
     role = {ch: c["role"] for ch, c in t.channels.items()}
@@ -332,7 +351,7 @@ def fill(t: Template, man: dict, have, pins: list[dict], rated_srcs: set[str], l
             if keep and role[ch] == "break" and not all(p in parts.tempo for p in ps
                                                         if p not in held):
                 keep = False                         # a break that lost its tempo: refilled
-            if keep and role[ch] in ("snare", "hat"):           # the hit's channel, as now
+            if keep and role[ch] in HIT_ROLES and role[ch] != "kick":   # the hit's takes, as now
                 ps = parts.kit_channel(role[ch], ps[0], set(have) | set(held))
             whole_ch = keep and [keys[p] for p in ps] == ks
             if keep:

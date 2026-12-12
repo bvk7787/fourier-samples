@@ -166,9 +166,9 @@ Every value in a profile cites the device's manual or says it's a convention or 
 `fourier render squid_salmple` writes what goes under `/ALM022` on its USB stick:
 
 ```
-Pool/Fourier/08_DRUMLOOPS/170-175bpm/Break_174_dusty.wav     every category, for the Pool browser
+Pool/Fourier/08_DRUMLOOPS/170-175bpm/break_174_dusty.wav     every category, for the Pool browser
 Set F-Scene/Bank 1/info.txt                                  "S174 01"
-Set F-Scene/Bank 1/1/B1_174_Break_174_dusty.wav              a bank channel, settings inside
+Set F-Scene/Bank 1/1/B1_174_break_174_dusty.wav              a bank channel, settings inside
 Set F-Brk/  Set F-DnB/  Set F-Kit/  Set F-Tone/             the parts bins
 ```
 
@@ -177,9 +177,9 @@ Set F-Brk/  Set F-DnB/  Set F-Kit/  Set F-Tone/             the parts bins
   over 11 s keeps the most whole bars that fit, down to a power of two (7 bars keep 4, so it
   still lines up with a 16-step pattern), anything else is cut at 11 s, both with a short
   fade. Breaks (`DRUMLOOPS`, `SLICE`) carry markers on their beat grid from sample 0, before
-  the audio as editors write them, which the Squid turns into one cue set per beat (every 2nd
-  beat past 64). So a Pool break's cue set 0 is its first beat, where a bank's break has the
-  whole loop as cue set 0 and the beats after it. A Pool file carries no settings chunk: the
+  the audio as editors write them, which the Squid turns into one cue set per 8th note (every 2nd
+  past 63, so an 8-bar loop gets one a beat). So a Pool break's cue set 0 is its first 8th,
+  where a bank's break has the whole loop as cue set 0 and the 8ths after it. A Pool file carries no settings chunk: the
   Squid's would name the channel it was made for, and a Pool file goes into any channel.
 - **One layout for every bank.** A channel can move its output only to its neighbour within its
   group of four (manual p.16), so the channels follow the Squid's output pairs. Outputs 1+2,
@@ -188,8 +188,8 @@ Set F-Brk/  Set F-DnB/  Set F-Kit/  Set F-Tone/             the parts bins
 
   | Out | Channels | What they hold |
   |---|---|---|
-  | 1+2 | 1 break A, 2 break B | breaks of one tempo and one length in bars, choking each other; cue set 0 the whole loop, then one per beat; tops loops (hats and percussion alone) stay in the Pool |
-  | 3+4 | 3 hit A, 4 hit B | one `00_KITS` kit: 3 its snare (else clap), 4 its closed hat (else open), each with up to 3 recorded takes of it (an MPC program's round robins of the hit's dynamic, `take_of` in the manifest), a random one on each trigger, the way a round-robin kit plays; a hit without takes comes with the kit's other hits of its kind instead (3: claps, toms, perc; 4: open hats, cymbals), each a cue set picked on the module, with no random cue |
+  | 1+2 | 1 break A, 2 break B | breaks of one tempo and one length in bars, choking each other; cue set 0 the whole loop, then one from each 8th note, playing through to the loop's end (a trigger plays on from its slice until the next trigger or the choke, like a start-point retrigger); tops loops (hats and percussion alone) stay in the Pool |
+  | 3+4 | 3 hit A, 4 hit B | one `00_KITS` kit: 3 its snare (else clap), 4 its closed hat (else open), each with up to 3 recorded takes of it (an MPC program's round robins of the hit's dynamic, `take_of` in the manifest), a random one on each trigger, the way a round-robin kit plays; a hit without takes plays alone. A cue set never holds another drum: a kit's claps, toms, perc and cymbals have their own gates in `F-Drum` |
   | 5+6 | 5 kick, 6 vox | 5 the kit's kick, then kicks of its family, each a cue set (the kit's plays; pick another on the module); 6 `VOX` |
   | 7+8 | 7 texture, 8 tonal | 7 `PADS` and `FX`, two pads to each FX file; 8 a `SYNTH`, `STABS` or `PIANO` one-shot tuned to C (playing within C2 to C5 first), chromatic quantize, low-pass filter; both go round their categories and families in turn, as 6 does |
 
@@ -209,7 +209,15 @@ Set F-Brk/  Set F-DnB/  Set F-Kit/  Set F-Tone/             the parts bins
   | `F-Brk` | one per two breaks, named `B124 03` | breaks from 80 to 152 BPM (its `bands`), two of one tempo and length a bank on channels 1-2, in tempo order; past 99 banks each tempo keeps banks in proportion to the loops it has, and the render says how many didn't fit; a tempo's odd break shares a bank with another tempo's within 3% and of its length, else goes alone |
   | `F-DnB` | the same, named `D174 03` | breaks from 153 to 185 BPM, the same way |
   | `F-Kit` | one per kit | each kit on channels 3-5, its kick on 5 (a kit with no snare or clap is skipped) |
+  | `F-Drum` | one per kit, named `DRUM 01` | a full kit, one drum per gate, each with its takes: 1 clap, 2 tom, 3 snare, 4 closed hat (choking the open hat on 6), 5 kick, 6 open hat, 7 crash or ride, 8 perc. 3, 4 and 5 match the scenes, so a gate means the same in every bank. Its own CV map: CV 1 decay on 1-4 and 6, CV 2 the tom's speed. A kit without a snare of its own is skipped |
   | `F-Tone` | one per tonal one-shot, vox or texture | vox on 6, texture on 7, tonal on 8, each going round its families; the render says how many of each didn't fit |
+
+  The kits are the `00_KITS` kits, then the kits the build's kit plan makes past its count
+  from packs with a kick, a snare and a closed hat (they play at their pack's level), up to 99.
+  A new scene takes the kit the fewest new scenes have, one whose packs' loops sit in its
+  tempo band first (else the band its name gives in the template's `kit_tempos`).
+  Pool family folders and file names are lower case (`paths.lowercase_names`): the Pool lists
+  a folder alphabetically, and where case puts a name is unknown.
 
   A parts bin's channel sits at its layout channel, so LOAD 1 of a channel from `F-Kit`,
   `F-Brk`, `F-DnB` or `F-Tone` drops it into the same slot of a scene with the same settings and CV.
