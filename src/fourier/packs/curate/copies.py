@@ -387,8 +387,8 @@ def _drop_copies(clusters, allocs, rec, emb_n, cfg, pick, stats, why=None, log=p
     too: `hold`, a set the build shares with _one_note_per_c_picked, gets each keeper and
     loses one left out in turn. Synthetic single cycles (identity.comparable) are told apart
     by their names only. Returns how many picks were cloud-only (downloaded before the first
-    read, safety.ensure_local)."""
-    from ...safety import ensure_local
+    read, guards.ensure_local)."""
+    from ...guards import ensure_local
     loop = cfg.get("kind") == "loop"
     audio = _id.comparable(cfg.get("kind"))
     sigs: dict = {}

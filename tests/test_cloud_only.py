@@ -1,5 +1,5 @@
 """Cloud-only source files (a cloud drive's placeholders: fourier/platforms.py cloud_only,
-materialize; fourier/safety.py ensure_local): a build downloads its picks before the first
+materialize; fourier/guards.py ensure_local): a build downloads its picks before the first
 read and stops before writing anything when one won't download; analyze skips them unless
 --download; doctor counts them."""
 import pickle

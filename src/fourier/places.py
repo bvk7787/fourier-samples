@@ -159,7 +159,7 @@ def library_root_of(path: str) -> str | None:
     # the same folder spelled another way (case on APFS/FAT, a symlink): compare
     # what the folders are on disk
     if roots and p:
-        from .safety import _contains
+        from .guards import _contains
         for r in roots:
             if _contains(r, p) and not _contains(p, r):
                 return r

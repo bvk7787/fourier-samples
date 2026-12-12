@@ -33,7 +33,7 @@ from pathlib import Path
 
 from .. import places
 from ..digest import md5_file
-from ..safety import card_fold, name_key   # two names a disk or card may take as one file are one name
+from ..card import card_fold, name_key   # two names a disk or card may take as one file are one name
 LOCK_VERSION = 1
 
 
@@ -274,7 +274,7 @@ class LockClash(RuntimeError):
 
 
 def check_lock(lock: Lock) -> None:
-    """Stop when the lock holds two paths a card opens as one file (safety.card_fold): an older
+    """Stop when the lock holds two paths a card opens as one file (card.card_fold): an older
     Fourier named files apart by lower(), which keeps a name and its decomposed spelling apart.
     Every render and sync of them would write one over the other."""
     import unicodedata

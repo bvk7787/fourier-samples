@@ -348,9 +348,9 @@ def fat_open(root: Path, rel: str, fs: str = "fat") -> Path | None:
 def fat_card(monkeypatch, fs: str = "fat") -> None:
     """Have the sync see this disk as a FAT (or exFAT) card: it ignores case, and two names are
     one file when the card's lookup opens the same file for both (fat_open)."""
-    from fourier import safety
-    monkeypatch.setattr(safety, "ignores_case", lambda dest, names: True)
-    monkeypatch.setattr(safety, "_same_file", lambda dest, a, b: (
+    from fourier import card
+    monkeypatch.setattr(card, "ignores_case", lambda dest, names: True)
+    monkeypatch.setattr(card, "_same_file", lambda dest, a, b: (
         (x := fat_open(dest, a, fs)) is not None and x == fat_open(dest, b, fs)))
 
 

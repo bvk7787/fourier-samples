@@ -98,7 +98,7 @@ def _worker_build(category, out_dir, budget=None):
     """(category, summary, entries, error, log lines): the category's log lines go back to
     the parent, which prints them, so a parallel build logs what a serial one does."""
     from ...db.session import session_scope
-    from ...safety import UnsafePath
+    from ...guards import UnsafePath
     lines: list[str] = []
     try:
         with session_scope() as session:
@@ -130,7 +130,7 @@ def _stop_on_unsafe(ex, err):
     """A worker's UnsafePath (cloud-only sources that won't download) stops the whole build:
     the error is raised, and leaving the pool (process_pool) cancels the categories not
     started and ends the running ones."""
-    from ...safety import UnsafePath
+    from ...guards import UnsafePath
     if isinstance(err, UnsafePath):
         raise err
 

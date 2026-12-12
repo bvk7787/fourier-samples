@@ -83,8 +83,8 @@ def test_a_stop_after_the_swap_says_the_new_master_is_in_place(monkeypatch, tmp_
         (d / "KICKS").mkdir(parents=True)
         (d / "KICKS" / "a.wav").write_text(text)
         (d / "manifest.json").write_text("{}")
-    from fourier import safety
-    monkeypatch.setattr(safety, "check_master_contents", lambda *a, **k: None)   # a bare master
+    from fourier import guards
+    monkeypatch.setattr(guards, "check_master_contents", lambda *a, **k: None)   # a bare master
     monkeypatch.setattr(B, "_check_own", lambda p: None)
     monkeypatch.setattr(B, "_remove_build", _stop)
     _app.stop_note(None)

@@ -74,7 +74,7 @@ def render(device_id, master_dir, release, out_dir, max_mb, check, card_dir, dry
         _device_preview(device_id, master_dir, out_dir)
         return
     from ..packs.render import render_device
-    from ..safety import UnsafePath, check_output_place
+    from ..guards import UnsafePath, check_output_place
     master_dir = master_dir or _master_dir()
     if not release:
         _stop_on_pending_swap(master_dir)
@@ -375,8 +375,10 @@ def sync(device_id, volume, render_dir, delete, dry_run, force, overwrite_change
     # the folders Fourier owns in the card folder (paths.roots); none: all of it
     roots = tuple(dev.roots or ())
     from ..platforms import is_volume_root, mount_points
-    from ..safety import (CARD_MARK, CARD_TMP, UnsafePath, check_card_dest, empty_folders_left,
-                          mark_dir, plan_sync, record_sync, remove_card_file)
+    from ..card import CARD_TMP, check_card_dest, remove_card_file
+    from ..cardrecord import CARD_MARK, mark_dir
+    from ..guards import UnsafePath
+    from ..syncplan import empty_folders_left, plan_sync, record_sync
     if not (force or is_volume_root(volume) or (mark_dir(dest, roots) / CARD_MARK).exists()):
         mounted = ", ".join(str(m) for m in mount_points()) or "none found"
         stop(f"{volume} doesn't look like a card: it isn't a mounted volume (mounted now: {mounted}) "
@@ -467,7 +469,7 @@ def sync(device_id, volume, render_dir, delete, dry_run, force, overwrite_change
 def _card_extras(plan, is_audio) -> str:
     """Why the card holds more audio files than the render: those the render doesn't have,
     by whose they are ("" when there are none)."""
-    from ..safety import name_key
+    from ..card import name_key
     have = {name_key(k) for k in plan.rendered}
     extra = [r for r in plan.scope_files() if is_audio(r.rsplit("/", 1)[-1]) and name_key(r) not in have]
     if not extra:
@@ -758,7 +760,7 @@ def publish(src, root, notes, dry_run, base):
         console.print(f"No master yet at {src}: `fourier build` makes it, then publish saves it "
                       "as a release.", style="red", markup=False, highlight=False)
         raise SystemExit(1)
-    from ..safety import UnsafePath, check_output_place, published_releases
+    from ..guards import UnsafePath, check_output_place, published_releases
     try:
         check_output_place(root, "the publish root", "publish", masters=(src,))
         published_releases()        # the record this release joins, read before anything is copied
@@ -844,11 +846,11 @@ def publish(src, root, notes, dry_run, base):
                       f"left at {partial}[/red]")
         raise SystemExit(1)
     # the release's manifest says it's one, wherever it's moved or published (--to): no build
-    # or sync ever writes into it (fourier/safety.py)
+    # or sync ever writes into it (fourier/guards.py)
     _mp = _os.path.join(partial, "manifest.json")
     manifests.write(_mp, dict(man, release=f"v{n}", **({"notes": notes} if notes else {})))
     # recorded before it's put in place, so a release in place is always a guarded one
-    from ..safety import record_release_path
+    from ..guards import record_release_path
     try:
         record_release_path(target, f"v{n}")
     except UnsafePath as err:

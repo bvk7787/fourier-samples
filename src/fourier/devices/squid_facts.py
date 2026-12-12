@@ -2,7 +2,7 @@
 
 These are facts no profile setting changes: the folder names the firmware looks for and the
 counts it stops at. The bank writer (packs/squid.py), the loader's model (squid_check.py),
-the sync's checks (safety.py) and the tests' fake module (tests/squid_module_sim.py) read
+the sync's checks (syncplan.py) and the tests' fake module (tests/squid_module_sim.py) read
 them here. What the device profile states (config/devices/squid_salmple.yaml: the 11 s a
 channel holds, audio.max_duration_s; the 8 characters a name shows,
 paths.shown_name_length) comes from the profile, so a profile of your own that overrides

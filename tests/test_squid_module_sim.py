@@ -465,9 +465,9 @@ def test_7_a_pair_is_one_file_on_the_card_or_two(stick, tmp_path, monkeypatch):
     """The key folds Kiß_X.wav onto Kiss_X.wav, and this disk, asked itself (os.path.samefile),
     keeps them apart: the sync pairs a render file with another spelling only when the card
     opens both as one file."""
-    from fourier import safety
+    from fourier import card
     alm, render, mod, user = _beside(stick, tmp_path, "Kiss_X.wav", "Kiß_X.wav")
-    monkeypatch.setattr(safety, "ignores_case", lambda dest, names: True)   # and this disk's
+    monkeypatch.setattr(card, "ignores_case", lambda dest, names: True)   # and this disk's
     before = user.read_bytes()
     _ok(_sync(tmp_path, alm, render, "--overwrite-changed"), refused_ok=True)
     assert user.read_bytes() == before and (alm / KICKS / "Kiss_X.wav").is_file()

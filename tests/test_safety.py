@@ -1,10 +1,13 @@
-"""The guards on commands that delete or replace files (fourier/safety.py)."""
+"""The guards on commands that delete or replace files (fourier/guards.py, card.py,
+cardrecord.py and syncplan.py, through fourier/safety.py, which re-exports them). A test that
+patches a name patches it in the module that looks it up."""
 import json
 from pathlib import Path
 
 import pytest
 
-from fourier import safety
+from fourier import card as cardmod
+from fourier import guards, safety
 
 
 @pytest.fixture(autouse=True)
@@ -173,7 +176,7 @@ def test_a_locked_file_the_card_spells_otherwise_stays(tmp_path, monkeypatch):
     _sync(render, card, vol)
     (card / "K" / "c.wav").rename(card / "K" / "C.wav")           # the card's own spelling
     (render / "K" / "c.wav").unlink()                             # retired, and locked
-    monkeypatch.setattr(safety, "ignores_case", lambda dest, names: True)
+    monkeypatch.setattr(cardmod, "ignores_case", lambda dest, names: True)
     plan = _sync(render, card, vol, delete=True, protected={"K/c.wav"})
     assert (plan.delete, plan.kept_extra, plan.locked) == ([], [], ["K/C.wav"])
     assert (card / "K" / "C.wav").read_bytes() == b"cccc"
@@ -187,7 +190,7 @@ def test_the_key_finds_every_spelling_a_card_may_fold(tmp_path, monkeypatch):
     assert k("kick_a.wav") == k("KICK_A.WAV") and k("Бас") == k("бас") and k("Šum") == k("šum")
     assert k("café") == k("CAFÉ") == k("cafe\u0301") and k("Kiß") == k("Kiss") == k("K\u0131ss")
     seen = []
-    monkeypatch.setattr(safety.os.path, "samefile", lambda a, b: seen.append(Path(b).name) or True)
+    monkeypatch.setattr(cardmod.os.path, "samefile", lambda a, b: seen.append(Path(b).name) or True)
     assert safety.ignores_case(tmp_path, ["ßo.wav"]) and seen == ["ßO.wav"]
 
 
@@ -248,10 +251,10 @@ def test_a_link_to_another_spelling_is_another_folder_on_a_card_that_keeps_case(
     (card / theirs).mkdir(parents=True)
     (card / theirs / "a.wav").write_bytes(b"theirs")
     os.symlink(theirs, card / link)
-    monkeypatch.setattr(safety, "ignores_case", lambda *a: False)
+    monkeypatch.setattr(cardmod, "ignores_case", lambda *a: False)
     with pytest.raises(safety.UnsafePath, match="is a link to"):
         safety.plan_sync("m8_tracker", render, files, card, tmp_path)
-    monkeypatch.setattr(safety, "ignores_case", lambda *a: True)
+    monkeypatch.setattr(cardmod, "ignores_case", lambda *a: True)
     safety.plan_sync("m8_tracker", render, files, card, tmp_path)
     assert (card / theirs / "a.wav").read_bytes() == b"theirs"
 
@@ -397,8 +400,8 @@ def _ci_stat(p):
 
 @pytest.fixture
 def case_insensitive(monkeypatch):
-    monkeypatch.setattr(safety, "_stat", _ci_stat)
-    monkeypatch.setattr(safety, "_case_insensitive", lambda d: True)
+    monkeypatch.setattr(guards, "_stat", _ci_stat)
+    monkeypatch.setattr(guards, "_case_insensitive", lambda d: True)
 
 
 def test_places_compare_as_the_disk_does(tmp_path, monkeypatch, case_insensitive):
