@@ -376,9 +376,10 @@ sources = { home = { "Acme Pads" = "PADS" }, favor = ["Acme"] }   # a pack's one
 - **`size`**: `"library"` (the default) shrinks the master in proportion for a small library;
   `"fixed"` builds the full budgets whatever the library's size; `"auto"` fits half the smallest
   device's storage; `"4GB"` fits a card. Setup's starter is `"1GB"` and standard `"3GB"`.
-- **`tempo`**: half and double time are one tempo on a sampler, so a loop folds by octaves into
-  the range's top octave: with `85-180`, an 86 BPM break is filed at 172. A fold never takes a
-  loop out of a narrower range.
+- **`tempo`**: where the drum-loop tempo folders lie, and where a detected tempo folds by
+  octaves (the range's top octave), since a detector can read half or double: with `85-180`, a
+  break Sononym hears at 86 is filed at 172. A tempo the file or its folder states ("86bpm") is
+  filed as stated. A fold never takes a loop out of a narrower range.
 - **`vendors`**: no vendor may supply more than 40% of a category. With `"auto"`, vendor or pack
   folders give the first folder, an umbrella folder of packs (`Downloads/`) the one below it, and
   folders by sound type or a flat folder no vendor at all. `fourier doctor` prints the layout.
