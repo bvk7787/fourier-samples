@@ -57,6 +57,15 @@ def _filename_tempos(filename):
     return out
 
 
+def _stated_in_name(filename, bpm):
+    """True if the filename states this tempo explicitly ('83bpm', '120.0'), or one it was
+    snapped from (within TEMPO_DERIVE_TOL). A bare number ('_087') isn't a statement: it may be
+    a take number, so a tempo read from one still folds like a detected one."""
+    if not bpm:
+        return False
+    return any(explicit and abs(v - bpm) <= TEMPO_DERIVE_TOL * v for v, explicit in _filename_tempos(filename))
+
+
 NAMED_BAR_COUNTS = (1, 2, 4, 6, 8, 12, 16, 32)
 
 

@@ -157,13 +157,13 @@ PLUCKED_NAME_RE = _re.compile(
 # and never folds (curate/gate._mkrec). The window keeps house / techno / breaks (120-140)
 # and dnb (170-176) at their native tempos.
 TEMPO_FOLD = _setting("TEMPO_FOLD", (90.0, 180.0),
-    "The octave loop tempos fold into, (low, high): a half- or double-time loop is filed at "
-    "its tempo there (the tempo knob).")
+    "The octave detected loop tempos fold into, (low, high): a loop read at half or double "
+    "time is filed at its tempo there; a stated tempo isn't folded (the tempo knob).")
 # The tempo knob folds into its range's top octave and, for a range narrower than two
 # octaves' worth (a low edge above half the high one: house 118-140, hip hop 70-100), never
 # out of the range: a fold that would land outside (lo, hi) leaves the loop at its own tempo
 # (fourier/knobs.fold_window). None: no such limit (a range that holds its whole top octave,
-# as 85-180 does). Loops always fold.
+# as 85-180 does). Detected loop tempos always fold; stated ones never do.
 TEMPO_FOLD_RANGE = _setting("TEMPO_FOLD_RANGE", None,
     "The tempo knob's range when a fold must stay inside it, else None (the tempo knob).")
 # The bands are the tempo knob's default range, 85-180 (fourier/knobs.tempo_bands): 5-BPM
@@ -400,7 +400,7 @@ PHRASE_NOT_RE = _re.compile(
 PHRASE_GENRE_RE = _re.compile(r"drum ?(?:&|and|n|'n'|\u2019n\u2019)? ?bass|(?<![a-z])d ?& ?b(?![a-z])", _re.I)
 PHRASE_DUR = (1.0, 20.0)          # s; 20 s is 8 bars at 96 BPM, RAM-friendly on the Digitakt II
 # folded into TEMPO_FOLD, then banded: 90-119 (hip-hop, downtempo, breaks), 120-139 (house,
-# techno, acid), 140-179 (dubstep, jungle, dnb, and 85-89 hip-hop at double time)
+# techno, acid), 140-179 (dubstep, jungle, dnb, and 85-89 hip-hop detected at double time)
 PHRASE_TEMPO_BANDS = (60, 90, 120, 140, 201)
 # roles (the folder's lead word), in the order the name decides them: a bass guitar is a
 # bassline, a string loop is played live, a piano riff is chords, the rest is a lead line
