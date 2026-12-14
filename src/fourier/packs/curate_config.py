@@ -151,10 +151,11 @@ PLUCKED_NAME_RE = _re.compile(
 # into its smaller neighbor. DRUMLOOPS leaves out loops with no confirmable tempo
 # (require_tempo); only a pinned or name-overridden one still lands in a "freetempo"
 # folder (PHRASES has no require_tempo, so its tempo-less loops do too).
-# Half and double time are interchangeable in performance, so loop tempos are folded
-# into one octave, TEMPO_FOLD = [90, 180), before banding and labeling: an 82 BPM amen
-# groups with 164 BPM jungle, 86 half-time dnb with 172. The window keeps house /
-# techno / breaks (120-140) and dnb (170-176) at their native tempos.
+# A detected tempo (Sononym's, librosa's) can be read at half or double, so it's folded
+# into one octave, TEMPO_FOLD = [90, 180), before banding and labeling: a break Sononym hears
+# at 82 groups with 164 BPM jungle. A tempo the file or its folder states is the producer's
+# and never folds (curate/gate._mkrec). The window keeps house / techno / breaks (120-140)
+# and dnb (170-176) at their native tempos.
 TEMPO_FOLD = _setting("TEMPO_FOLD", (90.0, 180.0),
     "The octave loop tempos fold into, (low, high): a half- or double-time loop is filed at "
     "its tempo there (the tempo knob).")
@@ -173,9 +174,9 @@ TEMPO_BANDS = _setting("TEMPO_BANDS", (60, 75, 85, 90, 95, 100, 105, 110, 115, 1
 # (180-200: a tempo the filename states isn't folded, so 180-193 dnb loops stay fast)
 # (5-BPM bands throughout, so a folder's tempo label fits every loop in it, and 60-90 for
 # slow loops that aren't folded up, below.)
-# A slow loop from a non-breakbeat style isn't folded to double time: a 78 BPM hip-hop or
-# reggae groove played at 156 is a half-time feel, not a break, and would crowd the jungle /
-# dnb folders. A breakbeat word in the path still folds it.
+# A slow detected tempo from a non-breakbeat style isn't folded to double time: a 78 BPM
+# hip-hop or reggae groove played at 156 is a half-time feel, not a break, and would crowd the
+# jungle / dnb folders. A breakbeat word in the path (FOLD_ANYWAY_RE) still folds it.
 NO_FOLD_RE = _re.compile(
     r"hip ?-?hop|trip ?-?hop|down ?-?tempo|lo ?-?fi|boom ?-?bap|nu ?-?jazz|chill ?-?out|reggae|(?<![a-z])dub(?!step)", _re.I)
 FOLD_ANYWAY_RE = _re.compile(
