@@ -19,7 +19,7 @@ from ..curate_config import (
     SIBLING_CAP, FOLDER_MIN_FILES, CURATION_SEED, TEMPO_BAND_MIN)
 from .. import identity as _id   # what counts as the same sound (four tiers)
 
-from .notes import _name_root_midi
+from .notes import _name_root_midi, _rating_rank
 
 
 MERGE_COS = 0.80
@@ -291,6 +291,13 @@ def _cap_siblings(idxs, rec, cap=SIBLING_CAP, key=None, spread=None, why=None):
             if room > len(rest):
                 pins, room = pins + rest + _spread_pick(far, rec, room - len(rest)), 0
                 rest = []
+        if 0 < room < len(rest) and len({_rating_rank(rec[i]) for i in rest}) > 1:
+            def pick_some(ids, n):
+                was = [i for i in ids if rec[i].get("incumbent")]
+                some = _spread_pick(was, rec, min(n, len(was)))
+                return some + _spread_pick([i for i in ids if i not in set(some)], rec, n - len(some))
+            keep += pins + _by_rating(rest, room, rec, pick_some)
+            continue
         # the previous build's picks of the set first (stable picks), then as below
         inc = [i for i in rest if rec[i].get("incumbent")]
         if inc and 0 < room < len(rest):
@@ -478,6 +485,21 @@ def _cluster_by_tempo(P, bpms, edges, floor, kmax=30, kmin=8, kdiv=800, files=No
     return groups, k0
 
 
+def _by_rating(ids, want, rec, pick):
+    """`want` of ids (indices into rec), a rating at a time: pick(ids, n) chooses among the files
+    of one rating. Each rating keeps its own files of the previous build first, so a rebuild with
+    the same ratings picks the same files. With no 3s or 2s it's pick(ids, want)."""
+    ranks = sorted({_rating_rank(rec[i]) for i in ids})
+    if len(ranks) < 2:
+        return pick(ids, want)
+    got: list = []
+    for rank in ranks:
+        some = [i for i in ids if _rating_rank(rec[i]) == rank]
+        if len(got) < want:
+            got += pick(some, min(want - len(got), len(some)))
+    return got
+
+
 def _spread_keep(P, want, inc=None, cost=None):
     """Positions (into P) of `want` CLAP-spread picks: KMeans into `want` groups, each group's
     point closest to its centre (or lowest `cost(p, centre)`). With incumbents (`inc`, a bool
@@ -560,40 +582,20 @@ def _medoid_cost(i, centre, rec, P):
             - QUAL_WEIGHT * rec[i]["qual"] - FAVOR_WEIGHT * rec[i]["fav"])
 
 
-def _goes_first(r, prev) -> bool:
-    """Whether a file is picked ahead of newcomers ("incumbent"): the previous build held it, or
-    it's rated 3 (good); never when it's rated 2 (fine)."""
-    return r.get("level") == "good" or (r["path"] in prev and r.get("level") != "fine")
-
-
 def _stable_pick(idxs, want, rec, P, stable=True):
     """`want` files of idxs by _spread_keep, nudged toward corroborated, higher-quality and
     favored sources; the previous build's files ("incumbent") first when `stable`. The files you
-    rated 3 come before those, and the ones you rated 2 only fill what the others leave."""
+    rated 3 come before those, and the ones you rated 2 only fill what the others leave
+    (_by_rating)."""
     pool = [i for i in idxs if rec[i]["clip"] == 0] or list(idxs)
     if want <= 0:
         return []
 
-    def spread(ids, n, first):
-        Q = P[ids]
-        pos = _spread_keep(Q, n, [bool(first(rec[i])) for i in ids] if stable else None,
-                           cost=lambda p, centre: _medoid_cost(ids[p], centre, rec, P))
+    def pick(ids, n):
+        inc = [bool(rec[i].get("incumbent")) for i in ids] if stable else None
+        pos = _spread_keep(P[ids], n, inc, cost=lambda p, centre: _medoid_cost(ids[p], centre, rec, P))
         return [ids[p] for p in pos]
-    good, fine = ([i for i in pool if rec[i].get("level") == lv] for lv in ("good", "fine"))
-    if not good and not fine:
-        return spread(pool, want, lambda r: r.get("incumbent"))
-    # (each tier keeps its own files of the previous build first, so a rebuild picks the same)
-    held = lambda r: r.get("prev_family") is not None
-    others = [i for i in pool if rec[i].get("level") not in ("good", "fine")]
-    if len(good) + sum(held(rec[i]) for i in others) <= want:
-        got = spread(good + others, want, lambda r: r.get("incumbent")) if good or others else []
-    else:
-        got = spread(good, want, held) if good else []
-        if len(got) < want:
-            got += spread(others, want - len(got), held)
-    if fine and len(got) < want:
-        got += spread(fine, want - len(got), held)
-    return got
+    return _by_rating(pool, want, rec, pick)
 
 
 def _cluster(P, kmax=30, kmin=8, kdiv=800, init=None):

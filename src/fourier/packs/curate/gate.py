@@ -42,7 +42,7 @@ from ...analysis.librosa_features import _MAX_DURATION_S as ANALYSIS_SECONDS
 
 from . import prompts
 from ..tempo import _bpm_named, _fold_in_range, _fold_keeps_beats, _fold_tempo, _mostly_silent, _stated_in_name
-from .notes import _name_root_pc, _pack_key2, _retune_shift, _sibling_key
+from .notes import _name_root_pc, _pack_key2, _rating_rank, _retune_shift, _sibling_key
 from .audio import _export_policy, _process_audio
 from .fetch import _name_override_rule, _phrase_named
 from .reach import _levels, _misfiled_index, _rating_reach
@@ -51,7 +51,7 @@ from .guards import (
     _note_window, _quiet_release, _window_note)
 from .homes import (
     KIT_CATS, _acoustic_name_label, _band_of, _has_drum_tag, _in_loop_folder, _is_phrase)
-from .families import _goes_first, _spread_keep
+from .families import _by_rating, _spread_keep
 from .copies import _content_key, _grooves_apart, _prune_near_dups, _recordings_apart
 from .sticky import _previous_families
 
@@ -110,11 +110,19 @@ def _cap_instrument_packs(rec, emb_n, pattern=INSTRUMENT_PACKS, cap=INSTRUMENT_C
     out = []
     for pack, recs in by_pack.items():
         if pattern.search(pack) and len(recs) > cap:
-            P = np.stack([emb_n[r["row"]] for r in recs])
-            out.extend(recs[p] for p in sorted(_spread_keep(P, cap, [bool(r.get("incumbent")) for r in recs])))
+            out.extend(recs[p] for p in sorted(_spread_cap(recs, emb_n, cap)))
         else:
             out.extend(recs)
     return out
+
+
+def _spread_cap(recs, emb_n, cap):
+    """Positions of `cap` CLAP-spread records: the ones rated 3 first and 2 last, each with the
+    previous build's files first."""
+    def pick(ids, n):
+        P = np.stack([emb_n[recs[p]["row"]] for p in ids])
+        return [ids[q] for q in _spread_keep(P, n, [bool(recs[p].get("incumbent")) for p in ids])]
+    return _by_rating(list(range(len(recs))), cap, recs, pick)
 
 
 def _cap_vendor_share(rec, emb_n, max_share, min_vendors=3, keep=0):
@@ -149,7 +157,8 @@ def _cap_vendor_share(rec, emb_n, max_share, min_vendors=3, keep=0):
         else:
             # the previous build's files first, then a seeded draw
             perm = rng.permutation(len(rs))
-            order = sorted(range(len(rs)), key=lambda q: (not rs[perm[q]].get("incumbent"), q))
+            order = sorted(range(len(rs)), key=lambda q: (_rating_rank(rs[perm[q]]),
+                                                          not rs[perm[q]].get("incumbent"), q))
             keep_i = sorted(perm[q] for q in order[:max(1, target)])
             out.extend(rs[i] for i in keep_i)
     if len(out) < keep:
@@ -162,7 +171,7 @@ def _keep_best(rec, kept, keep):
     previous build's files first, then quality, then id), in rec's order."""
     have = {id(r) for r in kept}
     rest = sorted((r for r in rec if id(r) not in have),
-                  key=lambda r: (not r.get("incumbent"), -r["qual"], r["id"]))
+                  key=lambda r: (_rating_rank(r), not r.get("incumbent"), -r["qual"], r["id"]))
     have |= {id(r) for r in rest[:keep - len(kept)]}
     return [r for r in rec if id(r) in have]
 
@@ -186,8 +195,7 @@ def _cap_group_spread(rec, emb_n, keyfn, cap):
     for idx in groups.values():
         if len(idx) <= cap:
             continue
-        P = np.stack([emb_n[rec[j]["row"]] for j in idx])
-        keep = {idx[p] for p in _spread_keep(P, cap, [bool(rec[j].get("incumbent")) for j in idx])}
+        keep = {idx[p] for p in _spread_cap([rec[j] for j in idx], emb_n, cap)}
         drop.update(j for j in idx if j not in keep)
     return [r for j, r in enumerate(rec) if j not in drop]
 
@@ -1235,7 +1243,7 @@ def _settle_pool(g: _Gate) -> None:
     level = _levels()
     for d in rec:
         d["level"] = level(d["path"], d.get("fhash"), d.get("dur")) if level else None
-        d["incumbent"] = _goes_first(d, _prev_fam)
+        d["incumbent"] = d["path"] in _prev_fam
         d["prev_family"] = _prev_fam.get(d["path"])
 
 

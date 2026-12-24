@@ -324,9 +324,10 @@ def _manifest(master_dir):
 
 
 def _colored_when_rated(store, src) -> bool:
-    """True for a file rated 3 or 2 whose color the store already held: the rating is the newer
-    word, so an old Favorite doesn't turn it back into a Keep."""
-    return (store["ratings"].get(src) or {}).get("verdict") in ("good", "fine") and src in store["colors"]
+    """True for a file rated 3 or 2 that the store already held as a Favorite: the rating is the newer
+    word, so an old Favorite doesn't turn it back into a Keep (a Favorite given since does)."""
+    held = (store["colors"].get(src) or {}).get("colors") or ()
+    return (store["ratings"].get(src) or {}).get("verdict") in ("good", "fine") and bool(FAVORITE_COLORS & set(held))
 
 
 @locks_store
@@ -1164,11 +1165,13 @@ def misfiled_map(store_path=None):
 
 
 def _auto_misfiled(store):
-    """{source: category} of the automatic misfile detections a human hasn't rated (one whose
+    """{source: category} of the automatic misfile detections a human hasn't rated Keep, Drop or
+    Misfiled (a 3 or a 2 says nothing about the folder; one whose
     other category is its own says nothing and is skipped)."""
     R = store["ratings"]
     return {src: a["category"] for src, a in store.get("auto_misfiled", {}).items()
-            if src not in R and a.get("category") and a.get("other") != a.get("category")}
+            if (R.get(src) or {}).get("verdict") not in PRIORITY and a.get("category")
+            and a.get("other") != a.get("category")}
 
 
 def auto_misfiled_srcs(store_path=None):

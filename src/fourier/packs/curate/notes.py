@@ -204,11 +204,17 @@ def _one_note_per_c_checked(clusters, rec, why=None, ids=None, roots=None):
     return len(lost)
 
 
+def _rating_rank(r) -> int:
+    """0 for a file you rated 3, 2 for one you rated 2, 1 for the rest: what every step that has
+    more files than places sorts by, ahead of the previous build's files."""
+    return {"good": 0, "fine": 2}.get(r.get("level"), 1)
+
+
 def _one_per_round_robin(groups, rec):
     """Round robins of one note and velocity (identity.rr_key: names that differ only by their
     "rrN") are one sound on a sampler that plays one: across a category's folders keep one,
-    a Keep's (Keeps always stay), else the previous build's pick, then the lowest round
-    robin. Returns (groups, how many left out)."""
+    a Keep's (Keeps always stay), else one rated 3, the previous build's pick, then the lowest
+    round robin. Returns (groups, how many left out)."""
     by = defaultdict(list)
     for g in groups:
         for i in g:
@@ -219,7 +225,7 @@ def _one_per_round_robin(groups, rec):
     for ids in by.values():
         if len(ids) < 2:
             continue
-        best = min(ids, key=lambda i: (not rec[i].get("pin"), not rec[i].get("incumbent"),
+        best = min(ids, key=lambda i: (not rec[i].get("pin"), _rating_rank(rec[i]), not rec[i].get("incumbent"),
                                        _id.rr_number(rec[i]["path"]), rec[i]["path"]))
         drop |= {i for i in ids if i != best and not rec[i].get("pin")}
     if not drop:

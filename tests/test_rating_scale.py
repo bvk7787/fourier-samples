@@ -111,15 +111,32 @@ def test_a_favorite_or_a_tag_given_later_in_live_wins(env):  # noqa: F811
     assert R.load_store(store)["ratings"][KICK]["verdict"] == "drop"
 
 
+def test_a_color_that_isnt_a_favorite_keeps_nothing_back(env):  # noqa: F811
+    m, store = env
+    _tag(m, colors=["3"])
+    _cli("rate", "Tone Kick 01", "3", "--from", str(m))
+    _tag(m, colors=["1", "3"])                                  # now a Favorite
+    R.harvest(str(m), store, log=lambda *a: None)
+    assert R.load_store(store)["ratings"][KICK]["verdict"] == "keep"
+
+
+def test_a_three_leaves_a_detected_misfile_alone(env):  # noqa: F811
+    m, store = env
+    s = R.load_store(store)
+    s["auto_misfiled"][KICK] = dict(category="KICKS", other="PERC")
+    R.save_store(s, store)
+    _cli("rate", "Tone Kick 01", "3", "--from", str(m))
+    assert R.misfiled_map(store) == {KICK: "KICKS"}
+    _cli("rate", "Tone Kick 01", "4", "--from", str(m))
+    assert R.misfiled_map(store) == {}
+
+
 # --- what they do ----------------------------------------------------------------------------------
 
 def _recs(n, good=(), fine=(), prev=()):
-    out = [dict(id=i, path=f"/l/{i}.wav", clip=0, sup=1, qual=0.0, fav=0,
-                level="good" if i in good else "fine" if i in fine else None,
-                prev_family="f" if i in prev else None) for i in range(n)]
-    for r in out:
-        r["incumbent"] = families._goes_first(r, {f"/l/{i}.wav" for i in prev})
-    return out
+    return [dict(id=i, row=i, path=f"/l/Kit {i:03d}.wav", clip=0, sup=1, qual=1.0, fav=0, tune=float(i % 12 + 40),
+                 vendor="ABC"[(i >= 40) + (i >= 50)], pack="Orch", incumbent=i in prev,
+                 level="good" if i in good else "fine" if i in fine else None) for i in range(n)]
 
 
 P = np.random.default_rng(0).normal(size=(60, 6))
@@ -149,9 +166,48 @@ def test_a_rebuild_with_the_same_ratings_picks_the_same_files(good, fine, want):
         assert again == first
 
 
+def _capped(kind, recs, emb):
+    """The ids one of the pool's limits leaves, of 60 records."""
+    from fourier.packs.curate import copies, gate
+    if kind == "group":
+        got = gate._cap_group_spread(recs, emb, lambda d: "g" if d["id"] < 40 else None, 12)
+    elif kind == "pack":
+        import re
+        got = gate._cap_instrument_packs(recs, emb, re.compile("Orch"), 12)
+    elif kind == "vendor":
+        got = gate._cap_vendor_share(recs, emb, 0.4)
+    elif kind == "near-dup":
+        got, _n = copies._prune_near_dups(recs, np.repeat(emb[:20], 3, axis=0), 0.97)
+    else:
+        got = [recs[i] for i in families._cap_siblings(list(range(60)), recs, 12, key=lambda p: "one set")]
+    return got
+
+
+@pytest.mark.parametrize("kind", ["group", "pack", "vendor", "near-dup", "siblings"])
+def test_every_limit_takes_threes_first_twos_last_and_settles(kind):
+    for seed in range(12):
+        rng = np.random.default_rng(seed)
+        emb = rng.normal(size=(60, 8))
+        emb /= np.linalg.norm(emb, axis=1, keepdims=True)
+        build = lambda good, fine, prev: {
+            pool[i]["id"] for pool in [_capped(kind, _recs(60, good, fine, prev), emb)]
+            for i in families._stable_pick(range(len(pool)), 20, pool, emb[[r["row"] for r in pool]])}
+        base = build((), (), build((), (), ()))
+        assert build((), (), base) == base
+        good = {3 * int(k) for k in rng.choice(13, 5, replace=False)}         # (no two of one near-dup trio)
+        fine = {int(k) for k in rng.choice(sorted(set(range(40)) - good), 6, replace=False)}
+        first = build(good, fine, base)
+        assert good <= first
+        again = build(good, fine, first)
+        assert again == first == build(good, fine, again)
+        many = set(range(0, 40, 2)) if kind != "near-dup" else set(range(0, 40, 3))   # more than there are places
+        crowd = build(many, (), base)
+        assert build(many, (), crowd) == crowd
+
+
 def test_no_threes_or_twos_pick_what_they_did():
     recs = _recs(60, prev=range(5))
-    bare = [{k: v for k, v in r.items() if k not in ("level", "prev_family")} for r in recs]
+    bare = [{k: v for k, v in r.items() if k != "level"} for r in recs]
     assert families._stable_pick(ALL, 12, recs, P) == families._stable_pick(ALL, 12, bare, P)
 
 
@@ -206,9 +262,7 @@ def test_a_build_takes_the_threes_first_and_the_twos_last_and_then_stays_put(mon
 
     def marked(*a, **k):                          # (_kicks stubs the gate, which marks these)
         rec, fm, stats = pool(*a, **k)
-        was = sticky._previous_families("KICKS")
-        return [dict(r, level=said.get(r["path"]), prev_family=next((f for f in was if r["path"] in was[f]), None))
-                for r in rec], fm, stats
+        return [dict(r, level=said.get(r["path"])) for r in rec], fm, stats
     monkeypatch.setattr(category, "_select_records", marked)
 
     def build(prev=()):
@@ -239,7 +293,7 @@ def test_the_gate_marks_the_pool_with_your_threes_and_twos(monkeypatch):
     monkeypatch.setattr(gate, "_previous_families", lambda c: {"f": {"/l/b.wav", "/l/c.wav"}})
     g = gate._Gate.__new__(gate._Gate)
     g.category, g.stats, g.held, g.floor, g.rows, g.kit_long = "SYNTH", {}, [], 0, [], None
-    for levels, want in ((lambda: lambda p, h, s: said.get(p), [("good", True), ("fine", False), (None, True), (None, False)]),
+    for levels, want in ((lambda: lambda p, h, s: said.get(p), [("good", False), ("fine", True), (None, True), (None, False)]),
                          (lambda: None, [(None, False), (None, True), (None, True), (None, False)])):
         monkeypatch.setattr(gate, "_levels", levels)
         g.rec = [dict(path=f"/l/{x}.wav", fhash=x, dur=1.0) for x in "abcd"]
