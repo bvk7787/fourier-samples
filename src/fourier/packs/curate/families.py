@@ -49,6 +49,8 @@ def _family_kmin(budget, ceil, kmin, kmax, n=None, floor=MIN_PER_FAMILY,
 # --- Selection / export tuning (deterministic; per-category overridable via cfg) ---
 QUAL_WEIGHT = 0.06        # medoid nudge toward higher measured quality (breaks near-ties)
 FAVOR_WEIGHT = 0.10       # medoid nudge toward favored sources (curate_config.FAVORED_SOURCES)
+CHANCE_WEIGHT = 0.30      # medoid nudge toward the files you'd likely rate 3 or 4 (curate/taste.py)
+LEAN_WEIGHT = 0.08        # ...and, in a close call, the ones that sound like it
 
 
 def _limit_threads():
@@ -90,6 +92,42 @@ def _allocate_budget(sizes, budget, floor, ceil):
         alloc[i] -= 1
         guard += 1
     return alloc
+
+
+def _fill(want, most, weights, start):
+    """`start` topped up to `want` in all, a file at a time to the one with the most weight a file
+    (never past `most`)."""
+    n = list(start)
+    while sum(n) < want:
+        open_ = [i for i in range(len(n)) if n[i] < most[i]]
+        if not open_:
+            break
+        n[max(open_, key=lambda i: (weights[i] / (n[i] + 1), -i))] += 1
+    return n
+
+
+def _share_ranges(can, weights, least, whole, budget):
+    """Files a tempo range when room follows your ratings (curate/taste.py): the budget by weight,
+    never past what a range can give nor under its least. The ones kept `whole` come first."""
+    out = {z: can[z] for z in can if z in whole}
+    keys = sorted((z for z in can if z not in whole), key=str)
+    got = _fill(budget - sum(out.values()), [can[z] for z in keys], [round(weights[z], 4) for z in keys],
+                [min(least[z], can[z]) for z in keys])
+    return {**out, **dict(zip(keys, got))}
+
+
+def _divide_range(want, room, held, keeps, floor, ceil):
+    """A range's `want` files among its folders: as the previous build held them when that adds up,
+    else from there, each folder at least `floor` and its Keeps, the rest by size."""
+    most = [min(ceil, r) for r in room]
+    n = [min(m, h) for m, h in zip(most, held)]
+    if sum(n) == want:
+        return n
+    least = [min(max(floor, k), m) for k, m in zip(keeps, most)]
+    n = [max(a, b) for a, b in zip(n, least)]
+    while sum(n) > want and n != least:
+        n[max((q for q in range(len(n)) if n[q] > least[q]), key=lambda q: (n[q], -q))] -= 1
+    return _fill(want, most, room, n)
 
 
 def _allocate_banded(sizes, keys, shares, budget, floor, ceil, prefer=None):
@@ -459,19 +497,21 @@ def _split_capped_groups(groups, P, planned, ceil, fmax, rec, max_splits=6):
 
 
 def _cluster_by_tempo(P, bpms, edges, floor, kmax=30, kmin=8, kdiv=800, files=None, per_folder=None,
-                      seedfn=None, band_min=None):
+                      seedfn=None, band_min=None, shares=None):
     """Sound clusters WITHIN tempo bands. The total family count follows the usual
     _cluster rule and is split across bands by size; or, given `files` (the files these
     records will yield) and `per_folder`, a band gets one folder per `per_folder` files it
-    will hold (narrow tempo bands: one folder each unless it's big). A tempo band keeps its
+    will hold (narrow tempo bands: one folder each unless it's big), by size or as `shares`
+    says, one a band in tempo order, with a tenth to spare. A tempo band keeps its
     own folder from band_min candidates (TEMPO_BAND_MIN; less in a library-scaled build)."""
     n = len(P)
     k0 = int(min(kmax, max(kmin, round(n / kdiv))))
     groups = []
-    for idx in _tempo_band_groups(bpms, edges, TEMPO_BAND_MIN if band_min is None else band_min):
+    for z, idx in enumerate(_tempo_band_groups(bpms, edges, TEMPO_BAND_MIN if band_min is None else band_min)):
         nb = len(idx)
         if files and per_folder:
-            kb = max(1, min(int(np.ceil(files * nb / n / per_folder)), nb // max(floor, 1)))
+            hold = files * nb / n if shares is None else 1.1 * shares[z]
+            kb = max(1, min(int(np.ceil(hold / per_folder)), nb // max(floor, 1)))
         else:
             kb = max(1, min(int(round(k0 * nb / n)), nb // max(floor, 1)))
         if kb <= 1:
@@ -579,7 +619,8 @@ def _allocs_for_incumbents(allocs, clusters, rec, sizes, floor, ceil, keep_bands
 
 def _medoid_cost(i, centre, rec, P):
     return (float(np.linalg.norm(P[i] - centre)) - 0.03 * (rec[i]["sup"] - 1)
-            - QUAL_WEIGHT * rec[i]["qual"] - FAVOR_WEIGHT * rec[i]["fav"])
+            - QUAL_WEIGHT * rec[i]["qual"] - FAVOR_WEIGHT * rec[i]["fav"]
+            - CHANCE_WEIGHT * rec[i].get("chance", 0.0) - LEAN_WEIGHT * rec[i].get("lean", 0.0))
 
 
 def _stable_pick(idxs, want, rec, P, stable=True):
