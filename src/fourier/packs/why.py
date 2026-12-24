@@ -393,6 +393,14 @@ def _plain_reason(why: str) -> str:
     return why
 
 
+def _rating_said(r) -> str:
+    """A stored rating and, for a 3 or a 2, what it does in every build."""
+    from .ratings import rating_label
+    does = {"good": ", so it goes ahead of similar unrated sounds",
+            "fine": ", so it comes in only where there's room"}.get(r.get("verdict"), "")
+    return rating_label(r) + does
+
+
 def headline(w: Why) -> str:
     """Where it is and why, or why it isn't there, in one sentence."""
     if w.in_master:
@@ -428,7 +436,9 @@ def format_short(w: Why) -> list[str]:
         out.append(f"  ({_unrouted(w)})")
     if w.rating:
         r = w.rating
-        out.append(f"  your rating: {r.get('verdict')}" + (f" (to {r['target']})" if r.get("target") else ""))
+        out.append(f"  your rating: {_rating_said(r)}" + (f" (to {r['target']})" if r.get("target") else ""))
+        if r.get("notes"):
+            out.append(f"  your note: {r['notes']}")
     if w.pending:
         out.append(f"  {w.pending}")
     if w.tempo and w.tempo[0] is not None:
@@ -447,7 +457,7 @@ def format_why(w: Why) -> list[str]:
         out.append("  not in the master")
     if w.rating:
         r = w.rating
-        out.append(f"  rating: {r.get('verdict')} in {r.get('category')}"
+        out.append(f"  rating: {_rating_said(r)}" + (f" in {r['category']}" if r.get("category") else "")
                    + (f" -> {r['target']}" if r.get("target") else "") + _rated_when(r))
     if w.pending:
         out.append(f"  {w.pending}")

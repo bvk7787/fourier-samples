@@ -45,13 +45,13 @@ from ..tempo import _bpm_named, _fold_in_range, _fold_keeps_beats, _fold_tempo, 
 from .notes import _name_root_pc, _pack_key2, _retune_shift, _sibling_key
 from .audio import _export_policy, _process_audio
 from .fetch import _name_override_rule, _phrase_named
-from .reach import _misfiled_index, _rating_reach
+from .reach import _levels, _misfiled_index, _rating_reach
 from .guards import (
     _chain_guard_mode, _folder_note_rms, _is_mislabeled_loop, _is_sample_chain, _loop_guard_mode,
     _note_window, _quiet_release, _window_note)
 from .homes import (
     KIT_CATS, _acoustic_name_label, _band_of, _has_drum_tag, _in_loop_folder, _is_phrase)
-from .families import _spread_keep
+from .families import _goes_first, _spread_keep
 from .copies import _content_key, _grooves_apart, _prune_near_dups, _recordings_apart
 from .sticky import _previous_families
 
@@ -377,7 +377,7 @@ def _mkrec(r, pack, rel, category, support, id2row):
         _fold = None
         _bpm, _bsrc = _resolve.oneshot_tempo(r).value, None
     d = dict(
-        id=r.id, path=r.path, pack=pack, fmt=(r.file_format or "").lower(), clip=int(r.is_clipped or 0),
+        id=r.id, path=r.path, fhash=r.file_hash, pack=pack, fmt=(r.file_format or "").lower(), clip=int(r.is_clipped or 0),
         br=_g(r.brightness, .5), atk=_g(r.attack_time_ms, 20.), dec=_g(r.decay_time_ms, 350.),
         sub=_g(r.sub_weight, 0.), noi=_g(r.noisiness, .3), har=_g(r.harmonicity, .7),
         cr=_g(r.crest_factor, 4.3), tune=tune, dur=r.duration_s,
@@ -1232,8 +1232,10 @@ def _settle_pool(g: _Gate) -> None:
     # the previous build's files win the spread caps and near-dup ties (_spread_keep)
     _prev = _previous_families(category) if category else {}
     _prev_fam = {src: fam for fam, srcs in _prev.items() for src in srcs}
+    level = _levels()
     for d in rec:
-        d["incumbent"] = d["path"] in _prev_fam
+        d["level"] = level(d["path"], d.get("fhash"), d.get("dur")) if level else None
+        d["incumbent"] = _goes_first(d, _prev_fam)
         d["prev_family"] = _prev_fam.get(d["path"])
 
 

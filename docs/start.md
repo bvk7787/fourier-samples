@@ -97,7 +97,7 @@ New master in place at /Users/you/Music/FourierCurated
 
 **verify: PASS** means no check failed; WARN lines point at something worth a look and stop
 nothing. `fourier open` shows the set in Finder. `fourier why "Kick 01"` says where a file landed
-and why, and `fourier review rate` rates it Keep, Drop or Misfiled
+and why, and `fourier review rate` rates it 4 to 1 or Misfiled
 ([rating](usage.md#listening-and-rating)).
 
 ## 6. Put it on your sampler

@@ -58,7 +58,7 @@ from .families import (
     MIN_PER_FAMILY, NAME_SHARE, _allocate_banded, _allocate_budget, _allocs_for_incumbents,
     _cap_folders, _cap_siblings, _cluster, _cluster_by_tempo, _family_kmin, _folder_kmax,
     _genre_backers, _inst_backers, _instrument_label, _limit_threads, _merge_small_groups,
-    _phrase_inst_label, _phrase_support, _split_capped_groups, _stable_pick, genre_evidence)
+    _phrase_inst_label, _phrase_support, _split_capped_groups, _goes_first, _stable_pick, genre_evidence)
 from .copies import _drop_copies, _settle_keepers
 from .sticky import (
     _apply_sticky_names, _choose_outname, _naming_order, _previous_families, _previous_outnames,
@@ -487,7 +487,7 @@ def _select_pool(b: _Category) -> None:
     _prev_srcs = b.prev_srcs = set().union(*_previous_families(category).values()) \
         if _previous_families(category) else set()
     for r in rec:
-        r["incumbent"] = r["path"] in _prev_srcs
+        r["incumbent"] = _goes_first(r, _prev_srcs)
     log(f"{category}: {n} samples ({stats['twins']} twins collapsed, "
         f"{stats.get('near_dup', 0)} near-dups pruned"
         + (f", {stats['note_gated']} out-of-range notes dropped" if stats.get('note_gated') else "")
@@ -779,7 +779,7 @@ def _allocate_files(b: _Category) -> None:
                 break
             _allocs[j] -= 1
 
-    if b.prev_srcs:
+    if any(r["incumbent"] for r in rec):
         _allocs = _allocs_for_incumbents(_allocs, clusters, rec, _sizes, alloc_floor, ceil,
                                          keep_bands=set(cfg.get("keep_all_bands") or ()))
     b.allocs = _allocs
@@ -818,10 +818,11 @@ def _pick_files(b: _Category) -> None:
         _settle_keepers(_why, _note_ids, rec, {rec[i]["id"] for c in clusters for i in c["_pick"]}, stats)
     b.n_cloud, b.note_ids = _n_cloud, _note_ids
     if b.prev_srcs:
-        _kept = sum(1 for c in clusters for i in c["_pick"] if rec[i]["incumbent"])
-        _avail = sum(1 for r in rec if r["incumbent"])
-        _infold = sum(1 for c in clusters for i in c["idxs"] if rec[i]["incumbent"])
-        _slots = sum(min(a, sum(1 for i in c["idxs"] if rec[i]["incumbent"])) for c, a in zip(clusters, _allocs))
+        _was = [r["path"] in b.prev_srcs for r in rec]
+        _kept = sum(_was[i] for c in clusters for i in c["_pick"])
+        _avail = sum(_was)
+        _infold = sum(_was[i] for c in clusters for i in c["idxs"])
+        _slots = sum(min(a, sum(_was[i] for i in c["idxs"])) for c, a in zip(clusters, _allocs))
         log(f"{category}: kept {_kept} of the previous build's {len(b.prev_srcs)} files "
             f"({_avail} still in the pool, {_infold} in folders, {_slots} with a slot)")
 

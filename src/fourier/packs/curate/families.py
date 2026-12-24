@@ -560,16 +560,40 @@ def _medoid_cost(i, centre, rec, P):
             - QUAL_WEIGHT * rec[i]["qual"] - FAVOR_WEIGHT * rec[i]["fav"])
 
 
+def _goes_first(r, prev) -> bool:
+    """Whether a file is picked ahead of newcomers ("incumbent"): the previous build held it, or
+    it's rated 3 (good); never when it's rated 2 (fine)."""
+    return r.get("level") == "good" or (r["path"] in prev and r.get("level") != "fine")
+
+
 def _stable_pick(idxs, want, rec, P, stable=True):
     """`want` files of idxs by _spread_keep, nudged toward corroborated, higher-quality and
-    favored sources; the previous build's files ("incumbent") first when `stable`."""
+    favored sources; the previous build's files ("incumbent") first when `stable`. The files you
+    rated 3 come before those, and the ones you rated 2 only fill what the others leave."""
     pool = [i for i in idxs if rec[i]["clip"] == 0] or list(idxs)
     if want <= 0:
         return []
-    Q = P[pool]
-    inc = [bool(rec[i].get("incumbent")) for i in pool] if stable else None
-    pos = _spread_keep(Q, want, inc, cost=lambda p, centre: _medoid_cost(pool[p], centre, rec, P))
-    return [pool[p] for p in pos]
+
+    def spread(ids, n, first):
+        Q = P[ids]
+        pos = _spread_keep(Q, n, [bool(first(rec[i])) for i in ids] if stable else None,
+                           cost=lambda p, centre: _medoid_cost(ids[p], centre, rec, P))
+        return [ids[p] for p in pos]
+    good, fine = ([i for i in pool if rec[i].get("level") == lv] for lv in ("good", "fine"))
+    if not good and not fine:
+        return spread(pool, want, lambda r: r.get("incumbent"))
+    # (each tier keeps its own files of the previous build first, so a rebuild picks the same)
+    held = lambda r: r.get("prev_family") is not None
+    others = [i for i in pool if rec[i].get("level") not in ("good", "fine")]
+    if len(good) + sum(held(rec[i]) for i in others) <= want:
+        got = spread(good + others, want, lambda r: r.get("incumbent")) if good or others else []
+    else:
+        got = spread(good, want, held) if good else []
+        if len(got) < want:
+            got += spread(others, want - len(got), held)
+    if fine and len(got) < want:
+        got += spread(fine, want - len(got), held)
+    return got
 
 
 def _cluster(P, kmax=30, kmin=8, kdiv=800, init=None):
