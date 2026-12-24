@@ -127,7 +127,11 @@ def test_a_content_twin_is_recorded():
     rows = [_row(1, "BD 808.wav"), _row(2, "BD 808.aif")]
     why = {}
     gate._select_records(rows, CATEGORIES["KICKS"], _emb(2), {1: 0, 2: 1}, category="KICKS", why=why)
-    assert why == {"twins": {2: None}}
+    assert why == {"twins": {2: ["edition", 1]}}
+    doc = {"category": "KICKS", "out": {"twins": {"2": ["edition", 1]}}}
+    assert "another edition of BD 808.wav" in why_log.describe("twins", ["edition", 1], doc,
+                                                               name_of={1: "BD 808.wav"}.get)
+    assert why_log.repeats(doc, 2) == 1 and why_log.repeats(doc, 1) is None
 
 
 # --- the set rules after clustering ---------------------------------------------------------

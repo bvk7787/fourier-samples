@@ -23,7 +23,10 @@ FILES = [("Northwind/Pack One/Tone Kick 01.wav", 0.5, "k1", "KICKS"),        # t
          ("Qzv/Again/Qzv Loop.wav", 4.0, "q1", "DRUMLOOPS"),
          ("Mirror/Qzv Loop.wav", 4.0, "q1", None),                           # a copy, in a mirror folder
          ("Acme/Impulse Responses/Hall Zorbl.wav", 2.0, "ir", None),
-         ("Acme/Long/Zorbl Field.wav", 75.0, "lg", "FX")]
+         ("Acme/Long/Zorbl Field.wav", 75.0, "lg", "FX"),
+         ("Acme/Breaks/E\u0301tude 01.wav", 2.0, "et", None),
+         ("One/Again.wav", 1.5, "tw", "FX"), ("Two/Encore.wav", 1.5, "tw", "FX"),     # byte copies
+         ("Kit/round/Tone Kick 02.wav", 0.5, "xx", "KICKS")]      # a master file's path ends the same
 
 
 @pytest.fixture
@@ -38,7 +41,7 @@ def lib(tmp_path, monkeypatch):
     sess.init_db(tmp_path / "fhome" / "library.db")
     m = _master(tmp_path / "master")
     man = json.loads((m / "manifest.json").read_text())
-    for c in ("DRUMLOOPS", "PHRASES", "FX", "CLAPS"):
+    for c in ("DRUMLOOPS", "PHRASES", "FX", "CLAPS", "WAVES"):
         man["categories"][c] = {"entries": [{"family": "f", "out": f"f/{c}.wav", "src": f"{ROOT}/V/{c}.wav"}]}
     (m / "manifest.json").write_text(json.dumps(man))
     with sess.session_scope() as s:
@@ -70,6 +73,8 @@ def test_a_query_finds_library_files_as_it_finds_the_masters(lib):
     assert _find(m, "Zorbl%07") == [] and _find(m, "  ") == [] and _find(m, "Zorbl Gone") == []
     # a byte copy of a file the master holds is that file; one in a mirror folder, its original
     assert _find(m, "Tone Kick copy") == [("KICKS/round/Tone_Kick_01.wav", "KICKS")]
+    for q in ("étude 01", "ÉTUDE 01", "e\u0301tude_01"):        # any case, composed or not
+        assert _find(m, q) == [("Acme/Breaks/E\u0301tude 01.wav", None)], q
     assert _find(m, "Mirror/Qzv Loop.wav") == _find(m, "Qzv Loop") == [("Qzv/Again/Qzv Loop.wav", "DRUMLOOPS")]
 
 
@@ -103,6 +108,7 @@ def test_a_keep_no_build_could_follow_is_refused(lib):
                       (("Zorbl Field", "keep"), "over the 60 s limit"),
                       (("Zorbl Loop 07", "misfiled", "--to", "PHRASES"), "isn't in the master"),
                       (("Zorbl Loop 07", "keep", "--to", "NOWHERE"), "no category 'NOWHERE'"),
+                      (("Zorbl Loop 07", "keep", "--to", "WAVES"), "256 samples to 1 s"),
                       (("Zorbl Loop 07", "keep", "--to", "TOMS"), "the master has no TOMS"),
                       (("Zorbl Loop 07", "drop", "--to", "FX"), "goes with misfiled")):
         r = _cli("rate", *args, "--from", str(m))
@@ -110,6 +116,27 @@ def test_a_keep_no_build_could_follow_is_refused(lib):
     r = _cli("rate", "nothing like it", "keep", "--from", str(m))
     assert r.exit_code == 1 and "fourier tools scan" in " ".join(r.output.split())
     assert load_store(store)["ratings"] == {}
+
+
+def test_byte_copies_hold_one_rating(lib):
+    """Rating a copy of a rated file changes that file's rating: two Keeps on the same bytes, or
+    a Keep and a Drop, would ask a build for what it can't do."""
+    m, store = lib
+    assert _cli("rate", "One/Again.wav", "keep", "--from", str(m)).exit_code == 0
+    assert _cli("rate", "Two/Encore.wav", "keep", "--from", str(m)).exit_code == 0
+    assert keep_pins(store) == {f"{ROOT}/One/Again.wav": "FX"}
+    assert _cli("rate", "Encore", "drop", "--from", str(m)).exit_code == 0
+    assert keep_pins(store) == {} and drop_set(store) == {f"{ROOT}/One/Again.wav"}
+
+
+def test_a_whole_library_path_is_that_file(lib, monkeypatch):
+    m, store = lib
+    from fourier.packs import ratings as R
+    real = R.rateable
+    monkeypatch.setattr(R, "rateable", lambda d: [dict(t, short="Big/Kit/round/Tone Kick 02.wav")
+                                                  if t["path"].endswith("Tone_Kick_02.wav") else t for t in real(d)])
+    r = _cli("rate", "Kit/round/Tone Kick 02.wav", "drop", "--from", str(m))
+    assert r.exit_code == 0 and drop_set(store) == {f"{ROOT}/Kit/round/Tone Kick 02.wav"}, r.output
 
 
 def test_never_in_refuses_what_the_gate_leaves_out_despite_a_keep(monkeypatch):
@@ -157,7 +184,8 @@ def test_a_csv_rates_files_in_and_outside_the_master(lib, tmp_path):
 
 
 def test_a_drop_no_build_ever_filed_is_read_everywhere(lib):
-    """Its category is None: the store, the scorecard and the reach over ratings take it."""
+    """Its category is None, as is any Drop's on a file outside the master (it left no slot, so
+    its set's other notes stay free): the store, the scorecard and the reach take it."""
     from fourier.packs.curate.reach import _rating_reach
     m, store = lib
     assert _cli("rate", "Zorbl Loop 08", "drop", "--from", str(m)).exit_code == 0
@@ -166,6 +194,8 @@ def test_a_drop_no_build_ever_filed_is_read_everywhere(lib):
     assert scorecard(str(m), store)["totals"]["rated"] == 0
     assert _cli("score", "--from", str(m)).exit_code == 0
     assert src in _rating_reach().drops
+    assert _cli("rate", "Zorbl Loop 07", "drop", "--from", str(m)).exit_code == 0         # (it has a home)
+    assert load_store(store)["ratings"][f"{ROOT}/Acme/Breaks/Zorbl Loop 07.wav"]["category"] is None
 
 
 def test_a_database_that_cant_be_read_is_one_line(lib, monkeypatch):

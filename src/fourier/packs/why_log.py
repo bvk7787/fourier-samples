@@ -27,9 +27,11 @@ import hashlib
 import json
 import os
 from pathlib import Path
+from typing import Any
 
 # stats key -> how a reason reads (a count: "5 near-duplicates"; a sample: "a near-duplicate");
 # {cat} is the category
+EDITION = "edition"      # a "twins" detail: the same pack, name and length, not the same bytes
 FILTER_WORDS = {
     "near_dup": "near-duplicates",
     "vendor_capped": "over the per-vendor share",
@@ -107,6 +109,16 @@ CUT = "_cut"
 ROUTES = "_routes"          # the routes' folder in the why folder (no category's name)
 ROUTES_PART = 4096         # sample ids per routes file: 62 files for 250k samples
 _STAMP = "stamp.json"
+
+
+def repeats(doc: dict, sample_id) -> int | None:
+    """The id of the file this sample was left out of doc's category as a copy of (a byte copy,
+    another edition, or the same recording under another name), or None."""
+    got = reason_for(doc, sample_id)
+    if got is None or got[0] not in ("twins", "copy", "cross_copy"):
+        return None
+    of: Any = got[1][1] if isinstance(got[1], list) else got[1]
+    return int(of) if str(of).isdigit() else None
 
 
 def master_key(out_dir) -> str:
@@ -318,6 +330,9 @@ def describe(reason: str, detail, doc: dict, name_of=lambda sid: str(sid), place
         where = f" (it stays in {detail})" if detail else ""
         return (f"another category picked the same file and keeps it{where}: a file goes in one "
                 f"category only")
+    if reason == "twins" and isinstance(detail, list):      # [EDITION, the id it repeats]
+        return (f"another edition of {name_of(detail[1])} (the same pack, name and length), which {cat} "
+                f"kept as a candidate")
     if reason == "twins" and detail is not None:
         where = place_of(detail) if place_of else None
         if where:

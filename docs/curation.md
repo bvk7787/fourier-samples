@@ -437,7 +437,8 @@ first sound, by a cut when that leaves it whole beats (`trim_ms`).
 | `--set` | the rating covers the whole set |
 
 A file outside the master is rated through `packs/library_ratings.py`: a byte copy of a file the
-master holds rates that file, and a Keep on an impulse response, a preview, a long wavetable, a file
+master holds, or of a rated one, rates that file. Two Keeps on one recording (two editions, or two
+names) are both met by the one a build picks. A Keep waits for the next build, and a Keep on an impulse response, a preview, a long wavetable, a file
 over a minute, one the category's style leaves out or one for a category the master leaves empty is
 refused, since no build would follow it.
 

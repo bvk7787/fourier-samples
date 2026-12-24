@@ -8,6 +8,7 @@ has to be scanned: its rating is stored by path, and every build reads it from t
 from __future__ import annotations
 
 import os
+import re
 from typing import Any
 
 from sqlalchemy import select
@@ -17,7 +18,8 @@ from ..places import library_rel
 from .curate_config import MIRROR_ROOT_RE
 
 LIMIT = 200                 # matches kept for one query: a name with more isn't one sound
-_COLS = select(Sample.id, Sample.path, Sample.rel_path, Sample.duration_s, Sample.file_hash)
+_COLS = select(Sample.id, Sample.path, Sample.rel_path, Sample.duration_s, Sample.sample_rate,
+               Sample.file_hash)
 
 
 class Library:
@@ -27,6 +29,7 @@ class Library:
     def __init__(self, master_dir, targets=None):
         self.master_dir, self._targets, self._held = master_dir, targets, None
         self._filled: set = set()               # the categories the master holds files in
+        self._rated: set = set()                # the sources with a stored rating
         self._routes: tuple | None = None
         self._scope: Any = None
         self.session: Any = None
@@ -43,7 +46,8 @@ class Library:
         """The samples a query names, as `ratings.find_rateable` reads one: an exact path
         (whole, or under its library folder), else a fragment of its library path. A byte copy
         of a file the master holds is that file, a copy in a mirror folder is its original,
-        and copies of each other are one target, so a rating lands on what a build reads.
+        and copies of each other are one target (the one rated before, if any), so a rating
+        lands on what a build reads and two can't disagree over the same bytes.
         ValueError, in one line, when the database can't be read."""
         q = (query or "").strip()
         try:
@@ -61,11 +65,13 @@ class Library:
             if there:
                 out.setdefault(there["src"], there)
                 continue
-            if MIRROR_ROOT_RE.search(_rel(r)):
-                r = next((x for x in same if not MIRROR_ROOT_RE.search(_rel(x))), r)
+            rated = next((x for x in same if x.path in self._rated), None)
+            if rated or MIRROR_ROOT_RE.search(_rel(r)):
+                r = rated or next((x for x in same if not MIRROR_ROOT_RE.search(_rel(x))), r)
             out.setdefault(r.file_hash or r.path, dict(
                 src=r.path, category=self._home(r.id), family=None, out=None, path=_rel(r), also=[],
-                short=_rel(r), library=True, duration_s=r.duration_s, filled=self._filled))
+                short=_rel(r), library=True, duration_s=r.duration_s,
+                sample_rate=r.sample_rate, filled=self._filled))
         return list(out.values())
 
     def _open(self) -> bool:
@@ -73,7 +79,8 @@ class Library:
         if self.session is None and db_exists():
             self._scope = session_scope()
             self.session = self._scope.__enter__()
-            from .ratings import rateable
+            from .ratings import load_store, rateable
+            self._rated = set(load_store()["ratings"])
             targets = rateable(self.master_dir) if self._targets is None else self._targets
             self._held, self._filled = {t["src"]: t for t in targets}, {t["category"] for t in targets}
         return self.session is not None
@@ -88,9 +95,9 @@ class Library:
             Sample.path.in_({q, absq}), Sample.rel_path == q)))).all()
         if got:
             return got
-        # LIKE takes more than the query does (a space or underscore stands for any text);
-        # what a master file's name would match on is then kept
-        like = "%" + "%".join(p.replace("!", "!!").replace("%", "!%")
+        # LIKE takes more than the query does (a space, an underscore or a letter SQLite doesn't
+        # fold stands for any text); what a master file's name would match on is then kept
+        like = "%" + "%".join(re.sub(r"[^\x00-\x7f]+", "%", p.replace("!", "!!").replace("%", "!%"))
                               for p in q.replace("\\", "/").replace("_", " ").split()) + "%"
         nq, out = _norm(q), []
         for r in self.session.execute(_not_missing(self.session, _COLS.where(
@@ -125,6 +132,21 @@ def _rel(r) -> str:
     return (r.rel_path or library_rel(r.path)).replace("\\", "/")
 
 
+def lookup(lib: Library, query, targets) -> list:
+    """The files a query names: the master's (find_rateable), else the library's. A whole
+    library path is that very file, before a master file whose path only holds it."""
+    from .ratings import find_rateable
+    q = (query or "").strip()
+    got = find_rateable(lib.master_dir, query, targets)
+    if got and "/" in q and not any(q in (t["path"], t["src"], *t["also"]) for t in got):
+        try:
+            exact = [t for t in lib.find(query) if t["short"] == q]
+        except ValueError:                  # (the master's own files need no database)
+            exact = []
+        got = exact or got
+    return got or lib.find(query)
+
+
 def aim(target, verdict, move_to):
     """(target, move_to) as `ratings.set_ratings` takes them, for a rating on this target. A
     file in the master is as given. One outside it can be dropped, or kept: in the category
@@ -138,12 +160,14 @@ def aim(target, verdict, move_to):
     if v == "misfiled":
         raise ValueError("it isn't in the master, so it isn't misfiled: rate it keep --to CATEGORY, or drop")
     if v != "keep":
-        return target, move_to
+        # (no category: it left no slot in one, so its set's other notes aren't refills of it)
+        return dict(target, category=None), move_to
     cat = _category_named(move_to) if move_to else target.get("category")
     if move_to and cat is None:
         raise ValueError(f"no category {move_to!r}")
     if cat is None:
-        raise ValueError("no build has filed it yet: say where it goes with keep --to CATEGORY")
+        raise ValueError("the last build recorded no category for it: say where it goes with "
+                         "keep --to CATEGORY")
     if cat not in target["filled"]:
         raise ValueError(f"the master has no {cat} (off, or too few sounds): keep it in another category")
     why = never_in(target, cat)
@@ -157,7 +181,7 @@ def never_in(target, category) -> str | None:
     checks a Keep doesn't beat (curate.gate._out_as_file), so that a Keep verify would then miss
     is refused when it's given."""
     from .curate_config import CATEGORIES
-    from .limits import MAX_SECONDS
+    from .limits import MAX_SECONDS, WAVE_MAX_DUR, WAVE_MIN_SAMPLES
     from .rules import is_ir, is_long_wavetable, is_preview, style_excluded
     rel, dur = target["short"], target.get("duration_s")
     if is_ir(rel, target["src"]):
@@ -168,6 +192,9 @@ def never_in(target, category) -> str | None:
         return "it's a wavetable for a wavetable synth"
     if dur and dur > MAX_SECONDS:
         return f"it's {dur:.0f} s long, over the {MAX_SECONDS:.0f} s limit"
+    if category == "WAVES" and dur and not (
+            dur <= WAVE_MAX_DUR and dur * (target.get("sample_rate") or 44100) >= WAVE_MIN_SAMPLES):
+        return f"a wave is {WAVE_MIN_SAMPLES} samples to {WAVE_MAX_DUR:g} s long"
     ex = (CATEGORIES.get(category) or {}).get("path_exclude")
     word = style_excluded(rel, ex) if ex else None
     return f"the category leaves out {word!r}" if word else None

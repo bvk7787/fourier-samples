@@ -92,8 +92,8 @@ def rate(query, verdict, move_to, whole_set, master_dir):
       fourier review rate "Acme/Breaks/Loop 07.wav" keep --to DRUMLOOPS
       fourier review rate "Kick 01" clear
     """
-    from ..packs.library_ratings import Library, aim
-    from ..packs.ratings import apply_tags, find_rateable, harvest, set_ratings, uses_live
+    from ..packs.library_ratings import Library, aim, lookup
+    from ..packs.ratings import apply_tags, harvest, rateable, set_ratings, uses_live
     say = lambda m: console.print(m, markup=False, highlight=False)
     if whole_set and verdict.lower() not in ("drop", "misfiled"):
         say(f"--set goes with drop or misfiled, not {verdict.lower()}")
@@ -105,14 +105,13 @@ def rate(query, verdict, move_to, whole_set, master_dir):
             raise SystemExit(2)
         _clear(query, master_dir, say)
         return
-    hits = find_rateable(master_dir, query)
-    if not hits:
-        try:
-            with Library(master_dir) as lib:
-                hits = lib.find(query)
-        except ValueError as e:
-            say(str(e))
-            raise SystemExit(1) from None
+    targets = rateable(master_dir)
+    try:
+        with Library(master_dir, targets) as lib:
+            hits = lookup(lib, query, targets)
+    except ValueError as e:
+        say(str(e))
+        raise SystemExit(1) from None
     if not hits:
         say(f"no file in the master or the scanned library matches {query!r} (`fourier tools scan` "
             f"brings in new files)")

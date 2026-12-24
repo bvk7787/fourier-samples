@@ -37,6 +37,7 @@ import inspect
 import json
 import re
 import os
+import unicodedata
 import xml.etree.ElementTree as ET
 from collections import defaultdict
 from contextlib import contextmanager
@@ -915,6 +916,17 @@ def keep_pins(store_path=None):
     return _without_mirror_twins(pins)
 
 
+def pending_keeps(generated, store_path=None):
+    """The sources rated Keep outside the master (library_ratings) since the build that made it
+    (its manifest's `generated`): the next build adds them, and this master owes them nothing."""
+    try:
+        R = load_store(store_path)["ratings"]
+    except (OSError, ValueError):
+        return set()
+    return {src for src, r in R.items() if r.get("verdict") == "keep" and r.get("out", "") is None
+            and generated and r.get("rated_in") == generated}
+
+
 @locks_store
 def rekey_by_hash(session, store_path=None, log=print):
     """Ratings survive a library reorganisation. Every stored
@@ -1172,8 +1184,9 @@ def rateable(master_dir):
 
 
 def _norm(s):
-    """Lowercase, spaces and underscores alike: "Kick 01" finds "Kick_01.wav"."""
-    return re.sub(r"[\s_]+", " ", (s or "").replace("\\", "/")).strip().lower()
+    """Lowercase, spaces and underscores alike: "Kick 01" finds "Kick_01.wav". Accents match
+    however they're stored (macOS keeps some names decomposed)."""
+    return re.sub(r"[\s_]+", " ", unicodedata.normalize("NFC", s or "").replace("\\", "/")).strip().lower()
 
 
 def find_rateable(master_dir, query, targets=None):
@@ -1283,11 +1296,11 @@ def read_ratings_csv(csv_path, master_dir):
         rows = []
         for r in reader:
             rows.append((reader.line_num, r))
-    from .library_ratings import Library
+    from .library_ratings import Library, lookup
     targets = rateable(master_dir)
     with Library(master_dir, targets) as lib:
         return _match_rows(csv_path, rows, name_col, rating_col, cat_col, scope_col,
-                           lambda q: find_rateable(master_dir, q, targets) or lib.find(q))
+                           lambda q: lookup(lib, q, targets))
 
 
 def _match_rows(csv_path, rows, name_col, rating_col, cat_col, scope_col, find):

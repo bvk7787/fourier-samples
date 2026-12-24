@@ -666,3 +666,31 @@ def test_a_small_library_gets_a_master_its_size(tmp_path):
     b.run("verify")
     out = _flat(b.run("doctor"))
     assert "OK master size: Your library has 48 usable samples: the master will hold up to about" in out
+
+
+def make_editions(root: Path) -> int:
+    """make_library, with one break in two editions: 16-bit, and 24-bit in a folder of its own."""
+    n = make_library(root)
+    src = root / "Vendor A/Loops/Drum Loops/Break 01 120bpm.wav"
+    (src.parent / "24bit").mkdir()
+    y, sr = sf.read(src)
+    sf.write(src.parent / "24bit" / src.name, y, sr, subtype="PCM_24")
+    return n + 1
+
+
+@pytest.mark.acceptance("A27", "A28")
+@pytest.mark.slow
+def test_keeps_on_two_editions_of_one_sound_dont_stop_a_build(tmp_path):
+    b = Sandbox(tmp_path, make_editions)
+    b.run("setup", "--yes", "--library", str(b.lib), "--device", "digitakt_2", "--no-clap")
+    b.run("build", "--all")
+    held = lambda: {e["src"] for cd in manifests.read(b.master / "manifest.json")["categories"].values()
+                    for e in cd.get("entries") or ()}
+    one = b.lib / "Vendor A/Loops/Drum Loops/Break 01 120bpm.wav"
+    two = one.parent / "24bit" / one.name
+    assert len(held() & {str(one), str(two)}) == 1
+    for f in (one, two):
+        b.run("review", "rate", str(f), "keep", *(() if str(f) in held() else ("--to", "DRUMLOOPS")))
+    b.run("verify")                                 # the Keep the master doesn't hold yet waits
+    b.run("build", "--all", "--no-scan")            # the build keeps one, and passes verify
+    assert len(held() & {str(one), str(two)}) == 1
