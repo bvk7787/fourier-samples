@@ -21,7 +21,12 @@ import sqlite3
 from collections import defaultdict
 
 from ..paths import sqlite_uri
+from ..places import library_rel
 from .formats import LIVE_TAG_EXTS as AUDIO_EXT     # the default: Live's list as it was
+
+# Live tags every sound file it has analyzed, so a pack of this many files with next to none tagged
+# is one it hasn't got to (a few match another pack's file by name)
+UNSEEN_PACK, UNSEEN_SHARE = 10, 0.05
 
 
 def latest_live_db():
@@ -111,6 +116,7 @@ def import_ableton_tags(session, db_path=None, log=print, exts=AUDIO_EXT):
 
     rows = session.execute(select(Sample.id, Sample.path, Sample.filename)).all()
     matched = m_abs = m_pn = m_stem = 0
+    packs: dict = defaultdict(lambda: [0, 0])       # each pack's files Live could tag, and the tagged ones
     for sid, pth, fn in rows:
         tags = None
         how = None
@@ -125,6 +131,10 @@ def import_ableton_tags(session, db_path=None, log=print, exts=AUDIO_EXT):
             hit = stem_map.get(os.path.splitext(fn)[0])
             if hit:
                 tags, how = hit, "stem"
+        if fn and fn.lower().endswith(tuple(exts)):
+            pack = packs["/".join(library_rel(pth or "").split("/")[:-1][:2])]
+            pack[0] += 1
+            pack[1] += bool(tags)
         if tags:
             session.execute(
                 text("UPDATE samples SET ableton_tags = :t WHERE id = :i"),
@@ -140,4 +150,11 @@ def import_ableton_tags(session, db_path=None, log=print, exts=AUDIO_EXT):
     log(f"Ableton tags: matched {matched:,} of {len(rows):,} library samples "
         f"({100*matched/max(len(rows),1):.0f}%) [abs={m_abs:,} pn={m_pn:,} stem={m_stem:,}]; "
         f"{len(by_abspath):,} tagged files in the Live index")
-    return dict(matched=matched, total=len(rows), abs=m_abs, pn=m_pn, stem=m_stem)
+    missed = {k: n - tagged for k, (n, tagged) in packs.items() if n >= UNSEEN_PACK and tagged < UNSEEN_SHARE * n}
+    if missed:
+        most = sorted(missed, key=lambda k: (-missed[k], k))
+        log(f"WARN Live hasn't analyzed {sum(missed.values()):,} files in "
+            f"{', '.join(most[:3])}{f' and {len(most) - 3} more packs' if len(most) > 3 else ''}: "
+            f"with Live in use, a loop with no Live tag stays out of the drum loops. Open Live, let it "
+            f"finish indexing, then run `fourier tools scan --only ableton`")
+    return dict(matched=matched, total=len(rows), abs=m_abs, pn=m_pn, stem=m_stem, unseen=sum(missed.values()))
