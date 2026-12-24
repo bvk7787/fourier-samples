@@ -143,9 +143,10 @@ def times_moved_line(n: int) -> str:
 def _rex_tempos() -> None:
     """The tempos the library's REX2 files state, onto the sound files of the same loops
     (ingest/rex.py)."""
-    from ..db.session import get_session
+    from ..db.session import session_scope
     from ..ingest.rex import import_rex_tempos
-    import_rex_tempos(get_session(), log=say_plain)
+    with session_scope() as session:
+        import_rex_tempos(session, log=say_plain)
 
 
 def _ableton_tags(db_path=None) -> None:

@@ -139,7 +139,8 @@ def _rows(session, query, limit=5):
 # where a loop's tempo came from (metadata/resolve.py's source of packs.tempo._resolve_tempo's
 # step), in words
 _TEMPO_FROM = {"sononym": "Sononym's analysis", "fourier:audio": "Fourier's own analysis",
-               "fourier:name": "its name", "fourier:folder": "its folder's name"}
+               "fourier:name": "its name", "fourier:folder": "its folder's name",
+               "rex": "its REX2 file"}
 
 # where a stored rating came from (ratings.json's "source"), in words
 _RATED_BY = {"tag": "a Live tag", "favorite": "a Live Favorite", "cli": "fourier review rate",

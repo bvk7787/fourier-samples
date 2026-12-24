@@ -289,7 +289,7 @@ build a category; folders hold about `SCALED_FOLDER_FILES` (24). The golden and 
 1. A tempo in the filename ("92bpm") when the loop is then whole beats within 10 ms
    (`NAME_TEMPO_TOL_MS`), lead-in silence aside.
 2. A tempo a parent folder states with "BPM", then the one in the header of the pack's REX2 file of
-   the same name (`ingest/rex.py`, read by the scan), then a bare number in the name at whole bars (a
+   the same name and length (`ingest/rex.py`, read by the scan), then a bare number in the name at whole bars (a
    take number fits whole beats by chance far more often).
 3. A named tempo the length misses by up to 3%, snapped to the length, then the REX2 file's likewise.
 4. Sononym's, then librosa's tempo, at x1, x2 or x0.5, at 1 to 16 bars, snapped.
