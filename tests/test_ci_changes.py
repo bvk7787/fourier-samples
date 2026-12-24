@@ -22,6 +22,7 @@ def _needed(*paths):
     (["README.md"], (True, False)),                                 # the package's description
     (["docs/usage.md", "src/fourier/packs/ratings.py", "tests/test_ratings.py"], (True, False)),
     (["src/fourier/packs/curate/gate.py", "tests/golden/synthetic-linux.json"], (True, False)),
+    (["src/fourier/ingest/ableton_tags.py"], (True, False)), (["src/fourier/ingest/importer.py"], (True, True)),
     (["src/fourier/packs/ratings.py", "src/fourier/card.py"], (True, True)),
     (["src/fourier/cli/build.py"], (True, True)), (["tests/test_safety.py"], (True, True)),
     (["tests/conftest.py"], (True, True)), (["uv.lock"], (True, True)),

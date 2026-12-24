@@ -176,7 +176,9 @@ jobs:
     name: macos
     needs: changes
     if: ${{ !cancelled() && !github.event.repository.private && needs.changes.outputs.disk != 'false' }}
-    runs-on: macos-latest
+    # an Intel runner: GitHub's ARM ones (macos-latest) ran out for hours on 2026-12-24, and what
+    # these tests need is the disk, which is APFS on both. full.yml keeps an ARM Mac
+    runs-on: macos-15-intel
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

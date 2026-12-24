@@ -17,7 +17,7 @@ NOT_DOCS = {"README.md"}
 # what the macos job's tests don't rest on: choosing and naming sounds, and the tests it doesn't
 # run. Everything else counts, and main runs that job after every merge
 NOT_DISK = re.compile(
-    r"src/fourier/(analysis|metadata)/|src/fourier/packs/curate/"
+    r"src/fourier/(analysis|metadata)/|src/fourier/ingest/(ableton_tags|chunks|rex)\.py$|src/fourier/packs/curate/"
     r"|src/fourier/packs/(curate_config|identity|keys|library_ratings|mpc|naming|ratings|review|rules"
     r"|scale|tempo|vendors|why|why_log)\.py$"
     r"|src/fourier/cli/(review|why)\.py$|config/taxonomy\.yaml$"
