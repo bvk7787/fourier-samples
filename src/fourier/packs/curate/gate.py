@@ -454,8 +454,8 @@ def _gate_belongs(r, cfg) -> bool:
 
 
 class _Seen(dict):
-    """The byte hashes (and, in another, the content keys) a category's selection has taken:
-    {key: the sample id that took it}, so a copy met later names the file it repeats."""
+    """The byte hashes a category's selection has taken: {file hash: the sample id that took
+    it}, so a byte-identical copy met later names the file it repeats (_twin)."""
 
     def add(self, h, sid=None):
         self.setdefault(h, sid)
@@ -486,7 +486,7 @@ def _readmit_gated(rec, held, floor, category, support, id2row, seen_hash, seen_
         ck = _content_key(pack, r.filename, r.duration_s)
         if ck in seen_ck:
             continue
-        seen_ck.add(ck, r.id)
+        seen_ck.add(ck)
         if r.file_hash:
             seen_hash.add(r.file_hash, r.id)
         if is_nameable_vendor(r.rel_path, r.path):
@@ -686,7 +686,7 @@ def _gate_setup(g: _Gate) -> None:
     g.misfiled = _misfiled_index(misfiled_map(), g.emb_n, g.id2row)
     g.prev_here = set().union(*_previous_families(category).values()) \
         if category and _previous_families(category) else set()
-    g.rec, g.seen_hash, g.seen_ck, g.fm = [], _Seen(), _Seen(), set()
+    g.rec, g.seen_hash, g.seen_ck, g.fm = [], _Seen(), set(), set()
     g.held = []                  # (score margin, row, pack, rel): gated by CLAP alone (the floor)
     g.phrases_on = PHRASES_CATEGORY in CATEGORIES
     # Keeps pinned here go first, so an unpinned byte-identical or content twin can't
@@ -937,7 +937,7 @@ def _kit_file_too_long(g: _Gate, r, rel, pack, cap, rest) -> None:
     p = copy.copy(g)
     p.stats, p.why, p.gate_scores, p.lift_cap = dict(g.stats), None, {}, True
     p.rec, p.held, p.kit_long = [], list(g.held or ()), []
-    p.seen_hash, p.seen_ck, p.fm = _Seen(g.seen_hash), _Seen(g.seen_ck), set(g.fm)
+    p.seen_hash, p.seen_ck, p.fm = _Seen(g.seen_hash), set(g.seen_ck), set(g.fm)
     if rest(p, r, rel, pack):
         return
     d = _mkrec(r, pack, rel, g.category, g.support, g.id2row)
@@ -1191,17 +1191,19 @@ def _out_as_silent(g: _Gate, r) -> bool:
 
 def _copy_of_seen(g: _Gate, r, pack) -> bool:
     """A byte copy or content twin of a row already in the pool is out; otherwise the row's
-    hash and content key are marked seen (and its pack, if a nameable vendor's)."""
+    hash and content key are marked seen (and its pack, if a nameable vendor's). A file rated
+    Keep here is never out as a copy: two Keeps on one recording both stay."""
     stats, seen_hash, seen_ck = g.stats, g.seen_hash, g.seen_ck
-    if r.file_hash and r.file_hash in seen_hash:
+    kept = g.category is not None and (g.pins or {}).get(r.path) == g.category
+    if r.file_hash and r.file_hash in seen_hash and not kept:
         _twin(r, seen_hash, stats, g.out)
         return True
     ck = _content_key(pack, r.filename, r.duration_s)
-    if ck in seen_ck:
+    if ck in seen_ck and not kept:
         stats["twins"] += 1
-        g.out(r, "twins", None if seen_ck[ck] is None else [why_log.EDITION, seen_ck[ck]])
+        g.out(r, "twins")
         return True
-    seen_ck.add(ck, r.id)
+    seen_ck.add(ck)
     if r.file_hash:
         seen_hash.add(r.file_hash, r.id)
     if is_nameable_vendor(r.rel_path, r.path):

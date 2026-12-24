@@ -1244,6 +1244,12 @@ def set_ratings(master_dir, rated, store_path=None, source="cli"):
         R[t["src"]] = dict(verdict=v, category=t["category"], family=t.get("family"),
                            out=os.path.join(t["category"], t["out"]) if t["out"] else None, master=MANUAL_STAMP,
                            rated_at=now, source=source, via=None, rated_in=stamp)
+        if old.get("verdict") == v and not t["out"]:
+            # (the same rating again on a file outside the master isn't news: a Keep a build lost
+            # stays lost to verify, and a Drop keeps the slot it left)
+            R[t["src"]].update({k: old[k] for k in ("rated_in", "out") if k in old and old.get("category") == t["category"]})
+            if v == "drop":
+                R[t["src"]]["category"] = old.get("category")
         if tgt and tgt != t["category"]:
             R[t["src"]]["target"] = tgt
         if scope == "set":

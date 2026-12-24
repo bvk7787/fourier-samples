@@ -196,9 +196,6 @@ def check_ratings(m: Master):
     # (a Keep given since this build on a sound it left out waits for the next one)
     waiting = m.pending & set(lost)
     lost = {p: c for p, c in lost.items() if p not in waiting}
-    # two Keeps on one recording: the master holds it once, by either
-    same = _held_by_another_keep(m, lost, held) if lost else set()
-    lost = {p: c for p, c in lost.items() if p not in same}
     gone = {}
     if lost:
         from ..ratings import missing_keeps
@@ -209,33 +206,6 @@ def check_ratings(m: Master):
     if gone:
         yield Result(WARN, "Keeps whose source is gone (moved or deleted; `fourier review rate <name> clear` "
                            "removes the rating)", "; ".join(os.path.basename(p) for p in sorted(gone)))
-
-
-def _held_by_another_keep(m: Master, lost, held) -> set:
-    """The lost Keeps this build left out as a copy of a file that is itself rated Keep and in
-    its category: the why log says which file each repeats (why_log.repeats)."""
-    if m.session is None:
-        return set()
-    from sqlalchemy import select
-
-    from ...db.models import Sample
-    ids = {p: i for i, p in m.session.execute(select(Sample.id, Sample.path).where(Sample.path.in_(sorted(lost))))}
-    docs: dict = {}
-    out = set()
-    for src, cat in lost.items():
-        sid, c = ids.get(src), cat
-        for _step in range(5):                   # (a copy's keeper may be a copy in turn)
-            if c not in docs:
-                docs[c] = why_log.read(m.root, c) or {}
-            sid = why_log.repeats(docs[c], sid) if sid is not None else None
-            path = (m.sample_paths({sid}) or {}).get(sid) if sid is not None else None
-            if path is None or path not in m.pins:
-                break
-            c = m.pins[path]
-            if (path, c) in held:
-                out.add(src)
-                break
-    return out
 
 
 def check_why(m: Master):

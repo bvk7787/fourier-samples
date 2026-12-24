@@ -137,6 +137,33 @@ def test_a_whole_library_path_is_that_file(lib, monkeypatch):
                                                   if t["path"].endswith("Tone_Kick_02.wav") else t for t in real(d)])
     r = _cli("rate", "Kit/round/Tone Kick 02.wav", "drop", "--from", str(m))
     assert r.exit_code == 0 and drop_set(store) == {f"{ROOT}/Kit/round/Tone Kick 02.wav"}, r.output
+    # ... also when a byte copy of it carries the rating
+    monkeypatch.setattr(R, "rateable", lambda d: [dict(t, short="Big/Two/Encore.wav")
+                                                  if t["path"].endswith("Tone_Kick_02.wav") else t for t in real(d)])
+    assert _cli("rate", "One/Again.wav", "keep", "--from", str(m)).exit_code == 0
+    assert _cli("rate", "Two/Encore.wav", "drop", "--from", str(m)).exit_code == 0
+    assert f"{ROOT}/One/Again.wav" in drop_set(store) and f"{LIB}/Tone Kick 02.wav" not in drop_set(store)
+
+
+def test_the_same_rating_again_isnt_news(lib):
+    """A Keep a build lost, rated again, is still owed to verify; a Drop keeps the slot it left."""
+    from fourier.packs.ratings import pending_keeps, save_store
+    m, store = lib
+    stamp = "2000-01-01T00:00:00Z"
+    a, q = f"{ROOT}/Acme/Breaks/Zorbl Loop 07.wav", f"{ROOT}/Qzv/Again/Qzv Loop.wav"
+    assert _cli("rate", "Zorbl Loop 07", "keep", "--from", str(m)).exit_code == 0
+    assert pending_keeps(stamp, store) == {a}
+    st = load_store(store)
+    st["ratings"][a]["rated_in"] = "1999-01-01T00:00:00Z"
+    st["ratings"][q] = {"verdict": "drop", "category": "DRUMLOOPS", "out": "DRUMLOOPS/f/Qzv.wav"}
+    save_store(st, store)
+    assert _cli("rate", "Zorbl Loop 07", "keep", "--from", str(m)).exit_code == 0
+    assert _cli("rate", "Qzv Loop", "drop", "--from", str(m)).exit_code == 0
+    assert pending_keeps(stamp, store) == set()
+    assert load_store(store)["ratings"][q]["category"] == "DRUMLOOPS"
+    # a Keep somewhere else is news
+    assert _cli("rate", "Zorbl Loop 07", "keep", "--to", "FX", "--from", str(m)).exit_code == 0
+    assert pending_keeps(stamp, store) == {a}
 
 
 def test_never_in_refuses_what_the_gate_leaves_out_despite_a_keep(monkeypatch):

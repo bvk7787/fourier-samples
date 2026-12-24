@@ -283,3 +283,16 @@ def test_a_folder_that_loses_a_copy_picks_again(tmp_path):
     line = why_log.describe("copy", 11, {"category": "TOMS"}, name_of=lambda i: f"#{i}",
                             place_of=lambda i: "TOMS/low/Qxvwz Vq 4.wav")
     assert "shorter cut" in line and "TOMS/low/Qxvwz Vq 4.wav" in line
+
+
+@pytest.mark.acceptance("A27")
+def test_one_recording_kept_in_two_categories_stays_in_both(monkeypatch):
+    from fourier.packs.curate import copies as C
+    a, b, c = ("/lib/SampleLibrary/Acme/Loops/Zorbl.wav", "/lib/SampleLibrary/Qzv/Riffs/Hum.wav",
+               "/lib/SampleLibrary/Qzv/FX/Drone.wav")
+    results = [("DRUMLOOPS", {}, [{"src": a}]), ("PHRASES", {}, [{"src": b}]), ("FX", {}, [{"src": c}])]
+    monkeypatch.setattr(C, "_copy_vectors", lambda srcs: {})
+    monkeypatch.setattr(C, "_cross_copy_pairs", lambda members, vecs: [(0, 1), (1, 2)])
+    keep = lambda pins: C._cross_copies(results, pins=pins)[0]
+    assert keep({a: "DRUMLOOPS", b: "PHRASES"}) == {"FX": {c: ("DRUMLOOPS", a)}}
+    assert set(keep({b: "PHRASES"})) == {"DRUMLOOPS", "FX"}                      # one Keep: as before

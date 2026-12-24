@@ -107,7 +107,7 @@ def test_select_records_dedup_and_noise_filter():
     assert stats["twins"] == 1
     # the aif collapsed into its twin; the snare isn't a previous build's file (noise words
     # are recorded for those only)
-    assert why == {"twins": {2: ["edition", 1]}}
+    assert why == {"twins": {2: None}}
 
 
 def test_unknown_category_raises():

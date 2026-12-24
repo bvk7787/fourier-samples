@@ -30,6 +30,7 @@ class Library:
         self.master_dir, self._targets, self._held = master_dir, targets, None
         self._filled: set = set()               # the categories the master holds files in
         self._rated: set = set()                # the sources with a stored rating
+        self.exact = False                      # the last find's query was a whole path
         self._routes: tuple | None = None
         self._scope: Any = None
         self.session: Any = None
@@ -49,7 +50,7 @@ class Library:
         and copies of each other are one target (the one rated before, if any), so a rating
         lands on what a build reads and two can't disagree over the same bytes.
         ValueError, in one line, when the database can't be read."""
-        q = (query or "").strip()
+        q, self.exact = (query or "").strip(), False
         try:
             if not q or not self._open():
                 return []
@@ -65,7 +66,7 @@ class Library:
             if there:
                 out.setdefault(there["src"], there)
                 continue
-            rated = next((x for x in same if x.path in self._rated), None)
+            rated = next((x for x in [r, *same] if x.path in self._rated), None)
             if rated or MIRROR_ROOT_RE.search(_rel(r)):
                 r = rated or next((x for x in same if not MIRROR_ROOT_RE.search(_rel(x))), r)
             out.setdefault(r.file_hash or r.path, dict(
@@ -94,6 +95,7 @@ class Library:
         got = self.session.execute(_not_missing(self.session, _COLS.where(or_(
             Sample.path.in_({q, absq}), Sample.rel_path == q)))).all()
         if got:
+            self.exact = True
             return got
         # LIKE takes more than the query does (a space, an underscore or a letter SQLite doesn't
         # fold stands for any text); what a master file's name would match on is then kept
@@ -140,10 +142,10 @@ def lookup(lib: Library, query, targets) -> list:
     got = find_rateable(lib.master_dir, query, targets)
     if got and "/" in q and not any(q in (t["path"], t["src"], *t["also"]) for t in got):
         try:
-            exact = [t for t in lib.find(query) if t["short"] == q]
+            found = lib.find(query)
         except ValueError:                  # (the master's own files need no database)
-            exact = []
-        got = exact or got
+            found = []
+        got = found if found and lib.exact else got
     return got or lib.find(query)
 
 

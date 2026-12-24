@@ -575,7 +575,7 @@ def _copy_winner(group, pins=None):
 def _cross_copies(results, skip=(), pins=None):
     """({category: {source dropped: (category kept, source kept)}}, the vectors read): one
     recording that two categories picked under two names stays in one (_cross_copy_pairs,
-    _copy_winner). skip: (category, source) pairs already on their way out."""
+    _copy_winner), and in any other where that file is rated Keep. skip: (category, source) pairs already on their way out."""
     members = sorted({(c, e["src"]) for c, _s, es in results for e in es or []
                       if e.get("src") and (c, e["src"]) not in skip})
     if CROSS_COPY_COS >= 1.0 or len(members) < 2:
@@ -598,7 +598,7 @@ def _cross_copies(results, skip=(), pins=None):
     for g in groups.values():
         win = _copy_winner(g, pins)
         for c, src in g:
-            if (c, src) != win:
+            if (c, src) != win and (pins or {}).get(src) != c:
                 out.setdefault(c, {})[src] = win
     return out, vecs
 
