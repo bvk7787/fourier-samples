@@ -334,7 +334,7 @@ def _has(out, text):
     return "".join(text.split()) in "".join(out.split())
 
 
-@pytest.mark.acceptance("A4", "A5", "A8", "A9", "A10", "A11", "A12", "A14", "A16")
+@pytest.mark.acceptance("A4", "A5", "A8", "A9", "A10", "A11", "A12", "A14", "A16", "A28")
 @pytest.mark.slow
 def test_a_first_run_with_sononym_without_live(box):
     b = box
@@ -459,6 +459,13 @@ def test_a_first_run_with_sononym_without_live(box):
     b.run("build", "--all", "--no-scan")
     after = picks()
     assert kick not in after and after[snare][0] == "CLAPS", (after.get(kick), after.get(snare))
+    # a sound the last build left out (that Drop) can be rated too: a Keep brings it in
+    out = _flat(b.run("review", "rate", kick, "keep"))
+    assert "the next build puts it in KICKS" in out, out
+    assert "the next `fourier build` puts it in KICKS" in _flat(b.run("why", kick))
+    b.run("build", "--all", "--no-scan")
+    after = picks()
+    assert after[kick][0] == "KICKS" and after[snare][0] == "CLAPS", (after.get(kick), after.get(snare))
     # a release never changes: a master that fails verify isn't published, and the next
     # publish cuts v2 beside v1
     v1 = b.user / "Music" / "Fourier" / "releases" / "v1"

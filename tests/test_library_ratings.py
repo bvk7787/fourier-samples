@@ -1,0 +1,179 @@
+"""Rating a sound the master doesn't hold: `review rate` and `review import` find it in the
+scanned library, and the next build follows."""
+from __future__ import annotations
+
+import json
+import re
+
+import pytest
+
+from fourier.packs import library_ratings as LR
+from fourier.packs import why as W
+from fourier.packs import why_log
+from fourier.packs.ratings import MANUAL_STAMP, drop_set, keep_pins, load_store, scorecard
+from test_ratings_without_live import LIB, _cli, _master
+
+ROOT = "/lib/SampleLibrary"
+# (library path, seconds, hash, the last build's home)
+FILES = [("Northwind/Pack One/Tone Kick 01.wav", 0.5, "k1", "KICKS"),        # the master holds it
+         ("Mirror/Tone Kick copy.wav", 0.5, "k1", None),                     # a byte copy of it
+         ("Acme/Breaks/Zorbl Loop 07.wav", 5.8, "z7", "DRUMLOOPS"),
+         ("Acme/Breaks/Zorbl Loop 08.wav", 5.8, "z8", None),                 # no home
+         ("Acme/Breaks/Zorbl_100% Loop.wav", 5.8, "zp", "DRUMLOOPS"),
+         ("Qzv/Again/Qzv Loop.wav", 4.0, "q1", "DRUMLOOPS"),
+         ("Mirror/Qzv Loop.wav", 4.0, "q1", None),                           # a copy, in a mirror folder
+         ("Acme/Impulse Responses/Hall Zorbl.wav", 2.0, "ir", None),
+         ("Acme/Long/Zorbl Field.wav", 75.0, "lg", "FX")]
+
+
+@pytest.fixture
+def lib(tmp_path, monkeypatch):
+    from fourier.db import session as sess
+    from fourier.db.models import MissingFile, Sample
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "fhome"))
+    monkeypatch.setattr(LR, "MIRROR_ROOT_RE", re.compile(r"^Mirror/"))
+    monkeypatch.setattr(sess, "_engine", None)
+    monkeypatch.setattr(sess, "_SessionLocal", None)
+    (tmp_path / "fhome").mkdir()
+    sess.init_db(tmp_path / "fhome" / "library.db")
+    m = _master(tmp_path / "master")
+    man = json.loads((m / "manifest.json").read_text())
+    for c in ("DRUMLOOPS", "PHRASES", "FX", "CLAPS"):
+        man["categories"][c] = {"entries": [{"family": "f", "out": f"f/{c}.wav", "src": f"{ROOT}/V/{c}.wav"}]}
+    (m / "manifest.json").write_text(json.dumps(man))
+    with sess.session_scope() as s:
+        for i, (rel, dur, h, _home) in enumerate(FILES, 1):
+            s.add(Sample(id=i, path=f"{ROOT}/{rel}", rel_path=rel, filename=rel.split("/")[-1],
+                         duration_s=dur, file_hash=h))
+        s.add(Sample(id=99, path=f"{ROOT}/Acme/Gone/Zorbl Gone.wav", rel_path="Acme/Gone/Zorbl Gone.wav",
+                     filename="Zorbl Gone.wav", duration_s=1.0, file_hash="gone"))
+        s.flush()
+        s.add(MissingFile(sample_id=99, path=f"{ROOT}/Acme/Gone/Zorbl Gone.wav"))
+    why_log.write_routes(m, {i: ["votes", home] for i, (_r, _d, _h, home) in enumerate(FILES, 1) if home})
+    why_log.stamp_routes(m, "2000-01-01T00:00:00Z")
+    yield m, str(tmp_path / "fhome" / "ratings.json")
+    if sess._engine is not None:
+        sess._engine.dispose()
+
+
+def _find(m, q):
+    with LR.Library(str(m)) as x:
+        return [(t["path"], t["category"]) for t in x.find(q)]
+
+
+def test_a_query_finds_library_files_as_it_finds_the_masters(lib):
+    m, _ = lib
+    loop = ("Acme/Breaks/Zorbl Loop 07.wav", "DRUMLOOPS")
+    assert _find(m, f"{ROOT}/{loop[0]}") == _find(m, loop[0]) == _find(m, "zorbl_loop 07") == [loop]
+    assert [p for p, _c in _find(m, "Zorbl Loop")] == [loop[0], "Acme/Breaks/Zorbl Loop 08.wav"]
+    assert _find(m, "100% loop") == [("Acme/Breaks/Zorbl_100% Loop.wav", "DRUMLOOPS")]     # % is a %
+    assert _find(m, "Zorbl%07") == [] and _find(m, "  ") == [] and _find(m, "Zorbl Gone") == []
+    # a byte copy of a file the master holds is that file; one in a mirror folder, its original
+    assert _find(m, "Tone Kick copy") == [("KICKS/round/Tone_Kick_01.wav", "KICKS")]
+    assert _find(m, "Mirror/Qzv Loop.wav") == _find(m, "Qzv Loop") == [("Qzv/Again/Qzv Loop.wav", "DRUMLOOPS")]
+
+
+@pytest.mark.acceptance("A28")
+def test_a_keep_on_a_file_outside_the_master_is_a_pin_for_the_next_build(lib):
+    m, store = lib
+    r = _cli("rate", "Zorbl Loop 07", "keep", "--from", str(m))
+    assert r.exit_code == 0 and "the next build puts it in DRUMLOOPS" in r.output, r.output
+    r = _cli("rate", "Zorbl Loop 08", "keep", "--from", str(m))
+    assert r.exit_code == 2 and "keep --to CATEGORY" in r.output
+    r = _cli("rate", "Zorbl Loop 08", "keep", "--to", "phrases", "--from", str(m))
+    assert r.exit_code == 0 and "the next build puts it in PHRASES" in r.output, r.output
+    r = _cli("rate", "Qzv Loop", "drop", "--from", str(m))
+    assert r.exit_code == 0 and "every build leaves it out" in r.output, r.output
+    a, b, q = (f"{ROOT}/{p}" for p in ("Acme/Breaks/Zorbl Loop 07.wav", "Acme/Breaks/Zorbl Loop 08.wav",
+                                       "Qzv/Again/Qzv Loop.wav"))
+    assert keep_pins(store) == {a: "DRUMLOOPS", b: "PHRASES"} and drop_set(store) == {q}
+    got = load_store(store)["ratings"][a]
+    assert (got["out"], got["family"], got["master"]) == (None, None, MANUAL_STAMP)
+    # nothing is lost: this master was built before the ratings
+    assert scorecard(str(m), store)["totals"]["keeps_lost"] == 0
+    assert "puts it in DRUMLOOPS" in W._pending(got, []) and W._pending(got, ["DRUMLOOPS"]) is None
+    assert _cli("rate", "Zorbl Loop 07", "clear", "--from", str(m)).exit_code == 0
+    assert keep_pins(store) == {b: "PHRASES"}
+
+
+@pytest.mark.acceptance("A28")
+def test_a_keep_no_build_could_follow_is_refused(lib):
+    m, store = lib
+    for args, why in ((("Hall Zorbl", "keep", "--to", "FX"), "impulse response"),
+                      (("Zorbl Field", "keep"), "over the 60 s limit"),
+                      (("Zorbl Loop 07", "misfiled", "--to", "PHRASES"), "isn't in the master"),
+                      (("Zorbl Loop 07", "keep", "--to", "NOWHERE"), "no category 'NOWHERE'"),
+                      (("Zorbl Loop 07", "keep", "--to", "TOMS"), "the master has no TOMS"),
+                      (("Zorbl Loop 07", "drop", "--to", "FX"), "goes with misfiled")):
+        r = _cli("rate", *args, "--from", str(m))
+        assert r.exit_code == 2 and why in " ".join(r.output.split()), r.output
+    r = _cli("rate", "nothing like it", "keep", "--from", str(m))
+    assert r.exit_code == 1 and "fourier tools scan" in " ".join(r.output.split())
+    assert load_store(store)["ratings"] == {}
+
+
+def test_never_in_refuses_what_the_gate_leaves_out_despite_a_keep(monkeypatch):
+    """The refusals mirror curate.gate._out_as_file: each leaves a pinned row out there too."""
+    from types import SimpleNamespace as NS
+
+    from fourier.packs import curate_config as CC
+    from fourier.packs.curate import gate
+    monkeypatch.setitem(CC.CATEGORIES["DRUMLOOPS"], "path_exclude", re.compile("zorblstep", re.I))
+    monkeypatch.setattr("fourier.packs.rules.style_excluded", lambda rel, ex: (ex.findall(rel) or [None])[0])
+    monkeypatch.setattr(gate, "style_excluded", lambda rel, ex: (ex.findall(rel) or [None])[0])
+    for rel, dur, out in (("Acme/Impulse Responses/Hall.wav", 2.0, True), ("Acme/L/Field.wav", 61.0, True),
+                          ("Acme/Zorblstep/Loop.wav", 4.0, True), ("Acme/Breaks/Loop.wav", 4.0, False)):
+        path = f"{ROOT}/{rel}"
+        g = NS(cfg=CC.CATEGORIES["DRUMLOOPS"], category="DRUMLOOPS", pins={path: "DRUMLOOPS"}, stats={}, prev={},
+               out=lambda *a: None, out_prev=lambda *a: None, id2row={1: 0}, noise=re.compile("(?!)"),
+               mirrors=(), soft=False, use_home=False, homes={}, set_peak={})
+        row = NS(id=1, path=path, rel_path=rel, filename=rel.split("/")[-1], duration_s=dur, is_clipped=True,
+                 peak_db=-1.0)
+        assert gate._out_as_file(g, row) is out, rel
+        assert bool(LR.never_in(dict(src=path, short=rel, duration_s=dur), "DRUMLOOPS")) is out, rel
+
+
+def test_a_csv_rates_files_in_and_outside_the_master(lib, tmp_path):
+    m, store = lib
+    f = tmp_path / "r.csv"
+    f.write_text("path,rating,category\n"
+                 "Tone Snare 01,keep,\n"
+                 "Acme/Breaks/Zorbl Loop 07.wav,keep,\n"
+                 "Acme/Breaks/Zorbl Loop 08.wav,keep,DRUMLOOPS\n"
+                 "Qzv Loop,drop,\n"
+                 "Mirror/Qzv Loop.wav,drop,\n"                      # the same recording: counts once
+                 "Hall Zorbl,keep,FX\n"                             # refused, with its reason
+                 "Tone Kick 01,keep,CLAPS\n")                       # the master holds it
+    r = _cli("import", str(f), "--from", str(m))
+    flat = " ".join(r.output.split())
+    assert r.exit_code == 1 and "rated 4 files (3 keep, 1 drop, 0 misfiled); 2 rows skipped" in flat, r.output
+    assert "impulse response" in flat and "the master holds it" in flat
+    assert keep_pins(store) == {f"{LIB}/Tone Snare 01.wav": "SNARES",
+                                f"{ROOT}/Acme/Breaks/Zorbl Loop 07.wav": "DRUMLOOPS",
+                                f"{ROOT}/Acme/Breaks/Zorbl Loop 08.wav": "DRUMLOOPS"}
+    f.write_text("path,rating,category\nZorbl Loop 07,keep,\nZorbl Loop 07,keep,PHRASES\n")
+    r = _cli("import", str(f), "--from", str(m))
+    assert r.exit_code == 2 and "rate the same file differently" in " ".join(r.output.split())
+
+
+def test_a_drop_no_build_ever_filed_is_read_everywhere(lib):
+    """Its category is None: the store, the scorecard and the reach over ratings take it."""
+    from fourier.packs.curate.reach import _rating_reach
+    m, store = lib
+    assert _cli("rate", "Zorbl Loop 08", "drop", "--from", str(m)).exit_code == 0
+    src = f"{ROOT}/Acme/Breaks/Zorbl Loop 08.wav"
+    assert load_store(store)["ratings"][src]["category"] is None and drop_set(store) == {src}
+    assert scorecard(str(m), store)["totals"]["rated"] == 0
+    assert _cli("score", "--from", str(m)).exit_code == 0
+    assert src in _rating_reach().drops
+
+
+def test_a_database_that_cant_be_read_is_one_line(lib, monkeypatch):
+    m, _ = lib
+
+    def broken(self, q):
+        raise RuntimeError("no such column: zorbl\nmore")
+    monkeypatch.setattr(LR.Library, "_rows", broken)
+    r = _cli("rate", "Zorbl Loop 07", "keep", "--from", str(m))
+    assert r.exit_code == 1 and "can't be read (no such column: zorbl)" in " ".join(r.output.split())
+    assert "Traceback" not in r.output and "more" not in r.output

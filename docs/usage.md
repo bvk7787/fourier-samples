@@ -319,7 +319,7 @@ each.
 
 ## Listening and rating
 
-Rate the master's files and every later build follows: a **Keep** stays, a **Drop** goes, and a
+Rate a file and every later build follows: a **Keep** stays, a **Drop** goes, and a
 **Misfiled** moves to the category you name. Every way of rating writes `~/.fourier/ratings.json`.
 
 From the command line:
@@ -328,6 +328,7 @@ From the command line:
 fourier review rate "Kick 01" keep                       # a name, a library path or KICKS/family/file.wav
 fourier review rate "Snare Tight 03" misfiled --to CLAPS
 fourier review rate "Pad C3" drop --set                  # every note of the instrument
+fourier review rate "Acme/Breaks/Loop 07.wav" keep --to DRUMLOOPS     # a file the master doesn't hold
 fourier review rate "Kick 01" clear
 fourier review import ratings.csv                        # columns: path (or name), rating, category, scope
 fourier review queue                                     # the files whose rating teaches most, in <master>/_REVIEW
@@ -336,8 +337,10 @@ fourier review score                                     # a build against your 
 
 A rating covers its file's byte copies and editions (a `.wav` and its `.aif`, a pack shipped
 twice) and follows the file by content through a renamed folder. A drop covers one note of a
-multisample set unless `--set`. `review import` reads UTF-8 CSV (Excel's "CSV UTF-8") and lists
-the rows it couldn't match.
+multisample set unless `--set`. A file the master doesn't hold can be rated too, once it's scanned
+(`fourier tools scan`): a Keep joins the next build in the category the last one filed it under, or
+the one `--to` (in a CSV, `category`) names, and a Drop stays out. `review import` reads UTF-8 CSV
+(Excel's "CSV UTF-8") and lists the rows it couldn't match.
 
 With Ableton Live you can tag files in its browser instead (`Fourier|Keep`, `Fourier|Drop`,
 `Fourier|Misfiled`, `Fourier|Move-CLAPS`). `fourier review ratings` and every build harvest the

@@ -475,7 +475,8 @@ def scorecard(master_dir, store_path=None):
     for src, r in R.items():
         v, now_cat = r["verdict"], present.get(src)
         if now_cat is None:
-            if v == "keep":
+            # (a Keep given since this build on a sound it left out isn't lost: the next one adds it)
+            if v == "keep" and (r.get("out", "") is not None or _rated_before(r, stamp)):
                 row(r["category"])["keeps_lost"] += 1
             continue
         if v == "misfiled" and now_cat != r["category"]:
@@ -1200,10 +1201,11 @@ def find_rateable(master_dir, query, targets=None):
 @locks_store
 def set_ratings(master_dir, rated, store_path=None, source="cli"):
     """Store ratings given without Live: rated is [(target, verdict, move_to[, scope])] with
-    targets from rateable(). Each is stored as a harvested tag would be (keyed by source path,
-    with its category, family and master path), so builds, `review score`, `queue` and
-    `misfiles` read it the same way; its `master` is MANUAL_STAMP, so a harvest never
-    clears it. move_to (misfiled only) is the category the file belongs in; scope "set" (drop
+    targets from rateable(), or library_ratings.aim() for a sound the master doesn't hold (its
+    `out` is None, and a Drop's category too when no build filed it). Each is stored as a
+    harvested tag would be (keyed by source path, with its category, family and master path), so
+    builds, `review score`, `queue` and `misfiles` read it the same way; its `master` is
+    MANUAL_STAMP, so a harvest never clears it. move_to (misfiled only) is the category the file belongs in; scope "set" (drop
     or misfiled) gives the rating to the file's whole set (SCOPES)."""
     stamp = _manifest(master_dir).get("generated") or ""
     store = load_store(store_path)
@@ -1227,7 +1229,7 @@ def set_ratings(master_dir, rated, store_path=None, source="cli"):
                 raise ValueError(f"no category {move_to!r}")
         old = R.get(t["src"]) or {}
         R[t["src"]] = dict(verdict=v, category=t["category"], family=t.get("family"),
-                           out=os.path.join(t["category"], t["out"]), master=MANUAL_STAMP,
+                           out=os.path.join(t["category"], t["out"]) if t["out"] else None, master=MANUAL_STAMP,
                            rated_at=now, source=source, via=None, rated_in=stamp)
         if tgt and tgt != t["category"]:
             R[t["src"]]["target"] = tgt
@@ -1256,10 +1258,12 @@ def _csv_text(csv_path) -> str:
 
 
 def read_ratings_csv(csv_path, master_dir):
-    """Rows of a ratings CSV matched to the master's files: (rated, skipped) where rated is
+    """Rows of a ratings CSV matched to the master's files, else to the library's
+    (library_ratings.Library): (rated, skipped) where rated is
     [(target, verdict, move_to, scope)] and skipped [(line, value, why)]. Columns (a header
     row, any order, case aside): `path` or `name` (what `review rate` takes), `rating` (keep,
-    drop or misfiled), an optional `category` (misfiled: the category it belongs in) and an
+    drop or misfiled), an optional `category` (misfiled: the category it belongs in; keep, for a
+    file outside the master: the one to keep it in) and an
     optional `scope` (drop or misfiled: `set` for the file's whole set, else `file`).
     Saved as UTF-8 (with or without a BOM), with any line endings.
     Rows that rate one file twice alike count once; rows that rate it differently are a
@@ -1279,7 +1283,16 @@ def read_ratings_csv(csv_path, master_dir):
         rows = []
         for r in reader:
             rows.append((reader.line_num, r))
+    from .library_ratings import Library
     targets = rateable(master_dir)
+    with Library(master_dir, targets) as lib:
+        return _match_rows(csv_path, rows, name_col, rating_col, cat_col, scope_col,
+                           lambda q: find_rateable(master_dir, q, targets) or lib.find(q))
+
+
+def _match_rows(csv_path, rows, name_col, rating_col, cat_col, scope_col, find):
+    """read_ratings_csv's rows, each matched by find(query)."""
+    from .library_ratings import aim
     rated, skipped, seen = [], [], {}
     lines: dict = {}                  # the lines that rated each file, and what they said
     for line, r in rows:
@@ -1292,8 +1305,8 @@ def read_ratings_csv(csv_path, master_dir):
         if v not in VERDICTS:
             skipped.append((line, q, f"rating {v or '(empty)'!r}: one of {', '.join(VERDICTS)}"))
             continue
-        if to and v != "misfiled":
-            skipped.append((line, q, f"a category goes with misfiled, not {v}"))
+        if to and v == "drop":
+            skipped.append((line, q, "a category goes with misfiled, not drop"))
             continue
         if to and _category_named(to) is None:
             skipped.append((line, q, f"no category {to!r}"))
@@ -1304,20 +1317,29 @@ def read_ratings_csv(csv_path, master_dir):
         if scope == "set" and v == "keep":
             skipped.append((line, q, "scope set goes with drop or misfiled, not keep"))
             continue
-        hits = find_rateable(master_dir, q, targets)
+        hits = find(q)
         if not hits:
-            skipped.append((line, q, "no file in the master matches"))
+            skipped.append((line, q, "no file in the master or the scanned library matches"))
             continue
         if len(hits) > 1:
             skipped.append((line, q, f"matches {len(hits)} files ({', '.join(h['path'] for h in hits[:3])}"
                                      f"{', ...' if len(hits) > 3 else ''}); give its path"))
             continue
-        key = (hits[0]["src"], hits[0]["category"])
-        said = (v, _category_named(to) if to else None, scope or "file")
-        lines.setdefault(key, []).append((line, said, hits[0]["path"]))
+        if to and v == "keep" and not hits[0].get("library"):
+            skipped.append((line, q, "a category goes with misfiled, not keep: the master holds it"))
+            continue
+        try:
+            hit, to = aim(hits[0], v, to or None)
+        except ValueError as e:
+            skipped.append((line, q, str(e)))
+            continue
+        key = hit["src"] if hit.get("library") else (hit["src"], hit["category"])
+        named = hit["category"] if hit.get("library") and v == "keep" else _category_named(to) if to else None
+        said = (v, named, scope or "file")
+        lines.setdefault(key, []).append((line, said, hit["path"]))
         if key not in seen:                   # the same rating again counts once
             seen[key] = len(rated)
-            rated.append((hits[0], v, to or None, scope or None))
+            rated.append((hit, v, to or None, scope or None))
     clash = [ls for ls in lines.values() if len({said for _l, said, _p in ls}) > 1]
     if clash:
         def what(said):

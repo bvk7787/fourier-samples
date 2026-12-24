@@ -47,3 +47,4 @@ What a musician hears, or can check, in the curated set. The numbers are the cod
 | A25 | A loop is brought up to -20 dBFS RMS where it can be: raised by at most 18 dB, limited by at most 3 dB, never over -1 dBFS. | tests |
 | A26 | No folder holds more than 120 files, and a category keeps to 12 folders, apart from the drum loops and phrases, which take a folder per tempo range. | tests |
 | A27 | A file rated Keep stays where it was rated at every build, even as a copy, a second note of its set on one C or past its folder's share; only the hard limits in principle 4 override it. The 120-file folder cap is a hard limit too: verify fails a folder over it, Keeps included. | tests |
+| A28 | A sound the last build left out can be rated: Keep brings it into the next build, in the category its routing gave it or the one you name, and Drop keeps it out. A Keep no build could follow is refused when it is given. | tests |
