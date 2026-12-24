@@ -3,9 +3,9 @@
 Two numbers for each loop of the pool, once you've rated enough of them:
 
 - `chance`: how likely you are to rate it 3 or 4, from the ratings of loops near its tempo, then
-  of its vendor, then of its pack. The tempo ranges share the budget by the sum over their
-  loops, so the room goes where you find ones you like (families._allocate_zones); inside a
-  folder the likelier loops go first.
+  of its vendor, then of its pack. The tempo ranges share the budget by the sum of these over their
+  loops, to ROOM_POWER so that many long shots don't add up to a range you like
+  (families._share_ranges). Inside a folder the likelier loops go first.
 - `lean`: how a small model of the sound (CLAP) ranks it. It only settles close calls, most where
   the ratings are split, and only when it ranks your own ratings well on packs it never saw.
 
@@ -32,6 +32,7 @@ from .gate import _mkrec, _spread_cap
 MIN_RATED, MIN_EACH = 60, 15    # rated files a category needs, and of them 3-4s and 1-2s, before this acts
 PULL = 4.0                      # a tempo, vendor or pack counts for itself once it has about this many ratings
 TEMPO_WIDTH = 0.12              # octaves: loops this far apart in tempo speak for each other at 60%
+ROOM_POWER = 1.5                # a loop's weight in the shares is its chance to this power: more room for the likely
 MODEL_PARTS, MODEL_RIDGE = 12, 30.0
 MODEL_PASS, MODEL_PAIRS = 0.60, 100     # the share of close-tempo pairs it must rank right, and the fewest pairs
 
@@ -138,7 +139,8 @@ def _facts(r):
 
 
 def read_ratings(rec, rated, stars, emb_n, budget):
-    """Set `chance`, `weight` (the chance, less for a pack over its limit) and `lean` on the pool's
+    """Set `chance`, `weight` (what it counts for in the shares: the chance to
+    ROOM_POWER, less for a pack over its limit) and `lean` on the pool's
     records and return the log line, or None (and leave them out) when too little is rated. rated: records of the rated files; stars: their 1 to 4."""
     stars = np.asarray(stars, dtype=float)
     liked = stars >= 3
@@ -150,7 +152,7 @@ def read_ratings(rec, rated, stars, emb_n, budget):
     limit = pack_limit(packs, budget)
     for r, f, x in zip(rec, files, p):
         r["chance"] = round(float(x), 6)
-        r["weight"] = r["chance"] * (1.0 if f["pack"] is None else min(1.0, limit / packs[f["pack"]]))
+        r["weight"] = r["chance"] ** ROOM_POWER * (1.0 if f["pack"] is None else min(1.0, limit / packs[f["pack"]]))
     X = np.stack([emb_n[r["row"]] for r in rated]).astype(np.float64)
     with _limit_threads():
         share, pairs = model_test(X, stars, known)
