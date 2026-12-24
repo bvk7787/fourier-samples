@@ -242,7 +242,8 @@ fewer, nothing here acts.
 
 - Each loop gets a chance of being rated 3 or 4: from the ratings near its tempo, then its vendor's,
   then its pack's, each step starting from the one before until it has a few ratings of its own.
-- The tempo ranges share the budget by the sum of their loops' chances, in place of their size
+- The tempo ranges share the budget by the sum of their loops' chances to the power 1.5
+  (`ROOM_POWER`: many unlikely loops don't add up to a range you like), in place of their size
   (`_share_ranges`). Inside a range the previous build's files keep their folders, and between
   newcomers the likelier ones go first. A new 3 can so change a few more files than the place it takes.
 - A small model of the sound (CLAP) settles close calls, most where the ratings are split. Each rated

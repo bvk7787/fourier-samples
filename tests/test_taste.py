@@ -192,3 +192,16 @@ def test_a_build_gives_room_to_what_you_like_and_then_stays_put(monkeypatch, tmp
         assert set(again) == set(first) == set(build(list(again.values())))
     finally:
         sticky._PREV_FAMS.clear()
+
+
+def test_many_unlikely_loops_dont_add_up_to_a_range_you_like():
+    rated = [_rec(i, bpm=170.0 if i % 2 else 100.0, pack=f"P{i % 4}") for i in range(80)]
+    stars = [(4 if i % 20 != 1 else 2) if i % 2 else (4 if i % 8 == 0 else 2) for i in range(80)]
+    pool = [_rec(i, bpm=170.0 if i < 100 else 100.0, pack=f"P{i % 40}") for i in range(80, 480)]
+    X = np.random.default_rng(0).normal(size=(480, 8)).astype("float32")
+    taste.read_ratings(pool, rated, stars, X, 100)
+    fast, slow = ([r for r in pool if r["bpm"] == b] for b in (170.0, 100.0))
+    weigh = lambda rs, k: sum(r[k] for r in rs) / len(rs)
+    assert weigh(fast, "chance") > 0.8 and 0.15 < weigh(slow, "chance") < 0.4
+    # a likely loop counts for more than its chance says beside an unlikely one
+    assert weigh(fast, "weight") / weigh(slow, "weight") > 1.4 * weigh(fast, "chance") / weigh(slow, "chance")
