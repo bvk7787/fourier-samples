@@ -25,7 +25,7 @@ A parts bin's banks follow from the master alone, so the same master always give
 banks, and a set stops at its `banks` (99 at most, manual p.19). The rules, per channel role:
   break             each bank's breaks are DRUMLOOPS files (not tops loops) of one tempo, the one
                     their bars are counted at (bpm_bars), and one length in bars (break_bars),
-                    so choked channels swap in time and CV 2's cue set lands on one beat of
+                    so choked channels swap in time and CV 1's cue set lands on one beat of
                     both; the ones left over share a bank with the nearest tempo within NEAR
                     and of their length, else go alone. A template's `bands` keep only breaks
                     within them. Banks are in tempo order, and past the cap each tempo keeps
@@ -112,6 +112,7 @@ ROLE_LETTER = {"break": "B", "kick": "K", "snare": "S", "hat": "H", "clap": "L",
 SAMPLER_ROLES = ("wavetable", "chops", "phrase", "sung", "riser", "impact", "crash", "rec")
 LOOPS = ("none", "loop", "zigzag", "gate", "zigzag_gate")     # busy chunk loop_mode 0 to 4
 PANEL = ("level", "attack", "decay")    # panel 0 to 99, stored as 0 to 65535
+CV_JACKS = 7                     # CV 1 to 3 on the panel, 4 to 7 an Axon expander's four
 SHARED = ("layout", "cv")        # the file's keys every template draws on; any other is a template
 TEMPO = "{tempo}"                # in a bank name: the bank's tempo, "S174 03"
 KIT = "{kit}"                    # in a bank name: the bank's kit, "909 07" (kit_short)
@@ -184,7 +185,7 @@ class Template:
     set: str                    # the folder after "Set "
     bank: str                   # info.txt's name before the number; TEMPO is the bank's tempo
     channels: dict[int, dict]   # channel 1-8: {role, choke, flags, quant, filter, filter_frequency}
-    cv: dict[int, list[dict]]   # CV input 1-3: [{to: [channels], <param>: depth}]
+    cv: dict[int, list[dict]]   # CV input 1-7: [{to: [channels], <param>: depth}]
     scenes: bool = False        # every channel filled with parts that go together, picks locked
     banks: int = SF.MAX_BANKS   # the most banks it writes
     bands: list[tuple[float, float]] = field(default_factory=list)   # tempo bands (_bands)
@@ -418,16 +419,16 @@ def _check_channel(where, ch, c) -> None:
 
 
 def _cvs(where, cvs, chans) -> dict[int, list[dict]]:
-    """CV inputs 1 to 3, each one assignment or a list of them, checked."""
+    """CV inputs 1 to CV_JACKS, each one assignment or a list of them, checked."""
     if cvs is None:
         return {}
     if not isinstance(cvs, dict):
-        raise TemplateError(f"{where}: CV inputs 1 to 3")
+        raise TemplateError(f"{where}: CV inputs 1 to {CV_JACKS}")
     out = {}
     for inp, a in cvs.items():
         alist = a if isinstance(a, list) else [a]
-        if not _whole(inp) or not 1 <= inp <= 3 or not alist:
-            raise TemplateError(f"{where} {inp!r}: CV inputs 1 to 3")
+        if not _whole(inp) or not 1 <= inp <= CV_JACKS or not alist:
+            raise TemplateError(f"{where} {inp!r}: CV inputs 1 to {CV_JACKS}")
         for one in alist:
             _check_cv(where, inp, one, chans)
         out[inp] = list(alist)
@@ -436,7 +437,7 @@ def _cvs(where, cvs, chans) -> dict[int, list[dict]]:
 
 def _check_cv(where, inp, a, chans) -> None:
     if not isinstance(a, dict):
-        raise TemplateError(f"{where} {inp!r}: CV inputs 1 to 3")
+        raise TemplateError(f"{where} {inp!r}: CV inputs 1 to {CV_JACKS}")
     on = a.get("to")
     if not isinstance(on, list) or not on or any(not _whole(c) or c not in chans for c in on):
         raise TemplateError(f"{where} {inp}: to: channels of this template")
@@ -493,7 +494,7 @@ def breaks(man: dict, have) -> list[tuple[str, float]]:
 
 def break_bars(man: dict, have, max_s: float | None = None) -> dict[str, float | None]:
     """{master path: bars} of the DRUMLOOPS files: how long each plays at its bar tempo, so a
-    bank's choked pair is two loops of one length and CV 2's cue set lands on the same beat of
+    bank's choked pair is two loops of one length and CV 1's cue set lands on the same beat of
     both (each channel spreads 0 to 5 V over its own cue sets, manual p.14). A loop longer
     than max_s (the profile's audio.max_duration_s) counts the bars its Pool file keeps: the
     most that fit, down to a power of two (packs/render.loop_plan)."""
