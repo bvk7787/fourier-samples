@@ -274,13 +274,15 @@ def _bar_fit(dur, bpm):
     return any(abs(beats - 4 * n) <= BAR_TOL_BEATS for n in BAR_COUNTS)
 
 
-def _resolve_tempo(filename, dur, sononym_bpm, librosa_bpm, path=None):
+def _resolve_tempo(filename, dur, sononym_bpm, librosa_bpm, path=None, rex_bpm=None):
     """(bpm, source) for a loop, or (None, None). The filename is the producer's intent
     and wins as written when the loop's length agrees (_name_tempo_fits: whole beats within
     NAME_TEMPO_TOL_MS, whatever the bar count): an explicit '92bpm' or '120.0', then a
-    folder's "126_BPM" (_folder_tempos), then a bare number ('_126_').
+    folder's "126_BPM" (_folder_tempos), then the pack's REX2 file of the same loop (rex_bpm,
+    ingest/rex.py), then a bare number ('_126_').
     Else an explicit one snapped to the length when it is then whole bars within
-    TEMPO_DERIVE_TOL (_named_snap: a "96bpm" break cut 1% long is 95.07). Otherwise Sononym,
+    TEMPO_DERIVE_TOL (_named_snap: a "96bpm" break cut 1% long is 95.07), and the REX2 file's
+    likewise. Otherwise Sononym,
     then librosa, each also tried at x2 / x0.5 (octave errors), accepted only when the loop
     is then 1-16 whole bars, snapped to the length; then a bare number snapped likewise (it
     may be a take number, so the analyzers come first).
@@ -291,7 +293,7 @@ def _resolve_tempo(filename, dur, sononym_bpm, librosa_bpm, path=None):
     pad = not (path and any(TEMPO_MIN <= v * m <= TEMPO_MAX
                             and _beats_in(dur, dur, v * m, BAR_TOL_BEATS, NAME_TEMPO_TOL_MS, bars=True)
                             for v in (sononym_bpm, librosa_bpm) if v for m in (1, 2, 0.5)))
-    return _resolve_tempo_chain(filename, dur, sononym_bpm, librosa_bpm, path, pad)
+    return _resolve_tempo_chain(filename, dur, sononym_bpm, librosa_bpm, path, pad, rex_bpm)
 
 
 # a stated tempo and an analyzer's (or a loop's length) agree within this share:
@@ -320,7 +322,7 @@ def _folder_tempos(path) -> list:
     return out
 
 
-def _resolve_tempo_chain(filename, dur, sononym_bpm, librosa_bpm, path=None, pad=True):
+def _resolve_tempo_chain(filename, dur, sononym_bpm, librosa_bpm, path=None, pad=True, rex_bpm=None):
     named = _filename_tempos(filename)
     for nb, explicit in named:
         if explicit and _name_tempo_fits(dur, nb, True, path, pad):
@@ -328,6 +330,9 @@ def _resolve_tempo_chain(filename, dur, sononym_bpm, librosa_bpm, path=None, pad
     for fb in _folder_tempos(path):
         if _name_tempo_fits(dur, fb, True, path, pad):
             return fb, "folder"
+    rex = rex_bpm if rex_bpm and TEMPO_MIN <= rex_bpm <= TEMPO_MAX else None
+    if rex and _name_tempo_fits(dur, rex, True, path, pad):
+        return rex, "rex"
     for nb, explicit in named:
         if not explicit and _name_tempo_fits(dur, nb, False, path, pad, (sononym_bpm, librosa_bpm)):
             return nb, "name"
@@ -335,6 +340,9 @@ def _resolve_tempo_chain(filename, dur, sononym_bpm, librosa_bpm, path=None, pad
         got = _named_snap(dur, nb) if explicit else None
         if got:
             return got, "name"
+    got = _named_snap(dur, rex)
+    if got:
+        return got, "rex"
     for src, v in (("sononym", sononym_bpm), ("librosa", librosa_bpm)):
         if not v:
             continue

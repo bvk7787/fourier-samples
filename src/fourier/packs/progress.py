@@ -38,6 +38,8 @@ def _db_state(session) -> list:
                 # (lengths, so a re-sync that changes labels in place counts too)
                 "SELECT COUNT(*), SUM(length(classes) + length(categories)) FROM sononym_meta",
                 "SELECT COUNT(ableton_tags), SUM(length(ableton_tags)) FROM samples",
+                # (weighed by id, so two that trade tempos count too)
+                "SELECT COUNT(rex_bpm), SUM(CAST(rex_bpm * 1000 AS INTEGER) * (id % 9973 + 1)) FROM samples",
                 # samples marked missing (or found again) change what a build picks
                 "SELECT COUNT(*) FROM missing_files"):
         try:

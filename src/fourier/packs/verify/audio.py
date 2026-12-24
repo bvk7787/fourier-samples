@@ -142,7 +142,7 @@ def check_audio(m: Master):
         if c in m.loops:
             if max(a[0], a[-1]) > edge:
                 bad["seam"].append(where)
-            stated = e.get("bpm_src") in ("name", "folder")
+            stated = e.get("bpm_src") in ("name", "folder", "rex")
             missed = sorted(t for t in {e.get("bpm"), e.get("bpm_fold")} - {None} if not whole_beats(x, sr, t, stated))
             if missed and not m.kept(c, e) and e.get("bpm_src") != "acid":     # (an ACID chunk's tempo is as stated)
                 bad["beats"].append((where, f"{len(x) / sr:.3f} s at {' and '.join(f'{t:g}' for t in missed)} BPM"))
@@ -206,7 +206,7 @@ def check_slices(m: Master):
             bad.append((f"SLICE/{e['out']}", "no loop with a tempo behind it"))
             continue
         x, sr = sf.read(str(p), always_2d=True)
-        n = beats(x, sr, bpm, loop.get("bpm_src") in ("name", "folder"))
+        n = beats(x, sr, bpm, loop.get("bpm_src") in ("name", "folder", "rex"))
         if n not in want:
             bad.append((f"SLICE/{e['out']}", f"{n or 'no whole'} beats at {bpm:g} BPM"))
     yield judged("SLICE loops are 1, 2 or 4 bars at their tempo", bad)

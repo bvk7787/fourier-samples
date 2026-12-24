@@ -394,8 +394,8 @@ sources = { home = { "Acme Pads" = "PADS" }, favor = ["Acme"] }   # a pack's one
   device's storage; `"4GB"` fits a card. Setup's starter is `"1GB"` and standard `"3GB"`.
 - **`tempo`**: where the drum-loop tempo folders lie, and where a detected tempo folds by
   octaves (the range's top octave), since a detector can read half or double: with `85-180`, a
-  break Sononym hears at 86 is filed at 172. A tempo the file or its folder states ("86bpm") is
-  filed as stated. A fold never takes a loop out of a narrower range.
+  break Sononym hears at 86 is filed at 172. A tempo the file, its folder ("86bpm") or
+  the pack's REX2 file of the same loop states is filed as stated. A fold never takes a loop out of a narrower range.
 - **`vendors`**: no vendor may supply more than 40% of a category. With `"auto"`, vendor or pack
   folders give the first folder, an umbrella folder of packs (`Downloads/`) the one below it, and
   folders by sound type or a flat folder no vendor at all. `fourier doctor` prints the layout.
