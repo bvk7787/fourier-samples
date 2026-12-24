@@ -23,6 +23,7 @@ from ..rules import pack_of, acoustic_reserved, stab_named
 from .prompts import load_index
 from .audio import TRIM_FLOOR_DB
 from .families import _limit_threads
+from .notes import _rating_rank
 
 
 # one recording picked by two categories under two names (a pack shipped twice, renamed):
@@ -158,7 +159,8 @@ def _prune_near_dups(rec, emb_n, thr, keep=0, partners=None, apart=None):
 
 
 def _prune_near_dups_in(rec, emb_n, thr, keep, partners, apart):
-    order = sorted(range(len(rec)), key=lambda i: (not rec[i].get("incumbent"), -rec[i]["qual"], rec[i]["id"]))
+    order = sorted(range(len(rec)), key=lambda i: (_rating_rank(rec[i]), not rec[i].get("incumbent"),
+                                                   -rec[i]["qual"], rec[i]["id"]))
     keep_idx, dropped = [], []
     # the kept vectors, one row each, in a matrix made once: building it from a list for
     # every candidate copied every kept vector each time (quadratic in the pool)

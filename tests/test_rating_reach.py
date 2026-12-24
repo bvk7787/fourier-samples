@@ -90,7 +90,7 @@ def test_the_ratings_csv_takes_an_optional_scope(tmp_path, monkeypatch):
     csv.write_text("path,rating,category,scope\nvqxP_C1,drop,,set\nQzv_Brk,drop,,\n"
                    "Env Lead 059,keep,,set\nEnv Lead 059,drop,,most\n")
     rated, skipped = R.read_ratings_csv(str(csv), str(tmp_path))
-    assert [(t["src"], v, s) for t, v, _m, s in rated] == [(NOTES[0], "drop", "set"), (WAV, "drop", None)]
+    assert [(t["src"], v, s) for t, v, _m, s, _n in rated] == [(NOTES[0], "drop", "set"), (WAV, "drop", None)]
     assert [line for line, _q, _w in skipped] == [4, 5]
 
 

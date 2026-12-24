@@ -319,18 +319,29 @@ each.
 
 ## Listening and rating
 
-Rate a file and every later build follows: a **Keep** stays, a **Drop** goes, and a
-**Misfiled** moves to the category you name. Every way of rating writes `~/.fourier/ratings.json`.
+Rate a file from 4 to 1 and every later build follows:
+
+| Rating | Meaning | What builds do |
+|--------|---------|----------------|
+| **4** (keep) | I'd reach for this | always include it |
+| **3** (good) | happy to have it | take it ahead of similar unrated sounds |
+| **2** (fine) | nothing special | take it only where there's room |
+| **1** (drop) | wrong or broken | leave it out |
+
+A **Misfiled** moves to the category you name. A 3 or a 2 only orders the sounds that would share a
+folder: it doesn't pass a quality check or change a category. Every way of rating writes
+`~/.fourier/ratings.json`.
 
 From the command line:
 
 ```bash
-fourier review rate "Kick 01" keep                       # a name, a library path or KICKS/family/file.wav
+fourier review rate "Kick 01" 4                          # a name, a library path or KICKS/family/file.wav
+fourier review rate "Loop 07" 3 --note "ghost notes, a bit bright"
 fourier review rate "Snare Tight 03" misfiled --to CLAPS
 fourier review rate "Pad C3" drop --set                  # every note of the instrument
 fourier review rate "Acme/Breaks/Loop 07.wav" keep --to DRUMLOOPS     # a file the master doesn't hold
 fourier review rate "Kick 01" clear
-fourier review import ratings.csv                        # columns: path (or name), rating, category, scope
+fourier review import ratings.csv                        # columns: path (or name), rating, category, scope, notes
 fourier review queue                                     # the files whose rating teaches most, in <master>/_REVIEW
 fourier review score                                     # a build against your ratings
 ```
@@ -344,7 +355,8 @@ the one `--to` (in a CSV, `category`) names, and a Drop stays out. `review impor
 
 With Ableton Live you can tag files in its browser instead (`Fourier|Keep`, `Fourier|Drop`,
 `Fourier|Misfiled`, `Fourier|Move-CLAPS`). `fourier review ratings` and every build harvest the
-tags.
+tags. Live has no tag for a 3 or a 2: rating a file one takes its Fourier tag off, and tagging it or
+making it a Favorite in Live later wins.
 
 ## Settings
 

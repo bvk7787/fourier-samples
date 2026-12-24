@@ -232,6 +232,10 @@ with pins first. **Stable picks**: files and folders of the latest archived buil
 still in the pool, so a rule change moves only the files it touches (`FOURIER_NO_STICKY=1`
 builds fresh).
 
+Sounds rated 3 are picked before the previous build's files, and ones rated 2 only when the rest
+of the folder leaves places (`_stable_pick`). Like a Drop, either covers its file's byte copies
+and editions (`reach._levels`). Every gate still applies to both.
+
 ### 3.5 Library scale
 
 For every `size` but `"fixed"`, the master is sized to the library (`packs/scale.py`):

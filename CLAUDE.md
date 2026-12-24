@@ -131,7 +131,7 @@ from frozen copies and compares it exactly. The suite never reads the machine it
 fourier setup && fourier doctor          # config and the CLAP model; then what's ready
 fourier build [--dry-run | --resume]     # scan, analyze, build into <master>.next, verify, swap
 fourier why "<name>"                     # where a sample landed, or why it was left out
-fourier review rate "<name>" keep|drop|misfiled [--to CATEGORY]
+fourier review rate "<name>" 4|3|2|1|misfiled [--to CATEGORY]
 fourier publish --notes "..."            # releases/vN
 fourier render <device> --release vN     # a device folder; locks its paths
 fourier sync <device> <volume>           # an SD-card device

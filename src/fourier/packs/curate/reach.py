@@ -105,6 +105,26 @@ def _rating_reach(misfiled=None, drops=None, scopes=None, auto=None):
     return _REACH[key]
 
 
+def _levels(store_path=None):
+    """How the sounds rated 3 and 2 reach the pool: level(path, file_hash, seconds) is "good",
+    "fine" or None, over the rated file's recording and editions as a Drop reaches them. None
+    when nothing is rated 3 or 2."""
+    from ..ratings import levels
+    said = levels(store_path)
+    if not said:
+        return None
+    try:
+        from ...db.session import db_exists
+        facts, _members, copies = _rated_facts(sorted(said)) if db_exists() else ({}, {}, {})
+    except Exception:               # a database this can't read: by names, as _rating_reach does
+        facts, copies = {}, {}
+    reach = _id.Reach(said, facts=facts, copies=copies)
+
+    def level(path, file_hash=None, dur=None):
+        return said.get(reach.dropped(path, file_hash, dur))
+    return level
+
+
 def _rated_facts(rated):
     """({source: (file hash, seconds)} of these rated sources, {path: set key} of every file in
     their folders, identity.set_keys on the roots the build reads for them: _number_root,
