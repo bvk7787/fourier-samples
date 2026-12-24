@@ -275,10 +275,12 @@ A loop nothing gives a tempo is left out.
 
 #### Tempo folding
 
-Tempos fold by octaves into the top octave of the `tempo` range (`TEMPO_FOLD`: [90, 180)). A
-filename tempo never folds, except a half-time break from a jungle, dnb or break path
-(`FOLD_ANYWAY_RE`) doubles. A slow loop from a hip-hop, downtempo or dub path (`NO_FOLD_RE`)
-stays slow, and a fold never leaves a narrow range (`tempo = "118-140"` keeps a 174 at 174).
+A detected tempo (Sononym's or librosa's) folds by octaves into the top octave of the `tempo`
+range (`TEMPO_FOLD`: [90, 180)), which bounds a detector's half or double misread. A tempo the
+file or its folder states never folds: an "83bpm" break is filed at 83 on any path. A slow
+detected tempo from a hip-hop, downtempo or dub path (`NO_FOLD_RE`) stays slow unless the path
+also says jungle, dnb, break, rave, amen or hardcore (`FOLD_ANYWAY_RE`), and a fold never leaves
+a narrow range (`tempo = "118-140"` keeps a 174 at 174).
 
 #### Drum-loop bands
 
