@@ -48,6 +48,7 @@ class Master:
                         for e in cd.get("entries", [])]
         self.sets = [(s, e) for s, sd in (self.man.get("sets") or {}).items() for e in sd.get("entries", [])]
         self.pins = ratings.keep_pins(store_path)
+        self.pending = ratings.pending_keeps(self.man.get("generated"), store_path)
         self.drops = ratings.drop_set(store_path)
         self.misfiled = ratings.misfiled_map(store_path)
         self.session = session
@@ -192,12 +193,15 @@ def check_ratings(m: Master):
                  [f"{c}/{e['out']}" for c, e in m.entries if m.misfiled.get(e["src"]) == c and not m.kept(c, e)])
     held = {(e["src"], c) for c, e in m.entries}
     lost = {p: c for p, c in m.pins.items() if (p, c) not in held}
+    # (a Keep given since this build on a sound it left out waits for the next one)
+    waiting = m.pending & set(lost)
+    lost = {p: c for p, c in lost.items() if p not in waiting}
     gone = {}
     if lost:
         from ..ratings import missing_keeps
         gone = dict(missing_keeps(m.session, pins=lost))
     if m.pins:
-        yield judged(f"every Keep in its category ({len(m.pins)} keeps)",
+        yield judged(f"every Keep in its category ({len(m.pins) - len(waiting)} keeps)",
                      [(os.path.basename(p), c) for p, c in sorted(lost.items()) if p not in gone])
     if gone:
         yield Result(WARN, "Keeps whose source is gone (moved or deleted; `fourier review rate <name> clear` "

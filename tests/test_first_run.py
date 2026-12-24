@@ -334,7 +334,7 @@ def _has(out, text):
     return "".join(text.split()) in "".join(out.split())
 
 
-@pytest.mark.acceptance("A4", "A5", "A8", "A9", "A10", "A11", "A12", "A14", "A16")
+@pytest.mark.acceptance("A4", "A5", "A8", "A9", "A10", "A11", "A12", "A14", "A16", "A28")
 @pytest.mark.slow
 def test_a_first_run_with_sononym_without_live(box):
     b = box
@@ -459,6 +459,13 @@ def test_a_first_run_with_sononym_without_live(box):
     b.run("build", "--all", "--no-scan")
     after = picks()
     assert kick not in after and after[snare][0] == "CLAPS", (after.get(kick), after.get(snare))
+    # a sound the last build left out (that Drop) can be rated too: a Keep brings it in
+    out = _flat(b.run("review", "rate", kick, "keep"))
+    assert "the next build puts it in KICKS" in out, out
+    assert "the next `fourier build` puts it in KICKS" in _flat(b.run("why", kick))
+    b.run("build", "--all", "--no-scan")
+    after = picks()
+    assert after[kick][0] == "KICKS" and after[snare][0] == "CLAPS", (after.get(kick), after.get(snare))
     # a release never changes: a master that fails verify isn't published, and the next
     # publish cuts v2 beside v1
     v1 = b.user / "Music" / "Fourier" / "releases" / "v1"
@@ -659,3 +666,33 @@ def test_a_small_library_gets_a_master_its_size(tmp_path):
     b.run("verify")
     out = _flat(b.run("doctor"))
     assert "OK master size: Your library has 48 usable samples: the master will hold up to about" in out
+
+
+def make_editions(root: Path) -> int:
+    """make_library, with one break in a 24-bit edition too, and another loop of the same name
+    and length in a third folder."""
+    n = make_library(root)
+    src = root / "Vendor A/Loops/Drum Loops/Break 01 120bpm.wav"
+    y, sr = sf.read(src)
+    for folder, x in (("24bit", y), ("Live Room", y[::-1])):
+        (src.parent / folder).mkdir()
+        sf.write(src.parent / folder / src.name, x, sr, subtype="PCM_24")
+    return n + 2
+
+
+@pytest.mark.acceptance("A27", "A28")
+@pytest.mark.slow
+def test_every_keep_stays_even_on_files_a_build_takes_for_copies(tmp_path):
+    b = Sandbox(tmp_path, make_editions)
+    b.run("setup", "--yes", "--library", str(b.lib), "--device", "digitakt_2", "--no-clap")
+    b.run("build", "--all")
+    held = lambda: {e["src"] for cd in manifests.read(b.master / "manifest.json")["categories"].values()
+                    for e in cd.get("entries") or ()}
+    one = b.lib / "Vendor A/Loops/Drum Loops/Break 01 120bpm.wav"
+    three = {str(one), *(str(one.parent / d / one.name) for d in ("24bit", "Live Room"))}
+    assert len(held() & three) == 1                 # (the same pack, name and length: one stays)
+    for f in sorted(three):
+        b.run("review", "rate", f, "keep", *(() if f in held() else ("--to", "DRUMLOOPS")))
+    b.run("verify")                                 # the Keeps the master doesn't hold yet wait
+    b.run("build", "--all", "--no-scan")
+    assert three <= held()

@@ -432,11 +432,17 @@ first sound, by a cut when that leaves it whole beats (`trim_ms`).
 
 | Rating | Effect on the next build |
 |---|---|
-| Keep | pinned in the rated category, restored after caps, picked first |
+| Keep | pinned in the rated category, restored after caps, picked first; on a file outside the master, in its home or the category named |
 | Drop | out of every category, with its byte copies and editions |
 | Misfiled | never back in that category, with its copies, editions and set; it re-homes to its next candidate |
 | Move-`<CAT>` | Misfiled where rated, pinned in `<CAT>` |
 | `--set` | the rating covers the whole set |
+
+A file outside the master is rated through `packs/library_ratings.py`: a byte copy of a file the
+master holds, or of a rated one, rates that file. Two Keeps on one recording (two editions, or two
+names) both stay. Verify lets a Keep given since the build wait for the next one, and a Keep on an impulse response, a preview, a long wavetable, a file
+over a minute, one the category's style leaves out or one for a category the master leaves empty is
+refused, since no build would follow it.
 
 Drop beats Misfiled beats Keep, and a Keep on the file itself beats a sibling's Misfiled. A Live
 Favorite with no Fourier tag counts as Keep. Each build harvests Live's tags first (a failed

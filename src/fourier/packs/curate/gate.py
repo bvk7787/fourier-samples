@@ -1194,13 +1194,15 @@ def _out_as_silent(g: _Gate, r) -> bool:
 
 def _copy_of_seen(g: _Gate, r, pack) -> bool:
     """A byte copy or content twin of a row already in the pool is out; otherwise the row's
-    hash and content key are marked seen (and its pack, if a nameable vendor's)."""
+    hash and content key are marked seen (and its pack, if a nameable vendor's). A file rated
+    Keep here is never out as a copy: two Keeps on one recording both stay."""
     stats, seen_hash, seen_ck = g.stats, g.seen_hash, g.seen_ck
-    if r.file_hash and r.file_hash in seen_hash:
+    kept = g.category is not None and (g.pins or {}).get(r.path) == g.category
+    if r.file_hash and r.file_hash in seen_hash and not kept:
         _twin(r, seen_hash, stats, g.out)
         return True
     ck = _content_key(pack, r.filename, r.duration_s)
-    if ck in seen_ck:
+    if ck in seen_ck and not kept:
         stats["twins"] += 1
         g.out(r, "twins")
         return True

@@ -291,9 +291,12 @@ def explain_row(r, route=None, manifest=None, store_path=None, live=True, why_do
 
 
 def _pending(rating, placed) -> str | None:
-    """What a rating the master doesn't reflect yet (given since its build) will do: a Drop on a
-    file it holds, a Misfiled in a category it holds the file in, a Move to one it doesn't."""
+    """What a rating the master doesn't reflect yet (given since its build) will do: a Keep on a
+    file it doesn't hold, a Drop on one it holds, a Misfiled in a category it holds the file in,
+    a Move to one it doesn't."""
     v, cat, to = (rating or {}).get("verdict"), (rating or {}).get("category"), (rating or {}).get("target")
+    if v == "keep" and cat not in placed and (rating or {}).get("out", "") is None:     # rated outside it
+        return f"You've rated Keep since this build: the next `fourier build` puts it in {cat}."
     if v == "drop" and placed:
         return "You've rated Drop since this build: the next `fourier build` leaves it out."
     if v == "misfiled" and to and placed and to not in placed:

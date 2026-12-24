@@ -120,6 +120,18 @@ def test_a_keep_missing_from_the_master(copy):
     assert any(f.startswith("every Keep in its category") for f in copy.fails())
 
 
+@pytest.mark.acceptance("A28")
+def test_a_keep_given_since_the_build_waits_for_the_next_one(copy):
+    from sqlalchemy import text
+    held = {e["src"] for cd in copy.man["categories"].values() for e in cd["entries"]}
+    src = next(p for (p,) in copy.session.execute(text("SELECT path FROM samples ORDER BY id")) if p not in held)
+    keep = {"category": "KICKS", "verdict": "keep", "out": None, "rated_in": copy.man["generated"]}
+    copy.rate({src: keep})
+    assert not copy.fails()
+    copy.rate({src: dict(keep, rated_in="1999-01-01T00:00:00Z")})      # a build since then missed it
+    assert any(f.startswith("every Keep in its category") for f in copy.fails())
+
+
 # --- the why logs ----------------------------------------------------------------------------------
 
 @pytest.mark.acceptance("A20")
