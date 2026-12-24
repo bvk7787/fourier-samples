@@ -236,6 +236,25 @@ Sounds rated 3 are picked before the previous build's files, and ones rated 2 on
 of the folder leaves places (`_stable_pick`). Like a Drop, either covers its file's byte copies
 and editions (`reach._levels`). Every gate still applies to both.
 
+**Room follows your ratings** (`taste.py`), for the drum loops. Once 60 of them are rated
+(`MIN_RATED`), at least 15 of those 4 or 3 and 15 of them 2 or 1, builds learn from the ratings; with
+fewer, nothing here acts.
+
+- Each loop gets a chance of being rated 3 or 4: from the ratings near its tempo, then its vendor's,
+  then its pack's, each step starting from the one before until it has a few ratings of its own.
+- The tempo ranges share the budget by the sum of their loops' chances, in place of their size
+  (`_share_ranges`). Inside a range the previous build's files keep their folders, and between
+  newcomers the likelier ones go first. A new 3 can so change a few more files than the place it takes.
+- A small model of the sound (CLAP) settles close calls, most where the ratings are split. Each rated
+  loop is scored by a model that never saw its pack, and it sits out unless it ranks 60% of
+  close-tempo pairs right (`MODEL_PASS`).
+- No pack gives more than 20% of the budget (`INSTRUMENT_PACK_MAX_SHARE`), so one you like can't crowd
+  out the rest. The limit rises where the other packs can't fill the budget, and Keeps and the
+  classic breaks can pass it. `fourier why` says `over the per-pack share`.
+
+The build says so in a line or two. Nothing is stored or shared: each build learns from your own
+`ratings.json`. Every gate still applies.
+
 ### 3.5 Library scale
 
 For every `size` but `"fixed"`, the master is sized to the library (`packs/scale.py`):

@@ -1139,6 +1139,17 @@ def levels(store_path=None):
     return _without_mirror_twins({src: r["verdict"] for src, r in R.items() if r.get("verdict") in ("good", "fine")})
 
 
+def stars_by_source(store_path=None) -> dict:
+    """{source path: (4 to 1, the category it was rated in or None)} for every file rated Keep,
+    3, 2 or Drop: what the builds learn from (curate/taste.py)."""
+    try:
+        R = load_store(store_path)["ratings"]
+    except (OSError, ValueError):
+        return {}
+    return _without_mirror_twins({src: (SCALE[r["verdict"]], r.get("category"))
+                                  for src, r in R.items() if r.get("verdict") in SCALE})
+
+
 def rating_scopes(store_path=None):
     """{source path: "set"} for the Drop and Misfiled ratings given for the file's whole set
     (`fourier review rate ... --set`, a `scope` column of `set` in `review import`)."""

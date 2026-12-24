@@ -329,7 +329,8 @@ Rate a file from 4 to 1 and every later build follows:
 | **1** (drop) | wrong or broken | leave it out |
 
 A **Misfiled** moves to the category you name. A 3 or a 2 only orders the sounds that would share a
-folder: it doesn't pass a quality check or change a category. Every way of rating writes
+folder: it doesn't pass a quality check or change a category. Once you've rated about 60 drum
+loops, some liked and some not, the tempos, packs and makers you like get more of the room. Every way of rating writes
 `~/.fourier/ratings.json`.
 
 From the command line:
