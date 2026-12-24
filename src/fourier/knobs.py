@@ -266,8 +266,8 @@ def fold_window(lo: int, hi: int) -> tuple:
 @knob("tempo")
 def tempo(value, known) -> dict:
     """"lo-hi" (BPM): where the 5-BPM drum-loop tempo bands lie (outside it, coarse bands),
-    and where loop tempos fold by octaves (half and double time): into the range's top octave,
-    never out of the range (fold_window)."""
+    and where detected loop tempos fold by octaves (half and double time): into the range's top
+    octave, never out of the range (fold_window). A stated tempo doesn't fold."""
     m = re.fullmatch(r"\s*(\d{2,3})\s*-\s*(\d{2,3})\s*", str(value))
     if not m:
         raise ConfigError(f"{_said('tempo', value)}: a range like \"85-180\"")
