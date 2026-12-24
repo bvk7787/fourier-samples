@@ -369,10 +369,10 @@ def _mkrec(r, pack, rel, category, support, id2row):
         _nf = CATEGORIES[category].get("no_fold")
         if _nf and _bpm and _fold and _fold > _bpm and _nf.search(rel) and not FOLD_ANYWAY_RE.search(rel):
             _fold = _bpm                  # a slow groove from a non-breakbeat style stays slow
-        stated = _bsrc == "folder" or (_bsrc == "name" and _stated_in_name(rel, _bpm))
+        stated = _bsrc in ("folder", "rex") or (_bsrc == "name" and _stated_in_name(rel, _bpm))
         if _bpm and _fold and _fold != _bpm and (stated or (_bsrc == "name" and not (
                 _fold > _bpm and FOLD_ANYWAY_RE.search(rel)))):
-            # a tempo the file or its folder states is where the loop goes: folding only
+            # a tempo the file, its folder or its REX2 file states is where the loop goes: folding only
             # bounds a detected tempo's half or double misread. A "182bpm" dnb loop isn't
             # halved to 91, and an "83bpm" break isn't doubled to 166, whatever its path says.
             # A bare number ("_087", maybe a take) keeps the old rule: it doubles only on a

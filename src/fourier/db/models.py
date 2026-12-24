@@ -90,6 +90,8 @@ class Sample(Base):
     acid_beats: Mapped[int | None] = mapped_column(Integer)
     root_note: Mapped[int | None] = mapped_column(Integer)
     chunks_read: Mapped[int | None] = mapped_column(Integer)
+    # The tempo the pack's REX2 file of the same name states (ingest/rex.py)
+    rex_bpm: Mapped[float | None] = mapped_column(Float)
 
     # User metadata
     is_favorite: Mapped[bool] = mapped_column(Boolean, default=False)

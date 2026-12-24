@@ -76,7 +76,7 @@ Curation reads each sample as one row (`metadata/rows.py`), straight from where 
 `samples` (the file, its tags from Live), `sononym_meta` (Sononym's classes, categories and
 measurements, with the classes and categories mapped to canonical labels through
 `config/providers/sononym.yaml`) and `sample_features` (Fourier's own analysis). A value's source
-is `sononym`, `fourier:audio`, `fourier:name`, `fourier:folder`, or `acid` / `chunk` (a WAV's own
+is `sononym`, `fourier:audio`, `fourier:name`, `fourier:folder`, `rex` (the pack's REX2 file), or `acid` / `chunk` (a WAV's own
 chunks, not read by the build). The resolver (`metadata/resolve.py`) records which it used: a
 loop's tempo from the filename when the length agrees, else Sononym's, else Fourier's own;
 one-shot or loop from Sononym's class; the root from Sononym's base note when it's sure.
@@ -288,9 +288,10 @@ build a category; folders hold about `SCALED_FOLDER_FILES` (24). The golden and 
 
 1. A tempo in the filename ("92bpm") when the loop is then whole beats within 10 ms
    (`NAME_TEMPO_TOL_MS`), lead-in silence aside.
-2. A tempo a parent folder states with "BPM", then a bare number in the name at whole bars (a
+2. A tempo a parent folder states with "BPM", then the one in the header of the pack's REX2 file of
+   the same name (`ingest/rex.py`, read by the scan), then a bare number in the name at whole bars (a
    take number fits whole beats by chance far more often).
-3. A named tempo the length misses by up to 3%, snapped to the length.
+3. A named tempo the length misses by up to 3%, snapped to the length, then the REX2 file's likewise.
 4. Sononym's, then librosa's tempo, at x1, x2 or x0.5, at 1 to 16 bars, snapped.
 5. A bare number snapped like (3).
 
@@ -300,7 +301,7 @@ A loop nothing gives a tempo is left out.
 
 A detected tempo (Sononym's or librosa's) folds by octaves into the top octave of the `tempo`
 range (`TEMPO_FOLD`: [90, 180)), which bounds a detector's half or double misread. A tempo the
-file or its folder states never folds: an "83bpm" break is filed at 83 on any path. A slow
+file, its folder or its REX2 file states never folds: an "83bpm" break is filed at 83 on any path. A slow
 detected tempo from a hip-hop, downtempo or dub path (`NO_FOLD_RE`) stays slow unless the path
 also says jungle, dnb, break, rave, amen or hardcore (`FOLD_ANYWAY_RE`), and a fold never leaves
 a narrow range (`tempo = "118-140"` keeps a 174 at 174).

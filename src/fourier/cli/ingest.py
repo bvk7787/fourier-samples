@@ -70,6 +70,7 @@ def run_scan(only=(), prune=False) -> None:
     if use("sononym", sdb is not None and sdb.exists()):
         console.print("[bold]Sononym[/bold]")
         _sononym_sync(prune=prune)
+        _rex_tempos()
     if use("ableton", latest_live_db() is not None):
         console.print("[bold]Live's auto-tags[/bold]")
         _ableton_tags()
@@ -137,6 +138,14 @@ def times_moved_line(n: int) -> str:
             f"and header (a copy or a restore that didn't keep the times): read in full, their "
             f"analysis kept. If you edited them in place, `fourier tools analyze --force` analyzes "
             f"the whole library again.")
+
+
+def _rex_tempos() -> None:
+    """The tempos the library's REX2 files state, onto the sound files of the same loops
+    (ingest/rex.py)."""
+    from ..db.session import get_session
+    from ..ingest.rex import import_rex_tempos
+    import_rex_tempos(get_session(), log=say_plain)
 
 
 def _ableton_tags(db_path=None) -> None:
