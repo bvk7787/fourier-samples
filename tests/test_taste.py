@@ -215,6 +215,64 @@ def test_a_build_gives_room_to_what_you_like_and_then_stays_put(monkeypatch, tmp
         sticky._PREV_FAMS.clear()
 
 
+@pytest.mark.parametrize("seed, big", [(2, False), (0, True), (4, True)])
+def test_a_rebuild_with_the_same_ratings_moves_nothing(monkeypatch, tmp_path, seed, big):
+    """Sixty packs of different appeal, and tempo ranges of several folders. A loop nobody picked can
+    change folders from build to build, so a place on a folder's shortlist can too: with the same
+    ratings the last build's loops all stay."""
+    from fourier.packs import curate as C
+    from fourier.packs.curate import category, prompts, sticky
+    from test_cloud_only import _cloud
+    N, rng = 2400, np.random.default_rng(seed)
+    emb = rng.standard_normal((N, 16)).astype("float32")
+    pk = rng.integers(0, 60, N)
+    if big:
+        pk[rng.random(N) < .4] = 0
+    fast, appeal = rng.random(N) < .6, rng.random(60)
+    paths = [f"/lib/SampleLibrary/V/P{pk[i]}/Loop {i:04d}.wav" for i in range(N)]
+    rec = [dict(id=i, row=i, path=paths[i], pack=f"P{pk[i]}", clip=0, br=.5, atk=10., dec=300., sub=.1, noi=.3, har=.7,
+                cr=4., tune=None, bpm=(170. if fast[i] else 100.) + i % 23, bpm_fold=(170. if fast[i] else 100.) + i % 23,
+                bpm_src="name", band="full", sup=1, qual=1., fav=0, ab=[], vendor="V") for i in range(N)]
+    heard = [int(i) for i in rng.choice(N, 200, replace=False)]
+    known = [_rec(i, vendor="V", pack=f"P{pk[i]}", bpm=170. if fast[i] else 100.) for i in heard]
+    stars = [4 if rng.random() < appeal[pk[i]] else 2 for i in heard]
+    _cloud(monkeypatch, [])
+    monkeypatch.setattr("fourier.packs.curate.copies.CATEGORY_COPY_COS", 1.0)
+    monkeypatch.setattr(category, "index_stale", lambda s: (False, N, N))
+    monkeypatch.setattr(category, "load_index", lambda: (np.arange(N), emb))
+    monkeypatch.setattr(category, "_fetch_rows", lambda *a, **k: [])
+    monkeypatch.setattr(category, "_select_records", lambda *a, **k: ([dict(r) for r in rec], set(), dict(twins=0, gated_out=0)))
+    monkeypatch.setattr(prompts, "embed_text", lambda t: np.random.default_rng(len(t)).standard_normal(16).astype("float32"))
+
+    class Picked(Exception):
+        pass
+
+    def stop(b):
+        raise Picked(b)
+    monkeypatch.setattr(category, "_name_folders", stop)
+
+    def build(prev, said):
+        monkeypatch.setattr(category, "rated_records", lambda *a: said)
+        sticky._PREV_FAMS.clear()
+        sticky._PREV_FAMS.update(doc={"categories": {"DRUMLOOPS": prev}}, moves={})
+        with pytest.raises(Picked) as e:
+            C.build_taxonomy(None, "DRUMLOOPS", str(tmp_path / "m"), homes={}, support={}, votes={}, loudness=False,
+                             return_entries=True, budget_override=480, log=lambda m: None)
+        b = e.value.args[0]
+        return dict(entries=[dict(src=b.rec[i]["path"], family=f"f{j}") for j, c in enumerate(b.clusters) for i in c["_pick"]],
+                    **({"ratings": b.ratings} if b.ratings else {}))
+    srcs = lambda m: {e["src"] for e in m["entries"]}
+    try:
+        first = build(build({"entries": []}, ([], [])), (known, stars))
+        assert len(srcs(first)) == 480 and first["ratings"]
+        again = build(first, (known, stars))
+        assert srcs(again) == srcs(first) == srcs(build(again, (known, stars))) and again["ratings"] == first["ratings"]
+        more = build(again, (known, [2] * 20 + stars[20:]))                 # new ratings: some give their places up
+        assert more["ratings"] != again["ratings"] and srcs(more) != srcs(again)
+    finally:
+        sticky._PREV_FAMS.clear()
+
+
 def test_many_unlikely_loops_dont_add_up_to_a_range_you_like():
     rated = [_rec(i, bpm=170.0 if i % 2 else 100.0, pack=f"P{i % 4}") for i in range(80)]
     stars = [(4 if i % 20 != 1 else 2) if i % 2 else (4 if i % 8 == 0 else 2) for i in range(80)]

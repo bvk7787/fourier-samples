@@ -65,7 +65,7 @@ from .copies import _drop_copies, _settle_keepers
 from .taste import pack_limit, rated_records, read_ratings, seat_packs
 from .sticky import (
     _apply_sticky_names, _choose_outname, _naming_order, _previous_families, _previous_outnames,
-    _previous_sources, _why_prev)
+    _previous_ratings, _previous_sources, _why_prev)
 from .gate import WAVES_CATEGORY, _select_records
 
 
@@ -171,7 +171,7 @@ def update_build_manifest(out_dir, category, summary, file_entries):
         source_samples=summary["source_samples"],
         note_gated=summary.get("note_gated", 0), loop_gated=summary.get("loop_gated", 0),
         chain_gated=summary.get("chain_gated", 0),
-        **({"budget": summary["budget"]} if "budget" in summary else {}),
+        **{k: summary[k] for k in ("budget", "ratings") if k in summary},
         entries=file_entries,
     )
     if summary.get("scale"):
@@ -202,7 +202,7 @@ def merge_manifest(out_dir, results):
             source_samples=summary["source_samples"],
             note_gated=summary.get("note_gated", 0), loop_gated=summary.get("loop_gated", 0),
             chain_gated=summary.get("chain_gated", 0),
-            **({"budget": summary["budget"]} if "budget" in summary else {}),
+            **{k: summary[k] for k in ("budget", "ratings") if k in summary},
             entries=entries,
         )
     # a library-scaled build records its scale (the minimum and folder sizes)
@@ -305,6 +305,7 @@ class _Category:
     gate_doc: Any = None        # the CLAP gate's scores, for the why log
     prev_srcs: Any = None       # the previous build's files, as sources
     taste: bool = False         # the category has enough ratings to follow (_read_ratings)
+    ratings: str | None = None  # a hash of the ratings it followed, for the next build
     over_pack: Any = frozenset()        # ids a pack over its limit can't give (_share_room)
     shares: Any = None          # {(band, tempo range): files}, when room follows your ratings
     riders: Any = None          # MPC program kit files the pool left out (_seat_kit_files)
@@ -530,6 +531,11 @@ def _read_ratings(b: _Category) -> None:
     said = read_ratings(b.rec, rated, stars, b.emb_n, b.budget) if rated else None
     b.taste = said is not None
     if said:
+        # the last build's files answer to new ratings once; with the same ones they all stay
+        b.ratings = hashlib.sha256(repr(sorted(zip((r["path"] for r in rated), map(int, stars)))).encode()).hexdigest()[:16]
+        if _previous_ratings(b.category) == b.ratings:
+            for r in b.rec:
+                r["settled"] = r["incumbent"]
         b.log(f"{b.category}: {said}")
 
 
@@ -1300,6 +1306,8 @@ def _finish_category(b: _Category, return_entries):
     if b.f is not None:          # a scaled category's budget and folders, recorded
         summary["budget"] = int(b.budget)
         summary["scale"] = _scale_doc(b.scale)
+    if b.ratings:                # the ratings its drum loops followed (_read_ratings)
+        summary["ratings"] = b.ratings
     log(f"DONE {category}: {len(clusters)} families (from {k0}), {total} files "
         f"({conv} transcoded, {failed} failed, {b.n_quiet} near-silent skipped), {n} sources, {stats['twins']} twins collapsed, "
         f"{stats.get('near_dup', 0)} near-dups pruned, {stats.get('loop_gated', 0)} loops dropped")

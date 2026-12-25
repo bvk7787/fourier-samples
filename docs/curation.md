@@ -230,7 +230,7 @@ WAVES 350, FX 660, BLIPS 225, VOX 375. The `categories` knob weights them and `s
 nearest each sub-cluster's center, nudged by votes, quality (`QUAL_WEIGHT`) and `sources.favor`,
 with pins first. **Stable picks**: files and folders of the latest archived build stay while
 still in the pool, so a rule change moves only the files it touches (`FOURIER_NO_STICKY=1`
-builds fresh).
+builds fresh). New ratings can move more of the drum loops (below).
 
 Sounds rated 3 are picked before the previous build's files, and ones rated 2 only when the rest
 of the folder leaves places (`_stable_pick`). Like a Drop, either covers its file's byte copies
@@ -246,9 +246,11 @@ fewer, nothing here acts.
   (`ROOM_POWER`: many unlikely loops don't add up to a range you like), in place of their size
   (`_share_ranges`). Inside a range the previous build's files keep their folders.
 - A folder picks its unrated loops, spread by sound, from its likeliest 1.5 a place (`SHORTLIST`) and
-  any as likely as the last of them. The previous build's come first while they're among the
-  likeliest 2 a place (`STAY_ON_LIST`); one your ratings speak against gives its place up. A new
-  3 can so change a few more files than the place it takes.
+  any as likely as the last of them.
+- The previous build's loops come first. When you've rated drum loops since, the ones outside the
+  likeliest 2 a place (`STAY_ON_LIST`) give their places up, so one new rating can change a dozen
+  files or more: loops of one pack at one tempo go or stay together. With the same ratings all of
+  them stay (the manifest's `ratings` says which a build followed).
 - A small model of the sound (CLAP) settles close calls, most where the ratings are split. Each rated
   loop is scored by a model that never saw its pack, and it sits out unless it ranks 60% of
   close-tempo pairs right (`MODEL_PASS`).
