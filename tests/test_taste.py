@@ -251,6 +251,8 @@ def test_a_rebuild_with_the_same_ratings_moves_nothing(monkeypatch, tmp_path, se
     heard = [int(i) for i in rng.choice(N, 200, replace=False)]
     known = [_rec(i, vendor="V", pack=f"P{pk[i]}", bpm=170. if fast[i] else 100.) for i in heard]
     stars = [4 if rng.random() < appeal[pk[i]] else 2 for i in heard]
+    for i, n in zip(heard, stars):
+        rec[i].update(dict(pin=True) if n == 4 else dict(level="fine"))
     _cloud(monkeypatch, [])
     monkeypatch.setattr("fourier.packs.curate.copies.CATEGORY_COPY_COS", 1.0)
     monkeypatch.setattr(category, "index_stale", lambda s: (False, N, N))
@@ -277,12 +279,14 @@ def test_a_rebuild_with_the_same_ratings_moves_nothing(monkeypatch, tmp_path, se
                              return_entries=True, budget_override=480, log=log.append)
         b = e.value.args[0]
         return dict(entries=[dict(src=b.rec[i]["path"], family=f"f{j}") for j, c in enumerate(b.clusters) for i in c["_pick"]],
-                    **({"ratings": b.ratings} if b.ratings else {}))
+                    **({"ratings": b.ratings, "pool": b.pool} if b.ratings else {}))
     srcs = lambda m: {e["src"] for e in m["entries"]}
     try:
         first = build(build({"entries": []}, ([], [])), (known, stars))
         assert len(srcs(first)) == 480 and first["ratings"]
         assert not big or any("counts too" in m for m in log)
+        order = {r["path"]: r for r in rec}
+        assert not [p for p in srcs(first) if order[p].get("level") == "fine"]           # a 2 isn't needed here
         again = build(first, (known, stars))
         assert srcs(again) == srcs(first) == srcs(build(again, (known, stars))) and again["ratings"] == first["ratings"]
         more = build(again, (known, [2] * 20 + stars[20:]))                 # new ratings: some give their places up

@@ -254,7 +254,7 @@ fewer, nothing here acts.
 - The previous build's loops come first. When you've rated drum loops since, the ones outside the
   likeliest 2 a place (`STAY_ON_LIST`) give their places up, so one new rating can change a dozen
   files or more. With the same ratings all of
-  them stay (the manifest's `ratings` says which a build followed).
+  them stay (the manifest's `ratings` and `pool` say what a build followed and chose among).
 - No pack gives more than 20% of the budget (`INSTRUMENT_PACK_MAX_SHARE`), so one you like can't crowd
   out the rest. The limit rises where the other packs can't fill the budget, and Keeps and the
   classic breaks can pass it. `fourier why` says `over the per-pack share`.

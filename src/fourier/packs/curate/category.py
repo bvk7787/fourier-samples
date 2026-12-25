@@ -171,7 +171,7 @@ def update_build_manifest(out_dir, category, summary, file_entries):
         source_samples=summary["source_samples"],
         note_gated=summary.get("note_gated", 0), loop_gated=summary.get("loop_gated", 0),
         chain_gated=summary.get("chain_gated", 0),
-        **{k: summary[k] for k in ("budget", "ratings") if k in summary},
+        **{k: summary[k] for k in ("budget", "ratings", "pool") if k in summary},
         entries=file_entries,
     )
     if summary.get("scale"):
@@ -202,7 +202,7 @@ def merge_manifest(out_dir, results):
             source_samples=summary["source_samples"],
             note_gated=summary.get("note_gated", 0), loop_gated=summary.get("loop_gated", 0),
             chain_gated=summary.get("chain_gated", 0),
-            **{k: summary[k] for k in ("budget", "ratings") if k in summary},
+            **{k: summary[k] for k in ("budget", "ratings", "pool") if k in summary},
             entries=entries,
         )
     # a library-scaled build records its scale (the minimum and folder sizes)
@@ -305,7 +305,9 @@ class _Category:
     gate_doc: Any = None        # the CLAP gate's scores, for the why log
     prev_srcs: Any = None       # the previous build's files, as sources
     taste: bool = False         # the category has enough ratings to follow (_read_ratings)
-    ratings: str | None = None  # a hash of the ratings it followed, for the next build
+    ratings: str | None = None  # a hash of the ratings it followed, and
+    pool: str | None = None     # ...of the files they chose among, for the next build
+    settled: bool = False       # the last build followed the same ratings over the same files
     over_pack: Any = frozenset()        # ids a pack over its limit can't give (_share_room)
     shares: Any = None          # {(band, tempo range): files}, when room follows your ratings
     riders: Any = None          # MPC program kit files the pool left out (_seat_kit_files)
@@ -532,8 +534,11 @@ def _read_ratings(b: _Category) -> None:
     b.taste = said is not None
     if said:
         # the last build's files answer to new ratings once; with the same ones they all stay
-        b.ratings = hashlib.sha256(repr(sorted(zip((r["path"] for r in rated), map(int, stars)))).encode()).hexdigest()[:16]
-        if _previous_ratings(b.category) == b.ratings:
+        _hash = lambda x: hashlib.sha256(repr(sorted(x)).encode()).hexdigest()[:16]  # noqa: E731
+        b.ratings, b.pool = _hash(zip((r["path"] for r in rated), map(int, stars))), _hash(r["path"] for r in b.rec)
+        was = _previous_ratings(b.category)
+        b.settled = was == (b.ratings, b.pool)
+        if was[0] == b.ratings:
             for r in b.rec:
                 r["settled"] = r["incumbent"]
         b.log(f"{b.category}: {said}")
@@ -823,7 +828,10 @@ def _allocate_files(b: _Category) -> None:
     if b.taste:
         # the tempo ranges have their shares (_share_room): each divides its own among its folders
         _allocs = [0] * len(clusters)
-        can = [_open(b, c["idxs"]) for c in clusters]
+        can, total = [_open(b, c["idxs"]) for c in clusters], sum(b.shares.values())
+        some = [[i for i in x if rec[i].get("level") != "fine"] for x in can]
+        if sum(min(ceil, len(x)) for x in some) >= total:       # a 2 only where nothing else fills the budget
+            can = some
         held = [sum(bool(rec[i].get("incumbent")) for i in x) for x in can]
         for z, want in b.shares.items():
             js = [j for j, c in enumerate(clusters) if rec[c["idxs"][0]]["zone"] == z]
@@ -832,8 +840,10 @@ def _allocate_files(b: _Category) -> None:
                                 1 if b.f is not None else alloc_floor, ceil)
             for j, x in zip(js, got):
                 _allocs[j] = x
-        _allocs = _hand_on(_allocs, sum(b.shares.values()), [min(ceil, len(x)) for x in can], held,
+        _allocs = _hand_on(_allocs, total, [min(ceil, len(x)) for x in can], held,
                            [sum(rec[i]["weight"] for i in x) for x in can])
+        if b.settled and sum(held) == total and max(held) <= ceil:
+            _allocs = held                  # nothing new to go by: a rebuild moves nothing
     elif cfg.get("band_share"):
         _inc = ([sum(1 for i in c["idxs"] if rec[i].get("incumbent") and rec[i]["clip"] == 0) for c in clusters]
                 if b.prev_srcs else None)
@@ -1310,7 +1320,7 @@ def _finish_category(b: _Category, return_entries):
         summary["budget"] = int(b.budget)
         summary["scale"] = _scale_doc(b.scale)
     if b.ratings:                # the ratings its drum loops followed (_read_ratings)
-        summary["ratings"] = b.ratings
+        summary["ratings"], summary["pool"] = b.ratings, b.pool
     log(f"DONE {category}: {len(clusters)} families (from {k0}), {total} files "
         f"({conv} transcoded, {failed} failed, {b.n_quiet} near-silent skipped), {n} sources, {stats['twins']} twins collapsed, "
         f"{stats.get('near_dup', 0)} near-dups pruned, {stats.get('loop_gated', 0)} loops dropped")
