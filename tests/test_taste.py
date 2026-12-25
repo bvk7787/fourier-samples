@@ -258,7 +258,13 @@ def test_a_rebuild_with_the_same_ratings_moves_nothing(monkeypatch, tmp_path, se
     monkeypatch.setattr(category, "index_stale", lambda s: (False, N, N))
     monkeypatch.setattr(category, "load_index", lambda: (np.arange(N), emb))
     monkeypatch.setattr(category, "_fetch_rows", lambda *a, **k: [])
-    monkeypatch.setattr(category, "_select_records", lambda *a, **k: ([dict(r) for r in rec], set(), dict(twins=0, gated_out=0)))
+
+    def pool(*a, **k):          # near-copies: a file of the last build stands for its pair, the lower one otherwise
+        was = set().union(set(), *sticky._previous_families("DRUMLOOPS").values())
+        out = [dict(r) for r in rec if r["id"] >= 200 or r.get("pin") or r.get("level")
+               or r["path"] == (paths[r["id"] ^ 1] if paths[r["id"] ^ 1] in was and paths[r["id"]] not in was else r["path"])]
+        return out, set(), dict(twins=0, gated_out=0)
+    monkeypatch.setattr(category, "_select_records", pool)
     monkeypatch.setattr(prompts, "embed_text", lambda t: np.random.default_rng(len(t)).standard_normal(16).astype("float32"))
 
     class Picked(Exception):

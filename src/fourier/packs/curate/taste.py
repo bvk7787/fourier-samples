@@ -120,6 +120,7 @@ def seat_packs(rec, emb_n, limit, whole=()):
         if room < len(rs):
             some = [rs[p] for p in _shortlist(range(len(rs)), room, rs)] if room > 0 else []
             stay = {some[p]["id"] for p in _spread_cap(some, emb_n, room)} if len(some) > room else {r["id"] for r in some}
+            stay |= {r["id"] for r in rs if r.get("settled")}       # same ratings: the last build's files all stay
             out.update({r["id"]: pack for r in rs if r["id"] not in stay})
     for pack, rs in packs.items():
         if pack is None or len(rs) <= limit:

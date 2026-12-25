@@ -306,7 +306,7 @@ class _Category:
     prev_srcs: Any = None       # the previous build's files, as sources
     taste: bool = False         # the category has enough ratings to follow (_read_ratings)
     ratings: str | None = None  # a hash of the ratings it followed, and
-    pool: str | None = None     # ...of the files they chose among, for the next build
+    pool: str | None = None     # ...of the category's candidates, before any gate, for the next build
     settled: bool = False       # the last build followed the same ratings over the same files
     over_pack: Any = frozenset()        # ids a pack over its limit can't give (_share_room)
     shares: Any = None          # {(band, tempo range): files}, when room follows your ratings
@@ -535,7 +535,7 @@ def _read_ratings(b: _Category) -> None:
     if said:
         # the last build's files answer to new ratings once; with the same ones they all stay
         _hash = lambda x: hashlib.sha256(repr(sorted(x)).encode()).hexdigest()[:16]  # noqa: E731
-        b.ratings, b.pool = _hash(zip((r["path"] for r in rated), map(int, stars))), _hash(r["path"] for r in b.rec)
+        b.ratings, b.pool = _hash(zip((r["path"] for r in rated), map(int, stars))), _hash(r.path for r in b.rows)
         was = _previous_ratings(b.category)
         b.settled = was == (b.ratings, b.pool)
         if was[0] == b.ratings:
