@@ -77,7 +77,7 @@ OLDEST_VERSION = 115        # 115 to 118 are layout 186
 SAMPLE_RATE = 44100
 MAX_FRAMES = 524287         # SquidManager's kMaxSampleLength, about 11.9 s
 MAX_CUE_SETS = 64           # SquidManager's kCueNumSets; the firmware's since v88
-CV_INPUTS = 8               # CV 1 to 3 on the panel, 4 to 8 on the expander
+CV_INPUTS = 8               # slots in the chunk: CV 1 to 3 on the panel, 4 to 7 an Axon's, 8 spare
 # the CV parameter ids SquidManager models (15 is unused, 17 to 21 are spare slots)
 CV_PARAMS: tuple[int, ...] = (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16)
 CV_PARAMS_186 = tuple(range(15))

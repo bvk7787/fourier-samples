@@ -58,8 +58,9 @@
 #             high); xfade 0 to 99; reverse true; level, attack, decay 0 to 99 (the panel's)
 #     e_trig  the channel (1 to 8) this one triggers when its playback stops, self, or out (the
 #             trigger jack); never on a loop or zigzag channel, which doesn't stop
-#   cv        CV input 1 to 3: `to`, the layout channels it drives, and a depth for each
-#             parameter, -99 to 99 (minus inverts it), or a list of such. The parameters: bits,
+#   cv        CV input 1 to 7 (4 to 7 are an Axon expander's 1 to 4): `to`, the layout channels
+#             it drives, and a depth for each parameter, -99 to 99 (minus inverts it), or a list
+#             of such. The parameters: bits,
 #             rate, level, decay, speed, loop_mode, reverse, start_cue, end_cue, loop_cue,
 #             attack, cue_set, e_trig, filter_frequency, filter_resonance, pitch_shift. A set
 #             takes the assignments on the channels it fills.
@@ -79,9 +80,13 @@
 #             suits by a pattern on its name, for a kit whose packs' loops don't give one; a
 #             new scene takes a kit of its band first
 #
-# The CV map keeps CV 1 and CV 2 the same in every set and leaves CV 3 free for a jam's own
-# assignments, which add up with any already there (v88). The tonal filter and decay belong on
-# Axon-2 inputs, left unassigned until which input is which slot is checked on the module.
+# The CV map keeps an input's job the same in every set: CV 1 picks the slice or sample (the cue
+# set) and CV 4, the first input of an Axon expander, is the fill macro, so an Axon-2's first
+# knob plays it by hand. CV 2 (but for F-Drum's tom), CV 3 and the other Axon inputs are free for
+# a jam's own assignments, which add up with any already there (v88); the tonal filter and decay
+# go well on Axon knobs. With no Axon the fill does nothing: move it to CV 3 in a copy of this
+# file, in the shared cv and in F-Drum's own. CV 4 to 7 as the expander's four inputs is SquidManager's numbering (its editor shows CV 1
+# to 7; the file has an eighth slot it hides), not yet checked on a module.
 # Depths are a moderate first guess. Speed and pitch_shift act on channels 1 to 5 only, quant
 # on 6 to 8 (manual p.8-9).
 
@@ -96,12 +101,12 @@ layout:
   8: {role: tonal, quant: chromatic, filter: lp, filter_frequency: 60}
 
 cv:
-  1:                                                    # the fill macro: rising CV crunches and
+  1: {to: [1, 2], cue_set: 99}                          # cue set select, 0-5 V over all of them
+  4:                                                    # the fill macro: rising CV crunches and
     - {to: [1, 2], bits: 30, rate: 30, decay: 40}       # shortens break channels (decay shortens as
     - {to: [3, 4], decay: 40}                           # it rises, p.11) and makes the kit sparser;
                                                         # the kick stays as it is
-  2: {to: [1, 2], cue_set: 99}                          # cue set select, 0-5 V over all of them
-  # CV 3: free
+  # CV 2 and 3: free
 
 Scenes:
   set: F-Scene
@@ -148,8 +153,9 @@ Keys:
 # A full kit, one drum per gate, for a jam where the kit is the Squid's job. Snare, closed hat
 # and kick sit on the scenes' channels (3, 4, 5), so a gate means the same in every bank; the
 # closed hat chokes the open hat; 7+8 (crash or ride, and perc) sit off the drum bus with the
-# melodic pair. Its own CV map: CV 1 the fill macro (decay), CV 2 tunes the tom. A bank is
-# named for its kit ("909 07"); the kits filling the most gates come first.
+# melodic pair. Its own CV map: CV 4 the fill macro (decay), CV 2 tunes the tom; no
+# CV picks a drum, so CV 1 is free. A bank is named for its kit
+# ("909 07"); the kits filling the most gates come first.
 Drums:
   set: F-Drum
   bank: "{kit}"
@@ -163,16 +169,16 @@ Drums:
     7: {role: cymbal}
     8: {role: perc, flags: [cue_random]}
   cv:
-    1: {to: [1, 2, 3, 4, 6], decay: 40}
     2: {to: [2], speed: 40}
+    4: {to: [1, 2, 3, 4, 6], decay: 40}
 
 # The sampler bins. Each is a parts bin on fixed channels, the way F-Tone and F-Keys are: load
 # a whole bank, or LOAD 1 a channel into the same channel of another bank (its e_trig, choke
-# and CV name channels by number). CV 2 picks the cue set in all of them, as it does on breaks.
+# and CV name channels by number). CV 1 picks the cue set in all of them, as it does on breaks.
 
 # Wavetables (ALM's recipe, their CC0 WT banks): 6 and 7 play a note while the gate is high,
 # one cycle looped, the cue set chosen as the note starts; 8 runs free (it E-Triggers itself
-# at each cycle's end), so CV 2 sweeps it while it plays. Chromatic, level 20 as ALM's.
+# at each cycle's end), so CV 1 sweeps it while it plays. Chromatic, level 20 as ALM's.
 Waves:
   set: F-Wave
   bank: WAVE
@@ -181,10 +187,10 @@ Waves:
     7: {role: wavetable, quant: chromatic, loop: gate, level: 20}
     8: {role: wavetable, quant: chromatic, e_trig: self, level: 20}
   cv:
-    2: {to: [6, 7, 8], cue_set: 99}
+    1: {to: [6, 7, 8], cue_set: 99}
 
 # Vocal chops: 6 one-shots of one family (shouts, ad-libs), a random one each trigger, on the
-# drum bus; 7 a phrase cut at its words, CV 2 picks the word and the gate decides how much of
+# drum bus; 7 a phrase cut at its words, CV 1 picks the word and the gate decides how much of
 # it plays (held, it loops); 8 a sung note tuned to C, chromatic.
 Chops:
   set: F-Chop
@@ -194,9 +200,9 @@ Chops:
     7: {role: phrase, loop: gate}
     8: {role: sung, quant: chromatic}
   cv:
-    2: {to: [7], cue_set: 99}
+    1: {to: [7], cue_set: 99}
 
-# Riser snap: 7's riser triggers 8's impact the moment it ends, so the drop always lands; CV 2
+# Riser snap: 7's riser triggers 8's impact the moment it ends, so the drop always lands; CV 1
 # picks how much of the riser plays (whole, half, quarter, 8th), every length ending on the
 # drop. 5 plays 6's crash reversed and fires it at its end: a swell into the hit.
 Rise:
@@ -208,12 +214,12 @@ Rise:
     7: {role: riser, e_trig: 8}
     8: {role: impact, flags: [cue_random]}
   cv:
-    2: {to: [7], cue_set: 99}
+    1: {to: [7], cue_set: 99}
 
 # Recording: one bank of empty channels set up to record into (record mode, the record lock
 # and monitoring are set on the module). 1 a buffer to resample a break into; 7 a looper:
 # held, its gate loops the take (a beat repeat); 8 a takes channel: record with Extend and
-# each take is a cue set, which CV 2 picks, played chromatic from V/Oct.
+# each take is a cue set, which CV 1 picks, played chromatic from V/Oct.
 Record:
   set: F-Rec
   bank: REC
@@ -223,4 +229,4 @@ Record:
     7: {role: rec, loop: gate, xfade: 5, attack: 1}
     8: {role: rec, quant: chromatic}
   cv:
-    2: {to: [8], cue_set: 99}
+    1: {to: [8], cue_set: 99}

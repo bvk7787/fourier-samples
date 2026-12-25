@@ -362,8 +362,9 @@ def test_the_real_masters_fields_fill_every_channel_in_time(tmp_path):
 
 def test_bank_files_carry_the_layout_and_the_pool_audio(rendered):
     """A bank channel's settings are the layout's and the one CV map's, the same in every set:
-    CV 1 the fill macro (bits, rate, decay on break channels; decay on the kit's 3 and 4, the
-    kick left as it is), CV 2 cue set select on break channels, CV 3 free."""
+    CV 1 cue set select on break channels, CV 4 (an Axon's first input) the fill macro (bits,
+    rate, decay on break channels; decay on the kit's 3 and 4, the kick left as it is), CV 2
+    and 3 free."""
     _m, out, _r, _lines = rendered
     t = {x.name: x for x in Q.load_templates()}
     chans, _ = _bank(out, "Set F-Brk", 1)
@@ -381,13 +382,13 @@ def test_bank_files_carry_the_layout_and_the_pool_audio(rendered):
     assert SM.break_cue_sets(100, [0, 50])[1:] == [SM.CueSet(0, 0, 100), SM.CueSet(100, 100, 200)]
     assert ch.end_cue == 2 * len(samples) and ch.choke == 1
     assert ch.speed == Q.SPEED == 32750                             # what the module saves
-    assert ch.cv == {(0, 0): SM.CvAssign(True, 0, 30), (0, 1): SM.CvAssign(True, 0, 30),
-                     (0, 3): SM.CvAssign(True, 0, 40), (1, 11): SM.CvAssign(True, 0, 99)}
+    assert ch.cv == {(0, 11): SM.CvAssign(True, 0, 99), (3, 0): SM.CvAssign(True, 0, 30),
+                     (3, 1): SM.CvAssign(True, 0, 30), (3, 3): SM.CvAssign(True, 0, 40)}
     assert ch == Q.channel(t["Breaks"], 1, len(samples), Q.break_cues(len(samples), marks))
     scene = SM.read_wav(_bank(out, "Set F-Scene", 1)[0][1], 0)[1]
     assert (scene.cv, scene.choke) == (ch.cv, ch.choke)              # the same in a scene
     _s, k, _b = SM.read_wav(_bank(out, "Set F-Scene", 1)[0][3], 2)
-    assert k.channel_flags == SM.CUE_RANDOM and k.cv == {(0, 3): SM.CvAssign(True, 0, 40)}
+    assert k.channel_flags == SM.CUE_RANDOM and k.cv == {(3, 3): SM.CvAssign(True, 0, 40)}
     _s, kick, _b = SM.read_wav(_bank(out, "Set F-Scene", 1)[0][5], 4)
     assert kick.channel_flags == 0 and kick.cv == {} and kick.cur_cue_set == 0
     assert len(kick.cue_sets) == 4 and kick.choke == 4              # the kit's kick plays first
@@ -396,7 +397,7 @@ def test_bank_files_carry_the_layout_and_the_pool_audio(rendered):
     _s, m, _b = SM.read_wav(_bank(out, "Set F-Tone", 1)[0][8], 7)
     assert (m.quant, m.filter_type, m.filter_frequency) == (1, 1, Q.filter_raw(60)) == (1, 1, 1575)
     assert m.cv == {} and m.speed == SM.SPEED_LOCKED and len(m.cue_sets) == 1
-    assert not any(inp == 2 for c in (ch, k, kick, v, m) for inp, _p in c.cv)   # CV 3 free
+    assert {inp for c in (ch, k, kick, v, m) for inp, _p in c.cv} == {0, 3}      # CV 2, 3 free
 
 
 def test_an_empty_channel_is_said(tmp_path):
@@ -579,7 +580,7 @@ def test_break_banks_go_to_tempos_in_proportion_to_their_loops():
 
 
 def test_a_choked_pair_is_two_breaks_of_one_length_and_no_tops():
-    """52 of 97 real break banks paired loops of different lengths, so CV 2's cue set hit
+    """52 of 97 real break banks paired loops of different lengths, so one CV's cue set hit
     beat 3 of one and beat 9 of the other (each channel spreads 0 to 5 V over its own cue
     sets), and tops loops took break slots a choke cuts against the break. A bank's breaks now
     share a tempo and a length in bars (the bars a long one's Pool file keeps), and tops loops
@@ -713,11 +714,11 @@ _ONE = "X: {set: F-X, bank: XB, channels: {1: {role: break}}}\n"
     ("X: {set: F-X, bank: XB, channels: {1: {role: break, filter: lp, filter_frequency: true}}}",
      "filter_frequency 0 to 99"),
     ("X: {set: F-X, bank: XB, channels: {1: {role: break}}, cv: {true: {to: [1], decay: 9}}}",
-     "cv True: CV inputs 1 to 3"),
+     "cv True: CV inputs 1 to 7"),
     ("X: {set: F-X, bank: XB, channels: {1: {role: break}}, cv: {1: {to: [true], decay: 9}}}",
      "cv 1: to: channels of this template"),
-    ("X: {set: F-X, bank: XB, channels: {1: {role: break}}, cv: [1]}", "cv: CV inputs 1 to 3"),
-    ("X: {set: F-X, bank: XB, channels: {1: {role: break}}, cv: {4: {to: [1]}}}", "cv 4: CV inputs 1 to 3"),
+    ("X: {set: F-X, bank: XB, channels: {1: {role: break}}, cv: [1]}", "cv: CV inputs 1 to 7"),
+    ("X: {set: F-X, bank: XB, channels: {1: {role: break}}, cv: {8: {to: [1]}}}", "cv 8: CV inputs 1 to 7"),
     ("X: {set: F-X, bank: XB, channels: {1: {role: break}}, cv: {1: {to: [2]}}}",
      "cv 1: to: channels of this template"),
     ("X: {set: F-X, bank: XB, channels: {1: {role: break}}, cv: {1: {to: [1], wobble: 3}}}",
@@ -850,9 +851,29 @@ def test_a_bad_templates_file_of_yours_stops_with_one_line(tmp_path, monkeypatch
     assert "bug report" not in out and "Traceback" not in out
 
 
+def test_a_cv_input_has_one_job_in_every_set():
+    """CV 1 is the only input that picks a cue set, in every set that picks one, and the fill
+    macro is only ever on CV 4, an Axon expander's first input."""
+    ts = Q.load_templates()
+    cues = {inp for t in ts for inp, al in t.cv.items() for a in al if "cue_set" in a}
+    fills = {inp for t in ts for inp, al in t.cv.items() for a in al if {"bits", "rate", "decay"} & set(a)}
+    assert cues == {1} and fills == {4}
+    assert {t.set for t in ts if 1 in t.cv} == {"F-Scene", "F-Brk", "F-DnB", "F-Wave", "F-Chop", "F-Rise", "F-Rec"}
+
+
+def test_a_template_can_use_every_axon_input(tmp_path):
+    """CV 4 to 7 in a template land in the file's slots 3 to 6."""
+    f = tmp_path / "t.yaml"
+    f.write_text("X: {set: F-X, bank: XB, channels: {1: {role: break}}, cv: {4: {to: [1], bits: 1}, "
+                 "5: {to: [1], rate: 2}, 6: {to: [1], decay: 3}, 7: {to: [1], level: 4}}}")
+    SM.write_wav(tmp_path / "x.wav", np.zeros(100, dtype=np.int16), Q.channel(Q.load_templates(f)[0], 1, 100))
+    cv = SM.read_wav(tmp_path / "x.wav", 0)[1].cv
+    assert {k: a.attenuation for k, a in cv.items() if a.enabled} == {(3, 0): 1, (4, 1): 2, (5, 3): 3, (6, 2): 4}
+
+
 def test_the_layout_and_the_cv_map_are_documented():
     text = Q.TEMPLATES.read_text()
-    assert "out 1+2   1 break A   2 break B" in text and "# CV 3: free" in text
+    assert "out 1+2   1 break A   2 break B" in text and "# CV 2 and 3: free" in text
     usage = (Path(__file__).parents[1] / "docs" / "usage.md").read_text()
     assert "| 1+2 | 1 break A, 2 break B |" in usage and "squid_salmple.scenes.json" in usage
 
@@ -1385,6 +1406,7 @@ def test_f_drum_puts_one_drum_on_each_gate():
         1: "clap", 2: "tom", 3: "snare", 4: "hat", 5: "kick", 6: "hat_open", 7: "cymbal", 8: "perc"}
     assert t.channels[4]["choke"] == 6 and (t.set, t.bank) == ("F-Drum", "{kit}")
     assert not any("cue_set" in a for alist in t.cv.values() for a in alist)
+    assert set(t.cv) == {2, 4} and t.cv[4] == [{"to": [1, 2, 3, 4, 6], "decay": 40}]
     hits = {"kick": "KICKS", "snare": "SNARES", "clap": "CLAPS", "hat": "HATS", "hat_open": "HATS",
             "tom": "TOMS", "perc": "PERC", "cymbal": "CYMBALS"}
     kit = Q.Kit("k", {r: [(f"{c}/k/{r}.wav", f"{c}/k/{r}.wav")] for r, c in hits.items()})
@@ -1602,7 +1624,7 @@ def test_a_phrase_is_cut_at_its_onsets_and_a_riser_lands_every_length_on_its_end
 def test_the_sampler_bins_render(rendered):
     """F-Chop packs the shouts on 6, a random one a trigger; F-Rise's riser on 7 carries its
     four landing cue sets and E-Triggers 8; F-Rec is one bank of empty buffers with their
-    settings (a looper on 7, a chromatic takes channel on 8, CV 2 picking takes)."""
+    settings (a looper on 7, a chromatic takes channel on 8, CV 1 picking takes)."""
     _m, out, _r, lines = rendered
     chop = _bank(out, "Set F-Chop", 1)[0][6]
     y, h, _b = SM.read_wav(chop, 5)
@@ -1610,19 +1632,19 @@ def test_the_sampler_bins_render(rendered):
     riser = _bank(out, "Set F-Rise", 1)[0][7]
     y, h, _b = SM.read_wav(riser, 6)
     assert riser.name == "R7riser_qzv.wav" and h.e_trig == 8 and len(h.cue_sets) == 4
-    assert {c.end for c in h.cue_sets} == {2 * len(y)} and (h.cv[(1, 11)].enabled is True)
+    assert {c.end for c in h.cue_sets} == {2 * len(y)} and (h.cv[(0, 11)].enabled is True)
     rec = out / "Set F-Rec" / "Bank 1"
     assert sorted(p.name for p in rec.iterdir()) == ["chan-00%d.wav" % c for c in range(1, 9)] + ["info.txt"]
     y7, h7, _b = SM.read_wav(rec / "chan-007.wav", 6)
     y8, h8, _b = SM.read_wav(rec / "chan-008.wav", 7)
     assert len(y7) == len(y8) == 0 and (h7.loop_mode, h7.xfade, h7.attack) == (3, 5, 655)
-    assert h8.quant == 1 and (1, 11) in h8.cv
+    assert h8.quant == 1 and (0, 11) in h8.cv
     assert not [x for x in lines if "F-Rec" in x and "left empty" in x]
 
 
 def test_f_wave_renders_tables_from_the_pool(tmp_path):
     """WAVES files in the master make F-Wave banks: 6 and 7 gate-looped notes, 8 running free
-    (it E-Triggers itself), 64 cue sets of 337 samples each, chromatic, level 20, CV 2 on the
+    (it E-Triggers itself), 64 cue sets of 337 samples each, chromatic, level 20, CV 1 on the
     cue set."""
     master = _master(tmp_path / "master")
     man = json.loads((master / "manifest.json").read_text())
@@ -1642,7 +1664,7 @@ def test_f_wave_renders_tables_from_the_pool(tmp_path):
     for ch, f in chans.items():
         y, h, _b = SM.read_wav(f, ch - 1)
         assert len(y) == 64 * 337 and len(h.cue_sets) == 64 and h.quant == 1 and h.level == 13107
-        assert (h.loop_mode, h.e_trig) == (3, 0) and (1, 11) in h.cv
+        assert (h.loop_mode, h.e_trig) == (3, 0) and (0, 11) in h.cv
     assert Q.channel({x.name: x for x in Q.load_templates()}["Waves"], 8, 10).e_trig == 8
 
 

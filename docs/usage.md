@@ -198,14 +198,18 @@ Set F-Brk/  Set F-DnB/  Set F-Drum/  Set F-Tone/  ...        the parts bins
   | 5+6 | 5 kick, 6 vox | 5 the kit's kick, then kicks of its family, each a cue set (the kit's plays; pick another on the module); 6 `VOX` |
   | 7+8 | 7 texture, 8 tonal | 7 `PADS` and `FX`, two pads to each FX file; 8 a `SYNTH`, `STABS` or `PIANO` one-shot tuned to C (playing within C2 to C5 first), chromatic quantize, low-pass filter; both go round their categories and families in turn, as 6 does |
 
-  **One CV map**, so a CV input does the same whatever bank is loaded: CV 1 is the fill macro
-  (bits, rate and decay on break channels 1 and 2, decay on the snare and hat channels: rising CV crunches
-  and shortens them; the kick is left as it is),
-  CV 2 selects the cue set on 1 and 2 (0 V the whole loop), and CV 3 is left free for a jam's own
-  assignments. For per-hit variation on a kit without takes, patch a random S&H (Pam's outputs 7
-  and 8, say) into CV 3 and assign it to pitch_shift or decay on channels 3 and 4 at a low depth,
-  so each hit comes out a little different. The tonal filter and decay are meant for Axon-2 inputs, left unassigned until
-  which input is which slot is checked on the module.
+  **One CV map**, so a CV input does the same whatever bank is loaded: CV 1 selects the
+  slice (the cue set) on 1 and 2 (0 V the whole loop), and CV 4, the first input of an Axon
+  expander, is the fill macro: bits, rate and decay on break channels 1 and 2, decay on the
+  snare and hat channels. Rising CV crunches and shortens them, and an Axon-2's first knob does
+  it by hand; the kick is left as it is. CV 2 and 3 are free for a jam's own assignments
+  (`F-Drum` tunes its tom with CV 2). With no Axon, move the fill to CV 3 in a copy of the
+  templates (below), in the shared `cv` and in `F-Drum`'s own. For per-hit variation on a kit
+  without takes, patch a random S&H (Pam's outputs 7 and 8, say) into a free CV input and assign
+  it to pitch_shift or decay on channels 3 and 4 at a low depth, so each hit comes out a little
+  different. The tonal filter and decay go well on the Axon-2's
+  other knobs, CV 5 to 7, and are left unassigned. CV 4 to 7 as the Axon's inputs 1 to 4 is
+  SquidManager's numbering, not yet checked on a module.
 - **The bank sets**, at most 99 banks each:
 
   | Set | Banks | What it is |
@@ -213,17 +217,17 @@ Set F-Brk/  Set F-DnB/  Set F-Drum/  Set F-Tone/  ...        the parts bins
   | `F-Scene` | 16 (`banks`), named `S174 03` | complete scenes: every channel filled with parts that go together (two breaks of one tempo, one kit with its kick, a vox, a texture and a tonal one-shot), spread over three tempo bands (85-100, 118-140, 160-175, the template's `bands`), each band in turn; within a band, breaks you rated Keep or Favorite come first, then the master's order |
   | `F-Brk` | one per two breaks, named `B124 03` | breaks from 80 to 152 BPM (its `bands`), two of one tempo and length a bank on channels 1-2, in tempo order; past 99 banks each tempo keeps banks in proportion to the loops it has, the ones with a break rated Keep first, then its families in turn, and the render says how many didn't fit; a tempo's odd break shares a bank with another tempo's within 3% and of its length, else goes alone |
   | `F-DnB` | the same, named `D174 03` | breaks from 153 to 185 BPM, the same way |
-  | `F-Drum` | one per kit, named for it: `909 07` | a full kit, one drum per gate, each with its takes: 1 clap, 2 tom, 3 snare, 4 closed hat (choking the open hat on 6), 5 kick, 6 open hat, 7 crash or ride, 8 perc. 3, 4 and 5 match the scenes, so a gate means the same in every bank. Its own CV map: CV 1 decay on 1-4 and 6, CV 2 the tom's speed. The kits filling the most gates come first; a kit without a snare of its own is skipped, and a gate its kit has nothing for is empty (the render says how often) |
-  | `F-Wave` | one per 3 wavetables, named `WAVE 01` | 6, 7 and 8 each a wavetable: a WAVES folder's cycles (a table's frames in order, or loose single cycles dark to bright) as 64 cycles of 337 samples (C3 at 0 V), one cue set each, chromatic, level 20. 6 and 7 play a note while the gate is high, the cue set chosen as it starts; 8 runs free (it E-Triggers itself at each cycle's end, ALM's own recipe), so CV 2 sweeps it while it plays |
-  | `F-Chop` | one per vocal phrase or pack, named `CHOP 01` | 6 twelve VOX one-shots of one family, a random one each trigger (on the drum bus); 7 a VOX loop cut at its onsets, CV 2 picking the word and the gate how much of it plays (held, it loops); 8 a VOX note tuned to C, chromatic |
-  | `F-Rise` | one per riser, named `RISE 01` | 7 a riser whose end E-Triggers 8, eight impacts of one family (a random one), so the drop always lands; CV 2 picks the whole riser or its last half, quarter or 8th, every one ending on the drop. 5 plays 6's crash reversed and fires it at its end |
-  | `F-Rec` | one, named `REC 01` | empty channels set up to record into: 1 a buffer to resample a break into, 7 a looper (held, its gate loops the take), 8 a takes channel (record with Extend: each take is a cue set, CV 2 picks it, chromatic). Record mode, the record lock and monitoring are set on the module |
+  | `F-Drum` | one per kit, named for it: `909 07` | a full kit, one drum per gate, each with its takes: 1 clap, 2 tom, 3 snare, 4 closed hat (choking the open hat on 6), 5 kick, 6 open hat, 7 crash or ride, 8 perc. 3, 4 and 5 match the scenes, so a gate means the same in every bank. Its own CV map: CV 4 decay on 1-4 and 6, CV 2 the tom's speed. The kits filling the most gates come first; a kit without a snare of its own is skipped, and a gate its kit has nothing for is empty (the render says how often) |
+  | `F-Wave` | one per 3 wavetables, named `WAVE 01` | 6, 7 and 8 each a wavetable: a WAVES folder's cycles (a table's frames in order, or loose single cycles dark to bright) as 64 cycles of 337 samples (C3 at 0 V), one cue set each, chromatic, level 20. 6 and 7 play a note while the gate is high, the cue set chosen as it starts; 8 runs free (it E-Triggers itself at each cycle's end, ALM's own recipe), so CV 1 sweeps it while it plays |
+  | `F-Chop` | one per vocal phrase or pack, named `CHOP 01` | 6 twelve VOX one-shots of one family, a random one each trigger (on the drum bus); 7 a VOX loop cut at its onsets, CV 1 picking the word and the gate how much of it plays (held, it loops); 8 a VOX note tuned to C, chromatic |
+  | `F-Rise` | one per riser, named `RISE 01` | 7 a riser whose end E-Triggers 8, eight impacts of one family (a random one), so the drop always lands; CV 1 picks the whole riser or its last half, quarter or 8th, every one ending on the drop. 5 plays 6's crash reversed and fires it at its end |
+  | `F-Rec` | one, named `REC 01` | empty channels set up to record into: 1 a buffer to resample a break into, 7 a looper (held, its gate loops the take), 8 a takes channel (record with Extend: each take is a cue set, CV 1 picks it, chromatic). Record mode, the record lock and monitoring are set on the module |
   | `F-Tone` | one per tonal one-shot, vox or texture | vox on 6, texture on 7, tonal on 8, each going round its families; the render says how many of each didn't fit |
   | `F-Keys` | one per keys, pad or synth one-shot, named `KEYS 01` | 6 a `PIANO` one-shot, 7 a `PADS` one-shot that loops while its gate is high, 8 a `SYNTH` one-shot (low-pass), each tuned to C and chromatic, so V/Oct plays them in key |
 
   The sampler bins (`F-Wave`, `F-Chop`, `F-Rise`, `F-Rec`) sit on fixed channels: load a whole
   bank, or LOAD 1 a channel into the same channel of another bank, since its e_trig, choke and
-  CV name channels by number. CV 2 picks the cue set in all of them, as it does on breaks. The
+  CV name channels by number. CV 1 picks the cue set in all of them, as it does on breaks. The
   role with the most material makes a bin's banks, and one with less goes round again (the
   impacts beside every riser, the shouts beside every phrase). A wavetable whose frames each
   hold 2 or more periods (some FM tables are cut so) plays at one cycle a frame, in tune.
