@@ -244,8 +244,11 @@ fewer, nothing here acts.
   then its pack's, each step starting from the one before until it has a few ratings of its own.
 - The tempo ranges share the budget by the sum of their loops' chances to the power 1.5
   (`ROOM_POWER`: many unlikely loops don't add up to a range you like), in place of their size
-  (`_share_ranges`). Inside a range the previous build's files keep their folders, and between
-  newcomers the likelier ones go first. A new 3 can so change a few more files than the place it takes.
+  (`_share_ranges`). Inside a range the previous build's files keep their folders.
+- A folder picks its unrated loops, spread by sound, from its likeliest 1.5 a place (`SHORTLIST`) and
+  any as likely as the last of them. The previous build's come first while they're among the
+  likeliest 2 a place (`STAY_ON_LIST`); one your ratings speak against gives its place up. A new
+  3 can so change a few more files than the place it takes.
 - A small model of the sound (CLAP) settles close calls, most where the ratings are split. Each rated
   loop is scored by a model that never saw its pack, and it sits out unless it ranks 60% of
   close-tempo pairs right (`MODEL_PASS`).

@@ -106,6 +106,27 @@ def test_a_likelier_file_is_picked_among_its_equals():
     assert families._stable_pick(list(range(20)), 1, recs, P) == [2]      # a rating comes before a guess
 
 
+def test_a_folder_picks_from_a_shortlist_of_the_likeliest():
+    """Twenty sounds far apart, five places: variety alone would take from all of them."""
+    P, ids = np.eye(20) * 10, list(range(20))
+    recs = [_rec(i, chance=0.9 if i < 8 else 0.1) for i in ids]
+    assert set(families._stable_pick(ids, 5, recs, P)) <= set(range(8))
+    same = [_rec(i, chance=0.5) for i in ids]
+    assert families._shortlist(ids, 5, same) == ids                         # as likely: the sound decides
+    assert families._shortlist(ids, 5, [_rec(i) for i in ids]) == ids       # no ratings: as before
+
+
+def test_an_unlikely_file_of_the_last_build_gives_its_place_up():
+    P, ids = np.eye(20) * 10, list(range(20))
+    recs = [_rec(i, chance=0.9 - 0.04 * i, incumbent=i in (9, 15)) for i in ids]
+    got = families._stable_pick(ids, 5, recs, P)
+    assert 9 in got and 15 not in got and max(set(got) - {9}) < 9     # 9 is among the likeliest 10, 15 isn't
+    recs = [dict(r, incumbent=r["id"] in got) for r in recs]
+    assert set(families._stable_pick(ids, 5, recs, P)) == set(got)          # and a rebuild moves nothing
+    rated = [dict(r, level="good" if r["id"] == 15 else None) for r in recs]
+    assert 15 in families._stable_pick(ids, 5, rated, P)                    # a rating isn't a guess
+
+
 def test_the_store_gives_the_four_ratings_only(tmp_path):
     p = tmp_path / "ratings.json"
     R.save_store({"ratings": {f"/l/{v}.wav": dict(verdict=v, category="KICKS")

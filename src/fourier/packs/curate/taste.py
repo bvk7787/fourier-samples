@@ -5,7 +5,8 @@ Two numbers for each loop of the pool, once you've rated enough of them:
 - `chance`: how likely you are to rate it 3 or 4, from the ratings of loops near its tempo, then
   of its vendor, then of its pack. The tempo ranges share the budget by the sum of these over their
   loops, to ROOM_POWER so that many long shots don't add up to a range you like
-  (families._share_ranges). Inside a folder the likelier loops go first.
+  (families._share_ranges). Inside a folder the picks come off a
+  shortlist of the likeliest loops (families._shortlist), spread by sound.
 - `lean`: how a small model of the sound (CLAP) ranks it. It only settles close calls, most where
   the ratings are split, and only when it ranks your own ratings well on packs it never saw.
 
