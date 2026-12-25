@@ -49,16 +49,16 @@ def _rated(n=80, seed=0, signal=2.0):
 def test_the_model_acts_only_when_it_ranks_your_ratings_well():
     pool = [_rec(i, pack=f"N{i % 5}", bpm=100.0) for i in range(80, 280)]
     rated, stars, X = _rated()
-    assert "settles close calls" in taste.read_ratings(pool, rated, stars, X, 100)
-    lean = np.array([r["lean"] for r in pool])
-    assert np.corrcoef(lean, X[80:, 0])[0, 1] > 0.8 and np.abs(lean).max() <= 2
+    assert "counts too" in taste.read_ratings(pool, rated, stars, X, 100)
+    chance = np.array([r["chance"] for r in pool])          # packs never rated, one tempo: the sound tells them apart
+    assert np.corrcoef(chance, X[80:, 0])[0, 1] > 0.8 and chance.min() > 0.05 and chance.max() < 0.95
     pool = [_rec(i, pack=f"N{i % 5}", bpm=100.0) for i in range(80, 280)]
     rated, stars, X = _rated(signal=0.0, seed=3)
     said = taste.read_ratings(pool, rated, stars, X, 100)
     share, pairs = taste.model_test(np.stack([X[r["row"]] for r in rated]).astype(float), stars.astype(float),
                                     [taste._facts(r) for r in rated])
-    assert pairs > 100 and (share >= taste.MODEL_PASS) == ("settles" in said) == ("lean" in pool[0])
-    assert all("chance" in r for r in pool)
+    assert pairs > 100 and (share >= taste.MODEL_PASS) == ("counts too" in said)
+    assert "sits out" not in said or len({r["chance"] for r in pool}) == 1
 
 
 def test_the_models_test_never_sees_the_pack_it_ranks(monkeypatch):
@@ -100,8 +100,6 @@ def test_a_likelier_file_is_picked_among_its_equals():
     P = np.zeros((20, 3))
     recs = [_rec(i, chance=0.9 if i == 13 else 0.1) for i in range(20)]
     assert families._stable_pick(list(range(20)), 1, recs, P) == [13]
-    recs = [_rec(i, chance=0.5, lean=1.0 if i == 7 else 0.0) for i in range(20)]
-    assert families._stable_pick(list(range(20)), 1, recs, P) == [7]
     recs = [dict(r, level="good" if r["id"] == 2 else None) for r in recs]
     assert families._stable_pick(list(range(20)), 1, recs, P) == [2]      # a rating comes before a guess
 
@@ -164,6 +162,13 @@ def test_no_pack_crowds_out_the_rest_but_what_you_rated_stays():
     assert set(range(40)) <= left(good=range(40))             # every 3 before any unrated file
     assert left(keeps=range(60)) == set(range(60))            # Keeps can pass the limit, and use it up
     assert taste.seat_packs(pool(), emb, 200) == {}
+
+
+def test_a_pack_over_its_limit_gives_its_likeliest():
+    emb = np.random.default_rng(0).normal(size=(200, 8)).astype("float32")
+    recs = [_rec(i, chance=0.9 if i % 2 else 0.2) for i in range(200)]
+    out = taste.seat_packs(recs, emb, 40)
+    assert len(out) == 160 and all(i % 2 for i in set(range(200)) - set(out))
 
 
 @pytest.mark.acceptance("A30")

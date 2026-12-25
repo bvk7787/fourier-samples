@@ -50,7 +50,6 @@ def _family_kmin(budget, ceil, kmin, kmax, n=None, floor=MIN_PER_FAMILY,
 QUAL_WEIGHT = 0.06        # medoid nudge toward higher measured quality (breaks near-ties)
 FAVOR_WEIGHT = 0.10       # medoid nudge toward favored sources (curate_config.FAVORED_SOURCES)
 CHANCE_WEIGHT = 0.30      # medoid nudge toward the files you'd likely rate 3 or 4 (curate/taste.py)
-LEAN_WEIGHT = 0.08        # ...and, in a close call, the ones that sound like it
 SHORTLIST = 1.5           # with chances, a folder picks among this many of its likeliest unrated files a place
 STAY_ON_LIST = 2.0        # ...and the previous build's keep their places while they're among this many, if you've rated since
 SAME_CHANCE = 0.02        # a chance this close to the last one on the list is as good
@@ -623,7 +622,7 @@ def _allocs_for_incumbents(allocs, clusters, rec, sizes, floor, ceil, keep_bands
 def _medoid_cost(i, centre, rec, P):
     return (float(np.linalg.norm(P[i] - centre)) - 0.03 * (rec[i]["sup"] - 1)
             - QUAL_WEIGHT * rec[i]["qual"] - FAVOR_WEIGHT * rec[i]["fav"]
-            - CHANCE_WEIGHT * rec[i].get("chance", 0.0) - LEAN_WEIGHT * rec[i].get("lean", 0.0))
+            - CHANCE_WEIGHT * rec[i].get("chance", 0.0))
 
 
 def _shortlist(ids, want, rec):
