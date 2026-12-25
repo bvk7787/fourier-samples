@@ -132,6 +132,15 @@ def _divide_range(want, room, held, keeps, floor, ceil):
     return _fill(want, most, room, n)
 
 
+def _hand_on(n, want, most, held, weights):
+    """The places a range's folders can't hold (a folder takes `ceil` files at most) go to folders with
+    room anywhere: first back to the ones the previous build gave them to, then by weight."""
+    n = list(n)
+    for j in sorted(range(len(n)), key=lambda j: (n[j] - min(held[j], most[j]), j)):
+        n[j] += max(0, min(want - sum(n), min(held[j], most[j]) - n[j]))
+    return _fill(want, most, weights, n)
+
+
 def _allocate_banded(sizes, keys, shares, budget, floor, ceil, prefer=None):
     """_allocate_budget per band: each band gets its fixed share of the budget (shares
     renormalized over the bands present), spread over its families by size. What a band
@@ -628,9 +637,8 @@ def _medoid_cost(i, centre, rec, P):
 def _shortlist(ids, want, rec):
     """The unrated files of ids a folder chooses `want` from: the likeliest SHORTLIST a place, and
     the previous build's among the likeliest STAY_ON_LIST (all of them when it followed the same
-    ratings: `settled`), with those as likely as the last one (a
-    pack's loops at one tempo share a chance: the sound picks among them). All of ids where there are no chances
-    (curate/taste.py), or when they're rated: a rating isn't a guess."""
+    ratings: `settled`), with those as likely as the last one. All of ids where there are no
+    chances (curate/taste.py), or when they're rated: a rating isn't a guess."""
     if any(rec[i].get("chance") is None or rec[i].get("level") for i in ids):
         return ids
     chance = sorted((rec[i]["chance"] for i in ids), reverse=True)

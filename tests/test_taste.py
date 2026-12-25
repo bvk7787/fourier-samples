@@ -96,6 +96,14 @@ def test_room_follows_the_weights_and_folders_keep_their_files():
     assert divide(500, [300, 40], [0, 0], [0, 0], 6, 120) == [120, 40]
 
 
+def test_places_a_range_cant_hold_go_to_other_ranges():
+    hand = families._hand_on
+    assert hand([120, 40, 10], 200, [120, 90, 90], [0, 0, 0], [9.0, 6.0, 3.0]) == [120, 54, 26]
+    assert hand([120, 40, 10], 200, [120, 90, 90], [120, 40, 40], [9.0, 6.0, 3.0]) == [120, 40, 40]    # as last time
+    assert hand([120, 40, 10], 170, [120, 90, 90], [0, 0, 90], [1.0, 1.0, 1.0]) == [120, 40, 10]        # nothing over
+    assert hand([5, 5], 30, [6, 7], [0, 0], [1.0, 1.0]) == [6, 7]
+
+
 def test_a_likelier_file_is_picked_among_its_equals():
     P = np.zeros((20, 3))
     recs = [_rec(i, chance=0.9 if i == 13 else 0.1) for i in range(20)]
@@ -231,9 +239,11 @@ def test_a_rebuild_with_the_same_ratings_moves_nothing(monkeypatch, tmp_path, se
     N, rng = 2400, np.random.default_rng(seed)
     emb = rng.standard_normal((N, 16)).astype("float32")
     pk = rng.integers(0, 60, N)
-    if big:
+    if big:                             # one pack holds 40%, and packs you like sound alike: the sound counts
         pk[rng.random(N) < .4] = 0
     fast, appeal = rng.random(N) < .6, rng.random(60)
+    if big:
+        emb[:, 0] += 6 * (appeal[pk] - .5)
     paths = [f"/lib/SampleLibrary/V/P{pk[i]}/Loop {i:04d}.wav" for i in range(N)]
     rec = [dict(id=i, row=i, path=paths[i], pack=f"P{pk[i]}", clip=0, br=.5, atk=10., dec=300., sub=.1, noi=.3, har=.7,
                 cr=4., tune=None, bpm=(170. if fast[i] else 100.) + i % 23, bpm_fold=(170. if fast[i] else 100.) + i % 23,
@@ -256,13 +266,15 @@ def test_a_rebuild_with_the_same_ratings_moves_nothing(monkeypatch, tmp_path, se
         raise Picked(b)
     monkeypatch.setattr(category, "_name_folders", stop)
 
+    log = []
+
     def build(prev, said):
         monkeypatch.setattr(category, "rated_records", lambda *a: said)
         sticky._PREV_FAMS.clear()
         sticky._PREV_FAMS.update(doc={"categories": {"DRUMLOOPS": prev}}, moves={})
         with pytest.raises(Picked) as e:
             C.build_taxonomy(None, "DRUMLOOPS", str(tmp_path / "m"), homes={}, support={}, votes={}, loudness=False,
-                             return_entries=True, budget_override=480, log=lambda m: None)
+                             return_entries=True, budget_override=480, log=log.append)
         b = e.value.args[0]
         return dict(entries=[dict(src=b.rec[i]["path"], family=f"f{j}") for j, c in enumerate(b.clusters) for i in c["_pick"]],
                     **({"ratings": b.ratings} if b.ratings else {}))
@@ -270,6 +282,7 @@ def test_a_rebuild_with_the_same_ratings_moves_nothing(monkeypatch, tmp_path, se
     try:
         first = build(build({"entries": []}, ([], [])), (known, stars))
         assert len(srcs(first)) == 480 and first["ratings"]
+        assert not big or any("counts too" in m for m in log)
         again = build(first, (known, stars))
         assert srcs(again) == srcs(first) == srcs(build(again, (known, stars))) and again["ratings"] == first["ratings"]
         more = build(again, (known, [2] * 20 + stars[20:]))                 # new ratings: some give their places up

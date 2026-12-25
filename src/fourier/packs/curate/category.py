@@ -57,7 +57,7 @@ from .homes import (
     _keys_phrase_mask, _machine_label, _resolve_misc_fx)
 from .families import (
     MIN_PER_FAMILY, NAME_SHARE, _allocate_banded, _allocate_budget, _allocs_for_incumbents,
-    _cap_folders, _cap_siblings, _cluster, _cluster_by_tempo, _divide_range, _family_kmin, _folder_kmax,
+    _cap_folders, _cap_siblings, _cluster, _cluster_by_tempo, _divide_range, _hand_on, _family_kmin, _folder_kmax,
     _genre_backers, _inst_backers, _instrument_label, _limit_threads, _merge_small_groups,
     _phrase_inst_label, _phrase_support, _share_ranges, _split_capped_groups, _stable_pick, _tempo_band_groups,
     genre_evidence)
@@ -823,14 +823,17 @@ def _allocate_files(b: _Category) -> None:
     if b.taste:
         # the tempo ranges have their shares (_share_room): each divides its own among its folders
         _allocs = [0] * len(clusters)
+        can = [_open(b, c["idxs"]) for c in clusters]
+        held = [sum(bool(rec[i].get("incumbent")) for i in x) for x in can]
         for z, want in b.shares.items():
             js = [j for j, c in enumerate(clusters) if rec[c["idxs"][0]]["zone"] == z]
-            can = [_open(b, clusters[j]["idxs"]) for j in js]
-            got = _divide_range(want, [len(x) for x in can], [sum(bool(rec[i].get("incumbent")) for i in x) for x in can],
-                                [sum(bool(rec[i].get("pin")) for i in x) for x in can],
+            got = _divide_range(want, [len(can[j]) for j in js], [held[j] for j in js],
+                                [sum(bool(rec[i].get("pin")) for i in can[j]) for j in js],
                                 1 if b.f is not None else alloc_floor, ceil)
             for j, x in zip(js, got):
                 _allocs[j] = x
+        _allocs = _hand_on(_allocs, sum(b.shares.values()), [min(ceil, len(x)) for x in can], held,
+                           [sum(rec[i]["weight"] for i in x) for x in can])
     elif cfg.get("band_share"):
         _inc = ([sum(1 for i in c["idxs"] if rec[i].get("incumbent") and rec[i]["clip"] == 0) for c in clusters]
                 if b.prev_srcs else None)
