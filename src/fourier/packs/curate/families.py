@@ -51,6 +51,9 @@ QUAL_WEIGHT = 0.06        # medoid nudge toward higher measured quality (breaks 
 FAVOR_WEIGHT = 0.10       # medoid nudge toward favored sources (curate_config.FAVORED_SOURCES)
 CHANCE_WEIGHT = 0.30      # medoid nudge toward the files you'd likely rate 3 or 4 (curate/taste.py)
 LEAN_WEIGHT = 0.08        # ...and, in a close call, the ones that sound like it
+SHORTLIST = 1.5           # with chances, a folder picks among this many of its likeliest unrated files a place
+STAY_ON_LIST = 2.0        # ...and the previous build's keep their places while they're among this many, if you've rated since
+SAME_CHANCE = 0.02        # a chance this close to the last one on the list is as good
 
 
 def _limit_threads():
@@ -623,16 +626,31 @@ def _medoid_cost(i, centre, rec, P):
             - CHANCE_WEIGHT * rec[i].get("chance", 0.0) - LEAN_WEIGHT * rec[i].get("lean", 0.0))
 
 
+def _shortlist(ids, want, rec):
+    """The unrated files of ids a folder chooses `want` from: the likeliest SHORTLIST a place, and
+    the previous build's among the likeliest STAY_ON_LIST (all of them when it followed the same
+    ratings: `settled`), with those as likely as the last one (a
+    pack's loops at one tempo share a chance: the sound picks among them). All of ids where there are no chances
+    (curate/taste.py), or when they're rated: a rating isn't a guess."""
+    if any(rec[i].get("chance") is None or rec[i].get("level") for i in ids):
+        return ids
+    chance = sorted((rec[i]["chance"] for i in ids), reverse=True)
+    new, old = (chance[min(len(ids), max(1, int(np.ceil(k * want)))) - 1] - SAME_CHANCE
+                for k in (SHORTLIST, STAY_ON_LIST))
+    return [i for i in ids if rec[i].get("settled") or rec[i]["chance"] >= (old if rec[i].get("incumbent") else new)]
+
+
 def _stable_pick(idxs, want, rec, P, stable=True):
     """`want` files of idxs by _spread_keep, nudged toward corroborated, higher-quality and
     favored sources; the previous build's files ("incumbent") first when `stable`. The files you
     rated 3 come before those, and the ones you rated 2 only fill what the others leave
-    (_by_rating)."""
+    (_by_rating). Where your ratings give chances, the unrated ones come off a _shortlist."""
     pool = [i for i in idxs if rec[i]["clip"] == 0] or list(idxs)
     if want <= 0:
         return []
 
     def pick(ids, n):
+        ids = _shortlist(ids, n, rec)
         inc = [bool(rec[i].get("incumbent")) for i in ids] if stable else None
         pos = _spread_keep(P[ids], n, inc, cost=lambda p, centre: _medoid_cost(ids[p], centre, rec, P))
         return [ids[p] for p in pos]
