@@ -50,12 +50,11 @@ def _previous_families(category):
     return out
 
 
-def _previous_ratings(category) -> tuple:
-    """The hashes of the ratings the category followed in the latest archived build and of the
-    files they chose among, None where it followed none."""
+def _previous_ratings(category) -> dict:
+    """The category in the latest archived build: its `ratings` and `pool`, the hashes of the
+    ratings it followed and of the files they chose among, if it did, and a scaled `budget`."""
     _previous_families(category)                     # loads the archived build once
-    was = ((_PREV_FAMS["doc"] or {}).get("categories") or {}).get(category) or {}
-    return was.get("ratings"), was.get("pool")
+    return ((_PREV_FAMS["doc"] or {}).get("categories") or {}).get(category) or {}
 
 
 def _moved_paths() -> dict:

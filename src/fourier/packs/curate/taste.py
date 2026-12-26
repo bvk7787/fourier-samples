@@ -97,6 +97,11 @@ def model_test(X, stars, rated):
     return (float(right[pairs].mean()) if n else 0.0), n
 
 
+def pack_supply(rec):
+    """{pack: its files that aren't rated 2}: those only fill what the others leave."""
+    return Counter(_vendors.pack_key(r["path"]) for r in rec if r.get("level") != "fine")
+
+
 def pack_limit(counts, budget):
     """The most files one pack may give the picks: INSTRUMENT_PACK_MAX_SHARE of the budget, or
     more where the other packs can't fill the rest. counts: files a pack (None: no pack, no limit)."""
@@ -110,7 +115,7 @@ def pack_limit(counts, budget):
 def seat_packs(rec, emb_n, limit, whole=()):
     """{id: pack} of the pool's files left out so that no pack gives more than `limit`: its Keeps
     and the files of a band kept `whole` always stay (they can pass the limit), then its 3s, then
-    the rest, each tempo range (`zone`) giving up the same share: the previous build's files
+    the rest (its 2s last), each tempo range (`zone`) giving up the same share: the previous build's files
     first, then its likeliest, spread by sound. How many a range keeps doesn't depend on that build."""
     packs, out = defaultdict(list), {}
     for r in rec:
@@ -136,7 +141,10 @@ def seat_packs(rec, emb_n, limit, whole=()):
                 zones[_zone(r)].append(r)
         keys = sorted(zones, key=str)
         for z, n in zip(keys, _allocate_budget([len(zones[z]) for z in keys], room, 0, limit)):
-            leave_out(zones[z], n, pack)
+            two = [r for r in zones[z] if r.get("level") == "fine"]
+            new = [r for r in zones[z] if r.get("level") != "fine"]
+            leave_out(new, n, pack)
+            leave_out(two, max(0, n - len(new)), pack)
     return out
 
 
@@ -159,6 +167,8 @@ def read_ratings(rec, rated, stars, emb_n, budget):
     files, known = [_facts(r) for r in rec], [_facts(r) for r in rated]
     p = chances(files, known, liked)
     X = np.stack([emb_n[r["row"]] for r in rated]).astype(np.float64)
+    import sklearn.decomposition     # noqa: F401  (loaded before the limit, which only holds what's there)
+    import sklearn.linear_model      # noqa: F401
     with _limit_threads():
         share, pairs = model_test(X, stars, known)
         used = share >= MODEL_PASS and pairs >= MODEL_PAIRS
@@ -166,7 +176,7 @@ def read_ratings(rec, rated, stars, emb_n, budget):
             z = _model(X, liked, np.stack([emb_n[r["row"]] for r in rec]).astype(np.float64)) - _odds(liked.mean())
             p = 1 / (1 + np.exp(-_odds(p) - np.clip(z, -MODEL_MOST, MODEL_MOST)))
     packs = Counter(f["pack"] for f in files)
-    limit = pack_limit(packs, budget)
+    limit = pack_limit(pack_supply(rec), budget)
     for r, f, x in zip(rec, files, p):
         r["chance"] = round(float(x), 6)
         r["weight"] = r["chance"] ** ROOM_POWER * (1.0 if f["pack"] is None else min(1.0, limit / packs[f["pack"]]))
