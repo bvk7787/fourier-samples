@@ -243,7 +243,8 @@ def _name_tempo_fits(dur, bpm, explicit, path=None, pad=True, heard=()):
     if explicit or not any(v and abs(v * m - bpm) <= TEMPO_DERIVE_TOL * bpm
                            for v in heard for m in (1, 2, 0.5)):
         return False
-    return any(_beats_in(x, x, bpm, BAR_TOL_BEATS, NAME_TEMPO_TOL_MS) for x in (dur, hi))
+    return any(_beats_in(x, x, bpm, BAR_TOL_BEATS, NAME_TEMPO_TOL_MS - ms)
+               for x, ms in ((dur, 0.0), (hi, 0.0 if hi == dur else EDGE_MS)))
 
 
 
@@ -307,7 +308,10 @@ TEMPO_DERIVE_TOL = 0.03
 # states each loop's in it: explicit, as a name's
 _FOLDER_BPM_WORD = re.compile(r"(?<![\d.])(\d{2,3}(?:\.\d+)?)\s*[_-]?\s*bpm(?![a-z])"
                               r"|(?<![a-z])bpm\s*[_-]?\s*(\d{2,3}(?:\.\d+)?)(?![\d.])", re.I)
-_FOLDER_RANGE = re.compile(r"\d{2,3}(?:\.\d+)?\s*(?:-|\u2013|to|~)\s*\d{2,3}", re.I)
+_FOLDER_RANGE = re.compile(r"(?<![\d.])(\d{2,3}(?:\.\d+)?)\s*(?:-|\u2013|to|~)\s*(\d{2,3}(?:\.\d+)?)(?![\d.])", re.I)
+RANGE_ENDS = 40.0, 300.0        # both ends of one are tempos ("01 - 166.5" is a number and a tempo)
+# a folder's decimals that are a sample rate or a frequency ("Loops 88.2 kHz", "24bit 88.2", "97.9 FM")
+_FOLDER_RATE = re.compile(r"(?<![\d.])(?:\d{2,3}\.\d{1,2}\s*(?:k?hz|fm)(?![a-z])|(?:88\.2|176\.4)(?!\d|\s*[_-]?\s*bpm))", re.I)
 
 
 def _folder_tempos(path) -> list:
@@ -315,9 +319,11 @@ def _folder_tempos(path) -> list:
     out: list = []
     rel = library_rel(path or "") if path else ""
     for seg in reversed([x for x in rel.split("/")[:-1] if x]):
-        if _FOLDER_RANGE.search(seg):
+        if any(RANGE_ENDS[0] <= float(x) <= RANGE_ENDS[1] and RANGE_ENDS[0] <= float(y) <= RANGE_ENDS[1]
+               for x, y in _FOLDER_RANGE.findall(seg)):
             continue
-        for g in [m.group(1) or m.group(2) for m in _FOLDER_BPM_WORD.finditer(seg)] + _BPM_DECIMAL.findall(seg):
+        for g in [m.group(1) or m.group(2) for m in _FOLDER_BPM_WORD.finditer(seg)] \
+                + _BPM_DECIMAL.findall(_FOLDER_RATE.sub("/", seg)):
             v = float(g)
             if TEMPO_MIN <= v <= TEMPO_MAX and v not in out:
                 out.append(v)

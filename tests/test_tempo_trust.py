@@ -59,7 +59,10 @@ def test_a_decimal_name_tempo_is_explicit():
     ("Qx 300 BPM", []),
     ("Drum Loops/Zorbl 166.5", [166.5]),                     # decimals: never a take number
     ("Zorbl 166.5bpm", [166.5]),
-    ("Loops 120.5-130.5", []), ("Qx 1.25", []),
+    ("Loops 120.5-130.5", []), ("Qx 1.25", []), ("Loops 50-75 bpm", []),
+    ("01 - 166.5", [166.5]), ("Vol 10.5 - 126 BPM", [126.0]),        # a number, then a tempo
+    ("Zorbl 88.2 kHz", []), ("24bit 88.2", []), ("Qx 96.0 kHz", []), ("Radio 97.9 FM", []),
+    ("Zorbl 88.2 bpm", [88.2]), ("88.2kHz/Zorbl 174.5", [174.5]),
 ])
 def test_folder_tempos(folder, want):
     assert tempo._folder_tempos(f"/l/SampleLibrary/Acme/{folder}/Qx_31_F.wav") == want

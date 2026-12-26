@@ -296,7 +296,7 @@ build a category; folders hold about `SCALED_FOLDER_FILES` (24). The golden and 
 `_resolve_tempo` takes the first that fits:
 
 1. A tempo in the filename ("92bpm") when the loop is then whole beats within 10 ms
-   (`NAME_TEMPO_TOL_MS`), lead-in silence aside.
+   (`NAME_TEMPO_TOL_MS`), or within 9 with its lead-in's silence aside.
 2. A tempo a parent folder states, with "BPM" or with decimals ("Zorbl 166.5"), then the one in the header of the pack's REX2 file of
    the same name and length (`ingest/rex.py`, read by the scan), then a bare number in the name at whole bars (a
    take number fits whole beats by chance far more often).

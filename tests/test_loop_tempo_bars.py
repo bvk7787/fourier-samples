@@ -80,6 +80,7 @@ def test_a_first_sound_that_only_just_fits_isnt_a_lead_in(tmp_path):
         y[:int(44100 * 0.003)] = 0
         sf.write(p, y, 44100, subtype="PCM_24")
         assert tempo._name_tempo_fits(len(y) / 44100, 64.0, True, str(p)) is fits
+        assert tempo._name_tempo_fits(len(y) / 44100, 64.0, False, str(p), heard=(64.0,)) is fits     # a bare number
 
 
 def test_silence_before_the_downbeat_or_after_the_loop_keeps_the_name_tempo(tmp_path):
