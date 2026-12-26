@@ -54,6 +54,7 @@ change the CLI or the config).
 
 ### Fixed
 
+- **Loops filed a few BPM off.** A folder's decimal tempo ("Zorbl 166.5") counts now, as a file name's does. An analyzer's guess 3 to 4% off on a one-bar loop is snapped to the loop's length like any other; it used to stay, and `verify` stopped the build when such a loop was picked.
 - **A bank or patch number after a D minor is no chord:** "707 Dm1 Cabasa" read as a D minor chord, so a tonal file named so was retuned 2 semitones down by its name, with no pitch check. A minor chord's number is 6, 7, 9, 11 or 13; any other after the m is a bank or patch number.
 - **`fourier releases` says when LATEST.txt is behind the newest release** (a publish whose LATEST write timed out on a cloud-synced folder left v3 in place and LATEST at v2, and nothing said so), and publish writes it whole (a failed write keeps the old one) and tries again before saying how to finish it.
 - `fourier build` renames a master folder whose name changed only in case. On a disk that ignores case (APFS, FAT) it reused the old folder and then deleted the new build's files in it.

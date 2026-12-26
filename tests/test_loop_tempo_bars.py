@@ -60,6 +60,29 @@ def _clicks(path, bpm, beats, lead_s=0.0, tail_s=0.0, floor_db=None, sr=44100):
     return len(y) / sr
 
 
+@pytest.mark.parametrize("real, heard", [(166.5, 161.5), (166.5, 172.27), (170.0, 164.0), (93.0, 90.0)])
+def test_an_analyzers_tempo_always_ends_up_whole_beats(real, heard):
+    """One bar an analyzer reads 3 to 4% off was taken as whole bars and left at the wrong tempo."""
+    got, src = tempo._resolve_tempo("Zorbl Cut 2.wav", _beats(4, real), None, heard)
+    assert src == "librosa" and abs(got - real) < 0.02
+    for t in np.arange(60, 200, 0.37):
+        for beats in (4, 8, 16):
+            got, _src = tempo._resolve_tempo("Zorbl.wav", _beats(beats, real), float(t), None)
+            assert got is None or tempo._beats_off(_beats(beats, real), got)[1] * 60000 / got < 1
+
+
+def test_a_first_sound_that_only_just_fits_isnt_a_lead_in(tmp_path):
+    """Levelling can move a loop's first sound by a millisecond, and with it the length it was
+    judged by: one that fits by less than that doesn't."""
+    for miss_ms, fits in ((8.0, True), (9.9, False)):
+        p = tmp_path / f"Qx Hat 64bpm {miss_ms}.wav"
+        y = np.full(int(44100 * (3 * 60 / 64 + miss_ms / 1000 + 0.003)), 0.3, dtype="float32")
+        y[:int(44100 * 0.003)] = 0
+        sf.write(p, y, 44100, subtype="PCM_24")
+        assert tempo._name_tempo_fits(len(y) / 44100, 64.0, True, str(p)) is fits
+        assert tempo._name_tempo_fits(len(y) / 44100, 64.0, False, str(p), heard=(64.0,)) is fits     # a bare number
+
+
 def test_silence_before_the_downbeat_or_after_the_loop_keeps_the_name_tempo(tmp_path):
     lead = tmp_path / "Qxvwz Break 128bpm.wav"
     dur = _clicks(lead, 128, 8, lead_s=0.05)                     # 2 bars and 50 ms of silence first
