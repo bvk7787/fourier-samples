@@ -50,7 +50,6 @@ def _family_kmin(budget, ceil, kmin, kmax, n=None, floor=MIN_PER_FAMILY,
 QUAL_WEIGHT = 0.06        # medoid nudge toward higher measured quality (breaks near-ties)
 FAVOR_WEIGHT = 0.10       # medoid nudge toward favored sources (curate_config.FAVORED_SOURCES)
 CHANCE_WEIGHT = 0.30      # medoid nudge toward the files you'd likely rate 3 or 4 (curate/taste.py)
-LEAN_WEIGHT = 0.08        # ...and, in a close call, the ones that sound like it
 SHORTLIST = 1.5           # with chances, a folder picks among this many of its likeliest unrated files a place
 STAY_ON_LIST = 2.0        # ...and the previous build's keep their places while they're among this many, if you've rated since
 SAME_CHANCE = 0.02        # a chance this close to the last one on the list is as good
@@ -131,6 +130,15 @@ def _divide_range(want, room, held, keeps, floor, ceil):
     while sum(n) > want and n != least:
         n[max((q for q in range(len(n)) if n[q] > least[q]), key=lambda q: (n[q], -q))] -= 1
     return _fill(want, most, room, n)
+
+
+def _hand_on(n, want, most, held, weights):
+    """The places a range's folders can't hold (a folder takes `ceil` files at most) go to folders with
+    room anywhere: first back to the ones the previous build gave them to, then by weight."""
+    n = list(n)
+    for j in sorted(range(len(n)), key=lambda j: (n[j] - min(held[j], most[j]), j)):
+        n[j] += max(0, min(want - sum(n), min(held[j], most[j]) - n[j]))
+    return _fill(want, most, weights, n)
 
 
 def _allocate_banded(sizes, keys, shares, budget, floor, ceil, prefer=None):
@@ -623,15 +631,14 @@ def _allocs_for_incumbents(allocs, clusters, rec, sizes, floor, ceil, keep_bands
 def _medoid_cost(i, centre, rec, P):
     return (float(np.linalg.norm(P[i] - centre)) - 0.03 * (rec[i]["sup"] - 1)
             - QUAL_WEIGHT * rec[i]["qual"] - FAVOR_WEIGHT * rec[i]["fav"]
-            - CHANCE_WEIGHT * rec[i].get("chance", 0.0) - LEAN_WEIGHT * rec[i].get("lean", 0.0))
+            - CHANCE_WEIGHT * rec[i].get("chance", 0.0))
 
 
 def _shortlist(ids, want, rec):
     """The unrated files of ids a folder chooses `want` from: the likeliest SHORTLIST a place, and
     the previous build's among the likeliest STAY_ON_LIST (all of them when it followed the same
-    ratings: `settled`), with those as likely as the last one (a
-    pack's loops at one tempo share a chance: the sound picks among them). All of ids where there are no chances
-    (curate/taste.py), or when they're rated: a rating isn't a guess."""
+    ratings: `settled`), with those as likely as the last one. All of ids where there are no
+    chances (curate/taste.py), or when they're rated: a rating isn't a guess."""
     if any(rec[i].get("chance") is None or rec[i].get("level") for i in ids):
         return ids
     chance = sorted((rec[i]["chance"] for i in ids), reverse=True)

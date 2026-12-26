@@ -233,7 +233,8 @@ still in the pool, so a rule change moves only the files it touches (`FOURIER_NO
 builds fresh). New ratings can move more of the drum loops (below).
 
 Sounds rated 3 are picked before the previous build's files, and ones rated 2 only when the rest
-of the folder leaves places (`_stable_pick`). Like a Drop, either covers its file's byte copies
+of the folder leaves places (`_stable_pick`); where room follows your ratings (below), only when the
+rest of the category does. Like a Drop, either covers its file's byte copies
 and editions (`reach._levels`). Every gate still applies to both.
 
 **Room follows your ratings** (`taste.py`), for the drum loops. Once 60 of them are rated
@@ -242,21 +243,23 @@ fewer, nothing here acts.
 
 - Each loop gets a chance of being rated 3 or 4: from the ratings near its tempo, then its vendor's,
   then its pack's, each step starting from the one before until it has a few ratings of its own.
+- Its sound counts as much: a small model of what you liked (over CLAP) adds to the chance in
+  log-odds, or takes away. It speaks for packs you haven't rated and tells a pack's loops apart. Each
+  rated loop is first scored by a model that never saw its pack, and the sound sits out unless that
+  ranks 60% of close-tempo pairs right (`MODEL_PASS`).
 - The tempo ranges share the budget by the sum of their loops' chances to the power 1.5
   (`ROOM_POWER`: many unlikely loops don't add up to a range you like), in place of their size
-  (`_share_ranges`). Inside a range the previous build's files keep their folders.
+  (`_share_ranges`). Inside a range the previous build's files keep their folders. What a range's
+  folders can't hold goes to folders with room elsewhere (`_hand_on`).
 - A folder picks its unrated loops, spread by sound, from its likeliest 1.5 a place (`SHORTLIST`) and
   any as likely as the last of them.
 - The previous build's loops come first. When you've rated drum loops since, the ones outside the
   likeliest 2 a place (`STAY_ON_LIST`) give their places up, so one new rating can change a dozen
-  files or more: loops of one pack at one tempo go or stay together. With the same ratings all of
-  them stay (the manifest's `ratings` says which a build followed).
-- A small model of the sound (CLAP) settles close calls, most where the ratings are split. Each rated
-  loop is scored by a model that never saw its pack, and it sits out unless it ranks 60% of
-  close-tempo pairs right (`MODEL_PASS`).
+  files or more. With the same ratings all of them stay (the manifest's `ratings` and `pool` say what
+  a build followed and chose among).
 - No pack gives more than 20% of the budget (`INSTRUMENT_PACK_MAX_SHARE`), so one you like can't crowd
-  out the rest. The limit rises where the other packs can't fill the budget, and Keeps and the
-  classic breaks can pass it. `fourier why` says `over the per-pack share`.
+  out the rest. It gives its likeliest. The limit rises where the other packs can't fill the budget, and
+  Keeps and the classic breaks can pass it. `fourier why` says `over the per-pack share`.
 
 The build says so in a line or two. Nothing is stored or shared: each build learns from your own
 `ratings.json`. Every gate still applies.

@@ -3,12 +3,14 @@
 Two numbers for each loop of the pool, once you've rated enough of them:
 
 - `chance`: how likely you are to rate it 3 or 4, from the ratings of loops near its tempo, then
-  of its vendor, then of its pack. The tempo ranges share the budget by the sum of these over their
-  loops, to ROOM_POWER so that many long shots don't add up to a range you like
-  (families._share_ranges). Inside a folder the picks come off a
-  shortlist of the likeliest loops (families._shortlist), spread by sound.
-- `lean`: how a small model of the sound (CLAP) ranks it. It only settles close calls, most where
-  the ratings are split, and only when it ranks your own ratings well on packs it never saw.
+  of its vendor, then of its pack, and from its sound: a small model (CLAP) of what you liked, added
+  in log-odds. The sound counts only when the model ranks your own ratings well on packs it never
+  saw. It's what speaks for a pack you haven't rated, and tells a pack's loops apart.
+- `weight`: what a loop counts for when the tempo ranges share the budget: its chance to ROOM_POWER,
+  so that many long shots don't add up to a range you like (families._share_ranges).
+
+Inside a folder the picks come off a shortlist of the likeliest loops (families._shortlist), spread
+by sound.
 
 A pack you like could then fill the category by its size alone, so none gives more than about
 INSTRUMENT_PACK_MAX_SHARE of the budget (seat_packs). That only marks loops as not to be picked:
@@ -26,7 +28,7 @@ from ...places import library_rel
 from .. import vendors as _vendors
 from ..curate_config import INSTRUMENT_PACK_MAX_SHARE
 from ..rules import pack_of
-from .families import _allocate_budget, _limit_threads
+from .families import _allocate_budget, _limit_threads, _shortlist
 from .fetch import _fetch_rows_by_id
 from .gate import _mkrec, _spread_cap
 
@@ -34,7 +36,7 @@ MIN_RATED, MIN_EACH = 60, 15    # rated files a category needs, and of them 3-4s
 PULL = 4.0                      # a tempo, vendor or pack counts for itself once it has about this many ratings
 TEMPO_WIDTH = 0.12              # octaves: loops this far apart in tempo speak for each other at 60%
 ROOM_POWER = 1.5                # a loop's weight in the shares is its chance to this power: more room for the likely
-MODEL_PARTS, MODEL_RIDGE = 12, 30.0
+MODEL_PARTS, MODEL_C, MODEL_MOST = 12, 0.03, 2.0     # its size, its caution, and the most it can say (log-odds)
 MODEL_PASS, MODEL_PAIRS = 0.60, 100     # the share of close-tempo pairs it must rank right, and the fewest pairs
 
 
@@ -60,16 +62,21 @@ def chances(files, rated, liked):
     return p
 
 
-def _model(X, stars, Xall):
-    """The model's scores for the rows Xall: ridge regression on the ratings, over the main
-    parts of the sound (PCA of the pool)."""
+def _model(X, liked, Xall):
+    """What the sound says of the rows Xall, in log-odds of a 3 or 4: logistic regression on the
+    ratings, over the main parts of the sound (PCA of the pool)."""
     from sklearn.decomposition import PCA
-    from sklearn.linear_model import Ridge
+    from sklearn.linear_model import LogisticRegression
     k = min(MODEL_PARTS, len(X) - 1, X.shape[1])
     pca = PCA(n_components=k, svd_solver="full").fit(Xall)
     A, B = pca.transform(X), pca.transform(Xall)
     mu, sd = A.mean(0), A.std(0) + 1e-9
-    return Ridge(alpha=MODEL_RIDGE).fit((A - mu) / sd, stars).predict((B - mu) / sd)
+    return LogisticRegression(C=MODEL_C, max_iter=2000).fit((A - mu) / sd, liked).decision_function((B - mu) / sd)
+
+
+def _odds(p):
+    p = np.clip(p, 0.01, 0.99)
+    return np.log(p / (1 - p))
 
 
 def model_test(X, stars, rated):
@@ -82,12 +89,17 @@ def model_test(X, stars, rated):
         out = np.array([str(p) == pk for p in packs])
         if out.all() or len(set(liked[~out])) < 2:
             return 0.0, 0
-        got[out] = _model(X[~out], stars[~out], np.vstack([X[~out], X[out]]))[(~out).sum():]
+        got[out] = _model(X[~out], liked[~out], np.vstack([X[~out], X[out]]))[(~out).sum():]
     near = _near([r["bpm"] for r in rated], [r["bpm"] for r in rated]) >= 0.6
     pairs = near & liked[:, None] & ~liked[None, :]
     n = int(pairs.sum())
     right = (got[:, None] > got[None, :]) + 0.5 * (got[:, None] == got[None, :])
     return (float(right[pairs].mean()) if n else 0.0), n
+
+
+def pack_supply(rec):
+    """{pack: its files that aren't rated 2}: those only fill what the others leave."""
+    return Counter(_vendors.pack_key(r["path"]) for r in rec if r.get("level") != "fine")
 
 
 def pack_limit(counts, budget):
@@ -103,15 +115,17 @@ def pack_limit(counts, budget):
 def seat_packs(rec, emb_n, limit, whole=()):
     """{id: pack} of the pool's files left out so that no pack gives more than `limit`: its Keeps
     and the files of a band kept `whole` always stay (they can pass the limit), then its 3s, then
-    the rest, each tempo range (`zone`) giving up the same share: the previous build's files
-    first, spread by sound. How many a range keeps doesn't depend on that build."""
+    the rest (its 2s last), each tempo range (`zone`) giving up the same share: the previous build's files
+    first, then its likeliest, spread by sound. How many a range keeps doesn't depend on that build."""
     packs, out = defaultdict(list), {}
     for r in rec:
         packs[_vendors.pack_key(r["path"])].append(r)
 
     def leave_out(rs, room, pack):
         if room < len(rs):
-            stay = {rs[p]["id"] for p in _spread_cap(rs, emb_n, room)} if room > 0 else set()
+            some = [rs[p] for p in _shortlist(range(len(rs)), room, rs)] if room > 0 else []
+            stay = {some[p]["id"] for p in _spread_cap(some, emb_n, room)} if len(some) > room else {r["id"] for r in some}
+            stay |= {r["id"] for r in rs if r.get("settled")}       # same ratings: the last build's files all stay
             out.update({r["id"]: pack for r in rs if r["id"] not in stay})
     for pack, rs in packs.items():
         if pack is None or len(rs) <= limit:
@@ -127,7 +141,10 @@ def seat_packs(rec, emb_n, limit, whole=()):
                 zones[_zone(r)].append(r)
         keys = sorted(zones, key=str)
         for z, n in zip(keys, _allocate_budget([len(zones[z]) for z in keys], room, 0, limit)):
-            leave_out(zones[z], n, pack)
+            two = [r for r in zones[z] if r.get("level") == "fine"]
+            new = [r for r in zones[z] if r.get("level") != "fine"]
+            leave_out(new, n, pack)
+            leave_out(two, max(0, n - len(new)), pack)
     return out
 
 
@@ -140,31 +157,31 @@ def _facts(r):
 
 
 def read_ratings(rec, rated, stars, emb_n, budget):
-    """Set `chance`, `weight` (what it counts for in the shares: the chance to
-    ROOM_POWER, less for a pack over its limit) and `lean` on the pool's
-    records and return the log line, or None (and leave them out) when too little is rated. rated: records of the rated files; stars: their 1 to 4."""
+    """Set `chance` and `weight` (what it counts for in the shares: the chance to ROOM_POWER, less
+    for a pack over its limit) on the pool's records and return the log line, or None (and leave
+    them out) when too little is rated. rated: records of the rated files; stars: their 1 to 4."""
     stars = np.asarray(stars, dtype=float)
     liked = stars >= 3
     if len(stars) < MIN_RATED or min(liked.sum(), (~liked).sum()) < MIN_EACH:
         return None
     files, known = [_facts(r) for r in rec], [_facts(r) for r in rated]
     p = chances(files, known, liked)
-    packs = Counter(f["pack"] for f in files)
-    limit = pack_limit(packs, budget)
-    for r, f, x in zip(rec, files, p):
-        r["chance"] = round(float(x), 6)
-        r["weight"] = r["chance"] ** ROOM_POWER * (1.0 if f["pack"] is None else min(1.0, limit / packs[f["pack"]]))
     X = np.stack([emb_n[r["row"]] for r in rated]).astype(np.float64)
+    import sklearn.decomposition     # noqa: F401  (loaded before the limit, which only holds what's there)
+    import sklearn.linear_model      # noqa: F401
     with _limit_threads():
         share, pairs = model_test(X, stars, known)
         used = share >= MODEL_PASS and pairs >= MODEL_PAIRS
         if used:
-            z = _model(X, stars, np.stack([emb_n[r["row"]] for r in rec]).astype(np.float64))
-            z = np.clip((z - z.mean()) / (z.std() + 1e-9), -2, 2)
-            for r, x, c in zip(rec, z, p):
-                r["lean"] = round(float(4 * c * (1 - c) * x), 6)
+            z = _model(X, liked, np.stack([emb_n[r["row"]] for r in rec]).astype(np.float64)) - _odds(liked.mean())
+            p = 1 / (1 + np.exp(-_odds(p) - np.clip(z, -MODEL_MOST, MODEL_MOST)))
+    packs = Counter(f["pack"] for f in files)
+    limit = pack_limit(pack_supply(rec), budget)
+    for r, f, x in zip(rec, files, p):
+        r["chance"] = round(float(x), 6)
+        r["weight"] = r["chance"] ** ROOM_POWER * (1.0 if f["pack"] is None else min(1.0, limit / packs[f["pack"]]))
     return (f"room follows your {len(stars)} ratings ({int(liked.sum())} rated 3 or 4); the sound model ranks "
-            f"{100 * share:.0f}% of {pairs} close pairs right, so it {'settles close calls' if used else 'sits out'}")
+            f"{100 * share:.0f}% of {pairs} close pairs right, so it {'counts too' if used else 'sits out'}")
 
 
 def rated_records(session, category, homes, support, id2row):

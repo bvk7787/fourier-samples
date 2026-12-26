@@ -57,12 +57,12 @@ from .homes import (
     _keys_phrase_mask, _machine_label, _resolve_misc_fx)
 from .families import (
     MIN_PER_FAMILY, NAME_SHARE, _allocate_banded, _allocate_budget, _allocs_for_incumbents,
-    _cap_folders, _cap_siblings, _cluster, _cluster_by_tempo, _divide_range, _family_kmin, _folder_kmax,
+    _cap_folders, _cap_siblings, _cluster, _cluster_by_tempo, _divide_range, _hand_on, _family_kmin, _folder_kmax,
     _genre_backers, _inst_backers, _instrument_label, _limit_threads, _merge_small_groups,
     _phrase_inst_label, _phrase_support, _share_ranges, _split_capped_groups, _stable_pick, _tempo_band_groups,
     genre_evidence)
 from .copies import _drop_copies, _settle_keepers
-from .taste import pack_limit, rated_records, read_ratings, seat_packs
+from .taste import pack_limit, pack_supply, rated_records, read_ratings, seat_packs
 from .sticky import (
     _apply_sticky_names, _choose_outname, _naming_order, _previous_families, _previous_outnames,
     _previous_ratings, _previous_sources, _why_prev)
@@ -171,7 +171,7 @@ def update_build_manifest(out_dir, category, summary, file_entries):
         source_samples=summary["source_samples"],
         note_gated=summary.get("note_gated", 0), loop_gated=summary.get("loop_gated", 0),
         chain_gated=summary.get("chain_gated", 0),
-        **{k: summary[k] for k in ("budget", "ratings") if k in summary},
+        **{k: summary[k] for k in ("budget", "ratings", "pool") if k in summary},
         entries=file_entries,
     )
     if summary.get("scale"):
@@ -202,7 +202,7 @@ def merge_manifest(out_dir, results):
             source_samples=summary["source_samples"],
             note_gated=summary.get("note_gated", 0), loop_gated=summary.get("loop_gated", 0),
             chain_gated=summary.get("chain_gated", 0),
-            **{k: summary[k] for k in ("budget", "ratings") if k in summary},
+            **{k: summary[k] for k in ("budget", "ratings", "pool") if k in summary},
             entries=entries,
         )
     # a library-scaled build records its scale (the minimum and folder sizes)
@@ -305,7 +305,9 @@ class _Category:
     gate_doc: Any = None        # the CLAP gate's scores, for the why log
     prev_srcs: Any = None       # the previous build's files, as sources
     taste: bool = False         # the category has enough ratings to follow (_read_ratings)
-    ratings: str | None = None  # a hash of the ratings it followed, for the next build
+    ratings: str | None = None  # a hash of the ratings it followed, and
+    pool: str | None = None     # ...of the category's candidates, before any gate, for the next build
+    settled: bool = False       # the last build followed the same ratings over the same files
     over_pack: Any = frozenset()        # ids a pack over its limit can't give (_share_room)
     shares: Any = None          # {(band, tempo range): files}, when room follows your ratings
     riders: Any = None          # MPC program kit files the pool left out (_seat_kit_files)
@@ -528,14 +530,24 @@ def _read_ratings(b: _Category) -> None:
     if not b.cfg.get("tempo_bands") or b.cfg.get("band_share"):
         return
     rated, stars = rated_records(b.session, b.category, b.homes, b.support, b.id2row)
-    said = read_ratings(b.rec, rated, stars, b.emb_n, b.budget) if rated else None
+    if not rated:
+        return
+    # the last build's files answer to new ratings once. With the same ones they all stay, and over
+    # the same candidates (before any gate: which near-copy stands for a pair follows the last
+    # build) a rebuild moves nothing
+    _hash = lambda x: hashlib.sha256(repr(sorted(x)).encode()).hexdigest()[:16]  # noqa: E731
+    ratings, pool = _hash(zip((r["path"] for r in rated), map(int, stars))), _hash(r.path for r in b.rows)
+    was = _previous_ratings(b.category)
+    if was.get("ratings") == ratings:
+        b.settled = was.get("pool") == pool
+        for r in b.rec:
+            r["settled"] = r["incumbent"]
+        if b.settled and b.f is not None and was.get("budget"):
+            b.budget = int(was["budget"])       # (a scaled one follows the gated pool's size)
+    said = read_ratings(b.rec, rated, stars, b.emb_n, b.budget)
     b.taste = said is not None
     if said:
-        # the last build's files answer to new ratings once; with the same ones they all stay
-        b.ratings = hashlib.sha256(repr(sorted(zip((r["path"] for r in rated), map(int, stars)))).encode()).hexdigest()[:16]
-        if _previous_ratings(b.category) == b.ratings:
-            for r in b.rec:
-                r["settled"] = r["incumbent"]
+        b.ratings, b.pool = ratings, pool
         b.log(f"{b.category}: {said}")
 
 
@@ -552,7 +564,7 @@ def _share_room(b: _Category, band_min) -> None:
             zones[(band, z)] = [idx[q] for q in members]
             for q in members:
                 rec[idx[q]]["zone"] = (band, z)
-    limit = pack_limit(Counter(_vendors.pack_key(r["path"]) for r in rec), b.budget)
+    limit = pack_limit(pack_supply(rec), b.budget)
     over = b.why["pack_capped"] = seat_packs(rec, b.emb_n, limit, whole)
     b.over_pack, b.stats["pack_capped"] = set(over), len(over)
     if over:
@@ -813,6 +825,30 @@ def _open(b: _Category, idxs) -> list:
     return [i for i in idxs if b.rec[i]["id"] not in b.over_pack and (b.rec[i]["clip"] == 0 or b.rec[i].get("pin"))]
 
 
+def _places_by_range(b: _Category) -> list:
+    """Each folder's places when room follows your ratings: the tempo ranges divide their shares
+    (_share_room) among their folders, and hand on what those can't hold. Loops rated 2 get only
+    the places the others leave empty. With nothing new since the last build, its places."""
+    rec, ceil, total = b.rec, b.ceil, sum(b.shares.values())
+    all_ = [_open(b, c["idxs"]) for c in b.clusters]
+    some = [[i for i in x if rec[i].get("level") != "fine"] for x in all_]
+    count = lambda xs, key: [sum(bool(rec[i].get(key)) for i in x) for x in xs]
+    weigh = lambda xs: [sum(rec[i]["weight"] for i in x) for x in xs]
+    if b.settled:
+        held = count(all_, "incumbent")
+        return _divide_range(total, [max(len(x), h) for x, h in zip(some, held)], held, count(all_, "pin"), 0, ceil)
+    held, pins, out = count(some, "incumbent"), count(some, "pin"), [0] * len(some)
+    for z, want in b.shares.items():
+        js = [j for j, c in enumerate(b.clusters) if rec[c["idxs"][0]]["zone"] == z]
+        got = _divide_range(want, [len(some[j]) for j in js], [held[j] for j in js], [pins[j] for j in js],
+                            1 if b.f is not None else b.alloc_floor, ceil)
+        for j, x in zip(js, got):
+            out[j] = x
+    for xs in (some, all_):
+        out = _hand_on(out, total, [min(ceil, len(x)) for x in xs], count(xs, "incumbent"), weigh(xs))
+    return out
+
+
 def _allocate_files(b: _Category) -> None:
     """Splits the category's budget across its folders by size (or band share), keeping bands
     whole where asked and leaving room for the previous build's files."""
@@ -821,16 +857,7 @@ def _allocate_files(b: _Category) -> None:
     # budget distribution: split the category budget across families by cluster size
     _sizes = b.sizes = [len([i for i in c["idxs"] if rec[i]["clip"] == 0]) or len(c["idxs"]) for c in clusters]
     if b.taste:
-        # the tempo ranges have their shares (_share_room): each divides its own among its folders
-        _allocs = [0] * len(clusters)
-        for z, want in b.shares.items():
-            js = [j for j, c in enumerate(clusters) if rec[c["idxs"][0]]["zone"] == z]
-            can = [_open(b, clusters[j]["idxs"]) for j in js]
-            got = _divide_range(want, [len(x) for x in can], [sum(bool(rec[i].get("incumbent")) for i in x) for x in can],
-                                [sum(bool(rec[i].get("pin")) for i in x) for x in can],
-                                1 if b.f is not None else alloc_floor, ceil)
-            for j, x in zip(js, got):
-                _allocs[j] = x
+        _allocs = _places_by_range(b)
     elif cfg.get("band_share"):
         _inc = ([sum(1 for i in c["idxs"] if rec[i].get("incumbent") and rec[i]["clip"] == 0) for c in clusters]
                 if b.prev_srcs else None)
@@ -1307,7 +1334,7 @@ def _finish_category(b: _Category, return_entries):
         summary["budget"] = int(b.budget)
         summary["scale"] = _scale_doc(b.scale)
     if b.ratings:                # the ratings its drum loops followed (_read_ratings)
-        summary["ratings"] = b.ratings
+        summary["ratings"], summary["pool"] = b.ratings, b.pool
     log(f"DONE {category}: {len(clusters)} families (from {k0}), {total} files "
         f"({conv} transcoded, {failed} failed, {b.n_quiet} near-silent skipped), {n} sources, {stats['twins']} twins collapsed, "
         f"{stats.get('near_dup', 0)} near-dups pruned, {stats.get('loop_gated', 0)} loops dropped")
