@@ -55,6 +55,11 @@ banks, and a set stops at its `banks` (99 at most, manual p.19). The rules, per 
                     (tonal, vox and texture go round their categories and families in turn,
                     in_turn, so the 99 banks reach all of them; the render says how many of
                     each role didn't fit)
+  atmos             PADS and FX files with no note the build tuned or their names give, no risers
+                    or impacts: what is likely to loop under a tune in any key (_keyless)
+  shots             SHOTS VOX one-shots of one family with FX impacts among them, end to end
+  shadow            the bank's first break again, a cue set per 8th that stops at the next one,
+                    so a random cue drops short pieces of the break under itself
   stab              such STABS one-shots, then such chords in SYNTH and PIANO, then the other
                     such SYNTH and PIANO one-shots, taken in turn across the banks
 A template with a break channel has a bank per break unit; else one with a kit channel a bank
@@ -101,13 +106,15 @@ TEMPLATES = config_dir() / "squid_templates.yaml"                   # the packag
 USER_TEMPLATES = USER_DEVICES_DIR.parent / "squid_templates.yaml"   # yours: ~/.config/fourier
 ROLES = ("break", "kick", "snare", "hat", "clap", "hat_open", "tom", "perc", "cymbal", "tonal",
          "stab", "keys", "pad", "synth", "vox", "texture", "wavetable", "chops", "phrase", "sung",
-         "riser", "impact", "crash", "rec")
+         "riser", "impact", "crash", "rec", "shadow", "shots", "atmos")
 HIT_ROLES = ("kick", "snare", "hat", "clap", "hat_open", "tom", "perc", "cymbal")
 ROLE_LETTER = {"break": "B", "kick": "K", "snare": "S", "hat": "H", "clap": "L", "hat_open": "O",
                "tom": "M", "perc": "P", "cymbal": "Y", "tonal": "T", "stab": "C",
                "keys": "N", "pad": "D", "synth": "U",
                "vox": "V", "texture": "X", "wavetable": "W", "chops": "A", "phrase": "F",
-               "sung": "G", "riser": "R", "impact": "I", "crash": "Z", "rec": "E"}
+               "sung": "G", "riser": "R", "impact": "I", "crash": "Z", "rec": "E",
+               "shadow": "J", "shots": "Q",
+               "atmos": "X"}        # the letters are used up: it shares texture's, its near twin
 # the roles a scenes template can't hold: the scenes lock keeps picks by role (squid_scenes)
 SAMPLER_ROLES = ("wavetable", "chops", "phrase", "sung", "riser", "impact", "crash", "rec")
 LOOPS = ("none", "loop", "zigzag", "gate", "zigzag_gate")     # busy chunk loop_mode 0 to 4
@@ -328,6 +335,9 @@ def _load_templates(path: Path) -> list[Template]:
             raise TemplateError(f"{where}: scenes: a scene holds no "
                                 f"{', '.join(sorted(roles & {*SAMPLER_ROLES, *CAT_ROLES}))} channel; "
                                 f"give it a parts bin of its own")
+        if "shadow" in roles and "break" not in roles:
+            raise TemplateError(f"{where}: a shadow channel plays the bank's break, so it needs a "
+                                f"break channel")
         if scenes and "break" not in roles:
             raise TemplateError(f"{where}: scenes: a scene's tempo is its breaks', so it needs a "
                                 f"break channel")
@@ -785,13 +795,29 @@ def tonal_units(man: dict, have, n: int, pairs_only: bool = False,
                      if not pairs_only or len(ps[i:i + n]) == n] for ps in fams])
 
 
+ONE_WAY_RE = re.compile(r"(?<![a-z])(down(?!tempo|beat|town)|fall(s|er|ing)?(?![a-z])|ris(e|ing)(?![a-z])"
+                        r"|impact|boom|sweep|whoosh)", re.I)
+NOTE_RE = re.compile(r"(?<![A-Za-z0-9#])[A-G][#b]?(-?[0-8]|m|min|maj|minor|major)?(?![A-Za-z0-9#])")
+
+
+def _keyless(e: dict) -> bool:
+    """A sound likely to sit under any key: the build tuned it to no note, its name gives none
+    ("C3", "F#min"), and it's none of FX's one-way moves (a riser, a fall, an impact), which a
+    loop would repeat. The master keeps no other pitch, so a pad with an unnamed note can pass."""
+    name = f"{e['family']} {os.path.basename(e['out'])}"
+    return (e.get("root_midi") is None and not _tuned(e) and not RISER_RE.search(name)
+            and not ONE_WAY_RE.search(name) and not NOTE_RE.search(name) and "fx.impact" not in (e.get("labels") or ()))
+
+
 def singles(man: dict, have, role: str) -> list[str]:
-    """A vox or texture channel's files: VOX, or PADS and FX, each category's families taken
-    in turn (in_turn), and texture two PADS files to each FX one (TEXTURE_SHARE), so the
-    channel is mostly pads with the odd riser or atmosphere."""
+    """A vox, texture or atmos channel's files: VOX, or PADS and FX, each category's families
+    taken in turn (in_turn), and texture two PADS files to each FX one (TEXTURE_SHARE), so the
+    channel is mostly pads with the odd riser or atmosphere. atmos: those with no pitch the
+    build knows, and no risers, falls or impacts."""
     if role == "vox":
         return in_turn(_families(man, have, ("VOX",)))
-    streams = [(in_turn(_families(man, have, (c,))), TEXTURE_SHARE[c]) for c in TEXTURE]
+    keep = _keyless if role == "atmos" else lambda e: True
+    streams = [(in_turn(_families(man, have, (c,), keep)), TEXTURE_SHARE[c]) for c in TEXTURE]
     out: list[str] = []
     at = [0] * len(streams)
     while any(at[i] < len(ps) for i, (ps, _n) in enumerate(streams)):
@@ -810,6 +836,8 @@ def stabs(man: dict, have) -> list[str]:
 
 CHOPS = 12                      # one-shot vocal chops a chops channel packs, one cue set each
 IMPACTS = 8                     # impacts an impact channel packs, a random one a trigger
+SHOTS = 12                      # a shots channel's hits, one cue set each: every third an impact
+SHOT_FADE = 441                 # 10 ms, on a shot cut to its share of the channel
 RISER_RE = re.compile(r"riser|uplift|build.?up|upsweep", re.I)
 NOT_RISER_RE = re.compile(r"down|fall", re.I)
 
@@ -817,6 +845,22 @@ NOT_RISER_RE = re.compile(r"down|fall", re.I)
 def _packs(fams: list[list[str]], n: int) -> list[list[str]]:
     """Each family's files n at a time, the families taken in turn."""
     return in_turn([[ps[i:i + n] for i in range(0, len(ps), n)] for ps in fams])
+
+
+def shot_packs(man: dict, have) -> list[list[str]]:
+    """A shots channel's files, bank by bank: VOX one-shots of one family, two to each FX impact
+    (all of one family too, going round again when there are fewer). An impact comes second and
+    _slot cuts each to a quarter of the channel, so both kinds are always there."""
+    voices = _packs(_families(man, have, ("VOX",), lambda e: not e.get("loop_row")), SHOTS * 2 // 3)
+    booms = _packs(_families(man, have, ("FX",), lambda e: "fx.impact" in (e.get("labels") or ())),
+                   SHOTS // 3)
+    if not voices or not booms:
+        return voices or booms
+    out = []
+    for i, vs in enumerate(voices):
+        bs = booms[i % len(booms)]
+        out.append(in_turn([vs[0::2], bs[:max(1, len(vs) // 2)], vs[1::2]]))
+    return out
 
 
 def wave_tables(man: dict, have) -> list[list[str]]:
@@ -877,6 +921,9 @@ def sampler_pool(man: dict, have, role: str, n: int) -> list[list[list[str]]]:
             "cymbal.crash" in (e.get("labels") or ())
             and "ride" not in f"{e['family']} {e['out']}".lower())))
         return [[[p]] * n for p in crash]
+    if role == "shots":
+        shots = shot_packs(man, have)
+        return [shots[i:i + n] for i in range(0, len(shots), n)]
     if role in ("chops", "impact"):
         if role == "chops":
             fams = _families(man, have, ("VOX",), lambda e: not e.get("loop_row"))
@@ -893,6 +940,15 @@ def sampler_pool(man: dict, have, role: str, n: int) -> list[list[list[str]]]:
             bool(RISER_RE.search(f"{e['family']} {os.path.basename(e['out'])}"))
             and not NOT_RISER_RE.search(f"{e['family']} {os.path.basename(e['out'])}"))))
     return [[[p] for p in got[i:i + n]] for i in range(0, len(got), n)]
+
+
+def add_shadows(role_chans: dict[str, list[int]], chans: dict[int, list[str]]) -> None:
+    """Each shadow channel gets the bank's first break: it follows the break and is never a pick
+    of its own."""
+    lead = next((chans[c] for c in role_chans.get("break", ()) if chans.get(c)), None)
+    for ch in role_chans.get("shadow", ()):
+        if lead:
+            chans[ch] = list(lead)
 
 
 def fill(template: Template, man: dict, have, log=None, max_s: float | None = None,
@@ -945,14 +1001,14 @@ def fill(template: Template, man: dict, have, log=None, max_s: float | None = No
     for role, cat in CAT_ROLES.items():     # keys, pad, synth: one category's, tuned to C
         if role in role_chans:
             pools[role] = tonal_units(man, have, len(role_chans[role]), cats=(cat,))
-    for role in ("vox", "texture"):
+    for role in ("vox", "texture", "atmos"):
         if role in role_chans:
             n = len(role_chans[role])
             got = singles(man, have, role)
             pools[role] = [got[i:i + n] for i in range(0, len(got), n)]
     st = stabs(man, have) if "stab" in role_chans else []
     # the sampler roles: per bank, each of the role's channels' files (sampler_pool)
-    packs = {r: sampler_pool(man, have, r, len(role_chans[r])) for r in SAMPLER_ROLES
+    packs = {r: sampler_pool(man, have, r, len(role_chans[r])) for r in (*SAMPLER_ROLES, "shots")
              if r in role_chans and r != "rec"}
     # (a crash comes with what the bank is for: it never makes banks of its own)
     sizes = [len(p) for p in pools.values()] + [len(p) for r, p in packs.items()
@@ -985,6 +1041,7 @@ def fill(template: Template, man: dict, have, log=None, max_s: float | None = No
         stab_chs = role_chans.get("stab", [])
         for j, ch in enumerate(stab_chs[:len(st)]):
             bank.chans[ch] = [st[(i * len(stab_chs) + j) % len(st)]]
+        add_shadows(role_chans, bank.chans)
         bank.chans = dict(sorted(bank.chans.items()))
     for line in said:
         if log:
@@ -1134,12 +1191,16 @@ def _slot(t: Template, ch: int, paths: list[str], stage: Path, pool: dict[str, s
         src = stage / pool[paths[0]]
         samples = SM.read_wav(src)[0][:max_frames]
         cues: list[SM.CueSet] | None = (break_cues(len(samples), markers_of(src)) if role == "break"
+                else SM.break_cue_sets(len(samples), markers_of(src))[1:] or None if role == "shadow"
                 else onset_cues(samples) if role == "phrase"
                 else riser_cues(len(samples)) if role == "riser" else None)
         return samples, cues, channel_name(role, ch, src.name)
     parts: list = []
     for rel in paths:                           # a kit channel: its hits end to end
         y = SM.read_wav(stage / pool[rel])[0]
+        if role == "shots" and len(y) > max_frames // 4:
+            y = y[:max_frames // 4].copy()
+            y[-SHOT_FADE:] = np.round(y[-SHOT_FADE:] * np.linspace(1, 0, SHOT_FADE)).astype(y.dtype)
         if parts and sum(map(len, parts)) + len(y) > max_frames:
             break
         parts.append(y[:max_frames])

@@ -35,6 +35,11 @@
 #               vox      a VOX file
 #               texture  a PADS or FX file, two PADS to each FX
 #                        (tonal, vox and texture go round their families and categories in turn)
+#               atmos    a PADS or FX file with no note in its name or tuning, no risers or
+#                        impacts, to loop under a tune
+#               shots    VOX one-shots of one family and FX impacts end to end, a cue set each
+#               shadow   the bank's first break again, a cue set per 8th that stops at the next:
+#                        with cue_random, short random pieces of the break under itself
 #               stab     a STABS one-shot, else a chord, else a SYNTH or PIANO one, in turn
 #               keys, pad, synth
 #                        a PIANO, PADS or SYNTH one-shot alone, chosen as tonal's

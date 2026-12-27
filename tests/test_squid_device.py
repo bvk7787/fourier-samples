@@ -1415,7 +1415,8 @@ def test_f_drum_puts_one_drum_on_each_gate():
     assert {ch: ps[0].rsplit("/", 1)[1] for ch, ps in bank.chans.items()} == {
         1: "clap.wav", 2: "tom.wav", 3: "snare.wav", 4: "hat.wav", 5: "kick.wav",
         6: "hat_open.wav", 7: "cymbal.wav", 8: "perc.wav"}
-    assert len({Q.ROLE_LETTER[r] for r in Q.ROLES}) == len(Q.ROLES)
+    own = [r for r in Q.ROLES if r != "atmos"]           # it shares texture's: 26 letters
+    assert len({Q.ROLE_LETTER[r] for r in own}) == len(own)
 
 
 # --- more kits for the Squid, and scene kits by tempo ------------------------------------------
