@@ -186,3 +186,29 @@ def test_build_queue_failure_keeps_the_previous_queue(tmp_path, monkeypatch):
     with pytest.raises(OSError):
         RV.build_queue(str(m), n=2, log=lambda x: None)
     assert json.loads((old / RV.REVIEW_INDEX).read_text())["id"] == "review-old"
+
+
+def test_a_new_queue_replaces_the_old_one_and_leaves_the_master_alone(tmp_path, monkeypatch):
+    """The queue holds hardlinks to the master's files: clearing it never touches them."""
+    from fourier.packs import review as RV
+    m = tmp_path / "m"
+    (m / "KICKS" / "fam").mkdir(parents=True)
+    entries = [dict(family="fam", out=f"fam/{n}.wav", src=f"/l/{n}.wav") for n in "ab"]
+    for e in entries:
+        (m / "KICKS" / e["out"]).write_bytes(e["src"].encode())
+    (m / "manifest.json").write_text(json.dumps(
+        {"generated": "t1", "categories": {"KICKS": {"entries": entries}}}))
+    (m / (RV.REVIEW_DIR + ".new")).mkdir()                      # left by a build that stopped
+    (m / (RV.REVIEW_DIR + ".new") / "stale.wav").write_bytes(b"x")
+    pick = []
+    monkeypatch.setattr(RV, "_load_vectors", lambda srcs: {})
+    monkeypatch.setattr(RV, "select_queue", lambda entries, vecs, ratings, n, seed: [
+        (dict(e, category="KICKS"), "random", "") for e in pick])
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "home"))
+    for pick in ([entries[0]], [entries[1]]):
+        RV.build_queue(str(m), n=1, log=lambda x: None)
+        queued = {p.name for p in (m / RV.REVIEW_DIR).glob("*.wav")}
+        assert queued == {"KICKS - fam - " + os.path.basename(pick[0]["out"])}
+        assert {p.name for p in m.iterdir()} == {"KICKS", "manifest.json", RV.REVIEW_DIR}
+        for e in entries:
+            assert (m / "KICKS" / e["out"]).read_bytes() == e["src"].encode()
