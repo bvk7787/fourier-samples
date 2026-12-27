@@ -5,6 +5,7 @@ import json
 import os
 
 import numpy as np
+import pytest
 import soundfile as sf
 
 from fourier.packs.verify import FAIL, PASS, WARN, verify_master
@@ -134,6 +135,7 @@ def test_peak_dc_clicks_and_phase(tmp_path):
             "no DC offset (under 2% of peak; WAVES 0.002)", "no stereo file cancels in mono"} <= fails
 
 
+@pytest.mark.needs_case_sensitive_tmp        # "Dark" and "dark"
 def test_folder_limits(tmp_path):
     files = _clean() + [("SNARES", f"f{i:02d}", "s.wav", _hit(0.2 + i / 100), f"V{i}/s.wav") for i in range(13)]
     files += [("PERC", "Dark", "a.wav", _hit(0.31), "V1/a.wav"), ("PERC", "dark", "b.wav", _hit(0.32), "V1/b.wav")]
