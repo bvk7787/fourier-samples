@@ -25,9 +25,13 @@ def _needed(*paths):
 @pytest.mark.parametrize("paths, want", [
     (["docs/usage.md", "CHANGELOG.md", ".github/pull_request_template.md"], (False, False)),
     (["README.md"], (True, False)),                                 # the package's description
-    (["docs/usage.md", "src/fourier/packs/ratings.py", "tests/test_ratings.py"], (True, False)),
+    (["docs/usage.md", "src/fourier/packs/naming.py", "tests/test_naming.py"], (True, False)),
     (["src/fourier/packs/curate/gate.py", "tests/golden/synthetic-linux.json"], (True, False)),
-    (["src/fourier/packs/ratings.py", "src/fourier/card.py"], (True, True)),
+    (["src/fourier/packs/naming.py", "src/fourier/card.py"], (True, True)),
+    (["src/fourier/packs/curate/audio.py"], (True, True)),
+    (["src/fourier/packs/curate/category.py"], (True, True)),       # these clear or replace files
+    (["src/fourier/packs/curate/parallel.py"], (True, True)),       # in the master
+    (["src/fourier/packs/review.py"], (True, True)), (["src/fourier/packs/ratings.py"], (True, True)),
     (["src/fourier/cli/build.py"], (True, True)), (["tests/test_safety.py"], (True, True)),
     (["tests/conftest.py"], (True, True)), (["uv.lock"], (True, True)),
     ([".github/workflows/ci.yml"], (True, True)), (["scripts/ci_changes.py"], (True, True)),

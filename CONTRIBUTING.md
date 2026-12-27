@@ -59,10 +59,11 @@ installs and runs). `changes` skips what the pull request's files can't affect
 counts as passed, and main runs all of them after the merge.
 
 `macos` runs beside them and isn't required, because GitHub is often short of Macs. It holds the
-fast tests of sync, the master swap, the locks and the Squid stick, on a disk that ignores case
-(the ones that fake a FAT card on the temp disk, marked `needs_case_sensitive_tmp`, run only in
-`gate`), and runs only when something they rest on changed. Such a pull request shows the output of
-`scripts/disk_tests.sh` from a Mac. To see whether yours is one (`disk=true`):
+fast tests of sync, the master swap, the locks, the Squid stick and the code that clears or
+replaces files in the master, on a disk that ignores case (the ones that fake a FAT card on the
+temp disk, marked `needs_case_sensitive_tmp`, run only in `gate`), and runs only when something
+they rest on changed. Such a pull request shows the output of `scripts/disk_tests.sh` from a Mac.
+To see whether yours is one (`disk=true`):
 
 ```bash
 git diff --name-only origin/main... | python3 scripts/ci_changes.py

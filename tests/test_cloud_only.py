@@ -3,6 +3,7 @@ materialize; fourier/guards.py ensure_local): a build downloads its picks before
 read and stops before writing anything when one won't download; analyze skips them unless
 --download; doctor counts them."""
 import pickle
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -168,6 +169,23 @@ def test_a_pick_that_wont_download_stops_the_build_before_it_writes(monkeypatch,
     assert sorted(str(p.relative_to(master)) for p in master.rglob("*") if p.is_file()) == \
         ["KICKS/old-family/Kick Old.wav"]
     assert not exported
+
+
+def test_a_rebuilt_category_clears_its_own_folder_only(monkeypatch, tmp_path):
+    paths, build = _kicks(monkeypatch, tmp_path)
+    _cloud(monkeypatch, [])
+    master = tmp_path / "master"
+    for name in ("KICKS/old-family/Kick Old.wav", "KICKS EXTRA/a.wav", "SNARES/s/Snare.wav", "manifest.json"):
+        (master / name).parent.mkdir(parents=True, exist_ok=True)
+        (master / name).write_bytes(b"previous build")
+    sources = {p: Path(p).read_bytes() for p in paths}
+    _summary, entries = build(master, [])
+    assert not (master / "KICKS" / "old-family").exists()
+    for name in ("KICKS EXTRA/a.wav", "SNARES/s/Snare.wav", "manifest.json"):
+        assert (master / name).read_bytes() == b"previous build", name
+    names = {str(p.relative_to(master / "KICKS")) for p in (master / "KICKS").rglob("*.wav")}
+    assert entries and names == {e["out"] for e in entries}
+    assert {p: Path(p).read_bytes() for p in paths} == sources
 
 
 def test_a_worker_hands_the_stop_to_the_parent(monkeypatch):
