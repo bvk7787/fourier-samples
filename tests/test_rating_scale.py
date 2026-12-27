@@ -130,6 +130,48 @@ def test_an_old_live_tag_doesnt_pin_an_unpinned_sound_again(env):  # noqa: F811
     assert KICK in R.keep_pins(store)
 
 
+def _tagged(m, src, word):
+    """Live's own tag on a master file."""
+    out = next(f"{c}/{e['out']}" for c, v in R._manifest(str(m))["categories"].items() for e in v["entries"] if e["src"] == src)
+    folder, name = os.path.split(out)
+    side = Path(m) / folder / "Ableton Folder Info" / R.LIVE_USER_XMP
+    side.parent.mkdir(parents=True, exist_ok=True)
+    side.write_text(R._render_xmp({name: {"keywords": [word], "colors": []}}, None))
+
+
+@pytest.mark.acceptance("A33")
+def test_teaching_with_an_unpinned_sound_doesnt_let_its_old_tag_pin_it(env):  # noqa: F811
+    """The order an import runs in: unpin, then teach with a newer rating of the same file."""
+    m, store = env
+    _tagged(m, KICK, "Fourier|Keep")
+    R.harvest(str(m), store, log=lambda *_: None)
+    R.only_teach(store)
+    R.teach([(KICK, 2, "KICKS", "dull")], store)
+    assert R.load_store(store)["taught"][KICK]["was"] == "keep"
+    R.harvest(str(m), store, log=lambda *_: None)
+    assert R.keep_pins(store) == {} and R.leans(store) == {KICK: -1}
+    R.teach([(KICK, 3, "KICKS")], store)                              # its note stays until another replaces it
+    assert R.load_store(store)["taught"][KICK]["notes"] == "dull"
+
+
+@pytest.mark.acceptance("A33")
+@pytest.mark.parametrize("taught_at, stars", [("2026-12-26T21:00:00-06:00", 2), ("2026-09-01T00:00:00+00:00", 4), (None, 4)])
+def test_unpin_keeps_the_later_of_two_ratings_and_knows_the_tag(env, taught_at, stars):  # noqa: F811
+    m, store = env
+    _tagged(m, KICK, "Fourier|Keep")
+    R.harvest(str(m), store, log=lambda *_: None)
+    doc = R.load_store(store)
+    doc["ratings"][KICK].update(rated_at="2026-12-27T02:59:59+00:00", notes="punchy")       # a second before the first case's
+    doc["taught"] = {KICK: dict(stars=2, category="KICKS", **({"rated_at": taught_at} if taught_at else {}))}
+    R.save_store(doc, store)
+    R.only_teach(store)
+    got = R.load_store(store)["taught"][KICK]
+    assert (got["stars"], got["was"], got["notes"]) == (stars, "keep", "punchy")
+    R.harvest(str(m), store, log=lambda *_: None)
+    assert R.keep_pins(store) == {}
+
+
+
 
 
 # --- with Live --------------------------------------------------------------------------------------

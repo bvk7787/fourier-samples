@@ -1190,9 +1190,11 @@ def teach(heard, store_path=None) -> int:
     for src, stars, category, *notes in heard:
         if stars not in SCALE.values():
             raise ValueError(f"{stars!r}: 4 to 1")
-        T[src] = dict(stars=stars, category=category, rated_at=now,
-                      **({"notes": notes[0]} if notes and notes[0] else {}),
-                      **({"hash": T[src]["hash"]} if (T.get(src) or {}).get("hash") else {}))
+        # (what the entry knew of the file stays: `was`, the rating its old tag in Live still says, which
+        # harvest must go on ignoring, its hash, and its note until another replaces it)
+        T[src] = {**{k: v for k, v in (T.get(src) or {}).items() if k in ("was", "hash", "notes")},
+                  "stars": stars, "category": category, "rated_at": now,
+                  **({"notes": notes[0]} if notes and notes[0] else {})}
     save_store(store, store_path)
     return len(heard)
 
@@ -1387,12 +1389,22 @@ def _csv_text(csv_path) -> str:
         raise ValueError(f"{csv_path} isn't UTF-8: save it as CSV UTF-8") from None
 
 
+def _when(r) -> float:
+    """When a rating was given (its rated_at), as a time to compare; 0 for one that doesn't say."""
+    try:
+        t = datetime.fromisoformat(str(r["rated_at"]).replace("Z", "+00:00"))
+    except (KeyError, ValueError):
+        return 0.0
+    return (t if t.tzinfo else t.replace(tzinfo=timezone.utc)).timestamp()
+
+
 @locks_store
 def only_teach(store_path=None, dry_run=False) -> dict:
     """Turn every stored 4, 3 and 2 into a rating that only teaches (teach), and take the category off
     every Misfiled that named one: nothing is pinned any more, and the build is free to choose. A 1
     still keeps its sound out, and a Misfiled still keeps it out of that category. A tag Live still
-    shows doesn't bring the old rating back (harvest). Returns how many of each."""
+    shows doesn't bring the old rating back (harvest). A file you've taught with since keeps that later
+    rating. Returns how many of each."""
     store = load_store(store_path)
     R, T, n = store["ratings"], store.setdefault("taught", {}), dict(keep=0, good=0, fine=0, moves=0)
     for src, r in sorted(R.items()):
@@ -1401,8 +1413,12 @@ def only_teach(store_path=None, dry_run=False) -> dict:
             n["moves"] += 1
         if r.get("verdict") in ("keep", "good", "fine"):
             n[r["verdict"]] += 1
-            T[src] = dict(stars=SCALE[r["verdict"]], category=r.get("category"), was=r["verdict"],
-                          **{k: r[k] for k in ("rated_at", "notes", "hash") if r.get(k)})
+            old = dict(stars=SCALE[r["verdict"]], category=r.get("category"),
+                       **{k: r[k] for k in ("rated_at", "notes", "hash") if r.get(k)})
+            new = T.get(src) or {}
+            # (you may have taught with the file since: the later word counts, and the tag stays known)
+            T[src] = {**new, **old} if _when(old) >= _when(new) else {**old, **new}
+            T[src]["was"] = r["verdict"]
             del R[src]
     if not dry_run:
         save_store(store, store_path)
