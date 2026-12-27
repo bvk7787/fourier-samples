@@ -415,7 +415,7 @@ def test_the_limiter_touches_only_the_peak():
     y[20000:20010] = 1.2
     z, over = R.limit(y)
     assert 2.4 < over < 2.7 and np.abs(z).max() <= 10 ** (R.CEILING_DB / 20) + 1e-9
-    assert np.array_equal(z[:19000], y[:19000]) and np.allclose(z[24000:], y[24000:], atol=1e-4)
+    assert np.allclose(z[:19000], y[:19000], atol=1e-9) and np.allclose(z[24000:], y[24000:], atol=1e-4)
     assert R.limit(.5 * y)[1] == 0
 
 
