@@ -28,6 +28,7 @@ def _needed(*paths):
     (["docs/usage.md", "src/fourier/packs/naming.py", "tests/test_naming.py"], (True, False)),
     (["src/fourier/packs/curate/gate.py", "tests/golden/synthetic-linux.json"], (True, False)),
     (["src/fourier/packs/naming.py", "src/fourier/card.py"], (True, True)),
+    (["src/fourier/packs/curate/audio.py"], (True, True)),
     (["src/fourier/packs/curate/category.py"], (True, True)),       # these clear or replace files
     (["src/fourier/packs/curate/parallel.py"], (True, True)),       # in the master
     (["src/fourier/packs/review.py"], (True, True)), (["src/fourier/packs/ratings.py"], (True, True)),

@@ -13,5 +13,6 @@ python -c "import os, tempfile; d = tempfile.mkdtemp(); os.mkdir(os.path.join(d,
 pytest -q -n auto -m "not slow" tests/test_safety.py tests/test_guards_cli.py \
   tests/test_ctrl_c.py tests/test_device_lock.py tests/test_home_lock.py \
   tests/test_platforms.py tests/test_squid_device.py tests/test_squid_module_sim.py \
-  tests/test_cloud_only.py tests/test_build_hygiene.py tests/test_review.py tests/test_ratings.py
+  tests/test_cloud_only.py tests/test_build_hygiene.py tests/test_review.py tests/test_ratings.py \
+  tests/test_audiocache.py tests/test_copies.py
 pytest -q tests/test_taxonomy.py -k swap_in
