@@ -1000,8 +1000,8 @@ def _post_build_ratings(master_dir, live_dir=None, kept=None):
             let_go_live_tags(master_dir)        # in place: the snapshot held meanwhile goes
         if writes_sidecars(master_dir, live_dir):
             apply_tags(master_dir, log=say_plain)
-        elif kept is None:
-            mark_clear(stamps(master_dir))      # a new master no tag was carried into
+        else:
+            mark_clear(stamps(master_dir))      # no sidecar in it, so no tag from before an unpin
     except Exception as e:
         say_plain(f"ratings write-back skipped: {e}", style="yellow")
     _print_scorecard(master_dir)
