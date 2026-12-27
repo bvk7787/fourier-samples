@@ -14,6 +14,7 @@ How to undo it: a revert of this pull request, or what else a revert needs. -->
 ## Checks
 
 - [ ] Tests run (`uv run --locked --extra dev pytest -q -n auto tests`), and a behavior change comes with a test
+- [ ] If `scripts/ci_changes.py` says `disk=true`: `uv run --locked --extra dev bash scripts/disk_tests.sh` on a Mac at the last commit, output above
 - [ ] For a curation change: the synthetic golden (`uv run --locked --extra dev python tests/golden/synthetic_build.py /tmp/syn --check`); if the output is meant to change, regenerated with `--update` and explained above
 - [ ] For a command added, renamed or removed: the lists in `tests/test_public_commands.py`
 - [ ] `uv run --locked --extra dev ruff check src tests`

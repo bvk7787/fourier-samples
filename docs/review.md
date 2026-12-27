@@ -7,9 +7,16 @@ is made", has the steps; this is the review part in detail.
 ## Every change is a pull request
 
 Nothing is pushed to `main` directly, the maintainer's changes included. A change is a branch
-and a pull request, and it merges only when CI's four checks pass: `gate` (ruff, mypy, the
-fast tests, the synthetic golden), `acceptance` (every line of [acceptance.md](acceptance.md)),
-`macos` (the disk-sensitive tests on APFS) and `package` (the wheel installs and runs). No admin bypass.
+and a pull request, and it merges only when CI's three required checks pass: `gate` (ruff, mypy, the
+fast tests, the synthetic golden), `acceptance` (every line of [acceptance.md](acceptance.md))
+and `package` (the wheel installs and runs). No admin bypass. Auto-merge goes on only after the
+review its tier asks for: from then on CI alone decides.
+
+`macos` (the disk-sensitive tests on APFS) runs too but isn't required, since GitHub often has no
+Mac free. So before auto-merge goes on for a change that touches what those tests rest on
+(`scripts/ci_changes.py` says `disk=true`), `scripts/disk_tests.sh` passes on a Mac at the pull
+request's last commit, and its output goes in the pull request. `macos` still has to pass on main
+before a release.
 
 The pull request body says what changed and why, the lines added and removed, how it was
 tested (the commands and their output), the risk, and how to revert it.

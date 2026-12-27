@@ -26,6 +26,7 @@ def _needed(*paths):
     (["src/fourier/cli/build.py"], (True, True)), (["tests/test_safety.py"], (True, True)),
     (["tests/conftest.py"], (True, True)), (["uv.lock"], (True, True)),
     ([".github/workflows/ci.yml"], (True, True)), (["scripts/ci_changes.py"], (True, True)),
+    (["scripts/disk_tests.sh"], (True, True)), (["scripts/ci_watch.py"], (True, False)),
     (["src/fourier/packs/anything_new.py"], (True, True)),          # not known: both
     ([], (True, True))])
 def test_what_each_change_needs(paths, want):
@@ -34,7 +35,8 @@ def test_what_each_change_needs(paths, want):
 
 def test_every_test_the_macos_job_runs_counts_as_disk():
     jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
-    ran = set(re.findall(r"tests/test_\w+\.py", " ".join(s.get("run", "") for s in jobs["macos"]["steps"])))
+    assert "bash scripts/disk_tests.sh" in [s.get("run") for s in jobs["macos"]["steps"]]
+    ran = set(re.findall(r"tests/test_\w+\.py", (ROOT / "scripts/disk_tests.sh").read_text(encoding="utf-8")))
     assert len(ran) > 5 and all((ROOT / t).exists() and _needed(t) == (True, True) for t in ran)
 
 

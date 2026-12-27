@@ -1,11 +1,12 @@
 name: CI
 
-# A pull request waits on four checks, side by side: `gate` (lint, types, the fast tests with
+# A pull request waits on three checks, side by side: `gate` (lint, types, the fast tests with
 # coverage floors on the sensitive modules, and the synthetic golden on Linux), `acceptance`
-# (every line of docs/acceptance.md), `macos` (the tests whose answer depends on the disk) and
-# `package`. `changes` reads which files a pull request touches and skips what they can't
-# affect: a skipped check counts as passed. On main everything runs, whatever changed, and the
-# rest runs after the merge, in full.yml.
+# (every line of docs/acceptance.md) and `package`. `macos` (the tests whose answer depends on the
+# disk) runs beside them and holds nothing up: GitHub is often short of Macs, and a job that gets
+# none in 15 minutes is dropped (watch.yml runs it again). `changes` reads which files a pull
+# request touches and skips what they can't affect: a skipped check counts as passed. On main
+# everything runs, whatever changed, and the rest runs after the merge, in full.yml.
 on:
   push:
     branches: [main]
@@ -168,8 +169,9 @@ jobs:
         run: pytest -q -n auto -m acceptance tests
 
   # the fast tests whose answer depends on the disk, on APFS: it ignores case where Linux's
-  # disks keep "Kick.wav" and "kick.wav" apart. Card sync and its guards, the master swap, the
-  # device and home locks, the Squid stick. The tests that fake a FAT card on the temp disk
+  # disks keep "Kick.wav" and "kick.wav" apart. Not a required check: a change that needs them
+  # shows scripts/disk_tests.sh's output from a Mac (docs/review.md), and release.yml publishes
+  # only a commit where this job passed. The tests that fake a FAT card on the temp disk
   # (needs_case_sensitive_tmp, conftest.py) skip here and run in gate; real FAT and exFAT
   # cards: scripts/real_card_check.sh
   macos:
@@ -185,17 +187,8 @@ jobs:
       - uses: ./.github/actions/locked-venv
         with:
           python-version: "3.12"
-      # the tests that need a disk that folds case skip on one that doesn't: fail instead, so
-      # this job runs them and skips the simulated cards
-      - name: The temp disk ignores case
-        run: python -c "import os, tempfile; d = tempfile.mkdtemp(); os.mkdir(os.path.join(d, 'Fold')); assert os.path.isdir(os.path.join(d, 'fold')), d"
       - name: Disk-sensitive tests
-        shell: bash
-        run: |
-          pytest -q -n auto -m "not slow" tests/test_safety.py tests/test_guards_cli.py \
-            tests/test_ctrl_c.py tests/test_device_lock.py tests/test_home_lock.py \
-            tests/test_platforms.py tests/test_squid_device.py tests/test_squid_module_sim.py
-          pytest -q tests/test_taxonomy.py -k swap_in
+        run: bash scripts/disk_tests.sh
 
   package:
     # what `pip install` gives a user: the sdist and wheel build, their metadata passes twine,
