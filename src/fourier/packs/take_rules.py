@@ -309,15 +309,16 @@ def choose(takes: list[Take], piece: str, snare_rules: bool = True) -> tuple[lis
 def hardest(takes: list[Take], piece: str, count: int, snare_rules: bool = True) -> list[Take]:
     """The count hardest hits, in the pool's order, for even_out. Copies, second hits, half-open
     hats and hits on another note stay out; level and tone may differ, as a softer hit's do."""
-    takes = [t for t in _no_copies(takes)[0] if not second_hit(t.audio)
+    place = {id(t): i for i, t in enumerate(takes)}
+    takes = sorted(takes, key=lambda t: -level(t.audio))    # of two copies the louder stays, and
+    takes = [t for t in _no_copies(takes)[0] if not second_hit(t.audio)     # of two notes too
              and not (piece == "hat" and ring(t.audio) > HAT_OPEN)]
     if len(takes) > 2 and (piece == "kick" or piece == "snare" and snare_rules):
         f = np.array([(kick_pitch if piece == "kick" else snare_note)(t.audio) for t in takes])
         near = np.abs(f[:, None] / f[None] - 1) <= (KICK_PITCH if piece == "kick" else SNARE_PITCH)
         mine = near[:, int(np.argmax(near.sum(0)))]
         takes = [t for t, ok in zip(takes, mine) if ok]
-    top = sorted(range(len(takes)), key=lambda i: -level(takes[i].audio))[:count]
-    return [takes[i] for i in sorted(top)]
+    return sorted(takes[:count], key=lambda t: place[id(t)])
 
 
 # --- shaping --------------------------------------------------------------------------------

@@ -271,6 +271,51 @@ def test_leveling_still_leaves_out_doubled_hits_copies_and_other_notes(rig):
         rig.render()
 
 
+def loaded(folder, pattern, piece):
+    takes = [R.Take(str(p)) for p in sorted(folder.glob(pattern))]
+    R.load(takes, piece)
+    return takes
+
+
+def names(takes):
+    return [os.path.basename(t.path) for t in takes]
+
+
+def test_leveling_keeps_the_louder_of_two_copies_and_of_two_notes(rig):
+    for i in range(1, 7):
+        put(rig.folder / f"C {i}.wav", hit(200, .1 * i, .03, .1 + .2 * i, 30 + i))
+    put(rig.folder / "C 0.wav", sf.read(str(rig.folder / "C 6.wav"))[0] * .05)
+    assert names(R.hardest(loaded(rig.folder, "C *.wav", "snare"), "snare", 3)) == [
+        "C 4.wav", "C 5.wav", "C 6.wav"]
+    for i in range(6):
+        put(rig.folder / f"N {i}.wav", hit(200 if i < 3 else 260, .1 + .1 * i, .03, .1, 50 + i))
+    assert names(R.hardest(loaded(rig.folder, "N *.wav", "snare"), "snare", 3)) == [
+        "N 3.wav", "N 4.wav", "N 5.wav"]
+
+
+def test_leveling_keeps_kicks_on_one_pitch_and_snare_rules_false_lifts_the_snares(rig):
+    for i in range(5):
+        put(rig.folder / f"K {i}.wav", hit(55 if i < 4 else 90, .2 + .1 * i, .06, .01, 40 + i))
+        put(rig.folder / f"S {i}.wav", hit(200 if i < 4 else 260, .2 + .1 * i, .03, .1, 60 + i))
+    assert "K 4.wav" not in names(R.hardest(loaded(rig.folder, "K *.wav", "kick"), "kick", 3))
+    snares = loaded(rig.folder, "S *.wav", "snare")
+    assert "S 4.wav" not in names(R.hardest(snares, "snare", 3))
+    assert "S 4.wav" in names(R.hardest(snares, "snare", 3, snare_rules=False))
+
+
+def test_a_long_leveled_snare_is_shortened_first_and_the_same_from_the_lock(rig):
+    kit = strengths(rig)
+    for i, amp in enumerate((.02, .05, .15, .35, .6)):
+        put(rig.folder / f"Vsnare {i}.wav", hit(200 + i, amp, .1 + .04 * (4 - i), .1, 70 + i, 2))
+    rig.write(kit)
+    rig.render()
+    lv = [R.level(sf.read(str(p))[0]) for p in (rig.out / "01_ACME").glob("2_*.wav")]
+    assert len(lv) == 5 and max(lv) - min(lv) < .05
+    before = rig.files()
+    rig.render()
+    assert rig.files() == before
+
+
 def test_the_lock_of_a_kit_without_level_reads_as_before(rig):
     rig.render()
     kit = dict(KIT, name="ACME")
@@ -300,6 +345,7 @@ def test_kits_play_at_one_loudness(rig):
     ("kits: [{name: A, kick: x}]", "no snare"),
     ("kits: [{name: A, kick: x, snare: x, hat: x, open: x, ride: x, level: 3}]", "level: 3, 5 or 7"),
     ("kits: [{name: A, kick: x, snare: x, hat: x, open: x, ride: x, level: {snare: 4}}]", "level: 3, 5 or 7"),
+    ("kits: [{name: A, kick: x, snare: x, hat: x, open: x, ride: x, level: {snare: 3.0}}]", "level: 3, 5 or 7"),
     ("kits: [{name: A, kick: x, snare: x, hat: x, open: x, ride: x, level: {clap: 3}}]", "level: 3, 5 or 7"),
     ("kits: [{name: A, kick: x, snare: x, hat: x, open: x, ride: x, clap: x}]", "unknown clap"),
     ("kits: [{name: A, kick: {file: x, near: 2}, snare: x, hat: x, open: x, ride: x}]", "kick: a file"),

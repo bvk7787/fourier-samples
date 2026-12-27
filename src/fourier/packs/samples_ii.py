@@ -20,7 +20,7 @@ is yours alone: it names your packs, so the package ships none (docs/usage.md ha
         ride: Acme/Tape Kit/Ride*.wav
         # snare_rules: false            # skips the snare's pitch and ring rules, for a kit you
         #                               # approved without them
-        # level: {snare: 5, hat: 3}     # for a pack with one hit a strength: that many of the
+        # level: {snare: 3, hat: 3}     # for a pack with one hit a strength: that many of the
         #                               # hardest hits, each turned up to the hardest one
 
 A file pattern leaves out "name 17-1.wav" beside a "name 17.wav", the copies some hosts make. A long
@@ -164,9 +164,9 @@ def load_recipe(path=None) -> dict[str, dict]:
             raise RecipeError(f"{where}: snare_rules: true or false")
         leveled = kit.get("level", {})
         if not isinstance(leveled, dict) or set(leveled) - set(PIECES) \
-                or any(isinstance(n, bool) or n not in LEVELED for n in leveled.values()):
+                or any(type(n) is not int or n not in LEVELED for n in leveled.values()):
             raise RecipeError(f"{where}: level: 3, 5 or 7 hits for each drum it evens out, such as "
-                              f"{{snare: 5, hat: 3}}")
+                              f"{{snare: 3, hat: 3}}")
         for p in PIECES:
             if kit[p] == []:
                 raise RecipeError(f"{where}: {p}: no source")
