@@ -36,8 +36,11 @@ or its source in the recipe did.
 A render never replaces one whose files were added to or changed: the maker's app packs its
 folders where they are.
 
-The render is copied by hand (load: copy): the maker's Samples II Manager packs the folders on
-the computer first, so nothing here syncs a stick or writes settings.txt.
+Beside the kits goes the stick's settings.txt (settings_text): every channel on
+multi_sample_locked, the open hat muted by the closed one, the rest as the module starts out.
+
+The render is copied by hand (load: copy), so nothing here syncs a stick. The module packs a
+kit the first time it loads it; the maker's Samples II Manager can do that on the computer.
 """
 from __future__ import annotations
 
@@ -75,6 +78,10 @@ HITS = {"kick": 2.5, "snare": 2, "hat": 8, "open": .25, "ride": 0}
 BPM = 165
 KICK_LOW = 3.0                  # dB a kick's low end must be over the rest of it
 ONSET_MS = 2.0
+
+SETTINGS = "settings.txt"
+MODE = "multi_sample_locked"    # firmware 2.0
+MUTED_BY = {"open": "hat"}      # a closed hat stops the open one
 
 
 class RecipeError(ValueError):
@@ -353,6 +360,38 @@ def kit_problems(folder: Path) -> list[str]:
     return out
 
 
+# --- the stick's settings ---------------------------------------------------------------------
+
+def settings_text() -> str:
+    """The settings.txt for the stick's root, which holds for every kit folder.
+
+    The module (firmware 2.0) finds each setting by its line number and compares the whole line,
+    so no line, blank or header may come or go, and none may end in a space."""
+    channel = {p: ch for ch, p in enumerate(PIECES, 1)}
+    each = lambda label, values=None: [f"CH{ch} {label}: {(values or {}).get(ch, 'OFF')}"
+                                       for ch in channel.values()]
+    mutes = {channel[p]: f"CH{channel[by]}" for p, by in MUTED_BY.items()}
+    sections = [
+        ("Stereo options:", ["1/2 pair:\nSTEREO_DISABLE", "3/4 pair:\nSTEREO_DISABLE"]),
+        ("Loading beep sound:", ["OFF"]),
+        ("Playback modes:", [f"CH{ch}:\n{MODE}" for ch in channel.values()]),
+        ("Playback speed modulation:", ["CH1 modulation with Input 2: OFF",
+                                        "CH3 modulation with Input 4: OFF"]),
+        ("Mute sources per channel:", each("mute source", mutes)),
+        ("Next folder trigger source:", ["Loading the next sample folder with INPUT: OFF"]),
+        ("Multi-sample looping:", each("multi-sample looping")),
+        ("Reshuffle locked samples:", each("reshuffle with INPUT")),
+        ("Multi-sample play to end:", each("multi-sample play to end")),
+        ("Next sample switch input:", each("next sample with INPUT")),
+    ]
+    blocks = []
+    for i, (title, lines) in enumerate(sections):       # ruled as the module's own file is
+        wide = 30 if i > 2 else len(title) + 4
+        rule = f"//{'-' * wide}//"
+        blocks += [f"{rule}\n//{f'--{title}--'.ljust(wide, '-')}//\n{rule}", *lines]
+    return "\n\n".join(blocks) + "\n"
+
+
 # --- the render -----------------------------------------------------------------------------
 
 def render(device, out_dir, log=print, lock_dir=None, recipe=None) -> dict:
@@ -389,6 +428,7 @@ def render(device, out_dir, log=print, lock_dir=None, recipe=None) -> dict:
         if bad:
             raise RuntimeError("the kits weren't rendered, and the previous render stays: "
                                + "; ".join(bad))
+        (stage / SETTINGS).write_bytes(settings_text().replace("\n", "\r\n").encode("ascii"))
         _check_out_dir(base, Path(roots[0]))        # packed while this ran: it stays
         # the lock first, then the marker that makes the stage a finished render: a stop leaves
         # the last render beside a lock of these picks, and the next render makes them
@@ -400,8 +440,8 @@ def render(device, out_dir, log=print, lock_dir=None, recipe=None) -> dict:
         raise
     mb = sum(p.stat().st_size for p in base.rglob("*.wav")) / 2 ** 20
     log(f"  kits lock: {len(lock)} kit{'' if len(lock) == 1 else 's'} -> {saved}")
-    log(f"DONE {device.device_id}: {len(kits)} kits, {files} takes, {mb:.1f} MB -> {base}. Pack the "
-        f"folders in Samples II Manager with every channel on multi_sample_locked and channel 4 "
-        f"muted by channel 3, then copy them to the stick.")
+    log(f"DONE {device.device_id}: {len(kits)} kits, {files} takes, {mb:.1f} MB -> {base}. Copy the "
+        f"kit folders and {SETTINGS} to the root of the stick (firmware 2.0). {SETTINGS} replaces "
+        f"the stick's own: keep a copy if you changed it.")
     return dict(device=device.device_id, files=files, mb=round(mb, 1), skipped=0, failed=0,
                 missing=0, out=str(base), kits=len(kits), replaced=True)

@@ -82,6 +82,40 @@ def test_a_kit_folder_is_what_the_module_plays(rig):
         assert (i.channels, i.samplerate, i.subtype) == (1, SR, "PCM_16")
 
 
+# firmware 2.0 compares these lines, counted from 1, and nothing else in the file
+LINES = {5: "1/2 pair:", 6: "STEREO_DISABLE", 8: "3/4 pair:", 9: "STEREO_DISABLE",
+         12: "//--Loading beep sound:--//", 15: "OFF",
+         40: "CH1 modulation with Input 2: OFF", 42: "CH3 modulation with Input 4: OFF",
+         62: "Loading the next sample folder with INPUT: OFF"}
+for _ch in range(1, 6):
+    LINES |= {18 + 3 * _ch: f"CH{_ch}:", 19 + 3 * _ch: "multi_sample_locked",
+              46 + 2 * _ch: f"CH{_ch} mute source: {'CH3' if _ch == 4 else 'OFF'}",
+              66 + 2 * _ch: f"CH{_ch} multi-sample looping: OFF",
+              80 + 2 * _ch: f"CH{_ch} reshuffle with INPUT: OFF",
+              94 + 2 * _ch: f"CH{_ch} multi-sample play to end: OFF",
+              108 + 2 * _ch: f"CH{_ch} next sample with INPUT: OFF"}
+
+
+@pytest.mark.acceptance("A31")
+def test_the_sticks_settings_are_on_the_lines_the_module_reads(rig):
+    rig.render()
+    data = (rig.out / S.SETTINGS).read_bytes()
+    lines = data.decode("ascii").split("\r\n")
+    assert lines.pop() == "" and data.count(b"\n") == data.count(b"\r") == len(lines) == 118
+    assert {n: lines[n - 1] for n in LINES} == LINES
+    assert all(x == x.strip() for x in lines)
+
+
+def test_a_render_never_deletes_settings_you_changed(rig):
+    rig.render()
+    mine = rig.out / S.SETTINGS
+    mine.write_bytes(mine.read_bytes().replace(b"CH4 mute source: CH3", b"CH4 mute source: OFF"))
+    changed = mine.read_bytes()
+    with pytest.raises(RuntimeError, match="changed after it was rendered"):
+        rig.render()
+    assert mine.read_bytes() == changed
+
+
 @pytest.mark.acceptance("A31")
 def test_a_kit_keeps_its_takes_when_the_library_grows(rig):
     rig.render()

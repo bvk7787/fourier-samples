@@ -4,16 +4,16 @@ name: SoundForce Samples II
 # page with no pages to cite, so what only it says is a convention, with the reason beside it.
 description: >
   5-channel Eurorack sample player that streams from a FAT32 USB stick. Each folder is one kit and
-  a button steps through them in name order. `fourier render samples_ii` writes kit folders only,
-  from your recipe (samples_ii_kits.yaml): each channel holds matched takes of one drum for the
+  a button steps through them in name order. `fourier render samples_ii` writes kit folders
+  from your recipe (samples_ii_kits.yaml) and the stick's settings.txt: each channel holds matched takes of one drum for the
   multi_sample_locked mode (firmware 2.0). Nothing of the master goes on it, so leave it out of
-  `devices` in fourier.toml. The maker's Samples II Manager packs the folders before you copy them.
+  `devices` in fourier.toml. You copy both to the stick by hand.
 manual:
   title: SoundForce Samples II user manual
   version: v1.5 (2024-05-11)
   url: https://sound-force.nl/Manuals/Samples_II_Manual_v1.5.pdf
   sha256: f024b69481c1e9a59ec19217cd768b7837ef89cd0eacee8eaf74f58b0fa7dd86
-load: copy                  # Samples II Manager packs the folders on the computer first
+load: copy                  # by hand: the module writes its packed files on the stick
 sample_refs: copies         # no path lock: the kits lock keeps each kit's takes
 
 paths:
