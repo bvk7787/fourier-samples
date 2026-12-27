@@ -2,8 +2,8 @@
 
 _select_records runs every candidate through the gate's steps in order (_Gate: the file, its
 rating or reservation, a Keep or override, its home or a guard, scope, instrument, CLAP, demo,
-silence), makes its record (_mkrec), then settles and caps the pool (_settle_pool, _cap_pool)
-and readmits what the floor needs (_readmit_gated). The guards it applies are in guards.py.
+silence), makes its record (_mkrec), then settles the pool (_settle_pool), listens to it
+(listen.py), caps it (_cap_pool) and readmits what the floor needs (_readmit_gated). The guards it applies are in guards.py.
 """
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ from ..curate_config import (
     KEYBOARD_NAME_RE, ROUTED_MAX_SHARE, CATEGORIES, INSTRUMENT_PACKS, INSTRUMENT_CAP,
     LOOP_DIR_ONESHOT_CATS, LOOP_DIR_ONESHOT_MAX_S, SCRATCH_HOME, DRUM_NAME_FROM,
     SOFT_LAYER_PEAK_DB, SOFT_LAYER_GAP_DB, FX_TRANSITION_FROM, KEY_NOISE_CATS, DEMO_PATH,
-    INST_ROUTED_PACKS, CURATION_SEED, SAMPLE_CHAIN_PATH_RE, VENDOR_MAX_SHARE, BUDGETS,
+    INST_ROUTED_PACKS, SAMPLE_CHAIN_PATH_RE, VENDOR_MAX_SHARE, BUDGETS,
     FAVORED_SOURCES, OVERRIDE_MAX_SHARE, INSTRUMENT_PACK_MAX_SHARE, ORCH_PACK_EXCLUDE)
 from ..limits import DUR_CAP_SLACK_S, MAX_SECONDS   # (verify's too)
 from ...places import library_rel
@@ -35,7 +35,7 @@ from ..rules import (
     is_long_wavetable, is_fx_transition, wave_source, hat_seconds, acoustic_tagged,
     is_synth_tagged, is_organ_named, is_wind_named, orch_path, acoustic_reserved, is_chord,
     is_stab, stab_named, scratch_named, drum_named_in, drum_name_wins, drum_folder_wins,
-    key_noise_named, not_drum_loop, style_excluded, fx_folder_veto, fx_transition_shaped,
+    key_noise_named, never_here, not_drum_loop, style_excluded, fx_folder_veto, fx_transition_shaped,
     is_ir, is_preview, name_reserved, is_loop_row)
 # the seconds of a file the librosa analysis reads (its onset rate is theirs)
 from ...analysis.librosa_features import _MAX_DURATION_S as ANALYSIS_SECONDS
@@ -52,6 +52,7 @@ from .guards import (
 from .homes import (
     KIT_CATS, _acoustic_name_label, _band_of, _has_drum_tag, _in_loop_folder, _is_phrase)
 from .families import _by_rating, _spread_keep
+from .listen import draw, listen, settle_bands
 from .copies import _content_key, _grooves_apart, _prune_near_dups, _recordings_apart
 from .sticky import _previous_families
 
@@ -130,8 +131,9 @@ def _cap_vendor_share(rec, emb_n, max_share, min_vendors=3, keep=0):
     most max_share of the pool, so no one vendor's aesthetic dominates a category. At
     most one vendor can exceed 50%, so per-vendor targeting against the rest is exact
     at max_share=0.5. Deterministic subsample -- the final per-family medoid pass
-    restores CLAP spread, so a cheap seeded draw here is enough (and KMeans with k in
-    the thousands would be infeasible).
+    restores CLAP spread, so a fixed draw here is enough (and KMeans with k in
+    the thousands would be infeasible). The draw is by name, so a vendor's other files keep
+    their places when some come or go.
 
     A pool from fewer than `min_vendors` vendors isn't capped: one vendor's share of it is
     all of it, and two can't both stay under max_share, so the cap would only empty the
@@ -148,19 +150,16 @@ def _cap_vendor_share(rec, emb_n, max_share, min_vendors=3, keep=0):
     groups = _by_vendor(rec)
     if n == 0 or len(groups) < min_vendors or all(len(g) <= max_share * n for g in groups.values()):
         return rec
-    rng = np.random.default_rng(CURATION_SEED)
     out = []
     for v, rs in groups.items():
         target = int(round(max_share / (1.0 - max_share) * (n - len(rs))))
         if len(rs) <= max(1, target):
             out.extend(rs)
         else:
-            # the previous build's files first, then a seeded draw
-            perm = rng.permutation(len(rs))
-            order = sorted(range(len(rs)), key=lambda q: (_rating_rank(rs[perm[q]]),
-                                                          not rs[perm[q]].get("incumbent"), q))
-            keep_i = sorted(perm[q] for q in order[:max(1, target)])
-            out.extend(rs[i] for i in keep_i)
+            # the previous build's files first, then the draw
+            order = sorted(range(len(rs)), key=lambda q: (_rating_rank(rs[q]), not rs[q].get("incumbent"),
+                                                          draw(library_rel(rs[q].get("path") or "")), q))
+            out.extend(rs[i] for i in sorted(order[:max(1, target)]))
     if len(out) < keep:
         return _keep_best(rec, out, keep)
     return out
@@ -416,6 +415,10 @@ def _mkrec(r, pack, rel, category, support, id2row):
                              as_list(getattr(r, "categories", None)), as_list(r.ableton_tags),
                              getattr(r, "chroma_concentration", None), getattr(r, "harmonicity", None),
                              _cfg.get("min_chroma", 1.6), pack=pack, rel=rel)
+        if _cfg["band"] == "keys":      # the band it takes when its own is too small for a folder
+            d["band_else"] = _band_of("chord", r.filename, chroma=getattr(r, "chroma_concentration", None),
+                                      harmonicity=getattr(r, "harmonicity", None),
+                                      min_chroma=_cfg.get("min_chroma", 1.6))
     if CATEGORIES.get(category, {}).get("name_any") and not is_synth_tagged(d["ab"]):
         # the name's instrument word (plucked, tuned percussion, wind, string) names a
         # folder ahead of Ableton's catch-all tags (acoustic_label)
@@ -534,6 +537,7 @@ class _Gate:
     why: dict | None            # {reason: {sample id: detail}}, filled as rows are left out
     gate_scores: dict | None    # the `gate` argument: {sample id: [score, anti score, ...]}
     prev: set | None            # the previous build's sources here
+    ear: Any                    # the library's Ear (ear.py), or None
     # set by _gate_setup
     noise: Any = None           # the category's noise-name regex
     stats: Any = None           # {stat key: count}, returned to build_taxonomy
@@ -591,7 +595,7 @@ class _Gate:
 
 
 def _select_records(rows, cfg, emb_n, id2row, homes=None, support=None, category=None,
-                    routed_ids=None, wave_hashes=None, mirrors=None, floor=0, why=None, gate=None, prev=None):
+                    routed_ids=None, wave_hashes=None, mirrors=None, floor=0, why=None, gate=None, prev=None, ear=None):
     """Home filter, noise filter, byte-hash + content-twin dedup, CLAP gates,
     acoustic near-duplicate prune.
 
@@ -608,10 +612,11 @@ def _select_records(rows, cfg, emb_n, id2row, homes=None, support=None, category
     routing or the category's own scope keeps out (homed_elsewhere, not_instrument, ...) is
     recorded in `why` for these only, which is what a build's changelog explains (`fourier
     why` reads the routes the build recorded for the rest), so the why log stays small.
+    `ear`: what the library's own names taught it to hear (ear.py), for the listening step.
 
     Each row passes the steps below in order, and the first that leaves it out says why."""
     g = _Gate(rows, cfg, emb_n, id2row, homes, support, category, routed_ids, wave_hashes,
-              mirrors, floor, why, gate, prev)
+              mirrors, floor, why, gate, prev, ear)
     _gate_setup(g)
     for r in g.rows:
         if _out_as_file(g, r) or _out_by_rating_or_reservation(g, r):
@@ -633,6 +638,7 @@ def _select_records(rows, cfg, emb_n, id2row, homes=None, support=None, category
             continue
         g.rec.append(_mkrec(r, pack, rel, category, support, id2row))
     _settle_pool(g)
+    listen(g)
     _cap_pool(g)
     rec = _restore_pins(g.rec, g.pinned)
     # a program kit's files the pool left out come back last, as riders (category._seat_kit_files)
@@ -641,6 +647,8 @@ def _select_records(rows, cfg, emb_n, id2row, homes=None, support=None, category
         if d["id"] not in held:
             d["rider"] = True
             rec.append(d)
+    if cfg.get("band_whole"):
+        settle_bands(rec, cfg["band_whole"])
     if why is not None:            # a restored Keep isn't out
         for d in g.pinned:
             for reason, got in why.items():
@@ -801,6 +809,11 @@ def _out_by_rating_or_reservation(g: _Gate, r) -> bool:
     if category and _rv and _rv != category and pins.get(r.path) != category:
         _out_prev(r, "homed_elsewhere", _rv)
         return True                      # reserved to another category by name
+    if category and pins.get(r.path) != category and never_here(category, r.rel_path or library_rel(r.path),
+                                                                as_list(getattr(r, "ableton_tags", None))):
+        stats["never_here"] = stats.get("never_here", 0) + 1
+        _out(r, "never_here")
+        return True                      # your own rule keeps it out of this category
     # phrases live in PHRASES only, and PHRASES holds phrases only (a Keep wins; a phrase
     # rated Misfiled in PHRASES may go back to a one-shot home)
     if category and g.phrases_on and pins.get(r.path) != category:

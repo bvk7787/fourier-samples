@@ -73,6 +73,13 @@ FILTER_WORDS = {
     "copy": "copies of a recording {cat} kept (another edition or a shorter cut)",
     "dup_source": "picked by another category too, which kept them",
     "over_budget": "over the budget",
+    "never_here": "kept out of {cat} by your overlay (NEVER_IN)",
+    "sounds_like": "sound like something other than {cat}",
+    "less_sure": "less surely {cat} than the ones taken first",
+    "folder_says": "in a folder that names another kind of sound",
+    "same_patch": "other keys or takes of a patch {cat} has",
+    "patch_dropped": "other keys of a patch you rated Drop",
+    "static": "sounds that sit still, past {cat}'s room for them",
     "sibling_capped": "over a multisample set's cap in a folder",
     "kit_unseated": "MPC program kit files with no folder in {cat} to ride in (or a full one)",
     "kit_unused": "MPC program kit files no 00_KITS kit uses",
@@ -397,6 +404,22 @@ def describe(reason: str, detail, doc: dict, name_of=lambda sid: str(sid), place
                        else ("another category", "another note", None))
         return (f"retuned to C it would play {c or 'a C'}, which its set already plays in {kc} as {kept} "
                 f"(one note per C across categories)")
+    if reason == "never_here":
+        return f"your library's own rule keeps it out of {cat} (NEVER_IN)"
+    if reason == "sounds_like":
+        return (f"it sounds more like {'an' if str(detail)[:1] in 'aeiou' else 'a'} {detail} than what {cat} holds "
+                f"(heard by a model your clear file names taught)" if detail
+                else f"it doesn't sound like what {cat} holds")
+    if reason == "less_sure":
+        return f"it may be {cat}'s, but there were enough hits that surely are"
+    if reason == "folder_says":
+        return f"its folder says {detail}, which is believed over its name and tags: not {cat}'s"
+    if reason == "same_patch":
+        return f"another key, take or setting of the patch {name_of(detail)} speaks for in {cat}"
+    if reason == "patch_dropped":
+        return "another key of a patch you rated Drop"
+    if reason == "static":
+        return f"it sits still (its level and brightness hardly move), and {cat} takes the ones that move first"
     if reason == "long_wavetable":
         got = (f" ({detail[0]:g} s, over WAVE_MAX_DUR {detail[1]:g} s)"
                if isinstance(detail, list) and len(detail) == 2 else "")

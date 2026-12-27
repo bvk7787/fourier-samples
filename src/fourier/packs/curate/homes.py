@@ -27,13 +27,13 @@ from ..curate_config import (
     PHRASE_BASS_RE, PHRASE_BASS_TAGS, PHRASE_CHORDS_RE, PHRASE_CHORDS_TAGS, PHRASE_ROLES,
     PHRASE_ROLE_PHRASES, KEYBOARD_NAME_RE, KEYS_EXCLUDE, KEYS_CHORD_HOME, PIANO_ANCHOR, PIANO_ANTI,
     CATEGORIES, STAB_CHORD_FROM, SCRATCH_FROM, SCRATCH_HOME, FX_SCRATCH_PHRASES, DRUM_NAME_FROM,
-    FX_TRANSITION_FROM, DRUM_MACHINES, SYNTH_MACHINES, DRUM_NAME_RULES, DEMO_PATH,
+    FX_TRANSITION_FROM, DRUM_MACHINES, SYNTH_MACHINES, DRUM_NAME_RULES, DEMO_PATH, RIM_NAME_RE,
     INST_ROUTED_PACKS, ORCH_PACK_EXCLUDE)
 from ...places import library_rel
 from ...metadata.rows import HOME_FIELDS, fetch, sample_select
 from ..rules import (
     pack_of, as_list, canonical_of, classifier_votes, is_long_wavetable, is_fx_transition,
-    wave_band, cymbal_band, hat_band, fx_band, fx_drum_leak, mallet_label, acoustic_tagged,
+    wave_band, cymbal_band, keyboard_band, hat_band, fx_band, fx_drum_leak, mallet_label, acoustic_tagged,
     loop_band, acoustic_band, is_plucked, is_mallet_named, is_acoustic_named, is_organ_named,
     is_wind_named, perc_sourced, orch_path, plucked_label, is_keys, is_chord, is_stab,
     stab_named, is_named_stab, scratch_named, drum_named_in, drum_name_wins,
@@ -137,6 +137,11 @@ def _band_of(btype, filename, duration=None, sample_rate=None, son_labels=(), ab
         return wave_band(duration, sample_rate, filename)
     if btype == "chord":
         return "chord" if is_chord(filename, chroma, min_chroma, harmonicity) else "note"
+    if btype == "keys":
+        return keyboard_band(filename, ab_tags) or _band_of("chord", filename, chroma=chroma, harmonicity=harmonicity,
+                                                            min_chroma=min_chroma)
+    if btype == "snare":
+        return "rim" if RIM_NAME_RE.search(filename or "") else "snare"
     if btype == "hat":
         return hat_band(filename, duration, rel)
     if btype == "cymbal":
@@ -152,6 +157,8 @@ def _band_of(btype, filename, duration=None, sample_rate=None, son_labels=(), ab
     return None
 
 
+_KEYBOARD_WORDS = {"electric": {"electric", "rhodes", "wurlitzer", "tine"}, "organ": {"organ"},
+                   "clav": {"clav", "clavinet"}}
 _HAT_OPEN_WORDS = {"open", "sizzly", "washy", "half", "long"}
 _HAT_CLOSED_WORDS = {"closed", "pedal", "tight", "short", "ticky"}
 
@@ -162,6 +169,11 @@ def _band_phrase_ok(btype, band, phrase):
     w = set(re.split(r"[^a-z0-9]+", phrase.lower()))
     if btype == "chord":
         return not (w & ({"note"} if band == "chord" else {"chord", "chords"}))
+    if btype == "keys":                     # an organ folder isn't "grand piano", nor a piano's "clavinet"
+        said = {b for b, ws in _KEYBOARD_WORDS.items() if w & ws}
+        return said == {band} if band in _KEYBOARD_WORDS else not said and _band_phrase_ok("chord", band, phrase)
+    if btype == "snare":
+        return band != "rim" and not w & {"rim", "rimshot"}     # (a rim folder's lead says it: "rim-dark")
     if btype == "hat":
         return not (w & (_HAT_CLOSED_WORDS if band == "open" else _HAT_OPEN_WORDS))
     if btype == "cymbal":                   # a ride folder isn't "crash cymbal", and back

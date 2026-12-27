@@ -1,0 +1,350 @@
+"""The listening step (packs/curate/ear.py, listen.py, motion.py) and what counts as one patch
+(packs/patches.py). Every pack and file here is invented."""
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+import soundfile as sf
+
+from fourier.packs import patches, why_log
+from fourier.packs.curate import ear as E
+from fourier.packs.curate import listen as L
+from fourier.packs.curate import motion
+from fourier.packs.curate.homes import _band_of, _band_phrase_ok
+
+SURE = 0.95
+
+
+class FakeEar(E.Ear):
+    """Hears what each row says it is: {row: ("drum"|"tone", kind, probability)}."""
+
+    def __init__(self, said):
+        self.said = said
+
+    def __bool__(self):
+        return True
+
+    def drum(self, row):
+        what, kind, p = self.said.get(row, ("tone", "bass", 1.0))
+        return {kind: p, "tone": 1 - p} if what == "drum" else {"tone": 1.0}
+
+    def tone(self, row):
+        what, kind, p = self.said.get(row, ("tone", "bass", 1.0))
+        return {kind: p} if what == "tone" else {"fx": 0.0}
+
+
+def gate(category, files, floor=0, drops=(), budget=None):
+    """A gate at the listening step. files: [(path, (what, kind, p), extra record keys)]."""
+    rec = [{**dict(id=i, path=p, row=i, ab=[], dur=1.0, level=None, incumbent=False), **extra}
+           for i, (p, _said, extra) in enumerate(files)]
+    return SimpleNamespace(category=category, cfg={"budget": budget} if budget else {}, rec=rec, stats={}, why={},
+                           floor=floor, drops=set(drops), ear=FakeEar({i: s for i, (_p, s, _x) in enumerate(files)}))
+
+
+def names(g):
+    return sorted(d["path"].split("/")[-1] for d in g.rec)
+
+
+def reasons(g):
+    return {why_i: r for r, got in g.why.items() for why_i in got}
+
+
+# --- patches ---------------------------------------------------------------
+
+def test_notes_and_chords_of_one_patch_are_one_and_numbered_sounds_are_not():
+    t = patches.table(["Acme/Qzv/Zorbl Lead C3.wav", "Acme/Qzv/Zorbl Lead D#4.wav", "Acme/Qzv/Stab 04.wav",
+                       "Acme/Qzv/Stab 05.wav", "Acme/Qzv/Warm Amin7.wav", "Acme/Qzv/Warm Cmaj7.wav",
+                       "Northwind/Qzv/Zorbl Lead C3.wav"])
+    patch = {p.split("/", 2)[-1] if p.startswith("Acme") else p: k for p, (k, _n) in t.items()}
+    assert patch["Zorbl Lead C3.wav"] == patch["Zorbl Lead D#4.wav"] != patch["Northwind/Qzv/Zorbl Lead C3.wav"]
+    assert patch["Stab 04.wav"] != patch["Stab 05.wav"]
+    assert patch["Warm Amin7.wav"] == patch["Warm Cmaj7.wav"]
+    assert t["Acme/Qzv/Zorbl Lead C3.wav"][1] == 60 and t["Acme/Qzv/Zorbl Lead D#4.wav"][1] == 75
+
+
+def test_a_closing_number_is_a_key_only_as_part_of_a_set():
+    t = patches.table([f"Acme/Qzv/Glim {n}.wav" for n in (36, 48, 60)] + ["Acme/Qzv/Plonk 1.wav", "Acme/Qzv/Plonk 2.wav"])
+    assert {t[f"Acme/Qzv/Glim {n}.wav"] for n in (36, 48, 60)} == {("Acme/Qzv :: glim", n) for n in (36, 48, 60)}
+    assert t["Acme/Qzv/Plonk 1.wav"][0] != t["Acme/Qzv/Plonk 2.wav"][0]
+
+
+def test_a_long_numbered_run_is_one_patch_only_where_asked():
+    run = [f"Acme/Qzv/saw-cut{i}-mod{j}.wav" for i in range(5) for j in range(6)]
+    assert len({k for k, _ in patches.table(run, runs=True).values()}) == 1
+    assert len({k for k, _ in patches.table(run).values()}) == len(run)
+
+
+# --- drum hits ----------------------------------------------------------------
+
+@pytest.mark.acceptance("A32")
+def test_the_surest_hits_come_first_and_doubtful_ones_only_fill():
+    files = [(f"Acme/Qzv/BD {i}.wav", ("drum", "kick", 0.95), {}) for i in range(6)] + \
+            [("Acme/Qzv/maybe.wav", ("drum", "kick", 0.6), {}), ("Acme/Qzv/clappy.wav", ("drum", "clap", 0.99), {})]
+    g = gate("KICKS", files, budget=2)
+    L.listen(g)
+    assert names(g) == [f"BD {i}.wav" for i in range(6)]
+    assert g.why == {"less_sure": {6: None}, "sounds_like": {7: "clap"}}
+    g = gate("KICKS", files, budget=100)            # too few: the doubtful ones fill
+    L.listen(g)
+    assert len(g.rec) == 8
+
+
+@pytest.mark.acceptance("A32")
+def test_a_rating_of_3_or_a_keep_passes_whatever_the_ear_hears():
+    g = gate("KICKS", [("Acme/Qzv/a.wav", ("drum", "clap", SURE), dict(level="good")),
+                       ("Acme/Qzv/b.wav", ("drum", "clap", SURE), dict(pin=True)),
+                       ("Acme/Qzv/c.wav", ("drum", "clap", SURE), {}),
+                       *[(f"Acme/Qzv/k{i}.wav", ("drum", "kick", SURE), {}) for i in range(4)]], budget=1)
+    L.listen(g)
+    assert "a.wav" in names(g) and "b.wav" in names(g) and "c.wav" not in names(g)
+
+
+def test_rim_shots_are_told_from_snares_by_ear_and_need_enough_for_a_folder():
+    files = [(f"Acme/Qzv/SD {i}.wav", ("drum", "rim" if i < 20 else "snare", SURE), {}) for i in range(40)]
+    g = gate("SNARES", files)
+    L.listen(g)
+    assert sum(d["band"] == "rim" for d in g.rec) == 20
+    L.settle_bands(g.rec, ("snare",))
+    assert sum(d["band"] == "rim" for d in g.rec) == 20
+    few = [dict(d, band="rim" if d["id"] < 3 else "snare") for d in g.rec]
+    L.settle_bands(few, ("snare",))
+    assert {d["band"] for d in few} == {"snare"}
+
+
+def test_a_shaker_is_no_hat():
+    g = gate("HATS", [("Acme/Qzv/Shaker 2.wav", ("drum", "hat", SURE), {}), ("Acme/Qzv/HH 2.wav", ("drum", "hat", SURE), {})])
+    L.listen(g)
+    assert names(g) == ["HH 2.wav"]
+
+
+# --- melodic sounds -------------------------------------------------------------
+
+@pytest.mark.acceptance("A32")
+@pytest.mark.parametrize("category,path,said,extra,ok", [
+    ("SUB", "Acme/Qzv/Fat Bass C2.wav", ("tone", "lead", 0.9), {}, True),               # named so
+    ("SUB", "Acme/Qzv/Glim C2.wav", ("tone", "bass", 0.8), {}, True),                   # surely heard so
+    ("SUB", "Acme/Qzv/Glim C2.wav", ("tone", "bass", 0.5), {}, False),
+    ("SUB", "Acme/Qzv/Basses/Glim C2.wav", ("tone", "bass", 0.5), {}, True),            # the folder says so
+    ("SUB", "Acme/Qzv/Percussion/Bass 2.wav", ("tone", "bass", 0.9), {}, False),        # and it can say no
+    ("SUB", "Acme/Qzv/Low Strings C2.wav", ("tone", "bass", 0.9), {}, False),
+    ("SYNTH", "Acme/Qzv/Zorbl C3.wav", ("tone", "lead", 0.9), dict(ab=["Lead"]), True),
+    ("SYNTH", "Acme/Qzv/Bass/Zorbl C3.wav", ("tone", "lead", 0.9), dict(ab=["Lead"]), False),
+    ("SYNTH", "Acme/Qzv/Zorbl C3.wav", ("drum", "perc", 0.9), dict(ab=["Lead"]), False),
+    ("STABS", "Acme/Qzv/Stab 3.wav", ("tone", "pad", 0.9), {}, True),
+    ("STABS", "Acme/Qzv/Chord 3.wav", ("tone", "stab", 0.9), dict(dur=6.0), False),     # over 4 s it's a pad
+    ("PADS", "Acme/Qzv/Chord 3.wav", ("tone", "stab", 0.9), dict(dur=6.0), True),
+    ("PADS", "Acme/Qzv/Chord 3.wav", ("tone", "stab", 0.9), dict(dur=2.0), False),
+    ("FX", "Acme/Qzv/tick.wav", ("tone", "fx", 0.9), dict(dur=0.2), False),             # a short hit
+    ("FX", "Acme/Qzv/Riser.wav", ("tone", "fx", 0.9), dict(dur=0.2), True),
+    ("VOX", "Acme/Qzv/Loops/Voice 3.wav", ("tone", "voice", 0.9), {}, False),
+    ("PIANO", "Acme/Qzv/Upright C3.wav", ("tone", "keys", 0.9), {}, True),
+    ("PIANO", "Acme/Qzv/Church Organ C3.wav", ("tone", "keys", 0.5), {}, True),
+    ("PIANO", "Acme/Qzv/Organ Bass C3.wav", ("tone", "keys", 0.5), {}, False),
+    ("PIANO", "Acme/Qzv/Organ C3.wav", ("tone", "lead", 0.9), {}, False),               # a synth's organ patch
+])
+def test_a_melodic_sound_is_its_categorys_kind(category, path, said, extra, ok):
+    g = gate(category, [(path, said, extra)])
+    L.listen(g)
+    assert bool(g.rec) is ok, g.why
+    if not ok:
+        assert set(g.why) <= {"sounds_like", "folder_says"}
+
+
+@pytest.mark.acceptance("A32")
+def test_one_file_a_patch_at_the_key_nearest_the_middle():
+    g = gate("STABS", [(f"Acme/Qzv/Zorbl Stab {n}.wav", ("tone", "stab", SURE), {}) for n in ("C1", "C3", "D3", "C6")])
+    L.listen(g)
+    assert names(g) == ["Zorbl Stab C3.wav"]
+    assert set(g.why["same_patch"].values()) == {1}
+
+
+def test_the_previous_builds_key_of_a_patch_stays():
+    g = gate("STABS", [(f"Acme/Qzv/Zorbl Stab {n}.wav", ("tone", "stab", SURE), dict(incumbent=n == "C6")) for n in ("C3", "C6")])
+    L.listen(g)
+    assert names(g) == ["Zorbl Stab C6.wav"]
+
+
+def test_a_drop_takes_the_patchs_other_keys(monkeypatch):
+    monkeypatch.setattr(motion, "moving", lambda paths, cat: set(paths))
+    files = [("Acme/Qzv/Glim Bass C2.wav", ("tone", "bass", SURE), {}), ("Acme/Qzv/Other Bass C2.wav", ("tone", "bass", SURE), {})]
+    g = gate("SUB", files, drops=["Acme/Qzv/Glim Bass D2.wav"])
+    L.listen(g)
+    assert names(g) == ["Other Bass C2.wav"] and g.why == {"patch_dropped": {0: None}}
+
+
+def test_basses_that_move_come_before_still_ones(monkeypatch):
+    files = [(f"Acme/Qzv/Bass n{chr(97 + i)}x.wav", ("tone", "bass", SURE), {}) for i in range(12)]
+    monkeypatch.setattr(motion, "moving", lambda paths, cat: set(sorted(paths)[:3]))
+    g = gate("SUB", files, budget=5)
+    L.listen(g)
+    assert len(g.rec) == int(L.STILL_POOL * 5)
+    assert {files[i][0].split("/")[-1] for i in range(3)} <= set(names(g))
+    assert len(g.why["static"]) == 4
+
+
+def test_it_never_takes_a_category_under_its_minimum():
+    g = gate("STABS", [(f"Acme/Qzv/drone {i}.wav", ("tone", "atmos", SURE), {}) for i in range(9)], floor=6)
+    L.listen(g)
+    assert len(g.rec) == 6 and len(reasons(g)) == 3
+
+
+def test_no_ear_no_change():
+    g = gate("KICKS", [("Acme/Qzv/clappy.wav", ("drum", "clap", SURE), {})])
+    g.ear = E.Ear(None, (), None, ())
+    L.listen(g)
+    assert len(g.rec) == 1 and not g.why
+
+
+def test_a_vendor_or_pack_name_is_no_folder(monkeypatch):
+    monkeypatch.setattr(L._vendors, "pack_key", lambda rel: "Acme/Bass Tones")
+    assert L.folder_kind("Acme/Bass Tones/Leads/Zorbl C3.wav") is None
+    assert L.folder_kind("Acme/Bass Tones/Chords/Zorbl C3.wav") == "chord"
+    monkeypatch.setattr(L._vendors, "pack_key", lambda rel: None)
+    assert L.folder_kind("Bass/Zorbl C3.wav") == "bass"
+
+
+@pytest.mark.parametrize("reason,detail", [("sounds_like", "clap"), ("less_sure", None), ("folder_says", "bass"), ("same_patch", 3),
+                                           ("patch_dropped", None), ("static", None), ("never_here", None)])
+@pytest.mark.acceptance("A32")
+def test_every_reason_reads_as_a_sentence(reason, detail):
+    assert reason in why_log.FILTER_WORDS
+    said = why_log.describe(reason, detail, {"category": "SUB"}, name_of=lambda i: f"Qzv {i}")
+    assert "check" not in said and "None" not in said
+
+
+# --- bands ----------------------------------------------------------------------
+
+def test_keyboards_and_rims_have_bands_of_their_own():
+    assert _band_of("keys", "Rhodes C3.wav") == "electric"
+    assert _band_of("keys", "Zorbl C3.wav", ab_tags=["Organ"]) == "organ"
+    assert _band_of("keys", "Upright Piano C3.wav", ab_tags=["Electric Piano"], chroma=9.0) == "note"
+    assert _band_of("snare", "Rimshot 3.wav") == "rim" and _band_of("snare", "SD Trim.wav") == "snare"
+    assert _band_phrase_ok("keys", "organ", "drawbar organ") and not _band_phrase_ok("keys", "note", "rhodes note")
+    assert _band_phrase_ok("snare", "snare", "fat snare") and not _band_phrase_ok("snare", "snare", "rimshot snare")
+
+
+# --- the ear --------------------------------------------------------------------
+
+def _library(packs, each, seed=0):
+    """Rows and embeddings of an invented library whose kinds sit apart: every drum and tone kind,
+    clearly named, plus one mislabelled file (a clap called 'glorp')."""
+    word = dict(kick="Kick", snare="Snare", rim="Rimshot", clap="Clap", hat="Hihat", tom="Tom", cymbal="Crash", perc="Conga",
+                voice="Vox", tone="Synth", pad="Pad", stab="Stab", atmos="Foley", bass="Bass", lead="Pluck", keys="Rhodes",
+                wind="Flute", string="Cello", fx="Riser")
+    rng = np.random.default_rng(seed)
+    at = {k: v / np.linalg.norm(v) for k, v in zip(word, rng.normal(size=(len(word), 64)))}
+    rows, emb = [], []
+    for k, w in word.items():
+        for pack in range(packs):
+            for i in range(each):
+                rows.append((len(emb), f"Acme/Pack {pack}/{w} {i:02d}.wav", 1.0))
+                emb.append(at[k] + rng.normal(scale=0.05, size=64))
+    rows.append((len(emb), "Acme/Pack 0/glorp.wav", 1.0)); emb.append(at["clap"])
+    X = np.array(emb, dtype=np.float32)
+    return rows, X / np.linalg.norm(X, axis=1, keepdims=True)
+
+
+@pytest.fixture
+def taught(monkeypatch, tmp_path):
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path))
+    E._HEARD.clear()
+    monkeypatch.setattr(E._vendors, "pack_key", lambda rel: "/".join(rel.split("/")[:2]))
+    yield monkeypatch
+    E._HEARD.clear()
+
+
+def _hear(monkeypatch, rows, X):
+    E._HEARD.clear()
+    monkeypatch.setattr(E, "_rows", lambda session, id2row: rows)
+    said = []
+    return E.hear(None, X, {i: i for i in range(len(X))}, said.append), said
+
+
+def test_the_ear_learns_from_clear_names_and_hears_an_unclear_one(taught):
+    rows, X = _library(5, 10)
+    ear, said = _hear(taught, rows, X)
+    assert ear and ear.drum(len(X) - 1)["clap"] > 0.8 and len(said) == 2
+    again, said = _hear(taught, rows, X)                # from the file
+    assert not said and np.array_equal(again.drums, ear.drums) and again.tone_kinds == ear.tone_kinds
+
+
+@pytest.mark.parametrize("packs,each,noise", [(3, 20, 0.0), (5, 4, 0.0), (5, 10, 9.0)])
+@pytest.mark.acceptance("A32")
+def test_a_library_that_cant_teach_it_has_no_ear(taught, packs, each, noise):
+    """Too few packs, too few files, or names that say nothing about the sound."""
+    rows, X = _library(packs, each)
+    X = X + np.random.default_rng(1).normal(scale=noise, size=X.shape).astype(np.float32) if noise else X
+    assert not _hear(taught, rows, X)[0]
+
+
+# --- motion ---------------------------------------------------------------------
+
+def test_a_held_tone_sits_still_and_a_swell_or_a_filter_moves(tmp_path, monkeypatch):
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path))
+    sr = 22050
+    t = np.arange(2 * sr) / sr
+    held = 0.4 * np.sin(2 * np.pi * 110 * t)
+    bright = sum(np.sin(2 * np.pi * 110 * k * t) / k * np.clip(t * 20 - k, 0, 1) for k in range(1, 25)) * 0.2
+    for name, y in dict(held=held, swell=held * (0.05 + t / 2), opening=bright).items():
+        sf.write(tmp_path / f"{name}.wav", y, sr)
+    paths = [str(tmp_path / f"{n}.wav") for n in ("held", "swell", "opening", "gone")]
+    assert motion.moving(paths, "SUB") == set(paths[1:3])
+    monkeypatch.setattr(motion, "measure", lambda p: pytest.fail("measured twice"))
+    assert motion.moving(paths, "SUB") == set(paths[1:3])
+
+
+def test_an_earlier_pick_just_past_a_mark_stays_and_a_new_one_doesnt():
+    for incumbent in (True, False):
+        g = gate("KICKS", [("Acme/Qzv/a.wav", ("drum", "kick", 0.55), dict(incumbent=incumbent)),
+                           *[(f"Acme/Qzv/k{i}.wav", ("drum", "kick", SURE), {}) for i in range(5)]], budget=1)
+        L.listen(g)
+        assert ("a.wav" in names(g)) is incumbent
+        g = gate("STABS", [("Acme/Qzv/Glim.wav", ("tone", "stab", 0.3), dict(incumbent=incumbent))])
+        L.listen(g)
+        assert bool(g.rec) is incumbent
+
+
+def test_a_program_kits_open_hat_rides_with_open_hats():
+    from fourier.packs.curate.category import _Category, _seat_kit_files
+    rec = [dict(id=i, path=f"/l/h{i}.wav", row=i, band="open" if i == 2 else "closed") for i in range(3)]
+    folders = [dict(idxs=[0, 1], _pick=[0, 1], band="closed"), dict(idxs=[2], _pick=[2], band="open")]
+    hit = dict(id=9, path="/l/oh.wav", row=0, band="open", program="Qzv", rider=True)     # sounds just like a closed one
+    b = _Category.__new__(_Category)
+    b.rec, b.clusters, b.riders, b.why, b.emb_n = rec, folders, [hit], {}, np.eye(3, dtype=np.float32)
+    _seat_kit_files(b)
+    assert folders[1]["_pick"] == [2, 3] and folders[0]["_pick"] == [0, 1]
+
+
+# --- the gate around it -----------------------------------------------------------
+
+def _row(i, path, **kw):
+    base = dict(id=i, rel_path=path, path=f"/l/{path}", filename=path.split("/")[-1], file_hash=None, file_format="wav",
+                duration_s=0.5, brightness=0.5, noisiness=0.3, harmonicity=0.7, crest_factor=4.3, base_note=None,
+                base_note_confidence=None, attack_time_ms=20.0, decay_time_ms=350.0, sub_weight=0.0, is_clipped=0,
+                tempo_bpm=None, bpm_reliable=0, onset_rate_hz=None, chroma_concentration=None, spectral_flatness_mean=0.5,
+                rms_mean=0.2, dc_offset_ratio=0.0, ableton_tags=None)
+    return SimpleNamespace(**{**base, **kw})
+
+
+def test_an_overlays_never_in_reads_the_path_and_lives_tags(monkeypatch):
+    from fourier.packs import rules
+    from fourier.packs.curate import gate as G
+    from fourier.packs.curate_config import CATEGORIES
+    monkeypatch.setattr(rules, "NEVER_IN", {"KICKS": r"/zorbl[^/]*\[|\[.*Cowbell"})
+    rows = [_row(1, "Acme/Qzv/Zorbl 1.wav"), _row(2, "Acme/Zorbl Kit/BD 2.wav"), _row(3, "Acme/Qzv/BD 3.wav", ableton_tags=["Cowbell"]),
+            _row(4, "Acme/Qzv/BD 4.wav")]
+    why = {}
+    rec, _fm, stats = G._select_records(rows, CATEGORIES["KICKS"], np.eye(4, dtype="float32"), {i + 1: i for i in range(4)},
+                                        category="KICKS", why=why)
+    assert sorted(d["id"] for d in rec) == [2, 4] and why["never_here"] == {1: None, 3: None} and stats["never_here"] == 2
+
+
+def test_the_vendor_caps_draw_stays_put_when_files_come_and_go():
+    from fourier.packs.curate.gate import _cap_vendor_share
+
+    def pool(n, skip=()):
+        return [dict(id=i, path=f"/l/Acme/q{i}.wav", vendor="Acme", qual=0.5) for i in range(n) if i not in skip] + \
+               [dict(id=1000 + i, path=f"/l/V{i % 3}/q{i}.wav", vendor=f"V{i % 3}", qual=0.5) for i in range(60)]
+    first = {d["id"] for d in _cap_vendor_share(pool(200), None, 0.4) if d["vendor"] == "Acme"}
+    later = {d["id"] for d in _cap_vendor_share(pool(202, skip=(5,)), None, 0.4) if d["vendor"] == "Acme"}
+    assert len(first) == len(later) == 40 and len(first & later) >= 37

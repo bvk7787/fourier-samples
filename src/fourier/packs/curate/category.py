@@ -46,12 +46,14 @@ from .prompts import index_stale, load_index, unit_rows
 from .notes import (
     _check_detected_roots, _check_name_pitches, _fill_roots, _folder_number_roots,
     _folder_played_note, _gather_sets, _number_items, _number_root, _one_note_per_c_checked,
-    _one_note_per_c_picked, _one_per_round_robin, _renamed_detected_note, _renoted_stem,
+    _one_note_per_c_picked, _one_per_round_robin, _renamed_detected_note, _renoted_stem, _second_opinion,
     _retuned_stem)
 from .audio import (
     _clamp_rms, _export_policy, _fix_phase, _level_folder, _loop_tempo, _process_audio,
     _rms_db, _rotate_and_slice, _slice_fields)
 from .fetch import _fetch_rows, _fetch_rows_by_id, _mirror_dups, _sort_rows, _wave_hashes
+from .ear import hear
+from .listen import LISTENS
 from .homes import (
     BAND_ORDER, _SYNTH_MACHINE_RX, _band_phrase_ok, _get_homes, _keys_phrase_cols,
     _keys_phrase_mask, _machine_label, _resolve_misc_fx)
@@ -291,6 +293,7 @@ class _Category:
     emb_n: Any = None           # unit CLAP embeddings
     emb: Any = None             # the raw embeddings (float32), for PCA
     id2row: Any = None          # sample id -> its row in emb and emb_n
+    ear: Any = None             # what the library's own names taught it to hear (ear.py)
     homes: Any = None           # sample id -> home category
     support: Any = None
     votes: Any = None           # sample id -> the classifiers' votes, for the manifest
@@ -447,6 +450,8 @@ def _load_clap(b: _Category, rebuild_index, homes, support, votes) -> None:
     b.votes = votes or {}
     b.homes, b.support = homes, support
     _vendors.prepare(session)            # each library folder's layout (vendors = "auto" only)
+    if b.category in LISTENS:            # (a parallel build's parent heard it already)
+        b.ear = hear(session, emb_n, id2row, log)
 
 
 def _select_pool(b: _Category) -> None:
@@ -476,7 +481,8 @@ def _select_pool(b: _Category) -> None:
                                                            as_list(r.ableton_tags)) == category)},
                                      wave_hashes=_wave_hashes(session),
                                      mirrors=_mirror_dups(session),
-                                     floor=floor, why=_why, gate=_gate, prev=set(_prev_all.values()))
+                                     floor=floor, why=_why, gate=_gate, prev=set(_prev_all.values()),
+                                     ear=b.ear)
     # a program kit's files the pool left out wait until its picks are made (_seat_kit_files)
     b.riders = [d for d in rec if d.get("rider")]
     rec = [d for d in rec if not d.get("rider")] if b.riders else rec
@@ -1000,7 +1006,7 @@ def _seat_kit_files(b: _Category) -> None:
     pick on top of a folder's picks, as riders: they hold no seat, cap or budget, are named
     last and stay out of the folder's level median, so the folders' other files are what
     they'd be without the program. A hit rides in the folder its pool file was clustered
-    into, else the one whose picks sound most like it (CLAP); a take rides with its hit, and
+    into, else the one of its band whose picks sound most like it (CLAP); a take rides with its hit, and
     is a take (`take_of`) only then: a take the folders picked is an ordinary file. One only
     the length cap left out (curate/gate.py _kit_file_too_long, `dur_cap`) is exported cut to
     the cap (why: cut). A file with no such folder, or whose folder is full (MAX_PER_FAMILY),
@@ -1023,7 +1029,8 @@ def _seat_kit_files(b: _Category) -> None:
         if cent is None:
             cent = np.stack([b.emb_n[[rec[i]["row"] for i in c["_pick"]]].mean(axis=0) for c in live])
         sims = cent @ b.emb_n[d["row"]]
-        return live[int(np.argmax(sims))]
+        mine = [j for j, c in enumerate(live) if c.get("band") == d.get("band")]     # (an open hat never rides with closed ones)
+        return live[max(mine or range(len(live)), key=lambda j: (sims[j], -j))]
 
     def seat(d, i, c):
         if c is None or len(c["_pick"]) >= MAX_PER_FAMILY:
@@ -1082,6 +1089,9 @@ def _ready_picks(b: _Category) -> None:
         _nf = _fill_roots(category, [i for c in clusters for i in c["_pick"]], rec, roots=_nroots)
         if _nf:
             log(f"{category}: {_nf} file(s) with no named or Sononym root retuned by their pYIN pitch")
+        _n2 = _second_opinion([i for c in clusters for i in c["_pick"]], rec)
+        if _n2:
+            log(f"{category}: {_n2} file(s) with no one pitch (two readings disagree) keep their pitch")
         if category in SIBLING_CAP_CATS:
             # the checks can move a pick onto a C its set already plays: one note per C again
             _had = [bool(c["_pick"]) for c in clusters]

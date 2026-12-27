@@ -12,15 +12,11 @@ import numpy as np
 from ... import taxonomy
 from ...digest import md5_file
 from .. import limits, manifests, why_log
+from ..played_pitch import pc_off
 from . import FAIL, WARN, Result, judged
 
 WAVES = "WAVES"                          # single cycles and wavetables, sample-exact
 SOUND_ROOTS = ("pyin", "detect")         # roots read from the audio (else from a name or a WAV chunk)
-
-
-def pc_off(midi: float) -> float:
-    """Semitones from the nearest C, octaves ignored: -6 to under 6."""
-    return (float(midi) + 6.0) % 12.0 - 6.0
 
 
 def loop_categories() -> set:

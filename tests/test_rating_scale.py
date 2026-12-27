@@ -78,6 +78,19 @@ def test_a_csv_of_numbers_and_notes_goes_in(lib, tmp_path):  # noqa: F811
     assert set(R.levels(store).values()) == {"good", "fine"}
 
 
+def test_teaching_ratings_are_learned_from_and_choose_nothing(lib, tmp_path):  # noqa: F811
+    m, store = lib
+    csv = tmp_path / "r.csv"
+    csv.write_text("path,rating,category\nAcme/Breaks/Zorbl Loop 07.wav,4,DRUMLOOPS\nTone Kick 01,1,\nTone Kick 02,misfiled,\n")
+    r = _cli("import", str(csv), "--teach", "--from", str(m))
+    assert r.exit_code == 1 and "taught with 2 files; 1 rows skipped" in r.output
+    assert R.stars_by_source(store) == {f"{ROOT}/Acme/Breaks/Zorbl Loop 07.wav": (4, "DRUMLOOPS"), KICK: (1, "KICKS")}
+    assert R.load_store(store)["ratings"] == {} and not R.keep_pins(store) and not R.drop_set(store) and not R.levels(store)
+    _cli("rate", "Tone Kick 01", "3", "--from", str(m))              # a rating of the same file wins
+    assert R.stars_by_source(store)[KICK] == (3, "KICKS") and R.levels(store) == {KICK: "good"}
+
+
+
 # --- with Live --------------------------------------------------------------------------------------
 
 def _tag(m, keywords=(), colors=()):

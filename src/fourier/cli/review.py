@@ -206,8 +206,10 @@ def _clear(query, master_dir, say) -> None:
 @click.argument("csv_path", type=click.Path(exists=True, dir_okay=False))
 @click.option("--from", "master_dir", default=None,
               help="Master the files are in (default: your master)")
+@click.option("--teach", "teaching", is_flag=True, default=False,
+              help="Only teach builds your taste with them: none is kept in or left out")
 @click.option("--dry-run", is_flag=True, default=False, help="Match the rows and report, store nothing")
-def import_ratings(csv_path, master_dir, dry_run):
+def import_ratings(csv_path, master_dir, teaching, dry_run):
     """Import ratings from a CSV file with a header row: `path` (or `name`: anything `review
     rate` takes), `rating` (4 to 1, or keep, good, fine, drop, misfiled), an optional `notes`
     (stored with the rating), an optional `category` (for misfiled: the
@@ -217,6 +219,9 @@ def import_ratings(csv_path, master_dir, dry_run):
     the rest are stored as `review rate` stores them. Rows that rate one file differently stop
     the import, naming their lines (exit 2). The file is UTF-8 (Excel's "CSV UTF-8").
 
+    With --teach, builds learn what you like from the rows (4 to 1; `category` is the one you
+    heard the sound in) and choose as freely as before: a 4 isn't kept in, nor a 1 left out.
+
     \b
       path,rating,category,scope,notes
       KICKS/punchy/Kick_01.wav,4,,,
@@ -225,16 +230,24 @@ def import_ratings(csv_path, master_dir, dry_run):
       Pad C3,drop,,set,
       Acme/Breaks/Loop 07.wav,keep,DRUMLOOPS,,
     """
-    from ..packs.ratings import VERDICTS, apply_tags, harvest, read_ratings_csv, set_ratings, uses_live
+    from ..packs.ratings import (SCALE, VERDICTS, _category_named, apply_tags, harvest, read_ratings_csv, set_ratings,
+                                 teach, uses_live)
     say = lambda m: console.print(m, markup=False, highlight=False, soft_wrap=True)
     master_dir = _master_or_stop(master_dir)
     try:
-        rated, skipped = read_ratings_csv(csv_path, master_dir)
+        rated, skipped = read_ratings_csv(csv_path, master_dir, teaching)
     except (ValueError, OSError) as e:
         say(str(e))
         raise SystemExit(2) from None
     for line, q, why in skipped:
         say(f"  line {line}: {q!r}: {why}")
+    if teaching:
+        if not dry_run and rated:
+            teach([(t["src"], SCALE[v], _category_named(to) if to else t["category"], notes) for t, v, to, _s, notes in rated])
+        say(f"{'would teach' if dry_run else 'taught'} with {len(rated)} files; {len(skipped)} rows skipped")
+        if skipped:
+            raise SystemExit(1)
+        return
     if not dry_run and rated:
         live = uses_live(master_dir)
         if live:

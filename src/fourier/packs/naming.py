@@ -405,7 +405,7 @@ def _body_and_lead(c, category, cfg, phrase, noun):
         body = phrase if phrase else [noun]
     note_tok = note_name(c["tune"]) if c.get("tune") is not None else None
     bt, band = c.get("band_type"), c.get("band")
-    if bt in ("fx", "cymbal") and not phrase and body == [noun]:
+    if (bt in ("fx", "cymbal") or band in ("rim", "electric", "organ", "clav")) and not phrase and body == [noun]:
         body = []                       # "foley-bright", "ride-dark": the band word says it
     tops = ["tops"] if (bt == "loop" and band == "tops") else []
     if bt == "phrase":
@@ -425,8 +425,10 @@ def _body_and_lead(c, category, cfg, phrase, noun):
         lead = [band or BAND_DEFAULT[bt]]           # cycle|table, closed|open, impact|sweep|...
     elif bt == "acoustic":
         lead = [band or "string"] + ([note_tok] if note_tok else [])   # mallet-c5-xylophone
-    elif bt == "chord" and band == "chord":
+    elif bt in ("chord", "keys") and band == "chord":
         lead = ["chord"]                            # chord stabs sort together, no single note
+    elif bt in ("keys", "snare") and band in ("rim", "electric", "organ", "clav"):
+        lead = [band]
     elif category in NOTE_LEAD_CATS and note_tok:
         lead = [note_tok]
     else:

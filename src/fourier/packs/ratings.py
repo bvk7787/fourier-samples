@@ -240,8 +240,8 @@ def load_store(path=None):
     # categories renamed or folded since a rating was stored (BELLS / MALLETS -> ACOUSTIC,
     # ...): a Keep or a Misfiled keeps pointing at the same folder under its new name
     from .curate_config import RENAMED_CATEGORIES
-    for sect in ("ratings", "colors", "auto_misfiled"):
-        for path, r in store[sect].items():
+    for sect in ("ratings", "colors", "auto_misfiled", "taught"):
+        for path, r in store.get(sect, {}).items():
             if not isinstance(r, dict):
                 continue
             new = None
@@ -987,8 +987,8 @@ def rekey_by_hash(session, store_path=None, log=print):
             by_quick[q].append(p)        # (a rating stored before its file was hashed in full)
     s = dict(hashed=0, moved=0, orphaned=0, changed=0)
     replaced = []
-    for sect in ("ratings", "colors", "auto_misfiled"):
-        D = store[sect]
+    for sect in ("ratings", "colors", "auto_misfiled", "taught"):
+        D = store.get(sect, {})
         for src, r in list(D.items()):
             if not isinstance(r, dict):
                 continue
@@ -1141,13 +1141,36 @@ def levels(store_path=None):
 
 def stars_by_source(store_path=None) -> dict:
     """{source path: (4 to 1, the category it was rated in or None)} for every file rated Keep,
-    3, 2 or Drop: what the builds learn from (curate/taste.py)."""
+    3, 2 or Drop, and every one you only taught with (teach; a rating of the same file wins): what
+    the builds learn from (curate/taste.py)."""
     try:
-        R = load_store(store_path)["ratings"]
+        store = load_store(store_path)
     except (OSError, ValueError):
         return {}
-    return _without_mirror_twins({src: (SCALE[r["verdict"]], r.get("category"))
-                                  for src, r in R.items() if r.get("verdict") in SCALE})
+    said = {src: (int(t["stars"]), t.get("category")) for src, t in store.get("taught", {}).items()
+            if src not in store["ratings"]}
+    said.update({src: (SCALE[r["verdict"]], r.get("category"))
+                 for src, r in store["ratings"].items() if r.get("verdict") in SCALE})
+    return _without_mirror_twins(said)
+
+
+@locks_store
+def teach(heard, store_path=None) -> int:
+    """Store what you thought of sounds without choosing any: heard is [(source path, 4 to 1, the
+    category you heard it in or None[, notes])]. Builds learn your taste from these (stars_by_source)
+    and nothing else reads them: no 4 is kept in, no 1 is left out, and `review score` doesn't
+    count them. So a random sample you listened to stays a fair one."""
+    store = load_store(store_path)
+    T = store.setdefault("taught", {})
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    for src, stars, category, *notes in heard:
+        if stars not in SCALE.values():
+            raise ValueError(f"{stars!r}: 4 to 1")
+        T[src] = dict(stars=stars, category=category, rated_at=now,
+                      **({"notes": notes[0]} if notes and notes[0] else {}),
+                      **({"hash": T[src]["hash"]} if (T.get(src) or {}).get("hash") else {}))
+    save_store(store, store_path)
+    return len(heard)
 
 
 def rating_scopes(store_path=None):
@@ -1340,7 +1363,7 @@ def _csv_text(csv_path) -> str:
         raise ValueError(f"{csv_path} isn't UTF-8: save it as CSV UTF-8") from None
 
 
-def read_ratings_csv(csv_path, master_dir):
+def read_ratings_csv(csv_path, master_dir, teaching=False):
     """Rows of a ratings CSV matched to the master's files, else to the library's
     (library_ratings.Library): (rated, skipped) where rated is
     [(target, verdict, move_to, scope, notes)] and skipped [(line, value, why)]. Columns (a header
@@ -1350,7 +1373,8 @@ def read_ratings_csv(csv_path, master_dir):
     optional `scope` (drop or misfiled: `set` for the file's whole set, else `file`).
     Saved as UTF-8 (with or without a BOM), with any line endings.
     Rows that rate one file twice alike count once; rows that rate it differently are a
-    ValueError naming their lines, and nothing is rated."""
+    ValueError naming their lines, and nothing is rated. teaching (teach): 4 to 1 only, and
+    `category` is the one the sound was heard in."""
     import csv
     import io
     with io.StringIO(_csv_text(csv_path), newline="") as f:
@@ -1371,10 +1395,10 @@ def read_ratings_csv(csv_path, master_dir):
     targets = rateable(master_dir)
     with Library(master_dir, targets) as lib:
         return _match_rows(csv_path, rows, name_col, rating_col, cat_col, scope_col,
-                           lambda q: lookup(lib, q, targets), notes_col)
+                           lambda q: lookup(lib, q, targets), notes_col, teaching)
 
 
-def _match_rows(csv_path, rows, name_col, rating_col, cat_col, scope_col, find, notes_col=None):
+def _match_rows(csv_path, rows, name_col, rating_col, cat_col, scope_col, find, notes_col=None, teaching=False):
     """read_ratings_csv's rows, each matched by find(query)."""
     from .library_ratings import aim
     rated, skipped, seen = [], [], {}
@@ -1389,7 +1413,10 @@ def _match_rows(csv_path, rows, name_col, rating_col, cat_col, scope_col, find, 
         if v not in VERDICTS:
             skipped.append((line, q, f"rating {v or '(empty)'!r}: one of {RATINGS_SAID}"))
             continue
-        if to and v not in ("keep", "misfiled"):
+        if teaching and (v == "misfiled" or scope):
+            skipped.append((line, q, "teaching takes 4 to 1, for one file"))
+            continue
+        if to and v not in ("keep", "misfiled") and not teaching:
             skipped.append((line, q, f"a category goes with misfiled, not {v}"))
             continue
         if to and _category_named(to) is None:
@@ -1409,11 +1436,11 @@ def _match_rows(csv_path, rows, name_col, rating_col, cat_col, scope_col, find, 
             skipped.append((line, q, f"matches {len(hits)} files ({', '.join(h['path'] for h in hits[:3])}"
                                      f"{', ...' if len(hits) > 3 else ''}); give its path"))
             continue
-        if to and v == "keep" and not hits[0].get("library"):
+        if to and v == "keep" and not hits[0].get("library") and not teaching:
             skipped.append((line, q, "a category goes with misfiled, not keep: the master holds it"))
             continue
         try:
-            hit, to = aim(hits[0], v, to or None)
+            hit, to = (hits[0], to or None) if teaching else aim(hits[0], v, to or None)
         except ValueError as e:
             skipped.append((line, q, str(e)))
             continue

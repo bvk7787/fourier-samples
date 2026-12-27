@@ -103,7 +103,8 @@ def test_band_categories_configured():
     assert CATEGORIES["HATS"]["band"] == "hat"
     assert CATEGORIES["FX"]["band"] == "fx"
     assert CATEGORIES["DRUMLOOPS"]["band"] == "loop"
-    assert CATEGORIES["PIANO"]["band"] == "chord"
+    assert CATEGORIES["PIANO"]["band"] == "keys"
+    assert CATEGORIES["SNARES"]["band"] == "snare"
 
 
 # --- naming leads ---------------------------------------------------------------------------
@@ -385,7 +386,7 @@ def test_acoustic_band_shares():
     cfg = CATEGORIES["ACOUSTIC"]
     assert abs(sum(cfg["band_share"].values()) - 1.0) < 1e-9 and cfg["band_min_folders"] == 2
     from fourier.packs.curate_config import BUDGETS
-    assert BUDGETS["ACOUSTIC"] == 350
+    assert BUDGETS["ACOUSTIC"] == 150
     # a small string pool still gets its share of the budget; pool size doesn't decide
     sizes = [300, 300, 40, 40, 60, 60, 50, 50]
     keys = ["plucked", "plucked", "string", "string", "wind", "wind", "mallet", "mallet"]

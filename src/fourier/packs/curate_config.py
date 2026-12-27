@@ -642,6 +642,8 @@ CATEGORIES = _tax.with_taxonomy({   # kind and labels: config/taxonomy.yaml
     "KICKS":  dict(phrases=KICK_PHRASES,
                    noise=r"(^sd[ _-]|snare|snr|clap|\bhat\b|^(?:lt|mt|ht)[._ -]|\btoms?\b|low tune)"),
     "SNARES": dict(phrases=SNARE_PHRASES,
+                   # rim shots get folders of their own, and about an eighth of the files
+                   band="snare", band_share={"snare": 0.88, "rim": 0.12}, band_whole=("snare",),
                    noise=r"(^bd[ _-]|kick|\bhat\b|hi.?hat|cymbal|\bride\b|^oh[ _]|^ch[ _])"),
     "HATS":   dict(phrases=HAT_PHRASES, band="hat",
                    noise=r"(^bd[ _-]|kick|snare|\bsnr\b|\bclap\b|\btom\b|cymbal|crash)"),
@@ -703,7 +705,7 @@ CATEGORIES = _tax.with_taxonomy({   # kind and labels: config/taxonomy.yaml
                    # supplies at most this many CLAP-spread candidates
                    dir_cap=30,),
     "PIANO":  dict(pack_re=PIANO_PACKS, phrases=PIANO_ANCHOR, dims=INSTR_DIMS,
-                   noise=r"(?!x)x", clap_source=True, chord_band=True, band="chord", clap_anti=PIANO_ANTI, clap_min=0.30,
+                   noise=r"(?!x)x", clap_source=True, chord_band=True, band="keys", band_whole=("note", "chord"), clap_anti=PIANO_ANTI, clap_min=0.30,
                    pool_labels=PIANO_POOL_LABELS, max_onsets=2.0, min_chroma=1.6, dur_max=30.0,
                    ableton_exclude=ORCH_ABLETON_TAGS + MALLET_ABLETON_TAGS,
                    ableton_exclude_unless_name=KEYBOARD_NAME_RE,
@@ -866,7 +868,7 @@ BUDGETS = _setting("BUDGETS", {
     # (scratches are FX's "scratch" band; FX's types have fixed shares, FX_BAND_SHARE)
     "SYNTH": 1000, "PADS": 600, "STABS": 325, "BLIPS": 225, "VOX": 375,
     # (PIANO holds the organs too)
-    "PIANO": 350, "WAVES": 350, "ACOUSTIC": 350,
+    "PIANO": 200, "WAVES": 350, "ACOUSTIC": 150,
 },
     "How many files each category holds (the categories and size knobs scale them).")
 BUDGETS = _tax.add_values(BUDGETS, "budget")   # ...and an added category's own
@@ -1260,6 +1262,14 @@ VOX_CHOIR_SHARE = 0.25
 # classifiers may put them. A named organ one-shot homes nowhere else; an organ STAB
 # ("Organ Stab 3", the M1 house stab) stays a stab.
 ORGAN_NAME_RE = _re.compile(r"(?<![a-z])organs?(?![a-z])|hammond|drawbar|farfisa|(?<![a-z])leslie(?![a-z])", _re.I)
+# PIANO's bands beside a piano's notes and chords, by name (else Live's tag: rules.keyboard_band)
+KEYBOARD_BANDS = (
+    ("electric", _re.compile(r"rhodes|wurli|wurly|electric ?piano|(?<![a-z])e[ -]?pianos?(?![a-z])|(?<![a-z])ep(?![a-z])", _re.I)),
+    ("organ", ORGAN_NAME_RE),
+    ("clav", _re.compile(r"(?<![a-z])clav|harpsi", _re.I)),
+)
+# SNARES' rim shots, by name (when the library could teach it, the ear decides: curate/listen.py)
+RIM_NAME_RE = _re.compile(r"rim ?shot|(?<![a-z])rims?(?![a-z])|side ?stick|cross ?stick", _re.I)
 # CYMBALS bands, so rides sit together and apart from crashes. The
 # name decides (ride; crash / splash / china), then Sononym's ride / crash label, then
 # Ableton's tag; anything else is "cymbal" (bells, gongs, washes).
@@ -1408,6 +1418,10 @@ PREVIEW_PATH_RE = _re.compile(
 NAME_RESERVED = _setting("NAME_RESERVED", [],
     "File-name words that may appear only in one category, [((word, ...), category)]; its "
     "gate still decides.")
+# ...and the reverse: what never belongs in a category, for this library or this taste
+NEVER_IN = _setting("NEVER_IN", {},
+    "What a category never takes, {category: regex}, read on the library path with Live's tags "
+    "after it in brackets. A Keep there still wins.")
 
 # Overrides fix ROUTING; they never grant priority. A forced file still competes for
 # its slot under the budget, and each rule may make up at most OVERRIDE_MAX_SHARE of
