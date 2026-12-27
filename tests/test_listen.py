@@ -40,7 +40,7 @@ def gate(category, files, floor=0, drops=(), budget=None):
     rec = [{**dict(id=i, path=p, row=i, ab=[], dur=1.0, level=None, incumbent=False), **extra}
            for i, (p, _said, extra) in enumerate(files)]
     return SimpleNamespace(category=category, cfg={"budget": budget} if budget else {}, rec=rec, stats={}, why={},
-                           floor=floor, drops=set(drops), ear=FakeEar({i: s for i, (_p, s, _x) in enumerate(files)}))
+                           emb_n=np.eye(len(files), dtype=np.float32), places=budget or 825, floor=floor, drops=set(drops), ear=FakeEar({i: s for i, (_p, s, _x) in enumerate(files)}))
 
 
 def names(g):
@@ -332,6 +332,18 @@ def test_a_kick_with_another_drum_in_it_comes_last(monkeypatch):
     asked.clear()
     L.listen(gate("SNARES", [("Acme/Qzv/s.wav", ("drum", "snare", SURE), {})]))
     assert not asked
+
+
+def test_an_unusual_pick_of_the_last_build_holds_one_of_their_places(monkeypatch):
+    files = [("Acme/Qzv/old.wav", ("drum", "kick", 0.6), dict(incumbent=True))] + \
+            [(f"Acme/Qzv/k{i}.wav", ("drum", "kick", SURE), {}) for i in range(30)]
+    g = gate("KICKS", files, budget=10)
+    L.listen(g)
+    assert "old.wav" in names(g) and not g.rec[0].get("unusual")
+    monkeypatch.setitem(L.UNUSUAL_SHARE, "KICKS", 0.15)
+    g = gate("KICKS", files, budget=10)
+    L.listen(g)
+    assert "old.wav" in names(g) and next(d for d in g.rec if d["id"] == 0)["unusual"]
 
 
 # --- motion ---------------------------------------------------------------------

@@ -41,7 +41,7 @@ from ..rules import (
     as_list, canonical_of, mallet_label, stab_named, scratch_named, drum_named_in,
     acoustic_label)
 
-from . import prompts
+from . import even, prompts
 from .prompts import index_stale, load_index, unit_rows
 from .notes import (
     _check_detected_roots, _check_name_pitches, _fill_roots, _folder_number_roots,
@@ -482,7 +482,7 @@ def _select_pool(b: _Category) -> None:
                                      wave_hashes=_wave_hashes(session),
                                      mirrors=_mirror_dups(session),
                                      floor=floor, why=_why, gate=_gate, prev=set(_prev_all.values()),
-                                     ear=b.ear)
+                                     ear=b.ear, places=None if b.f is not None else b.budget)
     # a program kit's files the pool left out wait until its picks are made (_seat_kit_files)
     b.riders = [d for d in rec if d.get("rider")]
     rec = [d for d in rec if not d.get("rider")] if b.riders else rec
@@ -716,6 +716,9 @@ def _shape_folders(b: _Category) -> None:
         # clear the bar while its allocation doesn't)
         def _planned(gs, bs):
             sz = [len([i for i in g if rec[i]["clip"] == 0]) or len(g) for g in gs]
+            spread = even.places(rec, gs, bs, category, budget, alloc_floor, ceil, sz)
+            if spread is not None:
+                return spread
             if cfg.get("band_share"):
                 return _allocate_banded(sz, bs, cfg["band_share"], budget, alloc_floor, ceil)
             return _allocate_budget(sz, budget, alloc_floor, ceil)
@@ -862,8 +865,12 @@ def _allocate_files(b: _Category) -> None:
         b.ceil, b.floor
     # budget distribution: split the category budget across families by cluster size
     _sizes = b.sizes = [len([i for i in c["idxs"] if rec[i]["clip"] == 0]) or len(c["idxs"]) for c in clusters]
+    _spread = None if b.taste else even.places(rec, [c["idxs"] for c in clusters], [c.get("band") for c in clusters], b.category,
+                                               budget, alloc_floor, ceil, _sizes)
     if b.taste:
         _allocs = _places_by_range(b)
+    elif _spread is not None:
+        _allocs = _spread
     elif cfg.get("band_share"):
         _inc = ([sum(1 for i in c["idxs"] if rec[i].get("incumbent") and rec[i]["clip"] == 0) for c in clusters]
                 if b.prev_srcs else None)
@@ -893,7 +900,7 @@ def _allocate_files(b: _Category) -> None:
                 break
             _allocs[j] -= 1
 
-    if b.prev_srcs and not b.taste:
+    if b.prev_srcs and not b.taste and _spread is None:    # (a spread counts them already)
         _allocs = _allocs_for_incumbents(_allocs, clusters, rec, _sizes, alloc_floor, ceil,
                                          keep_bands=set(cfg.get("keep_all_bands") or ()))
     b.allocs = _allocs

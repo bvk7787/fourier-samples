@@ -79,6 +79,10 @@ VENDOR_MAX_SHARE = _setting("VENDOR_MAX_SHARE", 0.40,
 VENDORS = _setting("VENDORS", "auto",
     "Which folder of a library path is a sample's vendor: \"auto\" reads each library folder's "
     "layout, \"first-folder\" takes the first folder (the vendors knob).")
+# The share of a drum category's places set aside for hits the ear gives 0.5 to 0.9 for it, spread
+# evenly like the rest (curate/even.py): a category of only the surest hits has no odd ones.
+UNUSUAL_SHARE = _setting("UNUSUAL_SHARE", {},
+    "The share of a drum category's files set aside for hits it is less sure of, {category: share}.")
 # (the nudge is curate/families.py FAVOR_WEIGHT)
 FAVORED_SOURCES = _setting("FAVORED_SOURCES", _re.compile(_NEVER, _re.I),
     "Packs to favor (a regex on the path): their samples get a nudge when a family's files "

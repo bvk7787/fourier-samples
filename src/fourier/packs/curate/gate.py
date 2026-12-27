@@ -127,6 +127,11 @@ def _spread_cap(recs, emb_n, cap, ties=False):
     return _by_rating(list(range(len(recs))), cap, recs, pick)
 
 
+def _even_rank(d):
+    """Where a record comes in its category's even spread (even.py), last when it isn't in it."""
+    return float("inf") if d.get("even") is None else d["even"]
+
+
 def _cap_vendor_share(rec, emb_n, max_share, min_vendors=3, keep=0):
     """Cap ANY single vendor (source folder, e.g. Ableton or a third-party vendor) to at
     most max_share of the pool, so no one vendor's aesthetic dominates a category. At
@@ -157,8 +162,9 @@ def _cap_vendor_share(rec, emb_n, max_share, min_vendors=3, keep=0):
         if len(rs) <= max(1, target):
             out.extend(rs)
         else:
-            # the previous build's files first, then the draw
-            order = sorted(range(len(rs)), key=lambda q: (_rating_rank(rs[q]), not rs[q].get("incumbent"), _tie(rs[q]),
+            # the ones spread evenly first (even.py), then the previous build's, then the draw
+            order = sorted(range(len(rs)), key=lambda q: (_rating_rank(rs[q]), _even_rank(rs[q]),
+                                                          not rs[q].get("incumbent"), _tie(rs[q]),
                                                           draw(library_rel(rs[q].get("path") or "")), q))
             out.extend(rs[i] for i in sorted(order[:max(1, target)]))
     if len(out) < keep:
@@ -540,6 +546,7 @@ class _Gate:
     gate_scores: dict | None    # the `gate` argument: {sample id: [score, anti score, ...]}
     prev: set | None            # the previous build's sources here
     ear: Any                    # the library's Ear (ear.py), or None
+    places: Any = None          # how many files the category will take, or None
     # set by _gate_setup
     noise: Any = None           # the category's noise-name regex
     stats: Any = None           # {stat key: count}, returned to build_taxonomy
@@ -597,7 +604,8 @@ class _Gate:
 
 
 def _select_records(rows, cfg, emb_n, id2row, homes=None, support=None, category=None,
-                    routed_ids=None, wave_hashes=None, mirrors=None, floor=0, why=None, gate=None, prev=None, ear=None):
+                    routed_ids=None, wave_hashes=None, mirrors=None, floor=0, why=None, gate=None, prev=None, ear=None,
+                    places=None):
     """Home filter, noise filter, byte-hash + content-twin dedup, CLAP gates,
     acoustic near-duplicate prune.
 
@@ -615,10 +623,12 @@ def _select_records(rows, cfg, emb_n, id2row, homes=None, support=None, category
     recorded in `why` for these only, which is what a build's changelog explains (`fourier
     why` reads the routes the build recorded for the rest), so the why log stays small.
     `ear`: what the library's own names taught it to hear (ear.py), for the listening step.
+    `places`: how many files the category will take, so that its drum hits can be spread over the sounds it
+    has (even.py); None (a scaled build, whose budget follows its pool) spreads nothing.
 
     Each row passes the steps below in order, and the first that leaves it out says why."""
     g = _Gate(rows, cfg, emb_n, id2row, homes, support, category, routed_ids, wave_hashes,
-              mirrors, floor, why, gate, prev, ear)
+              mirrors, floor, why, gate, prev, ear, places)
     _gate_setup(g)
     for r in g.rows:
         if _out_as_file(g, r) or _out_by_rating_or_reservation(g, r):

@@ -160,7 +160,7 @@ def _prune_near_dups(rec, emb_n, thr, keep=0, partners=None, apart=None):
 
 def _prune_near_dups_in(rec, emb_n, thr, keep, partners, apart):
     order = sorted(range(len(rec)), key=lambda i: (_rating_rank(rec[i]), not rec[i].get("incumbent"),
-                                                   _tie(rec[i]), -rec[i]["qual"], rec[i]["id"]))
+                                                   rec[i].get("even") is None, _tie(rec[i]), -rec[i]["qual"], rec[i]["id"]))
     keep_idx, dropped = [], []
     # the kept vectors, one row each, in a matrix made once: building it from a list for
     # every candidate copied every kept vector each time (quadratic in the pool)
