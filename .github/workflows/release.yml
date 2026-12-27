@@ -4,7 +4,8 @@ name: Release
 # no token is stored anywhere. PyPI trusts this workflow once the project's trusted publisher
 # names it (github.com/bvk7787/fourier-samples, workflow release.yml, environment pypi).
 # The tag must match the version in pyproject.toml, and the tagged commit must pass the fast
-# tests. Nothing runs while the repository is private.
+# tests here and have passed ci.yml's `macos` job on main. Nothing runs while the
+# repository is private.
 
 on:
   push:
@@ -30,6 +31,27 @@ jobs:
           enable-cache: "false"   # nothing a cache holds reaches a release
       - name: Fast tests
         run: pytest -q -n auto -m "not slow" tests
+
+  # `macos` is not a required check, so a release asks for it. Red here: wait for that job on the
+  # commit's CI run on main (or run it again there), then rerun this one
+  macos:
+    if: ${{ !github.event.repository.private && startsWith(github.ref, 'refs/tags/') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    steps:
+      - name: The disk-sensitive tests passed on this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for run in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push&branch=main" --jq '.workflow_runs[].id'); do
+            result=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" --jq '.jobs[] | select(.name == "macos") | .conclusion')
+            echo "run $run: macos ${result:-not finished}"
+            if [ "$result" = success ]; then exit 0; fi
+          done
+          echo "::error::ci.yml's macos job has not passed on $GITHUB_SHA"
+          exit 1
 
   build:
     if: ${{ !github.event.repository.private }}
@@ -69,7 +91,7 @@ jobs:
           path: dist/
 
   publish:
-    needs: [test, build]
+    needs: [test, macos, build]
     if: ${{ !github.event.repository.private && startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10

@@ -21,7 +21,7 @@ NOT_DISK = re.compile(
     r"|src/fourier/packs/(curate_config|identity|keys|library_ratings|mpc|naming|ratings|review|rules"
     r"|scale|tempo|vendors|why|why_log)\.py$"
     r"|src/fourier/cli/(review|why)\.py$|config/taxonomy\.yaml$"
-    r"|scripts/(?!ci_changes)|tests/(golden|regressions|data)/"
+    r"|scripts/(?!ci_changes|disk_tests)|tests/(golden|regressions|data)/"
     r"|tests/test_(?!(safety|guards_cli|ctrl_c|device_lock|home_lock|platforms|squid_device"
     r"|squid_module_sim|taxonomy)\.py$)\w+\.py$")
 

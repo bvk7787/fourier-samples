@@ -1,21 +1,23 @@
 name: Full
 
-# After a merge, every Monday and by hand: six jobs the PR gate (ci.yml) doesn't cover. The
-# end-to-end tests on Linux and macOS, the fast tests on Python 3.11, 3.13 and 3.14, and the
-# golden's variants. Mondays and by hand, two unlocked jobs too. A failure or a timeout opens or
-# updates one "CI failing on main" issue.
+# What the PR gate (ci.yml) doesn't cover. After a merge, five Linux jobs: the end-to-end tests,
+# the fast tests on Python 3.11, 3.13 and 3.14, and the golden's variants. Every night, the
+# end-to-end and disk-sensitive tests on macOS, where machines are scarce. Mondays and by hand,
+# all of those and two unlocked jobs. watch.yml reports a failure in one "CI failing on main"
+# issue.
 on:
   push:
     branches: [main]
   schedule:
-    - cron: "17 9 * * 1"
+    - cron: "17 9 * * 1"          # Mondays: everything
+    - cron: "17 9 * * 0,2-6"      # the other nights: macOS only
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: full-${{ github.ref }}
+  group: full-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: false
 
 env:
@@ -25,7 +27,7 @@ env:
 jobs:
   full:
     name: ${{ matrix.part }} (${{ matrix.os }}, ${{ matrix.python-version }})
-    if: ${{ !github.event.repository.private }}
+    if: ${{ !github.event.repository.private && github.event.schedule != '17 9 * * 0,2-6' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     # macOS and Linux only (docs/principles.md, 8)
@@ -34,7 +36,6 @@ jobs:
       matrix:
         include:
           - {part: end-to-end, os: ubuntu-latest, python-version: "3.12"}
-          - {part: end-to-end, os: macos-latest, python-version: "3.12"}
           # the Pythons pyproject claims that the gate's 3.12 doesn't cover
           - {part: fast, os: ubuntu-latest, python-version: "3.11"}
           - {part: fast, os: ubuntu-latest, python-version: "3.13"}
@@ -51,9 +52,9 @@ jobs:
         if: ${{ matrix.part != 'build variants' }}
         shell: bash
         run: pytest -q -n auto -m "${{ matrix.part == 'fast' && 'not slow' || 'slow' }}" tests
-      # the gate checks the Linux golden on 3.12; synthetic-darwin.json is checked only here
+      # the gate checks the Linux golden on 3.12, and the macos job below synthetic-darwin.json
       - name: Synthetic golden build
-        if: ${{ matrix.part == 'fast' || matrix.os == 'macos-latest' }}
+        if: ${{ matrix.part == 'fast' }}
         shell: bash
         run: python tests/golden/synthetic_build.py "$RUNNER_TEMP/synthetic" --check
       - name: Without Live
@@ -69,12 +70,34 @@ jobs:
         shell: bash
         run: python tests/golden/synthetic_build.py "$RUNNER_TEMP/resume" --check --interrupt KICKS,PADS
 
+  macos:
+    name: end-to-end (macos-latest, 3.12)
+    if: ${{ !github.event.repository.private && github.event_name != 'push' }}
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/locked-venv
+        with:
+          python-version: "3.12"
+      # also here: ci.yml's macos job may find no machine, and isn't retried once main moves on
+      - name: Disk-sensitive tests
+        run: bash scripts/disk_tests.sh
+      - name: Tests
+        run: pytest -q -n auto -m slow tests
+      - name: Synthetic golden build
+        run: python tests/golden/synthetic_build.py "$RUNNER_TEMP/synthetic" --check
+
   # pyproject's dependency ranges, not uv.lock: the floors (lowest-direct) on the oldest Python
   # run the demo, and the newest releases with the [clap] extra, on CPU torch, load the pinned
   # CLAP model with no network. Weekly, not per merge: what they install changes with the week
   unlocked:
     name: unlocked (${{ matrix.leg }}, ${{ matrix.python-version }})
-    if: ${{ !github.event.repository.private && github.event_name != 'push' }}
+    if: >-
+      ${{ !github.event.repository.private && github.event_name != 'push'
+      && github.event.schedule != '17 9 * * 0,2-6' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -140,30 +163,3 @@ jobs:
         run: |
           FOURIER_TEST_HF_CACHE="$RUNNER_TEMP/hf-hub" \
             "$RUNNER_TEMP/venv/bin/python" -m pytest -q -rs tests/test_clap_offline.py
-
-  # a failure after a merge (or on Monday's run) is one open issue, commented on each time
-  report:
-    name: report a failure on main
-    needs: [full, unlocked]
-    # a job that hits its timeout ends cancelled, not failed: count it (a hand-cancelled run isn't)
-    if: >-
-      ${{ !cancelled() && github.ref == 'refs/heads/main' && !github.event.repository.private
-      && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      issues: write
-    steps:
-      - name: Open or update the issue
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          EVENT: ${{ github.event_name }}
-          SHA: ${{ github.sha }}
-        run: |
-          body="CI failed on \`${SHA:0:7}\` (${EVENT}): ${RUN}"
-          gh label create ci-main --color B60205 --description "CI failing on main" 2>/dev/null || true
-          n=$(gh issue list --label ci-main --state open --json number -q '.[0].number')
-          if [ -n "$n" ]; then gh issue comment "$n" --body "$body"
-          else gh issue create --title "CI failing on main" --label ci-main --body "$body"; fi
