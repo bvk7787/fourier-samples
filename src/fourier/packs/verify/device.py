@@ -200,7 +200,11 @@ def render_scratch(master_dir, device_ids, keep_dir=None):
     scratch = keep_dir or tempfile.mkdtemp(prefix="fourier-verify-")
     try:
         for did in device_ids:
-            dev, lock = DeviceLoader().load(did), load_lock(did)
+            dev = DeviceLoader().load(did)
+            if dev.kit_folders:                 # nothing of the master goes on it
+                yield Result(PASS, f"{did}: its kits come from your recipe, checked when rendered")
+                continue
+            lock = load_lock(did)
             dst = os.path.join(scratch, did)
             try:
                 s = render_master_to_device(master_dir, dev, dst, log=lambda *a: None, lock=lock)

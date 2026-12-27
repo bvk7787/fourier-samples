@@ -155,11 +155,58 @@ last sync wrote it isn't read again.
 |---------|---------|
 | Elektron Digitakt 2 | `digitakt_2`: `NN_CATEGORY/family`, 48 kHz / 16-bit, stereo kept |
 | Dirtywave M8 | `m8_tracker`: `/Samples/Fourier/NN_CATEGORY/family`, 44.1 kHz / 16-bit, paths under 128 characters |
+| SoundForce Samples II | `samples_ii`: one folder a kit from your recipe ([below](#samples-ii-kits)), 44.1 kHz / 16-bit mono |
 | ALM Squid Salmple | `squid_salmple`: `/ALM022/Pool/Fourier/NN_CATEGORY/family` and ten bank sets, 44.1 kHz / 16-bit mono, 11 s at most |
 | Another sampler that reads WAV from an SD card | `generic_sd_card`: 44.1 kHz / 16-bit, 128 files a folder, plain-ASCII names; unverified |
 | A DAW or a folder you copy yourself | `generic_folder`: 44.1 kHz / 24-bit, no limits |
 
 Every value in a profile cites the device's manual or says it's a convention or unverified.
+
+### Samples II kits
+
+The SoundForce Samples II has no velocity and one button that steps through folders, so what it
+plays well is a kit of matched takes: several real hits of one drum on each channel, in a
+shuffled order that uses every take before any repeats. `fourier render samples_ii` builds those
+folders from a recipe you write, `~/.config/fourier/samples_ii_kits.yaml`:
+
+```yaml
+kits:                                   # in stick order: 01_DUSTY, 02_...
+  - name: DUSTY                         # 1 to 16 capitals, digits or dashes
+    beat: boom bap, 88                  # a note for you
+    kick: Acme/Tape Kit/Kick mf*.wav    # a file pattern under your library folder
+    snare:                              # or a list: the first with enough matching takes wins
+      - Acme/Tape Kit/Snare Center*.wav
+      - Acme/Tape Kit/Snare Edge*.wav
+    hat: {file: Acme/Long/Hats.wav, within: 16, spacing: [0.25, 1]}     # one long recording
+    open: {file: Acme/Long/Hats.wav, within: 14, spacing: [1.8, 5]}
+    ride: Acme/Tape Kit/Ride*.wav
+    # snare_rules: false                # no pitch or ring rules for this kit's snare
+```
+
+- **One drum, one way of hitting it, per source.** Two sources are never mixed. For a long
+  recording, `within` is how far below its loudest hit to look (dB), `time` which part of the
+  file, and `spacing` the seconds to the next hit, which tells closed hats from open ones.
+- **What it picks.** 7 snares and closed hats (5 at least) and 5 of the rest (3 at least), close
+  in level, tone and, for kicks and snares, pitch. An odd number, because the module repeats one
+  order: four takes on a four-hit bar would put the same take on the same beat each time. A kit
+  that can't be made stops the render with the reason, and the last render stays.
+- **How it sounds.** One gain a piece, never one a take; hats sit under the snare by how loud
+  they sound, and every kit is trimmed to one loudness (one whose
+  peaks leave no room stays quieter, and the render says by how much). A kick, snare or closed hat that rings
+  long is shortened.
+- **Kits stay as you know them.** `samples_ii.kits.json` beside the device path locks keeps each
+  kit's takes when the library grows. A piece is picked again only when its source in the recipe,
+  or the file of one of its takes, changed, and the render says so. Delete the kit from that file
+  to pick it afresh.
+- **On the module** (firmware 2.0): in the maker's Samples II Manager, set every channel to
+  `multi_sample_locked` and channel 4's mute source to channel 3, pack the folders on the
+  computer, then copy them to the stick. Pack where the render is, or on a copy; a later render
+  stops rather than delete a folder you packed, until you move it. `multi_sample_locked` isn't the default: without it the
+  five channels play the folder's first five files, kicks first. Before you copy a kit whose takes changed,
+  delete its folder on the stick, or the module can keep playing its old packed file.
+
+It holds nothing of the master, so leave it out of `devices`; `--release`, `--check` and
+`--dry-run` don't apply to it.
 
 ### The Squid Salmple
 
@@ -460,7 +507,7 @@ it its own `[output]` folders so it gets its own master, renders and releases, a
 - `FOURIER_CURATED_DIR`: the master, in place of `[output] master`.
 - `FOURIER_LOCK_DIR`: the device path locks, in place of `<publish>/devices`.
 - `FOURIER_DEVICES`: folders of your own device profiles and Squid templates
-  (`squid_templates.yaml`), separated like `PATH`; `none` reads none.
+  (`squid_templates.yaml`) and Samples II recipe, separated like `PATH`; `none` reads none.
 - `FOURIER_NO_STICKY=1`: fresh picks, without the last build's.
 - `FOURIER_NO_AUDIO_CACHE=1`, `FOURIER_NO_RENDER_CACHE=1`: build or render without the caches.
 - `FOURIER_RENDER_CACHE`, `FOURIER_STAGING_DIR`: the render cache and the release staging folder.

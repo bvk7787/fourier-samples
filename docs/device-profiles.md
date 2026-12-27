@@ -4,7 +4,8 @@ Fourier Samples renders for a device from its profile. A profile is only as good
 so **every value cites a page of the device's manual or says it's a convention or unverified**:
 `{value: 127, cite: path-length}` points at a quote and page in the profile's `citations:`, and
 `{value: 128, status: convention}` or `status: unverified` says nobody has cited it. The loader
-refuses a value without one of these. `digitakt_2`, `m8_tracker` and `squid_salmple` are cited;
+refuses a value without one of these. `digitakt_2`, `m8_tracker`,
+`squid_salmple` and `samples_ii` are cited;
 `generic_sd_card` and `generic_folder` render a usable library with no limits claimed.
 
 The maintainer keeps the manuals and checks device facts in a separate tool, outside this
@@ -83,6 +84,7 @@ paths:
 | `paths.roots` | the folders under `card_dir` Fourier owns, the first holding the categories. A sync lists, copies and deletes only inside them (and in the bank sets it made, with `bank_sets`) |
 | `paths.shown_name_length` | warns when two names in one folder look alike in that many characters |
 | `paths.takes` | `true`: the render holds a kit hit's recorded takes (manifest entries with `take_of`, from an MPC program kit); without it they're left out of the render and its path lock, and nothing else changes |
+| `paths.kit_folders` | `true`: the Samples II's kits from your recipe (`samples_ii_kits.yaml`, packs/samples_ii.py) are all the render holds; nothing of the master, and `render` takes no release |
 | `paths.bank_sets` | the Squid Salmple's bank sets (the templates: yours in `~/.config/fourier/squid_templates.yaml`, else the package's `config/squid_templates.yaml`); a sync writes only into the set and bank folders it made, a bank as one unit |
 | `sample_refs: copies` | the device copies samples into its memory: a release render locks no paths |
 | `paths.ascii_names` | when set, names are NFC-normalized. `true` also makes them plain ASCII (accents dropped, `ß` as `ss`, anything else `_`) |
