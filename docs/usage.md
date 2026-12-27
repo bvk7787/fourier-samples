@@ -181,6 +181,7 @@ kits:                                   # in stick order: 01_DUSTY, 02_...
     open: {file: Acme/Long/Hats.wav, within: 14, spacing: [1.8, 5]}
     ride: Acme/Tape Kit/Ride*.wav
     # snare_rules: false                # no pitch or ring rules for this kit's snare
+    # level: {snare: 3, hat: 3}         # one hit a strength: use the hardest, evened out (below)
 ```
 
 - **One drum, one way of hitting it, per source.** Two sources are never mixed. For a long
@@ -190,7 +191,12 @@ kits:                                   # in stick order: 01_DUSTY, 02_...
   in level, tone and, for kicks and snares, pitch. An odd number, because the module repeats one
   order: four takes on a four-hit bar would put the same take on the same beat each time. A kit
   that can't be made stops the render with the reason, and the last render stays.
-- **How it sounds.** One gain a piece, never one a take; hats sit under the snare by how loud
+- **A pack with one hit a strength** (soft to hard, for a sampler that plays by velocity) has no
+  matching takes. `level` names the drums to even out and how many hits of each: 3, 5 or 7. It
+  takes that many of the hardest and turns each up to the hardest one's level. Doubled hits,
+  copies, half-open hats and another pitch still stay out, but tone may differ: a soft hit turned
+  up is thinner and can sound scratchy, so start with 3 and listen before you keep more.
+- **How it sounds.** One gain a piece, never one a take (unless `level` says so); hats sit under the snare by how loud
   they sound, and every kit is trimmed to one loudness (one whose
   peaks leave no room stays quieter, and the render says by how much). A kick, snare or closed hat that rings
   long is shortened.
