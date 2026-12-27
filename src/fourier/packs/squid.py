@@ -55,8 +55,8 @@ banks, and a set stops at its `banks` (99 at most, manual p.19). The rules, per 
                     (tonal, vox and texture go round their categories and families in turn,
                     in_turn, so the 99 banks reach all of them; the render says how many of
                     each role didn't fit)
-  atmos             PADS and FX files with no pitch the build knows, no risers or impacts: what
-                    can loop under a tune in any key
+  atmos             PADS and FX files with no note the build tuned or their names give, no risers
+                    or impacts: what is likely to loop under a tune in any key (_keyless)
   shots             SHOTS VOX one-shots of one family with FX impacts among them, end to end
   shadow            the bank's first break again, a cue set per 8th that stops at the next one,
                     so a random cue drops short pieces of the break under itself
@@ -795,15 +795,18 @@ def tonal_units(man: dict, have, n: int, pairs_only: bool = False,
                      if not pairs_only or len(ps[i:i + n]) == n] for ps in fams])
 
 
-FALL_RE = re.compile(r"(?<![a-z])(down(?!tempo|beat|town)|falls?(?![a-z])|faller)", re.I)
+ONE_WAY_RE = re.compile(r"(?<![a-z])(down(?!tempo|beat|town)|fall(s|er|ing)?(?![a-z])|ris(e|ing)(?![a-z])"
+                        r"|impact|boom|sweep|whoosh)", re.I)
+NOTE_RE = re.compile(r"(?<![A-Za-z0-9#])[A-G][#b]?(-?[0-8]|m|min|maj|minor|major)?(?![A-Za-z0-9#])")
 
 
 def _keyless(e: dict) -> bool:
-    """A sound that sits under any key: no pitch the build read, and none of FX's one-way moves
-    (a riser, a fall, an impact), which a loop would repeat."""
+    """A sound likely to sit under any key: the build tuned it to no note, its name gives none
+    ("C3", "F#min"), and it's none of FX's one-way moves (a riser, a fall, an impact), which a
+    loop would repeat. The master keeps no other pitch, so a pad with an unnamed note can pass."""
     name = f"{e['family']} {os.path.basename(e['out'])}"
     return (e.get("root_midi") is None and not _tuned(e) and not RISER_RE.search(name)
-            and not FALL_RE.search(name) and "fx.impact" not in (e.get("labels") or ()))
+            and not ONE_WAY_RE.search(name) and not NOTE_RE.search(name) and "fx.impact" not in (e.get("labels") or ()))
 
 
 def singles(man: dict, have, role: str) -> list[str]:
@@ -1188,7 +1191,7 @@ def _slot(t: Template, ch: int, paths: list[str], stage: Path, pool: dict[str, s
         src = stage / pool[paths[0]]
         samples = SM.read_wav(src)[0][:max_frames]
         cues: list[SM.CueSet] | None = (break_cues(len(samples), markers_of(src)) if role == "break"
-                else SM.break_cue_sets(len(samples), markers_of(src))[1:] if role == "shadow"
+                else SM.break_cue_sets(len(samples), markers_of(src))[1:] or None if role == "shadow"
                 else onset_cues(samples) if role == "phrase"
                 else riser_cues(len(samples)) if role == "riser" else None)
         return samples, cues, channel_name(role, ch, src.name)

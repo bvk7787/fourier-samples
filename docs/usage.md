@@ -273,7 +273,8 @@ Set F-Brk/  Set F-DnB/  Set F-Drum/  Set F-Tone/  ...        the parts bins
   the package's file to `~/.config/fourier/squid_templates.yaml` and edit the copy; the next
   render writes it. Three roles are there for a layout of your own: `shadow` (the bank's first
   break again, short random pieces of it with `cue_random`), `shots` (vocal one-shots and
-  impacts, a cue set each) and `atmos` (pads and FX with no known pitch). A mistake in the file
+  impacts, a cue set each) and `atmos` (pads and FX with no note in
+  their name or tuning). A mistake in the file
   stops the render with one line naming the file and the set, or the line of a YAML error.
 - **`fourier tools squid-check <path>`** reads a stick, its `ALM022` folder, a render or one WAV
   the way the Squid's loader would, and changes nothing. It prints the bank sets and banks

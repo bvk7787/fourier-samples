@@ -90,6 +90,7 @@ def test_shots_hold_voices_and_impacts_and_atmos_no_pitch_or_riser(mine):
     name, y, s = _chan(out, "Set F-Scene", 1, 4)
     assert name.startswith("Q4") and len(s.cue_sets) == 3 and s.cue_sets[-1].end == 2 * len(y)
     assert _chan(out, "Set F-Part", 1, 5)[2].loop_mode == 3
+    assert _chan(out, "Set F-Part", 1, 4)[0] == name                # and in a parts bin
 
 
 def test_every_bank_is_one_the_squid_loads(mine):
@@ -135,6 +136,8 @@ def test_long_vocals_still_leave_room_for_an_impact(mine):
 
 
 @pytest.mark.parametrize("name,ok", [("Rainfall_1", True), ("Downtempo_Air", True), ("Drone_9", True),
-                                     ("Downlifter_2", False), ("Noise_Fall", False), ("Big_Riser", False)])
+                                     ("Downlifter_2", False), ("Noise_Fall", False), ("Big_Riser", False),
+                                     ("Falling_Star", False), ("Rising_Air", False), ("Impact_01", False),
+                                     ("Warm_Pad_C3", False), ("Air F#min", False), ("Big_Air", True)])
 def test_what_an_atmosphere_is_by_name(name, ok):
     assert Q._keyless(dict(family="air", out=f"air/{name}.wav")) is ok
