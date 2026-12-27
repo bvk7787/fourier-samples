@@ -19,8 +19,9 @@ from fourier.packs.verify import FAIL, verify_master, verify_render
 
 ROOT = Path(__file__).resolve().parents[1]
 # a build takes about a minute: CI runs these in the acceptance job, every case marked with the
-# line it proves (A14 for the checks publish and the master swap rely on)
-pytestmark = pytest.mark.slow
+# line it proves (A14 for the checks publish and the master swap rely on). One group, so one
+# worker builds the library once for them all (conftest.py)
+pytestmark = [pytest.mark.slow, pytest.mark.xdist_group("verify_mutations")]
 
 
 @pytest.fixture(scope="module")
