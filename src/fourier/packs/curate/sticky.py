@@ -26,11 +26,28 @@ _PREV_FAMS: dict = {}
 STICKY_SHARE = 0.5
 
 
+def _repicked() -> frozenset:
+    """The categories this build picks afresh while the others keep their picks (FOURIER_REPICK, their
+    names with commas between). In those only the sounds you rated 4 or 3 hold the places they had."""
+    from ..curate_config import CATEGORIES
+    got = frozenset(c.strip().upper() for c in os.environ.get("FOURIER_REPICK", "").split(",") if c.strip())
+    if wrong := sorted(got - set(CATEGORIES)):
+        raise ValueError(f"FOURIER_REPICK: no category {', '.join(wrong)}")
+    return got
+
+
+def _liked() -> set:
+    """The sources you rated 4 or 3, whether that pins them or only teaches."""
+    from ..ratings import keep_pins, leans, levels
+    return set(keep_pins()) | {s for s, n in leans().items() if n > 0} | {s for s, n in levels().items() if n == "good"}
+
+
 def _previous_families(category):
     """{family: set(source path)} for a category in the latest archived build
     (builddiff.latest_archived), or {} with none: each source where it is now when an older
     version's library walk found it moved since (_moved_paths), so a renamed library folder
-    keeps the same picks. Cached per process."""
+    keeps the same picks. Of a category picked afresh (_repicked), only the ones you rated 4 or 3.
+    The archived build is read once a process."""
     if "doc" not in _PREV_FAMS:
         doc = None
         try:
@@ -47,6 +64,11 @@ def _previous_families(category):
     out = defaultdict(set)
     for e in ((doc.get("categories") or {}).get(category) or {}).get("entries", []):
         out[e["family"]].add(now.get(e["src"], e["src"]))
+    if out and category in _repicked():
+        if "liked" not in _PREV_FAMS:
+            _PREV_FAMS["liked"] = _liked()
+        liked = _PREV_FAMS["liked"]
+        return defaultdict(set, {f: got for f, srcs in out.items() if (got := srcs & liked)})
     return out
 
 
@@ -62,6 +84,8 @@ def _previous_ratings(category) -> dict:
     """The category in the latest archived build: its `ratings` and `pool`, the hashes of the
     ratings it followed and of the files they chose among, if it did, and a scaled `budget`."""
     _previous_families(category)                     # loads the archived build once
+    if category in _repicked():
+        return {}
     return ((_PREV_FAMS["doc"] or {}).get("categories") or {}).get(category) or {}
 
 

@@ -207,6 +207,16 @@ A kick with another drum in it (treble still over -45 dB of its low end 50 to 40
 fills the pool after every other kick, doubtful ones and the previous build's included; a 3, a Keep or a
 kit's own kick is exempt.
 
+The surest hits are far more than a category holds, and crowded: a drum machine sampled 500 ways is 500
+of them. So the picks are **spread evenly** (`even.py`): each is the hit that brings the most sounds
+closer to a pick, the sounds being every hit at 0.5 or more with at most 40 counted from one source
+folder (`FOLDER_SEEN`). Keeps and the previous build's come first, then tier by tier, no vendor taken
+past its share. The vendor cap keeps these ahead of its draw, a folder gets places by how many of them
+it holds, and it picks them in order. A category with no more hits than places takes them all.
+`UNUSUAL_SHARE`, a library rule, sets part of a category's places aside for hits at 0.5 to 0.9, spread
+the same way, where the surest already fill the pool. (TOMS takes those as they come: its mark is 0.5.) A
+library-scaled build spreads nothing.
+
 **Melodic sounds**: good ones differ from each other, so nothing ranks them by how typical they sound.
 
 - Only the wrong kind goes: by name first, then by Live's tag with the ear's say. SUB takes a sound that
@@ -272,11 +282,12 @@ WAVES 350, FX 660, BLIPS 225, VOX 375. The `categories` knob weights them and `s
 (3.5); `size = "auto"` also moves what a short pool can't fill to categories that filled theirs
 (`POOL_SURPLUS`).
 
-`_allocate_budget` spreads the budget over folders by cluster size. Each folder picks the file
+`_allocate_budget` spreads the budget over folders by cluster size (a drum category's by the evenly
+spread hits in each: "Listening"). Each folder picks the file
 nearest each sub-cluster's center, nudged by votes, quality (`QUAL_WEIGHT`) and `sources.favor`,
 with pins first. **Stable picks**: files and folders of the latest archived build stay while
 still in the pool, so a rule change moves only the files it touches (`FOURIER_NO_STICKY=1`
-builds fresh). New ratings can move more of the drum loops (below).
+builds fresh; `FOURIER_REPICK` names categories to pick afresh around the sounds you rated 4 or 3). New ratings can move more of the drum loops (below).
 
 Sounds rated 3 are picked before the previous build's files, and ones rated 2 only when the rest
 of the folder leaves places (`_stable_pick`); where room follows your ratings (below), only when the

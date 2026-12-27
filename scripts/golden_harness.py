@@ -54,7 +54,7 @@ from fourier.paths import fourier_home
 
 # overrides that would pull a piece of state out of the frozen home
 NARROW_OVERRIDES = ("FOURIER_NO_AUDIO_CACHE", "FOURIER_RENDER_CACHE", "FOURIER_STAGING_DIR",
-                    "FOURIER_NO_STICKY", "FOURIER_RESOLVED_CONFIG", "FOURIER_CONFIG")
+                    "FOURIER_NO_STICKY", "FOURIER_REPICK", "FOURIER_RESOLVED_CONFIG", "FOURIER_CONFIG")
 CLAP_FILES = ("clap_index.npz", "clap_index.ids.npy", "clap_index.emb.npy")
 
 

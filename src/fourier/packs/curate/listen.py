@@ -24,8 +24,8 @@ from collections import defaultdict
 from ...places import library_rel
 from .. import patches
 from .. import vendors as _vendors
-from ..curate_config import BUDGETS, FOLDER_MIN_FILES, ORGAN_NAME_RE
-from . import motion
+from ..curate_config import BUDGETS, FOLDER_MIN_FILES, ORGAN_NAME_RE, UNUSUAL_SHARE
+from . import even, motion
 from .ear import DRUM_KINDS
 from .notes import _tie
 
@@ -270,6 +270,12 @@ def listen(g) -> None:
             _one_a_patch(g, sounds, safe, out)
         if category in MOVING:
             _moving_first(g, sounds, safe, out)
+    if category in DRUMS and getattr(g, "places", None):
+        chosen = even.spread(category, [d for d in g.rec if d["id"] not in out], g.emb_n, lambda d: draw(sounds[d["id"]].rel),
+                             g.places, [d for d in g.rec if d.get("tier", 0) < len(DRUM_TIERS)])
+        for d in g.rec:
+            if chosen and d.get("unusual") and d.get("even") is None:
+                out.setdefault(d["id"], ("less_sure", None))
     left = [d for d in g.rec if d["id"] not in out]
     if len(left) < g.floor:                         # the best of what it turned away come back
         back = sorted((d for d in g.rec if d["id"] in out),
@@ -286,7 +292,7 @@ def listen(g) -> None:
 
 
 def _budget(g) -> int:
-    return int(g.cfg.get("budget") or BUDGETS.get(g.category, 200))
+    return int((getattr(g, "places", None) if g.category in DRUMS else 0) or g.cfg.get("budget") or BUDGETS.get(g.category, 200))
 
 
 def _surest(g, sounds, safe, out) -> None:
@@ -299,20 +305,27 @@ def _surest(g, sounds, safe, out) -> None:
         if g.category == "SNARES":                  # the ear tells a rim shot from a snare, whatever it's called
             d["band"] = "rim" if s.drum.get("rim", 0.0) > s.drum.get("snare", 0.0) else "snare"
         if g.category == "HATS" and _SHAKEN.search(s.name) and d["id"] not in safe:
-            out[d["id"]] = ("sounds_like", "percussion")
+            out[d["id"]], d["tier"] = ("sounds_like", "percussion"), len(tiers)
             continue
         # (a pick of the previous build stays while it's likelier than not)
         tier = 0 if d["id"] in safe or (s.slack and p >= tiers[-1] - s.slack) else next((i for i, t in enumerate(tiers) if p >= t), len(tiers))
+        if s.slack and not tier and p < tiers[0] and UNUSUAL_SHARE.get(g.category) and not d.get("pin"):
+            d["unusual"] = True     # (it holds one of their places: even.py)
         if d["path"] in mixed:      # (after every other, and a pick of the previous build too)
-            tier = len(tiers) + 1
+            tier, d["last"] = len(tiers) + 1, True
         by[tier].append((not d.get("incumbent"), _tie(d), draw(s.rel), d["id"], s))
     want, have = int(DRUM_POOL * _budget(g)), len(by[0])
     for tier in range(1, len(tiers) + 2):
         some = sorted(by[tier], key=lambda x: x[:4])
         room = max(0, want - have)
         have += min(room, len(some))
+        for x in some:
+            x[4].d["tier"] = tier
         for _new, _lean, _draw, sid, s in some[room:]:
             heard = s.heard()
+            if getattr(g, "places", None) and UNUSUAL_SHARE.get(g.category) and tier < len(tiers) and heard in kinds:
+                s.d["unusual"] = True           # (some of these have places of their own: even.py)
+                continue
             out[sid] = ("another_drum", None) if tier > len(tiers) else ("less_sure", None) if heard in kinds else ("sounds_like", heard)
 
 

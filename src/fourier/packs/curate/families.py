@@ -658,8 +658,14 @@ def _stable_pick(idxs, want, rec, P, stable=True):
         return []
 
     def pick(ids, n):
+        first = sorted((i for i in ids if rec[i].get("even") is not None), key=lambda i: (rec[i]["even"], i))[:n]
+        if len(first) >= min(n, len(ids)):              # (chosen already, spread over the category: even.py)
+            return first
         ids = _shortlist(ids, n, rec)
         inc = [_stays(rec[i]) for i in ids] if stable else None
+        if first:
+            chosen = set(first)
+            inc = [i in chosen for i in ids]
         pos = _spread_keep(P[ids], n, inc, cost=lambda p, centre: _medoid_cost(ids[p], centre, rec, P))
         return [ids[p] for p in pos]
     return _by_rating(pool, want, rec, pick)
