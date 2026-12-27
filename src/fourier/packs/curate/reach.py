@@ -15,7 +15,10 @@ from ...metadata.rows import fetch, sample_select
 from ...metadata import resolve as _resolve   # which source each value the build uses came from
 from .. import identity as _id   # what counts as the same sound (four tiers)
 
+from ..curate_config import CATEGORIES
 from .notes import _number_root, _under_folder
+
+NUMBERED = {"KICKS", "SNARES", "CLAPS", "HATS", "CYMBALS", "TOMS", "PERC", "DRUMLOOPS"}
 
 
 class _MisfiledIndex:
@@ -118,6 +121,58 @@ def _leans(store_path=None):
     1, else None."""
     from ..ratings import leans
     return _reaching(leans(store_path))
+
+
+def _patch_leans(rec, category, store_path=None) -> dict:
+    """{path: -1} of a category's candidates whose patch (packs/patches.py) you gave a 2 or a 1 that only
+    teaches, whichever key or take you heard. rec: the candidates, with what the ratings say of each
+    (lean, level). One with a rating of its own keeps it, a patch with a file you liked has no say, and
+    neither has a drum's, a loop's or a wave's name, where a number tells two sounds apart."""
+    from ...places import library_rel
+    from .. import patches
+    from ..ratings import leans, keep_pins, levels
+    if not category or category in NUMBERED or CATEGORIES.get(category, {}).get("kind") in ("loop", "waves"):
+        return {}
+    said = leans(store_path)
+    if -1 not in said.values():
+        return {}
+    liked = {s for s, n in said.items() if n > 0} | set(keep_pins(store_path)) \
+        | {s for s, n in (levels(store_path) or {}).items() if n == "good"} \
+        | {d["path"] for d in rec if (d.get("lean") or 0) > 0 or d.get("level") == "good"}
+    low = {s for s, n in said.items() if n < 0}
+    rels = {p: library_rel(p) for p in {*(d["path"] for d in rec), *low, *liked, *_folder_mates(low)}}
+    of = patches.table(rels.values())
+
+    def patch(p):
+        return of[rels[p]][0] if patches.keyed(rels[p], of[rels[p]]) else None
+    no = {patch(p) for p in low} - {patch(p) for p in liked} - {None}
+    return {d["path"]: -1 for d in rec if not d.get("lean") and not d.get("level") and patch(d["path"]) in no}
+
+
+_MATES: dict = {}
+
+
+def _folder_mates(paths) -> set:
+    """Every library file in the folders of these: whether closing numbers are keys is read off the whole
+    series ("Blip 01" to "Blip 40"), not the part of it that is a candidate."""
+    from sqlalchemy import or_
+    from ...db.session import db_exists, db_path_in_use, session_scope
+    folders = tuple(sorted({os.path.dirname(p) for p in paths}))
+    try:
+        if not db_exists():
+            return set()
+        key = (str(db_path_in_use()), folders)
+        if key not in _MATES:           # (every melodic category of a process asks the same)
+            want, out = set(folders), set()
+            with session_scope() as s:
+                for i in range(0, len(folders), 200):
+                    q = select(Sample.path).where(or_(*[_under_folder(f) for f in folders[i:i + 200]]))
+                    out |= {p for p in s.execute(q).scalars() if os.path.dirname(p) in want}
+            _MATES.clear()
+            _MATES[key] = out
+        return _MATES[key]
+    except Exception:                   # a database this can't read: by the candidates alone
+        return set()
 
 
 def _reaching(said):

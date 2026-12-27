@@ -88,6 +88,15 @@ def _name(path, tagged) -> str:
     return " ".join(re.split(r"[ ()\[\]-]+", g)).strip().lower() or stem(path).lower()
 
 
+_NAMED_CHORD = re.compile(r"(?<![A-Za-z#])[A-G](?:#|b)?(?:maj|min|major|minor|m|sus|dim|aug|add)[0-9]{0,2}(?![A-Za-z])")
+
+
+def keyed(path, got) -> bool:
+    """Whether a name states the key or the chord it was played at, so that the others of its patch are
+    the same sound (got: its entry in table()). A lone letter doesn't ("Kit C 04")."""
+    return got[1] is not None or bool(_NAMED_CHORD.search(stem(path)))
+
+
 def table(paths, runs=False, organs=None) -> dict:
     """{path: (patch, key or None)} for library-relative paths, read together. runs: a long numbered
     run or a grid of settings under one name is one patch too (not for chords, which differ).

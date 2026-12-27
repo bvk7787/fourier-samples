@@ -76,6 +76,8 @@ FILTER_WORDS = {
     "never_here": "kept out of {cat} by your overlay (NEVER_IN)",
     "sounds_like": "sound like something other than {cat}",
     "less_sure": "less surely {cat} than the ones taken first",
+    "another_drum": "kicks with another drum in them",
+    "a_loop": "loops and phrases",
     "folder_says": "in a folder that names another kind of sound",
     "same_patch": "other keys or takes of a patch {cat} has",
     "patch_dropped": "other keys of a patch you rated Drop",
@@ -412,6 +414,10 @@ def describe(reason: str, detail, doc: dict, name_of=lambda sid: str(sid), place
                 else f"it doesn't sound like what {cat} holds")
     if reason == "less_sure":
         return f"it may be {cat}'s, but there were enough hits that surely are"
+    if reason == "another_drum":
+        return "it has another drum in it (treble that goes on after the kick's click), and there were enough kicks without one"
+    if reason == "a_loop":
+        return f"Live tags it a loop and it plays as one (its name says so, or it is hit more than once and stops while it still sounds): not a single {cat} sound"
     if reason == "folder_says":
         return f"its folder says {detail}, which is believed over its name and tags: not {cat}'s"
     if reason == "same_patch":

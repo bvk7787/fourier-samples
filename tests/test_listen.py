@@ -206,6 +206,7 @@ def test_a_vendor_or_pack_name_is_no_folder(monkeypatch):
 
 
 @pytest.mark.parametrize("reason,detail", [("sounds_like", "clap"), ("less_sure", None), ("folder_says", "bass"), ("same_patch", 3),
+                                           ("a_loop", None), ("another_drum", None),
                                            ("patch_dropped", None), ("static", None), ("never_here", None)])
 @pytest.mark.acceptance("A32")
 def test_every_reason_reads_as_a_sentence(reason, detail):
@@ -279,6 +280,60 @@ def test_a_library_that_cant_teach_it_has_no_ear(taught, packs, each, noise):
     assert not _hear(taught, rows, X)[0]
 
 
+@pytest.mark.parametrize("name,tags,first,goes_on,ok", [
+    ("Zorbl Chime 02", ["Loop", "Chime"], False, True, True),       # a one-shot first: Live's tag alone isn't enough
+    ("Zorbl 27", ["Loop", "Lead"], True, False, True),              # over before the file is
+    ("Zorbl 27", ["Loop", "Lead"], True, True, False),
+    ("Zorbl C3", ["Loop", "Lead"], True, True, True),               # a played note
+    ("Zorbl C-03", ["Loop", "Lead"], True, True, True),
+    ("Arp 4 Zorbl", ["Loop", "Lead"], False, False, False),         # its name says so
+    ("Zorbl Pat 155.5bpm", ["Loop", "Lead"], False, False, False),
+    ("Zorbl Arpeggio 3", ["Loop", "Lead"], False, False, False),
+    ("ARP 2600 Zorbl", ["Loop", "Lead"], False, False, True),       # (the synth)
+    ("ARP2600 Zorbl", ["Loop", "Lead"], False, False, True),
+    ("Arp 4 Zorbl", ["Lead"], False, True, True),                   # and Live doesn't
+])
+def test_a_loop_or_a_phrase_is_no_synth(monkeypatch, name, tags, first, goes_on, ok):
+    monkeypatch.setattr(motion, "moving", lambda paths, cat: set(paths))
+    monkeypatch.setattr(motion, "looping", lambda paths: set(paths) if goes_on else set())
+    file = (f"Acme/Qzv/{name}.wav", ("tone", "lead", SURE), dict(ab=tags, loop_first=first))
+    g = gate("SYNTH", [file])
+    L.listen(g)
+    assert bool(g.rec) is ok and (ok or g.why == {"a_loop": {0: None}})
+    g = gate("SYNTH", [(file[0], file[1], {**file[2], "level": "good"})])       # a 3 always passes
+    L.listen(g)
+    assert g.rec
+
+
+@pytest.mark.parametrize("name,ok", [("Zorblchord3", False), ("Zorbl Qchords 13", False), ("Zorbl Harpsichord 3", True),
+                                     ("Zorbl Omnichord", True), ("Zorbl 3", True)])
+def test_a_chord_glued_into_a_name_is_no_synth(monkeypatch, name, ok):
+    monkeypatch.setattr(motion, "moving", lambda paths, cat: set(paths))
+    g = gate("SYNTH", [(f"Acme/Qzv/{name}.wav", ("tone", "lead", SURE), dict(ab=["Lead"]))])
+    L.listen(g)
+    assert bool(g.rec) is ok
+
+
+def test_a_kick_with_another_drum_in_it_comes_last(monkeypatch):
+    files = [(f"Acme/Qzv/k{i}.wav", ("drum", "kick", SURE), dict(incumbent=i == 0)) for i in range(4)] + \
+            [("Acme/Qzv/doubtful.wav", ("drum", "kick", 0.3), {})]
+    asked = []
+    monkeypatch.setattr(motion, "with_another_drum", lambda paths: asked.append(paths) or {"Acme/Qzv/k0.wav"} & set(paths))
+    g = gate("KICKS", files, budget=1)
+    L.listen(g)
+    assert names(g) == ["k1.wav", "k2.wav", "k3.wav"] and g.why["another_drum"] == {0: None}
+    g = gate("KICKS", files, budget=9)              # too few: it fills
+    L.listen(g)
+    assert len(g.rec) == 5
+    files[0][2]["level"] = "good"                   # a 3 always passes, and isn't measured
+    g = gate("KICKS", files, budget=1)
+    L.listen(g)
+    assert "k0.wav" in names(g) and "Acme/Qzv/k0.wav" not in asked[-1]
+    asked.clear()
+    L.listen(gate("SNARES", [("Acme/Qzv/s.wav", ("drum", "snare", SURE), {})]))
+    assert not asked
+
+
 # --- motion ---------------------------------------------------------------------
 
 def test_a_held_tone_sits_still_and_a_swell_or_a_filter_moves(tmp_path, monkeypatch):
@@ -293,6 +348,138 @@ def test_a_held_tone_sits_still_and_a_swell_or_a_filter_moves(tmp_path, monkeypa
     assert motion.moving(paths, "SUB") == set(paths[1:3])
     monkeypatch.setattr(motion, "measure", lambda p: pytest.fail("measured twice"))
     assert motion.moving(paths, "SUB") == set(paths[1:3])
+
+
+def test_the_treble_left_in_a_kick_and_a_file_that_stops_mid_sound(tmp_path, monkeypatch):
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path))
+    sr = 44100
+    t = np.arange(sr) / sr
+    kick = 0.8 * np.sin(2 * np.pi * 55 * t) * np.exp(-t * 8)
+    click = np.random.default_rng(0).normal(0, 0.3, sr)
+    lead_in = np.zeros(sr // 5)                     # (it's measured from where it sounds)
+    for name, y in dict(plain=kick + click * (t < 0.01), hat=kick + click * np.exp(-t * 10) * 0.3, held=0.5 * np.sin(2 * np.pi * 220 * t),
+                        fades=0.5 * np.sin(2 * np.pi * 220 * t) * np.exp(-t * 9)).items():
+        sf.write(tmp_path / f"{name}.wav", np.concatenate([lead_in, y]), sr)
+    sf.write(tmp_path / "short.wav", kick[:1500], sr)
+    p = {n: str(tmp_path / f"{n}.wav") for n in ("plain", "hat", "held", "fades", "short", "gone")}
+    assert motion.with_another_drum([p["plain"], p["hat"], p["short"], p["gone"]]) == {p["hat"]}
+    assert motion.late_treble(p["short"]) == motion.QUIET_DB and motion.late_treble(p["gone"]) is None
+    hits = sum(np.roll(kick, k * sr // 4) * (t >= k / 4) for k in range(4))
+    sf.write(tmp_path / "hits.wav", hits, sr)
+    p["hits"] = str(tmp_path / "hits.wav")
+    assert motion.ending(p["held"])[0] > 0.9 and motion.ending(p["fades"])[0] < 0.05 and motion.ending(p["hits"])[1] == 4
+    assert motion.looping(p.values()) == {p["hits"]}         # one held hit is no loop, still sounding or not
+    monkeypatch.setattr(motion, "late_treble", lambda q: pytest.fail("measured twice"))
+    assert motion.with_another_drum([p["plain"], p["hat"], p["short"]]) == {p["hat"]}
+
+
+def test_the_folder_of_a_rated_file_is_read_once_and_alone(tmp_path, monkeypatch):
+    from fourier.db import session as S
+    from fourier.db.models import Sample
+    from fourier.packs.curate import reach
+    old = (S._engine, S._SessionLocal)
+    S._engine = S._SessionLocal = None
+    try:
+        S.init_db(tmp_path / "t.db")
+        paths = [f"/l/Acme/{f}/Blip {i}.wav" for f in ("Qzv_1", "Qzv_1/Sub", "QzvX1") for i in range(3)]
+        with S.session_scope() as s:
+            for i, p in enumerate(paths):
+                s.add(Sample(id=i + 1, path=p, rel_path=p[3:], filename=os.path.basename(p), duration_s=1.0))
+        assert reach._folder_mates({"/l/Acme/Qzv_1/Blip 1.wav"}) == set(paths[:3])
+        monkeypatch.setattr(reach, "_under_folder", lambda f: pytest.fail("read twice"))
+        assert reach._folder_mates({"/l/Acme/Qzv_1/Blip 2.wav"}) == set(paths[:3])
+    finally:
+        if S._engine is not None:
+            S._engine.dispose()
+        S._engine, S._SessionLocal = old
+        reach._MATES.clear()
+
+
+@pytest.mark.parametrize("attack", [0.002, 0.05, 0.1, 0.2, 0.5])
+def test_a_soft_attack_is_one_hit_and_gated_notes_are_many(tmp_path, attack):
+    sr = 44100
+    t = np.arange(2 * sr) / sr
+    f = str(tmp_path / "a.wav")
+    sf.write(f, 0.5 * np.sin(2 * np.pi * 220 * t) * np.clip(t / attack, 0, 1), sr)
+    assert motion.ending(f)[1] == 1
+    for bpm in (100, 125, 147, 174):
+        for gate in (0.5, 0.65):               # (a gap under 30 ms is too short to hear as one)
+            step = 15 / bpm
+            on = np.clip((t % step) / 0.002, 0, 1) * ((t % step) < gate * step)
+            sf.write(f, 0.5 * np.sin(2 * np.pi * 220 * t) * on, sr)
+            assert abs(motion.ending(f)[1] - np.ceil(2 / step)) <= 1, (bpm, gate)
+
+
+@pytest.mark.parametrize("bad", ["[]", "null", "5", "{", '{"P": 5}', '{"P": [S]}', '{"P": [S, null]}', '{"P": [S, "x"]}', '{"P": [S, 0.9]}',
+                                 '{"P": [S, [0.9]]}'])
+def test_a_cache_another_version_left_or_a_damaged_one_is_measured_again(tmp_path, monkeypatch, bad):
+    import json
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path))
+    f = tmp_path / "a.wav"
+    f.write_bytes(b"x")
+    (tmp_path / "cache" / "ear").mkdir(parents=True)
+    text = bad.replace("P", str(f)).replace("S", json.dumps(motion._stamp(str(f))))
+    for name in ("motion-SUB", "treble-KICKS", "hits-SYNTH"):
+        (tmp_path / "cache" / "ear" / f"{name}.json").write_text(text)
+    monkeypatch.setattr(motion, "measure", lambda p: (9.0, None))
+    monkeypatch.setattr(motion, "ending", lambda p: (0.9, 5))
+    monkeypatch.setattr(motion, "late_treble", lambda p: -10.0)
+    assert motion.moving([str(f)], "SUB") == motion.looping([str(f)]) == {str(f)}
+    if "0.9]}" not in bad or "[0.9]" in bad:        # (a lone number is what the kicks' cache holds)
+        assert motion.with_another_drum([str(f)]) == {str(f)}
+
+
+def test_a_kick_with_another_drum_is_the_last_to_come_back():
+    files = [("Acme/Qzv/k.wav", ("drum", "kick", SURE), {})] + [(f"Acme/Qzv/d{i}.wav", ("drum", "kick", 0.3), {}) for i in range(6)] + \
+            [("Acme/Qzv/mixed.wav", ("drum", "kick", SURE), dict(incumbent=True))]
+    g = gate("KICKS", files, budget=0.4, floor=7)
+    g.cfg["budget"] = 1
+    with pytest.MonkeyPatch.context() as m:
+        m.setattr(L, "DRUM_POOL", 1.0)
+        m.setattr(motion, "with_another_drum", lambda paths: {"Acme/Qzv/mixed.wav"})
+        L.listen(g)
+    assert len(g.rec) == 7 and "mixed.wav" not in names(g)
+
+
+@pytest.mark.parametrize("classes,tags,first", [(["Loop", "OneShot"], ["Loop"], True), (["OneShot", "Loop"], ["Loop"], False),
+                                                (None, ["Loop"], False), (["OneShot"], [], None)])
+def test_the_record_says_whether_sononym_calls_it_a_loop_first(classes, tags, first):
+    from fourier.metadata.rows import CANDIDATE_FIELDS
+    from fourier.packs.curate.gate import _mkrec
+    r = SimpleNamespace(**{**{f: None for f in CANDIDATE_FIELDS}, **dict(id=1, filename="Zorbl 27.wav", rel_path="Acme/Qzv/Zorbl 27.wav",
+                                                                         duration_s=2.0, classes=classes, ableton_tags=tags)})
+    assert _mkrec(r, "Acme/Qzv", r.rel_path, "SYNTH", None, {1: 0}).get("loop_first") == first
+
+
+def test_a_2_counts_against_its_whole_patch(tmp_path, monkeypatch):
+    from fourier.packs import ratings as R
+    from fourier.packs.curate import reach
+    from fourier.packs.curate.reach import _patch_leans
+    monkeypatch.setattr(R, "leans", lambda s=None: {f"Acme/Qzv/{n}.wav": v for n, v in said.items()})
+    monkeypatch.setattr(R, "keep_pins", lambda s=None: {})
+    monkeypatch.setattr(R, "levels", lambda s=None: {})
+
+    def against(category, *names):
+        rec = [dict(path=f"Acme/Qzv/{x}.wav", **own.get(x, {})) for x in names]
+        return [n for n in names if f"Acme/Qzv/{n}.wav" in _patch_leans(rec, category)]
+    own: dict = {}
+    said = {"60 Zorbl Lead C3": -1}
+    assert against("SYNTH", "60 Zorbl Lead C3_0001", "72 Zorbl Lead C4", "60 Glim Lead C3") == ["60 Zorbl Lead C3_0001", "72 Zorbl Lead C4"]
+    said["48 Zorbl Lead C2"] = 1                    # you also liked a key of it: no say
+    assert against("SYNTH", "60 Zorbl Lead C3_0001") == []
+    said = {"Warm Stab Cmaj": -1, "Kit C 04": -1, "Plonk 1": -1}
+    assert against("STABS", "Warm Stab Fmaj", "Kit C 05", "Plonk 2") == ["Warm Stab Fmaj"]      # numbers are other sounds
+    said = {"BD Zorbl C1": -1}
+    assert against("KICKS", "BD Zorbl D1") == [] and against("SUB", "BD Zorbl D1") == ["BD Zorbl D1"]
+    said = {"Zorbl Lead C3": -1}
+    own = {"Zorbl Lead C4": dict(level="fine")}     # one with a rating of its own keeps it
+    assert against("SYNTH", "Zorbl Lead C4", "Zorbl Lead D4") == ["Zorbl Lead D4"]
+    own = {"Zorbl Lead C4": dict(level="good")}     # a copy of it is rated 3: you like a key of this patch
+    assert against("SYNTH", "Zorbl Lead C4", "Zorbl Lead D4") == []
+    own, said = {}, {"Blip 24": -1}                 # part of a numbered series looks like keys, the whole folder doesn't
+    assert against("WAVES", "Blip 21", "Blip 33") == []
+    monkeypatch.setattr(reach, "_folder_mates", lambda paths: {f"Acme/Qzv/Blip {i:02d}.wav" for i in range(1, 41)})
+    assert against("BLIPS", "Blip 21", "Blip 33") == []
 
 
 def test_an_earlier_pick_just_past_a_mark_stays_and_a_new_one_doesnt():
