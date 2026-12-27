@@ -191,7 +191,8 @@ kits:                                   # in stick order: 01_DUSTY, 02_...
   order: four takes on a four-hit bar would put the same take on the same beat each time. A kit
   that can't be made stops the render with the reason, and the last render stays.
 - **How it sounds.** One gain a piece, never one a take; hats sit under the snare by how loud
-  they sound, and every kit is trimmed to one loudness. A kick, snare or closed hat that rings
+  they sound, and every kit is trimmed to one loudness (one whose
+  peaks leave no room stays quieter, and the render says by how much). A kick, snare or closed hat that rings
   long is shortened.
 - **Kits stay as you know them.** `samples_ii.kits.json` beside the device path locks keeps each
   kit's takes when the library grows. A piece is picked again only when its source in the recipe,
@@ -201,7 +202,7 @@ kits:                                   # in stick order: 01_DUSTY, 02_...
   `multi_sample_locked` and channel 4's mute source to channel 3, pack the folders on the
   computer, then copy them to the stick. Pack where the render is, or on a copy; a later render
   stops rather than delete a folder you packed, until you move it. `multi_sample_locked` isn't the default: without it the
-  five channels play the first five files, all kicks. Before you copy a kit whose takes changed,
+  five channels play the folder's first five files, kicks first. Before you copy a kit whose takes changed,
   delete its folder on the stick, or the module can keep playing its old packed file.
 
 It holds nothing of the master, so leave it out of `devices`; `--release`, `--check` and

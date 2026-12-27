@@ -521,6 +521,10 @@ def _check_out_dir(base: Path, master: Path):
     if b.exists() and any(b.iterdir()) and not (b / RENDER_MARKER).exists():
         raise RuntimeError(f"{base} is not empty and isn't a Fourier render (no {RENDER_MARKER}); "
                            f"refusing to delete it. Remove it yourself or pick another --out")
+    # a kits render (packs/samples_ii.py) is where its maker's app packs the folders
+    if (read_render_marker(b) or {}).get("kits") and (why := render_problem(b)):
+        raise RuntimeError(f"{why}. Rendering again would delete that, such as folders Samples II "
+                           f"Manager packed: move {base} somewhere else, then render again")
 
 
 def _render_fmt(device) -> dict:

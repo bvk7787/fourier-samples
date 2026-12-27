@@ -382,6 +382,9 @@ def _open_render(s: _Sync) -> None:
         dev = DeviceLoader().load(device_id)
     except Exception as e:
         _stop(str(e))
+    if dev.kit_folders:
+        _stop(f"{device_id} isn't synced: its folders are packed in the maker's Samples II Manager, "
+              f"then copied to the stick by hand (docs/usage.md, \"Samples II kits\").")
     again = " ".join(shlex.quote(x) for x in ["fourier", "sync", device_id, volume]
                      + (["--from", render_dir] if render_dir else []) + (["--delete"] if delete else [])
                      + (["--preview"] if preview else []))

@@ -140,7 +140,9 @@ def load_recipe(path=None) -> dict[str, dict]:
     for kit in kits:
         name = kit.get("name") if isinstance(kit, dict) else None
         if not isinstance(name, str) or not re.fullmatch(r"[A-Z0-9][A-Z0-9-]{0,15}", name):
-            raise RecipeError(f"{path}: kit name {name!r}: 1 to 16 capitals, digits or dashes")
+            raise RecipeError(f"{path}: kit name {name!r}: 1 to 16 capitals, digits or dashes"
+                              + (f"; a name of digits needs quotes, \"{name}\""
+                                 if isinstance(name, int) else ""))
         where = f"{path}: {name}"
         if name in out:
             raise RecipeError(f"{where}: two kits have this name")
@@ -214,7 +216,11 @@ def _locked(rec: dict, value, roots) -> tuple[list[Take] | None, str]:
         path = next((q for r in roots if os.path.isfile(q := os.path.join(r, t["file"]))), None)
         if path is None:
             return None, f"{t['file']} is gone"
-        if content_hash(path) != t["hash"]:
+        now = content_hash(path)
+        if now is None:
+            raise RuntimeError(f"{path} can't be read, and a kit you know uses it: the kits and "
+                               f"their lock stay as they are until it can")
+        if now != t["hash"]:
             return None, f"{t['file']} changed"
         out.append(Take(path, t["at"], t["length"]))
     return out, ""
@@ -241,7 +247,10 @@ def _piece(kit: dict, piece: str, roots, rec: dict | None):
     if rec:
         takes, why = _locked(rec, kit[piece], roots)
         if takes:
-            R.load(takes, piece, rec["side"])
+            _side, bad = R.load(takes, piece, rec["side"])
+            if bad:
+                raise RuntimeError(f"{bad[0]}, and a kit you know uses it: the kits and their lock "
+                                   f"stay as they are until it can be read")
             R.shorten(takes, piece, strict)
             return takes, rec["side"], None, notes      # a kit you know: the rules had their say
         notes.append(f"{piece}: picked again, {why}")
@@ -278,8 +287,9 @@ def _problem(piece: str, takes: list[Take]) -> str | None:
     return None
 
 
-def _gains(sets: dict[str, list[Take]]) -> dict[str, float]:
-    """dB for each piece: one gain a piece, then the kit's trim on all of them."""
+def _gains(sets: dict[str, list[Take]]) -> tuple[dict[str, float], float]:
+    """(dB for each piece, one gain a piece with the kit's trim in it; the dB the kit stays under
+    KIT_DB because its peaks would pass the limiter's LIMIT_MAX)."""
     mid = lambda p, f: float(np.median([f(t.audio) for t in sets[p]]))
     heard = lambda m: R.level(R.weighted(m))
     peak = lambda p: float(R.db(max(np.abs(t.audio).max() for t in sets[p])))
@@ -292,8 +302,8 @@ def _gains(sets: dict[str, list[Take]]) -> dict[str, float]:
     energy = sum(HITS[p] * np.median([(R.weighted(t.audio) ** 2).sum() for t in sets[p]])
                  * 10 ** (gain[p] / 10) for p in PIECES) / (4 * 60 / BPM * SR)
     trim = KIT_DB - 10 * np.log10(energy)
-    trim -= max(0.0, max(peak(p) + gain[p] for p in PIECES) + trim - top)
-    return {p: g + float(trim) for p, g in gain.items()}
+    under_by = max(0.0, max(peak(p) + gain[p] for p in PIECES) + trim - top)
+    return {p: g + float(trim) - under_by for p, g in gain.items()}, float(under_by)
 
 
 def build_kit(name: str, kit: dict, roots, dest: Path, rec: dict | None = None):
@@ -314,7 +324,9 @@ def build_kit(name: str, kit: dict, roots, dest: Path, rec: dict | None = None):
                                          length=t.length) for t in takes])
     if problems:
         return record, notes, problems
-    gain = _gains(sets)
+    gain, quiet = _gains(sets)
+    if quiet >= 1:
+        notes.append(f"{quiet:.1f} dB quieter than the other kits: its peaks leave no more room")
     dest.mkdir(parents=True)
     for ch, piece in enumerate(PIECES, 1):
         for i, t in enumerate(sets[piece], 1):
@@ -346,8 +358,8 @@ def kit_problems(folder: Path) -> list[str]:
 def render(device, out_dir, log=print, lock_dir=None, recipe=None) -> dict:
     """Every kit of the recipe into out_dir, put in place only when all of them passed; then
     the kits lock is saved. The summary dict a render returns."""
-    from .render import (RENDER_MARKER, _check_out_dir, put_render_in_place, render_problem,
-                         start_render_folder, write_render_marker)
+    from .render import (_check_out_dir, put_render_in_place, start_render_folder,
+                         write_render_marker)
     kits = load_recipe(recipe)
     roots = [str(r) for r in places.library_roots()]
     if away := [r for r in roots if not Path(r).is_dir()]:
@@ -360,9 +372,6 @@ def render(device, out_dir, log=print, lock_dir=None, recipe=None) -> dict:
     base = device.render_folder(out_dir)
     for r in roots:
         _check_out_dir(base, Path(r))
-    if (base / RENDER_MARKER).is_file() and (why := render_problem(base)):
-        raise RuntimeError(f"{why}. Rendering again would delete that, such as folders Samples II "
-                           f"Manager packed: move {base} somewhere else, then render again")
     stage = start_render_folder(base, device.device_id, log)
     lock, bad, files = dict(old), [], 0
     try:
@@ -373,17 +382,18 @@ def render(device, out_dir, log=print, lock_dir=None, recipe=None) -> dict:
                 lock[name] = rec
                 n = len(list((stage / folder).glob("*.wav")))
                 files += n
-                log(f"  {folder}: {n} takes{'' if notes or name not in old else ', as locked'}")
+                log(f"  {folder}: {n} takes{', as locked' if name in old and not any('picked again' in x for x in notes) else ''}")
             for line in notes:
                 log(f"    {line}")
             bad += problems
         if bad:
             raise RuntimeError("the kits weren't rendered, and the previous render stays: "
                                + "; ".join(bad))
-        write_render_marker(stage, device.device_id, kits=list(kits))
-        # saved first: a stop before the move leaves the last render beside a lock of these
-        # picks, and the next render makes them; the other way round they'd be lost
+        _check_out_dir(base, Path(roots[0]))        # packed while this ran: it stays
+        # the lock first, then the marker that makes the stage a finished render: a stop leaves
+        # the last render beside a lock of these picks, and the next render makes them
         saved = save_lock(device.device_id, lock, lock_dir)
+        write_render_marker(stage, device.device_id, kits=list(kits))
         put_render_in_place(stage, base)
     except BaseException:
         shutil.rmtree(stage, ignore_errors=True)

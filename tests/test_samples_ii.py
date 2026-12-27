@@ -316,3 +316,156 @@ def test_a_source_outside_the_library_is_refused(rig, path):
     rig.write(dict(KIT, name="ACME", kick=path))
     with pytest.raises(S.RecipeError, match="under your library folder"):
         rig.render()
+
+
+def test_a_folder_packed_while_a_render_runs_stays(rig, monkeypatch):
+    rig.render()
+    real, packed = S.build_kit, rig.out / "01_ACME" / "CH1.multi2"
+
+    def build(*a, **k):
+        packed.write_bytes(b"packed")
+        return real(*a, **k)
+    monkeypatch.setattr(S, "build_kit", build)
+    with pytest.raises(RuntimeError, match="1 added .*CH1.multi2"):
+        rig.render()
+    assert packed.read_bytes() == b"packed"
+
+
+def test_another_device_never_renders_over_a_packed_folder(rig, tmp_path):
+    from fourier.packs.render import _check_out_dir
+    rig.render()
+    _check_out_dir(rig.out, tmp_path / "master")            # untouched: it can go
+    (rig.out / "01_ACME" / "CH1.multi2").write_bytes(b"packed")
+    with pytest.raises(RuntimeError, match="1 added"):
+        _check_out_dir(rig.out, tmp_path / "master")
+
+
+def test_a_known_take_that_cannot_be_read_stops_and_keeps_the_lock(rig, monkeypatch):
+    rig.render()
+    lock = S.lock_path("samples_ii").read_bytes()
+    monkeypatch.setattr(S, "content_hash", lambda p: None)
+    with pytest.raises(RuntimeError, match="can't be read, and a kit you know uses it"):
+        rig.render()
+    assert S.lock_path("samples_ii").read_bytes() == lock
+
+
+def test_the_lock_is_saved_before_the_render_counts_as_finished(rig, monkeypatch):
+    from fourier.packs import render as RD
+    seen = []
+    monkeypatch.setattr(RD, "write_render_marker", lambda *a, **k: (
+        seen.append(S.lock_path("samples_ii").is_file()), (_ for _ in ()).throw(KeyboardInterrupt))[0])
+    with pytest.raises(KeyboardInterrupt):
+        rig.render()
+    assert seen == [True] and not rig.out.exists()
+
+
+def test_sync_says_the_folders_are_copied_by_hand(rig, tmp_path):
+    r = CliRunner().invoke(main, ["sync", "samples_ii", str(tmp_path), "--dry-run"])
+    assert r.exit_code == 1 and "copied to the stick by hand" in " ".join(r.output.split())
+
+
+# --- each rule on its own ---------------------------------------------------------------------
+
+def _set(*hits):
+    out = [R.Take(f"/x/{i}.wav") for i in range(len(hits))]
+    for t, y in zip(out, hits):
+        t.audio = y
+    return out
+
+
+def _chosen(takes, piece, **kw):
+    return [int(t.label.split(".")[0]) for t in R.choose(takes, piece, **kw)[0]]
+
+
+def _snare(i, f=200, amp=.5, noise=.05, decay=.05):
+    return hit(f, amp, decay, noise, 200 + i)
+
+
+def test_a_snares_note_decides_only_while_the_rule_is_on():
+    takes = _set(*[_snare(i) for i in range(6)], _snare(6, f=215), _snare(7, f=215))
+    assert not {6, 7} & set(_chosen(takes, "snare"))
+    assert {6, 7} & set(_chosen(takes, "snare", snare_rules=False))
+
+
+@pytest.mark.parametrize("piece,f", [("kick", 55), ("snare", 200)])
+def test_takes_far_apart_in_level_are_never_mixed_and_the_loud_ones_win(piece, f):
+    takes = _set(*[_snare(i, f, .15) for i in range(5)], *[_snare(i, f, .5) for i in range(5, 10)])
+    assert _chosen(takes, piece) == [5, 6, 7, 8, 9]
+
+
+def test_a_take_of_another_tone_is_left_out():
+    takes = _set(*[_snare(i) for i in range(6)], _snare(6, noise=1.2, amp=.3))
+    assert abs(R.level(takes[6].audio) - R.level(takes[0].audio)) < 4       # its level fits
+    assert 6 not in _chosen(takes, "snare", snare_rules=False)
+
+
+def test_a_half_open_hat_is_no_closed_one():
+    shut = [hit(6000, .2, .02, 1, i) for i in range(5)]
+    takes = _set(*shut, *[hit(6000, .2, .16, 1, 50 + i) for i in range(2)])
+    got, said = R.choose(takes, "hat")
+    assert "2 half open" in said and len(got) == 5
+
+
+def test_a_set_is_always_an_odd_number():
+    assert [len(_chosen(_set(*[_snare(i) for i in range(n)]), "snare")) for n in (5, 6, 7, 8)] == [5, 5, 7, 7]
+
+
+def test_the_limiter_touches_only_the_peak():
+    y = .3 * np.sin(np.arange(SR) * .05)
+    y[20000:20010] = 1.2
+    z, over = R.limit(y)
+    assert 2.4 < over < 2.7 and np.abs(z).max() <= 10 ** (R.CEILING_DB / 20) + 1e-9
+    assert np.array_equal(z[:19000], y[:19000]) and np.allclose(z[24000:], y[24000:], atol=1e-4)
+    assert R.limit(.5 * y)[1] == 0
+
+
+def _kit_db(sets, gain):
+    e = sum(S.HITS[p] * np.median([(R.weighted(t.audio * 10 ** (gain[p] / 20)) ** 2).sum() for t in sets[p]])
+            for p in S.PIECES) / (4 * 60 / S.BPM * SR)
+    return 10 * np.log10(e)
+
+
+def test_a_kit_is_trimmed_to_its_loudness_or_says_how_far_under():
+    long = dict(kick=_set(_snare(0, 55, decay=.12)), snare=_set(_snare(1, noise=.3, decay=.12)),
+                hat=_set(hit(6000, .1, .03, 1, 2)), open=_set(hit(6000, .1, .2, 1, 3)),
+                ride=_set(hit(4000, .1, .3, 1, 4)))
+    gain, under = S._gains(long)
+    assert under == 0 and abs(_kit_db(long, gain) - S.KIT_DB) < .05
+    click = dict(long, snare=_set(_snare(1, decay=.002)), kick=_set(_snare(0, 55, decay=.006)))
+    gain, under = S._gains(click)
+    assert under > 1 and abs(_kit_db(click, gain) + under - S.KIT_DB) < .05
+
+
+@pytest.mark.parametrize("before", [np.zeros(8820), .004 * np.random.default_rng(1).standard_normal(8820)],
+                         ids=["silence", "noise"])
+def test_a_hit_that_starts_late_is_found(rig, before):
+    x = hit(200, .53, .03, .4, 13)
+    put(rig.folder / "Late.wav", np.concatenate([before, x]))
+    t = [R.Take(str(rig.folder / "Late.wav"))]
+    R.load(t, "snare")
+    assert np.argmax(np.abs(t[0].audio) > .1 * np.abs(t[0].audio).max()) <= 50
+    assert abs(R.level(t[0].audio) - R.level(x)) < .3
+
+
+def test_takes_silent_on_the_sets_side_or_too_short_are_left_out(tmp_path):
+    y = hit(200, .5, .03, .4, 1)
+    for n, x in (("a", np.stack([y, 0 * y], 1)), ("b", np.stack([y, 0 * y], 1)),
+                 ("c", np.stack([0 * y, .5 * y], 1)), ("d", y[:15])):
+        put(tmp_path / f"{n}.wav", x)
+    takes = [R.Take(str(tmp_path / f"{n}.wav")) for n in "abcd"]
+    side, said = R.load(takes, "snare")
+    assert side == 0 and [t.label for t in takes] == ["a.wav", "b.wav"]
+    assert sorted(x.split(":")[0] for x in said) == ["c.wav", "d.wav"]
+
+
+def test_a_recording_that_starts_on_a_hit_gives_that_one_too(tmp_path):
+    gap = np.zeros(int(.5 * SR))
+    put(tmp_path / "L.wav", np.concatenate([np.concatenate([hit(200, .5, .03, .4, i), gap]) for i in range(4)]))
+    assert len(R.find_hits(str(tmp_path / "L.wav"), "snare")) == 4
+
+
+def test_a_kit_named_with_a_bare_number_says_to_quote_it(tmp_path):
+    p = tmp_path / "r.yaml"
+    p.write_text("kits: [{name: 808}]")
+    with pytest.raises(S.RecipeError, match='needs quotes, "808"'):
+        S.load_recipe(p)

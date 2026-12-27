@@ -41,6 +41,7 @@ FADE_S = {"kick": 0.15, "snare": 0.1, "hat": 0.08}                      # a cymb
 RING = {"kick": (0.30, 0.25), "snare": (0.25, 0.18), "hat": (0.30, 0.30)}
 #                                 seconds to fall 30 dB: the most, and what a longer one is cut to
 HAT_OPEN = 0.45                 # a closed hat ringing longer is a half-open one
+SHORT = 882                     # samples, 20 ms
 SILENT = 1e-3                   # a peak under -60 dBFS is no hit
 MONO_LOSS = 1.5                 # dB an average of two sides may cancel
 CEILING_DB, LIMIT_MAX = -1.0, 3.0       # dBFS peak, and the most dB a peak is turned down to it
@@ -155,8 +156,8 @@ def find_hits(path: str, piece: str, within: float = 6, time=(0, 9e9), spacing=(
     if not k:
         return []
     e, dt = a[: k * n].reshape(k, n).max(1), n / sr
-    on: list[int] = []
-    last = -9.0
+    on = [0] if e[:8].max() > .004 else []                  # one at the very start
+    last = 0.0 if on else -9.0
     for i in range(8, k):
         if (e[i] > .004 and i * dt - last > .05
                 and e[i] > 3 * e[max(0, i - 24): max(1, i - 2)].max()):
@@ -174,6 +175,9 @@ def find_hits(path: str, piece: str, within: float = 6, time=(0, 9e9), spacing=(
 
 def _trim(m, piece: str):
     e = np.abs(m)
+    if e[: int(.15 * SR)].max() < .1 * e.max():             # silence or room noise before the hit
+        m = m[max(0, int(np.argmax(e > .1 * e.max())) - 88):]
+        e = np.abs(m)
     peak = int(np.argmax(e[: int(.15 * SR)]))
     first = int(np.where(e[: peak + 1] > .1 * e[peak])[0][0])
     m = m[max(0, first - 44):].copy()                       # 1 ms before the hit
@@ -202,13 +206,16 @@ def load(takes: list[Take], piece: str, side: int | None | str = "measure"
         except (RuntimeError, OSError) as e:        # soundfile's LibsndfileError is a RuntimeError
             said.append(f"{t.label}: can't be read ({e})")
             continue
-        if not len(x) or np.abs(x).max() < SILENT:
+        if len(x) < SHORT:
+            said.append(f"{t.label}: too short for a hit")
+            continue
+        if np.abs(x).max() < SILENT:
             said.append(f"{t.label}: silent")
             continue
         kept.append(t)
         xs.append(x)
-    takes[:] = kept
     if not kept:
+        takes.clear()
         return None, said
     if side == "measure":
         loss = [10 * np.log10((x.mean(1) ** 2).mean() / ((x ** 2).mean() + 1e-14) + 1e-14)
@@ -217,8 +224,14 @@ def load(takes: list[Take], piece: str, side: int | None | str = "measure"
         if min(loss) < -MONO_LOSS:
             wide = [x for x in xs if x.shape[1] > 1]
             side = int(np.argmax(sum((x[:, :2] ** 2).mean(0) for x in wide)))
+    takes.clear()
     for t, x in zip(kept, xs):
-        t.audio = _trim(x.mean(1) if side is None else x[:, min(int(side), x.shape[1] - 1)], piece)
+        m = x.mean(1) if side is None else x[:, min(int(side), x.shape[1] - 1)]
+        if np.abs(m).max() < SILENT:
+            said.append(f"{t.label}: silent on the side its set is read from")
+            continue
+        t.audio = _trim(m, piece)
+        takes.append(t)
     return None if side is None else int(side), said
 
 
