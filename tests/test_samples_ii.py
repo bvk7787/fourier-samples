@@ -139,7 +139,7 @@ def test_a_snare_on_another_note_is_left_out_unless_the_kit_says(rig):
     rig.render()
     assert "Snare 3.wav" not in rig.takes("snare")
     pool = [R.Take(str(p)) for p in sorted(rig.folder.glob("Snare *.wav"))]
-    R.load(pool, "snare")
+    assert R.load(pool, "snare") == (None, [])
     notes = [round(R.snare_note(t.audio)) for t in pool]
     assert max(notes) / min(notes) > 1.1
 
@@ -243,3 +243,76 @@ def test_verify_renders_no_master_for_it(rig, tmp_path):
     from fourier.packs.verify.device import render_scratch
     got = list(render_scratch(tmp_path / "no master", ["samples_ii"]))
     assert len(got) == 1 and "your recipe" in str(got[0])
+
+
+def test_a_render_never_deletes_what_was_packed_in_the_last_one(rig):
+    rig.render()
+    lock = S.lock_path("samples_ii").read_bytes()
+    packed = rig.out / "01_ACME" / "CH1.multi2"
+    packed.write_bytes(b"packed")
+    with pytest.raises(RuntimeError, match="1 added .*01_ACME/CH1.multi2.*move "):
+        rig.render()
+    assert packed.read_bytes() == b"packed" and S.lock_path("samples_ii").read_bytes() == lock
+    packed.unlink()
+    (rig.out / "01_ACME" / "1_01_kick.wav").unlink()            # moved into a packed channel's folder
+    with pytest.raises(RuntimeError, match="changed after it was rendered: 1 missing"):
+        rig.render()
+
+
+def test_a_stop_as_the_render_is_put_in_place_keeps_the_picks(rig, monkeypatch):
+    from fourier.packs import render as RD
+    real = RD.put_render_in_place
+    monkeypatch.setattr(RD, "put_render_in_place", lambda *a, **k: (_ for _ in ()).throw(KeyboardInterrupt))
+    with pytest.raises(KeyboardInterrupt):
+        rig.render()
+    picks = S.load_lock("samples_ii")
+    monkeypatch.setattr(RD, "put_render_in_place", real)
+    for i in range(8):
+        put(rig.folder / f"Snare 9{i}.wav", hit(200, .9 + .005 * i, .03, .4, 60 + i))
+    rig.render()
+    assert picks["ACME"] and S.load_lock("samples_ii") == picks
+
+
+def test_another_devices_unsaved_lock_in_the_folder_is_settled_first(rig, monkeypatch):
+    from fourier.packs import render as RD
+    order = []
+    monkeypatch.setattr(RD, "settle_lock", lambda *a, **k: order.append("settle"))
+    monkeypatch.setattr(S, "render", lambda *a, **k: order.append("render"))
+    RD.render_device("samples_ii", None, rig.out, log=lambda m: None)
+    assert order == ["settle", "render"]
+
+
+def test_a_library_folder_that_is_not_mounted_stops_the_render(rig, tmp_path, monkeypatch):
+    rig.render()
+    monkeypatch.setattr(places, "library_roots", lambda: [rig.library, tmp_path / "Drive"])
+    with pytest.raises(RuntimeError, match="Drive isn't there: mount it"):
+        rig.render()
+
+
+def test_a_silent_or_broken_file_is_left_out_and_named(rig):
+    put(rig.folder / "Snare 8.wav", np.zeros(SR // 2))
+    (rig.folder / "Snare 9.wav").write_bytes(b"not audio")
+    _r, said = rig.render()
+    assert "left out Snare 8.wav: silent" in said and "left out Snare 9.wav: can't be read" in said
+
+
+def test_mono_and_phase_flipped_stereo_takes_make_one_set(rig):
+    for i in range(4):
+        y, _sr = sf.read(str(rig.folder / f"Snare {i}.wav"))
+        sf.write(str(rig.folder / f"Snare {i}.wav"), np.stack([-.9 * y, y], 1), SR, subtype="PCM_24")
+    rig.render()
+    assert S.load_lock("samples_ii")["ACME"]["snare"]["side"] == 1
+
+
+def test_numbered_round_robins_are_no_copies(rig):
+    for i in range(8):
+        os.rename(rig.folder / f"Snare {i}.wav", rig.folder / f"Snare 1-{i}.wav")
+    rig.render()
+    assert len(rig.takes("snare")) == 7
+
+
+@pytest.mark.parametrize("path", ["/Volumes/X/Kick*.wav", "../Kick*.wav", "~/Kick*.wav"])
+def test_a_source_outside_the_library_is_refused(rig, path):
+    rig.write(dict(KIT, name="ACME", kick=path))
+    with pytest.raises(S.RecipeError, match="under your library folder"):
+        rig.render()

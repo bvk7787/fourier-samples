@@ -21,7 +21,7 @@ is yours alone: it names your packs, so the package ships none (docs/usage.md ha
         # snare_rules: false            # skips the snare's pitch and ring rules, for a kit you
         #                               # approved without them
 
-A file pattern leaves out "name 17-1.wav", the copies some hosts make of "name 17.wav". A long
+A file pattern leaves out "name 17-1.wav" beside a "name 17.wav", the copies some hosts make. A long
 recording's keys are take_rules.find_hits's. take_rules picks each piece's takes and shapes
 them; here each piece gets one gain (KICK_DB, SNARE_DB, and the cymbals by how loud they sound
 under the snare) and each kit one trim to KIT_DB, so kits swap without a jump. A kit that
@@ -29,9 +29,12 @@ breaks a rule stops the render with the reason, and the previous render stays.
 
 The kits lock, <lock folder>/samples_ii.kits.json beside the device path locks, records every
 take by its library path, content hash and place in the file, so a kit you know keeps its takes
-when the library grows or a rule changes. A render reads it and, once in place, saves it. A
-piece is picked again, and the render says so, when a take's file changed or left the library,
+when the library grows or a rule changes. A render reads it, and saves it once every kit has
+passed, just before it's put in place. A piece is picked again, and the render says so, when a take's file changed or left the library,
 or its source in the recipe did.
+
+A render never replaces one whose files were added to or changed: the maker's app packs its
+folders where they are.
 
 The render is copied by hand (load: copy): the maker's Samples II Manager packs the folders on
 the computer first, so nothing here syncs a stick or writes settings.txt.
@@ -63,7 +66,7 @@ KIT_KEYS = {"name", "beat", "snare_rules", *PIECES}
 SOURCE_KEYS = {"file", "within", "time", "spacing"}
 MAX_KITS = 49                   # the folders the module steps through, beside the root
 PATH_MAX = 50                   # folder and file name together (v1.5 manual, PDF p.8)
-COPY = re.compile(r"\d-\d+\.wav$", re.I)        # "name 17-1.wav", a copy of "name 17.wav"
+COPY = re.compile(r"(\d)-\d+(\.wav)$", re.I)    # "name 17-1.wav", beside its "name 17.wav"
 
 KICK_DB, SNARE_DB = -17.0, -18.0        # dBFS RMS over a hit's first 120 ms, before the kit's trim
 UNDER_SNARE = {"hat": -12.0, "open": -11.0, "ride": -13.0}      # dB under it, K-weighted
@@ -91,12 +94,18 @@ def recipe_path() -> Path:
     found = next((p for p in recipe_places() if p.is_file()), None)
     if found:
         return found
-    want = next(iter(recipe_places()[-1:]), USER_DEVICES_DIR.parent / RECIPE)
-    raise RecipeError(f"no kits to build: write a recipe in {want} (docs/usage.md, "
+    mine = recipe_places()
+    where = str(mine[-1]) if mine else (f"{USER_DEVICES_DIR.parent / RECIPE}, read once "
+                                        f"FOURIER_DEVICES isn't none")
+    raise RecipeError(f"no kits to build: write a recipe in {where} (docs/usage.md, "
                       f"\"Samples II kits\", has an example)")
 
 
 def _check_source(where: str, src) -> None:
+    path = src.get("file") if isinstance(src, dict) else src
+    if isinstance(path, str) and (path.startswith(("/", "~")) or ".." in path.split("/")):
+        raise RecipeError(f"{where}: {path}: give a path under your library folder, such as "
+                          f"\"Vendor/Pack/Kick*.wav\"")
     if isinstance(src, str) and src.strip():
         return
     if not isinstance(src, dict) or not isinstance(src.get("file"), str) or set(src) - SOURCE_KEYS:
@@ -218,7 +227,8 @@ def _pool(src, piece: str, roots) -> list[Take]:
     for root in roots:
         if isinstance(src, str):
             found = sorted(glob.glob(os.path.join(glob.escape(str(root)), src), recursive=True))
-            if got := [Take(p) for p in found if os.path.isfile(p) and not COPY.search(p)]:
+            if got := [Take(p) for p in found if os.path.isfile(p)
+                       and not (COPY.search(p) and os.path.isfile(COPY.sub(r"\1\2", p)))]:
                 return got
         elif os.path.isfile(p := os.path.join(root, src["file"])):
             return R.find_hits(p, piece, **{k: v for k, v in src.items() if k != "file"})
@@ -242,7 +252,10 @@ def _piece(kit: dict, piece: str, roots, rec: dict | None):
         pool = _pool(src, piece, roots)
         if not pool:
             continue
-        s = R.load(pool, piece)
+        s, skipped = R.load(pool, piece)
+        notes += [f"{piece}: left out {x}" for x in skipped]
+        if not pool:
+            continue
         got, _said = R.choose(pool, piece, strict)
         R.shorten(got, piece, strict)
         wrong = _problem(piece, got)
@@ -333,17 +346,23 @@ def kit_problems(folder: Path) -> list[str]:
 def render(device, out_dir, log=print, lock_dir=None, recipe=None) -> dict:
     """Every kit of the recipe into out_dir, put in place only when all of them passed; then
     the kits lock is saved. The summary dict a render returns."""
-    from .render import (_check_out_dir, put_render_in_place, start_render_folder,
-                         write_render_marker)
+    from .render import (RENDER_MARKER, _check_out_dir, put_render_in_place, render_problem,
+                         start_render_folder, write_render_marker)
     kits = load_recipe(recipe)
-    roots = [str(r) for r in places.library_roots() if Path(r).is_dir()]
+    roots = [str(r) for r in places.library_roots()]
+    if away := [r for r in roots if not Path(r).is_dir()]:
+        raise RuntimeError(f"library folder {away[0]} isn't there: mount it first, or a kit you "
+                           f"know would be picked again without it")
     if not roots:
-        raise RuntimeError("no library folder to read the kits' takes from: fourier.toml's library "
-                           "folders are missing or not mounted")
+        raise RuntimeError("no library folder to read the kits' takes from: set `library` in "
+                           "fourier.toml")
     old = load_lock(device.device_id, lock_dir)
     base = device.render_folder(out_dir)
     for r in roots:
         _check_out_dir(base, Path(r))
+    if (base / RENDER_MARKER).is_file() and (why := render_problem(base)):
+        raise RuntimeError(f"{why}. Rendering again would delete that, such as folders Samples II "
+                           f"Manager packed: move {base} somewhere else, then render again")
     stage = start_render_folder(base, device.device_id, log)
     lock, bad, files = dict(old), [], 0
     try:
@@ -362,14 +381,15 @@ def render(device, out_dir, log=print, lock_dir=None, recipe=None) -> dict:
             raise RuntimeError("the kits weren't rendered, and the previous render stays: "
                                + "; ".join(bad))
         write_render_marker(stage, device.device_id, kits=list(kits))
-        saved: list[Path] = []
-        put_render_in_place(stage, base, moved=lambda: saved.append(
-            save_lock(device.device_id, lock, lock_dir)))
+        # saved first: a stop before the move leaves the last render beside a lock of these
+        # picks, and the next render makes them; the other way round they'd be lost
+        saved = save_lock(device.device_id, lock, lock_dir)
+        put_render_in_place(stage, base)
     except BaseException:
         shutil.rmtree(stage, ignore_errors=True)
         raise
     mb = sum(p.stat().st_size for p in base.rglob("*.wav")) / 2 ** 20
-    log(f"  kits lock: {len(lock)} kit{'' if len(lock) == 1 else 's'} -> {saved[0]}")
+    log(f"  kits lock: {len(lock)} kit{'' if len(lock) == 1 else 's'} -> {saved}")
     log(f"DONE {device.device_id}: {len(kits)} kits, {files} takes, {mb:.1f} MB -> {base}. Pack the "
         f"folders in Samples II Manager with every channel on multi_sample_locked and channel 4 "
         f"muted by channel 3, then copy them to the stick.")

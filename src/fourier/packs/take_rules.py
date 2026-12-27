@@ -41,6 +41,7 @@ FADE_S = {"kick": 0.15, "snare": 0.1, "hat": 0.08}                      # a cymb
 RING = {"kick": (0.30, 0.25), "snare": (0.25, 0.18), "hat": (0.30, 0.30)}
 #                                 seconds to fall 30 dB: the most, and what a longer one is cut to
 HAT_OPEN = 0.45                 # a closed hat ringing longer is a half-open one
+SILENT = 1e-3                   # a peak under -60 dBFS is no hit
 MONO_LOSS = 1.5                 # dB an average of two sides may cancel
 CEILING_DB, LIMIT_MAX = -1.0, 3.0       # dBFS peak, and the most dB a peak is turned down to it
 
@@ -189,19 +190,36 @@ def _trim(m, piece: str):
     return m
 
 
-def load(takes: list[Take], piece: str, side: int | None | str = "measure") -> int | None:
-    """Fill in each take's audio. Returns the side the set was read from (None: the average of
-    both), measured unless side gives it."""
-    xs = [_read(t.path, t.at, t.length) for t in takes]
+def load(takes: list[Take], piece: str, side: int | None | str = "measure"
+         ) -> tuple[int | None, list[str]]:
+    """Fill in each take's audio, dropping from takes what can't be read or is silent. Returns
+    the side the set was read from (None: the average of both), measured unless side gives it,
+    and a line for each take dropped."""
+    kept, xs, said = [], [], []
+    for t in takes:
+        try:
+            x = _read(t.path, t.at, t.length)
+        except (RuntimeError, OSError) as e:        # soundfile's LibsndfileError is a RuntimeError
+            said.append(f"{t.label}: can't be read ({e})")
+            continue
+        if not len(x) or np.abs(x).max() < SILENT:
+            said.append(f"{t.label}: silent")
+            continue
+        kept.append(t)
+        xs.append(x)
+    takes[:] = kept
+    if not kept:
+        return None, said
     if side == "measure":
         loss = [10 * np.log10((x.mean(1) ** 2).mean() / ((x ** 2).mean() + 1e-14) + 1e-14)
                 for x in xs]
         side = None
         if min(loss) < -MONO_LOSS:
-            side = int(np.argmax(sum((x ** 2).mean(0) for x in xs)))
-    for t, x in zip(takes, xs):
-        t.audio = _trim(x.mean(1) if side is None else x[:, int(side)], piece)
-    return None if side is None else int(side)
+            wide = [x for x in xs if x.shape[1] > 1]
+            side = int(np.argmax(sum((x[:, :2] ** 2).mean(0) for x in wide)))
+    for t, x in zip(kept, xs):
+        t.audio = _trim(x.mean(1) if side is None else x[:, min(int(side), x.shape[1] - 1)], piece)
+    return None if side is None else int(side), said
 
 
 # --- choosing -------------------------------------------------------------------------------

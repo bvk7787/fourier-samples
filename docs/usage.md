@@ -180,6 +180,7 @@ kits:                                   # in stick order: 01_DUSTY, 02_...
     hat: {file: Acme/Long/Hats.wav, within: 16, spacing: [0.25, 1]}     # one long recording
     open: {file: Acme/Long/Hats.wav, within: 14, spacing: [1.8, 5]}
     ride: Acme/Tape Kit/Ride*.wav
+    # snare_rules: false                # no pitch or ring rules for this kit's snare
 ```
 
 - **One drum, one way of hitting it, per source.** Two sources are never mixed. For a long
@@ -198,7 +199,8 @@ kits:                                   # in stick order: 01_DUSTY, 02_...
   to pick it afresh.
 - **On the module** (firmware 2.0): in the maker's Samples II Manager, set every channel to
   `multi_sample_locked` and channel 4's mute source to channel 3, pack the folders on the
-  computer, then copy them to the stick. `multi_sample_locked` isn't the default: without it the
+  computer, then copy them to the stick. Pack where the render is, or on a copy; a later render
+  stops rather than delete a folder you packed, until you move it. `multi_sample_locked` isn't the default: without it the
   five channels play the first five files, all kicks. Before you copy a kit whose takes changed,
   delete its folder on the stick, or the module can keep playing its old packed file.
 

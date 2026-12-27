@@ -1266,12 +1266,6 @@ def render_device(device_id, master_dir, out_dir, max_mb=None, log=print, releas
     from .device_lock import load_lock
 
     device = DeviceLoader().load(device_id)
-    if device.kit_folders:        # its kits come from the library by a recipe, never the master
-        from .samples_ii import render
-        if release or max_mb:
-            raise RuntimeError(f"{device_id} holds kits built from your recipe, never the master or "
-                               f"a release: render it without --release or --max-mb")
-        return render(device, out_dir, log=log, lock_dir=lock_dir)
     # an earlier render stopped after it was put in place: save its lock (for whichever device
     # it's for: two devices may share a folder) before reading this device's
     base = device.render_folder(out_dir)
@@ -1284,6 +1278,12 @@ def render_device(device_id, master_dir, out_dir, max_mb=None, log=print, releas
     notes.append(settle(base, None, lock_dir))
     for note in filter(None, notes):
         log(note)
+    if device.kit_folders:        # its kits come from the library by a recipe, never the master
+        from .samples_ii import render
+        if release or max_mb:
+            raise RuntimeError(f"{device_id} holds kits built from your recipe, never the master or "
+                               f"a release: render it without --release or --max-mb")
+        return render(device, out_dir, log=log, lock_dir=lock_dir)
     lock = load_lock(device_id, lock_dir) if device.locks else None
     log(f"Rendering {'release ' + release if release else 'master'} -> {device.name} "
         f"({device.sample_rate}Hz/{device.bit_depth}bit/"
