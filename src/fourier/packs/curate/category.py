@@ -1030,7 +1030,9 @@ def _seat_kit_files(b: _Category) -> None:
             cent = np.stack([b.emb_n[[rec[i]["row"] for i in c["_pick"]]].mean(axis=0) for c in live])
         sims = cent @ b.emb_n[d["row"]]
         mine = [j for j, c in enumerate(live) if c.get("band") == d.get("band")]     # (an open hat never rides with closed ones)
-        return live[max(mine or range(len(live)), key=lambda j: (sims[j], -j))]
+        if not mine and b.cfg.get("band_whole"):        # (its band is too small for a folder: with the main one)
+            mine = [j for j, c in enumerate(live) if c.get("band") in b.cfg["band_whole"]]
+        return live[max(mine, key=lambda j: (sims[j], -j))] if mine else None
 
     def seat(d, i, c):
         if c is None or len(c["_pick"]) >= MAX_PER_FAMILY:
@@ -1313,6 +1315,7 @@ def _file_entry(b: _Category, c, r, src, outp) -> dict:
            if r.get("retune") is not None and r.get("root_src") in ("pyin", "detect")
            and (r.get("root_midi") is not None or r.get("tune") is not None) else {}),
         **({"pitch_conflict": r["pitch_conflict"]} if r.get("pitch_conflict") else {}),
+        **({"no_one_pitch": True} if r.get("no_one_pitch") else {}),       # (verify counts these)
         # a mirror-folder file here has no twin elsewhere (its twins were left out)
         **({"mirror_only": True} if MIRROR_ROOT_RE.search(library_rel(src)) else {}),
         # an MPC program kit's hit (its program, role and takes), a rider on top of the

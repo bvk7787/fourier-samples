@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+import zipfile
 from collections import defaultdict
 from pathlib import Path
 
@@ -153,7 +154,8 @@ def _rows(session, id2row) -> list:
 def _key(rows, emb_n) -> str:
     h = hashlib.sha256(repr((VERSION, _vendors.mode(), DRUMS, TONES, _LONGEST, TEACH_MIN, TEACH_PACKS, TEACH_KINDS, TEACH_PER_PACK,
                              TEACH_MOST, TEACH_PASS, emb_n.shape)).encode())
-    h.update(np.asarray(emb_n[::max(1, len(emb_n) // 997)], dtype=np.float32).tobytes())
+    for a in range(0, len(emb_n), 20000):           # (every row: a file edited in place counts)
+        h.update(np.asarray(emb_n[a:a + 20000], dtype=np.float32).tobytes())
     for row, rel, dur in rows:
         h.update(f"{row}\t{rel}\t{dur}\n".encode("utf-8", "surrogatepass"))
     return h.hexdigest()[:20]
@@ -181,7 +183,7 @@ def hear(session, emb_n, id2row, log=print) -> Ear:
         z = np.load(f, allow_pickle=False)
         ear = Ear(*[z[k] if z[k].size else None if k in ("drums", "tones") else [] for k in
                     ("drums", "drum_kinds", "tones", "tone_kinds")])
-    except (OSError, ValueError, KeyError):
+    except (OSError, ValueError, KeyError, EOFError, zipfile.BadZipFile):       # (none yet, or a damaged one)
         import sklearn.linear_model      # noqa: F401  (loaded before the limit, which only holds what's there)
         import sklearn.model_selection   # noqa: F401
         with _limit_threads():

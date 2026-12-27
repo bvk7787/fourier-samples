@@ -263,9 +263,9 @@ def _load_vectors(srcs):
 def build_queue(master_dir, n=40, store_path=None, seed=None, log=print):
     """Rebuild <master>/_REVIEW with n items. Call after harvest + apply_tags so the
     previous queue's tags are safe in the store and on the master copies."""
-    from .ratings import load_store
+    from .ratings import given, load_store
     man, entries = _manifest_entries(master_dir)
-    ratings = load_store(store_path)["ratings"]
+    ratings = given(load_store(store_path))
     seed = len(ratings) if seed is None else seed
     vecs = _load_vectors([e["src"] for e in entries] + list(ratings))
     items = select_queue(entries, vecs, ratings, n=n, seed=seed)

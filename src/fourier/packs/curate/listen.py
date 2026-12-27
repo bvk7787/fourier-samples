@@ -224,6 +224,7 @@ def _is_keyboard(group) -> bool:
     def share(tags):
         return sum(bool(x.tags & tags) for x in group) / n
     keys, stab, wind = (sum(x.p(k) for x in group) / n for k in ("keys", "stab", "wind"))
+    keys += max(x.slack for x in group)
     chords = s.folder in ("keyboard", "chord")
     if chords and stab > keys and not share(_PIANO_TAGS):
         return False                # a keyboard's chord that hits like a stab is one
@@ -239,7 +240,7 @@ def _is_keyboard(group) -> bool:
 
 def _is_acoustic(group) -> bool:
     n = len(group)
-    return sum(x.p("atmos", "fx", "voice") for x in group) / n < 0.6
+    return sum(x.p("atmos", "fx", "voice") for x in group) / n < 0.6 + max(x.slack for x in group)
 
 
 _PATCH_IS = {"PIANO": _is_keyboard, "ACOUSTIC": _is_acoustic}

@@ -130,13 +130,84 @@ def test_an_old_live_tag_doesnt_pin_an_unpinned_sound_again(env):  # noqa: F811
     assert KICK in R.keep_pins(store)
 
 
-def _tagged(m, src, word):
-    """Live's own tag on a master file."""
+def _tagged(m, src, *words, colors=()):
+    """Live's own tags on a master file."""
     out = next(f"{c}/{e['out']}" for c, v in R._manifest(str(m))["categories"].items() for e in v["entries"] if e["src"] == src)
     folder, name = os.path.split(out)
     side = Path(m) / folder / "Ableton Folder Info" / R.LIVE_USER_XMP
     side.parent.mkdir(parents=True, exist_ok=True)
-    side.write_text(R._render_xmp({name: {"keywords": [word], "colors": []}}, None))
+    side.write_text(R._render_xmp({name: {"keywords": list(words), "colors": list(colors)}}, None))
+
+
+def _quiet_harvest(m, store):
+    R.harvest(str(m), store, log=lambda *_: None)
+    return R.keep_pins(store)
+
+
+@pytest.mark.acceptance("A33")
+def test_an_unpinned_move_stays_unpinned_and_still_says_wrong_here(env):  # noqa: F811
+    m, store = env
+    _tagged(m, KICK, "Fourier|Move-PERC")
+    assert _quiet_harvest(m, store) == {KICK: "PERC"}
+    R.only_teach(store)
+    for _ in range(2):                                                # Live still says Move-PERC: old news
+        assert _quiet_harvest(m, store) == {} and R.misfiled_map(store) == {KICK: "KICKS"}
+    R.apply_tags(str(m), store, log=lambda *_: None)
+    assert list(read_folder_tags(m).values()) == [["Fourier|Misfiled"]]
+    _tagged(m, KICK, "Fourier|Move-PERC")                             # given again: it counts
+    assert _quiet_harvest(m, store) == {KICK: "PERC"}
+
+
+@pytest.mark.acceptance("A33")
+def test_an_old_favorite_doesnt_pin_an_unpinned_sound(env):  # noqa: F811
+    m, store = env
+    _tagged(m, KICK, colors=[sorted(R.FAVORITE_COLORS)[0]])
+    assert KICK in _quiet_harvest(m, store)
+    _cli("rate", "Tone Kick 01", "3", "--from", str(m))
+    R.only_teach(store)
+    assert _quiet_harvest(m, store) == {} and R.leans(store) == {KICK: 1}
+    _cli("rate", "Tone Kick 01", "clear", "--from", str(m))           # nor once its rating is cleared
+    assert _quiet_harvest(m, store) == {} and R.leans(store) == {}
+    _tagged(m, KICK, "Fourier|Keep", colors=[sorted(R.FAVORITE_COLORS)[0]])
+    assert KICK in _quiet_harvest(m, store)                           # an explicit Keep does
+
+
+def _next_master(m, stamp):
+    """The same master as another build made it: a new stamp."""
+    man = json.loads((Path(m) / "manifest.json").read_text())
+    (Path(m) / "manifest.json").write_text(json.dumps(dict(man, generated=stamp)))
+
+
+@pytest.mark.acceptance("A33")
+def test_a_keep_given_after_an_unpin_and_a_build_counts(env):  # noqa: F811
+    """A build harvests the old master, and applies the tags to the new one: it never harvests that one."""
+    m, store = env
+    _tagged(m, KICK, "Fourier|Keep")
+    _quiet_harvest(m, store)
+    R.only_teach(store)
+    assert _quiet_harvest(m, store) == {}
+    _next_master(m, "2031-01-01T00:00:00Z")                           # (the build carried the tag over)
+    R.apply_tags(str(m), store, log=lambda *_: None)
+    assert read_folder_tags(m) == {}
+    _tagged(m, KICK, "Fourier|Keep")
+    assert KICK in _quiet_harvest(m, store)
+    R.apply_tags(str(m), store, log=lambda *_: None)
+    assert list(read_folder_tags(m).values()) == [["Fourier|Keep"]]
+
+
+@pytest.mark.acceptance("A33")
+def test_another_master_without_the_tag_doesnt_make_the_old_one_new(env):  # noqa: F811
+    m, store = env
+    _tagged(m, KICK, "Fourier|Keep")
+    _quiet_harvest(m, store)
+    R.only_teach(store)
+    stamp = R._manifest(str(m))["generated"]
+    _next_master(m, "2031-01-01T00:00:00Z")
+    _tagged(m, KICK)                                                  # another master, where Live shows no tag
+    assert _quiet_harvest(m, store) == {}
+    _next_master(m, stamp)
+    _tagged(m, KICK, "Fourier|Keep")                                  # and the first one again
+    assert _quiet_harvest(m, store) == {}
 
 
 @pytest.mark.acceptance("A33")
@@ -147,7 +218,6 @@ def test_teaching_with_an_unpinned_sound_doesnt_let_its_old_tag_pin_it(env):  # 
     R.harvest(str(m), store, log=lambda *_: None)
     R.only_teach(store)
     R.teach([(KICK, 2, "KICKS", "dull")], store)
-    assert R.load_store(store)["taught"][KICK]["was"] == "keep"
     R.harvest(str(m), store, log=lambda *_: None)
     assert R.keep_pins(store) == {} and R.leans(store) == {KICK: -1}
     R.teach([(KICK, 3, "KICKS")], store)                              # its note stays until another replaces it
@@ -166,7 +236,7 @@ def test_unpin_keeps_the_later_of_two_ratings_and_knows_the_tag(env, taught_at, 
     R.save_store(doc, store)
     R.only_teach(store)
     got = R.load_store(store)["taught"][KICK]
-    assert (got["stars"], got["was"], got["notes"]) == (stars, "keep", "punchy")
+    assert (got["stars"], got["notes"]) == (stars, "punchy")
     R.harvest(str(m), store, log=lambda *_: None)
     assert R.keep_pins(store) == {}
 

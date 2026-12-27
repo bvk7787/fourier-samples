@@ -159,6 +159,8 @@ def reset() -> None:
 
 # settings whose values are counts of files: whole numbers, 0 or more
 COUNTS = ("curate_config.BUDGETS",)
+# settings that hold a regex for each category, as text
+REGEXES = ("curate_config.NEVER_IN",)
 
 
 def _coerce(key: str, value, default):
@@ -170,6 +172,15 @@ def _coerce(key: str, value, default):
         if bad:
             k, v = next(iter(bad.items()))
             raise ConfigError(f"{key.split('.')[-1]}: {k} = {v!r}: a number of files, 0 or more")
+    if key in REGEXES and isinstance(value, dict):
+        for k, v in value.items():
+            name = f"{key.split('.')[-1]}: {k}"
+            if not isinstance(v, str):
+                raise ConfigError(f"{name}: expected one regex, got a {type(v).__name__}")
+            try:
+                re.compile(v)
+            except re.error as e:
+                raise ConfigError(f"{name}: bad regex ({e})") from None
     if isinstance(default, bool):
         ok = isinstance(value, bool)
     elif isinstance(default, (int, float)):

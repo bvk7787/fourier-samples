@@ -19,7 +19,7 @@ _THREADS = 4
 
 def measure(path) -> tuple | None:
     """(level spread in dB, brightness spread in octaves or None) between a file's first and last
-    audible moment, or None when it can't be read."""
+    audible moment, or None when it can't be read. One too short or too quiet to say sits still."""
     import soundfile as sf
     try:
         with sf.SoundFile(path) as f:
@@ -28,8 +28,8 @@ def measure(path) -> tuple | None:
     except Exception:
         return None
     hop = max(1, int(0.05 * sr))
-    if len(y) < 2 * hop:
-        return None
+    if len(y) < 2 * hop or not np.isfinite(y).all():
+        return 0.0, None
     level = np.array([np.sqrt(np.mean(y[a:a + hop] ** 2)) for a in range(0, len(y) - hop, hop)]) + 1e-9
     heard = np.flatnonzero(level > level.max() * 0.01)
     a, b = heard[0], heard[-1] + 1
@@ -77,7 +77,8 @@ def moving(paths, category) -> set:
     todo = [p for p, st in stamps.items() if st and (kept.get(p) or [None])[0] != st and not cloud_only(p)]
     if todo:
         with ThreadPoolExecutor(_THREADS) as ex:
-            kept.update({p: [stamps[p], got] for p, got in zip(todo, ex.map(measure, todo))})
+            # (one that couldn't be read isn't kept: a cloud drive's read can fail once)
+            kept.update({p: [stamps[p], got] for p, got in zip(todo, ex.map(measure, todo)) if got})
         try:
             f.parent.mkdir(parents=True, exist_ok=True)
             tmp = f.with_name(f".{f.name}.{os.getpid()}")

@@ -103,7 +103,7 @@ def freeze(home: Path, work: Path, ref: dict, ref_path: Path, lock_dir: Path | N
     # a SQLite DB in WAL mode keeps recent writes in its -wal file until a checkpoint
     wal = [db.with_name(db.name + s) for s in ("-wal", "-shm") if db.with_name(db.name + s).exists()]
     parts = [db, *wal, home / "ratings.json"] + [home / f for f in CLAP_FILES if (home / f).exists()]
-    parts += [home / "cache" / c for c in ("clap_text", "pitch")
+    parts += [home / "cache" / c for c in ("clap_text", "pitch", "ear")
               + (("audio",) if audio_cache == "clone" else ()) if (home / "cache" / c).exists()]
     for p in parts:
         t0 = time.time()

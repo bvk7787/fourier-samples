@@ -236,6 +236,22 @@ def test_a_one_shot_named_for_c_that_plays_d(copy):
     assert any(f.startswith("tuned one-shots tuned by their sound play C") for f in copy.fails())
 
 
+@pytest.mark.acceptance("A21")
+def test_a_build_that_gave_up_on_too_many_tunings(copy):
+    """The build leaves alone a sound verify's own reading disagrees with. A few bells do that; many mean
+    the tuning itself is wrong, where every file on its own looks fine."""
+    c = copy
+    es = c.raw["categories"]["SYNTH"]["entries"]
+    for e in es[:5]:
+        e["no_one_pitch"] = True
+    c.save()
+    assert not c.fails()
+    for e in es[5:8]:
+        e["no_one_pitch"] = True
+    c.save()
+    assert any("two readings disagree" in x for x in c.fails())
+
+
 @pytest.mark.acceptance("A22")
 def test_a_vocal_tuned_past_3_semitones(copy):
     raw, _e = copy.entry("VOX", lambda e: e.get("retune") is not None)

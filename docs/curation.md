@@ -629,7 +629,8 @@ and measures the audio itself:
 - loops whole beats at their tempo and their folder's, inside the folder's range;
 - tuning within its cap, and each tuned one-shot's pitch re-detected (YIN): one tuned by its
   sound fails 1.5 semitones or more off C on no harmonic interval, and a smaller miss or a
-  harmonic (YIN and the build's pYIN differ on some timbres) only warns.
+  harmonic (YIN and the build's pYIN differ on some timbres) only warns;
+- few sounds left untuned because the build's reading and this one disagree (`UNTUNED_MOST`).
 
 With `--render DEVICE` it renders into a scratch folder with the device's lock and checks the
 device's format, length, path and folder limits, clipping, and every locked path with its

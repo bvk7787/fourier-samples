@@ -804,7 +804,7 @@ def _second_reading(path):
     try:
         with sf.SoundFile(path) as f:
             midi = played_pitch.pitch(f.read(frames=int(f.samplerate * 4), always_2d=True), f.samplerate)
-    except (RuntimeError, OSError, ValueError):
+    except Exception:               # (unreadable, or a rate too low for the reading: no opinion)
         return None
     _pitch_write(key, midi)
     return midi
@@ -823,7 +823,7 @@ def _second_opinion(idxs, rec):
         midi = _second_reading(r["path"])
         if midi is None or played_pitch.pitch_level(played_pitch.pc_off(midi + r["retune"]), True) != "FAIL":
             continue
-        r["retune"], r["root_src"], r["pitch_conflict"] = None, None, midi
+        r["retune"], r["root_src"], r["pitch_conflict"], r["no_one_pitch"] = None, None, midi, True
         r.pop("renote", None)
         n += 1
     return n

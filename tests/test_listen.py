@@ -1,5 +1,7 @@
 """The listening step (packs/curate/ear.py, listen.py, motion.py) and what counts as one patch
 (packs/patches.py). Every pack and file here is invented."""
+import os
+import re
 from types import SimpleNamespace
 
 import numpy as np
@@ -310,7 +312,7 @@ def test_a_program_kits_open_hat_rides_with_open_hats():
     folders = [dict(idxs=[0, 1], _pick=[0, 1], band="closed"), dict(idxs=[2], _pick=[2], band="open")]
     hit = dict(id=9, path="/l/oh.wav", row=0, band="open", program="Qzv", rider=True)     # sounds just like a closed one
     b = _Category.__new__(_Category)
-    b.rec, b.clusters, b.riders, b.why, b.emb_n = rec, folders, [hit], {}, np.eye(3, dtype=np.float32)
+    b.rec, b.clusters, b.riders, b.why, b.emb_n, b.cfg = rec, folders, [hit], {}, np.eye(3, dtype=np.float32), {"band": "hats"}
     _seat_kit_files(b)
     assert folders[1]["_pick"] == [2, 3] and folders[0]["_pick"] == [0, 1]
 
@@ -416,3 +418,97 @@ def test_the_manifest_says_who_stood_against_a_two(monkeypatch):
     entries = [dict(family="a", src="/l/1.wav", lean=-1), dict(family="a", src="/l/2.wav")]
     monkeypatch.setattr(sticky, "_PREV_FAMS", {"doc": {"categories": {"KICKS": {"entries": entries}}}, "moves": {"/l/1.wav": "/l/new.wav"}})
     assert sticky._stood("KICKS") == {"/l/new.wav"} and sticky._stood("HATS") == set()
+
+
+# --- the caches, the names and the settings around it ---------------------------------
+
+def test_a_damaged_ear_cache_is_heard_again(tmp_path, monkeypatch):
+    from fourier.packs.curate import ear as E
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path))
+    monkeypatch.setattr(E, "TEACH_MIN", 1)
+    monkeypatch.setattr(E, "_rows", lambda s, i: [])
+    monkeypatch.setattr(E, "_teach", lambda *a: (np.ones((6, 2), np.float32), ["kick", "snare"]))
+    emb, ids = np.eye(6, 4, dtype=np.float32), {i: i for i in range(6)}
+
+    def hear():
+        E._HEARD.clear()
+        return E.hear(None, emb, ids, lambda *a: None)
+    assert hear().drum_kinds == ["kick", "snare"]
+    f, = (tmp_path / "cache" / "ear").glob("*.npz")
+    whole = f.read_bytes()
+    for bad in (b"", whole[:len(whole) // 2], b"not a zip", whole[:80] + bytes([whole[80] ^ 255]) + whole[81:]):
+        f.write_bytes(bad)
+        assert hear().drum_kinds == ["kick", "snare"]
+    before = E._key([], emb)
+    emb[4, 1] = 0.5                                                # any one file read again is another library
+    assert E._key([], emb) != before
+    E._HEARD.clear()
+
+
+def test_a_cloud_file_isnt_read_for_its_movement_and_a_failed_read_isnt_kept(tmp_path, monkeypatch):
+    from fourier import platforms
+    from fourier.packs.curate import motion
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path))
+    a = tmp_path / "a.wav"
+    a.write_bytes(b"x")
+    monkeypatch.setattr(platforms, "cloud_only", lambda p: True)
+    monkeypatch.setattr(motion, "measure", lambda p: pytest.fail("read a file that is still in the cloud"))
+    assert motion.moving([str(a)], "SUB") == set()
+    monkeypatch.setattr(platforms, "cloud_only", lambda p: False)
+    monkeypatch.setattr(motion, "measure", lambda p: None)
+    assert motion.moving([str(a)], "SUB") == set()
+    monkeypatch.setattr(motion, "measure", lambda p: (9.0, None))
+    assert motion.moving([str(a)], "SUB") == {str(a)}
+
+
+def test_a_file_with_no_numbers_in_it_sits_still(tmp_path):
+    import soundfile as sf
+    from fourier.packs.curate import motion
+    sf.write(tmp_path / "n.wav", np.full(44100, np.nan, np.float32), 44100, subtype="FLOAT")
+    assert motion.measure(str(tmp_path / "n.wav")) == (0.0, None) and motion.measure(str(tmp_path / "gone.wav")) is None
+
+
+def test_a_snare_folder_keeps_its_name_and_never_takes_a_rims(monkeypatch):
+    from fourier.packs.curate import sticky
+    from fourier.packs.curate_config import CATEGORIES
+    monkeypatch.setattr(sticky, "_name_still_true", lambda *a: True)
+
+    def named(old, new):
+        monkeypatch.setattr(sticky, "_PREV_FAMS", {"doc": {"categories": {"SNARES": {"entries": [
+            dict(family=old, src=f"/l/{i}.wav") for i in range(20)]}}}, "moves": {}})
+        rec = [dict(path=f"/l/{i}.wav", band="snare") for i in range(20)]
+        c = [dict(name=new, idxs=list(range(20)))]
+        sticky._apply_sticky_names(c, "SNARES", rec, CATEGORIES["SNARES"])
+        return c[0]["name"]
+    assert named("tight-gritty", "dark-gritty") == "tight-gritty"
+    assert named("rim-rimshot-dark", "dark-gritty") == "dark-gritty" and named("dark-gritty", "rim-tight") == "rim-tight"
+
+
+@pytest.mark.parametrize("value, says", [({"SUB": "zorbl("}, "NEVER_IN: SUB: bad regex"), ({"SUB": ["a", "b"]}, "expected one regex")])
+def test_a_never_in_that_cant_work_stops_at_the_config(value, says):
+    from fourier import settings
+    with pytest.raises(settings.ConfigError, match=re.escape(says)):
+        settings._coerce("curate_config.NEVER_IN", value, {})
+    assert settings._coerce("curate_config.NEVER_IN", {"SUB": "zorbl"}, {}) == {"SUB": "zorbl"}
+
+
+def test_a_never_in_for_no_category_stops_at_the_config(tmp_path):
+    import subprocess
+    import sys
+    from fourier import settings
+    settings.write_resolved(tmp_path / "r.json", {"curate_config.NEVER_IN": {"SUBS": "zorbl"}})
+    r = subprocess.run([sys.executable, "-c", "import fourier.packs.curate_config"], capture_output=True, text=True,
+                       env={**os.environ, settings.ENV: str(tmp_path / "r.json")})
+    assert r.returncode and "NEVER_IN: no category SUBS" in r.stderr
+
+
+def test_a_kits_open_hat_stays_out_where_there_are_only_closed_folders():
+    from fourier.packs.curate.category import _Category, _seat_kit_files
+    rec = [dict(id=i, path=f"/l/h{i}.wav", row=i, band="closed") for i in range(2)]
+    hit = dict(id=9, path="/l/oh.wav", row=0, band="open", program="Qzv", rider=True)
+    for cfg, picks in (({"band": "hats"}, [0, 1]), ({"band": "snare", "band_whole": ("closed",)}, [0, 1, 2])):
+        folders = [dict(idxs=[0, 1], _pick=[0, 1], band="closed")]
+        b = _Category.__new__(_Category)
+        b.rec, b.clusters, b.riders, b.why, b.emb_n, b.cfg = list(rec), folders, [dict(hit)], {}, np.eye(3, dtype=np.float32), cfg
+        _seat_kit_files(b)
+        assert folders[0]["_pick"] == picks and (9 in b.why["kit_unseated"]) == (len(picks) == 2)

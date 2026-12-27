@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re as _re
 
+from ..settings import ConfigError as _ConfigError
 from ..settings import for_module as _for_module
 
 from .. import taxonomy as _taxonomy
@@ -1422,6 +1423,8 @@ NAME_RESERVED = _setting("NAME_RESERVED", [],
 NEVER_IN = _setting("NEVER_IN", {},
     "What a category never takes, {category: regex}, read on the library path with Live's tags "
     "after it in brackets. A Keep there still wins.")
+if _unknown := sorted(set(NEVER_IN) - set(CATEGORIES)):
+    raise _ConfigError(f"NEVER_IN: no category {', '.join(map(str, _unknown))}")
 
 # Overrides fix ROUTING; they never grant priority. A forced file still competes for
 # its slot under the budget, and each rule may make up at most OVERRIDE_MAX_SHARE of

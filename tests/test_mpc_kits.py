@@ -285,7 +285,7 @@ def test_a_program_hit_too_long_for_its_category_rides_cut_to_the_cap(tmp_path, 
     lib = tmp_path / "SampleLibrary" / "Acme"
     own = f"{pack}/Samples/Qzv Hat Open mf.wav"
     long_other = f"{lib}/Other9/Zorblax Hat Open Qvert.wav"
-    paths = [f"{lib}/Other{i % 4}/Zorblax Hat Qvert {i}.wav" for i in range(16)] + [own, long_other]
+    paths = [f"{lib}/Other{i % 4}/Zorblax Hat {o}Qvert {i}.wav" for o in ("", "Open ") for i in range(16)] + [own, long_other]
     rng = np.random.default_rng(7)
     for p in paths:
         Path(p).parent.mkdir(parents=True, exist_ok=True)

@@ -14,6 +14,8 @@ from .master import SOUND_ROOTS, WAVES, Master
 
 DC_MAX_SHARE = 0.02          # |mean| / peak (the build removes DC over 1.5%)
 WAVES_DC_MAX = 0.002         # a single cycle's |mean|: it loops
+UNTUNED_MOST = 0.10          # share of the sounds tuned by ear alone that the build may give up on...
+UNTUNED_FEW = 5              # ...with this many always allowed (a kit of bells)
 LOOP_QUIET_DB = -60.0        # a loop's lead-in under this, relative to its peak, isn't its length...
 LOOP_PAD_DBFS = -90.0        # ...nor is a pad of digital silence at its end
 
@@ -142,6 +144,13 @@ def check_audio(m: Master):
                  f"{limits.NAME_TEMPO_TOL_MS:g} ms)", bad["beats"])
     yield judged(f"tuned one-shots tuned by their sound play C (re-detected: none {PITCH_FAIL:g} semitones "
                  f"off on no harmonic interval)", bad["pitch"])
+    # the build asks for this reading itself and leaves alone what it can't agree on (no_one_pitch). A few
+    # bells do that. Many would be a tuning gone wrong that no file shows any more
+    gave_up = [f"{c}/{e['out']}" for c, e in m.entries if e.get("no_one_pitch")]
+    tuned = sum(e.get("root_src") in SOUND_ROOTS and e.get("retune") is not None for _c, e in m.entries)
+    most = max(UNTUNED_FEW, UNTUNED_MOST * (tuned + len(gave_up)))
+    yield judged(f"few sounds left untuned because two readings disagree (up to {UNTUNED_MOST:.0%})",
+                 gave_up if len(gave_up) > most else [])
     yield judged("tuned one-shots tuned by their sound that read a little off C or on a harmonic (YIN and "
                  "pYIN differ on some timbres: check by ear)", bad["near"], level=WARN)
     yield judged("tuned one-shots tuned by name or chunk that read off C (check by ear)", bad["heard"],
