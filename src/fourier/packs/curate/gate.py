@@ -45,7 +45,7 @@ from ..tempo import _bpm_named, _fold_in_range, _fold_keeps_beats, _fold_tempo, 
 from .notes import _name_root_pc, _pack_key2, _rating_rank, _retune_shift, _sibling_key, _stays, _tie
 from .audio import _export_policy, _process_audio
 from .fetch import _name_override_rule, _phrase_named
-from .reach import _leans, _levels, _misfiled_index, _rating_reach
+from .reach import _leans, _levels, _misfiled_index, _patch_leans, _rating_reach
 from .guards import (
     _chain_guard_mode, _folder_note_rms, _is_mislabeled_loop, _is_sample_chain, _loop_guard_mode,
     _note_window, _quiet_release, _window_note)
@@ -405,6 +405,7 @@ def _mkrec(r, pack, rel, category, support, id2row):
         d["retune"], d["root_src"] = _retune_shift(category, r.filename, tune)
     if is_loop_row(r):
         d["loop_row"] = True        # exempt from name overrides (_row_override); recorded for why
+        d["loop_first"] = (as_list(getattr(r, "classes", None)) or [""])[0] == "Loop"
     _cfg = CATEGORIES.get(category, {})
     if _cfg.get("kind") == "waves":
         d["wave_src"] = wave_source(rel)
@@ -1261,6 +1262,9 @@ def _settle_pool(g: _Gate) -> None:
         d["incumbent"] = d["path"] in _prev_fam
         d["stood"] = d["path"] in stood
         d["prev_family"] = _prev_fam.get(d["path"])
+    of_patch = _patch_leans(rec, category)
+    for d in rec:
+        d["lean"] = d["lean"] or of_patch.get(d["path"])
 
 
 def _cap_pool(g: _Gate) -> None:

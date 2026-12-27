@@ -203,13 +203,18 @@ both, or with names that say too little, builds without this step. What they hea
 **Drum hits**: good ones are alike, so the surest come first. Everything at 0.9 or more for its category
 passes; 0.7, 0.5 and the rest only fill a pool that holds under three budgets (`DRUM_POOL`). A tom needs
 0.5. In SNARES the ear says what is a rim shot. Shakers, tambourines and cowbells are no hats.
+A kick with another drum in it (treble still over -45 dB of its low end 50 to 400 ms in, `TREBLE_DB`)
+fills the pool after every other kick, doubtful ones and the previous build's included; a 3, a Keep or a
+kit's own kick is exempt.
 
 **Melodic sounds**: good ones differ from each other, so nothing ranks them by how typical they sound.
 
 - Only the wrong kind goes: by name first, then by Live's tag with the ear's say. SUB takes a sound that
   neither its name nor its folder calls a bass only at 0.7. A chord over 4 s is a pad and a shorter one
   a stab (`STAB_MAX_S`). FX takes no short hits. PIANO takes real keyboards (piano, electric piano,
-  organ, clav), judged a patch at a time: a synth's "Organ 2" is a synth.
+  organ, clav), judged a patch at a time: a synth's "Organ 2" is a synth. SYNTH takes no loop: one Live
+  tags so whose name says it's an arp, a pattern or a lick, or that Sononym calls a loop too, with no
+  note in its name, hit more than once and stopped while it still sounds. Live's tag alone isn't enough.
 - A folder that names one kind of sound (Bass, Chords, Percussion, Bass Drum, Pianos, Vocals, Loops)
   is believed over the file's name, its tag and the ear. Vendor and pack names don't count, and vague
   folders (FX, One Shots, Kits) have no say.
@@ -217,6 +222,9 @@ passes; 0.7, 0.5 and the rest only fill a pool that holds under three budgets (`
   sampled at 60 keys is one sound. The file is your Keep or 3, else the previous build's, else the key
   nearest the middle (C1 in SUB, C3 elsewhere), a C first. In SUB and SYNTH a run of 24 or more numbered
   files is one patch and gives three. A Drop takes its whole patch out of SUB, SYNTH, PIANO and ACOUSTIC.
+  A 2 or a 1 that only teaches counts against its whole patch in every melodic category, FX and BLIPS
+  (`reach._patch_leans`), unless you also liked a file of it, and a file with a rating of its own keeps
+  that. In drums, loops and waves a number is another sound.
 - **Basses and synths that move come first** (`motion.py`): 3 dB of level or 0.3 octaves of brightness
   between a file's first and last moments. Still ones fill the pool up to 1.6 budgets (`STILL_POOL`).
 

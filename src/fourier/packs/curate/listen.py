@@ -5,7 +5,7 @@ and only when the library could teach the models it hears with (ear.py).
 A drum hit and a melodic sound are chosen differently on purpose:
 
 - Good drum hits are alike, so the ones the ear is surest of come first (DRUM_TIERS) and the doubtful
-  only fill a category that would run short.
+  only fill a category that would run short. A kick with another drum in it comes after them all.
 - Good melodic sounds differ from each other, so nothing ranks them by how typical they sound. Only
   the wrong kind is turned away; then each patch gets one place (packs/patches.py), so a synth sampled
   at 60 keys isn't sixty chances, and basses and synths that move come before ones that sit still.
@@ -64,6 +64,10 @@ _NOISES = _w("impact|glitch.*|noise.*|clicks?|zaps?|sfx|fx|rising|riser|laser")
 _NOT_BASS = _w("strings?|str|strs|orch|choir|bells?|clav|keys|organ|flute|sax|horns?|trumpet|brass|violin|cello|piano"
                "|chords?|stabs?|leads?|hits?|conga|bongo")
 _NOT_SYNTH = _w("chords?|chrd|stabs?|choir|voices?|bass|sub")
+_IN_CHORD = re.compile(r"[a-z]chords?(?![a-z])", re.I)         # a chord glued into a word ("Zorblchord3")...
+_INSTRUMENT_CHORD = re.compile(r"(?:psi|avi|vi|omni|mono)chords?(?![a-z])", re.I)   # ...and the instruments spelled so
+_PHRASE = re.compile(r"[0-9][ -]?bpm(?![a-z])|(?<![a-z])bpm ?[0-9]|" + _w("arpeggi[a-z]*|arps?(?![ -]?(?:2[56]00|omni|odyssey|axxe|solina))[0-9]*|patt?(?:erns?)?[0-9]*|licks?[0-9]*|chops?[0-9]*|riffs?[0-9]*").pattern, re.I)
+_TRACKER_NOTE = re.compile(r"(?<![A-Za-z0-9])[A-G][-#]0?[0-9](?![0-9])")     # "C-03", as a tracker writes it
 _FX = _w("fx.*|risers?|rise|rising|up|down|drops?|impacts?|sweep.*|swell|whoosh|noise|drone|atmos.*|reverse|rev|fall.*"
          "|laser|siren|alarm")
 _SHAKEN = _w("shakers?|cabasa|tamb(?:ourines?)?[0-9]*|tambourines?[0-9]*|tamborines?[0-9]*|cowbells?|maracas?")
@@ -168,6 +172,8 @@ def _is_bass(s) -> bool:
 def _is_synth(s) -> bool:
     if any(rx.search(s.name) for rx in (_VOICE, _PAD, _AIR, _DRUM, _LOOP, _NOISES, _NOT_SYNTH, _CHORD_NAME)):
         return False
+    if _IN_CHORD.search(s.name) and not _INSTRUMENT_CHORD.search(s.name):
+        return False
     if not s.tags & _SYNTH_TAGS or s.like_a_drum() >= 0.6 + s.slack:
         return False
     return (s.under(0.7 if _TONE.search(s.name) else 0.5, "fx", "atmos", "voice") and s.under(0.6, "pad")
@@ -267,7 +273,7 @@ def listen(g) -> None:
     left = [d for d in g.rec if d["id"] not in out]
     if len(left) < g.floor:                         # the best of what it turned away come back
         back = sorted((d for d in g.rec if d["id"] in out),
-                      key=lambda d: (not d.get("incumbent"), _tie(d), draw(sounds[d["id"]].rel)))[:g.floor - len(left)]
+                      key=lambda d: (out[d["id"]][0] == "another_drum", not d.get("incumbent"), _tie(d), draw(sounds[d["id"]].rel)))[:g.floor - len(left)]
         for d in back:
             del out[d["id"]]
     for d in g.rec:
@@ -286,6 +292,7 @@ def _budget(g) -> int:
 def _surest(g, sounds, safe, out) -> None:
     kinds, tiers = DRUMS[g.category], DRUM_TIERS_FOR.get(g.category, DRUM_TIERS)
     by = defaultdict(list)
+    mixed = motion.with_another_drum([d["path"] for d in g.rec if d["id"] not in safe]) if g.category == "KICKS" else set()
     for d in g.rec:
         s = sounds[d["id"]]
         p = sum(s.drum.get(k, 0.0) for k in kinds)
@@ -296,21 +303,37 @@ def _surest(g, sounds, safe, out) -> None:
             continue
         # (a pick of the previous build stays while it's likelier than not)
         tier = 0 if d["id"] in safe or (s.slack and p >= tiers[-1] - s.slack) else next((i for i, t in enumerate(tiers) if p >= t), len(tiers))
+        if d["path"] in mixed:      # (after every other, and a pick of the previous build too)
+            tier = len(tiers) + 1
         by[tier].append((not d.get("incumbent"), _tie(d), draw(s.rel), d["id"], s))
     want, have = int(DRUM_POOL * _budget(g)), len(by[0])
-    for tier in range(1, len(tiers) + 1):
+    for tier in range(1, len(tiers) + 2):
         some = sorted(by[tier], key=lambda x: x[:4])
         room = max(0, want - have)
         have += min(room, len(some))
         for _new, _lean, _draw, sid, s in some[room:]:
             heard = s.heard()
-            out[sid] = ("less_sure", None) if heard in kinds else ("sounds_like", heard)
+            out[sid] = ("another_drum", None) if tier > len(tiers) else ("less_sure", None) if heard in kinds else ("sounds_like", heard)
+
+
+def _loops(sounds) -> set:
+    """The ids of the sounds Live tags a loop that are one: the name says it's an arp, a pattern or a
+    lick, or Sononym calls it a loop before a one-shot, no note is named and it plays as one
+    (motion.looping). Live's tag alone also names long one-shots."""
+    tagged = {sid: s for sid, s in sounds.items() if "Loop" in s.tags}
+    out = {sid for sid, s in tagged.items() if _PHRASE.search(s.name)}
+    maybe = {sid: s.d["path"] for sid, s in tagged.items() if sid not in out and s.d.get("loop_first")
+             and patches.note(s.rel) is None and not _TRACKER_NOTE.search(s.name)}
+    go = motion.looping(sorted(maybe.values()))
+    return out | {sid for sid, p in maybe.items() if p in go}
 
 
 def _right_kind(g, sounds, safe, out) -> None:
     category = g.category
+    if category == "SYNTH":
+        out.update({sid: ("a_loop", None) for sid in _loops(sounds) if sid not in safe})
     for sid, s in sounds.items():
-        if sid in safe:
+        if sid in safe or sid in out:
             continue
         if s.folder in _NOT_FROM.get(category, ()) and not (category == "FX" and _FX.search(s.name)):
             out[sid] = ("folder_says", s.folder)
