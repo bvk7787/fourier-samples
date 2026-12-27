@@ -29,6 +29,7 @@ refilled; a record without roles is read by its keys' categories. A file the ren
 left out of the Pool hasn't left the master: its channel is empty in that render and its pick
 stays in the lock. Locked scenes past a lowered `banks` stay in the lock, their breaks unused
 by the scenes rendered.
+A `shadow` channel plays its scene's first break, whatever that is: it's never in the lock.
 Only a release render saves the lock, and only once its render is in place (packs/render.py,
 as device_lock's): commit() saves the copy a render carries (PENDING), settle() finishes a save
 a stop interrupted. A preview render reads it and never writes it. Parts bins aren't locked.
@@ -44,9 +45,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .. import places
-from .squid import (HIT_ROLES, TEXTURE, TONAL, Bank, Kit, Template, _tuned, break_bars, breaks,
-                    entries, hit_takes, kit_hits, kit_tempos, singles, squid_kits, stabs,
-                    tonal_units)
+from .squid import (HIT_ROLES, TEXTURE, TONAL, Bank, Kit, Template, _tuned, add_shadows, break_bars,
+                    breaks, entries, hit_takes, kit_hits, kit_tempos, shot_packs, singles, squid_kits,
+                    stabs, tonal_units)
 
 LOCK_VERSION = 1
 PENDING = ".fourier-scenes.json"     # a release render's scenes lock, until it's saved
@@ -56,7 +57,8 @@ PENDING = ".fourier-scenes.json"     # a release render's scenes lock, until it'
 # against them
 HIT_CATS = ("KITS", "KICKS", "SNARES", "CLAPS", "TOMS", "PERC", "CYMBALS", "HATS")
 ROLE_CATS = {"break": ("DRUMLOOPS",), **dict.fromkeys(HIT_ROLES, HIT_CATS),
-             "tonal": TONAL, "stab": TONAL, "vox": ("VOX",), "texture": TEXTURE}
+             "tonal": TONAL, "stab": TONAL, "vox": ("VOX",), "texture": TEXTURE,
+             "atmos": TEXTURE, "shots": ("VOX", "FX")}
 
 
 def key_category(key: str) -> str:
@@ -211,7 +213,8 @@ class _Parts:
         n = len(self.roles.get("tonal", ()))
         self.tonal = first(tonal_units(man, have, n, pairs_only=True), lambda u: u) if n else []
         self.single: dict[str, list[str]] = {r: first(singles(man, have, r), lambda p: [p])
-                                             for r in ("vox", "texture") if r in self.roles}
+                                             for r in ("vox", "texture", "atmos") if r in self.roles}
+        self.shots = first(shot_packs(man, have), lambda ps: ps) if "shots" in self.roles else []
         if "stab" in self.roles:
             self.single["stab"] = first(stabs(man, have), lambda p: [p])
         fam = {}
@@ -254,7 +257,7 @@ class _Parts:
         """Scene i's channels other than its breaks, filled in turn where they're empty and not
         held (a pick whose file --max-mb left out of the Pool)."""
         for role, chs in self.roles.items():
-            if role == "break":
+            if role in ("break", "shadow"):
                 continue
             fresh = not any(c in chans for c in chs)    # a whole pair from one unit
             for j, ch in enumerate(chs):
@@ -298,6 +301,9 @@ class _Parts:
                 unit = self.tonal[i % len(self.tonal)]
                 return [unit[j % len(unit)]]
             return None
+        if role == "shots":
+            n = len(self.roles[role])
+            return self.shots[(i * n + j) % len(self.shots)] if self.shots else None
         pool: list[str] = self.single.get(role) or []
         if not pool:
             return None
@@ -325,10 +331,11 @@ def fill(t: Template, man: dict, have, pins: list[dict], rated_srcs: set[str], l
     parts = _Parts(t, man, have, rated_srcs, max_s, kit_list)
     keys = master_keys(man)
     path_of = {k: p for p, k in keys.items() if p in have or p in held}
-    role = {ch: c["role"] for ch, c in t.channels.items()}
+    # a shadow channel plays the scene's first break, so it's no pick: added last, never locked
+    role = {ch: c["role"] for ch, c in t.channels.items() if c["role"] != "shadow"}
     used: set[str] = set()
     for rec in pins[t.banks:]:                       # past a lowered banks: kept, not reused
-        for ch in t.channels:
+        for ch in role:
             if role[ch] == "break":
                 used.update(path_of[k] for k in (rec.get("channels") or {}).get(str(ch)) or ()
                             if k in path_of)
@@ -339,10 +346,10 @@ def fill(t: Template, man: dict, have, pins: list[dict], rated_srcs: set[str], l
     lost = []
     for i, rec in enumerate(pins[:t.banks]):         # what the lock's scenes still hold
         chans: dict[int, list[str]] = {}
-        had.append({ch for ch in t.channels if (rec.get("channels") or {}).get(str(ch))})
+        had.append({ch for ch in role if (rec.get("channels") or {}).get(str(ch))})
         kept_keys.append({})
         all_there = True
-        for ch in t.channels:
+        for ch in role:
             ks = (rec.get("channels") or {}).get(str(ch)) or []
             fits = not ks or _fits(rec, ch, role[ch], ks)
             ps = [path_of[k] for k in ks if k in path_of] if fits else []
@@ -367,10 +374,10 @@ def fill(t: Template, man: dict, have, pins: list[dict], rated_srcs: set[str], l
             if ks and not fits:
                 lost.append((i, ch, "role"))
         whole.append(all_there)
-        used.update(p for ch in t.channels if role[ch] == "break" for p in chans.get(ch, ()))
+        used.update(p for ch in role if role[ch] == "break" for p in chans.get(ch, ()))
         scenes.append((rec.get("tempo"), chans))
     for i, (tempo, chans) in enumerate(scenes):      # refill what left
-        for ch in t.channels:
+        for ch in role:
             if ch in chans or ch in kept_keys[i] or role[ch] != "break":
                 continue
             mate = next((parts.tempo[chans[c][0]] for c in parts.roles["break"] if c in chans), tempo)
@@ -407,7 +414,8 @@ def fill(t: Template, man: dict, have, pins: list[dict], rated_srcs: set[str], l
             set(chans) | set(held_here) == had[i] else "refilled"
         recorded = {**{str(ch): [keys[p] for p in ps] for ch, ps in chans.items()},
                     **{str(ch): ks for ch, ks in held_here.items()}}
-        out.append(Scene(chans, tempo, keys=dict(
+        add_shadows(parts.roles, chans)
+        out.append(Scene(dict(sorted(chans.items())), tempo, keys=dict(
             tempo=tempo, channels=dict(sorted(recorded.items(), key=lambda x: int(x[0]))),
             roles={c: role[int(c)] for c in sorted(recorded, key=int)}), status=status))
     for i, ch, why in lost:

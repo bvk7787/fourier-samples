@@ -271,8 +271,10 @@ Set F-Brk/  Set F-DnB/  Set F-Drum/  Set F-Tone/  ...        the parts bins
   set names the layout channels it fills. Each channel starts from the Squid's defaults at the
   speed the module saves (32750), and the layout sets only what it lists. To change them, copy
   the package's file to `~/.config/fourier/squid_templates.yaml` and edit the copy; the next
-  render writes it. A mistake in it stops the render with one line naming the file and the
-  set, or the line of a YAML error.
+  render writes it. Three roles are there for a layout of your own: `shadow` (the bank's first
+  break again, short random pieces of it with `cue_random`), `shots` (vocal one-shots and
+  impacts, a cue set each) and `atmos` (pads and FX with no known pitch). A mistake in the file
+  stops the render with one line naming the file and the set, or the line of a YAML error.
 - **`fourier tools squid-check <path>`** reads a stick, its `ALM022` folder, a render or one WAV
   the way the Squid's loader would, and changes nothing. It prints the bank sets and banks
   with the names the Squid shows, then each problem with the manual page or firmware note it
