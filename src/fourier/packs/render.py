@@ -527,7 +527,7 @@ def _check_out_dir(base: Path, master: Path):
     # settings.txt, often at the same size (OFF to CH3)
     if (read_render_marker(b) or {}).get("kits") and (why := render_problem(b, contents=True)):
         raise RuntimeError(f"{why}. Rendering again would delete that, such as folders Samples II "
-                           f"Manager packed: move {base} somewhere else, then render again")
+                           f"Manager packed or settings you changed: move {base} somewhere else, then render again")
 
 
 def _render_fmt(device) -> dict:

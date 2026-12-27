@@ -363,7 +363,8 @@ def kit_problems(folder: Path) -> list[str]:
 # --- the stick's settings ---------------------------------------------------------------------
 
 def settings_text() -> str:
-    """The settings.txt for the stick's root, which holds for every kit folder.
+    """The settings.txt for the stick's root, which holds for every kit folder
+    without a settings.txt of its own.
 
     The module (firmware 2.0) finds each setting by its line number and compares the whole line,
     so no line, blank or header may come or go, and none may end in a space."""
@@ -385,7 +386,7 @@ def settings_text() -> str:
         ("Next sample switch input:", each("next sample with INPUT")),
     ]
     blocks = []
-    for i, (title, lines) in enumerate(sections):       # ruled as the module's own file is
+    for i, (title, lines) in enumerate(sections):       # the rules are for people: never compared
         wide = 30 if i > 2 else len(title) + 4
         rule = f"//{'-' * wide}//"
         blocks += [f"{rule}\n//{f'--{title}--'.ljust(wide, '-')}//\n{rule}", *lines]

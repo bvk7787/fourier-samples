@@ -201,7 +201,8 @@ kits:                                   # in stick order: 01_DUSTY, 02_...
 - **On the module** (firmware 2.0): copy the kit folders and `settings.txt` from the render to
   the root of the stick. `settings.txt` sets every channel to `multi_sample_locked`, mutes
   channel 4 by channel 3 (a closed hat stops the open one) and leaves the rest as the module
-  starts out. It replaces the stick's own, so keep a copy of that one if you changed it. Without
+  starts out. It replaces the stick's own, so keep a copy of that one if you changed it. A kit
+  folder on the stick with a `settings.txt` of its own keeps using that. Without
   these settings the five channels play the folder's first five files, kicks first.
 - **Packing.** The module packs a kit the first time it loads it, so step through them all once
   before you play. Folders packed in the maker's Samples II Manager load faster. Pack where the
