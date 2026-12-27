@@ -46,122 +46,11 @@
        "class.oneshot",
        "lead"
       ],
-      "out": "string-gs4-violin/Violin_Sustain_02.wav",
-      "out_md5": "31a5dda97ea63bcfb896e57c29459eff",
-      "retune": -3.01,
-      "root_midi": 63.01,
-      "root_src": "pyin",
-      "son_cats": [],
-      "sononym": [],
-      "src": "<lib>/SampleLibrary/Synth Strings B/Violin/Violin Sustain 02.wav",
-      "support": 1
-     },
-     {
-      "ab_cats": [],
-      "ableton": [
-       "Violin"
-      ],
-      "band": "string",
-      "family": "string-gs4-violin",
-      "labels": [
-       "class.oneshot",
-       "lead"
-      ],
-      "out": "string-gs4-violin/Violin_Sustain_03.wav",
-      "out_md5": "661279a368af00d1133d0620449875f0",
-      "son_cats": [],
-      "sononym": [],
-      "src": "<lib>/SampleLibrary/Synth Strings C/Violin/Violin Sustain 03.wav",
-      "support": 1
-     },
-     {
-      "ab_cats": [],
-      "ableton": [
-       "Violin"
-      ],
-      "band": "string",
-      "family": "string-gs4-violin",
-      "labels": [
-       "class.oneshot",
-       "lead"
-      ],
-      "out": "string-gs4-violin/Violin_Sustain_04.wav",
-      "out_md5": "2e0b875fbe2b43bafb31ecd4759d92a0",
-      "son_cats": [],
-      "sononym": [],
-      "src": "<lib>/SampleLibrary/Synth Strings D/Violin/Violin Sustain 04.wav",
-      "support": 1
-     },
-     {
-      "ab_cats": [],
-      "ableton": [
-       "Violin"
-      ],
-      "band": "string",
-      "family": "string-gs4-violin",
-      "labels": [
-       "class.oneshot",
-       "lead"
-      ],
       "out": "string-gs4-violin/Violin_Sustain_05.wav",
       "out_md5": "ce526e633859d1b9e13e874fc9cb9c99",
       "son_cats": [],
       "sononym": [],
       "src": "<lib>/SampleLibrary/Synth Strings A/Violin/Violin Sustain 05.wav",
-      "support": 1
-     },
-     {
-      "ab_cats": [],
-      "ableton": [
-       "Violin"
-      ],
-      "band": "string",
-      "family": "string-gs4-violin",
-      "labels": [
-       "class.oneshot",
-       "lead"
-      ],
-      "out": "string-gs4-violin/Violin_Sustain_06.wav",
-      "out_md5": "79a16733b88911e6c9d91fd161c21139",
-      "son_cats": [],
-      "sononym": [],
-      "src": "<lib>/SampleLibrary/Synth Strings B/Violin/Violin Sustain 06.wav",
-      "support": 1
-     },
-     {
-      "ab_cats": [],
-      "ableton": [
-       "Violin"
-      ],
-      "band": "string",
-      "family": "string-gs4-violin",
-      "labels": [
-       "class.oneshot",
-       "lead"
-      ],
-      "out": "string-gs4-violin/Violin_Sustain_07.wav",
-      "out_md5": "2dc5fd9f480f73c7281430d0500bb73a",
-      "son_cats": [],
-      "sononym": [],
-      "src": "<lib>/SampleLibrary/Synth Strings C/Violin/Violin Sustain 07.wav",
-      "support": 1
-     },
-     {
-      "ab_cats": [],
-      "ableton": [
-       "Violin"
-      ],
-      "band": "string",
-      "family": "string-gs4-violin",
-      "labels": [
-       "class.oneshot",
-       "lead"
-      ],
-      "out": "string-gs4-violin/Violin_Sustain_08.wav",
-      "out_md5": "b8312df4d9248166ba76691aff7a3f0e",
-      "son_cats": [],
-      "sononym": [],
-      "src": "<lib>/SampleLibrary/Synth Strings D/Violin/Violin Sustain 08.wav",
       "support": 1
      },
      {
@@ -196,6 +85,45 @@
        "class.oneshot",
        "lead"
       ],
+      "out": "string-gs4-violin/Violin_Sustain_02.wav",
+      "out_md5": "31a5dda97ea63bcfb896e57c29459eff",
+      "retune": -3.01,
+      "root_midi": 63.01,
+      "root_src": "pyin",
+      "son_cats": [],
+      "sononym": [],
+      "src": "<lib>/SampleLibrary/Synth Strings B/Violin/Violin Sustain 02.wav",
+      "support": 1
+     },
+     {
+      "ab_cats": [],
+      "ableton": [
+       "Violin"
+      ],
+      "band": "string",
+      "family": "string-gs4-violin",
+      "labels": [
+       "class.oneshot",
+       "lead"
+      ],
+      "out": "string-gs4-violin/Violin_Sustain_06.wav",
+      "out_md5": "79a16733b88911e6c9d91fd161c21139",
+      "son_cats": [],
+      "sononym": [],
+      "src": "<lib>/SampleLibrary/Synth Strings B/Violin/Violin Sustain 06.wav",
+      "support": 1
+     },
+     {
+      "ab_cats": [],
+      "ableton": [
+       "Violin"
+      ],
+      "band": "string",
+      "family": "string-gs4-violin",
+      "labels": [
+       "class.oneshot",
+       "lead"
+      ],
       "out": "string-gs4-violin/Violin_Sustain_10.wav",
       "out_md5": "a8fdaecdc8a2deb5f0c8299a2628fbb1",
       "retune": 0.99,
@@ -217,6 +145,42 @@
        "class.oneshot",
        "lead"
       ],
+      "out": "string-gs4-violin/Violin_Sustain_03.wav",
+      "out_md5": "661279a368af00d1133d0620449875f0",
+      "son_cats": [],
+      "sononym": [],
+      "src": "<lib>/SampleLibrary/Synth Strings C/Violin/Violin Sustain 03.wav",
+      "support": 1
+     },
+     {
+      "ab_cats": [],
+      "ableton": [
+       "Violin"
+      ],
+      "band": "string",
+      "family": "string-gs4-violin",
+      "labels": [
+       "class.oneshot",
+       "lead"
+      ],
+      "out": "string-gs4-violin/Violin_Sustain_07.wav",
+      "out_md5": "2dc5fd9f480f73c7281430d0500bb73a",
+      "son_cats": [],
+      "sononym": [],
+      "src": "<lib>/SampleLibrary/Synth Strings C/Violin/Violin Sustain 07.wav",
+      "support": 1
+     },
+     {
+      "ab_cats": [],
+      "ableton": [
+       "Violin"
+      ],
+      "band": "string",
+      "family": "string-gs4-violin",
+      "labels": [
+       "class.oneshot",
+       "lead"
+      ],
       "out": "string-gs4-violin/Violin_Sustain_11.wav",
       "out_md5": "6f7529fdbfd5b0293b4c3b4696126f2e",
       "retune": -0.01,
@@ -225,6 +189,42 @@
       "son_cats": [],
       "sononym": [],
       "src": "<lib>/SampleLibrary/Synth Strings C/Violin/Violin Sustain 11.wav",
+      "support": 1
+     },
+     {
+      "ab_cats": [],
+      "ableton": [
+       "Violin"
+      ],
+      "band": "string",
+      "family": "string-gs4-violin",
+      "labels": [
+       "class.oneshot",
+       "lead"
+      ],
+      "out": "string-gs4-violin/Violin_Sustain_04.wav",
+      "out_md5": "2e0b875fbe2b43bafb31ecd4759d92a0",
+      "son_cats": [],
+      "sononym": [],
+      "src": "<lib>/SampleLibrary/Synth Strings D/Violin/Violin Sustain 04.wav",
+      "support": 1
+     },
+     {
+      "ab_cats": [],
+      "ableton": [
+       "Violin"
+      ],
+      "band": "string",
+      "family": "string-gs4-violin",
+      "labels": [
+       "class.oneshot",
+       "lead"
+      ],
+      "out": "string-gs4-violin/Violin_Sustain_08.wav",
+      "out_md5": "b8312df4d9248166ba76691aff7a3f0e",
+      "son_cats": [],
+      "sononym": [],
+      "src": "<lib>/SampleLibrary/Synth Strings D/Violin/Violin Sustain 08.wav",
       "support": 1
      },
      {
@@ -1332,6 +1332,142 @@
        "Drum Loop"
       ],
       "band": "full",
+      "bar_err": 0.107,
+      "bars": 2.0,
+      "bpm": 128.0,
+      "bpm_bars": 128.0,
+      "bpm_fold": 128.0,
+      "bpm_src": "name",
+      "family": "090-175bpm",
+      "labels": [
+       "class.loop",
+       "kick"
+      ],
+      "loop_row": true,
+      "out": "090-175bpm/Break_128_01.wav",
+      "out_md5": "85c3c88ee8f67ec8fe79fe07e33082d8",
+      "slice_clean": 0.531,
+      "slice_hits": 0.156,
+      "son_cats": [
+       "DRUMLOOPS"
+      ],
+      "sononym": [
+       "Perc Kicks"
+      ],
+      "src": "<lib>/SampleLibrary/Synth Loops A/Drum Loops/Break 128 01.wav",
+      "support": 2,
+      "swing": null
+     },
+     {
+      "ab_cats": [
+       "DRUMLOOPS"
+      ],
+      "ableton": [
+       "Drum Loop"
+      ],
+      "band": "full",
+      "bar_err": 0.0,
+      "bars": 2.0,
+      "bpm": 128.0,
+      "bpm_bars": 128.0,
+      "bpm_fold": 128.0,
+      "bpm_src": "name",
+      "family": "090-175bpm",
+      "labels": [
+       "class.loop",
+       "kick"
+      ],
+      "loop_row": true,
+      "out": "090-175bpm/Break_128_05.wav",
+      "out_md5": "936e8d9b5a784c650ab11a621d08db05",
+      "slice_clean": 1.0,
+      "slice_hits": 0.5,
+      "son_cats": [
+       "DRUMLOOPS"
+      ],
+      "sononym": [
+       "Perc Kicks"
+      ],
+      "src": "<lib>/SampleLibrary/Synth Loops A/Drum Loops/Break 128 05.wav",
+      "support": 2,
+      "swing": 48.0
+     },
+     {
+      "ab_cats": [
+       "DRUMLOOPS"
+      ],
+      "ableton": [
+       "Drum Loop"
+      ],
+      "band": "full",
+      "bar_err": 0.145,
+      "bars": 2.0,
+      "bpm": 174.0,
+      "bpm_bars": 174.0,
+      "bpm_fold": 174.0,
+      "bpm_src": "name",
+      "family": "090-175bpm",
+      "labels": [
+       "class.loop",
+       "kick"
+      ],
+      "loop_row": true,
+      "out": "090-175bpm/Break_174_01.wav",
+      "out_md5": "e8e394ff7d05141363df2d31b95f562f",
+      "slice_clean": 0.688,
+      "slice_hits": 0.062,
+      "son_cats": [
+       "DRUMLOOPS"
+      ],
+      "sononym": [
+       "Perc Kicks"
+      ],
+      "src": "<lib>/SampleLibrary/Synth Loops A/Drum Loops/Break 174 01.wav",
+      "support": 2,
+      "swing": null
+     },
+     {
+      "ab_cats": [
+       "DRUMLOOPS"
+      ],
+      "ableton": [
+       "Drum Loop"
+      ],
+      "band": "full",
+      "bar_err": 0.0,
+      "bars": 2.0,
+      "bpm": 174.0,
+      "bpm_bars": 174.0,
+      "bpm_fold": 174.0,
+      "bpm_src": "name",
+      "family": "090-175bpm",
+      "labels": [
+       "class.loop",
+       "kick"
+      ],
+      "loop_row": true,
+      "out": "090-175bpm/Break_174_05.wav",
+      "out_md5": "fac4dedab69a666d984fe5090f68b3e7",
+      "slice_clean": 0.875,
+      "slice_hits": 0.25,
+      "son_cats": [
+       "DRUMLOOPS"
+      ],
+      "sononym": [
+       "Perc Kicks"
+      ],
+      "src": "<lib>/SampleLibrary/Synth Loops A/Drum Loops/Break 174 05.wav",
+      "support": 2,
+      "swing": null
+     },
+     {
+      "ab_cats": [
+       "DRUMLOOPS"
+      ],
+      "ableton": [
+       "Drum Loop"
+      ],
+      "band": "full",
       "bar_err": 0.075,
       "bars": 2.0,
       "bpm": 90.0,
@@ -1402,278 +1538,6 @@
       "band": "full",
       "bar_err": 0.0,
       "bars": 2.0,
-      "bpm": 90.0,
-      "bpm_bars": 90.0,
-      "bpm_fold": 90.0,
-      "bpm_src": "name",
-      "family": "090-175bpm",
-      "labels": [
-       "class.loop",
-       "kick"
-      ],
-      "loop_row": true,
-      "out": "090-175bpm/Break_90_02.wav",
-      "out_md5": "2ad7b4d5cb9cb285edd409a2c9d8b8df",
-      "slice_clean": 0.75,
-      "slice_hits": 0.375,
-      "son_cats": [
-       "DRUMLOOPS"
-      ],
-      "sononym": [
-       "Perc Kicks"
-      ],
-      "src": "<lib>/SampleLibrary/Synth Loops B/Drum Loops/Break 90 02.wav",
-      "support": 2,
-      "swing": null
-     },
-     {
-      "ab_cats": [
-       "DRUMLOOPS"
-      ],
-      "ableton": [
-       "Drum Loop"
-      ],
-      "band": "full",
-      "bar_err": 0.0,
-      "bars": 2.0,
-      "bpm": 90.0,
-      "bpm_bars": 90.0,
-      "bpm_fold": 90.0,
-      "bpm_src": "name",
-      "family": "090-175bpm",
-      "labels": [
-       "class.loop",
-       "kick"
-      ],
-      "loop_row": true,
-      "out": "090-175bpm/Break_90_06.wav",
-      "out_md5": "06ff0c1ddf746d6f14d460ae27ec9c86",
-      "slice_clean": 0.75,
-      "slice_hits": 0.375,
-      "son_cats": [
-       "DRUMLOOPS"
-      ],
-      "sononym": [
-       "Perc Kicks"
-      ],
-      "src": "<lib>/SampleLibrary/Synth Loops B/Drum Loops/Break 90 06.wav",
-      "support": 2,
-      "swing": null
-     },
-     {
-      "ab_cats": [
-       "DRUMLOOPS"
-      ],
-      "ableton": [
-       "Drum Loop"
-      ],
-      "band": "full",
-      "bar_err": 0.0,
-      "bars": 2.0,
-      "bpm": 90.0,
-      "bpm_bars": 90.0,
-      "bpm_fold": 90.0,
-      "bpm_src": "name",
-      "family": "090-175bpm",
-      "labels": [
-       "class.loop",
-       "kick"
-      ],
-      "loop_row": true,
-      "out": "090-175bpm/Break_90_03.wav",
-      "out_md5": "8594890ac0100e53503bd4aefd7dce33",
-      "slice_clean": 0.625,
-      "slice_hits": 0.312,
-      "son_cats": [
-       "DRUMLOOPS"
-      ],
-      "sononym": [
-       "Perc Kicks"
-      ],
-      "src": "<lib>/SampleLibrary/Synth Loops C/Drum Loops/Break 90 03.wav",
-      "support": 2,
-      "swing": 60.5
-     },
-     {
-      "ab_cats": [
-       "DRUMLOOPS"
-      ],
-      "ableton": [
-       "Drum Loop"
-      ],
-      "band": "full",
-      "bar_err": 0.0,
-      "bars": 2.0,
-      "bpm": 90.0,
-      "bpm_bars": 90.0,
-      "bpm_fold": 90.0,
-      "bpm_src": "name",
-      "family": "090-175bpm",
-      "labels": [
-       "class.loop",
-       "kick"
-      ],
-      "loop_row": true,
-      "out": "090-175bpm/Break_90_07.wav",
-      "out_md5": "56d5ce627c868347a45160cd03f1fe70",
-      "slice_clean": 0.625,
-      "slice_hits": 0.312,
-      "son_cats": [
-       "DRUMLOOPS"
-      ],
-      "sononym": [
-       "Perc Kicks"
-      ],
-      "src": "<lib>/SampleLibrary/Synth Loops C/Drum Loops/Break 90 07.wav",
-      "support": 2,
-      "swing": 53.8
-     },
-     {
-      "ab_cats": [
-       "DRUMLOOPS"
-      ],
-      "ableton": [
-       "Drum Loop"
-      ],
-      "band": "full",
-      "bar_err": 0.0,
-      "bars": 2.0,
-      "bpm": 90.0,
-      "bpm_bars": 90.0,
-      "bpm_fold": 90.0,
-      "bpm_src": "name",
-      "family": "090-175bpm",
-      "labels": [
-       "class.loop",
-       "kick"
-      ],
-      "loop_row": true,
-      "out": "090-175bpm/Break_90_04.wav",
-      "out_md5": "ef6738a7854bedcd52e2129ae7c3e1e4",
-      "slice_clean": 0.781,
-      "slice_hits": 0.312,
-      "son_cats": [
-       "DRUMLOOPS"
-      ],
-      "sononym": [
-       "Perc Kicks"
-      ],
-      "src": "<lib>/SampleLibrary/Synth Loops D/Drum Loops/Break 90 04.wav",
-      "support": 2,
-      "swing": null
-     },
-     {
-      "ab_cats": [
-       "DRUMLOOPS"
-      ],
-      "ableton": [
-       "Drum Loop"
-      ],
-      "band": "full",
-      "bar_err": 0.0,
-      "bars": 2.0,
-      "bpm": 90.0,
-      "bpm_bars": 90.0,
-      "bpm_fold": 90.0,
-      "bpm_src": "name",
-      "family": "090-175bpm",
-      "labels": [
-       "class.loop",
-       "kick"
-      ],
-      "loop_row": true,
-      "out": "090-175bpm/Break_90_08.wav",
-      "out_md5": "5f29c780c4bbdf5ccd76dc409716f70b",
-      "slice_clean": 0.781,
-      "slice_hits": 0.312,
-      "son_cats": [
-       "DRUMLOOPS"
-      ],
-      "sononym": [
-       "Perc Kicks"
-      ],
-      "src": "<lib>/SampleLibrary/Synth Loops D/Drum Loops/Break 90 08.wav",
-      "support": 2,
-      "swing": null
-     },
-     {
-      "ab_cats": [
-       "DRUMLOOPS"
-      ],
-      "ableton": [
-       "Drum Loop"
-      ],
-      "band": "full",
-      "bar_err": 0.107,
-      "bars": 2.0,
-      "bpm": 128.0,
-      "bpm_bars": 128.0,
-      "bpm_fold": 128.0,
-      "bpm_src": "name",
-      "family": "090-175bpm",
-      "labels": [
-       "class.loop",
-       "kick"
-      ],
-      "loop_row": true,
-      "out": "090-175bpm/Break_128_01.wav",
-      "out_md5": "85c3c88ee8f67ec8fe79fe07e33082d8",
-      "slice_clean": 0.531,
-      "slice_hits": 0.156,
-      "son_cats": [
-       "DRUMLOOPS"
-      ],
-      "sononym": [
-       "Perc Kicks"
-      ],
-      "src": "<lib>/SampleLibrary/Synth Loops A/Drum Loops/Break 128 01.wav",
-      "support": 2,
-      "swing": null
-     },
-     {
-      "ab_cats": [
-       "DRUMLOOPS"
-      ],
-      "ableton": [
-       "Drum Loop"
-      ],
-      "band": "full",
-      "bar_err": 0.0,
-      "bars": 2.0,
-      "bpm": 128.0,
-      "bpm_bars": 128.0,
-      "bpm_fold": 128.0,
-      "bpm_src": "name",
-      "family": "090-175bpm",
-      "labels": [
-       "class.loop",
-       "kick"
-      ],
-      "loop_row": true,
-      "out": "090-175bpm/Break_128_05.wav",
-      "out_md5": "936e8d9b5a784c650ab11a621d08db05",
-      "slice_clean": 1.0,
-      "slice_hits": 0.5,
-      "son_cats": [
-       "DRUMLOOPS"
-      ],
-      "sononym": [
-       "Perc Kicks"
-      ],
-      "src": "<lib>/SampleLibrary/Synth Loops A/Drum Loops/Break 128 05.wav",
-      "support": 2,
-      "swing": 48.0
-     },
-     {
-      "ab_cats": [
-       "DRUMLOOPS"
-      ],
-      "ableton": [
-       "Drum Loop"
-      ],
-      "band": "full",
-      "bar_err": 0.0,
-      "bars": 2.0,
       "bpm": 128.0,
       "bpm_bars": 128.0,
       "bpm_fold": 128.0,
@@ -1729,210 +1593,6 @@
        "Perc Kicks"
       ],
       "src": "<lib>/SampleLibrary/Synth Loops B/Drum Loops/Break 128 06.wav",
-      "support": 2,
-      "swing": null
-     },
-     {
-      "ab_cats": [
-       "DRUMLOOPS"
-      ],
-      "ableton": [
-       "Drum Loop"
-      ],
-      "band": "full",
-      "bar_err": 0.0,
-      "bars": 2.0,
-      "bpm": 128.0,
-      "bpm_bars": 128.0,
-      "bpm_fold": 128.0,
-      "bpm_src": "name",
-      "family": "090-175bpm",
-      "labels": [
-       "class.loop",
-       "kick"
-      ],
-      "loop_row": true,
-      "out": "090-175bpm/Break_128_03.wav",
-      "out_md5": "e5167ed1562614f7577fabde6757bbbe",
-      "slice_clean": 0.875,
-      "slice_hits": 0.281,
-      "son_cats": [
-       "DRUMLOOPS"
-      ],
-      "sononym": [
-       "Perc Kicks"
-      ],
-      "src": "<lib>/SampleLibrary/Synth Loops C/Drum Loops/Break 128 03.wav",
-      "support": 2,
-      "swing": null
-     },
-     {
-      "ab_cats": [
-       "DRUMLOOPS"
-      ],
-      "ableton": [
-       "Drum Loop"
-      ],
-      "band": "full",
-      "bar_err": 0.0,
-      "bars": 2.0,
-      "bpm": 128.0,
-      "bpm_bars": 128.0,
-      "bpm_fold": 128.0,
-      "bpm_src": "name",
-      "family": "090-175bpm",
-      "labels": [
-       "class.loop",
-       "kick"
-      ],
-      "loop_row": true,
-      "out": "090-175bpm/Break_128_07.wav",
-      "out_md5": "b0c69e207f578a1bcd5cadf01a237f47",
-      "slice_clean": 0.875,
-      "slice_hits": 0.281,
-      "son_cats": [
-       "DRUMLOOPS"
-      ],
-      "sononym": [
-       "Perc Kicks"
-      ],
-      "src": "<lib>/SampleLibrary/Synth Loops C/Drum Loops/Break 128 07.wav",
-      "support": 2,
-      "swing": null
-     },
-     {
-      "ab_cats": [
-       "DRUMLOOPS"
-      ],
-      "ableton": [
-       "Drum Loop"
-      ],
-      "band": "full",
-      "bar_err": 0.0,
-      "bars": 2.0,
-      "bpm": 128.0,
-      "bpm_bars": 128.0,
-      "bpm_fold": 128.0,
-      "bpm_src": "name",
-      "family": "090-175bpm",
-      "labels": [
-       "class.loop",
-       "kick"
-      ],
-      "loop_row": true,
-      "out": "090-175bpm/Break_128_04.wav",
-      "out_md5": "218f7fccf1b35a9c779d17c178214de2",
-      "slice_clean": 0.938,
-      "slice_hits": 0.375,
-      "son_cats": [
-       "DRUMLOOPS"
-      ],
-      "sononym": [
-       "Perc Kicks"
-      ],
-      "src": "<lib>/SampleLibrary/Synth Loops D/Drum Loops/Break 128 04.wav",
-      "support": 2,
-      "swing": null
-     },
-     {
-      "ab_cats": [
-       "DRUMLOOPS"
-      ],
-      "ableton": [
-       "Drum Loop"
-      ],
-      "band": "full",
-      "bar_err": 0.0,
-      "bars": 2.0,
-      "bpm": 128.0,
-      "bpm_bars": 128.0,
-      "bpm_fold": 128.0,
-      "bpm_src": "name",
-      "family": "090-175bpm",
-      "labels": [
-       "class.loop",
-       "kick"
-      ],
-      "loop_row": true,
-      "out": "090-175bpm/Break_128_08.wav",
-      "out_md5": "395ea6f46aba409869bcecf97dc93a13",
-      "slice_clean": 0.875,
-      "slice_hits": 0.312,
-      "son_cats": [
-       "DRUMLOOPS"
-      ],
-      "sononym": [
-       "Perc Kicks"
-      ],
-      "src": "<lib>/SampleLibrary/Synth Loops D/Drum Loops/Break 128 08.wav",
-      "support": 2,
-      "swing": null
-     },
-     {
-      "ab_cats": [
-       "DRUMLOOPS"
-      ],
-      "ableton": [
-       "Drum Loop"
-      ],
-      "band": "full",
-      "bar_err": 0.145,
-      "bars": 2.0,
-      "bpm": 174.0,
-      "bpm_bars": 174.0,
-      "bpm_fold": 174.0,
-      "bpm_src": "name",
-      "family": "090-175bpm",
-      "labels": [
-       "class.loop",
-       "kick"
-      ],
-      "loop_row": true,
-      "out": "090-175bpm/Break_174_01.wav",
-      "out_md5": "e8e394ff7d05141363df2d31b95f562f",
-      "slice_clean": 0.688,
-      "slice_hits": 0.062,
-      "son_cats": [
-       "DRUMLOOPS"
-      ],
-      "sononym": [
-       "Perc Kicks"
-      ],
-      "src": "<lib>/SampleLibrary/Synth Loops A/Drum Loops/Break 174 01.wav",
-      "support": 2,
-      "swing": null
-     },
-     {
-      "ab_cats": [
-       "DRUMLOOPS"
-      ],
-      "ableton": [
-       "Drum Loop"
-      ],
-      "band": "full",
-      "bar_err": 0.0,
-      "bars": 2.0,
-      "bpm": 174.0,
-      "bpm_bars": 174.0,
-      "bpm_fold": 174.0,
-      "bpm_src": "name",
-      "family": "090-175bpm",
-      "labels": [
-       "class.loop",
-       "kick"
-      ],
-      "loop_row": true,
-      "out": "090-175bpm/Break_174_05.wav",
-      "out_md5": "fac4dedab69a666d984fe5090f68b3e7",
-      "slice_clean": 0.875,
-      "slice_hits": 0.25,
-      "son_cats": [
-       "DRUMLOOPS"
-      ],
-      "sononym": [
-       "Perc Kicks"
-      ],
-      "src": "<lib>/SampleLibrary/Synth Loops A/Drum Loops/Break 174 05.wav",
       "support": 2,
       "swing": null
      },
@@ -2014,6 +1674,142 @@
       "band": "full",
       "bar_err": 0.0,
       "bars": 2.0,
+      "bpm": 90.0,
+      "bpm_bars": 90.0,
+      "bpm_fold": 90.0,
+      "bpm_src": "name",
+      "family": "090-175bpm",
+      "labels": [
+       "class.loop",
+       "kick"
+      ],
+      "loop_row": true,
+      "out": "090-175bpm/Break_90_02.wav",
+      "out_md5": "2ad7b4d5cb9cb285edd409a2c9d8b8df",
+      "slice_clean": 0.75,
+      "slice_hits": 0.375,
+      "son_cats": [
+       "DRUMLOOPS"
+      ],
+      "sononym": [
+       "Perc Kicks"
+      ],
+      "src": "<lib>/SampleLibrary/Synth Loops B/Drum Loops/Break 90 02.wav",
+      "support": 2,
+      "swing": null
+     },
+     {
+      "ab_cats": [
+       "DRUMLOOPS"
+      ],
+      "ableton": [
+       "Drum Loop"
+      ],
+      "band": "full",
+      "bar_err": 0.0,
+      "bars": 2.0,
+      "bpm": 90.0,
+      "bpm_bars": 90.0,
+      "bpm_fold": 90.0,
+      "bpm_src": "name",
+      "family": "090-175bpm",
+      "labels": [
+       "class.loop",
+       "kick"
+      ],
+      "loop_row": true,
+      "out": "090-175bpm/Break_90_06.wav",
+      "out_md5": "06ff0c1ddf746d6f14d460ae27ec9c86",
+      "slice_clean": 0.75,
+      "slice_hits": 0.375,
+      "son_cats": [
+       "DRUMLOOPS"
+      ],
+      "sononym": [
+       "Perc Kicks"
+      ],
+      "src": "<lib>/SampleLibrary/Synth Loops B/Drum Loops/Break 90 06.wav",
+      "support": 2,
+      "swing": null
+     },
+     {
+      "ab_cats": [
+       "DRUMLOOPS"
+      ],
+      "ableton": [
+       "Drum Loop"
+      ],
+      "band": "full",
+      "bar_err": 0.0,
+      "bars": 2.0,
+      "bpm": 128.0,
+      "bpm_bars": 128.0,
+      "bpm_fold": 128.0,
+      "bpm_src": "name",
+      "family": "090-175bpm",
+      "labels": [
+       "class.loop",
+       "kick"
+      ],
+      "loop_row": true,
+      "out": "090-175bpm/Break_128_03.wav",
+      "out_md5": "e5167ed1562614f7577fabde6757bbbe",
+      "slice_clean": 0.875,
+      "slice_hits": 0.281,
+      "son_cats": [
+       "DRUMLOOPS"
+      ],
+      "sononym": [
+       "Perc Kicks"
+      ],
+      "src": "<lib>/SampleLibrary/Synth Loops C/Drum Loops/Break 128 03.wav",
+      "support": 2,
+      "swing": null
+     },
+     {
+      "ab_cats": [
+       "DRUMLOOPS"
+      ],
+      "ableton": [
+       "Drum Loop"
+      ],
+      "band": "full",
+      "bar_err": 0.0,
+      "bars": 2.0,
+      "bpm": 128.0,
+      "bpm_bars": 128.0,
+      "bpm_fold": 128.0,
+      "bpm_src": "name",
+      "family": "090-175bpm",
+      "labels": [
+       "class.loop",
+       "kick"
+      ],
+      "loop_row": true,
+      "out": "090-175bpm/Break_128_07.wav",
+      "out_md5": "b0c69e207f578a1bcd5cadf01a237f47",
+      "slice_clean": 0.875,
+      "slice_hits": 0.281,
+      "son_cats": [
+       "DRUMLOOPS"
+      ],
+      "sononym": [
+       "Perc Kicks"
+      ],
+      "src": "<lib>/SampleLibrary/Synth Loops C/Drum Loops/Break 128 07.wav",
+      "support": 2,
+      "swing": null
+     },
+     {
+      "ab_cats": [
+       "DRUMLOOPS"
+      ],
+      "ableton": [
+       "Drum Loop"
+      ],
+      "band": "full",
+      "bar_err": 0.0,
+      "bars": 2.0,
       "bpm": 174.0,
       "bpm_bars": 174.0,
       "bpm_fold": 174.0,
@@ -2082,6 +1878,142 @@
       "band": "full",
       "bar_err": 0.0,
       "bars": 2.0,
+      "bpm": 90.0,
+      "bpm_bars": 90.0,
+      "bpm_fold": 90.0,
+      "bpm_src": "name",
+      "family": "090-175bpm",
+      "labels": [
+       "class.loop",
+       "kick"
+      ],
+      "loop_row": true,
+      "out": "090-175bpm/Break_90_03.wav",
+      "out_md5": "8594890ac0100e53503bd4aefd7dce33",
+      "slice_clean": 0.625,
+      "slice_hits": 0.312,
+      "son_cats": [
+       "DRUMLOOPS"
+      ],
+      "sononym": [
+       "Perc Kicks"
+      ],
+      "src": "<lib>/SampleLibrary/Synth Loops C/Drum Loops/Break 90 03.wav",
+      "support": 2,
+      "swing": 60.5
+     },
+     {
+      "ab_cats": [
+       "DRUMLOOPS"
+      ],
+      "ableton": [
+       "Drum Loop"
+      ],
+      "band": "full",
+      "bar_err": 0.0,
+      "bars": 2.0,
+      "bpm": 90.0,
+      "bpm_bars": 90.0,
+      "bpm_fold": 90.0,
+      "bpm_src": "name",
+      "family": "090-175bpm",
+      "labels": [
+       "class.loop",
+       "kick"
+      ],
+      "loop_row": true,
+      "out": "090-175bpm/Break_90_07.wav",
+      "out_md5": "56d5ce627c868347a45160cd03f1fe70",
+      "slice_clean": 0.625,
+      "slice_hits": 0.312,
+      "son_cats": [
+       "DRUMLOOPS"
+      ],
+      "sononym": [
+       "Perc Kicks"
+      ],
+      "src": "<lib>/SampleLibrary/Synth Loops C/Drum Loops/Break 90 07.wav",
+      "support": 2,
+      "swing": 53.8
+     },
+     {
+      "ab_cats": [
+       "DRUMLOOPS"
+      ],
+      "ableton": [
+       "Drum Loop"
+      ],
+      "band": "full",
+      "bar_err": 0.0,
+      "bars": 2.0,
+      "bpm": 128.0,
+      "bpm_bars": 128.0,
+      "bpm_fold": 128.0,
+      "bpm_src": "name",
+      "family": "090-175bpm",
+      "labels": [
+       "class.loop",
+       "kick"
+      ],
+      "loop_row": true,
+      "out": "090-175bpm/Break_128_04.wav",
+      "out_md5": "218f7fccf1b35a9c779d17c178214de2",
+      "slice_clean": 0.938,
+      "slice_hits": 0.375,
+      "son_cats": [
+       "DRUMLOOPS"
+      ],
+      "sononym": [
+       "Perc Kicks"
+      ],
+      "src": "<lib>/SampleLibrary/Synth Loops D/Drum Loops/Break 128 04.wav",
+      "support": 2,
+      "swing": null
+     },
+     {
+      "ab_cats": [
+       "DRUMLOOPS"
+      ],
+      "ableton": [
+       "Drum Loop"
+      ],
+      "band": "full",
+      "bar_err": 0.0,
+      "bars": 2.0,
+      "bpm": 128.0,
+      "bpm_bars": 128.0,
+      "bpm_fold": 128.0,
+      "bpm_src": "name",
+      "family": "090-175bpm",
+      "labels": [
+       "class.loop",
+       "kick"
+      ],
+      "loop_row": true,
+      "out": "090-175bpm/Break_128_08.wav",
+      "out_md5": "395ea6f46aba409869bcecf97dc93a13",
+      "slice_clean": 0.875,
+      "slice_hits": 0.312,
+      "son_cats": [
+       "DRUMLOOPS"
+      ],
+      "sononym": [
+       "Perc Kicks"
+      ],
+      "src": "<lib>/SampleLibrary/Synth Loops D/Drum Loops/Break 128 08.wav",
+      "support": 2,
+      "swing": null
+     },
+     {
+      "ab_cats": [
+       "DRUMLOOPS"
+      ],
+      "ableton": [
+       "Drum Loop"
+      ],
+      "band": "full",
+      "bar_err": 0.0,
+      "bars": 2.0,
       "bpm": 174.0,
       "bpm_bars": 174.0,
       "bpm_fold": 174.0,
@@ -2137,6 +2069,74 @@
        "Perc Kicks"
       ],
       "src": "<lib>/SampleLibrary/Synth Loops D/Drum Loops/Break 174 08.wav",
+      "support": 2,
+      "swing": null
+     },
+     {
+      "ab_cats": [
+       "DRUMLOOPS"
+      ],
+      "ableton": [
+       "Drum Loop"
+      ],
+      "band": "full",
+      "bar_err": 0.0,
+      "bars": 2.0,
+      "bpm": 90.0,
+      "bpm_bars": 90.0,
+      "bpm_fold": 90.0,
+      "bpm_src": "name",
+      "family": "090-175bpm",
+      "labels": [
+       "class.loop",
+       "kick"
+      ],
+      "loop_row": true,
+      "out": "090-175bpm/Break_90_04.wav",
+      "out_md5": "ef6738a7854bedcd52e2129ae7c3e1e4",
+      "slice_clean": 0.781,
+      "slice_hits": 0.312,
+      "son_cats": [
+       "DRUMLOOPS"
+      ],
+      "sononym": [
+       "Perc Kicks"
+      ],
+      "src": "<lib>/SampleLibrary/Synth Loops D/Drum Loops/Break 90 04.wav",
+      "support": 2,
+      "swing": null
+     },
+     {
+      "ab_cats": [
+       "DRUMLOOPS"
+      ],
+      "ableton": [
+       "Drum Loop"
+      ],
+      "band": "full",
+      "bar_err": 0.0,
+      "bars": 2.0,
+      "bpm": 90.0,
+      "bpm_bars": 90.0,
+      "bpm_fold": 90.0,
+      "bpm_src": "name",
+      "family": "090-175bpm",
+      "labels": [
+       "class.loop",
+       "kick"
+      ],
+      "loop_row": true,
+      "out": "090-175bpm/Break_90_08.wav",
+      "out_md5": "5f29c780c4bbdf5ccd76dc409716f70b",
+      "slice_clean": 0.781,
+      "slice_hits": 0.312,
+      "son_cats": [
+       "DRUMLOOPS"
+      ],
+      "sononym": [
+       "Perc Kicks"
+      ],
+      "src": "<lib>/SampleLibrary/Synth Loops D/Drum Loops/Break 90 08.wav",
       "support": 2,
       "swing": null
      }
@@ -2952,6 +2952,28 @@
        "class.oneshot",
        "kick"
       ],
+      "out": "kick/Hot_Start_Kick.wav",
+      "out_md5": "9b7e5607777b01d0906d25341e3d511f",
+      "son_cats": [
+       "KICKS"
+      ],
+      "sononym": [
+       "Perc Kicks"
+      ],
+      "src": "<lib>/SampleLibrary/Synth Drums A/Kit/Kicks/Hot Start Kick.wav",
+      "support": 2
+     },
+     {
+      "ab_cats": [
+       "KICKS"
+      ],
+      "ableton": [],
+      "band": null,
+      "family": "kick",
+      "labels": [
+       "class.oneshot",
+       "kick"
+      ],
       "out": "kick/Kick_01.wav",
       "out_md5": "c5a86ac5689dc40204d634c7543cee98",
       "son_cats": [
@@ -3005,28 +3027,6 @@
        "Perc Kicks"
       ],
       "src": "<lib>/SampleLibrary/Synth Drums A/Kit/Kicks/Kick 09.wav",
-      "support": 2
-     },
-     {
-      "ab_cats": [
-       "KICKS"
-      ],
-      "ableton": [],
-      "band": null,
-      "family": "kick",
-      "labels": [
-       "class.oneshot",
-       "kick"
-      ],
-      "out": "kick/Hot_Start_Kick.wav",
-      "out_md5": "9b7e5607777b01d0906d25341e3d511f",
-      "son_cats": [
-       "KICKS"
-      ],
-      "sononym": [
-       "Perc Kicks"
-      ],
-      "src": "<lib>/SampleLibrary/Synth Drums A/Kit/Kicks/Hot Start Kick.wav",
       "support": 2
      },
      {
@@ -3247,6 +3247,47 @@
        "class.oneshot",
        "pad"
       ],
+      "out": "pad/Long_Tail_Pad.wav",
+      "out_md5": "69d7ecc1bd8a70892210559dbe1315df",
+      "son_cats": [
+       "PADS"
+      ],
+      "sononym": [
+       "Tone Pads & Textures"
+      ],
+      "src": "<lib>/SampleLibrary/Synth Tones A/Pads/Long Tail Pad.wav",
+      "support": 1
+     },
+     {
+      "ab_cats": [],
+      "ableton": [],
+      "band": null,
+      "family": "pad",
+      "labels": [
+       "class.oneshot",
+       "pad"
+      ],
+      "out": "pad/Phase_Flipped_Pad.wav",
+      "out_md5": "a84fa54e43abd27d2840f8885e30c6b2",
+      "phase_fix": "right",
+      "son_cats": [
+       "PADS"
+      ],
+      "sononym": [
+       "Tone Pads & Textures"
+      ],
+      "src": "<lib>/SampleLibrary/Synth Tones A/Pads/Phase Flipped Pad.wav",
+      "support": 1
+     },
+     {
+      "ab_cats": [],
+      "ableton": [],
+      "band": null,
+      "family": "pad",
+      "labels": [
+       "class.oneshot",
+       "pad"
+      ],
       "out": "pad/Warm_Pad_01.wav",
       "out_md5": "f134b8575029fdca5356953af477044c",
       "son_cats": [
@@ -3296,47 +3337,6 @@
        "Tone Pads & Textures"
       ],
       "src": "<lib>/SampleLibrary/Synth Tones A/Pads/Warm Pad 09.wav",
-      "support": 1
-     },
-     {
-      "ab_cats": [],
-      "ableton": [],
-      "band": null,
-      "family": "pad",
-      "labels": [
-       "class.oneshot",
-       "pad"
-      ],
-      "out": "pad/Long_Tail_Pad.wav",
-      "out_md5": "69d7ecc1bd8a70892210559dbe1315df",
-      "son_cats": [
-       "PADS"
-      ],
-      "sononym": [
-       "Tone Pads & Textures"
-      ],
-      "src": "<lib>/SampleLibrary/Synth Tones A/Pads/Long Tail Pad.wav",
-      "support": 1
-     },
-     {
-      "ab_cats": [],
-      "ableton": [],
-      "band": null,
-      "family": "pad",
-      "labels": [
-       "class.oneshot",
-       "pad"
-      ],
-      "out": "pad/Phase_Flipped_Pad.wav",
-      "out_md5": "a84fa54e43abd27d2840f8885e30c6b2",
-      "phase_fix": "right",
-      "son_cats": [
-       "PADS"
-      ],
-      "sononym": [
-       "Tone Pads & Textures"
-      ],
-      "src": "<lib>/SampleLibrary/Synth Tones A/Pads/Phase Flipped Pad.wav",
       "support": 1
      },
      {
@@ -3787,136 +3787,6 @@
       ],
       "ableton": [],
       "band": "bass",
-      "bpm": 90.0,
-      "bpm_fold": 90.0,
-      "bpm_src": "name",
-      "family": "bass-090-175bpm",
-      "labels": [
-       "bass",
-       "class.loop"
-      ],
-      "loop_row": true,
-      "out": "bass-090-175bpm/Bassline_90_01_C.wav",
-      "out_md5": "7e59f9584a3a5c95de09b421016e3728",
-      "son_cats": [
-       "PHRASES"
-      ],
-      "sononym": [
-       "Tone Bass & LowKeys"
-      ],
-      "src": "<lib>/SampleLibrary/Synth Loops A/Bass Loops/Bassline 90 01 C.wav",
-      "support": 2
-     },
-     {
-      "ab_cats": [
-       "PHRASES"
-      ],
-      "ableton": [],
-      "band": "bass",
-      "bpm": 90.0,
-      "bpm_fold": 90.0,
-      "bpm_src": "name",
-      "family": "bass-090-175bpm",
-      "labels": [
-       "bass",
-       "class.loop"
-      ],
-      "loop_row": true,
-      "out": "bass-090-175bpm/Bassline_90_05_C.wav",
-      "out_md5": "410261d4f32594d538c2939e8df38d53",
-      "son_cats": [
-       "PHRASES"
-      ],
-      "sononym": [
-       "Tone Bass & LowKeys"
-      ],
-      "src": "<lib>/SampleLibrary/Synth Loops A/Bass Loops/Bassline 90 05 C.wav",
-      "support": 2
-     },
-     {
-      "ab_cats": [
-       "PHRASES"
-      ],
-      "ableton": [],
-      "band": "bass",
-      "bpm": 90.0,
-      "bpm_fold": 90.0,
-      "bpm_src": "name",
-      "family": "bass-090-175bpm",
-      "labels": [
-       "bass",
-       "class.loop"
-      ],
-      "loop_row": true,
-      "out": "bass-090-175bpm/Bassline_90_02_C.wav",
-      "out_md5": "fede930c16e2005948a2f837e55676b1",
-      "son_cats": [
-       "PHRASES"
-      ],
-      "sononym": [
-       "Tone Bass & LowKeys"
-      ],
-      "src": "<lib>/SampleLibrary/Synth Loops B/Bass Loops/Bassline 90 02 C.wav",
-      "support": 2
-     },
-     {
-      "ab_cats": [
-       "PHRASES"
-      ],
-      "ableton": [],
-      "band": "bass",
-      "bpm": 90.0,
-      "bpm_fold": 90.0,
-      "bpm_src": "name",
-      "family": "bass-090-175bpm",
-      "labels": [
-       "bass",
-       "class.loop"
-      ],
-      "loop_row": true,
-      "out": "bass-090-175bpm/Bassline_90_03_C.wav",
-      "out_md5": "8e2730355cc347f56fc61e20a8a679df",
-      "son_cats": [
-       "PHRASES"
-      ],
-      "sononym": [
-       "Tone Bass & LowKeys"
-      ],
-      "src": "<lib>/SampleLibrary/Synth Loops C/Bass Loops/Bassline 90 03 C.wav",
-      "support": 2
-     },
-     {
-      "ab_cats": [
-       "PHRASES"
-      ],
-      "ableton": [],
-      "band": "bass",
-      "bpm": 90.0,
-      "bpm_fold": 90.0,
-      "bpm_src": "name",
-      "family": "bass-090-175bpm",
-      "labels": [
-       "bass",
-       "class.loop"
-      ],
-      "loop_row": true,
-      "out": "bass-090-175bpm/Bassline_90_04_C.wav",
-      "out_md5": "337bbb787e3d1c91e264e6fca33b6ebc",
-      "son_cats": [
-       "PHRASES"
-      ],
-      "sononym": [
-       "Tone Bass & LowKeys"
-      ],
-      "src": "<lib>/SampleLibrary/Synth Loops D/Bass Loops/Bassline 90 04 C.wav",
-      "support": 2
-     },
-     {
-      "ab_cats": [
-       "PHRASES"
-      ],
-      "ableton": [],
-      "band": "bass",
       "bpm": 128.0,
       "bpm_fold": 128.0,
       "bpm_src": "name",
@@ -3961,84 +3831,6 @@
        "Tone Bass & LowKeys"
       ],
       "src": "<lib>/SampleLibrary/Synth Loops A/Bass Loops/Bassline 128 05 C.wav",
-      "support": 2
-     },
-     {
-      "ab_cats": [
-       "PHRASES"
-      ],
-      "ableton": [],
-      "band": "bass",
-      "bpm": 128.0,
-      "bpm_fold": 128.0,
-      "bpm_src": "name",
-      "family": "bass-090-175bpm",
-      "labels": [
-       "bass",
-       "class.loop"
-      ],
-      "loop_row": true,
-      "out": "bass-090-175bpm/Bassline_128_02_C.wav",
-      "out_md5": "0a3d355feea93c0454fb40a362f8c4b2",
-      "son_cats": [
-       "PHRASES"
-      ],
-      "sononym": [
-       "Tone Bass & LowKeys"
-      ],
-      "src": "<lib>/SampleLibrary/Synth Loops B/Bass Loops/Bassline 128 02 C.wav",
-      "support": 2
-     },
-     {
-      "ab_cats": [
-       "PHRASES"
-      ],
-      "ableton": [],
-      "band": "bass",
-      "bpm": 128.0,
-      "bpm_fold": 128.0,
-      "bpm_src": "name",
-      "family": "bass-090-175bpm",
-      "labels": [
-       "bass",
-       "class.loop"
-      ],
-      "loop_row": true,
-      "out": "bass-090-175bpm/Bassline_128_03_C.wav",
-      "out_md5": "830b41b17b65766ae289b5706ddf5ddf",
-      "son_cats": [
-       "PHRASES"
-      ],
-      "sononym": [
-       "Tone Bass & LowKeys"
-      ],
-      "src": "<lib>/SampleLibrary/Synth Loops C/Bass Loops/Bassline 128 03 C.wav",
-      "support": 2
-     },
-     {
-      "ab_cats": [
-       "PHRASES"
-      ],
-      "ableton": [],
-      "band": "bass",
-      "bpm": 128.0,
-      "bpm_fold": 128.0,
-      "bpm_src": "name",
-      "family": "bass-090-175bpm",
-      "labels": [
-       "bass",
-       "class.loop"
-      ],
-      "loop_row": true,
-      "out": "bass-090-175bpm/Bassline_128_04_C.wav",
-      "out_md5": "c76e2c6d110933afd700dfb3007ddb62",
-      "son_cats": [
-       "PHRASES"
-      ],
-      "sononym": [
-       "Tone Bass & LowKeys"
-      ],
-      "src": "<lib>/SampleLibrary/Synth Loops D/Bass Loops/Bassline 128 04 C.wav",
       "support": 2
      },
      {
@@ -4099,6 +3891,84 @@
       ],
       "ableton": [],
       "band": "bass",
+      "bpm": 90.0,
+      "bpm_fold": 90.0,
+      "bpm_src": "name",
+      "family": "bass-090-175bpm",
+      "labels": [
+       "bass",
+       "class.loop"
+      ],
+      "loop_row": true,
+      "out": "bass-090-175bpm/Bassline_90_01_C.wav",
+      "out_md5": "7e59f9584a3a5c95de09b421016e3728",
+      "son_cats": [
+       "PHRASES"
+      ],
+      "sononym": [
+       "Tone Bass & LowKeys"
+      ],
+      "src": "<lib>/SampleLibrary/Synth Loops A/Bass Loops/Bassline 90 01 C.wav",
+      "support": 2
+     },
+     {
+      "ab_cats": [
+       "PHRASES"
+      ],
+      "ableton": [],
+      "band": "bass",
+      "bpm": 90.0,
+      "bpm_fold": 90.0,
+      "bpm_src": "name",
+      "family": "bass-090-175bpm",
+      "labels": [
+       "bass",
+       "class.loop"
+      ],
+      "loop_row": true,
+      "out": "bass-090-175bpm/Bassline_90_05_C.wav",
+      "out_md5": "410261d4f32594d538c2939e8df38d53",
+      "son_cats": [
+       "PHRASES"
+      ],
+      "sononym": [
+       "Tone Bass & LowKeys"
+      ],
+      "src": "<lib>/SampleLibrary/Synth Loops A/Bass Loops/Bassline 90 05 C.wav",
+      "support": 2
+     },
+     {
+      "ab_cats": [
+       "PHRASES"
+      ],
+      "ableton": [],
+      "band": "bass",
+      "bpm": 128.0,
+      "bpm_fold": 128.0,
+      "bpm_src": "name",
+      "family": "bass-090-175bpm",
+      "labels": [
+       "bass",
+       "class.loop"
+      ],
+      "loop_row": true,
+      "out": "bass-090-175bpm/Bassline_128_02_C.wav",
+      "out_md5": "0a3d355feea93c0454fb40a362f8c4b2",
+      "son_cats": [
+       "PHRASES"
+      ],
+      "sononym": [
+       "Tone Bass & LowKeys"
+      ],
+      "src": "<lib>/SampleLibrary/Synth Loops B/Bass Loops/Bassline 128 02 C.wav",
+      "support": 2
+     },
+     {
+      "ab_cats": [
+       "PHRASES"
+      ],
+      "ableton": [],
+      "band": "bass",
       "bpm": 174.0,
       "bpm_fold": 174.0,
       "bpm_src": "name",
@@ -4117,6 +3987,58 @@
        "Tone Bass & LowKeys"
       ],
       "src": "<lib>/SampleLibrary/Synth Loops B/Bass Loops/Bassline 174 02 C.wav",
+      "support": 2
+     },
+     {
+      "ab_cats": [
+       "PHRASES"
+      ],
+      "ableton": [],
+      "band": "bass",
+      "bpm": 90.0,
+      "bpm_fold": 90.0,
+      "bpm_src": "name",
+      "family": "bass-090-175bpm",
+      "labels": [
+       "bass",
+       "class.loop"
+      ],
+      "loop_row": true,
+      "out": "bass-090-175bpm/Bassline_90_02_C.wav",
+      "out_md5": "fede930c16e2005948a2f837e55676b1",
+      "son_cats": [
+       "PHRASES"
+      ],
+      "sononym": [
+       "Tone Bass & LowKeys"
+      ],
+      "src": "<lib>/SampleLibrary/Synth Loops B/Bass Loops/Bassline 90 02 C.wav",
+      "support": 2
+     },
+     {
+      "ab_cats": [
+       "PHRASES"
+      ],
+      "ableton": [],
+      "band": "bass",
+      "bpm": 128.0,
+      "bpm_fold": 128.0,
+      "bpm_src": "name",
+      "family": "bass-090-175bpm",
+      "labels": [
+       "bass",
+       "class.loop"
+      ],
+      "loop_row": true,
+      "out": "bass-090-175bpm/Bassline_128_03_C.wav",
+      "out_md5": "830b41b17b65766ae289b5706ddf5ddf",
+      "son_cats": [
+       "PHRASES"
+      ],
+      "sononym": [
+       "Tone Bass & LowKeys"
+      ],
+      "src": "<lib>/SampleLibrary/Synth Loops C/Bass Loops/Bassline 128 03 C.wav",
       "support": 2
      },
      {
@@ -4151,6 +4073,58 @@
       ],
       "ableton": [],
       "band": "bass",
+      "bpm": 90.0,
+      "bpm_fold": 90.0,
+      "bpm_src": "name",
+      "family": "bass-090-175bpm",
+      "labels": [
+       "bass",
+       "class.loop"
+      ],
+      "loop_row": true,
+      "out": "bass-090-175bpm/Bassline_90_03_C.wav",
+      "out_md5": "8e2730355cc347f56fc61e20a8a679df",
+      "son_cats": [
+       "PHRASES"
+      ],
+      "sononym": [
+       "Tone Bass & LowKeys"
+      ],
+      "src": "<lib>/SampleLibrary/Synth Loops C/Bass Loops/Bassline 90 03 C.wav",
+      "support": 2
+     },
+     {
+      "ab_cats": [
+       "PHRASES"
+      ],
+      "ableton": [],
+      "band": "bass",
+      "bpm": 128.0,
+      "bpm_fold": 128.0,
+      "bpm_src": "name",
+      "family": "bass-090-175bpm",
+      "labels": [
+       "bass",
+       "class.loop"
+      ],
+      "loop_row": true,
+      "out": "bass-090-175bpm/Bassline_128_04_C.wav",
+      "out_md5": "c76e2c6d110933afd700dfb3007ddb62",
+      "son_cats": [
+       "PHRASES"
+      ],
+      "sononym": [
+       "Tone Bass & LowKeys"
+      ],
+      "src": "<lib>/SampleLibrary/Synth Loops D/Bass Loops/Bassline 128 04 C.wav",
+      "support": 2
+     },
+     {
+      "ab_cats": [
+       "PHRASES"
+      ],
+      "ableton": [],
+      "band": "bass",
       "bpm": 174.0,
       "bpm_fold": 174.0,
       "bpm_src": "name",
@@ -4169,6 +4143,32 @@
        "Tone Bass & LowKeys"
       ],
       "src": "<lib>/SampleLibrary/Synth Loops D/Bass Loops/Bassline 174 04 C.wav",
+      "support": 2
+     },
+     {
+      "ab_cats": [
+       "PHRASES"
+      ],
+      "ableton": [],
+      "band": "bass",
+      "bpm": 90.0,
+      "bpm_fold": 90.0,
+      "bpm_src": "name",
+      "family": "bass-090-175bpm",
+      "labels": [
+       "bass",
+       "class.loop"
+      ],
+      "loop_row": true,
+      "out": "bass-090-175bpm/Bassline_90_04_C.wav",
+      "out_md5": "337bbb787e3d1c91e264e6fca33b6ebc",
+      "son_cats": [
+       "PHRASES"
+      ],
+      "sononym": [
+       "Tone Bass & LowKeys"
+      ],
+      "src": "<lib>/SampleLibrary/Synth Loops D/Bass Loops/Bassline 90 04 C.wav",
       "support": 2
      }
     ],
@@ -4214,125 +4214,11 @@
        "class.oneshot",
        "lead"
       ],
-      "out": "c4-piano/Piano_02.wav",
-      "out_md5": "f1b74d61464b6e24427b94e26de06b14",
-      "retune": -3.0,
-      "root_midi": 51.0,
-      "root_src": "detect",
-      "son_cats": [],
-      "sononym": [],
-      "src": "<lib>/SampleLibrary/Synth Keys B/Grand Piano/Piano 02.wav",
-      "support": 1
-     },
-     {
-      "ab_cats": [],
-      "ableton": [
-       "Piano"
-      ],
-      "band": "note",
-      "family": "c4-piano",
-      "labels": [
-       "class.oneshot",
-       "lead"
-      ],
-      "out": "c4-piano/Piano_03.wav",
-      "out_md5": "93ae08cb5bcc8fb3a959ea38856e9ada",
-      "son_cats": [],
-      "sononym": [],
-      "src": "<lib>/SampleLibrary/Synth Keys C/Grand Piano/Piano 03.wav",
-      "support": 1
-     },
-     {
-      "ab_cats": [],
-      "ableton": [
-       "Piano"
-      ],
-      "band": "note",
-      "family": "c4-piano",
-      "labels": [
-       "class.oneshot",
-       "lead"
-      ],
-      "out": "c4-piano/Piano_04.wav",
-      "out_md5": "8050fcd484257659b190df493d1368aa",
-      "son_cats": [],
-      "sononym": [],
-      "src": "<lib>/SampleLibrary/Synth Keys D/Grand Piano/Piano 04.wav",
-      "support": 1
-     },
-     {
-      "ab_cats": [],
-      "ableton": [
-       "Piano"
-      ],
-      "band": "note",
-      "family": "c4-piano",
-      "labels": [
-       "class.oneshot",
-       "lead"
-      ],
       "out": "c4-piano/Piano_05.wav",
       "out_md5": "01b54c791ad4e7e5875ce7bb4a57b007",
       "son_cats": [],
       "sononym": [],
       "src": "<lib>/SampleLibrary/Synth Keys A/Grand Piano/Piano 05.wav",
-      "support": 1
-     },
-     {
-      "ab_cats": [],
-      "ableton": [
-       "Piano"
-      ],
-      "band": "note",
-      "family": "c4-piano",
-      "labels": [
-       "class.oneshot",
-       "lead"
-      ],
-      "out": "c4-piano/Piano_06.wav",
-      "out_md5": "4cdf5669a6e66de7e932590efc208654",
-      "son_cats": [],
-      "sononym": [],
-      "src": "<lib>/SampleLibrary/Synth Keys B/Grand Piano/Piano 06.wav",
-      "support": 1
-     },
-     {
-      "ab_cats": [],
-      "ableton": [
-       "Piano"
-      ],
-      "band": "note",
-      "family": "c4-piano",
-      "labels": [
-       "class.oneshot",
-       "lead"
-      ],
-      "out": "c4-piano/Piano_07.wav",
-      "out_md5": "5cf411dc55d043aff06644231a2b1fc5",
-      "son_cats": [],
-      "sononym": [],
-      "src": "<lib>/SampleLibrary/Synth Keys C/Grand Piano/Piano 07.wav",
-      "support": 1
-     },
-     {
-      "ab_cats": [],
-      "ableton": [
-       "Piano"
-      ],
-      "band": "note",
-      "family": "c4-piano",
-      "labels": [
-       "class.oneshot",
-       "lead"
-      ],
-      "out": "c4-piano/Piano_08.wav",
-      "out_md5": "9c684bfbe1a836b36e50794e654e75bd",
-      "retune": 3.0,
-      "root_midi": 57.0,
-      "root_src": "detect",
-      "son_cats": [],
-      "sononym": [],
-      "src": "<lib>/SampleLibrary/Synth Keys D/Grand Piano/Piano 08.wav",
       "support": 1
      },
      {
@@ -4367,6 +4253,45 @@
        "class.oneshot",
        "lead"
       ],
+      "out": "c4-piano/Piano_02.wav",
+      "out_md5": "f1b74d61464b6e24427b94e26de06b14",
+      "retune": -3.0,
+      "root_midi": 51.0,
+      "root_src": "detect",
+      "son_cats": [],
+      "sononym": [],
+      "src": "<lib>/SampleLibrary/Synth Keys B/Grand Piano/Piano 02.wav",
+      "support": 1
+     },
+     {
+      "ab_cats": [],
+      "ableton": [
+       "Piano"
+      ],
+      "band": "note",
+      "family": "c4-piano",
+      "labels": [
+       "class.oneshot",
+       "lead"
+      ],
+      "out": "c4-piano/Piano_06.wav",
+      "out_md5": "4cdf5669a6e66de7e932590efc208654",
+      "son_cats": [],
+      "sononym": [],
+      "src": "<lib>/SampleLibrary/Synth Keys B/Grand Piano/Piano 06.wav",
+      "support": 1
+     },
+     {
+      "ab_cats": [],
+      "ableton": [
+       "Piano"
+      ],
+      "band": "note",
+      "family": "c4-piano",
+      "labels": [
+       "class.oneshot",
+       "lead"
+      ],
       "out": "c4-piano/Piano_10.wav",
       "out_md5": "01a18382945b1bd644a5b7762aa721d9",
       "retune": 1.0,
@@ -4388,6 +4313,42 @@
        "class.oneshot",
        "lead"
       ],
+      "out": "c4-piano/Piano_03.wav",
+      "out_md5": "93ae08cb5bcc8fb3a959ea38856e9ada",
+      "son_cats": [],
+      "sononym": [],
+      "src": "<lib>/SampleLibrary/Synth Keys C/Grand Piano/Piano 03.wav",
+      "support": 1
+     },
+     {
+      "ab_cats": [],
+      "ableton": [
+       "Piano"
+      ],
+      "band": "note",
+      "family": "c4-piano",
+      "labels": [
+       "class.oneshot",
+       "lead"
+      ],
+      "out": "c4-piano/Piano_07.wav",
+      "out_md5": "5cf411dc55d043aff06644231a2b1fc5",
+      "son_cats": [],
+      "sononym": [],
+      "src": "<lib>/SampleLibrary/Synth Keys C/Grand Piano/Piano 07.wav",
+      "support": 1
+     },
+     {
+      "ab_cats": [],
+      "ableton": [
+       "Piano"
+      ],
+      "band": "note",
+      "family": "c4-piano",
+      "labels": [
+       "class.oneshot",
+       "lead"
+      ],
       "out": "c4-piano/Piano_11.wav",
       "out_md5": "ba90a5126588757ac9397688e5b3d062",
       "retune": 0.0,
@@ -4396,6 +4357,45 @@
       "son_cats": [],
       "sononym": [],
       "src": "<lib>/SampleLibrary/Synth Keys C/Grand Piano/Piano 11.wav",
+      "support": 1
+     },
+     {
+      "ab_cats": [],
+      "ableton": [
+       "Piano"
+      ],
+      "band": "note",
+      "family": "c4-piano",
+      "labels": [
+       "class.oneshot",
+       "lead"
+      ],
+      "out": "c4-piano/Piano_04.wav",
+      "out_md5": "8050fcd484257659b190df493d1368aa",
+      "son_cats": [],
+      "sononym": [],
+      "src": "<lib>/SampleLibrary/Synth Keys D/Grand Piano/Piano 04.wav",
+      "support": 1
+     },
+     {
+      "ab_cats": [],
+      "ableton": [
+       "Piano"
+      ],
+      "band": "note",
+      "family": "c4-piano",
+      "labels": [
+       "class.oneshot",
+       "lead"
+      ],
+      "out": "c4-piano/Piano_08.wav",
+      "out_md5": "9c684bfbe1a836b36e50794e654e75bd",
+      "retune": 3.0,
+      "root_midi": 57.0,
+      "root_src": "detect",
+      "son_cats": [],
+      "sononym": [],
+      "src": "<lib>/SampleLibrary/Synth Keys D/Grand Piano/Piano 08.wav",
       "support": 1
      },
      {
@@ -4435,7 +4435,7 @@
        "SNARES"
       ],
       "ableton": [],
-      "band": null,
+      "band": "snare",
       "family": "snare",
       "labels": [
        "class.oneshot",
@@ -4457,7 +4457,7 @@
        "SNARES"
       ],
       "ableton": [],
-      "band": null,
+      "band": "snare",
       "family": "snare",
       "labels": [
        "class.oneshot",
@@ -4479,7 +4479,7 @@
        "SNARES"
       ],
       "ableton": [],
-      "band": null,
+      "band": "snare",
       "family": "snare",
       "labels": [
        "class.oneshot",
@@ -4501,7 +4501,7 @@
        "SNARES"
       ],
       "ableton": [],
-      "band": null,
+      "band": "snare",
       "family": "snare",
       "labels": [
        "class.oneshot",
@@ -4523,7 +4523,7 @@
        "SNARES"
       ],
       "ableton": [],
-      "band": null,
+      "band": "snare",
       "family": "snare",
       "labels": [
        "class.oneshot",
@@ -4545,7 +4545,7 @@
        "SNARES"
       ],
       "ableton": [],
-      "band": null,
+      "band": "snare",
       "family": "snare",
       "labels": [
        "class.oneshot",
@@ -4567,7 +4567,7 @@
        "SNARES"
       ],
       "ableton": [],
-      "band": null,
+      "band": "snare",
       "family": "snare",
       "labels": [
        "class.oneshot",
@@ -4589,7 +4589,7 @@
        "SNARES"
       ],
       "ableton": [],
-      "band": null,
+      "band": "snare",
       "family": "snare",
       "labels": [
        "class.oneshot",
@@ -4611,7 +4611,7 @@
        "SNARES"
       ],
       "ableton": [],
-      "band": null,
+      "band": "snare",
       "family": "snare",
       "labels": [
        "class.oneshot",
@@ -4633,7 +4633,7 @@
        "SNARES"
       ],
       "ableton": [],
-      "band": null,
+      "band": "snare",
       "family": "snare",
       "labels": [
        "class.oneshot",
@@ -4655,7 +4655,7 @@
        "SNARES"
       ],
       "ableton": [],
-      "band": null,
+      "band": "snare",
       "family": "snare",
       "labels": [
        "class.oneshot",
@@ -4677,7 +4677,7 @@
        "SNARES"
       ],
       "ableton": [],
-      "band": null,
+      "band": "snare",
       "family": "snare",
       "labels": [
        "class.oneshot",
@@ -5252,6 +5252,29 @@
        "class.oneshot",
        "lead"
       ],
+      "out": "synth/Flat_Lead_C.wav",
+      "out_md5": "90011a7f8d09f89524f6dbcf920da834",
+      "retune": 0.4,
+      "root_midi": 59.6,
+      "root_src": "detect",
+      "son_cats": [
+       "SYNTH"
+      ],
+      "sononym": [
+       "Tone Leads & MidHiKeys"
+      ],
+      "src": "<lib>/SampleLibrary/Synth Tones A/Leads/Flat Lead C.wav",
+      "support": 1
+     },
+     {
+      "ab_cats": [],
+      "ableton": [],
+      "band": null,
+      "family": "synth",
+      "labels": [
+       "class.oneshot",
+       "lead"
+      ],
       "out": "synth/Saw_Lead_01.wav",
       "out_md5": "9aa8db363169f3571bc10d8a1a7987ec",
       "retune": 0.0,
@@ -5287,29 +5310,6 @@
        "Tone Leads & MidHiKeys"
       ],
       "src": "<lib>/SampleLibrary/Synth Tones A/Leads/Saw Lead 09.wav",
-      "support": 1
-     },
-     {
-      "ab_cats": [],
-      "ableton": [],
-      "band": null,
-      "family": "synth",
-      "labels": [
-       "class.oneshot",
-       "lead"
-      ],
-      "out": "synth/Flat_Lead_C.wav",
-      "out_md5": "90011a7f8d09f89524f6dbcf920da834",
-      "retune": 0.4,
-      "root_midi": 59.6,
-      "root_src": "detect",
-      "son_cats": [
-       "SYNTH"
-      ],
-      "sononym": [
-       "Tone Leads & MidHiKeys"
-      ],
-      "src": "<lib>/SampleLibrary/Synth Tones A/Leads/Flat Lead C.wav",
       "support": 1
      },
      {
@@ -6283,10 +6283,10 @@
    }
   },
   "clap_model": "laion/clap-htsat-unfused",
-  "code_hash": "fe0940e5b699ce4a",
-  "config_hash": "3ad71cdf97ebb52e",
+  "code_hash": "291321c53f1285d7",
+  "config_hash": "a5c2c8a3dcdf9b29",
   "fourier_manifest": 3,
-  "fourier_version": "0.1.2",
+  "fourier_version": "0.2.0",
   "generated": "2000-01-01T00:00:00Z",
   "git_sha": "",
   "library": {
@@ -6294,6 +6294,10 @@
     "<lib>/SampleLibrary"
    ],
    "names": []
+  },
+  "name_limits": {
+   "family": 44,
+   "stem": 46
   },
   "overrides": {
    "curate_config.BUDGETS": {
@@ -6376,40 +6380,7 @@
      ]
     ]
    },
-   "curate_config.DRUMLOOP_STYLE_EXCLUDE": {
-    "$re": "(?<![a-z])(?:dubstep|brostep|trap|future[ _-]?bass|fx[ _-]?loops?|impact[ _-]?fx|synth[ _-]?bass|brass[ _-]?stab)(?![a-z])",
-    "flags": 34
-   },
    "curate_config.LIBRARY_SCALE": false,
-   "curate_config.POOL_SURPLUS": false,
-   "curate_config.TEMPO_BANDS": {
-    "$tuple": [
-     60,
-     75,
-     85,
-     90,
-     95,
-     100,
-     105,
-     110,
-     115,
-     120,
-     125,
-     130,
-     135,
-     140,
-     145,
-     150,
-     155,
-     160,
-     165,
-     170,
-     175,
-     180,
-     190,
-     201
-    ]
-   },
    "curate_config.VENDORS": "first-folder"
   },
   "providers": [
@@ -6739,18 +6710,25 @@
    "SLICE": {
     "entries": [
      {
-      "came_from": "DRUMLOOPS/090-175bpm/Break_90_05.wav",
-      "family": "090-175bpm",
-      "out": "090-175bpm/Break_90_05.wav",
-      "out_md5": "960892194435a600588915241cf747e4",
-      "src": "<lib>/SampleLibrary/Synth Loops A/Drum Loops/Break 90 05.wav"
-     },
-     {
       "came_from": "DRUMLOOPS/090-175bpm/Break_128_05.wav",
       "family": "090-175bpm",
       "out": "090-175bpm/Break_128_05.wav",
       "out_md5": "936e8d9b5a784c650ab11a621d08db05",
       "src": "<lib>/SampleLibrary/Synth Loops A/Drum Loops/Break 128 05.wav"
+     },
+     {
+      "came_from": "DRUMLOOPS/090-175bpm/Break_174_05.wav",
+      "family": "090-175bpm",
+      "out": "090-175bpm/Break_174_05.wav",
+      "out_md5": "fac4dedab69a666d984fe5090f68b3e7",
+      "src": "<lib>/SampleLibrary/Synth Loops A/Drum Loops/Break 174 05.wav"
+     },
+     {
+      "came_from": "DRUMLOOPS/090-175bpm/Break_90_05.wav",
+      "family": "090-175bpm",
+      "out": "090-175bpm/Break_90_05.wav",
+      "out_md5": "960892194435a600588915241cf747e4",
+      "src": "<lib>/SampleLibrary/Synth Loops A/Drum Loops/Break 90 05.wav"
      },
      {
       "came_from": "DRUMLOOPS/090-175bpm/Break_128_02.wav",
@@ -6767,41 +6745,6 @@
       "src": "<lib>/SampleLibrary/Synth Loops B/Drum Loops/Break 128 06.wav"
      },
      {
-      "came_from": "DRUMLOOPS/090-175bpm/Break_128_03.wav",
-      "family": "090-175bpm",
-      "out": "090-175bpm/Break_128_03.wav",
-      "out_md5": "e5167ed1562614f7577fabde6757bbbe",
-      "src": "<lib>/SampleLibrary/Synth Loops C/Drum Loops/Break 128 03.wav"
-     },
-     {
-      "came_from": "DRUMLOOPS/090-175bpm/Break_128_07.wav",
-      "family": "090-175bpm",
-      "out": "090-175bpm/Break_128_07.wav",
-      "out_md5": "b0c69e207f578a1bcd5cadf01a237f47",
-      "src": "<lib>/SampleLibrary/Synth Loops C/Drum Loops/Break 128 07.wav"
-     },
-     {
-      "came_from": "DRUMLOOPS/090-175bpm/Break_128_04.wav",
-      "family": "090-175bpm",
-      "out": "090-175bpm/Break_128_04.wav",
-      "out_md5": "218f7fccf1b35a9c779d17c178214de2",
-      "src": "<lib>/SampleLibrary/Synth Loops D/Drum Loops/Break 128 04.wav"
-     },
-     {
-      "came_from": "DRUMLOOPS/090-175bpm/Break_128_08.wav",
-      "family": "090-175bpm",
-      "out": "090-175bpm/Break_128_08.wav",
-      "out_md5": "395ea6f46aba409869bcecf97dc93a13",
-      "src": "<lib>/SampleLibrary/Synth Loops D/Drum Loops/Break 128 08.wav"
-     },
-     {
-      "came_from": "DRUMLOOPS/090-175bpm/Break_174_05.wav",
-      "family": "090-175bpm",
-      "out": "090-175bpm/Break_174_05.wav",
-      "out_md5": "fac4dedab69a666d984fe5090f68b3e7",
-      "src": "<lib>/SampleLibrary/Synth Loops A/Drum Loops/Break 174 05.wav"
-     },
-     {
       "came_from": "DRUMLOOPS/090-175bpm/Break_174_02.wav",
       "family": "090-175bpm",
       "out": "090-175bpm/Break_174_02.wav",
@@ -6816,11 +6759,39 @@
       "src": "<lib>/SampleLibrary/Synth Loops B/Drum Loops/Break 174 06.wav"
      },
      {
+      "came_from": "DRUMLOOPS/090-175bpm/Break_128_03.wav",
+      "family": "090-175bpm",
+      "out": "090-175bpm/Break_128_03.wav",
+      "out_md5": "e5167ed1562614f7577fabde6757bbbe",
+      "src": "<lib>/SampleLibrary/Synth Loops C/Drum Loops/Break 128 03.wav"
+     },
+     {
+      "came_from": "DRUMLOOPS/090-175bpm/Break_128_07.wav",
+      "family": "090-175bpm",
+      "out": "090-175bpm/Break_128_07.wav",
+      "out_md5": "b0c69e207f578a1bcd5cadf01a237f47",
+      "src": "<lib>/SampleLibrary/Synth Loops C/Drum Loops/Break 128 07.wav"
+     },
+     {
       "came_from": "DRUMLOOPS/090-175bpm/Break_174_03.wav",
       "family": "090-175bpm",
       "out": "090-175bpm/Break_174_03.wav",
       "out_md5": "a5430f447af51f34832486eea9458650",
       "src": "<lib>/SampleLibrary/Synth Loops C/Drum Loops/Break 174 03.wav"
+     },
+     {
+      "came_from": "DRUMLOOPS/090-175bpm/Break_128_04.wav",
+      "family": "090-175bpm",
+      "out": "090-175bpm/Break_128_04.wav",
+      "out_md5": "218f7fccf1b35a9c779d17c178214de2",
+      "src": "<lib>/SampleLibrary/Synth Loops D/Drum Loops/Break 128 04.wav"
+     },
+     {
+      "came_from": "DRUMLOOPS/090-175bpm/Break_128_08.wav",
+      "family": "090-175bpm",
+      "out": "090-175bpm/Break_128_08.wav",
+      "out_md5": "395ea6f46aba409869bcecf97dc93a13",
+      "src": "<lib>/SampleLibrary/Synth Loops D/Drum Loops/Break 128 08.wav"
      },
      {
       "came_from": "DRUMLOOPS/090-175bpm/Break_174_04.wav",
@@ -6839,6 +6810,6 @@
     ]
    }
   },
-  "tunables_hash": "c3d3238836e6e010"
+  "tunables_hash": "90c6c9731b0dd686"
  }
 }

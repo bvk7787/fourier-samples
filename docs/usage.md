@@ -402,6 +402,8 @@ fourier review rate "Pad C3" drop --set                  # every note of the ins
 fourier review rate "Acme/Breaks/Loop 07.wav" keep --to DRUMLOOPS     # a file the master doesn't hold
 fourier review rate "Kick 01" clear
 fourier review import ratings.csv                        # columns: path (or name), rating, category, scope, notes
+fourier review import heard.csv --teach                   # builds learn your taste from them, and none is kept in or left out
+fourier review unpin                                      # the ratings you already gave only teach too
 fourier review queue                                     # the files whose rating teaches most, in <master>/_REVIEW
 fourier review score                                     # a build against your ratings
 ```

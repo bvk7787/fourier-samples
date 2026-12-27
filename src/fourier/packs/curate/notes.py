@@ -23,6 +23,7 @@ from ...places import in_library, library_rel
 from ...metadata.rows import fetch, sample_select
 from ...metadata import resolve as _resolve   # which source each value the build uses came from
 from .. import identity as _id   # what counts as the same sound (four tiers)
+from .. import played_pitch
 from ..naming import note_name as _note_name
 from ...metadata.names import _NOTE_TOKEN, _note_hits   # (the notes a name states)
 
@@ -210,6 +211,18 @@ def _rating_rank(r) -> int:
     return {"good": 0, "fine": 2}.get(r.get("level"), 1)
 
 
+def _tie(r) -> int:
+    """-1 for a file you'd rate 4 or 3, 1 for a 2 or a 1, 0 for the rest, from the ratings that only
+    teach (ratings.leans): what settles picks that are otherwise equal. It never outranks anything."""
+    return -(r.get("lean") or 0)
+
+
+def _stays(r) -> bool:
+    """A pick of the previous build that keeps its place. One you've rated 2 or 1 since, with a rating
+    that only teaches, has to win it again; one that already won it with that rating keeps it."""
+    return bool(r.get("incumbent")) and (_tie(r) <= 0 or bool(r.get("settled") or r.get("stood")))
+
+
 def _one_per_round_robin(groups, rec):
     """Round robins of one note and velocity (identity.rr_key: names that differ only by their
     "rrN") are one sound on a sampler that plays one: across a category's folders keep one,
@@ -225,7 +238,7 @@ def _one_per_round_robin(groups, rec):
     for ids in by.values():
         if len(ids) < 2:
             continue
-        best = min(ids, key=lambda i: (not rec[i].get("pin"), _rating_rank(rec[i]), not rec[i].get("incumbent"),
+        best = min(ids, key=lambda i: (not rec[i].get("pin"), _rating_rank(rec[i]), not rec[i].get("incumbent"), _tie(rec[i]),
                                        _id.rr_number(rec[i]["path"]), rec[i]["path"]))
         drop |= {i for i in ids if i != best and not rec[i].get("pin")}
     if not drop:
@@ -769,6 +782,49 @@ def _check_detected_roots(idxs, rec):
         r["retune"], r["root_src"] = None, None
         if midi is not None:
             r["pitch_conflict"] = midi
+        n += 1
+    return n
+
+
+def _second_reading(path):
+    """The pitch verify's reading (YIN, played_pitch.pitch) gives a source, or None. Cached with
+    pYIN's readings, under a key of its own."""
+    import soundfile as sf
+    key, con = _pitch_key(path, "yin1"), _pitch_db()
+    if key is None:
+        return None
+    if con is not None:
+        try:
+            with _PITCH_LOCK:
+                row = con.execute("SELECT midi FROM pitch WHERE key = ?", (key,)).fetchone()
+            if row is not None:
+                return row[0]
+        except sqlite3.Error:
+            pass
+    try:
+        with sf.SoundFile(path) as f:
+            midi = played_pitch.pitch(f.read(frames=int(f.samplerate * 4), always_2d=True), f.samplerate)
+    except Exception:               # (unreadable, or a rate too low for the reading: no opinion)
+        return None
+    _pitch_write(key, midi)
+    return midi
+
+
+def _second_opinion(idxs, rec):
+    """A picked file tuned by its sound alone (Sononym's root or pYIN's) keeps its own pitch when a
+    second reading, the one verify will take of the finished file, puts the tuned note nowhere near
+    a C (played_pitch.pitch_level): a bell or a metal hit, whose partials give each tracker another
+    note, has no one pitch to tune. Records `pitch_conflict`, the second reading. Returns how many."""
+    n = 0
+    for i in idxs:
+        r = rec[i]
+        if r.get("root_src") not in ("detect", "pyin") or r.get("retune") is None or r.get("loop_row") or not r.get("path"):
+            continue
+        midi = _second_reading(r["path"])
+        if midi is None or played_pitch.pitch_level(played_pitch.pc_off(midi + r["retune"]), True) != "FAIL":
+            continue
+        r["retune"], r["root_src"], r["pitch_conflict"], r["no_one_pitch"] = None, None, midi, True
+        r.pop("renote", None)
         n += 1
     return n
 

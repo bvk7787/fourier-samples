@@ -7,6 +7,7 @@ reads pYIN where Sononym isn't sure. Invented names only."""
 import os
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 from fourier.packs.curate import families, guards, notes
@@ -137,6 +138,28 @@ def test_a_detected_root_needs_pyin_on_its_note(monkeypatch):
     assert rec[1]["retune"] == -2.4                                     # pYIN's cents
     assert rec[2]["retune"] is None and "pitch_conflict" not in rec[2]  # no steady pitch
     assert notes._fill_roots("SYNTH", [0], rec) == 0                        # and nothing retunes it
+
+
+def test_a_sound_with_no_one_pitch_keeps_its_own(monkeypatch):
+    """The reading verify takes puts it 5 semitones off C: a bell, not a note. One it puts on C, on a
+    harmonic of it or nowhere stays tuned, and so does one tuned by its name."""
+    heard = {"a.wav": 85.1, "b.wav": 86.7, "c.wav": 93.7, "d.wav": None, "e.wav": 85.1}
+    monkeypatch.setattr(notes, "_second_reading", lambda p: heard[os.path.basename(p)])
+    rec = [dict(path=f"/l/{n}.wav", retune=5.3, root_src="name" if n == "e" else "pyin") for n in "abcde"]
+    assert notes._second_opinion(range(5), rec) == 1
+    assert [r["retune"] for r in rec] == [None, 5.3, 5.3, 5.3, 5.3] and rec[0]["pitch_conflict"] == 85.1
+
+
+def test_the_second_reading_is_verifys_own_and_is_kept(tmp_path, monkeypatch):
+    import soundfile as sf
+    from fourier.packs.verify import audio
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path))
+    assert audio.pitch is notes.played_pitch.pitch
+    t = np.arange(44100) / 44100
+    sf.write(tmp_path / "a.wav", 0.4 * np.sin(2 * np.pi * 440 * t), 44100)
+    assert abs(notes._second_reading(str(tmp_path / "a.wav")) - 69) < 0.1
+    monkeypatch.setattr(notes.played_pitch, "pitch", lambda *a: pytest.fail("read twice"))
+    assert abs(notes._second_reading(str(tmp_path / "a.wav")) - 69) < 0.1
 
 
 # --- 3. a set's spread stays playable; the window reads pYIN -----------------------------------

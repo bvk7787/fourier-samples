@@ -25,6 +25,8 @@ renamed: {BELLS: ACOUSTIC, ORCHESTRAL: ACOUSTIC, MALLETS: ACOUSTIC, SCRATCHES: F
 bands:
   wave: [cycle, table]
   chord: [note, chord]
+  keys: [note, chord, electric, organ, clav]
+  snare: [snare, rim]
   hat: [closed, open]
   cymbal: [ride, crash, cymbal]
   fx: [impact, whoosh, riser, downlifter, sweep, noise, ambience, foley, synth, scratch, misc]

@@ -110,7 +110,18 @@ def _levels(store_path=None):
     "fine" or None, over the rated file's recording and editions as a Drop reaches them. None
     when nothing is rated 3 or 2."""
     from ..ratings import levels
-    said = levels(store_path)
+    return _reaching(levels(store_path))
+
+
+def _leans(store_path=None):
+    """How the ratings that only teach reach the pool, as _levels: 1 for a 4 or a 3, -1 for a 2 or a
+    1, else None."""
+    from ..ratings import leans
+    return _reaching(leans(store_path))
+
+
+def _reaching(said):
+    """{source: what was said of it} as a function of a file (path, file_hash, seconds), or None."""
     if not said:
         return None
     try:

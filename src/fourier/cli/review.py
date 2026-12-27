@@ -171,9 +171,9 @@ def _clear(query, master_dir, say) -> None:
     """`review rate QUERY clear`: remove the stored rating of the one file QUERY names (in the
     master, or a stored rating whose file is gone from it). A rating from a Live tag is
     changed in Live: the tag would bring it back."""
-    from ..packs.ratings import (_short_src, clear_ratings, find_rateable, load_store,
+    from ..packs.ratings import (_short_src, clear_ratings, find_rateable, given, load_store,
                                  stored_matching, uses_live)
-    R = load_store()["ratings"]
+    R = given(load_store())
     found = {t["src"]: R[t["src"]] for t in find_rateable(master_dir, query) if t["src"] in R}
     for src, r in stored_matching(query):
         found.setdefault(src, r)
@@ -206,8 +206,10 @@ def _clear(query, master_dir, say) -> None:
 @click.argument("csv_path", type=click.Path(exists=True, dir_okay=False))
 @click.option("--from", "master_dir", default=None,
               help="Master the files are in (default: your master)")
+@click.option("--teach", "teaching", is_flag=True, default=False,
+              help="Only teach builds your taste with them: none is kept in or left out")
 @click.option("--dry-run", is_flag=True, default=False, help="Match the rows and report, store nothing")
-def import_ratings(csv_path, master_dir, dry_run):
+def import_ratings(csv_path, master_dir, teaching, dry_run):
     """Import ratings from a CSV file with a header row: `path` (or `name`: anything `review
     rate` takes), `rating` (4 to 1, or keep, good, fine, drop, misfiled), an optional `notes`
     (stored with the rating), an optional `category` (for misfiled: the
@@ -217,6 +219,9 @@ def import_ratings(csv_path, master_dir, dry_run):
     the rest are stored as `review rate` stores them. Rows that rate one file differently stop
     the import, naming their lines (exit 2). The file is UTF-8 (Excel's "CSV UTF-8").
 
+    With --teach, builds learn what you like from the rows (4 to 1; `category` is the one you
+    heard the sound in) and break ties by them: a 4 isn't kept in, nor a 1 left out.
+
     \b
       path,rating,category,scope,notes
       KICKS/punchy/Kick_01.wav,4,,,
@@ -225,16 +230,24 @@ def import_ratings(csv_path, master_dir, dry_run):
       Pad C3,drop,,set,
       Acme/Breaks/Loop 07.wav,keep,DRUMLOOPS,,
     """
-    from ..packs.ratings import VERDICTS, apply_tags, harvest, read_ratings_csv, set_ratings, uses_live
+    from ..packs.ratings import (SCALE, VERDICTS, _category_named, apply_tags, harvest, read_ratings_csv, set_ratings,
+                                 teach, uses_live)
     say = lambda m: console.print(m, markup=False, highlight=False, soft_wrap=True)
     master_dir = _master_or_stop(master_dir)
     try:
-        rated, skipped = read_ratings_csv(csv_path, master_dir)
+        rated, skipped = read_ratings_csv(csv_path, master_dir, teaching)
     except (ValueError, OSError) as e:
         say(str(e))
         raise SystemExit(2) from None
     for line, q, why in skipped:
         say(f"  line {line}: {q!r}: {why}")
+    if teaching:
+        if not dry_run and rated:
+            teach([(t["src"], SCALE[v], _category_named(to) if to else t["category"], notes) for t, v, to, _s, notes in rated])
+        say(f"{'would teach' if dry_run else 'taught'} with {len(rated)} files; {len(skipped)} rows skipped")
+        if skipped:
+            raise SystemExit(1)
+        return
     if not dry_run and rated:
         live = uses_live(master_dir)
         if live:
@@ -247,6 +260,41 @@ def import_ratings(csv_path, master_dir, dry_run):
     say(f"{'would rate' if dry_run else 'rated'} {len(rated)} files ({said}); {len(skipped)} rows skipped")
     if skipped:
         raise SystemExit(1)
+
+@review.command("unpin", short_help="Turn your ratings into ones that only teach.")
+@click.option("--from", "master_dir", default=None, help="The master Live shows (default: your master)")
+@click.option("--dry-run", is_flag=True, default=False, help="Count them, change nothing")
+def unpin(master_dir, dry_run):
+    """Turn every stored 4, 3 and 2 into a rating that only teaches, as `review import --teach` stores
+    them: builds learn your taste and break ties by them, and nothing is pinned. A Misfiled that named
+    a category no longer moves the sound there, but still keeps it out of the one you heard it in. A
+    Drop still leaves its sound out. Live's tags are read first and the old ones come off, and the store
+    as it was is saved beside it."""
+    import os
+    import shutil
+    from datetime import datetime
+
+    from ..packs.ratings import apply_tags, default_store, harvest, live_master_dir, mark_clear, only_teach, uses_live
+    from ..packs.review import stamps
+    say = lambda m: console.print(m, markup=False, highlight=False, soft_wrap=True)
+    store = default_store()
+    if not dry_run and os.path.exists(store):
+        saved = f"{store}.{datetime.now():%Y%m%dT%H%M%S}"
+        shutil.copy2(store, saved)
+        say(f"saved the ratings as they were: {saved}")
+    master_dir = master_dir or live_master_dir()
+    live = bool(master_dir) and not dry_run and uses_live(master_dir)
+    if live:                                # a tag given since the last harvest is a rating too
+        harvest(master_dir, log=lambda m: None)
+    n = only_teach(dry_run=dry_run)
+    if live:                                # (and once more, to see where no old tag is left)
+        apply_tags(master_dir, log=lambda m: None)
+        harvest(master_dir, log=lambda m: None)
+    elif master_dir and not dry_run:
+        mark_clear(stamps(master_dir))
+    say(f"{'would only teach' if dry_run else 'only teach now'}: {n['keep']} rated 4, {n['good']} rated 3, {n['fine']} rated 2; "
+        f"{n['moves']} moves to a named category {'would go' if dry_run else 'gone'}")
+
 
 @review.command("ratings", short_help="Harvest the rating tags from Live's browser (needs Live).")
 @click.option("--from", "master_dir", default=None,

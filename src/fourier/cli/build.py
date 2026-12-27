@@ -993,12 +993,15 @@ def _post_build_ratings(master_dir, live_dir=None, kept=None):
     except Exception as e:
         say_plain(f"sets skipped: {e}", style="yellow")
     try:
-        from ..packs.ratings import apply_tags, let_go_live_tags, restore_live_tags, writes_sidecars
+        from ..packs.ratings import apply_tags, let_go_live_tags, mark_clear, restore_live_tags, writes_sidecars
+        from ..packs.review import stamps
         if kept is not None:
             restore_live_tags(kept, master_dir, log=say_plain)
             let_go_live_tags(master_dir)        # in place: the snapshot held meanwhile goes
         if writes_sidecars(master_dir, live_dir):
             apply_tags(master_dir, log=say_plain)
+        else:
+            mark_clear(stamps(master_dir))      # no sidecar in it, so no tag from before an unpin
     except Exception as e:
         say_plain(f"ratings write-back skipped: {e}", style="yellow")
     _print_scorecard(master_dir)

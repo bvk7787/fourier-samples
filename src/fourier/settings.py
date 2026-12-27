@@ -45,8 +45,8 @@ _LIBRARY_RULES = """
     ACOUSTIC_MALLET_PACKS CLASSIC_BREAK_PATH_RE CLASSIC_BREAK_PROMPTS CLASSIC_BREAK_RE
     DRUM_MACHINES_EXTRA FX_PROMPTS_EXTRA GENRE_WORDS_EXTRA INSTRUMENT_LABELS_EXTRA
     INSTRUMENT_PACKS INSTRUMENT_ROOTS INST_ROUTED_PACKS MACHINE_ALIASES MIRROR_ROOT_RE
-    NAMEABLE_EXTRA NAMEABLE_VENDORS NAME_BOILERPLATE NAME_RESERVED ORCH_PACKS
-    ORCH_PACK_EXCLUDE ORCH_PATH_RE ORCH_ROOTS PACK_SUFFIX_RE PERC_SOURCE_RE PIANO_PACKS
+    NAMEABLE_EXTRA NAMEABLE_VENDORS NAME_BOILERPLATE NAME_RESERVED NEVER_IN
+    ORCH_PACKS ORCH_PACK_EXCLUDE ORCH_PATH_RE ORCH_ROOTS PACK_SUFFIX_RE PERC_SOURCE_RE PIANO_PACKS
     SYNTH_EMULATION_PACKS UMBRELLA_VENDORS VOX_CHOIR_EXTRA WAVE_PATH_WORDS
 """
 SETTABLE: dict[str, str] = {
@@ -159,6 +159,8 @@ def reset() -> None:
 
 # settings whose values are counts of files: whole numbers, 0 or more
 COUNTS = ("curate_config.BUDGETS",)
+# settings that hold a regex for each category, as text
+REGEXES = ("curate_config.NEVER_IN",)
 
 
 def _coerce(key: str, value, default):
@@ -170,6 +172,15 @@ def _coerce(key: str, value, default):
         if bad:
             k, v = next(iter(bad.items()))
             raise ConfigError(f"{key.split('.')[-1]}: {k} = {v!r}: a number of files, 0 or more")
+    if key in REGEXES and isinstance(value, dict):
+        for k, v in value.items():
+            name = f"{key.split('.')[-1]}: {k}"
+            if not isinstance(v, str):
+                raise ConfigError(f"{name}: expected one regex, got a {type(v).__name__}")
+            try:
+                re.compile(v)
+            except re.error as e:
+                raise ConfigError(f"{name}: bad regex ({e})") from None
     if isinstance(default, bool):
         ok = isinstance(value, bool)
     elif isinstance(default, (int, float)):

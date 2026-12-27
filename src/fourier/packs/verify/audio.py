@@ -4,23 +4,21 @@ one-shots."""
 from __future__ import annotations
 
 import math
+from collections import Counter, defaultdict
 
 import numpy as np
 
 from .. import limits
+from ..played_pitch import PITCH_FAIL, pc_off, pitch, pitch_level
 from . import FAIL, WARN, judged
-from .master import SOUND_ROOTS, WAVES, Master, pc_off
+from .master import SOUND_ROOTS, WAVES, Master
 
 DC_MAX_SHARE = 0.02          # |mean| / peak (the build removes DC over 1.5%)
 WAVES_DC_MAX = 0.002         # a single cycle's |mean|: it loops
+UNTUNED_MOST = 0.25          # share of a category's sounds tuned by ear alone that the build may give up on...
+UNTUNED_FEW = 5              # ...with this many always allowed (a kit of bells)
 LOOP_QUIET_DB = -60.0        # a loop's lead-in under this, relative to its peak, isn't its length...
 LOOP_PAD_DBFS = -90.0        # ...nor is a pad of digital silence at its end
-STEADY = 0.6                 # share of a sound's frames within half a semitone of its pitch
-PITCH_FAIL = 1.5             # a sound-rooted tuning this far from C (semitones) fails...
-HARMONICS = (3, 4, 5, 7, 12)  # ...unless it's within HARMONIC_TOL of one of these steps (semitones)
-HARMONIC_TOL = 0.35
-FMIN, FMAX = 30.0, 2000.0    # the pitch range read, as the build's pYIN reads it
-RAIL = 1.02                  # a median within 2% of either end is the tracker's rail, no reading
 
 
 def _db(x: float) -> float:
@@ -49,43 +47,6 @@ def beats(x, sr, bpm, ends=True) -> int | None:
 
 def whole_beats(x, sr, bpm, ends=True) -> bool:
     return beats(x, sr, bpm, ends) is not None
-
-
-def pitch(x, sr) -> float | None:
-    """The MIDI pitch a one-shot holds past its attack (YIN, its first 3 s), or None when no
-    pitch holds steady over most of its sounding frames, or it sits on FMIN or FMAX."""
-    import librosa
-    y = x.mean(axis=1)[: int(sr * 3)]
-    a = np.abs(y)
-    if not a.size or a.max() <= 0:
-        return None
-    y = y[int(np.argmax(a > 0.1 * a.max())) + int(0.05 * sr):]
-    n = 1 << math.ceil(math.log2(2.2 * sr / FMIN))          # two periods of FMIN a frame
-    if len(y) < max(n, int(0.15 * sr)):
-        return None
-    f0 = librosa.yin(y, fmin=FMIN, fmax=FMAX, sr=sr, frame_length=n)
-    rms = librosa.feature.rms(y=y, frame_length=n, hop_length=n // 4)[0]
-    k = min(len(f0), len(rms))
-    f0, rms = f0[:k], rms[:k]
-    loud = rms > rms.max() * 10 ** (-30 / 20)
-    if loud.sum() < 3:
-        return None
-    hz = float(np.median(f0[loud]))
-    if hz < FMIN * RAIL or hz > FMAX / RAIL:
-        return None
-    midi = librosa.hz_to_midi(f0[loud])
-    mid = float(np.median(midi))
-    return mid if float(np.mean(np.abs(midi - mid) <= 0.5)) >= STEADY else None
-
-
-def pitch_level(off: float, sound_rooted: bool) -> str | None:
-    """FAIL, WARN or None for a tuned one-shot whose re-detected pitch is `off` semitones from
-    C. YIN here and the build's pYIN read complex timbres differently, so only a sound-rooted
-    tuning far off C (PITCH_FAIL) and on no harmonic interval fails; the rest is a listening call."""
-    if abs(off) < 0.5:
-        return None
-    harmonic = any(abs(pc_off(off - s * h)) <= HARMONIC_TOL for h in HARMONICS for s in (1, -1))
-    return FAIL if sound_rooted and abs(off) >= PITCH_FAIL and not harmonic else WARN
 
 
 def _source_frames(m: Master, src) -> int | None:
@@ -184,6 +145,15 @@ def check_audio(m: Master):
                  f"{limits.NAME_TEMPO_TOL_MS:g} ms)", bad["beats"])
     yield judged(f"tuned one-shots tuned by their sound play C (re-detected: none {PITCH_FAIL:g} semitones "
                  f"off on no harmonic interval)", bad["pitch"])
+    # the build asks for this reading itself and leaves alone what it can't agree on (no_one_pitch). A few
+    # bells do that. Many would be a tuning gone wrong that no file shows any more
+    gave_up, tuned = defaultdict(list), Counter(
+        c for c, e in m.entries if e.get("root_src") in SOUND_ROOTS and e.get("retune") is not None)
+    for c, e in m.entries:
+        if e.get("no_one_pitch"):
+            gave_up[c].append(f"{c}/{e['out']}")
+    yield judged(f"few sounds left untuned because two readings disagree (up to {UNTUNED_MOST:.0%} of a category's)",
+                 [w for c, ws in gave_up.items() if len(ws) > max(UNTUNED_FEW, UNTUNED_MOST * (tuned[c] + len(ws))) for w in ws])
     yield judged("tuned one-shots tuned by their sound that read a little off C or on a harmonic (YIN and "
                  "pYIN differ on some timbres: check by ear)", bad["near"], level=WARN)
     yield judged("tuned one-shots tuned by name or chunk that read off C (check by ear)", bad["heard"],

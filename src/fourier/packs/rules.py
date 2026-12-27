@@ -19,10 +19,10 @@ from .curate_config import (
     HAT_OPEN_MIN_S, HAT_OPEN_RE, IR_PATH_RE, KEYBOARD_NAME_RE, KEYS_CHORD_HOME,
     KEYS_CHORD_MAX_DUR, KEYS_CHORD_NAME_RE, KEYS_CLAP_MARGIN, KEYS_EXCLUDE,
     KEYS_MIN_HARMONICITY, KEYS_PHRASE_NAME_RE, LOOP_FULL_RE, LOOP_KIT_TAGS, LOOP_TOPS_RE,
-    MALLET_INSTRUMENTS, MALLET_NAME_RE, NAME_RESERVED, ORCH_PACKS, ORCH_PATH_INSTRUMENT_RE,
+    MALLET_INSTRUMENTS, MALLET_NAME_RE, NAME_RESERVED, NEVER_IN, ORCH_PACKS, ORCH_PATH_INSTRUMENT_RE,
     ORCH_PATH_RE, ORGAN_NAME_RE, PERC_SOURCE_NOT_RE, PERC_SOURCE_RE, PHRASES_CATEGORY,
     PLUCKED_NAME_RE, PREVIEW_PATH_RE, SCRATCH_NAME_EXCLUDE, SCRATCH_NAME_RE,
-    STAB_CHORD_NAME_RE, STAB_MOVE_EXCLUDE, STAB_NAME_EXCLUDE, STAB_NAME_RE, STRING_NAME_RE,
+    STAB_CHORD_NAME_RE, STAB_MOVE_EXCLUDE, STAB_NAME_EXCLUDE, STAB_NAME_RE, STRING_NAME_RE, KEYBOARD_BANDS,
     WAVE_KIT_CYCLE_MAX_S, WAVE_MAX_DUR, WAVE_NOT_PATH_RE, WAVE_PATH_RE, WAVE_SINGLE_MAX_SAMPLES,
     WIND_NAME_RE,
     WIND_RESERVE_NOT_RE, WIND_RESERVE_NOT_TAGS, _ABBR_END,
@@ -207,6 +207,19 @@ def hat_seconds(duration, attack_ms=None, decay_ms=None):
         return duration
     s = ((attack_ms or 0.0) + decay_ms) / 1000.0
     return s if duration is None else min(duration, s)
+
+
+def keyboard_band(filename, ab_tags=()):
+    """A keyboard file's own kind ("electric", "organ" or "clav"), by its name, then by Live's
+    tag; None for a piano."""
+    stem = os.path.splitext(os.path.basename(filename or ""))[0].replace("_", " ")
+    for band, rx in KEYBOARD_BANDS:
+        if rx.search(stem):
+            return band
+    if KEYBOARD_NAME_RE.search(stem):
+        return None
+    tags = set(ab_tags or ())
+    return next((b for b, t in (("electric", "Electric Piano"), ("organ", "Organ"), ("clav", "Clav")) if t in tags), None)
 
 
 def hat_band(filename, duration, rel=None):
@@ -716,6 +729,13 @@ def name_reserved(name):
         if any(s in nl for s in subs):
             return cat
     return None
+
+
+def never_here(category, rel, ab_tags=()):
+    """Whether NEVER_IN, a library's own rule, keeps a file out of this category: its regex reads
+    the library path, then Live's tags in brackets ("Acme/Horns/Qzv 01.wav [Brass Ensemble]")."""
+    rx = NEVER_IN.get(category)
+    return bool(rx and re.search(rx, f"{rel} [{', '.join(ab_tags or ())}]", re.I))
 
 
 def is_loop_row(r):

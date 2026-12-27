@@ -50,6 +50,14 @@ def _previous_families(category):
     return out
 
 
+def _stood(category) -> set:
+    """The sources that won their place in the latest archived build with a teaching 2 or 1 against them."""
+    _previous_families(category)                     # loads the archived build once
+    now = _PREV_FAMS.get("moves") or {}
+    was = (((_PREV_FAMS["doc"] or {}).get("categories") or {}).get(category) or {}).get("entries", [])
+    return {now.get(e["src"], e["src"]) for e in was if (e.get("lean") or 0) < 0}
+
+
 def _previous_ratings(category) -> dict:
     """The category in the latest archived build: its `ratings` and `pool`, the hashes of the
     ratings it followed and of the files they chose among, if it did, and a scaled `budget`."""
@@ -234,6 +242,14 @@ def _name_lead(name):
     return m.group(0) if m else (name or "").split("-")[0]
 
 
+def _same_lead(a, b, cfg) -> bool:
+    """Whether two names lead alike: the same band, tempo or note. In SNARES only the rims are named
+    for their band, so a snare folder's first word is a trait like any other."""
+    if cfg.get("band") == "snare":
+        return (_name_lead(a) == "rim") == (_name_lead(b) == "rim")
+    return _name_lead(a) == _name_lead(b)
+
+
 def _apply_sticky_names(clusters, category, rec, cfg):
     """Keep a folder's name from the previous build when at least STICKY_SHARE of its files
     came from that folder, the lead (tempo / band / note) is unchanged and the name is
@@ -258,7 +274,7 @@ def _apply_sticky_names(clusters, category, rec, cfg):
         c = clusters[j]
         if c.get("sticky") or fam in taken_old:
             continue
-        if led and _name_lead(fam) != _name_lead(c["name"]):
+        if led and not _same_lead(fam, c["name"], cfg):
             continue                   # a different band, tempo or note: the name would lie
         others = [clusters[k]["name"].lower() for k in range(len(clusters)) if k != j]
         if name_collides(fam, others) or any(twin_names(fam, o) for o in others):

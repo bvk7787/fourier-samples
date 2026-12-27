@@ -48,7 +48,7 @@ names. Derived sets render as `00_KITS` and `00_SLICE`.
 | 11 | SYNTH | oneshot | leads, synth keys, synth bells and mallets |
 | 12 | STABS | oneshot | named stabs and chord stabs only |
 | 13 | PADS | oneshot | pads, textures |
-| 14 | PIANO | instrument | piano, e-piano, clav, organ; bands note / chord |
+| 14 | PIANO | instrument | piano, e-piano, clav, organ; bands note / chord / electric / organ / clav |
 | 15 | ACOUSTIC | instrument | acoustic instruments; bands string / wind / plucked / mallet |
 | 16 | WAVES | waves | single cycles and wavetable frames; bands cycle / table |
 | 17 | FX | oneshot | transitions, impacts, noise, foley, scratches; 10 bands |
@@ -150,7 +150,8 @@ earlier ones changed its candidates (`_routes.json` beside the why log), and `fo
    loops).
 2. A soft velocity layer: peak under -19 dBFS while a sibling peaks 6 dB louder.
 3. Impulse responses, previews, long wavetables, clipped sources, files over 60 s, and Drops.
-4. Rated Misfiled here, name-reserved elsewhere, or a phrase outside PHRASES (and vice versa).
+4. Rated Misfiled here, name-reserved elsewhere, kept out by your overlay's `NEVER_IN`, or a phrase
+   outside PHRASES (and vice versa).
 5. **Keep, Move or name override**: taken, skipping the gates below. An override is still held
    to WAVES, the length cap and the silence rule.
 6. Home filter: the sample's home must be this category.
@@ -171,7 +172,8 @@ earlier ones changed its candidates (`_routes.json` beside the why log), and `fo
 16. Dedup by byte hash, then by pack, name stem and duration.
 
 When gate 15 would leave a category under its folder minimum, the best loops that failed only
-it come back (`_readmit_gated`). Then the pool caps, each keeping a CLAP-spread subset:
+it come back (`_readmit_gated`). Then the pool is listened to (below), and the pool caps follow, each
+keeping a CLAP-spread subset:
 
 | Cap | Rule |
 |---|---|
@@ -186,6 +188,41 @@ it come back (`_readmit_gated`). Then the pool caps, each keeping a CLAP-spread 
 No cap or prune takes a category below its folder minimum; a pool still under it leaves the
 category empty. Every rule that leaves a file out writes its reason to the why log
 (`packs/why_log.py`). The vendor comes from `packs/vendors.py`, by the `vendors` knob.
+
+#### Listening
+
+Names and tags can be wrong, and a pool holds far more files than its category needs. So once a pool
+is settled, every category but the drum loops, phrases and waves is listened to (`listen.py`).
+
+**The ear** (`ear.py`) is two small models over CLAP, one for drums and one for tones. Your own library
+teaches them: only files whose name says exactly one kind of sound ("Kick 01"), at most 60 a pack. Your
+ratings never do. Each is tested on packs it never saw (`TEACH_PASS`). A library too small to teach
+both, or with names that say too little, builds without this step. What they heard is kept in
+`~/.fourier/cache/ear` until the library changes.
+
+**Drum hits**: good ones are alike, so the surest come first. Everything at 0.9 or more for its category
+passes; 0.7, 0.5 and the rest only fill a pool that holds under three budgets (`DRUM_POOL`). A tom needs
+0.5. In SNARES the ear says what is a rim shot. Shakers, tambourines and cowbells are no hats.
+
+**Melodic sounds**: good ones differ from each other, so nothing ranks them by how typical they sound.
+
+- Only the wrong kind goes: by name first, then by Live's tag with the ear's say. SUB takes a sound that
+  neither its name nor its folder calls a bass only at 0.7. A chord over 4 s is a pad and a shorter one
+  a stab (`STAB_MAX_S`). FX takes no short hits. PIANO takes real keyboards (piano, electric piano,
+  organ, clav), judged a patch at a time: a synth's "Organ 2" is a synth.
+- A folder that names one kind of sound (Bass, Chords, Percussion, Bass Drum, Pianos, Vocals, Loops)
+  is believed over the file's name, its tag and the ear. Vendor and pack names don't count, and vague
+  folders (FX, One Shots, Kits) have no say.
+- **One file a patch** (`packs/patches.py`) in SUB, SYNTH, STABS, PADS, PIANO and ACOUSTIC: a synth
+  sampled at 60 keys is one sound. The file is your Keep or 3, else the previous build's, else the key
+  nearest the middle (C1 in SUB, C3 elsewhere), a C first. In SUB and SYNTH a run of 24 or more numbered
+  files is one patch and gives three. A Drop takes its whole patch out of SUB, SYNTH, PIANO and ACOUSTIC.
+- **Basses and synths that move come first** (`motion.py`): 3 dB of level or 0.3 octaves of brightness
+  between a file's first and last moments. Still ones fill the pool up to 1.6 budgets (`STILL_POOL`).
+
+Keeps and 3s always pass. A pick of the previous build may be 0.1 past a mark (`SLACK`), so picks don't
+flicker as the library grows. A category never goes below its minimum. `fourier why` gives each file's
+reason.
 
 #### Identity
 
@@ -209,7 +246,8 @@ A category gets at most `FOLDER_MAX` (12) folders (DRUMLOOPS 32) of 15 to 120 fi
 (`FOLDER_MIN_FILES`, `MAX_PER_FAMILY`; tempo-banded folders from 6), about one per 45 files
 (`FOLDER_TARGET_FILES`). 120 stays under both devices' 128-file browsing limit.
 
-- **Bands** cluster alone and get folders by `band_share`.
+- **Bands** cluster alone and get folders by `band_share`. SNARES' `rim` and PIANO's `electric`,
+  `organ` and `clav` need 15 files, or they join the rest (`band_whole`).
 - **Merges and splits**: a folder under 15 files merges into its nearest same-band folder; one
   filled to 120 from a pool of 240 or more splits in two while there's room.
 - **Sibling cap**: at most 3 files of one set per folder (FX 2, `SIBLING_CAP_BY_CAT`), C notes
@@ -221,7 +259,7 @@ A category gets at most `FOLDER_MAX` (12) folders (DRUMLOOPS 32) of 15 to 120 fi
 ### 3.4 Budgets and allocation
 
 `BUDGETS`: KICKS 825, SNARES 750, CLAPS 360, HATS 750, CYMBALS 300, TOMS 340, PERC 600,
-DRUMLOOPS 1900, PHRASES 600, SUB 900, SYNTH 1000, STABS 325, PADS 600, PIANO 350, ACOUSTIC 350,
+DRUMLOOPS 1900, PHRASES 600, SUB 900, SYNTH 1000, STABS 325, PADS 600, PIANO 200, ACOUSTIC 150,
 WAVES 350, FX 660, BLIPS 225, VOX 375. The `categories` knob weights them and `size` scales them
 (3.5); `size = "auto"` also moves what a short pool can't fill to categories that filled theirs
 (`POOL_SURPLUS`).
@@ -263,6 +301,11 @@ fewer, nothing here acts.
 
 The build says so in a line or two. Nothing is stored or shared: each build learns from your own
 `ratings.json`. Every gate still applies.
+
+Ratings given with `review import --teach`, and all of them after `review unpin`, only teach. Drum loops learn
+from them as above, and in every category they settle ties (`ratings.leans`): between files the build
+has no other reason to choose from (the same tier of sureness, near-copies, a near-tie for a folder's place
+or for a pack's share of the loops, `LEAN_WEIGHT`), it takes a 4 or a 3 and passes over a 2. Nothing is pinned.
 
 ### 3.5 Library scale
 
@@ -345,7 +388,7 @@ is `synth`, and anything left goes to the nearest band by CLAP. A short band spi
 | HATS | `open` or `closed` by name, then folder, else open when it rings 0.35 s or longer (`HAT_OPEN_MIN_S`) |
 | CYMBALS | `ride`, `crash` or `cymbal` by name, then Sononym's label, then Live's tag |
 | STABS | only stab- or chord-named files (`STAB_NAME_RE`, `STAB_CHORD_NAME_RE`); vocal chords stay in VOX, keys chords in PIANO |
-| PIANO | keys notes, chord stabs and named organs; at most 2 onsets and 30 s; bands `note` and `chord` |
+| PIANO | keys notes, chord stabs and named organs; at most 2 onsets and 30 s; bands `note`, `chord`, `electric`, `organ` and `clav` |
 | ACOUSTIC | acoustic instruments by Live's tag, name, orchestra folder or `ORCH_PACKS`; synth emulations out |
 | WAVES | 256 samples to 1 s (`WAVE_MAX_DUR`) under a wavetable or single-cycle folder; never trimmed or pruned |
 | VOX | choirs and synth voices (`VOX_CHOIR_RE`) at most 25% of the budget |
@@ -395,7 +438,7 @@ A folder name is **lead + body + traits** (`naming.py`), at most 5 units and 44 
 
 | Part | Rule |
 |---|---|
-| Lead | tempo for loops, role and tempo for PHRASES, the band for HATS, CYMBALS, FX and WAVES, band and note for ACOUSTIC, `chord` or note for PIANO; none elsewhere |
+| Lead | tempo for loops, role and tempo for PHRASES, the band for HATS, CYMBALS, FX and WAVES, `rim` for SNARES, band and note for ACOUSTIC, `chord`, `electric`, `organ`, `clav` or note for PIANO; none elsewhere |
 | Body | the CLAP phrase that stands out for the folder, in the top 3 for 40% of its files (`NAME_SUPPORT_MIN`); a genre, machine or instrument word needs 30% of the paths behind it (`GENRE_SUPPORT_MIN`) |
 | Machine | a drum folder half from one machine (909, 808, SP-1200: `DRUM_MACHINES`, `MACHINE_SHARE`) takes its name, as a SUB or SYNTH folder half 303 does |
 | Noun | dropped (`NOUN_DROP`: `tight-punchy-gritty`); PIANO, ACOUSTIC and WAVES keep theirs |
@@ -452,7 +495,9 @@ The root is the note in the filename, else a chord root, else the detected pitch
 and VOX (`RETUNE_DETECT_CATS`). A file is tuned only when two readings (name, Sononym, pYIN)
 agree within half a semitone, or one has nothing against it. A named note pYIN contradicts keeps
 its pitch (`pitch_conflict`); a pYIN reading a fifth over the named note is usually its third
-harmonic.
+harmonic. A file tuned by its sound alone gets a second opinion, the YIN reading verify takes of the
+finished file (`played_pitch.py`): where that puts the tuned note nowhere near a C, the sound has no
+one pitch (a bell, a metal hit) and keeps its own.
 
 ### Rotation
 
@@ -584,7 +629,8 @@ and measures the audio itself:
 - loops whole beats at their tempo and their folder's, inside the folder's range;
 - tuning within its cap, and each tuned one-shot's pitch re-detected (YIN): one tuned by its
   sound fails 1.5 semitones or more off C on no harmonic interval, and a smaller miss or a
-  harmonic (YIN and the build's pYIN differ on some timbres) only warns.
+  harmonic (YIN and the build's pYIN differ on some timbres) only warns;
+- few sounds left untuned because the build's reading and this one disagree (`UNTUNED_MOST`).
 
 With `--render DEVICE` it renders into a scratch folder with the device's lock and checks the
 device's format, length, path and folder limits, clipping, and every locked path with its

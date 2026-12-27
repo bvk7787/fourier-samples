@@ -39,7 +39,7 @@ import re
 import os
 import unicodedata
 import xml.etree.ElementTree as ET
-from collections import defaultdict
+from collections import Counter, defaultdict
 from contextlib import contextmanager
 from datetime import datetime, timezone
 
@@ -240,8 +240,8 @@ def load_store(path=None):
     # categories renamed or folded since a rating was stored (BELLS / MALLETS -> ACOUSTIC,
     # ...): a Keep or a Misfiled keeps pointing at the same folder under its new name
     from .curate_config import RENAMED_CATEGORIES
-    for sect in ("ratings", "colors", "auto_misfiled"):
-        for path, r in store[sect].items():
+    for sect in ("ratings", "colors", "auto_misfiled", "taught"):
+        for path, r in store.get(sect, {}).items():
             if not isinstance(r, dict):
                 continue
             new = None
@@ -324,10 +324,71 @@ def _manifest(master_dir):
 
 
 def _colored_when_rated(store, src) -> bool:
-    """True for a file rated 3 or 2 that the store already held as a Favorite: the rating is the newer
-    word, so an old Favorite doesn't turn it back into a Keep (a Favorite given since does)."""
+    """True for a file rated 3 or 2, or unpinned (only_teach), that the store already held as a Favorite:
+    that is the newer word, so an old Favorite doesn't turn it back into a Keep (a Favorite given since
+    does)."""
     held = (store["colors"].get(src) or {}).get("colors") or ()
-    return (store["ratings"].get(src) or {}).get("verdict") in ("good", "fine") and bool(FAVORITE_COLORS & set(held))
+    newer = (store["ratings"].get(src) or {}).get("verdict") in ("good", "fine") or src in (store.get("unpinned") or {})
+    return newer and bool(FAVORITE_COLORS & set(held))
+
+
+# --- the tags an unpin left behind -------------------------------------------------------------------
+# only_teach changes the store, but Live still shows the tags it came from: in the master, in its kits
+# and in the review queue, and in the next master, which a build carries them into. store["unpinned"]
+# says what they said, {source: {"said": ["keep", "misfiled>PERC"], "clear_in": [stamps]}}, apart from the
+# ratings so that no later one can lose it. Such a tag is no news in any master until that master has
+# been seen without it, or had it taken off (apply_tags): from then on, one there is yours.
+CLEAR_KEPT = 12                # the masters and queues remembered as clear, the latest ones
+
+
+def _says(keyword) -> str | None:
+    """What one of Live's keywords says of a file ("keep", "misfiled>PERC"), or None for one that rates
+    nothing."""
+    v, to = verdict_of([keyword]), move_target([keyword])
+    return f"misfiled>{to}" if to else v
+
+
+def _mark_clear(u, stamp) -> bool:
+    """Remember that the master (or queue) `stamp` no longer holds the tags of the unpinned entry u."""
+    if not stamp or stamp in u["clear_in"]:
+        return False
+    u["clear_in"] = [*u["clear_in"], stamp][-CLEAR_KEPT:]
+    return True
+
+
+def _forget_old_tags(store, cands, copies, unreadable) -> set:
+    """Takes the tags an unpin already took out of cands ({source: [a copy's rating and its tags]}),
+    leaving what the copy's other tags say, and notes the masters and queues that no longer hold them.
+    copies: {source: {stamp: {folders with a copy}}}. Returns the sources whose old tag was a Move:
+    they're still Misfiled where they were."""
+    moves = set()
+    for src, u in (store.get("unpinned") or {}).items():
+        for stamp, folders in copies.get(src, {}).items():
+            if stamp in u["clear_in"]:
+                continue
+            found = False
+            for c in cands.get(src, ()):
+                old = [k for k in c["tags"] if _says(k) in u["said"]] if c["hstamp"] == stamp else []
+                if not old:
+                    continue
+                found, left = True, [k for k in c["tags"] if k not in old]
+                if c["source"] == "tag":
+                    to = move_target(left)
+                    c["v"], c["target"] = verdict_of(left), to if to != c["cat"] else None
+                if any(">" in str(_says(k)) for k in old):
+                    moves.add(src)
+            if not found and not folders & unreadable:
+                _mark_clear(u, stamp)
+    return moves
+
+
+@locks_store
+def mark_clear(stamps, store_path=None) -> None:
+    """Note that these masters or review queues (their stamps) hold no tag from before an unpin: new
+    ones, or ones Live hasn't been in. The next tag on a sound there counts."""
+    store = load_store(store_path)
+    if any([_mark_clear(u, stamp) for u in (store.get("unpinned") or {}).values() for stamp in stamps]):
+        save_store(store, store_path)
 
 
 @locks_store
@@ -376,6 +437,9 @@ def harvest(master_dir=None, store_path=None, log=print):
     s["unreadable"] = len(unreadable)
     # gather every copy of a source's rating first (master copy + review-queue copy)
     cands = defaultdict(list)
+    copies: dict = defaultdict(lambda: defaultdict(set))    # source -> master or queue -> folders with a copy
+    for rel, hit in by_out.items():
+        copies[_moved_to(moved, hit[1]["src"])][hit[2] if len(hit) > 2 else stamp].add(os.path.dirname(rel))
     for rel, it in items.items():
         v = verdict_of(it["keywords"])
         colors = sorted(set(it["colors"]))
@@ -391,10 +455,11 @@ def harvest(master_dir=None, store_path=None, log=print):
             continue
         tgt = move_target(it["keywords"]) if v == "misfiled" else None
         cands[_moved_to(moved, hit[1]["src"])].append(dict(
-            v=v, colors=colors, source=source, cat=hit[0], e=hit[1],
+            v=v, tags=it["keywords"], colors=colors, source=source, cat=hit[0], e=hit[1],
             target=tgt if tgt != hit[0] else None,
             hstamp=hit[2] if len(hit) > 2 else stamp, via=hit[3] if len(hit) > 3 else None,
             queue=rel.startswith(REVIEW_DIR + os.sep)))
+    seen_r |= _forget_old_tags(store, cands, copies, unreadable) & {src for src, r in R.items() if r["verdict"] == "misfiled"}
     for src, cs in cands.items():
         old = R.get(src)
         rated = [c for c in cs if c["v"] is not None]
@@ -493,7 +558,8 @@ def scorecard(master_dir, store_path=None):
     """Score a built master against the ratings store."""
     man = _manifest(master_dir)
     stamp = man.get("generated") or ""
-    R = load_store(store_path)["ratings"]
+    store = load_store(store_path)
+    R = store["ratings"]
     present = {e["src"]: cat for cat, cd in man.get("categories", {}).items()
                for e in cd.get("entries", [])}
     rows = {}
@@ -518,7 +584,14 @@ def scorecard(master_dir, store_path=None):
         x[v] += 1
         if v == "drop" and _rated_before(r, stamp):
             x["drops_back"] += 1                           # dropped earlier, rebuild kept it
-    for x in rows.values():
+    held = Counter(cat for src, cat in present.items() if (R.get(src) or {}).get("verdict") == "keep")
+    for src, t in (store.get("taught") or {}).items():         # (these teach and break ties: ratings applied too)
+        if src in present and src not in R:
+            x = row(present[src])
+            x["rated"] += 1
+            x[{4: "keep", 3: "good", 2: "fine", 1: "drop"}[t["stars"]]] += 1
+    for c, x in rows.items():
+        x["held"] = held[c]
         x["keep_rate"] = round((x["keep"] + x["good"]) / x["rated"], 3) if x["rated"] else None
     tot = {k: sum(x[k] for x in rows.values())
            for k in ("files", "rated", "keep", "good", "fine", "drop", "misfiled", "drops_back",
@@ -563,9 +636,11 @@ def format_scorecard(sc, prev=None):
                  "misf = misfiled still in the same folder")
     if any(x.get("good") or x.get("fine") for x in sc["categories"].values()):
         lines.append("keep% = rated 4 or 3")
+    lines.append("keep% shows that your ratings were applied. It isn't how good the build is: only sounds you "
+                 "hadn't heard when it chose them can tell you that")
     for cat, x in sc["categories"].items():
-        if x["keep"] > KEEPS_CROWD * x["files"] and x["keep"] >= 20:
-            lines.append(f"{cat}: {x['keep']} of its {x['files']} files are Keeps, which every build holds; "
+        if x["held"] > KEEPS_CROWD * x["files"] and x["held"] >= 20:
+            lines.append(f"{cat}: {x['held']} of its {x['files']} files are Keeps, which every build holds; "
                          f"rating some 3 leaves more room for new sounds")
     return lines
 
@@ -633,12 +708,14 @@ def _render_xmp(items, creator):
         '</x:xmpmeta>\n')
 
 
+@locks_store
 def apply_tags(master_dir, store_path=None, log=print):
     """Write stored ratings (Fourier|Keep etc.) and Collection colors back into a master
     so a rebuilt master shows them in Live's browser again. Only Fourier|... keywords
     and the stored files' colors change; everything else Live stored is preserved, and
     a sidecar with a field Fourier does not understand is left untouched. A 'misfiled'
-    rating is not re-applied once a rebuild has moved the file to another category."""
+    rating is not re-applied once a rebuild has moved the file to another category.
+    The tags an unpin left behind come off every copy, once in each master."""
     if not master_dir or not os.path.exists(os.path.join(master_dir, "manifest.json")):
         log("ratings: no master to apply tags to")
         return {}
@@ -656,6 +733,14 @@ def apply_tags(master_dir, store_path=None, log=print):
             continue
         fam, fn = os.path.split(e["out"])
         want[os.path.join(master_dir, cat, fam)][fn]["verdict"] = tag_label(r)
+    stamp, held = man.get("generated") or "", {}
+    for src, places in _copies_of(man, store.get("unpinned") or ()).items():
+        u = store["unpinned"][src]
+        if stamp not in u["clear_in"]:
+            held[src] = places
+            for rel in places:
+                folder, fn = os.path.split(os.path.join(master_dir, rel))
+                want[folder][fn]["old"] = u["said"]
     for src, c in store["colors"].items():
         hit = where.get(src)
         if hit is None:
@@ -664,6 +749,7 @@ def apply_tags(master_dir, store_path=None, log=print):
         fam, fn = os.path.split(e["out"])
         want[os.path.join(master_dir, cat, fam)][fn]["colors"] = list(c["colors"])
     s = dict(files=0, folders_written=0, folders_skipped=0)
+    left = set()                    # the folders whose sidecar Fourier leaves alone
     for folder, files in want.items():
         info = os.path.join(folder, "Ableton Folder Info")
         path = os.path.join(info, LIVE_USER_XMP)
@@ -671,12 +757,13 @@ def apply_tags(master_dir, store_path=None, log=print):
                                    else ({}, None, False))
         if unknown:
             s["folders_skipped"] += 1
+            left.add(folder)
             log(f"ratings: left {path} untouched (unrecognized sidecar field)")
             continue
         changed = False
         for fn, w in files.items():
             it = items.setdefault(fn, {"keywords": [], "colors": []})
-            new_kw = it["keywords"]
+            new_kw = [k for k in it["keywords"] if _says(k) not in w.get("old", ())]
             if "verdict" in w:
                 new_kw = [k for k in it["keywords"]
                           if k.partition("|")[0].strip().lower() != TAG_GROUP.lower()]
@@ -693,10 +780,34 @@ def apply_tags(master_dir, store_path=None, log=print):
                 f.write(_render_xmp(items, creator))
             os.replace(tmp, path)
             s["folders_written"] += 1
+    if held:                        # (read again: Live may keep a tag in a sidecar Fourier didn't write)
+        unreadable: set = set()
+        shown = read_folder_items(master_dir, unreadable)
+        clean = [src for src, places in held.items() if not any(
+            os.path.dirname(rel) in unreadable or os.path.join(master_dir, os.path.dirname(rel)) in left
+            or any(_says(k) in store["unpinned"][src]["said"] for k in (shown.get(rel) or {}).get("keywords", ())) for rel in places)]
+        if any([_mark_clear(store["unpinned"][src], stamp) for src in clean]):
+            save_store(store, store_path)
     if s["files"] or s["folders_skipped"]:
         log(f"ratings: applied {s['files']} files to {master_dir} "
             f"({s['folders_written']} sidecars written, {s['folders_skipped']} skipped)")
     return s
+
+
+def _copies_of(man, srcs) -> dict:
+    """{source: [its paths in a master, kits and slices included]} for these sources."""
+    out: dict = defaultdict(list)
+    came = {}
+    for cat, cd in (man.get("categories") or {}).items():
+        for e in cd.get("entries", []):
+            if e["src"] in srcs:
+                out[e["src"]].append(os.path.join(cat, e["out"]))
+                came[f"{cat}/{e['out']}"] = e["src"]
+    for name, sd in (man.get("sets") or {}).items():
+        for e in sd.get("entries", []):
+            if e.get("came_from") in came:
+                out[came[e["came_from"]]].append(os.path.join(name, e["out"]))
+    return out
 
 
 LIVE_TAGS_HELD = "live-tags-{}.json"  # in the home: a one-category build's snapshot of a master
@@ -987,8 +1098,8 @@ def rekey_by_hash(session, store_path=None, log=print):
             by_quick[q].append(p)        # (a rating stored before its file was hashed in full)
     s = dict(hashed=0, moved=0, orphaned=0, changed=0)
     replaced = []
-    for sect in ("ratings", "colors", "auto_misfiled"):
-        D = store[sect]
+    for sect in ("ratings", "colors", "auto_misfiled", "taught", "unpinned"):
+        D = store.get(sect, {})
         for src, r in list(D.items()):
             if not isinstance(r, dict):
                 continue
@@ -1042,8 +1153,7 @@ def clear_ratings(master_dir, srcs, store_path=None) -> int:
     """Remove the stored ratings of these sources, and their Fourier|... tags from the
     master's sidecars (so a harvest doesn't bring them back). Returns how many were stored."""
     store = load_store(store_path)
-    R = store["ratings"]
-    n = sum(1 for src in srcs if R.pop(src, None) is not None)
+    n = sum(1 for src in srcs if [x for x in (store["ratings"].pop(src, None), (store.get("taught") or {}).pop(src, None)) if x])
     save_store(store, store_path)
     if not master_dir or not os.path.exists(os.path.join(master_dir, "manifest.json")):
         return n
@@ -1077,11 +1187,18 @@ def clear_ratings(master_dir, srcs, store_path=None) -> int:
     return n
 
 
+def given(store) -> dict:
+    """{source path: rating} of every rating in the store, the ones that only teach included."""
+    words = {n: v for v, n in SCALE.items()}
+    return {**{src: dict(t, verdict=words[t["stars"]], source="taught") for src, t in (store.get("taught") or {}).items()},
+            **store["ratings"]}
+
+
 def stored_matching(query, store_path=None) -> list:
     """[(source path, rating)] of the stored ratings whose source path (or its library path)
     holds the query, as find_rateable matches the master's files: an exact path, else a
     fragment (case, spaces and underscores aside)."""
-    R = load_store(store_path)["ratings"]
+    R = given(load_store(store_path))
     q = (query or "").strip()
     if not q:
         return []
@@ -1141,13 +1258,36 @@ def levels(store_path=None):
 
 def stars_by_source(store_path=None) -> dict:
     """{source path: (4 to 1, the category it was rated in or None)} for every file rated Keep,
-    3, 2 or Drop: what the builds learn from (curate/taste.py)."""
+    3, 2 or Drop, and every one you only taught with (teach; a rating of the same file wins): what
+    the builds learn from (curate/taste.py)."""
     try:
-        R = load_store(store_path)["ratings"]
+        store = load_store(store_path)
     except (OSError, ValueError):
         return {}
-    return _without_mirror_twins({src: (SCALE[r["verdict"]], r.get("category"))
-                                  for src, r in R.items() if r.get("verdict") in SCALE})
+    said = {src: (int(t["stars"]), t.get("category")) for src, t in store.get("taught", {}).items()
+            if src not in store["ratings"]}
+    said.update({src: (SCALE[r["verdict"]], r.get("category"))
+                 for src, r in store["ratings"].items() if r.get("verdict") in SCALE})
+    return _without_mirror_twins(said)
+
+
+@locks_store
+def teach(heard, store_path=None) -> int:
+    """Store what you thought of sounds without choosing any: heard is [(source path, 4 to 1, the
+    category you heard it in or None[, notes])]. Builds learn your taste from these where they can
+    (stars_by_source) and break ties by them elsewhere (leans). No 4 is kept in and no 1 is left out."""
+    store = load_store(store_path)
+    T = store.setdefault("taught", {})
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    for src, stars, category, *notes in heard:
+        if stars not in SCALE.values():
+            raise ValueError(f"{stars!r}: 4 to 1")
+        # (its hash stays, and its note until another replaces it)
+        T[src] = {**{k: v for k, v in (T.get(src) or {}).items() if k in ("hash", "notes")},
+                  "stars": stars, "category": category, "rated_at": now,
+                  **({"notes": notes[0]} if notes and notes[0] else {})}
+    save_store(store, store_path)
+    return len(heard)
 
 
 def rating_scopes(store_path=None):
@@ -1340,7 +1480,64 @@ def _csv_text(csv_path) -> str:
         raise ValueError(f"{csv_path} isn't UTF-8: save it as CSV UTF-8") from None
 
 
-def read_ratings_csv(csv_path, master_dir):
+def _when(r) -> float:
+    """When a rating was given (its rated_at), as a time to compare; 0 for one that doesn't say."""
+    try:
+        t = datetime.fromisoformat(str(r["rated_at"]).replace("Z", "+00:00"))
+    except (KeyError, ValueError):
+        return 0.0
+    return (t if t.tzinfo else t.replace(tzinfo=timezone.utc)).timestamp()
+
+
+@locks_store
+def only_teach(store_path=None, dry_run=False) -> dict:
+    """Turn every stored 4, 3 and 2 into a rating that only teaches (teach), and take the category off
+    every Misfiled that named one: nothing is pinned any more, and the build is free to choose. A 1
+    still keeps its sound out, and a Misfiled still keeps it out of that category. A tag Live still
+    shows doesn't bring the old rating back (harvest). A file you've taught with since keeps that later
+    rating. Returns how many of each."""
+    store = load_store(store_path)
+    R, T, n = store["ratings"], store.setdefault("taught", {}), dict(keep=0, good=0, fine=0, moves=0)
+    U = store.setdefault("unpinned", {})
+
+    def unpinned(src, r, says):
+        """Its tag, wherever Live still shows it, is old from here on (_forget_old_tags)."""
+        said = (U.get(src) or {}).get("said") or []
+        U[src] = dict(said=sorted({*said, says}), clear_in=[], **({"hash": r["hash"]} if r.get("hash") else {}))
+    for src, r in sorted(R.items()):
+        if r.get("target"):
+            unpinned(src, r, f"misfiled>{r.pop('target')}")
+            n["moves"] += 1
+        if r.get("verdict") in ("keep", "good", "fine"):
+            n[r["verdict"]] += 1
+            old = dict(stars=SCALE[r["verdict"]], category=r.get("category"),
+                       **{k: r[k] for k in ("rated_at", "notes", "hash") if r.get(k)})
+            new = T.get(src) or {}
+            T[src] = {**new, **old} if _when(old) >= _when(new) else {**old, **new}   # (the later word counts)
+            unpinned(src, r, r["verdict"])
+            del R[src]
+    if not dry_run:
+        save_store(store, store_path)
+    return n
+
+
+def leans(store_path=None) -> dict:
+    """{source path: 1 for a 4 or a 3, -1 for a 2 or a 1} of the ratings that only teach: between picks
+    that are otherwise equal, a build takes the first and passes over the second."""
+    try:
+        store = load_store(store_path)
+    except (OSError, ValueError):
+        return {}
+    return _without_mirror_twins({src: 1 if t["stars"] >= 3 else -1 for src, t in store.get("taught", {}).items()
+                                  if src not in store["ratings"]})
+
+
+def liked_most(store_path=None) -> set:
+    """The sources rated 4, whether that pins them (keep_pins) or only teaches."""
+    return set(keep_pins(store_path)) | {src for src, (n, _c) in stars_by_source(store_path).items() if n == 4}
+
+
+def read_ratings_csv(csv_path, master_dir, teaching=False):
     """Rows of a ratings CSV matched to the master's files, else to the library's
     (library_ratings.Library): (rated, skipped) where rated is
     [(target, verdict, move_to, scope, notes)] and skipped [(line, value, why)]. Columns (a header
@@ -1350,7 +1547,8 @@ def read_ratings_csv(csv_path, master_dir):
     optional `scope` (drop or misfiled: `set` for the file's whole set, else `file`).
     Saved as UTF-8 (with or without a BOM), with any line endings.
     Rows that rate one file twice alike count once; rows that rate it differently are a
-    ValueError naming their lines, and nothing is rated."""
+    ValueError naming their lines, and nothing is rated. teaching (teach): 4 to 1 only, and
+    `category` is the one the sound was heard in."""
     import csv
     import io
     with io.StringIO(_csv_text(csv_path), newline="") as f:
@@ -1371,10 +1569,10 @@ def read_ratings_csv(csv_path, master_dir):
     targets = rateable(master_dir)
     with Library(master_dir, targets) as lib:
         return _match_rows(csv_path, rows, name_col, rating_col, cat_col, scope_col,
-                           lambda q: lookup(lib, q, targets), notes_col)
+                           lambda q: lookup(lib, q, targets), notes_col, teaching)
 
 
-def _match_rows(csv_path, rows, name_col, rating_col, cat_col, scope_col, find, notes_col=None):
+def _match_rows(csv_path, rows, name_col, rating_col, cat_col, scope_col, find, notes_col=None, teaching=False):
     """read_ratings_csv's rows, each matched by find(query)."""
     from .library_ratings import aim
     rated, skipped, seen = [], [], {}
@@ -1389,7 +1587,10 @@ def _match_rows(csv_path, rows, name_col, rating_col, cat_col, scope_col, find, 
         if v not in VERDICTS:
             skipped.append((line, q, f"rating {v or '(empty)'!r}: one of {RATINGS_SAID}"))
             continue
-        if to and v not in ("keep", "misfiled"):
+        if teaching and (v == "misfiled" or scope):
+            skipped.append((line, q, "teaching takes 4 to 1, for one file"))
+            continue
+        if to and v not in ("keep", "misfiled") and not teaching:
             skipped.append((line, q, f"a category goes with misfiled, not {v}"))
             continue
         if to and _category_named(to) is None:
@@ -1409,11 +1610,11 @@ def _match_rows(csv_path, rows, name_col, rating_col, cat_col, scope_col, find, 
             skipped.append((line, q, f"matches {len(hits)} files ({', '.join(h['path'] for h in hits[:3])}"
                                      f"{', ...' if len(hits) > 3 else ''}); give its path"))
             continue
-        if to and v == "keep" and not hits[0].get("library"):
+        if to and v == "keep" and not hits[0].get("library") and not teaching:
             skipped.append((line, q, "a category goes with misfiled, not keep: the master holds it"))
             continue
         try:
-            hit, to = aim(hits[0], v, to or None)
+            hit, to = (hits[0], to or None) if teaching else aim(hits[0], v, to or None)
         except ValueError as e:
             skipped.append((line, q, str(e)))
             continue

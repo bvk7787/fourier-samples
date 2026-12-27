@@ -103,7 +103,8 @@ step in `homes.py` (`_STEP_OF`) that records itself with `say`, under its own id
 - **verify checks outcomes.** `packs/verify`'s own code imports nothing from curate,
   curate_config, rules, naming, sets, identity, scale or metadata.names, and reads ratings only
   through `packs/ratings.py` (`tests/test_verify_boundary.py`); numbers both sides need go in
-  `packs/limits.py`. A rule only the build's logic can judge gets a unit test.
+  `packs/limits.py`. The pitch reading is in `packs/played_pitch.py`, which the build asks too, so
+  verify also counts the sounds the build gave up tuning. A rule only the build's logic can judge gets a unit test.
 - **Command names are pinned** by `tests/test_public_commands.py`; there's no CLI snapshot. The
   quiet build reads `verify: `, `WARN `, `... left empty` and `New master in place at `
   (`cli/quiet.py`).

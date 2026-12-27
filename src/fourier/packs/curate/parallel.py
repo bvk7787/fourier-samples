@@ -17,6 +17,7 @@ from ..curate_config import RETUNE_CATS, POOL_SURPLUS, BUDGETS
 from ...metadata.rows import fetch, sample_select
 from ...metadata import resolve as _resolve   # which source each value the build uses came from
 from .. import why_log
+from .. import vendors as _vendors
 from ..naming import note_name as _note_name
 
 from .. import curate      # build_taxonomy, looked up when called (tests and scripts replace it)
@@ -24,6 +25,7 @@ from . import prompts
 from .prompts import (
     _WORKER, _worker_init, index_stale, load_index, prepare_prompts, text_prompts, unit_rows)
 from .notes import _c_played, _folder_number_roots, _name_root_midi, _retune_conflicts
+from .ear import hear
 from .homes import compute_homes
 from .copies import _cross_copies, _named_home
 from .sticky import _previous_families, _sample_ids
@@ -185,6 +187,8 @@ def build_all_parallel(db_path, categories, out_dir, jobs, opts, log=print, prog
         id2row = {int(i): r for r, i in enumerate(ids)}
         routes: dict = {}
         homes, support, votes = compute_homes(session, emb_n, id2row, log, routes)
+        _vendors.prepare(session)
+        hear(session, emb_n, id2row, log)       # (kept in a file, which the workers read)
     why_log.write_routes(out_dir, routes)     # what `fourier why` says routed each sample
     del emb, emb_n, routes  # free ~0.5 GB in the parent before the workers start
     texts = _prompt_vectors()

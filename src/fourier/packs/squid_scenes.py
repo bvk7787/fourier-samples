@@ -10,7 +10,7 @@ one with no such tempo, then the rest (squid.kit_tempos), so a pack made for hou
 in a jungle scene while another kit is free. Scenes come from the template's
 tempo `bands` ([low, high] each; a break outside every band belongs to the nearest), each band
 taking a scene in turn, the band with the fewest first, so the scenes spread over the tempo
-range. Within a band, breaks rated Keep (a Favorite counts: ratings.keep_pins) come first,
+range. Within a band, breaks rated Keep (a Favorite counts: ratings.liked_most) come first,
 then the master's order; the scenes are in band order, slowest first.
 
 The scenes lock, <lock folder>/<device>.scenes.json beside the device path locks, records each
@@ -161,9 +161,9 @@ def pinned(doc: dict | None, t: Template) -> list[dict]:
 
 
 def rated(store_path=None) -> set[str]:
-    """The sources rated Keep, a Favorite included (ratings.keep_pins)."""
-    from .ratings import keep_pins
-    return set(keep_pins(store_path))
+    """The sources rated Keep, a Favorite included (ratings.liked_most)."""
+    from .ratings import liked_most
+    return liked_most(store_path)
 
 
 # --- picking --------------------------------------------------------------------------------

@@ -1,0 +1,372 @@
+"""The gate's listening step: which candidates are the kind their category says, and which file
+speaks for each patch. It runs once the pool is settled and before its caps (gate._select_records),
+and only when the library could teach the models it hears with (ear.py).
+
+A drum hit and a melodic sound are chosen differently on purpose:
+
+- Good drum hits are alike, so the ones the ear is surest of come first (DRUM_TIERS) and the doubtful
+  only fill a category that would run short.
+- Good melodic sounds differ from each other, so nothing ranks them by how typical they sound. Only
+  the wrong kind is turned away; then each patch gets one place (packs/patches.py), so a synth sampled
+  at 60 keys isn't sixty chances, and basses and synths that move come before ones that sit still.
+
+A folder that names one kind of sound (Bass, Chords, Percussion) is believed over the file's name,
+Live's tag and the ear ("Keys/Guitar 04" is a keyboard's guitar patch); a vague one (FX, One Shots,
+Kits) has no say. Your Keeps and 3s always pass, and every file turned away gets its reason.
+"""
+from __future__ import annotations
+
+import hashlib
+import os
+import re
+from collections import defaultdict
+
+from ...places import library_rel
+from .. import patches
+from .. import vendors as _vendors
+from ..curate_config import BUDGETS, FOLDER_MIN_FILES, ORGAN_NAME_RE
+from . import motion
+from .ear import DRUM_KINDS
+from .notes import _tie
+
+# the drum kinds a category holds, and the ear's surest and next-surest marks for it (toms: being
+# surer said nothing about how good a tom is)
+DRUMS = {"KICKS": ("kick",), "SNARES": ("snare", "rim"), "CLAPS": ("clap",), "HATS": ("hat",),
+         "CYMBALS": ("cymbal",), "TOMS": ("tom",), "PERC": ("perc",)}
+DRUM_TIERS, DRUM_TIERS_FOR = (0.9, 0.7, 0.5), {"TOMS": (0.5, 0.5, 0.5)}
+DRUM_POOL = 3.0             # the candidates a drum category wants, in budgets, before doubtful ones stop coming in
+STILL_POOL = 1.6            # ...and a bass or synth one, before the ones that sit still do
+RUNS = ("SUB", "SYNTH")     # a long numbered run is one patch here (patches.RUN_MIN), worth RUN_FILES
+RUN_FILES = 3
+MOVING = ("SUB", "SYNTH")   # the ones that move come first
+PATCHES = {"SUB": 36, "SYNTH": 60, "STABS": 60, "PADS": 60, "PIANO": 60, "ACOUSTIC": 60}    # the key to take a patch at
+PATCH_RATED = ("SUB", "SYNTH", "PIANO", "ACOUSTIC")     # a Drop here is the patch's, whatever key you heard it at
+STAB_MAX_S = 4.0            # a chord longer than this is a pad, and a shorter one a stab
+HIT_MAX_S = 0.6             # an FX file shorter than this is a hit
+SLACK = 0.1                 # how far past a mark a pick of the previous build may be, so that it stays when the
+                            # library grows and what the ear learned shifts a little
+
+
+def _w(words):
+    return re.compile(rf"(?<![a-z])(?:{words})(?![a-z])", re.I)
+
+
+_PAD, _STAB, _CHORD = _w("pads?"), _w("stabs?|stb"), _w("chords?|chrd")
+_CHORD_NAME = re.compile(r"(?<![A-Za-z0-9])[A-G][#b]?(?:maj|min|m|dim|sus)[0-9b#]*(?![A-Za-z])")
+_VOICE = re.compile(r"vox|vocal|vocod|voice|choir|" + _w("shout|sing|spoken|say|talk|vocs?|fem|female|male").pattern, re.I)
+_AIR = re.compile(r"atmos|athmos|ambien|foley|field ?rec|drone|birds?(?![a-z])|" + _w("noise|wind|rain|train").pattern, re.I)
+_OTHER = _w("synths?|strings?|lead|bass|organ|perc")
+_TONE = _w("synths?|bass|sub|lead|saw|square|pulse|tri|sine|pluck|arp|keys?|organ|bells?|brass|strings?|pwm|osc|fm")
+_BASS = re.compile(r"bass|reese|" + _w("sub|303|acid|808").pattern, re.I)
+_DRUM = _w("perc|percussion|toms?|kicks?|bd|drums?|snares?|hats?|skin|sleigh bells?")
+_LOOP = _w("loops?|lp[0-9]*")
+_NOISES = _w("impact|glitch.*|noise.*|clicks?|zaps?|sfx|fx|rising|riser|laser")
+_NOT_BASS = _w("strings?|str|strs|orch|choir|bells?|clav|keys|organ|flute|sax|horns?|trumpet|brass|violin|cello|piano"
+               "|chords?|stabs?|leads?|hits?|conga|bongo")
+_NOT_SYNTH = _w("chords?|chrd|stabs?|choir|voices?|bass|sub")
+_FX = _w("fx.*|risers?|rise|rising|up|down|drops?|impacts?|sweep.*|swell|whoosh|noise|drone|atmos.*|reverse|rev|fall.*"
+         "|laser|siren|alarm")
+_SHAKEN = _w("shakers?|cabasa|tamb(?:ourines?)?[0-9]*|tambourines?[0-9]*|tamborines?[0-9]*|cowbells?|maracas?")
+_KEYBOARD = _w(".*pianos?|pno|grand|upright|rhodes|wurli|wurly|wurlitzer")
+_NOT_KEYBOARD = _w("bells?|gongs?|percussions?|scratch|thud|bass|pluck|stack|pad|zaps?|effects|toy|thumb")
+_ORGAN = re.compile(ORGAN_NAME_RE.pattern + r"|clav|harpsi", re.I)
+_NOT_ORGAN = _w("pad|drum|bass|fx|lick|staccato|scrape")
+
+# Live's tags
+_SYNTH_TAGS = {"Lead", "Synth Keys", "Synth Plucked", "Synth Brass", "Synth Mallets", "Synth Woodwind", "Bell",
+               "Bell Chromatic", "Organ", "Electronic", "Electric Piano", "Chime", "Misc Mallets", "Synth Bass", "Triangle"}
+_PAD_TAGS = {"Pad", "Synth Strings", "Organ", "Choir", "Misc Strings", "Synth Keys"}
+_AIR_TAGS = {"Atmosphere", "Field & Foley", "Sound FX", "Noise", "Electronic"}
+_PIANO_TAGS = {"Piano", "Electric Piano"}
+_KEYS_TAGS = _PIANO_TAGS | {"Organ", "Clav"}
+
+# the folders that name one kind of sound, the nearest to the file first
+_FOLDERS = (
+    ("bass drum", _w("bass ?drums?|bd|kicks?")),
+    ("percussion", _w("perc(?:s|ussions?)?|congas?|bongos?|cowbells?|shakers?|tamb(?:ourines?)?|timbales?|guiro|cabasa"
+                      "|claps?|snares?|rims?|rimshots?|hats?|hi-?hats?|cymbals?|toms?")),
+    ("chord", _w("chords?|stabs?")),
+    ("bass", _w("bass(?:es)?|subs?")),
+    ("keyboard", _w("pianos?|organs?|clavs?")),
+    ("voice", _w("vox|vocals?|voices?|choirs?")),
+    ("loop", _w("music loops?|loops?|phrases?|melod(?:y|ies)")),
+)
+# the kinds of folder whose files a category never takes
+_NOT_FROM = {
+    "SUB": {"bass drum", "percussion"},
+    "SYNTH": {"bass", "chord", "percussion", "bass drum", "loop", "voice"},
+    "STABS": {"keyboard"},
+    "BLIPS": {"bass", "chord", "keyboard", "voice"},
+    "FX": {"bass", "chord", "keyboard", "voice"},
+    "VOX": {"loop"},
+}
+
+
+def spoken(path) -> str:
+    """A file's name as words: "FatBass_C2" -> "Fat Bass C2"."""
+    return re.sub(r"([a-z])([A-Z])", r"\1 \2", os.path.splitext(os.path.basename(path or ""))[0].replace("_", " "))
+
+
+def folder_kind(rel) -> str | None:
+    """The one kind of sound a file's folders name, or None. The vendor's and pack's names don't
+    count ("Bass Tones Vol 2/Leads" says lead)."""
+    top = _vendors.pack_key(rel)
+    segs = [s for s in rel.split("/") if s][:-1]
+    for seg in reversed(segs[len(top.split("/")) if top else 0:]):
+        words = re.sub(r"([a-z])([A-Z])", r"\1 \2", seg.replace("_", " "))
+        for kind, rx in _FOLDERS:
+            if rx.search(words):
+                return kind
+    return None
+
+
+def draw(rel) -> str:
+    """A fixed draw: what it picks doesn't move when other files come or go."""
+    return hashlib.md5(rel.encode("utf-8", "surrogatepass")).hexdigest()
+
+
+class _Sound:
+    """One candidate, as the rules read it."""
+
+    def __init__(self, d, ear):
+        self.d, self.rel = d, library_rel(d["path"] or "")
+        self.name, self.folder = spoken(self.rel), folder_kind(self.rel)
+        self.tags, self.dur = set(d.get("ab") or ()), d.get("dur")
+        self.drum, self.tone = ear.drum(d["row"]), ear.tone(d["row"])
+        self.slack = SLACK if d.get("incumbent") else 0.0
+
+    def p(self, *kinds) -> float:
+        return sum(self.tone.get(k, 0.0) for k in kinds)
+
+    def over(self, mark, *kinds) -> bool:
+        return self.p(*kinds) >= mark - self.slack
+
+    def under(self, mark, *kinds) -> bool:
+        return self.p(*kinds) < mark + self.slack
+
+    def like_a_drum(self) -> float:
+        return sum(self.drum.get(k, 0.0) for k in DRUM_KINDS)
+
+    def heard(self) -> str:
+        """What it sounds most like, for the why log."""
+        got = self.drum if self.like_a_drum() >= 0.6 else self.tone
+        return max(sorted(got), key=lambda k: got[k])
+
+
+def _is_bass(s) -> bool:
+    if _VOICE.search(s.name) or _PAD.search(s.name) or _AIR.search(s.name):
+        return False
+    if _DRUM.search(s.name) or _LOOP.search(s.name):
+        return False
+    if _BASS.search(s.name):
+        return s.under(0.8, "fx", "atmos")
+    if _NOT_BASS.search(s.name) or _NOISES.search(s.name):
+        return False
+    return s.over(0.4 if s.folder == "bass" else 0.7, "bass")
+
+
+def _is_synth(s) -> bool:
+    if any(rx.search(s.name) for rx in (_VOICE, _PAD, _AIR, _DRUM, _LOOP, _NOISES, _NOT_SYNTH, _CHORD_NAME)):
+        return False
+    if not s.tags & _SYNTH_TAGS or s.like_a_drum() >= 0.6 + s.slack:
+        return False
+    return (s.under(0.7 if _TONE.search(s.name) else 0.5, "fx", "atmos", "voice") and s.under(0.6, "pad")
+            and s.under(0.7, "bass"))
+
+
+def _is_stab(s) -> bool:
+    if (s.dur or 0) > STAB_MAX_S or _PAD.search(s.name):
+        return False
+    if _STAB.search(s.name) or _CHORD.search(s.name):
+        return True
+    return not s.tags & {"Pad", "Atmosphere"} and s.over(0.35, "stab", "keys")
+
+
+def _is_pad(s) -> bool:
+    chord = s.folder == "chord" or bool(_CHORD.search(s.name))
+    if chord and (s.dur or 0) <= STAB_MAX_S:
+        return False
+    named = bool(_PAD.search(s.name)) or chord
+    if _VOICE.search(s.name) or ((_STAB.search(s.name) or _w("leads?").search(s.name)) and not _PAD.search(s.name)):
+        return False
+    if named:
+        return True
+    if _AIR.search(s.name) or s.tags & _AIR_TAGS:
+        return False
+    return bool(s.tags & _PAD_TAGS) and s.under(0.5, "wind") and s.under(0.6, "fx", "atmos") and s.under(0.5, "bass")
+
+
+def _is_voice(s) -> bool:
+    if _VOICE.search(s.name) and not _PAD.search(s.name) and not _AIR.search(s.name):
+        return True
+    return s.over(0.35, "voice") and not any(rx.search(s.name) for rx in (_PAD, _AIR, _STAB, _CHORD, _OTHER))
+
+
+def _is_fx(s) -> bool:
+    if _FX.search(s.name):
+        return True
+    return (s.dur or 9.0) >= HIT_MAX_S and s.like_a_drum() < 0.7 + s.slack
+
+
+def _is_blip(s) -> bool:
+    return not re.search(r"e ?piano|clarinet|(?<![a-z])bass(?![a-z])", s.name, re.I)
+
+
+_IS = {"SUB": _is_bass, "SYNTH": _is_synth, "STABS": _is_stab, "PADS": _is_pad, "VOX": _is_voice, "FX": _is_fx,
+       "BLIPS": _is_blip}
+
+
+def _is_keyboard(group) -> bool:
+    """Whether a patch is a real keyboard: a piano, an electric piano, an organ or a clav. One
+    answer for all its files, whose notes Live and the ear can hear differently."""
+    s, n = group[0], len(group)
+
+    def share(tags):
+        return sum(bool(x.tags & tags) for x in group) / n
+    keys, stab, wind = (sum(x.p(k) for x in group) / n for k in ("keys", "stab", "wind"))
+    keys += max(x.slack for x in group)
+    chords = s.folder in ("keyboard", "chord")
+    if chords and stab > keys and not share(_PIANO_TAGS):
+        return False                # a keyboard's chord that hits like a stab is one
+    if _ORGAN.search(s.name):       # (a synth's "Organ 2" patch is a synth)
+        if _NOT_ORGAN.search(s.name):
+            return False
+        return share(_KEYS_TAGS) >= 0.5 or keys >= 0.4 or (bool(ORGAN_NAME_RE.search(s.name)) and keys >= 0.2
+                                                         and keys + wind >= 0.6) or (chords and keys + stab > 0.6)
+    if _NOT_KEYBOARD.search(s.name):
+        return False
+    return share(_PIANO_TAGS) >= 0.5 or (bool(_KEYBOARD.search(s.name)) and (keys > 0.6 or (chords and keys + stab > 0.6)))
+
+
+def _is_acoustic(group) -> bool:
+    n = len(group)
+    return sum(x.p("atmos", "fx", "voice") for x in group) / n < 0.6 + max(x.slack for x in group)
+
+
+_PATCH_IS = {"PIANO": _is_keyboard, "ACOUSTIC": _is_acoustic}
+LISTENS = {*DRUMS, *_IS, *_PATCH_IS}        # (the drum loops learn from your ratings: taste.py)
+
+
+def listen(g) -> None:
+    """Drops from the gate's pool (g.rec) what isn't its category's kind, then keeps one file a
+    patch or the surest drum hits. Never below the category's minimum (g.floor)."""
+    category = g.category
+    if not g.ear or category not in LISTENS:
+        return
+    sounds = {d["id"]: _Sound(d, g.ear) for d in g.rec}
+    safe = {d["id"] for d in g.rec if d.get("pin") or d.get("level") == "good"}
+    out: dict = {}              # sample id -> (reason, detail)
+    if category in DRUMS:
+        _surest(g, sounds, safe, out)
+    else:
+        _right_kind(g, sounds, safe, out)
+        if category in PATCHES:
+            _one_a_patch(g, sounds, safe, out)
+        if category in MOVING:
+            _moving_first(g, sounds, safe, out)
+    left = [d for d in g.rec if d["id"] not in out]
+    if len(left) < g.floor:                         # the best of what it turned away come back
+        back = sorted((d for d in g.rec if d["id"] in out),
+                      key=lambda d: (not d.get("incumbent"), _tie(d), draw(sounds[d["id"]].rel)))[:g.floor - len(left)]
+        for d in back:
+            del out[d["id"]]
+    for d in g.rec:
+        if d["id"] in out:
+            reason, detail = out[d["id"]]
+            g.stats[reason] = g.stats.get(reason, 0) + 1
+            if g.why is not None:
+                g.why.setdefault(reason, {})[d["id"]] = detail
+    g.rec = [d for d in g.rec if d["id"] not in out]
+
+
+def _budget(g) -> int:
+    return int(g.cfg.get("budget") or BUDGETS.get(g.category, 200))
+
+
+def _surest(g, sounds, safe, out) -> None:
+    kinds, tiers = DRUMS[g.category], DRUM_TIERS_FOR.get(g.category, DRUM_TIERS)
+    by = defaultdict(list)
+    for d in g.rec:
+        s = sounds[d["id"]]
+        p = sum(s.drum.get(k, 0.0) for k in kinds)
+        if g.category == "SNARES":                  # the ear tells a rim shot from a snare, whatever it's called
+            d["band"] = "rim" if s.drum.get("rim", 0.0) > s.drum.get("snare", 0.0) else "snare"
+        if g.category == "HATS" and _SHAKEN.search(s.name) and d["id"] not in safe:
+            out[d["id"]] = ("sounds_like", "percussion")
+            continue
+        # (a pick of the previous build stays while it's likelier than not)
+        tier = 0 if d["id"] in safe or (s.slack and p >= tiers[-1] - s.slack) else next((i for i, t in enumerate(tiers) if p >= t), len(tiers))
+        by[tier].append((not d.get("incumbent"), _tie(d), draw(s.rel), d["id"], s))
+    want, have = int(DRUM_POOL * _budget(g)), len(by[0])
+    for tier in range(1, len(tiers) + 1):
+        some = sorted(by[tier], key=lambda x: x[:4])
+        room = max(0, want - have)
+        have += min(room, len(some))
+        for _new, _lean, _draw, sid, s in some[room:]:
+            heard = s.heard()
+            out[sid] = ("less_sure", None) if heard in kinds else ("sounds_like", heard)
+
+
+def _right_kind(g, sounds, safe, out) -> None:
+    category = g.category
+    for sid, s in sounds.items():
+        if sid in safe:
+            continue
+        if s.folder in _NOT_FROM.get(category, ()) and not (category == "FX" and _FX.search(s.name)):
+            out[sid] = ("folder_says", s.folder)
+        elif category in _IS and not _IS[category](s):
+            out[sid] = ("sounds_like", s.heard())
+
+
+def _one_a_patch(g, sounds, safe, out) -> None:
+    category, middle = g.category, PATCHES[g.category]
+    dropped = {library_rel(p) for p in (g.drops or ())} if category in PATCH_RATED else set()
+    rels = {sid: s.rel for sid, s in sounds.items()}
+    of = patches.table(set(rels.values()) | dropped, runs=category in RUNS,
+                       organs=_ORGAN if category == "PIANO" else None)
+    bad = {of[r][0] for r in dropped if not of[r][0].endswith(patches.RUN)}
+    groups = defaultdict(list)
+    for d in g.rec:
+        groups[of[rels[d["id"]]][0]].append(d)
+
+    def first(d):
+        key = of[rels[d["id"]]][1]
+        off = 99 if key is None else abs(key - middle) + (0 if key % 12 == 0 else 3)    # a C where there is one
+        return (d["id"] not in safe, d.get("level") == "fine", not d.get("incumbent"), off, _tie(d), draw(rels[d["id"]]))
+    for patch, ds in sorted(groups.items()):
+        ds = [d for d in ds if d["id"] not in out]
+        kept = [d for d in ds if d["id"] in safe]
+        if not ds:
+            continue
+        if patch in bad and not kept:
+            out.update({d["id"]: ("patch_dropped", None) for d in ds})
+            continue
+        whole = _PATCH_IS.get(category)
+        if whole and not kept and not whole([sounds[d["id"]] for d in ds]):
+            out.update({d["id"]: ("sounds_like", sounds[d["id"]].heard()) for d in ds})
+            continue
+        most = RUN_FILES if patch.endswith(patches.RUN) and category in RUNS else 1
+        ds = sorted(ds, key=first)
+        for d in ds[max(most, len(kept)):]:
+            out[d["id"]] = ("same_patch", ds[0]["id"])
+
+
+def _moving_first(g, sounds, safe, out) -> None:
+    left = [d for d in g.rec if d["id"] not in out]
+    go = motion.moving([d["path"] for d in left], g.category)
+    still = [d for d in left if d["path"] not in go and d["id"] not in safe]
+    room = max(0, int(STILL_POOL * _budget(g)) - (len(left) - len(still)))
+    for d in sorted(still, key=lambda d: (not d.get("incumbent"), _tie(d), draw(sounds[d["id"]].rel)))[room:]:
+        out[d["id"]] = ("static", None)
+
+
+def settle_bands(rec, whole) -> None:
+    """A band too small for a folder of its own joins the category's main one (whole): a library
+    with three rim shots keeps them with its snares."""
+    by = defaultdict(list)
+    for d in rec:
+        by[d.get("band")].append(d)
+    for band, ds in by.items():
+        if band not in whole and len(ds) < FOLDER_MIN_FILES:
+            for d in ds:
+                d["band"] = d.get("band_else") or whole[0]
