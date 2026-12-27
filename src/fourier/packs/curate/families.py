@@ -19,7 +19,7 @@ from ..curate_config import (
     SIBLING_CAP, FOLDER_MIN_FILES, CURATION_SEED, TEMPO_BAND_MIN)
 from .. import identity as _id   # what counts as the same sound (four tiers)
 
-from .notes import _name_root_midi, _rating_rank, _tie
+from .notes import _name_root_midi, _rating_rank, _stays, _tie
 
 
 MERGE_COS = 0.80
@@ -659,7 +659,7 @@ def _stable_pick(idxs, want, rec, P, stable=True):
 
     def pick(ids, n):
         ids = _shortlist(ids, n, rec)
-        inc = [bool(rec[i].get("incumbent")) and _tie(rec[i]) <= 0 for i in ids] if stable else None     # (a 2 has to win its place again)
+        inc = [_stays(rec[i]) for i in ids] if stable else None
         pos = _spread_keep(P[ids], n, inc, cost=lambda p, centre: _medoid_cost(ids[p], centre, rec, P))
         return [ids[p] for p in pos]
     return _by_rating(pool, want, rec, pick)

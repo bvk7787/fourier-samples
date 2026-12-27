@@ -47,7 +47,7 @@ from .notes import (
     _check_detected_roots, _check_name_pitches, _fill_roots, _folder_number_roots,
     _folder_played_note, _gather_sets, _number_items, _number_root, _one_note_per_c_checked,
     _one_note_per_c_picked, _one_per_round_robin, _renamed_detected_note, _renoted_stem, _second_opinion,
-    _retuned_stem)
+    _retuned_stem, _tie)
 from .audio import (
     _clamp_rms, _export_policy, _fix_phase, _level_folder, _loop_tempo, _process_audio,
     _rms_db, _rotate_and_slice, _slice_fields)
@@ -554,8 +554,6 @@ def _read_ratings(b: _Category) -> None:
     b.taste = said is not None
     if said:
         b.ratings, b.pool = ratings, pool
-        for r in b.rec:                     # (its chance already says what your ratings do)
-            r["lean"] = None
         b.log(f"{b.category}: {said}")
 
 
@@ -1291,6 +1289,7 @@ def _file_entry(b: _Category, c, r, src, outp) -> dict:
     return dict(
         family=c["name"], out=str(outp.relative_to(kroot)), src=src,
         out_md5=md5_file(outp), support=r["sup"], band=r.get("band"),
+        **({"lean": -1} if _tie(r) > 0 else {}),          # (won its place with a 2 against it: sticky._stood)
         **({"loop_row": True} if r.get("loop_row") else {}),
         sononym=vt.get("son_labels", []), ableton=vt.get("ab_tags") or r.get("ab", []),
         son_cats=vt.get("son_cats", []), ab_cats=vt.get("ab_cats", []),

@@ -383,3 +383,36 @@ def test_an_earlier_pick_rated_two_has_to_win_its_place_again():
     assert F._stable_pick(range(3), 1, rec, P) == [0]
     rec[0]["lean"] = -1
     assert F._stable_pick(range(3), 1, rec, P) == [1]
+
+
+@pytest.mark.acceptance("A33")
+def test_loops_settle_near_ties_by_rating_in_a_folder_and_in_a_packs_share():
+    from fourier.packs.curate import families as F
+    from fourier.packs.curate import taste as T
+    P = np.array([[0.0, 0.0], [0.05, 0.0], [1.0, 0.0], [-1.05, 0.0]], dtype=np.float32)
+
+    def loops(**lean):
+        return [dict(id=i, row=i, path=f"/lib/SampleLibrary/Acme/Qzv/{i}.wav", clip=0, sup=1, qual=0.5, fav=0, chance=0.6,
+                     lean=lean.get(f"r{i}")) for i in range(4)]
+    for lean, won in (({}, 0), (dict(r1=1), 1), (dict(r0=-1), 1), (dict(r2=1), 0)):
+        rec = loops(**lean)
+        assert F._stable_pick(range(4), 1, rec, P) == [won]
+        assert set(range(4)) - set(T.seat_packs(rec, P, 1)) == {won}
+    rec = loops(r2=1)
+    rec[2]["chance"] = 0.1                                         # rated 4, but its kind is a long shot: no pin
+    assert F._stable_pick(range(4), 2, rec, P) != [2]
+
+
+def test_a_two_that_won_its_place_with_that_rating_keeps_it():
+    from fourier.packs.curate.notes import _stays
+    assert _stays(dict(incumbent=True)) and _stays(dict(incumbent=True, lean=1)) and not _stays(dict(lean=1))
+    assert not _stays(dict(incumbent=True, lean=-1))               # rated 2 since: it has to win again
+    assert _stays(dict(incumbent=True, lean=-1, stood=True))       # it did, in the last build
+    assert _stays(dict(incumbent=True, lean=-1, settled=True))
+
+
+def test_the_manifest_says_who_stood_against_a_two(monkeypatch):
+    from fourier.packs.curate import sticky
+    entries = [dict(family="a", src="/l/1.wav", lean=-1), dict(family="a", src="/l/2.wav")]
+    monkeypatch.setattr(sticky, "_PREV_FAMS", {"doc": {"categories": {"KICKS": {"entries": entries}}}, "moves": {"/l/1.wav": "/l/new.wav"}})
+    assert sticky._stood("KICKS") == {"/l/new.wav"} and sticky._stood("HATS") == set()

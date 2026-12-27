@@ -303,9 +303,9 @@ The build says so in a line or two. Nothing is stored or shared: each build lear
 `ratings.json`. Every gate still applies.
 
 Ratings given with `review import --teach`, and all of them after `review unpin`, only teach. Drum loops learn
-from them as above. In the other categories they settle ties (`ratings.leans`): between files the build
-has no other reason to choose from (the same tier of sureness, near-copies, a near-tie for a folder's place,
-`LEAN_WEIGHT`), it takes a 4 or a 3 and passes over a 2. Nothing is pinned.
+from them as above, and in every category they settle ties (`ratings.leans`): between files the build
+has no other reason to choose from (the same tier of sureness, near-copies, a near-tie for a folder's place
+or for a pack's share of the loops, `LEAN_WEIGHT`), it takes a 4 or a 3 and passes over a 2. Nothing is pinned.
 
 ### 3.5 Library scale
 

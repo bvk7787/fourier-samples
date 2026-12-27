@@ -50,6 +50,14 @@ def _previous_families(category):
     return out
 
 
+def _stood(category) -> set:
+    """The sources that won their place in the latest archived build with a teaching 2 or 1 against them."""
+    _previous_families(category)                     # loads the archived build once
+    now = _PREV_FAMS.get("moves") or {}
+    was = (((_PREV_FAMS["doc"] or {}).get("categories") or {}).get(category) or {}).get("entries", [])
+    return {now.get(e["src"], e["src"]) for e in was if (e.get("lean") or 0) < 0}
+
+
 def _previous_ratings(category) -> dict:
     """The category in the latest archived build: its `ratings` and `pool`, the hashes of the
     ratings it followed and of the files they chose among, if it did, and a scaled `budget`."""

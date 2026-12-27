@@ -217,6 +217,12 @@ def _tie(r) -> int:
     return -(r.get("lean") or 0)
 
 
+def _stays(r) -> bool:
+    """A pick of the previous build that keeps its place. One you've rated 2 or 1 since, with a rating
+    that only teaches, has to win it again; one that already won it with that rating keeps it."""
+    return bool(r.get("incumbent")) and (_tie(r) <= 0 or bool(r.get("settled") or r.get("stood")))
+
+
 def _one_per_round_robin(groups, rec):
     """Round robins of one note and velocity (identity.rr_key: names that differ only by their
     "rrN") are one sound on a sampler that plays one: across a category's folders keep one,
