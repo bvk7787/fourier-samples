@@ -37,6 +37,7 @@ import inspect
 import json
 import re
 import os
+import unicodedata
 import xml.etree.ElementTree as ET
 from collections import defaultdict
 from contextlib import contextmanager
@@ -44,6 +45,8 @@ from datetime import datetime, timezone
 
 TAG_GROUP = "Fourier"
 PRIORITY = {"drop": 3, "misfiled": 2, "keep": 1}   # conflicting tags: the strongest wins
+# the scale: 4 is a Keep and 1 a Drop. 3 and 2 have no Live tag: they only order similar sounds
+SCALE = {"keep": 4, "good": 3, "fine": 2, "drop": 1}
 _NS = {"rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
        "ablFR": "https://ns.ableton.com/xmp/fs-resources/1.0/"}
 _XMP_NS = "http://ns.adobe.com/xap/1.0/"
@@ -199,8 +202,23 @@ def verdict_of(keywords):
     return max(vs, key=PRIORITY.get) if vs else None
 
 
+def verdict_named(text) -> str:
+    """The stored verdict for a rating as given: 4, 3, 2 and 1 are keep, good, fine and drop."""
+    t = str(text or "").strip().lower()
+    return next((v for v, n in SCALE.items() if t == str(n)), t)
+
+
+def rating_label(r) -> str:
+    """A stored rating in words: "4 (keep)", "3 (good)", "misfiled"."""
+    v = str(r.get("verdict") or "").lower()
+    return f"{SCALE[v]} ({v})" if v in SCALE else v
+
+
 def tag_label(r):
-    """The Live keyword for a stored rating: Fourier|Keep, ..., Fourier|Move-SNARES."""
+    """The Live keyword for a stored rating: Fourier|Keep, ..., Fourier|Move-SNARES. None for a
+    3 or a 2, which Live has no tag for."""
+    if r.get("verdict") in ("good", "fine"):
+        return None
     if r.get("verdict") == "misfiled" and r.get("target"):
         return f"{TAG_GROUP}|Move-{r['target']}"
     return f"{TAG_GROUP}|{r['verdict'].capitalize()}"
@@ -305,6 +323,13 @@ def _manifest(master_dir):
     return manifests.read(os.path.join(master_dir, "manifest.json"))
 
 
+def _colored_when_rated(store, src) -> bool:
+    """True for a file rated 3 or 2 that the store already held as a Favorite: the rating is the newer
+    word, so an old Favorite doesn't turn it back into a Keep (a Favorite given since does)."""
+    held = (store["colors"].get(src) or {}).get("colors") or ()
+    return (store["ratings"].get(src) or {}).get("verdict") in ("good", "fine") and bool(FAVORITE_COLORS & set(held))
+
+
 @locks_store
 def harvest(master_dir=None, store_path=None, log=print):
     """Merge the master's Fourier|... tags and Collection colors into the store."""
@@ -355,11 +380,12 @@ def harvest(master_dir=None, store_path=None, log=print):
         v = verdict_of(it["keywords"])
         colors = sorted(set(it["colors"]))
         source = "tag"
-        if v is None and FAVORITE_COLORS & set(colors):
-            v, source = "keep", "favorite"          # a Favorite implies Keep
         if v is None and not colors:
             continue
         hit = by_out.get(rel)
+        if v is None and FAVORITE_COLORS & set(colors) and not (hit and _colored_when_rated(
+                store, _moved_to(moved, hit[1]["src"]))):
+            v, source = "keep", "favorite"          # a Favorite implies Keep
         if hit is None:
             s["unmatched"] += 1          # tagged file not in this manifest (stray/renamed)
             continue
@@ -397,6 +423,8 @@ def harvest(master_dir=None, store_path=None, log=print):
                 R[src]["target"] = c["target"]
             if not fresh and old.get("hash"):
                 R[src]["hash"] = old["hash"]
+            if old and old.get("notes"):
+                R[src]["notes"] = old["notes"]
             # the master the verdict was given in (never re-stamped; the scorecard's "back")
             rated_in = ((rix.get("master") or stamp) if c["queue"] else c["hstamp"]) if fresh \
                 else old.get("rated_in")
@@ -445,6 +473,9 @@ def harvest(master_dir=None, store_path=None, log=print):
 # ---------------------------------------------------------------------------
 # Scorecard
 # ---------------------------------------------------------------------------
+KEEPS_CROWD = 0.25          # share of a category's files that are Keeps before `review score` says so
+
+
 def _rated_before(r, stamp):
     """True if this rating was made in an earlier master than `stamp` (a later build had
     the chance to act on it). Uses rated_in, which harvest never re-stamps; older ratings
@@ -468,14 +499,15 @@ def scorecard(master_dir, store_path=None):
     rows = {}
 
     def row(c):
-        return rows.setdefault(c, dict(files=0, rated=0, keep=0, drop=0, misfiled=0,
+        return rows.setdefault(c, dict(files=0, rated=0, keep=0, good=0, fine=0, drop=0, misfiled=0,
                                        drops_back=0, keeps_lost=0, misfiled_moved=0))
     for cat, cd in man.get("categories", {}).items():
         row(cat)["files"] = len(cd.get("entries", []))
     for src, r in R.items():
         v, now_cat = r["verdict"], present.get(src)
         if now_cat is None:
-            if v == "keep":
+            # (a Keep given since this build on a sound it left out isn't lost: the next one adds it)
+            if v == "keep" and (r.get("out", "") is not None or _rated_before(r, stamp)):
                 row(r["category"])["keeps_lost"] += 1
             continue
         if v == "misfiled" and now_cat != r["category"]:
@@ -487,11 +519,11 @@ def scorecard(master_dir, store_path=None):
         if v == "drop" and _rated_before(r, stamp):
             x["drops_back"] += 1                           # dropped earlier, rebuild kept it
     for x in rows.values():
-        x["keep_rate"] = round(x["keep"] / x["rated"], 3) if x["rated"] else None
+        x["keep_rate"] = round((x["keep"] + x["good"]) / x["rated"], 3) if x["rated"] else None
     tot = {k: sum(x[k] for x in rows.values())
-           for k in ("files", "rated", "keep", "drop", "misfiled", "drops_back",
+           for k in ("files", "rated", "keep", "good", "fine", "drop", "misfiled", "drops_back",
                      "keeps_lost", "misfiled_moved")}
-    tot["keep_rate"] = round(tot["keep"] / tot["rated"], 3) if tot["rated"] else None
+    tot["keep_rate"] = round((tot["keep"] + tot["good"]) / tot["rated"], 3) if tot["rated"] else None
     return dict(master=stamp, master_dir=master_dir, categories=rows, totals=tot,
                 scored_at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
 
@@ -529,6 +561,12 @@ def format_scorecard(sc, prev=None):
                      f"{x['drop']:5d} {x['drops_back']:4d} {x['keeps_lost']:4d} {x['misfiled']:4d}")
     lines.append("back = dropped earlier but kept by this build; lost = kept earlier, gone now; "
                  "misf = misfiled still in the same folder")
+    if any(x.get("good") or x.get("fine") for x in sc["categories"].values()):
+        lines.append("keep% = rated 4 or 3")
+    for cat, x in sc["categories"].items():
+        if x["keep"] > KEEPS_CROWD * x["files"] and x["keep"] >= 20:
+            lines.append(f"{cat}: {x['keep']} of its {x['files']} files are Keeps, which every build holds; "
+                         f"rating some 3 leaves more room for new sounds")
     return lines
 
 
@@ -642,7 +680,7 @@ def apply_tags(master_dir, store_path=None, log=print):
             if "verdict" in w:
                 new_kw = [k for k in it["keywords"]
                           if k.partition("|")[0].strip().lower() != TAG_GROUP.lower()]
-                new_kw = new_kw + [w["verdict"]]
+                new_kw = new_kw + ([w["verdict"]] if w["verdict"] else [])
             new_col = w.get("colors", it["colors"])
             s["files"] += 1
             if new_kw != it["keywords"] or new_col != it["colors"]:
@@ -914,6 +952,17 @@ def keep_pins(store_path=None):
     return _without_mirror_twins(pins)
 
 
+def pending_keeps(generated, store_path=None):
+    """The sources rated Keep outside the master (library_ratings) since the build that made it
+    (its manifest's `generated`): the next build adds them, and this master owes them nothing."""
+    try:
+        R = load_store(store_path)["ratings"]
+    except (OSError, ValueError):
+        return set()
+    return {src for src, r in R.items() if r.get("verdict") == "keep" and r.get("out", "") is None
+            and generated and r.get("rated_in") == generated}
+
+
 @locks_store
 def rekey_by_hash(session, store_path=None, log=print):
     """Ratings survive a library reorganisation. Every stored
@@ -1080,6 +1129,27 @@ def drop_categories(store_path=None):
     return _without_mirror_twins({src: r.get("category") for src, r in R.items() if r.get("verdict") == "drop"})
 
 
+def levels(store_path=None):
+    """{source path: "good" or "fine"} for the sounds rated 3 and 2: they never bring a file in or
+    keep it out, they only order similar ones (curate/families.py _stable_pick)."""
+    try:
+        R = load_store(store_path)["ratings"]
+    except (OSError, ValueError):
+        return {}
+    return _without_mirror_twins({src: r["verdict"] for src, r in R.items() if r.get("verdict") in ("good", "fine")})
+
+
+def stars_by_source(store_path=None) -> dict:
+    """{source path: (4 to 1, the category it was rated in or None)} for every file rated Keep,
+    3, 2 or Drop: what the builds learn from (curate/taste.py)."""
+    try:
+        R = load_store(store_path)["ratings"]
+    except (OSError, ValueError):
+        return {}
+    return _without_mirror_twins({src: (SCALE[r["verdict"]], r.get("category"))
+                                  for src, r in R.items() if r.get("verdict") in SCALE})
+
+
 def rating_scopes(store_path=None):
     """{source path: "set"} for the Drop and Misfiled ratings given for the file's whole set
     (`fourier review rate ... --set`, a `scope` column of `set` in `review import`)."""
@@ -1106,11 +1176,13 @@ def misfiled_map(store_path=None):
 
 
 def _auto_misfiled(store):
-    """{source: category} of the automatic misfile detections a human hasn't rated (one whose
+    """{source: category} of the automatic misfile detections a human hasn't rated Keep, Drop or
+    Misfiled (a 3 or a 2 says nothing about the folder; one whose
     other category is its own says nothing and is skipped)."""
     R = store["ratings"]
     return {src: a["category"] for src, a in store.get("auto_misfiled", {}).items()
-            if src not in R and a.get("category") and a.get("other") != a.get("category")}
+            if (R.get(src) or {}).get("verdict") not in PRIORITY and a.get("category")
+            and a.get("other") != a.get("category")}
 
 
 def auto_misfiled_srcs(store_path=None):
@@ -1125,7 +1197,8 @@ def auto_misfiled_srcs(store_path=None):
 # ---------------------------------------------------------------------------
 # Ratings without Live: `fourier review rate` and `fourier review import`
 # ---------------------------------------------------------------------------
-VERDICTS = ("keep", "drop", "misfiled")
+VERDICTS = ("keep", "good", "fine", "drop", "misfiled")
+RATINGS_SAID = "4, 3, 2, 1, keep, good, fine, drop or misfiled"
 # what a Drop or Misfiled rating covers beyond its file's recording and editions: "file" (a
 # Drop: no other note of its set; a Misfiled: its multisample set) or "set" (the file's set or
 # described patch, identity.patch_key: "I don't want this instrument")
@@ -1171,8 +1244,9 @@ def rateable(master_dir):
 
 
 def _norm(s):
-    """Lowercase, spaces and underscores alike: "Kick 01" finds "Kick_01.wav"."""
-    return re.sub(r"[\s_]+", " ", (s or "").replace("\\", "/")).strip().lower()
+    """Lowercase, spaces and underscores alike: "Kick 01" finds "Kick_01.wav". Accents match
+    however they're stored (macOS keeps some names decomposed)."""
+    return re.sub(r"[\s_]+", " ", unicodedata.normalize("NFC", s or "").replace("\\", "/")).strip().lower()
 
 
 def find_rateable(master_dir, query, targets=None):
@@ -1199,25 +1273,26 @@ def find_rateable(master_dir, query, targets=None):
 
 @locks_store
 def set_ratings(master_dir, rated, store_path=None, source="cli"):
-    """Store ratings given without Live: rated is [(target, verdict, move_to[, scope])] with
-    targets from rateable(). Each is stored as a harvested tag would be (keyed by source path,
-    with its category, family and master path), so builds, `review score`, `queue` and
-    `misfiles` read it the same way; its `master` is MANUAL_STAMP, so a harvest never
-    clears it. move_to (misfiled only) is the category the file belongs in; scope "set" (drop
+    """Store ratings given without Live: rated is [(target, verdict, move_to[, scope[, notes]])] with
+    targets from rateable(), or library_ratings.aim() for a sound the master doesn't hold (its
+    `out` is None, and a Drop's category too when no build filed it). Each is stored as a
+    harvested tag would be (keyed by source path, with its category, family and master path), so
+    builds, `review score`, `queue` and `misfiles` read it the same way; its `master` is
+    MANUAL_STAMP, so a harvest never clears it. move_to (misfiled only) is the category the file belongs in; scope "set" (drop
     or misfiled) gives the rating to the file's whole set (SCOPES)."""
     stamp = _manifest(master_dir).get("generated") or ""
     store = load_store(store_path)
     R = store["ratings"]
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
     for t, verdict, move_to, *more in rated:
-        v = (verdict or "").strip().lower()
+        v = verdict_named(verdict)
         if v not in VERDICTS:
-            raise ValueError(f"rating {verdict!r}: one of {', '.join(VERDICTS)}")
+            raise ValueError(f"rating {verdict!r}: one of {RATINGS_SAID}")
         scope = ((more[0] if more else None) or "").strip().lower() or None
         if scope not in (None, *SCOPES):
             raise ValueError(f"scope {scope!r}: one of {', '.join(SCOPES)}")
-        if scope == "set" and v == "keep":
-            raise ValueError("a Keep is for one file: --set goes with drop or misfiled")
+        if scope == "set" and v not in ("drop", "misfiled"):
+            raise ValueError(f"a {v.capitalize()} is for one file: --set goes with drop or misfiled")
         tgt = None
         if move_to:
             if v != "misfiled":
@@ -1227,14 +1302,23 @@ def set_ratings(master_dir, rated, store_path=None, source="cli"):
                 raise ValueError(f"no category {move_to!r}")
         old = R.get(t["src"]) or {}
         R[t["src"]] = dict(verdict=v, category=t["category"], family=t.get("family"),
-                           out=os.path.join(t["category"], t["out"]), master=MANUAL_STAMP,
+                           out=os.path.join(t["category"], t["out"]) if t["out"] else None, master=MANUAL_STAMP,
                            rated_at=now, source=source, via=None, rated_in=stamp)
+        if old.get("verdict") == v and not t["out"]:
+            # (the same rating again on a file outside the master isn't news: a Keep a build lost
+            # stays lost to verify, and a Drop keeps the slot it left)
+            R[t["src"]].update({k: old[k] for k in ("rated_in", "out") if k in old and old.get("category") == t["category"]})
+            if v == "drop":
+                R[t["src"]]["category"] = old.get("category")
         if tgt and tgt != t["category"]:
             R[t["src"]]["target"] = tgt
         if scope == "set":
             R[t["src"]]["scope"] = "set"
         if old.get("hash"):
             R[t["src"]]["hash"] = old["hash"]
+        notes = ((more[1] if len(more) > 1 else None) or "").strip() or old.get("notes")
+        if notes:
+            R[t["src"]]["notes"] = notes
     save_store(store, store_path)
     return len(rated)
 
@@ -1243,6 +1327,7 @@ CSV_NAME = ("path", "name", "file")
 CSV_RATING = ("rating", "verdict")
 CSV_CATEGORY = ("category", "to", "move_to")
 CSV_SCOPE = ("scope",)
+CSV_NOTES = ("notes", "note")
 
 
 def _csv_text(csv_path) -> str:
@@ -1256,10 +1341,12 @@ def _csv_text(csv_path) -> str:
 
 
 def read_ratings_csv(csv_path, master_dir):
-    """Rows of a ratings CSV matched to the master's files: (rated, skipped) where rated is
-    [(target, verdict, move_to, scope)] and skipped [(line, value, why)]. Columns (a header
-    row, any order, case aside): `path` or `name` (what `review rate` takes), `rating` (keep,
-    drop or misfiled), an optional `category` (misfiled: the category it belongs in) and an
+    """Rows of a ratings CSV matched to the master's files, else to the library's
+    (library_ratings.Library): (rated, skipped) where rated is
+    [(target, verdict, move_to, scope, notes)] and skipped [(line, value, why)]. Columns (a header
+    row, any order, case aside): `path` or `name` (what `review rate` takes), `rating` (4 to 1,
+    their names, or misfiled), optional `notes`, an optional `category` (misfiled: the category it belongs in; keep, for a
+    file outside the master: the one to keep it in) and an
     optional `scope` (drop or misfiled: `set` for the file's whole set, else `file`).
     Saved as UTF-8 (with or without a BOM), with any line endings.
     Rows that rate one file twice alike count once; rows that rate it differently are a
@@ -1273,26 +1360,36 @@ def read_ratings_csv(csv_path, master_dir):
         rating_col = next((cols[c] for c in CSV_RATING if c in cols), None)
         cat_col = next((cols[c] for c in CSV_CATEGORY if c in cols), None)
         scope_col = next((cols[c] for c in CSV_SCOPE if c in cols), None)
+        notes_col = next((cols[c] for c in CSV_NOTES if c in cols), None)
         if not name_col or not rating_col:
             raise ValueError(f"{csv_path}: needs a header row with a path (or name) column and a "
                              f"rating column; found {reader.fieldnames}")
         rows = []
         for r in reader:
             rows.append((reader.line_num, r))
+    from .library_ratings import Library, lookup
     targets = rateable(master_dir)
+    with Library(master_dir, targets) as lib:
+        return _match_rows(csv_path, rows, name_col, rating_col, cat_col, scope_col,
+                           lambda q: lookup(lib, q, targets), notes_col)
+
+
+def _match_rows(csv_path, rows, name_col, rating_col, cat_col, scope_col, find, notes_col=None):
+    """read_ratings_csv's rows, each matched by find(query)."""
+    from .library_ratings import aim
     rated, skipped, seen = [], [], {}
     lines: dict = {}                  # the lines that rated each file, and what they said
     for line, r in rows:
         q = (r.get(name_col) or "").strip()
-        v = (r.get(rating_col) or "").strip().lower()
+        v = verdict_named(r.get(rating_col))
         to = (r.get(cat_col) or "").strip() if cat_col else ""
         scope = (r.get(scope_col) or "").strip().lower() if scope_col else ""
         if not q and not v:
             continue
         if v not in VERDICTS:
-            skipped.append((line, q, f"rating {v or '(empty)'!r}: one of {', '.join(VERDICTS)}"))
+            skipped.append((line, q, f"rating {v or '(empty)'!r}: one of {RATINGS_SAID}"))
             continue
-        if to and v != "misfiled":
+        if to and v not in ("keep", "misfiled"):
             skipped.append((line, q, f"a category goes with misfiled, not {v}"))
             continue
         if to and _category_named(to) is None:
@@ -1301,23 +1398,32 @@ def read_ratings_csv(csv_path, master_dir):
         if scope and scope not in SCOPES:
             skipped.append((line, q, f"scope {scope!r}: one of {', '.join(SCOPES)}"))
             continue
-        if scope == "set" and v == "keep":
-            skipped.append((line, q, "scope set goes with drop or misfiled, not keep"))
+        if scope == "set" and v not in ("drop", "misfiled"):
+            skipped.append((line, q, f"scope set goes with drop or misfiled, not {v}"))
             continue
-        hits = find_rateable(master_dir, q, targets)
+        hits = find(q)
         if not hits:
-            skipped.append((line, q, "no file in the master matches"))
+            skipped.append((line, q, "no file in the master or the scanned library matches"))
             continue
         if len(hits) > 1:
             skipped.append((line, q, f"matches {len(hits)} files ({', '.join(h['path'] for h in hits[:3])}"
                                      f"{', ...' if len(hits) > 3 else ''}); give its path"))
             continue
-        key = (hits[0]["src"], hits[0]["category"])
-        said = (v, _category_named(to) if to else None, scope or "file")
-        lines.setdefault(key, []).append((line, said, hits[0]["path"]))
+        if to and v == "keep" and not hits[0].get("library"):
+            skipped.append((line, q, "a category goes with misfiled, not keep: the master holds it"))
+            continue
+        try:
+            hit, to = aim(hits[0], v, to or None)
+        except ValueError as e:
+            skipped.append((line, q, str(e)))
+            continue
+        key = hit["src"] if hit.get("library") else (hit["src"], hit["category"])
+        named = hit["category"] if hit.get("library") and v == "keep" else _category_named(to) if to else None
+        said = (v, named, scope or "file")
+        lines.setdefault(key, []).append((line, said, hit["path"]))
         if key not in seen:                   # the same rating again counts once
             seen[key] = len(rated)
-            rated.append((hits[0], v, to or None, scope or None))
+            rated.append((hit, v, to or None, scope or None, (r.get(notes_col) or "").strip() if notes_col else None))
     clash = [ls for ls in lines.values() if len({said for _l, said, _p in ls}) > 1]
     if clash:
         def what(said):

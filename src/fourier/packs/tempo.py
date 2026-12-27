@@ -57,6 +57,15 @@ def _filename_tempos(filename):
     return out
 
 
+def _stated_in_name(filename, bpm):
+    """True if the filename states this tempo explicitly ('83bpm', '120.0'), or one it was
+    snapped from (within TEMPO_DERIVE_TOL). A bare number ('_087') isn't a statement: it may be
+    a take number, so a tempo read from one still folds like a detected one."""
+    if not bpm:
+        return False
+    return any(explicit and abs(v - bpm) <= TEMPO_DERIVE_TOL * v for v, explicit in _filename_tempos(filename))
+
+
 NAMED_BAR_COUNTS = (1, 2, 4, 6, 8, 12, 16, 32)
 
 
@@ -72,6 +81,7 @@ NAMED_BAR_COUNTS = (1, 2, 4, 6, 8, 12, 16, 32)
 # (_quiet_ends). A quiet decay isn't a pad: a break's last hit dies away inside its bar, so
 # a 1%-long break still takes its length's tempo.
 LOOP_QUIET_DB = -60.0
+EDGE_MS = 1.0                   # ...and levelling a loop can move its first sound this much
 LOOP_PAD_DBFS = -90.0
 # A loop that is mostly silence (an ending take, a fill that stops after a bar, a 4-bar loop
 # whose last bar is empty, one note and then nothing) plays that silence on a sampler, and
@@ -227,13 +237,14 @@ def _name_tempo_fits(dur, bpm, explicit, path=None, pad=True, heard=()):
     if not dur or not bpm:
         return False
     lo, hi = _sounding_span(dur, path, pad) if path else (dur, dur)
-    spans = [(dur, dur)] + ([(lo, hi)] if (lo, hi) != (dur, dur) else [])
-    if any(_beats_in(a, b, bpm, BAR_TOL_BEATS, NAME_TEMPO_TOL_MS, bars=not explicit) for a, b in spans):
+    spans = [(dur, dur, 0.0)] + ([(lo, hi, EDGE_MS)] if (lo, hi) != (dur, dur) else [])
+    if any(_beats_in(a, b, bpm, BAR_TOL_BEATS, NAME_TEMPO_TOL_MS - ms, bars=not explicit) for a, b, ms in spans):
         return True
     if explicit or not any(v and abs(v * m - bpm) <= TEMPO_DERIVE_TOL * bpm
                            for v in heard for m in (1, 2, 0.5)):
         return False
-    return any(_beats_in(x, x, bpm, BAR_TOL_BEATS, NAME_TEMPO_TOL_MS) for x in (dur, hi))
+    return any(_beats_in(x, x, bpm, BAR_TOL_BEATS, NAME_TEMPO_TOL_MS - ms)
+               for x, ms in ((dur, 0.0), (hi, 0.0 if hi == dur else EDGE_MS)))
 
 
 
@@ -265,13 +276,15 @@ def _bar_fit(dur, bpm):
     return any(abs(beats - 4 * n) <= BAR_TOL_BEATS for n in BAR_COUNTS)
 
 
-def _resolve_tempo(filename, dur, sononym_bpm, librosa_bpm, path=None):
+def _resolve_tempo(filename, dur, sononym_bpm, librosa_bpm, path=None, rex_bpm=None):
     """(bpm, source) for a loop, or (None, None). The filename is the producer's intent
     and wins as written when the loop's length agrees (_name_tempo_fits: whole beats within
     NAME_TEMPO_TOL_MS, whatever the bar count): an explicit '92bpm' or '120.0', then a
-    folder's "126_BPM" (_folder_tempos), then a bare number ('_126_').
+    folder's "126_BPM" (_folder_tempos), then the pack's REX2 file of the same loop (rex_bpm,
+    ingest/rex.py), then a bare number ('_126_').
     Else an explicit one snapped to the length when it is then whole bars within
-    TEMPO_DERIVE_TOL (_named_snap: a "96bpm" break cut 1% long is 95.07). Otherwise Sononym,
+    TEMPO_DERIVE_TOL (_named_snap: a "96bpm" break cut 1% long is 95.07), and the REX2 file's
+    likewise. Otherwise Sononym,
     then librosa, each also tried at x2 / x0.5 (octave errors), accepted only when the loop
     is then 1-16 whole bars, snapped to the length; then a bare number snapped likewise (it
     may be a take number, so the analyzers come first).
@@ -282,7 +295,7 @@ def _resolve_tempo(filename, dur, sononym_bpm, librosa_bpm, path=None):
     pad = not (path and any(TEMPO_MIN <= v * m <= TEMPO_MAX
                             and _beats_in(dur, dur, v * m, BAR_TOL_BEATS, NAME_TEMPO_TOL_MS, bars=True)
                             for v in (sononym_bpm, librosa_bpm) if v for m in (1, 2, 0.5)))
-    return _resolve_tempo_chain(filename, dur, sononym_bpm, librosa_bpm, path, pad)
+    return _resolve_tempo_chain(filename, dur, sononym_bpm, librosa_bpm, path, pad, rex_bpm)
 
 
 # a stated tempo and an analyzer's (or a loop's length) agree within this share:
@@ -290,28 +303,34 @@ def _resolve_tempo(filename, dur, sononym_bpm, librosa_bpm, path=None):
 TEMPO_DERIVE_TOL = 0.03
 
 
-# a folder that states a tempo with "BPM" ("126_BPM", "Loops (126BPM)", "BPM 96"), and isn't
-# a range ("70 - 95 bpm", "120-130 BPM"), states each loop's in it: explicit, as a name's
+# a folder that states a tempo with "BPM" ("126_BPM", "Loops (126BPM)", "BPM 96") or with decimals
+# ("Zorbl 166.5", as _BPM_DECIMAL reads a name), and isn't a range ("70 - 95 bpm", "120-130 BPM"),
+# states each loop's in it: explicit, as a name's
 _FOLDER_BPM_WORD = re.compile(r"(?<![\d.])(\d{2,3}(?:\.\d+)?)\s*[_-]?\s*bpm(?![a-z])"
                               r"|(?<![a-z])bpm\s*[_-]?\s*(\d{2,3}(?:\.\d+)?)(?![\d.])", re.I)
-_FOLDER_RANGE = re.compile(r"\d{2,3}\s*(?:-|\u2013|to|~)\s*\d{2,3}", re.I)
+_FOLDER_RANGE = re.compile(r"(?<![\d.])(\d{2,3}(?:\.\d+)?)\s*(?:-|\u2013|to|~)\s*(\d{2,3}(?:\.\d+)?)(?![\d.])", re.I)
+RANGE_ENDS = 40.0, 300.0        # both ends of one are tempos ("01 - 166.5" is a number and a tempo)
+# a folder's decimals that are a sample rate or a frequency ("Loops 88.2 kHz", "24bit 88.2", "97.9 FM")
+_FOLDER_RATE = re.compile(r"(?<![\d.])(?:\d{2,3}\.\d{1,2}\s*(?:k?hz|fm)(?![a-z])|(?:88\.2|176\.4)(?!\d|\s*[_-]?\s*bpm))", re.I)
 
 
 def _folder_tempos(path) -> list:
-    """Tempos the folders above a file state with "BPM" (_FOLDER_BPM_WORD), nearest first."""
+    """Tempos the folders above a file state (_FOLDER_BPM_WORD, _BPM_DECIMAL), nearest first."""
     out: list = []
     rel = library_rel(path or "") if path else ""
     for seg in reversed([x for x in rel.split("/")[:-1] if x]):
-        if _FOLDER_RANGE.search(seg):
+        if any(RANGE_ENDS[0] <= float(x) <= RANGE_ENDS[1] and RANGE_ENDS[0] <= float(y) <= RANGE_ENDS[1]
+               for x, y in _FOLDER_RANGE.findall(seg)):
             continue
-        for m in _FOLDER_BPM_WORD.finditer(seg):
-            v = float(m.group(1) or m.group(2))
+        for g in [m.group(1) or m.group(2) for m in _FOLDER_BPM_WORD.finditer(seg)] \
+                + _BPM_DECIMAL.findall(_FOLDER_RATE.sub("/", seg)):
+            v = float(g)
             if TEMPO_MIN <= v <= TEMPO_MAX and v not in out:
                 out.append(v)
     return out
 
 
-def _resolve_tempo_chain(filename, dur, sononym_bpm, librosa_bpm, path=None, pad=True):
+def _resolve_tempo_chain(filename, dur, sononym_bpm, librosa_bpm, path=None, pad=True, rex_bpm=None):
     named = _filename_tempos(filename)
     for nb, explicit in named:
         if explicit and _name_tempo_fits(dur, nb, True, path, pad):
@@ -319,6 +338,9 @@ def _resolve_tempo_chain(filename, dur, sononym_bpm, librosa_bpm, path=None, pad
     for fb in _folder_tempos(path):
         if _name_tempo_fits(dur, fb, True, path, pad):
             return fb, "folder"
+    rex = rex_bpm if rex_bpm and TEMPO_MIN <= rex_bpm <= TEMPO_MAX else None
+    if rex and _name_tempo_fits(dur, rex, True, path, pad):
+        return rex, "rex"
     for nb, explicit in named:
         if not explicit and _name_tempo_fits(dur, nb, False, path, pad, (sononym_bpm, librosa_bpm)):
             return nb, "name"
@@ -326,6 +348,9 @@ def _resolve_tempo_chain(filename, dur, sononym_bpm, librosa_bpm, path=None, pad
         got = _named_snap(dur, nb) if explicit else None
         if got:
             return got, "name"
+    got = _named_snap(dur, rex)
+    if got:
+        return got, "rex"
     for src, v in (("sononym", sononym_bpm), ("librosa", librosa_bpm)):
         if not v:
             continue
@@ -352,8 +377,12 @@ def _named_snap(dur, bpm):
     return round(got[1], 2) if got and got[0] <= TEMPO_DERIVE_TOL * bpm else None
 
 
-def _snap_tempo(dur, bpm, tol=0.03):
-    """The tempo the loop's length says, when within tol of bpm: a 13.714 s loop that
+# whole bars within BAR_TOL_BEATS (_bar_fit) are off by at most this share, on a one-bar loop
+SNAP_TOL = BAR_TOL_BEATS / (4 - BAR_TOL_BEATS)
+
+
+def _snap_tempo(dur, bpm, tol=SNAP_TOL):
+    """The tempo the loop's length says, when within tol of bpm (every tempo _bar_fit takes): a 13.714 s loop that
     Sononym calls 140.5 is 32 beats at 140.0 (an analyzer's tempo is often a little off).
     Whole bars, so the snapped tempo keeps the loop a whole number of bars."""
     if not dur or not bpm:

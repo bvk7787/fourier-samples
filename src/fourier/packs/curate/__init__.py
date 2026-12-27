@@ -44,8 +44,9 @@ The package, one module per stage, leaves first. A module imports only the ones 
    9. copies.py: one recording kept once [prompts, audio, families]
   10. sticky.py: the previous build [families]
   11. gate.py: selection, _select_records and its steps [the modules above]
-  12. category.py: one category, build_taxonomy and its steps [the modules above]
-  13. parallel.py: a whole build, workers and the passes across categories [the modules
+  12. taste.py: what your ratings say about unrated files [fetch, families, gate]
+  13. category.py: one category, build_taxonomy and its steps [the modules above]
+  14. parallel.py: a whole build, workers and the passes across categories [the modules
       above; the package itself for build_taxonomy, which tests and scripts replace]
 
 A loop's tempo (packs/tempo.py) and the notes a name states (metadata/names.py) sit outside

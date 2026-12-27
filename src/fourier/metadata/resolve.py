@@ -44,15 +44,17 @@ AUDIO = "fourier:audio"
 NAME = "fourier:name"
 FOLDER = "fourier:folder"
 ACID = "acid"
+REX = "rex"
 CHUNK = "chunk"
 
 # how `fourier why` names a source
 SAID_BY = {SONONYM: "Sononym", AUDIO: "Fourier's own analysis", NAME: "its name",
            FOLDER: "its folder's name", ACID: "the WAV's ACID chunk",
+           REX: "its REX2 file",
            CHUNK: "the WAV's root note"}
 
 # curation's tempo chain names its steps as the manifest's bpm_src does; their sources
-_CHAIN = {"name": NAME, "librosa": AUDIO, "folder": FOLDER}
+_CHAIN = {"name": NAME, "librosa": AUDIO, "folder": FOLDER, "rex": REX}
 # curation's retune names where a root came from (root_src); their sources
 _ROOT_SRC = {"name": NAME, "pyin": AUDIO, "chunk": CHUNK}
 
@@ -106,7 +108,7 @@ def loop_tempo(r) -> tuple[Reading, str | None]:
     manifest records as bpm_src): curation's chain, unchanged."""
     bpm, src = _resolve_tempo(getattr(r, "filename", None), getattr(r, "duration_s", None),
                               getattr(r, "bpm", None), getattr(r, "tempo_bpm", None),
-                              path=getattr(r, "path", None))
+                              path=getattr(r, "path", None), rex_bpm=getattr(r, "rex_bpm", None))
     return Reading(bpm, tempo_source(src) if bpm is not None else None), src
 
 

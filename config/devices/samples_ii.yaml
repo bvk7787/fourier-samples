@@ -1,0 +1,53 @@
+id: samples_ii
+name: SoundForce Samples II
+# Checked against the v1.5 manual (PDF pages) where it's cited. Firmware 2.0's own manual is a web
+# page with no pages to cite, so what only it says is a convention, with the reason beside it.
+description: >
+  5-channel Eurorack sample player that streams from a FAT32 USB stick. Each folder is one kit and
+  a button steps through them in name order. `fourier render samples_ii` writes kit folders from
+  your recipe (samples_ii_kits.yaml) and the stick's settings.txt: each channel holds matched
+  takes of one drum for the multi_sample_locked mode (firmware 2.0). Nothing of the master goes on
+  it, so leave it out of `devices` in fourier.toml. You copy both to the stick by hand.
+manual:
+  title: SoundForce Samples II user manual
+  version: v1.5 (2024-05-11)
+  url: https://sound-force.nl/Manuals/Samples_II_Manual_v1.5.pdf
+  sha256: f024b69481c1e9a59ec19217cd768b7837ef89cd0eacee8eaf74f58b0fa7dd86
+load: copy                  # by hand: the module writes its packed files on the stick
+sample_refs: copies         # no path lock: the kits lock keeps each kit's takes
+
+paths:
+  kit_folders: {value: true, status: convention}
+  folder_depth: {value: 1, status: convention}
+  files_per_folder: {value: 50, cite: folders}      # firmware 2.0 reads 100
+  ascii_names: {value: true, status: convention}
+
+audio:
+  sample_rate: {value: 44100, cite: format}
+  bit_depth: {value: 16, cite: format}
+  channels: {value: mono, status: convention}       # a stereo file plays its left side only,
+                                                    # with stereo off (firmware 2.0)
+  formats: {value: [wav], cite: format}
+  max_duration_s: {value: 4, status: convention}    # the longest ride tail a kit keeps
+
+citations:
+  assignment:
+    claim: a folder's files go to the channels in name order, so a number first picks the channel
+    page: 7
+    quote: "The first character in the new file name will automatically adapt the alphabetical order"
+  path-length:
+    claim: a folder name plus a file name is 50 characters at most (samples_ii.PATH_MAX)
+    page: 8
+    quote: "can be a maximum of 50 characters long"
+  stereo-off:
+    claim: stereo playback is off unless settings.txt turns it on
+    page: 8
+    quote: "The stereo playback is disabled by default"
+  folders:
+    claim: the module lists up to 50 folders, of up to 50 files
+    page: 8
+    quote: "The module is able to list and scan a maximum of 50 folders from the USB stick"
+  format:
+    claim: files play at 16 bits and 44.1 kHz
+    page: 10
+    quote: "convert them to 16bits/44.1khz as needed by the module playback system"

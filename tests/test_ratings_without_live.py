@@ -88,7 +88,7 @@ def test_rate_refuses_what_it_cannot_store(env):
     r = _cli("rate", "Tone Kick 01", "misfiled", "--to", "NOWHERE", "--from", str(m))
     assert r.exit_code == 2 and "NOWHERE" in r.output
     r = _cli("rate", "nothing like it", "keep", "--from", str(m))
-    assert r.exit_code == 1 and "no file in the master" in r.output
+    assert r.exit_code == 1 and "no file in the master" in r.output, r.output
     assert not os.path.exists(store)
 
 

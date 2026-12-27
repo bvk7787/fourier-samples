@@ -97,11 +97,11 @@ def _manifest_entries(master_dir):
 def auto_misfile(master_dir, margin=AUTO_MISFILE_MARGIN, store_path=None, dry_run=False,
                  clear=False, vecs=None, log=print):
     """Record high-confidence misfile detections (margin > `margin`) in the ratings
-    store's `auto_misfiled` map, kept apart from human ratings (a human rating on the
+    store's `auto_misfiled` map, kept apart from human ratings (a Keep, Drop or Misfiled on the
     file always wins; `clear` removes them all). The next build treats them like a
     Misfiled rating: excluded from that category (with multisample siblings) and
     re-homed."""
-    from .ratings import load_store, save_store
+    from .ratings import PRIORITY, load_store, save_store
     store = load_store(store_path)
     A = store["auto_misfiled"]
     if clear:
@@ -115,7 +115,7 @@ def auto_misfile(master_dir, margin=AUTO_MISFILE_MARGIN, store_path=None, dry_ru
         vecs = _load_vectors([e["src"] for e in entries])
     R = store["ratings"]
     hits = [d for d in detect_misfiles(entries, vecs)
-            if d["margin"] > margin and d["entry"]["src"] not in R]
+            if d["margin"] > margin and (R.get(d["entry"]["src"]) or {}).get("verdict") not in PRIORITY]
     new = [d for d in hits if d["entry"]["src"] not in A]
     for d in hits:
         log(f"  {d['margin']:.2f}  {d['category']:10s} -> {d['other']:10s} "

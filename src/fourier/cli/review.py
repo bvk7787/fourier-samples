@@ -11,8 +11,10 @@ from .build import _print_scorecard
 
 @main.group("review", short_help="The listening loop: rate files, import ratings, queue and score.")
 def review():
-    """The listening loop: rate the master's files Keep, Drop or Misfiled, and the next build
-    follows the ratings (a Keep stays, a Drop goes, a Misfiled moves). Rate with `review
+    """The listening loop: rate files from 4 to 1 or Misfiled, and the next build follows the
+    ratings: a 4 (Keep) stays, a 3 goes ahead of similar unrated sounds, a 2 comes in only where
+    there's room, a 1 (Drop) goes, and a Misfiled moves. Any scanned file of the library can be
+    rated 4 to 1, in the master or not. Rate with `review
     rate` or `review import` (a CSV file), or in Ableton Live's browser with tags
     (Fourier|Keep / Drop / Misfiled / Move-<CAT>) that `review ratings` harvests. All of
     them write the same ratings store ($FOURIER_HOME/ratings.json).
@@ -51,23 +53,31 @@ def _interactive() -> bool:
         return False
 
 
-AFTER = {"keep": "the next build keeps it in {cat}",
+# (what a rating on a file outside the master does at the next build)
+_ORDER = {"good": "builds take it ahead of similar unrated sounds",
+          "fine": "builds take it only where there's room"}
+AFTER_LIBRARY = {"keep": "the next build puts it in {cat}", "drop": "every build leaves it out", **_ORDER}
+AFTER = {**_ORDER, "keep": "the next build keeps it in {cat}",
          "drop": "the next build leaves it out",
          "misfiled": "the next build moves it out of {cat}"}
 
 
-@review.command("rate", short_help="Rate one file Keep, Drop or Misfiled, without Live.")
+@review.command("rate", short_help="Rate one file 4 to 1 or Misfiled, without Live.")
 @click.argument("query")
-@click.argument("verdict", type=click.Choice(["keep", "drop", "misfiled", "clear"], case_sensitive=False))
+@click.argument("verdict", type=click.Choice(
+    ["4", "3", "2", "1", "keep", "good", "fine", "drop", "misfiled", "clear"], case_sensitive=False))
 @click.option("--to", "move_to", default=None, metavar="CATEGORY",
-              help="With misfiled: the category it belongs in (the next build puts it there)")
+              help="With misfiled: the category it belongs in (the next build puts it there). With "
+                   "keep on a file outside the master: the category to put it in")
 @click.option("--set", "whole_set", is_flag=True, default=False,
               help="With drop or misfiled: the rating covers the file's whole set (every note of "
                    "the instrument or patch), not one note")
+@click.option("--note", "note", default=None, help="A few words to store with the rating")
 @click.option("--from", "master_dir", default=None,
               help="Master the file is in (default: your master)")
-def rate(query, verdict, move_to, whole_set, master_dir):
-    """Rate one of the master's files: keep (it stays), drop (the next build leaves it out) or
+def rate(query, verdict, move_to, whole_set, note, master_dir):
+    """Rate one file: 4 or keep (it stays), 3 or good (it goes ahead of similar unrated
+    sounds), 2 or fine (used only where there's room), 1 or drop (the next build leaves it out), or
     misfiled (the next build moves it to another category; --to names which); clear removes
     a rating given here or imported (also one whose file is gone from the master or the
     library). A rating covers every edition of the file's recording (a .wav and its .aif, a
@@ -76,57 +86,81 @@ def rate(query, verdict, move_to, whole_set, master_dir):
     takes: a source path, a master path (KICKS/family/file.wav) or a piece of a file name or
     library path. When it matches several files, you pick one.
 
+    The master's files come first. When none matches, any scanned file of the library does: a
+    keep brings it into the next build, in the category the last build filed it under or the
+    one --to names, and a drop keeps it out.
+
     \b
-      fourier review rate "Kick 01" keep
+      fourier review rate "Kick 01" 4
+      fourier review rate "Loop 07" 3 --note "ghost notes, a bit bright"
       fourier review rate KICKS/punchy/Kick_01.wav drop
       fourier review rate "Pad C3" drop --set
       fourier review rate "Snare Tight 03" misfiled --to CLAPS
+      fourier review rate "Acme/Breaks/Loop 07.wav" keep --to DRUMLOOPS
       fourier review rate "Kick 01" clear
     """
-    from ..packs.ratings import apply_tags, find_rateable, harvest, set_ratings, uses_live
+    from ..packs.library_ratings import Library, aim, lookup
+    from ..packs.ratings import (apply_tags, harvest, rateable, rating_label, set_ratings, uses_live,
+                                 verdict_named)
     say = lambda m: console.print(m, markup=False, highlight=False)
-    if whole_set and verdict.lower() not in ("drop", "misfiled"):
-        say(f"--set goes with drop or misfiled, not {verdict.lower()}")
+    verdict = verdict_named(verdict)
+    if whole_set and verdict not in ("drop", "misfiled"):
+        say(f"--set goes with drop or misfiled, not {verdict}")
         raise SystemExit(2)
     master_dir = _master_or_stop(master_dir)
-    if verdict.lower() == "clear":
+    if verdict == "clear":
         if move_to:
             say("--to goes with misfiled, not clear")
             raise SystemExit(2)
+        if note:
+            say("--note goes with a rating, not clear")
+            raise SystemExit(2)
         _clear(query, master_dir, say)
         return
-    hits = find_rateable(master_dir, query)
+    targets = rateable(master_dir)
+    try:
+        with Library(master_dir, targets) as lib:
+            hits = lookup(lib, query, targets)
+    except ValueError as e:
+        say(str(e))
+        raise SystemExit(1) from None
     if not hits:
-        say(f"no file in the master matches {query!r} (`fourier why {query!r}` says where it went)")
+        say(f"no file in the master or the scanned library matches {query!r} (`fourier tools scan` "
+            f"brings in new files)")
         raise SystemExit(1)
     if len(hits) > 1:
         say(f"{query!r} matches {len(hits)} files:")
         for i, t in enumerate(hits[:30], 1):
-            say(f"  {i:3d}  {t['path']}   ({t['short']})")
+            say(f"  {i:3d}  {t['path']}" + (f"   ({t['short']})" if t["short"] != t["path"] else ""))
         if len(hits) > 30:
             say(f"  ... and {len(hits) - 30} more")
         if not _interactive():
-            say("Give more of the name, or the master path (CATEGORY/family/file.wav).")
+            say("Give more of the name, or the whole path: a library path or the master path "
+                "(CATEGORY/family/file.wav).")
             raise SystemExit(2)
         pick = click.prompt("Which one (number)", type=click.IntRange(1, min(len(hits), 30)))
         hits = [hits[pick - 1]]
-    t = hits[0]
+    try:
+        t, move_to = aim(hits[0], verdict, move_to)
+    except ValueError as e:
+        say(f"{hits[0]['path']}: {e}")
+        raise SystemExit(2) from None
     live = uses_live(master_dir)
     if live:             # Live's tags first, so the stored rating and the tag agree after
         harvest(master_dir, log=lambda m: None)
     try:
-        set_ratings(master_dir, [(t, verdict, move_to, "set" if whole_set else None)])
+        set_ratings(master_dir, [(t, verdict, move_to, "set" if whole_set else None, note)])
     except ValueError as e:
         say(str(e))
         raise SystemExit(2) from None
     if live:
         apply_tags(master_dir, log=lambda m: None)
-    v = verdict.lower()
-    what = AFTER[v].format(cat=t["category"])
-    if v == "misfiled" and move_to:
+    what = (AFTER_LIBRARY if t.get("library") else AFTER)[verdict].format(cat=t["category"])
+    if verdict == "misfiled" and move_to:
         from ..packs.ratings import _category_named
         what = f"the next build moves it to {_category_named(move_to)}"
-    say(f"{t['path']}: {v.capitalize()}{' (the whole set)' if whole_set else ''} ({what})")
+    word = f"rated {rating_label({'verdict': verdict})}" if verdict in _ORDER else verdict.capitalize()
+    say(f"{t['path']}: {word}{' (the whole set)' if whole_set else ''} ({what})")
 
 
 # where a stored rating came from: Live's browser (its tag wins at every harvest) or here
@@ -175,20 +209,23 @@ def _clear(query, master_dir, say) -> None:
 @click.option("--dry-run", is_flag=True, default=False, help="Match the rows and report, store nothing")
 def import_ratings(csv_path, master_dir, dry_run):
     """Import ratings from a CSV file with a header row: `path` (or `name`: anything `review
-    rate` takes), `rating` (keep, drop or misfiled), an optional `category` (for misfiled: the
-    category it belongs in) and an optional `scope` (drop or misfiled: `set` for the file's
-    whole set, as `review rate --set`; else `file`). Rows that match no file, or several, are
-    listed and skipped (exit 1); the rest are stored as `review rate` stores them. Rows that
-    rate one file differently stop the import, naming their lines (exit 2). The file is
-    UTF-8 (Excel's "CSV UTF-8").
+    rate` takes), `rating` (4 to 1, or keep, good, fine, drop, misfiled), an optional `notes`
+    (stored with the rating), an optional `category` (for misfiled: the
+    category it belongs in; for a keep on a file outside the master: the one to put it in) and
+    an optional `scope` (drop or misfiled: `set` for the file's whole set, as `review rate
+    --set`; else `file`). Rows that match no file, or several, are listed and skipped (exit 1);
+    the rest are stored as `review rate` stores them. Rows that rate one file differently stop
+    the import, naming their lines (exit 2). The file is UTF-8 (Excel's "CSV UTF-8").
 
     \b
-      path,rating,category,scope
-      KICKS/punchy/Kick_01.wav,keep,,
-      Snare Tight 03,misfiled,CLAPS,
-      Pad C3,drop,,set
+      path,rating,category,scope,notes
+      KICKS/punchy/Kick_01.wav,4,,,
+      Loop 07,3,,,"ghost notes, a bit bright"
+      Snare Tight 03,misfiled,CLAPS,,
+      Pad C3,drop,,set,
+      Acme/Breaks/Loop 07.wav,keep,DRUMLOOPS,,
     """
-    from ..packs.ratings import apply_tags, harvest, read_ratings_csv, set_ratings, uses_live
+    from ..packs.ratings import VERDICTS, apply_tags, harvest, read_ratings_csv, set_ratings, uses_live
     say = lambda m: console.print(m, markup=False, highlight=False, soft_wrap=True)
     master_dir = _master_or_stop(master_dir)
     try:
@@ -205,9 +242,9 @@ def import_ratings(csv_path, master_dir, dry_run):
         set_ratings(master_dir, rated, source="csv")
         if live:
             apply_tags(master_dir, log=lambda m: None)
-    counts = {v: sum(1 for _t, x, *_m in rated if x == v) for v in ("keep", "drop", "misfiled")}
-    say(f"{'would rate' if dry_run else 'rated'} {len(rated)} files ({counts['keep']} keep, "
-        f"{counts['drop']} drop, {counts['misfiled']} misfiled); {len(skipped)} rows skipped")
+    counts = {v: sum(1 for _t, x, *_m in rated if x == v) for v in VERDICTS}
+    said = ", ".join(f"{n} {v}" for v, n in counts.items() if n or v not in ("good", "fine"))
+    say(f"{'would rate' if dry_run else 'rated'} {len(rated)} files ({said}); {len(skipped)} rows skipped")
     if skipped:
         raise SystemExit(1)
 

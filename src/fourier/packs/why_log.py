@@ -330,6 +330,8 @@ def describe(reason: str, detail, doc: dict, name_of=lambda sid: str(sid), place
     if reason == "vendor_capped":
         return (f"over the per-vendor share: {detail} has more than its share of {cat}'s "
                 f"candidates (VENDOR_MAX_SHARE)")
+    if reason == "pack_capped" and detail:
+        return f"over the per-pack share: {detail} already gives {cat} its share (INSTRUMENT_PACK_MAX_SHARE)"
     if reason == "gated_out":         # ("harmonic": a build from before the harmonicity gate's own reason)
         gate = {"clap": f"{cat}'s CLAP gate (it sounds less like {cat} than its anti-prompts)",
                 "harmonic": f"{cat}'s harmonicity gate (too tonal)"}.get(detail, f"{cat}'s gate")

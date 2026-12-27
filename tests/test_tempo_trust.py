@@ -57,6 +57,12 @@ def test_a_decimal_name_tempo_is_explicit():
     ("Loops/120-130 BPM", []),
     ("Loops/174", []),                                       # number-only: no "BPM"
     ("Qx 300 BPM", []),
+    ("Drum Loops/Zorbl 166.5", [166.5]),                     # decimals: never a take number
+    ("Zorbl 166.5bpm", [166.5]),
+    ("Loops 120.5-130.5", []), ("Qx 1.25", []), ("Loops 50-75 bpm", []),
+    ("01 - 166.5", [166.5]), ("Vol 10.5 - 126 BPM", [126.0]),        # a number, then a tempo
+    ("Zorbl 88.2 kHz", []), ("24bit 88.2", []), ("Qx 96.0 kHz", []), ("Radio 97.9 FM", []),
+    ("Zorbl 88.2 bpm", [88.2]), ("88.2kHz/Zorbl 174.5", [174.5]),
 ])
 def test_folder_tempos(folder, want):
     assert tempo._folder_tempos(f"/l/SampleLibrary/Acme/{folder}/Qx_31_F.wav") == want
@@ -72,6 +78,8 @@ def test_a_folder_tempo_wins_at_whole_beats():
     # the name's explicit tempo comes first; a length the folder's tempo misses falls through
     assert tempo._resolve_tempo("Qx 100bpm.wav", _beats(8, 100), None, None, path=p) == (100.0, "name")
     assert tempo._resolve_tempo("Qx_31_F.wav", _beats(16, 100), 100.0, None, path=p) == (100.0, "sononym")
+    z = "/l/SampleLibrary/Acme/Qx Pack/Zorbl 166.5/Zorbl Cut 2.wav"
+    assert tempo._resolve_tempo("Zorbl Cut 2.wav", _beats(4, 166.5), None, 161.5, path=z) == (166.5, "folder")
     from fourier.metadata.resolve import FOLDER, tempo_source
     assert tempo_source("folder") == FOLDER
 

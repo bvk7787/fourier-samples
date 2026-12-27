@@ -947,7 +947,7 @@ def _phrase_near_text(rel_path, filename):
 
 def _is_phrase(r):
     """True if a row (rel_path, path, filename, duration_s, ableton_tags, classes, categories,
-    bpm, tempo_bpm) is a musical phrase: marked by its producer, a whole number of bars at its
+    bpm, tempo_bpm, rex_bpm) is a musical phrase: marked by its producer, a whole number of bars at its
     tempo, PHRASE_DUR long, and musical (not drums, FX, a voice or a sample chain)."""
     path = getattr(r, "path", None) or ""
     rel = getattr(r, "rel_path", None) or library_rel(path)
@@ -971,7 +971,7 @@ def _is_phrase(r):
                                         or "Tone Voice & Acapella" in son):
         return False            # Sononym hears drums, FX or a voice, and Ableton no instrument
     bpm, _src = _resolve_tempo(fn, dur, getattr(r, "bpm", None), getattr(r, "tempo_bpm", None),
-                               path=path or None)
+                               path=path or None, rex_bpm=getattr(r, "rex_bpm", None))
     return bpm is not None
 
 

@@ -1,9 +1,12 @@
 name: CI
 
-# A pull request waits on four checks, side by side: `gate` (lint, types, the fast tests with
+# A pull request waits on three checks, side by side: `gate` (lint, types, the fast tests with
 # coverage floors on the sensitive modules, and the synthetic golden on Linux), `acceptance`
-# (every line of docs/acceptance.md), `macos` (the tests whose answer depends on the disk) and
-# `package`. Everything else runs after the merge, in full.yml.
+# (every line of docs/acceptance.md) and `package`. `macos` (the tests whose answer depends on the
+# disk) runs beside them and holds nothing up: GitHub is often short of Macs, and a job that gets
+# none in 15 minutes is dropped (watch.yml runs it again). `changes` reads which files a pull
+# request touches and skips what they can't affect: a skipped check counts as passed. On main
+# everything runs, whatever changed, and the rest runs after the merge, in full.yml.
 on:
   push:
     branches: [main]
@@ -14,7 +17,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # a pull request's new commit replaces its last run; each commit on main keeps its own
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Actions minutes are free on a public repository and metered on a private one, where the
@@ -26,11 +30,75 @@ env:
   PYTHONNOUSERSITE: "1"
 
 jobs:
-  gate:
-    name: gate
+  # code: false when only the docs changed (docs/, a top-level .md file, the notes under .github).
+  # disk: false when nothing the macos tests rest on changed (scripts/ci_changes.py). Both are true off a pull request, and
+  # a job runs unless its answer is exactly "false", so an error here runs everything
+  changes:
+    name: changes
     if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.files.outputs.code }}
+      disk: ${{ steps.files.outputs.disk }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2          # the merge commit and main, its first parent
+      - name: Which checks the changed files need
+        id: files
+        shell: bash
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            git diff --name-only --no-renames HEAD^1 HEAD | python scripts/ci_changes.py | tee -a "$GITHUB_OUTPUT"
+          else
+            printf 'code=true\ndisk=true\n' | tee -a "$GITHUB_OUTPUT"
+          fi
+
+  # the check a pull request waits on: the tests and the golden, which run side by side
+  gate:
+    name: gate
+    if: ${{ always() && !github.event.repository.private }}
+    needs: [changes, tests, golden]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: The tests and the golden passed
+        env:
+          TESTS: ${{ needs.tests.result }}
+          GOLDEN: ${{ needs.golden.result }}
+          CODE: ${{ needs.changes.outputs.code }}
+        run: |
+          echo "tests: $TESTS, golden: $GOLDEN, code changed: $CODE"
+          [ "$TESTS" = success ]
+          [ "$GOLDEN" = success ] || { [ "$GOLDEN" = skipped ] && [ "$CODE" = false ]; }
+
+  golden:
+    name: golden
+    needs: changes
+    if: ${{ !cancelled() && !github.event.repository.private && needs.changes.outputs.code != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/locked-venv
+        with:
+          python-version: "3.12"
+      - name: Synthetic golden build
+        shell: bash
+        run: python tests/golden/synthetic_build.py "$RUNNER_TEMP/synthetic" --check
+
+  tests:
+    name: tests
+    needs: changes
+    if: ${{ !cancelled() && !github.event.repository.private }}
+    runs-on: ubuntu-latest
     timeout-minutes: 25
+    env:
+      COVERAGE_CORE: sysmon       # Python 3.12's own hooks: much cheaper than a trace function
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -42,7 +110,12 @@ jobs:
         run: ruff check src tests
       - name: mypy (settings in pyproject.toml)
         run: mypy
+      - name: The tests that read the docs (only the docs changed)
+        if: ${{ needs.changes.outputs.code == 'false' }}
+        shell: bash
+        run: pytest -q -n auto -m "not slow" $(grep -lE "docs|\.md" tests/test_*.py)
       - name: Fast tests (coverage reported)
+        if: ${{ needs.changes.outputs.code != 'false' }}
         shell: bash
         # one worker per CPU (pytest-xdist; conftest.py isolates each)
         run: |
@@ -52,6 +125,7 @@ jobs:
       # locks) keep a coverage floor each, a few points under what the fast tests reached on
       # 2026-12-12 (measured on a subset of them, so the whole run is at or above it)
       - name: Coverage floors on the sensitive modules
+        if: ${{ needs.changes.outputs.code != 'false' }}
         shell: bash
         run: |
           status=0
@@ -75,14 +149,12 @@ jobs:
           94 packs/device_lock.py
           FLOORS
           exit $status
-      - name: Synthetic golden build
-        shell: bash
-        run: python tests/golden/synthetic_build.py "$RUNNER_TEMP/synthetic" --check
 
   # docs/acceptance.md, line by line: the tests marked acceptance, end-to-end runs included
   acceptance:
     name: acceptance
-    if: ${{ !github.event.repository.private }}
+    needs: changes
+    if: ${{ !cancelled() && !github.event.repository.private && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -98,13 +170,15 @@ jobs:
         run: pytest -q -n auto -m acceptance tests
 
   # the fast tests whose answer depends on the disk, on APFS: it ignores case where Linux's
-  # disks keep "Kick.wav" and "kick.wav" apart. Card sync and its guards, the master swap, the
-  # device and home locks, the Squid stick. The tests that fake a FAT card on the temp disk
+  # disks keep "Kick.wav" and "kick.wav" apart. Not a required check: a change that needs them
+  # shows scripts/disk_tests.sh's output from a Mac (docs/review.md), and release.yml publishes
+  # only a commit where this job passed. The tests that fake a FAT card on the temp disk
   # (needs_case_sensitive_tmp, conftest.py) skip here and run in gate; real FAT and exFAT
   # cards: scripts/real_card_check.sh
   macos:
     name: macos
-    if: ${{ !github.event.repository.private }}
+    needs: changes
+    if: ${{ !cancelled() && !github.event.repository.private && needs.changes.outputs.disk != 'false' }}
     runs-on: macos-latest
     timeout-minutes: 15
     steps:
@@ -114,24 +188,16 @@ jobs:
       - uses: ./.github/actions/locked-venv
         with:
           python-version: "3.12"
-      # the tests that need a disk that folds case skip on one that doesn't: fail instead, so
-      # this job runs them and skips the simulated cards
-      - name: The temp disk ignores case
-        run: python -c "import os, tempfile; d = tempfile.mkdtemp(); os.mkdir(os.path.join(d, 'Fold')); assert os.path.isdir(os.path.join(d, 'fold')), d"
       - name: Disk-sensitive tests
-        shell: bash
-        run: |
-          pytest -q -n auto -m "not slow" tests/test_safety.py tests/test_guards_cli.py \
-            tests/test_ctrl_c.py tests/test_device_lock.py tests/test_home_lock.py \
-            tests/test_platforms.py tests/test_squid_device.py tests/test_squid_module_sim.py
-          pytest -q tests/test_taxonomy.py -k swap_in
+        run: bash scripts/disk_tests.sh
 
   package:
     # what `pip install` gives a user: the sdist and wheel build, their metadata passes twine,
     # and the wheel installed with its declared dependencies (no checkout, no [clap]) runs.
     # The install is unlocked on purpose: it gets the newest releases, as a user does
     name: package (build, install, run)
-    if: ${{ !github.event.repository.private }}
+    needs: changes
+    if: ${{ !cancelled() && !github.event.repository.private && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

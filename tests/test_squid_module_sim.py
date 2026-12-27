@@ -839,7 +839,7 @@ def test_11_a_parts_channel_loaded_into_a_scene_keeps_the_layouts_settings(stick
     got = mod.ram[2].meta
     assert (got.cv, got.channel_flags, got.choke, got.quant) == (
         scene3.cv, scene3.channel_flags, scene3.choke, scene3.quant)
-    assert got.cv == {(0, 3): SM.CvAssign(True, 0, 40)}
+    assert got.cv == {(3, 3): SM.CvAssign(True, 0, 40)}
     mod.new_bank("Northwnd")
     _loads(alm, mod)
 

@@ -128,6 +128,36 @@ def _live_db(path: Path) -> None:
     con.close()
 
 
+def test_the_scan_names_the_packs_live_hasnt_analyzed(tmp_path, monkeypatch):
+    from fourier.db import session as sess
+    from fourier.db.models import Sample
+    from fourier.ingest import ableton_tags as A
+    monkeypatch.setattr(sess, "_engine", None)
+    monkeypatch.setattr(sess, "_SessionLocal", None)
+    sess.init_db(tmp_path / "library.db")
+    files = ([f"Acme/Seen/Kick {i}.wav" for i in range(20)] + [f"Acme/New/Loops/Zorbl {i}.wav" for i in range(30)]
+             + [f"Qzv/Few/Hat {i}.wav" for i in range(5)] + [f"Qzv/Midi/Riff {i}.mid" for i in range(40)])
+    root = "/lib/SampleLibrary"
+    seen = {f"{root}/{f}": ["Kick"] for f in files if "/Seen/" in f or f.endswith("Zorbl 7.wav")}
+    monkeypatch.setattr(A, "read_ableton_tags", lambda *a, **k: (seen, {}, {}))
+    monkeypatch.setattr(A, "library_rel", lambda p: p.removeprefix(root + "/"))
+    said: list = []
+    try:
+        with sess.session_scope() as s:
+            for i, f in enumerate(files, 1):
+                s.add(Sample(id=i, path=f"{root}/{f}", rel_path=f, filename=f.split("/")[-1]))
+            s.flush()
+            assert A.import_ableton_tags(s, log=said.append)["unseen"] == 29
+            warned = [m for m in said if m.startswith("WARN ")]
+            assert len(warned) == 1 and "29 files in Acme/New:" in warned[0] and "--only ableton" in warned[0]
+            seen.update({f"{root}/{f}": ["Drum Loop"] for f in files})
+            said.clear()
+            assert A.import_ableton_tags(s, log=said.append)["unseen"] == 0
+            assert not any(m.startswith("WARN ") for m in said)
+    finally:
+        sess._engine.dispose()
+
+
 def test_the_live_reader_opens_its_database_immutable(folder, tmp_path):
     """Read while Live holds a write lock on it: an immutable open takes no lock, so it reads."""
     from fourier.ingest.ableton_tags import read_ableton_tags

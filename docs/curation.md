@@ -76,7 +76,7 @@ Curation reads each sample as one row (`metadata/rows.py`), straight from where 
 `samples` (the file, its tags from Live), `sononym_meta` (Sononym's classes, categories and
 measurements, with the classes and categories mapped to canonical labels through
 `config/providers/sononym.yaml`) and `sample_features` (Fourier's own analysis). A value's source
-is `sononym`, `fourier:audio`, `fourier:name`, `fourier:folder`, or `acid` / `chunk` (a WAV's own
+is `sononym`, `fourier:audio`, `fourier:name`, `fourier:folder`, `rex` (the pack's REX2 file), or `acid` / `chunk` (a WAV's own
 chunks, not read by the build). The resolver (`metadata/resolve.py`) records which it used: a
 loop's tempo from the filename when the length agrees, else Sononym's, else Fourier's own;
 one-shot or loop from Sononym's class; the root from Sononym's base note when it's sure.
@@ -230,7 +230,39 @@ WAVES 350, FX 660, BLIPS 225, VOX 375. The `categories` knob weights them and `s
 nearest each sub-cluster's center, nudged by votes, quality (`QUAL_WEIGHT`) and `sources.favor`,
 with pins first. **Stable picks**: files and folders of the latest archived build stay while
 still in the pool, so a rule change moves only the files it touches (`FOURIER_NO_STICKY=1`
-builds fresh).
+builds fresh). New ratings can move more of the drum loops (below).
+
+Sounds rated 3 are picked before the previous build's files, and ones rated 2 only when the rest
+of the folder leaves places (`_stable_pick`); where room follows your ratings (below), only when the
+rest of the category does. Like a Drop, either covers its file's byte copies
+and editions (`reach._levels`). Every gate still applies to both.
+
+**Room follows your ratings** (`taste.py`), for the drum loops. Once 60 of them are rated
+(`MIN_RATED`), at least 15 of those 4 or 3 and 15 of them 2 or 1, builds learn from the ratings; with
+fewer, nothing here acts.
+
+- Each loop gets a chance of being rated 3 or 4: from the ratings near its tempo, then its vendor's,
+  then its pack's, each step starting from the one before until it has a few ratings of its own.
+- Its sound counts as much: a small model of what you liked (over CLAP) adds to the chance in
+  log-odds, or takes away. It speaks for packs you haven't rated and tells a pack's loops apart. Each
+  rated loop is first scored by a model that never saw its pack, and the sound sits out unless that
+  ranks 60% of close-tempo pairs right (`MODEL_PASS`).
+- The tempo ranges share the budget by the sum of their loops' chances to the power 1.5
+  (`ROOM_POWER`: many unlikely loops don't add up to a range you like), in place of their size
+  (`_share_ranges`). Inside a range the previous build's files keep their folders. What a range's
+  folders can't hold goes to folders with room elsewhere (`_hand_on`).
+- A folder picks its unrated loops, spread by sound, from its likeliest 1.5 a place (`SHORTLIST`) and
+  any as likely as the last of them.
+- The previous build's loops come first. When you've rated drum loops since, the ones outside the
+  likeliest 2 a place (`STAY_ON_LIST`) give their places up, so one new rating can change a dozen
+  files or more. With the same ratings all of them stay (the manifest's `ratings` and `pool` say what
+  a build followed and chose among).
+- No pack gives more than 20% of the budget (`INSTRUMENT_PACK_MAX_SHARE`), so one you like can't crowd
+  out the rest. It gives its likeliest. The limit rises where the other packs can't fill the budget, and
+  Keeps and the classic breaks can pass it. `fourier why` says `over the per-pack share`.
+
+The build says so in a line or two. Nothing is stored or shared: each build learns from your own
+`ratings.json`. Every gate still applies.
 
 ### 3.5 Library scale
 
@@ -264,10 +296,11 @@ build a category; folders hold about `SCALED_FOLDER_FILES` (24). The golden and 
 `_resolve_tempo` takes the first that fits:
 
 1. A tempo in the filename ("92bpm") when the loop is then whole beats within 10 ms
-   (`NAME_TEMPO_TOL_MS`), lead-in silence aside.
-2. A tempo a parent folder states with "BPM", then a bare number in the name at whole bars (a
+   (`NAME_TEMPO_TOL_MS`), or within 9 with its lead-in's silence aside.
+2. A tempo a parent folder states, with "BPM" or with decimals ("Zorbl 166.5"), then the one in the header of the pack's REX2 file of
+   the same name and length (`ingest/rex.py`, read by the scan), then a bare number in the name at whole bars (a
    take number fits whole beats by chance far more often).
-3. A named tempo the length misses by up to 3%, snapped to the length.
+3. A named tempo the length misses by up to 3%, snapped to the length, then the REX2 file's likewise.
 4. Sononym's, then librosa's tempo, at x1, x2 or x0.5, at 1 to 16 bars, snapped.
 5. A bare number snapped like (3).
 
@@ -275,10 +308,12 @@ A loop nothing gives a tempo is left out.
 
 #### Tempo folding
 
-Tempos fold by octaves into the top octave of the `tempo` range (`TEMPO_FOLD`: [90, 180)). A
-filename tempo never folds, except a half-time break from a jungle, dnb or break path
-(`FOLD_ANYWAY_RE`) doubles. A slow loop from a hip-hop, downtempo or dub path (`NO_FOLD_RE`)
-stays slow, and a fold never leaves a narrow range (`tempo = "118-140"` keeps a 174 at 174).
+A detected tempo (Sononym's or librosa's) folds by octaves into the top octave of the `tempo`
+range (`TEMPO_FOLD`: [90, 180)), which bounds a detector's half or double misread. A tempo the
+file, its folder or its REX2 file states never folds: an "83bpm" break is filed at 83 on any path. A slow
+detected tempo from a hip-hop, downtempo or dub path (`NO_FOLD_RE`) stays slow unless the path
+also says jungle, dnb, break, rave, amen or hardcore (`FOLD_ANYWAY_RE`), and a fold never leaves
+a narrow range (`tempo = "118-140"` keeps a 174 at 174).
 
 #### Drum-loop bands
 
@@ -430,11 +465,17 @@ first sound, by a cut when that leaves it whole beats (`trim_ms`).
 
 | Rating | Effect on the next build |
 |---|---|
-| Keep | pinned in the rated category, restored after caps, picked first |
+| Keep | pinned in the rated category, restored after caps, picked first; on a file outside the master, in its home or the category named |
 | Drop | out of every category, with its byte copies and editions |
 | Misfiled | never back in that category, with its copies, editions and set; it re-homes to its next candidate |
 | Move-`<CAT>` | Misfiled where rated, pinned in `<CAT>` |
 | `--set` | the rating covers the whole set |
+
+A file outside the master is rated through `packs/library_ratings.py`: a byte copy of a file the
+master holds, or of a rated one, rates that file. Two Keeps on one recording (two editions, or two
+names) both stay. Verify lets a Keep given since the build wait for the next one, and a Keep on an impulse response, a preview, a long wavetable, a file
+over a minute, one the category's style leaves out or one for a category the master leaves empty is
+refused, since no build would follow it.
 
 Drop beats Misfiled beats Keep, and a Keep on the file itself beats a sibling's Misfiled. A Live
 Favorite with no Fourier tag counts as Keep. Each build harvests Live's tags first (a failed

@@ -19,8 +19,9 @@ from fourier.packs.verify import FAIL, verify_master, verify_render
 
 ROOT = Path(__file__).resolve().parents[1]
 # a build takes about a minute: CI runs these in the acceptance job, every case marked with the
-# line it proves (A14 for the checks publish and the master swap rely on)
-pytestmark = pytest.mark.slow
+# line it proves (A14 for the checks publish and the master swap rely on). One group, so one
+# worker builds the library once for them all (conftest.py)
+pytestmark = [pytest.mark.slow, pytest.mark.xdist_group("verify_mutations")]
 
 
 @pytest.fixture(scope="module")
@@ -117,6 +118,18 @@ def test_a_keep_missing_from_the_master(copy):
     raw, e = copy.entry("SNARES")
     copy.rate({e["src"]: {"category": "SNARES", "verdict": "keep"}})
     copy.remove("SNARES", raw)
+    assert any(f.startswith("every Keep in its category") for f in copy.fails())
+
+
+@pytest.mark.acceptance("A28")
+def test_a_keep_given_since_the_build_waits_for_the_next_one(copy):
+    from sqlalchemy import text
+    held = {e["src"] for cd in copy.man["categories"].values() for e in cd["entries"]}
+    src = next(p for (p,) in copy.session.execute(text("SELECT path FROM samples ORDER BY id")) if p not in held)
+    keep = {"category": "KICKS", "verdict": "keep", "out": None, "rated_in": copy.man["generated"]}
+    copy.rate({src: keep})
+    assert not copy.fails()
+    copy.rate({src: dict(keep, rated_in="1999-01-01T00:00:00Z")})      # a build since then missed it
     assert any(f.startswith("every Keep in its category") for f in copy.fails())
 
 

@@ -19,7 +19,7 @@ from ..curate_config import (
     SIBLING_CAP, FOLDER_MIN_FILES, CURATION_SEED, TEMPO_BAND_MIN)
 from .. import identity as _id   # what counts as the same sound (four tiers)
 
-from .notes import _name_root_midi
+from .notes import _name_root_midi, _rating_rank
 
 
 MERGE_COS = 0.80
@@ -49,6 +49,10 @@ def _family_kmin(budget, ceil, kmin, kmax, n=None, floor=MIN_PER_FAMILY,
 # --- Selection / export tuning (deterministic; per-category overridable via cfg) ---
 QUAL_WEIGHT = 0.06        # medoid nudge toward higher measured quality (breaks near-ties)
 FAVOR_WEIGHT = 0.10       # medoid nudge toward favored sources (curate_config.FAVORED_SOURCES)
+CHANCE_WEIGHT = 0.30      # medoid nudge toward the files you'd likely rate 3 or 4 (curate/taste.py)
+SHORTLIST = 1.5           # with chances, a folder picks among this many of its likeliest unrated files a place
+STAY_ON_LIST = 2.0        # ...and the previous build's keep their places while they're among this many, if you've rated since
+SAME_CHANCE = 0.02        # a chance this close to the last one on the list is as good
 
 
 def _limit_threads():
@@ -90,6 +94,51 @@ def _allocate_budget(sizes, budget, floor, ceil):
         alloc[i] -= 1
         guard += 1
     return alloc
+
+
+def _fill(want, most, weights, start):
+    """`start` topped up to `want` in all, a file at a time to the one with the most weight a file
+    (never past `most`)."""
+    n = list(start)
+    while sum(n) < want:
+        open_ = [i for i in range(len(n)) if n[i] < most[i]]
+        if not open_:
+            break
+        n[max(open_, key=lambda i: (weights[i] / (n[i] + 1), -i))] += 1
+    return n
+
+
+def _share_ranges(can, weights, least, whole, budget):
+    """Files a tempo range when room follows your ratings (curate/taste.py): the budget by weight,
+    never past what a range can give nor under its least. The ones kept `whole` come first."""
+    out = {z: can[z] for z in can if z in whole}
+    keys = sorted((z for z in can if z not in whole), key=str)
+    got = _fill(budget - sum(out.values()), [can[z] for z in keys], [round(weights[z], 4) for z in keys],
+                [min(least[z], can[z]) for z in keys])
+    return {**out, **dict(zip(keys, got))}
+
+
+def _divide_range(want, room, held, keeps, floor, ceil):
+    """A range's `want` files among its folders: as the previous build held them when that adds up,
+    else from there, each folder at least `floor` and its Keeps, the rest by size."""
+    most = [min(ceil, r) for r in room]
+    n = [min(m, h) for m, h in zip(most, held)]
+    if sum(n) == want:
+        return n
+    least = [min(max(floor, k), m) for k, m in zip(keeps, most)]
+    n = [max(a, b) for a, b in zip(n, least)]
+    while sum(n) > want and n != least:
+        n[max((q for q in range(len(n)) if n[q] > least[q]), key=lambda q: (n[q], -q))] -= 1
+    return _fill(want, most, room, n)
+
+
+def _hand_on(n, want, most, held, weights):
+    """The places a range's folders can't hold (a folder takes `ceil` files at most) go to folders with
+    room anywhere: first back to the ones the previous build gave them to, then by weight."""
+    n = list(n)
+    for j in sorted(range(len(n)), key=lambda j: (n[j] - min(held[j], most[j]), j)):
+        n[j] += max(0, min(want - sum(n), min(held[j], most[j]) - n[j]))
+    return _fill(want, most, weights, n)
 
 
 def _allocate_banded(sizes, keys, shares, budget, floor, ceil, prefer=None):
@@ -291,6 +340,13 @@ def _cap_siblings(idxs, rec, cap=SIBLING_CAP, key=None, spread=None, why=None):
             if room > len(rest):
                 pins, room = pins + rest + _spread_pick(far, rec, room - len(rest)), 0
                 rest = []
+        if 0 < room < len(rest) and len({_rating_rank(rec[i]) for i in rest}) > 1:
+            def pick_some(ids, n):
+                was = [i for i in ids if rec[i].get("incumbent")]
+                some = _spread_pick(was, rec, min(n, len(was)))
+                return some + _spread_pick([i for i in ids if i not in set(some)], rec, n - len(some))
+            keep += pins + _by_rating(rest, room, rec, pick_some)
+            continue
         # the previous build's picks of the set first (stable picks), then as below
         inc = [i for i in rest if rec[i].get("incumbent")]
         if inc and 0 < room < len(rest):
@@ -452,19 +508,21 @@ def _split_capped_groups(groups, P, planned, ceil, fmax, rec, max_splits=6):
 
 
 def _cluster_by_tempo(P, bpms, edges, floor, kmax=30, kmin=8, kdiv=800, files=None, per_folder=None,
-                      seedfn=None, band_min=None):
+                      seedfn=None, band_min=None, shares=None):
     """Sound clusters WITHIN tempo bands. The total family count follows the usual
     _cluster rule and is split across bands by size; or, given `files` (the files these
     records will yield) and `per_folder`, a band gets one folder per `per_folder` files it
-    will hold (narrow tempo bands: one folder each unless it's big). A tempo band keeps its
+    will hold (narrow tempo bands: one folder each unless it's big), by size or as `shares`
+    says, one a band in tempo order, with a tenth to spare. A tempo band keeps its
     own folder from band_min candidates (TEMPO_BAND_MIN; less in a library-scaled build)."""
     n = len(P)
     k0 = int(min(kmax, max(kmin, round(n / kdiv))))
     groups = []
-    for idx in _tempo_band_groups(bpms, edges, TEMPO_BAND_MIN if band_min is None else band_min):
+    for z, idx in enumerate(_tempo_band_groups(bpms, edges, TEMPO_BAND_MIN if band_min is None else band_min)):
         nb = len(idx)
         if files and per_folder:
-            kb = max(1, min(int(np.ceil(files * nb / n / per_folder)), nb // max(floor, 1)))
+            hold = files * nb / n if shares is None else 1.1 * shares[z]
+            kb = max(1, min(int(np.ceil(hold / per_folder)), nb // max(floor, 1)))
         else:
             kb = max(1, min(int(round(k0 * nb / n)), nb // max(floor, 1)))
         if kb <= 1:
@@ -476,6 +534,21 @@ def _cluster_by_tempo(P, bpms, edges, floor, kmax=30, kmin=8, kdiv=800, files=No
         sub, _ = _cluster(P[idx], kmax=kb, kmin=kb, kdiv=1, init=init)
         groups.extend([[idx[i] for i in g] for g in sub])
     return groups, k0
+
+
+def _by_rating(ids, want, rec, pick):
+    """`want` of ids (indices into rec), a rating at a time: pick(ids, n) chooses among the files
+    of one rating. Each rating keeps its own files of the previous build first, so a rebuild with
+    the same ratings picks the same files. With no 3s or 2s it's pick(ids, want)."""
+    ranks = sorted({_rating_rank(rec[i]) for i in ids})
+    if len(ranks) < 2:
+        return pick(ids, want)
+    got: list = []
+    for rank in ranks:
+        some = [i for i in ids if _rating_rank(rec[i]) == rank]
+        if len(got) < want:
+            got += pick(some, min(want - len(got), len(some)))
+    return got
 
 
 def _spread_keep(P, want, inc=None, cost=None):
@@ -557,19 +630,38 @@ def _allocs_for_incumbents(allocs, clusters, rec, sizes, floor, ceil, keep_bands
 
 def _medoid_cost(i, centre, rec, P):
     return (float(np.linalg.norm(P[i] - centre)) - 0.03 * (rec[i]["sup"] - 1)
-            - QUAL_WEIGHT * rec[i]["qual"] - FAVOR_WEIGHT * rec[i]["fav"])
+            - QUAL_WEIGHT * rec[i]["qual"] - FAVOR_WEIGHT * rec[i]["fav"]
+            - CHANCE_WEIGHT * rec[i].get("chance", 0.0))
+
+
+def _shortlist(ids, want, rec):
+    """The unrated files of ids a folder chooses `want` from: the likeliest SHORTLIST a place, and
+    the previous build's among the likeliest STAY_ON_LIST (all of them when it followed the same
+    ratings: `settled`), with those as likely as the last one. All of ids where there are no
+    chances (curate/taste.py), or when they're rated: a rating isn't a guess."""
+    if any(rec[i].get("chance") is None or rec[i].get("level") for i in ids):
+        return ids
+    chance = sorted((rec[i]["chance"] for i in ids), reverse=True)
+    new, old = (chance[min(len(ids), max(1, int(np.ceil(k * want)))) - 1] - SAME_CHANCE
+                for k in (SHORTLIST, STAY_ON_LIST))
+    return [i for i in ids if rec[i].get("settled") or rec[i]["chance"] >= (old if rec[i].get("incumbent") else new)]
 
 
 def _stable_pick(idxs, want, rec, P, stable=True):
     """`want` files of idxs by _spread_keep, nudged toward corroborated, higher-quality and
-    favored sources; the previous build's files ("incumbent") first when `stable`."""
+    favored sources; the previous build's files ("incumbent") first when `stable`. The files you
+    rated 3 come before those, and the ones you rated 2 only fill what the others leave
+    (_by_rating). Where your ratings give chances, the unrated ones come off a _shortlist."""
     pool = [i for i in idxs if rec[i]["clip"] == 0] or list(idxs)
     if want <= 0:
         return []
-    Q = P[pool]
-    inc = [bool(rec[i].get("incumbent")) for i in pool] if stable else None
-    pos = _spread_keep(Q, want, inc, cost=lambda p, centre: _medoid_cost(pool[p], centre, rec, P))
-    return [pool[p] for p in pos]
+
+    def pick(ids, n):
+        ids = _shortlist(ids, n, rec)
+        inc = [bool(rec[i].get("incumbent")) for i in ids] if stable else None
+        pos = _spread_keep(P[ids], n, inc, cost=lambda p, centre: _medoid_cost(ids[p], centre, rec, P))
+        return [ids[p] for p in pos]
+    return _by_rating(pool, want, rec, pick)
 
 
 def _cluster(P, kmax=30, kmin=8, kdiv=800, init=None):

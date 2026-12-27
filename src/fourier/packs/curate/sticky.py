@@ -50,6 +50,13 @@ def _previous_families(category):
     return out
 
 
+def _previous_ratings(category) -> dict:
+    """The category in the latest archived build: its `ratings` and `pool`, the hashes of the
+    ratings it followed and of the files they chose among, if it did, and a scaled `budget`."""
+    _previous_families(category)                     # loads the archived build once
+    return ((_PREV_FAMS["doc"] or {}).get("categories") or {}).get(category) or {}
+
+
 def _moved_paths() -> dict:
     """{old path: where it is now} for the samples an older version's library walk found
     moved (the missing_files rows' moved_to), a chain of moves followed to its end. Empty

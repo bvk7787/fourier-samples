@@ -40,7 +40,7 @@ _SAMPLE = {
     "id": Sample.id, "rel_path": Sample.rel_path, "path": Sample.path, "filename": Sample.filename,
     "file_hash": Sample.file_hash, "file_format": Sample.file_format, "duration_s": Sample.duration_s,
     "sample_rate": Sample.sample_rate, "acid_bpm": Sample.acid_bpm, "acid_beats": Sample.acid_beats,
-    "root_note": Sample.root_note,
+    "root_note": Sample.root_note, "rex_bpm": Sample.rex_bpm,
 }
 # list fields -> the JSON column they read (canonical reads both of Sononym's)
 LIST_FIELDS = {"classes": "sononym_meta.classes", "categories": "sononym_meta.categories",
@@ -75,7 +75,7 @@ FIELDS = (*_SAMPLE, *LIST_FIELDS, *_SONONYM, *_FEATURES)
 HOME_FIELDS = ("id", "rel_path", "path", "filename", "categories", "classes", "ableton_tags",
                "harmonicity", "chroma_concentration", "n_events", "duration_s", "file_hash",
                "bpm", "tempo_bpm", "onset_rate_hz", "canonical",
-               "acid_bpm", "acid_beats", "own_root_midi")     # routing: compute_homes, fourier why
+               "acid_bpm", "acid_beats", "rex_bpm", "own_root_midi")     # routing: compute_homes, fourier why
 CANDIDATE_FIELDS = (
     "id", "rel_path", "path", "filename", "file_hash", "file_format", "duration_s", "ableton_tags",
     "sample_rate", "brightness", "noisiness", "harmonicity", "crest_factor", "base_note",
@@ -83,7 +83,7 @@ CANDIDATE_FIELDS = (
     "attack_time_ms", "decay_time_ms", "sub_weight", "is_clipped", "tempo_bpm", "bpm_reliable",
     "onset_rate_hz", "chroma_concentration", "spectral_flatness_mean", "rms_mean",
     "dc_offset_ratio", "n_events", "event_regularity", "event_echo", "canonical",
-    "acid_bpm", "acid_beats", "root_note", "own_root_midi",
+    "acid_bpm", "acid_beats", "root_note", "rex_bpm", "own_root_midi",
 )                                                     # selection: a category's candidates
 
 _RAW = "_raw_"              # + classes / categories / tags: the JSON lists fetch() reads

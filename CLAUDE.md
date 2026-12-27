@@ -49,8 +49,8 @@ step in `homes.py` (`_STEP_OF`) that records itself with `say`, under its own id
 | Path | What it holds |
 |------|---------------|
 | `src/fourier/cli/` | One module per command group. `_app.py` is the root group; `setup.py` is setup, demo and doctor. |
-| `src/fourier/packs/` | Curation and everything after it: curate, curate_config, rules, tempo, naming, sets, mpc (MPC program kits), verify, why, releases, render, device_lock, ratings, squid and squid_scenes. |
-| `src/fourier/packs/curate/` | Curation, one module per stage: notes, audio, fetch, reach, guards, homes, families, copies, sticky, gate, category, parallel. |
+| `src/fourier/packs/` | Curation and everything after it: curate, curate_config, rules, tempo, naming, sets, mpc (MPC program kits), verify, why, releases, render, device_lock, ratings, squid and squid_scenes; samples_ii (the Samples II's kits, from a recipe, never the master) and take_rules (which recorded takes match). |
+| `src/fourier/packs/curate/` | Curation, one module per stage: notes, audio, fetch, reach, guards, homes, families, copies, sticky, gate, taste, category, parallel. |
 | `src/fourier/metadata/` | The providers (sononym, ableton), name words (`names.py`), the resolver and the rows curation reads. |
 | `src/fourier/ingest/`, `analysis/`, `db/`, `devices/` | The scan (and `ingest/survey.py`, the file count setup and doctor make), the analysis, the database and its migrations, device profiles and export. For the Squid Salmple: `devices/squid_facts.py` holds its stick layout and counts, `devices/squid_meta.py` reads and writes its `busy` chunk, A/B-tested against SquidManager, `devices/squid_check.py` models its loader, `packs/squid.py` writes its bank sets and `packs/squid_scenes.py` picks its scenes and keeps them in the scenes lock. |
 | `src/fourier/settings.py`, `layers.py`, `knobs.py`, `places.py`, `platforms.py`, `digest.py` | Settings, config layers, knobs, paths, OS differences, a file's md5. |
@@ -131,7 +131,7 @@ from frozen copies and compares it exactly. The suite never reads the machine it
 fourier setup && fourier doctor          # config and the CLAP model; then what's ready
 fourier build [--dry-run | --resume]     # scan, analyze, build into <master>.next, verify, swap
 fourier why "<name>"                     # where a sample landed, or why it was left out
-fourier review rate "<name>" keep|drop|misfiled [--to CATEGORY]
+fourier review rate "<name>" 4|3|2|1|misfiled [--to CATEGORY]
 fourier publish --notes "..."            # releases/vN
 fourier render <device> --release vN     # a device folder; locks its paths
 fourier sync <device> <volume>           # an SD-card device

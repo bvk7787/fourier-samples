@@ -41,17 +41,17 @@ from ..rules import (
 from ...analysis.librosa_features import _MAX_DURATION_S as ANALYSIS_SECONDS
 
 from . import prompts
-from ..tempo import _bpm_named, _fold_in_range, _fold_keeps_beats, _fold_tempo, _mostly_silent
-from .notes import _name_root_pc, _pack_key2, _retune_shift, _sibling_key
+from ..tempo import _bpm_named, _fold_in_range, _fold_keeps_beats, _fold_tempo, _mostly_silent, _stated_in_name
+from .notes import _name_root_pc, _pack_key2, _rating_rank, _retune_shift, _sibling_key
 from .audio import _export_policy, _process_audio
 from .fetch import _name_override_rule, _phrase_named
-from .reach import _misfiled_index, _rating_reach
+from .reach import _levels, _misfiled_index, _rating_reach
 from .guards import (
     _chain_guard_mode, _folder_note_rms, _is_mislabeled_loop, _is_sample_chain, _loop_guard_mode,
     _note_window, _quiet_release, _window_note)
 from .homes import (
     KIT_CATS, _acoustic_name_label, _band_of, _has_drum_tag, _in_loop_folder, _is_phrase)
-from .families import _spread_keep
+from .families import _by_rating, _spread_keep
 from .copies import _content_key, _grooves_apart, _prune_near_dups, _recordings_apart
 from .sticky import _previous_families
 
@@ -110,11 +110,19 @@ def _cap_instrument_packs(rec, emb_n, pattern=INSTRUMENT_PACKS, cap=INSTRUMENT_C
     out = []
     for pack, recs in by_pack.items():
         if pattern.search(pack) and len(recs) > cap:
-            P = np.stack([emb_n[r["row"]] for r in recs])
-            out.extend(recs[p] for p in sorted(_spread_keep(P, cap, [bool(r.get("incumbent")) for r in recs])))
+            out.extend(recs[p] for p in sorted(_spread_cap(recs, emb_n, cap)))
         else:
             out.extend(recs)
     return out
+
+
+def _spread_cap(recs, emb_n, cap):
+    """Positions of `cap` CLAP-spread records: the ones rated 3 first and 2 last, each with the
+    previous build's files first."""
+    def pick(ids, n):
+        P = np.stack([emb_n[recs[p]["row"]] for p in ids])
+        return [ids[q] for q in _spread_keep(P, n, [bool(recs[p].get("incumbent")) for p in ids])]
+    return _by_rating(list(range(len(recs))), cap, recs, pick)
 
 
 def _cap_vendor_share(rec, emb_n, max_share, min_vendors=3, keep=0):
@@ -149,7 +157,8 @@ def _cap_vendor_share(rec, emb_n, max_share, min_vendors=3, keep=0):
         else:
             # the previous build's files first, then a seeded draw
             perm = rng.permutation(len(rs))
-            order = sorted(range(len(rs)), key=lambda q: (not rs[perm[q]].get("incumbent"), q))
+            order = sorted(range(len(rs)), key=lambda q: (_rating_rank(rs[perm[q]]),
+                                                          not rs[perm[q]].get("incumbent"), q))
             keep_i = sorted(perm[q] for q in order[:max(1, target)])
             out.extend(rs[i] for i in keep_i)
     if len(out) < keep:
@@ -162,7 +171,7 @@ def _keep_best(rec, kept, keep):
     previous build's files first, then quality, then id), in rec's order."""
     have = {id(r) for r in kept}
     rest = sorted((r for r in rec if id(r) not in have),
-                  key=lambda r: (not r.get("incumbent"), -r["qual"], r["id"]))
+                  key=lambda r: (_rating_rank(r), not r.get("incumbent"), -r["qual"], r["id"]))
     have |= {id(r) for r in rest[:keep - len(kept)]}
     return [r for r in rec if id(r) in have]
 
@@ -186,8 +195,7 @@ def _cap_group_spread(rec, emb_n, keyfn, cap):
     for idx in groups.values():
         if len(idx) <= cap:
             continue
-        P = np.stack([emb_n[rec[j]["row"]] for j in idx])
-        keep = {idx[p] for p in _spread_keep(P, cap, [bool(rec[j].get("incumbent")) for j in idx])}
+        keep = {idx[p] for p in _spread_cap([rec[j] for j in idx], emb_n, cap)}
         drop.update(j for j in idx if j not in keep)
     return [r for j, r in enumerate(rec) if j not in drop]
 
@@ -361,11 +369,14 @@ def _mkrec(r, pack, rel, category, support, id2row):
         _nf = CATEGORIES[category].get("no_fold")
         if _nf and _bpm and _fold and _fold > _bpm and _nf.search(rel) and not FOLD_ANYWAY_RE.search(rel):
             _fold = _bpm                  # a slow groove from a non-breakbeat style stays slow
-        if _bsrc == "name" and _bpm and _fold and _fold != _bpm and not (
-                _fold > _bpm and FOLD_ANYWAY_RE.search(rel)):
-            # a tempo the filename states is where the loop goes: a "182bpm" dnb loop isn't
-            # halved to 91, a "65bpm" groove isn't doubled to 130; only a half-time break
-            # from a jungle / dnb / breaks path still doubles (86 -> 172)
+        stated = _bsrc in ("folder", "rex") or (_bsrc == "name" and _stated_in_name(rel, _bpm))
+        if _bpm and _fold and _fold != _bpm and (stated or (_bsrc == "name" and not (
+                _fold > _bpm and FOLD_ANYWAY_RE.search(rel)))):
+            # a tempo the file, its folder or its REX2 file states is where the loop goes: folding only
+            # bounds a detected tempo's half or double misread. A "182bpm" dnb loop isn't
+            # halved to 91, and an "83bpm" break isn't doubled to 166, whatever its path says.
+            # A bare number ("_087", maybe a take) keeps the old rule: it doubles only on a
+            # jungle / dnb / breaks path (86 -> 172)
             _fold = _bpm
         _fold = _fold_in_range(_bpm, _fold)
         if not _fold_keeps_beats(r.duration_s, _bpm, _fold):
@@ -374,7 +385,7 @@ def _mkrec(r, pack, rel, category, support, id2row):
         _fold = None
         _bpm, _bsrc = _resolve.oneshot_tempo(r).value, None
     d = dict(
-        id=r.id, path=r.path, pack=pack, fmt=(r.file_format or "").lower(), clip=int(r.is_clipped or 0),
+        id=r.id, path=r.path, fhash=r.file_hash, pack=pack, fmt=(r.file_format or "").lower(), clip=int(r.is_clipped or 0),
         br=_g(r.brightness, .5), atk=_g(r.attack_time_ms, 20.), dec=_g(r.decay_time_ms, 350.),
         sub=_g(r.sub_weight, 0.), noi=_g(r.noisiness, .3), har=_g(r.harmonicity, .7),
         cr=_g(r.crest_factor, 4.3), tune=tune, dur=r.duration_s,
@@ -1191,13 +1202,15 @@ def _out_as_silent(g: _Gate, r) -> bool:
 
 def _copy_of_seen(g: _Gate, r, pack) -> bool:
     """A byte copy or content twin of a row already in the pool is out; otherwise the row's
-    hash and content key are marked seen (and its pack, if a nameable vendor's)."""
+    hash and content key are marked seen (and its pack, if a nameable vendor's). A file rated
+    Keep here is never out as a copy: two Keeps on one recording both stay."""
     stats, seen_hash, seen_ck = g.stats, g.seen_hash, g.seen_ck
-    if r.file_hash and r.file_hash in seen_hash:
+    kept = g.category is not None and (g.pins or {}).get(r.path) == g.category
+    if r.file_hash and r.file_hash in seen_hash and not kept:
         _twin(r, seen_hash, stats, g.out)
         return True
     ck = _content_key(pack, r.filename, r.duration_s)
-    if ck in seen_ck:
+    if ck in seen_ck and not kept:
         stats["twins"] += 1
         g.out(r, "twins")
         return True
@@ -1227,7 +1240,9 @@ def _settle_pool(g: _Gate) -> None:
     # the previous build's files win the spread caps and near-dup ties (_spread_keep)
     _prev = _previous_families(category) if category else {}
     _prev_fam = {src: fam for fam, srcs in _prev.items() for src in srcs}
+    level = _levels()
     for d in rec:
+        d["level"] = level(d["path"], d.get("fhash"), d.get("dur")) if level else None
         d["incumbent"] = d["path"] in _prev_fam
         d["prev_family"] = _prev_fam.get(d["path"])
 

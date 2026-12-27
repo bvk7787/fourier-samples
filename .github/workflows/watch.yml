@@ -1,0 +1,44 @@
+name: Watch
+
+# After each CI and Full run, and hourly: a job GitHub never found a machine for runs again, and
+# anything else that failed on main opens or updates one "CI failing on main" issue
+# (scripts/ci_watch.py). It always runs main's own copy, never a pull request's code.
+on:
+  workflow_run:
+    workflows: [CI, Full]
+    types: [completed]
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  watch:
+    name: watch
+    if: >-
+      ${{ !github.event.repository.private && github.ref == 'refs/heads/main'
+      && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'failure'
+      || (github.event.workflow_run.conclusion == 'cancelled' && github.event.workflow_run.head_branch == 'main')) }}
+    concurrency:              # on the job: a run that skips it takes no place in the queue
+      group: watch
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write          # run a dropped job again
+      checks: read            # tell a job past its time limit from a cancelled one
+      issues: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: main
+      - name: Retry what was dropped, report what failed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: python3 scripts/ci_watch.py
