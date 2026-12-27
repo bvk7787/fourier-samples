@@ -1,0 +1,377 @@
+"""The SoundForce Samples II's kits: one folder of recorded takes a kit, built from your recipe.
+
+The module has 5 channels, no velocity and one button that steps through the stick's folders in
+name order, so a folder is a kit and a channel is a set of takes of one drum, for its
+multi_sample_locked mode (a shuffled order that plays every take before any repeats). A kit
+needs real repeated hits, more of them than the master keeps of any drum, so its takes come
+straight from the library (only read) and never from the master, a release or curation.
+
+The recipe, ~/.config/fourier/samples_ii_kits.yaml (or that name in a $FOURIER_DEVICES folder),
+is yours alone: it names your packs, so the package ships none (docs/usage.md has an example):
+
+    kits:                               # in stick order: 01_DUSTY, 02_...
+      - name: DUSTY                     # 1 to 16 capitals, digits or dashes
+        beat: boom bap, 88              # a note for you
+        kick: Acme/Tape Kit/Kick mf*.wav        # a file pattern under a library folder
+        snare: [Acme/Tape Kit/Snare A*.wav,     # a list: the first with enough matching takes
+                Acme/Tape Kit/Snare B*.wav]     # wins, and two sources are never mixed
+        hat: {file: Acme/Long/Hats.wav, within: 16, time: [0, 24], spacing: [.25, 1]}
+        open: {file: Acme/Long/Hats.wav, within: 14, spacing: [1.8, 5]}     # one long recording
+        ride: Acme/Tape Kit/Ride*.wav
+        # snare_rules: false            # skips the snare's pitch and ring rules, for a kit you
+        #                               # approved without them
+
+A file pattern leaves out "name 17-1.wav", the copies some hosts make of "name 17.wav". A long
+recording's keys are take_rules.find_hits's. take_rules picks each piece's takes and shapes
+them; here each piece gets one gain (KICK_DB, SNARE_DB, and the cymbals by how loud they sound
+under the snare) and each kit one trim to KIT_DB, so kits swap without a jump. A kit that
+breaks a rule stops the render with the reason, and the previous render stays.
+
+The kits lock, <lock folder>/samples_ii.kits.json beside the device path locks, records every
+take by its library path, content hash and place in the file, so a kit you know keeps its takes
+when the library grows or a rule changes. A render reads it and, once in place, saves it. A
+piece is picked again, and the render says so, when a take's file changed or left the library,
+or its source in the recipe did.
+
+The render is copied by hand (load: copy): the maker's Samples II Manager packs the folders on
+the computer first, so nothing here syncs a stick or writes settings.txt.
+"""
+from __future__ import annotations
+
+import glob
+import hashlib
+import json
+import os
+import re
+import shutil
+import time
+from pathlib import Path
+
+import numpy as np
+import soundfile as sf
+import yaml
+
+from .. import places
+from ..devices.loader import USER_DEVICES_DIR, user_devices_dirs
+from . import take_rules as R
+from .mpc import content_hash
+from .take_rules import PIECES, SR, Take
+
+RECIPE = "samples_ii_kits.yaml"
+LOCK_VERSION = 1
+KIT_KEYS = {"name", "beat", "snare_rules", *PIECES}
+SOURCE_KEYS = {"file", "within", "time", "spacing"}
+MAX_KITS = 49                   # the folders the module steps through, beside the root
+PATH_MAX = 50                   # folder and file name together (v1.5 manual, PDF p.8)
+COPY = re.compile(r"\d-\d+\.wav$", re.I)        # "name 17-1.wav", a copy of "name 17.wav"
+
+KICK_DB, SNARE_DB = -17.0, -18.0        # dBFS RMS over a hit's first 120 ms, before the kit's trim
+UNDER_SNARE = {"hat": -12.0, "open": -11.0, "ride": -13.0}      # dB under it, K-weighted
+KIT_DB = -22.0                  # every kit's trim: K-weighted, HITS a bar at BPM
+HITS = {"kick": 2.5, "snare": 2, "hat": 8, "open": .25, "ride": 0}
+BPM = 165
+KICK_LOW = 3.0                  # dB a kick's low end must be over the rest of it
+ONSET_MS = 2.0
+
+
+class RecipeError(ValueError):
+    """The recipe can't be used as it is."""
+
+
+# --- the recipe -----------------------------------------------------------------------------
+
+def recipe_places() -> list[Path]:
+    """Where your recipe is looked for, in the order they win, as device profiles are."""
+    dirs = user_devices_dirs()
+    default = USER_DEVICES_DIR.expanduser()
+    return [d.parent / RECIPE if d == default else d / RECIPE for d in dirs]
+
+
+def recipe_path() -> Path:
+    found = next((p for p in recipe_places() if p.is_file()), None)
+    if found:
+        return found
+    want = next(iter(recipe_places()[-1:]), USER_DEVICES_DIR.parent / RECIPE)
+    raise RecipeError(f"no kits to build: write a recipe in {want} (docs/usage.md, "
+                      f"\"Samples II kits\", has an example)")
+
+
+def _check_source(where: str, src) -> None:
+    if isinstance(src, str) and src.strip():
+        return
+    if not isinstance(src, dict) or not isinstance(src.get("file"), str) or set(src) - SOURCE_KEYS:
+        raise RecipeError(f"{where}: a file pattern, or {{{', '.join(sorted(SOURCE_KEYS))}}}")
+    number = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
+    if not number(src.get("within", 6)):
+        raise RecipeError(f"{where}: within: a number of dB")
+    for k in ("time", "spacing"):
+        v = src.get(k, [0, 1])
+        if not (isinstance(v, list) and len(v) == 2 and all(map(number, v)) and 0 <= v[0] < v[1]):
+            raise RecipeError(f"{where}: {k}: [from, to] in seconds")
+
+
+def load_recipe(path=None) -> dict[str, dict]:
+    """{kit name: its recipe}, in stick order; raises RecipeError with one line saying what's
+    wrong and where."""
+    path = Path(path) if path else recipe_path()
+    try:
+        doc = yaml.safe_load(path.read_text())
+    except OSError as e:
+        raise RecipeError(f"{path}: {e}") from None
+    except yaml.YAMLError as e:
+        mark = getattr(e, "problem_mark", None)
+        raise RecipeError(f"{path}{f': line {mark.line + 1}' if mark else ''}: "
+                          f"{getattr(e, 'problem', None) or e}") from None
+    kits = doc.get("kits") if isinstance(doc, dict) else None
+    if not isinstance(kits, list) or not kits:
+        raise RecipeError(f"{path}: give a list of kits")
+    if len(kits) > MAX_KITS:
+        raise RecipeError(f"{path}: {len(kits)} kits; the module steps through {MAX_KITS} folders")
+    out: dict[str, dict] = {}
+    for kit in kits:
+        name = kit.get("name") if isinstance(kit, dict) else None
+        if not isinstance(name, str) or not re.fullmatch(r"[A-Z0-9][A-Z0-9-]{0,15}", name):
+            raise RecipeError(f"{path}: kit name {name!r}: 1 to 16 capitals, digits or dashes")
+        where = f"{path}: {name}"
+        if name in out:
+            raise RecipeError(f"{where}: two kits have this name")
+        if odd := sorted(set(kit) - KIT_KEYS):
+            raise RecipeError(f"{where}: unknown {', '.join(odd)}")
+        if gone := [p for p in PIECES if p not in kit]:
+            raise RecipeError(f"{where}: no {', '.join(gone)}")
+        if not isinstance(kit.get("snare_rules", True), bool):
+            raise RecipeError(f"{where}: snare_rules: true or false")
+        for p in PIECES:
+            if kit[p] == []:
+                raise RecipeError(f"{where}: {p}: no source")
+            for src in _sources(kit[p]):
+                _check_source(f"{where}: {p}", src)
+        out[name] = kit
+    return out
+
+
+def _sources(value) -> list:
+    return value if isinstance(value, list) else [value]
+
+
+def folder_names(kits) -> dict[str, str]:
+    """{kit: its folder}, numbered in the recipe's order: "01_DUSTY"."""
+    return {name: f"{i:02d}_{name}" for i, name in enumerate(kits, 1)}
+
+
+# --- the kits lock --------------------------------------------------------------------------
+
+def lock_path(device_id: str, lock_dir=None) -> Path:
+    return Path(lock_dir or places.lock_dir()) / f"{device_id}.kits.json"
+
+
+def load_lock(device_id: str, lock_dir=None) -> dict[str, dict]:
+    """{kit: {piece: {source, side, takes: [{file, hash, at, length}]}}}, or {} with no lock."""
+    p = lock_path(device_id, lock_dir)
+    if not p.exists():
+        return {}
+    try:
+        doc = json.loads(p.read_text())
+    except ValueError:
+        doc = None
+    if not isinstance(doc, dict) or doc.get("fourier_kits_lock") != LOCK_VERSION:
+        raise RuntimeError(f"{p} isn't a kits lock this Fourier reads: move it aside, and the next "
+                           f"render picks every kit's takes afresh")
+    return doc["kits"]
+
+
+def save_lock(device_id: str, kits: dict, lock_dir=None) -> Path:
+    p = lock_path(device_id, lock_dir)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(dict(fourier_kits_lock=LOCK_VERSION, device=device_id, kits=kits,
+                                   updated=time.strftime("%Y-%m-%dT%H:%M:%S")),
+                              indent=1, sort_keys=True))
+    os.replace(tmp, p)
+    return p
+
+
+def _source_id(value) -> str:
+    """A piece's sources in the recipe, as the lock compares them."""
+    return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()[:16]
+
+
+def _locked(rec: dict, value, roots) -> tuple[list[Take] | None, str]:
+    """A locked piece's takes, or None and why it's picked again."""
+    if rec.get("source") != _source_id(value):
+        return None, "its source in the recipe changed"
+    out = []
+    for t in rec["takes"]:
+        path = next((q for r in roots if os.path.isfile(q := os.path.join(r, t["file"]))), None)
+        if path is None:
+            return None, f"{t['file']} is gone"
+        if content_hash(path) != t["hash"]:
+            return None, f"{t['file']} changed"
+        out.append(Take(path, t["at"], t["length"]))
+    return out, ""
+
+
+# --- one kit --------------------------------------------------------------------------------
+
+def _pool(src, piece: str, roots) -> list[Take]:
+    """The hits a source holds, in the first library folder that has any."""
+    for root in roots:
+        if isinstance(src, str):
+            found = sorted(glob.glob(os.path.join(glob.escape(str(root)), src), recursive=True))
+            if got := [Take(p) for p in found if os.path.isfile(p) and not COPY.search(p)]:
+                return got
+        elif os.path.isfile(p := os.path.join(root, src["file"])):
+            return R.find_hits(p, piece, **{k: v for k, v in src.items() if k != "file"})
+    return []
+
+
+def _piece(kit: dict, piece: str, roots, rec: dict | None):
+    """(its takes shaped, the side they were read from, why it can't be used or None, notes)."""
+    strict, notes = kit.get("snare_rules", True), []
+    if rec:
+        takes, why = _locked(rec, kit[piece], roots)
+        if takes:
+            R.load(takes, piece, rec["side"])
+            R.shorten(takes, piece, strict)
+            return takes, rec["side"], None, notes      # a kit you know: the rules had their say
+        notes.append(f"{piece}: picked again, {why}")
+    best: list[Take] = []
+    side: int | None = None
+    problem: str | None = "no file matches its source"
+    for src in _sources(kit[piece]):        # the first source that holds a set wins
+        pool = _pool(src, piece, roots)
+        if not pool:
+            continue
+        s = R.load(pool, piece)
+        got, _said = R.choose(pool, piece, strict)
+        R.shorten(got, piece, strict)
+        wrong = _problem(piece, got)
+        if wrong is None or len(got) > len(best) or not best:
+            best, side, problem = got, s, wrong
+        if wrong is None:
+            break
+    return best, side, problem, notes
+
+
+def _problem(piece: str, takes: list[Take]) -> str | None:
+    least = R.TAKES[piece][1]
+    if len(takes) < least:
+        return f"{len(takes)} matching take{'' if len(takes) == 1 else 's'}, it needs {least}"
+    if piece == "kick":
+        if (longest := max(R.ring(t.audio) for t in takes)) > R.RING["kick"][0] + .01:
+            return f"rings {longest:.2f} s, {R.RING['kick'][0]:.2f} at most"
+        if (low := float(np.median([R.low_end(t.audio) for t in takes]))) < KICK_LOW:
+            return f"too little low end ({low:.1f} dB, {KICK_LOW:g} at least)"
+    return None
+
+
+def _gains(sets: dict[str, list[Take]]) -> dict[str, float]:
+    """dB for each piece: one gain a piece, then the kit's trim on all of them."""
+    mid = lambda p, f: float(np.median([f(t.audio) for t in sets[p]]))
+    heard = lambda m: R.level(R.weighted(m))
+    peak = lambda p: float(R.db(max(np.abs(t.audio).max() for t in sets[p])))
+    top = R.CEILING_DB + R.LIMIT_MAX
+    gain = {"kick": KICK_DB - mid("kick", R.level), "snare": SNARE_DB - mid("snare", R.level)}
+    snare = mid("snare", heard) + gain["snare"]
+    for p, under in UNDER_SNARE.items():
+        gain[p] = snare + under - mid(p, heard)
+    gain["snare"] -= max(0.0, peak("snare") + gain["snare"] - top)      # a side stick: all attack
+    energy = sum(HITS[p] * np.median([(R.weighted(t.audio) ** 2).sum() for t in sets[p]])
+                 * 10 ** (gain[p] / 10) for p in PIECES) / (4 * 60 / BPM * SR)
+    trim = KIT_DB - 10 * np.log10(energy)
+    trim -= max(0.0, max(peak(p) + gain[p] for p in PIECES) + trim - top)
+    return {p: g + float(trim) for p, g in gain.items()}
+
+
+def build_kit(name: str, kit: dict, roots, dest: Path, rec: dict | None = None):
+    """One kit's files into dest. Returns (its lock record, notes, problems); with a problem
+    nothing is written."""
+    sets, record, notes, problems = {}, {}, [], []
+    for piece in PIECES:
+        takes, side, why, said = _piece(kit, piece, roots, (rec or {}).get(piece))
+        notes += said
+        if why:
+            problems.append(f"{name}: {piece}: {why}")
+            continue
+        sets[piece] = takes
+        rel = lambda p: next(os.path.relpath(p, r) for r in roots
+                             if os.path.commonpath([str(r), p]) == str(r))
+        record[piece] = dict(source=_source_id(kit[piece]), side=side,
+                             takes=[dict(file=rel(t.path), hash=content_hash(t.path), at=t.at,
+                                         length=t.length) for t in takes])
+    if problems:
+        return record, notes, problems
+    gain = _gains(sets)
+    dest.mkdir(parents=True)
+    for ch, piece in enumerate(PIECES, 1):
+        for i, t in enumerate(sets[piece], 1):
+            y, _over = R.limit(t.audio * 10 ** (gain[piece] / 20))
+            sf.write(str(dest / f"{ch}_{i:02d}_{piece}.wav"), y, SR, subtype="PCM_16")
+    return record, notes, problems
+
+
+def kit_problems(folder: Path) -> list[str]:
+    """What the module couldn't play in a kit folder, read back from its files."""
+    out, files = [], sorted(folder.glob("*.wav"))
+    if gone := [str(c) for c in range(1, 6) if not any(f.name.startswith(f"{c}_") for f in files)]:
+        out.append(f"no file for channel {', '.join(gone)}")
+    for f in files:
+        info = sf.info(str(f))
+        if (info.channels, info.samplerate, info.subtype) != (1, SR, "PCM_16"):
+            out.append(f"{f.name}: {info.channels} channels, {info.samplerate} Hz, {info.subtype}")
+        m = np.abs(sf.read(str(f), always_2d=True)[0][:, 0])
+        start = float(np.argmax(m > .1 * m[: int(.15 * SR)].max())) / SR * 1000
+        if start > ONSET_MS:
+            out.append(f"{f.name}: the hit starts {start:.1f} ms in")
+        if len(f"{folder.name}/{f.name}") > PATH_MAX:
+            out.append(f"{f.name}: its path is over {PATH_MAX} characters")
+    return out
+
+
+# --- the render -----------------------------------------------------------------------------
+
+def render(device, out_dir, log=print, lock_dir=None, recipe=None) -> dict:
+    """Every kit of the recipe into out_dir, put in place only when all of them passed; then
+    the kits lock is saved. The summary dict a render returns."""
+    from .render import (_check_out_dir, put_render_in_place, start_render_folder,
+                         write_render_marker)
+    kits = load_recipe(recipe)
+    roots = [str(r) for r in places.library_roots() if Path(r).is_dir()]
+    if not roots:
+        raise RuntimeError("no library folder to read the kits' takes from: fourier.toml's library "
+                           "folders are missing or not mounted")
+    old = load_lock(device.device_id, lock_dir)
+    base = device.render_folder(out_dir)
+    for r in roots:
+        _check_out_dir(base, Path(r))
+    stage = start_render_folder(base, device.device_id, log)
+    lock, bad, files = dict(old), [], 0
+    try:
+        for name, folder in folder_names(kits).items():
+            rec, notes, problems = build_kit(name, kits[name], roots, stage / folder, old.get(name))
+            if not problems:
+                problems = [f"{name}: {p}" for p in kit_problems(stage / folder)]
+                lock[name] = rec
+                n = len(list((stage / folder).glob("*.wav")))
+                files += n
+                log(f"  {folder}: {n} takes{'' if notes or name not in old else ', as locked'}")
+            for line in notes:
+                log(f"    {line}")
+            bad += problems
+        if bad:
+            raise RuntimeError("the kits weren't rendered, and the previous render stays: "
+                               + "; ".join(bad))
+        write_render_marker(stage, device.device_id, kits=list(kits))
+        saved: list[Path] = []
+        put_render_in_place(stage, base, moved=lambda: saved.append(
+            save_lock(device.device_id, lock, lock_dir)))
+    except BaseException:
+        shutil.rmtree(stage, ignore_errors=True)
+        raise
+    mb = sum(p.stat().st_size for p in base.rglob("*.wav")) / 2 ** 20
+    log(f"  kits lock: {len(lock)} kit{'' if len(lock) == 1 else 's'} -> {saved[0]}")
+    log(f"DONE {device.device_id}: {len(kits)} kits, {files} takes, {mb:.1f} MB -> {base}. Pack the "
+        f"folders in Samples II Manager with every channel on multi_sample_locked and channel 4 "
+        f"muted by channel 3, then copy them to the stick.")
+    return dict(device=device.device_id, files=files, mb=round(mb, 1), skipped=0, failed=0,
+                missing=0, out=str(base), kits=len(kits), replaced=True)

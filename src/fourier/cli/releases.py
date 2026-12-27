@@ -55,6 +55,7 @@ def render(device_id, master_dir, release, out_dir, max_mb, check, card_dir, dry
       fourier render m8_tracker --dry-run         # what it would change on the device
       fourier render m8_tracker --check           # on-card paths vs the path-length limit
       fourier render digitakt_2 --release v2 --new-only   # and v2's new files on their own
+      fourier render samples_ii                   # its kits, from your recipe
     """
     from ..places import releases_root
 
@@ -68,6 +69,8 @@ def render(device_id, master_dir, release, out_dir, max_mb, check, card_dir, dry
         if copies:
             raise click.UsageError(f"--new-only lists the paths a release adds to a device's "
                                    f"path lock, and {device_id} copies its samples in and keeps none")
+    _kits_only(device_id, {"--from": master_dir, "--release": release, "--max-mb": max_mb,
+                           "--check": check, "--card-dir": card_dir, "--dry-run": dry_run})
     again = _render_cmd(device_id, release, None if release else master_dir, out_dir, max_mb,
                         new_only)
     if check or dry_run:            # reads only
@@ -107,9 +110,10 @@ def render(device_id, master_dir, release, out_dir, max_mb, check, card_dir, dry
         new_base = dev.render_folder(new_dir) if new_dir else None
     except Exception:                          # noqa: BLE001 (render_device says what's wrong)
         base, new_base = Path(out_dir), new_dir
+    from ..packs.samples_ii import lock_path as kits_path
     from ..packs.squid_scenes import lock_path as scenes_path
     hold_home(reads=(master_dir,), outputs=(base, lock_path(device_id), scenes_path(device_id),
-                                            new_base))
+                                            kits_path(device_id), new_base))
     say = lambda m: console.print(m, markup=False, highlight=False, soft_wrap=True)  # noqa: E731
     stop_note(_render_stopped(device_id, out_dir, again, given_out=out_given, say=say))
     # a render of another device waiting there with its lock unsaved: render_device saves that
@@ -141,6 +145,18 @@ def render(device_id, master_dir, release, out_dir, max_mb, check, card_dir, dry
         raise SystemExit(1)
     if new_only:
         _new_only(device_id, release, out_dir, r["out"], again)
+
+
+def _kits_only(device_id, given: dict) -> None:
+    """Refuse the options about a master or a release for a device that holds only the kits your
+    recipe builds (paths.kit_folders, packs/samples_ii.py)."""
+    try:
+        kits = DeviceLoader().load(device_id).kit_folders
+    except Exception:                          # noqa: BLE001 (the render says what's wrong)
+        return
+    if kits and (odd := [k for k, v in given.items() if v]):
+        raise click.UsageError(f"{device_id} holds only the kits your recipe builds from the "
+                               f"library, so {', '.join(odd)} doesn't apply")
 
 
 def _render_cmd(device_id, release, master_dir, out_dir, max_mb, new_only) -> str:
