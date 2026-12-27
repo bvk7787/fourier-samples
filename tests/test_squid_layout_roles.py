@@ -121,3 +121,20 @@ def test_a_shadow_needs_a_break(tmp_path):
     f.write_text("X: {set: F-X, bank: X, channels: {3: {role: shadow}}}")
     with pytest.raises(Q.TemplateError, match="needs a break channel"):
         Q.load_templates(f)
+
+
+def test_long_vocals_still_leave_room_for_an_impact(mine):
+    for e in mine.man["categories"]["VOX"]["entries"]:
+        e["out_md5"] = _write(mine.master / "VOX" / e["out"], 6.0)
+    (mine.master / "manifest.json").write_text(json.dumps(mine.man))
+    out, _said = mine()
+    _name, y, s = _chan(out, "Set F-Scene", 1, 4)
+    most = Q.max_frames(_dev())
+    assert len(y) <= most and len(s.cue_sets) == 3
+    assert [round((c.end - c.start) / 2) for c in s.cue_sets] == [most // 4, round(.6 * SM.SAMPLE_RATE), most // 4]
+
+
+@pytest.mark.parametrize("name,ok", [("Rainfall_1", True), ("Downtempo_Air", True), ("Drone_9", True),
+                                     ("Downlifter_2", False), ("Noise_Fall", False), ("Big_Riser", False)])
+def test_what_an_atmosphere_is_by_name(name, ok):
+    assert Q._keyless(dict(family="air", out=f"air/{name}.wav")) is ok

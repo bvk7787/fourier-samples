@@ -795,12 +795,15 @@ def tonal_units(man: dict, have, n: int, pairs_only: bool = False,
                      if not pairs_only or len(ps[i:i + n]) == n] for ps in fams])
 
 
+FALL_RE = re.compile(r"(?<![a-z])(down(?!tempo|beat|town)|falls?(?![a-z])|faller)", re.I)
+
+
 def _keyless(e: dict) -> bool:
     """A sound that sits under any key: no pitch the build read, and none of FX's one-way moves
     (a riser, a fall, an impact), which a loop would repeat."""
     name = f"{e['family']} {os.path.basename(e['out'])}"
     return (e.get("root_midi") is None and not _tuned(e) and not RISER_RE.search(name)
-            and not NOT_RISER_RE.search(name) and "fx.impact" not in (e.get("labels") or ()))
+            and not FALL_RE.search(name) and "fx.impact" not in (e.get("labels") or ()))
 
 
 def singles(man: dict, have, role: str) -> list[str]:
@@ -831,6 +834,7 @@ def stabs(man: dict, have) -> list[str]:
 CHOPS = 12                      # one-shot vocal chops a chops channel packs, one cue set each
 IMPACTS = 8                     # impacts an impact channel packs, a random one a trigger
 SHOTS = 12                      # a shots channel's hits, one cue set each: every third an impact
+SHOT_FADE = 441                 # 10 ms, on a shot cut to its share of the channel
 RISER_RE = re.compile(r"riser|uplift|build.?up|upsweep", re.I)
 NOT_RISER_RE = re.compile(r"down|fall", re.I)
 
@@ -842,8 +846,8 @@ def _packs(fams: list[list[str]], n: int) -> list[list[str]]:
 
 def shot_packs(man: dict, have) -> list[list[str]]:
     """A shots channel's files, bank by bank: VOX one-shots of one family, two to each FX impact
-    (all of one family too, going round again when there are fewer), so whatever max_frames cuts
-    off the end, both are there."""
+    (all of one family too, going round again when there are fewer). An impact comes second and
+    _slot cuts each to a quarter of the channel, so both kinds are always there."""
     voices = _packs(_families(man, have, ("VOX",), lambda e: not e.get("loop_row")), SHOTS * 2 // 3)
     booms = _packs(_families(man, have, ("FX",), lambda e: "fx.impact" in (e.get("labels") or ())),
                    SHOTS // 3)
@@ -852,7 +856,7 @@ def shot_packs(man: dict, have) -> list[list[str]]:
     out = []
     for i, vs in enumerate(voices):
         bs = booms[i % len(booms)]
-        out.append(in_turn([vs[0::2], vs[1::2], bs[:max(1, len(vs) // 2)]]))
+        out.append(in_turn([vs[0::2], bs[:max(1, len(vs) // 2)], vs[1::2]]))
     return out
 
 
@@ -1191,6 +1195,9 @@ def _slot(t: Template, ch: int, paths: list[str], stage: Path, pool: dict[str, s
     parts: list = []
     for rel in paths:                           # a kit channel: its hits end to end
         y = SM.read_wav(stage / pool[rel])[0]
+        if role == "shots" and len(y) > max_frames // 4:
+            y = y[:max_frames // 4].copy()
+            y[-SHOT_FADE:] = np.round(y[-SHOT_FADE:] * np.linspace(1, 0, SHOT_FADE)).astype(y.dtype)
         if parts and sum(map(len, parts)) + len(y) > max_frames:
             break
         parts.append(y[:max_frames])
