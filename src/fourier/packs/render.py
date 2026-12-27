@@ -521,6 +521,10 @@ def _check_out_dir(base: Path, master: Path):
     if b.exists() and any(b.iterdir()) and not (b / RENDER_MARKER).exists():
         raise RuntimeError(f"{base} is not empty and isn't a Fourier render (no {RENDER_MARKER}); "
                            f"refusing to delete it. Remove it yourself or pick another --out")
+    # a kits render (packs/samples_ii.py) is where its maker's app packs the folders
+    if (read_render_marker(b) or {}).get("kits") and (why := render_problem(b)):
+        raise RuntimeError(f"{why}. Rendering again would delete that, such as folders Samples II "
+                           f"Manager packed: move {base} somewhere else, then render again")
 
 
 def _render_fmt(device) -> dict:
@@ -1278,6 +1282,12 @@ def render_device(device_id, master_dir, out_dir, max_mb=None, log=print, releas
     notes.append(settle(base, None, lock_dir))
     for note in filter(None, notes):
         log(note)
+    if device.kit_folders:        # its kits come from the library by a recipe, never the master
+        from .samples_ii import render
+        if release or max_mb:
+            raise RuntimeError(f"{device_id} holds kits built from your recipe, never the master or "
+                               f"a release: render it without --release or --max-mb")
+        return render(device, out_dir, log=log, lock_dir=lock_dir)
     lock = load_lock(device_id, lock_dir) if device.locks else None
     log(f"Rendering {'release ' + release if release else 'master'} -> {device.name} "
         f"({device.sample_rate}Hz/{device.bit_depth}bit/"

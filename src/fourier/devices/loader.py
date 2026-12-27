@@ -22,6 +22,8 @@ profile's file.
       shown_name_length: {value: 8, ...}          # a render warns of names alike that far
       bank_sets:        {value: true, ...}        # the squid_templates.yaml banks (packs/squid.py)
       takes:            {value: true, ...}        # a kit hit's recorded takes (packs/mpc.py)
+      # the Samples II's (samples_ii.yaml), set only there:
+      kit_folders:      {value: true, ...}        # one folder a kit, no categories (packs/samples_ii.py)
     audio:
       sample_rate: {value: 44100, cite: render-format}
       ...
@@ -98,6 +100,7 @@ FACTS: dict[str | None, dict[str, tuple[str, Any]]] = {
               "ascii_names": ("ascii_names", None), "roots": ("roots", None),
               "shown_name_length": ("shown_name_length", None),
               "bank_sets": ("bank_sets", False), "takes": ("takes", False),
+              "kit_folders": ("kit_folders", False),
               "lowercase_names": ("lowercase_names", False),
               "pool_categories": ("pool_categories", None),
               "pool_family_max": ("pool_family_max", None)},
@@ -148,6 +151,7 @@ class DeviceProfile:
     bank_sets: bool = False           # the Squid Salmple's bank sets (packs/squid.py), synced
     #                                   into the bank set and bank folders a sync made (syncplan.py)
     takes: bool = False               # renders a kit hit's recorded takes (manifest `take_of`)
+    kit_folders: bool = False         # holds only kits built from your recipe (packs/samples_ii.py)
     # audio
     sample_rate: int = 44100
     bit_depth: int = 16
@@ -302,6 +306,8 @@ class DeviceProfile:
             raise DeviceProfileError(f"{where}: paths.bank_sets must be true or false")
         if not isinstance(kw.get("takes", False), bool):
             raise DeviceProfileError(f"{where}: paths.takes must be true or false")
+        if not isinstance(kw.get("kit_folders", False), bool):
+            raise DeviceProfileError(f"{where}: paths.kit_folders must be true or false")
         if not isinstance(kw.get("lowercase_names", False), bool):
             raise DeviceProfileError(f"{where}: paths.lowercase_names must be true or false")
         pc = kw.get("pool_categories")
