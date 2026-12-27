@@ -198,11 +198,16 @@ kits:                                   # in stick order: 01_DUSTY, 02_...
   kit's takes when the library grows. A piece is picked again only when its source in the recipe,
   or the file of one of its takes, changed, and the render says so. Delete the kit from that file
   to pick it afresh.
-- **On the module** (firmware 2.0): in the maker's Samples II Manager, set every channel to
-  `multi_sample_locked` and channel 4's mute source to channel 3, pack the folders on the
-  computer, then copy them to the stick. Pack where the render is, or on a copy; a later render
-  stops rather than delete a folder you packed, until you move it. `multi_sample_locked` isn't the default: without it the
-  five channels play the folder's first five files, kicks first. Before you copy a kit whose takes changed,
+- **On the module** (firmware 2.0): copy the kit folders and `settings.txt` from the render to
+  the root of the stick. `settings.txt` sets every channel to `multi_sample_locked`, mutes
+  channel 4 by channel 3 (a closed hat stops the open one) and leaves the rest as the module
+  starts out. It replaces the stick's own, so keep a copy of that one if you changed it. A kit
+  folder on the stick with a `settings.txt` of its own keeps using that. Without
+  these settings the five channels play the folder's first five files, kicks first.
+- **Packing.** The module packs a kit the first time it loads it, so step through them all once
+  before you play. Folders packed in the maker's Samples II Manager load faster. Pack where the
+  render is, or on a copy; a later render stops rather than delete a folder you packed or a
+  `settings.txt` you changed, until you move it. Before you copy a kit whose takes changed,
   delete its folder on the stick, or the module can keep playing its old packed file.
 
 It holds nothing of the master, so leave it out of `devices`; `--release`, `--check` and
