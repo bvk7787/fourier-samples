@@ -20,6 +20,8 @@ is yours alone: it names your packs, so the package ships none (docs/usage.md ha
         ride: Acme/Tape Kit/Ride*.wav
         # snare_rules: false            # skips the snare's pitch and ring rules, for a kit you
         #                               # approved without them
+        # level: {snare: 5, hat: 3}     # for a pack with one hit a strength: that many of the
+        #                               # hardest hits, each turned up to the hardest one
 
 A file pattern leaves out "name 17-1.wav" beside a "name 17.wav", the copies some hosts make. A long
 recording's keys are take_rules.find_hits's. take_rules picks each piece's takes and shapes
@@ -65,7 +67,8 @@ from .take_rules import PIECES, SR, Take
 
 RECIPE = "samples_ii_kits.yaml"
 LOCK_VERSION = 1
-KIT_KEYS = {"name", "beat", "snare_rules", *PIECES}
+KIT_KEYS = {"name", "beat", "snare_rules", "level", *PIECES}
+LEVELED = (3, 5, 7)             # hits a leveled piece may ask for: odd, as take_rules.TAKES is
 SOURCE_KEYS = {"file", "within", "time", "spacing"}
 MAX_KITS = 49                   # the folders the module steps through, beside the root
 PATH_MAX = 50                   # folder and file name together (v1.5 manual, PDF p.8)
@@ -159,6 +162,11 @@ def load_recipe(path=None) -> dict[str, dict]:
             raise RecipeError(f"{where}: no {', '.join(gone)}")
         if not isinstance(kit.get("snare_rules", True), bool):
             raise RecipeError(f"{where}: snare_rules: true or false")
+        leveled = kit.get("level", {})
+        if not isinstance(leveled, dict) or set(leveled) - set(PIECES) \
+                or any(isinstance(n, bool) or n not in LEVELED for n in leveled.values()):
+            raise RecipeError(f"{where}: level: 3, 5 or 7 hits for each drum it evens out, such as "
+                              f"{{snare: 5, hat: 3}}")
         for p in PIECES:
             if kit[p] == []:
                 raise RecipeError(f"{where}: {p}: no source")
@@ -214,6 +222,13 @@ def _source_id(value) -> str:
     return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()[:16]
 
 
+def _recipe(kit: dict, piece: str):
+    """What the recipe says of a piece, for _source_id: its level only when it has one, so every
+    other piece's lock reads as it did."""
+    n = kit.get("level", {}).get(piece)
+    return kit[piece] if n is None else [kit[piece], {"level": n}]
+
+
 def _locked(rec: dict, value, roots) -> tuple[list[Take] | None, str]:
     """A locked piece's takes, or None and why it's picked again."""
     if rec.get("source") != _source_id(value):
@@ -251,14 +266,17 @@ def _pool(src, piece: str, roots) -> list[Take]:
 def _piece(kit: dict, piece: str, roots, rec: dict | None):
     """(its takes shaped, the side they were read from, why it can't be used or None, notes)."""
     strict, notes = kit.get("snare_rules", True), []
+    count = kit.get("level", {}).get(piece)
     if rec:
-        takes, why = _locked(rec, kit[piece], roots)
+        takes, why = _locked(rec, _recipe(kit, piece), roots)
         if takes:
             _side, bad = R.load(takes, piece, rec["side"])
             if bad:
                 raise RuntimeError(f"{bad[0]}, and a kit you know uses it: the kits and their lock "
                                    f"stay as they are until it can be read")
             R.shorten(takes, piece, strict)
+            if count:
+                R.even_out(takes)
             return takes, rec["side"], None, notes      # a kit you know: the rules had their say
         notes.append(f"{piece}: picked again, {why}")
     best: list[Take] = []
@@ -272,9 +290,11 @@ def _piece(kit: dict, piece: str, roots, rec: dict | None):
         notes += [f"{piece}: left out {x}" for x in skipped]
         if not pool:
             continue
-        got, _said = R.choose(pool, piece, strict)
+        got = R.hardest(pool, piece, count, strict) if count else R.choose(pool, piece, strict)[0]
         R.shorten(got, piece, strict)
-        wrong = _problem(piece, got)
+        if count:
+            R.even_out(got)
+        wrong = _problem(piece, got, count)
         if wrong is None or len(got) > len(best) or not best:
             best, side, problem = got, s, wrong
         if wrong is None:
@@ -282,8 +302,8 @@ def _piece(kit: dict, piece: str, roots, rec: dict | None):
     return best, side, problem, notes
 
 
-def _problem(piece: str, takes: list[Take]) -> str | None:
-    least = R.TAKES[piece][1]
+def _problem(piece: str, takes: list[Take], count: int | None = None) -> str | None:
+    least = count or R.TAKES[piece][1]
     if len(takes) < least:
         return f"{len(takes)} matching take{'' if len(takes) == 1 else 's'}, it needs {least}"
     if piece == "kick":
@@ -326,7 +346,7 @@ def build_kit(name: str, kit: dict, roots, dest: Path, rec: dict | None = None):
         sets[piece] = takes
         rel = lambda p: next(os.path.relpath(p, r) for r in roots
                              if os.path.commonpath([str(r), p]) == str(r))
-        record[piece] = dict(source=_source_id(kit[piece]), side=side,
+        record[piece] = dict(source=_source_id(_recipe(kit, piece)), side=side,
                              takes=[dict(file=rel(t.path), hash=content_hash(t.path), at=t.at,
                                          length=t.length) for t in takes])
     if problems:
