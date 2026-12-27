@@ -211,6 +211,12 @@ def _rating_rank(r) -> int:
     return {"good": 0, "fine": 2}.get(r.get("level"), 1)
 
 
+def _tie(r) -> int:
+    """-1 for a file you'd rate 4 or 3, 1 for a 2 or a 1, 0 for the rest, from the ratings that only
+    teach (ratings.leans): what settles picks that are otherwise equal. It never outranks anything."""
+    return -(r.get("lean") or 0)
+
+
 def _one_per_round_robin(groups, rec):
     """Round robins of one note and velocity (identity.rr_key: names that differ only by their
     "rrN") are one sound on a sampler that plays one: across a category's folders keep one,
@@ -226,7 +232,7 @@ def _one_per_round_robin(groups, rec):
     for ids in by.values():
         if len(ids) < 2:
             continue
-        best = min(ids, key=lambda i: (not rec[i].get("pin"), _rating_rank(rec[i]), not rec[i].get("incumbent"),
+        best = min(ids, key=lambda i: (not rec[i].get("pin"), _rating_rank(rec[i]), not rec[i].get("incumbent"), _tie(rec[i]),
                                        _id.rr_number(rec[i]["path"]), rec[i]["path"]))
         drop |= {i for i in ids if i != best and not rec[i].get("pin")}
     if not drop:

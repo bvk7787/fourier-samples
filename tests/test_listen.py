@@ -348,3 +348,38 @@ def test_the_vendor_caps_draw_stays_put_when_files_come_and_go():
     first = {d["id"] for d in _cap_vendor_share(pool(200), None, 0.4) if d["vendor"] == "Acme"}
     later = {d["id"] for d in _cap_vendor_share(pool(202, skip=(5,)), None, 0.4) if d["vendor"] == "Acme"}
     assert len(first) == len(later) == 40 and len(first & later) >= 37
+
+
+# --- ratings that only teach settle ties -------------------------------------------
+
+@pytest.mark.acceptance("A33")
+def test_a_teaching_rating_settles_a_tie_and_nothing_else():
+    rows = [(f"Acme/Qzv/k{i}.wav", ("drum", "kick", 0.75), dict(lean={3: 1, 5: -1}.get(i))) for i in range(9)]
+    g = gate("KICKS", rows, budget=2)                              # equally sure: 6 of the 9 fit
+    L.listen(g)
+    assert "k3.wav" in names(g) and "k5.wav" not in names(g)
+    g = gate("KICKS", [*[(f"Acme/Qzv/k{i}.wav", ("drum", "kick", 0.95), {}) for i in range(6)],
+                       ("Acme/Qzv/liked.wav", ("drum", "kick", 0.75), dict(lean=1))], budget=2)
+    L.listen(g)
+    assert "liked.wav" not in names(g)                             # a 4 the ear is less sure of isn't pinned
+
+
+@pytest.mark.acceptance("A33")
+def test_a_folders_near_tie_goes_to_the_liked_file_and_a_clear_win_stands():
+    from fourier.packs.curate import families as F
+    P = np.array([[0.0, 0.0], [0.05, 0.0], [1.0, 0.0], [-1.05, 0.0]])
+
+    def won(**lean):
+        rec = [dict(path=f"/l/{i}", clip=0, sup=1, qual=0.5, fav=0, lean=lean.get(f"r{i}")) for i in range(4)]
+        return F._stable_pick(range(4), 1, rec, P)
+    assert won() == [0] and won(r1=1) == [1] and won(r0=-1) == [1]
+    assert won(r2=1) == [0]                                        # far from the folder's middle
+
+
+def test_an_earlier_pick_rated_two_has_to_win_its_place_again():
+    from fourier.packs.curate import families as F
+    P = np.array([[0.0], [0.02], [0.04]])
+    rec = [dict(path=f"/l/{i}", clip=0, sup=1, qual=0.5, fav=0, incumbent=i == 0) for i in range(3)]
+    assert F._stable_pick(range(3), 1, rec, P) == [0]
+    rec[0]["lean"] = -1
+    assert F._stable_pick(range(3), 1, rec, P) == [1]

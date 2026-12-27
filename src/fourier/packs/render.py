@@ -846,8 +846,8 @@ def pool_capped(master_dir, files, device, rated=frozenset(), locked=frozenset()
 def _keep_sources() -> set[str]:
     """The sources rated Keep (a Favorite included), which a capped Pool folder keeps first."""
     try:
-        from .ratings import keep_pins
-        return set(keep_pins())
+        from .ratings import liked_most
+        return liked_most()
     except (OSError, ValueError):
         return set()
 

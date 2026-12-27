@@ -300,8 +300,12 @@ fewer, nothing here acts.
   Keeps and the classic breaks can pass it. `fourier why` says `over the per-pack share`.
 
 The build says so in a line or two. Nothing is stored or shared: each build learns from your own
-`ratings.json`. Every gate still applies. Ratings given with `review import --teach` count here and nowhere
-else: a 4 isn't kept in and a 1 isn't left out, so what you heard stays a fair sample of the build.
+`ratings.json`. Every gate still applies.
+
+Ratings given with `review import --teach`, and all of them after `review unpin`, only teach. Drum loops learn
+from them as above. In the other categories they settle ties (`ratings.leans`): between files the build
+has no other reason to choose from (the same tier of sureness, near-copies, a near-tie for a folder's place,
+`LEAN_WEIGHT`), it takes a 4 or a 3 and passes over a 2. Nothing is pinned.
 
 ### 3.5 Library scale
 

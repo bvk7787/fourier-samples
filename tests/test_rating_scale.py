@@ -3,6 +3,8 @@ comes in only where there's room. Invented names only."""
 from __future__ import annotations
 
 import json
+import os
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -88,6 +90,45 @@ def test_teaching_ratings_are_learned_from_and_choose_nothing(lib, tmp_path):  #
     assert R.load_store(store)["ratings"] == {} and not R.keep_pins(store) and not R.drop_set(store) and not R.levels(store)
     _cli("rate", "Tone Kick 01", "3", "--from", str(m))              # a rating of the same file wins
     assert R.stars_by_source(store)[KICK] == (3, "KICKS") and R.levels(store) == {KICK: "good"}
+
+
+@pytest.mark.acceptance("A33")
+def test_unpin_leaves_nothing_pinned_and_keeps_what_a_one_and_a_misfiled_say(env):  # noqa: F811
+    m, store = env
+    _cli("rate", "Tone Kick 01", "4", "--from", str(m))
+    _cli("rate", "Tone Kick 02", "misfiled", "--to", "PERC", "--from", str(m))
+    assert KICK in R.keep_pins(store) and len(R.keep_pins(store)) == 2
+    assert "would only teach: 1 rated 4" in _cli("unpin", "--dry-run").output and len(R.keep_pins(store)) == 2
+    r = _cli("unpin")
+    assert r.exit_code == 0 and "1 moves to a named category gone" in " ".join(r.output.split())
+    assert R.keep_pins(store) == {} and list(R.misfiled_map(store).values()) == ["KICKS"]
+    assert R.leans(store) == {KICK: 1} and R.liked_most(store) == {KICK}
+    assert len(list(Path(store).parent.glob("ratings.json.2*"))) == 1
+
+
+@pytest.mark.acceptance("A33")
+def test_an_old_live_tag_doesnt_pin_an_unpinned_sound_again(env):  # noqa: F811
+    m, store = env
+    out = next(f"{c}/{e['out']}" for c, v in R._manifest(str(m))["categories"].items() for e in v["entries"] if e["src"] == KICK)
+    folder, name = os.path.split(out)
+    side = Path(m) / folder / "Ableton Folder Info" / R.LIVE_USER_XMP
+
+    def tag(*words):
+        side.parent.mkdir(parents=True, exist_ok=True)
+        side.write_text(R._render_xmp({name: {"keywords": list(words), "colors": []}}, None))
+    tag("Fourier|Keep", "Mine|dark")
+    R.harvest(str(m), store, log=lambda *_: None)
+    assert KICK in R.keep_pins(store)
+    R.only_teach(store)
+    R.harvest(str(m), store, log=lambda *_: None)
+    assert R.keep_pins(store) == {} and R.leans(store) == {KICK: 1}
+    R.apply_tags(str(m), store, log=lambda *_: None)                  # its tag goes, yours stay
+    assert "Fourier|" not in side.read_text() and "Mine|dark" in side.read_text()
+    R.harvest(str(m), store, log=lambda *_: None)
+    tag("Fourier|Keep")                                               # a new one counts
+    R.harvest(str(m), store, log=lambda *_: None)
+    assert KICK in R.keep_pins(store)
+
 
 
 
@@ -257,7 +298,7 @@ def test_score_counts_threes_as_liked_and_says_when_keeps_crowd_a_category(env):
     assert (sc["totals"]["good"], sc["totals"]["fine"], sc["totals"]["keep_rate"]) == (1, 1, 0.5)
     assert "keep% = rated 4 or 3" in R.format_scorecard(sc)
     json.dumps(sc)
-    sc["categories"]["KICKS"].update(files=60, keep=20)
+    sc["categories"]["KICKS"].update(files=60, keep=20, held=20)
     assert any("20 of its 60 files are Keeps" in x for x in R.format_scorecard(sc))
 
 

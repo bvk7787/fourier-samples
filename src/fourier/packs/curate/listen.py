@@ -27,6 +27,7 @@ from .. import vendors as _vendors
 from ..curate_config import BUDGETS, FOLDER_MIN_FILES, ORGAN_NAME_RE
 from . import motion
 from .ear import DRUM_KINDS
+from .notes import _tie
 
 # the drum kinds a category holds, and the ear's surest and next-surest marks for it (toms: being
 # surer said nothing about how good a tom is)
@@ -265,7 +266,7 @@ def listen(g) -> None:
     left = [d for d in g.rec if d["id"] not in out]
     if len(left) < g.floor:                         # the best of what it turned away come back
         back = sorted((d for d in g.rec if d["id"] in out),
-                      key=lambda d: (not d.get("incumbent"), draw(sounds[d["id"]].rel)))[:g.floor - len(left)]
+                      key=lambda d: (not d.get("incumbent"), _tie(d), draw(sounds[d["id"]].rel)))[:g.floor - len(left)]
         for d in back:
             del out[d["id"]]
     for d in g.rec:
@@ -294,13 +295,13 @@ def _surest(g, sounds, safe, out) -> None:
             continue
         # (a pick of the previous build stays while it's likelier than not)
         tier = 0 if d["id"] in safe or (s.slack and p >= tiers[-1] - s.slack) else next((i for i, t in enumerate(tiers) if p >= t), len(tiers))
-        by[tier].append((not d.get("incumbent"), draw(s.rel), d["id"], s))
+        by[tier].append((not d.get("incumbent"), _tie(d), draw(s.rel), d["id"], s))
     want, have = int(DRUM_POOL * _budget(g)), len(by[0])
     for tier in range(1, len(tiers) + 1):
-        some = sorted(by[tier], key=lambda x: x[:3])
+        some = sorted(by[tier], key=lambda x: x[:4])
         room = max(0, want - have)
         have += min(room, len(some))
-        for _new, _draw, sid, s in some[room:]:
+        for _new, _lean, _draw, sid, s in some[room:]:
             heard = s.heard()
             out[sid] = ("less_sure", None) if heard in kinds else ("sounds_like", heard)
 
@@ -330,7 +331,7 @@ def _one_a_patch(g, sounds, safe, out) -> None:
     def first(d):
         key = of[rels[d["id"]]][1]
         off = 99 if key is None else abs(key - middle) + (0 if key % 12 == 0 else 3)    # a C where there is one
-        return (d["id"] not in safe, d.get("level") == "fine", not d.get("incumbent"), off, draw(rels[d["id"]]))
+        return (d["id"] not in safe, d.get("level") == "fine", not d.get("incumbent"), off, _tie(d), draw(rels[d["id"]]))
     for patch, ds in sorted(groups.items()):
         ds = [d for d in ds if d["id"] not in out]
         kept = [d for d in ds if d["id"] in safe]
@@ -354,7 +355,7 @@ def _moving_first(g, sounds, safe, out) -> None:
     go = motion.moving([d["path"] for d in left], g.category)
     still = [d for d in left if d["path"] not in go and d["id"] not in safe]
     room = max(0, int(STILL_POOL * _budget(g)) - (len(left) - len(still)))
-    for d in sorted(still, key=lambda d: (not d.get("incumbent"), draw(sounds[d["id"]].rel)))[room:]:
+    for d in sorted(still, key=lambda d: (not d.get("incumbent"), _tie(d), draw(sounds[d["id"]].rel)))[room:]:
         out[d["id"]] = ("static", None)
 
 

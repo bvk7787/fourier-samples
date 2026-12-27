@@ -19,7 +19,7 @@ from ..curate_config import (
     SIBLING_CAP, FOLDER_MIN_FILES, CURATION_SEED, TEMPO_BAND_MIN)
 from .. import identity as _id   # what counts as the same sound (four tiers)
 
-from .notes import _name_root_midi, _rating_rank
+from .notes import _name_root_midi, _rating_rank, _tie
 
 
 MERGE_COS = 0.80
@@ -49,6 +49,7 @@ def _family_kmin(budget, ceil, kmin, kmax, n=None, floor=MIN_PER_FAMILY,
 # --- Selection / export tuning (deterministic; per-category overridable via cfg) ---
 QUAL_WEIGHT = 0.06        # medoid nudge toward higher measured quality (breaks near-ties)
 FAVOR_WEIGHT = 0.10       # medoid nudge toward favored sources (curate_config.FAVORED_SOURCES)
+LEAN_WEIGHT = 0.10        # medoid nudge by a rating that only teaches (ratings.leans): it settles near-ties
 CHANCE_WEIGHT = 0.30      # medoid nudge toward the files you'd likely rate 3 or 4 (curate/taste.py)
 SHORTLIST = 1.5           # with chances, a folder picks among this many of its likeliest unrated files a place
 STAY_ON_LIST = 2.0        # ...and the previous build's keep their places while they're among this many, if you've rated since
@@ -631,7 +632,7 @@ def _allocs_for_incumbents(allocs, clusters, rec, sizes, floor, ceil, keep_bands
 def _medoid_cost(i, centre, rec, P):
     return (float(np.linalg.norm(P[i] - centre)) - 0.03 * (rec[i]["sup"] - 1)
             - QUAL_WEIGHT * rec[i]["qual"] - FAVOR_WEIGHT * rec[i]["fav"]
-            - CHANCE_WEIGHT * rec[i].get("chance", 0.0))
+            - CHANCE_WEIGHT * rec[i].get("chance", 0.0) + LEAN_WEIGHT * _tie(rec[i]))
 
 
 def _shortlist(ids, want, rec):
@@ -658,7 +659,7 @@ def _stable_pick(idxs, want, rec, P, stable=True):
 
     def pick(ids, n):
         ids = _shortlist(ids, n, rec)
-        inc = [bool(rec[i].get("incumbent")) for i in ids] if stable else None
+        inc = [bool(rec[i].get("incumbent")) and _tie(rec[i]) <= 0 for i in ids] if stable else None     # (a 2 has to win its place again)
         pos = _spread_keep(P[ids], n, inc, cost=lambda p, centre: _medoid_cost(ids[p], centre, rec, P))
         return [ids[p] for p in pos]
     return _by_rating(pool, want, rec, pick)

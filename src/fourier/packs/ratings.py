@@ -39,7 +39,7 @@ import re
 import os
 import unicodedata
 import xml.etree.ElementTree as ET
-from collections import defaultdict
+from collections import Counter, defaultdict
 from contextlib import contextmanager
 from datetime import datetime, timezone
 
@@ -376,6 +376,9 @@ def harvest(master_dir=None, store_path=None, log=print):
     s["unreadable"] = len(unreadable)
     # gather every copy of a source's rating first (master copy + review-queue copy)
     cands = defaultdict(list)
+    at_src = defaultdict(set)               # source -> the folders that hold a copy of it
+    for rel, hit in by_out.items():
+        at_src[_moved_to(moved, hit[1]["src"])].add(os.path.dirname(rel))
     for rel, it in items.items():
         v = verdict_of(it["keywords"])
         colors = sorted(set(it["colors"]))
@@ -395,6 +398,13 @@ def harvest(master_dir=None, store_path=None, log=print):
             target=tgt if tgt != hit[0] else None,
             hstamp=hit[2] if len(hit) > 2 else stamp, via=hit[3] if len(hit) > 3 else None,
             queue=rel.startswith(REVIEW_DIR + os.sep)))
+    # a Keep you turned into one that only teaches (only_teach) stays so while its old tag is in Live
+    T = store.get("taught") or {}
+    for src in [src for src, t in T.items() if t.get("was")]:
+        if any(c["v"] == T[src]["was"] for c in cands.get(src, ())):
+            cands[src] = [dict(c, v=None) if c["v"] == T[src]["was"] else c for c in cands[src]]
+        elif src in at_src and not at_src[src] & unreadable:
+            del T[src]["was"]               # the tag is gone: the next one counts
     for src, cs in cands.items():
         old = R.get(src)
         rated = [c for c in cs if c["v"] is not None]
@@ -493,7 +503,8 @@ def scorecard(master_dir, store_path=None):
     """Score a built master against the ratings store."""
     man = _manifest(master_dir)
     stamp = man.get("generated") or ""
-    R = load_store(store_path)["ratings"]
+    store = load_store(store_path)
+    R = store["ratings"]
     present = {e["src"]: cat for cat, cd in man.get("categories", {}).items()
                for e in cd.get("entries", [])}
     rows = {}
@@ -518,7 +529,14 @@ def scorecard(master_dir, store_path=None):
         x[v] += 1
         if v == "drop" and _rated_before(r, stamp):
             x["drops_back"] += 1                           # dropped earlier, rebuild kept it
-    for x in rows.values():
+    held = Counter(cat for src, cat in present.items() if (R.get(src) or {}).get("verdict") == "keep")
+    for src, t in (store.get("taught") or {}).items():         # (these teach and break ties: ratings applied too)
+        if src in present and src not in R:
+            x = row(present[src])
+            x["rated"] += 1
+            x[{4: "keep", 3: "good", 2: "fine", 1: "drop"}[t["stars"]]] += 1
+    for c, x in rows.items():
+        x["held"] = held[c]
         x["keep_rate"] = round((x["keep"] + x["good"]) / x["rated"], 3) if x["rated"] else None
     tot = {k: sum(x[k] for x in rows.values())
            for k in ("files", "rated", "keep", "good", "fine", "drop", "misfiled", "drops_back",
@@ -563,9 +581,11 @@ def format_scorecard(sc, prev=None):
                  "misf = misfiled still in the same folder")
     if any(x.get("good") or x.get("fine") for x in sc["categories"].values()):
         lines.append("keep% = rated 4 or 3")
+    lines.append("keep% shows that your ratings were applied. It isn't how good the build is: only sounds you "
+                 "hadn't heard when it chose them can tell you that")
     for cat, x in sc["categories"].items():
-        if x["keep"] > KEEPS_CROWD * x["files"] and x["keep"] >= 20:
-            lines.append(f"{cat}: {x['keep']} of its {x['files']} files are Keeps, which every build holds; "
+        if x["held"] > KEEPS_CROWD * x["files"] and x["held"] >= 20:
+            lines.append(f"{cat}: {x['held']} of its {x['files']} files are Keeps, which every build holds; "
                          f"rating some 3 leaves more room for new sounds")
     return lines
 
@@ -656,6 +676,11 @@ def apply_tags(master_dir, store_path=None, log=print):
             continue
         fam, fn = os.path.split(e["out"])
         want[os.path.join(master_dir, cat, fam)][fn]["verdict"] = tag_label(r)
+    for src, t in (store.get("taught") or {}).items():
+        if t.get("was") and src in where and src not in store["ratings"]:       # (only_teach: its old tag goes)
+            cat, e = where[src]
+            fam, fn = os.path.split(e["out"])
+            want[os.path.join(master_dir, cat, fam)][fn]["verdict"] = ""
     for src, c in store["colors"].items():
         hit = where.get(src)
         if hit is None:
@@ -1157,9 +1182,8 @@ def stars_by_source(store_path=None) -> dict:
 @locks_store
 def teach(heard, store_path=None) -> int:
     """Store what you thought of sounds without choosing any: heard is [(source path, 4 to 1, the
-    category you heard it in or None[, notes])]. Builds learn your taste from these (stars_by_source)
-    and nothing else reads them: no 4 is kept in, no 1 is left out, and `review score` doesn't
-    count them. So a random sample you listened to stays a fair one."""
+    category you heard it in or None[, notes])]. Builds learn your taste from these where they can
+    (stars_by_source) and break ties by them elsewhere (leans). No 4 is kept in and no 1 is left out."""
     store = load_store(store_path)
     T = store.setdefault("taught", {})
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -1361,6 +1385,44 @@ def _csv_text(csv_path) -> str:
         return data.decode("utf-8-sig")
     except UnicodeDecodeError:
         raise ValueError(f"{csv_path} isn't UTF-8: save it as CSV UTF-8") from None
+
+
+@locks_store
+def only_teach(store_path=None, dry_run=False) -> dict:
+    """Turn every stored 4, 3 and 2 into a rating that only teaches (teach), and take the category off
+    every Misfiled that named one: nothing is pinned any more, and the build is free to choose. A 1
+    still keeps its sound out, and a Misfiled still keeps it out of that category. A tag Live still
+    shows doesn't bring the old rating back (harvest). Returns how many of each."""
+    store = load_store(store_path)
+    R, T, n = store["ratings"], store.setdefault("taught", {}), dict(keep=0, good=0, fine=0, moves=0)
+    for src, r in sorted(R.items()):
+        if r.get("target"):
+            del r["target"]
+            n["moves"] += 1
+        if r.get("verdict") in ("keep", "good", "fine"):
+            n[r["verdict"]] += 1
+            T[src] = dict(stars=SCALE[r["verdict"]], category=r.get("category"), was=r["verdict"],
+                          **{k: r[k] for k in ("rated_at", "notes", "hash") if r.get(k)})
+            del R[src]
+    if not dry_run:
+        save_store(store, store_path)
+    return n
+
+
+def leans(store_path=None) -> dict:
+    """{source path: 1 for a 4 or a 3, -1 for a 2 or a 1} of the ratings that only teach: between picks
+    that are otherwise equal, a build takes the first and passes over the second."""
+    try:
+        store = load_store(store_path)
+    except (OSError, ValueError):
+        return {}
+    return _without_mirror_twins({src: 1 if t["stars"] >= 3 else -1 for src, t in store.get("taught", {}).items()
+                                  if src not in store["ratings"]})
+
+
+def liked_most(store_path=None) -> set:
+    """The sources rated 4, whether that pins them (keep_pins) or only teaches."""
+    return set(keep_pins(store_path)) | {src for src, (n, _c) in stars_by_source(store_path).items() if n == 4}
 
 
 def read_ratings_csv(csv_path, master_dir, teaching=False):

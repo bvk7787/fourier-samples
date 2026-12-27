@@ -220,7 +220,7 @@ def import_ratings(csv_path, master_dir, teaching, dry_run):
     the import, naming their lines (exit 2). The file is UTF-8 (Excel's "CSV UTF-8").
 
     With --teach, builds learn what you like from the rows (4 to 1; `category` is the one you
-    heard the sound in) and choose as freely as before: a 4 isn't kept in, nor a 1 left out.
+    heard the sound in) and break ties by them: a 4 isn't kept in, nor a 1 left out.
 
     \b
       path,rating,category,scope,notes
@@ -260,6 +260,29 @@ def import_ratings(csv_path, master_dir, teaching, dry_run):
     say(f"{'would rate' if dry_run else 'rated'} {len(rated)} files ({said}); {len(skipped)} rows skipped")
     if skipped:
         raise SystemExit(1)
+
+@review.command("unpin", short_help="Turn your ratings into ones that only teach.")
+@click.option("--dry-run", is_flag=True, default=False, help="Count them, change nothing")
+def unpin(dry_run):
+    """Turn every stored 4, 3 and 2 into a rating that only teaches, as `review import --teach` stores
+    them: builds learn your taste and break ties by them, and nothing is pinned. A Misfiled that named
+    a category no longer moves the sound there, but still keeps it out of the one you heard it in. A
+    Drop still leaves its sound out. The store as it was is saved beside it first."""
+    import os
+    import shutil
+    from datetime import datetime
+
+    from ..packs.ratings import default_store, only_teach
+    say = lambda m: console.print(m, markup=False, highlight=False, soft_wrap=True)
+    store = default_store()
+    if not dry_run and os.path.exists(store):
+        saved = f"{store}.{datetime.now():%Y%m%dT%H%M%S}"
+        shutil.copy2(store, saved)
+        say(f"saved the ratings as they were: {saved}")
+    n = only_teach(dry_run=dry_run)
+    say(f"{'would only teach' if dry_run else 'only teach now'}: {n['keep']} rated 4, {n['good']} rated 3, {n['fine']} rated 2; "
+        f"{n['moves']} moves to a named category {'would go' if dry_run else 'gone'}")
+
 
 @review.command("ratings", short_help="Harvest the rating tags from Live's browser (needs Live).")
 @click.option("--from", "master_dir", default=None,

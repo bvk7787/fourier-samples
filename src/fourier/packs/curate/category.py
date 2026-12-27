@@ -554,6 +554,8 @@ def _read_ratings(b: _Category) -> None:
     b.taste = said is not None
     if said:
         b.ratings, b.pool = ratings, pool
+        for r in b.rec:                     # (its chance already says what your ratings do)
+            r["lean"] = None
         b.log(f"{b.category}: {said}")
 
 

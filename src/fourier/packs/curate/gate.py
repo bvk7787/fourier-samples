@@ -42,10 +42,10 @@ from ...analysis.librosa_features import _MAX_DURATION_S as ANALYSIS_SECONDS
 
 from . import prompts
 from ..tempo import _bpm_named, _fold_in_range, _fold_keeps_beats, _fold_tempo, _mostly_silent, _stated_in_name
-from .notes import _name_root_pc, _pack_key2, _rating_rank, _retune_shift, _sibling_key
+from .notes import _name_root_pc, _pack_key2, _rating_rank, _retune_shift, _sibling_key, _tie
 from .audio import _export_policy, _process_audio
 from .fetch import _name_override_rule, _phrase_named
-from .reach import _levels, _misfiled_index, _rating_reach
+from .reach import _leans, _levels, _misfiled_index, _rating_reach
 from .guards import (
     _chain_guard_mode, _folder_note_rms, _is_mislabeled_loop, _is_sample_chain, _loop_guard_mode,
     _note_window, _quiet_release, _window_note)
@@ -157,7 +157,7 @@ def _cap_vendor_share(rec, emb_n, max_share, min_vendors=3, keep=0):
             out.extend(rs)
         else:
             # the previous build's files first, then the draw
-            order = sorted(range(len(rs)), key=lambda q: (_rating_rank(rs[q]), not rs[q].get("incumbent"),
+            order = sorted(range(len(rs)), key=lambda q: (_rating_rank(rs[q]), not rs[q].get("incumbent"), _tie(rs[q]),
                                                           draw(library_rel(rs[q].get("path") or "")), q))
             out.extend(rs[i] for i in sorted(order[:max(1, target)]))
     if len(out) < keep:
@@ -1253,8 +1253,9 @@ def _settle_pool(g: _Gate) -> None:
     # the previous build's files win the spread caps and near-dup ties (_spread_keep)
     _prev = _previous_families(category) if category else {}
     _prev_fam = {src: fam for fam, srcs in _prev.items() for src in srcs}
-    level = _levels()
+    level, lean = _levels(), _leans()
     for d in rec:
+        d["lean"] = lean(d["path"], d.get("fhash"), d.get("dur")) if lean else None
         d["level"] = level(d["path"], d.get("fhash"), d.get("dur")) if level else None
         d["incumbent"] = d["path"] in _prev_fam
         d["prev_family"] = _prev_fam.get(d["path"])
