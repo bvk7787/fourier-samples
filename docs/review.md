@@ -15,8 +15,10 @@ review its tier asks for: from then on CI alone decides.
 `macos` (the disk-sensitive tests on APFS) runs too but isn't required, since GitHub often has no
 Mac free. So before auto-merge goes on for a change that touches what those tests rest on
 (`scripts/ci_changes.py` says `disk=true`), `scripts/disk_tests.sh` passes on a Mac at the pull
-request's last commit, and its output goes in the pull request. `macos` still has to pass on main
-before a release.
+request's last commit, and its output goes in the pull request. A new commit, or a `macos` that
+failed rather than being dropped, turns auto-merge off until the script passes again. After such a
+merge, use the new main on a real library or card once its own `macos` is green. A release needs
+that too.
 
 The pull request body says what changed and why, the lines added and removed, how it was
 tested (the commands and their output), the risk, and how to revert it.
@@ -27,7 +29,7 @@ tested (the commands and their output), the risk, and how to revert it.
 |------|-----------------|--------|
 | Sensitive | sync and `--delete` (`cli/releases.py`, `guards.py`, `card.py`, `cardrecord.py`, `syncplan.py`), the master swap through `.next` and `.prev` (`cli/build.py`), device and home locks (`packs/device_lock.py`, `homelock.py`), database migrations (`db/migrations.py`), publish and releases (`packs/releases.py`), verify (`packs/verify/`), CI (`.github/workflows/`, `.github/actions/`) | three fresh-context reviewers; merges on 2 of 3 approvals, and the maintainer reads the evidence |
 | Code | everything else under `src/` and `scripts/` | one fresh-context review |
-| Docs, tests, dependencies | Markdown, tests only, lock file updates | merges once CI is green |
+| Docs, tests, dependencies | Markdown, tests only, lock file updates | merges once CI is green, and `scripts/disk_tests.sh` if `disk=true` (above) |
 
 A change that touches one sensitive file is sensitive as a whole. The sensitive paths are the
 ones where a bug costs something that can't be rebuilt: a device's audio, a release, the

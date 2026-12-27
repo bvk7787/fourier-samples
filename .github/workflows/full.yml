@@ -2,8 +2,9 @@ name: Full
 
 # What the PR gate (ci.yml) doesn't cover. After a merge, five Linux jobs: the end-to-end tests,
 # the fast tests on Python 3.11, 3.13 and 3.14, and the golden's variants. Every night, the
-# end-to-end tests on macOS, where machines are scarce. Mondays and by hand, all of those and two
-# unlocked jobs. watch.yml reports a failure in one "CI failing on main" issue.
+# end-to-end and disk-sensitive tests on macOS, where machines are scarce. Mondays and by hand,
+# all of those and two unlocked jobs. watch.yml reports a failure in one "CI failing on main"
+# issue.
 on:
   push:
     branches: [main]
@@ -81,6 +82,9 @@ jobs:
       - uses: ./.github/actions/locked-venv
         with:
           python-version: "3.12"
+      # also here: ci.yml's macos job may find no machine, and isn't retried once main moves on
+      - name: Disk-sensitive tests
+        run: bash scripts/disk_tests.sh
       - name: Tests
         run: pytest -q -n auto -m slow tests
       - name: Synthetic golden build

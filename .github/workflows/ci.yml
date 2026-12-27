@@ -17,7 +17,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # a pull request's new commit replaces its last run; each commit on main keeps its own
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Actions minutes are free on a public repository and metered on a private one, where the

@@ -34,9 +34,10 @@ The same steps whether a person or a coding agent writes it:
    locks, migrations, publishing, CI) get three fresh-context reviewers; other code gets one;
    docs, tests and dependency updates merge once CI passes. [docs/review.md](docs/review.md) has
    the details.
-6. **Merge without waiting.** Once review is done, `gh pr merge --auto --squash` merges when the
-   required checks pass. Start the next change in its own worktree, branched from main, and look at
-   open pull requests between changes; don't poll the checks.
+6. **Merge without waiting.** Once review is done, and `scripts/disk_tests.sh` has passed on a Mac
+   if the change needs it (below), `gh pr merge --auto --squash` merges when the required checks
+   pass. Start the next change in its own worktree, branched from main, and look at open pull
+   requests between changes; don't poll the checks.
 7. **After the merge,** `ci.yml` runs in full and `full.yml` adds what it doesn't cover. A failure
    there is the next pull request.
 
@@ -69,11 +70,11 @@ git diff --name-only origin/main... | python3 scripts/ci_changes.py
 
 After each merge `full.yml` runs five more jobs on Linux: the end-to-end tests, the fast tests on
 Python 3.11, 3.13 and 3.14, and the golden's variants (`--without ableton`, `--scale`, `--interrupt
-KICKS,PADS`). Every night it runs the end-to-end tests on macOS. Every Monday it runs all of those,
-and installs without uv.lock: the lowest versions pyproject allows run the demo, and the newest,
-with the [clap] extra, load the real CLAP model. When `ci.yml` or `full.yml` fails on main,
-`watch.yml` opens or updates one "CI failing on main" issue. It also runs a job again when GitHub
-dropped it for want of a machine.
+KICKS,PADS`). Every night it runs the end-to-end and disk-sensitive tests on macOS. Every Monday it
+runs all of those, and installs without uv.lock: the lowest versions pyproject allows run the demo,
+and the newest, with the [clap] extra, load the real CLAP model. When `ci.yml` or `full.yml` fails
+on main, `watch.yml` opens or updates one "CI failing on main" issue. It also runs a job again when
+GitHub dropped it for want of a machine.
 
 `-n auto` runs one worker per CPU; drop it for `--pdb`. End-to-end modules that share one sandbox
 are marked `slow` and `xdist_group`, so one worker runs them in order.
@@ -105,9 +106,9 @@ identical; a rule change explains each move.
 ## Releases
 
 A maintainer bumps `version` in `pyproject.toml`, moves the changelog's entries under the new
-version and pushes a matching tag `v<version>`. `.github/workflows/release.yml` runs the fast
-tests on the tagged commit, checks that `macos` passed on it on main, builds the package, checks that it installs and `fourier demo` runs,
-and publishes to PyPI with Trusted Publishing.
+version and pushes a matching tag `v<version>`. `.github/workflows/release.yml` runs the fast tests
+on the tagged commit, checks that its `macos` job passed on main, builds the package, checks that
+it installs and `fourier demo` runs, and publishes to PyPI with Trusted Publishing.
 
 Fourier Samples doesn't accept code that circumvents copy protection or DRM. It reads the open
 formats soundfile reads.

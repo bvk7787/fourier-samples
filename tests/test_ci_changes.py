@@ -11,6 +11,11 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "ci_changes.py"
 
 
+def _pattern():
+    parts = re.findall(r'r"([^"]*)"', SCRIPT.read_text(encoding="utf-8").split("NOT_DISK = ")[1].split("def ")[0])
+    return "".join(parts)
+
+
 def _needed(*paths):
     out = subprocess.run([sys.executable, str(SCRIPT)], input="\n".join(paths), text=True,
                          capture_output=True, check=True).stdout
@@ -37,7 +42,9 @@ def test_every_test_the_macos_job_runs_counts_as_disk():
     jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
     assert "bash scripts/disk_tests.sh" in [s.get("run") for s in jobs["macos"]["steps"]]
     ran = set(re.findall(r"tests/test_\w+\.py", (ROOT / "scripts/disk_tests.sh").read_text(encoding="utf-8")))
-    assert len(ran) > 5 and all((ROOT / t).exists() and _needed(t) == (True, True) for t in ran)
+    listed = re.search(r"tests/test_\(\?!\(([^)]*)\)", _pattern()).group(1)       # NOT_DISK's own list
+    assert ran == {f"tests/test_{name}.py" for name in listed.split("|")}
+    assert all((ROOT / t).exists() and _needed(t) == (True, True) for t in ran)
 
 
 def test_an_error_in_the_changes_job_skips_nothing():
