@@ -274,7 +274,8 @@ def unpin(master_dir, dry_run):
     import shutil
     from datetime import datetime
 
-    from ..packs.ratings import apply_tags, default_store, harvest, live_master_dir, only_teach, uses_live
+    from ..packs.ratings import apply_tags, default_store, harvest, live_master_dir, mark_clear, only_teach, uses_live
+    from ..packs.review import stamps
     say = lambda m: console.print(m, markup=False, highlight=False, soft_wrap=True)
     store = default_store()
     if not dry_run and os.path.exists(store):
@@ -286,8 +287,11 @@ def unpin(master_dir, dry_run):
     if live:                                # a tag given since the last harvest is a rating too
         harvest(master_dir, log=lambda m: None)
     n = only_teach(dry_run=dry_run)
-    if live:
+    if live:                                # (and once more, to see where no old tag is left)
         apply_tags(master_dir, log=lambda m: None)
+        harvest(master_dir, log=lambda m: None)
+    elif master_dir and not dry_run:
+        mark_clear(stamps(master_dir))
     say(f"{'would only teach' if dry_run else 'only teach now'}: {n['keep']} rated 4, {n['good']} rated 3, {n['fine']} rated 2; "
         f"{n['moves']} moves to a named category {'would go' if dry_run else 'gone'}")
 

@@ -512,3 +512,44 @@ def test_a_kits_open_hat_stays_out_where_there_are_only_closed_folders():
         b.rec, b.clusters, b.riders, b.why, b.emb_n, b.cfg = list(rec), folders, [dict(hit)], {}, np.eye(3, dtype=np.float32), cfg
         _seat_kit_files(b)
         assert folders[0]["_pick"] == picks and (9 in b.why["kit_unseated"]) == (len(picks) == 2)
+
+
+# --- the build calls them ---------------------------------------------------------------
+
+def test_the_gate_joins_a_few_rims_to_the_snares_and_remembers_who_stood(monkeypatch):
+    from fourier.packs.curate import gate as G
+    from fourier.packs.curate import sticky
+    from fourier.packs.curate_config import CATEGORIES
+    rows = [_row(i, f"Acme/Qzv {i}/{'Rimshot' if i < 4 else 'Snare'} {i}.wav") for i in range(1, 30)]
+    entries = [dict(family="tight", src=r.path, **({"lean": -1} if r.id == 7 else {})) for r in rows]
+    monkeypatch.setattr(sticky, "_PREV_FAMS", {"doc": {"categories": {"SNARES": {"entries": entries}}}, "moves": {}})
+    emb = np.random.default_rng(3).standard_normal((29, 64)).astype(np.float32)
+    rec, _fm, _stats = G._select_records(rows, CATEGORIES["SNARES"], emb / np.linalg.norm(emb, axis=1, keepdims=True),
+                                         {r.id: i for i, r in enumerate(rows)}, category="SNARES")
+    assert {1, 2, 3} <= {d["id"] for d in rec} and {d["band"] for d in rec} == {"snare"}
+    assert [d["id"] for d in rec if d["stood"]] == [7]
+
+
+def test_a_build_leaves_a_bell_untuned_and_the_manifest_says_so(tmp_path, monkeypatch):
+    from fourier.packs import curate
+    from fourier.packs.curate import category, notes, prompts
+    rows, rng = [], np.random.default_rng(5)
+    for i in range(1, 25):
+        p = tmp_path / "SampleLibrary" / "Acme" / f"Pack{i % 4}" / f"Zorbl Lead {i}.wav"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        t = np.arange(22050) / 44100
+        sf.write(p, 0.4 * np.sin(2 * np.pi * (200 + 9 * i) * t) * np.exp(-3 * t), 44100, subtype="PCM_16")
+        rows.append(_row(i, f"Acme/Pack{i % 4}/{p.name}"))
+        rows[-1].path = str(p)
+    emb = rng.standard_normal((24, 16)).astype("float32")
+    monkeypatch.setattr(category, "index_stale", lambda s: (False, 24, 24))
+    monkeypatch.setattr(category, "load_index", lambda: (np.arange(1, 25), emb))
+    monkeypatch.setattr(category, "_fetch_rows", lambda *a, **k: list(rows))
+    monkeypatch.setattr(prompts, "embed_text", lambda t: np.ones(16, np.float32))
+    monkeypatch.setattr(notes, "_detect_pitch", lambda p: 62.0)
+    monkeypatch.setattr(notes, "_second_reading", lambda p: 67.6 if p.endswith("8.wav") else 62.0)
+    _s, entries = curate.build_taxonomy(None, "SYNTH", str(tmp_path / "out"), homes={r.id: "SYNTH" for r in rows}, support={},
+                                        votes={}, return_entries=True, budget_override=24, log=lambda m: None)
+    bells = {e["src"] for e in entries if e["src"].endswith("8.wav")}
+    assert bells and {e["src"] for e in entries if e.get("no_one_pitch")} == bells
+    assert {e.get("retune") for e in entries if e["src"] in bells} == {None} and {e.get("retune") for e in entries} == {None, -2.0}

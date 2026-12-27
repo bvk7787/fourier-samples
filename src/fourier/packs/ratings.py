@@ -341,8 +341,11 @@ def _colored_when_rated(store, src) -> bool:
 CLEAR_KEPT = 12                # the masters and queues remembered as clear, the latest ones
 
 
-def _tag_says(verdict, target=None) -> str:
-    return f"misfiled>{target}" if verdict == "misfiled" and target else str(verdict)
+def _says(keyword) -> str | None:
+    """What one of Live's keywords says of a file ("keep", "misfiled>PERC"), or None for one that rates
+    nothing."""
+    v, to = verdict_of([keyword]), move_target([keyword])
+    return f"misfiled>{to}" if to else v
 
 
 def _mark_clear(u, stamp) -> bool:
@@ -354,21 +357,38 @@ def _mark_clear(u, stamp) -> bool:
 
 
 def _forget_old_tags(store, cands, copies, unreadable) -> set:
-    """Takes the tags an unpin already took out of cands ({source: [what a copy's tag says]}), and notes
-    the masters and queues that no longer hold them. copies: {source: {stamp: {folders with a copy}}}.
-    Returns the sources with such a tag."""
-    stale = set()
+    """Takes the tags an unpin already took out of cands ({source: [a copy's rating and its tags]}),
+    leaving what the copy's other tags say, and notes the masters and queues that no longer hold them.
+    copies: {source: {stamp: {folders with a copy}}}. Returns the sources whose old tag was a Move:
+    they're still Misfiled where they were."""
+    moves = set()
     for src, u in (store.get("unpinned") or {}).items():
         for stamp, folders in copies.get(src, {}).items():
             if stamp in u["clear_in"]:
                 continue
-            old = [c for c in cands.get(src, ()) if c["hstamp"] == stamp and c["source"] == "tag" and c["says"] in u["said"]]
-            for c in old:
-                c["v"] = None
-                stale.add(src)
-            if not old and not folders & unreadable:
+            found = False
+            for c in cands.get(src, ()):
+                old = [k for k in c["tags"] if _says(k) in u["said"]] if c["hstamp"] == stamp else []
+                if not old:
+                    continue
+                found, left = True, [k for k in c["tags"] if k not in old]
+                if c["source"] == "tag":
+                    to = move_target(left)
+                    c["v"], c["target"] = verdict_of(left), to if to != c["cat"] else None
+                if any(">" in str(_says(k)) for k in old):
+                    moves.add(src)
+            if not found and not folders & unreadable:
                 _mark_clear(u, stamp)
-    return stale
+    return moves
+
+
+@locks_store
+def mark_clear(stamps, store_path=None) -> None:
+    """Note that these masters or review queues (their stamps) hold no tag from before an unpin: new
+    ones, or ones Live hasn't been in. The next tag on a sound there counts."""
+    store = load_store(store_path)
+    if any([_mark_clear(u, stamp) for u in (store.get("unpinned") or {}).values() for stamp in stamps]):
+        save_store(store, store_path)
 
 
 @locks_store
@@ -435,11 +455,11 @@ def harvest(master_dir=None, store_path=None, log=print):
             continue
         tgt = move_target(it["keywords"]) if v == "misfiled" else None
         cands[_moved_to(moved, hit[1]["src"])].append(dict(
-            v=v, says=_tag_says(v, tgt), colors=colors, source=source, cat=hit[0], e=hit[1],
+            v=v, tags=it["keywords"], colors=colors, source=source, cat=hit[0], e=hit[1],
             target=tgt if tgt != hit[0] else None,
             hstamp=hit[2] if len(hit) > 2 else stamp, via=hit[3] if len(hit) > 3 else None,
             queue=rel.startswith(REVIEW_DIR + os.sep)))
-    seen_r |= _forget_old_tags(store, cands, copies, unreadable)       # (seen: a Misfiled stays, unpinned)
+    seen_r |= _forget_old_tags(store, cands, copies, unreadable) & {src for src, r in R.items() if r["verdict"] == "misfiled"}
     for src, cs in cands.items():
         old = R.get(src)
         rated = [c for c in cs if c["v"] is not None]
@@ -717,11 +737,10 @@ def apply_tags(master_dir, store_path=None, log=print):
     for src, places in _copies_of(man, store.get("unpinned") or ()).items():
         u = store["unpinned"][src]
         if stamp not in u["clear_in"]:
-            held[src] = set()
+            held[src] = places
             for rel in places:
                 folder, fn = os.path.split(os.path.join(master_dir, rel))
                 want[folder][fn]["old"] = u["said"]
-                held[src].add(folder)
     for src, c in store["colors"].items():
         hit = where.get(src)
         if hit is None:
@@ -744,7 +763,7 @@ def apply_tags(master_dir, store_path=None, log=print):
         changed = False
         for fn, w in files.items():
             it = items.setdefault(fn, {"keywords": [], "colors": []})
-            new_kw = [k for k in it["keywords"] if _tag_says(verdict_of([k]), move_target([k])) not in w.get("old", ())]
+            new_kw = [k for k in it["keywords"] if _says(k) not in w.get("old", ())]
             if "verdict" in w:
                 new_kw = [k for k in it["keywords"]
                           if k.partition("|")[0].strip().lower() != TAG_GROUP.lower()]
@@ -761,8 +780,14 @@ def apply_tags(master_dir, store_path=None, log=print):
                 f.write(_render_xmp(items, creator))
             os.replace(tmp, path)
             s["folders_written"] += 1
-    if any([_mark_clear(store["unpinned"][src], stamp) for src, folders in held.items() if not folders & left]):
-        save_store(store, store_path)
+    if held:                        # (read again: Live may keep a tag in a sidecar Fourier didn't write)
+        unreadable: set = set()
+        shown = read_folder_items(master_dir, unreadable)
+        clean = [src for src, places in held.items() if not any(
+            os.path.dirname(rel) in unreadable or os.path.join(master_dir, os.path.dirname(rel)) in left
+            or any(_says(k) in store["unpinned"][src]["said"] for k in (shown.get(rel) or {}).get("keywords", ())) for rel in places)]
+        if any([_mark_clear(store["unpinned"][src], stamp) for src in clean]):
+            save_store(store, store_path)
     if s["files"] or s["folders_skipped"]:
         log(f"ratings: applied {s['files']} files to {master_dir} "
             f"({s['folders_written']} sidecars written, {s['folders_skipped']} skipped)")
@@ -1481,7 +1506,7 @@ def only_teach(store_path=None, dry_run=False) -> dict:
         U[src] = dict(said=sorted({*said, says}), clear_in=[], **({"hash": r["hash"]} if r.get("hash") else {}))
     for src, r in sorted(R.items()):
         if r.get("target"):
-            unpinned(src, r, _tag_says(r["verdict"], r.pop("target")))
+            unpinned(src, r, f"misfiled>{r.pop('target')}")
             n["moves"] += 1
         if r.get("verdict") in ("keep", "good", "fine"):
             n[r["verdict"]] += 1

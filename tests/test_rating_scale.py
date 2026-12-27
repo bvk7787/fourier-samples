@@ -211,6 +211,57 @@ def test_another_master_without_the_tag_doesnt_make_the_old_one_new(env):  # noq
 
 
 @pytest.mark.acceptance("A33")
+def test_the_first_tag_in_a_master_live_hasnt_been_in_counts(env):  # noqa: F811
+    m, store = env
+    _cli("rate", "Tone Kick 01", "4", "--from", str(m))
+    assert _cli("unpin", "--from", str(m)).exit_code == 0 and R.keep_pins(store) == {}
+    _tagged(m, KICK, "Fourier|Keep")
+    assert KICK in _quiet_harvest(m, store)
+
+
+@pytest.mark.acceptance("A33")
+def test_a_tag_in_a_new_review_queue_counts(env, monkeypatch):  # noqa: F811
+    from fourier.packs import review
+    m, store = env
+    _tagged(m, KICK, "Fourier|Keep")
+    _quiet_harvest(m, store)
+    R.only_teach(store)
+    monkeypatch.setattr(review, "_load_vectors", lambda srcs: {})
+    monkeypatch.setattr(review, "select_queue", lambda entries, *a, **k: [(e, "random", None) for e in entries if e["src"] == KICK])
+    index = review.build_queue(str(m), store_path=store, log=lambda *_: None)
+    assert _quiet_harvest(m, store) == {}                             # the master's own tag is still old
+    side = Path(m) / review.REVIEW_DIR / "Ableton Folder Info" / R.LIVE_USER_XMP
+    side.parent.mkdir(parents=True)
+    side.write_text(R._render_xmp({next(iter(index["items"])): {"keywords": ["Fourier|Keep"], "colors": []}}, None))
+    assert KICK in _quiet_harvest(m, store)
+
+
+@pytest.mark.acceptance("A33")
+def test_a_new_tag_beside_an_old_one_counts_and_doesnt_clear_it(env):  # noqa: F811
+    m, store = env
+    _tagged(m, KICK, "Fourier|Keep")
+    _quiet_harvest(m, store)
+    R.only_teach(store)
+    _tagged(m, KICK, "Fourier|Keep", "Fourier|Drop")
+    _quiet_harvest(m, store)
+    assert R.drop_set(store) == {KICK}
+    _tagged(m, KICK, "Fourier|Keep")                                  # the Drop is taken back: only the old tag is left
+    assert _quiet_harvest(m, store) == {} and R.drop_set(store) == set()
+
+
+@pytest.mark.acceptance("A33")
+def test_an_old_tag_in_another_sidecar_is_still_old(env):  # noqa: F811
+    m, store = env
+    _tagged(m, KICK, "Fourier|Keep")
+    side = next(Path(m).rglob(R.LIVE_USER_XMP))
+    side.rename(side.with_name("another-app.xmp"))
+    assert KICK in _quiet_harvest(m, store)
+    R.only_teach(store)
+    R.apply_tags(str(m), store, log=lambda *_: None)                  # (it never touches that sidecar)
+    assert _quiet_harvest(m, store) == {}
+
+
+@pytest.mark.acceptance("A33")
 def test_teaching_with_an_unpinned_sound_doesnt_let_its_old_tag_pin_it(env):  # noqa: F811
     """The order an import runs in: unpin, then teach with a newer rating of the same file."""
     m, store = env

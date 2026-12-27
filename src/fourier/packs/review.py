@@ -260,10 +260,20 @@ def _load_vectors(srcs):
     return out
 
 
+def stamps(master_dir) -> list:
+    """What a rating's `master` says of one given here: the master's build and its review queue."""
+    from .ratings import _manifest
+    try:
+        built = _manifest(master_dir).get("generated")
+    except (OSError, ValueError):
+        built = None
+    return [x for x in (built, (review_index(master_dir) or {}).get("id")) if x]
+
+
 def build_queue(master_dir, n=40, store_path=None, seed=None, log=print):
     """Rebuild <master>/_REVIEW with n items. Call after harvest + apply_tags so the
     previous queue's tags are safe in the store and on the master copies."""
-    from .ratings import given, load_store
+    from .ratings import given, load_store, mark_clear
     man, entries = _manifest_entries(master_dir)
     ratings = given(load_store(store_path))
     seed = len(ratings) if seed is None else seed
@@ -294,6 +304,7 @@ def build_queue(master_dir, n=40, store_path=None, seed=None, log=print):
         shutil.rmtree(final_qdir)
     os.replace(qdir, final_qdir)
     qdir = final_qdir
+    mark_clear([qid], store_path)       # (its links are new: any tag there is one you give)
     b = Counter(bk for _, bk, _ in items)
     c = Counter(e["category"] for e, _, _ in items)
     log(f"review: {len(items)} files in {qdir}")
