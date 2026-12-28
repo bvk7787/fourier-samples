@@ -29,7 +29,7 @@ from ..curate_config import BUDGETS, CATEGORIES, CATEGORIES_OFF, FOLDER_MIN_FILE
 from . import even, motion
 from .ear import DRUM_KINDS
 from .folders import is_shaker, NOT_FROM, STAB_MAX_S, folder_kind, named_fx
-from .notes import _stays, _tie
+from .notes import _held, _stays, _tie
 
 # the drum kinds a category holds, and the ear's surest and next-surest marks for it (toms: being
 # surer said nothing about how good a tom is)
@@ -420,20 +420,17 @@ def _one_a_patch(g, sounds, safe, out) -> None:
     def key_of(d):
         return of[rels[d["id"]]][1] if of[rels[d["id"]]][1] is not None else heard.get(d["id"])
 
-    def stays(d):
-        return bool(d.get("incumbent") and d.get("heard") and _tie(d) < 0)
-
     def first(d, middle=middle):
         key = key_of(d)
         off = 99 if key is None else abs(key - middle) + (0 if key % 12 == 0 else 3)    # a C where there is one
         # (the previous build's pick, unless its key is known and far, and you don't like it as it is)
         far = abs(key - middle) > KEY_FAR if key is not None else not d.get("incumbent")
-        return (d["id"] not in safe, d.get("level") == "fine", not stays(d),
+        return (d["id"] not in safe, d.get("level") == "fine", not _held(d),
                 far, not d.get("incumbent"), off, _tie(d), draw(rels[d["id"]]))
     for patch, ds in sorted(groups.items()):
         ds = [d for d in ds if d["id"] not in out]
         # (previous picks you rated 4 or 3 yourself all stay, as when a rule comes to call their patches one)
-        kept = [d for d in ds if d["id"] in safe or stays(d)]
+        kept = [d for d in ds if d["id"] in safe or _held(d)]
         if not ds:
             continue
         if patch in bad and not kept:
@@ -531,7 +528,7 @@ def _parts_full(g, parts, of_part, rels, safe, out) -> None:
 def _moving_first(g, sounds, safe, out) -> None:
     left = [d for d in g.rec if d["id"] not in out]
     go = motion.moving([d["path"] for d in left], g.category)
-    still = [d for d in left if d["path"] not in go and d["id"] not in safe]
+    still = [d for d in left if d["path"] not in go and d["id"] not in safe and not _held(d)]
     room = max(0, int(STILL_POOL * _budget(g)) - (len(left) - len(still)))
     for d in sorted(still, key=lambda d: (not d.get("incumbent"), _tie(d), draw(sounds[d["id"]].rel)))[room:]:
         out[d["id"]] = ("static", None)

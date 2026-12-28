@@ -19,7 +19,7 @@ from ..curate_config import (
     SIBLING_CAP, FOLDER_MIN_FILES, CURATION_SEED, TEMPO_BAND_MIN)
 from .. import identity as _id   # what counts as the same sound (four tiers)
 
-from .notes import _name_root_midi, _rating_rank, _stays, _tie
+from .notes import _held, _name_root_midi, _rating_rank, _stays, _tie
 
 
 MERGE_COS = 0.80
@@ -120,17 +120,20 @@ def _share_ranges(can, weights, least, whole, budget):
     return {**out, **dict(zip(keys, got))}
 
 
-def _divide_range(want, room, held, keeps, floor, ceil):
+def _divide_range(want, room, held, keeps, floor, ceil, mine=None):
     """A range's `want` files among its folders: as the previous build held them when that adds up,
-    else from there, each folder at least `floor` and its Keeps, the rest by size."""
+    else from there, each folder at least `floor` and its Keeps, the rest by size. mine: how many each
+    holds that you rated 4 or 3: the last places to go."""
     most = [min(ceil, r) for r in room]
     n = [min(m, h) for m, h in zip(most, held)]
     if sum(n) == want:
         return n
     least = [min(max(floor, k), m) for k, m in zip(keeps, most)]
-    n = [max(a, b) for a, b in zip(n, least)]
-    while sum(n) > want and n != least:
-        n[max((q for q in range(len(n)) if n[q] > least[q]), key=lambda q: (n[q], -q))] -= 1
+    soft = [min(max(a, b), m) for a, b, m in zip(least, mine or least, most)]
+    n = [max(a, b) for a, b in zip(n, soft)]
+    for low in (soft, least):
+        while sum(n) > want and n != low:
+            n[max((q for q in range(len(n)) if n[q] > low[q]), key=lambda q: (n[q], -q))] -= 1
     return _fill(want, most, room, n)
 
 
@@ -344,15 +347,19 @@ def _cap_siblings(idxs, rec, cap=SIBLING_CAP, key=None, spread=None, why=None):
                 rest = []
         if 0 < room < len(rest) and len({_rating_rank(rec[i]) for i in rest}) > 1:
             def pick_some(ids, n):
-                was = [i for i in ids if rec[i].get("incumbent")]
-                some = _spread_pick(was, rec, min(n, len(was)))
+                some: list = []
+                for was in ([i for i in ids if _held(rec[i])], [i for i in ids if rec[i].get("incumbent")]):
+                    was = [i for i in was if i not in set(some)]
+                    some += _spread_pick(was, rec, min(n - len(some), len(was)))
                 return some + _spread_pick([i for i in ids if i not in set(some)], rec, n - len(some))
             keep += pins + _by_rating(rest, room, rec, pick_some)
             continue
         # the previous build's picks of the set first (stable picks), then as below
         inc = [i for i in rest if rec[i].get("incumbent")]
         if inc and 0 < room < len(rest):
-            ipick = _spread_pick(inc, rec, min(room, len(inc)))
+            mine = [i for i in inc if _held(rec[i])]            # (the ones you rated 4 or 3 yourself before those)
+            ipick = _spread_pick(mine, rec, min(room, len(mine)))
+            ipick += _spread_pick([i for i in inc if i not in set(ipick)], rec, min(room, len(inc)) - len(ipick))
             left = room - len(ipick)
             rest2 = [i for i in rest if i not in set(ipick)]
             keep += pins + ipick + (_cap_siblings_fill(rest2, rec, left) if left > 0 else [])
@@ -553,12 +560,12 @@ def _by_rating(ids, want, rec, pick):
     return got
 
 
-def _spread_keep(P, want, inc=None, cost=None):
+def _spread_keep(P, want, inc=None, cost=None, must=None):
     """Positions (into P) of `want` CLAP-spread picks: KMeans into `want` groups, each group's
     point closest to its centre (or lowest `cost(p, centre)`). With incumbents (`inc`, a bool
     per point: files the previous build kept; without them a pool change of a few files
     can re-pick a large share of the library, because KMeans groups shift with the pool):
-    more incumbents than slots, the most spread-out of them; fewer, all of them, and the other slots go to the
+    more incumbents than slots, the most spread-out of them (`must`'s, a bool per point, first); fewer, all of them, and the other slots go to the
     groups no incumbent covers, largest first, so newcomers fill gaps."""
     from sklearn.cluster import KMeans
     n = len(P)
@@ -587,7 +594,10 @@ def _spread_keep(P, want, inc=None, cost=None):
     if not kept:
         return medoids(list(range(n)), want)
     if len(kept) >= want:
-        return medoids(kept, want)
+        sure = [p for p in kept if must is not None and must[p]]
+        if not sure or len(sure) >= want:
+            return medoids(sure or kept, want)
+        return sure + medoids([p for p in kept if not must[p]], want - len(sure))
     rest = [p for p in range(n) if not inc[p]]
     need = want - len(kept)
     km = fit(list(range(n)), want)
@@ -610,21 +620,23 @@ def _allocs_for_incumbents(allocs, clusters, rec, sizes, floor, ceil, keep_bands
     """Move folder slots toward the previous build's files: a folder holding more
     incumbents than its allocation gets up to that many (within `ceil` and its pool), paid
     for by newcomer slots of folders in the same band (never below their incumbents or
-    `floor`), so the category and each band keep their totals (budgets, band shares)."""
+    `floor`), so the category and each band keep their totals (budgets, band shares). The ones you
+    rated 4 or 3 yourself first, at the cost of the others."""
     allocs = list(allocs)
+    mine = [sum(1 for i in c["idxs"] if _held(rec[i]) and rec[i]["clip"] == 0) for c in clusters]
     inc = [sum(1 for i in c["idxs"] if rec[i].get("incumbent") and rec[i]["clip"] == 0) for c in clusters]
     groups = defaultdict(list)
     for j, c in enumerate(clusters):
         if c.get("band") not in keep_bands:
             groups[c.get("band")].append(j)
-    for js in groups.values():
-        for j in sorted(js, key=lambda j: (-(inc[j] - allocs[j]), j)):
-            want = min(inc[j], ceil, sizes[j])
+    for js, had in ((js, had) for had in (mine, inc) for js in groups.values()):
+        for j in sorted(js, key=lambda j: (-(had[j] - allocs[j]), j)):
+            want = min(had[j], ceil, sizes[j])
             while allocs[j] < want:
-                donors = [d for d in js if d != j and allocs[d] > max(inc[d], floor)]
+                donors = [d for d in js if d != j and allocs[d] > max(had[d], floor)]
                 if not donors:
                     break
-                d = max(donors, key=lambda d: (allocs[d] - max(inc[d], floor), -d))
+                d = max(donors, key=lambda d: (allocs[d] - max(inc[d], floor), allocs[d] - max(had[d], floor), -d))
                 allocs[d] -= 1
                 allocs[j] += 1
     return allocs
@@ -639,14 +651,14 @@ def _medoid_cost(i, centre, rec, P):
 def _shortlist(ids, want, rec):
     """The unrated files of ids a folder chooses `want` from: the likeliest SHORTLIST a place, and
     the previous build's among the likeliest STAY_ON_LIST (all of them when it followed the same
-    ratings: `settled`), with those as likely as the last one. All of ids where there are no
+    ratings: `settled`) and those you rated 4 or 3 yourself (`_held`), with those as likely as the last one. All of ids where there are no
     chances (curate/taste.py), or when they're rated: a rating isn't a guess."""
     if any(rec[i].get("chance") is None or rec[i].get("level") for i in ids):
         return ids
     chance = sorted((rec[i]["chance"] for i in ids), reverse=True)
     new, old = (chance[min(len(ids), max(1, int(np.ceil(k * want)))) - 1] - SAME_CHANCE
                 for k in (SHORTLIST, STAY_ON_LIST))
-    return [i for i in ids if rec[i].get("settled") or rec[i]["chance"] >= (old if rec[i].get("incumbent") else new)]
+    return [i for i in ids if rec[i].get("settled") or _held(rec[i]) or rec[i]["chance"] >= (old if rec[i].get("incumbent") else new)]
 
 
 def _stable_pick(idxs, want, rec, P, stable=True):
@@ -667,7 +679,8 @@ def _stable_pick(idxs, want, rec, P, stable=True):
         if first:
             chosen = set(first)
             inc = [i in chosen for i in ids]
-        pos = _spread_keep(P[ids], n, inc, cost=lambda p, centre: _medoid_cost(ids[p], centre, rec, P))
+        pos = _spread_keep(P[ids], n, inc, cost=lambda p, centre: _medoid_cost(ids[p], centre, rec, P),
+                           must=[_held(rec[i]) for i in ids] if stable else None)
         return [ids[p] for p in pos]
     return _by_rating(pool, want, rec, pick)
 

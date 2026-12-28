@@ -38,8 +38,8 @@ def _repicked() -> frozenset:
 
 def _liked() -> set:
     """The sources you rated 4 or 3, whether that pins them or only teaches."""
-    from ..ratings import keep_pins, leans, levels
-    return set(keep_pins()) | {s for s, n in leans().items() if n > 0} | {s for s, n in levels().items() if n == "good"}
+    from ..ratings import keep_pins, liked_sources
+    return set(keep_pins()) | liked_sources()
 
 
 def _previous_families(category):

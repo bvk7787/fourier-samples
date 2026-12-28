@@ -1539,6 +1539,11 @@ def leans(store_path=None) -> dict:
                                   if src not in store["ratings"]})
 
 
+def liked_sources(store_path=None) -> set:
+    """The sources you rated 4 or 3 yourself, whichever kind of rating (leans, levels)."""
+    return {s for s, n in leans(store_path).items() if n > 0} | {s for s, n in levels(store_path).items() if n == "good"}
+
+
 def liked_most(store_path=None) -> set:
     """The sources rated 4, whether that pins them (keep_pins) or only teaches."""
     return set(keep_pins(store_path)) | {src for src, (n, _c) in stars_by_source(store_path).items() if n == 4}

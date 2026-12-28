@@ -71,6 +71,8 @@ def _cross_one_note(results, skip=(), pins=None, roots=None, prev=None):
     if len({c for c, e in ents if e.get("retune") is not None}) < 2:
         return {}
     own, folder = roots if roots is not None else _entry_roots(e["src"] for _c, e in ents)
+    from ..ratings import liked_sources
+    liked = liked_sources()
     rec, groups = [], defaultdict(list)
     for c, e in ents:
         tune, pyin = own.get(e["src"], (None, None))
@@ -80,7 +82,8 @@ def _cross_one_note(results, skip=(), pins=None, roots=None, prev=None):
         on = _name_root_midi(os.path.basename(e.get("out") or "")) if e.get("root_src") == "pyin" else None
         rec.append(dict(path=e["src"], cat=c, retune=e.get("retune"), root_src=e.get("root_src"),
                         root_midi=e.get("root_midi"), tune=tune, own_root=pyin, renote=on,
-                        pin=pins.get(e["src"]) == c, incumbent=e["src"] in old))
+                        pin=pins.get(e["src"]) == c, incumbent=e["src"] in old,
+                        heard=e["src"] in liked, lean=int(e["src"] in liked)))
     out: dict = {}
     for i, b in _retune_conflicts(list(groups.values()), rec, folder).items():
         if rec[i]["cat"] == rec[b]["cat"]:

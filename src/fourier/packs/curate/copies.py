@@ -562,9 +562,9 @@ def _cross_copy_pairs(members, vecs, cos=None):
     return pairs
 
 
-def _copy_winner(group, pins=None):
+def _copy_winner(group, pins=None, liked=frozenset()):
     """Which (category, source) of one recording's copies stays: a Keep where it was rated,
-    else one in the category that claims it (an added one), else the one its own name gives it (_named_home: keys-named -> PIANO, stab- or
+    else one in the category that claims it (an added one), else the file you rated 4 or 3 (liked), else the one its own name gives it (_named_home: keys-named -> PIANO, stab- or
     chord-named -> STABS, acoustic -> ACOUSTIC), else the earliest category in play order."""
     from ..curate_config import CATEGORIES, CATEGORY_ORDER
     order = {c: i for i, c in enumerate(CATEGORY_ORDER)}
@@ -573,6 +573,7 @@ def _copy_winner(group, pins=None):
     claimed = [m for m in group if CATEGORIES.get(m[0], {}).get("claims")]
     if pinned or claimed:
         return min(pinned or claimed, key=key)
+    group = [m for m in group if m[1] in liked] or group
     cats = sorted({c for c, _ in group})
     named = [m for m in group if _named_home(m[1], cats) == m[0]]
     return min(named or group, key=key)
@@ -582,6 +583,8 @@ def _cross_copies(results, skip=(), pins=None):
     """({category: {source dropped: (category kept, source kept)}}, the vectors read): one
     recording that two categories picked under two names stays in one (_cross_copy_pairs,
     _copy_winner), and in any other where that file is rated Keep. skip: (category, source) pairs already on their way out."""
+    from ..ratings import liked_sources
+    liked = liked_sources()
     members = sorted({(c, e["src"]) for c, _s, es in results for e in es or []
                       if e.get("src") and (c, e["src"]) not in skip})
     if CROSS_COPY_COS >= 1.0 or len(members) < 2:
@@ -602,7 +605,7 @@ def _cross_copies(results, skip=(), pins=None):
         groups[root(k)].append(members[k])
     out = {}
     for g in groups.values():
-        win = _copy_winner(g, pins)
+        win = _copy_winner(g, pins, liked)
         for c, src in g:
             if (c, src) != win and (pins or {}).get(src) != c:
                 out.setdefault(c, {})[src] = win

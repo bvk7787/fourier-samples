@@ -265,7 +265,8 @@ pack you haven't rated yet.
   (`reach._patch_leans`), unless you also liked a file of it, and a file with a rating of its own keeps
   that. In drums, loops and waves a number is another sound.
 - **Basses and synths that move come first** (`motion.py`): 3 dB of level or 0.3 octaves of brightness
-  between a file's first and last moments. Still ones fill the pool up to 1.6 budgets (`STILL_POOL`).
+  between a file's first and last moments. Still ones fill the pool up to 1.6 budgets (`STILL_POOL`). Previous picks you
+  rated 4 or 3 yourself stay whether they move or not.
 
 Keeps and 3s always pass. A pick of the previous build may be 0.1 past a mark (`SLACK`), so picks don't
 flicker as the library grows. A category never goes below its minimum. `fourier why` gives each file's
@@ -345,6 +346,7 @@ fewer, nothing here acts.
   likeliest 2 a place (`STAY_ON_LIST`) give their places up, so one new rating can change a dozen
   files or more. With the same ratings all of them stay (the manifest's `ratings` and `pool` say what
   a build followed and chose among).
+  One you rated 4 or 3 yourself stays on the list, and is the last to go when its folder has fewer places.
 - No pack gives more than 20% of the budget (`INSTRUMENT_PACK_MAX_SHARE`), so one you like can't crowd
   out the rest. It gives its likeliest. The limit rises where the other packs can't fill the budget, and
   Keeps and the classic breaks can pass it. `fourier why` says `over the per-pack share`.
