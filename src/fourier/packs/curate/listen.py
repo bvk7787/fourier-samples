@@ -22,6 +22,7 @@ import re
 from collections import defaultdict
 
 from ...places import library_rel
+from ...taxonomy import KEYS_APART
 from .. import patches
 from ..curate_config import BUDGETS, FOLDER_MIN_FILES, ORGAN_NAME_RE, UNUSUAL_SHARE
 from . import even, motion
@@ -38,6 +39,7 @@ DRUM_POOL = 3.0             # the candidates a drum category wants, in budgets, 
 STILL_POOL = 1.6            # ...and a bass or synth one, before the ones that sit still do
 RUNS = ("SUB", "SYNTH")     # a long numbered run is one patch here (patches.RUN_MIN), worth RUN_FILES
 RUN_FILES = 3
+KEYS_REACH = 12             # semitones from a key an added category's `parts` ask for
 MOVING = ("SUB", "SYNTH")   # the ones that move come first
 PATCHES = {"SUB": 36, "SYNTH": 60, "STABS": 60, "PADS": 60, "PIANO": 60, "ACOUSTIC": 60}    # the key to take a patch at
 PATCH_RATED = ("SUB", "SYNTH", "PIANO", "ACOUSTIC")     # a Drop here is the patch's, whatever key you heard it at
@@ -347,7 +349,10 @@ def _one_a_patch(g, sounds, safe, out) -> None:
     for d in g.rec:
         groups[of[rels[d["id"]]][0]].append(d)
 
-    def first(d):
+    parts = _parts(g)
+    of_part: dict = {}          # sample id -> the part its patch is of
+
+    def first(d, middle=middle):
         key = of[rels[d["id"]]][1]
         off = 99 if key is None else abs(key - middle) + (0 if key % 12 == 0 else 3)    # a C where there is one
         return (d["id"] not in safe, d.get("level") == "fine", not d.get("incumbent"), off, _tie(d), draw(rels[d["id"]]))
@@ -363,10 +368,63 @@ def _one_a_patch(g, sounds, safe, out) -> None:
         if whole and not kept and not whole([sounds[d["id"]] for d in ds]):
             out.update({d["id"]: ("sounds_like", sounds[d["id"]].heard()) for d in ds})
             continue
+        part = min((p for d in ds if (p := _part_of(parts, rels[d["id"]])) is not None), default=None)
+        of_part.update({d["id"]: part for d in ds})
+        keys = parts[part].get("keys") if part is not None else None
+        if keys:
+            kept = _at_keys(ds, kept, keys, lambda d: of[rels[d["id"]]][1], first)
+            out.update({d["id"]: ("same_patch", kept[0]["id"]) for d in ds if not any(d is k for k in kept)})
+            continue
         most = RUN_FILES if patch.endswith(patches.RUN) and category in RUNS else 1
         ds = sorted(ds, key=first)
         for d in ds[max(most, len(kept)):]:
             out[d["id"]] = ("same_patch", ds[0]["id"])
+    _parts_full(g, parts, of_part, rels, safe, out)
+
+
+def _at_keys(ds, kept, keys, key_of, first) -> list:
+    """One file of a patch at each of the keys: those you keep, then for each key none of them is nearest to,
+    the best of the files that are nearest to it, within KEYS_REACH of it and KEYS_APART from the others."""
+    near = lambda d: min(range(len(keys)), key=lambda i: abs(key_of(d) - keys[i]))    # noqa: E731
+    got = list(kept)
+    known = [d for d in ds if key_of(d) is not None]
+    had = {near(d) for d in known if d.get("incumbent")}
+    for i, key in sorted(enumerate(keys), key=lambda x: x[0] not in had):     # (a previous pick before a newcomer)
+        if any(key_of(k) is None or near(k) == i for k in got):       # (a kept file with no key may be this one)
+            continue
+        fit = [d for d in known if near(d) == i and abs(key_of(d) - key) <= KEYS_REACH
+               and all(abs(key_of(d) - key_of(k)) >= KEYS_APART for k in got)]
+        if fit:
+            got.append(min(fit, key=lambda d: first(d, key)))
+    return got or [min(ds, key=lambda d: first(d, keys[0]))]
+
+
+def _parts(g) -> list:
+    """An added category's `parts` ([{match, keys, most}]), the regexes compiled."""
+    return [{**p, "match": re.compile(p["match"], re.I)} for p in (getattr(g, "cfg", None) or {}).get("parts") or ()]
+
+
+def _part_of(parts, rel) -> int | None:
+    """The place of the first part a file's library path matches."""
+    return next((i for i, p in enumerate(parts) if p["match"].search(rel)), None)
+
+
+def _parts_full(g, parts, of_part, rels, safe, out) -> None:
+    """Leaves each part (`most`) the files that spread over its sounds, the ones you keep or rated 3 first."""
+    if not any("most" in p for p in parts):
+        return
+    from .gate import _spread_cap
+    by = defaultdict(list)
+    for d in g.rec:
+        i = of_part.get(d["id"]) if d["id"] not in out else None
+        if i is not None and "most" in parts[i]:
+            by[i].append(d)
+    for i, ds in sorted(by.items()):
+        free = sorted((d for d in ds if d["id"] not in safe), key=lambda d: draw(rels[d["id"]]))
+        room = max(0, parts[i]["most"] - (len(ds) - len(free)))
+        if len(free) > room:
+            kept = {free[p]["id"] for p in _spread_cap(free, g.emb_n, room, ties=True)} if room else set()
+            out.update({d["id"]: ("part_full", parts[i]["most"]) for d in free if d["id"] not in kept})
 
 
 def _moving_first(g, sounds, safe, out) -> None:

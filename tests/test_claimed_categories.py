@@ -149,7 +149,47 @@ def test_an_added_category_takes_one_file_a_patch_without_the_ear():
     assert len(g.rec) == 5                      # a category that asks for nothing keeps them all
 
 
+PARTS = [dict(match="reed", keys=[60, 72]), dict(match="brass", most=2)]
+
+
+def _parted(names, cfg=HUMS, **said):
+    rec = [dict(id=i, row=i, path=f"/l/Acme/Qzv/{n}.wav", ab=[], dur=5.0, **said.get(f"r{i}", {})) for i, n in enumerate(names)]
+    E = np.eye(512, dtype="float32")[:len(rec)]
+    g = SimpleNamespace(category="HUMS", ear=None, rec=rec, floor=0, stats={}, why={}, drops=(), emb_n=E, cfg=dict(cfg, parts=PARTS))
+    listen.listen(g)
+    return {names[d["id"]] for d in g.rec}, g.why
+
+
+def test_a_part_takes_a_patch_at_each_of_its_keys():
+    got, why = _parted(["Reed Zorbl C1", "Reed Zorbl C3", "Reed Zorbl E3", "Reed Zorbl B3", "Reed Vqx C1", "Reed Vqx C3", "Reed Vqx D3", "Hum Qzv C3", "Hum Qzv C4", "Reed Plim"])
+    assert got == {"Reed Zorbl C3", "Reed Zorbl B3", "Reed Vqx C3", "Hum Qzv C3", "Reed Plim"}      # (nothing near C4: one)
+    assert set(why) == {"same_patch"}
+    # the last build's file, or one you keep, holds the key it is nearest to, never another's turn
+    whole = [f"Reed Zorbl {n}{o}" for o in (2, 3, 4) for n in ("C", "D", "E", "F", "G", "A", "B")]
+    for said in (dict(incumbent=True), dict(pin=True)):
+        for at, want in (("C4", {"C3", "C4"}), ("C3", {"C3", "C4"}), ("B3", {"C3", "B3"})):
+            assert _parted(whole, **{f"r{whole.index('Reed Zorbl ' + at)}": said})[0] == {f"Reed Zorbl {n}" for n in want}
+    assert _parted(["Far Zorbl C5", "Reed Zorbl C6"])[0] == {"Far Zorbl C5", "Reed Zorbl C6"}
+    assert _parted(["Reed Zorbl D3", "Reed Zorbl G3"], r1=dict(incumbent=True))[0] == {"Reed Zorbl G3"}     # (a newcomer doesn't push it out)
+    # a patch in two folders is of one part, whichever comes first
+    two = ["Reed/Zorbl C3", "Soft/Zorbl C4"]
+    assert _parted(two)[0] == set(two) == _parted(two[::-1])[0]
+    # one you keep is never the one given up, however close it sits to another
+    got, _ = _parted(["Reed Zorbl C3", "Reed Zorbl D3", "Reed Zorbl C4"], r0=dict(pin=True), r1=dict(pin=True))
+    assert got == {"Reed Zorbl C3", "Reed Zorbl D3", "Reed Zorbl C4"}
+
+
+def test_a_part_holds_at_most_its_number():
+    names = [f"Brass {w} C3" for w in ("Zorbl", "Vqx", "Qzv", "Plim", "Drux")]
+    got, why = _parted([*names, "Hum Qzv C3"], r3=dict(pin=True))
+    assert len(got) == 3 and {"Brass Plim C3", "Hum Qzv C3"} <= got
+    assert set(why) == {"part_full"} and len(why["part_full"]) == 3 and set(why["part_full"].values()) == {2}
+
+
 @pytest.mark.parametrize("engine, said", [
+    (dict(parts=[dict(match="x")]), "needs patch_key"), (dict(patch_key=60, parts=[dict(most=2)]), "needs match"), (dict(patch_key=60, parts=dict(match="x")), "a list"),
+    (dict(patch_key=60, parts=[dict(match="(")]), "isn't a regex"), (dict(patch_key=60, parts=[dict(match="x", keys=[])]), "keys"),
+    (dict(patch_key=60, parts=[dict(match="x", keys=["C3"])]), "keys"), (dict(patch_key=60, parts=[dict(match="x", keys=[60, 64])]), "apart"), (dict(patch_key=60, parts=[dict(match="x", most=-1)]), "most"),
     (dict(claims=dict(match="(")), "isn't a regex"), (dict(claims=dict(unless="x")), "needs match"), (dict(claims="hum"), "needs match"),
     (dict(claims=dict(match="x", when="y")), "needs match"), (dict(claims=dict(match="x", min_s="20")), "seconds"),
     (dict(cut_to=90), "cut_to"), (dict(cut_to="30"), "cut_to"), (dict(patch_key="C3"), "patch_key"),

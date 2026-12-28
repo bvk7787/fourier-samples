@@ -453,7 +453,7 @@ add_categories:
     family: fx                   # the review queue's mix (drum, tonal, vocal, fx)
 ```
 
-Three `engine` settings are for sounds no label finds:
+Four `engine` settings are for sounds no label finds:
 
 - `claims: {match: <regex>, unless: <regex>, min_s: 20, max_s: 60}` gives a `oneshot` category the files it
   matches and their byte copies, ahead of the votes and of a name override, and only those: leave out
@@ -464,6 +464,12 @@ Three `engine` settings are for sounds no label finds:
 - `cut_to: 30` takes files of any length and exports at most that many seconds: the stretch whose level moves
   least, faded in and out (`audio.read_steadiest`). The original is never touched.
 - `patch_key: 60` takes one file a patch, the one nearest that key, a C first.
+- `parts` (with `patch_key`) shares the category out by kind: a list of `{match, keys, most}`. A patch belongs to
+  the first part whose `match` (a regex on the path) fits one of its files. `keys: [60, 72]` takes a file of the
+  patch at each of those keys. A file counts for the key it is nearest to, within an octave of it, and the ones
+  taken are 7 semitones or more apart. `most: 10` keeps
+  that many files, spread over the part's sounds; ones you keep or rated 3 always stay, and a category short of its
+  minimum takes some back.
 
 The name is in capitals and new. `kind` and `noun` are required; the rest work as in
 `config/taxonomy.yaml`, and `carve_from` needs `anti`. The knobs see it
