@@ -55,7 +55,7 @@ from .homes import (
 from .families import LEAN_WEIGHT, NEAR_DUP_COS, _by_rating, _spread_keep
 from .folders import folder_kind
 from .listen import _PHRASE, draw, listen, settle_bands, spoken
-from .copies import _content_key, _grooves_apart, _prune_near_dups, _recordings_apart
+from .copies import _both_liked, _content_key, _grooves_apart, _prune_near_dups, _recordings_apart
 from .sticky import _previous_families, _stood
 
 
@@ -1388,7 +1388,7 @@ def _cap_pool(g: _Gate) -> None:
         _partners = {} if why is not None else None
         rec, pruned = _prune_near_dups(rec, emb_n, cfg.get("near_dup_cos", NEAR_DUP_COS), keep=floor,
                                        partners=_partners,
-                                       apart=_grooves_apart if cfg["kind"] == "loop" else None)
+                                       apart=lambda x, y: _both_liked(x, y) or (cfg["kind"] == "loop" and _grooves_apart(x, y)))
         if why is not None and _partners:
             why.setdefault("near_dup", {}).update(_partners)
         stats["near_dup"] = pruned

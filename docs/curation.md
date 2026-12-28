@@ -351,6 +351,8 @@ fewer, nothing here acts.
   One you rated 4 or 3 yourself stays on the list, and is the last to go when its folder has fewer places.
   So does one you agreed to keep with `fourier review hold`, which says nothing of your taste. The sound
   check (CLAP's score) can't refuse that one either, so a break it hears wrong can stay.
+- Two sounds you like, rated 4 or 3 or agreed to, never knock each other out as near twins, in any category.
+  They have to be one recording, or two editions of it.
 - No pack gives more than 20% of the budget (`INSTRUMENT_PACK_MAX_SHARE`), so one you like can't crowd
   out the rest. It gives its likeliest. The limit rises where the other packs can't fill the budget, and
   Keeps and the classic breaks can pass it. `fourier why` says `over the per-pack share`.

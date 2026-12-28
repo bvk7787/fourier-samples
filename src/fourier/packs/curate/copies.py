@@ -512,6 +512,15 @@ def _settle_keepers(why, note_ids, rec, picked, stats):
         stats["copy"] = stats.get("copy", 0) - len(moved)
 
 
+def _both_liked(a, b) -> bool:
+    """For _prune_near_dups and even._Spread: two sounds you like (a Keep, a 3, a 4 or a 3 that only teaches, or one you agreed to
+    keep) are copies only when they're one recording, however alike they sound."""
+    def liked(d):
+        return not (_tie(d) > 0 or d.get("level") == "fine") and bool(
+            d.get("pin") is True or d.get("level") == "good" or d.get("agreed") or d.get("heard") and _tie(d) < 0)
+    return liked(a) and liked(b) and _same_recording(a["path"], b["path"]) is False
+
+
 def _recordings_apart(a, b):
     """For _prune_near_dups: two candidates are copies only when the audio says so; CLAP's
     loose prefilter (INSTRUMENT_COPY_COS) also passes a multisample's notes and two chords of
