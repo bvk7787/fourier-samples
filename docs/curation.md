@@ -238,6 +238,8 @@ machines, or your packs' other names for the ones the code knows.
 `[[^Acme/Zorbl/, 150]]`. Each category's share of that goes by its budget, the surest hits first. Keeps always stay, and take the pack's places first. Files an MPC program adds on top don't count. It's for a big
 pack you haven't rated yet.
 
+`DRIVEN_RE`, a library rule, names packs whose clipping is their sound, like 8-bit samples. It never counts against them.
+
 **Melodic sounds**: good ones differ from each other, so nothing ranks them by how typical they sound.
 
 - Only the wrong kind goes: by name first, then by Live's tag with the ear's say. SUB takes a sound that

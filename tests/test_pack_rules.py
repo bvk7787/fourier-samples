@@ -69,6 +69,14 @@ def test_a_folder_under_the_star_is_in_no_category(monkeypatch):
     assert {"KICKS", "SUB", "DRUMLOOPS"} <= rules.barred_from("Vqx/Whole/1.wav") and rules.barred_from("Vqx/Plim/1.wav") == {"SUB"}
 
 
+def test_a_packs_own_clipping_doesnt_count(monkeypatch):
+    from fourier.packs.curate import gate
+    r = SimpleNamespace(is_clipped=True, rel_path="Vqx/Plim/1.wav", path="/l/Vqx/Plim/1.wav")
+    assert gate._clipped(r, "KICKS") and not gate._clipped(r, "DRUMLOOPS")
+    monkeypatch.setattr(gate, "DRIVEN_RE", re.compile("^Vqx/"))
+    assert not gate._clipped(r, "KICKS")
+
+
 # --- a break's own slice points -----------------------------------------------------------------------
 
 def marked(path, at, seconds=2.0, sr=48000):

@@ -102,6 +102,9 @@ PATCH_NAMING = _setting("PATCH_NAMING", [],
 SLOW_LOOP_BPM = 110
 SLOW_LOOP_SHARE = _setting("SLOW_LOOP_SHARE", 0.0,
     "The least share of the drum loops, the classic breaks aside, for loops under 110 BPM (0 to 1).")
+# Packs whose clipping is their sound (8-bit samples, a drum machine through a desk): it never leaves them out.
+DRIVEN_RE = _setting("DRIVEN_RE", _re.compile(_NEVER, _re.I),
+    "Packs whose clipping is their sound (a regex on the library path): it never counts against them.")
 # The most files some packs may give, all categories together (curate/listen.py), each category its share by its
 # budget: [(regex on the library path, files)]. For a pack you haven't rated yet.
 PACK_MOST = _setting("PACK_MOST", [],
