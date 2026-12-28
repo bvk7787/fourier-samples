@@ -20,6 +20,7 @@ change the CLI or the config).
 - **`PACK_MOST` sets the most files a pack may give**, all categories together, for a big pack you haven't rated yet. You can set some categories' share yourself. A library rule. [Curation](docs/curation.md#listening)
 - **`LOOP_STYLES` gives a style of drum loop its own folder**, like garage, at any tempo and with every loop kept. A library rule. [Curation](docs/curation.md#drum-loop-bands)
 - **`BAND_SHARES` sets how a category divides over its bands**, like fewer live phrases or FX sweeps. A library rule. [Curation](docs/curation.md)
+- **`NEVER_PICK` names files never to pick**, such as other copies of a recording you rated low. Your ratings of them still count. A library rule. [Curation](docs/curation.md)
 - **`DRIVEN_RE` names packs whose clipping is their sound**, like 8-bit samples, so it doesn't leave them out. A library rule. [Curation](docs/curation.md#listening)
 - **`NEVER_IN` takes `"*"`** for folders no category should use, like whole CD tracks you also have in pieces.
 - **A break's own slice points reach the device.** A drum loop whose file has cue markers keeps them on the Squid Salmple, in place of one marker an 8th note. The bank sets keep the 8ths, so a bank's two breaks stay in step on CV 1. A Pool break you already have with such points gets them at the next render, so its cue set numbers change once.

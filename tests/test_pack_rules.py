@@ -228,3 +228,35 @@ def test_a_library_sets_how_a_category_divides_over_its_bands(tmp_path):
 def test_band_shares_that_cant_work_stop_at_the_config(tmp_path, value, says):
     err = _shares_of(tmp_path, value)
     assert "BAND_SHARES" in err and says in err
+
+
+# --- files never to pick -----------------------------------------------------------------------------------
+
+def test_a_file_on_the_list_isnt_picked_and_keeps_its_home_and_its_say(monkeypatch):
+    from fourier.demo import fake_embed_text
+    from fourier.packs import ratings
+    from fourier.packs.curate import gate, prompts
+    from fourier.packs.curate_config import CATEGORIES
+
+    from .test_curate import _row
+    monkeypatch.setattr(prompts, "embed_text", fake_embed_text)
+    monkeypatch.setattr(gate, "NEVER_PICK", re.compile(r"^Vqx/(?:Plim/(?:1|2)\.wav)$", re.I))
+    names = [f"Vqx/Plim/{i}.wav" for i in (1, 2, 3)]
+    rows = [_row(id=i, rel_path=p, path=f"/l/{p}", filename=p.split("/")[-1], file_hash=f"h{i}") for i, p in enumerate(names)]
+    emb = np.eye(3, 512, dtype="float32")
+
+    def picked(why):
+        return {d["path"] for d in gate._select_records(rows, CATEGORIES["KICKS"], emb, {0: 0, 1: 1, 2: 2}, category="KICKS",
+                                                        homes=dict.fromkeys(range(3), "KICKS"), support={}, why=why)[0]}
+    why = {}
+    assert picked(why) == {"/l/Vqx/Plim/3.wav"} and set(why["never_pick"]) == {0, 1}
+    monkeypatch.setattr(ratings, "keep_pins", lambda s=None: {"/l/Vqx/Plim/1.wav": "KICKS"})
+    assert picked({}) == {"/l/Vqx/Plim/1.wav", "/l/Vqx/Plim/3.wav"}                       # (a Keep still wins)
+    assert not rules.barred_from(names[0])                                              # routing doesn't read the list: its home stays
+    # a Keep in another category is what keeps it out of this one, and a listed copy still says what you like
+    monkeypatch.setattr(ratings, "keep_pins", lambda s=None: {"/l/Vqx/Plim/1.wav": "SNARES"})
+    why, asked = {}, []
+    monkeypatch.setattr(gate, "_patch_leans", lambda rec, category: asked.extend(d["path"] for d in rec) or {})
+    gate._select_records(rows, CATEGORIES["KICKS"], emb, {0: 0, 1: 1, 2: 2}, category="KICKS", support={}, why=why,
+                         homes={0: "SNARES", 1: "KICKS", 2: "KICKS"})
+    assert set(why["never_pick"]) == {1} and "/l/Vqx/Plim/2.wav" in asked

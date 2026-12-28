@@ -137,7 +137,8 @@ earlier ones changed its candidates (`_routes.json` beside the why log), and `fo
 29. **folder_named**: a one-shot in a folder that names one kind of sound (Bass, Chords, Percussion,
     Vocals) goes to that category when the folder rules out the one the votes give (`folders.py`).
 30. **never_in**: never a category your overlay's `NEVER_IN` keeps it out of; the next best one gets it. A regex
-    under `"*"` keeps a file out of all of them.
+    under `"*"` keeps a file out of all of them. `NEVER_PICK`, one regex, only keeps files from being picked: they
+    keep their home, so your ratings of them still teach.
 31. **misfiled**: never the category it was rated Misfiled in.
 32. **votes**: Sononym and Live's tags vote; most votes wins.
 33. **clap**: a tie in votes goes to the category whose CLAP anchor is closest.
@@ -175,7 +176,8 @@ earlier ones changed its candidates (`_routes.json` beside the why log), and `fo
 15. CLAP gate (DRUMLOOPS, PHRASES, and any category with `anti` prompts): closer to its prompts
     than its anti-prompts and at least `break_min`, in its duration window, harmonicity at most
     `har_max`, a tempo in range.
-16. Dedup by byte hash, then by pack, name stem and duration.
+16. A file on your overlay's `NEVER_PICK` is out, unless it has a Keep.
+17. Dedup by byte hash, then by pack, name stem and duration.
 
 When gate 15 would leave a category under its folder minimum, the best loops that failed only
 it come back (`_readmit_gated`). Then the pool is listened to (below), and the pool caps follow, each
