@@ -8,6 +8,7 @@ whatever happens to the release or the library its sounds came from.
   source.yaml           your list of scenes or recipe, as it was
   manifest.json         each sound's hash, library file and release; which sound each scene and
                         kit plays; and a fingerprint of what each one rendered to (`heard`)
+  manifest.sha256       the manifest's own hash
 
 `frozen: my-scenes/v1` in the list (packs/squid_list.py) or the recipe (packs/samples_ii.py)
 renders that version, and nothing outside its folder is read for it. Every sound is found and
@@ -24,6 +25,7 @@ the set did when it was frozen says which scenes or kits.
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -31,6 +33,7 @@ import re
 import shutil
 import tempfile
 import time
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -43,6 +46,7 @@ from ..paths import home_path
 
 FORMAT = 1
 MANIFEST, SOURCE, SOUNDS = "manifest.json", "source.yaml", "sounds"
+SEAL, NEWEST = "manifest.sha256", ".newest"      # the last: a set's highest version so far
 NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 PIN = re.compile(rf"({NAME.pattern})/v([1-9]\d*)")
 SCENES, KITS = "scenes", "kits"
@@ -80,7 +84,7 @@ class FrozenSet:
         return self.path / SOURCE
 
     def sound(self, sha: str) -> Path:
-        return self.path / self.doc["sounds"][sha]["file"]
+        return self.path / SOUNDS / f"{sha}.wav"
 
     def file(self, release: str, file: str) -> Path:
         """The sound a scene names by its release and its path in it."""
@@ -102,21 +106,22 @@ class FrozenSet:
     def problems(self) -> list[str]:
         """Every file of the set that's missing or isn't as it was frozen."""
         out = []
-        for sha, s in self.doc["sounds"].items():
+        for sha in self.doc["sounds"]:
             who, p = f"{self.users(sha)}: {self.origin(sha)}", self.sound(sha)
             try:
                 now = _sha(p)
             except OSError:
-                out.append(f"{who} is missing ({s['file']})")
+                out.append(f"{who} is missing ({SOUNDS}/{sha}.wav)")
                 continue
             if now != sha:
-                out.append(f"{who} changed ({s['file']})")
+                out.append(f"{who} changed ({SOUNDS}/{sha}.wav)")
+        return out + self.source_problem()
+
+    def source_problem(self) -> list[str]:
         try:
-            if _sha(self.source) != self.doc["source_sha256"]:
-                out.append(f"{SOURCE} changed")
+            return [] if _sha(self.source) == self.doc["source_sha256"] else [f"{SOURCE} changed"]
         except OSError:
-            out.append(f"{SOURCE} is missing")
-        return out
+            return [f"{SOURCE} is missing"]
 
     def check(self) -> None:
         if bad := self.problems():
@@ -133,6 +138,14 @@ def versions(name: str) -> list[int]:
     return sorted(int(n[1:]) for n in found if re.fullmatch(r"v[1-9]\d*", n))
 
 
+def _newest(home: Path) -> int:
+    """The highest version a set has had: a number isn't used twice, its version deleted or not."""
+    try:
+        return int((home / NEWEST).read_text())
+    except (OSError, ValueError):
+        return 0
+
+
 def names() -> list[str]:
     try:
         return sorted(p.name for p in sets_dir().iterdir() if NAME.fullmatch(p.name) and versions(p.name))
@@ -145,16 +158,21 @@ def open_set(pin: str, kind: str | None = None) -> FrozenSet:
     if not m:
         raise FrozenError(f"frozen: {pin!r}: a set and its version, such as my-scenes/v1")
     path = sets_dir() / m[1] / f"v{m[2]}"
-    try:
-        doc = json.loads((path / MANIFEST).read_text())
-    except OSError:
+    if not path.is_dir():
         have = ", ".join(f"v{v}" for v in versions(m[1]))
-        raise FrozenError(f"there's no set {pin} in {sets_dir()}"
-                          + (f" ({m[1]} has {have})" if have else "")) from None
-    except ValueError:
-        doc = None
-    if not isinstance(doc, dict) or doc.get("fourier_set") != FORMAT:
-        raise FrozenError(f"{path / MANIFEST} isn't a set this Fourier reads")
+        raise FrozenError(f"there's no set {pin} in {sets_dir()}" + (f" ({m[1]} has {have})" if have else ""))
+    try:
+        text = (path / MANIFEST).read_bytes()
+        if hashlib.sha256(text).hexdigest() != (path / SEAL).read_text().strip():
+            raise ValueError
+        doc = json.loads(text)
+    except (OSError, ValueError):
+        raise FrozenError(f"set {pin}: its {MANIFEST} is missing, damaged or changed: put {path} back "
+                          f"from a backup") from None
+    if doc["fourier_set"] != FORMAT:
+        raise FrozenError(f"set {pin} was made by a newer Fourier")
+    if (doc["name"], str(doc["version"])) != (m[1], m[2]):
+        raise FrozenError(f"{path} holds {doc['name']}/v{doc['version']}: put each version back in its own folder")
     if kind and doc["kind"] != kind:
         raise FrozenError(f"set {pin} holds {doc['kind']}, not {kind}")
     return FrozenSet(path, doc)
@@ -165,22 +183,26 @@ def pinned(path, kind: str) -> tuple[FrozenSet | None, bool]:
     or (None, False) for a file without `frozen`. A file that can't be read is its own reader's
     to report."""
     try:
-        doc = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+        text = Path(path).read_text(encoding="utf-8")
+        doc, node = yaml.safe_load(text), yaml.compose(text)
     except (OSError, UnicodeDecodeError, yaml.YAMLError):
         return None, False
     if not isinstance(doc, dict) or "frozen" not in doc:
         return None, False
+    if sum(k.value == "frozen" for k, _v in node.value) > 1:
+        raise FrozenError(f"{path}: frozen is there twice")
     try:
         held = open_set(doc["frozen"], kind)
     except FrozenError as e:
         raise FrozenError(f"{path}: {e}") from None
-    mine = {k: v for k, v in doc.items() if k != "frozen"}
-    try:
-        then = yaml.safe_load(held.source.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, yaml.YAMLError):
-        raise FrozenError(f"{path}: set {held.label}: {SOURCE} is missing or changed. Put "
-                          f"{held.path} back from a backup") from None
-    return held, bool(mine) and mine != {k: v for k, v in then.items() if k != "frozen"}
+    if bad := held.source_problem():
+        raise FrozenError(f"{path}: set {held.label}: {bad[0]}. Put {held.path} back from a backup")
+    return held, len(doc) > 1 and _words(path) != _words(held.source)
+
+
+def _words(path) -> dict:
+    """A list or recipe as it reads, but for the set it's frozen to."""
+    return {k: v for k, v in yaml.safe_load(Path(path).read_text(encoding="utf-8")).items() if k != "frozen"}
 
 
 def say_pinned(held: FrozenSet, changed: bool, path, log) -> None:
@@ -220,17 +242,17 @@ class _Sounds:
         """A copy of the file, under its hash."""
         sha = _sha(path)
         if sha not in self.doc:
-            rel = f"{SOUNDS}/{sha}.wav"
-            shutil.copyfile(path, self.stage / rel)
-            if _sha(self.stage / rel) != sha:
+            to = self.stage / SOUNDS / f"{sha}.wav"
+            shutil.copyfile(path, to)
+            if _sha(to) != sha:
                 raise FrozenError(f"{path} changed while it was copied")
-            self.doc[sha] = dict(file=rel, bytes=os.path.getsize(path), **origin)
+            self.doc[sha] = dict(bytes=os.path.getsize(path), **origin)
         return sha
 
     def keep(self, sha: str) -> str:
         """A sound the last version has, from there."""
         assert self.last
-        origin: dict = {k: v for k, v in self.last.doc["sounds"][sha].items() if k not in ("file", "bytes")}
+        origin: dict = {k: v for k, v in self.last.doc["sounds"][sha].items() if k != "bytes"}
         if self.put(self.last.sound(sha), **origin) != sha:
             raise FrozenError(f"set {self.last.label}: {self.last.origin(sha)} changed")
         return sha
@@ -277,13 +299,14 @@ def _scenes(sounds: _Sounds, listed: dict) -> tuple[dict, dict]:
             if rel not in about:
                 try:
                     man = manifests.read(Path(places.releases_root()) / rel / "manifest.json")
-                except (OSError, ValueError):
-                    man = {}
+                except (OSError, ValueError) as err:
+                    raise FrozenError(f"release {rel}'s manifest can't be read, so nothing says where its "
+                                      f"files came from ({err})") from None
                 about[rel] = {f"{cat}/{e['out']}": e for sect in ("categories", "sets")
                               for cat, cd in (man.get(sect) or {}).items() for e in cd.get("entries", ())}
-            e = about[rel].get(f, {})
+            e = about[rel].get(f)
             with open(path, "rb") as fh:
-                if e.get("out_md5") not in (None, hashlib.file_digest(fh, "md5").hexdigest()):
+                if not e or e.get("out_md5") not in (None, hashlib.file_digest(fh, "md5").hexdigest()):
                     raise FrozenError(f"{s['name']}: {f} isn't as release {rel} was published")
             files[ref] = sounds.put(path, release=rel, release_file=f,
                                     library=places.library_rel(e["src"]) if e.get("src") else None)
@@ -292,14 +315,16 @@ def _scenes(sounds: _Sounds, listed: dict) -> tuple[dict, dict]:
 
 
 def _kits(sounds: _Sounds, kits: dict, lock: dict, scratch: Path) -> tuple[dict, dict]:
-    """({kit: {piece: {source, side, takes: [sound]}}}, {kit: its sounds}). A piece the last version
-    has, from the same source, keeps its takes; else the kits lock's; else they're picked."""
+    """({kit: {piece: {source, side, takes: [sound]}}}, {kit: its sounds}). A piece the kit has in
+    the last version, from the same source, keeps its takes; else the kits lock's; else they're
+    picked. A kit new to the set, or renamed, takes a piece from one that has it, picked alike."""
     from .. import places
     from . import samples_ii as S
     from .mpc import content_hash
-    roots = [str(r) for r in places.library_roots()]
-    had = {(p, r["source"]): r for k in (sounds.last.doc["kits"] if sounds.last else {}).values()
-           for p, r in k.items()}
+    last = sounds.last.doc["kits"] if sounds.last else {}
+    rules = {n: k.get("snare_rules", True) for n, k in
+             (S.load_recipe(sounds.last.source) if sounds.last else {}).items()}
+    roots: list[str] = []
     out: dict[str, dict] = {}
     plays: dict[str, list] = {}
     bad: list[str] = []
@@ -307,9 +332,12 @@ def _kits(sounds: _Sounds, kits: dict, lock: dict, scratch: Path) -> tuple[dict,
         out[name] = {}
         for piece in S.PIECES:
             sid = S._source_id(S._recipe(kit, piece))
-            if rec := had.get((piece, sid)):
+            alike = [last[name]] if name in last else [
+                k for n, k in last.items() if rules[n] == kit.get("snare_rules", True)]
+            if rec := next((k[piece] for k in alike if k[piece]["source"] == sid), None):
                 out[name][piece] = dict(rec, takes=[sounds.keep(t) for t in rec["takes"]])
                 continue
+            roots = roots or S._library()       # all of it, or a piece could come from the wrong folder
             known = lock.get(name, {}).get(piece)
             known = known if known and known["source"] == sid else None
             if known and (why := S._locked(known, S._recipe(kit, piece), roots)[1]):
@@ -338,7 +366,7 @@ def _my_list(source: str | None):
     if len(mine) != 1:
         raise FrozenError(f"{len(mine)} templates in squid_templates.yaml have `list: "
                           f"{source or '<file>'}`, and a set is made from one"
-                          + ("" if source or not mine else ": name its file with --list"))
+                          + (": name its file with --list" if mine or source else ""))
     listed = mine[0].listed
     assert listed
     return mine[0], listed["mine"]
@@ -362,17 +390,17 @@ def make(name: str, device, log, source: str | None = None, update: bool = False
     template: Any = None
     if device.bank_sets:
         kind = SCENES
-        template, path = _my_list(last.doc["source"] if last else source)
+        template, path = _my_list(source or (last.doc["source"] if last else None))
         listed = squid_list.load(path, template.by_role(), frozen=False)
     elif device.kit_folders:
         kind, path = KITS, S.recipe_path()
         kits = S.load_recipe(path)
     else:
         raise FrozenError(f"{device.device_id} has no scenes or kits to freeze")
-    n = have[-1] + 1 if have else 1
+    home = sets_dir() / name
+    n = max(have[-1] if have else 0, _newest(home)) + 1
     doc = dict(fourier_set=FORMAT, name=name, version=n, device=device.device_id, kind=kind,
                made=time.strftime("%Y-%m-%dT%H:%M:%S"), source=Path(path).name)
-    home = sets_dir() / name
     home.mkdir(parents=True, exist_ok=True)
     stage = Path(tempfile.mkdtemp(prefix=f".v{n}-", dir=home))
     try:
@@ -395,18 +423,28 @@ def make(name: str, device, log, source: str | None = None, update: bool = False
                     S.build_frozen(kit, kits[kit], new, Path(tmp) / folder)
                     doc["heard"][kit] = heard_kit(Path(tmp) / folder)
         changes = _changes(last, new) if last else []
+        if last and not changes and _words(path) != _words(last.source):
+            changes = [f"{Path(path).name} is written another way; what it plays is the same"]
         if last and not changes or dry_run:
             return None, changes, Path(path)
-        (stage / MANIFEST).write_text(json.dumps(doc, indent=1, ensure_ascii=False))
+        text = json.dumps(doc, indent=1, ensure_ascii=False).encode()
+        (stage / MANIFEST).write_bytes(text)
+        (stage / SEAL).write_text(hashlib.sha256(text).hexdigest() + "\n")
         for p in stage.rglob("*"):
             if p.is_file():
                 os.chmod(p, 0o444)
         os.chmod(stage, 0o755)
-        os.rename(stage, home / f"v{n}")
+        try:
+            os.rename(stage, home / f"v{n}")
+        except OSError:
+            if (home / f"v{n}").is_dir():
+                raise FrozenError(f"another run made {name}/v{n} meanwhile, and it stays") from None
+            raise
+        (home / NEWEST).write_text(f"{n}\n")
     finally:
         shutil.rmtree(stage, ignore_errors=True)
-        if not versions(name):
-            shutil.rmtree(home, ignore_errors=True)
+        with contextlib.suppress(OSError):      # a first version that failed: no empty folder
+            home.rmdir()
     made = open_set(f"{name}/v{n}")
     made.check()
     log(f"set {made.label}: {len(doc['plays'])} {kind}, {len(doc['sounds'])} sounds, "
@@ -428,12 +466,11 @@ def _parts(s: FrozenSet) -> dict[str, dict]:
                 k: kit[k] for k in ("beat", "level", "snare_rules") if k in kit}
         return out
     word = lambda v: (v if isinstance(v, str) else " ".join(
-        [v["file"], *(f"{k} {v[k]:g}" if isinstance(v[k], (int, float)) else f"{k} {v[k]}"
-                      for k in ("bars", "as", "tune") if k in v)]))
+        [v["file"], *(f"{k} {v[k]}" for k in ("bars", "as", "tune") if k in v)]))
     for sc in doc["scenes"]:
         rel = sc.get("release", doc["release"])
-        out[sc["name"]] = {"bpm": sc["bpm"], "release": rel, "atmosphere": sc.get("atmos"),
-                           "shots": list(sc.get("shots") or [])} | {
+        out[sc["name"]] = {"bpm": sc["bpm"], "release": rel, "atmosphere": word(sc["atmos"]) if sc.get("atmos") else None,
+                           "shots": [word(x) for x in sc.get("shots") or []]} | {
             f"{what} {i}": word(v) for what, key in (("break", "breaks"), ("voice", "voices"))
             for i, v in enumerate(sc.get(key) or [], 1)}
     return out
@@ -450,7 +487,7 @@ def _changes(old: FrozenSet, new: FrozenSet) -> list[str]:
                 continue
             said = True
             if isinstance(x, list) and isinstance(y, list):
-                gone, come = [v for v in x if v not in y], [v for v in y if v not in x]
+                gone, come = list((Counter(x) - Counter(y)).elements()), list((Counter(y) - Counter(x)).elements())
                 out.append(f"~ {n}: {k}: " + ("; ".join(
                     [*(["out " + ", ".join(gone)] if gone else []),
                      *(["in " + ", ".join(come)] if come else [])]) or "in another order"))

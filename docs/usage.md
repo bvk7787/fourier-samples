@@ -421,7 +421,7 @@ frozen: my-scenes/v1
 ```
 
 - **What a set holds.** `~/.fourier/sets/my-scenes/v1` has the sounds, each named by its hash,
-  your list or recipe as it was, and `manifest.json`: each sound's hash, its library file and the
+  your list or recipe as it was, and `manifest.json` (checked by a hash of its own): each sound's hash, its library file and the
   release it came from. Scenes keep the release's files. Kits keep each take, and of a long
   recording only the stretch the take is.
 - **Rendering one** (`fourier render`, as before) reads its sounds from there only. A sound that's

@@ -33,7 +33,11 @@ def list_cmd():
         _say(f"no sets in {F.sets_dir()}: `fourier sets freeze NAME DEVICE` makes one")
     for name in F.names():
         for v in F.versions(name):
-            d = F.open_set(f"{name}/v{v}").doc
+            try:
+                d = F.open_set(f"{name}/v{v}").doc
+            except F.FrozenError as e:
+                _say(str(e))
+                continue
             _say(f"{name}/v{v}  {d['device']}: {len(d['plays'])} {d['kind']}, {len(d['sounds'])} sounds, "
                  f"{sum(s['bytes'] for s in d['sounds'].values()) / 2 ** 20:.0f} MB, {d['made'][:10]}")
 
@@ -49,7 +53,12 @@ def check_cmd(name):
         raise F.FrozenError(f"there's no set {name} in {F.sets_dir()}")
     for n in [name] if name else F.names():
         for v in F.versions(n):
-            s = F.open_set(f"{n}/v{v}")
+            try:
+                s = F.open_set(f"{n}/v{v}")
+            except F.FrozenError as e:
+                bad += 1
+                _say(str(e))
+                continue
             found = s.problems()
             bad += len(found)
             _say(f"{s.label}: {len(s.doc['sounds'])} sounds, " + ("all as frozen" if not found else
@@ -77,7 +86,9 @@ def freeze_cmd(name, device_id, source):
 @sets_cmd.command("update", short_help="Make a set's next version and show what changes.")
 @click.argument("name")
 @click.option("--dry-run", is_flag=True, default=False, help="Show what would change, and write nothing")
-def update_cmd(name, dry_run):
+@click.option("--list", "source", default=None, metavar="FILE",
+              help="The list of scenes to update from, when it has another name now")
+def update_cmd(name, dry_run, source):
     """Make a set's next version from your list or recipe as it is now, and show what changes.
     Sounds the last version has are taken from it. The last version stays, and your list or
     recipe renders it until you change its `frozen` line."""
@@ -86,8 +97,8 @@ def update_cmd(name, dry_run):
     if not have:
         raise F.FrozenError(f"there's no set {name} in {F.sets_dir()}")
     last = F.open_set(f"{name}/v{have[-1]}")
-    made, changes, path = F.make(name, DeviceLoader().load(last.doc["device"]), _say, update=True,
-                                 dry_run=dry_run)
+    made, changes, path = F.make(name, DeviceLoader().load(last.doc["device"]), _say, source=source,
+                                 update=True, dry_run=dry_run)
     for line in changes:
         _say(line)
     if not changes:

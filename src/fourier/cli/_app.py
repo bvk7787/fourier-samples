@@ -293,12 +293,13 @@ def user_errors() -> tuple:
     from ..metadata.providers import ProviderError
     from ..packs.device_lock import LockClash
     from ..packs.frozen import FrozenError
+    from ..packs.samples_ii import RecipeError
     from ..packs.squid import TemplateError
     from ..places import PlacesError
     from ..settings import ConfigError
     from ..taxonomy import TaxonomyError
     return (ClapModelMissing, ConfigError, DeviceProfileError, DuckDBHomeError, FrozenError, LockClash, OlderHomeError,
-            PlacesError, ProviderError, TaxonomyError, TemplateError)
+            PlacesError, ProviderError, RecipeError, TaxonomyError, TemplateError)
 
 
 def _command(ctx, e: BaseException) -> str:
