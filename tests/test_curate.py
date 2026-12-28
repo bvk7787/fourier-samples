@@ -256,6 +256,27 @@ def test_the_clap_gate_floor_changes_nothing_above_the_minimum(monkeypatch):
     assert len(rec) == 2 and st["clap_readmitted"] == 1        # the tonal one stays out (two gates)
 
 
+def test_a_loop_you_agreed_to_keep_needs_no_clap_score(monkeypatch):
+    """CLAP's score can't refuse one at its home; another rule, another home or a low rating since still does."""
+    from fourier.packs import ratings, why_log
+    rows, E, id2row = _loops(["Break 1", "Zorbl 1", "Zorbl 2", "Zorbl 3", "Zorbl 4", "Zorbl 5"], monkeypatch,
+                             scores={"Zorbl 2": 0.1}, **{"Zorbl 2": dict(harmonicity=0.9)})
+    paths = [r.path for r in rows]
+    monkeypatch.setattr(ratings, "agreed", lambda s=None: set(paths[1:5]))
+    monkeypatch.setattr(ratings, "levels", lambda s=None: {paths[3]: "fine"})
+    why, gate = {}, {}
+    homes = {i: "DRUMLOOPS" for i in range(1, 7)}
+
+    def got(homes, floor=0):
+        return {r["path"].rsplit("/", 1)[-1].split(" 124")[0] for r in curate_gate._select_records(
+            rows, CATEGORIES["DRUMLOOPS"], E, id2row, homes=homes, support={}, category="DRUMLOOPS", why=why, gate=gate, floor=floor)[0]}
+    assert got(homes) == {"Break 1", "Zorbl 1", "Zorbl 4"}
+    assert set(why["gated_out"]) == {4, 6} and set(why["too_harmonic"]) == {3}
+    assert why_log.gate_result({"gate": {str(i): g for i, g in gate.items()}, "gate_min": 0.3}, 2).endswith("but you agreed to keep it)")
+    assert "Zorbl 2" not in got(homes, floor=6)                      # (two checks refused it: the floor takes back one's)
+    assert got({**homes, 2: "HATS"}) == {"Break 1", "Zorbl 4"}
+
+
 def test_the_floor_never_readmits_what_sounds_like_the_anti_prompts(monkeypatch):
     """A gated loop scoring below 0, or no more for the category's prompts than for its
     anti-prompts, never comes back, whatever the minimum (a drum loop's score for PHRASES)."""

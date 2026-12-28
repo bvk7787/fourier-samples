@@ -273,6 +273,8 @@ def gate_result(doc: dict, sample_id) -> str | None:
     why = (f"score {sb:.2f} < {lo:.2f}" if sb < lo else
            f"score {sb:.2f} not above its anti-prompts' {sa:.2f}" if sb <= sa else
            f"score {sb:.2f} >= {lo:.2f}, anti-prompts {sa:.2f}")
+    if len(g) > 2 and g[2] == 2:
+        return f"passed its CLAP gate ({why}, but you agreed to keep it)"
     if len(g) > 2 and g[2]:
         return (f"readmitted below its CLAP gate ({why}) to reach the minimum of "
                 f"{doc.get('need', '?')}: a loop by its own name, folder or audio")

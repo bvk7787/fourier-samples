@@ -302,8 +302,8 @@ def unpin(master_dir, dry_run):
 @click.option("--release", is_flag=True, default=False, help="Stop holding them")
 def hold(list_file, note, release):
     """Hold the sounds named in LIST_FILE (library paths, one a line): while they're picked they are as hard to
-    lose to new packs as one you rated 4 or 3, and they teach nothing. A rating of 2 or 1 still wins, and so
-    does a rule.
+    lose to new packs as one you rated 4 or 3, and they teach nothing. A loop category's sound
+    check (CLAP) can't refuse one either. A rating of 2 or 1 still wins, and so does any other rule.
 
     \b
       fourier review hold grooves.txt --note "agreed 2026-01-02"
