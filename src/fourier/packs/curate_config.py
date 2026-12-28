@@ -1474,6 +1474,21 @@ if _unknown := sorted(set(NEVER_IN) - {*CATEGORIES, "*"}):
     raise _ConfigError(f"NEVER_IN: no category {', '.join(map(str, _unknown))}")
 if _unknown := sorted({str(c) for _rule in PACK_MOST for _own in _rule[2:] for c in _own} - set(CATEGORIES)):
     raise _ConfigError(f"PACK_MOST: no category {', '.join(_unknown)}")
+# ...and how much of a category each of its bands gets, for this taste: {category: {band: share}}, any numbers (files
+# read well). Every band the category has shares by them; one you leave out keeps its own part of the budget.
+BAND_SHARES = _setting("BAND_SHARES", {},
+    "How a category's places divide over its bands, {category: {band: share}}: FX's types, PHRASES' roles.")
+for _cat, _said in BAND_SHARES.items():
+    _own = (CATEGORIES.get(_cat) or {}).get("band_share")
+    if not _own:
+        raise _ConfigError(f"BAND_SHARES: {_cat} has no band shares; these do: "
+                           f"{', '.join(c for c, x in CATEGORIES.items() if x.get('band_share'))}")
+    if not isinstance(_said, dict) or len(_said) < 2 or [b for b, n in _said.items() if b not in _own or isinstance(n, bool)
+                                                         or not isinstance(n, (int, float)) or not 0 < n < float("inf")]:
+        raise _ConfigError(f"BAND_SHARES: {_cat}: expected a number above 0 for two or more of {', '.join(_own)}")
+    _rest = 1.0 - sum(n for b, n in _own.items() if b not in _said) / sum(_own.values())
+    CATEGORIES[_cat]["band_share"] = {b: _said[b] * _rest / sum(_said.values()) if b in _said else n / sum(_own.values())
+                                      for b, n in _own.items()}
 
 # Overrides fix ROUTING; they never grant priority. A forced file still competes for
 # its slot under the budget, and each rule may make up at most OVERRIDE_MAX_SHARE of

@@ -296,7 +296,9 @@ A category gets at most `FOLDER_MAX` (12) folders (DRUMLOOPS 32) of 15 to 120 fi
 (`FOLDER_MIN_FILES`, `MAX_PER_FAMILY`; tempo-banded folders from 6), about one per 45 files
 (`FOLDER_TARGET_FILES`). 120 stays under both devices' 128-file browsing limit.
 
-- **Bands** cluster alone and get folders by `band_share`. SNARES' `rim` and PIANO's `electric`,
+- **Bands** cluster alone and get folders by `band_share`. `BAND_SHARES`, a library rule, changes the parts:
+  `{PHRASES: {acid: 50, bass: 100, chords: 140, lead: 150, live: 40}}`. Name two or more; the
+  ones you leave out keep theirs. A band always keeps a small folder, whatever its number. SNARES' `rim` and PIANO's `electric`,
   `organ` and `clav` need 15 files, or they join the rest (`band_whole`).
 - **Merges and splits**: a folder under 15 files merges into its nearest same-band folder; one
   filled to 120 from a pool of 240 or more splits in two while there's room.
