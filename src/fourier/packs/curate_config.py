@@ -93,8 +93,8 @@ KIT_ACOUSTIC_SHARE = _setting("KIT_ACOUSTIC_SHARE", {},
     "The least share of a drum category's files from the acoustic kit packs, {category: share}.")
 # (the nudge is curate/families.py FAVOR_WEIGHT)
 FAVORED_SOURCES = _setting("FAVORED_SOURCES", _re.compile(_NEVER, _re.I),
-    "Packs to favor (a regex on the path): their samples get a nudge when a family's files "
-    "are picked.")
+    "Packs to favor (a regex on the path): their samples get a nudge when a melodic category's "
+    "files are picked (the note categories, VOX and PHRASES), never a drum's or an effect's.")
 
 # Instrument multisample libraries routed into their own PIANO / ACOUSTIC
 # categories and OUT of the general categories, so the two never mix.

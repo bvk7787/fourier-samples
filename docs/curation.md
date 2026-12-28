@@ -291,8 +291,8 @@ WAVES 350, FX 660, BLIPS 225, VOX 375. The `categories` knob weights them and `s
 
 `_allocate_budget` spreads the budget over folders by cluster size (a drum category's by the evenly
 spread hits in each: "Listening"). Each folder picks the file
-nearest each sub-cluster's center, nudged by votes, quality (`QUAL_WEIGHT`) and `sources.favor`,
-with pins first. **Stable picks**: files and folders of the latest archived build stay while
+nearest each sub-cluster's center, nudged by votes, quality (`QUAL_WEIGHT`) and, in the note
+categories, VOX and PHRASES, `sources.favor`, with pins first. **Stable picks**: files and folders of the latest archived build stay while
 still in the pool, so a rule change moves only the files it touches (`FOURIER_NO_STICKY=1`
 builds fresh; `FOURIER_REPICK` names categories to pick afresh around the sounds you rated 4 or 3). New ratings can move more of the drum loops (below).
 

@@ -453,7 +453,7 @@ categories = { WAVES = "off", VOX = 1.5 }   # off, on, or a budget weight
 tempo = "85-180"                            # where the 5-BPM loop folders lie, and where loops fold
 size = "library"                            # the default: the budgets, scaled down for a small library
 vendors = "auto"                            # how a library's layout names its vendors; or "first-folder"
-sources = { home = { "Acme Pads" = "PADS" }, favor = ["Acme"] }   # a pack's one home; a nudge
+sources = { home = { "Acme Pads" = "PADS" }, favor = ["Acme"] }   # a pack's one home; a nudge (melodic categories)
 ```
 
 - **`size`**: `"library"` (the default) shrinks the master in proportion for a small library;
@@ -482,7 +482,7 @@ fourier.toml names (`overlay = "my-library.yaml"`, read from fourier.toml's fold
 # my-library.yaml
 advanced:
   PIANO_PACKS: "^(Acme Grand|Qxvwz Uprights)$"   # packs whose files go to PIANO, and only there
-  FAVORED_SOURCES: "Acme Breaks"                 # a nudge toward these sources (matched on the path)
+  FAVORED_SOURCES: "Acme Synths"                 # a nudge toward these sources in the melodic categories (matched on the path)
   NAME_BOILERPLATE:                              # cut from file names; the list replaces the default
     - '[ _-]*sample[ _-]?pack(?=[ _-]|$)'
 ```
