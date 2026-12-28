@@ -733,13 +733,17 @@ def name_reserved(name):
 
 def never_here(category, rel, ab_tags=()):
     """Whether NEVER_IN, a library's own rule, keeps a file out of this category: its regex reads
-    the library path, then Live's tags in brackets ("Acme/Horns/Qzv 01.wav [Brass Ensemble]")."""
-    rx = NEVER_IN.get(category)
-    return bool(rx and re.search(rx, f"{rel} [{', '.join(ab_tags or ())}]", re.I))
+    the library path, then Live's tags in brackets ("Acme/Horns/Qzv 01.wav [Brass Ensemble]"). A regex
+    under "*" is every category's."""
+    said = f"{rel} [{', '.join(ab_tags or ())}]"
+    return any(re.search(rx, said, re.I) for rx in (NEVER_IN.get(category), NEVER_IN.get("*")) if rx)
 
 
 def barred_from(rel, ab_tags=()) -> set:
     """Every category NEVER_IN keeps a file out of."""
+    from .curate_config import CATEGORIES
+    if "*" in NEVER_IN and never_here("*", rel, ab_tags):
+        return set(CATEGORIES)
     return {c for c in NEVER_IN if never_here(c, rel, ab_tags)}
 
 

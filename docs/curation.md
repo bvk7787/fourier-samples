@@ -136,7 +136,8 @@ earlier ones changed its candidates (`_routes.json` beside the why log), and `fo
 28. **stab**: a short stab- or chord-named one-shot goes to STABS.
 29. **folder_named**: a one-shot in a folder that names one kind of sound (Bass, Chords, Percussion,
     Vocals) goes to that category when the folder rules out the one the votes give (`folders.py`).
-30. **never_in**: never a category your overlay's `NEVER_IN` keeps it out of; the next best one gets it.
+30. **never_in**: never a category your overlay's `NEVER_IN` keeps it out of; the next best one gets it. A regex
+    under `"*"` keeps a file out of all of them.
 31. **misfiled**: never the category it was rated Misfiled in.
 32. **votes**: Sononym and Live's tags vote; most votes wins.
 33. **clap**: a tie in votes goes to the category whose CLAP anchor is closest.
@@ -232,6 +233,10 @@ of two (`machines.py`). An 808 and a 606 that sound alike are two choices. Keeps
 previous build's picks that hold their places stay, so `FOURIER_REPICK` is what clears a category that has
 them already. A category with few other hits can end up under its budget. `NEAR_COPY_MACHINES_EXTRA` names more
 machines, or your packs' other names for the ones the code knows.
+
+`PACK_MOST`, a library rule, sets the most files a pack may give, all categories together:
+`[[^Acme/Zorbl/, 150]]`. Each category's share of that goes by its budget, the surest hits first. Keeps always stay, and take the pack's places first. Files an MPC program adds on top don't count. It's for a big
+pack you haven't rated yet.
 
 **Melodic sounds**: good ones differ from each other, so nothing ranks them by how typical they sound.
 

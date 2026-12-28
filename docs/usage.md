@@ -241,7 +241,8 @@ Set F-Brk/  Set F-DnB/  Set F-Drum/  Set F-Tone/  ...        the parts bins
   still lines up with a 16-step pattern), anything else is cut at 11 s, both with a short
   fade. Breaks (`DRUMLOOPS`, `SLICE`) carry markers on their beat grid from sample 0, before
   the audio as editors write them, which the Squid turns into one cue set per 8th note (every 2nd
-  past 63, so an 8-bar loop gets one a beat). So a Pool break's cue set 0 is its first 8th,
+  past 63, so an 8-bar loop gets one a beat). A break whose file brings its own slice points (cue
+  markers) keeps those. So a Pool break's cue set 0 is its first 8th,
   where a bank's break has the whole loop as cue set 0 and the 8ths after it. A Pool file carries no settings chunk: the
   Squid's would name the channel it was made for, and a Pool file goes into any channel.
 - **One layout for every bank.** A channel can move its output only to its neighbour within its

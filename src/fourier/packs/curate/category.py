@@ -50,7 +50,7 @@ from .notes import (
     _retuned_stem, _stays, _tie)
 from .audio import (
     _clamp_rms, _export_policy, _fix_phase, _level_folder, _loop_tempo, _process_audio, read_steadiest,
-    _rms_db, _rotate_and_slice, _slice_fields)
+    _own_cuts, _rms_db, _rotate_and_slice, _slice_fields)
 from .fetch import _fetch_rows, _fetch_rows_by_id, _mirror_dups, _sort_rows, _wave_hashes
 from .ear import hear
 from .listen import LISTENS
@@ -1276,6 +1276,9 @@ def _export_folder(b: _Category, c) -> None:
             if not src.lower().endswith(".wav"):
                 b.conv += 1
             file_entries.append(_file_entry(b, c, rec[i], src, outp))
+            if category == "DRUMLOOPS":
+                import soundfile as sf
+                file_entries[-1].update(_own_cuts(src, sf.info(str(outp)).duration, file_entries[-1]))
             if file_entries[-1].get("rotate_ms") or file_entries[-1].get("trim_ms"):
                 file_entries[-1]["out_md5"] = md5_file(outp)      # rotated or cut after its hash
         except Exception:

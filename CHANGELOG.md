@@ -13,6 +13,9 @@ change the CLI or the config).
 
 ### Added
 
+- **`PACK_MOST` sets the most files a pack may give**, all categories together, for a big pack you haven't rated yet. A library rule. [Curation](docs/curation.md#listening)
+- **`NEVER_IN` takes `"*"`** for folders no category should use, like whole CD tracks you also have in pieces.
+- **A break's own slice points reach the device.** A drum loop whose file has cue markers keeps them on the Squid Salmple, in place of one marker an 8th note. The bank sets keep the 8ths, so a bank's two breaks stay in step on CV 1. A Pool break you already have with such points gets them at the next render, so its cue set numbers change once.
 - **A patch is taken at a useful note.** One file a patch in the melodic categories already came nearest a middle key, when its name stated one. Numbered files now go by the notes they play, and an earlier pick far from that key gives way to a nearer one, unless you like it. Velocities are read however a name writes them ("V30", "vel90", "FFF", a hex pair), so a patch sampled at eight levels is one. [Curation](docs/curation.md#listening)
 - **`PATCH_NAMING` says what a pack's names mean**, a library rule for packs whose numbers, chords or processed versions don't follow the rest. [Curation](docs/curation.md#listening)
 - **A sound `NEVER_IN` keeps out of a category is offered to its next best one**, where it used to go nowhere, and a name in `NAME_RESERVED` goes to its category whatever the votes say. `fourier why` says so.

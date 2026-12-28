@@ -24,7 +24,8 @@ from collections import defaultdict
 from ...places import library_rel
 from ...taxonomy import KEYS_APART
 from .. import patches
-from ..curate_config import BUDGETS, FOLDER_MIN_FILES, ORGAN_NAME_RE, UNUSUAL_SHARE
+from ..scale import live_budgets
+from ..curate_config import BUDGETS, CATEGORIES, CATEGORIES_OFF, FOLDER_MIN_FILES, ORGAN_NAME_RE, PACK_MOST, UNUSUAL_SHARE
 from . import even, motion
 from .ear import DRUM_KINDS
 from .folders import is_shaker, NOT_FROM, STAB_MAX_S, folder_kind, named_fx
@@ -234,6 +235,7 @@ def listen(g) -> None:
     patch or the surest drum hits. Never below the category's minimum (g.floor)."""
     category = g.category
     if not g.ear if category in LISTENS else _patch_key(g) is None:
+        _leave_out(g, _past_most(g, {d["id"] for d in g.rec if d.get("pin") or d.get("level") == "good"}, set()))
         return
     sounds = {d["id"]: _Sound(d, g.ear or _NoEar()) for d in g.rec}
     safe = {d["id"] for d in g.rec if d.get("pin") or d.get("level") == "good"}
@@ -247,6 +249,7 @@ def listen(g) -> None:
             _one_a_patch(g, sounds, safe, out)
         if category in MOVING:
             _moving_first(g, sounds, safe, out)
+    out.update(_past_most(g, safe, out))
     if category in DRUMS and getattr(g, "places", None):
         chosen = even.spread(category, [d for d in g.rec if d["id"] not in out], g.emb_n, lambda d: draw(sounds[d["id"]].rel),
                              g.places, [d for d in g.rec if d.get("tier", 0) < len(DRUM_TIERS)])
@@ -259,11 +262,23 @@ def listen(g) -> None:
                 elif d.get("shaken"):       # (a folder with room would take them past their share)
                     out.setdefault(d["id"], ("shakers_full", None))
     left = [d for d in g.rec if d["id"] not in out]
-    if len(left) < g.floor:                         # the best of what it turned away come back
-        back = sorted((d for d in g.rec if d["id"] in out),
-                      key=lambda d: (out[d["id"]][0] == "another_drum", not d.get("incumbent"), _tie(d), draw(sounds[d["id"]].rel)))[:g.floor - len(left)]
-        for d in back:
-            del out[d["id"]]
+    short = g.floor - len(left)
+    if short > 0:                                   # the best of what it turned away come back
+        room = _pack_room(g, left)
+        for d in sorted((d for d in g.rec if d["id"] in out),
+                        key=lambda d: (out[d["id"]][0] == "another_drum", not d.get("incumbent"), _tie(d), draw(sounds[d["id"]].rel))):
+            of = [k for k, (rx, _n) in enumerate(room) if rx.search(library_rel(d["path"]))]
+            if short and all(room[k][1] > 0 for k in of):
+                short -= 1
+                del out[d["id"]]
+                for k in of:
+                    room[k][1] -= 1
+    _leave_out(g, out)
+
+
+def _leave_out(g, out) -> None:
+    if not out:
+        return
     for d in g.rec:
         if d["id"] in out:
             reason, detail = out[d["id"]]
@@ -273,13 +288,57 @@ def listen(g) -> None:
     g.rec = [d for d in g.rec if d["id"] not in out]
 
 
+def _shares(category) -> list:
+    """[(pack regex, files)]: what each pack of PACK_MOST may give this category: its share by budget, the
+    places rounding leaves going to the largest remainders, so that the shares add up."""
+    budgets = {**{c: _BUDGET for c in CATEGORIES if c not in CATEGORIES_OFF}, **live_budgets()}
+    every, out = sum(budgets.values()), []
+    for rx, files in PACK_MOST:
+        due = {c: files * b / every for c, b in budgets.items()}
+        spare = files - sum(int(x) for x in due.values())
+        first = sorted(due, key=lambda c: (int(due[c]) - due[c], c))[:spare]
+        out.append((re.compile(rx, re.I), int(due.get(category, 0)) + (category in first)))
+    return out
+
+
+def _pack_room(g, left) -> list:
+    """[[pack regex, files it may still give here]] of PACK_MOST's packs."""
+    held = [library_rel(d["path"]) for d in left] if PACK_MOST else []
+    return [[rx, most - sum(1 for p in held if rx.search(p))] for rx, most in (_shares(g.category) if PACK_MOST else ())]
+
+
+def _past_most(g, safe, out) -> dict:
+    """{sample id: (reason, the most)} of the files past what their pack may give here (PACK_MOST): this
+    category's share of it by budget. The surest stay first, then the previous build's picks, spread by sound."""
+    past: dict = {}
+    if not PACK_MOST:
+        return past
+    from .gate import _spread_cap
+    for rx, most in _shares(g.category):
+        ds = [d for d in g.rec if d["id"] not in out and d["id"] not in past and rx.search(library_rel(d["path"]))]
+        free = [d for d in ds if d["id"] not in safe]
+        room = max(0, most - (len(ds) - len(free)))
+        by = defaultdict(list)
+        for d in sorted(free, key=lambda d: draw(library_rel(d["path"]))):
+            by[d.get("tier", 0), not d.get("incumbent")].append(d)
+        for _tier, some in sorted(by.items(), key=lambda x: x[0]):
+            kept = {some[p]["id"] for p in _spread_cap(some, g.emb_n, room, ties=True)} if 0 < room < len(some) \
+                else {d["id"] for d in some} if room else set()
+            room -= len(kept)
+            past.update({d["id"]: ("pack_most", most) for d in some if d["id"] not in kept})
+    return past
+
+
 def _patch_key(g) -> int | None:
     """The key to take each patch at, or None where every file counts: an added category sets its own."""
     return PATCHES.get(g.category, (getattr(g, "cfg", None) or {}).get("patch_key"))
 
 
+_BUDGET = 200           # an added category's that sets none
+
+
 def _budget(g) -> int:
-    return int((getattr(g, "places", None) if g.category in DRUMS else 0) or g.cfg.get("budget") or BUDGETS.get(g.category, 200))
+    return int((getattr(g, "places", None) if g.category in DRUMS else 0) or g.cfg.get("budget") or BUDGETS.get(g.category, _BUDGET))
 
 
 def _surest(g, sounds, safe, out) -> None:
