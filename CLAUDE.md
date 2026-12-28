@@ -8,6 +8,14 @@ Every change keeps [docs/principles.md](docs/principles.md) and is checked again
 [docs/acceptance.md](docs/acceptance.md). [CONTRIBUTING.md](CONTRIBUTING.md), "How a change is
 made", is the process, and [docs/review.md](docs/review.md) is how it's reviewed.
 
+## Pull requests
+
+- **Merge without waiting.** Once the review its tier needs is done ([docs/review.md](docs/review.md)), and
+  `scripts/disk_tests.sh` has passed on a Mac if `scripts/ci_changes.py` says `disk=true`, run
+  `gh pr merge --auto --squash` and start the next task.
+- **Never wait for GitHub's checks or poll them,** and never wait for `macos`: it isn't required. Look at
+  the open pull requests between tasks, and fix any that failed.
+
 ## The pipeline
 
 ```
