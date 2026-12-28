@@ -38,7 +38,7 @@ names. Derived sets render as `00_KITS` and `00_SLICE`.
 | 01 | KICKS | oneshot | kicks |
 | 02 | SNARES | oneshot | snares, rims, rimshots |
 | 03 | CLAPS | oneshot | claps, snaps |
-| 04 | HATS | oneshot | hats, shakers, tambourines; bands closed / open |
+| 04 | HATS | oneshot | hats; bands closed / open |
 | 05 | CYMBALS | oneshot | bands ride / crash / cymbal |
 | 06 | TOMS | oneshot | toms |
 | 07 | PERC | oneshot | hand and metal percussion |
@@ -78,7 +78,8 @@ measurements, with the classes and categories mapped to canonical labels through
 `config/providers/sononym.yaml`) and `sample_features` (Fourier's own analysis). A value's source
 is `sononym`, `fourier:audio`, `fourier:name`, `fourier:folder`, `rex` (the pack's REX2 file), or `acid` / `chunk` (a WAV's own
 chunks, not read by the build). The resolver (`metadata/resolve.py`) records which it used: a
-loop's tempo from the filename when the length agrees, else Sononym's, else Fourier's own;
+loop's tempo from the filename when the length agrees, else Sononym's, else Fourier's own, else, for
+a drum loop, its length's when its hits sit on the 16ths of whole bars (`tempo._length_tempo`);
 one-shot or loop from Sononym's class; the root from Sononym's base note when it's sure.
 
 ## 3. Build pipeline
@@ -129,16 +130,18 @@ earlier ones changed its candidates (`_routes.json` beside the why log), and `fo
     a drum goes to that drum, when drum_name didn't take it.
 23. **perc_source**: PERC takes a SYNTH candidate from a percussion folder or pack.
 24. **keys_named**: a file named as keys is no drum.
-25. **stabs_named**: STABS holds named stabs only.
+25. **stabs_named**: STABS holds sounds named, or in a folder named, as chords or stabs.
 26. **stab**: a short stab- or chord-named one-shot goes to STABS.
-27. **misfiled**: never the category it was rated Misfiled in.
-28. **reserved**: a `NAME_RESERVED` word keeps a file to one category.
-29. **votes**: Sononym and Live's tags vote; most votes wins.
-30. **clap**: a tie in votes goes to the category whose CLAP anchor is closest.
-31. **twin**: byte-identical copies share one home (PHRASES if either is a phrase).
-32. **pack_home**: a pack sent to one category (`PACK_HOME`, the `sources.home` knob) is out
+27. **folder_named**: a one-shot in a folder that names one kind of sound (Bass, Chords, Percussion,
+    Vocals) goes to that category when the folder rules out the one the votes give (`folders.py`).
+28. **misfiled**: never the category it was rated Misfiled in.
+29. **reserved**: a `NAME_RESERVED` word keeps a file to one category.
+30. **votes**: Sononym and Live's tags vote; most votes wins.
+31. **clap**: a tie in votes goes to the category whose CLAP anchor is closest.
+32. **twin**: byte-identical copies share one home (PHRASES if either is a phrase).
+33. **pack_home**: a pack sent to one category (`PACK_HOME`, the `sources.home` knob) is out
     of every other.
-33. **scope**: PIANO, ACOUSTIC and WAVES (and a CLAP-gated category) take files by their own
+34. **scope**: PIANO, ACOUSTIC and WAVES (and a CLAP-gated category) take files by their own
     rules (3.2), whatever their home.
 
 ### 3.2 Selection gates
@@ -149,7 +152,7 @@ earlier ones changed its candidates (`_routes.json` beside the why log), and `fo
    `DRUMLOOP_STYLE_EXCLUDE`: dubstep, trap and future bass folders, and folders with no drum
    loops).
 2. A soft velocity layer: peak under -19 dBFS while a sibling peaks 6 dB louder.
-3. Impulse responses, previews, long wavetables, clipped sources, files over 60 s, and Drops.
+3. Impulse responses, previews, long wavetables, clipped sources (DRUMLOOPS takes them), files over 60 s, and Drops.
 4. Rated Misfiled here, name-reserved elsewhere, kept out by your overlay's `NEVER_IN`, or a phrase
    outside PHRASES (and vice versa).
 5. **Keep, Move or name override**: taken, skipping the gates below. An override is still held
@@ -214,7 +217,10 @@ folder (`FOLDER_SEEN`). Keeps and the previous build's come first, then tier by 
 past its share. The vendor cap keeps these ahead of its draw, a folder gets places by how many of them
 it holds, and it picks them in order. A category with no more hits than places takes them all.
 `UNUSUAL_SHARE`, a library rule, sets part of a category's places aside for hits at 0.5 to 0.9, spread
-the same way, where the surest already fill the pool. (TOMS takes those as they come: its mark is 0.5.) A
+the same way, where the surest already fill the pool. (TOMS takes those as they come: its mark is 0.5.)
+`KIT_ACOUSTIC_SHARE`, another library rule, keeps a least share for the acoustic kit packs, which drum
+machines' many files would crowd out. Shakers and
+tambourines take at most 15% of PERC (`SHAKEN_SHARE`). A
 library-scaled build spreads nothing.
 
 **Melodic sounds**: good ones differ from each other, so nothing ranks them by how typical they sound.
@@ -365,8 +371,10 @@ build a category; folders hold about `SCALED_FOLDER_FILES` (24). The golden and 
 3. A named tempo the length misses by up to 3%, snapped to the length, then the REX2 file's likewise.
 4. Sononym's, then librosa's tempo, at x1, x2 or x0.5, at 1 to 16 bars, snapped.
 5. A bare number snapped like (3).
+6. For a drum loop, the tempo at which its length is 1, 2, 4 or 8 bars, from 90 up to 180, when its hits
+   say so: they sit on the 16ths of those bars (`_length_tempo`), closer the fewer they are.
 
-A loop nothing gives a tempo is left out.
+A drum loop none of these gives a tempo is left out.
 
 #### Tempo folding
 
@@ -406,9 +414,9 @@ is `synth`, and anything left goes to the nearest band by CLAP. A short band spi
 |---|---|
 | HATS | `open` or `closed` by name, then folder, else open when it rings 0.35 s or longer (`HAT_OPEN_MIN_S`) |
 | CYMBALS | `ride`, `crash` or `cymbal` by name, then Sononym's label, then Live's tag |
-| STABS | only stab- or chord-named files (`STAB_NAME_RE`, `STAB_CHORD_NAME_RE`); vocal chords stay in VOX, keys chords in PIANO |
-| PIANO | keys notes, chord stabs and named organs; at most 2 onsets and 30 s; bands `note`, `chord`, `electric`, `organ` and `clav` |
-| ACOUSTIC | acoustic instruments by Live's tag, name, orchestra folder or `ORCH_PACKS`; synth emulations out |
+| STABS | only stab- or chord-named files (`STAB_NAME_RE`, `STAB_CHORD_NAME_RE`) and ones in a folder of them; vocal chords stay in VOX, keys chords in PIANO |
+| PIANO | keys notes, chord stabs and named organs; at most 2 onsets (a keyboard whose name gives its note is one) and 30 s; bands `note`, `chord`, `electric`, `organ` and `clav` |
+| ACOUSTIC | acoustic instruments by Live's tag, name, orchestra folder or `ORCH_PACKS`; at most 2.5 onsets, unless the name gives one note and it, the folder or the pack says the instrument; synth emulations out |
 | WAVES | 256 samples to 1 s (`WAVE_MAX_DUR`) under a wavetable or single-cycle folder; never trimmed or pruned |
 | VOX | choirs and synth voices (`VOX_CHOIR_RE`) at most 25% of the budget |
 

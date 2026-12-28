@@ -248,6 +248,74 @@ def _name_tempo_fits(dur, bpm, explicit, path=None, pad=True, heard=()):
 
 
 
+# A drum loop no name, folder, REX2 file or analyzer gives a tempo is often one or two bars, too short
+# for an analyzer. Its length alone says nothing (one, two, four or eight bars of any length fit some
+# tempo), so its hits have to agree: they sit on the 16ths of the bars its length makes. Over 259 loops
+# whose name or folder states the tempo, 0.55 keeps about 95% of them whole and 1% of them cut short.
+# Few hits line up by luck far more often, so they have to sit closer: n random ones pass
+# LENGTH_LUCK / n (squared) about 1 time in 50.
+LENGTH_BARS = (1, 2, 4, 8)
+LENGTH_TEMPO = (90.0, 180.0)    # one of those counts lands in this octave, whatever the length
+LENGTH_GRID_MIN = 0.55          # how closely its hits sit on the grid: 1 on it, 0 anywhere
+LENGTH_LUCK = 4.6
+LENGTH_HITS_MIN = 6
+
+
+def _hits(y, sr):
+    """(times in seconds, strengths) of the hits in mono audio: peaks of its spectral flux."""
+    hop, win = max(1, int(sr * 0.005)), int(sr * 0.02)
+    n = (len(y) - win) // hop
+    if n < 8:
+        return np.zeros(0), np.zeros(0)
+    frames = np.lib.stride_tricks.sliding_window_view(y, win)[::hop][:n] * np.hanning(win)
+    spec = np.abs(np.fft.rfft(frames, 1024 if win <= 1024 else win, axis=1))
+    loud = np.log1p(100 * spec / (spec.max() + 1e-9))
+    flux = np.maximum(np.diff(loud, axis=0, prepend=np.zeros((1, loud.shape[1]))), 0).sum(1)
+    top = flux.max()
+    at = [i for i in range(n) if flux[i] > 0.12 * top and flux[i] >= flux[max(0, i - 6):i + 7].max()]
+    return np.array(at) * hop / sr, flux[at]
+
+
+def _on_grid(times, strengths, dur, steps) -> float:
+    """How closely hits sit on `steps` even steps of a loop, 0 to 1."""
+    turns = np.exp(2j * np.pi * times * steps / dur)
+    return float(abs((strengths * turns).sum()) / strengths.sum())
+
+
+@lru_cache(maxsize=4096)
+def _length_tempo_of(path, _stamp):
+    try:
+        import soundfile as sf
+        info = sf.info(path)
+        dur = info.frames / info.samplerate
+        bars = next((n for n in LENGTH_BARS if dur and LENGTH_TEMPO[0] <= 240.0 * n / dur < LENGTH_TEMPO[1]), None)
+        if bars is None:
+            return None
+        y, sr = sf.read(path, dtype="float32", always_2d=True)
+    except Exception:
+        return None
+    times, strengths = _hits(y.mean(1), sr)
+    if len(times) < LENGTH_HITS_MIN:
+        return None
+    need = max(LENGTH_GRID_MIN, (LENGTH_LUCK / len(times)) ** 0.5)
+    fit = max(_on_grid(times, strengths, dur, k * bars) for k in (16, 8))
+    return round(240.0 * bars / dur, 2) if fit >= need else None
+
+
+def _length_tempo(path):
+    """The tempo a drum loop's length gives it, when its hits agree that it is whole bars
+    (LENGTH_GRID_MIN), else None. None too when it can't be read here or is a cloud drive's
+    placeholder (never downloaded for this)."""
+    from .. import platforms
+    try:
+        st = os.stat(path)
+    except (OSError, TypeError, ValueError):
+        return None
+    if platforms.cloud_only(path):
+        return None
+    return _length_tempo_of(str(path), (st.st_size, st.st_mtime_ns))
+
+
 def _fold_keeps_beats(dur, bpm, folded):
     """True if folding a loop's tempo leaves it whole beats: doubling always does, halving
     only an even count (3 beats at 180 are 1.5 at 90)."""

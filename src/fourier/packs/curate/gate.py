@@ -20,7 +20,7 @@ from ..curate_config import taxonomy_view as _tax   # config/taxonomy.yaml + an 
 from ..curate_config import (
     PACK_HOME, INSTRUMENT_ROOTS, FX_FOLDER_NOT, VOX_CHOIR_RE, VOX_CHOIR_SHARE, RETUNE_CATS,
     MONO_CATS, FOLD_ANYWAY_RE, WAVE_MAX_DUR, DUR_CAP, BPM_NAME_GUARD, PHRASES_CATEGORY,
-    KEYBOARD_NAME_RE, ROUTED_MAX_SHARE, CATEGORIES, INSTRUMENT_PACKS, INSTRUMENT_CAP,
+    KEYBOARD_BANDS, KEYBOARD_NAME_RE, ROUTED_MAX_SHARE, CATEGORIES, INSTRUMENT_PACKS, INSTRUMENT_CAP,
     LOOP_DIR_ONESHOT_CATS, LOOP_DIR_ONESHOT_MAX_S, SCRATCH_HOME, DRUM_NAME_FROM,
     SOFT_LAYER_PEAK_DB, SOFT_LAYER_GAP_DB, FX_TRANSITION_FROM, KEY_NOISE_CATS, DEMO_PATH,
     INST_ROUTED_PACKS, SAMPLE_CHAIN_PATH_RE, VENDOR_MAX_SHARE, BUDGETS,
@@ -28,7 +28,7 @@ from ..curate_config import (
 from ..limits import DUR_CAP_SLACK_S, MAX_SECONDS   # (verify's too)
 from ...places import library_rel
 from ...metadata import resolve as _resolve   # which source each value the build uses came from
-from .. import why_log
+from .. import patches, why_log
 from .. import vendors as _vendors
 from ..rules import (
     has_any_tag, pack_of, is_nameable_vendor, as_list, canonical_of, is_wave,
@@ -51,13 +51,13 @@ from .guards import (
     _note_window, _quiet_release, _window_note)
 from .homes import (
     KIT_CATS, _acoustic_name_label, _band_of, _has_drum_tag, _in_loop_folder, _is_phrase)
-from .families import LEAN_WEIGHT, _by_rating, _spread_keep
-from .listen import draw, listen, settle_bands
+from .families import LEAN_WEIGHT, NEAR_DUP_COS, _by_rating, _spread_keep
+from .folders import folder_kind
+from .listen import _PHRASE, draw, listen, settle_bands, spoken
 from .copies import _content_key, _grooves_apart, _prune_near_dups, _recordings_apart
 from .sticky import _previous_families, _stood
 
 
-NEAR_DUP_COS = 0.985      # CLAP cosine above which two samples are treated as near-identical
 # the instrument categories (PIANO, ACOUSTIC) skip that prune, since a multisample's notes sit
 # above it; pairs above this are compared as audio (COPY_XCORR), and one recording under two
 # names (a pack shipped twice) drops its copy. No copy comes back to fill a minimum.
@@ -369,7 +369,7 @@ def _mkrec(r, pack, rel, category, support, id2row):
     # Sononym's base note when sure
     tune = _resolve.root(r).value
     if CATEGORIES.get(category, {}).get("kind") == "loop":
-        _bpm, _bsrc = _resolve.loop_tempo(r)
+        _bpm, _bsrc = _resolve.loop_tempo(r, by_length=bool(CATEGORIES[category].get("require_tempo")))
         _bpm = _bpm.value
         _fold = _fold_tempo(_bpm, CATEGORIES[category].get("tempo_fold"))
         _nf = CATEGORIES[category].get("no_fold")
@@ -391,7 +391,8 @@ def _mkrec(r, pack, rel, category, support, id2row):
         _fold = None
         _bpm, _bsrc = _resolve.oneshot_tempo(r).value, None
     d = dict(
-        id=r.id, path=r.path, fhash=r.file_hash, pack=pack, fmt=(r.file_format or "").lower(), clip=int(r.is_clipped or 0),
+        id=r.id, path=r.path, fhash=r.file_hash, pack=pack, fmt=(r.file_format or "").lower(),
+        clip=int(bool(r.is_clipped) and category != "DRUMLOOPS"),         # (many breaks are driven on purpose)
         br=_g(r.brightness, .5), atk=_g(r.attack_time_ms, 20.), dec=_g(r.decay_time_ms, 350.),
         sub=_g(r.sub_weight, 0.), noi=_g(r.noisiness, .3), har=_g(r.harmonicity, .7),
         cr=_g(r.crest_factor, 4.3), tune=tune, dur=r.duration_s,
@@ -443,7 +444,7 @@ def _after_gate(r, cfg):
     _h = _g(r.harmonicity, .7)
     if cfg.get("har_max") is not None and _h > cfg["har_max"]:
         return "too_harmonic", [round(float(_h), 3), cfg["har_max"]]
-    _t = _resolve.loop_tempo(r)[0].value
+    _t = _resolve.loop_tempo(r, by_length=bool(cfg.get("require_tempo")))[0].value
     if cfg.get("bpm_min") and _t and not (cfg["bpm_min"] <= _t <= cfg["bpm_max"]):
         return "tempo_range", [cfg["bpm_min"], cfg["bpm_max"], _t]
     if cfg.get("require_tempo") and not _t:
@@ -777,14 +778,15 @@ def _out_as_file(g: _Gate, r) -> bool:
     # hygiene: drop clipped samples and corrupt multi-minute files (said in the why log of
     # the category the file is homed in, and of one the previous build had it in). A Keep
     # in this category wins over the clipping flag: you listened to it there (a file
-    # clipped and then normalized, which the flat-top rule now flags, may sound as meant)
+    # clipped and then normalized, which the flat-top rule now flags, may sound as meant). A
+    # drum loop is often driven into clipping on purpose: that alone never leaves one out
     _kept_clipped = r.is_clipped and not (r.duration_s and r.duration_s > MAX_SECONDS) \
         and pins.get(r.path) == category
     if _kept_clipped:
         stats["kept_clipped"] = stats.get("kept_clipped", 0) + 1
-    elif r.is_clipped or (r.duration_s and r.duration_s > MAX_SECONDS):
+    elif (r.is_clipped and category != "DRUMLOOPS") or (r.duration_s and r.duration_s > MAX_SECONDS):
         if not g.use_home or g.homes.get(r.id) == category or (prev and r.path in prev):
-            _out(r, "hygiene", "clipped" if r.is_clipped else "over 60 s")
+            _out(r, "hygiene", "clipped" if r.is_clipped and category != "DRUMLOOPS" else "over 60 s")
         return True
     return False
 
@@ -1035,7 +1037,7 @@ def _out_of_scope(g: _Gate, r, rel, pack) -> bool:
         stats["key_noise"] = stats.get("key_noise", 0) + 1
         _out(r, "key_noise")
         return True
-    if cfg.get("stab_names") and not stab_named(r.filename):
+    if cfg.get("stab_names") and not stab_named(r.filename) and folder_kind(rel) != "chord":
         stats["not_stab_named"] = stats.get("not_stab_named", 0) + 1
         _out(r, "not_stab_named")
         return True
@@ -1078,6 +1080,21 @@ def _out_of_scope(g: _Gate, r, rel, pack) -> bool:
     return False
 
 
+_PLAYED = re.compile(r"(?<![a-z])(?:(?:loop|groove|progression|prog|solo|sequence|seq|melody|run|scale)s?|melodies|melodic)(?![a-z])", re.I)
+
+
+def _one_note(r, rel, category, pack) -> bool:
+    """A sample whose name gives the one note it plays, and says it's a keyboard (PIANO) or an
+    acoustic instrument, or whose pack does (ACOUSTIC): Live's tag alone isn't enough, since every synth
+    patch is offered to both, and an arp's name gives a note too."""
+    name = spoken(r.filename)
+    if patches.note(rel) is None or _phrase_named(rel) or _PHRASE.search(name) or _PLAYED.search(name) or is_loop_row(r):
+        return False
+    if category == "ACOUSTIC":
+        return bool(CATEGORIES[category]["pack_re"].search(pack)) or acoustic_reserved(r.filename or "", as_list(r.ableton_tags), rel)
+    return bool(KEYBOARD_NAME_RE.search(name)) or any(rx.search(name) for _b, rx in KEYBOARD_BANDS)
+
+
 def _out_of_instrument(g: _Gate, r, rel, pack) -> bool:
     """In an instrument category, leaves out phrases, chords that aren't stabs, files of no
     one pitch, over-long ones, and what isn't this instrument by pack, name, tags or CLAP;
@@ -1091,7 +1108,9 @@ def _out_of_instrument(g: _Gate, r, rel, pack) -> bool:
         # onset; phrases/arps/loops have many. Drops phrases, keeps notes.
         # (the analysis reads a file's first ANALYSIS_SECONDS: its onset rate is theirs)
         onc = (r.onset_rate_hz or 0.0) * min(dur or 0.0, ANALYSIS_SECONDS)
-        if cfg.get("max_onsets") is not None and onc > cfg["max_onsets"]:
+        # (a name that gives its one note is believed: a tremolo or a wobble counts as onsets)
+        one = _one_note(r, rel, category, pack)
+        if cfg.get("max_onsets") is not None and onc > cfg["max_onsets"] and not one:
             stats["many_onsets"] = stats.get("many_onsets", 0) + 1
             _out(r, "many_onsets", [round(onc, 1), cfg["max_onsets"]])
             return True
@@ -1108,7 +1127,7 @@ def _out_of_instrument(g: _Gate, r, rel, pack) -> bool:
             return True
         # past the length cap: a single sustained note is cut to it at export (with a
         # fade, _process_audio's dur_cap), anything else is left out
-        if cfg.get("dur_max") and dur and dur > cfg["dur_max"] and not (
+        if cfg.get("dur_max") and dur and dur > cfg["dur_max"] and not one and not (
                 (getattr(r, "n_events", None) or 1) <= 1
                 and (cfg.get("max_onsets") is None or onc <= cfg["max_onsets"])):
             stats["too_long"] = stats.get("too_long", 0) + 1

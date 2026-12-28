@@ -50,8 +50,10 @@ _RULES = {
     "perc_source": ("a SYNTH candidate from a drum / percussion folder or pack (PERC_SOURCE_RE): PERC",
                     "homes"),
     "keys_named": ("named as keys: never a drum category", "homes"),
-    "stabs_named": ("STABS holds named stabs only: not STABS by a classifier's label alone", "homes"),
+    "stabs_named": ("STABS holds sounds named, or in a folder named, as chords or stabs: not STABS by a classifier's label alone", "homes"),
     "stab": ("named as a stab or chord, short: STABS", "homes"),
+    "folder_named": ("in a folder that names one kind of sound (Bass, Chords, Vocals) and rules out the category "
+                     "the votes give: the one it names", "homes"),
     "misfiled": ("rated Misfiled in X (or auto-detected): never X", "homes + selection"),
     "reserved": ("a NAME_RESERVED word: that category only", "homes + selection"),
     "votes": ("Sononym and Live's tags (else path words) vote; most votes wins", "homes"),
@@ -71,7 +73,7 @@ READ_ROW, READ_VOTES = "read_row", "read_votes"
 ROUTE_STEPS = ("not_analyzed", "mirror", "inst_pack", "ir_preview", "phrase", READ_ROW, "acoustic",
                "organ", "drum_name", "drum_folder", READ_VOTES, "unvoted", "family", "noise",
                "fx_drum_leak", "fx_folder", "keys", "scratch", "fx_transition", "drum_name",
-               "drum_folder", "perc_source", "keys_named", "stabs_named", "stab", "misfiled",
+               "drum_folder", "perc_source", "keys_named", "stabs_named", "stab", "folder_named", "misfiled",
                "reserved", "votes")
 
 # Every place a rule acts, in order: a Drop, a Keep and a name override first, in each
@@ -208,7 +210,8 @@ def _said(rule, detail, name_of=str) -> str:
         return f"{took[rule]}: kept out of {_cats(detail)}"
     named = {"scratch": "scratch-named", "fx_transition": "riser / downlifter / sweep by name",
              "drum_name": "named as", "drum_folder": "a drum-hit folder, and a classifier says",
-             "perc_source": "percussion folder or pack", "stab": "stab / chord-named, short"}
+             "perc_source": "percussion folder or pack", "stab": "stab / chord-named, short",
+             "folder_named": "its folder names that kind of sound"}
     if rule in named:
         if rule in ("drum_name", "drum_folder") and detail:
             return f"{named[rule]} {' / '.join(detail) if isinstance(detail, list) else detail}"
@@ -235,7 +238,7 @@ def explain_row(r, route=None, manifest=None, store_path=None, live=True, why_do
     w.rating = R.get(r.path)
     if is_loop_row(r):
         from ..metadata.resolve import loop_tempo
-        got, _chain = loop_tempo(r)
+        got, _chain = loop_tempo(r, by_length=bool(route) and route[1] == "DRUMLOOPS")
         bpm = got.value
         bars = int(round(bpm * r.duration_s / 240.0)) if bpm and r.duration_s else None
         beats = int(round(bpm * r.duration_s / 60.0)) if bpm and r.duration_s else None

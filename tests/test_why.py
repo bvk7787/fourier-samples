@@ -53,7 +53,7 @@ def test_drum_name_decides(tmp_path, monkeypatch):
 
 def test_the_votes_line_says_each_category_and_its_votes(tmp_path):
     w = W.explain_row(_row("/lib/SampleLibrary/V/P/Kick 1.wav"), KICK, store_path=str(tmp_path / "n.json"))
-    assert "    29. votes          KICKS 1" in W.format_why(w)
+    assert "    30. votes          KICKS 1" in W.format_why(w)
 
 
 def test_routes_are_read_a_file_at_a_time_and_only_for_the_build_that_made_the_master(tmp_path, monkeypatch):
@@ -154,7 +154,7 @@ def test_routing_records_its_rules_in_route_steps_order(monkeypatch):
     names = ["Kick", "Snare", "Tom", "Hat", "Violin", "Organ", "Piano", "Flute", "Riser", "Sweep",
              "Scratch", "Stab", "Chord", "Pad", "Laser", "Vox", "Synth", "Zorblword", "Qzvkick", ""]
     folders = ["FX", "Drum Hits", "Drums", "Percussion", "Loops/Music Loops", "Keys", "One Shots",
-               "Hits"]
+               "Hits/Qzv/Bass"]
     son = ["Perc Kicks", "Perc Snares", "Perc Toms", "Tone Leads", "Tone Pads", "Tone Bass",
            "Tone Stabs & Orch. Hits", "FX Misc", "Tone Voice & Acapella"]
     tags = ["Kick", "Snare Hit", "Low Tom", "Timpani", "Violin", "Organ", "Piano", "Pad", "Sound FX",

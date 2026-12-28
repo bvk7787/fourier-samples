@@ -619,7 +619,6 @@ class Kit:
 
 ROLE_CAT = {"kick": "KICKS", "snare": "SNARES", "clap": "CLAPS", "hat": "HATS", "hat_open": "HATS",
             "tom": "TOMS", "perc": "PERC", "cymbal": "CYMBALS"}
-ROLE_NAMED_TOO = {"perc": {"HATS"}}     # a shaker or tambourine is named for the hats, and is perc
 PERC_WORD = re.compile(r"(?<![a-z])perc(?:ussion)?(?![a-z])")   # the drum rules leave "perc" out
 
 
@@ -630,7 +629,7 @@ def named_otherwise(role: str, path: str) -> bool:
     from .rules import drum_named
     stem = os.path.splitext(os.path.basename(path))[0].replace("_", " ").lower()
     named = drum_named(os.path.basename(path)) or ("PERC" if PERC_WORD.search(stem) else None)
-    return bool(named) and named != ROLE_CAT[role] and named not in ROLE_NAMED_TOO.get(role, ())
+    return bool(named) and named != ROLE_CAT[role]
 
 
 def kits(man: dict) -> list[Kit]:

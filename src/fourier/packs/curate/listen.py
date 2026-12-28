@@ -23,10 +23,10 @@ from collections import defaultdict
 
 from ...places import library_rel
 from .. import patches
-from .. import vendors as _vendors
 from ..curate_config import BUDGETS, FOLDER_MIN_FILES, ORGAN_NAME_RE, UNUSUAL_SHARE
 from . import even, motion
 from .ear import DRUM_KINDS
+from .folders import SHAKERS, NOT_FROM, STAB_MAX_S, folder_kind, named_fx
 from .notes import _tie
 
 # the drum kinds a category holds, and the ear's surest and next-surest marks for it (toms: being
@@ -41,7 +41,6 @@ RUN_FILES = 3
 MOVING = ("SUB", "SYNTH")   # the ones that move come first
 PATCHES = {"SUB": 36, "SYNTH": 60, "STABS": 60, "PADS": 60, "PIANO": 60, "ACOUSTIC": 60}    # the key to take a patch at
 PATCH_RATED = ("SUB", "SYNTH", "PIANO", "ACOUSTIC")     # a Drop here is the patch's, whatever key you heard it at
-STAB_MAX_S = 4.0            # a chord longer than this is a pad, and a shorter one a stab
 HIT_MAX_S = 0.6             # an FX file shorter than this is a hit
 SLACK = 0.1                 # how far past a mark a pick of the previous build may be, so that it stays when the
                             # library grows and what the ear learned shifts a little
@@ -68,10 +67,8 @@ _IN_CHORD = re.compile(r"[a-z]chords?(?![a-z])", re.I)         # a chord glued i
 _INSTRUMENT_CHORD = re.compile(r"(?:psi|avi|vi|omni|mono)chords?(?![a-z])", re.I)   # ...and the instruments spelled so
 _PHRASE = re.compile(r"[0-9][ -]?bpm(?![a-z])|(?<![a-z])bpm ?[0-9]|" + _w("arpeggi[a-z]*|arps?(?![ -]?(?:2[56]00|omni|odyssey|axxe|solina))[0-9]*|patt?(?:erns?)?[0-9]*|licks?[0-9]*|chops?[0-9]*|riffs?[0-9]*").pattern, re.I)
 _TRACKER_NOTE = re.compile(r"(?<![A-Za-z0-9])[A-G][-#]0?[0-9](?![0-9])")     # "C-03", as a tracker writes it
-_FX = _w("fx.*|risers?|rise|rising|up|down|drops?|impacts?|sweep.*|swell|whoosh|noise|drone|atmos.*|reverse|rev|fall.*"
-         "|laser|siren|alarm")
 _SHAKEN = _w("shakers?|cabasa|tamb(?:ourines?)?[0-9]*|tambourines?[0-9]*|tamborines?[0-9]*|cowbells?|maracas?")
-_KEYBOARD = _w(".*pianos?|pno|grand|upright|rhodes|wurli|wurly|wurlitzer")
+_KEYBOARD = _w(".*pianos?|pianet|pno|grand|upright|rhodes|wurli|wurly|wurlitzer")
 _NOT_KEYBOARD = _w("bells?|gongs?|percussions?|scratch|thud|bass|pluck|stack|pad|zaps?|effects|toy|thumb")
 _ORGAN = re.compile(ORGAN_NAME_RE.pattern + r"|clav|harpsi", re.I)
 _NOT_ORGAN = _w("pad|drum|bass|fx|lick|staccato|scrape")
@@ -84,44 +81,9 @@ _AIR_TAGS = {"Atmosphere", "Field & Foley", "Sound FX", "Noise", "Electronic"}
 _PIANO_TAGS = {"Piano", "Electric Piano"}
 _KEYS_TAGS = _PIANO_TAGS | {"Organ", "Clav"}
 
-# the folders that name one kind of sound, the nearest to the file first
-_FOLDERS = (
-    ("bass drum", _w("bass ?drums?|bd|kicks?")),
-    ("percussion", _w("perc(?:s|ussions?)?|congas?|bongos?|cowbells?|shakers?|tamb(?:ourines?)?|timbales?|guiro|cabasa"
-                      "|claps?|snares?|rims?|rimshots?|hats?|hi-?hats?|cymbals?|toms?")),
-    ("chord", _w("chords?|stabs?")),
-    ("bass", _w("bass(?:es)?|subs?")),
-    ("keyboard", _w("pianos?|organs?|clavs?")),
-    ("voice", _w("vox|vocals?|voices?|choirs?")),
-    ("loop", _w("music loops?|loops?|phrases?|melod(?:y|ies)")),
-)
-# the kinds of folder whose files a category never takes
-_NOT_FROM = {
-    "SUB": {"bass drum", "percussion"},
-    "SYNTH": {"bass", "chord", "percussion", "bass drum", "loop", "voice"},
-    "STABS": {"keyboard"},
-    "BLIPS": {"bass", "chord", "keyboard", "voice"},
-    "FX": {"bass", "chord", "keyboard", "voice"},
-    "VOX": {"loop"},
-}
-
-
 def spoken(path) -> str:
     """A file's name as words: "FatBass_C2" -> "Fat Bass C2"."""
     return re.sub(r"([a-z])([A-Z])", r"\1 \2", os.path.splitext(os.path.basename(path or ""))[0].replace("_", " "))
-
-
-def folder_kind(rel) -> str | None:
-    """The one kind of sound a file's folders name, or None. The vendor's and pack's names don't
-    count ("Bass Tones Vol 2/Leads" says lead)."""
-    top = _vendors.pack_key(rel)
-    segs = [s for s in rel.split("/") if s][:-1]
-    for seg in reversed(segs[len(top.split("/")) if top else 0:]):
-        words = re.sub(r"([a-z])([A-Z])", r"\1 \2", seg.replace("_", " "))
-        for kind, rx in _FOLDERS:
-            if rx.search(words):
-                return kind
-    return None
 
 
 def draw(rel) -> str:
@@ -209,7 +171,7 @@ def _is_voice(s) -> bool:
 
 
 def _is_fx(s) -> bool:
-    if _FX.search(s.name):
+    if named_fx(s.name):
         return True
     return (s.dur or 9.0) >= HIT_MAX_S and s.like_a_drum() < 0.7 + s.slack
 
@@ -302,6 +264,8 @@ def _surest(g, sounds, safe, out) -> None:
     for d in g.rec:
         s = sounds[d["id"]]
         p = sum(s.drum.get(k, 0.0) for k in kinds)
+        if g.category == "PERC" and (SHAKERS.search(s.name) or SHAKERS.search(os.path.dirname(s.rel).replace("_", " "))):
+            d["shaken"] = True                      # (they get a share of it at most: even.py)
         if g.category == "SNARES":                  # the ear tells a rim shot from a snare, whatever it's called
             d["band"] = "rim" if s.drum.get("rim", 0.0) > s.drum.get("snare", 0.0) else "snare"
         if g.category == "HATS" and _SHAKEN.search(s.name) and d["id"] not in safe:
@@ -348,7 +312,7 @@ def _right_kind(g, sounds, safe, out) -> None:
     for sid, s in sounds.items():
         if sid in safe or sid in out:
             continue
-        if s.folder in _NOT_FROM.get(category, ()) and not (category == "FX" and _FX.search(s.name)):
+        if s.folder in NOT_FROM.get(category, ()) and not (category == "FX" and named_fx(s.name)):
             out[sid] = ("folder_says", s.folder)
         elif category in _IS and not _IS[category](s):
             out[sid] = ("sounds_like", s.heard())

@@ -38,7 +38,8 @@ The package, one module per stage, leaves first. A module imports only the ones 
    3. audio.py: export DSP
    4. fetch.py: the rows a category reads [notes]
    5. reach.py: ratings reach [notes]
-   6. guards.py: pitch window, sample chains, mislabeled loops, release noise
+   6. guards.py: pitch window, sample chains, mislabeled loops, release noise; folders.py: the
+      kind of sound a folder names
    7. homes.py: routing, and the route it records for each sample [prompts, fetch, reach]
    8. families.py: clustering, allocation, picks [notes]
    9. copies.py: one recording kept once [prompts, audio, families]
