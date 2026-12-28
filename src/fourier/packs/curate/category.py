@@ -23,7 +23,7 @@ from ..curate_config import (
     NAME_PHRASES, NAME_EXCLUDE_WORDS, NAME_SUPPORT_FULL, FOLDER_MAX, SET_TOGETHER_SKIP, LEVEL_CATS,
     DRUM_LEVEL_CATS, DRUM_LEVEL_OVER_DB, RETUNE_CATS, MONO_CATS, DUR_CAP, PHRASES_CATEGORY,
     KEYBOARD_NAME_RE, KEYS_EXCLUDE, CATEGORIES, NAMEABLE_EXTRA, NAME_SUPPORT_MIN,
-    GENRE_SUPPORT_MIN, SLOW_LOOP_BPM, SLOW_LOOP_SHARE, ACOUSTIC_SOURCE_MIN, SIBLING_CAP_CATS, SIBLING_SETS_ONLY, SET_SPREAD_RANGE,
+    GENRE_SUPPORT_MIN, SLOW_LOOP_BPM, SLOW_LOOP_SHARE, LOOP_STYLES, ACOUSTIC_SOURCE_MIN, SIBLING_CAP_CATS, SIBLING_SETS_ONLY, SET_SPREAD_RANGE,
     sibling_cap, SCRATCH_HOME, QUIET_RMS_DB, ONESHOT_RMS_CEIL_DB, FOLDER_MIN_FILES, MIRROR_ROOT_RE,
     MACHINE_SHARE, DRUM_MACHINE_CATS, SYNTH_MACHINE_CATS, CURATION_SEED, BUDGETS,
     TEMPO_BAND_MIN)
@@ -539,10 +539,11 @@ def _read_ratings(b: _Category) -> None:
     if not rated:
         return
     # the last build's files answer to new ratings once. With the same ones they all stay, and over
-    # the same candidates and slow share (before any gate: which near-copy stands for a pair follows the last
+    # the same candidates, slow share and styles (before any gate: which near-copy stands for a pair follows the last
     # build) a rebuild moves nothing
     _hash = lambda x: hashlib.sha256(repr(sorted(x)).encode()).hexdigest()[:16]  # noqa: E731
-    ratings, pool = _hash(zip((r["path"] for r in rated), map(int, stars))), _hash([r.path for r in b.rows] + ([f"slow {SLOW_LOOP_SHARE}"] if SLOW_LOOP_SHARE else []))
+    said_so = ([f"slow {SLOW_LOOP_SHARE}"] if SLOW_LOOP_SHARE else []) + ([f"styles {sorted(LOOP_STYLES.items())}"] if LOOP_STYLES else [])
+    ratings, pool = _hash(zip((r["path"] for r in rated), map(int, stars))), _hash([r.path for r in b.rows] + said_so)
     was = _previous_ratings(b.category)
     if was.get("ratings") == ratings:
         b.settled = was.get("pool") == pool

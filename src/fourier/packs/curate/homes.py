@@ -20,7 +20,7 @@ import numpy as np
 
 from ..curate_config import taxonomy_view as _tax   # config/taxonomy.yaml + an overlay's added categories
 from ..curate_config import (
-    PACK_HOME, FX_BAND_PHRASES, TOPS_PHRASES, GENERIC_ACOUSTIC_TAGS, ACOUSTIC_NAME_RE,
+    LOOP_STYLES, PACK_HOME, FX_BAND_PHRASES, TOPS_PHRASES, GENERIC_ACOUSTIC_TAGS, ACOUSTIC_NAME_RE,
     ACOUSTIC_ABLETON_TAGS, WIND_NAME_RE, STRING_NAME_RE, WAVE_PATH_RE, BPM_NAME_RE,
     BPM_KEY_NAME_RE, PHRASES_CATEGORY, PHRASE_LOOP_DIR_RE, PHRASE_ONESHOT_DIR_RE,
     PHRASE_DIR_STRONG_RE, PHRASE_NOT_RE, PHRASE_GENRE_RE, PHRASE_DUR, PHRASE_ACID_RE,
@@ -129,6 +129,7 @@ KIT_CATS = _tax.with_role("kit")
 # Bands (curate_config: HAT_*, FX_*, LOOP_*): sub-groups clustered on their own
 # ---------------------------------------------------------------------------
 BAND_ORDER = {**_tax.bands(), "phrase": PHRASE_ROLES}
+BAND_ORDER["loop"] = (*BAND_ORDER["loop"], *LOOP_STYLES)
 
 
 def _band_of(btype, filename, duration=None, sample_rate=None, son_labels=(), ab_tags=(),
@@ -186,7 +187,7 @@ def _band_phrase_ok(btype, band, phrase):
     if btype == "fx" and band in FX_BAND_PHRASES:
         return phrase in FX_BAND_PHRASES[band]
     if btype == "loop":                     # tops named only by tops phrases, breaks never
-        return band != "classic" and (phrase in TOPS_PHRASES) == (band == "tops")
+        return band in ("full", "tops") and (phrase in TOPS_PHRASES) == (band == "tops")
     if btype == "phrase" and band in PHRASE_ROLE_PHRASES:   # a bassline folder isn't "string swell"
         return phrase in PHRASE_ROLE_PHRASES[band]
     return True

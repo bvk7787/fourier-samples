@@ -19,7 +19,7 @@ from .curate_config import (
     HAT_OPEN_MIN_S, HAT_OPEN_RE, IR_PATH_RE, KEYBOARD_NAME_RE, KEYS_CHORD_HOME,
     KEYS_CHORD_MAX_DUR, KEYS_CHORD_NAME_RE, KEYS_CLAP_MARGIN, KEYS_EXCLUDE,
     KEYS_MIN_HARMONICITY, KEYS_PHRASE_NAME_RE, LOOP_FULL_RE, LOOP_KIT_TAGS, LOOP_TOPS_RE,
-    MALLET_INSTRUMENTS, MALLET_NAME_RE, NAME_RESERVED, NEVER_IN, ORCH_PACKS, ORCH_PATH_INSTRUMENT_RE,
+    LOOP_STYLES, MALLET_INSTRUMENTS, MALLET_NAME_RE, NAME_RESERVED, NEVER_IN, ORCH_PACKS, ORCH_PATH_INSTRUMENT_RE,
     ORCH_PATH_RE, ORGAN_NAME_RE, PERC_SOURCE_NOT_RE, PERC_SOURCE_RE, PHRASES_CATEGORY,
     PLUCKED_NAME_RE, PREVIEW_PATH_RE, SCRATCH_NAME_EXCLUDE, SCRATCH_NAME_RE,
     STAB_CHORD_NAME_RE, STAB_MOVE_EXCLUDE, STAB_NAME_EXCLUDE, STAB_NAME_RE, STRING_NAME_RE, KEYBOARD_BANDS,
@@ -290,9 +290,12 @@ def acoustic_tagged(ab_tags, name, pack, tags=None):
 
 
 def loop_band(filename, ab_tags, rel=None):
-    """'classic' for the classic breaks (CLASSIC_BREAK_*), 'tops' for hat / percussion loops
+    """A LOOP_STYLES name for a style's own loops, 'classic' for the classic breaks (CLASSIC_BREAK_*), 'tops' for hat / percussion loops
     (layer them over a break), else 'full'."""
     stem = os.path.splitext(filename or "")[0]
+    for style, rx in LOOP_STYLES.items():
+        if rel and re.search(rx, rel, re.I) and not (LOOP_TOPS_RE.search(stem) and not LOOP_FULL_RE.search(stem)):
+            return style                    # (one named for its hats or percussion is a top all the same)
     if CLASSIC_BREAK_RE.search(stem) or (rel and CLASSIC_BREAK_PATH_RE.search(os.path.dirname(rel))):
         return "classic"
     if LOOP_TOPS_RE.search(stem) and not LOOP_FULL_RE.search(stem):

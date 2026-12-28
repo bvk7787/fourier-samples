@@ -1,6 +1,9 @@
 """Rules for a pack that's new to you: the most files it may give, folders no category takes, and a break's own
 slice points kept to the device. Every pack and file here is invented."""
+import os
 import re
+import subprocess
+import sys
 from types import SimpleNamespace
 
 import numpy as np
@@ -154,3 +157,46 @@ def test_a_banks_break_keeps_the_beat_grid(tmp_path, monkeypatch):
     assert marks(stage / "a.wav") == tuple(k * 11025 for k in range(8))
     monkeypatch.setattr(SM, "wav_markers", lambda p: ("its own",))
     assert marks(stage / "b.wav") == ("its own",)
+
+
+# --- a style's own folder ---------------------------------------------------------------------------------
+
+def _config(tmp_path, value, code):
+    settings.write_resolved(tmp_path / "r.json", {"curate_config.LOOP_STYLES": value})
+    return subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
+                          env={**os.environ, settings.ENV: str(tmp_path / "r.json")})
+
+
+def test_a_styles_loops_get_a_folder_of_their_own_at_any_tempo(tmp_path):
+    r = _config(tmp_path, {"garage": "^Vqx/Zorbl "}, """
+from fourier.packs import naming, rules
+from fourier.packs.curate import families, homes
+from fourier.packs.curate_config import CATEGORIES
+cfg = CATEGORIES["DRUMLOOPS"]
+assert [rules.loop_band("Amen 140.wav", [], p) for p in ("Vqx/Zorbl 1/Amen 140.wav", "Vqx/Plim/Amen 140.wav", None)] == ["garage", "classic", "classic"]
+assert homes.BAND_ORDER["loop"][-1] == "garage" and set(cfg["keep_all_bands"]) == {"classic", "garage"}
+assert cfg["band_tempo"]["garage"] == (0, 1000) and not homes._band_phrase_ok("loop", "garage", "funk drum break")
+body, lead = naming._body_and_lead({"band_type": "loop", "band": "garage", "bpm": 140.0}, "DRUMLOOPS", cfg, None, "loop")
+assert lead + body == ["garage", "beats"]
+print("ok")
+""")
+    assert r.stdout.strip() == "ok", r.stderr
+
+
+def test_a_styles_hat_loop_is_a_top_and_its_folder_keeps_its_name(monkeypatch):
+    from fourier.packs.curate import sticky
+    monkeypatch.setattr(rules, "LOOP_STYLES", {"garage": "^Vqx/"})
+    assert rules.loop_band("Hat Loop 130.wav", [], "Vqx/Hat Loop 130.wav") == "tops"
+    assert rules.loop_band("Qzv 130.wav", ["Closed Hihat"], "Vqx/Qzv 130.wav") == "garage"
+    still = lambda band: sticky._name_still_true("garage-beats", {"band": band}, ["Vqx/Qzv 1.wav"] * 4, [""] * 4, "DRUMLOOPS")   # noqa: E731
+    assert still("garage") and not still("full")
+
+
+@pytest.mark.parametrize("value, says", [({"tops": "x"}, "not classic, full or tops"), ({"UK Garage": "x"}, "one word"), ({"garage": "x("}, "bad regex")])
+def test_a_style_that_cant_work_stops_at_the_config(tmp_path, value, says):
+    if says == "bad regex":
+        with pytest.raises(settings.ConfigError, match=says):
+            settings._coerce("curate_config.LOOP_STYLES", value, {})
+    else:
+        r = _config(tmp_path, value, "import fourier.packs.curate_config")
+        assert r.returncode and "LOOP_STYLES" in r.stderr and says in r.stderr

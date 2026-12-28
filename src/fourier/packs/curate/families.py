@@ -16,7 +16,7 @@ import numpy as np
 
 from ..curate_config import (
     PHRASE_INSTRUMENTS, FOLDER_TARGET_FILES, FOLDER_MIN, NAME_TOPK, GENRE_WORDS, INSTRUMENT_WORDS,
-    SIBLING_CAP, FOLDER_MIN_FILES, CURATION_SEED, TEMPO_BAND_MIN)
+    SIBLING_CAP, FOLDER_MIN_FILES, CURATION_SEED, TEMPO_BAND_MIN, LOOP_STYLES)
 from .. import identity as _id   # what counts as the same sound (four tiers)
 
 from .notes import _held, _name_root_midi, _rating_rank, _stays, _tie
@@ -215,7 +215,7 @@ def genre_evidence(category, rel, bpm=None, band=None):
     """What backs a folder's genre words for one file: its path, plus JUNGLE_TEMPO_TOKEN for
     a DRUMLOOPS break (not tops) at JUNGLE_BPM, which backs "jungle" only."""
     from ..curate_config import JUNGLE_BPM, JUNGLE_TEMPO_TOKEN
-    if category == "DRUMLOOPS" and band not in ("tops",) and bpm and JUNGLE_BPM[0] <= bpm <= JUNGLE_BPM[1]:
+    if category == "DRUMLOOPS" and band not in ("tops", *LOOP_STYLES) and bpm and JUNGLE_BPM[0] <= bpm <= JUNGLE_BPM[1]:
         return f"{rel} {JUNGLE_TEMPO_TOKEN}"
     return rel
 
