@@ -61,6 +61,7 @@ GOAL = {"shot": -24.0, "bass": -25.0, "chord": -27.0, "acid": -27.0, "key": -28.
 KINDS = tuple(k for k in GOAL if k != "shot")
 TAU = 0.15
 STRETCH = 0.08                          # how far a break's own tempo may sit from its scene's
+TIMES = (1, 2, 3, 4, 6, 8, 12, 16)      # how many times over a file may hold its listed bars
 PEAK, BREAK_PEAK = 0.7, -1.5            # a sound's highest sample; a break's true peak, dBFS
 SHOT_S, ONE_SHOT_S = 1.5, 3.0
 SHOTS_MAX = 7                           # what fits a channel's 11 s
@@ -188,7 +189,8 @@ def scene_files(scene: dict) -> list[str]:
 def check(doc: dict, room: int) -> Callable[[dict, str], Path]:
     """Where a scene's file is: in the set the list is frozen to, else in its release. Raises
     TemplateError when the release or a file isn't there or can't be read, or when a break or
-    the shots are longer than room, the frames a channel holds."""
+    the shots are longer than room, the frames a channel holds, or a break's file doesn't hold
+    its bars (times)."""
     held = doc["frozen"]
     root = Path(places.releases_root())
     if held:
@@ -291,15 +293,17 @@ def lufs(x: np.ndarray) -> float:
 
 def times(frames: float, bars: float, bpm: float) -> int:
     """How many times over a file of that many frames holds bars at about bpm: a four-bar file
-    listed as two bars holds them twice. 0 when no whole number of times fits."""
+    listed as two bars holds them twice. 0 when none of TIMES fits."""
     r = frames / (bars * 240 / bpm * SR)
-    k = max(1, round(r))
+    k = min(TIMES, key=lambda k: abs(r / k - 1))
     return k if abs(r / k - 1) <= STRETCH else 0
 
 
 def break_audio(x: np.ndarray, bars: float, bpm: float) -> np.ndarray:
     n = round(bars * 240 / bpm * SR)
-    x = x[:round(len(x) / max(1, times(len(x), bars, bpm)))]
+    if not (k := times(len(x), bars, bpm)):
+        raise ValueError(f"it doesn't hold {bars:g} bars at about {bpm:g} BPM")
+    x = x[:round(len(x) / k)]
     if abs(n - len(x)) > 2:
         x = resample(x, n)                  # a loop is periodic, which is what this assumes
     x = x.copy()

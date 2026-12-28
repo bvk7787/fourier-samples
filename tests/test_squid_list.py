@@ -303,6 +303,13 @@ def test_a_file_that_holds_more_bars_gives_its_first_ones(mine, held, over):
     assert len(y) == round(2 * 240 / 174 * SR) and np.corrcoef(y, want)[0, 1] > .999
 
 
+@pytest.mark.parametrize("held, at, bars", [(4, 140, 1), (8, 140, 1), (1, 140, .25), (4, 120, .25)])
+def test_a_longer_file_still_has_to_fit(held, at, bars):
+    assert L.times(held * 240 / at * SR, bars, 174) == 0
+    with pytest.raises(ValueError, match="doesn't hold"):
+        L.break_audio(_loop(held, at), bars, 174)
+
+
 def test_a_break_that_does_not_hold_its_bars_stops_the_render(mine):
     for bars, says in ((3, "lasts 3.00 bars at 174 BPM, and the list says 2"), (1, "lasts 1.00 bars")):
         _put(mine, "DRUMLOOPS/a/stomp.wav", _loop(bars, 174))

@@ -366,7 +366,8 @@ Set F-Brk/  Set F-DnB/  Set F-Drum/  Set F-Tone/  ...        the parts bins
   The layout can hold `break`, `shadow`, `shots`, `atmos` and `tonal` channels. Paths are inside
   the release the list names, whatever you render, so a scene keeps its sounds when the library
   changes. A release or file that isn't there stops the render before it writes anything.
-  Breaks play their first `bars`, stretched to the scene's `bpm`, with a slice every 8th note. `tune` is
+  Breaks play their first `bars`, stretched to the scene's `bpm` (a file whose length doesn't fit
+  them stops the render), with a slice every 8th note. `tune` is
   the semitones that bring a sound to C. `as` is `voice`, `key`, `stab`, `chord`, `lead`, `bass`
   or `acid`: it sets the level, and a `voice` also loops while its gate is high. The other kinds
   play once. A scene can name a `release` of its own. Append new scenes to keep the bank numbers
