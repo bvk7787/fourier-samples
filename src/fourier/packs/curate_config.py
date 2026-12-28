@@ -102,6 +102,13 @@ PATCH_NAMING = _setting("PATCH_NAMING", [],
 SLOW_LOOP_BPM = 110
 SLOW_LOOP_SHARE = _setting("SLOW_LOOP_SHARE", 0.0,
     "The least share of the drum loops, the classic breaks aside, for loops under 110 BPM (0 to 1).")
+# Packs whose clipping is their sound (8-bit samples, a drum machine through a desk): it never leaves them out.
+DRIVEN_RE = _setting("DRIVEN_RE", _re.compile(_NEVER, _re.I),
+    "Packs whose clipping is their sound (a regex on the library path): it never counts against them.")
+# The most files some packs may give, all categories together (curate/listen.py), each category its share by its
+# budget: [(regex on the library path, files)]. For a pack you haven't rated yet.
+PACK_MOST = _setting("PACK_MOST", [],
+    "The most files a pack may give, all categories together, [(regex on the path, files)].")
 # How alike (a CLAP cosine) two hits of one machine or one pack may sound and both be picked in a drum
 # category spread evenly (curate/even.py, curate/machines.py). Two machines may sound as alike as they do.
 NEAR_COPY_COS = _setting("NEAR_COPY_COS", {},
@@ -1454,8 +1461,8 @@ NAME_RESERVED = _setting("NAME_RESERVED", [],
 # ...and the reverse: what never belongs in a category, for this library or this taste
 NEVER_IN = _setting("NEVER_IN", {},
     "What a category never takes, {category: regex}, read on the library path with Live's tags "
-    "after it in brackets. A Keep there still wins.")
-if _unknown := sorted(set(NEVER_IN) - set(CATEGORIES)):
+    "after it in brackets, or * for every category. A Keep there still wins.")
+if _unknown := sorted(set(NEVER_IN) - {*CATEGORIES, "*"}):
     raise _ConfigError(f"NEVER_IN: no category {', '.join(map(str, _unknown))}")
 
 # Overrides fix ROUTING; they never grant priority. A forced file still competes for

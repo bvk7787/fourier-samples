@@ -563,6 +563,7 @@ def _convert_opts(device, cat: str, plan: dict | None = None) -> dict:
 
 
 BREAK_SETS = ("DRUMLOOPS", "SLICE")     # breaks: whole beats at their tempo (cue markers)
+CUT_GAP_S = 0.01                        # a break's own slices are each this long at least
 SLICE_PER_BEAT = 2                      # a break's cue markers: one an 8th note (two a beat)
 
 
@@ -608,6 +609,11 @@ def _pow2(n: int) -> int:
     return 1 << (n.bit_length() - 1) if n > 0 else 0
 
 
+def _fewest(cuts: list[int], most: int) -> list[int]:
+    """At most `most` of the cuts, the first always: every one, or every 2nd (3rd ...), as the grid has it."""
+    return cuts[::math.ceil(len(cuts) / max(1, most))]
+
+
 def loop_plan(device, cat: str, entry: dict | None, src) -> dict:
     """How a loop is cut and marked for this device: {cut_frames, markers}, or {}.
 
@@ -616,7 +622,9 @@ def loop_plan(device, cat: str, entry: dict | None, src) -> dict:
     audio.max_duration_s: cut_frames keeps the most whole bars that fit, rounded down to a
     power of two (_pow2: 7 bars keep 4; _bar_beats: whole bars at its other tempo too; whole
     beats when not a bar fits; nothing when not a beat does, and the plain cut applies).
-    A break (DRUMLOOPS, SLICE) on a profile with audio.cue_sets gets markers, in the device's
+    A break that brings its own slice points (the entry's `cuts`: its source's cue markers) keeps them,
+    every 2nd (3rd ...) where the device holds fewer (_fewest), and none within CUT_GAP_S of the end.
+    Any other break (DRUMLOOPS, SLICE) on a profile with audio.cue_sets gets markers, in the device's
     samples: one at sample 0 and one at each 8th note after it (SLICE_PER_BEAT), or every 2nd
     (and so on) so the slices and a bank's whole-loop set (packs/squid.py) fit within
     cue_sets. The Squid makes a cue set of a marker at 0 (manual p.14), so a Pool break's cue
@@ -656,6 +664,10 @@ def loop_plan(device, cat: str, entry: dict | None, src) -> dict:
         step = math.ceil(n / max(1, device.cue_sets - 1))
         part = beat / SLICE_PER_BEAT
         to_dev = lambda n: (n * device.sample_rate + sr // 2) // sr   # noqa: E731
+        own = [int(round(t * sr)) for t in entry.get("cuts") or () if t == 0 or end - round(t * sr) >= CUT_GAP_S * sr]
+        if len(own) > 1:
+            out["markers"] = [to_dev(n) for n in _fewest(own, device.cue_sets - 1)]
+            return out
         out["markers"] = [to_dev(int(round(k * part))) for k in range(0, n, step)
                           if round(k * part) < end]
     return out

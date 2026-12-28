@@ -362,6 +362,51 @@ def _rotate_and_slice(path, bpm, src, phrase=False):
     return out
 
 
+CUTS_MIN = 3                    # a loop's own slices: this many of them at least, past its start (two are a loop's ends)...
+CUT_GAP_S = 0.01                # ...each this far from the last one and from the end
+
+
+def _cue_points(path) -> tuple[list[int], int]:
+    """(the sample positions in a WAV's `cue ` chunk, its sample rate); ([], rate) for a file without one."""
+    points, rate = [], 0
+    with open(path, "rb") as f:
+        if f.read(4) != b"RIFF" or f.read(8)[4:] != b"WAVE":
+            return [], 0
+        while len(head := f.read(8)) == 8:
+            size = int.from_bytes(head[4:], "little")
+            if head[:4] in (b"fmt ", b"cue ") and size < 1 << 20:
+                body = f.read(size + (size & 1))
+                if head[:4] == b"fmt ":
+                    rate = int.from_bytes(body[4:8], "little")
+                else:
+                    n = min(int.from_bytes(body[:4], "little"), (len(body) - 4) // 24)
+                    points = [int.from_bytes(body[4 + 24 * i + 20:4 + 24 * i + 24], "little") for i in range(n)]
+            elif head[:4] == b"data" and not size:                  # (a recording never closed: what follows is sound)
+                break
+            else:
+                f.seek(size + (size & 1), 1)
+    return points, rate
+
+
+def _own_cuts(src, seconds, said) -> dict:
+    """{"cuts": [seconds]} of a loop whose source brings its own slice points (a WAV's cue markers), where they
+    fall in the exported file: a lead-in cut off (trim_ms) or a rotation (rotate_ms) moves them. {} without."""
+    if os.path.splitext(src or "")[1].lower() != ".wav" or not seconds:
+        return {}
+    try:
+        points, rate = _cue_points(src)
+    except OSError:
+        return {}
+    if not rate:
+        return {}
+    lead, turn = (said.get("trim_ms") or 0.0) / 1000, (said.get("rotate_ms") or 0.0) / 1000
+    out = [0.0]
+    for t in sorted((p / rate - turn) % seconds if turn else p / rate - lead for p in points):
+        if t - out[-1] >= CUT_GAP_S and seconds - t >= CUT_GAP_S:
+            out.append(round(t, 5))
+    return {"cuts": out} if len(out) > CUTS_MIN else {}
+
+
 def _slice_fields(path, bpm):
     """bars / slice_clean / swing for an exported drum loop (packs/sets.py); {} on failure."""
     try:

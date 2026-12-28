@@ -60,6 +60,8 @@ SETTABLE: dict[str, str] = {
     "curate_config.KIT_ACOUSTIC_SHARE": "library",
     "curate_config.NEAR_COPY_COS": "library",
     "curate_config.NEAR_COPY_MACHINES_EXTRA": "library",
+    "curate_config.DRIVEN_RE": "library",
+    "curate_config.PACK_MOST": "library",
     "curate_config.PATCH_NAMING": "library",
     "curate_config.SLOW_LOOP_SHARE": "library",
     "curate_config.UNUSUAL_SHARE": "library",
@@ -198,6 +200,15 @@ def _coerce(key: str, value, default):
                 re.compile(rule[0])
             except re.error as e:
                 raise ConfigError(f"{name}: {rule[0]}: bad regex ({e})") from None
+    if key == "curate_config.PACK_MOST" and isinstance(value, list):
+        for rule in value:
+            if not isinstance(rule, (list, tuple)) or len(rule) != 2 or not isinstance(rule[0], str) \
+                    or isinstance(rule[1], bool) or not isinstance(rule[1], int) or rule[1] < 0:
+                raise ConfigError(f"PACK_MOST: {rule!r}: expected [a regex, a number of files]")
+            try:
+                re.compile(rule[0])
+            except re.error as e:
+                raise ConfigError(f"PACK_MOST: {rule[0]}: bad regex ({e})") from None
     if isinstance(default, bool):
         ok = isinstance(value, bool)
     elif isinstance(default, (int, float)):

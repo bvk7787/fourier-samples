@@ -1337,6 +1337,22 @@ def max_frames(device) -> int:
                SM.MAX_FRAMES)
 
 
+def _bank_markers(master: Path, stage: Path, pool: dict[str, str], device):
+    """The markers a bank reads of a Pool break: the file's, but for one with its own slice points (`cuts`)
+    the beat grid any other break has. A bank's two breaks share CV 1, and only the grid keeps them in step."""
+    from .render import _loop_entries, loop_plan
+    own = {stage / pool[rel]: (e, master / rel) for p, e in _loop_entries(master).items()
+           if e.get("cuts") and (rel := str(Path(p).relative_to(master))) in pool}
+
+    def markers(src) -> tuple[int, ...]:
+        if Path(src) not in own:
+            return SM.wav_markers(src)
+        e, path = own[Path(src)]
+        plan = loop_plan(device, "DRUMLOOPS", {k: v for k, v in e.items() if k != "cuts"}, path)
+        return tuple(plan.get("markers") or ())
+    return markers
+
+
 def write_banks(master, stage, pool: dict[str, str], device, log=print, templates=None,
                 budget=None, scenes=None, rated=None, held=frozenset()) -> dict:
     """Every template's bank set into stage (the render being written), from the Pool files
@@ -1362,6 +1378,7 @@ def write_banks(master, stage, pool: dict[str, str], device, log=print, template
     new_lock = squid_scenes.new_lock(device.device_id)
     kit_list = squid_kits(man, set(pool), master)
     hints = wave_hints(man)
+    marks = _bank_markers(Path(master), stage, pool, device)
     for t in templates:
         if spent:
             if t.scenes and squid_scenes.pinned(scenes, t):
@@ -1392,7 +1409,7 @@ def write_banks(master, stage, pool: dict[str, str], device, log=print, template
                 t.bank_name(n, bank.tempo, bank.kit, taken).encode("ascii"))
             names, n_files, n_bytes = [], 0, 0
             for ch, paths in bank.chans.items():
-                samples, cues, name = _slot(t, ch, paths, stage, pool, SM.wav_markers, room,
+                samples, cues, name = _slot(t, ch, paths, stage, pool, marks, room,
                                             hints=hints)
                 dest = bdir / str(ch) / name
                 dest.parent.mkdir()

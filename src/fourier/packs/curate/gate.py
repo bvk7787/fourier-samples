@@ -23,7 +23,7 @@ from ..curate_config import (
     KEYBOARD_BANDS, KEYBOARD_NAME_RE, ROUTED_MAX_SHARE, CATEGORIES, INSTRUMENT_PACKS, INSTRUMENT_CAP,
     LOOP_DIR_ONESHOT_CATS, LOOP_DIR_ONESHOT_MAX_S, SCRATCH_HOME, DRUM_NAME_FROM,
     SOFT_LAYER_PEAK_DB, SOFT_LAYER_GAP_DB, FX_TRANSITION_FROM, KEY_NOISE_CATS, DEMO_PATH,
-    INST_ROUTED_PACKS, SAMPLE_CHAIN_PATH_RE, VENDOR_MAX_SHARE, BUDGETS,
+    DRIVEN_RE, INST_ROUTED_PACKS, SAMPLE_CHAIN_PATH_RE, VENDOR_MAX_SHARE, BUDGETS,
     FAVORED_SOURCES, OVERRIDE_MAX_SHARE, INSTRUMENT_PACK_MAX_SHARE, ORCH_PACK_EXCLUDE)
 from ..limits import DUR_CAP_SLACK_S   # (verify's too)
 from ...places import library_rel
@@ -393,7 +393,7 @@ def _mkrec(r, pack, rel, category, support, id2row):
         _bpm, _bsrc = _resolve.oneshot_tempo(r).value, None
     d = dict(
         id=r.id, path=r.path, fhash=r.file_hash, pack=pack, fmt=(r.file_format or "").lower(),
-        clip=int(bool(r.is_clipped) and category != "DRUMLOOPS"),         # (many breaks are driven on purpose)
+        clip=int(_clipped(r, category)),
         br=_g(r.brightness, .5), atk=_g(r.attack_time_ms, 20.), dec=_g(r.decay_time_ms, 350.),
         sub=_g(r.sub_weight, 0.), noi=_g(r.noisiness, .3), har=_g(r.harmonicity, .7),
         cr=_g(r.crest_factor, 4.3), tune=tune, dur=r.duration_s,
@@ -739,6 +739,11 @@ def _gate_setup(g: _Gate) -> None:
                 set_peak[k] = pk
 
 
+def _clipped(r, category) -> bool:
+    """Whether clipping counts against a file: many breaks are driven on purpose, and some packs are (DRIVEN_RE)."""
+    return bool(r.is_clipped) and category != "DRUMLOOPS" and not DRIVEN_RE.search(r.rel_path or library_rel(r.path or ""))
+
+
 def _out_as_file(g: _Gate, r) -> bool:
     """Leaves out a file that is no sample to play here: noise by name, a mirror copy, off
     style, a soft layer, an impulse response, a preview, a long wavetable, clipped or too long."""
@@ -787,13 +792,14 @@ def _out_as_file(g: _Gate, r) -> bool:
     # clipped and then normalized, which the flat-top rule now flags, may sound as meant). A
     # drum loop is often driven into clipping on purpose: that alone never leaves one out
     _longest = longest(category)
-    _kept_clipped = r.is_clipped and not (r.duration_s and r.duration_s > _longest) \
+    _clip = _clipped(r, category)
+    _kept_clipped = _clip and not (r.duration_s and r.duration_s > _longest) \
         and pins.get(r.path) == category
     if _kept_clipped:
         stats["kept_clipped"] = stats.get("kept_clipped", 0) + 1
-    elif (r.is_clipped and category != "DRUMLOOPS") or (r.duration_s and r.duration_s > _longest):
+    elif _clip or (r.duration_s and r.duration_s > _longest):
         if not g.use_home or g.homes.get(r.id) == category or (prev and r.path in prev):
-            _out(r, "hygiene", "clipped" if r.is_clipped and category != "DRUMLOOPS" else "over 60 s")
+            _out(r, "hygiene", "clipped" if _clip else "over 60 s")
         return True
     return False
 

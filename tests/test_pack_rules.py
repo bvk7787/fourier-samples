@@ -1,0 +1,149 @@
+"""Rules for a pack that's new to you: the most files it may give, folders no category takes, and a break's own
+slice points kept to the device. Every pack and file here is invented."""
+import re
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+import soundfile as sf
+
+from fourier import settings
+from fourier.devices.convert import add_cue_markers
+from fourier.packs import render, rules
+from fourier.packs.curate import audio
+from fourier.packs.curate import listen as L
+
+from .test_listen import SURE, gate, reasons
+
+
+def kicks(n, pack):
+    return [(f"/l/{pack}/Qzv{i:02}.wav", ("drum", "kick", SURE), {}) for i in range(n)]
+
+
+def paths(g):
+    return [d["path"] for d in g.rec]
+
+
+@pytest.fixture
+def most(monkeypatch):
+    monkeypatch.setattr(L, "library_rel", lambda p: p[3:])
+    monkeypatch.setattr(L, "CATEGORIES", {"KICKS": {}, "SNARES": {}, "PHRASES": {}, "SUB": {}})
+    monkeypatch.setattr(L, "live_budgets", lambda: {"KICKS": 100, "SNARES": 300, "PHRASES": 100, "SUB": 100})
+    monkeypatch.setattr(L, "PACK_MOST", [("^Vqx/", 18)])
+
+
+def test_a_pack_gives_its_share_of_the_most_it_may(most):
+    g = gate("KICKS", kicks(8, "Vqx") + kicks(5, "Acme"), budget=100)
+    L.listen(g)
+    got = paths(g)
+    assert sum("/Vqx/" in p for p in got) == 3 and sum("/Acme/" in p for p in got) == 5         # (a quarter of the budget)
+    assert set(reasons(g).values()) == {"pack_most"} and set(g.why["pack_most"].values()) == {3}
+
+
+def test_the_previous_builds_picks_and_your_keeps_come_first(most):
+    files = kicks(8, "Vqx")
+    for i in (5, 7):
+        files[i][2]["incumbent"] = True
+    files[6][2]["pin"] = True
+    g = gate("KICKS", files, budget=100)
+    L.listen(g)
+    assert {p[-6:-4] for p in paths(g)} == {"05", "06", "07"}
+
+
+def test_a_category_nothing_listens_to_counts_too(most):
+    g = SimpleNamespace(category="PHRASES", cfg={"budget": 100}, rec=[dict(id=i, row=i, path=f"/l/Vqx/{i}.wav") for i in range(6)],
+                        emb_n=np.eye(6, dtype="float32"), stats={}, why={}, ear=None, floor=5)
+    L.listen(g)
+    assert len(g.rec) == 3 and g.stats["pack_most"] == 3             # (the category's minimum doesn't bring them back)
+
+
+@pytest.mark.parametrize("value, says", [([["zorbl(", 5]], "bad regex"), ([["zorbl", -1]], "expected [a regex"), (["zorbl"], "expected [a regex")])
+def test_a_most_that_cant_work_stops_at_the_config(value, says):
+    with pytest.raises(settings.ConfigError, match=re.escape(says)):
+        settings._coerce("curate_config.PACK_MOST", value, [])
+
+
+def test_a_folder_under_the_star_is_in_no_category(monkeypatch):
+    monkeypatch.setattr(rules, "NEVER_IN", {"*": "^Vqx/Whole", "SUB": "^Vqx/Plim"})
+    assert rules.never_here("KICKS", "Vqx/Whole/1.wav") and not rules.never_here("KICKS", "Vqx/Plim/1.wav")
+    assert {"KICKS", "SUB", "DRUMLOOPS"} <= rules.barred_from("Vqx/Whole/1.wav") and rules.barred_from("Vqx/Plim/1.wav") == {"SUB"}
+
+
+def test_a_packs_own_clipping_doesnt_count(monkeypatch):
+    from fourier.packs.curate import gate
+    r = SimpleNamespace(is_clipped=True, rel_path="Vqx/Plim/1.wav", path="/l/Vqx/Plim/1.wav")
+    assert gate._clipped(r, "KICKS") and not gate._clipped(r, "DRUMLOOPS")
+    monkeypatch.setattr(gate, "DRIVEN_RE", re.compile("^Vqx/"))
+    assert not gate._clipped(r, "KICKS")
+
+
+# --- a break's own slice points -----------------------------------------------------------------------
+
+def marked(path, at, seconds=2.0, sr=48000):
+    sf.write(path, np.zeros((int(seconds * sr), 2)), sr, subtype="PCM_16")
+    add_cue_markers(path, [int(t * sr) for t in at])
+    return str(path)
+
+
+def test_a_breaks_own_slices_are_read_and_moved_with_it(tmp_path):
+    p = marked(tmp_path / "a.wav", [0.0, 0.5, 0.75, 1.25, 1.252, 1.9999])
+    assert audio._own_cuts(p, 2.0, {}) == {"cuts": [0.0, 0.5, 0.75, 1.25]}             # (one a hit, and none at the end)
+    assert audio._own_cuts(p, 1.75, {"trim_ms": 250.0}) == {"cuts": [0.0, 0.25, 0.5, 1.0]}
+    assert audio._own_cuts(p, 2.0, {"rotate_ms": 500.0})["cuts"] == pytest.approx([0.0, 0.25, 0.75, 1.5], abs=0.001)
+    assert audio._own_cuts(marked(tmp_path / "b.wav", [0.0, 0.8, 1.6]), 2.0, {}) == {}      # too few to be slices
+    sf.write(tmp_path / "c.wav", np.zeros(4800), 48000)
+    assert audio._own_cuts(str(tmp_path / "c.wav"), 0.1, {}) == {} and audio._own_cuts("/no/such.wav", 1.0, {}) == {}
+
+
+def test_the_device_file_keeps_them(tmp_path):
+    p = tmp_path / "a.wav"
+    sf.write(p, np.zeros(96000), 48000)
+    d = SimpleNamespace(cue_sets=64, max_duration_s=11, sample_rate=44100)
+    e = {"bpm": 120.0, "cuts": [0.0, 0.3, 0.7, 0.75, 1.5]}
+    assert render.loop_plan(d, "DRUMLOOPS", e, p)["markers"] == [round(t * 44100) for t in e["cuts"]]
+    d.cue_sets = 5                                                          # four and the whole loop: every 2nd
+    assert render.loop_plan(d, "DRUMLOOPS", e, p)["markers"] == [round(t * 44100) for t in (0.0, 0.7, 1.5)]
+    d.cue_sets, d.max_duration_s = 64, 1.0                                  # cut to a bar (2 beats): none on its end
+    plan = render.loop_plan(d, "DRUMLOOPS", {**e, "cuts": [0.0, 0.3, 0.7, 0.995, 1.5]}, p)
+    assert plan["markers"] == [round(t * 44100) for t in (0.0, 0.3, 0.7)]
+    d.max_duration_s = 11
+    assert len(render.loop_plan(d, "DRUMLOOPS", {"bpm": 120.0}, p)["markers"]) == 8      # without its own, the beat grid
+
+
+def test_the_minimum_brings_none_back_past_the_most(most, monkeypatch):
+    from fourier.packs.curate import motion
+    monkeypatch.setattr(motion, "moving", lambda paths, cat: set(paths))
+    of = lambda pack, kind, n: [(f"/l/{pack}/Qzv{kind}{i}.wav", ("drum" if kind == "kick" else "tone", kind, SURE), {}) for i in range(n)]    # noqa: E731
+    g = gate("SUB", of("Vqx", "bass", 6) + of("Vqx", "kick", 5) + of("Acme", "kick", 5), floor=6, budget=100)
+    L.listen(g)
+    got = paths(g)
+    assert len(got) == 6 and sum("/Vqx/" in p for p in got) == 3
+
+
+def test_the_shares_add_up(monkeypatch):
+    budgets = {c: b for c, b in zip("ABCDEFG", (825, 750, 360, 755, 300, 340, 90))}
+    monkeypatch.setattr(L, "live_budgets", lambda: budgets)
+    monkeypatch.setattr(L, "CATEGORIES", {**budgets, "ZORBL": {}, "OFF": {}})      # ZORBL sets no budget
+    monkeypatch.setattr(L, "CATEGORIES_OFF", ["OFF"])
+    for files in (0, 5, 10, 150):
+        monkeypatch.setattr(L, "PACK_MOST", [("^Vqx/", files)])
+        assert sum(L._shares(c)[0][1] for c in (*budgets, "ZORBL")) == files
+    assert L._shares("ZORBL")[0][1] == 8 and L._shares("OFF")[0][1] == 0
+
+
+def test_a_banks_break_keeps_the_beat_grid(tmp_path, monkeypatch):
+    from fourier.devices import squid_meta as SM
+    from fourier.packs import squid
+    master, stage = tmp_path / "m", tmp_path / "s"
+    for d in (master / "DRUMLOOPS", stage):
+        d.mkdir(parents=True)
+    sf.write(master / "DRUMLOOPS/a.wav", np.zeros(88200), 44100)
+    for n in "ab":
+        marked(stage / f"{n}.wav", [0.1, 0.33, 0.7], sr=44100)
+    e = {"bpm": 120.0, "cuts": [0.0, 0.1, 0.33, 0.7]}
+    monkeypatch.setattr(render, "_loop_entries", lambda m: {str(master / "DRUMLOOPS/a.wav"): e, str(master / "DRUMLOOPS/b.wav"): {"bpm": 120.0}})
+    marks = squid._bank_markers(master, stage, {"DRUMLOOPS/a.wav": "a.wav", "DRUMLOOPS/b.wav": "b.wav"},
+                                SimpleNamespace(cue_sets=64, max_duration_s=11, sample_rate=44100))
+    assert marks(stage / "a.wav") == tuple(k * 11025 for k in range(8))
+    monkeypatch.setattr(SM, "wav_markers", lambda p: ("its own",))
+    assert marks(stage / "b.wav") == ("its own",)
