@@ -219,9 +219,9 @@ def test_the_first_source_with_enough_takes_wins_and_two_are_never_mixed(rig):
 def strengths(rig, seed=70):
     """One snare and one hat hit at each of five strengths, soft ones duller."""
     for i, amp in enumerate((.02, .05, .15, .35, .6)):
-        put(rig.folder / f"Vsnare {i}.wav", hit(200 + i, amp, .03, .1 + .3 * i, seed + i))
+        put(rig.folder / f"Zorbl {i}.wav", hit(200 + i, amp, .03, .1 + .3 * i, seed + i))
         put(rig.folder / f"Vhat {i}.wav", hit(6000, amp / 4, .02, 1, seed + 10 + i))
-    return dict(KIT, name="ACME", snare="Acme/Tape/Vsnare *.wav", hat="Acme/Tape/Vhat *.wav",
+    return dict(KIT, name="ACME", snare="Acme/Tape/Zorbl *.wav", hat="Acme/Tape/Vhat *.wav",
                 level=dict(snare=5, hat=3))
 
 
@@ -233,7 +233,7 @@ def test_a_leveled_drum_takes_the_hardest_hits_at_one_level(rig):
         rig.render()
     rig.write(kit)
     rig.render()
-    assert rig.takes("snare") == [f"Vsnare {i}.wav" for i in range(5)]
+    assert rig.takes("snare") == [f"Zorbl {i}.wav" for i in range(5)]
     assert rig.takes("hat") == [f"Vhat {i}.wav" for i in (2, 3, 4)]
     for ch in "23":
         lv = [R.level(sf.read(str(p))[0]) for p in (rig.out / "01_ACME").glob(f"{ch}_*.wav")]
@@ -245,26 +245,26 @@ def test_a_leveled_kit_stays_leveled_and_keeps_its_takes(rig):
     rig.write(kit)
     rig.render()
     before = rig.files()
-    put(rig.folder / "Vsnare 9.wav", hit(202, .8, .03, 1.3, 99))
+    put(rig.folder / "Zorbl 9.wav", hit(202, .8, .03, 1.3, 99))
     _r, said = rig.render()
     assert rig.files() == before and "picked again" not in said
     rig.write(dict(kit, level=dict(snare=3, hat=3)))
     _r, said = rig.render()
     assert "snare: picked again, its source in the recipe changed" in said and "hat: picked" not in said
-    assert rig.takes("snare") == ["Vsnare 3.wav", "Vsnare 4.wav", "Vsnare 9.wav"]
+    assert rig.takes("snare") == ["Zorbl 3.wav", "Zorbl 4.wav", "Zorbl 9.wav"]
 
 
 def test_leveling_still_leaves_out_doubled_hits_copies_and_other_notes(rig):
     kit = strengths(rig)
     double = hit(204, .7, .03, 1.3, 81)
     double[int(.2 * SR):int(.4 * SR)] += double[: int(.2 * SR)]
-    put(rig.folder / "Vsnare 5.wav", double)
-    put(rig.folder / "Vsnare 6.wav", hit(204, .6, .03, .1 + .3 * 4, 74))       # Vsnare 4 again
-    put(rig.folder / "Vsnare 7.wav", hit(260, .9, .03, .1, 83))
+    put(rig.folder / "Zorbl 5.wav", double)
+    put(rig.folder / "Zorbl 6.wav", hit(204, .6, .03, .1 + .3 * 4, 74))       # Zorbl 4 again
+    put(rig.folder / "Zorbl 7.wav", hit(260, .9, .03, .1, 83))
     put(rig.folder / "Vhat 8.wav", hit(6000, .2, .3, 1, 84, 2))                # half open
     rig.write(kit)
     rig.render()
-    assert rig.takes("snare") == [f"Vsnare {i}.wav" for i in range(5)]
+    assert rig.takes("snare") == [f"Zorbl {i}.wav" for i in range(5)]
     assert "Vhat 8.wav" not in rig.takes("hat")
     rig.write(dict(kit, level=dict(snare=7, hat=3)))
     with pytest.raises(RuntimeError, match="ACME: snare: 5 matching takes, it needs 7"):
@@ -306,7 +306,7 @@ def test_leveling_keeps_kicks_on_one_pitch_and_snare_rules_false_lifts_the_snare
 def test_a_long_leveled_snare_is_shortened_first_and_the_same_from_the_lock(rig):
     kit = strengths(rig)
     for i, amp in enumerate((.02, .05, .15, .35, .6)):
-        put(rig.folder / f"Vsnare {i}.wav", hit(200 + i, amp, .1 + .04 * (4 - i), .1, 70 + i, 2))
+        put(rig.folder / f"Zorbl {i}.wav", hit(200 + i, amp, .1 + .04 * (4 - i), .1, 70 + i, 2))
     rig.write(kit)
     rig.render()
     lv = [R.level(sf.read(str(p))[0]) for p in (rig.out / "01_ACME").glob("2_*.wav")]
