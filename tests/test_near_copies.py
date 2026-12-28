@@ -62,7 +62,7 @@ def _pool(names, seed=3):
 
 
 def test_a_spread_category_takes_one_of_a_machines_near_copies(monkeypatch):
-    names = ["Acme/Qzv/Kick 808", "Zorbl/Vqx/Kick 606"]
+    names = ["Acme/Qzv/Vqxplim 808 Zorblqzv", "Zorbl/Vqx/Vqxplim 606 Zorblqzv"]
     rec, emb = _pool(names)
     monkeypatch.setitem(V.NEAR_COPY_COS, "KICKS", 0.95)
     rec[3]["pin"] = rec[4]["pin"] = True                    # two you keep are both yours to have
