@@ -28,7 +28,7 @@ from ..curate_config import BUDGETS, FOLDER_MIN_FILES, ORGAN_NAME_RE, UNUSUAL_SH
 from . import even, motion
 from .ear import DRUM_KINDS
 from .folders import is_shaker, NOT_FROM, STAB_MAX_S, folder_kind, named_fx
-from .notes import _tie
+from .notes import _stays, _tie
 
 # the drum kinds a category holds, and the ear's surest and next-surest marks for it (toms: being
 # surer said nothing about how good a tom is)
@@ -39,6 +39,9 @@ DRUM_POOL = 3.0             # the candidates a drum category wants, in budgets, 
 STILL_POOL = 1.6            # ...and a bass or synth one, before the ones that sit still do
 RUNS = ("SUB", "SYNTH")     # a long numbered run is one patch here (patches.RUN_MIN), worth RUN_FILES
 RUN_FILES = 3
+KEY_FAR = 5                 # semitones from its key a patch's earlier pick may be and keep its place
+HEARD_MIN = 3               # ...and the fewest files of a patch whose notes are heard, for its numbers to be keys
+_CHORDS = re.compile(r"(?<![sv]i)chords?|(?<![a-z])chrds?(?![a-z])", re.I)
 KEYS_REACH = 12             # semitones from a key an added category's `parts` ask for
 MOVING = ("SUB", "SYNTH")   # the ones that move come first
 PATCHES = {"SUB": 36, "SYNTH": 60, "STABS": 60, "PADS": 60, "PIANO": 60, "ACOUSTIC": 60}    # the key to take a patch at
@@ -353,14 +356,25 @@ def _one_a_patch(g, sounds, safe, out) -> None:
 
     parts = _parts(g)
     of_part: dict = {}          # sample id -> the part its patch is of
+    heard = {sid: n for ds in groups.values() for sid, n in _heard(category, ds, of, rels).items()}
+
+    def key_of(d):
+        return of[rels[d["id"]]][1] if of[rels[d["id"]]][1] is not None else heard.get(d["id"])
+
+    def stays(d):
+        return bool(d.get("incumbent") and d.get("heard") and _tie(d) < 0)
 
     def first(d, middle=middle):
-        key = of[rels[d["id"]]][1]
+        key = key_of(d)
         off = 99 if key is None else abs(key - middle) + (0 if key % 12 == 0 else 3)    # a C where there is one
-        return (d["id"] not in safe, d.get("level") == "fine", not d.get("incumbent"), off, _tie(d), draw(rels[d["id"]]))
+        # (the previous build's pick, unless its key is known and far, and you don't like it as it is)
+        far = abs(key - middle) > KEY_FAR if key is not None else not d.get("incumbent")
+        return (d["id"] not in safe, d.get("level") == "fine", not stays(d),
+                far, not d.get("incumbent"), off, _tie(d), draw(rels[d["id"]]))
     for patch, ds in sorted(groups.items()):
         ds = [d for d in ds if d["id"] not in out]
-        kept = [d for d in ds if d["id"] in safe]
+        # (previous picks you rated 4 or 3 yourself all stay, as when a rule comes to call their patches one)
+        kept = [d for d in ds if d["id"] in safe or stays(d)]
         if not ds:
             continue
         if patch in bad and not kept:
@@ -376,12 +390,29 @@ def _one_a_patch(g, sounds, safe, out) -> None:
         if keys:
             kept = _at_keys(ds, kept, keys, lambda d: of[rels[d["id"]]][1], first)
             out.update({d["id"]: ("same_patch", kept[0]["id"]) for d in ds if not any(d is k for k in kept)})
+            _hand_over(ds, kept, key_of)
             continue
-        most = RUN_FILES if patch.endswith(patches.RUN) and category in RUNS else 1
+        # (a long run's numbers are settings, worth a few files, unless the notes they play are its keys)
+        notes = [heard[d["id"]] for d in ds if d["id"] in heard]
+        keyed = notes and len(set(notes)) >= len(notes) / 2
+        most = RUN_FILES if patch.endswith(patches.RUN) and category in RUNS and not keyed else 1
         ds = sorted(ds, key=first)
         for d in ds[max(most, len(kept)):]:
             out[d["id"]] = ("same_patch", ds[0]["id"])
+        _hand_over(ds, ds[:max(most, len(kept))], key_of)
     _parts_full(g, parts, of_part, rels, safe, out)
+
+
+def _hand_over(ds, kept, key_of) -> None:
+    """A patch's better note takes the place of the previous pick it stands in for: without that a newcomer,
+    it could lose the place to another patch, and a better note would cost the sound. A pick you rated 2 or 1
+    has no place to hand on, and a note you rated so takes none."""
+    gone = sorted((d for d in ds if _stays(d) and d.get("level") != "fine" and not any(d is k for k in kept)), key=lambda d: d["path"])
+    for d in gone:
+        new = [k for k in kept if not k.get("incumbent") and _tie(k) <= 0 and k.get("level") != "fine"]
+        if new:
+            to = min(new, key=lambda k: (abs((key_of(k) or 0) - (key_of(d) or 0)), k["path"]))
+            to.update(incumbent=True, in_for=d["path"], prev_family=d.get("prev_family"))
 
 
 def _at_keys(ds, kept, keys, key_of, first) -> list:
@@ -399,6 +430,15 @@ def _at_keys(ds, kept, keys, key_of, first) -> list:
         if fit:
             got.append(min(fit, key=lambda d: first(d, key)))
     return got or [min(ds, key=lambda d: first(d, keys[0]))]
+
+
+def _heard(category, ds, of, rels) -> dict:
+    """{sample id: note} of a patch whose names state no key ("Zorbl 04"), from the notes its files play, where
+    enough of them are sure to say what the numbers are. A chord has no one note."""
+    if category == "STABS" or len(ds) < HEARD_MIN or any(of[rels[d["id"]]][1] is not None or _CHORDS.search(rels[d["id"]]) for d in ds):
+        return {}
+    got = {d["id"]: int(round(d["tune"])) for d in ds if d.get("tune") is not None}
+    return got if len(got) >= max(HEARD_MIN, len(ds) / 2) else {}
 
 
 def _parts(g) -> list:

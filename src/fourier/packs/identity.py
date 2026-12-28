@@ -32,10 +32,11 @@ from functools import lru_cache
 
 import numpy as np
 
+from .patches import DYNAMIC, VELOCITY
 from .curate_config import EDITION_DUR_TOL, EDITION_SUFFIX_RE, NUMBER_NOTE_TOL, NUMBER_SET_MAJORITY, SIBLING_SETS_ONLY
 
-_VEL = re.compile(r"^(?:v|vel|velocity|layer)\d+$|^(?:ppp|pp|p|mp|mf|f|ff|fff)$")
-_DYN = re.compile(r"^(?:ppp|pp|p|mp|mf|f|ff|fff)$")
+_VEL = re.compile(rf"^(?:{VELOCITY})$")
+_DYN = re.compile(rf"^(?:{DYNAMIC})$")
 _RR = re.compile(r"^rr\d+$")
 _CHANNEL = re.compile(r"^(?:l|r|left|right)$")    # a mono file's channel of a stereo sound, as its own token
 _TAKE = re.compile(r"^take\d+$")

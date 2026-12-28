@@ -161,9 +161,9 @@ def test_one_file_a_patch_at_the_key_nearest_the_middle():
 
 
 def test_the_previous_builds_key_of_a_patch_stays():
-    g = gate("STABS", [(f"Acme/Qzv/Zorbl Stab {n}.wav", ("tone", "stab", SURE), dict(incumbent=n == "C6")) for n in ("C3", "C6")])
+    g = gate("STABS", [(f"Acme/Qzv/Zorbl Stab {n}.wav", ("tone", "stab", SURE), dict(incumbent=n == "E3")) for n in ("C3", "E3")])
     L.listen(g)
-    assert names(g) == ["Zorbl Stab C6.wav"]
+    assert names(g) == ["Zorbl Stab E3.wav"]
 
 
 def test_a_drop_takes_the_patchs_other_keys(monkeypatch):
@@ -746,7 +746,7 @@ def test_a_build_leaves_a_bell_untuned_and_the_manifest_says_so(tmp_path, monkey
     monkeypatch.setattr(category, "_fetch_rows", lambda *a, **k: list(rows))
     monkeypatch.setattr(prompts, "embed_text", lambda t: np.ones(16, np.float32))
     monkeypatch.setattr(notes, "_detect_pitch", lambda p: 62.0)
-    monkeypatch.setattr(notes, "_second_reading", lambda p: 67.6 if p.endswith("8.wav") else 62.0)
+    monkeypatch.setattr(notes, "_second_reading", lambda p, s=0.0: (67.6 if p.endswith("8.wav") else 62.0) + s)
     _s, entries = curate.build_taxonomy(None, "SYNTH", str(tmp_path / "out"), homes={r.id: "SYNTH" for r in rows}, support={},
                                         votes={}, return_entries=True, budget_override=24, log=lambda m: None)
     bells = {e["src"] for e in entries if e["src"].endswith("8.wav")}

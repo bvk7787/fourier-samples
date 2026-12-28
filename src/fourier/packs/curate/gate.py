@@ -36,7 +36,7 @@ from ..rules import (
     is_long_wavetable, is_fx_transition, wave_source, hat_seconds, acoustic_tagged,
     is_synth_tagged, is_organ_named, is_wind_named, orch_path, acoustic_reserved, is_chord,
     is_stab, stab_named, scratch_named, drum_named_in, drum_name_wins, drum_folder_wins,
-    key_noise_named, never_here, not_drum_loop, style_excluded, fx_folder_veto, fx_transition_shaped,
+    barred_from, key_noise_named, never_here, not_drum_loop, style_excluded, fx_folder_veto, fx_transition_shaped,
     is_ir, is_preview, name_reserved, is_loop_row, longest)
 # the seconds of a file the librosa analysis reads (its onset rate is theirs)
 from ...analysis.librosa_features import _MAX_DURATION_S as ANALYSIS_SECONDS
@@ -798,6 +798,14 @@ def _out_as_file(g: _Gate, r) -> bool:
     return False
 
 
+def _kept_out(g: _Gate, r, category) -> bool:
+    """Whether r can't live in category, whatever its name says: rated Misfiled there, barred by a rule
+    (NEVER_IN), or its name reserved to another. Routing asks the same (homes._Route.kept_out)."""
+    return name_reserved(r.filename or "") not in (None, category) \
+        or category in g.misfiled.categories(r.path, file_hash=r.file_hash, dur=r.duration_s) \
+        or category in barred_from(r.rel_path or library_rel(r.path), as_list(getattr(r, "ableton_tags", None)))
+
+
 def _out_by_rating_or_reservation(g: _Gate, r) -> bool:
     """Leaves out a rated Drop (or its copy, or its set's refill), a file rated Misfiled here, a
     file whose name reserves it to another category, and a phrase outside PHRASES (or a
@@ -842,8 +850,7 @@ def _out_by_rating_or_reservation(g: _Gate, r) -> bool:
     # phrases live in PHRASES only, and PHRASES holds phrases only (a Keep wins; a phrase
     # rated Misfiled in PHRASES may go back to a one-shot home)
     if category and g.phrases_on and pins.get(r.path) != category:
-        _ph = _is_phrase(r) and PHRASES_CATEGORY not in misfiled.categories(
-            r.path, file_hash=r.file_hash, dur=r.duration_s)
+        _ph = _is_phrase(r) and not _kept_out(g, r, PHRASES_CATEGORY)
         if _ph != (category == PHRASES_CATEGORY):
             stats["phrase_out" if _ph else "not_phrase"] = \
                 stats.get("phrase_out" if _ph else "not_phrase", 0) + 1
@@ -1011,7 +1018,7 @@ def _out_of_scope(g: _Gate, r, rel, pack) -> bool:
     outside WAVES, a long file from a loop folder, the length cap, bpm-named phrases, key
     noise, the stab and scratch names, and a file named as another drum or as an FX
     transition."""
-    cfg, category, stats, misfiled = g.cfg, g.category, g.stats, g.misfiled
+    cfg, category, stats = g.cfg, g.category, g.stats
     _out, _out_prev = g.out, g.out_prev
     if PACK_HOME.get(pack, category) != category:
         stats["pack_homed"] = stats.get("pack_homed", 0) + 1
@@ -1028,8 +1035,7 @@ def _out_of_scope(g: _Gate, r, rel, pack) -> bool:
     # a long file from a loop folder isn't a one-shot pad / bass / synth / stab / vox
     # (unless it's a phrase you rated Misfiled in PHRASES: that one may come back)
     if category in LOOP_DIR_ONESHOT_CATS and (r.duration_s or 0) > LOOP_DIR_ONESHOT_MAX_S \
-            and _in_loop_folder(rel) and PHRASES_CATEGORY not in misfiled.categories(
-                r.path, file_hash=r.file_hash, dur=r.duration_s):
+            and _in_loop_folder(rel) and not _kept_out(g, r, PHRASES_CATEGORY):
         stats["loop_folder"] = stats.get("loop_folder", 0) + 1
         _out(r, "loop_folder")
         return True
@@ -1062,7 +1068,7 @@ def _out_of_scope(g: _Gate, r, rel, pack) -> bool:
     if category in DRUM_NAME_FROM and cfg["kind"] == "oneshot":
         _dn = SCRATCH_HOME if scratch_named(r.filename, rel) else drum_named_in(
             r.filename, rel, canonical_of(r), as_list(r.ableton_tags))
-        if _dn and _dn != category and _dn not in misfiled.categories(r.path, file_hash=r.file_hash, dur=r.duration_s):
+        if _dn and _dn != category and not _kept_out(g, r, _dn):
             stats["named_elsewhere"] = stats.get("named_elsewhere", 0) + 1
             _out(r, "named_elsewhere", _dn)
             return True
@@ -1071,13 +1077,13 @@ def _out_of_scope(g: _Gate, r, rel, pack) -> bool:
     elif cfg["kind"] == "instrument" and any("OneShot" in c for c in as_list(getattr(r, "classes", None))) \
             and not any("Loop" in c for c in as_list(getattr(r, "classes", None))):
         _dn = drum_name_wins(r.filename, canonical_of(r), as_list(r.ableton_tags), rel)
-        if _dn and _dn not in misfiled.categories(r.path, file_hash=r.file_hash, dur=r.duration_s):
+        if _dn and not _kept_out(g, r, _dn):
             stats["named_elsewhere"] = stats.get("named_elsewhere", 0) + 1
             _out(r, "named_elsewhere", _dn)
             return True
         # (or one only its drum-hit folder names: drum_folder_wins)
         _dn = None if _dn else drum_folder_wins(r.filename, canonical_of(r), as_list(r.ableton_tags), rel)
-        if _dn and _dn not in misfiled.categories(r.path, file_hash=r.file_hash, dur=r.duration_s):
+        if _dn and not _kept_out(g, r, _dn):
             stats["drum_folder"] = stats.get("drum_folder", 0) + 1
             _out(r, "drum_folder", _dn)
             return True
@@ -1085,8 +1091,7 @@ def _out_of_scope(g: _Gate, r, rel, pack) -> bool:
     if cfg["kind"] == "instrument" and category in FX_TRANSITION_FROM and "FX" in CATEGORIES:
         _cl = as_list(getattr(r, "classes", None))
         if fx_transition_shaped(any("OneShot" in c for c in _cl), any("Loop" in c for c in _cl)) \
-                and is_fx_transition(r.filename, rel) and "FX" not in misfiled.categories(
-                    r.path, g.emb_n[g.id2row[r.id]]):
+                and is_fx_transition(r.filename, rel) and not _kept_out(g, r, "FX"):
             stats["named_elsewhere"] = stats.get("named_elsewhere", 0) + 1
             _out(r, "named_elsewhere", "FX")
             return True
@@ -1297,10 +1302,13 @@ def _settle_pool(g: _Gate) -> None:
     # the previous build's files win the spread caps and near-dup ties (_spread_keep)
     _prev = _previous_families(category) if category else {}
     _prev_fam = {src: fam for fam, srcs in _prev.items() for src in srcs}
+    from ..ratings import leans, levels
     level, lean, stood = _levels(), _leans(), _stood(category) if category else set()
+    heard = {*leans(), *(p for p, n in levels().items() if n == "good")}
     for d in rec:
         d["lean"] = lean(d["path"], d.get("fhash"), d.get("dur")) if lean else None
         d["level"] = level(d["path"], d.get("fhash"), d.get("dur")) if level else None
+        d["heard"] = d["path"] in heard             # (rated itself: a rating reaches a file's editions too)
         d["incumbent"] = d["path"] in _prev_fam
         d["stood"] = d["path"] in stood
         d["prev_family"] = _prev_fam.get(d["path"])

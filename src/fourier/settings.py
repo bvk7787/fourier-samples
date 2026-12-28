@@ -60,6 +60,7 @@ SETTABLE: dict[str, str] = {
     "curate_config.KIT_ACOUSTIC_SHARE": "library",
     "curate_config.NEAR_COPY_COS": "library",
     "curate_config.NEAR_COPY_MACHINES_EXTRA": "library",
+    "curate_config.PATCH_NAMING": "library",
     "curate_config.SLOW_LOOP_SHARE": "library",
     "curate_config.UNUSUAL_SHARE": "library",
     "curate_config.TEMPO_BANDS": "tempo",
@@ -166,6 +167,8 @@ def reset() -> None:
 COUNTS = ("curate_config.BUDGETS",)
 # settings that hold a regex for each category, as text
 REGEXES = ("curate_config.NEVER_IN",)
+# settings that hold [(regex, one of these words)]
+RULES = {"curate_config.PATCH_NAMING": ("one", "each", "chords", "versions")}
 
 
 def _coerce(key: str, value, default):
@@ -186,6 +189,15 @@ def _coerce(key: str, value, default):
                 re.compile(v)
             except re.error as e:
                 raise ConfigError(f"{name}: bad regex ({e})") from None
+    if key in RULES and isinstance(value, list):
+        name = key.split(".")[-1]
+        for rule in value:
+            if not isinstance(rule, (list, tuple)) or len(rule) != 2 or not isinstance(rule[0], str) or rule[1] not in RULES[key]:
+                raise ConfigError(f"{name}: {rule!r}: expected [a regex, one of {', '.join(RULES[key])}]")
+            try:
+                re.compile(rule[0])
+            except re.error as e:
+                raise ConfigError(f"{name}: {rule[0]}: bad regex ({e})") from None
     if isinstance(default, bool):
         ok = isinstance(value, bool)
     elif isinstance(default, (int, float)):

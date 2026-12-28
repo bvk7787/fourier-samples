@@ -18,6 +18,7 @@ from ...db.models import Sample
 from ..curate_config import ORCH_PACKS, KEYBOARD_NAME_RE
 from ...places import library_rel
 from .. import identity as _id   # what counts as the same sound (four tiers)
+from ..patches import one_version
 from ..rules import pack_of, acoustic_reserved, stab_named
 
 from .prompts import load_index
@@ -326,8 +327,8 @@ def _copies_within(srcs, V, apart=None, new=None, sigs=None, cos=None, durs=None
     if not audio:
         return sorted(named)
     V = np.asarray(V, dtype="float32")
-    # (an edition processed into another sound stays: EDITION_COPY_COS)
-    named = {(i, j) for i, j in named if float(V[i] @ V[j]) >= EDITION_COPY_COS}
+    # (an edition processed into another sound stays: EDITION_COPY_COS; not where the library says otherwise)
+    named = {(i, j) for i, j in named if float(V[i] @ V[j]) >= EDITION_COPY_COS or all(one_version(library_rel(srcs[k])) for k in (i, j))}
 
     def sig(i):
         if srcs[i] not in sigs:
@@ -365,12 +366,14 @@ def _copy_measure(path):
 
 def _copy_keepers(group, rec):
     """Which of one recording's picks in a category (indices into rec) stay: every Keep (two
-    Keeps stay, as rated), else one: the longest sound (a shorter cut loses; within 5%, one
+    Keeps stay, as rated), else one, the one you rated best: then the longest sound (a shorter cut loses; within 5%, one
     edition's padding), then the deeper bit depth, then a kit's pin, the previous build's
     file, the higher quality, the lower id."""
     keeps = [i for i in group if rec[i].get("pin") is True]
     if keeps:
         return set(keeps)
+    said = {i: (_rating_rank(rec[i]), -int(bool(rec[i].get("heard")) and (rec[i].get("level") == "good" or _tie(rec[i]) < 0)), _tie(rec[i])) for i in group}
+    group = [i for i in group if said[i] == min(said.values())]
     m = {i: _copy_measure(rec[i]["path"]) for i in group}
     longest = max(m[i][0] for i in group)
     full = [i for i in group if m[i][0] >= 0.95 * longest]
