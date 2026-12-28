@@ -177,6 +177,21 @@ def test_the_last_builds_picks_give_up_only_the_places_acoustic_kits_are_owed(mo
     assert {d["id"] for d in taken(third)} == now                   # and the next build changes nothing
 
 
+def test_kits_already_in_never_make_room_for_other_kits(monkeypatch):
+    rec, emb = sounds([(300, "Acme", {}), (90, "Northwind", {}), (90, "Zorbl", {}), (60, "Vqx", {})])
+    monkeypatch.setattr(sets, "KIT_ACOUSTIC_PACKS", re.compile("Vqx"))
+    monkeypatch.setattr(even, "_pack_key2", lambda p: "/".join(p.split("/")[2:4]))
+    kits = [d["id"] for d in rec if d["vendor"] == "Vqx"]
+    even.spread("KICKS", [d for d in rec if d["vendor"] != "Vqx"], emb, draw, 40)
+    now = {d["id"] for d in taken(rec)[:32]} | set(kits[:8])                 # eight kits in, near one another
+    monkeypatch.setitem(even.KIT_ACOUSTIC_SHARE, "KICKS", 0.3)
+    for build in range(3):
+        again = [dict({k: v for k, v in d.items() if k != "even"}, incumbent=d["id"] in now) for d in rec]
+        even.spread("KICKS", again, emb, draw, 40)
+        last, now = now, {d["id"] for d in taken(again)}
+        assert set(kits[:8]) <= now and len(now & set(kits)) == 12 and len(now - last) == (0 if build else 4)
+
+
 def test_a_vendor_at_its_share_leaves_the_last_builds_picks_alone(monkeypatch):
     """The kit packs' vendor makes the drum machine too: the places its kits can't have go back to who had them."""
     rec, emb = sounds([(300, "Acme", {}), (90, "Northwind", {}), (90, "Zorbl", {}), (60, "Acme", {})])
