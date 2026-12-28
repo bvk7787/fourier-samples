@@ -39,6 +39,11 @@ def _nudge(d) -> float:
             - LEAN_WEIGHT * _tie(d))
 
 
+def _own(d) -> bool:
+    """A file you keep or rated 3, which no share holds back."""
+    return bool(d.get("pin")) or not _rating_rank(d)
+
+
 class _Spread:
     """Picks taken one at a time, each the one that brings the sounds closest to the picks so far."""
 
@@ -64,7 +69,7 @@ class _Spread:
     def add(self, d) -> None:
         self.picks.append(d)
         self.vendors[d.get("vendor")] += 1
-        self.shaken += bool(d.get("shaken"))
+        self.shaken += bool(d.get("shaken")) and not _own(d)
         self.far = np.minimum(self.far, 1 - self.S @ np.asarray(self.emb_n[d["row"]], dtype=np.float32))
 
     def take(self, recs, n, capped=True, apart=None) -> None:
@@ -103,7 +108,7 @@ class _Spread:
         return bool((P @ np.asarray(self.emb_n[d["row"]], dtype=np.float32)).max() >= cos)
 
     def _open(self, d, capped) -> bool:
-        if d.get("shaken") and self.shaken >= self.shaken_most and _rating_rank(d):
+        if d.get("shaken") and self.shaken >= self.shaken_most and not _own(d):
             return False
         v = d.get("vendor")
         return not capped or v is None or self.vendor_most is None or self.vendors[v] < self.vendor_most
@@ -154,7 +159,7 @@ def spread(category, recs, emb_n, order, budget, sounds=None) -> bool:
         for band, ds, want in _bands(category, [d for d in recs if not d.get("clip")], budget):
             known = len({d.get("vendor") for d in ds} - {None})
             s = _Spread(emb_n, order, int(VENDOR_MAX_SHARE * want) if known >= VENDORS_MIN else None,
-                        int(SHAKEN_SHARE * want))
+                        max(0, int(SHAKEN_SHARE * want) - sum(bool(d.get("shaken")) and _own(d) for d in ds)))
             plain, odd = [d for d in ds if not d.get("unusual")], [d for d in ds if d.get("unusual")]
             near = [d for d in sounds or () if band is None or d.get("band") == band] or plain
             s.sounds(near)

@@ -75,6 +75,7 @@ FILTER_WORDS = {
     "over_budget": "over the budget",
     "never_here": "kept out of {cat} by your overlay (NEVER_IN)",
     "sounds_like": "sound like something other than {cat}",
+    "shakers_full": "shakers and tambourines past their share",
     "less_sure": "less surely {cat} than the ones taken first",
     "another_drum": "kicks with another drum in them",
     "a_loop": "loops and phrases",
@@ -412,6 +413,8 @@ def describe(reason: str, detail, doc: dict, name_of=lambda sid: str(sid), place
         return (f"it sounds more like {'an' if str(detail)[:1] in 'aeiou' else 'a'} {detail} than what {cat} holds "
                 f"(heard by a model your clear file names taught)" if detail
                 else f"it doesn't sound like what {cat} holds")
+    if reason == "shakers_full":
+        return f"a shaker or tambourine: {cat} has its share of them"
     if reason == "less_sure":
         return f"it may be {cat}'s, but there were enough hits that surely are"
     if reason == "another_drum":

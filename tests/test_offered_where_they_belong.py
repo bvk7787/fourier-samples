@@ -205,10 +205,44 @@ def test_a_kits_near_identical_layers_fill_no_owed_places(monkeypatch):
     assert sum(d["vendor"] == "Vqx" for d in taken(rec)) == 6 and len(taken(rec)) == 40
 
 
-def test_shakers_get_a_share_of_percussion_at_most():
-    rec, emb = sounds([(300, "Acme", dict(shaken=True)), (90, "Northwind", dict(shaken=True)), (90, "Zorbl", {}), (90, "Vqx", {}), (90, "Qzv", {})])
-    even.spread("PERC", rec, emb, draw, 40)
-    assert sum(bool(d.get("shaken")) for d in taken(rec)) == 6 and len(taken(rec, 99)) > 40
-    again = [dict({k: v for k, v in d.items() if k != "even"}, incumbent=d.get("even", 99) < 40) for d in rec]
-    even.spread("PERC", again, emb, draw, 40)
-    assert {d["id"] for d in taken(again)} == {d["id"] for d in taken(rec)}
+def _perc(shaken_folders, folders, kept=()):
+    """PERC through listening, its folders' places and their picks: (records, picked ids)."""
+    from types import SimpleNamespace
+
+    from fourier.packs.curate import families, listen
+    names = ["Shaker" if g < shaken_folders else "Conga" for g in range(folders)]
+    rec, emb = sounds([(50, ("Acme", "Northwind", "Zorbl", "Vqx")[g % 4], dict(har=0.2, ab=[])) for g in range(folders)])
+    for d in rec:
+        g = d["id"] // 50
+        d["path"] = f"/l/{d['vendor']}/Qzv/{names[g]} {g}/{names[g]} {d['id']}.wav"
+        if d["id"] in kept:
+            d["level"] = "good"
+    ear = SimpleNamespace(drum=lambda row: {"perc": 0.95}, tone=lambda row: {})
+    g = SimpleNamespace(category="PERC", ear=ear, rec=list(rec), floor=0, stats={}, why={}, emb_n=emb, places=200, cfg={}, drops=())
+    listen.listen(g)
+    groups = [[i for i, d in enumerate(g.rec) if d["id"] // 50 == k] for k in range(folders)]
+    groups = [x for x in groups if x]
+    n = even.places(g.rec, groups, [None] * len(groups), "PERC", 200, 15, 120, [len(x) for x in groups])
+    picked = {g.rec[i]["id"] for x, k in zip(groups, n) for i in families._stable_pick(x, k, g.rec, emb, True)}
+    return rec, picked, g
+
+
+@pytest.mark.parametrize("shaken_folders, folders", [(4, 24), (8, 24), (14, 20)])
+def test_shakers_never_pass_their_share_of_percussion(shaken_folders, folders):
+    rec, picked, g = _perc(shaken_folders, folders)
+    n = sum(rec[i]["id"] // 50 < shaken_folders for i in picked)
+    assert 20 < n <= 30 and len(picked) > 100, (n, len(picked))
+    assert "share" in __import__("fourier.packs.why_log", fromlist=["x"]).describe("shakers_full", None, {"category": "PERC"}) and g.why["shakers_full"]
+
+
+def test_shakers_you_rated_stay_and_count_towards_the_share():
+    rec, picked, _ = _perc(8, 24, kept=set(range(0, 400, 10)))
+    assert set(range(0, 400, 10)) <= picked and sum(i < 400 for i in picked) == 40
+
+
+@pytest.mark.parametrize("name, rel, yes", [
+    ("Shaker 04", "Acme/Qzv/One Shots/Shaker 04.wav", True), ("04", "Acme/Qzv/Metal Shakers/04.wav", True),
+    ("Conga 04", "Acme/Qzv/Congas & Shakers/Conga 04.wav", False), ("Clave 1", "Acme/Tambourine Hill/Claves/Clave 1.wav", False),
+])
+def test_what_counts_as_a_shaker(name, rel, yes):
+    assert folders.is_shaker(name, rel) is yes

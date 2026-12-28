@@ -70,6 +70,11 @@ def _naming(rel) -> tuple[str | None, str]:
     return None, ""
 
 
+def is_shaker(name, rel) -> bool:
+    """A shaker or tambourine, by its name (as words), or by its folder when its name names no drum."""
+    return bool(SHAKERS.search(name)) or (drum_named(name + ".wav") is None and bool(SHAKERS.search(_naming(rel)[1])))
+
+
 def folder_kind(rel) -> str | None:
     """The one kind of sound a file's folders name, or None. The vendor's and pack's names don't
     count ("Bass Tones Vol 2/Leads" says lead), nor does a style's ("Drum & Bass/Leads")."""
