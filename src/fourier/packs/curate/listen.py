@@ -26,7 +26,7 @@ from .. import patches
 from ..curate_config import BUDGETS, FOLDER_MIN_FILES, ORGAN_NAME_RE, UNUSUAL_SHARE
 from . import even, motion
 from .ear import DRUM_KINDS
-from .folders import SHAKERS, NOT_FROM, STAB_MAX_S, folder_kind, named_fx
+from .folders import is_shaker, NOT_FROM, STAB_MAX_S, folder_kind, named_fx
 from .notes import _tie
 
 # the drum kinds a category holds, and the ear's surest and next-surest marks for it (toms: being
@@ -236,8 +236,11 @@ def listen(g) -> None:
         chosen = even.spread(category, [d for d in g.rec if d["id"] not in out], g.emb_n, lambda d: draw(sounds[d["id"]].rel),
                              g.places, [d for d in g.rec if d.get("tier", 0) < len(DRUM_TIERS)])
         for d in g.rec:
-            if chosen and d.get("unusual") and d.get("even") is None:
-                out.setdefault(d["id"], ("less_sure", None))
+            if chosen and d.get("even") is None and d["id"] not in safe:
+                if d.get("unusual"):
+                    out.setdefault(d["id"], ("less_sure", None))
+                elif d.get("shaken"):       # (a folder with room would take them past their share)
+                    out.setdefault(d["id"], ("shakers_full", None))
     left = [d for d in g.rec if d["id"] not in out]
     if len(left) < g.floor:                         # the best of what it turned away come back
         back = sorted((d for d in g.rec if d["id"] in out),
@@ -264,7 +267,7 @@ def _surest(g, sounds, safe, out) -> None:
     for d in g.rec:
         s = sounds[d["id"]]
         p = sum(s.drum.get(k, 0.0) for k in kinds)
-        if g.category == "PERC" and (SHAKERS.search(s.name) or SHAKERS.search(os.path.dirname(s.rel).replace("_", " "))):
+        if g.category == "PERC" and is_shaker(s.name, s.rel):
             d["shaken"] = True                      # (they get a share of it at most: even.py)
         if g.category == "SNARES":                  # the ear tells a rim shot from a snare, whatever it's called
             d["band"] = "rim" if s.drum.get("rim", 0.0) > s.drum.get("snare", 0.0) else "snare"
