@@ -105,6 +105,27 @@ def test_a_sets_places_go_to_the_rated_notes_before_the_others():
     assert {rec[i]["path"][-6] for i in families._cap_siblings(range(6), rec, 3)} == set("DEF")
 
 
+def test_two_takes_you_like_both_stay_however_alike(tmp_path):
+    import soundfile as sf
+
+    from fourier.packs.curate import copies
+    rng, paths = np.random.default_rng(5), [str(tmp_path / f"{n}.wav") for n in "abc"]
+    one = rng.normal(size=22050) * 0.1
+    for p, y in zip(paths, (one, rng.normal(size=22050) * 0.1, one)):
+        sf.write(p, y, 22050)
+    emb = np.array([[1, 0], [1, 1e-3], [1, 2e-3]], dtype="float32")
+    emb /= np.linalg.norm(emb, axis=1, keepdims=True)
+
+    def left(**how):
+        rec = [dict(dict(id=i, row=i, path=p, qual=1.0, incumbent=True, agreed=True), **(how if i == 1 else {})) for i, p in enumerate(paths)]
+        return [r["id"] for r in copies._prune_near_dups(rec, emb, 0.99, apart=copies._both_liked)[0]]
+    assert left() == [0, 1]                                 # (c is a's recording)
+    for how in (dict(heard=True, lean=1), dict(level="good"), dict(pin=True)):
+        assert left(agreed=False, **how) == [0, 1]
+    assert left(agreed=False) == [0] and left(agreed=False, lean=1) == [1]            # (a lean alone is another file's rating: one stays)
+    assert left(level="fine") == [0] and left(lean=-1) == [0]
+
+
 def test_a_rated_sound_wins_over_its_copy_and_its_sets_other_note():
     from fourier.packs.curate import copies
     group = [("SYNTH", "/l/Acme/a.wav"), ("SUB", "/l/Vqx/b.wav")]

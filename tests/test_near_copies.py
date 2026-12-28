@@ -123,3 +123,15 @@ def test_the_last_builds_picks_stay_and_the_reason_is_said(monkeypatch):
     g.floor = 0
     L.listen(g)
     assert {d["id"] for d in g.rec} == kept and set(g.why["one_drum"].values()) <= kept
+
+
+def test_two_near_copies_you_like_are_no_one_drum(monkeypatch):
+    from fourier.packs.curate import copies
+    monkeypatch.setitem(V.NEAR_COPY_COS, "KICKS", 0.95)
+    for apart, both in ((False, True), (True, False)):                  # (two takes, or one recording twice)
+        monkeypatch.setattr(copies, "_same_recording", lambda a, b, same=apart: same)
+        rec, emb = _pool(["Acme/Qzv/Vqxplim 808 Zorblqzv"])
+        for i in (3, 4):
+            rec[i].update(heard=True, lean=1)
+        V.spread("KICKS", rec, emb, draw, 30)
+        assert all(rec[i].get("again") is None for i in (3, 4)) is both

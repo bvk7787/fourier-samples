@@ -26,6 +26,7 @@ import numpy as np
 from ..curate_config import CATEGORIES, KIT_ACOUSTIC_SHARE, NEAR_COPY_COS, SHAKEN_SHARE, UNUSUAL_SHARE, VENDOR_MAX_SHARE
 from .families import LEAN_WEIGHT, NEAR_DUP_COS, QUAL_WEIGHT, _fill, _limit_threads
 from .machines import one_drum
+from .copies import _both_liked
 from .notes import _held, _pack_key2, _rating_rank, _stays, _tie
 
 FOLDER_SEEN = 40        # the most files of one source folder that count as sounds to be near
@@ -119,7 +120,7 @@ class _Spread:
         return bool(self.alike and self.picks) and not _own(d) and self._said_again(d, self._like(d), self.picks)
 
     def _said_again(self, d, like, others) -> bool:
-        same = [i for i in np.flatnonzero(like >= self.alike) if one_drum(d["path"], others[i]["path"])]
+        same = [i for i in np.flatnonzero(like >= self.alike) if one_drum(d["path"], others[i]["path"]) and not _both_liked(d, others[i])]
         if same:
             d["again"] = others[max(same, key=lambda i: like[i])]["id"]
         return bool(same)
