@@ -57,6 +57,7 @@ SETTABLE: dict[str, str] = {
     "curate_config.PACK_HOME": "library, sources",
     "curate_config.VENDOR_MAX_SHARE": "sources",
     "curate_config.VENDORS": "vendors",
+    "curate_config.KIT_ACOUSTIC_SHARE": "library",
     "curate_config.UNUSUAL_SHARE": "library",
     "curate_config.TEMPO_BANDS": "tempo",
     "curate_config.TEMPO_FOLD": "tempo",

@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-from fourier.packs import patches, why_log
+from fourier.packs import patches, vendors, why_log
 from fourier.packs.curate import ear as E
 from fourier.packs.curate import listen as L
 from fourier.packs.curate import motion
@@ -198,10 +198,10 @@ def test_no_ear_no_change():
 
 
 def test_a_vendor_or_pack_name_is_no_folder(monkeypatch):
-    monkeypatch.setattr(L._vendors, "pack_key", lambda rel: "Acme/Bass Tones")
+    monkeypatch.setattr(vendors, "pack_key", lambda rel: "Acme/Bass Tones")
     assert L.folder_kind("Acme/Bass Tones/Leads/Zorbl C3.wav") is None
     assert L.folder_kind("Acme/Bass Tones/Chords/Zorbl C3.wav") == "chord"
-    monkeypatch.setattr(L._vendors, "pack_key", lambda rel: None)
+    monkeypatch.setattr(vendors, "pack_key", lambda rel: None)
     assert L.folder_kind("Bass/Zorbl C3.wav") == "bass"
 
 

@@ -83,6 +83,13 @@ VENDORS = _setting("VENDORS", "auto",
 # evenly like the rest (curate/even.py): a category of only the surest hits has no odd ones.
 UNUSUAL_SHARE = _setting("UNUSUAL_SHARE", {},
     "The share of a drum category's files set aside for hits it is less sure of, {category: share}.")
+# The most of PERC's places for shakers and tambourines, which an even spread alone would give a quarter
+# of it (curate/even.py).
+SHAKEN_SHARE = 0.15
+# The least share of a drum category's places for hits from the acoustic kit packs (sets.KIT_ACOUSTIC_PACKS),
+# which a drum machine's many files would crowd out (curate/even.py).
+KIT_ACOUSTIC_SHARE = _setting("KIT_ACOUSTIC_SHARE", {},
+    "The least share of a drum category's files from the acoustic kit packs, {category: share}.")
 # (the nudge is curate/families.py FAVOR_WEIGHT)
 FAVORED_SOURCES = _setting("FAVORED_SOURCES", _re.compile(_NEVER, _re.I),
     "Packs to favor (a regex on the path): their samples get a nudge when a family's files "
@@ -138,7 +145,7 @@ ORCH_PACK_EXCLUDE = _setting("ORCH_PACK_EXCLUDE", _re.compile(
 # A keyboard named in the filename beats a conflicting Ableton instrument tag: an
 # auto-tag can call a piano sample a guitar, which would push it out of PIANO and into
 # ACOUSTIC.
-KEYBOARD_NAME_RE = _re.compile(r"piano|rhodes|wurli|clavinet|\bclav\b|harpsichord", _re.I)
+KEYBOARD_NAME_RE = _re.compile(r"piano|pianet|rhodes|wurli|clavinet|\bclav\b|harpsichord", _re.I)
 # Plucked strings named in the filename (guitars, zithers, a lyre): the classifiers can
 # call them synth plucks or mallets. A one-shot so named is ACOUSTIC's and homes nowhere
 # else; a bass guitar stays a bass.
@@ -1176,7 +1183,7 @@ SCRATCH_FROM = {"KICKS", "SNARES", "CLAPS", "HATS", "CYMBALS", "TOMS", "PERC", "
 # kicks "Bass" before the machine name ("Bass SDS 800") is a kick.
 # CamelCase drum words count ("LowKick_1", "hiCymb_1"), an abbreviated cymbal counts
 # ("Cymb 01"), and "RS" opening a name is a rimshot ("RS 01", as drum machines abbreviate it).
-# Rims live in SNARES. An abbreviation glued to a number and more letters is a pack's prefix
+# Rims live in SNARES, and shakers and tambourines in PERC. An abbreviation glued to a number and more letters is a pack's prefix
 # (_ABBR_END: "XX4d-Qzv_05" names no hat), and "+OH" is an overhead mic, not an open hat;
 # an open hat is "OH" or "oh", never the word "Oh" ("Qzv_Oh_Vqx_D4", a vocal "Vqx_Oh_2").
 DRUM_NAME_RULES = [
@@ -1185,12 +1192,13 @@ DRUM_NAME_RULES = [
     (_re.compile(r"(?<![a-z])(?:snares?|rims?|rimshots?|sidesticks?|side ?stick)(?![a-z])"
                  r"|(?<![a-z])(?:snrs?|sd)" + _ABBR_END + r"|^rs(?= )|(?-i:(?<=[a-z])Snare)", _re.I), "SNARES"),
     (_re.compile(r"(?<![a-z])(?:clap|claps|handclap|snaps?|finger ?snaps?)(?![a-z])", _re.I), "CLAPS"),
-    (_re.compile(r"hi-?hats?|hihats?|(?<![a-z])(?:hat|hats|shakers?|tambourines?)(?![a-z])"
+    (_re.compile(r"hi-?hats?|hihats?|(?<![a-z])hats?(?![a-z])"
                  r"|(?<![a-z])(?:hh|ch)" + _ABBR_END + r"|(?<![a-z+])(?-i:OH|oh)" + _ABBR_END, _re.I), "HATS"),
     (_re.compile(r"(?<![A-Za-z])(?:Tom|tom|Toms|toms)(?![a-z])"), "TOMS"),
     (_re.compile(r"cymbal|(?<![a-z])(?:crash|ride|splash|china)(?![a-z])|(?<![a-z])(?:cy|cymbs?)" + _ABBR_END
                  + r"|(?-i:(?<=[a-z])Cymb)", _re.I), "CYMBALS"),
-    (_re.compile(r"(?<![a-z])(?:conga|bongo|cowbell|clave|woodblock|timbale|agogo)s?(?![a-z])", _re.I),
+    (_re.compile(r"(?<![a-z])(?:conga|bongo|cowbell|clave|woodblock|timbale|agogo|cabasa|maraca|shaker|tambourine|tamborine"
+                 r"|tamb)s?(?![a-z])", _re.I),
      "PERC"),
     (_re.compile(r"(?<![a-z])zaps?(?![a-z])", _re.I), "BLIPS"),
 ]
@@ -1269,7 +1277,7 @@ VOX_CHOIR_SHARE = 0.25
 ORGAN_NAME_RE = _re.compile(r"(?<![a-z])organs?(?![a-z])|hammond|drawbar|farfisa|(?<![a-z])leslie(?![a-z])", _re.I)
 # PIANO's bands beside a piano's notes and chords, by name (else Live's tag: rules.keyboard_band)
 KEYBOARD_BANDS = (
-    ("electric", _re.compile(r"rhodes|wurli|wurly|electric ?piano|(?<![a-z])e[ -]?pianos?(?![a-z])|(?<![a-z])ep(?![a-z])", _re.I)),
+    ("electric", _re.compile(r"rhodes|wurli|wurly|pianet|electric ?piano|(?<![a-z])e[ -]?pianos?(?![a-z])|(?<![a-z])ep(?![a-z])", _re.I)),
     ("organ", ORGAN_NAME_RE),
     ("clav", _re.compile(r"(?<![a-z])clav|harpsi", _re.I)),
 )

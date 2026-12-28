@@ -714,7 +714,7 @@ def test_scratches_folded_into_fx():
     assert rules.fx_band(["XFX Sweeps & Lasers"], [], "Laser Beam 01.wav") == "sweep"
     assert curate_homes._band_of("fx", "Chirp Scratch 03.wav") == "scratch"
     assert curate_homes._band_phrase_ok("fx", "scratch", "baby scratch") and not curate_homes._band_phrase_ok("fx", "sweep", "baby scratch")
-    assert not rules.scratch_named("Shaker Scratch Soft.wav") and rules.drum_named("Shaker Scratch Soft.wav") == "HATS"
+    assert not rules.scratch_named("Shaker Scratch Soft.wav") and rules.drum_named("Shaker Scratch Soft.wav") == "PERC"
     assert not rules.scratch_named("scratchy_lead_Dm_120.wav")
 
 

@@ -21,7 +21,8 @@ The build's choices (exactly what curation chose before this module existed):
   tempo, a loop's  curation's chain (packs.tempo._resolve_tempo): a tempo the filename states
                    when the length agrees (or snapped to it within 3%);
                    else Sononym's tempo, else Fourier's own, each tried at x1, x2 and x0.5
-                   and taken when the loop is then whole bars
+                   and taken when the loop is then whole bars;
+                   else, for a drum loop, its length when its hits sit on the 16ths of whole bars
   tempo_reliable   Sononym's flag (bpm_confidence over 0.6)
   tempo, a one-shot's  Fourier's own tempo, where Sononym's tempo is reliable
   shape            Sononym's class
@@ -37,7 +38,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from ..packs.tempo import _resolve_tempo
+from ..packs.tempo import _length_tempo, _resolve_tempo
 
 SONONYM = "sononym"
 AUDIO = "fourier:audio"
@@ -54,7 +55,7 @@ SAID_BY = {SONONYM: "Sononym", AUDIO: "Fourier's own analysis", NAME: "its name"
            CHUNK: "the WAV's root note"}
 
 # curation's tempo chain names its steps as the manifest's bpm_src does; their sources
-_CHAIN = {"name": NAME, "librosa": AUDIO, "folder": FOLDER, "rex": REX}
+_CHAIN = {"name": NAME, "librosa": AUDIO, "folder": FOLDER, "rex": REX, "length": AUDIO}
 # curation's retune names where a root came from (root_src); their sources
 _ROOT_SRC = {"name": NAME, "pyin": AUDIO, "chunk": CHUNK}
 
@@ -103,12 +104,16 @@ def tempo_source(chain_src: str | None) -> str | None:
     return _CHAIN.get(chain_src, chain_src)
 
 
-def loop_tempo(r) -> tuple[Reading, str | None]:
+def loop_tempo(r, by_length=False) -> tuple[Reading, str | None]:
     """(the tempo a loop is filed at, as Reading, and the chain's own step name, which the
-    manifest records as bpm_src): curation's chain, unchanged."""
+    manifest records as bpm_src): curation's chain. by_length (drum loops): one the chain gives
+    no tempo takes its length's, when its hits agree ("length")."""
     bpm, src = _resolve_tempo(getattr(r, "filename", None), getattr(r, "duration_s", None),
                               getattr(r, "bpm", None), getattr(r, "tempo_bpm", None),
                               path=getattr(r, "path", None), rex_bpm=getattr(r, "rex_bpm", None))
+    if bpm is None and by_length:
+        bpm = _length_tempo(getattr(r, "path", None))
+        src = "length" if bpm is not None else None
     return Reading(bpm, tempo_source(src) if bpm is not None else None), src
 
 

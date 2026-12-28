@@ -1814,10 +1814,10 @@ def test_f_keys_holds_keys_a_pad_and_a_synth_each_tuned_and_chromatic():
 def test_a_hit_named_for_another_drum_takes_no_gate():
     """F-Drum showed a "perc_zorbl" on the tom gate and a "tom_qzv" on perc: the master filed
     them there, but a gate holds one drum, so a hit whose name says another drum stays off
-    (an unnamed one is taken as filed; a shaker or tambourine is perc as well as hats)."""
+    (an unnamed one is taken as filed; a shaker or tambourine is perc, and a hat isn't)."""
     assert Q.named_otherwise("tom", "TOMS/t/perc_zorbl_08.wav")
     assert Q.named_otherwise("perc", "PERC/p/tom_qzv_low_12.wav")
-    assert not Q.named_otherwise("perc", "PERC/p/tambourine_01.wav")
+    assert not Q.named_otherwise("perc", "PERC/p/tambourine_01.wav") and Q.named_otherwise("perc", "PERC/p/closed_hat_01.wav")
     assert not Q.named_otherwise("tom", "TOMS/t/noise.wav") and not Q.named_otherwise("tom", "TOMS/t/tom_zorbl.wav")
     man = _kit_packs_manifest()
     man["categories"]["TOMS"] = {"entries": [dict(family="fast", out="fast/Fast_Perc_Trap.wav",

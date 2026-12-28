@@ -11,7 +11,8 @@ counted from one source folder. The order is kept
 (d["even"], 0 first): the vendor cap keeps these ahead of its draw, folders get places by how many
 they hold, and a folder picks them in this order.
 
-UNUSUAL_SHARE can set part of a category's budget aside for hits the ear is less sure of.
+UNUSUAL_SHARE can set part of a category's budget aside for hits the ear is less sure of, and
+KIT_ACOUSTIC_SHARE keeps a least part of it for the acoustic kit packs.
 """
 from __future__ import annotations
 
@@ -21,9 +22,9 @@ from heapq import heapify, heappop, heappush
 
 import numpy as np
 
-from ..curate_config import CATEGORIES, UNUSUAL_SHARE, VENDOR_MAX_SHARE
-from .families import FAVOR_WEIGHT, LEAN_WEIGHT, QUAL_WEIGHT, _fill, _limit_threads
-from .notes import _rating_rank, _stays, _tie
+from ..curate_config import CATEGORIES, KIT_ACOUSTIC_SHARE, SHAKEN_SHARE, UNUSUAL_SHARE, VENDOR_MAX_SHARE
+from .families import FAVOR_WEIGHT, LEAN_WEIGHT, NEAR_DUP_COS, QUAL_WEIGHT, _fill, _limit_threads
+from .notes import _pack_key2, _rating_rank, _stays, _tie
 
 FOLDER_SEEN = 40        # the most files of one source folder that count as sounds to be near
 SOUNDS_MAX = 6000       # the most sounds in all (a fixed draw of them)
@@ -41,8 +42,9 @@ def _nudge(d) -> float:
 class _Spread:
     """Picks taken one at a time, each the one that brings the sounds closest to the picks so far."""
 
-    def __init__(self, emb_n, order, vendor_most):
-        self.emb_n, self.order, self.vendor_most = emb_n, order, vendor_most
+    def __init__(self, emb_n, order, vendor_most, shaken_most):
+        self.emb_n, self.order, self.vendor_most, self.shaken_most = emb_n, order, vendor_most, shaken_most
+        self.shaken = 0
         self.vendors: Counter = Counter()
         self.picks: list = []
 
@@ -62,10 +64,12 @@ class _Spread:
     def add(self, d) -> None:
         self.picks.append(d)
         self.vendors[d.get("vendor")] += 1
+        self.shaken += bool(d.get("shaken"))
         self.far = np.minimum(self.far, 1 - self.S @ np.asarray(self.emb_n[d["row"]], dtype=np.float32))
 
-    def take(self, recs, n, capped=True) -> None:
-        """Up to n of recs, best first, no vendor past its share when capped. A gain only shrinks as picks
+    def take(self, recs, n, capped=True, apart=None) -> None:
+        """Up to n of recs, best first, no vendor past its share when capped, none closer (a CLAP cosine)
+        than `apart` to a pick, which a later step would leave out as its copy. A gain only shrinks as picks
         are made, so one that is still the best after it's worked out again is the best of all."""
         recs = sorted(recs, key=self.order)
         if n <= 0 or not recs:
@@ -88,9 +92,19 @@ class _Spread:
                 for x in gains(stale):
                     heappush(heap, x)
             elif heap:
-                self.add(recs[heappop(heap)[1]])
+                d = recs[heappop(heap)[1]]
+                if apart is None or not self._near(d, apart):
+                    self.add(d)
+
+    def _near(self, d, cos) -> bool:
+        if not self.picks:
+            return False
+        P = np.asarray(self.emb_n[[p["row"] for p in self.picks]], dtype=np.float32)
+        return bool((P @ np.asarray(self.emb_n[d["row"]], dtype=np.float32)).max() >= cos)
 
     def _open(self, d, capped) -> bool:
+        if d.get("shaken") and self.shaken >= self.shaken_most and _rating_rank(d):
+            return False
         v = d.get("vendor")
         return not capped or v is None or self.vendor_most is None or self.vendors[v] < self.vendor_most
 
@@ -124,6 +138,12 @@ def spread(category, recs, emb_n, order, budget, sounds=None) -> bool:
     if len(sure) <= budget:
         return False
     aside = float(UNUSUAL_SHARE.get(category, 0.0))
+    kits = float(KIT_ACOUSTIC_SHARE.get(category, 0.0))
+    alike = CATEGORIES.get(category, {}).get("near_dup_cos", NEAR_DUP_COS)
+    from ..sets import KIT_ACOUSTIC_PACKS
+
+    def kit(d):
+        return bool(KIT_ACOUSTIC_PACKS.search(_pack_key2(d["path"])))
 
     def holds(d):                       # (one that only fills holds no place)
         return _stays(d) and not d.get("last")
@@ -133,7 +153,8 @@ def spread(category, recs, emb_n, order, budget, sounds=None) -> bool:
     with _limit_threads():
         for band, ds, want in _bands(category, [d for d in recs if not d.get("clip")], budget):
             known = len({d.get("vendor") for d in ds} - {None})
-            s = _Spread(emb_n, order, int(VENDOR_MAX_SHARE * want) if known >= VENDORS_MIN else None)
+            s = _Spread(emb_n, order, int(VENDOR_MAX_SHARE * want) if known >= VENDORS_MIN else None,
+                        int(SHAKEN_SHARE * want))
             plain, odd = [d for d in ds if not d.get("unusual")], [d for d in ds if d.get("unusual")]
             near = [d for d in sounds or () if band is None or d.get("band") == band] or plain
             s.sounds(near)
@@ -143,9 +164,22 @@ def spread(category, recs, emb_n, order, budget, sounds=None) -> bool:
             # (an unusual one the last build took holds one of their places)
             room = max(0, int(round(aside * want)) - sum(bool(d.get("unusual")) for d in stay))
             # (the ones that hold their places aren't counted against a vendor: a rebuild keeps them all)
-            s.take(stay, want - len(s.picks), capped=False)
+            # (nor do they fill the places the acoustic kits are owed, except the ones you rated 3)
+            owed = max(0, int(round(kits * want)) - sum(kit(d) for d in s.picks + stay)) if kits else 0
+            owed = min(owed, sum(kit(d) for d in plain if not d.get("pin") and not holds(d)))
+            s.take([d for d in stay if not _rating_rank(d)], want - len(s.picks), capped=False)
+            held = {id(d) for d in s.picks}
+            s.take([d for d in stay if id(d) not in held], want - owed - len(s.picks), capped=False)
             rest = [d for d in plain if not d.get("pin") and not holds(d)]
             phases = sorted({rank(d) for d in rest})
+            if owed:
+                live, goal = [d for d in rest if kit(d)], min(len(s.picks) + owed, want)
+                for phase in phases:
+                    s.take([d for d in live if rank(d) == phase], goal - len(s.picks), apart=alike)
+                have = {id(d) for d in s.picks}
+                rest = [d for d in rest if id(d) not in have]
+                # (what they couldn't fill, their vendor at its share, goes back to the last build's picks)
+                s.take([d for d in stay if id(d) not in have], goal - len(s.picks), capped=False)
             for phase in phases:
                 s.take([d for d in rest if rank(d) == phase], want - min(room, len(odd)) - len(s.picks))
             odd = [d for d in odd if not holds(d)]

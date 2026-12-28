@@ -45,6 +45,7 @@ from ..why import READ_ROW, READ_VOTES, ROUTE_STEPS
 from . import prompts
 from .prompts import prepare_prompts
 from ..tempo import _resolve_tempo
+from .folders import STAB_MAX_S, folder_kind, named_home
 from .fetch import _mirror_dups, _with_name_tags
 from .reach import _MisfiledIndex, _misfiled_index
 
@@ -335,6 +336,7 @@ def route_rows(rows, emb_n, id2row, mirrors=frozenset(), log=print, routes=None)
         log(f"Homes: {t.n_phrases:,} musical phrases routed to {PHRASES_CATEGORY}")
     log(f"Homes: {t.n_chord_stabs:,} chord- or stab-named one-shots routed to STABS")
     log(f"Homes: {t.n_named_drums:,} drum- or scratch-named one-shots routed by their name")
+    log(f"Homes: {t.n_folder_named:,} one-shots routed to the category their folder names")
     log(f"Homes: {len(t.homes):,} samples routed; {t.n_multi:,} multi-candidate, "
         f"{t.n_conflict:,} source-conflicts resolved by support+CLAP; "
         f"{t.n_keys:,} keys kept out of {'/'.join(sorted(KEYS_EXCLUDE))} "
@@ -369,6 +371,7 @@ class _Route:
     n_phrases: int = 0
     n_chord_stabs: int = 0
     n_named_drums: int = 0
+    n_folder_named: int = 0
 
     def misfiled_in(self, r) -> set:
         """The categories r is rated (or detected) Misfiled in."""
@@ -727,8 +730,15 @@ def _keys_named(t: _Route, row: _Row) -> bool:
 
 
 def _stabs_named(t: _Route, row: _Row) -> bool:
-    """STABS holds named stabs only: Sononym's stab label alone isn't enough."""
+    """STABS holds named stabs only (by their name, or a folder that says chords or stabs): Sononym's
+    stab label alone isn't enough."""
     if "STABS" in row.cand and not stab_named(row.fn):
+        if folder_kind(row.r.rel_path or library_rel(row.r.path or "")) == "chord":
+            if (row.r.duration_s or 0) > STAB_MAX_S and "PADS" in t.part:    # (a chord that long is a pad)
+                left = row.cand - {"STABS"}
+                row.cand = t.say.veto("stabs_named", row.cand, left or {"PADS"})
+                row.ab_cats = row.ab_cats if left else row.ab_cats | {"PADS"}
+            return False
         row.cand = t.say.veto("stabs_named", row.cand, row.cand - {"STABS"})
         if not row.cand:
             t.say("stabs_named", None, ["STABS"])
@@ -746,6 +756,23 @@ def _stab(t: _Route, row: _Row) -> bool:
         row.cand = t.say.force("stab", (row.cand - STAB_CHORD_FROM) | {"STABS"}, {"STABS"})
         row.ab_cats = row.ab_cats | {"STABS"}                    # counts as one vote
         t.n_chord_stabs += 1
+    return False
+
+
+def _folder_named(t: _Route, row: _Row) -> bool:
+    """A folder that names one kind of sound (Bass, Chords, Vocals) and rules out the category the
+    votes give goes to the one it names: listening would refuse the file where the votes put it, and
+    a bass never offered to SUB goes nowhere."""
+    if not row.oneshot or row.dn_took or row.scr or row.trn_named or not row.cand:
+        return False
+    r = row.r
+    rel = r.rel_path or library_rel(r.path or "")
+    name = re.sub(r"([a-z])([A-Z])", r"\1 \2", os.path.splitext(row.fn)[0].replace("_", " "))
+    got = named_home(_most_voted(t, row), rel, name, r.duration_s)
+    if got in t.part and got not in t.misfiled_in(r):
+        row.cand = t.say.force("folder_named", {got})
+        row.ab_cats = row.ab_cats | {got}
+        t.n_folder_named += 1
     return False
 
 
@@ -772,6 +799,12 @@ def _reserved(t: _Route, row: _Row) -> bool:
     return False
 
 
+def _most_voted(t: _Route, row: _Row) -> str:
+    """The candidate with the most votes, a tie broken by the closest CLAP anchor."""
+    v = t.emb_n[t.id2row[row.r.id]]
+    return max(row.cand, key=lambda c: ((c in row.son_cats) + (c in row.ab_cats), float(v @ t.anchors[c]), c))
+
+
 def _votes(t: _Route, row: _Row) -> bool:
     """The home: the candidate with the most votes (Sononym's and the tags', one each), a tie
     broken by the closest CLAP anchor."""
@@ -785,8 +818,7 @@ def _votes(t: _Route, row: _Row) -> bool:
         t.n_multi += 1
         if son_cats and ab_cats and son_cats != ab_cats:
             t.n_conflict += 1
-    v = t.emb_n[t.id2row[r.id]]
-    t.homes[r.id] = max(cand, key=lambda c: (sup[c], float(v @ t.anchors[c]), c))
+    t.homes[r.id] = _most_voted(t, row)
     t.say.home(t.homes[r.id], sup)
     return True
 
@@ -802,6 +834,7 @@ _STEP_OF: dict[str, tuple[Callable[[_Route, _Row], bool], ...]] = {
     "fx_drum_leak": (_fx_drum_leak,), "fx_folder": (_fx_folder,), "keys": (_keys,),
     "scratch": (_scratch,), "fx_transition": (_fx_transition,), "perc_source": (_perc_source,),
     "keys_named": (_keys_named,), "stabs_named": (_stabs_named,), "stab": (_stab,),
+    "folder_named": (_folder_named,),
     "misfiled": (_misfiled,), "reserved": (_reserved,), "votes": (_votes,),
 }
 
