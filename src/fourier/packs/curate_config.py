@@ -1470,6 +1470,12 @@ NAME_RESERVED = _setting("NAME_RESERVED", [],
 NEVER_IN = _setting("NEVER_IN", {},
     "What a category never takes, {category: regex}, read on the library path with Live's tags "
     "after it in brackets, or * for every category. A Keep there still wins.")
+# ...and files no category picks, such as every copy of a recording you didn't like. Unlike NEVER_IN's "*" it only
+# acts when files are picked: they keep the category routing gives them, so your ratings of them teach as before.
+NEVER_PICK = _setting("NEVER_PICK", _re.compile(_NEVER, _re.I),
+    "Files never picked (a regex on the library path), which still count wherever your ratings do. A Keep there still wins.")
+if NEVER_PICK.search(""):       # (an empty regex, or a stray "|" in a long one)
+    raise _ConfigError("NEVER_PICK: it matches every file")
 if _unknown := sorted(set(NEVER_IN) - {*CATEGORIES, "*"}):
     raise _ConfigError(f"NEVER_IN: no category {', '.join(map(str, _unknown))}")
 if _unknown := sorted({str(c) for _rule in PACK_MOST for _own in _rule[2:] for c in _own} - set(CATEGORIES)):
