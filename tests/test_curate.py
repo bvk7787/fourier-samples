@@ -1,4 +1,5 @@
 """Unit tests for the taxonomy curation logic (fourier.packs.curate)."""
+import re
 from types import SimpleNamespace
 
 import numpy as np
@@ -493,3 +494,11 @@ def test_near_duplicate_loops_at_different_tempos_both_stay():
     assert copies._prune_near_dups(rec, emb, 0.99, apart=copies._tempo_apart)[1] == 0
     rec[1]["bpm"] = 121.0                                                   # one tempo folder
     assert copies._prune_near_dups(rec, emb, 0.99, apart=copies._tempo_apart)[1] == 1
+
+
+def test_a_favored_pack_is_favored_in_the_melodic_categories_only(monkeypatch):
+    from fourier.packs.curate import gate
+    monkeypatch.setattr(gate, "FAVORED_SOURCES", re.compile("acme", re.I))
+    r = _row(id=1, filename="Qzv 881.wav", rel_path="Acme/Qzv/Qzv 881.wav", path="/l/Acme/Qzv/Qzv 881.wav")
+    fav = {c: gate._mkrec(r, "Qzv", r.rel_path, c, None, {1: 0})["fav"] for c in ("SYNTH", "PADS", "PHRASES", "PIANO", "KICKS", "PERC", "DRUMLOOPS", "FX")}
+    assert fav == dict(SYNTH=1, PADS=1, PHRASES=1, PIANO=1, KICKS=0, PERC=0, DRUMLOOPS=0, FX=0)

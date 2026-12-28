@@ -33,6 +33,7 @@ change the CLI or the config).
 
 ### Changed
 
+- **`sources.favor` (`FAVORED_SOURCES`) nudges the melodic categories only** (the note categories, VOX and PHRASES). A pack you like for its synths no longer gets a head start in the drums.
 - **Sounds that were lost before they were heard.** Shakers, tambourines, cabasas and maracas named so, or in a folder named so, go to PERC (HATS took them, then refused them by ear), where they get 15% of the places at most. A bass, chord, drum or vocal the classifiers file as something its folder rules out is offered to the category the folder names. A keyboard whose name gives its one note is no phrase, however much it wobbles, nor is an acoustic instrument's. Clipping alone no longer keeps a drum loop out. A drum loop nothing gives a tempo takes the one its length makes, when its hits sit on the 16ths of whole bars. And `KIT_ACOUSTIC_SHARE`, a rule for an overlay's `advanced:` table, keeps a least share of a drum category for acoustic kit packs. docs/curation.md.
 - **A sound with no one pitch keeps its own.** A bell or a metal hit gives two pitch readings two different notes; the build tuned it by one, and verify, reading the other, then stopped the build. It now asks for the second reading first and leaves such a sound untuned.
 - **An MPC program kit's open hat rides in an open-hat folder,** where it could land among closed ones that sounded closer and stop the build at verify. With no open-hat folder it's left out, and `fourier why` says so.

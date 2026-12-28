@@ -10,7 +10,7 @@ into the settings it stands for (docs/design-history.md, "How it became configur
                                                 # the budgets down), fixed, auto, "5GB"
     vendors = "auto"                            # auto (each library's layout) | first-folder
     [sources]
-    favor = ["classic breaks", "(?:^|/)my kits/"]   # regexes on the file path
+    favor = ["acme synths", "(?:^|/)my pads/"]      # regexes on the file path (melodic categories)
     home = { "one-shot drums" = "KICKS" }           # pack -> its only category
     vendor_max = 0.4
 
@@ -392,7 +392,8 @@ def vendors(value, known) -> dict:
 
 @knob("sources")
 def sources(value, known) -> dict:
-    """favor: regexes on the file path (their files are nudged toward selection); home:
+    """favor: regexes on the file path (their files are nudged toward selection in the melodic
+    categories: notes, VOX and PHRASES); home:
     {pack: CATEGORY}, a pack whose every file has one home; vendor_max: the most of a
     category one vendor may supply (0 to 1)."""
     if not isinstance(value, dict):
@@ -460,7 +461,7 @@ PLAIN_HELP = {
              'size = "4GB"'),
     "vendors": ("How Fourier tells which sample maker a file comes from, so no one maker fills a "
                 'category: "auto" works it out from your folders.', 'vendors = "auto"'),
-    "sources": ("Favor some packs, send a whole pack to one category, or change how much of a "
+    "sources": ("Favor some packs in the melodic categories, send a whole pack to one category, or change how much of a "
                 "category one maker may supply (0 to 1).",
                 'sources = { favor = ["Acme"], home = { "Acme Pads" = "PADS" }, vendor_max = 0.5 }'),
 }

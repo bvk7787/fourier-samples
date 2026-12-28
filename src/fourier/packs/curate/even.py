@@ -23,7 +23,7 @@ from heapq import heapify, heappop, heappush
 import numpy as np
 
 from ..curate_config import CATEGORIES, KIT_ACOUSTIC_SHARE, SHAKEN_SHARE, UNUSUAL_SHARE, VENDOR_MAX_SHARE
-from .families import FAVOR_WEIGHT, LEAN_WEIGHT, NEAR_DUP_COS, QUAL_WEIGHT, _fill, _limit_threads
+from .families import LEAN_WEIGHT, NEAR_DUP_COS, QUAL_WEIGHT, _fill, _limit_threads
 from .notes import _pack_key2, _rating_rank, _stays, _tie
 
 FOLDER_SEEN = 40        # the most files of one source folder that count as sounds to be near
@@ -34,9 +34,9 @@ _BATCH = 64
 
 
 def _nudge(d) -> float:
-    """What a pick's gain is raised by, as families._medoid_cost lowers its cost."""
-    return (0.03 * ((d.get("sup") or 1) - 1) + QUAL_WEIGHT * (d.get("qual") or 0.0) + FAVOR_WEIGHT * (d.get("fav") or 0)
-            - LEAN_WEIGHT * _tie(d))
+    """What a pick's gain is raised by, as families._medoid_cost lowers its cost (FAVORED_SOURCES never
+    counts in a drum category)."""
+    return 0.03 * ((d.get("sup") or 1) - 1) + QUAL_WEIGHT * (d.get("qual") or 0.0) - LEAN_WEIGHT * _tie(d)
 
 
 def _own(d) -> bool:

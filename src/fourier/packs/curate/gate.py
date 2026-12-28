@@ -30,6 +30,7 @@ from ...places import library_rel
 from ...metadata import resolve as _resolve   # which source each value the build uses came from
 from .. import patches, why_log
 from .. import vendors as _vendors
+from ..naming import MELODIC_CATS
 from ..rules import (
     has_any_tag, pack_of, is_nameable_vendor, as_list, canonical_of, is_wave,
     is_long_wavetable, is_fx_transition, wave_source, hat_seconds, acoustic_tagged,
@@ -404,7 +405,7 @@ def _mkrec(r, pack, rel, category, support, id2row):
         sup=(support.get((r.id, category), 1) if support else 1),
         ab=as_list(r.ableton_tags),
         labels=sorted(canonical_of(r)),
-        fav=(1 if FAVORED_SOURCES.search(r.path or "") else 0),
+        fav=int((category in MELODIC_CATS or category == "PHRASES") and bool(FAVORED_SOURCES.search(r.path or ""))),
         row=id2row[r.id],
     )
     if category in RETUNE_CATS:
