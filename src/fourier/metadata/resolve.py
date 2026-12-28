@@ -38,7 +38,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from ..packs.tempo import _length_tempo, _resolve_tempo
+from ..packs import extra_hit
+from ..packs.tempo import _filename_tempos, _length_tempo, _resolve_tempo
 
 SONONYM = "sononym"
 AUDIO = "fourier:audio"
@@ -55,7 +56,7 @@ SAID_BY = {SONONYM: "Sononym", AUDIO: "Fourier's own analysis", NAME: "its name"
            CHUNK: "the WAV's root note"}
 
 # curation's tempo chain names its steps as the manifest's bpm_src does; their sources
-_CHAIN = {"name": NAME, "librosa": AUDIO, "folder": FOLDER, "rex": REX, "length": AUDIO}
+_CHAIN = {"name": NAME, "librosa": AUDIO, "folder": FOLDER, "rex": REX, "length": AUDIO, "cut": AUDIO}
 # curation's retune names where a root came from (root_src); their sources
 _ROOT_SRC = {"name": NAME, "pyin": AUDIO, "chunk": CHUNK}
 
@@ -107,10 +108,21 @@ def tempo_source(chain_src: str | None) -> str | None:
 def loop_tempo(r, by_length=False) -> tuple[Reading, str | None]:
     """(the tempo a loop is filed at, as Reading, and the chain's own step name, which the
     manifest records as bpm_src): curation's chain. by_length (drum loops): one the chain gives
-    no tempo takes its length's, when its hits agree ("length")."""
+    no tempo takes its length's, when its hits agree ("length"). A pack's whose loops may run a hit past
+    the bar (EXTRA_HIT_RE), when no name, folder or REX2 file states its tempo, takes it from its hits
+    alone ("cut"): the analyzers read the whole file."""
     bpm, src = _resolve_tempo(getattr(r, "filename", None), getattr(r, "duration_s", None),
                               getattr(r, "bpm", None), getattr(r, "tempo_bpm", None),
                               path=getattr(r, "path", None), rex_bpm=getattr(r, "rex_bpm", None))
+    if by_length and extra_hit.named(getattr(r, "path", None)):
+        stated = [v for v, explicit in _filename_tempos(r.filename) if explicit] if src == "name" else \
+            [getattr(r, "rex_bpm", None)] if src == "rex" else [bpm] if src == "folder" else []
+        if bpm not in stated:                       # (one snapped to the length may hold the extra hit)
+            cut = extra_hit.loop_cut(r.path)
+            if cut:
+                return Reading(round(240.0 * cut[1] / cut[0], 2), tempo_source("cut")), "cut"
+            if not (stated and any(stated)):
+                return Reading(), None
     if bpm is None and by_length:
         bpm = _length_tempo(getattr(r, "path", None))
         src = "length" if bpm is not None else None

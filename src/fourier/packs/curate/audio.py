@@ -399,6 +399,8 @@ def _own_cuts(src, seconds, said) -> dict:
         return {}
     if not rate:
         return {}
+    if said.get("cut_s"):                   # (cut at its last bar: what lay past it is gone)
+        points = [p for p in points if p / rate < said["cut_s"]]
     lead, turn = (said.get("trim_ms") or 0.0) / 1000, (said.get("rotate_ms") or 0.0) / 1000
     out = [0.0]
     for t in sorted((p / rate - turn) % seconds if turn else p / rate - lead for p in points):

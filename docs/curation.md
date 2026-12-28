@@ -240,6 +240,12 @@ pack you haven't rated yet.
 
 `DRIVEN_RE`, a library rule, names packs whose clipping is their sound, like 8-bit samples. It never counts against them.
 
+`EXTRA_HIT_RE`, a library rule, names packs whose loops were cut out of a longer recording at its silences, like
+pieces of a sample CD. Many of those run one hit past their last bar, so they don't loop. A drum loop of such a pack
+is cut where it starts over: a hit in its last half beat that sounds like the first, a whole number of bars in by the
+other hits. One whose hits make no 1, 2, 4 or 8 bars is left out (`no_tempo`), unless its name or folder states its
+tempo. Your files aren't changed.
+
 **Melodic sounds**: good ones differ from each other, so nothing ranks them by how typical they sound.
 
 - Only the wrong kind goes: by name first, then by Live's tag with the ear's say. SUB takes a sound that

@@ -105,6 +105,10 @@ SLOW_LOOP_SHARE = _setting("SLOW_LOOP_SHARE", 0.0,
 # Packs whose clipping is their sound (8-bit samples, a drum machine through a desk): it never leaves them out.
 DRIVEN_RE = _setting("DRIVEN_RE", _re.compile(_NEVER, _re.I),
     "Packs whose clipping is their sound (a regex on the library path): it never counts against them.")
+# Packs whose loops were cut out of a longer recording at its silences, so many run one hit past their last bar
+# (packs/extra_hit.py): a drum loop of theirs is cut there, and left out when no whole number of bars is found.
+EXTRA_HIT_RE = _setting("EXTRA_HIT_RE", _re.compile(_NEVER, _re.I),
+    "Packs whose loops may run one hit past the bar (a regex on the library path): each is cut to whole bars.")
 # The most files some packs may give, all categories together (curate/listen.py), each category its share by its
 # budget: [(regex on the library path, files)]. For a pack you haven't rated yet.
 PACK_MOST = _setting("PACK_MOST", [],

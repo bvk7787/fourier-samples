@@ -242,9 +242,12 @@ def explain_row(r, route=None, manifest=None, store_path=None, live=True, why_do
     if is_loop_row(r):
         from ..metadata.resolve import loop_tempo
         got, _chain = loop_tempo(r, by_length=bool(route) and route[1] == "DRUMLOOPS")
-        bpm = got.value
-        bars = int(round(bpm * r.duration_s / 240.0)) if bpm and r.duration_s else None
-        beats = int(round(bpm * r.duration_s / 60.0)) if bpm and r.duration_s else None
+        bpm, long = got.value, r.duration_s
+        if _chain == "cut":
+            from .extra_hit import loop_cut
+            long = (loop_cut(r.path) or (long,))[0]
+        bars = int(round(bpm * long / 240.0)) if bpm and long else None
+        beats = int(round(bpm * long / 60.0)) if bpm and long else None
         w.tempo = (bpm, got.source, r.tempo_bpm or getattr(r, "bpm", None), bars, beats)
     if readings is not None:
         from ..metadata.resolve import differences

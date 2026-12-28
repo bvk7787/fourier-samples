@@ -28,7 +28,7 @@ from ..curate_config import (
 from ..limits import DUR_CAP_SLACK_S   # (verify's too)
 from ...places import library_rel
 from ...metadata import resolve as _resolve   # which source each value the build uses came from
-from .. import patches, why_log
+from .. import extra_hit, patches, why_log
 from .. import vendors as _vendors
 from ..naming import MELODIC_CATS
 from ..rules import (
@@ -373,6 +373,8 @@ def _mkrec(r, pack, rel, category, support, id2row):
     if CATEGORIES.get(category, {}).get("kind") == "loop":
         _bpm, _bsrc = _resolve.loop_tempo(r, by_length=bool(CATEGORIES[category].get("require_tempo")))
         _bpm = _bpm.value
+        _cut = extra_hit.loop_cut(r.path) if _bsrc == "cut" else None
+        _long = _cut[0] if _cut else r.duration_s
         _fold = _fold_tempo(_bpm, CATEGORIES[category].get("tempo_fold"))
         _nf = CATEGORIES[category].get("no_fold")
         if _nf and _bpm and _fold and _fold > _bpm and _nf.search(rel) and not FOLD_ANYWAY_RE.search(rel):
@@ -387,10 +389,10 @@ def _mkrec(r, pack, rel, category, support, id2row):
             # jungle / dnb / breaks path (86 -> 172)
             _fold = _bpm
         _fold = _fold_in_range(_bpm, _fold)
-        if not _fold_keeps_beats(r.duration_s, _bpm, _fold):
+        if not _fold_keeps_beats(_long, _bpm, _fold):
             _fold = _bpm                  # halving an odd beat count leaves half a beat over
     else:
-        _fold = None
+        _fold = _cut = None
         _bpm, _bsrc = _resolve.oneshot_tempo(r).value, None
     d = dict(
         id=r.id, path=r.path, fhash=r.file_hash, pack=pack, fmt=(r.file_format or "").lower(),
@@ -409,6 +411,8 @@ def _mkrec(r, pack, rel, category, support, id2row):
         fav=int((category in MELODIC_CATS or category == "PHRASES") and bool(FAVORED_SOURCES.search(r.path or ""))),
         row=id2row[r.id],
     )
+    if _cut and r.duration_s and _cut[0] < r.duration_s - 1e-3:
+        d["cut_s"] = _cut[0]                # what the loop runs past its last bar goes at export
     if category in RETUNE_CATS:
         d["name_pc"] = _name_root_pc(r.filename)
         d["retune"], d["root_src"] = _retune_shift(category, r.filename, tune)
