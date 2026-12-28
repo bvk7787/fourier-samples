@@ -200,3 +200,31 @@ def test_a_style_that_cant_work_stops_at_the_config(tmp_path, value, says):
     else:
         r = _config(tmp_path, value, "import fourier.packs.curate_config")
         assert r.returncode and "LOOP_STYLES" in r.stderr and says in r.stderr
+
+
+# --- how a category divides over its bands ------------------------------------------------------------------
+
+def _shares_of(tmp_path, value, code="print(json.dumps({c: C[c]['band_share'] for c in ('PHRASES', 'FX')}))"):
+    import json
+    settings.write_resolved(tmp_path / "r.json", {"curate_config.BAND_SHARES": value})
+    r = subprocess.run([sys.executable, "-c", f"import json\nfrom fourier.packs.curate_config import CATEGORIES as C\n{code}"],
+                       capture_output=True, text=True, env={**os.environ, settings.ENV: str(tmp_path / "r.json")})
+    return json.loads(r.stdout) if not r.returncode else r.stderr
+
+
+def test_a_library_sets_how_a_category_divides_over_its_bands(tmp_path):
+    from fourier.packs.curate_config import FX_BAND_SHARE
+    got = _shares_of(tmp_path, {"PHRASES": {"acid": 50, "bass": 100, "chords": 140, "lead": 150, "live": 40}})
+    assert got["PHRASES"] == pytest.approx({"acid": 50 / 480, "bass": 100 / 480, "chords": 140 / 480, "lead": 150 / 480, "live": 40 / 480})
+    assert got["FX"] == FX_BAND_SHARE
+    part = _shares_of(tmp_path, {"FX": {"sweep": 1, "noise": 1}})["FX"]             # the two share what they had
+    assert part["sweep"] == part["noise"] == pytest.approx(0.11) and part["riser"] == pytest.approx(0.15)
+    assert sum(part.values()) == pytest.approx(1)
+
+
+@pytest.mark.parametrize("value, says", [({"KICKS": {"x": 1}}, "KICKS has no band shares"), ({"FX": {"swoop": 1, "riser": 1}}, "more of riser"),
+                                         ({"FX": {"riser": 1, "sweep": 0}}, "above 0"), ({"FX": {"riser": 1, "sweep": float("inf")}}, "above 0"),
+                                         ({"PHRASES": {"live": 5}}, "two or more"), ({"FX": 3}, "two or more")])
+def test_band_shares_that_cant_work_stop_at_the_config(tmp_path, value, says):
+    err = _shares_of(tmp_path, value)
+    assert "BAND_SHARES" in err and says in err
