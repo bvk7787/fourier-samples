@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re as _re
 
+from ..metadata.names import KICK_WORD, TOM_WORD as _TOM_WORD, tom_beside as _tom_beside
 from ..settings import ConfigError as _ConfigError
 from ..settings import for_module as _for_module
 
@@ -650,21 +651,23 @@ DRUMLOOP_BREAK_MIN = 0.30
 # the drum loops' harmonicity gate: a loop more tonal than this is a phrase, not a drum loop
 # (lo-fi drums under a chord, or filtered, read more tonal: hiphop-lofi raises it)
 DRUMLOOP_HAR_MAX = 0.68
+_HAT_WORD = r"(?<![a-z])hat|hi-?hat|(?<![a-z])(?:hh|ch|oh)(?![a-z])"
+_CLAP_WORD = r"clap|(?<![a-z])cp(?![a-z])|snap"
 CATEGORIES = _tax.with_taxonomy({   # kind and labels: config/taxonomy.yaml
     "KICKS":  dict(phrases=KICK_PHRASES,
-                   noise=r"(^sd[ _-]|snare|snr|clap|\bhat\b|^(?:lt|mt|ht)[._ -]|\btoms?\b|low tune)"),
+                   noise=rf"(^sd[ _-]|snare|snr|clap|\bhat\b|^(?:lt|mt|ht)[._ -]|{_tom_beside(KICK_WORD)}|low tune)"),
     "SNARES": dict(phrases=SNARE_PHRASES,
                    # rim shots get folders of their own, and about an eighth of the files
                    band="snare", band_share={"snare": 0.88, "rim": 0.12}, band_whole=("snare",),
                    noise=r"(^bd[ _-]|kick|\bhat\b|hi.?hat|cymbal|\bride\b|^oh[ _]|^ch[ _])"),
     "HATS":   dict(phrases=HAT_PHRASES, band="hat",
-                   noise=r"(^bd[ _-]|kick|snare|\bsnr\b|\bclap\b|\btom\b|cymbal|crash)"),
+                   noise=rf"(^bd[ _-]|kick|snare|\bsnr\b|\bclap\b|{_tom_beside(_HAT_WORD)}|cymbal|crash)"),
     "SUB":    dict(phrases=SUB_PHRASES,
                    noise=r"(?!x)x", kmax=40,),
     "SYNTH":  dict(phrases=SYNTH_PHRASES,
                    noise=r"(?!x)x", kmax=48,),
     "CLAPS":  dict(phrases=CLAP_PHRASES,
-                   noise=r"(kick|snare|\bhat\b|\btom\b)"),
+                   noise=rf"(kick|snare|\bhat\b|{_tom_beside(_CLAP_WORD)})"),
     "TOMS":   dict(phrases=TOM_PHRASES,
                    noise=r"(kick|snare|\bhat\b|\bclap\b|cymbal)"),
     "PERC":   dict(phrases=PERC_PHRASES, noise=r"(?!x)x"),
@@ -1194,7 +1197,7 @@ DRUM_NAME_RULES = [
     (_re.compile(r"(?<![a-z])(?:clap|claps|handclap|snaps?|finger ?snaps?)(?![a-z])", _re.I), "CLAPS"),
     (_re.compile(r"hi-?hats?|hihats?|(?<![a-z])hats?(?![a-z])"
                  r"|(?<![a-z])(?:hh|ch)" + _ABBR_END + r"|(?<![a-z+])(?-i:OH|oh)" + _ABBR_END, _re.I), "HATS"),
-    (_re.compile(r"(?<![A-Za-z])(?:Tom|tom|Toms|toms)(?![a-z])"), "TOMS"),
+    (_re.compile(_TOM_WORD), "TOMS"),
     (_re.compile(r"cymbal|(?<![a-z])(?:crash|ride|splash|china)(?![a-z])|(?<![a-z])(?:cy|cymbs?)" + _ABBR_END
                  + r"|(?-i:(?<=[a-z])Cymb)", _re.I), "CYMBALS"),
     (_re.compile(r"(?<![a-z])(?:conga|bongo|cowbell|clave|woodblock|timbale|agogo|cabasa|maraca|shaker|tambourine|tamborine"
