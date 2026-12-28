@@ -13,6 +13,7 @@ change the CLI or the config).
 
 ### Added
 
+- **`SLOW_LOOP_SHARE` keeps a least share of the drum loops for the ones under 110 BPM.** A library rule. Room follows your ratings by tempo, and ratings of breaks left slow grooves almost none. [Curation](docs/curation.md)
 - **`NEAR_COPY_COS` takes one of a drum machine's near copies.** A library rule, `{KICKS: 0.95}`: a new hit that sounds that close to a pick stays out when both are of one machine or one pack. `NEAR_COPY_MACHINES_EXTRA` names more machines. [Curation](docs/curation.md)
 - **`parts` shares an added category out by kind:** a list of `{match, keys, most}` in its `engine` table, which takes a kind's patches at more than one key and sets the most of a kind. [Adding a category](docs/curation.md#adding-a-category)
 - **Fourier listens before it picks.** A build used to spread its picks over everything a name or a tag let in. Now two small models, taught by your own library's clearly named files, hear every candidate. Drum hits: the surest come first and doubtful ones only fill. Basses, synths, stabs, pads, keys and acoustic sounds: the wrong kind goes, each patch gets one file instead of one a key, and basses and synths that move come before ones that sit still. A folder that names a kind of sound (Bass, Chords, Percussion) is believed over a file's name or tag. Loops and phrases stay out of SYNTH, and a kick with another drum in it is taken last. Rim shots get folders of their own in SNARES, and electric pianos, organs and clavs in PIANO. `fourier why` gives the reason for every file left out. A library too small to teach the models builds as before, and nothing is shipped or shared. docs/curation.md, "Listening".
@@ -71,6 +72,7 @@ change the CLI or the config).
 
 ### Fixed
 
+- **A drum category over its budget gives up the hits you'd rate 4 or 3 last.** A rebuild gave places to the previous build's hits without looking at those ratings first.
 - **Kicks, hats and claps from a drum machine called TOM are no longer taken for toms.** The noise words of those categories, and a kit's kick, matched "tom" in any case; now TOM in capitals counts only after a size ("LOW TOM 3") or when the name doesn't say the category's own drum. "Tom" beside a number or an underscore ("Kick_Tom_01") counts too, as in the drum names; it used to slip by. And `fourier why` gives the reason for every file a noise word turns away.
 - **Loops filed a few BPM off.** A folder's decimal tempo ("Zorbl 166.5") counts now, as a file name's does. An analyzer's guess 3 to 4% off on a one-bar loop is snapped to the loop's length like any other; it used to stay, and `verify` stopped the build when such a loop was picked.
 - **A bank or patch number after a D minor is no chord:** "707 Dm1 Cabasa" read as a D minor chord, so a tonal file named so was retuned 2 semitones down by its name, with no pitch check. A minor chord's number is 6, 7, 9, 11 or 13; any other after the m is a bank or patch number.

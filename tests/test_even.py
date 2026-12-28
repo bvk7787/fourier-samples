@@ -279,3 +279,24 @@ def test_a_repicked_category_forgets_which_ratings_it_followed(monkeypatch):
     assert sticky._previous_ratings("DRUMLOOPS")["ratings"] == "x"
     monkeypatch.setenv("FOURIER_REPICK", "DRUMLOOPS")
     assert sticky._previous_ratings("DRUMLOOPS") == {}
+
+
+def test_a_hit_rated_3_goes_before_one_you_would_rate_4():
+    rec, emb = sounds([(40, "Acme", {}), (80, "Northwind", {}), (40, "Qzv", {})])
+    for d in rec[:120]:
+        d.update(incumbent=True, lean=int(d["id"] >= 40), level="good" if d["id"] < 40 else None)
+    V.spread("KICKS", rec, emb, draw, 60)
+    got = {d["id"] for d in taken(rec, 60)}
+    assert set(range(40)) <= got and all(40 <= i < 120 for i in got - set(range(40)))
+
+
+def test_a_category_over_its_budget_gives_up_no_hit_you_would_rate_4():
+    def build(liked=()):
+        rec, emb = sounds([(30, v, {}) for v in ("Acme", "Northwind", "Qzv")])
+        for d in rec:
+            d.update(incumbent=d["id"] < 44, lean=int(d["id"] in liked))
+        V.spread("KICKS", rec, emb, draw, 40)
+        assert all(d["incumbent"] for d in taken(rec))
+        return {d["id"] for d in taken(rec)}
+    dropped = set(range(44)) - build()
+    assert len(dropped) == 4 and dropped <= build(dropped)          # the ones it gave up, had you liked them

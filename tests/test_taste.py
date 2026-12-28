@@ -388,3 +388,74 @@ def test_many_unlikely_loops_dont_add_up_to_a_range_you_like():
     assert weigh(fast, "chance") > 0.8 and 0.15 < weigh(slow, "chance") < 0.4
     # a likely loop counts for more than its chance says beside an unlikely one
     assert weigh(fast, "weight") / weigh(slow, "weight") > 1.4 * weigh(fast, "chance") / weigh(slow, "chance")
+
+
+def _loops(slow_held=0, n_slow=120, n_fast=600):
+    """Loops of forty packs, the slow ones unlikely to be liked; `slow_held` of them in the previous build."""
+    recs = [dict(id=i, row=i, path=f"/l/Acme/Qzv {i % 40}/loop {i}.wav", vendor="Acme", band="full", clip=0, qual=0.0, sup=1,
+                 bpm=(82.0 if i % 2 else 97.0) if i < n_slow else 170.0, bpm_fold=None, weight=0.05 if i < n_slow else 0.8, chance=0.5) for i in range(n_slow + n_fast)]
+    for r in recs[:slow_held]:
+        r["incumbent"] = True
+    return recs
+
+
+def _shares(monkeypatch, share, change=None, **k):
+    from collections import Counter
+    from types import SimpleNamespace
+
+    from fourier.packs.curate import category as K
+    from fourier.packs.curate_config import CATEGORIES
+    monkeypatch.setattr(K, "SLOW_LOOP_SHARE", share)
+    recs = _loops(**k)
+    if change:
+        change(recs)
+    b = SimpleNamespace(cfg=CATEGORIES["DRUMLOOPS"], rec=recs, emb_n=np.eye(len(recs), 64, dtype=np.float32) + 0.01, budget=200, f=None, alloc_floor=6,
+                        why={}, stats={}, category="DRUMLOOPS", log=lambda s: None, over_pack=set())
+    K._share_room(b, lambda idx: 6)
+    got = Counter()
+    for (_band, z), places in b.shares.items():
+        got["slow" if all((r["bpm"] or 999) <= 110 for r in recs if r.get("zone") == (_band, z)) else "fast"] += places
+    return got, b.shares
+
+
+def test_slow_loops_have_a_least_share_whatever_your_ratings_say(monkeypatch):
+    """Ratings of breaks leave a dub groove almost no room (SLOW_LOOP_SHARE)."""
+    before, _ = _shares(monkeypatch, 0.0)
+    got, _ = _shares(monkeypatch, 0.25)
+    assert before["slow"] < 20 and got == dict(slow=50, fast=150)
+    assert _shares(monkeypatch, 0.5)[0]["slow"] == 100 and _shares(monkeypatch, 0.9)[0]["slow"] == 120      # never more than there are
+
+
+def test_the_last_builds_slow_loops_keep_their_ranges_places(monkeypatch):
+    def held(recs):
+        for r in [r for r in recs if r["bpm"] == 97.0][:44] + [r for r in recs if r["bpm"] == 82.0][:6]:
+            r["incumbent"] = True
+    of = lambda shares: sorted(n for (_b, z), n in shares.items() if n < 100)  # noqa: E731
+    assert of(_shares(monkeypatch, 0.25, change=held)[1]) == [6, 44] and of(_shares(monkeypatch, 0.25)[1]) == [25, 25]
+
+    def keeps(recs):                            # eight you keep in the range that had six places
+        held(recs)
+        for r in [r for r in recs if r["bpm"] == 82.0][-8:]:
+            r["pin"] = True
+    assert min(of(_shares(monkeypatch, 0.25, change=keeps)[1])) >= 8
+
+
+def test_a_slow_share_stands_a_loop_with_no_tempo_and_never_passes_the_budget(monkeypatch):
+    def odd(recs):
+        recs[-1].update(bpm=None, pin=True)
+        recs[1]["bpm"] = 109.0
+    got, zones = _shares(monkeypatch, 0.25, change=odd)
+    assert sum(zones.values()) == 200 and got["slow"] >= 50
+    for share in (0.65, 1.0, 25):
+        assert sum(_shares(monkeypatch, share)[1].values()) == 200
+
+
+def test_a_slow_share_set_later_takes_effect_and_then_moves_nothing(monkeypatch, tmp_path):
+    lib = _Library(monkeypatch, tmp_path, 0, True)
+    bpm = {p: r.get("bpm_fold") or r["bpm"] for p, r in zip(lib.paths, lib.rec)}
+    slow = lambda doc: sum((bpm[p] or 999) < 110 for p in _srcs(doc))  # noqa: E731
+    first = lib.build(lib.build(stars=[]))
+    monkeypatch.setattr(lib.category, "SLOW_LOOP_SHARE", 0.4)
+    then = lib.build(first)
+    assert not lib.b.settled and slow(then) >= 0.39 * 480 > 2 * slow(first)
+    assert _srcs(lib.build(then)) == _srcs(then) and lib.b.settled

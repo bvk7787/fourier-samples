@@ -60,6 +60,7 @@ SETTABLE: dict[str, str] = {
     "curate_config.KIT_ACOUSTIC_SHARE": "library",
     "curate_config.NEAR_COPY_COS": "library",
     "curate_config.NEAR_COPY_MACHINES_EXTRA": "library",
+    "curate_config.SLOW_LOOP_SHARE": "library",
     "curate_config.UNUSUAL_SHARE": "library",
     "curate_config.TEMPO_BANDS": "tempo",
     "curate_config.TEMPO_FOLD": "tempo",
