@@ -47,7 +47,7 @@ from .notes import (
     _check_detected_roots, _check_name_pitches, _fill_roots, _folder_number_roots,
     _folder_played_note, _gather_sets, _number_items, _number_root, _one_note_per_c_checked,
     _one_note_per_c_picked, _one_per_round_robin, _renamed_detected_note, _renoted_stem, _second_opinion,
-    _retuned_stem, _stays, _tie)
+    _held, _retuned_stem, _stays, _tie)
 from .audio import (
     _clamp_rms, _export_policy, _fix_phase, _level_folder, _loop_tempo, _process_audio, read_steadiest,
     _own_cuts, _rms_db, _rotate_and_slice, _slice_fields)
@@ -580,7 +580,7 @@ def _share_room(b: _Category, band_min) -> None:
     can = {z: _open(b, m) for z, m in zones.items()}
     floor = 1 if b.f is not None else b.alloc_floor
     room, weights = {z: len(m) for z, m in can.items()}, {z: sum(rec[i]["weight"] for i in m) for z, m in zones.items()}
-    least = {z: max(floor, sum(bool(rec[i].get("pin")) for i in m)) for z, m in can.items()}
+    least = {z: max(floor, sum(bool(rec[i].get("pin")) or _held(rec[i]) for i in m)) for z, m in can.items()}
     if SLOW_LOOP_SHARE and b.f is None:
         least = _slow_least(rec, zones, can, least, {z for z in zones if z[0] in whole}, b.budget)
     b.shares = _share_ranges(room, weights, least, {z for z in zones if z[0] in whole}, b.budget)
@@ -862,10 +862,11 @@ def _places_by_range(b: _Category) -> list:
         held = count(all_, "incumbent")
         return _divide_range(total, [max(len(x), h) for x, h in zip(some, held)], held, count(all_, "pin"), 0, ceil)
     held, pins, out = count(some, "incumbent"), count(some, "pin"), [0] * len(some)
+    mine = [sum(_held(rec[i]) for i in x) for x in some]
     for z, want in b.shares.items():
         js = [j for j, c in enumerate(b.clusters) if rec[c["idxs"][0]]["zone"] == z]
         got = _divide_range(want, [len(some[j]) for j in js], [held[j] for j in js], [pins[j] for j in js],
-                            1 if b.f is not None else b.alloc_floor, ceil)
+                            1 if b.f is not None else b.alloc_floor, ceil, [mine[j] for j in js])
         for j, x in zip(js, got):
             out[j] = x
     for xs in (some, all_):

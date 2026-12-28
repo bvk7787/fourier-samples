@@ -31,6 +31,7 @@ from ..rules import pack_of
 from .families import _allocate_budget, _limit_threads, _shortlist
 from .fetch import _fetch_rows_by_id
 from .gate import _mkrec, _spread_cap
+from .notes import _held
 
 MIN_RATED, MIN_EACH = 60, 15    # rated files a category needs, and of them 3-4s and 1-2s, before this acts
 PULL = 4.0                      # a tempo, vendor or pack counts for itself once it has about this many ratings
@@ -116,7 +117,8 @@ def seat_packs(rec, emb_n, limit, whole=()):
     """{id: pack} of the pool's files left out so that no pack gives more than `limit`: its Keeps
     and the files of a band kept `whole` always stay (they can pass the limit), then its 3s, then
     the rest (its 2s last), each tempo range (`zone`) giving up the same share: the previous build's files
-    first, then its likeliest, spread by sound. How many a range keeps doesn't depend on that build."""
+    first, then its likeliest, spread by sound. How many a range keeps doesn't depend on that build, but for
+    the ones you rated 4 or 3, which stay past it."""
     packs, out = defaultdict(list), {}
     for r in rec:
         packs[_vendors.pack_key(r["path"])].append(r)
@@ -125,7 +127,7 @@ def seat_packs(rec, emb_n, limit, whole=()):
         if room < len(rs):
             some = [rs[p] for p in _shortlist(range(len(rs)), room, rs)] if room > 0 else []
             stay = {some[p]["id"] for p in _spread_cap(some, emb_n, room, ties=True)} if len(some) > room else {r["id"] for r in some}
-            stay |= {r["id"] for r in rs if r.get("settled")}       # same ratings: the last build's files all stay
+            stay |= {r["id"] for r in rs if r.get("settled") or _held(r)}     # same ratings: the last build's files all stay
             out.update({r["id"]: pack for r in rs if r["id"] not in stay})
     for pack, rs in packs.items():
         if pack is None or len(rs) <= limit:

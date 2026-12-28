@@ -32,7 +32,7 @@ from functools import lru_cache
 
 import numpy as np
 
-from .patches import DYNAMIC, VELOCITY
+from .patches import DYNAMIC, VELOCITY, own_sounds
 from .curate_config import EDITION_DUR_TOL, EDITION_SUFFIX_RE, NUMBER_NOTE_TOL, NUMBER_SET_MAJORITY, SIBLING_SETS_ONLY
 
 _VEL = re.compile(rf"^(?:{VELOCITY})$")
@@ -197,7 +197,10 @@ def edition_pairs(paths, durs=None):
 def set_key(path):
     """(source folder, name) of a multisample set whose names state a note, a velocity or a
     round robin ("Qzv Pad C3 v2", "Qzv Pad E3 v1"); numbers, takes and a processing word aside.
-    None for a name that states none of them (a series, or a set `number_sets` may find)."""
+    None for a name that states none of them (a series, or a set `number_sets` may find), and in a pack
+    whose every file is its own sound (PATCH_NAMING's "each")."""
+    if own_sounds(path):
+        return None
     toks, note, vel = _parts(path)
     if not any(n or v or _RR.match(t) for t, n, v in zip(toks, note, vel)):
         return None
@@ -209,6 +212,8 @@ def set_key(path):
 def _number_key(path):
     """((source folder, name), numbers) of a patch named with bare numbers and no note
     ("Qzv Lead 059", "Qzv-Lead-40-90"), else None."""
+    if own_sounds(path):
+        return None
     toks, note, vel = _parts(path)
     if any(note) or any(vel) or any(_RR.match(t) for t in toks):
         return None
@@ -290,7 +295,7 @@ def patch_key(path):
     letters ("Qzv Drop A 01" .. "Qzv Drop C 09": "qzv drop"); None for a series of generic hits
     ("Kick 01", "106_QZ") and names glued to a number ("Hinge07": each its own patch)."""
     k = set_key(path)
-    if k is not None:
+    if k is not None or own_sounds(path):
         return k
     toks, _note, vel = _parts(path)
     words = []

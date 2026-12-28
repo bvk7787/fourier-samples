@@ -43,7 +43,7 @@ from ...analysis.librosa_features import _MAX_DURATION_S as ANALYSIS_SECONDS
 
 from . import prompts
 from ..tempo import _bpm_named, _fold_in_range, _fold_keeps_beats, _fold_tempo, _mostly_silent, _stated_in_name
-from .notes import _name_root_pc, _pack_key2, _rating_rank, _retune_shift, _sibling_key, _stays, _tie
+from .notes import _held, _name_root_pc, _pack_key2, _rating_rank, _retune_shift, _sibling_key, _stays, _tie
 from .audio import _export_policy, _process_audio
 from .fetch import _name_override_rule, _phrase_named
 from .reach import _leans, _levels, _misfiled_index, _patch_leans, _rating_reach
@@ -124,7 +124,8 @@ def _spread_cap(recs, emb_n, cap, ties=False):
     def pick(ids, n):
         P = np.stack([emb_n[recs[p]["row"]] for p in ids])
         cost = (lambda q, centre: float(np.linalg.norm(P[q] - centre)) + LEAN_WEIGHT * _tie(recs[ids[q]])) if ties else None
-        return [ids[q] for q in _spread_keep(P, n, [_stays(recs[p]) if ties else bool(recs[p].get("incumbent")) for p in ids], cost)]
+        return [ids[q] for q in _spread_keep(P, n, [_stays(recs[p]) if ties else bool(recs[p].get("incumbent")) for p in ids], cost,
+                                             must=[_held(recs[p]) for p in ids])]
     return _by_rating(list(range(len(recs))), cap, recs, pick)
 
 
@@ -1308,9 +1309,9 @@ def _settle_pool(g: _Gate) -> None:
     # the previous build's files win the spread caps and near-dup ties (_spread_keep)
     _prev = _previous_families(category) if category else {}
     _prev_fam = {src: fam for fam, srcs in _prev.items() for src in srcs}
-    from ..ratings import leans, levels
+    from ..ratings import leans, liked_sources
     level, lean, stood = _levels(), _leans(), _stood(category) if category else set()
-    heard = {*leans(), *(p for p, n in levels().items() if n == "good")}
+    heard = {*leans(), *liked_sources()}
     for d in rec:
         d["lean"] = lean(d["path"], d.get("fhash"), d.get("dur")) if lean else None
         d["level"] = level(d["path"], d.get("fhash"), d.get("dur")) if level else None

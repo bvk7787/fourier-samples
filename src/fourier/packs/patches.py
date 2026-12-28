@@ -15,6 +15,7 @@ import os
 import re
 from collections import defaultdict
 
+from ..places import library_rel
 from .curate_config import PATCH_NAMING
 
 # a velocity or a dynamic, as a name's token (identity.py reads both from here)
@@ -112,6 +113,11 @@ def _ruled(path) -> str | None:
     return next((kind for rx, kind in _NAMING if kind != "versions" and rx.search(path)), None)
 
 
+def own_sounds(path) -> bool:
+    """Whether a library's rule says every file of a pack is its own sound ("each"). path: a source's."""
+    return bool(_NAMING) and _ruled(library_rel(path)) == "each"
+
+
 def one_version(path) -> bool:
     """Whether a library's rule says a pack's raw and processed versions of a hit are one sound (PATCH_NAMING's
     "versions"), however far the processing moved it."""
@@ -125,7 +131,7 @@ def _by_rule(path, kind, tagged) -> str:
         return stem(path).lower()
     name = _name(path, tagged)
     if kind == "one":
-        return re.sub(r"[ -]*[0-9]+$", "", name) or name
+        return re.sub(r"[ -]*[0-9]+(?: (?:mono|stereo))?$", "", name) or name
     m = _NAMED_CHORD.search(stem(path))
     return name + (" " + re.sub(r"^[A-G](?:#|b)?", "", m[0]).lower() if m else "")
 

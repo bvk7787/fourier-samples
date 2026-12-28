@@ -23,7 +23,7 @@ from ...places import in_library, library_rel
 from ...metadata.rows import fetch, sample_select
 from ...metadata import resolve as _resolve   # which source each value the build uses came from
 from .. import identity as _id   # what counts as the same sound (four tiers)
-from .. import played_pitch
+from .. import patches, played_pitch
 from ..naming import note_name as _note_name
 from ...metadata.names import _NOTE_TOKEN, _note_hits   # (the notes a name states)
 
@@ -98,9 +98,9 @@ def _retune_conflicts(groups, rec, roots=None):
     for ids in by.values():
         if len({n for _, n in ids}) < 2:
             continue
-        # a Keep's, else the smallest shift in whole semitones, then the previous build's
+        # a Keep's, else a previous pick you rated 4 or 3, else the smallest shift in whole semitones, then the previous build's
         # pick (a few cents of fine tuning don't unseat it), then the exact shift
-        best = min(ids, key=lambda t: (not rec[t[0]].get("pin"), round(abs(rec[t[0]]["retune"])),
+        best = min(ids, key=lambda t: (not rec[t[0]].get("pin"), not _held(rec[t[0]]), round(abs(rec[t[0]]["retune"])),
                                        not rec[t[0]].get("incumbent"), round(abs(rec[t[0]]["retune"]), 3),
                                        rec[t[0]]["tune"] is None, rec[t[0]]["tune"] or 0, rec[t[0]]["path"]))
         lost.update({i: best[0] for i, n in ids if n != best[1] and not rec[i].get("pin")})
@@ -216,6 +216,12 @@ def _tie(r) -> int:
     teach (ratings.leans): what settles picks that are otherwise equal. The one thing it outranks is an
     unrated pick of the previous build, where a drum category has more of those than places (even.py)."""
     return -(r.get("lean") or 0)
+
+
+def _held(r) -> bool:
+    """A pick of the previous build that you rated 4 or 3 yourself, with a rating that only teaches: it isn't
+    pinned (a rule can still take it out), but it's the last to go where there are fewer places."""
+    return bool(r.get("incumbent") and r.get("heard") and _tie(r) < 0)
 
 
 def _stays(r) -> bool:
@@ -341,6 +347,8 @@ def _sib_tokens(path):
 def _sibling_key(path):
     """(pack, name minus note/velocity/number tokens), or None if the remaining name
     is too generic to identify a set ("Kick 01" -> "kick")."""
+    if patches.own_sounds(path):
+        return None
     toks, note = _sib_tokens(path)
     kept = [t for t, n in zip(toks, note) if not n and not _SIB_VAR.match(t)]
     had_note = any(note)
