@@ -23,7 +23,8 @@ from ..curate_config import (
     NAME_PHRASES, NAME_EXCLUDE_WORDS, NAME_SUPPORT_FULL, FOLDER_MAX, SET_TOGETHER_SKIP, LEVEL_CATS,
     DRUM_LEVEL_CATS, DRUM_LEVEL_OVER_DB, RETUNE_CATS, MONO_CATS, DUR_CAP, PHRASES_CATEGORY,
     KEYBOARD_NAME_RE, KEYS_EXCLUDE, CATEGORIES, NAMEABLE_EXTRA, NAME_SUPPORT_MIN,
-    GENRE_SUPPORT_MIN, SLOW_LOOP_BPM, SLOW_LOOP_SHARE, LOOP_STYLES, ACOUSTIC_SOURCE_MIN, SIBLING_CAP_CATS, SIBLING_SETS_ONLY, SET_SPREAD_RANGE,
+    GENRE_SUPPORT_MIN, SLOW_LOOP_BPM, SLOW_LOOP_SHARE, LOOP_STYLES, INSTRUMENT_NAMED,
+    INSTRUMENT_NAMED_MIN, SIBLING_CAP_CATS, SIBLING_SETS_ONLY, SET_SPREAD_RANGE,
     sibling_cap, SCRATCH_HOME, QUIET_RMS_DB, ONESHOT_RMS_CEIL_DB, FOLDER_MIN_FILES, MIRROR_ROOT_RE,
     MACHINE_SHARE, DRUM_MACHINE_CATS, SYNTH_MACHINE_CATS, CURATION_SEED, BUDGETS,
     TEMPO_BAND_MIN)
@@ -60,7 +61,7 @@ from .homes import (
 from .families import (
     MIN_PER_FAMILY, NAME_SHARE, _allocate_banded, _allocate_budget, _allocs_for_incumbents,
     _cap_folders, _cap_siblings, _cluster, _cluster_by_tempo, _divide_range, _hand_on, _family_kmin, _folder_kmax,
-    _genre_backers, _inst_backers, _instrument_label, _limit_threads, _merge_small_groups,
+    _backed, _genre_backers, _instrument_label, _limit_threads, _merge_small_groups,
     _phrase_inst_label, _phrase_support, _share_ranges, _split_capped_groups, _stable_pick, _tempo_band_groups,
     genre_evidence)
 from .copies import _drop_copies, _settle_keepers
@@ -644,10 +645,18 @@ def _cluster_families(b: _Category) -> None:
                 cs.append(P[m].mean(0))
         return (np.array(cs), fixed) if cs else None
     # (a scaled build's tempo ranges hold fewer loops)
-    _band_min = lambda idx: None if _f is None else tempo_band_min(  # noqa: E731
-        len(idx), budget * (cfg.get("band_share") or {}).get(rec[idx[0]].get("band"), len(idx) / len(rec)))
+    # (a band kept whole that is told where to split splits there, with room for every file of it)
+    _split = {z for z in cfg.get("keep_all_bands") or () if len(_edges(cfg, z)) > 2}
+
+    def _band_min(idx):
+        if not idx:
+            return TEMPO_BAND_MIN
+        band = rec[idx[0]].get("band")
+        least = TEMPO_BAND_MIN if _f is None else tempo_band_min(
+            len(idx), budget * (cfg.get("band_share") or {}).get(band, len(idx) / len(rec)))
+        return min(least, b.fmin) if band in _split else least
     if b.taste:
-        _share_room(b, lambda idx: TEMPO_BAND_MIN if _f is None or not idx else _band_min(idx))
+        _share_room(b, _band_min)
     if cfg.get("band"):
         # bands used differently on the device (closed vs open hats, impacts vs foley,
         # full breaks vs tops, notes vs chords, single cycles vs tables) are clustered
@@ -668,7 +677,7 @@ def _cluster_families(b: _Category) -> None:
                                            kmax=max(1, int(round(kmax * share))),
                                            kmin=max(1, int(round(kmin * share))),
                                            kdiv=cfg.get("kdiv", 800),
-                                           files=budget * share if cfg.get("tempo_folder_files") else None,
+                                           files=len(idx) if band in _split else budget * share if cfg.get("tempo_folder_files") else None,
                                            per_folder=cfg.get("tempo_folder_files"),
                                            shares=[n for z, n in sorted(b.shares.items(), key=lambda x: x[0][1])
                                                    if z[0] == band] if b.taste else None,
@@ -781,14 +790,8 @@ def _describe_folders(b: _Category) -> None:
             if cfg.get("ableton_any"):
                 # name each family by its dominant orchestral instrument (violin, cello,
                 # classical-guitar, ...) rather than the pack it came from
-                tc = Counter(acoustic_label(rec[i], cfg["ableton_any"]) for i in c["idxs"])
-                tc.pop(None, None)
-                if tc and tc.most_common(1)[0][1] / len(c["idxs"]) >= ACOUSTIC_SOURCE_MIN:
-                    c["source"] = re.sub(r"[^a-z0-9]+", "-", tc.most_common(1)[0][0].lower()).strip("-")
-                elif tc:
-                    c["source"] = None          # no instrument is most of the folder
-                else:
-                    c["source"] = _instrument_label(topp)
+                lab, ln = _top_instrument([rec[i] for i in idxs], cfg)
+                c["source"] = _instrument_label(topp) if lab is None else lab if ln / len(idxs) >= INSTRUMENT_NAMED_MIN else None
             else:
                 c["source"] = _instrument_label(topp)
         if cfg.get("name_instruments"):
@@ -812,6 +815,14 @@ def _describe_folders(b: _Category) -> None:
         b.log(f"{category}: {b.n_sib} extra notes of multisample sets left out (at most {b.scap} a set a folder)")
     _rank_traits(clusters, dims, cfg["kind"])
     b.dims = dims
+
+
+def _top_instrument(files, cfg) -> tuple[str | None, int]:
+    """(the orchestral instrument most of these files are, as a folder name says it, how many are), or (None, 0)."""
+    tc = Counter(acoustic_label(d, cfg["ableton_any"]) for d in files)
+    tc.pop(None, None)
+    lab, n = max(tc.items(), key=lambda kv: kv[1], default=(None, 0))
+    return (re.sub(r"[^a-z0-9]+", "-", lab.lower()).strip("-") if lab else None), n
 
 
 def _score_name_phrases(b: _Category) -> None:
@@ -993,6 +1004,12 @@ def _name_folders(b: _Category) -> None:
                 if sum(bool(_rx.search(rec[i]["path"] or "")) for i in _pk) / len(_pk) >= MACHINE_SHARE:
                     c["inst"] = lab
                     break
+    if category in INSTRUMENT_NAMED and cfg["kind"] == "instrument" and cfg.get("ableton_any") and not cfg.get("clap_source"):
+        for c in clusters:              # (what its picks are, where its pool can be something else)
+            _pk = c["_pick"] or c["idxs"]
+            lab, n_ = _top_instrument([rec[i] for i in _pk], cfg)
+            if lab:
+                c["source"] = lab if n_ / len(_pk) >= INSTRUMENT_NAMED_MIN else None
     # a phrase names a folder only if it describes most of its files, and a genre or
     # drum-machine word only if the files' paths say so too (curate_config NAME_SUPPORT_MIN)
     for j, c in enumerate(clusters):
@@ -1008,9 +1025,7 @@ def _name_folders(b: _Category) -> None:
         for q, share in sup.items():
             if share < NAME_SUPPORT_MIN or any(
                     np.mean([bool(rx.search(r)) for r in rels]) < GENRE_SUPPORT_MIN
-                    for rx in _genre_backers(phrases[q])) or any(
-                    np.mean([bool(rx.search(t)) for t in texts]) < GENRE_SUPPORT_MIN
-                    for rx in _inst_backers(phrases[q])):
+                    for rx in _genre_backers(phrases[q])) or not _backed(phrases[q], texts, category):
                 Zp[j, q] = -np.inf
     if category in RETUNE_CATS:
         for c in clusters:

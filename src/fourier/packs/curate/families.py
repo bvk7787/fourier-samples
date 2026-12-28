@@ -15,7 +15,8 @@ from contextlib import nullcontext
 import numpy as np
 
 from ..curate_config import (
-    PHRASE_INSTRUMENTS, FOLDER_TARGET_FILES, FOLDER_MIN, NAME_TOPK, GENRE_WORDS, INSTRUMENT_WORDS,
+    PHRASE_INSTRUMENTS, FOLDER_TARGET_FILES, FOLDER_MIN, NAME_TOPK, GENRE_WORDS, INSTRUMENT_WORDS, INSTRUMENT_NAMED,
+    INSTRUMENT_NAMED_MIN, INSTRUMENT_NAMED_WORDS, GENRE_SUPPORT_MIN,
     SIBLING_CAP, FOLDER_MIN_FILES, CURATION_SEED, TEMPO_BAND_MIN, LOOP_STYLES)
 from .. import identity as _id   # what counts as the same sound (four tiers)
 
@@ -201,14 +202,28 @@ _GENRE_RX = {w: (re.compile(r"(?<![a-z0-9])" + re.escape(w) + r"(?![a-z0-9])", r
              for w, p in GENRE_WORDS.items()}
 
 
-_INST_RX = {w: (re.compile(r"(?<![a-z0-9])" + re.escape(w) + r"(?![a-z0-9])", re.I), re.compile(p, re.I))
-            for w, p in INSTRUMENT_WORDS.items()}
+def _word_rx(words) -> dict:
+    return {w: (re.compile(r"(?<![a-z0-9])" + re.escape(w) + r"(?![a-z0-9])", re.I), re.compile(p, re.I)) for w, p in words.items()}
 
 
-def _inst_backers(phrase):
-    """For each instrument / source noun in a naming phrase (INSTRUMENT_WORDS), the pattern
-    a file's path or Ableton tags must match to back it ("djembe hit" -> [djembe])."""
-    return [rx for w, (word_rx, rx) in _INST_RX.items() if word_rx.search(phrase)]
+_INST_RX = _word_rx(INSTRUMENT_WORDS)
+_NAMED_RX = {**_word_rx(INSTRUMENT_NAMED_WORDS), **_INST_RX}
+
+
+def _inst_backers(phrase, category=None, band=None):
+    """For each instrument / source noun in a naming phrase or a folder name (INSTRUMENT_WORDS, and
+    INSTRUMENT_NAMED_WORDS in a category that names its folders for instruments), the pattern
+    a file's path or Ableton tags must match to back it ("djembe hit" -> [djembe]). band: the folder's,
+    whose word leads the name whatever it holds."""
+    words = _NAMED_RX if category in INSTRUMENT_NAMED else _INST_RX
+    return [rx for w, (word_rx, rx) in words.items() if w != band and word_rx.search(phrase)]
+
+
+def _backed(phrase, texts, category=None, band=None) -> bool:
+    """Whether enough of a folder's files (texts: their paths and tags) back every instrument a phrase or
+    name states: GENRE_SUPPORT_MIN of them, or half in a category that names its folders for instruments."""
+    least = INSTRUMENT_NAMED_MIN if category in INSTRUMENT_NAMED else GENRE_SUPPORT_MIN
+    return all(np.mean([bool(rx.search(t)) for t in texts]) >= least for rx in _inst_backers(phrase, category, band))
 
 
 def genre_evidence(category, rel, bpm=None, band=None):

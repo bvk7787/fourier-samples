@@ -64,6 +64,8 @@ SETTABLE: dict[str, str] = {
     "curate_config.NEVER_PICK": "library",
     "curate_config.BAND_SHARES": "library",
     "curate_config.LOOP_STYLES": "library",
+    "curate_config.CLASSIC_BREAK_TEMPOS": "library",
+    "curate_config.INSTRUMENT_NAMED_EXTRA": "library",
     "curate_config.PACK_MOST": "library",
     "curate_config.PATCH_NAMING": "library",
     "curate_config.SLOW_LOOP_SHARE": "library",

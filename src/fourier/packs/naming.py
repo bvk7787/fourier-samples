@@ -23,7 +23,7 @@ from collections import defaultdict
 
 import numpy as np
 
-from .curate_config import LOOP_STYLES
+from .curate_config import CLASSIC_BREAK_TEMPOS, LOOP_STYLES
 from .curate_config import taxonomy_view as _tax   # config/taxonomy.yaml + an overlay's added categories
 
 NAME_CAP = 5            # max units in a name (lead, each body word, each whole trait)
@@ -414,6 +414,8 @@ def _body_and_lead(c, category, cfg, phrase, noun):
         # slowest first
         lead = [band or "lead"] + ([tempo_lead(c)] if c.get("bpm") else
                                    (["freetempo"] if c.get("free_tempo") else []))
+    elif bt == "loop" and band == "classic" and CLASSIC_BREAK_TEMPOS and c.get("bpm"):
+        lead, body = ["classic-breaks", tempo_lead(c)], []       # one a tempo range: "classic-breaks-110-130bpm"
     elif bt == "loop" and band == "classic":
         lead, body = ["classic"], ["breaks"]    # one folder, every tempo: "classic-breaks"
     elif bt == "loop" and band in LOOP_STYLES:
@@ -496,6 +498,8 @@ def name_families(clusters, category, cfg, Zp, phrases, clap_z=CLAP_Z,
             k = word_key.get(sib[j])
             traits = [sib[j]] + [t for t in traits if word_key.get(t) != k]
         ntr = 1 if (leads[j] or len(bodies[j]) >= 2) else 2
+        if leads[j][:1] == ["classic-breaks"]:
+            ntr = 0                     # (its tempo range tells it apart)
         full, seen = (assemble_name(leads[j], bodies[j], traits, ntr) if cap is None else
                       assemble_name(leads[j], bodies[j], traits, ntr, max_chars=min(NAME_MAX_CHARS, cap)))
         pre, _ = assemble_name(leads[j], bodies[j], [], 0)

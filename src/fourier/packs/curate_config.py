@@ -230,6 +230,11 @@ CLASSIC_BREAK_RE = _setting("CLASSIC_BREAK_RE", _re.compile(
     "folder at any tempo, and all are kept.")
 CLASSIC_BREAK_PATH_RE = _setting("CLASSIC_BREAK_PATH_RE", _re.compile(_NEVER, _re.I),
     "Folders of classic breaks (a regex on the path), taken as CLASSIC_BREAK_RE's loops.")
+# ...split into folders by tempo here, when it holds more than one folder's worth.
+CLASSIC_BREAK_TEMPOS = _setting("CLASSIC_BREAK_TEMPOS", (),
+    "Where the classic breaks split into folders by tempo, in BPM, slowest first: [110, 130] makes three. Empty, one folder holds every tempo.")
+if [*CLASSIC_BREAK_TEMPOS] != sorted({t for t in CLASSIC_BREAK_TEMPOS if isinstance(t, (int, float)) and 0 < t < 1000}):
+    raise _ConfigError(f"CLASSIC_BREAK_TEMPOS: {[*CLASSIC_BREAK_TEMPOS]}: expected tempos in BPM, slowest first")
 # ...and the loops of a style that isn't a break (garage, say), by folder: each style gets a band and one
 # folder of its own the same way, away from breaks of the same tempo.
 LOOP_STYLES = _setting("LOOP_STYLES", {},
@@ -730,7 +735,7 @@ CATEGORIES = _tax.with_taxonomy({   # kind and labels: config/taxonomy.yaml
                    # a loop with no whole-bar tempo can't sync to a sequencer, and a
                    # "freetempo" folder would be a catch-all
                    require_tempo=True, path_exclude=DRUMLOOP_STYLE_EXCLUDE,
-                   band_tempo={"tops": TOPS_TEMPO_BANDS, "classic": (0, 1000), **dict.fromkeys(LOOP_STYLES, (0, 1000))}, folder_max=32,
+                   band_tempo={"tops": TOPS_TEMPO_BANDS, "classic": (0, *CLASSIC_BREAK_TEMPOS, 1000), **dict.fromkeys(LOOP_STYLES, (0, 1000))}, folder_max=32,
                    no_fold=NO_FOLD_RE, keep_all_bands=("classic", *LOOP_STYLES),
                    tempo_folder_files=110,),   # a 5-BPM band is one folder unless it will hold 110+ files  # drum loops (breaks + electronic)
     # musical loops (basslines, chord progressions, riffs, string swells): see PHRASES above.
@@ -1099,6 +1104,9 @@ INSTRUMENT_WORDS = {
     "wurlitzer": r"wurli", "piano": r"piano|grand|upright|(?<![a-z])keys?(?![a-z])", "organ": r"organ|hammond|b-?3|drawbar",
     "flute": r"flute|piccolo", "piccolo": r"piccolo", "sitar": r"sitar", "guitar": r"guitar|gtr",
     "marimba": r"marimba", "brass": r"brass|horn|trumpet|trombone|tuba|sax", "horn": r"horn",
+    "sax": r"(?<![a-z])sax", "saxophone": r"(?<![a-z])sax",
+    # ...and how a string is played
+    "tremolo": r"(?<![a-z])trem", "spiccato": r"(?<![a-z])spic", "pizzicato": r"pizz",
     "choir": r"choir|choral|(?<![a-z])(?:aah|ooh)(?![a-z])", "female": r"female|(?<![a-z])fem|girl|woman|lady|diva|soprano",
     "male": r"(?<![a-z])(?:male|man|guy|baritone)(?![a-z])", "diva": r"diva|female|soul",
     "reese": r"reese", "hoover": r"hoover", "supersaw": r"super ?saw|jp-?8000", "donk": r"donk",
@@ -1110,9 +1118,25 @@ INSTRUMENT_WORDS = {
 }
 # ...plus an added category's own words (its name_words, after these)
 INSTRUMENT_WORDS = _tax.add_words(INSTRUMENT_WORDS, "name_words")
-# ACOUSTIC names a folder for its instrument only when at least this share of its files
-# are that instrument
-ACOUSTIC_SOURCE_MIN = 0.4
+# In these categories a folder is named for what plays in it, so an instrument in the name has to be at
+# least INSTRUMENT_NAMED_MIN of its files, and the words that only describe a sound elsewhere ("lush
+# string" pads, a "bell" synth) name an instrument here.
+INSTRUMENT_NAMED_EXTRA = _setting("INSTRUMENT_NAMED_EXTRA", set(),
+    "More categories, besides ACOUSTIC and STABS, whose folders are named for an instrument only when it is at least half their files.")
+INSTRUMENT_NAMED = {"ACOUSTIC", "STABS", *INSTRUMENT_NAMED_EXTRA}
+INSTRUMENT_NAMED_MIN = 0.5
+_STRINGS = r"string|violin|vln|viola|cell[oi]|(?:contra|double) ?bass"
+INSTRUMENT_NAMED_WORDS = {
+    "strings": _STRINGS, "string": _STRINGS, "violin": r"violin|vln", "viola": r"viola", "cello": r"cell[oi]", "harp": r"(?<![a-z])harp(?!si)",
+    "contrabass": r"contrabass", "double bass": r"(?:contra|double|upright) ?bass", "upright bass": r"(?:contra|double|upright) ?bass",
+    "trumpet": r"trumpet|trpt", "trombone": r"trombone|tbn", "tuba": r"tuba", "clarinet": r"clarinet", "oboe": r"oboe", "bassoon": r"bassoon",
+    "harmonica": r"harmonica", "whistle": r"whistle", "kalimba": r"kalimba|thumb ?piano|mbira", "glockenspiel": r"glock",
+    "xylophone": r"xylo", "vibraphone": r"vibraphone|(?<![a-z])vibes(?![a-z])", "music box": r"music ?box", "bell": r"bell", "bells": r"bell",
+    "keys": r"keys|piano|rhodes|wurli|clav|organ", "vox": r"(?<![a-z])(?:vox|vocal|voice)|choir", "vocal": r"(?<![a-z])(?:vox|vocal|voice)|choir",
+    "bowed": r"(?<![a-z])bow", "feedback": r"feedback",
+}
+if _unknown := sorted(set(INSTRUMENT_NAMED) - set(CATEGORIES)):
+    raise _ConfigError(f"INSTRUMENT_NAMED_EXTRA: no category {', '.join(map(str, _unknown))}")
 
 # --- one note of an instrument is enough ---
 # On the Digitakt II and M8 a pitched sample is played chromatically, so twenty notes of
