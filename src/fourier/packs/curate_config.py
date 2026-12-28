@@ -91,6 +91,12 @@ SHAKEN_SHARE = 0.15
 # which a drum machine's many files would crowd out (curate/even.py).
 KIT_ACOUSTIC_SHARE = _setting("KIT_ACOUSTIC_SHARE", {},
     "The least share of a drum category's files from the acoustic kit packs, {category: share}.")
+# How alike (a CLAP cosine) two hits of one machine or one pack may sound and both be picked in a drum
+# category spread evenly (curate/even.py, curate/machines.py). Two machines may sound as alike as they do.
+NEAR_COPY_COS = _setting("NEAR_COPY_COS", {},
+    "How alike two hits of one drum machine or one pack may sound and both be picked, {category: cosine}.")
+NEAR_COPY_MACHINES_EXTRA = _setting("NEAR_COPY_MACHINES_EXTRA", [],
+    "Drum machines, or your packs' other names for them, that tell two copies of one hit, [(label, regex)].")
 # (the nudge is curate/families.py FAVOR_WEIGHT)
 FAVORED_SOURCES = _setting("FAVORED_SOURCES", _re.compile(_NEVER, _re.I),
     "Packs to favor (a regex on the path): their samples get a nudge when a melodic category's "

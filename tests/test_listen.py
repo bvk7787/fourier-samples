@@ -205,7 +205,7 @@ def test_a_vendor_or_pack_name_is_no_folder(monkeypatch):
     assert L.folder_kind("Bass/Zorbl C3.wav") == "bass"
 
 
-@pytest.mark.parametrize("reason,detail", [("sounds_like", "clap"), ("less_sure", None), ("shakers_full", None), ("part_full", 10), ("folder_says", "bass"), ("same_patch", 3),
+@pytest.mark.parametrize("reason,detail", [("sounds_like", "clap"), ("less_sure", None), ("shakers_full", None), ("part_full", 10), ("one_drum", 3), ("folder_says", "bass"), ("same_patch", 3),
                                            ("a_loop", None), ("another_drum", None),
                                            ("patch_dropped", None), ("static", None), ("never_here", None)])
 @pytest.mark.acceptance("A32")

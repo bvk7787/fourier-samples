@@ -224,6 +224,13 @@ machines' many files would crowd out. Shakers and
 tambourines take at most 15% of PERC (`SHAKEN_SHARE`). A
 library-scaled build spreads nothing.
 
+`NEAR_COPY_COS`, a library rule too, takes **one of a machine's near copies**: `{KICKS: 0.95}` turns away a
+new kick that sounds that close to a pick when both are of one drum machine, or of one pack that doesn't say they are
+of two (`machines.py`). An 808 and a 606 that sound alike are two choices. Keeps, hits you rated 3 and the
+previous build's picks that hold their places stay, so `FOURIER_REPICK` is what clears a category that has
+them already. A category with few other hits can end up under its budget. `NEAR_COPY_MACHINES_EXTRA` names more
+machines, or your packs' other names for the ones the code knows.
+
 **Melodic sounds**: good ones differ from each other, so nothing ranks them by how typical they sound.
 
 - Only the wrong kind goes: by name first, then by Live's tag with the ear's say. SUB takes a sound that

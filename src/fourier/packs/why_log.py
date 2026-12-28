@@ -76,6 +76,7 @@ FILTER_WORDS = {
     "never_here": "kept out of {cat} by your overlay (NEVER_IN)",
     "sounds_like": "sound like something other than {cat}",
     "shakers_full": "shakers and tambourines past their share",
+    "one_drum": "almost the same hit as one {cat} took first, from the same machine or pack",
     "less_sure": "less surely {cat} than the ones taken first",
     "another_drum": "kicks with another drum in them",
     "a_loop": "loops and phrases",
@@ -416,6 +417,8 @@ def describe(reason: str, detail, doc: dict, name_of=lambda sid: str(sid), place
                 else f"it doesn't sound like what {cat} holds")
     if reason == "shakers_full":
         return f"a shaker or tambourine: {cat} has its share of them"
+    if reason == "one_drum":
+        return f"it sounds almost the same as {name_of(detail)}, a hit from the same machine or pack that {cat} took first"
     if reason == "less_sure":
         return f"it may be {cat}'s, but there were enough hits that surely are"
     if reason == "another_drum":
