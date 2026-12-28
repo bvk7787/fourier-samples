@@ -13,7 +13,7 @@ change the CLI or the config).
 
 ### Added
 
-- **A Squid Salmple bank set can be your own list of scenes.** A template with `list: squid_scenes.yaml` writes the breaks, shots, atmosphere and voices you name, a bank each, from the release you name. Breaks are stretched to the bar, sounds are leveled by kind and held voices loop while the gate is high. [Usage](docs/usage.md#the-squid-salmple)
+- **A Squid Salmple bank set can be your own list of scenes.** A template with `list: squid_scenes.yaml` writes a bank for each scene, with the sounds you name, from the release you name. Breaks are stretched to the bar, sounds are leveled by kind and held voices loop while the gate is high. [Usage](docs/usage.md#the-squid-salmple)
 - **`fourier review hold LIST`** keeps picks you agreed to without rating them. New packs can't push one out, a low CLAP score can't refuse it, and it teaches nothing. `--release` lets them go. [Curation](docs/curation.md#listening)
 - **Two sounds you like never knock each other out.** Two takes that sound almost alike both stay when you rated them 4 or 3 or hold them, unless they're one recording. [Curation](docs/curation.md#listening)
 - **Sounds you rated 4 or 3 stay when the library grows.** New packs bring new candidates, and a synth or a loop you like could lose its place to them. Now it's the last to go. A rule can still take one out. [Curation](docs/curation.md#listening)

@@ -240,7 +240,7 @@ def loud(x: np.ndarray, shaped: bool = True) -> float:
 
 
 def lufs(x: np.ndarray) -> float:
-    """Integrated loudness of a mono loop played round (ITU-R BS.1770, gated)."""
+    """Loudness of a mono loop played round, all of it (ITU-R BS.1770, gated)."""
     c = np.cumsum(np.r_[0, R.weighted(np.tile(x, 3)) ** 2])
     n, hop = int(.4 * SR), int(.1 * SR)
     p = (c[n::hop] - c[:-n:hop]) / n
