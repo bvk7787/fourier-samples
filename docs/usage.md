@@ -14,6 +14,7 @@ is always current.
 | Build and load | `build` | Scans, analyzes what's new, builds the master and verifies it (`CATEGORY`, `--dry-run`, `--resume`, `-j N`, `--no-scan`) |
 | | `render` | Converts the master or a release for one device (`--release vN`, `--dry-run`, `--check`, `--new-only`) |
 | | `sync` | Copies a render onto a mounted SD card (`--delete`, `--dry-run`, `--overwrite-changed`, `--preview`) |
+| | `sets` | Freezes your Squid scenes or Samples II kits with a copy of every sound: `freeze`, `update`, `list`, `check` ([below](#frozen-sets)) |
 | Releases | `publish` | Cuts an immutable release from the master (`--dry-run`) |
 | | `releases` | Lists the releases on disk, which is latest, and each one's notes |
 | Look inside | `open` | Opens the master, a device's render, the releases, the logs, the home, or `config` (your fourier.toml) (`--print`: the path) |
@@ -204,6 +205,7 @@ kits:                                   # in stick order: 01_DUSTY, 02_...
   kit's takes when the library grows. A piece is picked again only when its source in the recipe,
   or the file of one of its takes, changed, and the render says so. Delete the kit from that file
   to pick it afresh.
+- **To keep the kits whatever happens to the library**, [freeze them](#frozen-sets).
 - **On the module** (firmware 2.0): copy the kit folders and `settings.txt` from the render to
   the root of the stick. `settings.txt` sets every channel to `multi_sample_locked`, mutes
   channel 4 by channel 3 (a closed hat stops the open one) and leaves the rest as the module
@@ -367,7 +369,8 @@ Set F-Brk/  Set F-DnB/  Set F-Drum/  Set F-Tone/  ...        the parts bins
   Breaks are stretched to their bars at the scene's `bpm`, with a slice every 8th note. `tune` is
   the semitones that bring a sound to C. `as` is `voice`, `key`, `stab`, `chord`, `lead`, `bass`
   or `acid`: it sets the level, and a `voice` also loops while its gate is high. The other kinds
-  play once. Append new scenes to keep the bank numbers you know.
+  play once. A scene can name a `release` of its own. Append new scenes to keep the bank numbers
+  you know. To keep the scenes when the release goes, [freeze them](#frozen-sets).
 - **`fourier tools squid-check <path>`** reads a stick, its `ALM022` folder, a render or one WAV
   the way the Squid's loader would, and changes nothing. It prints the bank sets and banks
   with the names the Squid shows, then each problem with the manual page or firmware note it
@@ -399,6 +402,40 @@ stick: the default banks, your own bank sets and the rest of `Pool` stay as they
   `--delete --dry-run` lists the files and folders the real run removes.
 - A Pool folder lists 256 entries. A sync that would add past that, in `Pool` or in one of
   Fourier's folders under it, stops before it writes anything and names the folder.
+
+### Frozen sets
+
+Your list of Squid scenes and your Samples II recipe name sounds in a release or your library. A
+frozen set has its own copy of every one, so it renders the same when the release is gone or a
+pack has moved.
+
+```bash
+fourier sets freeze my-scenes squid_salmple     # v1, from your list of scenes
+fourier sets freeze my-kits samples_ii          # v1, from your recipe
+```
+
+Then add the line it prints to the top of `squid_scenes.yaml` or `samples_ii_kits.yaml`:
+
+```yaml
+frozen: my-scenes/v1
+```
+
+- **What a set holds.** `~/.fourier/sets/my-scenes/v1` has the sounds, each named by its hash,
+  your list or recipe as it was, and `manifest.json`: each sound's hash, its library file and the
+  release it came from. Scenes keep the release's files. Kits keep each take, and of a long
+  recording only the stretch the take is.
+- **Rendering one** (`fourier render`, as before) reads its sounds from there only. A sound that's
+  missing or changed stops the render and is named, the last render stays, and nothing is put in
+  its place. The channel layout and CV map stay in `squid_templates.yaml`, so you can change them
+  without a new version.
+- **Changing one.** Edit your list or recipe. Renders stay on the version it names, and say that
+  the file has changes. `fourier sets update my-scenes --dry-run` shows what would change, and
+  without `--dry-run` writes v2. Sounds v1 has come from v1, so only new ones need a release or the
+  library. Change the `frozen` line to use v2. v1 stays as it was.
+- **When Fourier's own processing changes** the same files can render differently. The render warns
+  you and names the scenes or kits.
+- `fourier sets list` shows your sets, and `fourier sets check` checks every sound's hash. Back up
+  `~/.fourier/sets`: it's the only copy.
 
 ### Your own device
 
@@ -549,7 +586,7 @@ it its own `[output]` folders so it gets its own master, renders and releases, a
 
 **Environment.** These variables win over `fourier.toml` and the defaults:
 
-- `FOURIER_HOME`: the home (`~/.fourier`): database, ratings, build history and caches.
+- `FOURIER_HOME`: the home (`~/.fourier`): database, ratings, build history, frozen sets and caches.
 - `FOURIER_CONFIG`: the config file; `none` reads none.
 - `FOURIER_LIBRARY`: the library folders, separated like `PATH`, in place of `library`.
 - `FOURIER_CURATED_DIR`: the master, in place of `[output] master`.

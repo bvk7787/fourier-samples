@@ -13,6 +13,7 @@ change the CLI or the config).
 
 ### Added
 
+- **Frozen sets.** `fourier sets freeze` copies every sound your Squid scenes or Samples II kits use into a folder of its own, with your list or recipe and each sound's hash, library file and release. `frozen: my-scenes/v1` renders it without the release or the library. `fourier sets update` makes the next version and shows what changes. [Usage](docs/usage.md#frozen-sets)
 - **A Squid Salmple bank set can be your own list of scenes.** A template with `list: squid_scenes.yaml` writes a bank for each scene, with the sounds you name, from the release you name. Breaks are stretched to the bar, sounds are leveled by kind and held voices loop while the gate is high. [Usage](docs/usage.md#the-squid-salmple)
 - **`fourier review hold LIST`** keeps picks you agreed to without rating them. New packs can't push one out, a low CLAP score can't refuse it, and it teaches nothing. `--release` lets them go. [Curation](docs/curation.md#listening)
 - **Two sounds you like never knock each other out.** Two takes that sound almost alike both stay when you rated them 4 or 3 or hold them, unless they're one recording. [Curation](docs/curation.md#listening)

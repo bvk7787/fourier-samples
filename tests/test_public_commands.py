@@ -13,9 +13,10 @@ from fourier.cli import enrich as E
 from fourier.cli import ingest as I
 from fourier.cli import releases as R
 
-TOP = {"setup", "demo", "doctor", "build", "render", "sync", "publish", "releases", "open", "why", "verify",
+TOP = {"setup", "demo", "doctor", "build", "render", "sync", "sets", "publish", "releases", "open", "why", "verify",
        "diff", "config", "devices", "review", "tools"}
 SUBGROUPS = {
+    "sets": {"list", "check", "freeze", "update"},
     "tools": {"scan", "analyze", "audit", "db-stats", "squid-check"},
     "config": {"show", "edit", "explain"},
     "devices": {"list", "show"},

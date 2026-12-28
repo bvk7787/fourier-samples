@@ -35,6 +35,9 @@ when the library grows or a rule changes. A render reads it, and saves it once e
 passed, just before it's put in place. A piece is picked again, and the render says so, when a take's file changed or left the library,
 or its source in the recipe did.
 
+`frozen: my-kits/v1` at the top of the recipe renders a frozen set of the kits, which holds its
+own takes and needs neither the library nor the lock (packs/frozen.py).
+
 A render never replaces one whose files were added to or changed: the maker's app packs its
 folders where they are.
 
@@ -61,6 +64,7 @@ import yaml
 
 from .. import places
 from ..devices.loader import USER_DEVICES_DIR, user_devices_dirs
+from . import frozen
 from . import take_rules as R
 from .mpc import content_hash
 from .take_rules import PIECES, SR, Take
@@ -263,6 +267,18 @@ def _pool(src, piece: str, roots) -> list[Take]:
     return []
 
 
+def _known(kit: dict, piece: str, takes: list[Take], side) -> list[Take]:
+    """The takes of a kit you know, read and shaped: the rules that pick had their say."""
+    _side, bad = R.load(takes, piece, side)
+    if bad:
+        raise RuntimeError(f"{bad[0]}, and a kit you know uses it: the kits and their lock "
+                           f"stay as they are until it can be read")
+    R.shorten(takes, piece, kit.get("snare_rules", True))
+    if kit.get("level", {}).get(piece):
+        R.even_out(takes)
+    return takes
+
+
 def _piece(kit: dict, piece: str, roots, rec: dict | None):
     """(its takes shaped, the side they were read from, why it can't be used or None, notes)."""
     strict, notes = kit.get("snare_rules", True), []
@@ -270,14 +286,7 @@ def _piece(kit: dict, piece: str, roots, rec: dict | None):
     if rec:
         takes, why = _locked(rec, _recipe(kit, piece), roots)
         if takes:
-            _side, bad = R.load(takes, piece, rec["side"])
-            if bad:
-                raise RuntimeError(f"{bad[0]}, and a kit you know uses it: the kits and their lock "
-                                   f"stay as they are until it can be read")
-            R.shorten(takes, piece, strict)
-            if count:
-                R.even_out(takes)
-            return takes, rec["side"], None, notes      # a kit you know: the rules had their say
+            return _known(kit, piece, takes, rec["side"]), rec["side"], None, notes
         notes.append(f"{piece}: picked again, {why}")
     best: list[Take] = []
     side: int | None = None
@@ -349,17 +358,26 @@ def build_kit(name: str, kit: dict, roots, dest: Path, rec: dict | None = None):
         record[piece] = dict(source=_source_id(_recipe(kit, piece)), side=side,
                              takes=[dict(file=rel(t.path), hash=content_hash(t.path), at=t.at,
                                          length=t.length) for t in takes])
-    if problems:
-        return record, notes, problems
+    if not problems:
+        notes += _write_kit(sets, dest)
+    return record, notes, problems
+
+
+def build_frozen(name: str, kit: dict, held: frozen.FrozenSet, dest: Path) -> list[str]:
+    """One kit of a frozen set's files into dest, from its own takes. Returns notes."""
+    return _write_kit({p: _known(kit, p, [Take(str(held.sound(t))) for t in rec["takes"]], rec["side"])
+                       for p, rec in ((p, held.doc["kits"][name][p]) for p in PIECES)}, dest)
+
+
+def _write_kit(sets: dict[str, list[Take]], dest: Path) -> list[str]:
+    """The kit's files, leveled, into dest. Returns notes."""
     gain, quiet = _gains(sets)
-    if quiet >= 1:
-        notes.append(f"{quiet:.1f} dB quieter than the other kits: its peaks leave no more room")
     dest.mkdir(parents=True)
     for ch, piece in enumerate(PIECES, 1):
         for i, t in enumerate(sets[piece], 1):
             y, _over = R.limit(t.audio * 10 ** (gain[piece] / 20))
             sf.write(str(dest / f"{ch}_{i:02d}_{piece}.wav"), y, SR, subtype="PCM_16")
-    return record, notes, problems
+    return [f"{quiet:.1f} dB quieter than the other kits: its peaks leave no more room"] if quiet >= 1 else []
 
 
 def kit_problems(folder: Path) -> list[str]:
@@ -415,12 +433,8 @@ def settings_text() -> str:
 
 # --- the render -----------------------------------------------------------------------------
 
-def render(device, out_dir, log=print, lock_dir=None, recipe=None) -> dict:
-    """Every kit of the recipe into out_dir, put in place only when all of them passed; then
-    the kits lock is saved. The summary dict a render returns."""
-    from .render import (_check_out_dir, put_render_in_place, start_render_folder,
-                         write_render_marker)
-    kits = load_recipe(recipe)
+def _library() -> list[str]:
+    """The library folders, all there."""
     roots = [str(r) for r in places.library_roots()]
     if away := [r for r in roots if not Path(r).is_dir()]:
         raise RuntimeError(f"library folder {away[0]} isn't there: mount it first, or a kit you "
@@ -428,18 +442,41 @@ def render(device, out_dir, log=print, lock_dir=None, recipe=None) -> dict:
     if not roots:
         raise RuntimeError("no library folder to read the kits' takes from: set `library` in "
                            "fourier.toml")
-    old = load_lock(device.device_id, lock_dir)
+    return roots
+
+
+def render(device, out_dir, log=print, lock_dir=None, recipe=None) -> dict:
+    """Every kit of the recipe into out_dir, put in place only when all of them passed; then
+    the kits lock is saved. A recipe with `frozen` renders that set (packs/frozen.py), and
+    neither the library nor the lock is read. The summary dict a render returns."""
+    from .render import (_check_out_dir, put_render_in_place, start_render_folder,
+                         write_render_marker)
+    recipe = Path(recipe) if recipe else recipe_path()
+    held, changed = frozen.pinned(recipe, frozen.KITS)
+    if held:
+        held.check()
+        frozen.say_pinned(held, changed, recipe, log)
+        kits, roots, old = load_recipe(held.source), [str(held.path)], {}
+    else:
+        kits = load_recipe(recipe)
+        roots, old = _library(), load_lock(device.device_id, lock_dir)
     base = device.render_folder(out_dir)
     for r in roots:
         _check_out_dir(base, Path(r))
     stage = start_render_folder(base, device.device_id, log)
-    lock, bad, files = dict(old), [], 0
+    lock, bad, files, heard = dict(old), [], 0, {}
     try:
         for name, folder in folder_names(kits).items():
-            rec, notes, problems = build_kit(name, kits[name], roots, stage / folder, old.get(name))
+            if held:
+                rec, problems = {}, []
+                notes = build_frozen(name, kits[name], held, stage / folder)
+                heard[name] = frozen.heard_kit(stage / folder)
+            else:
+                rec, notes, problems = build_kit(name, kits[name], roots, stage / folder, old.get(name))
             if not problems:
                 problems = [f"{name}: {p}" for p in kit_problems(stage / folder)]
-                lock[name] = rec
+                if rec:
+                    lock[name] = rec
                 n = len(list((stage / folder).glob("*.wav")))
                 files += n
                 log(f"  {folder}: {n} takes{', as locked' if name in old and not any('picked again' in x for x in notes) else ''}")
@@ -451,16 +488,19 @@ def render(device, out_dir, log=print, lock_dir=None, recipe=None) -> dict:
                                + "; ".join(bad))
         (stage / SETTINGS).write_bytes(settings_text().replace("\n", "\r\n").encode("ascii"))
         _check_out_dir(base, Path(roots[0]))        # packed while this ran: it stays
+        if held:
+            frozen.say_heard(held, heard, log)
         # the lock first, then the marker that makes the stage a finished render: a stop leaves
         # the last render beside a lock of these picks, and the next render makes them
-        saved = save_lock(device.device_id, lock, lock_dir)
+        saved = None if held else save_lock(device.device_id, lock, lock_dir)
         write_render_marker(stage, device.device_id, kits=list(kits))
         put_render_in_place(stage, base)
     except BaseException:
         shutil.rmtree(stage, ignore_errors=True)
         raise
     mb = sum(p.stat().st_size for p in base.rglob("*.wav")) / 2 ** 20
-    log(f"  kits lock: {len(lock)} kit{'' if len(lock) == 1 else 's'} -> {saved}")
+    if saved:
+        log(f"  kits lock: {len(lock)} kit{'' if len(lock) == 1 else 's'} -> {saved}")
     log(f"DONE {device.device_id}: {len(kits)} kits, {files} takes, {mb:.1f} MB -> {base}. Copy the "
         f"kit folders and {SETTINGS} to the root of the stick (firmware 2.0). {SETTINGS} replaces "
         f"the stick's own: keep a copy if you changed it.")
