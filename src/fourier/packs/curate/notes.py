@@ -213,7 +213,8 @@ def _rating_rank(r) -> int:
 
 def _tie(r) -> int:
     """-1 for a file you'd rate 4 or 3, 1 for a 2 or a 1, 0 for the rest, from the ratings that only
-    teach (ratings.leans): what settles picks that are otherwise equal. It never outranks anything."""
+    teach (ratings.leans): what settles picks that are otherwise equal. The one thing it outranks is an
+    unrated pick of the previous build, where a drum category has more of those than places (even.py)."""
     return -(r.get("lean") or 0)
 
 

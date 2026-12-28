@@ -23,7 +23,7 @@ from ..curate_config import (
     NAME_PHRASES, NAME_EXCLUDE_WORDS, NAME_SUPPORT_FULL, FOLDER_MAX, SET_TOGETHER_SKIP, LEVEL_CATS,
     DRUM_LEVEL_CATS, DRUM_LEVEL_OVER_DB, RETUNE_CATS, MONO_CATS, DUR_CAP, PHRASES_CATEGORY,
     KEYBOARD_NAME_RE, KEYS_EXCLUDE, CATEGORIES, NAMEABLE_EXTRA, NAME_SUPPORT_MIN,
-    GENRE_SUPPORT_MIN, ACOUSTIC_SOURCE_MIN, SIBLING_CAP_CATS, SIBLING_SETS_ONLY, SET_SPREAD_RANGE,
+    GENRE_SUPPORT_MIN, SLOW_LOOP_BPM, SLOW_LOOP_SHARE, ACOUSTIC_SOURCE_MIN, SIBLING_CAP_CATS, SIBLING_SETS_ONLY, SET_SPREAD_RANGE,
     sibling_cap, SCRATCH_HOME, QUIET_RMS_DB, ONESHOT_RMS_CEIL_DB, FOLDER_MIN_FILES, MIRROR_ROOT_RE,
     MACHINE_SHARE, DRUM_MACHINE_CATS, SYNTH_MACHINE_CATS, CURATION_SEED, BUDGETS,
     TEMPO_BAND_MIN)
@@ -47,7 +47,7 @@ from .notes import (
     _check_detected_roots, _check_name_pitches, _fill_roots, _folder_number_roots,
     _folder_played_note, _gather_sets, _number_items, _number_root, _one_note_per_c_checked,
     _one_note_per_c_picked, _one_per_round_robin, _renamed_detected_note, _renoted_stem, _second_opinion,
-    _retuned_stem, _tie)
+    _retuned_stem, _stays, _tie)
 from .audio import (
     _clamp_rms, _export_policy, _fix_phase, _level_folder, _loop_tempo, _process_audio, read_steadiest,
     _rms_db, _rotate_and_slice, _slice_fields)
@@ -539,10 +539,10 @@ def _read_ratings(b: _Category) -> None:
     if not rated:
         return
     # the last build's files answer to new ratings once. With the same ones they all stay, and over
-    # the same candidates (before any gate: which near-copy stands for a pair follows the last
+    # the same candidates and slow share (before any gate: which near-copy stands for a pair follows the last
     # build) a rebuild moves nothing
     _hash = lambda x: hashlib.sha256(repr(sorted(x)).encode()).hexdigest()[:16]  # noqa: E731
-    ratings, pool = _hash(zip((r["path"] for r in rated), map(int, stars))), _hash(r.path for r in b.rows)
+    ratings, pool = _hash(zip((r["path"] for r in rated), map(int, stars))), _hash([r.path for r in b.rows] + ([f"slow {SLOW_LOOP_SHARE}"] if SLOW_LOOP_SHARE else []))
     was = _previous_ratings(b.category)
     if was.get("ratings") == ratings:
         b.settled = was.get("pool") == pool
@@ -579,9 +579,24 @@ def _share_room(b: _Category, band_min) -> None:
               + (f" and {len(packs) - 3} more" if len(packs) > 3 else "") + " sit out")
     can = {z: _open(b, m) for z, m in zones.items()}
     floor = 1 if b.f is not None else b.alloc_floor
-    b.shares = _share_ranges({z: len(m) for z, m in can.items()}, {z: sum(rec[i]["weight"] for i in m) for z, m in zones.items()},
-                             {z: max(floor, sum(bool(rec[i].get("pin")) for i in m)) for z, m in can.items()},
-                             {z for z in zones if z[0] in whole}, b.budget)
+    room, weights = {z: len(m) for z, m in can.items()}, {z: sum(rec[i]["weight"] for i in m) for z, m in zones.items()}
+    least = {z: max(floor, sum(bool(rec[i].get("pin")) for i in m)) for z, m in can.items()}
+    if SLOW_LOOP_SHARE and b.f is None:
+        least = _slow_least(rec, zones, can, least, {z for z in zones if z[0] in whole}, b.budget)
+    b.shares = _share_ranges(room, weights, least, {z for z in zones if z[0] in whole}, b.budget)
+
+
+def _slow_least(rec, zones, can, least, whole, budget) -> dict:
+    """The least places of each tempo range, the slow ones' raised to SLOW_LOOP_SHARE of the budget together:
+    first the places the previous build's loops there hold. A range is slow when half its loops are."""
+    bpm = lambda z: [rec[i].get("bpm_fold") or rec[i].get("bpm") for i in zones[z]]    # noqa: E731
+    slow = sorted((z for z in zones if z not in whole and can[z] and None not in bpm(z) and np.median(bpm(z)) < SLOW_LOOP_BPM), key=str)
+    free = budget - sum(len(can[z]) for z in zones if z in whole)
+    others = sum(min(least[z], len(can[z])) for z in zones if z not in whole and z not in slow)
+    want = max(0, min(int(round(min(1.0, SLOW_LOOP_SHARE) * free)), free - others))
+    held = [max(least[z], sum(bool(_stays(rec[i])) for i in can[z])) for z in slow]
+    got = _divide_range(want, [len(can[z]) for z in slow], held, [least[z] for z in slow], 0, budget)
+    return {**least, **{z: max(least[z], n) for z, n in zip(slow, got)}}
 
 
 def _edges(cfg, band):

@@ -17,17 +17,17 @@ def fresh():
 
 def test_a_file_name_says_the_machine_before_its_folders_do_and_a_sampler_last():
     said = lambda p: set(M.machines(f"/l/Acme/{p}.wav"))  # noqa: E731
-    assert said("808 Qzv/Kick 909 Vqx 881") == {"909"} and said("808 Qzv/Kick Vqx 882") == {"808"}
-    assert said("Qzv/Kick 606 MPC60 883") == {"606"} and said("Qzv/Kick MPC60 884") == {"mpc60"}
-    assert said("Qzv/Kick LM1 885") == {"lm1"} == said("Qzv/Kick Linn LM-1 885") == said("Qzv/Kick LinnLM1 885") == said("Qzv/Kick LM-1 Linn 885") and said("Qzv/Kick Linndrum 886") == {"linndrum"}
-    assert said("Qzv/Kick 727 887") == {"727"} and said("Qzv/Kick 888") == set()
+    assert said("808 Qzv/Vqxplim 909 Vqx 881") == {"909"} and said("808 Qzv/Vqxplim Vqx 882") == {"808"}
+    assert said("Qzv/Vqxplim 606 MPC60 883") == {"606"} and said("Qzv/Vqxplim MPC60 884") == {"mpc60"}
+    assert said("Qzv/Vqxplim LM1 885") == {"lm1"} == said("Qzv/Vqxplim Linn LM-1 885") == said("Qzv/Vqxplim LinnLM1 885") == said("Qzv/Vqxplim LM-1 Linn 885") and said("Qzv/Vqxplim Linndrum 886") == {"linndrum"}
+    assert said("Qzv/Vqxplim 727 887") == {"727"} and said("Qzv/Vqxplim 888") == set()
 
 
 @pytest.mark.parametrize("a, b, one", [
-    ("Acme/808 Qzv/Kick 808 A 1", "Zorbl/Vqx/Kick 808 Tape 2", True),       # one machine, two packs
-    ("Acme/Qzv/Kick Soft 1", "Acme/Qzv/Kick Loud 2", True),                 # one pack, no machine named
-    ("Acme/Qzv/Kick 808 1", "Acme/Qzv/Kick 606 2", False),                  # one pack of two machines
-    ("Acme/Qzv/Kick 808 1", "Zorbl/Vqx/Kick 606 2", False),
+    ("Acme/808 Qzv/Vqxplim 808 A 1", "Zorbl/Vqx/Kick 808 Tape 2", True),       # one machine, two packs
+    ("Acme/Qzv/Vqxplim Soft 1", "Acme/Qzv/Vqxplim Loud 2", True),                 # one pack, no machine named
+    ("Acme/Qzv/Vqxplim 808 1", "Acme/Qzv/Vqxplim 606 2", False),                  # one pack of two machines
+    ("Acme/Qzv/Vqxplim 808 1", "Zorbl/Vqx/Kick 606 2", False),
     ("Acme/Qzv/Kick 808 MPC60 1", "Zorbl/Vqx/Kick 606 MPC60 2", False),     # two machines through one sampler
     ("Acme/Qzv/Kick 1", "Zorbl/Vqx/Kick 2", False),                         # nothing says they are one
 ])

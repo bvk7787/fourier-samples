@@ -214,7 +214,8 @@ kit's own kick is exempt.
 The surest hits are far more than a category holds, and crowded: a drum machine sampled 500 ways is 500
 of them. So the picks are **spread evenly** (`even.py`): each is the hit that brings the most sounds
 closer to a pick, the sounds being every hit at 0.5 or more with at most 40 counted from one source
-folder (`FOLDER_SEEN`). Keeps and the previous build's come first, then tier by tier, no vendor taken
+folder (`FOLDER_SEEN`). Keeps come first, then the previous build's (what you'd
+rate 4 or 3 ahead of the rest, so a category over its budget gives up the others first), then tier by tier, no vendor taken
 past its share. The vendor cap keeps these ahead of its draw, a folder gets places by how many of them
 it holds, and it picks them in order. A category with no more hits than places takes them all.
 `UNUSUAL_SHARE`, a library rule, sets part of a category's places aside for hits at 0.5 to 0.9, spread
@@ -321,7 +322,9 @@ fewer, nothing here acts.
 - The tempo ranges share the budget by the sum of their loops' chances to the power 1.5
   (`ROOM_POWER`: many unlikely loops don't add up to a range you like), in place of their size
   (`_share_ranges`). Inside a range the previous build's files keep their folders. What a range's
-  folders can't hold goes to folders with room elsewhere (`_hand_on`).
+  folders can't hold goes to folders with room elsewhere (`_hand_on`). `SLOW_LOOP_SHARE`, a library
+  rule, keeps a least share for the loops under 110 BPM: ratings of breaks say little about a dub groove. It
+  counts by tempo range, and a library-scaled build or one with too few ratings doesn't use it.
 - A folder picks its unrated loops, spread by sound, from its likeliest 1.5 a place (`SHORTLIST`) and
   any as likely as the last of them.
 - The previous build's loops come first. When you've rated drum loops since, the ones outside the

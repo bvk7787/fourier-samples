@@ -91,6 +91,11 @@ SHAKEN_SHARE = 0.15
 # which a drum machine's many files would crowd out (curate/even.py).
 KIT_ACOUSTIC_SHARE = _setting("KIT_ACOUSTIC_SHARE", {},
     "The least share of a drum category's files from the acoustic kit packs, {category: share}.")
+# The least share of the drum loops, the classic breaks aside, for the ones under SLOW_LOOP_BPM, whatever
+# room your ratings give their tempos (curate/taste.py): ratings of breaks say little about a dub groove.
+SLOW_LOOP_BPM = 110
+SLOW_LOOP_SHARE = _setting("SLOW_LOOP_SHARE", 0.0,
+    "The least share of the drum loops, the classic breaks aside, for loops under 110 BPM (0 to 1).")
 # How alike (a CLAP cosine) two hits of one machine or one pack may sound and both be picked in a drum
 # category spread evenly (curate/even.py, curate/machines.py). Two machines may sound as alike as they do.
 NEAR_COPY_COS = _setting("NEAR_COPY_COS", {},

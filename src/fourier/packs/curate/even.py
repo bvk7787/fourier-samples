@@ -201,11 +201,14 @@ def spread(category, recs, emb_n, order, budget, sounds=None) -> bool:
             # (an unusual one the last build took holds one of their places)
             room = max(0, int(round(aside * want)) - sum(bool(d.get("unusual")) for d in stay))
             # (the ones that hold their places aren't counted against a vendor: a rebuild keeps them all)
-            # (nor do they fill the places the acoustic kits are owed, except the ones you rated 3 and the
-            # kits' own: a kit that gave its place to another would do so at every build)
+            # (nor do they fill the places the acoustic kits are owed, except the ones you rated 3
+            # or like and the kits' own: a kit that gave its place to another would do so at every build)
             owed = max(0, int(round(kits * want)) - sum(kit(d) for d in s.picks + stay)) if kits else 0
             owed = min(owed, sum(kit(d) for d in plain if not d.get("pin") and not holds(d)))
-            s.take([d for d in stay if not _rating_rank(d) or (owed and kit(d))], want - len(s.picks), capped=False)
+            # (then what you'd rate 4 or 3, before the others: they are what a category over its budget gives up)
+            for first in (lambda d: not _rating_rank(d), lambda d: _tie(d) < 0, lambda d: owed and kit(d)):
+                held = {id(d) for d in s.picks}
+                s.take([d for d in stay if first(d) and id(d) not in held], want - len(s.picks), capped=False)
             held = {id(d) for d in s.picks}
             s.take([d for d in stay if id(d) not in held], want - owed - len(s.picks), capped=False)
             rest = [d for d in plain if not d.get("pin") and not holds(d)]
