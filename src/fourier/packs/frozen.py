@@ -316,8 +316,9 @@ def _scenes(sounds: _Sounds, listed: dict) -> tuple[dict, dict]:
 
 def _kits(sounds: _Sounds, kits: dict, lock: dict, scratch: Path) -> tuple[dict, dict]:
     """({kit: {piece: {source, side, takes: [sound]}}}, {kit: its sounds}). A piece the kit has in
-    the last version, from the same source, keeps its takes; else the kits lock's; else they're
-    picked. A kit new to the set, or renamed, takes a piece from one that has it, picked alike."""
+    the last version, from the same source, keeps its takes; else the kits lock's. A kit you never
+    rendered takes a piece from one of the last version's that has it, picked alike, so a renamed
+    kit stays as it was; else it's picked."""
     from .. import places
     from . import samples_ii as S
     from .mpc import content_hash
@@ -332,14 +333,17 @@ def _kits(sounds: _Sounds, kits: dict, lock: dict, scratch: Path) -> tuple[dict,
         out[name] = {}
         for piece in S.PIECES:
             sid = S._source_id(S._recipe(kit, piece))
-            alike = [last[name]] if name in last else [
+            known = lock.get(name, {}).get(piece)
+            known = known if known and known["source"] == sid else None
+            alike = [last[name]] if name in last else [] if known else [
                 k for n, k in last.items() if rules[n] == kit.get("snare_rules", True)]
             if rec := next((k[piece] for k in alike if k[piece]["source"] == sid), None):
                 out[name][piece] = dict(rec, takes=[sounds.keep(t) for t in rec["takes"]])
                 continue
-            roots = roots or S._library()       # all of it, or a piece could come from the wrong folder
-            known = lock.get(name, {}).get(piece)
-            known = known if known and known["source"] == sid else None
+            try:
+                roots = roots or S._library()   # all of it, or a piece could come from the wrong folder
+            except RuntimeError as e:
+                raise FrozenError(str(e)) from None
             if known and (why := S._locked(known, S._recipe(kit, piece), roots)[1]):
                 bad.append(f"{name}: {piece}: {why}")
                 continue
@@ -466,7 +470,7 @@ def _parts(s: FrozenSet) -> dict[str, dict]:
                 k: kit[k] for k in ("beat", "level", "snare_rules") if k in kit}
         return out
     word = lambda v: (v if isinstance(v, str) else " ".join(
-        [v["file"], *(f"{k} {v[k]}" for k in ("bars", "as", "tune") if k in v)]))
+        [v["file"], *(f"{k} {v[k] if isinstance(v[k], str) else repr(float(v[k])).removesuffix('.0')}" for k in ("bars", "as", "tune") if k in v)]))
     for sc in doc["scenes"]:
         rel = sc.get("release", doc["release"])
         out[sc["name"]] = {"bpm": sc["bpm"], "release": rel, "atmosphere": word(sc["atmos"]) if sc.get("atmos") else None,

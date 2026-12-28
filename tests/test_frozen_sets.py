@@ -341,6 +341,19 @@ def test_an_update_leaves_a_kit_its_own_takes_when_two_share_a_source(rig):
     assert not any("ACME" in c for c in changes) and "+ ZORBL (new)" in changes
 
 
+def test_a_kit_you_rendered_is_frozen_as_you_heard_it(rig):
+    rig.render()
+    v1 = _make("my-kits", "samples_ii")[0]
+    for i in range(8):
+        put(rig.folder / f"Snare 9{i}.wav", hit(200, .9 + .005 * i, .03, .4, 60 + i))
+    rig.write(dict(KIT, name="ACME"), dict(KIT, name="QZV"))
+    rig.render()
+    heard = rig.takes("snare", "QZV")
+    v2 = _make("my-kits", "samples_ii", update=True)[0]
+    names = lambda s, kit: [s.origin(t).split("/")[-1] for t in s.doc["kits"][kit]["snare"]["takes"]]
+    assert names(v2, "QZV") == heard != names(v2, "ACME") == names(v1, "ACME")
+
+
 def test_a_list_written_another_way_can_be_frozen_too(scenes):
     _make("my-scenes")
     a, b = _scene(), _scene("QZV", 170)
@@ -349,6 +362,10 @@ def test_a_list_written_another_way_can_be_frozen_too(scenes):
     v2, changes, _path, _said = _make("my-scenes", update=True)
     assert v2.label == "my-scenes/v2" and changes == [
         "squid_scenes.yaml is written another way; what it plays is the same"]
+    a["voices"][2]["tune"] = 12.0
+    a["breaks"][0]["bars"] = 4.0
+    scenes.write(a, b)
+    assert _make("my-scenes", update=True)[:2] == (None, [])
     a["voices"][2]["tune"] = 12.00001
     a["shots"] = [a["shots"][0], a["shots"][1], a["shots"][0]]
     scenes.write(a, b)
@@ -360,7 +377,7 @@ def test_freezing_kits_needs_the_whole_library(rig, tmp_path, monkeypatch):
     import os
     monkeypatch.setenv("FOURIER_LIBRARY", os.pathsep.join([str(tmp_path / "Unplugged"), str(rig.library)]))
     S.places.reset()
-    with pytest.raises(RuntimeError, match="Unplugged isn't there"):
+    with pytest.raises(F.FrozenError, match="Unplugged isn't there"):
         _make("my-kits", "samples_ii")
 
 
