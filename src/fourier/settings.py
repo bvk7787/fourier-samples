@@ -61,6 +61,7 @@ SETTABLE: dict[str, str] = {
     "curate_config.NEAR_COPY_COS": "library",
     "curate_config.NEAR_COPY_MACHINES_EXTRA": "library",
     "curate_config.DRIVEN_RE": "library",
+    "curate_config.EXTRA_HIT_RE": "library",
     "curate_config.PACK_MOST": "library",
     "curate_config.PATCH_NAMING": "library",
     "curate_config.SLOW_LOOP_SHARE": "library",

@@ -1132,7 +1132,7 @@ def _ready_picks(b: _Category) -> None:
 
 
 def _export_one(b: _Category, src, dest, pinned=False, retune=None, root_src=None, prev_name=None,
-                root_midi=None, renote=None, cap=None):
+                root_midi=None, renote=None, cap=None, cut_s=None):
     """Writes one pick into its folder under its one name, processed (trim, level, retune,
     fold) through the audio cache; None when it comes out near-silent."""
     import soundfile as sf
@@ -1181,6 +1181,7 @@ def _export_one(b: _Category, src, dest, pinned=False, retune=None, root_src=Non
                         ceil=ONESHOT_RMS_CEIL_DB.get(category),
                         dur_cap=cap or (DUR_CAP.get(category) if retune else None),
                         **({"cut_to": cfg["cut_to"]} if cfg.get("cut_to") else {}),
+                        **({"cut_s": cut_s} if cut_s else {}),
                         **({"fold": FOLD_VERSION} if _wide else {}),
                         **({"fold_sides": _sides} if _sides else {}))
     got = audiocache.lookup(ck, out)
@@ -1191,6 +1192,8 @@ def _export_one(b: _Category, src, dest, pinned=False, retune=None, root_src=Non
         return None
     try:
         data, sr = read_steadiest(src, cfg["cut_to"]) if cfg.get("cut_to") else sf.read(src, always_2d=False)
+        if cut_s:
+            data = data[:int(round(cut_s * sr))]
         data = fold_to_stereo(data, channels_first=False, sides=_sides)   # more than two channels
         try:
             sub = sf.SoundFile(src).subtype
@@ -1268,7 +1271,7 @@ def _export_folder(b: _Category, c) -> None:
                                cap=cfg["dur_max"] if cfg["kind"] == "instrument" and cfg.get("dur_max")
                                and (rec[i].get("dur") or 0) > cfg["dur_max"]
                                # a program kit's file cut to the length cap (_seat_kit_files)
-                               else rec[i].get("dur_cap"))
+                               else rec[i].get("dur_cap"), cut_s=rec[i].get("cut_s"))
             if outp is None:
                 b.n_quiet += 1
                 b.quiet_ids.add(rec[i]["id"])
@@ -1334,6 +1337,7 @@ def _file_entry(b: _Category, c, r, src, outp) -> dict:
            # a phrase (any other loop category) loses only a silent late start
            else _rotate_and_slice(outp, _loop_tempo(r), src, phrase=True)
            if cfg["kind"] == "loop" and loudness else {}),
+        **({"cut_s": r["cut_s"]} if r.get("cut_s") else {}),
         **({"dsp_fallback": True} if str(outp) in b.dsp_fallback else {}),
         **({"retune": r["retune"], "root_src": r["root_src"]}
            if r.get("retune") is not None else {}),
