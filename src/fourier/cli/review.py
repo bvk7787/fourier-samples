@@ -296,6 +296,39 @@ def unpin(master_dir, dry_run):
         f"{n['moves']} moves to a named category {'would go' if dry_run else 'gone'}")
 
 
+@review.command("hold", short_help="Keep picks you agreed to without rating them.")
+@click.argument("list_file", type=click.Path(exists=True, dir_okay=False))
+@click.option("--note", default=None, help="Why, kept beside each one")
+@click.option("--release", is_flag=True, default=False, help="Stop holding them")
+def hold(list_file, note, release):
+    """Hold the sounds named in LIST_FILE (library paths, one a line): while they're picked they are as hard to
+    lose to new packs as one you rated 4 or 3, and they teach nothing. A rating of 2 or 1 still wins, and so
+    does a rule.
+
+    \b
+      fourier review hold grooves.txt --note "agreed 2026-01-02"
+      fourier review hold grooves.txt --release
+    """
+    from ..packs import ratings
+    from ..packs.library_ratings import Library
+    from ..places import library_rel
+    with open(list_file, encoding="utf-8-sig") as f:
+        said = [line.rstrip("\r\n") for line in f if line.strip()]
+    # (a file that has gone since can be let go too, by the path it's stored under)
+    stored = {k: s for s in ratings.load_store().get("held") or {} for k in (s, library_rel(s))} if release else {}
+    found, lost = [], []
+    with Library(None, targets=[]) as lib:
+        for p in said:
+            src = stored.get(p) or lib.source(p)
+            found.append(src) if src else lost.append(p)
+    if lost:
+        what = "Not held, and not a file" if release else "Not a file"
+        console.print(f"[red]{what} of the analyzed library, so nothing changed:[/red] {', '.join(lost[:5])}", highlight=False)
+        raise SystemExit(1)
+    n = ratings.hold(found, note, release=release)
+    console.print(f"{'released' if release else 'held'}: {n} of {len(said)}", highlight=False)
+
+
 @review.command("ratings", short_help="Harvest the rating tags from Live's browser (needs Live).")
 @click.option("--from", "master_dir", default=None,
               help="Master to harvest (default: your master)")

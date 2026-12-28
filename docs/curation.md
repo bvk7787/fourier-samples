@@ -347,6 +347,7 @@ fewer, nothing here acts.
   files or more. With the same ratings all of them stay (the manifest's `ratings` and `pool` say what
   a build followed and chose among).
   One you rated 4 or 3 yourself stays on the list, and is the last to go when its folder has fewer places.
+  So does one you agreed to keep with `fourier review hold`, which says nothing of your taste.
 - No pack gives more than 20% of the budget (`INSTRUMENT_PACK_MAX_SHARE`), so one you like can't crowd
   out the rest. It gives its likeliest. The limit rises where the other packs can't fill the budget, and
   Keeps and the classic breaks can pass it. `fourier why` says `over the per-pack share`.

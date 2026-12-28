@@ -75,6 +75,19 @@ class Library:
                 sample_rate=r.sample_rate, filled=self._filled))
         return list(out.values())
 
+    def source(self, path) -> str | None:
+        """The sample at one path, whole or under its library folder (a mirror folder's copy: its original);
+        None when there's none, or two libraries hold one."""
+        if not path or not self._open():
+            return None
+        rows, self.exact = self._rows(path, only=True), False
+        if len(rows) != 1:
+            return None
+        r = rows[0]
+        if MIRROR_ROOT_RE.search(_rel(r)):
+            r = next((x for x in self._copies({r.file_hash} - {None}).get(r.file_hash, ()) if not MIRROR_ROOT_RE.search(_rel(x))), r)
+        return r.path
+
     def _open(self) -> bool:
         from ..db.session import db_exists, session_scope
         if self.session is None and db_exists():
@@ -86,7 +99,7 @@ class Library:
             self._held, self._filled = {t["src"]: t for t in targets}, {t["category"] for t in targets}
         return self.session is not None
 
-    def _rows(self, q) -> list:
+    def _rows(self, q, only=False) -> list:
         from sqlalchemy import or_
 
         from .curate.fetch import _not_missing
@@ -94,8 +107,8 @@ class Library:
         absq = os.path.abspath(os.path.expanduser(q))
         got = self.session.execute(_not_missing(self.session, _COLS.where(or_(
             Sample.path.in_({q, absq}), Sample.rel_path == q)))).all()
-        if got:
-            self.exact = True
+        if got or only:
+            self.exact = bool(got)
             return got
         # LIKE takes more than the query does (a space, an underscore or a letter SQLite doesn't
         # fold stands for any text); what a master file's name would match on is then kept

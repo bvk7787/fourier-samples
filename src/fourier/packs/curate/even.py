@@ -26,7 +26,7 @@ import numpy as np
 from ..curate_config import CATEGORIES, KIT_ACOUSTIC_SHARE, NEAR_COPY_COS, SHAKEN_SHARE, UNUSUAL_SHARE, VENDOR_MAX_SHARE
 from .families import LEAN_WEIGHT, NEAR_DUP_COS, QUAL_WEIGHT, _fill, _limit_threads
 from .machines import one_drum
-from .notes import _pack_key2, _rating_rank, _stays, _tie
+from .notes import _held, _pack_key2, _rating_rank, _stays, _tie
 
 FOLDER_SEEN = 40        # the most files of one source folder that count as sounds to be near
 SOUNDS_MAX = 6000       # the most sounds in all (a fixed draw of them)
@@ -205,8 +205,8 @@ def spread(category, recs, emb_n, order, budget, sounds=None) -> bool:
             # or like and the kits' own: a kit that gave its place to another would do so at every build)
             owed = max(0, int(round(kits * want)) - sum(kit(d) for d in s.picks + stay)) if kits else 0
             owed = min(owed, sum(kit(d) for d in plain if not d.get("pin") and not holds(d)))
-            # (then what you'd rate 4 or 3, before the others: they are what a category over its budget gives up)
-            for first in (lambda d: not _rating_rank(d), lambda d: _tie(d) < 0, lambda d: owed and kit(d)):
+            # (then what you'd rate 4 or 3 or agreed to keep, before the others: they are what a category over its budget gives up)
+            for first in (lambda d: not _rating_rank(d), lambda d: _held(d) or _tie(d) < 0, lambda d: owed and kit(d)):
                 held = {id(d) for d in s.picks}
                 s.take([d for d in stay if first(d) and id(d) not in held], want - len(s.picks), capped=False)
             held = {id(d) for d in s.picks}

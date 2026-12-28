@@ -219,9 +219,11 @@ def _tie(r) -> int:
 
 
 def _held(r) -> bool:
-    """A pick of the previous build that you rated 4 or 3 yourself, with a rating that only teaches: it isn't
-    pinned (a rule can still take it out), but it's the last to go where there are fewer places."""
-    return bool(r.get("incumbent") and r.get("heard") and _tie(r) < 0)
+    """A pick of the previous build that you rated 4 or 3 yourself, with a rating that only teaches, or agreed to
+    keep (ratings.hold) and haven't rated low since: it isn't pinned (a rule can still take it out), but it's the
+    last to go where there are fewer places."""
+    return bool(r.get("incumbent") and (r.get("heard") and _tie(r) < 0
+                                        or r.get("agreed") and _tie(r) <= 0 and r.get("level") != "fine"))
 
 
 def _stays(r) -> bool:

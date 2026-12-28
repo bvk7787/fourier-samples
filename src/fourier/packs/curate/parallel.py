@@ -71,8 +71,8 @@ def _cross_one_note(results, skip=(), pins=None, roots=None, prev=None):
     if len({c for c, e in ents if e.get("retune") is not None}) < 2:
         return {}
     own, folder = roots if roots is not None else _entry_roots(e["src"] for _c, e in ents)
-    from ..ratings import liked_sources
-    liked = liked_sources()
+    from ..ratings import keepers
+    liked = keepers()
     rec, groups = [], defaultdict(list)
     for c, e in ents:
         tune, pyin = own.get(e["src"], (None, None))

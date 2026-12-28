@@ -1105,7 +1105,7 @@ def rekey_by_hash(session, store_path=None, log=print):
             by_quick[q].append(p)        # (a rating stored before its file was hashed in full)
     s = dict(hashed=0, moved=0, orphaned=0, changed=0)
     replaced = []
-    for sect in ("ratings", "colors", "auto_misfiled", "taught", "unpinned"):
+    for sect in ("ratings", "colors", "auto_misfiled", "taught", "held", "unpinned"):
         D = store.get(sect, {})
         for src, r in list(D.items()):
             if not isinstance(r, dict):
@@ -1542,6 +1542,38 @@ def leans(store_path=None) -> dict:
 def liked_sources(store_path=None) -> set:
     """The sources you rated 4 or 3 yourself, whichever kind of rating (leans, levels)."""
     return {s for s, n in leans(store_path).items() if n > 0} | {s for s, n in levels(store_path).items() if n == "good"}
+
+
+def agreed(store_path=None) -> set:
+    """The sources you agreed to keep without rating them (hold): a pick among them is as hard to lose as
+    one you rated 4 or 3 (curate.notes._held), and says nothing of your taste."""
+    try:
+        return set(_without_mirror_twins(load_store(store_path).get("held") or {}))
+    except (OSError, ValueError):
+        return set()
+
+
+def keepers(store_path=None) -> set:
+    """The sources that win over a copy of themselves, a set's other note or a newcomer: the ones you rated 4 or
+    3, and the ones you agreed to keep, unless you rated those 2 or 1."""
+    low = {s for s, n in leans(store_path).items() if n < 0} | {s for s, n in levels(store_path).items() if n == "fine"}
+    return liked_sources(store_path) | (agreed(store_path) - low)
+
+
+@locks_store
+def hold(sources, note=None, store_path=None, release=False) -> int:
+    """Agree to keep these sources while they're picked, or with release no longer. Returns how many changed."""
+    store = load_store(store_path)
+    H = store.setdefault("held", {})
+    some = [s for s in dict.fromkeys(sources) if (s in H) == release]
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    for src in some:
+        if release:
+            del H[src]
+        else:
+            H[src] = {"since": now, **({"notes": note} if note else {})}
+    save_store(store, store_path)
+    return len(some)
 
 
 def liked_most(store_path=None) -> set:

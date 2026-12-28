@@ -234,3 +234,22 @@ def test_a_database_that_cant_be_read_is_one_line(lib, monkeypatch):
     r = _cli("rate", "Zorbl Loop 07", "keep", "--from", str(m))
     assert r.exit_code == 1 and "can't be read (no such column: zorbl)" in " ".join(r.output.split())
     assert "Traceback" not in r.output and "more" not in r.output
+
+
+def test_hold_takes_a_whole_path_of_the_analyzed_library_only(lib, tmp_path):
+    """A list of picks agreed to: a path that names no analyzed file changes nothing, a mirror folder's copy is its
+    original, and one that has gone since can still be released."""
+    from fourier.packs import ratings
+    good, bad, gone = (tmp_path / f"{n}.txt" for n in ("good", "bad", "gone"))
+    good.write_text("\ufeffAcme/Breaks/Zorbl Loop 07.wav\n\nMirror/Qzv Loop.wav\nOne/Again.wav\n", encoding="utf-8")
+    bad.write_text("Acme/Breaks/Zorbl Loop 08.wav\nZorbl Loop\nAcme/Breaks\n")
+    r = _cli("hold", str(bad))
+    assert r.exit_code == 1 and "nothing changed" in " ".join(r.output.split()) and not ratings.agreed()
+    assert _cli("hold", str(good), "--note", "agreed").exit_code == 0
+    assert ratings.agreed() == {f"{ROOT}/Acme/Breaks/Zorbl Loop 07.wav", f"{ROOT}/Qzv/Again/Qzv Loop.wav", f"{ROOT}/One/Again.wav"}
+    ratings.hold([f"{ROOT}/Acme/Was/Here.wav"])
+    gone.write_text("Acme/Was/Here.wav\nOne/Again.wav\nNo/Such.wav\n")
+    assert _cli("hold", str(gone), "--release").exit_code == 1 and len(ratings.agreed()) == 4
+    gone.write_text("Acme/Was/Here.wav\n")
+    assert "1 of 1" in _cli("hold", str(gone), "--release").output
+    assert "3 of 3" in _cli("hold", str(good), "--release").output and not ratings.agreed()       # the same list lets them go

@@ -13,6 +13,7 @@ change the CLI or the config).
 
 ### Added
 
+- **`fourier review hold LIST`** keeps picks you agreed to without rating them. New packs can't push one out, and it teaches nothing. `--release` lets them go. [Curation](docs/curation.md#listening)
 - **Sounds you rated 4 or 3 stay when the library grows.** New packs bring new candidates, and a synth or a loop you like could lose its place to them. Now it's the last to go. A rule can still take one out. [Curation](docs/curation.md#listening)
 - **`PACK_MOST` sets the most files a pack may give**, all categories together, for a big pack you haven't rated yet. A library rule. [Curation](docs/curation.md#listening)
 - **`DRIVEN_RE` names packs whose clipping is their sound**, like 8-bit samples, so it doesn't leave them out. A library rule. [Curation](docs/curation.md#listening)
