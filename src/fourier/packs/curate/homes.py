@@ -28,7 +28,7 @@ from ..curate_config import (
     PHRASE_ROLE_PHRASES, KEYBOARD_NAME_RE, KEYS_EXCLUDE, KEYS_CHORD_HOME, PIANO_ANCHOR, PIANO_ANTI,
     CATEGORIES, STAB_CHORD_FROM, SCRATCH_FROM, SCRATCH_HOME, FX_SCRATCH_PHRASES, DRUM_NAME_FROM,
     FX_TRANSITION_FROM, DRUM_MACHINES, SYNTH_MACHINES, DRUM_NAME_RULES, DEMO_PATH, RIM_NAME_RE,
-    INST_ROUTED_PACKS, ORCH_PACK_EXCLUDE)
+    INST_ROUTED_PACKS, ORCH_PACK_EXCLUDE, CATEGORIES_OFF)
 from ...places import library_rel
 from ...metadata.rows import HOME_FIELDS, fetch, sample_select
 from ..rules import (
@@ -38,7 +38,7 @@ from ..rules import (
     is_wind_named, perc_sourced, orch_path, plucked_label, is_keys, is_chord, is_stab,
     stab_named, is_named_stab, scratch_named, drum_named_in, drum_name_wins,
     drum_folder_wins, fx_folder_veto, fx_transition_shaped, keys_candidates, is_ir,
-    is_preview, name_reserved, is_loop_row)
+    is_preview, name_reserved, is_loop_row, claimed_by)
 
 from .. import why_log
 from ..why import READ_ROW, READ_VOTES, ROUTE_STEPS
@@ -260,7 +260,7 @@ def _machine_label(path):
 def _unify_twin_homes(homes, hash_of, routes=None):
     """Give byte-identical samples (same file_hash) the home of the lowest id among
     them -- PHRASES if any copy is a phrase, so a phrase's twin can't sit in a one-shot
-    folder. Mutates homes (and the routes of the ones it moves, rule "twin"); returns how
+    folder, else the category that claims one of them, for a copy without a home too. Mutates homes (and the routes of the ones it moves, rule "twin"); returns how
     many homes moved."""
     by_hash = defaultdict(list)
     for sid in homes:
@@ -268,13 +268,25 @@ def _unify_twin_homes(homes, hash_of, routes=None):
         if h:
             by_hash[h].append(sid)
     moved = 0
-    for ids in by_hash.values():
+    claiming = {c for c, cfg in CATEGORIES.items() if cfg.get("claims")}
+    claims = {h: min(i for i in ids if homes[i] in claiming) for h, ids in by_hash.items() if any(homes[i] in claiming for i in ids) and not any(homes[i] == PHRASES_CATEGORY for i in ids)}
+    if claims:
+        for sid, h in hash_of.items():
+            if h in claims and sid not in homes:
+                homes[sid] = homes[claims[h]]
+                moved += 1
+                if routes is not None and sid in routes:
+                    routes[sid] = ["twin", homes[sid], claims[h]] + routes[sid][3:]
+    for h, ids in by_hash.items():
         if len(ids) > 1:
             src = min(ids)
             home = homes[src]
             if any(homes[i] == PHRASES_CATEGORY for i in ids):
                 home = PHRASES_CATEGORY
                 src = min(i for i in ids if homes[i] == PHRASES_CATEGORY)
+            elif h in claims:
+                src = claims[h]
+                home = homes[src]
             for i in ids:
                 if homes[i] != home:
                     homes[i] = home
@@ -360,6 +372,7 @@ class _Route:
     piano_min_chroma: float
     phrases_on: bool            # PHRASES is a category
     misfiled: _MisfiledIndex    # rated and detected Misfiled verdicts
+    claims: bool = False        # an added category claims files (rules.claimed_by)
     # what routing returns (compute_homes) and counts for its log
     homes: dict[int, str] = field(default_factory=dict)
     support: dict[tuple[int, str], int] = field(default_factory=dict)
@@ -433,7 +446,7 @@ def _route_setup(emb_n, id2row, mirrors, routes, pid) -> _Route:
     phrases_on = PHRASES_CATEGORY in CATEGORIES
     misfiled = _misfiled_index(misfiled_map(), emb_n, id2row, pid=pid)
     return _Route(emb_n, id2row, mirrors, _Say(routes), part, anchors, tag2cats, keys_anchors,
-                  piano_min_chroma, phrases_on, misfiled)
+                  piano_min_chroma, phrases_on, misfiled, any(cfg.get("claims") for c, cfg in part.items() if c not in CATEGORIES_OFF))
 
 
 # The steps, in ROUTE_STEPS' order: each takes the row in hand and returns True when a rule
@@ -453,6 +466,22 @@ def _mirror(t: _Route, row: _Row) -> bool:
         t.say("mirror")
         return True
     return False
+
+
+def _claimed(t: _Route, row: _Row) -> bool:
+    """A file a library's added category claims by its path, Live's tags and its length homes there,
+    ahead of every vote and of the instrument packs; never an impulse response, a preview or a phrase."""
+    r = row.r
+    c = claimed_by(r.rel_path or library_rel(r.path or ""), as_list(r.ableton_tags), r.duration_s) if t.claims else None
+    if not c or c in t.misfiled_in(r) or name_reserved(r.filename) not in (None, c) \
+            or PACK_HOME.get(pack_of(r.rel_path, r.path), c) != c or is_ir(r.rel_path, r.path) or is_preview(r.rel_path, r.path) \
+            or (t.phrases_on and _is_phrase(r)):
+        return False
+    t.homes[r.id] = c
+    t.support[(r.id, c)] = 1
+    t.votes[r.id] = dict(son_labels=as_list(r.categories), ab_tags=as_list(r.ableton_tags), son_cats=[], ab_cats=[c])
+    t.say("claimed", c)
+    return True
 
 
 def _inst_pack(t: _Route, row: _Row) -> bool:
@@ -826,7 +855,7 @@ def _votes(t: _Route, row: _Row) -> bool:
 # Each step by its id: one per place packs/why.py's ROUTE_STEPS lists it (the drum rules act
 # twice). _STEPS puts them in that order.
 _STEP_OF: dict[str, tuple[Callable[[_Route, _Row], bool], ...]] = {
-    "not_analyzed": (_not_analyzed,), "mirror": (_mirror,), "inst_pack": (_inst_pack,),
+    "not_analyzed": (_not_analyzed,), "mirror": (_mirror,), "claimed": (_claimed,), "inst_pack": (_inst_pack,),
     "ir_preview": (_ir_preview,), "phrase": (_phrase,), READ_ROW: (_read_row,),
     "acoustic": (_acoustic,), "organ": (_organ,), "drum_name": (_drum_name_claim, _drum_name),
     "drum_folder": (_drum_folder_claim, _drum_folder), READ_VOTES: (_read_votes,),

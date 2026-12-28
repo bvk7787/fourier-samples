@@ -49,7 +49,7 @@ from .notes import (
     _one_note_per_c_picked, _one_per_round_robin, _renamed_detected_note, _renoted_stem, _second_opinion,
     _retuned_stem, _tie)
 from .audio import (
-    _clamp_rms, _export_policy, _fix_phase, _level_folder, _loop_tempo, _process_audio,
+    _clamp_rms, _export_policy, _fix_phase, _level_folder, _loop_tempo, _process_audio, read_steadiest,
     _rms_db, _rotate_and_slice, _slice_fields)
 from .fetch import _fetch_rows, _fetch_rows_by_id, _mirror_dups, _sort_rows, _wave_hashes
 from .ear import hear
@@ -474,7 +474,7 @@ def _select_pool(b: _Category) -> None:
     _prev_all = b.prev_all = _previous_sources(category)
     rec, fm, stats = _select_records(rows, cfg, b.emb_n, b.id2row, homes, b.support, category,
                                      # (chord stabs are STABS' own, not a routed share)
-                                     routed_ids={r.id for r in rows if r.id in _xs and not (
+                                     routed_ids={r.id for r in rows if r.id in _xs and not cfg.get("claims") and not (
                                          (category == "STABS" and stab_named(r.filename))
                                          or (category == SCRATCH_HOME and scratch_named(r.filename, r.rel_path))
                                          or drum_named_in(r.filename, r.rel_path or r.path, canonical_of(r),
@@ -1164,6 +1164,7 @@ def _export_one(b: _Category, src, dest, pinned=False, retune=None, root_src=Non
                         retune=retune, pinned=pinned, quiet=QUIET_RMS_DB,
                         ceil=ONESHOT_RMS_CEIL_DB.get(category),
                         dur_cap=cap or (DUR_CAP.get(category) if retune else None),
+                        **({"cut_to": cfg["cut_to"]} if cfg.get("cut_to") else {}),
                         **({"fold": FOLD_VERSION} if _wide else {}),
                         **({"fold_sides": _sides} if _sides else {}))
     got = audiocache.lookup(ck, out)
@@ -1173,7 +1174,7 @@ def _export_one(b: _Category, src, dest, pinned=False, retune=None, root_src=Non
     if got == "quiet":
         return None
     try:
-        data, sr = sf.read(src, always_2d=False)
+        data, sr = read_steadiest(src, cfg["cut_to"]) if cfg.get("cut_to") else sf.read(src, always_2d=False)
         data = fold_to_stereo(data, channels_first=False, sides=_sides)   # more than two channels
         try:
             sub = sf.SoundFile(src).subtype

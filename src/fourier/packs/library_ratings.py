@@ -153,10 +153,11 @@ def aim(target, verdict, move_to):
     """(target, move_to) as `ratings.set_ratings` takes them, for a rating on this target. A
     file in the master is as given. One outside it can be dropped, or kept: in the category
     named, else the home the last build gave it. ValueError, in one line, for a rating that
-    can't be: no category to keep it in, one the master leaves empty (verify would miss the Keep
+    can't be: a master file moved where it's too long to go, no category to keep it in, one the master leaves empty (verify would miss the Keep
     at every build), a file no build can put there, or a Misfiled (it isn't filed anywhere)."""
     from .ratings import _category_named
     if not target.get("library"):
+        check_move(target, _category_named(move_to) if move_to else None)
         return target, move_to
     v = (verdict or "").strip().lower()
     if v == "misfiled":
@@ -178,13 +179,28 @@ def aim(target, verdict, move_to):
     return dict(target, category=cat), None
 
 
+def check_move(target, category) -> None:
+    """ValueError when a master file goes to a category that can't take a source that long: only one from
+    a category that cuts its files (`cut_to`) can be over the limit."""
+    from .rules import longest
+    if not category or longest(target.get("category")) == longest(category) or longest(category) == float("inf"):
+        return
+    import soundfile as sf
+    try:
+        dur = sf.info(target["src"]).duration
+    except Exception:
+        return
+    if dur > longest(category):
+        raise ValueError(f"a build can't move it to {category}: its file is {dur:.0f} s long, over the {longest(category):.0f} s limit")
+
+
 def never_in(target, category) -> str | None:
     """Why no build puts this file in this category even when it's rated Keep, or None: the
     checks a Keep doesn't beat (curate.gate._out_as_file), so that a Keep verify would then miss
     is refused when it's given."""
     from .curate_config import CATEGORIES
-    from .limits import MAX_SECONDS, WAVE_MAX_DUR, WAVE_MIN_SAMPLES
-    from .rules import is_ir, is_long_wavetable, is_preview, style_excluded
+    from .limits import WAVE_MAX_DUR, WAVE_MIN_SAMPLES
+    from .rules import is_ir, is_long_wavetable, is_preview, longest, style_excluded
     rel, dur = target["short"], target.get("duration_s")
     if is_ir(rel, target["src"]):
         return "it's a reverb impulse response"
@@ -192,8 +208,8 @@ def never_in(target, category) -> str | None:
         return "it's a preset or kit preview"
     if is_long_wavetable(rel, dur):
         return "it's a wavetable for a wavetable synth"
-    if dur and dur > MAX_SECONDS:
-        return f"it's {dur:.0f} s long, over the {MAX_SECONDS:.0f} s limit"
+    if dur and dur > longest(category):
+        return f"it's {dur:.0f} s long, over the {longest(category):.0f} s limit"
     if category == "WAVES" and dur and not (
             dur <= WAVE_MAX_DUR and dur * (target.get("sample_rate") or 44100) >= WAVE_MIN_SAMPLES):
         return f"a wave is {WAVE_MIN_SAMPLES} samples to {WAVE_MAX_DUR:g} s long"

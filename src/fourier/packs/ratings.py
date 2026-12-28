@@ -454,6 +454,13 @@ def harvest(master_dir=None, store_path=None, log=print):
             s["unmatched"] += 1          # tagged file not in this manifest (stray/renamed)
             continue
         tgt = move_target(it["keywords"]) if v == "misfiled" else None
+        if tgt and tgt != hit[0]:
+            from .library_ratings import check_move
+            try:
+                check_move(dict(src=hit[1]["src"], category=hit[0]), tgt)
+            except ValueError as err:                   # (no build could follow it: it only leaves its category)
+                log(f"ratings: {os.path.basename(rel)}: {err}")
+                tgt = None
         cands[_moved_to(moved, hit[1]["src"])].append(dict(
             v=v, tags=it["keywords"], colors=colors, source=source, cat=hit[0], e=hit[1],
             target=tgt if tgt != hit[0] else None,

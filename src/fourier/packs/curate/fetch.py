@@ -225,7 +225,9 @@ def _fetch_rows_raw(session, cfg, category=None):
     params, where = {}, []
     kind = cfg["kind"]
     from ..curate_config import ABLETON_TAGS_BY_CATEGORY
-    if kind in ("oneshot", "loop"):
+    if cfg.get("claims"):
+        where.append("(1 = 0)")         # (it takes what routing gives it, and Keeps: category._select_pool)
+    elif kind in ("oneshot", "loop"):
         son, sp = like_any("canonical", ["class.oneshot" if kind == "oneshot" else "class.loop"],
                            "cls", quoted=True, session=session)
         params.update(sp)

@@ -192,6 +192,34 @@ def _added_engine(tax: Taxonomy, name: str, entry: dict) -> dict:
     return out
 
 
+CLAIM_KEYS = ("match", "unless", "min_s", "max_s")
+
+
+def _check_engine(where: str, e: dict) -> None:
+    """The engine settings of an added category that say which files it takes and how (docs/curation.md)."""
+    from .packs.limits import MAX_SECONDS
+    engine = e.get("engine") or {}
+    number = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)     # noqa: E731
+    claims, cut, key = engine.get("claims"), engine.get("cut_to"), engine.get("patch_key")
+    if claims is not None:
+        if e.get("kind") != "oneshot":
+            raise TaxonomyError(f"{where}: claims needs kind: oneshot")
+        if not isinstance(claims, dict) or not claims.get("match") or set(claims) - set(CLAIM_KEYS):
+            raise TaxonomyError(f"{where}: claims is a table of {', '.join(CLAIM_KEYS)}, and needs match")
+        for k in ("match", "unless"):
+            try:
+                re.compile(claims.get(k) or "")
+            except (re.error, TypeError) as err:
+                raise TaxonomyError(f"{where}: claims.{k} isn't a regex: {err}") from None
+        for k in ("min_s", "max_s"):
+            if k in claims and not (number(claims[k]) and claims[k] >= 0):
+                raise TaxonomyError(f"{where}: claims.{k} = {claims[k]!r}: seconds")
+    if cut is not None and not (e.get("kind") == "oneshot" and number(cut) and 0 < cut <= MAX_SECONDS):
+        raise TaxonomyError(f"{where}: cut_to = {cut!r}: up to {MAX_SECONDS:g} seconds, with kind: oneshot")
+    if key is not None and not (isinstance(key, int) and not isinstance(key, bool) and 0 <= key <= 127):
+        raise TaxonomyError(f"{where}: patch_key = {key!r}: a MIDI note, 0 to 127 (C3 is 60)")
+
+
 def _check_added(doc: dict, added: dict) -> None:
     code = set(doc["categories"])
     names = list(code)
@@ -226,6 +254,7 @@ def _check_added(doc: dict, added: dict) -> None:
             raise TaxonomyError(f"{where}: family {e['family']!r} (one of {', '.join(FAMILIES)})")
         if not isinstance(e.get("engine") or {}, dict):
             raise TaxonomyError(f"{where}: engine is a table of engine settings")
+        _check_engine(where, e)
         num = (int, float)
         for key, ok in (("budget", lambda v: isinstance(v, int) and v >= 0),
                         ("avg_file_mb", lambda v: isinstance(v, num) and v > 0),

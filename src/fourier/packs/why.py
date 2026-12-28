@@ -25,6 +25,7 @@ _RULES = {
     "not_analyzed": ("no CLAP embedding yet: no home until it's analyzed", "homes"),
     "mirror": ("a copy in a mirror folder (a pack reorganised into another folder): left out, the original "
                "counts", "homes"),
+    "claimed": ("a file a category of your overlay claims (add_categories, `claims`): there", "homes + selection"),
     "inst_pack": ("an instrument-routed pack (INST_ROUTED_PACKS): its instrument category only", "homes"),
     "ir_preview": ("a reverb impulse response, a preset preview or a wavetable over WAVE_MAX_DUR "
                    "(for a wavetable synth): left out", "homes"),
@@ -70,7 +71,7 @@ _RULES = {
 # The drum rules act twice: they take a drum-named file from the acoustic or organ rule, and
 # after the vetoes they name its drum. The last step, votes, breaks a tie by CLAP.
 READ_ROW, READ_VOTES = "read_row", "read_votes"
-ROUTE_STEPS = ("not_analyzed", "mirror", "inst_pack", "ir_preview", "phrase", READ_ROW, "acoustic",
+ROUTE_STEPS = ("not_analyzed", "mirror", "claimed", "inst_pack", "ir_preview", "phrase", READ_ROW, "acoustic",
                "organ", "drum_name", "drum_folder", READ_VOTES, "unvoted", "family", "noise",
                "fx_drum_leak", "fx_folder", "keys", "scratch", "fx_transition", "drum_name",
                "drum_folder", "perc_source", "keys_named", "stabs_named", "stab", "folder_named", "misfiled",
