@@ -193,6 +193,8 @@ def _added_engine(tax: Taxonomy, name: str, entry: dict) -> dict:
 
 
 CLAIM_KEYS = ("match", "unless", "min_s", "max_s")
+PART_KEYS = ("match", "keys", "most")
+KEYS_APART = 7      # semitones between two of a part's keys, and between the files taken at them
 
 
 def _check_engine(where: str, e: dict) -> None:
@@ -218,6 +220,29 @@ def _check_engine(where: str, e: dict) -> None:
         raise TaxonomyError(f"{where}: cut_to = {cut!r}: up to {MAX_SECONDS:g} seconds, with kind: oneshot")
     if key is not None and not (isinstance(key, int) and not isinstance(key, bool) and 0 <= key <= 127):
         raise TaxonomyError(f"{where}: patch_key = {key!r}: a MIDI note, 0 to 127 (C3 is 60)")
+    _check_parts(where, engine.get("parts"), key)
+
+
+def _check_parts(where: str, parts, key) -> None:
+    whole = lambda v, lo, hi: isinstance(v, int) and not isinstance(v, bool) and lo <= v <= hi     # noqa: E731
+    if parts is None:
+        return
+    if key is None or not isinstance(parts, (list, tuple)):
+        raise TaxonomyError(f"{where}: parts is a list, and needs patch_key")
+    for p in parts:
+        if not isinstance(p, dict) or not p.get("match") or set(p) - set(PART_KEYS):
+            raise TaxonomyError(f"{where}: each of its parts is a table of {', '.join(PART_KEYS)}, and needs match")
+        try:
+            re.compile(p["match"])
+        except (re.error, TypeError) as err:
+            raise TaxonomyError(f"{where}: parts: {p['match']!r} isn't a regex: {err}") from None
+        if "most" in p and not whole(p["most"], 0, 10_000):
+            raise TaxonomyError(f"{where}: parts: most = {p['most']!r}: a number of files")
+        keys = p.get("keys", [60])
+        if not isinstance(keys, (list, tuple)) or not keys or not all(whole(k, 0, 127) for k in keys):
+            raise TaxonomyError(f"{where}: parts: keys = {keys!r}: MIDI notes, 0 to 127 (C3 is 60)")
+        if any(b - a < KEYS_APART for a, b in zip(sorted(keys), sorted(keys)[1:], strict=False)):
+            raise TaxonomyError(f"{where}: parts: keys = {keys!r}: at least {KEYS_APART} semitones apart")
 
 
 def _check_added(doc: dict, added: dict) -> None:
