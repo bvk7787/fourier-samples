@@ -25,7 +25,7 @@ from ..curate_config import (
     SOFT_LAYER_PEAK_DB, SOFT_LAYER_GAP_DB, FX_TRANSITION_FROM, KEY_NOISE_CATS, DEMO_PATH,
     INST_ROUTED_PACKS, SAMPLE_CHAIN_PATH_RE, VENDOR_MAX_SHARE, BUDGETS,
     FAVORED_SOURCES, OVERRIDE_MAX_SHARE, INSTRUMENT_PACK_MAX_SHARE, ORCH_PACK_EXCLUDE)
-from ..limits import DUR_CAP_SLACK_S, MAX_SECONDS   # (verify's too)
+from ..limits import DUR_CAP_SLACK_S   # (verify's too)
 from ...places import library_rel
 from ...metadata import resolve as _resolve   # which source each value the build uses came from
 from .. import patches, why_log
@@ -36,7 +36,7 @@ from ..rules import (
     is_synth_tagged, is_organ_named, is_wind_named, orch_path, acoustic_reserved, is_chord,
     is_stab, stab_named, scratch_named, drum_named_in, drum_name_wins, drum_folder_wins,
     key_noise_named, never_here, not_drum_loop, style_excluded, fx_folder_veto, fx_transition_shaped,
-    is_ir, is_preview, name_reserved, is_loop_row)
+    is_ir, is_preview, name_reserved, is_loop_row, longest)
 # the seconds of a file the librosa analysis reads (its onset rate is theirs)
 from ...analysis.librosa_features import _MAX_DURATION_S as ANALYSIS_SECONDS
 
@@ -780,11 +780,12 @@ def _out_as_file(g: _Gate, r) -> bool:
     # in this category wins over the clipping flag: you listened to it there (a file
     # clipped and then normalized, which the flat-top rule now flags, may sound as meant). A
     # drum loop is often driven into clipping on purpose: that alone never leaves one out
-    _kept_clipped = r.is_clipped and not (r.duration_s and r.duration_s > MAX_SECONDS) \
+    _longest = longest(category)
+    _kept_clipped = r.is_clipped and not (r.duration_s and r.duration_s > _longest) \
         and pins.get(r.path) == category
     if _kept_clipped:
         stats["kept_clipped"] = stats.get("kept_clipped", 0) + 1
-    elif (r.is_clipped and category != "DRUMLOOPS") or (r.duration_s and r.duration_s > MAX_SECONDS):
+    elif (r.is_clipped and category != "DRUMLOOPS") or (r.duration_s and r.duration_s > _longest):
         if not g.use_home or g.homes.get(r.id) == category or (prev and r.path in prev):
             _out(r, "hygiene", "clipped" if r.is_clipped and category != "DRUMLOOPS" else "over 60 s")
         return True
@@ -823,6 +824,10 @@ def _out_by_rating_or_reservation(g: _Gate, r) -> bool:
     if category and _rv and _rv != category and pins.get(r.path) != category:
         _out_prev(r, "homed_elsewhere", _rv)
         return True                      # reserved to another category by name
+    _cl = g.homes.get(r.id) if g.homes else None
+    if category and _cl != category and CATEGORIES.get(_cl, {}).get("claims") and pins.get(r.path) != category:
+        _out_prev(r, "homed_elsewhere", _cl)
+        return True                      # an added category claims it (an instrument reads every file)
     if category and pins.get(r.path) != category and never_here(category, r.rel_path or library_rel(r.path),
                                                                 as_list(getattr(r, "ableton_tags", None))):
         stats["never_here"] = stats.get("never_here", 0) + 1
@@ -850,6 +855,8 @@ def _homed_by_keep_or_override(g: _Gate, r) -> bool:
     cfg, category, stats = g.cfg, g.category, g.stats
     _out, _out_prev = g.out, g.out_prev
     _ovi, _ov = _row_override(r)
+    if cfg.get("claims") and g.homes and g.homes.get(r.id) == category:
+        _ovi = _ov = None                # (a claim beats a name override)
     # a rated Keep pins the file to the category it was rated in (wins over overrides)
     _pin = g.pins.get(r.path)
     _home = _pin or _ov
@@ -1173,7 +1180,7 @@ def _out_of_instrument(g: _Gate, r, rel, pack) -> bool:
         elif not in_pack:
             _out_prev(r, "not_instrument", "pack")
             return True
-    elif INST_ROUTED_PACKS.search(pack):
+    elif INST_ROUTED_PACKS.search(pack) and not (cfg.get("claims") and g.homes and g.homes.get(r.id) == category):
         _out_prev(r, "homed_elsewhere", "an instrument category")
         return True
     return False
@@ -1336,7 +1343,8 @@ def _cap_pool(g: _Gate) -> None:
             why.setdefault("near_dup", {}).update(_copies)
     if cfg["kind"] != "instrument":
         _before = len(rec)
-        rec = _gone(rec, _cap_instrument_packs(rec, emb_n), "instr_capped", lambda d: d["pack"])
+        if not cfg.get("claims"):        # (it named the packs it wants)
+            rec = _gone(rec, _cap_instrument_packs(rec, emb_n), "instr_capped", lambda d: d["pack"])
         stats["instr_capped"] = _before - len(rec)
         _b2 = len(rec)
         if not cfg.get("no_vendor_cap"):

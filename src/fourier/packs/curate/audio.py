@@ -617,6 +617,40 @@ def _process_audio(y, sr, kind, trim_lead, trim_tail, norm_mode, lead_floor_db=N
     return y if exact else _edge_fades(y, sr, loop=kind == "loop")
 
 
+CUT_FRAME_S, CUT_FADE_IN_S, CUT_FADE_OUT_S = 0.25, 0.25, 1.0
+
+
+def _steady_at(level, k) -> int:
+    """Where the k frames of a sound start whose level (dB) moves least. A stretch more than 6 dB under
+    the loudest one of that length counts as less steady, so silence never wins."""
+    c1, c2 = (np.concatenate([[0.0], np.cumsum(v)]) for v in (level, level ** 2))
+    mean = (c1[k:] - c1[:-k]) / k
+    moves = np.sqrt(np.maximum((c2[k:] - c2[:-k]) / k - mean ** 2, 0.0))
+    return int(np.argmin(np.round(moves + np.maximum(mean.max() - 6.0 - mean, 0.0), 3)))
+
+
+def read_steadiest(path, seconds):
+    """(audio, sample rate) of a file: whole when it's no longer than `seconds`, else the `seconds` of it
+    whose level moves least, with a fade at each end. Read a block at a time, so a long one costs no memory."""
+    import soundfile as sf
+    with sf.SoundFile(str(path)) as f:
+        sr, want = f.samplerate, int(seconds * f.samplerate)
+        if f.frames <= want:
+            return f.read(), sr
+        hop = max(1, int(CUT_FRAME_S * sr))
+        power = [float(np.mean(np.square(np.nan_to_num(x)))) for x in f.blocks(blocksize=hop, always_2d=True) if len(x) == hop]
+        k = min(want // hop, len(power))
+        at = _steady_at(10 * np.log10(np.asarray(power) + 1e-9), k) * hop if 0 < k < len(power) else 0
+        f.seek(at)
+        y = np.nan_to_num(f.read(want))
+    for nf, part, ramp in ((int(CUT_FADE_IN_S * sr), slice(None, int(CUT_FADE_IN_S * sr)), (0.0, 1.0)),
+                           (int(CUT_FADE_OUT_S * sr), slice(-int(CUT_FADE_OUT_S * sr), None), (1.0, 0.0))):
+        if 1 < nf < len(y):
+            r = np.linspace(*ramp, nf)
+            y[part] *= r if y.ndim == 1 else r[:, None]
+    return y, sr
+
+
 def _edge_fades(y, sr, loop=False):
     """A file that starts on an audible sample clicks when triggered: fade its first
     EDGE_FADE_MS in (half a millisecond keeps the transient). A loop's end is its loop

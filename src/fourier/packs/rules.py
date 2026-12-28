@@ -738,6 +738,28 @@ def never_here(category, rel, ab_tags=()):
     return bool(rx and re.search(rx, f"{rel} [{', '.join(ab_tags or ())}]", re.I))
 
 
+def longest(category) -> float:
+    """The longest source this category takes, in seconds (limits.MAX_SECONDS); any for one that cuts
+    its files (an added category's `cut_to`)."""
+    from .curate_config import CATEGORIES
+    from .limits import MAX_SECONDS
+    return float("inf") if CATEGORIES.get(category, {}).get("cut_to") else MAX_SECONDS
+
+
+def claimed_by(rel, ab_tags=(), dur=None):
+    """The added category that claims a file (its engine's `claims`), or None. `match` and `unless`
+    are regexes read as NEVER_IN's are, `min_s` and `max_s` its length in seconds."""
+    from .curate_config import CATEGORIES, CATEGORIES_OFF
+    for category, cfg in CATEGORIES.items():
+        c = cfg.get("claims") if category not in CATEGORIES_OFF else None
+        if not c or (c.get("min_s") and (dur or 0) < c["min_s"]) or (c.get("max_s") and (dur or 0) > c["max_s"]):
+            continue
+        said = f"{rel} [{', '.join(ab_tags or ())}]"
+        if re.search(c["match"], said, re.I) and not (c.get("unless") and re.search(c["unless"], said, re.I)):
+            return category
+    return None
+
+
 def is_loop_row(r):
     """True if Sononym or Ableton classes the sample as a loop."""
     return any("Loop" in c for c in as_list(getattr(r, "classes", None))) or \

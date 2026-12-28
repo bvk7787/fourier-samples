@@ -91,6 +91,15 @@ def draw(rel) -> str:
     return hashlib.md5(rel.encode("utf-8", "surrogatepass")).hexdigest()
 
 
+class _NoEar:
+    """For a category that is only taken patch by patch."""
+
+    def drum(self, _row):
+        return {}
+
+    tone = drum
+
+
 class _Sound:
     """One candidate, as the rules read it."""
 
@@ -219,16 +228,17 @@ def listen(g) -> None:
     """Drops from the gate's pool (g.rec) what isn't its category's kind, then keeps one file a
     patch or the surest drum hits. Never below the category's minimum (g.floor)."""
     category = g.category
-    if not g.ear or category not in LISTENS:
+    if not g.ear if category in LISTENS else _patch_key(g) is None:
         return
-    sounds = {d["id"]: _Sound(d, g.ear) for d in g.rec}
+    sounds = {d["id"]: _Sound(d, g.ear or _NoEar()) for d in g.rec}
     safe = {d["id"] for d in g.rec if d.get("pin") or d.get("level") == "good"}
     out: dict = {}              # sample id -> (reason, detail)
     if category in DRUMS:
         _surest(g, sounds, safe, out)
     else:
-        _right_kind(g, sounds, safe, out)
-        if category in PATCHES:
+        if category in LISTENS:
+            _right_kind(g, sounds, safe, out)
+        if _patch_key(g) is not None:
             _one_a_patch(g, sounds, safe, out)
         if category in MOVING:
             _moving_first(g, sounds, safe, out)
@@ -254,6 +264,11 @@ def listen(g) -> None:
             if g.why is not None:
                 g.why.setdefault(reason, {})[d["id"]] = detail
     g.rec = [d for d in g.rec if d["id"] not in out]
+
+
+def _patch_key(g) -> int | None:
+    """The key to take each patch at, or None where every file counts: an added category sets its own."""
+    return PATCHES.get(g.category, (getattr(g, "cfg", None) or {}).get("patch_key"))
 
 
 def _budget(g) -> int:
@@ -322,7 +337,7 @@ def _right_kind(g, sounds, safe, out) -> None:
 
 
 def _one_a_patch(g, sounds, safe, out) -> None:
-    category, middle = g.category, PATCHES[g.category]
+    category, middle = g.category, _patch_key(g)
     dropped = {library_rel(p) for p in (g.drops or ())} if category in PATCH_RATED else set()
     rels = {sid: s.rel for sid, s in sounds.items()}
     of = patches.table(set(rels.values()) | dropped, runs=category in RUNS,

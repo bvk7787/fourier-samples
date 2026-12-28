@@ -561,14 +561,15 @@ def _cross_copy_pairs(members, vecs, cos=None):
 
 def _copy_winner(group, pins=None):
     """Which (category, source) of one recording's copies stays: a Keep where it was rated,
-    else one in the category its own name gives it (_named_home: keys-named -> PIANO, stab- or
+    else one in the category that claims it (an added one), else the one its own name gives it (_named_home: keys-named -> PIANO, stab- or
     chord-named -> STABS, acoustic -> ACOUSTIC), else the earliest category in play order."""
-    from ..curate_config import CATEGORY_ORDER
+    from ..curate_config import CATEGORIES, CATEGORY_ORDER
     order = {c: i for i, c in enumerate(CATEGORY_ORDER)}
     key = lambda m: (order.get(m[0], 99), m[0], m[1])      # noqa: E731
     pinned = [m for m in group if pins and pins.get(m[1]) == m[0]]
-    if pinned:
-        return min(pinned, key=key)
+    claimed = [m for m in group if CATEGORIES.get(m[0], {}).get("claims")]
+    if pinned or claimed:
+        return min(pinned or claimed, key=key)
     cats = sorted({c for c, _ in group})
     named = [m for m in group if _named_home(m[1], cats) == m[0]]
     return min(named or group, key=key)

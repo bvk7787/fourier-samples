@@ -16,7 +16,7 @@ lists the checks that prove it.
    what left or joined, and why.
 4. **Your ratings beat Fourier's taste.** A 4 (Keep) stays, a 1 (Drop) goes, a
    Misfiled moves, and a 3 or a 2 orders similar sounds. Only
-   hard limits override a rating: a file over a minute, damaged audio, or what a device can't
+   hard limits override a rating: a file over a minute (unless the category cuts its files), damaged audio, or what a device can't
    play.
 5. **One name everywhere.** A sample has the same file name on every device loaded from the
    same releases.

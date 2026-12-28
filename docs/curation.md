@@ -107,41 +107,42 @@ earlier ones changed its candidates (`_routes.json` beside the why log), and `fo
 3. **override**: a `NAME_OVERRIDES` word (kalimba, cowbell) sends a file to its category.
 4. **not_analyzed**: no CLAP embedding yet, so no home until it's analyzed.
 5. **mirror**: a copy in a mirror folder (`MIRROR_ROOT_RE`) is left out; the original counts.
-6. **inst_pack**: an instrument-routed pack (`INST_ROUTED_PACKS`) goes to its instrument category.
-7. **ir_preview**: impulse responses, previews and long wavetables are left out.
-8. **phrase**: a producer-marked musical phrase in whole bars goes to PHRASES.
-9. **acoustic**: an acoustic instrument by tag, name or orchestra folder goes to ACOUSTIC,
+6. **claimed**: a file a category of your overlay claims (section 4, "Adding a category") goes there.
+7. **inst_pack**: an instrument-routed pack (`INST_ROUTED_PACKS`) goes to its instrument category.
+8. **ir_preview**: impulse responses, previews and long wavetables are left out.
+9. **phrase**: a producer-marked musical phrase in whole bars goes to PHRASES.
+10. **acoustic**: an acoustic instrument by tag, name or orchestra folder goes to ACOUSTIC,
    unless a classifier agrees with a drum name or a drum-hit folder.
-10. **organ**: a named organ one-shot goes to PIANO, with the same exception.
-11. **drum_name**, first act: a file named as exactly one kind of drum (`DRUM_NAME_RULES`) that
+11. **organ**: a named organ one-shot goes to PIANO, with the same exception.
+12. **drum_name**, first act: a file named as exactly one kind of drum (`DRUM_NAME_RULES`) that
     a classifier also files with that drum isn't taken by the acoustic or organ rule.
-12. **drum_folder**, first act: the same for an unnamed hit in a drum-hit folder.
-13. **unvoted**: no classifier votes for a category that takes files by home: no home.
-14. **family**: Live's tag family (drum, tonal, vocal, fx) vetoes a candidate of another family.
-15. **noise**: a category's `noise` filename filter vetoes it.
-16. The **fx_drum_leak** rule: a drum by Sononym whose only FX evidence is Live's "Sound FX" isn't an FX sound.
-17. An FX folder's sound the classifier hears as FX only isn't a pad (**fx_folder**).
-18. **keys**: keys (by name, or CLAP's piano anchor) never go to SYNTH, SUB, FX or STABS; a keys
+13. **drum_folder**, first act: the same for an unnamed hit in a drum-hit folder.
+14. **unvoted**: no classifier votes for a category that takes files by home: no home.
+15. **family**: Live's tag family (drum, tonal, vocal, fx) vetoes a candidate of another family.
+16. **noise**: a category's `noise` filename filter vetoes it.
+17. The **fx_drum_leak** rule: a drum by Sononym whose only FX evidence is Live's "Sound FX" isn't an FX sound.
+18. An FX folder's sound the classifier hears as FX only isn't a pad (**fx_folder**).
+19. **keys**: keys (by name, or CLAP's piano anchor) never go to SYNTH, SUB, FX or STABS; a keys
     chord one-shot may go to STABS.
-19. **scratch**: FX takes a named scratch.
-20. **fx_transition**: FX takes a named riser, downlifter or sweep.
-21. **drum_name**, second act: named as exactly one kind of drum goes to that drum.
-22. **drum_folder**, second act: an unnamed hit in a drum-hit folder that a classifier files with
+20. **scratch**: FX takes a named scratch.
+21. **fx_transition**: FX takes a named riser, downlifter or sweep.
+22. **drum_name**, second act: named as exactly one kind of drum goes to that drum.
+23. **drum_folder**, second act: an unnamed hit in a drum-hit folder that a classifier files with
     a drum goes to that drum, when drum_name didn't take it.
-23. **perc_source**: PERC takes a SYNTH candidate from a percussion folder or pack.
-24. **keys_named**: a file named as keys is no drum.
-25. **stabs_named**: STABS holds sounds named, or in a folder named, as chords or stabs.
-26. **stab**: a short stab- or chord-named one-shot goes to STABS.
-27. **folder_named**: a one-shot in a folder that names one kind of sound (Bass, Chords, Percussion,
+24. **perc_source**: PERC takes a SYNTH candidate from a percussion folder or pack.
+25. **keys_named**: a file named as keys is no drum.
+26. **stabs_named**: STABS holds sounds named, or in a folder named, as chords or stabs.
+27. **stab**: a short stab- or chord-named one-shot goes to STABS.
+28. **folder_named**: a one-shot in a folder that names one kind of sound (Bass, Chords, Percussion,
     Vocals) goes to that category when the folder rules out the one the votes give (`folders.py`).
-28. **misfiled**: never the category it was rated Misfiled in.
-29. **reserved**: a `NAME_RESERVED` word keeps a file to one category.
-30. **votes**: Sononym and Live's tags vote; most votes wins.
-31. **clap**: a tie in votes goes to the category whose CLAP anchor is closest.
-32. **twin**: byte-identical copies share one home (PHRASES if either is a phrase).
-33. **pack_home**: a pack sent to one category (`PACK_HOME`, the `sources.home` knob) is out
+29. **misfiled**: never the category it was rated Misfiled in.
+30. **reserved**: a `NAME_RESERVED` word keeps a file to one category.
+31. **votes**: Sononym and Live's tags vote; most votes wins.
+32. **clap**: a tie in votes goes to the category whose CLAP anchor is closest.
+33. **twin**: byte-identical copies share one home (PHRASES if either is a phrase).
+34. **pack_home**: a pack sent to one category (`PACK_HOME`, the `sources.home` knob) is out
     of every other.
-34. **scope**: PIANO, ACOUSTIC and WAVES (and a CLAP-gated category) take files by their own
+35. **scope**: PIANO, ACOUSTIC and WAVES (and a CLAP-gated category) take files by their own
     rules (3.2), whatever their home.
 
 ### 3.2 Selection gates
@@ -152,7 +153,7 @@ earlier ones changed its candidates (`_routes.json` beside the why log), and `fo
    `DRUMLOOP_STYLE_EXCLUDE`: dubstep, trap and future bass folders, and folders with no drum
    loops).
 2. A soft velocity layer: peak under -19 dBFS while a sibling peaks 6 dB louder.
-3. Impulse responses, previews, long wavetables, clipped sources (DRUMLOOPS takes them), files over 60 s, and Drops.
+3. Impulse responses, previews, long wavetables, clipped sources (DRUMLOOPS takes them), files over 60 s (an added category with `cut_to` takes any length), and Drops.
 4. Rated Misfiled here, name-reserved elsewhere, kept out by your overlay's `NEVER_IN`, or a phrase
    outside PHRASES (and vice versa).
 5. **Keep, Move or name override**: taken, skipping the gates below. An override is still held
@@ -452,6 +453,18 @@ add_categories:
     family: fx                   # the review queue's mix (drum, tonal, vocal, fx)
 ```
 
+Three `engine` settings are for sounds no label finds:
+
+- `claims: {match: <regex>, unless: <regex>, min_s: 20, max_s: 60}` gives a `oneshot` category the files it
+  matches and their byte copies, ahead of the votes and of a name override, and only those: leave out
+  `labels`. No other category takes them, PIANO and ACOUSTIC included, even when this one ends up with too few
+  files to build; turned off, it claims nothing. The regexes read the library path, then Live's tags in
+  brackets ("Acme/Hums/Qzv 01.wav [Pad]"), as `NEVER_IN`'s do. Phrases, previews, impulse responses, and
+  files `NAME_RESERVED` or `PACK_HOME` sends elsewhere are never claimed.
+- `cut_to: 30` takes files of any length and exports at most that many seconds: the stretch whose level moves
+  least, faded in and out (`audio.read_steadiest`). The original is never touched.
+- `patch_key: 60` takes one file a patch, the one nearest that key, a C first.
+
 The name is in capitals and new. `kind` and `noun` are required; the rest work as in
 `config/taxonomy.yaml`, and `carve_from` needs `anti`. The knobs see it
 (`categories = { FIELD = "off" }`), and `fourier config show --all` lists it.
@@ -546,7 +559,7 @@ first sound, by a cut when that leaves it whole beats (`trim_ms`).
 A file outside the master is rated through `packs/library_ratings.py`: a byte copy of a file the
 master holds, or of a rated one, rates that file. Two Keeps on one recording (two editions, or two
 names) both stay. Verify lets a Keep given since the build wait for the next one, and a Keep on an impulse response, a preview, a long wavetable, a file
-over a minute, one the category's style leaves out or one for a category the master leaves empty is
+over a minute (unless the category cuts its files), one the category's style leaves out or one for a category the master leaves empty is
 refused, since no build would follow it.
 
 Drop beats Misfiled beats Keep, and a Keep on the file itself beats a sibling's Misfiled. A Live

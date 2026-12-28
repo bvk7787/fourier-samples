@@ -53,7 +53,7 @@ def test_drum_name_decides(tmp_path, monkeypatch):
 
 def test_the_votes_line_says_each_category_and_its_votes(tmp_path):
     w = W.explain_row(_row("/lib/SampleLibrary/V/P/Kick 1.wav"), KICK, store_path=str(tmp_path / "n.json"))
-    assert "    30. votes          KICKS 1" in W.format_why(w)
+    assert "    31. votes          KICKS 1" in W.format_why(w)
 
 
 def test_routes_are_read_a_file_at_a_time_and_only_for_the_build_that_made_the_master(tmp_path, monkeypatch):
@@ -188,7 +188,7 @@ def test_routing_records_its_rules_in_route_steps_order(monkeypatch):
     assert any(len(r) > 5 and [st[0] for st in r[5]][:2] in early for r in routes.values())
     # and every rule after phrase is said (the five before it need paths these rows lack; the
     # read steps say nothing)
-    skip = {"not_analyzed", "mirror", "inst_pack", "ir_preview", "phrase", W.READ_ROW, W.READ_VOTES}
+    skip = {"not_analyzed", "mirror", "claimed", "inst_pack", "ir_preview", "phrase", W.READ_ROW, W.READ_VOTES}
     assert set(W.ROUTE_STEPS) - skip <= seen
 
 
