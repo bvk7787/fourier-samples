@@ -691,14 +691,15 @@ def test_a_never_in_that_cant_work_stops_at_the_config(value, says):
     assert settings._coerce("curate_config.NEVER_IN", {"SUB": "zorbl"}, {}) == {"SUB": "zorbl"}
 
 
-def test_a_never_in_for_no_category_stops_at_the_config(tmp_path):
+@pytest.mark.parametrize("name, value", [("NEVER_IN", {"SUBS": "zorbl"}), ("PACK_MOST", [["zorbl", 5, {"SUBS": 2}]])])
+def test_a_rule_for_no_category_stops_at_the_config(tmp_path, name, value):
     import subprocess
     import sys
     from fourier import settings
-    settings.write_resolved(tmp_path / "r.json", {"curate_config.NEVER_IN": {"SUBS": "zorbl"}})
+    settings.write_resolved(tmp_path / "r.json", {f"curate_config.{name}": value})
     r = subprocess.run([sys.executable, "-c", "import fourier.packs.curate_config"], capture_output=True, text=True,
                        env={**os.environ, settings.ENV: str(tmp_path / "r.json")})
-    assert r.returncode and "NEVER_IN: no category SUBS" in r.stderr
+    assert r.returncode and f"{name}: no category SUBS" in r.stderr
 
 
 def test_a_kits_open_hat_stays_out_where_there_are_only_closed_folders():

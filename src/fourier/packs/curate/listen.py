@@ -289,12 +289,20 @@ def _leave_out(g, out) -> None:
 
 
 def _shares(category) -> list:
-    """[(pack regex, files)]: what each pack of PACK_MOST may give this category: its share by budget, the
-    places rounding leaves going to the largest remainders, so that the shares add up."""
+    """[(pack regex, files)]: what each pack of PACK_MOST may give this category: the number the rule sets for
+    it, else its share by budget of what those leave, the places rounding leaves going to the largest
+    remainders, so that the shares add up."""
     budgets = {**{c: _BUDGET for c in CATEGORIES if c not in CATEGORIES_OFF}, **live_budgets()}
-    every, out = sum(budgets.values()), []
-    for rx, files in PACK_MOST:
-        due = {c: files * b / every for c, b in budgets.items()}
+    out = []
+    for rx, files, *own in PACK_MOST:
+        said = {c: n for c, n in (own[0] if own else {}).items() if c in budgets}       # (one that is off gives nothing)
+        if category in said:
+            out.append((re.compile(rx, re.I), said[category]))
+            continue
+        files -= sum(said.values())
+        others = {c: b for c, b in budgets.items() if c not in said}
+        every = sum(others.values()) or 1
+        due = {c: files * b / every for c, b in others.items()}
         spare = files - sum(int(x) for x in due.values())
         first = sorted(due, key=lambda c: (int(due[c]) - due[c], c))[:spare]
         out.append((re.compile(rx, re.I), int(due.get(category, 0)) + (category in first)))

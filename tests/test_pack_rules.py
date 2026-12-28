@@ -57,7 +57,9 @@ def test_a_category_nothing_listens_to_counts_too(most):
     assert len(g.rec) == 3 and g.stats["pack_most"] == 3             # (the category's minimum doesn't bring them back)
 
 
-@pytest.mark.parametrize("value, says", [([["zorbl(", 5]], "bad regex"), ([["zorbl", -1]], "expected [a regex"), (["zorbl"], "expected [a regex")])
+@pytest.mark.parametrize("value, says", [([["zorbl(", 5]], "bad regex"), ([["zorbl", -1]], "expected [a regex"), (["zorbl"], "expected [a regex"),
+                                         ([["zorbl", 5, {"KICKS": "2"}]], "expected [a regex"), ([["zorbl", 5, 3]], "expected [a regex"),
+                                         ([["zorbl", 5, {"KICKS": 4, "SUB": 2}]], "more than 5")])
 def test_a_most_that_cant_work_stops_at_the_config(value, says):
     with pytest.raises(settings.ConfigError, match=re.escape(says)):
         settings._coerce("curate_config.PACK_MOST", value, [])
@@ -129,6 +131,11 @@ def test_the_shares_add_up(monkeypatch):
         monkeypatch.setattr(L, "PACK_MOST", [("^Vqx/", files)])
         assert sum(L._shares(c)[0][1] for c in (*budgets, "ZORBL")) == files
     assert L._shares("ZORBL")[0][1] == 8 and L._shares("OFF")[0][1] == 0
+    monkeypatch.setattr(L, "PACK_MOST", [("^Vqx/", 150, {"A": 0, "B": 60})])
+    got = {c: L._shares(c)[0][1] for c in (*budgets, "ZORBL")}
+    assert got["A"] == 0 and got["B"] == 60 and sum(got.values()) == 150 and got["D"] > got["C"]
+    monkeypatch.setattr(L, "PACK_MOST", [("^Vqx/", 150, {"OFF": 60})])
+    assert sum(L._shares(c)[0][1] for c in (*budgets, "ZORBL")) == 150 and L._shares("OFF")[0][1] == 0
 
 
 def test_a_banks_break_keeps_the_beat_grid(tmp_path, monkeypatch):
