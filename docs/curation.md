@@ -235,7 +235,9 @@ them already. A category with few other hits can end up under its budget. `NEAR_
 machines, or your packs' other names for the ones the code knows.
 
 `PACK_MOST`, a library rule, sets the most files a pack may give, all categories together:
-`[[^Acme/Zorbl/, 150]]`. Each category's share of that goes by its budget, the surest hits first. Keeps always stay, and take the pack's places first. Files an MPC program adds on top don't count. It's for a big
+`[[^Acme/Zorbl/, 150]]`. Each category's share of that goes by its budget, the surest hits first. Set some yourself where a pack has
+nothing for one and plenty for another: `[[^Acme/Zorbl/, 150, {DRUMLOOPS: 0, SNARES: 30}]]`, and the rest share
+what's left. Keeps always stay, and take the pack's places first. Files an MPC program adds on top don't count. It's for a big
 pack you haven't rated yet.
 
 `DRIVEN_RE`, a library rule, names packs whose clipping is their sound, like 8-bit samples. It never counts against them.

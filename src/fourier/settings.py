@@ -202,9 +202,13 @@ def _coerce(key: str, value, default):
                 raise ConfigError(f"{name}: {rule[0]}: bad regex ({e})") from None
     if key == "curate_config.PACK_MOST" and isinstance(value, list):
         for rule in value:
-            if not isinstance(rule, (list, tuple)) or len(rule) != 2 or not isinstance(rule[0], str) \
-                    or isinstance(rule[1], bool) or not isinstance(rule[1], int) or rule[1] < 0:
-                raise ConfigError(f"PACK_MOST: {rule!r}: expected [a regex, a number of files]")
+            if not isinstance(rule, (list, tuple)) or len(rule) not in (2, 3) or not isinstance(rule[0], str) \
+                    or any(isinstance(n, bool) or not isinstance(n, int) or n < 0
+                           for n in (rule[1], *(x for own in rule[2:] for x in (own.values() if isinstance(own, dict) else (None,))))):
+                raise ConfigError(f"PACK_MOST: {rule!r}: expected [a regex, a number of files], "
+                                  "with {category: files} after it for the ones you set yourself")
+            if len(rule) == 3 and sum(rule[2].values()) > rule[1]:
+                raise ConfigError(f"PACK_MOST: {rule[0]}: its categories add up to more than {rule[1]}")
             try:
                 re.compile(rule[0])
             except re.error as e:

@@ -106,9 +106,11 @@ SLOW_LOOP_SHARE = _setting("SLOW_LOOP_SHARE", 0.0,
 DRIVEN_RE = _setting("DRIVEN_RE", _re.compile(_NEVER, _re.I),
     "Packs whose clipping is their sound (a regex on the library path): it never counts against them.")
 # The most files some packs may give, all categories together (curate/listen.py), each category its share by its
-# budget: [(regex on the library path, files)]. For a pack you haven't rated yet.
+# budget: [(regex on the library path, files)], or (regex, files, {category: files}) to set some of them yourself.
+# For a pack you haven't rated yet.
 PACK_MOST = _setting("PACK_MOST", [],
-    "The most files a pack may give, all categories together, [(regex on the path, files)].")
+    "The most files a pack may give, all categories together, [(regex on the path, files)], and "
+    "{category: files} after them for the shares you set yourself.")
 # How alike (a CLAP cosine) two hits of one machine or one pack may sound and both be picked in a drum
 # category spread evenly (curate/even.py, curate/machines.py). Two machines may sound as alike as they do.
 NEAR_COPY_COS = _setting("NEAR_COPY_COS", {},
@@ -1464,6 +1466,8 @@ NEVER_IN = _setting("NEVER_IN", {},
     "after it in brackets, or * for every category. A Keep there still wins.")
 if _unknown := sorted(set(NEVER_IN) - {*CATEGORIES, "*"}):
     raise _ConfigError(f"NEVER_IN: no category {', '.join(map(str, _unknown))}")
+if _unknown := sorted({str(c) for _rule in PACK_MOST for _own in _rule[2:] for c in _own} - set(CATEGORIES)):
+    raise _ConfigError(f"PACK_MOST: no category {', '.join(_unknown)}")
 
 # Overrides fix ROUTING; they never grant priority. A forced file still competes for
 # its slot under the budget, and each rule may make up at most OVERRIDE_MAX_SHARE of
