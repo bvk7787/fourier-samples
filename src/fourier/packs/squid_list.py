@@ -22,7 +22,8 @@ the scenes instead, which needs no release at all (packs/frozen.py). A file that
 put in its place. A `shadow` channel plays the first break in pieces, as in every bank set.
 
 What each sound goes through, so that scenes sit at one level and swap without a jump:
-  break   stretched to exactly its bars at the scene's bpm, at BREAK_LUFS
+  break   its first bars, as many as the list says, stretched to exactly that at the scene's bpm,
+          at BREAK_LUFS
   shot    from its attack, SHOT_S at most
   atmos   its end faded into its start, so it loops without a seam, at ATMOS_DB
   voice   `as: voice` is a held note: a steady part of it loops while the gate is high
@@ -59,6 +60,7 @@ GOAL = {"shot": -24.0, "bass": -25.0, "chord": -27.0, "acid": -27.0, "key": -28.
         "stab": -29.0, "voice": -31.0}
 KINDS = tuple(k for k in GOAL if k != "shot")
 TAU = 0.15
+STRETCH = 0.08                          # how far a break's own tempo may sit from its scene's
 PEAK, BREAK_PEAK = 0.7, -1.5            # a sound's highest sample; a break's true peak, dBFS
 SHOT_S, ONE_SHOT_S = 1.5, 3.0
 SHOTS_MAX = 7                           # what fits a channel's 11 s
@@ -221,6 +223,10 @@ def check(doc: dict, room: int) -> Callable[[dict, str], Path]:
                 raise TemplateError(f"{doc['path']}: {s['name']}: {b['file']}: {b['bars']:g} bars at "
                                     f"{s['bpm']:g} BPM are {n / SR:.1f} s, and a channel holds "
                                     f"{room / SR:.0f} s")
+            if not times(seconds[find(s, b["file"])] * SR, b["bars"], s["bpm"]):
+                raise TemplateError(f"{doc['path']}: {s['name']}: {b['file']} lasts "
+                                    f"{seconds[find(s, b['file'])] * s['bpm'] / 240:.2f} bars at {s['bpm']:g} "
+                                    f"BPM, and the list says {b['bars']:g}")
     return find
 
 
@@ -283,8 +289,17 @@ def lufs(x: np.ndarray) -> float:
     return float(of(p[of(p) > of(p.mean()) - 10].mean()))
 
 
+def times(frames: float, bars: float, bpm: float) -> int:
+    """How many times over a file of that many frames holds bars at about bpm: a four-bar file
+    listed as two bars holds them twice. 0 when no whole number of times fits."""
+    r = frames / (bars * 240 / bpm * SR)
+    k = max(1, round(r))
+    return k if abs(r / k - 1) <= STRETCH else 0
+
+
 def break_audio(x: np.ndarray, bars: float, bpm: float) -> np.ndarray:
     n = round(bars * 240 / bpm * SR)
+    x = x[:round(len(x) / max(1, times(len(x), bars, bpm)))]
     if abs(n - len(x)) > 2:
         x = resample(x, n)                  # a loop is periodic, which is what this assumes
     x = x.copy()
