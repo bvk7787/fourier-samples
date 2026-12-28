@@ -290,3 +290,19 @@ def _note_hits(probe):
     if m and m[0].start() == 0 and m[0].end() == 2 and probe[2:3] in (" ", "-"):
         m = m[1:]
     return m
+
+
+# a kick in a name
+KICK_WORD = r"kick|(?<![a-z])(?:bd|kiks?(?![a-z]))|bass[ _-]?drum"
+# a tom in a name (always with this case, whatever the pattern around it ignores): never "TOM" in
+# capitals, which is also a drum machine's name
+TOM_WORD = r"(?-i:(?<![A-Za-z])(?:Tom|tom|Toms|toms)(?![a-z]))"
+
+
+def tom_beside(own: str) -> str:
+    """The pattern of a name that says tom to a category whose own word is `own`: the word, or TOM
+    in capitals when a size comes before it or the name doesn't say `own` ("LOW TOM 3" and "LOW TOM
+    OH 3" are toms, "Kick Zorbl TOM 13" a kick)."""
+    capitals = r"(?-i:(?<![A-Za-z])TOMS?(?![A-Za-z]))"
+    return (rf"(?:{TOM_WORD}|(?<![a-z])(?:lo|low|mid|hi|high|floor|rack)[ _-]?(?-i:TOMS?(?![A-Za-z]))"
+            rf"|^(?!.*(?:{own})).*?{capitals})")

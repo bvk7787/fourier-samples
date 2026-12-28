@@ -745,7 +745,12 @@ def _out_as_file(g: _Gate, r) -> bool:
     _out, _out_prev = g.out, g.out_prev
     if r.id not in g.id2row or not r.path or (g.noise.search(r.filename or "")
                                               and pins.get(r.path) != category):
-        _out_prev(r, "noise_named" if r.id in g.id2row else "not_analyzed")
+        if r.id not in g.id2row:
+            _out_prev(r, "not_analyzed")
+        elif not g.use_home or g.homes.get(r.id) == category:
+            _out(r, "noise_named")       # (a file homed elsewhere has its reason there)
+        else:
+            _out_prev(r, "noise_named")
         return True
     if g.mirrors and r.path in g.mirrors:
         stats["mirror_copies"] = stats.get("mirror_copies", 0) + 1

@@ -32,6 +32,7 @@ from pathlib import Path
 import numpy as np
 
 from ..digest import md5_file
+from ..metadata.names import KICK_WORD, tom_beside
 from ..settings import for_module as _for_module
 from .limits import SLICE_BARS as SLICE_BARS   # (verify holds SLICE to it too)
 from . import manifests
@@ -264,7 +265,7 @@ def kit_name(pack, mach):
 # file of the role's category): no tom as the kick, no tambourine as the closed hat
 _W = lambda p: re.compile(p, re.I)
 ROLE_NAME = {
-    "kick": (_W(r"kick|(?<![a-z])bd|bass ?drum"), _W(r"(?<![a-z])(lt|mt|ht|tom|toms)(?![a-z])|low ?tune")),
+    "kick": (_W(KICK_WORD), _W(rf"(?<![a-z])(?:lt|mt|ht)(?![a-z])|{tom_beside(KICK_WORD)}|low ?tune")),
     "snare": (_W(r"snare|(?<![a-z])sd(?![a-z])|(?<![a-z])sn"), _W(r"rim|(?<![a-z])rs(?![a-z])|stick|perc")),
     "clap": (_W(r"clap|(?<![a-z])cp(?![a-z])|handclap"), None),
     "hat_closed": (_W(r"hat|(?<![a-z])(hh|ch|chh)(?![a-z])|closed"), _W(r"tamb|shak|marac|cabasa|open|(?<![a-z+])oh")),
