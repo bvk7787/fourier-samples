@@ -230,6 +230,12 @@ CLASSIC_BREAK_RE = _setting("CLASSIC_BREAK_RE", _re.compile(
     "folder at any tempo, and all are kept.")
 CLASSIC_BREAK_PATH_RE = _setting("CLASSIC_BREAK_PATH_RE", _re.compile(_NEVER, _re.I),
     "Folders of classic breaks (a regex on the path), taken as CLASSIC_BREAK_RE's loops.")
+# ...and the loops of a style that isn't a break (garage, say), by folder: each style gets a band and one
+# folder of its own the same way, away from breaks of the same tempo.
+LOOP_STYLES = _setting("LOOP_STYLES", {},
+    "Drum loops that get a folder of their own by style, {name: regex on the library path}: any tempo, and all are kept.")
+if _bad := [k for k in LOOP_STYLES if not _re.fullmatch(r"[a-z]{2,12}", str(k)) or k in ("classic", "full", "tops")]:
+    raise _ConfigError(f"LOOP_STYLES: {_bad[0]!r}: a style is one word of 2 to 12 small letters, and not classic, full or tops")
 TEMPO_BAND_MIN = 40      # candidates, so a band's folder isn't a sliver
 # Tops (hat / percussion loops) are usually a small pool next to the full breaks, so the
 # break bands would leave their folders near empty. They get wide bands that
@@ -724,8 +730,8 @@ CATEGORIES = _tax.with_taxonomy({   # kind and labels: config/taxonomy.yaml
                    # a loop with no whole-bar tempo can't sync to a sequencer, and a
                    # "freetempo" folder would be a catch-all
                    require_tempo=True, path_exclude=DRUMLOOP_STYLE_EXCLUDE,
-                   band_tempo={"tops": TOPS_TEMPO_BANDS, "classic": (0, 1000)}, folder_max=32,
-                   no_fold=NO_FOLD_RE, keep_all_bands=("classic",),
+                   band_tempo={"tops": TOPS_TEMPO_BANDS, "classic": (0, 1000), **dict.fromkeys(LOOP_STYLES, (0, 1000))}, folder_max=32,
+                   no_fold=NO_FOLD_RE, keep_all_bands=("classic", *LOOP_STYLES),
                    tempo_folder_files=110,),   # a 5-BPM band is one folder unless it will hold 110+ files  # drum loops (breaks + electronic)
     # musical loops (basslines, chord progressions, riffs, string swells): see PHRASES above.
     # Homed ahead of the one-shots (curate.homes.compute_homes), gated musical-over-drum-break by

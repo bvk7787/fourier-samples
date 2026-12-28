@@ -61,6 +61,7 @@ SETTABLE: dict[str, str] = {
     "curate_config.NEAR_COPY_COS": "library",
     "curate_config.NEAR_COPY_MACHINES_EXTRA": "library",
     "curate_config.DRIVEN_RE": "library",
+    "curate_config.LOOP_STYLES": "library",
     "curate_config.PACK_MOST": "library",
     "curate_config.PATCH_NAMING": "library",
     "curate_config.SLOW_LOOP_SHARE": "library",
@@ -168,7 +169,7 @@ def reset() -> None:
 # settings whose values are counts of files: whole numbers, 0 or more
 COUNTS = ("curate_config.BUDGETS",)
 # settings that hold a regex for each category, as text
-REGEXES = ("curate_config.NEVER_IN",)
+REGEXES = ("curate_config.NEVER_IN", "curate_config.LOOP_STYLES")
 # settings that hold [(regex, one of these words)]
 RULES = {"curate_config.PATCH_NAMING": ("one", "each", "chords", "versions")}
 

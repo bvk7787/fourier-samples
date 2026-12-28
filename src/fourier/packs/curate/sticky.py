@@ -248,7 +248,7 @@ def _name_still_true(name, c, rels, texts, category):
     if set(toks) & NOUN_DROP.get(category, set()):
         return False                   # an older name still carrying the category noun
     for w, (word_rx, path_rx) in _GENRE_RX.items():
-        if word_rx.search(joined) and np.mean([bool(path_rx.search(r)) for r in rels]) < GENRE_SUPPORT_MIN:
+        if w != c.get("band") and word_rx.search(joined) and np.mean([bool(path_rx.search(r)) for r in rels]) < GENRE_SUPPORT_MIN:
             return False
     for w, (word_rx, rx) in _INST_RX.items():
         if word_rx.search(joined) and np.mean([bool(rx.search(t)) for t in texts]) < GENRE_SUPPORT_MIN:

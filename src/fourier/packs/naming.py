@@ -23,6 +23,7 @@ from collections import defaultdict
 
 import numpy as np
 
+from .curate_config import LOOP_STYLES
 from .curate_config import taxonomy_view as _tax   # config/taxonomy.yaml + an overlay's added categories
 
 NAME_CAP = 5            # max units in a name (lead, each body word, each whole trait)
@@ -415,6 +416,8 @@ def _body_and_lead(c, category, cfg, phrase, noun):
                                    (["freetempo"] if c.get("free_tempo") else []))
     elif bt == "loop" and band == "classic":
         lead, body = ["classic"], ["breaks"]    # one folder, every tempo: "classic-breaks"
+    elif bt == "loop" and band in LOOP_STYLES:
+        lead, body = [band], ["beats"]          # the same for a style's: "garage-beats"
     elif kind == "loop" and c.get("bpm"):
         lead = [tempo_lead(c)] + tops          # zero-padded so folders sort by tempo
     elif kind == "loop" and c.get("free_tempo"):

@@ -423,6 +423,10 @@ a narrow range (`tempo = "118-140"` keeps a 174 at 174).
 band is a label for what the user calls classic, and says nothing about a loop's origin or
 license. `tops` holds hat, shaker, perc, conga and ride loops; `full` everything else.
 
+`LOOP_STYLES`, a library rule, gives a style a band and folder the same way: `{garage: ^Acme/Zorbl/}` puts that
+pack's drum loops in `garage-beats` whatever their tempo and keeps all of them, away from breaks of the same tempo.
+One named for its hats or percussion stays with the tops, and one you rated 2 only comes in where there's room.
+
 ### PHRASES
 
 A phrase (`_is_phrase`) is a loop its producer marked (a tempo in the name, or a loop folder),
