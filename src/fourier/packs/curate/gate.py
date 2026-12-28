@@ -1309,13 +1309,14 @@ def _settle_pool(g: _Gate) -> None:
     # the previous build's files win the spread caps and near-dup ties (_spread_keep)
     _prev = _previous_families(category) if category else {}
     _prev_fam = {src: fam for fam, srcs in _prev.items() for src in srcs}
-    from ..ratings import leans, liked_sources
+    from ..ratings import agreed, leans, liked_sources
     level, lean, stood = _levels(), _leans(), _stood(category) if category else set()
-    heard = {*leans(), *liked_sources()}
+    heard, kept = {*leans(), *liked_sources()}, agreed()
     for d in rec:
         d["lean"] = lean(d["path"], d.get("fhash"), d.get("dur")) if lean else None
         d["level"] = level(d["path"], d.get("fhash"), d.get("dur")) if level else None
         d["heard"] = d["path"] in heard             # (rated itself: a rating reaches a file's editions too)
+        d["agreed"] = d["path"] in kept
         d["incumbent"] = d["path"] in _prev_fam
         d["stood"] = d["path"] in stood
         d["prev_family"] = _prev_fam.get(d["path"])

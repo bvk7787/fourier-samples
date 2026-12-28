@@ -166,6 +166,9 @@ def test_a_category_picked_afresh_keeps_only_what_you_rated_4_or_3(monkeypatch):
     assert had("KICKS") == {"x": ["a", "b", "c"], "y": ["d", "e", "f"]}
     monkeypatch.setenv("FOURIER_REPICK", "kicks, snares")
     assert had("KICKS") == {"x": ["a", "c"], "y": ["d"]} and had("HATS") == {"x": ["a", "b", "c"], "y": ["d", "e", "f"]}
+    monkeypatch.setattr(R, "agreed", lambda s=None: {"/l/f.wav", "/l/b.wav"})     # (one you agreed to keep stays, unless rated low)
+    assert had("KICKS") == {"x": ["a", "c"], "y": ["d", "f"]}
+    monkeypatch.setattr(R, "agreed", lambda s=None: set())
     said["/l/a.wav"] = -1                           # it isn't a pin: another rating gives its place up
     assert had("KICKS") == {"x": ["c"], "y": ["d"]}
     monkeypatch.setenv("FOURIER_REPICK", "KICKZ")

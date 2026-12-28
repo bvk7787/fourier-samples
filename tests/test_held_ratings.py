@@ -71,8 +71,8 @@ def test_a_number_before_mono_closes_a_name(each):
     assert {p for p, _ in got.values()} == {"Vqx/Kit :: zorbl"}
 
 
-@pytest.mark.parametrize("held", [20, 55])
-def test_the_loops_you_rated_stay_within_the_budget_and_a_rebuild_moves_none(monkeypatch, tmp_path, held):
+@pytest.mark.parametrize("held, how", [(20, dict(heard=True, lean=1)), (55, dict(heard=True, lean=1)), (55, dict(agreed=True))])
+def test_the_loops_you_rated_or_agreed_to_stay_within_the_budget_and_a_rebuild_moves_none(monkeypatch, tmp_path, held, how):
     from .test_taste import _Library, _srcs
     lib = _Library(monkeypatch, tmp_path, 5)
     first = lib.build()
@@ -80,7 +80,7 @@ def test_the_loops_you_rated_stay_within_the_budget_and_a_rebuild_moves_none(mon
     mine = [r for r in lib.rec if r["path"] in was and r["bpm"] < 130 and not r.get("pin")][:held]       # tempos your ratings speak against
     assert len(mine) == held
     for r in mine:
-        r.update(heard=True, lean=1)
+        r.update(how)
     gone = next(r for r in lib.rec if r["path"] not in was)
     lib.rec.remove(gone)                                                # the library changed: ranges share the room afresh
     lib.rows = [r for r in lib.rows if r.path != gone["path"]]
@@ -111,3 +111,26 @@ def test_a_rated_sound_wins_over_its_copy_and_its_sets_other_note():
     assert copies._copy_winner(group) == group[1] and copies._copy_winner(group, liked={"/l/Acme/a.wav"}) == group[0]
     rec = [dict(path=f"/l/Acme/Qzv/Zorbl {n}.wav", retune=r, root_src="name", tune=None, **x) for n, r, x in (("D3", -2.0, LIKED), ("B2", 1.0, {}))]
     assert notes._retune_conflicts([[0, 1]], rec) == {1: 0}
+
+
+# --- picks you agreed to, unrated -----------------------------------------------------------------------
+
+def test_a_pick_you_agreed_to_is_held_until_you_rate_it_low():
+    was = dict(incumbent=True, agreed=True)
+    assert notes._held(was) and notes._held({**was, "heard": True, "lean": 1})
+    for other in (dict(incumbent=False), dict(agreed=False), dict(lean=-1), dict(level="fine")):
+        assert not notes._held({**was, **other})
+
+
+def test_agreed_picks_live_beside_the_ratings_and_teach_nothing(tmp_path):
+    from fourier.packs import ratings
+    store = str(tmp_path / "ratings.json")
+    ratings.teach([("/l/a.wav", 4, "KICKS")], store)
+    assert ratings.hold(["/l/a.wav", "/l/b.wav", "/l/b.wav"], "agreed", store) == 2 and ratings.hold(["/l/b.wav"], None, store) == 0
+    assert ratings.agreed(store) == {"/l/a.wav", "/l/b.wav"}
+    assert ratings.leans(store) == {"/l/a.wav": 1} and ratings.liked_sources(store) == {"/l/a.wav"} and set(ratings.stars_by_source(store)) == {"/l/a.wav"}
+    assert ratings.keepers(store) == {"/l/a.wav", "/l/b.wav"}
+    ratings.teach([("/l/b.wav", 2, "KICKS")], store)
+    assert ratings.keepers(store) == {"/l/a.wav"}                       # a low rating since wins
+    assert ratings.hold(["/l/a.wav", "/l/c.wav"], None, store, release=True) == 1 and ratings.agreed(store) == {"/l/b.wav"}
+

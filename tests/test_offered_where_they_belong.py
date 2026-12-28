@@ -220,6 +220,22 @@ def test_a_kits_near_identical_layers_fill_no_owed_places(monkeypatch):
     assert sum(d["vendor"] == "Vqx" for d in taken(rec)) == 6 and len(taken(rec)) == 40
 
 
+def test_new_kits_take_no_place_from_a_hit_you_agreed_to_keep(monkeypatch):
+    rec, emb = sounds([(300, "Acme", {}), (90, "Northwind", {}), (90, "Zorbl", {}), (60, "Vqx", {})])
+    monkeypatch.setattr(sets, "KIT_ACOUSTIC_PACKS", re.compile("Vqx"))
+    monkeypatch.setattr(even, "_pack_key2", lambda p: "/".join(p.split("/")[2:4]))
+    even.spread("KICKS", rec, emb, draw, 40)
+    was = [d["id"] for d in taken(rec) if d["vendor"] != "Vqx"]
+    monkeypatch.setitem(even.KIT_ACOUSTIC_SHARE, "KICKS", 0.4)
+
+    def left(agreed):
+        again = [dict({k: v for k, v in d.items() if k != "even"}, incumbent=d["id"] in was, agreed=d["id"] in agreed) for d in rec]
+        even.spread("KICKS", again, emb, draw, 40)
+        return set(was) - {d["id"] for d in taken(again)}
+    lost = left(())
+    assert lost and not left(lost) & lost
+
+
 def _perc(shaken_folders, folders, kept=()):
     """PERC through listening, its folders' places and their picks: (records, picked ids)."""
     from types import SimpleNamespace

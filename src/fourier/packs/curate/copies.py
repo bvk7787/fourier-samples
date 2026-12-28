@@ -24,7 +24,7 @@ from ..rules import pack_of, acoustic_reserved, stab_named
 from .prompts import load_index
 from .audio import TRIM_FLOOR_DB
 from .families import _limit_threads
-from .notes import _rating_rank, _tie
+from .notes import _held, _rating_rank, _tie
 
 
 # one recording picked by two categories under two names (a pack shipped twice, renamed):
@@ -372,7 +372,7 @@ def _copy_keepers(group, rec):
     keeps = [i for i in group if rec[i].get("pin") is True]
     if keeps:
         return set(keeps)
-    said = {i: (_rating_rank(rec[i]), -int(bool(rec[i].get("heard")) and (rec[i].get("level") == "good" or _tie(rec[i]) < 0)), _tie(rec[i])) for i in group}
+    said = {i: (_rating_rank(rec[i]), -int(_held(rec[i]) or bool(rec[i].get("heard")) and (rec[i].get("level") == "good" or _tie(rec[i]) < 0)), _tie(rec[i])) for i in group}
     group = [i for i in group if said[i] == min(said.values())]
     m = {i: _copy_measure(rec[i]["path"]) for i in group}
     longest = max(m[i][0] for i in group)
@@ -564,7 +564,7 @@ def _cross_copy_pairs(members, vecs, cos=None):
 
 def _copy_winner(group, pins=None, liked=frozenset()):
     """Which (category, source) of one recording's copies stays: a Keep where it was rated,
-    else one in the category that claims it (an added one), else the file you rated 4 or 3 (liked), else the one its own name gives it (_named_home: keys-named -> PIANO, stab- or
+    else one in the category that claims it (an added one), else the file you rated 4 or 3 or agreed to keep (liked), else the one its own name gives it (_named_home: keys-named -> PIANO, stab- or
     chord-named -> STABS, acoustic -> ACOUSTIC), else the earliest category in play order."""
     from ..curate_config import CATEGORIES, CATEGORY_ORDER
     order = {c: i for i, c in enumerate(CATEGORY_ORDER)}
@@ -583,8 +583,8 @@ def _cross_copies(results, skip=(), pins=None):
     """({category: {source dropped: (category kept, source kept)}}, the vectors read): one
     recording that two categories picked under two names stays in one (_cross_copy_pairs,
     _copy_winner), and in any other where that file is rated Keep. skip: (category, source) pairs already on their way out."""
-    from ..ratings import liked_sources
-    liked = liked_sources()
+    from ..ratings import keepers
+    liked = keepers()
     members = sorted({(c, e["src"]) for c, _s, es in results for e in es or []
                       if e.get("src") and (c, e["src"]) not in skip})
     if CROSS_COPY_COS >= 1.0 or len(members) < 2:

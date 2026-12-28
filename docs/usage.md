@@ -411,6 +411,7 @@ fourier review rate "Kick 01" clear
 fourier review import ratings.csv                        # columns: path (or name), rating, category, scope, notes
 fourier review import heard.csv --teach                   # builds learn your taste from them, and none is kept in or left out
 fourier review unpin                                      # the ratings you already gave only teach too
+fourier review hold grooves.txt                           # keep these picks when new packs arrive, unrated
 fourier review queue                                     # the files whose rating teaches most, in <master>/_REVIEW
 fourier review score                                     # a build against your ratings
 ```
@@ -523,7 +524,8 @@ it its own `[output]` folders so it gets its own master, renders and releases, a
 - `FOURIER_DEVICES`: folders of your own device profiles and Squid templates
   (`squid_templates.yaml`) and Samples II recipe, separated like `PATH`; `none` reads none.
 - `FOURIER_NO_STICKY=1`: fresh picks, without the last build's.
-- `FOURIER_REPICK=KICKS,HATS`: fresh picks in these categories only. The sounds you rated 4 or 3 there hold
+- `FOURIER_REPICK=KICKS,HATS`: fresh picks in these categories only. The sounds you rated 4 or 3 there, or agreed
+  to keep (`fourier review hold`), hold
   their places while they pass every rule, and the new picks spread around them.
 - `FOURIER_NO_AUDIO_CACHE=1`, `FOURIER_NO_RENDER_CACHE=1`: build or render without the caches.
 - `FOURIER_RENDER_CACHE`, `FOURIER_STAGING_DIR`: the render cache and the release staging folder.
