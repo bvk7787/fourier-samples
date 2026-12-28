@@ -582,6 +582,7 @@ class _Gate:
     seen_ck: Any = None         # content keys admitted (pack, stem, duration)
     fm: Any = None              # nameable vendors' packs in the pool (may name a folder)
     held: Any = None            # loops only the CLAP gate kept out, for the floor
+    agreed: Any = None          # paths you agreed to keep and haven't rated low since (_agreed_here)
     # set by _settle_pool
     pinned: Any = None          # the pool's Keeps, restored after the caps
     kit_files: Any = None       # MPC program kit files in the pool (_program_kit_files)
@@ -711,8 +712,9 @@ def _gate_setup(g: _Gate) -> None:
         pia_anti = Tpa.mean(0); pia_anti /= np.linalg.norm(pia_anti) + 1e-9
         g.pia_anchor, g.pia_anti = pia_anchor, pia_anti
 
-    from ..ratings import keep_pins, misfiled_map
+    from ..ratings import agreed, keep_pins, keepers, misfiled_map
     pins = g.pins = keep_pins()
+    g.agreed = agreed() & keepers()
     # a rating reaches its file's byte copies and editions (and a set-wide one its set); a
     # dropped note's slot never refills from its own set (identity.Reach)
     g.reach = _rating_reach()
@@ -1204,6 +1206,12 @@ def _out_of_instrument(g: _Gate, r, rel, pack) -> bool:
     return False
 
 
+def _agreed_here(g: _Gate, r) -> bool:
+    """A sound you agreed to keep (`review hold`) that this category is home to: CLAP's score is a
+    guess at what it is, so it can't refuse it. Every other rule still can."""
+    return r.path in (g.agreed or ()) and (g.homes is None or g.homes.get(r.id) == g.category)
+
+
 def _out_by_clap(g: _Gate, r, rel, pack) -> bool:
     """Leaves out what CLAP hears as the category's exclusions, and in a gated category what
     is out of its length range or fails the CLAP gate (or its after-gate checks); those that
@@ -1227,7 +1235,11 @@ def _out_by_clap(g: _Gate, r, rel, pack) -> bool:
         if gate is not None:
             gate[r.id] = [round(sb, 4), round(sa, 4)]
         _af = _after_gate(r, cfg)
-        if not (sb > sa and sb >= cfg.get("break_min", 0.30)):
+        heard = sb > sa and sb >= cfg.get("break_min", 0.30)
+        if not heard and _agreed_here(g, r):
+            if gate is not None:
+                gate[r.id].append(2)            # (why_log.gate_result: let in by hand)
+        elif not heard:
             stats["gated_out"] += 1
             _out(r, "gated_out", "clap")
             # held for the floor: a loop by its own name, folder or audio that only the
@@ -1243,7 +1255,7 @@ def _out_by_clap(g: _Gate, r, rel, pack) -> bool:
             _out(r, reason, detail)
             # held for the floor too: one that passed the CLAP gate and only its
             # harmonicity keeps out (_READMIT_AFTER_GATE)
-            if floor and reason in _READMIT_AFTER_GATE \
+            if floor and heard and reason in _READMIT_AFTER_GATE \
                     and _gate_belongs(r, cfg):
                 g.held.append((sb - sa, r, pack, rel, reason))
             return True
