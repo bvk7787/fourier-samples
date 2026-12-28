@@ -1400,7 +1400,7 @@ def write_banks(master, stage, pool: dict[str, str], device, log=print, template
     {sets, banks, files, mb, scenes}, scenes the lock of the scene banks written: a scenes set
     the budget or the master left out keeps its locked scenes, and so do locked scenes past a
     lowered `banks`."""
-    from . import squid_list, squid_scenes
+    from . import frozen, squid_list, squid_scenes
     if templates is None:
         path = templates_path()
         log(f"  bank set templates: {path}")
@@ -1422,10 +1422,12 @@ def write_banks(master, stage, pool: dict[str, str], device, log=print, template
             continue
         picks: list = []
         filled: list
-        root = None
+        find, heard = None, {}
         if t.listed:
-            root = squid_list.check(t.listed, room)
+            find = squid_list.check(t.listed, room)
             filled = t.listed["scenes"]
+            if held_set := t.listed["frozen"]:
+                frozen.say_pinned(held_set, t.listed["changed"], t.listed["mine"], log)
         elif t.scenes:
             got = squid_scenes.fill(t, man, set(pool), squid_scenes.pinned(scenes, t),
                                     squid_scenes.rated() if rated is None else rated, log,
@@ -1446,11 +1448,12 @@ def write_banks(master, stage, pool: dict[str, str], device, log=print, template
             bdir = stage / t.folder / f"{SF.BANK_PREFIX}{n}"
             bdir.mkdir(parents=True)
             (bdir / SF.INFO_TXT).write_bytes(          # a kit bin's kits never read alike
-                (squid_list.bank_name(bank) if root else
+                (squid_list.bank_name(bank) if find else
                  t.bank_name(n, bank.tempo, bank.kit, taken)).encode("ascii"))
             names, n_files, n_bytes = [], 0, 0
-            if root:
-                made = squid_list.bank(t, bank, root, room)
+            if find:
+                made = squid_list.bank(t, bank, find, room)
+                heard[bank["name"]] = squid_list.heard(made)
             else:
                 made = {}
                 for ch, paths in bank.chans.items():
@@ -1481,6 +1484,8 @@ def write_banks(master, stage, pool: dict[str, str], device, log=print, template
                     empty[chan] = empty.get(chan, 0) + 1
             if device.shown_name_length and alike(names, device.shown_name_length):
                 alike_banks.append(f"{t.folder}/{SF.BANK_PREFIX}{n}")
+        if t.listed and t.listed["frozen"]:
+            frozen.say_heard(t.listed["frozen"], heard, log)
         if t.scenes:                    # a locked scene the budget or banks left out stays
             old = squid_scenes.pinned(scenes, t)
             new_lock["sets"][t.set] = picks[:kept] + old[kept:]

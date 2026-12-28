@@ -17,7 +17,8 @@ list's order, and picks nothing.
           - {file: SUB/short/low_c1.wav, as: bass, tune: 12}
 
 A release never changes, so a scene sounds the same however the library or the rules change
-after it. A file that isn't in the release stops the render with its scene and name; nothing is
+after it. A scene can name a `release` of its own. `frozen: my-scenes/v1` renders a frozen set of
+the scenes instead, which needs no release at all (packs/frozen.py). A file that isn't in the release stops the render with its scene and name; nothing is
 put in its place. A `shadow` channel plays the first break in pieces, as in every bank set.
 
 What each sound goes through, so that scenes sit at one level and swap without a jump:
@@ -31,8 +32,10 @@ A shot and a voice are matched on their loudest 200 ms, K-weighted, by kind (GOA
 """
 from __future__ import annotations
 
+import hashlib
 import re
 import unicodedata
+from collections.abc import Callable
 from fractions import Fraction
 from pathlib import Path
 
@@ -44,6 +47,7 @@ from scipy.signal import resample, resample_poly
 from .. import places
 from ..devices import squid_facts as SF
 from ..devices import squid_meta as SM
+from . import frozen as F
 from . import take_rules as R
 from .squid import SHOT_FADE, Template, TemplateError, break_cues, channel, channel_name, hit_cues, panel_raw
 
@@ -59,7 +63,7 @@ PEAK, BREAK_PEAK = 0.7, -1.5            # a sound's highest sample; a break's tr
 SHOT_S, ONE_SHOT_S = 1.5, 3.0
 SHOTS_MAX = 7                           # what fits a channel's 11 s
 HOLD_DECAY = 20                         # the panel's decay on a held note that the layout gives none
-SCENE_KEYS = {"name", "bpm", "breaks", "shots", "atmos", "voices"}
+SCENE_KEYS = {"name", "bpm", "breaks", "shots", "atmos", "voices", "release"}
 NAME = re.compile(r"[A-Z0-9][A-Z0-9-]{0,15}")
 
 
@@ -86,6 +90,12 @@ def bank_name(scene: dict) -> str:
     return f"{round(scene['bpm'])} {scene['name']}"[:SF.INFO_CHARS]
 
 
+def _release(where, v) -> str:
+    if not re.fullmatch(r"v\d+", str(v)):
+        raise TemplateError(f"{where}: release {v!r}: a release's name, such as v5")
+    return str(v)
+
+
 class _Once(yaml.SafeLoader):
     """Refuses a key given twice, where YAML would quietly keep the last."""
 
@@ -98,10 +108,18 @@ class _Once(yaml.SafeLoader):
         return super().construct_mapping(node, deep)
 
 
-def load(path, roles: dict[str, list[int]]) -> dict:
+def load(path, roles: dict[str, list[int]], frozen: bool = True) -> dict:
     """The list at path, checked against the template's channels by role; raises TemplateError
-    with one line saying what's wrong and where."""
+    with one line saying what's wrong and where. A list with `frozen` is the set it names
+    (packs/frozen.py), unless frozen is false."""
     path = Path(path)
+    if frozen:
+        try:
+            held, changed = F.pinned(path, F.SCENES)
+        except F.FrozenError as e:
+            raise TemplateError(str(e)) from None
+        if held:
+            return dict(load(held.source, roles, False), mine=path, frozen=held, changed=changed)
     try:
         doc = yaml.load(path.read_text(encoding="utf-8"), _Once)  # noqa: S506 (a SafeLoader)
     except OSError as e:
@@ -112,10 +130,9 @@ def load(path, roles: dict[str, list[int]]) -> dict:
         mark = getattr(e, "problem_mark", None)
         raise TemplateError(f"{path}{f': line {mark.line + 1}' if mark else ''}: "
                             f"{getattr(e, 'problem', None) or e}") from None
-    if not isinstance(doc, dict) or set(doc) != {"release", "scenes"}:
+    if not isinstance(doc, dict) or set(doc) - {"frozen"} != {"release", "scenes"}:
         raise TemplateError(f"{path}: give a release and a list of scenes")
-    if not re.fullmatch(r"v\d+", str(doc["release"])):
-        raise TemplateError(f"{path}: release {doc['release']!r}: a release's name, such as v5")
+    _release(path, doc["release"])
     scenes = doc["scenes"]
     if not isinstance(scenes, list) or not 0 < len(scenes) <= SF.MAX_BANKS:
         raise TemplateError(f"{path}: scenes: 1 to {SF.MAX_BANKS} of them, a bank each")
@@ -130,7 +147,8 @@ def load(path, roles: dict[str, list[int]]) -> dict:
             raise TemplateError(f"{where}: unknown {', '.join(sorted(map(str, set(s) - SCENE_KEYS)))}")
         if not _number(s.get("bpm"), 40, 300):
             raise TemplateError(f"{where}: bpm: 40 to 300")
-        got: dict = dict(name=name, bpm=float(s["bpm"]))
+        got: dict = dict(name=name, bpm=float(s["bpm"]),
+                         release=_release(where, s.get("release", doc["release"])))
         for key, role, keys in (("breaks", "break", ("bars",)), ("voices", "tonal", ("as", "tune"))):
             want, v = len(roles.get(role, ())), s.get(key)
             if not isinstance(v, list) or len(v) != want:
@@ -157,37 +175,45 @@ def load(path, roles: dict[str, list[int]]) -> dict:
                                 f"rename one")
         shown[label] = name
         out.append(got)
-    return dict(path=path, release=str(doc["release"]), scenes=out)
+    return dict(path=path, mine=path, scenes=out, frozen=None, changed=False)
 
 
-def _files(scene: dict) -> list[str]:
+def scene_files(scene: dict) -> list[str]:
     return [d["file"] for d in (*scene["breaks"], *scene["shots"], *scene["voices"],
                                 *([scene["atmos"]] if scene["atmos"] else []))]
 
 
-def check(doc: dict, room: int) -> Path:
-    """The folder of the list's release; raises TemplateError when it or a file isn't there or
-    can't be read, or when a break or the shots are longer than room, the frames a channel holds."""
-    root = Path(places.releases_root()) / doc["release"]
-    if not root.is_dir():
-        raise TemplateError(f"{doc['path']}: there's no release {doc['release']}: `fourier releases` "
-                            f"lists them")
-    gone = [(s["name"], f) for s in doc["scenes"] for f in _files(s) if not (root / f).is_file()]
+def check(doc: dict, room: int) -> Callable[[dict, str], Path]:
+    """Where a scene's file is: in the set the list is frozen to, else in its release. Raises
+    TemplateError when the release or a file isn't there or can't be read, or when a break or
+    the shots are longer than room, the frames a channel holds."""
+    held = doc["frozen"]
+    root = Path(places.releases_root())
+    if held:
+        try:
+            held.check()
+        except F.FrozenError as e:
+            raise TemplateError(str(e)) from None
+    find = lambda s, f: held.file(s["release"], f) if held else root / s["release"] / f  # noqa: E731
+    for rel in () if held else sorted({s["release"] for s in doc["scenes"]}):
+        if not (root / rel).is_dir():
+            raise TemplateError(f"{doc['path']}: there's no release {rel}: `fourier releases` lists them")
+    gone = [(s, f) for s in doc["scenes"] for f in scene_files(s) if not find(s, f).is_file()]
     if gone:
-        name, f = gone[0]
+        s, f = gone[0]
         more = f", and {len(gone) - 1} more" if len(gone) > 1 else ""
-        raise TemplateError(f"{doc['path']}: {name}: {f} isn't in release {doc['release']}{more}")
-    seconds: dict[str, float] = {}
+        raise TemplateError(f"{doc['path']}: {s['name']}: {f} isn't in release {s['release']}{more}")
+    seconds: dict[Path, float] = {}
     for s in doc["scenes"]:
-        for f in _files(s):
-            if f not in seconds:
+        for f in scene_files(s):
+            if (p := find(s, f)) not in seconds:
                 try:
-                    seconds[f] = sf.info(str(root / f)).duration
+                    seconds[p] = sf.info(str(p)).duration
                 except (sf.LibsndfileError, OSError):
-                    seconds[f] = 0
-            if not seconds[f]:
+                    seconds[p] = 0
+            if not seconds[p]:
                 raise TemplateError(f"{doc['path']}: {s['name']}: {f} is empty or isn't audio")
-        if (n := sum(min(SHOT_S, seconds[x["file"]]) for x in s["shots"])) > room / SR:
+        if (n := sum(min(SHOT_S, seconds[find(s, x["file"])]) for x in s["shots"])) > room / SR:
             raise TemplateError(f"{doc['path']}: {s['name']}: its shots are {n:.1f} s, and a channel "
                                 f"holds {room / SR:.0f} s")
         for b in s["breaks"]:
@@ -195,7 +221,13 @@ def check(doc: dict, room: int) -> Path:
                 raise TemplateError(f"{doc['path']}: {s['name']}: {b['file']}: {b['bars']:g} bars at "
                                     f"{s['bpm']:g} BPM are {n / SR:.1f} s, and a channel holds "
                                     f"{room / SR:.0f} s")
-    return root
+    return find
+
+
+def heard(made: dict) -> str:
+    """A fingerprint of what a scene's channels hold, their settings aside."""
+    each = {hashlib.sha256(y.tobytes()).hexdigest() for _name, y, _settings in made.values()}
+    return hashlib.sha256("".join(sorted(each)).encode()).hexdigest()
 
 
 # --- sound ----------------------------------------------------------------------------------
@@ -345,15 +377,16 @@ def _file_name(role: str, ch: int, path: str) -> str:
     return channel_name(role, ch, (re.sub(r"[^a-z0-9_-]+", "_", stem).strip("_") or "sound")[:60] + ".wav")
 
 
-def bank(t: Template, scene: dict, root: Path, room: int) -> dict[int, tuple[str, np.ndarray, SM.SquidChannel]]:
-    """{channel: (file name, samples, settings)} of one scene. room: the frames a channel holds."""
+def bank(t: Template, scene: dict, find, room: int) -> dict[int, tuple[str, np.ndarray, SM.SquidChannel]]:
+    """{channel: (file name, samples, settings)} of one scene. find: check's.
+    room: the frames a channel holds."""
     out: dict[int, tuple[str, np.ndarray, SM.SquidChannel]] = {}
     roles = t.by_role()
 
     def sound(f, make, *args, seconds=room / SR):
         """make's audio of the file f; what goes wrong with it names the scene and the file."""
         try:
-            got = make(_mono(root / f, seconds), *args)
+            got = make(_mono(find(scene, f), seconds), *args)
             _pcm(got[0] if isinstance(got, tuple) else got)
             return got
         except (ValueError, sf.LibsndfileError) as e:

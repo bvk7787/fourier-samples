@@ -110,7 +110,7 @@ a library folder. What it writes:
 | What | Where, by default | Moved by |
 |------|-------------------|----------|
 | Config, and `fourier.toml.bak` when setup rewrites it | `~/.config/fourier/fourier.toml` | `--config` or `$FOURIER_CONFIG` |
-| Home: database, CLAP index, caches, ratings, build history | `~/.fourier` | `$FOURIER_HOME` |
+| Home: database, CLAP index, caches, ratings, build history, frozen sets | `~/.fourier` | `$FOURIER_HOME` |
 | Master, with `<master>.next` during a build and `<master>.prev` after | `~/Music/FourierCurated` | `[output] master` |
 | Renders | `~/Music/FourierRenders` | `[output] renders` |
 | Releases and device path locks | `~/Music/Fourier` | `[output] publish` |

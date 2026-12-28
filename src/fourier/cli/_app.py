@@ -247,7 +247,7 @@ CONFIG_ERROR_OK = ("config", "open", "doctor")
 # `fourier --help` lists the commands in these sections, in this order
 SECTIONS = (
     ("Get started", ("setup", "demo", "doctor")),
-    ("Build and load", ("build", "render", "sync")),
+    ("Build and load", ("build", "render", "sync", "sets")),
     ("Releases", ("publish", "releases")),
     ("Look inside", ("open", "why", "verify", "diff")),
     ("Settings", ("config", "devices")),
@@ -292,12 +292,14 @@ def user_errors() -> tuple:
     from ..devices.loader import DeviceProfileError
     from ..metadata.providers import ProviderError
     from ..packs.device_lock import LockClash
+    from ..packs.frozen import FrozenError
+    from ..packs.samples_ii import RecipeError
     from ..packs.squid import TemplateError
     from ..places import PlacesError
     from ..settings import ConfigError
     from ..taxonomy import TaxonomyError
-    return (ClapModelMissing, ConfigError, DeviceProfileError, DuckDBHomeError, LockClash, OlderHomeError,
-            PlacesError, ProviderError, TaxonomyError, TemplateError)
+    return (ClapModelMissing, ConfigError, DeviceProfileError, DuckDBHomeError, FrozenError, LockClash, OlderHomeError,
+            PlacesError, ProviderError, RecipeError, TaxonomyError, TemplateError)
 
 
 def _command(ctx, e: BaseException) -> str:
