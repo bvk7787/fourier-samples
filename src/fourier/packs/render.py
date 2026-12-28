@@ -977,6 +977,9 @@ def render_master_to_device(master_dir, device, out_dir, max_mb=None, log=print,
     _check_out_dir(base, master)
     from . import squid_scenes
     from .device_lock import lock_digest, lock_text
+    from .squid import check_lists
+    if device.bank_sets:
+        check_lists(device)
     before = lock_digest(device.device_id, lock_dir) if release and device.locks else None
     # the Squid's scene picks: read by every render, saved by a release's (squid_scenes)
     scenes = squid_scenes.load(device.device_id, lock_dir) if device.bank_sets else None

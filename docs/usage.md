@@ -335,6 +335,39 @@ Set F-Brk/  Set F-DnB/  Set F-Drum/  Set F-Tone/  ...        the parts bins
   impacts, a cue set each) and `atmos` (pads and FX with no note in
   their name or tuning). A mistake in the file
   stops the render with one line naming the file and the set, or the line of a YAML error.
+- **A set of your own scenes.** A template with `list: <file>`, in place of `bank` and `scenes`,
+  writes the scenes in that file, which sits beside the templates file. Fourier picks nothing for
+  it: bank 1 is the first scene, and so on, up to 99.
+
+  ```yaml
+  # squid_templates.yaml, below its layout and cv
+  Scenes: {set: Scenes, list: squid_scenes.yaml, channels: [1, 2, 3, 4, 5, 6, 7, 8]}
+  ```
+
+  ```yaml
+  # squid_scenes.yaml
+  release: v5
+  scenes:
+    - name: HARBOR                    # the bank shows "174 HARB"
+      bpm: 174
+      breaks:                         # one for each break channel
+        - {file: DRUMLOOPS/170-175bpm/acme_roll.wav, bars: 4}
+        - {file: DRUMLOOPS/170-175bpm/acme_stomp.wav, bars: 2}
+      shots: [VOX/ad-libs/hey.wav, FX/impacts/boom.wav]
+      atmos: PADS/dark/drift.wav
+      voices:                         # one for each tonal channel
+        - {file: VOX/held/ooh_e3.wav, as: voice, tune: -4}
+        - {file: PIANO/c3/soft_c3.wav, as: key}
+        - {file: SUB/short/low_c1.wav, as: bass, tune: 12}
+  ```
+
+  The layout can hold `break`, `shadow`, `shots`, `atmos` and `tonal` channels. Paths are inside
+  the release the list names, whatever you render, so a scene keeps its sounds when the library
+  changes. A release or file that isn't there stops the render before it writes anything.
+  Breaks are stretched to their bars at the scene's `bpm`, with a slice every 8th note. `tune` is
+  the semitones that bring a sound to C. `as` is `voice`, `key`, `stab`, `chord`, `lead`, `bass`
+  or `acid`: it sets the level, and a `voice` also loops while its gate is high. The other kinds
+  play once. Append new scenes to keep the bank numbers you know.
 - **`fourier tools squid-check <path>`** reads a stick, its `ALM022` folder, a render or one WAV
   the way the Squid's loader would, and changes nothing. It prints the bank sets and banks
   with the names the Squid shows, then each problem with the manual page or firmware note it

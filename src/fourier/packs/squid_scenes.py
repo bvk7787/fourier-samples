@@ -438,7 +438,7 @@ def preview(master, device, base, lock_dir=None, log=print) -> None:
     (render.lock_to_render_with says so)."""
     from . import manifests
     from .render import _recovered, recover_render
-    from .squid import load_templates
+    from .squid import check_lists, load_templates
     if recover_render(base, act=False):
         base = _recovered(Path(base)) or base
     note = settle(base, device.device_id, lock_dir, act=False)
@@ -454,7 +454,10 @@ def preview(master, device, base, lock_dir=None, log=print) -> None:
     man = manifests.read(master / "manifest.json")
     have = {p for p in master_keys(man) if (master / p).is_file()}
     said: list[str] = []
+    check_lists(device)
     for t in load_templates():
+        if t.listed:
+            log(f"  {t.folder}: {t.banks} scenes of {t.listed['path'].name}")
         if not t.scenes:
             continue
         got = fill(t, man, have, pinned(doc, t), rated(), log=said.append)

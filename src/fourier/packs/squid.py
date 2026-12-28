@@ -12,8 +12,9 @@ names). To change them, copy the package's to your folder and edit the copy.
 The file's `layout` gives every channel its role and settings and `cv` the one CV map, so a
 channel and a CV input do the same in every set: a template lists the layout's channels it
 fills. A template with `scenes: true` fills every channel of each bank with parts that go
-together, and keeps its picks across releases (packs/squid_scenes.py); the others are parts
-bins, whose banks may move between releases.
+together, and keeps its picks across releases (packs/squid_scenes.py); one with `list:` writes
+the scenes of a list you made yourself (packs/squid_list.py); the others are parts bins, whose
+banks may move between releases.
 
 A bank file is the render's own Pool audio: already mono, 16-bit, 44.1 kHz and within the
 profile's audio.max_duration_s (11 s). The stick's own limits are devices/squid_facts.py's. A
@@ -197,6 +198,7 @@ class Template:
     banks: int = SF.MAX_BANKS   # the most banks it writes
     bands: list[tuple[float, float]] = field(default_factory=list)   # tempo bands (_bands)
     kit_tempos: dict[str, float] = field(default_factory=dict)       # scenes: _kit_tempos
+    listed: dict | None = None  # your own scenes (squid_list.load), for a template with `list`
 
     @property
     def folder(self) -> str:
@@ -280,9 +282,9 @@ def _load_templates(path: Path) -> list[Template]:
             continue
         where = f"{path}: {name}"
         if not isinstance(t, dict) or set(t) - {"set", "bank", "channels", "cv", "scenes", "banks",
-                                                "bands", "kit_tempos"}:
+                                                "bands", "kit_tempos", "list"}:
             raise TemplateError(f"{where}: give set, bank, channels and cv (and scenes, banks, "
-                                f"bands, kit_tempos)")
+                                f"bands, kit_tempos, or a list)")
         sname, bank = str(t.get("set") or ""), str(t.get("bank") or "")
         if not sname.isascii() or not 0 < len(sname) <= SF.SET_NAME_MAX:
             raise TemplateError(f"{where}: set {sname!r}: 1 to {SF.SET_NAME_MAX} ASCII characters")
@@ -304,6 +306,9 @@ def _load_templates(path: Path) -> list[Template]:
         for ch, c in chans.items():
             _check_channel(where, ch, c)
         roles = {c["role"] for c in chans.values()}
+        if "list" in t:
+            out.append(_listed(path, where, name, sname, t, chans, _template_cv(where, t, chans, shared_cv)))
+            continue
         shown = bank.replace(TEMPO, "999").replace(KIT, "x")
         if not shown.isascii() or not 0 < len(shown) <= SF.INFO_CHARS - 3:
             raise TemplateError(f"{where}: bank {bank!r}: 1 to {SF.INFO_CHARS - 3} ASCII characters "
@@ -314,15 +319,7 @@ def _load_templates(path: Path) -> list[Template]:
                             or bank.count(KIT) > 1):
             raise TemplateError(f"{where}: bank {bank!r}: {KIT} once, with kit channels and no "
                                 f"break channel")
-        if "cv" in t:
-            cvs = _cvs(f"{where}: cv", t["cv"], chans)
-        else:                               # the file's CV map, on this template's channels
-            cvs = {}
-            for inp, alist in shared_cv.items():
-                mine = [dict(a, to=[c for c in a["to"] if c in chans]) for a in alist]
-                mine = [a for a in mine if a["to"]]
-                if mine:
-                    cvs[inp] = mine
+        cvs = _template_cv(where, t, chans, shared_cv)
         scenes = t.get("scenes", False)
         if not isinstance(scenes, bool):
             raise TemplateError(f"{where}: scenes: true or false")
@@ -349,6 +346,45 @@ def _load_templates(path: Path) -> list[Template]:
         raise TemplateError(f"{path}: {len(out)} templates; a stick takes {SF.MAX_SETS} bank sets "
                             f"with the default one")
     return out
+
+
+def _template_cv(where, t, chans, shared_cv) -> dict[int, list[dict]]:
+    """A template's CV map: its own, else the file's on the channels it has."""
+    if "cv" in t:
+        return _cvs(f"{where}: cv", t["cv"], chans)
+    out = {}
+    for inp, alist in shared_cv.items():
+        mine = [dict(a, to=[c for c in a["to"] if c in chans]) for a in alist]
+        if mine := [a for a in mine if a["to"]]:
+            out[inp] = mine
+    return out
+
+
+def _listed(path, where, name, sname, t, chans, cvs) -> Template:
+    """A template whose banks are your own list of scenes (squid_list)."""
+    from . import squid_list
+    if set(t) - {"set", "channels", "cv", "list"}:
+        raise TemplateError(f"{where}: a list names its own banks: give it set, channels, cv and list")
+    if not isinstance(t["list"], str) or Path(t["list"]).name != t["list"]:
+        raise TemplateError(f"{where}: list: the name of a file beside this one")
+    out = Template(str(name), sname, "", dict(sorted(chans.items())), dict(sorted(cvs.items())))
+    roles = out.by_role()
+    if odd := set(roles) - {"break", "shadow", "shots", "atmos", "tonal"}:
+        raise TemplateError(f"{where}: list: a listed scene holds no {', '.join(sorted(odd))} channel")
+    if "break" not in roles:
+        raise TemplateError(f"{where}: list: a scene needs a break channel")
+    out.listed = squid_list.load(path.parent / t["list"], roles)
+    out.banks = len(out.listed["scenes"])
+    return out
+
+
+def check_lists(device) -> None:
+    """Stop with one line when a list names a release or a file that isn't there, or a break too
+    long for a channel: asked before a render starts, since the banks come last."""
+    from . import squid_list
+    for t in load_templates():
+        if t.listed:
+            squid_list.check(t.listed, max_frames(device))
 
 
 def _bands(where, bands, scenes, roles) -> list[tuple[float, float]]:
@@ -1364,7 +1400,7 @@ def write_banks(master, stage, pool: dict[str, str], device, log=print, template
     {sets, banks, files, mb, scenes}, scenes the lock of the scene banks written: a scenes set
     the budget or the master left out keeps its locked scenes, and so do locked scenes past a
     lowered `banks`."""
-    from . import squid_scenes
+    from . import squid_list, squid_scenes
     if templates is None:
         path = templates_path()
         log(f"  bank set templates: {path}")
@@ -1385,8 +1421,12 @@ def write_banks(master, stage, pool: dict[str, str], device, log=print, template
                 new_lock["sets"][t.set] = squid_scenes.pinned(scenes, t)
             continue
         picks: list = []
-        filled: list[Bank]
-        if t.scenes:
+        filled: list
+        root = None
+        if t.listed:
+            root = squid_list.check(t.listed, room)
+            filled = t.listed["scenes"]
+        elif t.scenes:
             got = squid_scenes.fill(t, man, set(pool), squid_scenes.pinned(scenes, t),
                                     squid_scenes.rated() if rated is None else rated, log,
                                     held=held, max_s=device.max_duration_s, kit_list=kit_list)
@@ -1406,19 +1446,25 @@ def write_banks(master, stage, pool: dict[str, str], device, log=print, template
             bdir = stage / t.folder / f"{SF.BANK_PREFIX}{n}"
             bdir.mkdir(parents=True)
             (bdir / SF.INFO_TXT).write_bytes(          # a kit bin's kits never read alike
-                t.bank_name(n, bank.tempo, bank.kit, taken).encode("ascii"))
+                (squid_list.bank_name(bank) if root else
+                 t.bank_name(n, bank.tempo, bank.kit, taken)).encode("ascii"))
             names, n_files, n_bytes = [], 0, 0
-            for ch, paths in bank.chans.items():
-                samples, cues, name = _slot(t, ch, paths, stage, pool, marks, room,
-                                            hints=hints)
+            if root:
+                made = squid_list.bank(t, bank, root, room)
+            else:
+                made = {}
+                for ch, paths in bank.chans.items():
+                    samples, cues, name = _slot(t, ch, paths, stage, pool, marks, room, hints=hints)
+                    made[ch] = (name, samples, channel(t, ch, len(samples), cues))
+            for ch, (name, samples, settings) in made.items():
                 dest = bdir / str(ch) / name
                 dest.parent.mkdir()
-                SM.write_wav(dest, samples, channel(t, ch, len(samples), cues))
+                SM.write_wav(dest, samples, settings)
                 names.append(name)
                 n_files += 1
                 n_bytes += os.path.getsize(dest)
             for ch in range(1, SF.CHANNELS + 1):   # an unused one empty, at the bank's top
-                if ch not in bank.chans:        # (p.22's Chan-00x), so a LOAD clears the last bank's
+                if ch not in made:              # (p.22's Chan-00x), so a LOAD clears the last bank's
                     dest = bdir / SF.CHANNEL_FILE.format(ch)
                     rec = t.channels.get(ch, {}).get("role") == "rec"   # a recording buffer:
                     SM.write_wav(dest, np.zeros(0, np.int16),          # empty, with its settings
@@ -1431,7 +1477,7 @@ def write_banks(master, stage, pool: dict[str, str], device, log=print, template
                 break
             files, size, kept = files + n_files, size + n_bytes, kept + 1
             for chan in t.channels:
-                if chan not in bank.chans and t.channels[chan]["role"] != "rec":
+                if chan not in made and t.channels[chan]["role"] != "rec":
                     empty[chan] = empty.get(chan, 0) + 1
             if device.shown_name_length and alike(names, device.shown_name_length):
                 alike_banks.append(f"{t.folder}/{SF.BANK_PREFIX}{n}")
