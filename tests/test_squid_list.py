@@ -288,3 +288,16 @@ def test_a_loop_longer_than_a_channel_is_stretched_whole(mine):
     _n, y, _s = _chan(out, 1, 1)
     want = L.break_audio(slow, 4, 174)
     assert len(y) == len(want) and np.corrcoef(y, want)[0, 1] > .999
+
+
+@pytest.mark.parametrize("n", [220, 2205, 10585])
+def test_smoothing_is_the_mean_around_each_sample(n):
+    x = np.random.default_rng(1).random(12000)
+    assert np.allclose(L._smooth(x, n), np.convolve(x, np.ones(n) / n, "same"), atol=1e-9)
+
+
+def test_a_held_voice_never_convolves(monkeypatch):
+    """A long np.convolve starts BLAS threads for every sample, which stalled a busy machine."""
+    monkeypatch.setattr(L.np, "convolve", lambda *a, **k: pytest.fail("np.convolve"))
+    y, start = L.voice_audio(_tone(330, 5), "voice", 0, Q.max_frames(_dev()))
+    assert start and np.isfinite(y).all()

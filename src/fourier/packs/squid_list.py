@@ -211,9 +211,17 @@ def _pitched(x: np.ndarray, semitones: float) -> np.ndarray:
     return resample_poly(x, f.numerator, f.denominator)
 
 
+def _smooth(x: np.ndarray, n: int) -> np.ndarray:
+    """The mean of the n samples around each sample of x, with silence past its ends: a running
+    sum, since np.convolve at a kernel this long starts BLAS threads for every sample, which
+    takes minutes when several processes do it at once."""
+    c = np.cumsum(np.r_[0, np.pad(x, (n - 1 - (n - 1) // 2, (n - 1) // 2))])
+    return (c[n:] - c[:-n]) / n
+
+
 def _from_attack(x: np.ndarray) -> np.ndarray:
     """x from 3 ms before it speaks, when that's late."""
-    w = np.convolve(np.abs(x[:int(.3 * SR)]), np.ones(220) / 220, "same")
+    w = _smooth(np.abs(x[:int(.3 * SR)]), 220)
     a = int(np.argmax(w > .3 * w.max())) - 132
     if a <= 88:
         return x
@@ -266,8 +274,7 @@ def hold(x: np.ndarray, room: int) -> tuple[np.ndarray, int]:
     comes before its start. It ends by room, the frames a channel holds."""
     if len(x) < .3 * SR:
         raise ValueError("it's too short to hold")
-    w = int(.05 * SR)
-    e = np.sqrt(np.convolve(x ** 2, np.ones(w) / w, "same")) + 1e-6
+    e = np.sqrt(np.maximum(_smooth(x ** 2, int(.05 * SR)), 0)) + 1e-6
     ref = float(np.median(e[int(.2 * SR):int(len(x) * .8)]))
     first, end = int(np.argmax(e > .5 * ref)) + int(.15 * SR), min(len(x) - 1, room)
     while end > first and e[end] < .4 * ref:
@@ -283,7 +290,7 @@ def hold(x: np.ndarray, room: int) -> tuple[np.ndarray, int]:
     g = np.ones(len(x))
     g[a - fade:] = np.clip(ref / e[a - fade:], .5, 2)
     k = int(.12 * SR)
-    x = x * np.convolve(np.pad(g, k, "edge"), np.ones(2 * k + 1) / (2 * k + 1), "valid")
+    x = x * _smooth(np.pad(g, k, "edge"), 2 * k + 1)[k:-k]
     w2 = np.linspace(0, np.pi / 2, fade)
     x[b - fade:b] = x[b - fade:b] * np.cos(w2) + x[a - fade:a] * np.sin(w2)
     return x[:b], a
