@@ -38,7 +38,7 @@ from ..rules import (
     is_wind_named, perc_sourced, orch_path, plucked_label, is_keys, is_chord, is_stab,
     stab_named, is_named_stab, scratch_named, drum_named_in, drum_name_wins,
     drum_folder_wins, fx_folder_veto, fx_transition_shaped, keys_candidates, is_ir,
-    is_preview, name_reserved, is_loop_row, claimed_by)
+    is_preview, name_reserved, is_loop_row, claimed_by, barred_from)
 
 from .. import why_log
 from ..why import READ_ROW, READ_VOTES, ROUTE_STEPS
@@ -257,7 +257,7 @@ def _machine_label(path):
     return None
 
 
-def _unify_twin_homes(homes, hash_of, routes=None):
+def _unify_twin_homes(homes, hash_of, routes=None, second_best=frozenset()):
     """Give byte-identical samples (same file_hash) the home of the lowest id among
     them -- PHRASES if any copy is a phrase, so a phrase's twin can't sit in a one-shot
     folder, else the category that claims one of them, for a copy without a home too. Mutates homes (and the routes of the ones it moves, rule "twin"); returns how
@@ -279,7 +279,7 @@ def _unify_twin_homes(homes, hash_of, routes=None):
                     routes[sid] = ["twin", homes[sid], claims[h]] + routes[sid][3:]
     for h, ids in by_hash.items():
         if len(ids) > 1:
-            src = min(ids)
+            src = min((i for i in ids if i not in second_best), default=min(ids))    # (a copy no rule bars says it best)
             home = homes[src]
             if any(homes[i] == PHRASES_CATEGORY for i in ids):
                 home = PHRASES_CATEGORY
@@ -342,7 +342,7 @@ def route_rows(rows, emb_n, id2row, mirrors=frozenset(), log=print, routes=None)
                 break
     # byte-identical copies (the same sample shipped in two packs) share one home, so the
     # same audio can't land in two categories (in-category hash dedup then keeps one)
-    n_unified = _unify_twin_homes(t.homes, {r.id: r.file_hash for r in rows}, routes)
+    n_unified = _unify_twin_homes(t.homes, {r.id: r.file_hash for r in rows}, routes, t.second_best)
     log(f"Homes: {n_unified:,} duplicate copies moved to their twin's home")
     if t.phrases_on:
         log(f"Homes: {t.n_phrases:,} musical phrases routed to {PHRASES_CATEGORY}")
@@ -385,10 +385,26 @@ class _Route:
     n_chord_stabs: int = 0
     n_named_drums: int = 0
     n_folder_named: int = 0
+    _barred: tuple[str | None, set] = field(default_factory=lambda: (None, set()))    # the row asked last, and what bars it
+    second_best: set[int] = field(default_factory=set)      # the files a NEVER_IN rule sent on (never_in)
 
     def misfiled_in(self, r) -> set:
         """The categories r is rated (or detected) Misfiled in."""
         return self.misfiled.categories(r.path, file_hash=r.file_hash, dur=r.duration_s)
+
+    def barred_from(self, r) -> set:
+        """The categories the library's own rule keeps r out of (NEVER_IN)."""
+        if self._barred[0] != r.path:                       # (asked several times of a row)
+            self._barred = r.path, barred_from(r.rel_path or library_rel(r.path or ""), as_list(r.ableton_tags))
+        return self._barred[1]
+
+    def kept_out(self, r, category) -> bool:
+        """Whether the category a rule would send r to can't have it: rated Misfiled there, or barred by the
+        library's own rule, which makes the home it gets instead a second best (_unify_twin_homes)."""
+        if category in self.barred_from(r):
+            self.second_best.add(r.id)
+            return True
+        return category in self.misfiled_in(r)
 
 
 @dataclass
@@ -473,7 +489,7 @@ def _claimed(t: _Route, row: _Row) -> bool:
     ahead of every vote and of the instrument packs; never an impulse response, a preview or a phrase."""
     r = row.r
     c = claimed_by(r.rel_path or library_rel(r.path or ""), as_list(r.ableton_tags), r.duration_s) if t.claims else None
-    if not c or c in t.misfiled_in(r) or name_reserved(r.filename) not in (None, c) \
+    if not c or t.kept_out(r, c) or name_reserved(r.filename) not in (None, c) \
             or PACK_HOME.get(pack_of(r.rel_path, r.path), c) != c or is_ir(r.rel_path, r.path) or is_preview(r.rel_path, r.path) \
             or (t.phrases_on and _is_phrase(r)):
         return False
@@ -514,7 +530,7 @@ def _phrase(t: _Route, row: _Row) -> bool:
     """A musical phrase homes in PHRASES ahead of every one-shot vote (and of the acoustic
     reservation: a guitar riff is a phrase), unless it was rated Misfiled there."""
     r = row.r
-    if t.phrases_on and _is_phrase(r) and PHRASES_CATEGORY not in t.misfiled_in(r) \
+    if t.phrases_on and _is_phrase(r) and not t.kept_out(r, PHRASES_CATEGORY) \
             and name_reserved(r.filename) in (None, PHRASES_CATEGORY):
         t.homes[r.id] = PHRASES_CATEGORY
         t.support[(r.id, PHRASES_CATEGORY)] = 2
@@ -524,6 +540,22 @@ def _phrase(t: _Route, row: _Row) -> bool:
         t.say("phrase", PHRASES_CATEGORY)
         return True
     return False
+
+
+def _reserved(t: _Route, row: _Row) -> bool:
+    """A NAME_RESERVED word: that category's, whatever the votes say (selection keeps it out of every
+    other); no home when it was rated Misfiled there or a rule bars it."""
+    rv = name_reserved(os.path.basename(row.r.path or ""))
+    if not rv:
+        return False
+    if t.kept_out(row.r, rv):
+        t.say("reserved", None, rv)
+        return True
+    t.homes[row.r.id] = rv
+    t.support[(row.r.id, rv)] = 1
+    t.votes[row.r.id] = dict(son_labels=as_list(row.r.categories), ab_tags=as_list(row.r.ableton_tags), son_cats=[], ab_cats=[rv])
+    t.say("reserved", rv, rv)
+    return True
 
 
 def _read_row(t: _Route, row: _Row) -> bool:
@@ -543,7 +575,7 @@ def _read_row(t: _Route, row: _Row) -> bool:
     # ahead of the acoustic reservations too when ACOUSTIC is in FX_TRANSITION_FROM
     row.trn_named = bool(fx_transition_shaped(row.is_oneshot, row.is_loop) and is_fx_transition(
         row.fn, r.rel_path or library_rel(r.path or "")))
-    row.trn = row.trn_named and "FX" not in t.misfiled_in(r)
+    row.trn = row.trn_named and not t.kept_out(r, "FX")
     _read_reservation(row)
     row.trn_acoustic = row.reserved and not row.drum and row.trn and "ACOUSTIC" in FX_TRANSITION_FROM
     return False
@@ -559,7 +591,7 @@ def _read_drum(t: _Route, row: _Row) -> None:
     dfold = drum_folder_wins(fn, canonical_of(r), ab_tags, r.rel_path or r.path) \
         if row.oneshot and not drum else None
     drum = drum or dfold
-    if drum and drum in t.misfiled_in(r):
+    if drum and t.kept_out(r, drum):
         drum = dfold = None
     row.drum, row.dfold = drum, dfold
 
@@ -581,7 +613,7 @@ def _acoustic(t: _Route, row: _Row) -> bool:
     """An acoustic orchestral instrument (strings, winds, brass, classical guitar) is reserved
     for ACOUSTIC, out of the drum, synth and pad homes, unless the drum rule takes it; a
     reserved transition is left to the FX vote."""
-    if row.reserved and not row.drum and not row.trn_acoustic:
+    if row.reserved and not row.drum and not row.trn_acoustic and not t.kept_out(row.r, "ACOUSTIC"):
         t.say("acoustic", "ACOUSTIC", row.acu_by)
         return True
     return False
@@ -590,7 +622,7 @@ def _acoustic(t: _Route, row: _Row) -> bool:
 def _organ(t: _Route, row: _Row) -> bool:
     """A named organ one-shot (not a stab) is PIANO's, unless the drum rule takes it."""
     row.organ = not row.is_loop and is_organ_named(row.fn)
-    if row.organ and not row.drum:
+    if row.organ and not row.drum and not t.kept_out(row.r, "PIANO"):
         t.say("organ", "PIANO")
         return True
     return False
@@ -692,7 +724,7 @@ def _scratch(t: _Route, row: _Row) -> bool:
     """A named scratch homes in FX (its scratch band) from any one-shot category
     (curate_config SCRATCH_NAME_RE; SCRATCHES was folded into FX)."""
     row.scr = bool(row.oneshot and scratch_named(row.fn, row.r.rel_path))
-    if row.scr and row.cand & SCRATCH_FROM and SCRATCH_HOME not in t.misfiled_in(row.r):
+    if row.scr and row.cand & SCRATCH_FROM and not t.kept_out(row.r, SCRATCH_HOME):
         row.cand = t.say.force("scratch", {SCRATCH_HOME})
         row.ab_cats = row.ab_cats | {SCRATCH_HOME}
         t.n_named_drums += 1
@@ -716,7 +748,7 @@ def _drum_name(t: _Route, row: _Row) -> bool:
     dn = row.dn = drum_named_in(row.fn, r.rel_path or r.path, canonical_of(r), row.ab_tags) \
         if (row.oneshot and not row.scr) else None
     row.dn_took = bool(dn and "VOX" not in row.cand and row.cand & DRUM_NAME_FROM
-                       and dn not in t.misfiled_in(r))
+                       and not t.kept_out(r, dn))
     if dn and row.dn_took:
         if row.cand != {dn}:
             t.n_named_drums += 1
@@ -741,7 +773,7 @@ def _perc_source(t: _Route, row: _Row) -> bool:
     one-shot here."""
     r = row.r
     if not row.is_loop and not row.scr and "SYNTH" in row.cand and perc_sourced(r.rel_path, row.fn) \
-            and "PERC" not in t.misfiled_in(r):
+            and not t.kept_out(r, "PERC"):
         row.cand = t.say.force("perc_source", {"PERC"})
         row.ab_cats = row.ab_cats | {"PERC"}
     return False
@@ -781,7 +813,7 @@ def _stab(t: _Route, row: _Row) -> bool:
     transition rule takes)."""
     r = row.r
     if not row.keyz and not row.dn and is_named_stab(row.fn, r.duration_s, r.n_events, row.oneshot) \
-            and row.cand & STAB_CHORD_FROM and not row.trn_named and "STABS" not in t.misfiled_in(r):
+            and row.cand & STAB_CHORD_FROM and not row.trn_named and not t.kept_out(r, "STABS"):
         row.cand = t.say.force("stab", (row.cand - STAB_CHORD_FROM) | {"STABS"}, {"STABS"})
         row.ab_cats = row.ab_cats | {"STABS"}                    # counts as one vote
         t.n_chord_stabs += 1
@@ -798,10 +830,23 @@ def _folder_named(t: _Route, row: _Row) -> bool:
     rel = r.rel_path or library_rel(r.path or "")
     name = re.sub(r"([a-z])([A-Z])", r"\1 \2", os.path.splitext(row.fn)[0].replace("_", " "))
     got = named_home(_most_voted(t, row), rel, name, r.duration_s)
-    if got in t.part and got not in t.misfiled_in(r):
+    if got in t.part and not t.kept_out(r, got):
         row.cand = t.say.force("folder_named", {got})
         row.ab_cats = row.ab_cats | {got}
         t.n_folder_named += 1
+    return False
+
+
+def _never_in(t: _Route, row: _Row) -> bool:
+    """A category the library's own rule keeps it out of (NEVER_IN): offered to its next-best."""
+    no = t.barred_from(row.r)
+    if row.cand & no:
+        before = row.cand
+        t.second_best.add(row.r.id)
+        row.cand = t.say.veto("never_in", row.cand, row.cand - no)
+        if not row.cand:
+            t.say("never_in", None, sorted(before))
+            return True
     return False
 
 
@@ -813,17 +858,6 @@ def _misfiled(t: _Route, row: _Row) -> bool:
         row.cand = t.say.veto("misfiled", row.cand, row.cand - mc)
         if not row.cand:
             t.say("misfiled", None, sorted(before))
-            return True
-    return False
-
-
-def _reserved(t: _Route, row: _Row) -> bool:
-    """A NAME_RESERVED word: that category only."""
-    rv = name_reserved(os.path.basename(row.r.path or ""))
-    if rv:
-        row.cand = t.say.veto("reserved", row.cand, row.cand & {rv}, rv)
-        if not row.cand:
-            t.say("reserved", None, rv)
             return True
     return False
 
@@ -856,7 +890,7 @@ def _votes(t: _Route, row: _Row) -> bool:
 # twice). _STEPS puts them in that order.
 _STEP_OF: dict[str, tuple[Callable[[_Route, _Row], bool], ...]] = {
     "not_analyzed": (_not_analyzed,), "mirror": (_mirror,), "claimed": (_claimed,), "inst_pack": (_inst_pack,),
-    "ir_preview": (_ir_preview,), "phrase": (_phrase,), READ_ROW: (_read_row,),
+    "ir_preview": (_ir_preview,), "phrase": (_phrase,), "reserved": (_reserved,), READ_ROW: (_read_row,),
     "acoustic": (_acoustic,), "organ": (_organ,), "drum_name": (_drum_name_claim, _drum_name),
     "drum_folder": (_drum_folder_claim, _drum_folder), READ_VOTES: (_read_votes,),
     "unvoted": (_unvoted,), "family": (_family,), "noise": (_noise,),
@@ -864,7 +898,7 @@ _STEP_OF: dict[str, tuple[Callable[[_Route, _Row], bool], ...]] = {
     "scratch": (_scratch,), "fx_transition": (_fx_transition,), "perc_source": (_perc_source,),
     "keys_named": (_keys_named,), "stabs_named": (_stabs_named,), "stab": (_stab,),
     "folder_named": (_folder_named,),
-    "misfiled": (_misfiled,), "reserved": (_reserved,), "votes": (_votes,),
+    "never_in": (_never_in,), "misfiled": (_misfiled,), "votes": (_votes,),
 }
 
 

@@ -13,6 +13,11 @@ change the CLI or the config).
 
 ### Added
 
+- **A patch is taken at a useful note.** One file a patch in the melodic categories already came nearest a middle key, when its name stated one. Numbered files now go by the notes they play, and an earlier pick far from that key gives way to a nearer one, unless you like it. Velocities are read however a name writes them ("V30", "vel90", "FFF", a hex pair), so a patch sampled at eight levels is one. [Curation](docs/curation.md#listening)
+- **`PATCH_NAMING` says what a pack's names mean**, a library rule for packs whose numbers, chords or processed versions don't follow the rest. [Curation](docs/curation.md#listening)
+- **A sound `NEVER_IN` keeps out of a category is offered to its next best one**, where it used to go nowhere, and a name in `NAME_RESERVED` goes to its category whatever the votes say. `fourier why` says so.
+- **Of two copies of one sound, the one you rated best stays.** Before, the longer one did.
+- **A sound tuned by ear is checked at the pitch it will play too.** A rough sound with no steady pitch could read as one once tuned, and stop the build.
 - **`SLOW_LOOP_SHARE` keeps a least share of the drum loops for the ones under 110 BPM.** A library rule. Room follows your ratings by tempo, and ratings of breaks left slow grooves almost none. [Curation](docs/curation.md)
 - **`NEAR_COPY_COS` takes one of a drum machine's near copies.** A library rule, `{KICKS: 0.95}`: a new hit that sounds that close to a pick stays out when both are of one machine or one pack. `NEAR_COPY_MACHINES_EXTRA` names more machines. [Curation](docs/curation.md)
 - **`parts` shares an added category out by kind:** a list of `{match, keys, most}` in its `engine` table, which takes a kind's patches at more than one key and sets the most of a kind. [Adding a category](docs/curation.md#adding-a-category)

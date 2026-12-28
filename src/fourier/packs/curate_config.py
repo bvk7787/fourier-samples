@@ -91,6 +91,12 @@ SHAKEN_SHARE = 0.15
 # which a drum machine's many files would crowd out (curate/even.py).
 KIT_ACOUSTIC_SHARE = _setting("KIT_ACOUSTIC_SHARE", {},
     "The least share of a drum category's files from the acoustic kit packs, {category: share}.")
+# What the numbers and chords in some packs' names are (packs/patches.py), where they don't follow the rest:
+# [(regex on the library path, kind)], the first that matches. "one": a closing number is a take or a velocity of
+# one sound; "each": every file is a sound of its own; "chords": a chord of another kind is one.
+# "versions": a hit's raw and processed versions ("Hit 87", "Hit 87 Dirty") are one sound, however far apart.
+PATCH_NAMING = _setting("PATCH_NAMING", [],
+    "What the numbers and chords in a pack's names are, [(regex on the path, one | each | chords | versions)].")
 # The least share of the drum loops, the classic breaks aside, for the ones under SLOW_LOOP_BPM, whatever
 # room your ratings give their tempos (curate/taste.py): ratings of breaks say little about a dub groove.
 SLOW_LOOP_BPM = 110
@@ -1440,8 +1446,8 @@ PREVIEW_PATH_RE = _re.compile(
     r"|\.(?:adg|adv|agr|alc|als|xpm|xpj)\.(?:wav|aif|aiff|mp3|flac|ogg)$", _re.I)
 
 # Name-reserved sounds: a filename containing one of these substrings may only appear in
-# the paired category (it is rejected everywhere else), but unlike NAME_OVERRIDES it is
-# not force-pulled in, so the category's own gate still decides.
+# the paired category: routing sends it there and every other category rejects it, but unlike
+# NAME_OVERRIDES it is not force-pulled in, so the category's own gate still decides.
 NAME_RESERVED = _setting("NAME_RESERVED", [],
     "File-name words that may appear only in one category, [((word, ...), category)]; its "
     "gate still decides.")

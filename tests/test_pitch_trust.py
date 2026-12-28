@@ -144,10 +144,13 @@ def test_a_sound_with_no_one_pitch_keeps_its_own(monkeypatch):
     """The reading verify takes puts it 5 semitones off C: a bell, not a note. One it puts on C, on a
     harmonic of it or nowhere stays tuned, and so does one tuned by its name."""
     heard = {"a.wav": 85.1, "b.wav": 86.7, "c.wav": 93.7, "d.wav": None, "e.wav": 85.1}
-    monkeypatch.setattr(notes, "_second_reading", lambda p: heard[os.path.basename(p)])
+    monkeypatch.setattr(notes, "_second_reading", lambda p, s=0.0: None if heard[os.path.basename(p)] is None else heard[os.path.basename(p)] + s)
     rec = [dict(path=f"/l/{n}.wav", retune=5.3, root_src="name" if n == "e" else "pyin") for n in "abcde"]
     assert notes._second_opinion(range(5), rec) == 1
     assert [r["retune"] for r in rec] == [None, 5.3, 5.3, 5.3, 5.3] and rec[0]["pitch_conflict"] == 85.1
+    for only in (0.0, 5.3):         # a steady wrong pitch at its own pitch alone, or only once it's tuned
+        monkeypatch.setattr(notes, "_second_reading", lambda p, s=0.0: 85.1 + s if s == only else None)
+        assert notes._second_opinion([0], [dict(path="/l/a.wav", retune=5.3, root_src="pyin")]) == 1
 
 
 def test_the_second_reading_is_verifys_own_and_is_kept(tmp_path, monkeypatch):
@@ -157,9 +160,10 @@ def test_the_second_reading_is_verifys_own_and_is_kept(tmp_path, monkeypatch):
     assert audio.pitch is notes.played_pitch.pitch
     t = np.arange(44100) / 44100
     sf.write(tmp_path / "a.wav", 0.4 * np.sin(2 * np.pi * 440 * t), 44100)
-    assert abs(notes._second_reading(str(tmp_path / "a.wav")) - 69) < 0.1
+    assert abs(notes._second_reading(str(tmp_path / "a.wav"), 0.0) - 69) < 0.1
+    assert abs(notes._second_reading(str(tmp_path / "a.wav"), 3.0) - 72) < 0.1       # as the tuned file plays
     monkeypatch.setattr(notes.played_pitch, "pitch", lambda *a: pytest.fail("read twice"))
-    assert abs(notes._second_reading(str(tmp_path / "a.wav")) - 69) < 0.1
+    assert abs(notes._second_reading(str(tmp_path / "a.wav"), 0.0) - 69) < 0.1
 
 
 # --- 3. a set's spread stays playable; the window reads pYIN -----------------------------------

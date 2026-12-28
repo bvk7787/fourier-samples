@@ -259,6 +259,7 @@ def test_the_fuller_copy_stays(tmp_path):
     rec = [dict(id=i + 1, path=p, qual=0.5) for i, p in enumerate([short, full, shallow, deep])]
     assert copies._copy_keepers([0, 1], rec) == {1}
     assert copies._copy_keepers([2, 3], rec) == {3}
+    assert copies._copy_keepers([0, 1], [{**rec[0], "lean": 1}, rec[1]]) == {0}     # (the one you like goes first)
     rec[0]["pin"] = True                                                 # a Keep on the short cut
     assert copies._copy_keepers([0, 1], rec) == {0}
     rec[1]["pin"] = True

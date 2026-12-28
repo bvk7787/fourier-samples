@@ -55,6 +55,7 @@ _RULES = {
     "stab": ("named as a stab or chord, short: STABS", "homes"),
     "folder_named": ("in a folder that names one kind of sound (Bass, Chords, Vocals) and rules out the category "
                      "the votes give: the one it names", "homes"),
+    "never_in": ("your library's own rule keeps it out of X (NEVER_IN): its next-best category", "homes + selection"),
     "misfiled": ("rated Misfiled in X (or auto-detected): never X", "homes + selection"),
     "reserved": ("a NAME_RESERVED word: that category only", "homes + selection"),
     "votes": ("Sononym and Live's tags (else path words) vote; most votes wins", "homes"),
@@ -71,11 +72,11 @@ _RULES = {
 # The drum rules act twice: they take a drum-named file from the acoustic or organ rule, and
 # after the vetoes they name its drum. The last step, votes, breaks a tie by CLAP.
 READ_ROW, READ_VOTES = "read_row", "read_votes"
-ROUTE_STEPS = ("not_analyzed", "mirror", "claimed", "inst_pack", "ir_preview", "phrase", READ_ROW, "acoustic",
+ROUTE_STEPS = ("not_analyzed", "mirror", "claimed", "inst_pack", "ir_preview", "phrase", "reserved", READ_ROW, "acoustic",
                "organ", "drum_name", "drum_folder", READ_VOTES, "unvoted", "family", "noise",
                "fx_drum_leak", "fx_folder", "keys", "scratch", "fx_transition", "drum_name",
-               "drum_folder", "perc_source", "keys_named", "stabs_named", "stab", "folder_named", "misfiled",
-               "reserved", "votes")
+               "drum_folder", "perc_source", "keys_named", "stabs_named", "stab", "folder_named", "never_in",
+               "misfiled", "votes")
 
 # Every place a rule acts, in order: a Drop, a Keep and a name override first, in each
 # category's selection; then routing's rules (its read steps left out), the votes step's CLAP
@@ -204,8 +205,9 @@ def _said(rule, detail, name_of=str) -> str:
             "fx_drum_leak": "a drum by Sononym, FX only by Live's catch-all tag",
             "fx_folder": "an FX folder's sound the classifier hears as FX only",
             "keys": "keys (by name or CLAP's piano anchor)", "keys_named": "keys-named",
-            "stabs_named": "not named as a stab", "misfiled": "rated Misfiled (or detected) in"}
-    if rule in ("noise", "misfiled"):
+            "stabs_named": "not named as a stab", "misfiled": "rated Misfiled (or detected) in",
+            "never_in": "your library's own rule (NEVER_IN) bars"}
+    if rule in ("noise", "misfiled", "never_in"):
         return f"{took[rule]} {_cats(detail)}: kept out of it"
     if rule in took:
         return f"{took[rule]}: kept out of {_cats(detail)}"
@@ -378,6 +380,7 @@ PLAIN = {
     "keys_named": "its name says it's keys, and keys are no drum",
     "stabs_named": "its name doesn't say it's a stab",
     "stab": "it's named as a stab or chord",
+    "never_in": "your library's own rule keeps it out of another category",
     "misfiled": "you rated it misfiled in another category",
     "reserved": "its name has a word kept for that category",
     "votes": "its name, folders and sound point there",

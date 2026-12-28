@@ -738,6 +738,11 @@ def never_here(category, rel, ab_tags=()):
     return bool(rx and re.search(rx, f"{rel} [{', '.join(ab_tags or ())}]", re.I))
 
 
+def barred_from(rel, ab_tags=()) -> set:
+    """Every category NEVER_IN keeps a file out of."""
+    return {c for c in NEVER_IN if never_here(c, rel, ab_tags)}
+
+
 def longest(category) -> float:
     """The longest source this category takes, in seconds (limits.MAX_SECONDS); any for one that cuts
     its files (an added category's `cut_to`)."""

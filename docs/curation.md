@@ -111,38 +111,39 @@ earlier ones changed its candidates (`_routes.json` beside the why log), and `fo
 7. **inst_pack**: an instrument-routed pack (`INST_ROUTED_PACKS`) goes to its instrument category.
 8. **ir_preview**: impulse responses, previews and long wavetables are left out.
 9. **phrase**: a producer-marked musical phrase in whole bars goes to PHRASES.
-10. **acoustic**: an acoustic instrument by tag, name or orchestra folder goes to ACOUSTIC,
+10. **reserved**: a `NAME_RESERVED` word sends a file to one category, and every other refuses it.
+11. **acoustic**: an acoustic instrument by tag, name or orchestra folder goes to ACOUSTIC,
    unless a classifier agrees with a drum name or a drum-hit folder.
-11. **organ**: a named organ one-shot goes to PIANO, with the same exception.
-12. **drum_name**, first act: a file named as exactly one kind of drum (`DRUM_NAME_RULES`) that
+12. **organ**: a named organ one-shot goes to PIANO, with the same exception.
+13. **drum_name**, first act: a file named as exactly one kind of drum (`DRUM_NAME_RULES`) that
     a classifier also files with that drum isn't taken by the acoustic or organ rule.
-13. **drum_folder**, first act: the same for an unnamed hit in a drum-hit folder.
-14. **unvoted**: no classifier votes for a category that takes files by home: no home.
-15. **family**: Live's tag family (drum, tonal, vocal, fx) vetoes a candidate of another family.
-16. **noise**: a category's `noise` filename filter vetoes it.
-17. The **fx_drum_leak** rule: a drum by Sononym whose only FX evidence is Live's "Sound FX" isn't an FX sound.
-18. An FX folder's sound the classifier hears as FX only isn't a pad (**fx_folder**).
-19. **keys**: keys (by name, or CLAP's piano anchor) never go to SYNTH, SUB, FX or STABS; a keys
+14. **drum_folder**, first act: the same for an unnamed hit in a drum-hit folder.
+15. **unvoted**: no classifier votes for a category that takes files by home: no home.
+16. **family**: Live's tag family (drum, tonal, vocal, fx) vetoes a candidate of another family.
+17. **noise**: a category's `noise` filename filter vetoes it.
+18. The **fx_drum_leak** rule: a drum by Sononym whose only FX evidence is Live's "Sound FX" isn't an FX sound.
+19. An FX folder's sound the classifier hears as FX only isn't a pad (**fx_folder**).
+20. **keys**: keys (by name, or CLAP's piano anchor) never go to SYNTH, SUB, FX or STABS; a keys
     chord one-shot may go to STABS.
-20. **scratch**: FX takes a named scratch.
-21. **fx_transition**: FX takes a named riser, downlifter or sweep.
-22. **drum_name**, second act: named as exactly one kind of drum goes to that drum.
-23. **drum_folder**, second act: an unnamed hit in a drum-hit folder that a classifier files with
+21. **scratch**: FX takes a named scratch.
+22. **fx_transition**: FX takes a named riser, downlifter or sweep.
+23. **drum_name**, second act: named as exactly one kind of drum goes to that drum.
+24. **drum_folder**, second act: an unnamed hit in a drum-hit folder that a classifier files with
     a drum goes to that drum, when drum_name didn't take it.
-24. **perc_source**: PERC takes a SYNTH candidate from a percussion folder or pack.
-25. **keys_named**: a file named as keys is no drum.
-26. **stabs_named**: STABS holds sounds named, or in a folder named, as chords or stabs.
-27. **stab**: a short stab- or chord-named one-shot goes to STABS.
-28. **folder_named**: a one-shot in a folder that names one kind of sound (Bass, Chords, Percussion,
+25. **perc_source**: PERC takes a SYNTH candidate from a percussion folder or pack.
+26. **keys_named**: a file named as keys is no drum.
+27. **stabs_named**: STABS holds sounds named, or in a folder named, as chords or stabs.
+28. **stab**: a short stab- or chord-named one-shot goes to STABS.
+29. **folder_named**: a one-shot in a folder that names one kind of sound (Bass, Chords, Percussion,
     Vocals) goes to that category when the folder rules out the one the votes give (`folders.py`).
-29. **misfiled**: never the category it was rated Misfiled in.
-30. **reserved**: a `NAME_RESERVED` word keeps a file to one category.
-31. **votes**: Sononym and Live's tags vote; most votes wins.
-32. **clap**: a tie in votes goes to the category whose CLAP anchor is closest.
-33. **twin**: byte-identical copies share one home (PHRASES if either is a phrase).
-34. **pack_home**: a pack sent to one category (`PACK_HOME`, the `sources.home` knob) is out
+30. **never_in**: never a category your overlay's `NEVER_IN` keeps it out of; the next best one gets it.
+31. **misfiled**: never the category it was rated Misfiled in.
+32. **votes**: Sononym and Live's tags vote; most votes wins.
+33. **clap**: a tie in votes goes to the category whose CLAP anchor is closest.
+34. **twin**: byte-identical copies share one home (PHRASES if either is a phrase).
+35. **pack_home**: a pack sent to one category (`PACK_HOME`, the `sources.home` knob) is out
     of every other.
-35. **scope**: PIANO, ACOUSTIC and WAVES (and a CLAP-gated category) take files by their own
+36. **scope**: PIANO, ACOUSTIC and WAVES (and a CLAP-gated category) take files by their own
     rules (3.2), whatever their home.
 
 ### 3.2 Selection gates
@@ -246,7 +247,13 @@ machines, or your packs' other names for the ones the code knows.
 - **One file a patch** (`packs/patches.py`) in SUB, SYNTH, STABS, PADS, PIANO and ACOUSTIC: a synth
   sampled at 60 keys is one sound. The file is your Keep or 3, else the previous build's, else the key
   nearest the middle (C1 in SUB, C3 elsewhere), a C first. In SUB and SYNTH a run of 24 or more numbered
-  files is one patch and gives three. A Drop takes its whole patch out of SUB, SYNTH, PIANO and ACOUSTIC.
+  files is one patch and gives three. Where names state no key ("Zorbl 04") the notes the files play say it,
+  when at least half of them are sure and none is a chord. An earlier pick known to be more than `KEY_FAR` (5)
+  semitones off gives way to a nearer one, which takes over its place, unless you rated it 4 or 3 yourself: where a rule
+  comes to call several of those one patch, they all stay. `PATCH_NAMING`, a library rule, says what a pack's names mean where they
+  don't follow the rest: `[regex on the path, kind]`, with `one` (a closing number is a take of one sound), `each`
+  (every file is its own sound), `chords` (another kind of chord is another sound) or `versions` (a hit and
+  its processed versions are one sound, however far apart they sound). A Drop takes its whole patch out of SUB, SYNTH, PIANO and ACOUSTIC.
   A 2 or a 1 that only teaches counts against its whole patch in every melodic category, FX and BLIPS
   (`reach._patch_leans`), unless you also liked a file of it, and a file with a rating of its own keeps
   that. In drums, loops and waves a number is another sound.

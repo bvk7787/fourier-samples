@@ -504,7 +504,7 @@ def _select_pool(b: _Category) -> None:
     _prev_srcs = b.prev_srcs = set().union(*_previous_families(category).values()) \
         if _previous_families(category) else set()
     for r in rec:
-        r["incumbent"] = r["path"] in _prev_srcs
+        r["incumbent"] = r["path"] in _prev_srcs or bool(r.get("in_for"))      # (listen._hand_over)
     log(f"{category}: {n} samples ({stats['twins']} twins collapsed, "
         f"{stats.get('near_dup', 0)} near-dups pruned"
         + (f", {stats['note_gated']} out-of-range notes dropped" if stats.get('note_gated') else "")

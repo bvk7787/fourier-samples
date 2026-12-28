@@ -787,11 +787,11 @@ def _check_detected_roots(idxs, rec):
     return n
 
 
-def _second_reading(path):
-    """The pitch verify's reading (YIN, played_pitch.pitch) gives a source, or None. Cached with
-    pYIN's readings, under a key of its own."""
+def _second_reading(path, shift=0.0):
+    """The pitch verify's reading (YIN, played_pitch.pitch) gives a source played `shift` semitones up, as
+    its exported file is, or None. Cached with pYIN's readings, under a key of its own."""
     import soundfile as sf
-    key, con = _pitch_key(path, "yin1"), _pitch_db()
+    key, con = _pitch_key(path, f"yin2 {shift:.2f}" if shift else "yin1"), _pitch_db()
     if key is None:
         return None
     if con is not None:
@@ -804,7 +804,7 @@ def _second_reading(path):
             pass
     try:
         with sf.SoundFile(path) as f:
-            midi = played_pitch.pitch(f.read(frames=int(f.samplerate * 4), always_2d=True), f.samplerate)
+            midi = played_pitch.pitch(f.read(frames=int(f.samplerate * 4), always_2d=True), f.samplerate * 2 ** (shift / 12))
     except Exception:               # (unreadable, or a rate too low for the reading: no opinion)
         return None
     _pitch_write(key, midi)
@@ -821,9 +821,13 @@ def _second_opinion(idxs, rec):
         r = rec[i]
         if r.get("root_src") not in ("detect", "pyin") or r.get("retune") is None or r.get("loop_row") or not r.get("path"):
             continue
-        midi = _second_reading(r["path"])
-        if midi is None or played_pitch.pitch_level(played_pitch.pc_off(midi + r["retune"]), True) != "FAIL":
+        # (at its own pitch, and as the tuned file plays: a rough or short sound can have a steady pitch at one only)
+        own, tuned = _second_reading(r["path"]), _second_reading(r["path"], r["retune"])
+        bad = [m for m in (own, None if tuned is None else round(tuned - r["retune"], 2)) if m is not None
+               and played_pitch.pitch_level(played_pitch.pc_off(m + r["retune"]), True) == "FAIL"]
+        if not bad:
             continue
+        midi = bad[0]
         r["retune"], r["root_src"], r["pitch_conflict"], r["no_one_pitch"] = None, None, midi, True
         r.pop("renote", None)
         n += 1
