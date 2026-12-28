@@ -12,7 +12,8 @@ counted from one source folder. The order is kept
 they hold, and a folder picks them in this order.
 
 UNUSUAL_SHARE can set part of a category's budget aside for hits the ear is less sure of, and
-KIT_ACOUSTIC_SHARE keeps a least part of it for the acoustic kit packs.
+KIT_ACOUSTIC_SHARE keeps a least part of it for the acoustic kit packs. NEAR_COPY_COS takes one of a
+machine's hits that sound almost alike.
 """
 from __future__ import annotations
 
@@ -22,8 +23,9 @@ from heapq import heapify, heappop, heappush
 
 import numpy as np
 
-from ..curate_config import CATEGORIES, KIT_ACOUSTIC_SHARE, SHAKEN_SHARE, UNUSUAL_SHARE, VENDOR_MAX_SHARE
+from ..curate_config import CATEGORIES, KIT_ACOUSTIC_SHARE, NEAR_COPY_COS, SHAKEN_SHARE, UNUSUAL_SHARE, VENDOR_MAX_SHARE
 from .families import LEAN_WEIGHT, NEAR_DUP_COS, QUAL_WEIGHT, _fill, _limit_threads
+from .machines import one_drum
 from .notes import _pack_key2, _rating_rank, _stays, _tie
 
 FOLDER_SEEN = 40        # the most files of one source folder that count as sounds to be near
@@ -47,7 +49,8 @@ def _own(d) -> bool:
 class _Spread:
     """Picks taken one at a time, each the one that brings the sounds closest to the picks so far."""
 
-    def __init__(self, emb_n, order, vendor_most, shaken_most):
+    def __init__(self, emb_n, order, vendor_most, shaken_most, alike=0.0):
+        self.alike = alike                      # NEAR_COPY_COS of the category (0: none)
         self.emb_n, self.order, self.vendor_most, self.shaken_most = emb_n, order, vendor_most, shaken_most
         self.shaken = 0
         self.vendors: Counter = Counter()
@@ -72,9 +75,10 @@ class _Spread:
         self.shaken += bool(d.get("shaken")) and not _own(d)
         self.far = np.minimum(self.far, 1 - self.S @ np.asarray(self.emb_n[d["row"]], dtype=np.float32))
 
-    def take(self, recs, n, capped=True, apart=None) -> None:
+    def take(self, recs, n, capped=True, apart=None, new=False) -> None:
         """Up to n of recs, best first, no vendor past its share when capped, none closer (a CLAP cosine)
-        than `apart` to a pick, which a later step would leave out as its copy. A gain only shrinks as picks
+        than `apart` to a pick, which a later step would leave out as its copy, nor, when new, one that is
+        a pick's own drum over again (_again). A gain only shrinks as picks
         are made, so one that is still the best after it's worked out again is the best of all."""
         recs = sorted(recs, key=self.order)
         if n <= 0 or not recs:
@@ -98,14 +102,42 @@ class _Spread:
                     heappush(heap, x)
             elif heap:
                 d = recs[heappop(heap)[1]]
-                if apart is None or not self._near(d, apart):
+                if (apart is None or not self._near(d, apart)) and not (new and self._again(d)):
                     self.add(d)
 
-    def _near(self, d, cos) -> bool:
-        if not self.picks:
-            return False
+    def _like(self, d):
+        """How alike a record sounds to each pick so far."""
         P = np.asarray(self.emb_n[[p["row"] for p in self.picks]], dtype=np.float32)
-        return bool((P @ np.asarray(self.emb_n[d["row"]], dtype=np.float32)).max() >= cos)
+        return P @ np.asarray(self.emb_n[d["row"]], dtype=np.float32)
+
+    def _near(self, d, cos) -> bool:
+        return bool(self.picks) and bool(self._like(d).max() >= cos)
+
+    def _again(self, d) -> bool:
+        """Whether a pick is this record's drum over again: almost the same sound, from the same machine or
+        pack (machines.one_drum). d["again"] keeps which. Never one you keep or rated 3."""
+        return bool(self.alike and self.picks) and not _own(d) and self._said_again(d, self._like(d), self.picks)
+
+    def _said_again(self, d, like, others) -> bool:
+        same = [i for i in np.flatnonzero(like >= self.alike) if one_drum(d["path"], others[i]["path"])]
+        if same:
+            d["again"] = others[max(same, key=lambda i: like[i])]["id"]
+        return bool(same)
+
+    def one_each(self, recs) -> None:
+        """The same for the records no pass got round to, which a folder with room would take: one of each
+        drum stays, the first in the order given."""
+        recs = [d for d in recs if d.get("again") is None]
+        if not self.alike or not recs:
+            return
+        seen = list(self.picks)
+        E = np.empty((len(seen) + len(recs), self.S.shape[1]), dtype=np.float32)
+        E[:len(seen)] = np.asarray(self.emb_n[[d["row"] for d in seen]], dtype=np.float32)
+        for d in recs:
+            v = np.asarray(self.emb_n[d["row"]], dtype=np.float32)
+            if not self._said_again(d, E[:len(seen)] @ v, seen):
+                E[len(seen)] = v
+                seen.append(d)
 
     def _open(self, d, capped) -> bool:
         if d.get("shaken") and self.shaken >= self.shaken_most and not _own(d):
@@ -159,7 +191,7 @@ def spread(category, recs, emb_n, order, budget, sounds=None) -> bool:
         for band, ds, want in _bands(category, [d for d in recs if not d.get("clip")], budget):
             known = len({d.get("vendor") for d in ds} - {None})
             s = _Spread(emb_n, order, int(VENDOR_MAX_SHARE * want) if known >= VENDORS_MIN else None,
-                        max(0, int(SHAKEN_SHARE * want) - sum(bool(d.get("shaken")) and _own(d) for d in ds)))
+                        max(0, int(SHAKEN_SHARE * want) - sum(bool(d.get("shaken")) and _own(d) for d in ds)), float(NEAR_COPY_COS.get(category) or 0.0))
             plain, odd = [d for d in ds if not d.get("unusual")], [d for d in ds if d.get("unusual")]
             near = [d for d in sounds or () if band is None or d.get("band") == band] or plain
             s.sounds(near)
@@ -181,26 +213,29 @@ def spread(category, recs, emb_n, order, budget, sounds=None) -> bool:
             if owed:
                 live, goal = [d for d in rest if kit(d)], min(len(s.picks) + owed, want)
                 for phase in phases:
-                    s.take([d for d in live if rank(d) == phase], goal - len(s.picks), apart=alike)
+                    s.take([d for d in live if rank(d) == phase], goal - len(s.picks), apart=alike, new=True)
                 have = {id(d) for d in s.picks}
                 rest = [d for d in rest if id(d) not in have]
                 # (what they couldn't fill, their vendor at its share, goes back to the last build's picks)
                 s.take([d for d in stay if id(d) not in have], goal - len(s.picks), capped=False)
             for phase in phases:
-                s.take([d for d in rest if rank(d) == phase], want - min(room, len(odd)) - len(s.picks))
+                s.take([d for d in rest if rank(d) == phase], want - min(room, len(odd)) - len(s.picks), new=True)
             odd = [d for d in odd if not holds(d)]
             if odd and room:
                 s.sounds(odd)
-                s.take(odd, min(room, want - len(s.picks)))
+                s.take(odd, min(room, want - len(s.picks)), new=True)
                 s.sounds(near)
             # what a later step leaves out is made up from these: the previous build's others first
             spare = int(want * (1 + SPARE))
             have = {id(d) for d in s.picks}
             s.take([d for d in stay if id(d) not in have], spare - len(s.picks), capped=False)
             for phase in phases:
-                s.take([d for d in rest if id(d) not in have and rank(d) == phase], spare - len(s.picks))
+                s.take([d for d in rest if id(d) not in have and rank(d) == phase], spare - len(s.picks), new=True)
             for i, d in enumerate(s.picks):
                 d["even"] = i
+            # (listen.py leaves an unmarked shaker or unsure hit out anyway: it mustn't take its copy along)
+            s.one_each(sorted((d for d in ds if d.get("even") is None and not holds(d) and not _own(d)
+                               and not d.get("unusual") and not d.get("shaken")), key=lambda d: (rank(d), _tie(d), order(d))))
     return True
 
 

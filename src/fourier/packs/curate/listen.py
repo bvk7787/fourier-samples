@@ -251,6 +251,8 @@ def listen(g) -> None:
             if chosen and d.get("even") is None and d["id"] not in safe:
                 if d.get("unusual"):
                     out.setdefault(d["id"], ("less_sure", None))
+                elif d.get("again") is not None:        # (nor does a folder with room take it)
+                    out.setdefault(d["id"], ("one_drum", d["again"]))
                 elif d.get("shaken"):       # (a folder with room would take them past their share)
                     out.setdefault(d["id"], ("shakers_full", None))
     left = [d for d in g.rec if d["id"] not in out]
