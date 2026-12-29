@@ -59,7 +59,7 @@ uv tool install --reinstall "fourier-samples[clap] @ git+https://github.com/bvk7
 tests:
 
 ```bash
-uv sync --locked --extra clap      # once
+uv sync --python 3.13 --locked --extra clap      # once
 uv run --locked --extra clap fourier doctor
 ```
 

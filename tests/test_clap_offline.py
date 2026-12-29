@@ -66,6 +66,7 @@ def fake_clap(monkeypatch):
     no = types.SimpleNamespace(is_available=lambda: False)
     torch.backends = types.SimpleNamespace(mps=no)
     torch.cuda = no
+    torch.Tensor = type("Tensor", (), {})       # scipy looks for it once torch is imported
     torch.device = lambda name: name
     tlog = types.ModuleType("transformers.utils.logging")
     tlog.set_verbosity_error = lambda: calls.append(("quiet", "verbosity"))
