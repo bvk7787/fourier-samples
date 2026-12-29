@@ -16,7 +16,7 @@ renamed.** [Usage](usage.md) is the reference for everything after this page, an
 | **A Mac with Apple Silicon** | That's what it's tested on. Intel Macs are untested. |
 | **Sononym** (paid) | Fourier reads Sononym's analysis of your samples (step 4). |
 | **Free disk space** | About 25 GB for the full set from a large library, less for a small one. |
-| **An internet connection** for setup | PyTorch and Transformers (about 1 GB installed) and the CLAP model (about 600 MB), once. After that it works offline. |
+| **An internet connection** for setup | PyTorch and Transformers (about 1 GB installed, about 6 GB on Linux) and the CLAP model (about 600 MB), once. After that it works offline. |
 | **Time** | 10 to 20 minutes to set up. The first build takes hours on a large library; `fourier doctor` says roughly how long. |
 | **Your samples on this Mac** | On its own disk or an external drive. In iCloud Drive, right-click the folder and choose **Keep Downloaded** first. |
 
@@ -104,9 +104,8 @@ Digitakt 2 over USB, open Elektron Transfer, make a folder on the +Drive (such a
 drag the numbered folders (`00_KITS`, `01_KICKS`, ...) into it. A full set takes hours over USB,
 so run `caffeinate -i` in a Terminal window until Transfer finishes, then press Ctrl-C.
 
-On the Digitakt 2, `01_KICKS` to `19_VOX` hold the categories, `00_KITS` holds drum kits and
-`00_SLICE` holds loops ready for slicing. A project holds up to 400 MB of samples (manual p.17),
-so load the ones you use.
+On the Digitakt 2, `01_KICKS` to `19_VOX` hold the categories, and `00_KITS` holds drum
+kits. A project holds up to 400 MB of samples (manual p.17), so load the ones you use.
 
 **M8:** put the M8 in disk mode so its card shows in Finder's sidebar, and replace `M8` in
 `/Volumes/M8` with the card's name:

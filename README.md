@@ -43,13 +43,13 @@ Acme Drums Vol 3/                            KICKS/                     01_KICKS
 Northwind Loops/                             DRUMLOOPS/                 08_DRUMLOOPS/
   174/Break 174 dusty.aif                      170-175bpm-dusty/          170-175bpm-dusty/
   ...                                            Break_174_dusty.wav        Break_174_dusty.wav
-                                             KITS/  SLICE/              00_KITS/  00_SLICE/
+                                             KITS/                      00_KITS/
                                              manifest.json  loops.csv
                                              phrases.csv
 ```
 
 The master holds nineteen categories in play order, families of similar sounds named by CLAP (an
-AI model that runs on your computer), drum kits and slice-ready loops, and a manifest that
+AI model that runs on your computer), drum kits, and a manifest that
 records where every file came from and why it's there (`fourier why <name>`). A large library
 gets about 11,500 sounds; a few packs get a master in proportion.
 
@@ -57,7 +57,7 @@ gets about 11,500 sounds; a few packs get a master in proportion.
 
 - **Sononym** (paid), with your library added and fully analyzed. Fourier reads its analysis.
 - **macOS or Linux**, Python 3.11 or later (uv brings one). Tested on Apple Silicon. No Windows.
-- **PyTorch and Transformers (about 1 GB installed) and the CLAP model (about 600 MB)**,
+- **PyTorch and Transformers (about 1 GB installed, about 6 GB on Linux) and the CLAP model (about 600 MB)**,
   installed once, and **about 25 GB free** for a large library's master, renders and releases.
 - **Hours for the first build** of a large library. Later builds take minutes.
 - **Optional:** Ableton Live. A build reads its tags when they're there; rating works without it.
@@ -145,8 +145,9 @@ a library folder. What it writes:
   passes, and never overwrites a release. There is no option to skip either.
 - **It refuses to overwrite what it didn't make**, and `fourier sync --delete` removes only
   unchanged files it put on the card.
-- **It never uses the network** and sends no telemetry. You download PyTorch and the CLAP model
-  yourself, with the two commands under [Your library](#your-library).
+- **Fourier makes no network requests** and sends no telemetry. You download PyTorch and the CLAP
+  model yourself, with the two commands under [Your library](#your-library). If your library is in
+  a cloud folder, a build has your Mac download the picks that aren't on its disk.
 - **Your master, renders and releases are copies of your samples**, under their licenses. Keep
   them for your own use. The manifest and logs name your packs, so check them before posting.
 - **How it's tested.** Every pull request runs lint, types, the fast tests, a synthetic build

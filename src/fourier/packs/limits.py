@@ -30,4 +30,3 @@ DUR_CAP_SLACK_S = 0.05      # rounding and fades over a cap
 MAX_SECONDS = 60.0          # no file longer than this, in any category (a corrupt multi-minute file)
 WAVE_MIN_SAMPLES = 256      # a single cycle shorter than this is too coarse to use
 WAVE_MAX_DUR = 1.0          # a wave-folder file longer than this is a wavetable for a wavetable synth
-SLICE_BARS = (1, 2, 4)      # SLICE loops: 16ths on the Digitakt's largest grid (64) need 4 bars or fewer

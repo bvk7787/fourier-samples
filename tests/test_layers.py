@@ -21,7 +21,7 @@ KNOWN = {
     "curate_config.PERC_SOURCE_RE": re.compile("perc", re.IGNORECASE),
     "curate_config.BUDGETS": {"TOMS": 10},
     "curate_config.DRUM_MACHINES_EXTRA": [("909", r"909")],
-    "sets.SLICE_MAX": 64,
+    "sets.KIT_ACOUSTIC_PACKS": re.compile("(?!)", re.IGNORECASE),
 }
 
 
@@ -61,14 +61,13 @@ def test_precedence_default_overlay_config(cfg):
 
 def test_conversions_follow_the_default(cfg):
     _write(cfg, '[advanced]\nPERC_SOURCE_RE = "(?:perc|foley)"\n"curate_config.TEMPO_FOLD" = [85, 170]\n'
-                'BUDGETS = {TOMS = 20}\nDRUM_MACHINES_EXTRA = [["808", "808"]]\n"sets.SLICE_MAX" = 32\n')
+                'BUDGETS = {TOMS = 20}\nDRUM_MACHINES_EXTRA = [["808", "808"]]\n')
     v = layers.resolve(known=KNOWN).values
     assert v["curate_config.PERC_SOURCE_RE"].pattern == "(?:perc|foley)"
     assert v["curate_config.PERC_SOURCE_RE"].flags & re.IGNORECASE            # the default's flags kept
     assert v["curate_config.TEMPO_FOLD"] == (85.0, 170.0)                    # a module-qualified key
     assert v["curate_config.BUDGETS"] == {"TOMS": 20}
     assert v["curate_config.DRUM_MACHINES_EXTRA"] == [("808", "808")]
-    assert v["sets.SLICE_MAX"] == 32
 
 
 @pytest.mark.parametrize("text, message", [
@@ -127,11 +126,11 @@ def test_cli_resolves_once_and_workers_see_it(tmp_path):
     """The overlay and fourier.toml reach this process's modules and a spawned worker,
     through the env var."""
     (tmp_path / "mine.yaml").write_text("advanced:\n  VENDOR_MAX_SHARE: 0.25\n")
-    (tmp_path / "fourier.toml").write_text('overlay = "mine.yaml"\n[advanced]\nSLICE_MAX = 32\n')
+    (tmp_path / "fourier.toml").write_text('overlay = "mine.yaml"\n[advanced]\nKIT_ACOUSTIC_PACKS = "zorbl"\n')
     r = _cli(["config", "show"], tmp_path)
     assert r.returncode == 0, r.stderr + r.stdout
     assert "VENDOR_MAX_SHARE" in r.stdout and "overlay:mine" in r.stdout
-    assert "SLICE_MAX" in r.stdout and "your fourier.toml" in r.stdout
+    assert "KIT_ACOUSTIC_PACKS" in r.stdout and "your fourier.toml" in r.stdout
     assert not (tmp_path / "home" / "run").exists()      # config only reads: nothing left behind
     r = _cli(["devices", "list"], tmp_path)
     assert r.returncode == 0, r.stderr + r.stdout
@@ -142,7 +141,7 @@ def test_cli_resolves_once_and_workers_see_it(tmp_path):
         "import sys, multiprocessing as mp\n"
         "sys.path.insert(0, sys.argv[1])\n"
         "from fourier.packs import curate_config as cc\n"
-        "def f(_):\n    from fourier.packs import sets\n    return sets.SLICE_MAX\n"
+        "def f(_):\n    from fourier.packs import sets\n    return sets.KIT_ACOUSTIC_PACKS.pattern\n"
         "if __name__ == '__main__':\n"
         "    with mp.get_context('spawn').Pool(1) as p:\n"
         "        print(cc.VENDOR_MAX_SHARE, p.map(f, [0])[0])\n")
@@ -150,7 +149,7 @@ def test_cli_resolves_once_and_workers_see_it(tmp_path):
     env["FOURIER_RESOLVED_CONFIG"] = str(resolved[0])
     out = subprocess.run([sys.executable, str(probe), str(ROOT / "src")], env=env,
                          capture_output=True, text=True, check=False, timeout=120)
-    assert out.stdout.split() == ["0.25", "32"], out.stderr
+    assert out.stdout.split() == ["0.25", "zorbl"], out.stderr
 
 
 def test_cli_bad_config_exits_2(tmp_path):

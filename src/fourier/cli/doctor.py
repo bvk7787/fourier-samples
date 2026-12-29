@@ -448,20 +448,21 @@ def check_size(session=None, demo=None) -> list[tuple]:
 
 def check_clap(session, demo=None) -> list[tuple]:
     """The [clap] extra and the model (a build embeds its prompts with the model, and analyze
-    its samples; the README has its download) and the index: FAIL without the extra, and without
+    its samples; clap_features.MODEL_GET downloads it) and the index: FAIL without the extra, and without
     the model where a build would stop (enrich.model_need), else WARN; WARN when the index is
     behind the database (a build refreshes it). A demo needs no model: its CLAP is a stand-in."""
     from ..paths import clap_index_path
-    from .enrich import CLAP_INSTALL, clap_extra_missing
+    from ..analysis.clap_features import EXTRA_GET, MODEL_GET
+    from .enrich import clap_extra_missing
     if demo:
         out = [(INFO, "CLAP model", "the demo needs none: its CLAP is a stand-in")]
     elif clap_extra_missing():
-        out = [(FAIL, "CLAP model", f"not installed: {CLAP_INSTALL} (a build needs it)")]
+        out = [(FAIL, "CLAP model", f"not installed, and a build needs it: {EXTRA_GET}")]
     elif not clap_model_cached():
         from .enrich import model_need
         why = model_need()           # the build's own decision: FAIL only where it stops
-        text = ("the software is installed; the model isn't downloaded: the README has "
-                "the command (about 600 MB, once)")
+        text = ("the software is installed; the model isn't downloaded: "
+                + MODEL_GET)
         out = [(FAIL, "CLAP model", f"{text}; a build needs it ({why})") if why else
                (WARN, "CLAP model", f"{text}; a build goes on without it, and new samples get "
                                     f"no CLAP readings until then")]

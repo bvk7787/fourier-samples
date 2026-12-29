@@ -85,7 +85,7 @@ EDGE_MS = 1.0                   # ...and levelling a loop can move its first sou
 LOOP_PAD_DBFS = -90.0
 # A loop that is mostly silence (an ending take, a fill that stops after a bar, a 4-bar loop
 # whose last bar is empty, one note and then nothing) plays that silence on a sampler, and
-# its 00_SLICE copy is empty slices. Its silent share: the time before its first and after
+# its slices are empty. Its silent share: the time before its first and after
 # its last sample within LOOP_SILENT_DB of its peak, plus its longest run of 20 ms frames
 # 10 dB further down between frames 10 dB above it. Over LOOP_SILENT_SHARE_MAX of its length,
 # it is left out (_silent_share; `fourier why`: mostly_silent). A sparse groove's rests (an

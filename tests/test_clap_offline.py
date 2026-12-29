@@ -99,14 +99,17 @@ def test_a_downloaded_model_loads_offline(hf_cache, fake_clap, no_network):
 
 
 def test_nothing_downloads_the_model(hf_cache, fake_clap, no_network):
-    """Without the model in the cache, loading it stops with one line pointing at the README."""
+    """Without the model in the cache, loading it stops with one line that has the command."""
     from fourier.cli._app import user_errors
     assert CF.cached_snapshot() is None
     with pytest.raises(CF.ClapModelMissing) as e:
         CF._load_model_and_processor()
-    assert str(e.value) == ("the CLAP model isn't downloaded: the README has "
-                            "the command (about 600 MB, once)")
+    assert str(e.value) == (
+        "the CLAP model isn't downloaded: `uvx --from huggingface_hub hf download "
+        f"{CF.CLAP_MODEL_ID} --revision {CF.CLAP_REVISION}` downloads it (about 600 MB, once)")
     assert isinstance(e.value, user_errors())                  # one line, no bug report
+    readme = (Path(__file__).parents[1] / "README.md").read_text()
+    assert CF.MODEL_GET.split("`")[1] in readme                # the same command there
     assert [c for c in fake_clap if c[0] != "quiet"] == []     # from_pretrained never ran
 
 

@@ -26,11 +26,11 @@ def test_a_profile_of_your_own_loads_beside_the_package_ones(tmp_path):
 
 def test_the_package_profiles_set_none_of_the_new_rules():
     """digitakt_2 and m8_tracker render as they always have: no name rules, WAV, no length
-    limit, a slice limit at or above the master's grid."""
+    limit."""
     for did in ("digitakt_2", "m8_tracker"):
         p = DeviceLoader(user_dirs=[]).load(did)
         assert p.ascii_names is None and p.max_name_length is None and p.max_duration_s is None
-        assert p.formats == ["wav"] and p.bit_depth == 16 and p.max_slices >= 64
+        assert p.formats == ["wav"] and p.bit_depth == 16
 
 
 def test_devices_show_prints_the_profile_file(tmp_path, monkeypatch):

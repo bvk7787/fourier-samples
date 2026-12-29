@@ -7,6 +7,7 @@ import soundfile as sf
 from click.testing import CliRunner
 
 from fourier import places
+from fourier.analysis.clap_features import MODEL_GET
 from fourier.db import session as S
 from fourier.metadata import providers as P
 from fourier.synthlib import write_sononym_db
@@ -46,7 +47,8 @@ def test_without_clap_a_build_offers_no_scan_only_with_something_to_build_from(l
     import fourier.cli.enrich as E
     monkeypatch.setattr(E, "clap_extra_missing", lambda: True)
     out = _flat(_run(lib, "build").output)
-    assert "The CLAP model a build needs isn't installed: the README has the command." in out, out
+    assert ("The CLAP model a build needs isn't installed: `uv tool install "
+            '"fourier-samples[clap]"` installs it (in a clone: `uv sync --locked --extra clap`).') in out, out
     assert "--no-scan" not in out, out              # it answers "nothing scanned yet"
     from fourier.db.models import Sample, SampleFeatures
     S._engine = S._SessionLocal = None
@@ -143,7 +145,7 @@ def test_a_build_never_downloads_the_model(lib, no_model):
     out = _flat(r.output)
     assert r.exit_code == 1, r.output
     assert ("The CLAP model isn't downloaded, and this build needs it (the library isn't "
-            "analyzed yet): the README has the command (about 600 MB, once).") in out, out
+            f"analyzed yet): {MODEL_GET}.") in out, out
     assert no_model == [] and "Scan the library" not in out and "Traceback" not in out
 
 
@@ -171,8 +173,8 @@ def test_a_build_without_the_model_goes_on_past_new_samples(lib, no_model, monke
     monkeypatch.setattr(platforms, "cloud_only", lambda p: str(p).endswith("Kick 03.wav") or real(p))
     out = _flat(_run(lib, "build").output)
     assert "CLAP model isn't downloaded" not in out, out
-    assert ("clap: skipped: 1 new sample won't get CLAP readings until you download "
-            "the model (about 600 MB, once).") in out, out
+    assert ("clap: skipped: 1 new sample won't get CLAP readings without the model: "
+            f"{MODEL_GET}.") in out, out
     assert "events" in out and no_model == []
 
 
@@ -196,8 +198,8 @@ def test_analyze_skips_the_clap_step_without_the_model(lib, no_model):
     r = _run(lib, "tools", "analyze")
     out = _flat(r.output)
     assert r.exit_code == 0, r.output
-    assert ("clap: skipped: 1 new sample won't get CLAP readings until you download "
-            "the model (about 600 MB, once).") in out, out
+    assert ("clap: skipped: 1 new sample won't get CLAP readings without the model: "
+            f"{MODEL_GET}.") in out, out
     assert "own" in out and no_model == []
 
 
@@ -214,7 +216,7 @@ def test_doctor_fails_the_model_only_where_a_build_stops(lib, no_model, monkeypa
     r = _run(lib, "doctor")
     out = _flat(r.output)
     assert ("WARN CLAP model: the software is installed; the model isn't downloaded: "
-            "the README has the command (about 600 MB, once); a build goes on without it") in out, out
+            f"{MODEL_GET}; a build goes on without it") in out, out
     assert "FAIL CLAP model" not in out
     shutil.rmtree(CF._text_cache_path("x").parent)          # prompts not cached: it would stop
     out = _flat(_run(lib, "doctor").output)

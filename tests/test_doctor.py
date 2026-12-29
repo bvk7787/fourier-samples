@@ -100,7 +100,7 @@ def test_doctor_passes_a_fresh_install_and_fails_what_blocks_a_build(tmp_path, m
     res = _run(tmp_path, monkeypatch, "doctor")
     out = _flat(res.output)
     assert res.exit_code == 1 and ("FAIL CLAP model: the software is installed; the model isn't "
-                                   "downloaded: the README has the command") in out, out
+                                   "downloaded: `uvx --from huggingface_hub hf download ") in out, out
     assert "first build" not in out.split("CLAP model:")[1].split("CLAP index")[0]
 
 

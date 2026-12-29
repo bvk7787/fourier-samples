@@ -20,7 +20,8 @@ no listening port and sends no telemetry. It reads your sample library and write
 - the device card you name to `fourier sync`;
 - scratch folders in the system's temp folder, removed when the command ends.
 
-It never uses the network: you install PyTorch, Transformers and the CLAP model yourself.
+It makes no network requests: you install PyTorch, Transformers and the CLAP model yourself.
+A build of a library in a cloud folder has the system download the picks that aren't on the disk.
 
 Issues worth reporting privately include:
 
