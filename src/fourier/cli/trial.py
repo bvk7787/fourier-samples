@@ -311,7 +311,8 @@ def _without(ctx, doc, sets, overlay) -> dict:
     from ..settings import canonical
     with tempfile.TemporaryDirectory() as tmp:
         def resolved(d, over):
-            return layers.resolve(str(_write_config(Path(tmp), d, over))).values
+            got = layers.resolve(str(_write_config(Path(tmp), d, over))).values
+            return {k: v for k, v in got.items() if canonical({k: v}) != canonical({k: layers.defaults()[k]})}
         now = resolved(_with(doc, sets), overlay)
         out = {s: resolved(_with(doc, [x for x in sets if x is not s]), overlay) for s in sets}
         was = resolved(_with(doc, sets), _config(ctx)[1])
@@ -486,9 +487,11 @@ def _changes(old, new, rows) -> list:
             lines.append(f"| {c} | {len(a):,} | {len(b):,} | " + " | ".join(f"{x:,}" if x else "" for x in n) + " |")
     if not lines:
         return ["Nothing changes."]
-    why = Counter((r["change"], r["reason"]) for r in rows if r["change"] in ("in", "out"))
+    said = {"put back": "for no reason of its own", "side effect": "for no reason of its own"}
+    why = Counter((r["change"], "by the trial's settings" if r["evidence"].startswith("the trial's ") else said.get(r["reason"], r["reason"]))
+                  for r in rows if r["change"] in ("in", "out"))
     return ["| Category | Before | Trial | In | Out | Other folder | Other audio |", "|---|---|---|---|---|---|---|", *lines, "",
-            *(f"{words}: " + ", ".join(f"{n:,} {'for no reason of its own' if r in ('put back', 'side effect') else r}" for (ch, r), n in why.most_common() if ch == change) + "."
+            *(f"{words}: " + ", ".join(f"{n:,} {r}" for (ch, r), n in why.most_common() if ch == change) + "."
               for change, words in (("in", "In"), ("out", "Out")) if any(ch == change for ch, _r in why))]
 
 

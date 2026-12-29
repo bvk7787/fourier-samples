@@ -5,9 +5,11 @@ import sys
 import tomllib
 from pathlib import Path
 
+import click
 import pytest
 
 from childproc import run_child
+from fourier.cli import main
 from fourier.cli import trial as T
 from fourier.settings import ConfigError
 
@@ -89,6 +91,23 @@ def test_a_setting_goes_in_the_trials_config_and_every_output_is_its_own(tmp_pat
             T._with(doc, [wrong])
 
 
+def test_only_a_setting_that_differs_costs_a_build_of_its_own(tmp_path, monkeypatch):
+    """Each --set, and each rule an edited overlay changes, with the settings a build without it has."""
+    (tmp_path / "mine.yaml").write_text("advanced:\n  SLOW_LOOP_SHARE: 0.1\n  NEVER_PICK: old\n")
+    (tmp_path / "edited.yaml").write_text("advanced:\n  SLOW_LOOP_SHARE: 0.1\n  NEVER_PICK: new\n  PIANO_PACKS: grand\n")
+    (tmp_path / "fourier.toml").write_text('overlay = "mine.yaml"\nlibrary = ["/x"]\n')
+    monkeypatch.setenv("FOURIER_CONFIG", str(tmp_path / "fourier.toml"))
+    ctx = click.Context(main, obj={})
+    doc, overlay = T._config(ctx)
+    assert overlay == str(tmp_path / "mine.yaml")
+    got = T._without(ctx, doc, ["SLOW_LOOP_SHARE=0.1", "PACK_HOME={}", "SLOW_LOOP_SHARE=0.3"], str(tmp_path / "edited.yaml"))
+    assert got.pop("SLOW_LOOP_SHARE=0.1") is None and got.pop("PACK_HOME={}") is None
+    plain = {what: {k.partition(".")[2]: getattr(v, "pattern", v) for k, v in values.items()} for what, values in got.items()}
+    assert plain == {"SLOW_LOOP_SHARE=0.3": {"SLOW_LOOP_SHARE": 0.1, "NEVER_PICK": "new", "PIANO_PACKS": "grand"},
+                     "NEVER_PICK": {"SLOW_LOOP_SHARE": 0.3, "NEVER_PICK": "old", "PIANO_PACKS": "grand"},
+                     "PIANO_PACKS": {"SLOW_LOOP_SHARE": 0.3, "NEVER_PICK": "new"}}
+
+
 def test_what_changed_since_it_started_is_named_but_new_answers_arent(tmp_path):
     home, master = tmp_path / "home", tmp_path / "master"
     for p in ("home/library.db", "home/ratings.json", "home/builds/1.json", "home/answers/log.jsonl", "home/cache/x", "master/KICKS/f/a.wav", "conf.toml"):
@@ -161,7 +180,7 @@ def test_a_trial_reports_what_a_build_would_change_and_changes_nothing(tmp_path)
     assert "`PIANO_PACKS=no such pack` did nothing: the build is the same without it." in out
     assert "`SLOW_LOOP_SHARE=0.0` did nothing: your settings come out the same without it." in out
     assert "is release v1" in out and "## Answers not used\n\nNone." in out
-    assert "Out: 12 decided, 1 " in out and "In: 1 misfiled." in out and "no reason" not in out
+    assert "Out: 12 by the trial's settings, 1 " in out and "In: 1 misfiled." in out and "no reason" not in out
     page = (at / "report.md").read_text()
     assert f"{pick['SNARES']}: disliked, you rated it 1" in page
     base = json.loads((at / "base.json").read_text())
