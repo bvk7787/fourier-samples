@@ -122,8 +122,8 @@ def _sononym_sync(prune=False) -> None:
     if counts.get("changed"):
         console.print(f"  {counts['changed']:,} file(s) changed at their path: analyzed again")
     if counts.get("read_in_full"):
-        console.print(f"  {counts['read_in_full']:,} file(s) read in full to tell them apart from "
-                      f"files that start the same way")
+        console.print(f"  {counts['read_in_full']:,} file(s) read in full, to tell each from "
+                      f"any that starts the same way")
     if counts.get("times_moved"):
         console.print(f"  {times_moved_line(counts['times_moved'])}", markup=False, highlight=False)
     if counts.get("cloud_only"):

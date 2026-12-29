@@ -1091,8 +1091,9 @@ def rekey_by_hash(session, store_path=None, log=print):
     whose source path is gone from the library moves to the one existing file with that
     hash (the same file name first). A hash stored before files were hashed in full (of the
     first 8 KB, Sample.quick_hash) moves it only to a file of the same name. A rated file
-    whose audio was replaced at its path (its hash is neither of the file's now) keeps its
-    rating, and the log names it once, to listen to again. Returns {"hashed", "moved",
+    whose audio was replaced at its path (its hash is neither of the file's now) takes its
+    rating along when exactly one other file holds that audio in full; otherwise the rating
+    stays, and the log names the file once, to listen to again. Returns {"hashed", "moved",
     "orphaned", "changed"}."""
     from sqlalchemy import select
     from ..db.models import Sample
@@ -1115,6 +1116,13 @@ def rekey_by_hash(session, store_path=None, log=print):
                 continue
             if src in by_path and os.path.exists(src):
                 if by_path[src] and r.get("hash") != by_path[src]:
+                    if r.get("hash") and r["hash"] != quick_of.get(src):
+                        # (a hash that equals its row's quick hash may be of the first 8 KB only)
+                        at = [p for p in by_hash.get(r["hash"], ()) if quick_of[p] != r["hash"] and os.path.exists(p)]
+                        if len(at) == 1 and at[0] not in D:
+                            D[at[0]] = D.pop(src)
+                            s["moved"] += 1
+                            continue
                     if sect == "ratings" and r.get("hash") and r["hash"] != quick_of.get(src):
                         replaced.append(src)        # other audio at the rated path
                     r["hash"] = by_path[src]
