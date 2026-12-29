@@ -75,7 +75,7 @@ def test_doctor_passes_a_fresh_install_and_fails_what_blocks_a_build(tmp_path, m
     monkeypatch.setattr(S, "clap_model_cached", lambda: True)
     cfg = tmp_path / "fourier.toml"
     monkeypatch.setenv("FOURIER_CURATED_DIR", str(tmp_path / "out" / "master"))
-    cfg.write_text(f'library = ["{lib}"]\ndevices = ["generic_folder"]\n'
+    cfg.write_text(f'library = ["{lib}"]\ndevices = ["digitakt_2"]\n'
                    f'[output]\npublish = "{tmp_path}/pub"\n')
     res = _run(tmp_path, monkeypatch, "doctor")
     out = _flat(res.output)
@@ -89,8 +89,6 @@ def test_doctor_passes_a_fresh_install_and_fails_what_blocks_a_build(tmp_path, m
     assert "NEXT lines are what the first `fourier build` does itself" in out
     # one line on a first build's time, from the file count
     assert "INFO first build: a first build of 3 samples takes under half an hour" in out
-    # a generic profile is unverified by design: for information, not a warning
-    assert "INFO  device: generic_folder" in res.output and "unverified by design" in out
     # three files in one pack: a small library, and what to expect
     assert "WARN library size: a small library (3 audio files in 1 pack folder)" in out
     assert "the master scales down to it" in out and "names the categories it leaves empty" in out
@@ -109,17 +107,17 @@ def test_doctor_fails_what_blocks_a_build(tmp_path, monkeypatch):
     lib.mkdir()
     cfg = tmp_path / "fourier.toml"
     monkeypatch.setenv("FOURIER_CURATED_DIR", str(tmp_path / "out" / "master"))
-    cfg.write_text(f'library = ["{lib}"]\ndevices = ["generic_folder"]\n')
+    cfg.write_text(f'library = ["{lib}"]\ndevices = ["digitakt_2"]\n')
     res = _run(tmp_path, monkeypatch, "doctor")       # no CLAP install, no audio files
     out = _flat(res.output)
     assert res.exit_code == 1, res.output
     assert "FAIL CLAP model: not installed" in out and "FAIL audio files: none in the library" in out
-    cfg.write_text(f'library = ["{tmp_path}/gone"]\ndevices = ["generic_folder"]\nmystery = 1\n')
+    cfg.write_text(f'library = ["{tmp_path}/gone"]\ndevices = ["digitakt_2"]\nmystery = 1\n')
     res = _run(tmp_path, monkeypatch, "doctor")
     assert res.exit_code == 1
     assert "FAIL  library folder" in res.output and "not keys fourier reads: mystery" in res.output
     # a folder it can't read
-    cfg.write_text(f'library = ["{_lib(tmp_path)}"]\ndevices = ["generic_folder"]\n')
+    cfg.write_text(f'library = ["{_lib(tmp_path)}"]\ndevices = ["digitakt_2"]\n')
     real = S.os.access
     monkeypatch.setattr(S.os, "access", lambda p, mode: False if str(p).endswith("Samples") else real(p, mode))
     res = _run(tmp_path, monkeypatch, "doctor")
@@ -137,7 +135,7 @@ def test_doctor_in_the_demo_checks_what_the_demo_needs(tmp_path, monkeypatch):
         _wav(lib / "Acme" / "Kicks" / f"Kick {i}.wav")
     from fourier.synthlib import write_sononym_db
     write_sononym_db(lib / "sononym.db", lib, sorted(p.relative_to(lib).as_posix() for p in lib.rglob("*.wav")))
-    (root / "fourier.toml").write_text(f'library = ["{lib}"]\ndevices = ["generic_folder"]\n'
+    (root / "fourier.toml").write_text(f'library = ["{lib}"]\ndevices = ["digitakt_2"]\n'
                                        f'[output]\nmaster = "{root}/master"\npublish = "{root}/publish"\n')
     live = tmp_path / "home" / "Library" / "Application Support" / "Ableton" / "Live Database"
     live.mkdir(parents=True)
@@ -254,7 +252,7 @@ def test_unreadable_files_are_errors_not_files_waiting_for_analysis(tmp_path, mo
     for b in bad:
         _wav(b)
     cfg = tmp_path / "fourier.toml"
-    cfg.write_text(f'library = ["{lib}"]\ndevices = ["generic_folder"]\n')
+    cfg.write_text(f'library = ["{lib}"]\ndevices = ["digitakt_2"]\n')
     from fourier.synthlib import write_sononym_db
     write_sononym_db(lib / "sononym.db", lib, [])           # a Sononym that hasn't indexed them
     monkeypatch.setattr(E, "clap_extra_missing", lambda: False)
@@ -284,7 +282,7 @@ def test_the_layout_line_is_the_same_before_and_after_the_scan(tmp_path, monkeyp
         for i in range(2):
             _wav(lib / kind / f"{kind[:-1]} {i}.wav")
     cfg = tmp_path / "fourier.toml"
-    cfg.write_text(f'library = ["{lib}"]\ndevices = ["generic_folder"]\n')
+    cfg.write_text(f'library = ["{lib}"]\ndevices = ["digitakt_2"]\n')
     from fourier.synthlib import write_sononym_db
     write_sononym_db(lib / "sononym.db", lib, sorted(p.relative_to(lib).as_posix() for p in lib.rglob("*.wav")))
     from fourier.packs import curate_config as cc
@@ -302,13 +300,13 @@ def test_the_layout_line_is_the_same_before_and_after_the_scan(tmp_path, monkeyp
 def test_a_dry_run_before_the_first_scan_sizes_from_the_files(tmp_path, monkeypatch):
     lib = _lib(tmp_path, n=5)
     cfg = tmp_path / "fourier.toml"
-    cfg.write_text(f'library = ["{lib}"]\ndevices = ["generic_folder"]\n')
+    cfg.write_text(f'library = ["{lib}"]\ndevices = ["digitakt_2"]\n')
     out = _flat(_run(tmp_path, monkeypatch, "build", "--dry-run").output)
     assert "Your library has 5 audio files: the master will hold up to about" in out
     assert "from the files in the library folders" in out and "11,388" not in out
     empty = tmp_path / "Empty"
     empty.mkdir()
-    cfg.write_text(f'library = ["{empty}"]\ndevices = ["generic_folder"]\n')
+    cfg.write_text(f'library = ["{empty}"]\ndevices = ["digitakt_2"]\n')
     monkeypatch.delenv("FOURIER_RESOLVED_CONFIG", raising=False)   # (the dry run above removed its own)
     out = _flat(_run(tmp_path, monkeypatch, "build", "--dry-run").output)
     assert "Can't size the master before the first scan" in out
@@ -345,5 +343,3 @@ def test_devices_list_needs_no_checkout(tmp_path, monkeypatch):
     res = CliRunner().invoke(main, ["devices", "list"])
     out = _flat(res.output)
     assert res.exit_code == 0 and "docs/usage.md" not in out, out
-    assert ("Copy a profile's file (`fourier devices show generic_sd_card` says where it is) "
-            "to ~/.config/fourier/devices/<id>.yaml") in out, out
