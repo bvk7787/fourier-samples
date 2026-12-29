@@ -13,7 +13,7 @@ change the CLI or the config).
 
 ### Removed
 
-- **The `00_SLICE` folder.** It held copies of drum loops already in `08_DRUMLOOPS`, and every device can slice those itself. No other folder's number changes. The next build takes `SLICE` out of the master, and a render of an older release leaves it out too, unless you locked its paths by rendering a release: those files stay where your songs look for them. On a card, `fourier sync --delete` removes files that aren't locked. `loops.csv` still says how cleanly each loop slices (`slice_clean`); its `slice_ready` column is gone. A size (`size = "4GB"` or `"auto"`) no longer keeps 12% for the copies, so such a build picks about a tenth more files. [Curation](docs/curation.md#9-derived-sets)
+- **The `00_SLICE` folder.** It held copies of drum loops already in `08_DRUMLOOPS`, and every device can slice those itself. No other folder's number changes. The next build takes `SLICE` out of the master, a render of an older release leaves it out too, and `fourier sync --delete` removes it from a card. Paths a device's lock already has stay, as every locked path does. `loops.csv` still says how cleanly each loop slices (`slice_clean`, now always on at most 64 slices); its `slice_ready` column is gone. So are the setting `SLICE_MAX` and a device profile's `audio.max_slices`: take them out of a config or profile of your own. A size (`size = "4GB"` or `"auto"`) no longer keeps 12% for the copies, so such a build picks about a tenth more files. [Curation](docs/curation.md#9-derived-sets)
 
 ### Added
 

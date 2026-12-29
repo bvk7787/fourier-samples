@@ -322,25 +322,45 @@ def test_a_build_takes_an_older_masters_slice_set_out(tmp_path):
     passes()
 
 
-def test_a_render_leaves_slice_out_unless_the_device_has_it(tmp_path):
-    """An older release's SLICE copies aren't rendered, and the check of the render doesn't miss
-    them; the ones a device's lock has keep their paths, since its songs play them."""
+def test_a_render_leaves_an_older_masters_slice_set_out(tmp_path, monkeypatch):
+    """An older release's SLICE copies aren't rendered, listed in its manifest or not, and the
+    check of the render doesn't miss them. A lock that has their paths keeps them like any
+    locked path: from the release they were locked with."""
     from test_render_profile_fields import _dev
 
     from fourier.packs import render as R
     from fourier.packs.device_lock import Lock
     from fourier.packs.verify import FAIL
     from fourier.packs.verify.device import check_render
-    root, dev = _older(tmp_path), _dev()
-    _files, a = R._assignment(root, dev)
-    loop = "08_DRUMLOOPS/120bpm/straight.wav"
-    assert loop in a.paths.values() and not [p for p in a.paths.values() if "SLICE" in p]
-    out = tmp_path / "o"
-    R.render_master_to_device(root, dev, out, log=lambda m: None)
-    assert not [r for r in check_render(root, out, dev) if r.level == FAIL and "every master file" in r.check]
-    e = manifests.read(root / "manifest.json")["sets"]["SLICE"]["entries"][0]
-    lock = Lock(dev.device_id, "", files={f"SLICE|{e['src']}": dict(
-        path="00_SLICE/120bpm/straight.wav", master=f"SLICE/{e['out']}", md5=e["out_md5"], release="v1")})
-    _files, b = R._assignment(root, dev, lock)
-    assert b.paths[f"SLICE|{e['src']}"] == "00_SLICE/120bpm/straight.wav"
-    assert {k: v for k, v in b.paths.items() if not k.startswith("SLICE|")} == a.paths
+    from helpers import publish_at
+    root, dev, loop = _older(tmp_path), _dev(), "08_DRUMLOOPS/120bpm/straight.wav"
+    (root / "SLICE" / "120bpm" / "unlisted.wav").write_bytes((root / "SLICE" / "120bpm" / "straight.wav").read_bytes())
+    releases = publish_at(monkeypatch, tmp_path / "pub")
+    releases.mkdir()
+    root = root.rename(releases / "v1")
+
+    def rendered(out, lock=None):
+        R.render_master_to_device(root, dev, out, log=lambda m: None, lock=lock)
+        assert not [r.check for r in check_render(root, out, dev, lock) if r.level == FAIL]
+        return {p.relative_to(out).as_posix() for p in out.rglob("*.wav")}
+
+    plain = rendered(tmp_path / "a")
+    assert loop in plain and not [p for p in plain if "SLICE" in p]
+    sets = manifests.read(root / "manifest.json")
+    e, src = sets["sets"]["SLICE"]["entries"][0], next(
+        x for x in sets["categories"]["DRUMLOOPS"]["entries"] if x["out"].endswith("straight.wav"))
+    lock = Lock(dev.device_id, "", files={
+        f"SLICE|{e['src']}": dict(path="00_SLICE/120bpm/straight.wav", master=f"SLICE/{e['out']}",
+                                  md5=e["out_md5"], release="v1"),
+        f"DRUMLOOPS|{src['src']}": dict(path=loop, master=f"DRUMLOOPS/{src['out']}",
+                                        md5=src["out_md5"], release="v1")})
+    assert rendered(tmp_path / "b", lock) == plain | {"00_SLICE/120bpm/straight.wav"}
+
+
+def test_a_releases_copies_are_counted_by_set(tmp_path):
+    from fourier.packs.releases import describe_counts, manifest_counts
+    root = _older(tmp_path)
+    assert describe_counts(manifest_counts(manifests.read(root / "manifest.json"))).endswith(
+        "(+11 copies in KITS and SLICE)")
+    S.build_sets(root, log=lambda *a: None)
+    assert describe_counts(manifest_counts(manifests.read(root / "manifest.json"))).endswith("(+10 copies in KITS)")

@@ -119,11 +119,10 @@ def check_render(master_dir, render_out, device, lock=None):
         for e in cd.get("entries", []) if e.get("take_of")}
     mine = [p.relative_to(master) for p in master.rglob("*.wav")
             if not any(part.startswith((".", "_")) for part in p.relative_to(master).parts)
-            and p.relative_to(master).as_posix() not in takes]
+            and p.relative_to(master).as_posix() not in takes
+            and p.relative_to(master).parts[0] != "SLICE"]      # (an older master's set, which no render adds)
     from ..pool_prepare import plan
-    from ..render import family_max, old_slices, pool_category
-    old = old_slices(master, lock)              # an older master's SLICE copies, which no render adds
-    mine = [p for p in mine if p.as_posix() not in old]
+    from ..render import family_max, pool_category
     out = plan(master, device).skip             # what the profile's pool_prepare leaves out
     fam = Counter((p.parts[0], p.parts[1] if len(p.parts) > 2 else "") for p in mine
                   if pool_category(device, p.parts[0]) and p.as_posix() not in out)

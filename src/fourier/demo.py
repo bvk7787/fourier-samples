@@ -351,7 +351,7 @@ def run(root=DEFAULT_DIR, say=print) -> dict:
         write_sononym_db(where["library"] / "sononym.db", where["library"], files)
         _fourier(["--db", db, "tools", "scan", "--only", "sononym"], log)
         add_analysis(files)
-        say("3/4  Building the master: routing, families, names, the export DSP, kits, slices,")
+        say("3/4  Building the master: routing, families, names, the export DSP, kits,")
         say("     then verify (about a minute)...")
         _fourier(["--db", db, "build", "--all", "--no-scan"], log)
         say(f"4/4  Rendering for {' and '.join(DEVICES)}...")

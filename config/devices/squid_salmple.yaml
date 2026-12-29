@@ -72,7 +72,6 @@ audio:
     # than 64 markers), and SquidManager's kCueNumSets is 64. Breaks (DRUMLOOPS) get
     # one per beat, every 2nd past 64.
   dither: {value: true, status: convention}
-  # no max_slices: cue sets aren't the grid loops.csv judges slices on, which the Squid must not change
 
 citations:
   usb-dir:

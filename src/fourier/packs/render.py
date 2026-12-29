@@ -562,32 +562,25 @@ def _convert_opts(device, cat: str, plan: dict | None = None) -> dict:
     return opts
 
 
-# breaks: whole beats at their tempo (cue markers); SLICE: old_slices
-BREAK_SETS = ("DRUMLOOPS", "SLICE")
 CUT_GAP_S = 0.01                        # a break's own slices are each this long at least
 SLICE_PER_BEAT = 2                      # a break's cue markers: one an 8th note (two a beat)
 
 
 def _loop_categories() -> set[str]:
     from .curate_config import CATEGORIES
-    return {c for c, cfg in CATEGORIES.items() if cfg.get("kind") == "loop"} | {"SLICE"}
+    return {c for c, cfg in CATEGORIES.items() if cfg.get("kind") == "loop"}
 
 
 def _loop_entries(master: Path) -> dict[str, dict]:
-    """{absolute master path: manifest entry} of every loop (an older master's SLICE copy gets its loop's)."""
+    """{absolute master path: manifest entry} of every loop."""
     try:
         man = manifests.read(master / "manifest.json")
     except (OSError, ValueError):
         return {}
     loops = _loop_categories()
     cats = man.get("categories") or {}
-    by_rel = {f"{c}/{e['out']}": e for c, cd in cats.items() if c in loops
-              for e in cd.get("entries", [])}
-    out = {str(master / rel): e for rel, e in by_rel.items()}
-    for e in ((man.get("sets") or {}).get("SLICE") or {}).get("entries", []):
-        if e.get("came_from") in by_rel:
-            out[str(master / "SLICE" / e["out"])] = by_rel[e["came_from"]]
-    return out
+    return {str(master / c / e["out"]): e for c, cd in cats.items() if c in loops
+            for e in cd.get("entries", [])}
 
 
 def _bar_beats(entry: dict, grid: float) -> int:
@@ -635,7 +628,7 @@ def loop_plan(device, cat: str, entry: dict | None, src) -> dict:
     (SquidMetaDataReader.cpp), and a Pool file goes into any channel."""
     if cat not in _loop_categories() or not entry:
         return {}
-    marks = bool(device.cue_sets) and cat in BREAK_SETS
+    marks = bool(device.cue_sets) and cat == "DRUMLOOPS"
     if not (marks or device.max_duration_s):
         return {}
     grid = entry.get("bpm_bars") or entry.get("bpm_fold") or entry.get("bpm")
@@ -678,22 +671,6 @@ def loop_plan(device, cat: str, entry: dict | None, src) -> dict:
 def _convert_fingerprint() -> str:
     from ..devices import convert
     return hashlib.sha256(inspect.getsource(convert).encode()).hexdigest()[:16]
-
-
-def old_slices(master: Path, lock=None) -> set[str]:
-    """Master paths a render leaves out of SLICE, copies of drum loops that builds once made as
-    a set (00_SLICE on a device) and older masters and releases still hold: all but those the
-    device's lock has, whose paths songs on the device may play."""
-    if not (master / "SLICE").is_dir():
-        return set()
-    try:
-        man = manifests.read(master / "manifest.json")
-    except (OSError, ValueError):
-        man = {}
-    key = {f"SLICE/{e['out']}": f"SLICE|{e.get('src')}"          # (as device_lock.master_files keys them)
-           for e in ((man.get("sets") or {}).get("SLICE") or {}).get("entries", [])}
-    rels = {p.relative_to(master).as_posix() for p in (master / "SLICE").rglob("*") if p.suffix.lower() == ".wav"}
-    return {r for r in rels if key.get(r, f"master:{r}") not in (lock.files if lock else {})}
 
 
 def take_files(master: Path) -> set[str]:
@@ -873,10 +850,9 @@ def _assignment(master_dir, device, lock=None):
     from .device_lock import assign, master_files
 
     sub, prefix, limit = _allowed_sub(device), _card_prefix(device), device.max_path_length
-    files = master_files(master_dir)
-    over = old_slices(Path(master_dir), lock)
-    if not device.takes:
-        over |= take_files(Path(master_dir))
+    # (SLICE: an older master's copies of drum loops, a set builds no longer make)
+    files = [f for f in master_files(master_dir) if f.category != "SLICE"]
+    over = set() if device.takes else take_files(Path(master_dir))
     over |= {f.master for f in files if not _rendered_category(device, f.category)}
     from . import pool_prepare
     fit = pool_prepare.plan(master_dir, device)
@@ -1225,7 +1201,7 @@ def _render_into(master, device, base, stage, max_mb, log, lock, release, scenes
     if room and mb > room:
         note = (f" (image is {mb:.0f}MB; {device.name} holds {room:.0f}MB, "
                 f"so load a subset)")
-    n_sets = sum(n for cat, n in per_cat.items() if cat in ("KITS", "SLICE"))
+    n_sets = per_cat.get("KITS", 0)
     split = (f" ({nfiles - n_sets:,} from the categories, {n_sets:,} in the kits)"
              if n_sets else "")
     if banks:

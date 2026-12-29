@@ -78,7 +78,7 @@ def devices(value, known) -> dict:
     if bad:
         raise ConfigError(f"devices: unknown {bad} (known: {', '.join(known_ids)})")
     order = known["curate_config.CATEGORY_ORDER"]
-    room, names, slices = [], [], []
+    room, names = [], []
     for d in ids:
         p = loader.load(d)
         if limit_problem(p, order):
@@ -87,8 +87,6 @@ def devices(value, known) -> dict:
             room.append(path_room(p, order))
         if p.max_name_length:
             names.append(p.max_name_length)
-        if p.max_slices:
-            slices.append(p.max_slices)
     out: dict[str, Any] = {}
     if room:
         family, stem = split_room(min(room))
@@ -102,11 +100,6 @@ def devices(value, known) -> dict:
         stem = min(names) - NAME_ROOM
         if stem < out.get("curate_config.STEM_MAX", known["curate_config.STEM_MAX"]):
             out["curate_config.STEM_MAX"] = stem
-    # the grid loops.csv judges a loop's slices on follows the device with the fewest slices (audio.max_slices), when
-    # one takes fewer than the grid; never up
-    k = "sets.SLICE_MAX"
-    if slices and k in known and min(slices) < known[k]:
-        out[k] = int(min(slices))
     return out
 
 

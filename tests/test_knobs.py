@@ -31,7 +31,7 @@ def test_every_name_a_knob_uses_is_a_setting_or_in_reads():
     from fourier.settings import SETTABLE
     src = Path(knobs.__file__).read_text()
     named = set(re.findall(r'"((?:curate_config|sets)\.[A-Z][A-Z0-9_]*)"', src))
-    assert "sets.SLICE_MAX" in named and "curate_config.BUDGETS" in named
+    assert "curate_config.BUDGETS" in named
     assert named - set(knobs.READS) <= set(SETTABLE), named - set(knobs.READS) - set(SETTABLE)
 
 

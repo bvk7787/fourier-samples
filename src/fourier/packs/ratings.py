@@ -805,7 +805,7 @@ def apply_tags(master_dir, store_path=None, log=print):
 
 
 def _copies_of(man, srcs) -> dict:
-    """{source: [its paths in a master, kits and slices included]} for these sources."""
+    """{source: [its paths in a master, kits included]} for these sources."""
     out: dict = defaultdict(list)
     came = {}
     for cat, cd in (man.get("categories") or {}).items():
@@ -1167,7 +1167,7 @@ def _moved_to(moved: dict, src: str) -> str:
 
 
 def _shown_at(master_dir, srcs) -> list:
-    """Every path in the master that holds one of these sources: kits, slices and the review queue too."""
+    """Every path in the master that holds one of these sources: kits and the review queue too."""
     from .review import REVIEW_DIR, review_index
     queue = (review_index(master_dir) or {}).get("items") or {}
     return [rel for places in _copies_of(_manifest(master_dir), srcs).values() for rel in places] + [

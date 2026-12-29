@@ -75,7 +75,6 @@ paths:
 | `audio.formats` | writes WAV when the list has `wav`, else AIFF (`.aif`) |
 | `audio.max_duration_s` | cuts a longer file there, with a 5 ms fade (never a single-cycle waveform); a loop keeps the most whole bars that fit |
 | `audio.cue_sets` | gives breaks (`DRUMLOOPS`) `cue ` markers on their beat grid, or at the slice points their files bring, at most this many cue sets |
-| `audio.max_slices` | the most equal slices the device cuts; `loops.csv` judges each loop's `slice_clean` on at most this many (64 unless a device takes fewer) |
 | `paths.card_dir`, `root` | puts the render there on the card (`fourier sync`); `root` is also the render's folder inside `<renders>/<device>` |
 | `paths.folder_depth` | 2: `CATEGORY/family/file`; 1: `CATEGORY/family__file`. `root` counts as one level, so a profile with `root` needs 2 or more |
 | `paths.files_per_folder` | continues a full folder in numbered siblings (`punchy`, `punchy-2`, ...); `null`: no limit |

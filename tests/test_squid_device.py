@@ -133,11 +133,11 @@ def test_the_profile_loads():
     assert (d.load, d.sample_refs, d.locks) == ("card-sync", "copies", False)
     assert (d.sample_rate, d.bit_depth, d.mono, d.max_duration_s, d.cue_sets) == (44100, 16, True, 11, 64)
     assert d.card_dir == "/ALM022" and d.roots == ["Pool/Fourier"] and d.bank_sets
-    assert d.max_slices is None and d.max_name_length is None and d.max_path_length is None
+    assert d.max_name_length is None and d.max_path_length is None
 
 
 def test_the_squid_sizes_nothing_in_the_master():
-    """Its 64 cue sets don't reach the slice grid and it sets no name or path limit, so a
+    """It sets no name or path limit, so a
     config with it in `devices` builds the picks it builds without it."""
     from fourier import knobs, layers
     known = layers.defaults()
@@ -1671,7 +1671,7 @@ def test_f_wave_renders_tables_from_the_pool(tmp_path):
 
 def test_the_curated_pool_keeps_the_banks_whole(tmp_path, monkeypatch):
     """The Squid's Pool is curated for a 4 GB stick: paths.pool_categories keep the drums,
-    breaks, tonal one-shots, vox and FX a channel takes on the fly (the SLICE set and the
+    breaks, tonal one-shots, vox and FX a channel takes on the fly (the
     phrases aren't rendered at all, wavetables only feed F-Wave), and paths.pool_family_max
     keeps 24 files a family folder, breaks aside. What the cap leaves out is still rendered
     for the bank sets, which keep their own copies. verify --render expects what the Pool

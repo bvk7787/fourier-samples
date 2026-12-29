@@ -37,8 +37,7 @@ _setting = _for_module("sets")   # a setting: fourier/settings.py SETTABLE
 
 # a build always adds 00_KITS
 SLICE_STEP = 16            # slices per bar (16ths)
-SLICE_MAX = _setting("SLICE_MAX", 64,
-    "The most equal slices loops.csv judges a drum loop on (the devices knob).")   # the Digitakt 2's largest grid (p.99)
+SLICE_MAX = 64             # the most slices a loop is judged on: the Digitakt 2's largest grid (p.99)
 SLICE_TOL_S = 0.010        # an onset this close to a slice start counts as on it
 SLICE_BAR_ERR = 0.1        # a loop this many beats off whole ones at most is on its grid
 SWING_FLAG = 56.0          # swing % (MPC-style) from which a loop is "swung"
@@ -116,7 +115,7 @@ def _onsets(y, sr):
 def slice_metrics(path, bpm):
     """{bars, slice_clean, swing} for a drum loop at its tempo, or {} when it can't be judged.
     slice_clean: share of equal 16th slices (at most SLICE_MAX) that start on a hit or hold
-    none; slice_hits: share that start on a hit; swing: MPC-style swing % of the offbeat 16ths (50 = straight)."""
+    none; swing: MPC-style swing % of the offbeat 16ths (50 = straight)."""
     import soundfile as sf
     if not bpm:
         return {}
@@ -133,14 +132,13 @@ def slice_metrics(path, bpm):
     on = _onsets(y, sr)
     n = int(min(SLICE_MAX, max(1, beats * SLICE_STEP // 4)))
     edges = np.arange(n) * dur / n
-    good = hits = 0
+    good = 0
     for i, e in enumerate(edges):
         nxt = edges[i + 1] if i + 1 < n else dur
         near = on[np.abs(on - e) <= SLICE_TOL_S] if len(on) else on
         inside = on[(on > e + SLICE_TOL_S) & (on < nxt - SLICE_TOL_S)] if len(on) else on
         if len(near) or not len(inside):
             good += 1
-        hits += bool(len(near))
     six = dur / beats / 4
     sw = None
     if len(on) >= 8:
@@ -155,8 +153,7 @@ def slice_metrics(path, bpm):
             if sw < 45.0:
                 sw = None          # offbeats "early" by that much is a misread, not swing
     return {"bars": round(beats / 4, 2), "slice_clean": round(good / n, 3),
-            "slice_hits": round(hits / n, 3), "swing": sw,
-            "bar_err": round(abs(exact - beats), 3)}
+            "swing": sw, "bar_err": round(abs(exact - beats), 3)}
 
 
 # ---------------------------------------------------------------------------
@@ -519,7 +516,7 @@ def build_sets(master_dir, log=print):
     root = Path(master_dir)
     mp = root / "manifest.json"
     man = manifests.read(mp)
-    for d in ("KITS", "SLICE"):         # (SLICE: a set older masters have, rebuilt in place)
+    for d in ("KITS", "SLICE"):         # (SLICE: a set older masters have, removed)
         if (root / d).exists():
             shutil.rmtree(root / d)
     sets: dict = {"KITS": {"entries": []}}
