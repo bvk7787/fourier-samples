@@ -18,7 +18,7 @@ from ...db.models import Sample
 from ..curate_config import STEM_MAX, FAMILY_NAME_MAX, NOTE_LEAD_CATS, GENRE_SUPPORT_MIN
 from ...places import library_rel
 from ...devices.exporter import canonical_stem
-from .. import manifests
+from .. import manifests, state
 
 from .families import _GENRE_RX, _backed, genre_evidence
 
@@ -48,16 +48,9 @@ def _previous_families(category):
     (builddiff.latest_archived), or {} with none: each source where it is now when an older
     version's library walk found it moved since (_moved_paths), so a renamed library folder
     keeps the same picks. Of a category picked afresh (_repicked), only the ones you rated 4 or 3.
-    The archived build is read once a process."""
+    The archived build is read once a process; one that can't be read stops the build (state.py)."""
     if "doc" not in _PREV_FAMS:
-        doc = None
-        try:
-            from ..builddiff import latest_archived
-            last = None if os.environ.get("FOURIER_NO_STICKY") else latest_archived()
-            if last is not None:
-                doc = manifests.read(last)
-        except Exception:
-            doc = None
+        doc = None if os.environ.get("FOURIER_NO_STICKY") else state.previous_build()
         _PREV_FAMS["doc"] = doc
         _PREV_FAMS["moves"] = _moved_paths() if doc else {}
     doc = _PREV_FAMS["doc"] or {}
@@ -94,13 +87,12 @@ def _moved_paths() -> dict:
     """{old path: where it is now} for the samples an older version's library walk found
     moved (the missing_files rows' moved_to), a chain of moves followed to its end. Empty
     when no walk recorded a move."""
-    try:
-        from ...db.session import session_scope
-        with session_scope() as s:
-            pairs = dict(s.execute(text(  # type: ignore[arg-type]
-                "SELECT path, moved_to FROM missing_files WHERE moved_to IS NOT NULL")).all())
-    except Exception:
+    from ...db.session import db_exists, session_scope
+    if not db_exists():
         return {}
+    with state.database(), session_scope() as s:
+        pairs = dict(s.execute(text(  # type: ignore[arg-type]
+            "SELECT path, moved_to FROM missing_files WHERE moved_to IS NOT NULL")).all())
     out = {}
     for old in pairs:
         cur, seen = old, {old}
@@ -194,6 +186,13 @@ def _previous_outnames(category):
     now = _PREV_FAMS.get("moves") or {}
     return {now.get(e["src"], e["src"]): os.path.basename(e["out"])
             for e in ((doc.get("categories") or {}).get(category) or {}).get("entries", [])}
+
+
+def _previous_levels(category) -> dict:
+    """{folder: the loudness (dB) the latest archived build brought its files to}; a category picked afresh has none."""
+    _previous_families(category)                     # loads the archived build once
+    was = ((_PREV_FAMS["doc"] or {}).get("categories") or {}).get(category) or {}
+    return {} if category in _repicked() else dict(was.get("levels") or {})
 
 
 def _own_names(stem, limit):

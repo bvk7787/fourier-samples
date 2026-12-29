@@ -17,6 +17,8 @@ change the CLI or the config).
 
 ### Added
 
+- **A folder keeps its loudness from build to build.** One sound coming or going used to shift the folder's median and change its neighbors' audio. The manifest now holds each folder's level. [Curation](docs/curation.md)
+- **One log of every answer.** `~/.fourier/answers/log.jsonl` holds each rating, misfile, hold and undo as a line that is never changed. `fourier review log` takes in the listening apps' new answers, names them, and compares the store it works out with `ratings.json`, field by field. Builds still read `ratings.json`. [Usage](docs/usage.md#listening-and-rating)
 - **`paths.pool_prepare`** in a device profile fits sounds to the device as they're rendered: only tuned subs, long recordings clipped or looped, single cycles built into wavetables. The Squid's Pool can hold every category this way. The master doesn't change. [Device profiles](docs/device-profiles.md)
 - **`fourier sync` loads your frozen sets with the render.** An export in `<renders>/<device>-sets` goes to `Fourier-Sets` beside the card folder. Files the device changed are kept, `--delete` leaves the sets alone, and an export of another version than your list or recipe is frozen to stops the sync before it copies anything. `--no-sets` leaves them out. [Usage](docs/usage.md#loading-a-device)
 - **`fourier sets export`** writes frozen scenes and kits as folders of stereo, full-length WAVs for a sampler or a DAW, at the tempo, tuning and balance they were chosen with. [Usage](docs/usage.md#frozen-sets)
@@ -102,6 +104,7 @@ change the CLI or the config).
 
 ### Fixed
 
+- **A build stops when it can't read what it starts from.** With a damaged copy of the previous build it carried on without it, and picks could change with no word. Damaged ratings, and a database error part way, could be passed over too, and with them the Keep on a file you had moved. Now it stops and names the file. A home with none of them yet builds as before.
 - **A build that is killed leaves no worker processes behind.** They stayed, each holding its memory, until you ended them by hand. Now they end within seconds, a forced kill included.
 - **A sound whose name changes only in how an accent is stored stays in the master.** On a Mac's disk "é" as one character and as "e" plus an accent are one name, as "ß" and "ss" are, so putting a new build in place could delete the file. Names that differ only that way, or only in case, are renamed instead.
 - **A render keeps a file's level unless it would clip.** Resampling for a device can lift a flat-topped file past its own peak, and the render turned every such file down to it, headroom or not. Now only a file that would clip is turned down. A render made again has some files louder than the last one, on locked paths too.

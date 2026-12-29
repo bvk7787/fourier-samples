@@ -778,3 +778,37 @@ def test_phase_fix_trims_the_kept_channels_tail(tmp_path):
     nz = _sustained_above(env, float(np.abs(x).max()) * 10 ** ((TAIL_PEAK_FLOOR_DB - 3) / 20) / float(env.max()),
                           int(sr * 0.02))
     assert (len(env) - 1 - nz[-1]) / sr < 0.06
+
+
+def test_a_folder_keeps_its_level_when_a_file_comes_or_goes(tmp_path):
+    """The saved level stands in for the median, so the files that stay keep their audio."""
+    import json
+
+    import numpy as np
+    import soundfile as sf
+    from fourier.packs.curate.audio import _level_folder
+
+    def level(name, amps, levels):
+        (tmp_path / name / "f").mkdir(parents=True)
+        ents = [dict(family="f", out=f"f/{k}.wav") for k in amps]
+        for k, amp in amps.items():
+            sf.write(str(tmp_path / name / "f" / f"{k}.wav"), np.sin(np.arange(8000) * 0.05) * amp, 8000, subtype="PCM_24")
+        _level_folder(tmp_path / name, ents, levels=levels)
+        return {k: (tmp_path / name / "f" / f"{k}.wav").read_bytes() for k in amps}
+    amps, levels = dict(a=0.2, b=0.21, c=0.5, d=0.07), {}
+    first = level("first", amps, levels)
+    saved = json.loads(json.dumps(levels))                  # (as the manifest holds it)
+    louder = {**{k: v for k, v in amps.items() if k != "b"}, "e": 0.6, "g": 0.7}
+    again = level("again", louder, saved)
+    assert saved == levels and all(again[k] == first[k] for k in "acd")
+    fresh = level("fresh", louder, {})
+    assert any(fresh[k] != first[k] for k in "acd")
+    assert level("small", {k: amps[k] for k in "cd"}, dict(levels)) == {k: first[k] for k in "cd"}      # too few for a median
+
+
+def test_the_previous_levels_come_from_the_archived_build(monkeypatch):
+    from fourier.packs.curate import sticky
+    monkeypatch.setitem(sticky._PREV_FAMS, "doc", {"categories": {"SUB": {"entries": [], "levels": {"deep": -20.123456789}}, "PADS": {"entries": []}}})
+    assert sticky._previous_levels("SUB") == {"deep": -20.123456789} and sticky._previous_levels("PADS") == {} == sticky._previous_levels("KICKS")
+    monkeypatch.setenv("FOURIER_REPICK", "SUB")
+    assert sticky._previous_levels("SUB") == {}
