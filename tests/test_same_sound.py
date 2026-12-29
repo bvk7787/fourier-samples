@@ -16,8 +16,8 @@ from fourier.packs.verify.master import Master, check_ratings
 from test_curate import _row
 
 DAY = "2026-01-{:02d}T00:00:00+00:00"
-NAMES = {"pick": "Acme/P1/Zorbl Snare 1.wav", "copy": "Northwind/Odd/Qwix 7.wav", "third": "Vqx/Again/Thunk 31.wav",
-         "other": "Acme/P2/Zorbl Snare 2.wav", "near": "Acme/P3/Zorbl Snare 3.wav"}
+NAMES = {"pick": "Acme/P1/Zorbl.wav", "copy": "Northwind/Odd/Qwix.wav", "third": "Vqx/Again/Quabble.wav",
+         "other": "Acme/P2/Zorblish.wav", "near": "Acme/P3/Quabbleish.wav"}
 
 
 @pytest.fixture
