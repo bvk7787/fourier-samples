@@ -383,39 +383,30 @@ def test_a_long_stereo_file_like_alms_own_bank(tmp_path):
 def test_a_render_and_what_it_says_about_the_export(tmp_path):
     """The current export's findings, every one listed. When the exporter changes, so does
     this list."""
-    from test_squid_device import _dev, _master
-
     from fourier.packs import render as R
+
+    from .squid_sets import write_sets
+    from .test_squid_device import _dev, _master
     R.render_master_to_device(_master(tmp_path / "master"), _dev(), tmp_path / "out",
                               log=lambda *_: None)
+    write_sets(tmp_path / "out", {"F-Brk": [(1, 2)], "F-Scene": [tuple(range(1, 9))]})
     r = C.check(tmp_path / "out")
     assert r.kind == "render"
-    # before the export wrote files the way the module saves them: 0 ERROR, 74 WARN (33
-    # channel-missing, 9 cue-after-data, 9 marker-lead-in, 17 speed-default, 4 set-name-long,
-    # 2 names-alike), 0 INFO
-    assert (r.count("ERROR"), r.count("WARN"), r.count("INFO")) == (0, 0, 126)
+    assert (r.count("ERROR"), r.count("WARN"), r.count("INFO")) == (0, 0, 10)
     assert Counter(f.rule for f in r.findings) == {
-        "no-audio": 115,        # the unused channels hold the module's empty file
-        "set-name-long": 9,     # F-Scene and the rest are past 4 characters, within 8
+        "no-audio": 6,          # the unused channels hold the module's empty file
+        "set-name-long": 2,     # both are past 4 characters, within 8
         "pool-names-alike": 2,  # Pool names that share their first 8 characters (they scroll)
     }
-    assert [s.folder for s in r.sets] == ["", "Set F-Brk", "Set F-Chop", "Set F-DnB", "Set F-Drum",
-                                         "Set F-Keys", "Set F-Rec", "Set F-Rise", "Set F-Scene",
-                                         "Set F-Tone"]
-    brk = r.sets[1].banks[0]
-    assert brk.name == "B120 01"                    # its unused channels are flat Chan-00x files
+    assert [s.folder for s in r.sets] == ["", "Set F-Brk", "Set F-Scene"]
+    brk, scene = r.sets[1].banks[0], r.sets[2].banks[0]
+    assert brk.name == "Brk 01"                     # its unused channels are flat Chan-00x files
     assert [c.via for c in brk.channels] == ["folder"] * 2 + ["fallback"] * 6
-    scene = r.sets[8].banks[0]
-    assert scene.name == "S120 01" and [c.shown for c in scene.channels] == [
-        "B1break_", "B2break_", "S3snare_a.wav"[:8], "H4hat_a.", "K5kick_a", "V6shout_", "X7long_p",
-        "T8lead_1"]
+    assert [c.shown for c in scene.channels] == ["B1break_", "B2break_", "S3snare_", "H4hat_a.",
+                                                 "K5kick_a", "V6shout_", "X7long_p", "T8lead_1"]
     pool = next(w for w in r.wavs if w.path == "Pool/Fourier/08_DRUMLOOPS/120-125bpm/break_01.wav")
     bank = next(w for w in r.wavs if w.path == "Set F-Brk/Bank 1/1/B1break_01.wav")
     assert (pool.cue_source, bank.cue_source) == ("markers", "busy")
-    # the bank has the whole loop first, then a set from each of the Pool file's markers,
-    # playing through to the loop's end where the module stops a marker's at the next
-    assert [c[0] for c in pool.cue_sets] == [c[0] for c in bank.cue_sets[1:]]
-    assert {c[2] for c in bank.cue_sets} == {bank.cue_sets[0][2]}
 
 
 # --- the CLI --------------------------------------------------------------------------------

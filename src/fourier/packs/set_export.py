@@ -282,7 +282,7 @@ def _frozen_to() -> tuple[dict[str, str], dict[str, str]]:
     from .squid import load_templates
     out: dict[str, str] = {}
     unread: dict[str, str] = {}
-    for kind, read in ((F.SCENES, lambda: [t.listed["frozen"] for t in load_templates() if t.listed]),
+    for kind, read in ((F.SCENES, lambda: [t.listed["frozen"] for t in load_templates()]),
                        (F.KITS, lambda: [F.pinned(p, F.KITS)[0] for p in S.recipe_places() if p.is_file()][:1])):
         try:
             out.update({held.doc["name"]: held.label for held in read() if held})

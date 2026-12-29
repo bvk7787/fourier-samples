@@ -157,7 +157,7 @@ last sync wrote it isn't read again.
 | Elektron Digitakt 2 | `digitakt_2`: `NN_CATEGORY/family`, 48 kHz / 16-bit, stereo kept |
 | Dirtywave M8 | `m8_tracker`: `/Samples/Fourier/NN_CATEGORY/family`, 44.1 kHz / 16-bit, paths under 128 characters |
 | SoundForce Samples II | `samples_ii`: one folder a kit from your recipe ([below](#samples-ii-kits)), 44.1 kHz / 16-bit mono |
-| ALM Squid Salmple | `squid_salmple`: `/ALM022/Pool/Fourier/NN_CATEGORY/family` and ten bank sets, 44.1 kHz / 16-bit mono, 11 s at most |
+| ALM Squid Salmple | `squid_salmple`: `/ALM022/Pool/Fourier/NN_CATEGORY/family` and the bank sets of your own scenes, 44.1 kHz / 16-bit mono, 11 s at most |
 
 Every value in a profile cites the device's manual or says it's a convention or unverified.
 
@@ -225,17 +225,14 @@ It holds nothing of the master, so leave it out of `devices`; `--release`, `--ch
 
 ```
 Pool/Fourier/08_DRUMLOOPS/170-175bpm/break_174_dusty.wav     a curated Pool to browse
-Set F-Scene/Bank 1/info.txt                                  "S174 01"
-Set F-Scene/Bank 1/1/B1break_174_dusty.wav                   a bank channel, settings inside
-Set F-Brk/  Set F-DnB/  Set F-Drum/  Set F-Tone/  ...        the parts bins
+Set Scenes/Bank 1/info.txt                                   "174 HARB"
+Set Scenes/Bank 1/1/B1acme_roll.wav                          a bank channel, settings inside
 ```
 
 - **The Pool** is curated for the 4 GB stick the module ships with: the profile's
   `paths.pool_categories` keep the drums, kits, breaks, stabs, pads, synths, keys, vox, FX and
-  blips (wavetables feed `F-Wave`; subs, phrases, acoustic and birds stay on the other
-  devices), and `paths.pool_family_max` keeps 24 files a family folder, breaks aside, the ones
-  rated Keep first, then each pack in turn. What a cap leaves out still feeds the bank sets.
-  Files are mono, 16-bit, 44.1 kHz, folded the way every mono render
+  blips (waves, subs, phrases, acoustic and birds stay on the other devices), and `paths.pool_family_max` keeps 24 files a family folder, breaks aside, the ones
+  rated Keep first, then each pack in turn. Files are mono, 16-bit, 44.1 kHz, folded the way every mono render
   folds (a phase-inverted file keeps one channel). The Squid holds about 11 s a channel: a loop
   over 11 s keeps the most whole bars that fit, down to a power of two (7 bars keep 4, so it
   still lines up with a 16-step pattern), anything else is cut at 11 s, both with a short
@@ -245,99 +242,15 @@ Set F-Brk/  Set F-DnB/  Set F-Drum/  Set F-Tone/  ...        the parts bins
   markers) keeps those. So a Pool break's cue set 0 is its first 8th,
   where a bank's break has the whole loop as cue set 0 and the 8ths after it. A Pool file carries no settings chunk: the
   Squid's would name the channel it was made for, and a Pool file goes into any channel.
-- **One layout for every bank.** A channel can move its output only to its neighbour within its
-  group of four (manual p.16), so the channels follow the Squid's output pairs. Outputs 1+2,
-  3+4 and 5+6 carry drum bus material; 7+8 is the melodic pair, meant to be patched apart
-  from it (its own mixer channel):
-
-  | Out | Channels | What they hold |
-  |---|---|---|
-  | 1+2 | 1 break A, 2 break B | breaks of one tempo and one length in bars, choking each other; cue set 0 the whole loop, then one from each 8th note, playing through to the loop's end (a trigger plays on from its slice until the next trigger or the choke, like a start-point retrigger); tops loops (hats and percussion alone) stay in the Pool |
-  | 3+4 | 3 hit A, 4 hit B | one `00_KITS` kit: 3 its snare (else clap), 4 its closed hat (else open), each with up to 3 recorded takes of it (an MPC program's round robins of the hit's dynamic, `take_of` in the manifest), a random one on each trigger, the way a round-robin kit plays; a hit without takes plays alone. A cue set never holds another drum: a kit's claps, toms, perc and cymbals have their own gates in `F-Drum` |
-  | 5+6 | 5 kick, 6 vox | 5 the kit's kick, then kicks of its family, each a cue set (the kit's plays; pick another on the module); 6 `VOX` |
-  | 7+8 | 7 texture, 8 tonal | 7 `PADS` and `FX`, two pads to each FX file; 8 a `SYNTH`, `STABS` or `PIANO` one-shot tuned to C (playing within C2 to C5 first), chromatic quantize, low-pass filter; both go round their categories and families in turn, as 6 does |
-
-  **One CV map**, so a CV input does the same whatever bank is loaded: CV 1 selects the
-  slice (the cue set) on 1 and 2 (0 V the whole loop), and CV 4, the first input of an Axon
-  expander, is the fill macro: bits, rate and decay on break channels 1 and 2, decay on the
-  snare and hat channels. Rising CV crunches and shortens them, and an Axon-2's first knob does
-  it by hand; the kick is left as it is. CV 2 and 3 are free for a jam's own assignments
-  (`F-Drum` tunes its tom with CV 2). With no Axon, move the fill to CV 3 in a copy of the
-  templates (below), in the shared `cv` and in `F-Drum`'s own. For per-hit variation on a kit
-  without takes, patch a random S&H (Pam's outputs 7 and 8, say) into a free CV input and assign
-  it to pitch_shift or decay on channels 3 and 4 at a low depth, so each hit comes out a little
-  different. The tonal filter and decay go well on the Axon-2's
-  other knobs, CV 5 to 7, and are left unassigned. CV 4 to 7 as the Axon's inputs 1 to 4 is
-  SquidManager's numbering, not yet checked on a module.
-- **The bank sets**, at most 99 banks each:
-
-  | Set | Banks | What it is |
-  |---|---|---|
-  | `F-Scene` | 16 (`banks`), named `S174 03` | complete scenes: every channel filled with parts that go together (two breaks of one tempo, one kit with its kick, a vox, a texture and a tonal one-shot), spread over three tempo bands (85-100, 118-140, 160-175, the template's `bands`), each band in turn; within a band, breaks you rated Keep or Favorite come first, then the master's order |
-  | `F-Brk` | one per two breaks, named `B124 03` | breaks from 80 to 152 BPM (its `bands`), two of one tempo and length a bank on channels 1-2, in tempo order; past 99 banks each tempo keeps banks in proportion to the loops it has, the ones with a break rated Keep first, then its families in turn, and the render says how many didn't fit; a tempo's odd break shares a bank with another tempo's within 3% and of its length, else goes alone |
-  | `F-DnB` | the same, named `D174 03` | breaks from 153 to 185 BPM, the same way |
-  | `F-Drum` | one per kit, named for it: `909 07` | a full kit, one drum per gate, each with its takes: 1 clap, 2 tom, 3 snare, 4 closed hat (choking the open hat on 6), 5 kick, 6 open hat, 7 crash or ride, 8 perc. 3, 4 and 5 match the scenes, so a gate means the same in every bank. Its own CV map: CV 4 decay on 1-4 and 6, CV 2 the tom's speed. The kits filling the most gates come first; a kit without a snare of its own is skipped, and a gate its kit has nothing for is empty (the render says how often) |
-  | `F-Wave` | one per 3 wavetables, named `WAVE 01` | 6, 7 and 8 each a wavetable: a WAVES folder's cycles (a table's frames in order, or loose single cycles dark to bright) as 64 cycles of 337 samples (C3 at 0 V), one cue set each, chromatic, level 20. 6 and 7 play a note while the gate is high, the cue set chosen as it starts; 8 runs free (it E-Triggers itself at each cycle's end, ALM's own recipe), so CV 1 sweeps it while it plays |
-  | `F-Chop` | one per vocal phrase or pack, named `CHOP 01` | 6 twelve VOX one-shots of one family, a random one each trigger (on the drum bus); 7 a VOX loop cut at its onsets, CV 1 picking the word and the gate how much of it plays (held, it loops); 8 a VOX note tuned to C, chromatic |
-  | `F-Rise` | one per riser, named `RISE 01` | 7 a riser whose end E-Triggers 8, eight impacts of one family (a random one), so the drop always lands; CV 1 picks the whole riser or its last half, quarter or 8th, every one ending on the drop. 5 plays 6's crash reversed and fires it at its end |
-  | `F-Rec` | one, named `REC 01` | empty channels set up to record into: 1 a buffer to resample a break into, 7 a looper (held, its gate loops the take), 8 a takes channel (record with Extend: each take is a cue set, CV 1 picks it, chromatic). Record mode, the record lock and monitoring are set on the module |
-  | `F-Tone` | one per tonal one-shot, vox or texture | vox on 6, texture on 7, tonal on 8, each going round its families; the render says how many of each didn't fit |
-  | `F-Keys` | one per keys, pad or synth one-shot, named `KEYS 01` | 6 a `PIANO` one-shot, 7 a `PADS` one-shot that loops while its gate is high, 8 a `SYNTH` one-shot (low-pass), each tuned to C and chromatic, so V/Oct plays them in key |
-
-  The sampler bins (`F-Wave`, `F-Chop`, `F-Rise`, `F-Rec`) sit on fixed channels: load a whole
-  bank, or LOAD 1 a channel into the same channel of another bank, since its e_trig, choke and
-  CV name channels by number. CV 1 picks the cue set in all of them, as it does on breaks. The
-  role with the most material makes a bin's banks, and one with less goes round again (the
-  impacts beside every riser, the shouts beside every phrase). A wavetable whose frames each
-  hold 2 or more periods (some FM tables are cut so) plays at one cycle a frame, in tune.
-  The kits are the `00_KITS` kits, then the kits the build's kit plan makes past its count
-  from packs with a kick, a snare and a closed and an open hat (they play at their pack's
-  level), up to 99, leaving out a kit whose files are mostly an earlier kit's.
-  A new scene takes the kit the fewest new scenes have, one whose packs' loops sit in its
-  tempo band first (else the band its name gives in the template's `kit_tempos`).
-  Pool family folders and file names are lower case (`paths.lowercase_names`): the Pool lists
-  a folder alphabetically, and where case puts a name is unknown.
-
-  A parts bin's channel sits at its layout channel, so LOAD 1 of a channel from `F-Drum`
-  (3 to 5), `F-Brk`, `F-DnB` or `F-Tone` drops it into the same slot of a scene with the same
-  settings and CV. A bank channel's file name starts with its role's letter and its channel
-  (`B1`, `S3`, `K5`, `T8`), then the Pool file's name, so the 8 characters the Squid shows tell
-  the channels apart and give 6 to what each holds; the bank's name carries its tempo or kit.
-  Every bank fills all 8 channels: a channel the set doesn't use, or the master has nothing
-  for (the render says so), is an empty `Bank N/chan-00N.wav` with no numbered folder, the way
-  the module's own saves hold an empty channel, so loading the bank clears what the last bank
-  left there. Tuned means the build knows the pitch and played it at C. Names are plain ASCII
-  (`Café` is `Cafe`), as the Squid's screen is.
-- **Saving into your own set.** A bank you save on the module, in any set, is yours from then
-  on: a sync keeps it whole. To build up a set of your own, make a `Set <name>` folder on the
-  stick (one with a name that doesn't start with `F-`) and save banks into it on the module:
-  load a scene, swap channels in with LOAD 1 from the parts bins, then SAVE.
-- **The scenes lock.** A release render records each scene bank's picks, channel by channel,
-  in `squid_salmple.scenes.json` beside the device path locks (the `publish` folder's
-  `devices`), and the next release starts from it: a scene keeps its bank number and its
-  picks while they're in the master; a channel whose file left is refilled from the same role
-  (a break from the same tempo band), the others left alone; one nothing can refill is empty,
-  with a WARNING; new material only adds scenes after the locked ones, up to `banks`. The lock
-  is saved with the render, once it's in place, as a device lock is. A render of the master
-  (no `--release`) reads it and never writes it, and `fourier render squid_salmple --release
-  vN --dry-run` says how many scenes it would keep, refill and add. The parts bins aren't
-  locked and may change between releases.
-- **The templates file** is yours, `~/.config/fourier/squid_templates.yaml`, when it's there,
-  else the package's (`config/squid_templates.yaml`). Like device profiles, a
-  `squid_templates.yaml` in a `$FOURIER_DEVICES` folder comes first, and
-  `FOURIER_DEVICES=none` uses the package's. `fourier devices show squid_salmple` and each
-  render name the file in use. Its `layout` and `cv` hold the layout and the CV map, and each
-  set names the layout channels it fills. Each channel starts from the Squid's defaults at the
-  speed the module saves (32750), and the layout sets only what it lists. To change them, copy
-  the package's file to `~/.config/fourier/squid_templates.yaml` and edit the copy; the next
-  render writes it. Three roles are there for a layout of your own: `shadow` (the bank's first
-  break again, short random pieces of it with `cue_random`), `shots` (vocal one-shots and
-  impacts, a cue set each) and `atmos` (pads and FX with no note in
-  their name or tuning). A mistake in the file
-  stops the render with one line naming the file and the set, or the line of a YAML error.
-- **A set of your own scenes.** A template with `list: <file>`, in place of `bank` and `scenes`,
-  writes the scenes in that file, which sits beside the templates file. Fourier picks nothing for
-  it: bank 1 is the first scene, and so on, up to 99.
+  Family folders and file names are lower case (`paths.lowercase_names`): the Pool lists a folder
+  alphabetically, and where case puts a name is unknown.
+- **The banks are your own scenes.** Fourier picks nothing for them. Two files of yours say what's in them:
+  `~/.config/fourier/squid_templates.yaml` has the channel layout, the CV map and the bank sets, and
+  a list beside it has the scenes, a bank each, up to 99. Copy the package's
+  `config/squid_templates.yaml` to start one; its top explains every key. Without one, a render
+  writes the Pool alone. Like device profiles, a `squid_templates.yaml` in a `$FOURIER_DEVICES`
+  folder comes first, and `FOURIER_DEVICES=none` reads none. A mistake in either file stops the
+  render with one line naming the file and the place.
 
   ```yaml
   # squid_templates.yaml, below its layout and cv
@@ -370,6 +283,15 @@ Set F-Brk/  Set F-DnB/  Set F-Drum/  Set F-Tone/  ...        the parts bins
   or `acid`: it sets the level, and a `voice` also loops while its gate is high. The other kinds
   play once. A scene can name a `release` of its own. Append new scenes to keep the bank numbers
   you know. To keep the scenes when the release goes, [freeze them](#frozen-sets).
+- **What a bank holds.** Every channel starts from the Squid's defaults at the speed the module
+  saves (32750), and the layout sets only what it lists. A file's name starts with its role's
+  letter and its channel (`B1`, `T8`), so the 8 characters the Squid shows tell the channels apart.
+  Every bank fills all 8 channels: one the set doesn't use is an empty `Bank N/chan-00N.wav` with
+  no numbered folder, the way the module's own saves hold an empty channel, so loading the bank
+  clears what the last bank left there. Names are plain ASCII (`Café` is `Cafe`), as the Squid's
+  screen is.
+- **Saving into your own set.** A bank you save on the module, in any set, is yours from then
+  on: a sync keeps it whole.
 - **`fourier tools squid-check <path>`** reads a stick, its `ALM022` folder, a render or one WAV
   the way the Squid's loader would, and changes nothing. It prints the bank sets and banks
   with the names the Squid shows, then each problem with the manual page or firmware note it
