@@ -28,6 +28,7 @@ def _why(e: BaseException) -> str:
 
 def previous_build() -> dict | None:
     """The latest archived build (builddiff.latest_archived), or None before the first."""
+    from ..places import master_dir
     from .builddiff import latest_archived
     last = latest_archived()
     if last is None:
@@ -38,8 +39,9 @@ def previous_build() -> dict | None:
             raise ValueError("it lists no categories")
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
         raise Unreadable(f"the previous build, {last}, can't be read ({_why(e)}), so its picks can't be kept. "
-                         f"Put back a good copy, or move it out of that folder to start from the build "
-                         f"before it.") from e
+                         f"Put back a good copy ({master_dir()}/manifest.json is one, if that master is from "
+                         f"the same build), or move it out of that folder to start from the build before "
+                         f"it.") from e
     return doc
 
 
@@ -49,9 +51,15 @@ def keeps() -> dict:
     try:
         load_store()
         return keep_pins()
-    except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
-        raise Unreadable(f"your ratings, {default_store()}, can't be read ({_why(e)}), so your Keeps can't be "
-                         f"kept. Put back a good copy, then build again.") from e
+    except Unreadable:
+        raise
+    except (KeyError, TypeError, AttributeError) as e:
+        raise ratings_unreadable(default_store(), e) from e
+
+
+def ratings_unreadable(path, e) -> Unreadable:
+    return Unreadable(f"your ratings, {path}, can't be read ({_why(e)}). Put back a good copy, then run this "
+                      f"again.")
 
 
 @contextmanager
@@ -72,7 +80,7 @@ def _database_unreadable(e) -> Unreadable:
 def as_unreadable(e: Exception) -> Exception:
     """A command's error, as an Unreadable when the database is locked or damaged (an error of the code's
     own, like a column that isn't there, stays as it is: it's for a bug report)."""
-    if isinstance(e, (sqlite3.Error, SQLAlchemyError)) and re.search(r"locked|malformed|not a database", _why(e)):
+    if isinstance(e, (sqlite3.Error, SQLAlchemyError)) and re.search(r"locked|malformed|not a database|unable to open", _why(e)):
         return _database_unreadable(e)
     return e
 

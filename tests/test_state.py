@@ -2,6 +2,7 @@
 isn't there is a first build; one that is there and can't be read stops the build in one line."""
 import json
 import sqlite3
+from types import SimpleNamespace
 
 import pytest
 from click.testing import CliRunner
@@ -71,7 +72,7 @@ def test_a_previous_build_that_cant_be_read_stops_the_build(home, damage, monkey
     damage(f)
     with pytest.raises(state.Unreadable) as e:
         _starts()
-    _one_line(e, f, "can't be read")
+    _one_line(e, f, "can't be read", "manifest.json")
     with pytest.raises(state.Unreadable):                   # one category's build, and a worker's
         sticky._previous_families("KICKS")
     monkeypatch.setenv("FOURIER_NO_STICKY", "1")            # a fresh build keeps no pick of it
@@ -89,6 +90,39 @@ def test_ratings_that_cant_be_read_stop_the_build(home, damage):
     from fourier.packs.curate_config import CATEGORIES
     with sess.session_scope() as s, pytest.raises(state.Unreadable):
         fetch._fetch_rows(s, CATEGORIES["KICKS"], "KICKS")
+
+
+def _harvest(home, monkeypatch):
+    """The build's step before curation, with a master there. Returns what it said."""
+    from fourier.cli import build
+    said = []
+    (home / "master").mkdir()
+    (home / "master" / "manifest.json").write_text(json.dumps(BUILD))
+    monkeypatch.setenv("FOURIER_CURATED_DIR", str(home / "master"))
+    monkeypatch.setattr(build, "say_plain", lambda m, **k: said.append(m))
+    return said, lambda: build._harvest_ratings(SimpleNamespace(out_dir=str(home / "master")))
+
+
+@pytest.mark.acceptance("A8")
+@pytest.mark.parametrize("text", ["", "[]", '{"ratings": []}'])
+def test_with_a_master_there_too_the_build_names_the_ratings(home, monkeypatch, text):
+    said, harvest = _harvest(home, monkeypatch)
+    (home / "ratings.json").write_text(text)
+    with pytest.raises(SystemExit):
+        harvest()
+    assert len(said) == 1 and f"your ratings, {home / 'ratings.json'}, can't be read" in said[0]
+    assert "Put back a good copy" in said[0]
+
+
+@pytest.mark.acceptance("A8")
+def test_a_database_error_as_ratings_follow_moved_files_stops_the_build(home, monkeypatch):
+    _said, harvest = _harvest(home, monkeypatch)
+
+    def locked(*a, **k):
+        raise sqlite3.OperationalError("database is locked")
+    monkeypatch.setattr("fourier.packs.ratings.rekey_by_hash", locked)
+    with pytest.raises(sqlite3.OperationalError):       # (the command says it in one line, below)
+        harvest()
 
 
 @pytest.mark.acceptance("A8")
@@ -128,6 +162,7 @@ def test_a_worker_that_meets_one_stops_the_whole_build(home, monkeypatch):
     (state.Unreadable("the previous build, /x/a.json, can't be read (Qzv)"), "the previous build, /x/a.json, can't be read"),
     (sqlite3.OperationalError("database is locked"), "can't be read (database is locked)"),
     (sqlite3.DatabaseError("file is not a database"), "can't be read (file is not a database)"),
+    (sqlite3.OperationalError("unable to open database file"), "can't be read (unable to open database file)"),
     (sqlite3.OperationalError("no such column: qzv"), None)])
 def test_the_command_says_it_in_one_line(home, monkeypatch, error, plain):
     from fourier.cli import main

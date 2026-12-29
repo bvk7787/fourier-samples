@@ -183,14 +183,14 @@ def known_files(session: Session) -> set:
     from .. import places
     from ..packs import manifests
     from ..packs.curate_config import NEVER_PICK
-    from ..packs.ratings import default_store, load_store
+    from ..packs.ratings import load_store
     out: set = set()
     try:
         store = load_store()
         for sect in ("ratings", "taught", "held", "unpinned", "colors", "auto_misfiled"):
             out |= set(store.get(sect) or {})
     except (OSError, ValueError, AttributeError, TypeError) as e:
-        log.warning(f"{default_store()} can't be read ({e}): this scan doesn't read its files in full")
+        log.warning(f"this scan doesn't read the files you rated in full: {e}")
     man = Path(places.master_dir()) / "manifest.json"
     if man.exists():
         try:
