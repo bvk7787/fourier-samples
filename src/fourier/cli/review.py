@@ -324,6 +324,72 @@ def hold(list_file, note, release):
     console.print(f"{'released' if release else 'held'}: {n} of {len(said)}", highlight=False)
 
 
+@review.command("log", short_help="Your answers in one log, beside ratings.json.")
+@click.option("--restore", "copy", type=click.Path(exists=True, dir_okay=False), default=None,
+              help="Bring lost or damaged lines back from this copy of the log")
+@click.option("--accept", "accepted", is_flag=True, default=False,
+              help="Go on without the damaged lines, lost lines and missing files it names")
+@click.option("--settle", "settle", type=(str, click.Choice(["newest", "oldest"])), multiple=True, metavar="ID newest|oldest",
+              help="Say where a late answer goes among your answers to that sound")
+def log(copy, accepted, settle):
+    """Take in the listening apps' new answers and compare the log with ratings.json.
+
+    The log ($FOURIER_HOME/answers/log.jsonl) holds every answer once, and ratings.json can be worked
+    out from it. This adds what the apps have written since, names each new answer and anything in
+    ratings.json the log doesn't explain, and saves the store it works out as answers/ratings.json.
+    Builds still read ratings.json. Exits 1 when something needs a look."""
+    import json
+    import os
+
+    from ..packs import answers as A
+    from ..packs.ratings import default_store
+    from ..places import library_rel
+    say = lambda m: say_plain(m, soft_wrap=True)
+    if not (copy or os.path.exists(A.log_path())):
+        say(f"no log yet at {A.log_path()}")
+        raise SystemExit(1)
+    try:
+        files = A.Files()
+        if copy:
+            say(f"{A.restore(copy):,} lines brought back from {copy}")
+        if accepted:
+            for name in A.accept(files):
+                say(f"accepted: {name}")
+        took = A.take_in(files, settle=dict(settle))
+        _store, told = A.work_out(files)
+        rows = A.check()
+        with open(default_store(), encoding="utf-8") as f:
+            beside = A.compare(json.load(f), rows, files)
+    except A.Stop as e:
+        for name in e.names[:20]:
+            say(name)
+        if len(e.names) > 20:
+            say(f"... and {len(e.names) - 20:,} more")
+        raise SystemExit(1) from None
+    for a, act in took["taken"]:
+        said = {"rate": f"rated {a.get('rating')}", "undo": "undone"}.get(act, act)
+        say(f"new: {library_rel(a['path'])}: {said}" + (f" ({a['list']})" if a.get("list") else ""))
+    for a, why in took["waiting"]:
+        say(f"waiting: {a['id']} {library_rel(a['path'])}: {why}")
+    for i in took["differ"]:
+        say(f"changed in the app's log since it was taken in: {i}")
+    for p in told["changed"]:
+        say(f"the file has changed since you rated it, listen again: {library_rel(p)}")
+    for p in told["missing"]:
+        say(f"missing: {library_rel(p)}")
+    for p in told["disagree"]:
+        say(f"a copy of the same sound has another answer: {library_rel(p)}")
+    for d in A.review_lists(rows):
+        if not d["withdrawn"]:
+            say(f"list {d['id']}: {d['answered']} of {d['sounds']} answered" + (", a random draw" if d["draw"] else ""))
+    say(f"{len(rows):,} lines; {len({p for _k, p in beside['unused']}):,} answers not in ratings.json yet")
+    for k, p, fields in beside["differ"][:20]:
+        say(f"differs: {k}: {library_rel(p)}: " + ", ".join(sorted(fields)))
+    say(f"{len(beside['differ']):,} other differences from ratings.json")
+    if beside["differ"] or took["waiting"] or took["differ"]:
+        raise SystemExit(1)
+
+
 @review.command("ratings", short_help="Harvest the rating tags from Live's browser (needs Live).")
 @click.option("--from", "master_dir", default=None,
               help="Master to harvest (default: your master)")

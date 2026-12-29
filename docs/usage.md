@@ -502,6 +502,7 @@ fourier review unpin                                      # the ratings you alre
 fourier review hold grooves.txt                           # keep these picks when new packs arrive, unrated
 fourier review queue                                     # the files whose rating teaches most, in <master>/_REVIEW
 fourier review score                                     # a build against your ratings
+fourier review log                                       # your answers in one log, beside ratings.json
 ```
 
 A rating covers its file's byte copies and editions (a `.wav` and its `.aif`, a pack shipped
@@ -516,6 +517,19 @@ With Ableton Live you can tag files in its browser instead (`Fourier|Keep`, `Fou
 tags. Live has no tag for a 3 or a 2: rating a file one takes its Fourier tag off, and tagging it or
 making it a Favorite in Live later wins. Taking a tag off in Live leaves the rating; `fourier review rate
 "<name>" clear` removes both.
+
+`~/.fourier/answers/log.jsonl` is one record of every answer: ratings, misfiles, holds and undos, one line
+each, only ever added to. `ratings.json` can be worked out from it. `fourier review log` takes in what the
+listening apps have written since the last time, names each new answer, and compares every field with
+`ratings.json`. Builds don't read the log yet.
+
+- Damage never stops an answer from being saved. The command names a damaged line, and lines lost from the
+  end: the log's length and checksum are also kept in `~/.config/fourier`. `--restore FILE` brings lines back
+  from a copy, and `--accept` goes on without them.
+- It stops when the library isn't there or more than 5 rated files are missing. A rated file whose contents
+  changed keeps its rating and is named, so you can listen again.
+- The order of the lines decides, and a time is only information. When an answer arrives late and you've
+  answered that sound elsewhere too, it waits, and `--settle ID newest` or `oldest` places it.
 
 ## Settings
 
