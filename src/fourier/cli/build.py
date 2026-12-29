@@ -456,8 +456,8 @@ def _let_go_if_intact(out_dir, cats) -> None:
 
 
 def _build_serial(cats, done, build_dir, progress, failed, empty, rebuild_index, kw):
-    """A whole build's categories one after another (-j 1), then one surplus round (size =
-    "auto"), the cross-category dedupe and the manifest: as build_all_parallel does. A
+    """A whole build's categories one after another (-j 1), then the cross-category
+    dedupe and the manifest: as build_all_parallel does. A
     category too few samples could fill is named in empty; one that fails, in failed."""
     from ..packs.curate import (TooFewSamples, _dedupe_across, build_taxonomy,
                                 merge_manifest)
