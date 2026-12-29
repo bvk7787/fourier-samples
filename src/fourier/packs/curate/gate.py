@@ -1350,7 +1350,8 @@ def _settle_pool(g: _Gate) -> None:
                  level=level(d["path"], d["fhash"], d["dur"]) if level else None)
     of_patch = _patch_leans(rec + (g.unpicked or []), category)
     for d in rec:
-        d["lean"] = d["lean"] or of_patch.get(d["path"])
+        # (a sound you hold is marked down by a rating of its own, not by one of another key of its patch)
+        d["lean"] = d["lean"] or (None if d["agreed"] else of_patch.get(d["path"]))
 
 
 def _cap_pool(g: _Gate) -> None:

@@ -68,7 +68,7 @@ from .copies import _drop_copies, _settle_keepers
 from .taste import pack_limit, pack_supply, rated_records, read_ratings, seat_packs
 from .sticky import (
     _apply_sticky_names, _choose_outname, _naming_order, _previous_families, _previous_outnames,
-    _previous_ratings, _previous_sources, _why_prev)
+    _previous_ratings, _previous_sources, _spelled_right, _why_prev)
 from .gate import WAVES_CATEGORY, _select_records
 
 
@@ -1020,7 +1020,7 @@ def _name_folders(b: _Category) -> None:
         for c in clusters:              # (a folder of violins and cellos is "strings", whatever its sound is like)
             files = [library_rel(rec[i]["path"] or "") + " | " + " ".join(rec[i].get("ab") or []) for i in c["_pick"] or c["idxs"]]
             if not c.get("source") and not c.get("inst"):
-                c["inst"] = next((w for w in INSTRUMENT_NAMED_AFTER if w != c.get("band") and _backed(w, files, category)), None)
+                c["mostly"] = next((w for w in INSTRUMENT_NAMED_AFTER if w != c.get("band") and _backed(w, files, category)), None)
     # a phrase names a folder only if it describes most of its files, and a genre or
     # drum-machine word only if the files' paths say so too (curate_config NAME_SUPPORT_MIN)
     for j, c in enumerate(clusters):
@@ -1166,6 +1166,7 @@ def _export_one(b: _Category, src, dest, pinned=False, retune=None, root_src=Non
     cfg, category, loudness = b.cfg, b.category, b.loudness
     norm_mode, trim_lead, trim_tail = b.norm_mode, b.trim_lead, b.trim_tail
     base = os.path.basename(src); stem, ext = os.path.splitext(base)
+    stem = _spelled_right(stem)
     if renote is not None:
         stem = _renoted_stem(stem, renote)     # a mislabelled note says the one it plays
     elif root_src == "name":

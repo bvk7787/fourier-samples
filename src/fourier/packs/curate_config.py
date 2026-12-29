@@ -1136,7 +1136,7 @@ INSTRUMENT_NAMED_WORDS = {
     "bowed": r"(?<![a-z])bow", "feedback": r"feedback",
 }
 # ...and what such a folder is called when no phrase that fits it says: the first of these that is that much of it.
-INSTRUMENT_NAMED_AFTER = ("flute", "strings", "brass", "guitar", "kalimba", "glockenspiel", "marimba", "xylophone", "vibraphone", "harmonica")
+INSTRUMENT_NAMED_AFTER = ("flute", "guitar", "strings", "brass", "kalimba", "glockenspiel", "marimba", "xylophone", "vibraphone", "harmonica")
 if _unknown := sorted(set(INSTRUMENT_NAMED) - set(CATEGORIES)):
     raise _ConfigError(f"INSTRUMENT_NAMED_EXTRA: no category {', '.join(map(str, _unknown))}")
 

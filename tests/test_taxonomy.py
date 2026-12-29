@@ -1288,6 +1288,18 @@ def test_swap_in_same_name_other_sample(tmp_path):
     assert (tmp_path / "M.prev" / "K" / "Kick.wav").read_bytes() == b"AAAA"
 
 
+def test_a_name_an_unzip_scrambled_is_put_right():
+    """UTF-8 names an old zip tool read as cp437: a hard space is a space again, an accent the
+    letter it was, and any other name stays as it is."""
+    import unicodedata
+    for name, meant in (("B\u00a0Zwonk_2", "B Zwonk_2"), ("Qzv\u00e9", "Qzv\u00e9")):
+        shown = name.encode("utf-8").decode("cp437")
+        assert shown != name
+        assert sticky._spelled_right(shown) == sticky._spelled_right(unicodedata.normalize("NFD", shown)) == meant
+    for name in ("Kick  1", "Qzv\u00e9", "Na\u00efve", "\u65e5\u672c"):
+        assert sticky._spelled_right(name) == name
+
+
 def test_file_names_stay_with_their_samples():
     """Two different samples share a stem: the one the previous build named "Kick.wav"
     keeps it and the newcomer gets "Kick_2.wav", whichever comes first; names compare

@@ -75,14 +75,16 @@ def test_an_acoustic_folder_goes_by_most_of_its_files():
     file = lambda tag: dict(ab=["One Shot", tag], path=f"/l/Acme/{tag}/N1.wav")     # noqa: E731
     cfg = CATEGORIES["ACOUSTIC"]
     assert category._top_instrument([file("Cello")] * 3 + [file("Violin")] * 2, cfg) == ("cello", 3)
-    assert category._top_instrument([file("Harp")] * 2 + [dict(ab=[], path="/l/Acme/Old harp 1.wav")] * 2, cfg)[0] == "harp"
+    assert category._top_instrument([file("Harp")] * 2 + [dict(ab=[], path="/l/Acme/Zwonk harp qv.wav")] * 2, cfg)[0] == "harp"
     assert category._top_instrument([dict(ab=[], path="/l/Acme/N1.wav")], cfg) == (None, 0)
 
 
 def test_a_folder_of_one_instrument_says_so_when_no_phrase_does():
     from fourier.packs import naming
-    c = dict(band_type="acoustic", band="string", tune=None, inst="strings", source=None)
-    assert naming._body_and_lead(c, "ACOUSTIC", CATEGORIES["ACOUSTIC"], ["mellow", "keys"], "acoustic") == (["strings"], ["string"])
+    c = dict(band_type="acoustic", band="string", tune=None, mostly="strings", source=None)
+    body = lambda cat, phrase: naming._body_and_lead(c, cat, CATEGORIES[cat], phrase, "stab")[0]     # noqa: E731
+    assert body("ACOUSTIC", ["mellow", "chamber"]) == body("STABS", ["mellow", "chamber"]) == ["strings"]
+    assert body("STABS", ["pizzicato", "stab"]) == ["pizzicato", "stab"]        # (a phrase that names one says more)
     files = [f"Acme/Violins/sus_{i}.wav | One Shot" for i in range(5)] + [f"Acme/Horns/sus_{i}.wav | One Shot" for i in range(5)]
     assert families._backed("strings", files, "ACOUSTIC") and not families._backed("strings", files[1:] + files[-1:], "ACOUSTIC")
 

@@ -23,7 +23,7 @@ from collections import defaultdict
 
 import numpy as np
 
-from .curate_config import CLASSIC_BREAK_TEMPOS, LOOP_STYLES
+from .curate_config import CLASSIC_BREAK_TEMPOS, INSTRUMENT_NAMED_WORDS, INSTRUMENT_WORDS, LOOP_STYLES
 from .curate_config import taxonomy_view as _tax   # config/taxonomy.yaml + an overlay's added categories
 
 NAME_CAP = 5            # max units in a name (lead, each body word, each whole trait)
@@ -384,13 +384,20 @@ def pairwise_traits(c, other, dims, blocked=(), banned=(), taken=()):
 BAND_DEFAULT = {"wave": "cycle", "hat": "closed", "fx": "misc", "cymbal": "cymbal"}
 
 
+def _names_an_instrument(phrase) -> bool:
+    said = " " + " ".join(phrase or ()) + " "
+    return any(f" {w} " in said for w in (*INSTRUMENT_WORDS, *INSTRUMENT_NAMED_WORDS))
+
+
 def _body_and_lead(c, category, cfg, phrase, noun):
     kind = cfg["kind"]
     if kind == "instrument":
         if cfg.get("clap_source") and phrase:
             body = phrase
-        elif c.get("source") or c.get("inst"):
-            body = [c.get("source") or c["inst"]]
+        elif c.get("source"):
+            body = [c["source"]]
+        elif c.get("mostly") and not _names_an_instrument(phrase):
+            body = [c["mostly"]]
         elif phrase:
             body = phrase
         else:
@@ -402,6 +409,8 @@ def _body_and_lead(c, category, cfg, phrase, noun):
         # bell"), any other phrase would contradict the files ("music box" on xylophones)
         inst_w = set(words(c["inst"]))
         body = phrase if (phrase and inst_w <= set(phrase)) else [c["inst"]]
+    elif c.get("mostly") and not _names_an_instrument(phrase):
+        body = [c["mostly"]]            # (what most of its files play: category._name_folders)
     else:
         body = phrase if phrase else [noun]
     note_tok = note_name(c["tune"]) if c.get("tune") is not None else None

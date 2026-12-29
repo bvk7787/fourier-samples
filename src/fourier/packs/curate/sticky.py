@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import re
+import unicodedata
 from collections import defaultdict
 
 import numpy as np
@@ -210,6 +211,17 @@ def _naming_order(picks, rec, prev_names):
         new = rec[i]["path"] not in prev_names
         return new, rec[i]["path"] if new else ""
     return sorted(picks, key=key)
+
+
+def _spelled_right(stem):
+    """A name an unzip read under the wrong code page (its UTF-8 bytes shown as cp437), as it
+    was meant; any other name as it is."""
+    if stem.isascii():
+        return stem
+    try:
+        return " ".join(unicodedata.normalize("NFC", stem).encode("cp437").decode("utf-8").split())
+    except UnicodeError:
+        return stem
 
 
 def _choose_outname(stem, taken, prev_name=None, limit=None):
