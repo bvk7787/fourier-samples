@@ -398,48 +398,83 @@ def _sounds(root, sounds, when):
     return m
 
 
-@pytest.mark.parametrize("stop", [False, True], ids=["whole", "stopped"])
+def _swap_stopped_at(monkeypatch, m, nxt, k) -> bool:
+    """Put nxt in place, stopped (as Ctrl-C does) before its k-th change to a file or folder, and
+    finish it as the next build does. False when the swap made no more than k changes."""
+    from fourier.cli import build as B
+    left = [k]
+
+    def stops(real):
+        def call(*a, **kw):
+            if not left[0]:
+                raise KeyboardInterrupt
+            left[0] -= 1
+            return real(*a, **kw)
+        return call
+    try:
+        with monkeypatch.context() as mp:
+            for name in ("rename", "replace", "link", "remove", "rmdir"):
+                mp.setattr(os, name, stops(getattr(os, name)))
+            B._swap_in(str(nxt), str(m))
+        return False
+    except KeyboardInterrupt:
+        pass
+    if B.pending_swap(str(m)):
+        B._check_build_target(str(m))
+    elif nxt.exists() and any(nxt.iterdir()):      # stopped before it began
+        B._swap_in(str(nxt), str(m))
+    return True
+
+
 @pytest.mark.parametrize("what", RENAMES)
-def test_every_sound_survives_a_rename_the_disk_may_not_see(env, monkeypatch, what, stop):
+def test_every_sound_survives_a_rename_the_disk_may_not_see(env, monkeypatch, what):
     """Names that differ only in case, in how an accent is stored, or as "ß" and "ss" do: one
     name on APFS, two on most Linux disks. The master ends as the build either way, spelled as
-    the build spells it, and so does a swap stopped before its clean-up and finished later."""
-    from fourier.cli import build as B
+    the build spells it, wherever the swap is stopped before the next build finishes it."""
     old, new = RENAMES[what]
-    m = _sounds(env.master, old, "2000-01-02T00:00:00Z")
-    nxt = _sounds(Path(str(m) + ".next"), new, "2000-01-03T00:00:00Z")
-    before, want = _files(m), _files(nxt)
-    if stop:
-        real = os.walk
+    k, stopped = 0, True
+    while stopped:
+        top = env.tmp / f"stop{k}"
+        m = _sounds(top / "M", old, "2000-01-02T00:00:00Z")
+        nxt = _sounds(top / "M.next", new, "2000-01-03T00:00:00Z")
+        before, want = _files(m), _files(nxt)
+        stopped = _swap_stopped_at(monkeypatch, m, nxt, k)
+        assert _files(m) == want, f"stopped before change {k}"
+        assert _files(top / "M.prev") == before, f"stopped before change {k}"
+        k += 1
+    assert k > 5
 
-        def walk(top, *a, **k):
-            if str(top) == str(m) and (nxt / B.SWAP_MARK).exists() \
-                    and B._read_swap_mark(nxt)["stage"] == "sync":
-                raise KeyboardInterrupt
-            return real(top, *a, **k)
-        with monkeypatch.context() as mp:
-            mp.setattr(os, "walk", walk)
-            with pytest.raises(KeyboardInterrupt):
-                B._swap_in(str(nxt), str(m))
-        B._check_build_target(str(m))
-    else:
-        B._swap_in(str(nxt), str(m))
+
+def test_a_renamed_sound_linked_to_another_leaves_the_other_alone(env):
+    """Two names of the master can be links to one file: only the one the disk takes for the new
+    spelling is renamed."""
+    from fourier.cli.build import _swap_in
+    m = _sounds(env.master, {"f/A.wav": 1, "f/\u00e9.wav": 1}, "2000-01-02T00:00:00Z")
+    (m / "KICKS" / "f" / "\u00e9.wav").unlink()
+    os.link(m / "KICKS" / "f" / "A.wav", m / "KICKS" / "f" / "\u00e9.wav")
+    nxt = _sounds(Path(str(m) + ".next"), {"f/A.wav": 1, "f/e\u0301.wav": 1}, "2000-01-03T00:00:00Z")
+    want = _files(nxt)
+    _swap_in(str(nxt), str(m))
     assert _files(m) == want
-    assert _files(Path(str(m) + ".prev")) == before
 
 
 @pytest.mark.needs_case_sensitive_tmp
-def test_a_name_changing_only_in_unicode_form_keeps_its_sound_on_a_disk_that_folds(env, folding):
-    """The new spelling matched the old file, which the clean-up then deleted as dropped."""
+@pytest.mark.parametrize("fam, name", [("Caf\u00e9", "e\u0301.wav"), ("Cafe\u0301", "\u00e9.wav")],
+                         ids=["file", "folder"])
+def test_a_name_changing_only_in_unicode_form_keeps_its_sound_on_a_disk_that_folds(
+        env, folding, fam, name):
+    """The new spelling matched the old one, which the clean-up then deleted as dropped."""
     from fourier.cli.build import _swap_in
     m = _master(env.master, files=(("KICKS", "Caf\u00e9", "\u00e9.wav"),))
-    folding(m / "KICKS" / "Caf\u00e9" / "\u00e9.wav", "e\u0301.wav")
-    folding(m / "KICKS" / "Caf\u00e9", "Cafe\u0301")
-    nxt = _master(Path(str(m) + ".next"), files=(("KICKS", "Cafe\u0301", "e\u0301.wav"),))
+    old = m / "KICKS" / "Caf\u00e9"
+    if fam == old.name:
+        folding(old / "\u00e9.wav", name)
+    else:
+        folding(old, fam)
+    nxt = _master(Path(str(m) + ".next"), files=(("KICKS", fam, name),))
     _swap_in(str(nxt), str(m))
-    assert os.listdir(m / "KICKS") == ["Cafe\u0301"]
-    assert os.listdir(m / "KICKS" / "Cafe\u0301") == ["e\u0301.wav"]
-    assert (m / "KICKS" / "Cafe\u0301" / "e\u0301.wav").read_bytes() == "KICKS/e\u0301.wav".encode()
+    assert os.listdir(m / "KICKS") == [fam] and os.listdir(m / "KICKS" / fam) == [name]
+    assert (m / "KICKS" / fam / name).read_bytes() == f"KICKS/{name}".encode()
 
 
 def test_two_names_that_differ_only_in_case_both_stay_on_a_disk_that_keeps_case(env):
