@@ -256,12 +256,6 @@ def _check_added(doc: dict, added: dict) -> None:
             raise TaxonomyError(f"{where}: already a category")
         if not isinstance(e, dict):
             raise TaxonomyError(f"{where}: a table of its settings")
-        if "presets" in e:
-            said = (e["presets"] or {}).get("breaks-acid") if isinstance(e["presets"], dict) else None
-            said = {True: "on", False: "off"}.get(said, said) if isinstance(said, bool) else said
-            raise TaxonomyError(f"{where}: `presets` is gone; delete it"
-                                + (f" and set `categories: {{{name}: {said}}}` for the same effect"
-                                   if said is not None else ""))
         bad = sorted(set(e) - set(ADDED_KEYS))
         if bad:
             raise TaxonomyError(f"{where}: unknown keys {bad} (known: {', '.join(ADDED_KEYS)})")

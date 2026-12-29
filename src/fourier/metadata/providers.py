@@ -5,39 +5,13 @@
   ableton   tags: Live's auto-tags (`fourier tools scan --only ableton`), extra category votes
 
 Sononym is required: `fourier tools scan` and `fourier build` stop without its database
-(cli/ingest.require_sononym). By default a build uses Sononym and Live when the library has
-their data. fourier.toml can name them instead, and the list must include sononym:
-
-    providers = ["sononym", "ableton"]      # or ["sononym"]: Live's tags left out
+(cli/ingest.require_sononym). A build uses Live's tags when the database holds them.
 """
 from __future__ import annotations
 
 from sqlalchemy import text
 
 SONONYM, ABLETON = "sononym", "ableton"
-CONFIGURABLE = (SONONYM, ABLETON)          # what fourier.toml's providers may name
-
-
-class ProviderError(RuntimeError):
-    pass
-
-
-def configured() -> list[str] | None:
-    """The names fourier.toml lists (`providers = [...]`), or None for automatic."""
-    from ..layers import _read, find_config
-    path = find_config()
-    names = _read(path).get("providers") if path else None
-    if names is None:
-        return None
-    if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
-        raise ProviderError(f"{path}: providers must be a list of names")
-    bad = [n for n in names if n not in CONFIGURABLE]
-    if bad:
-        raise ProviderError(f"{path}: unknown providers {', '.join(bad)} (known: {', '.join(CONFIGURABLE)})")
-    if SONONYM not in names:
-        raise ProviderError(f"{path}: providers must include sononym, as in providers = "
-                            f"[\"sononym\", \"ableton\"] (Sononym is required, Live optional)")
-    return names
 
 
 def has_data(session, name: str) -> bool:
@@ -50,28 +24,23 @@ _CACHE: dict = {}
 
 
 def names(session) -> tuple:
-    """The providers this database and config use, worked out once per process: sononym,
-    and ableton when fourier.toml names it or, with no `providers` key, when the database
-    holds Live's tags."""
+    """The providers this database gives, worked out once per process: sononym, and ableton
+    when it holds Live's tags."""
     key = str(session.get_bind().url)
     if key not in _CACHE:
-        listed = configured()
-        if listed is None:
-            listed = [SONONYM, *([ABLETON] if has_data(session, ABLETON) else [])]
-        _CACHE[key] = tuple(dict.fromkeys([SONONYM, *listed]))
+        _CACHE[key] = (SONONYM, ABLETON) if has_data(session, ABLETON) else (SONONYM,)
     return _CACHE[key]
 
 
 def live(session) -> bool:
-    """Live's tags are in use for this database and config."""
+    """Live's tags are in use for this database."""
     return ABLETON in names(session)
 
 
 def forget() -> None:
-    """Tests, or after changing the config: work it out again."""
+    """Tests, or after a scan: work it out again."""
     _CACHE.clear()
 
 
 def describe(session) -> str:
-    source = "auto" if configured() is None else "fourier.toml"
-    return f"providers: {', '.join(names(session))} [{source}]"
+    return f"providers: {', '.join(names(session))}"
