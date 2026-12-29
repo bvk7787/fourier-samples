@@ -259,29 +259,39 @@ def _smooth(x: np.ndarray, n: int) -> np.ndarray:
     return (c[n:] - c[:-n]) / n
 
 
-def _from_attack(x: np.ndarray) -> np.ndarray:
-    """x from 3 ms before it speaks, when that's late."""
+def attack(x: np.ndarray) -> int:
+    """The sample 3 ms before x speaks, or 0 when that isn't late."""
     w = _smooth(np.abs(x[:int(.3 * SR)]), 220)
     a = int(np.argmax(w > .3 * w.max())) - 132
-    if a <= 88:
+    return a if a > 88 else 0
+
+
+def _from_attack(x: np.ndarray) -> np.ndarray:
+    if not (a := attack(x)):
         return x
     x = x[a:].copy()
     x[:44] *= np.linspace(0, 1, 44)
     return x
 
 
+def _power(x: np.ndarray) -> np.ndarray:
+    """K-weighted power of each sample; of stereo, the mean of its sides, so a file with two equal
+    sides is as loud as either."""
+    return R.weighted(x) ** 2 if x.ndim == 1 else (R.weighted(x.T) ** 2).mean(axis=0)
+
+
 def loud(x: np.ndarray, shaped: bool = True) -> float:
     """K-weighted dB of x's loudest 200 ms, once a short decay has shaped it."""
     if shaped:
-        x = x * np.exp(-np.arange(len(x)) / SR / TAU)
-    c = np.cumsum(np.r_[0, np.r_[R.weighted(x), np.zeros(SR // 4)] ** 2])
+        x = (x.T * np.exp(-np.arange(len(x)) / SR / TAU)).T
+    c = np.cumsum(np.r_[0, np.r_[_power(x), np.zeros(SR // 4)]])
     n = SR // 5
     return float(10 * np.log10((c[n:] - c[:-n]).max() / n + 1e-12))
 
 
 def lufs(x: np.ndarray) -> float:
-    """Loudness of a mono loop played round, all of it (ITU-R BS.1770, gated)."""
-    c = np.cumsum(np.r_[0, R.weighted(np.tile(x, 3)) ** 2])
+    """Loudness of a loop played round, all of it (ITU-R BS.1770, gated)."""
+    c = np.cumsum(np.r_[0, _power(np.concatenate([x] * 3))])
     n, hop = int(.4 * SR), int(.1 * SR)
     p = (c[n::hop] - c[:-n:hop]) / n
     of = lambda q: -.691 + 10 * np.log10(q + 1e-12)     # noqa: E731

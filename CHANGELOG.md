@@ -13,6 +13,7 @@ change the CLI or the config).
 
 ### Added
 
+- **`fourier sets export`** writes frozen scenes and kits as folders of stereo, full-length WAVs for a sampler or a DAW, at the tempo, tuning and balance they were chosen with. [Usage](docs/usage.md#frozen-sets)
 - **Frozen sets.** `fourier sets freeze` copies every sound your Squid scenes or Samples II kits use into a folder of its own, with your list or recipe and each sound's hash, library file and release. `frozen: my-scenes/v1` renders it without the release or the library. `fourier sets update` makes the next version and shows what changes. [Usage](docs/usage.md#frozen-sets)
 - **A Squid Salmple bank set can be your own list of scenes.** A template with `list: squid_scenes.yaml` writes a bank for each scene, with the sounds you name, from the release you name. Breaks are stretched to the bar, sounds are leveled by kind and held voices loop while the gate is high. [Usage](docs/usage.md#the-squid-salmple)
 - **`fourier diff OLD NEW --record` says why each sound changed.** A sound stays unless changing it has a clear benefit: you rated, held or decided it, it was misfiled, broken or a copy, or the new one fills a gap. The rest are listed to put back, and more than 5 in a category fails. [Curation](docs/curation.md#why-a-sound-changed)

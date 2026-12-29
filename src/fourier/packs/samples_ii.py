@@ -365,8 +365,13 @@ def build_kit(name: str, kit: dict, roots, dest: Path, rec: dict | None = None):
 
 def build_frozen(name: str, kit: dict, held: frozen.FrozenSet, dest: Path) -> list[str]:
     """One kit of a frozen set's files into dest, from its own takes. Returns notes."""
-    return _write_kit({p: _known(kit, p, [Take(str(held.sound(t))) for t in rec["takes"]], rec["side"])
-                       for p, rec in ((p, held.doc["kits"][name][p]) for p in PIECES)}, dest)
+    return _write_kit(frozen_takes(name, kit, held), dest)
+
+
+def frozen_takes(name: str, kit: dict, held: frozen.FrozenSet) -> dict[str, list[Take]]:
+    """The takes of one kit of a frozen set, read and shaped."""
+    return {p: _known(kit, p, [Take(str(held.sound(t))) for t in rec["takes"]], rec["side"])
+            for p, rec in ((p, held.doc["kits"][name][p]) for p in PIECES)}
 
 
 def _write_kit(sets: dict[str, list[Take]], dest: Path) -> list[str]:

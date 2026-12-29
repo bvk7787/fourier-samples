@@ -55,6 +55,9 @@ class Take:
     at: float = 0.0             # seconds into it
     length: float | None = None     # seconds; None: the whole file
     audio: np.ndarray = field(default_factory=lambda: np.zeros(0), repr=False)
+    start: int = 0              # where audio starts in what was read, in samples at SR
+    shape: np.ndarray = field(default_factory=lambda: np.zeros(0), repr=False)
+    #                             the gain of every sample since: fades, damping, even_out
 
     @property
     def label(self) -> str:
@@ -174,7 +177,9 @@ def find_hits(path: str, piece: str, within: float = 6, time=(0, 9e9), spacing=(
     return out
 
 
-def _trim(m, piece: str):
+def _trim(m, piece: str) -> tuple[np.ndarray, int, np.ndarray]:
+    """(the hit, where it starts in m, the gain of each of its samples)."""
+    whole = len(m)
     e = np.abs(m)
     if e[: int(.15 * SR)].max() < .1 * e.max():             # silence or room noise before the hit
         m = m[max(0, int(np.argmax(e > .1 * e.max())) - 88):]
@@ -182,6 +187,7 @@ def _trim(m, piece: str):
     peak = int(np.argmax(e[: int(.15 * SR)]))
     first = int(np.where(e[: peak + 1] > .1 * e[peak])[0][0])
     m = m[max(0, first - 44):].copy()                       # 1 ms before the hit
+    start = whole - len(m)
     q = _envelope(m, .05)
     p = int(np.argmax(q))
     below = np.where(q[p:] < q[p] - 50)[0]
@@ -190,9 +196,11 @@ def _trim(m, piece: str):
     m = m[:end]
     fade = FADE_S.get(piece, .6 if end < full else .25)     # a cymbal cut while it rings: longer
     n = min(int(fade * SR), end // 2)
-    m[-n:] *= .5 + .5 * np.cos(np.linspace(0, np.pi, n))
-    m[:22] *= np.linspace(0, 1, 22)
-    return m
+    shape = np.ones(end)
+    for y in (m, shape):
+        y[-n:] *= .5 + .5 * np.cos(np.linspace(0, np.pi, n))
+        y[:22] *= np.linspace(0, 1, 22)
+    return m, start, shape
 
 
 def load(takes: list[Take], piece: str, side: int | None | str = "measure"
@@ -231,7 +239,7 @@ def load(takes: list[Take], piece: str, side: int | None | str = "measure"
         if np.abs(m).max() < SILENT:
             said.append(f"{t.label}: silent on the side its set is read from")
             continue
-        t.audio = _trim(m, piece)
+        t.audio, t.start, t.shape = _trim(m, piece)
         takes.append(t)
     return None if side is None else int(side), said
 
@@ -327,21 +335,22 @@ def even_out(takes: list[Take]) -> None:
     """Turn every take up to the loudest one's level."""
     top = max((level(t.audio) for t in takes), default=0.0)
     for t in takes:
-        t.audio = t.audio * 10 ** ((top - level(t.audio)) / 20)
+        g = 10 ** ((top - level(t.audio)) / 20)
+        t.audio, t.shape = t.audio * g, t.shape * g
 
 
-def damp(m, limit: float, target: float):
-    """A drum that rings past limit, shortened to target with a smooth decay from 40 ms after
-    the hit, like a pillow in a kick."""
+def damping(m, limit: float, target: float):
+    """The gain that shortens a drum that rings past limit to target, with a smooth decay from
+    40 ms after the hit, like a pillow in a kick; None for one that doesn't."""
     if ring(m) <= limit:
-        return m
+        return None
     t = np.maximum(np.arange(len(m)) - int(.04 * SR), 0) / SR
-    y = m
+    g = np.ones(len(m))
     for rate in range(10, 500, 5):
-        y = m * 10 ** (-rate * t / 20)
-        if ring(y) <= target:
+        g = 10 ** (-rate * t / 20)
+        if ring(m * g) <= target:
             break
-    return y
+    return g
 
 
 def shorten(takes: list[Take], piece: str, snare_rules: bool = True) -> int:
@@ -355,9 +364,10 @@ def shorten(takes: list[Take], piece: str, snare_rules: bool = True) -> int:
         most = target
     n = 0
     for t in takes:
-        y = damp(t.audio, most, target)
-        n += y is not t.audio
-        t.audio = y
+        g = damping(t.audio, most, target)
+        if g is not None:
+            t.audio, t.shape = t.audio * g, t.shape * g
+            n += 1
     return n
 
 

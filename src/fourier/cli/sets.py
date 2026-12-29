@@ -83,6 +83,19 @@ def freeze_cmd(name, device_id, source):
     _say(f"To render it, put this line at the top of {path}:\n  frozen: {made.label}")
 
 
+@sets_cmd.command("export", short_help="Write sets as folders of WAVs for a sampler or a DAW.")
+@click.argument("out", type=click.Path(file_okay=False))
+@click.argument("versions", nargs=-1, required=True, metavar="NAME/vN...")
+@click.option("--for", "device_id", default=None, metavar="DEVICE",
+              help="A device from `fourier devices list`: its sample rate and bit depth. Without it, 24-bit at each file's own rate, for a DAW")
+@click.option("--only", multiple=True, metavar="SCENE|KIT", help="Just this scene or kit (repeat for more)")
+def export_cmd(out, versions, device_id, only):
+    """Write frozen sets into OUT/Fourier-Sets: SCENES/<BPM> <NAME>/ and KITS/<NAME>/, stereo and
+    full length, each file named by its part first. Replaces an earlier export in OUT."""
+    from ..packs import set_export as E
+    E.export(list(versions), out, DeviceLoader().load(device_id) if device_id else None, only, _say)
+
+
 @sets_cmd.command("update", short_help="Make a set's next version and show what changes.")
 @click.argument("name")
 @click.option("--dry-run", is_flag=True, default=False, help="Show what would change, and write nothing")

@@ -16,7 +16,7 @@ from fourier.cli import releases as R
 TOP = {"setup", "demo", "doctor", "build", "render", "sync", "sets", "publish", "releases", "open", "why", "verify",
        "diff", "config", "devices", "review", "tools"}
 SUBGROUPS = {
-    "sets": {"list", "check", "freeze", "update"},
+    "sets": {"list", "check", "freeze", "update", "export"},
     "tools": {"scan", "analyze", "audit", "db-stats", "squid-check"},
     "config": {"show", "edit", "explain"},
     "devices": {"list", "show"},

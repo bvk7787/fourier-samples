@@ -435,6 +435,13 @@ frozen: my-scenes/v1
   library. Change the `frozen` line to use v2. v1 stays as it was.
 - **When Fourier's own processing changes** the same files can render differently. The render warns
   you and names the scenes or kits.
+- **For a sampler or a DAW:** `fourier sets export OUT my-scenes/v1 my-kits/v1` writes
+  `OUT/Fourier-Sets/SCENES/174 HARBOR/` and `OUT/Fourier-Sets/KITS/DUSTY/`, the part first in each
+  file's name (`BASS_low.wav`), with a number when there are several. The files are stereo and full
+  length where the Squid's and the Samples II's are short and mono, at the same tempo, tuning and
+  balance. They're 24-bit at each file's own rate, or what a device plays with `--for m8_tracker`.
+  An export replaces the one already in `OUT`, so name every set you want each time. `versions.txt`
+  names the versions, and a Fourier release never changes them.
 - `fourier sets list` shows your sets, and `fourier sets check` checks every sound's hash. Back up
   `~/.fourier/sets`: it's the only copy.
 
