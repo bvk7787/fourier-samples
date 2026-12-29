@@ -20,6 +20,9 @@ device. What a scene or kit does to a sound stays:
           the same stretch, the two sides averaged
   shape   a kit's takes start on the hit, with the fades and damping the kit was chosen with
 
+`fourier sync` copies the export beside a device's render, `<renders>/<device>-sets`, onto the card
+with it (beside, to_load).
+
 One trim for all the scenes, and one for all the kits, brings the highest peak to PEAK_DB, so
 nothing clips, nothing is limited, and two scenes still sit at one level.
 """
@@ -42,6 +45,7 @@ import yaml
 from scipy.signal import resample, resample_poly
 
 from ..devices.exporter import _sanitize_filename, _tpdf_dither
+from ..digest import md5_file
 from ..guards import check_output_place
 from . import frozen as F
 from . import samples_ii as S
@@ -49,6 +53,7 @@ from . import squid_list as Q
 from . import take_rules as R
 
 FOLDER, VERSION = "Fourier-Sets", "version.txt"
+STAGE = ".export-"          # an export's own folder until it's whole
 TOPS = {F.SCENES: "SCENES", F.KITS: "KITS"}
 PEAK_DB = -1.0
 STEM = 60                       # characters of a sound's own name
@@ -180,6 +185,11 @@ def _aside(top: Path) -> Path:
     return top.with_name(f".{top.name}-old")
 
 
+def _unfinished(base: Path) -> list[Path]:
+    """What a killed export left in base: a set moved aside, or the folder it was writing in."""
+    return [p for top in TOPS.values() if (p := _aside(base / top)).exists()] + sorted(base.glob(f"{STAGE}*"))
+
+
 def _settle(top: Path) -> None:
     """Finish what a killed export left: the old folder goes back when there's no new one."""
     old = _aside(top)
@@ -209,6 +219,76 @@ def _label(top: Path) -> tuple[str, bool] | None:
         return None
     m = re.fullmatch(r"([^/\s]+/v\d+)( \(part\))?", (top / VERSION).read_text(errors="replace").strip())
     return (m[1], not m[2]) if m else None
+
+
+# --- onto a card (cli/releases.py, sync) -----------------------------------------------------
+
+def beside(out) -> Path:
+    """Where the export for the device rendered in out is looked for: <out>-sets/Fourier-Sets."""
+    return Path(os.path.abspath(out) + "-sets") / FOLDER
+
+
+def to_load(base: Path) -> tuple[dict[str, list], list[str], list[str]]:
+    """The files of an export, {name: [size, md5]} as a render's marker has them, the sets they
+    are ("my-kits/v1 (part)" for an --only one) and what couldn't be checked. Raises FrozenError
+    for an export that didn't finish, a folder that isn't one, or another version than your list
+    or recipe is frozen to."""
+    if _unfinished(base):
+        raise F.FrozenError(f"an export into {base} didn't finish: export again")
+    files: dict[str, list] = {}
+    labels, notes = [], []
+    now, unread = _frozen_to()
+    for kind, top in TOPS.items():
+        d = base / top
+        if not os.path.lexists(d):
+            continue
+        if not (got := _label(d)):
+            raise F.FrozenError(f"{d} isn't an export of a set: move it aside, then export yours")
+        name = got[0].split("/")[0]
+        if now.get(name, got[0]) != got[0]:
+            raise F.FrozenError(f"{d} has {got[0]}, and yours is frozen to {now[name]}: export that")
+        if kind in unread:
+            notes.append(f"Can't tell which version of your {kind} you use now ({unread[kind]}), so {got[0]} "
+                         f"goes as it was exported.")
+        labels.append(got[0] + ("" if got[1] else " (part)"))
+        for p in sorted(d.rglob("*")):
+            rel = p.relative_to(base)
+            if p.is_file() and not any(x.startswith(".") for x in rel.parts):
+                files[rel.as_posix()] = [p.stat().st_size, md5_file(p)]
+    return files, labels, notes
+
+
+def pins() -> list[str]:
+    """What to export, one set of a kind at most: the versions your list and recipe are frozen
+    to, else the newest of the only set you have."""
+    now, _unread = _frozen_to()
+    out: dict[str, str] = {}
+    for pin in [*now.values(), *(f"{n}/v{F.versions(n)[-1]}" for n in F.names() if n not in now)]:
+        try:
+            kind = F.open_set(pin).doc["kind"]
+        except F.FrozenError:
+            continue
+        if kind in out and pin not in now.values():
+            if out[kind] not in now.values():
+                out[kind] = ""                  # two, and nothing says which
+        else:
+            out.setdefault(kind, pin)
+    return [p for p in out.values() if p]
+
+
+def _frozen_to() -> tuple[dict[str, str], dict[str, str]]:
+    """{set name: the version your list of scenes or your recipe is frozen to}, and {kind: why}
+    for a list or recipe that can't be read."""
+    from .squid import load_templates
+    out: dict[str, str] = {}
+    unread: dict[str, str] = {}
+    for kind, read in ((F.SCENES, lambda: [t.listed["frozen"] for t in load_templates() if t.listed]),
+                       (F.KITS, lambda: [F.pinned(p, F.KITS)[0] for p in S.recipe_places() if p.is_file()][:1])):
+        try:
+            out.update({held.doc["name"]: held.label for held in read() if held})
+        except Exception as e:                  # a file of yours, of any shape
+            unread[kind] = str(e).rstrip(".")
+    return out, unread
 
 
 def _plan(sets: list, base: Path, only, remove) -> dict[str, str]:
@@ -256,7 +336,9 @@ def export(pins: list[str], out, device=None, only=(), remove=(), log=print) -> 
     out_of = _plan(sets, base, only, remove)
     asked, there = set(only), set()
     base.mkdir(parents=True, exist_ok=True)
-    stage = Path(tempfile.mkdtemp(prefix=".export-", dir=base))
+    for left in _unfinished(base):              # (sets export holds the folder: none is running)
+        shutil.rmtree(left, ignore_errors=True)
+    stage = Path(tempfile.mkdtemp(prefix=STAGE, dir=base))
     done: dict = {}
     try:
         for held in sets:

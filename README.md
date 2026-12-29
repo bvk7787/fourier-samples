@@ -116,7 +116,7 @@ a library folder. What it writes:
 | Releases and device path locks | `~/Music/Fourier` | `[output] publish` |
 | The CLAP model | `~/.cache/huggingface` | `$HF_HOME` |
 | Run locks: one writing run at a time per output folder | `/tmp/fourier-runs-<uid>` | nothing: all your runs share them |
-| A card's folder | `/Samples/Fourier` on the M8's card; `Pool/Fourier` and the bank sets a sync made under `/ALM022` on the Squid's stick | the device profile |
+| A card's folder | `/Samples/Fourier` on the M8's card, with your frozen sets in `/Samples/Fourier-Sets`; `Pool/Fourier` and the bank sets a sync made under `/ALM022` on the Squid's stick | the device profile |
 
 - **Nothing is replaced until it passes.** A build goes into `<master>.next` and replaces the
   master only when every category built and `fourier verify` passed: outcome checks on the
