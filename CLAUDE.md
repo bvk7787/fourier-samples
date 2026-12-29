@@ -62,7 +62,7 @@ step in `homes.py` (`_STEP_OF`) that records itself with `say`, under its own id
 | `src/fourier/packs/curate/` | Curation, one module per stage: notes, audio, fetch, reach, guards, homes, families, copies, sticky, gate, taste, category, parallel. |
 | `src/fourier/metadata/` | The providers (sononym, ableton), name words (`names.py`), the resolver and the rows curation reads. |
 | `src/fourier/ingest/`, `analysis/`, `db/`, `devices/` | The scan (and `ingest/survey.py`, the file count doctor makes), the analysis, the database and its migrations, device profiles and export. For the Squid Salmple: `devices/squid_facts.py` holds its stick layout and counts, `devices/squid_meta.py` reads and writes its `busy` chunk, A/B-tested against SquidManager, `devices/squid_check.py` models its loader, `packs/squid.py` writes its bank sets and `packs/squid_scenes.py` picks its scenes and keeps them in the scenes lock. |
-| `src/fourier/settings.py`, `layers.py`, `knobs.py`, `places.py`, `platforms.py`, `digest.py` | Settings, config layers, knobs, paths, OS differences, a file's md5. |
+| `src/fourier/settings.py`, `layers.py`, `knobs.py`, `places.py`, `platforms.py`, `digest.py` | Settings, config layers, name lengths per device, paths, OS differences, a file's md5. |
 | `src/fourier/guards.py`, `card.py`, `cardrecord.py`, `syncplan.py` | The guards on commands that delete or replace files. `guards.py`: Fourier's own places and the master, output and release checks (curation's gates are `packs/curate/guards.py`). `card.py`: a card's names, the folders a profile owns there and the checks before a sync writes. `cardrecord.py`: what earlier syncs wrote on a card. `syncplan.py`: `plan_sync`'s named steps sort each file into a `SyncPlan` by `Outcome`, and `record_sync` records it. `safety.py` re-exports them all under the old name; a test patches a name where the code looks it up. |
 | `config/` | `taxonomy.yaml`, `devices/`, `providers/`, `squid_templates.yaml` (a user's own in `~/.config/fourier` comes first). |
 | `tests/`, `tests/golden/` | The suite, with `helpers.py` for code only tests need; the synthetic build and its golden. |
@@ -77,10 +77,9 @@ step in `homes.py` (`_STEP_OF`) that records itself with `say`, under its own id
   the real one safely. A second home with the real config would write the real master,
   renders and releases: its build, render, sync or publish stops at once while a real run
   holds them (`homelock.py`), and replaces them when none does.
-- **Six knobs and library rules.** `settings.SETTABLE` lists every setting: the knobs
-  (`knobs.py`: devices, categories, tempo, size, vendors, sources), the library rules an overlay's
-  `advanced:` sets, and `add_categories`. Each is `NAME = _setting("NAME", default, "what it
-  does")` in `curate_config` or `sets`, and `fourier config explain` prints that line; every
+- **`devices` and library rules.** `settings.SETTABLE` lists every setting: the name lengths
+  `devices` sizes (`knobs.py`), the library rules an overlay's `advanced:` sets, and
+  `add_categories`. Each is `NAME = _setting("NAME", default, "what it does")` in `curate_config` or `sets`, and `fourier config explain` prints that line; every
   other value is a plain constant. Layers resolve as defaults <
   overlay < `fourier.toml`, and any other name stops with one line. `layers.RETIRED` holds gone
   settings a real config may still have; they load with one warning or stop with one line.

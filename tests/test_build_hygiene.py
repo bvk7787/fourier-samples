@@ -92,7 +92,6 @@ def test_a_parallel_build_prints_each_categorys_lines_and_failed_exports(monkeyp
     monkeypatch.setattr(parallel, "compute_homes", lambda *a: ({}, {}, {}))
     monkeypatch.setattr(parallel, "_dedupe_across", lambda *a, **k: 0)
     monkeypatch.setattr(parallel, "merge_manifest", lambda *a: None)
-    monkeypatch.setattr(parallel, "POOL_SURPLUS", False)
     monkeypatch.setattr(parallel, "_prompt_vectors", lambda *a, **k: {})   # no CLAP model in tests
     monkeypatch.setattr(parallel, "prepare_prompts", lambda log=print: 0)
 

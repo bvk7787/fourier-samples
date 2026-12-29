@@ -624,7 +624,7 @@ def name_families(clusters, category, cfg, Zp, phrases, clap_z=CLAP_Z,
 
 
 def family_cap() -> int | None:
-    """FAMILY_NAME_MAX when a device's path limit (the devices knob) set it under what a
+    """FAMILY_NAME_MAX when a device's path limit (`devices`) set it under what a
     name reaches on its own (NAME_MAX_CHARS + 4: a trait added to tell siblings apart), else
     None, and names are built exactly as without a device."""
     from .curate_config import FAMILY_NAME_MAX

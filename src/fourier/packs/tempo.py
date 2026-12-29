@@ -1,7 +1,7 @@
 """Loop tempo: the tempo a loop is filed at, and the silence it's judged by.
 
 _resolve_tempo reads a loop's tempo from its filename, its folder or the analysis, kept only
-when the loop is whole bars at it (_bar_fit); _fold_tempo folds it into TEMPO_FOLD_RANGE when
+when the loop is whole bars at it (_bar_fit); _fold_tempo folds it into TEMPO_FOLD when
 that keeps whole beats. The loop silence checks (_quiet_ends, _mostly_silent) live here too.
 """
 from __future__ import annotations
@@ -9,7 +9,7 @@ from __future__ import annotations
 import os
 import re
 
-from .curate_config import TEMPO_FOLD_RANGE, BPM_NAME_RE, BPM_KEY_NAME_RE
+from .curate_config import BPM_NAME_RE, BPM_KEY_NAME_RE
 from .loopread import LOOP_QUIET_DB as LOOP_QUIET_DB, length_tempo, look   # (curate/audio.py reads the level here)
 from .limits import NAME_TEMPO_TOL_MS   # (verify's too)
 from ..places import library_rel
@@ -365,10 +365,3 @@ def _fold_tempo(bpm, window):
     return t
 
 
-def _fold_in_range(bpm, folded):
-    """The folded tempo, or the loop's own when the fold would leave the style's tempo range
-    (TEMPO_FOLD_RANGE, set by the tempo knob for a range narrower than its top octave; None:
-    every fold stands)."""
-    if TEMPO_FOLD_RANGE and bpm and folded and not (TEMPO_FOLD_RANGE[0] <= folded <= TEMPO_FOLD_RANGE[1]):
-        return bpm
-    return folded

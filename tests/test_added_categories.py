@@ -79,30 +79,10 @@ def resolve(tmp_path, monkeypatch):
     return run
 
 
-def test_an_overlay_adds_a_category_the_later_knobs_see(resolve):
-    r = resolve('overlay = "mine.yaml"\ncategories = { FIELD = 2 }\n')
+def test_an_overlay_adds_a_category(resolve):
+    r = resolve('overlay = "mine.yaml"\n')
     assert r.values["curate_config.ADDED_CATEGORIES"] == {"FIELD": FIELD}
     assert r.sources["curate_config.ADDED_CATEGORIES"] == "overlay:mine (add_categories)"
-    assert r.values["curate_config.BUDGETS"]["FIELD"] == 80                 # its budget, weighted
-    r = resolve('overlay = "mine.yaml"\nsize = "3GB"\ncategories = { FIELD = "off" }\n')
-    b, b0 = r.values["curate_config.BUDGETS"], layers.defaults()["curate_config.BUDGETS"]
-    assert r.values["curate_config.CATEGORIES_OFF"] == {"FIELD"}
-    assert sum(v for c, v in b.items() if c != "FIELD") < sum(b0.values()) and b["FIELD"] == 40
-    with pytest.raises(ConfigError, match="not a category"):
-        resolve('categories = { FIELD = "off" }\n')                        # not without the overlay
-
-
-def test_the_categories_knob_turns_it_off(resolve, tmp_path):
-    """The overlay's own categories knob sees the category it adds; fourier.toml's wins."""
-    assert "curate_config.CATEGORIES_OFF" not in resolve('overlay = "mine.yaml"\n').values
-    import yaml
-    (tmp_path / "mine.yaml").write_text(yaml.safe_dump(
-        {"add_categories": {"FIELD": FIELD}, "categories": {"FIELD": "off"}}))
-    r = resolve('overlay = "mine.yaml"\n')
-    assert r.values["curate_config.CATEGORIES_OFF"] == {"FIELD"}
-    assert r.sources["curate_config.CATEGORIES_OFF"] == "overlay:mine (categories)"
-    r = resolve('overlay = "mine.yaml"\ncategories = { FIELD = "on" }\n')
-    assert r.values["curate_config.CATEGORIES_OFF"] == set()
 
 
 def test_a_bad_entry_is_a_config_error(resolve, tmp_path):

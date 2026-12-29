@@ -156,15 +156,6 @@ def _config_env_stays_put():
             os.environ[k] = v
 
 
-@pytest.fixture(autouse=True)
-def _fresh_vendor_layouts():
-    """The library layouts vendors = "auto" detected (packs/vendors.py) are kept per process:
-    forget them before every test, so one test's library never decides another's vendors."""
-    from fourier.packs import vendors
-    vendors.forget()
-    yield
-
-
 # A test that makes a FAT or exFAT card out of the temp disk (names a card folds kept apart, or
 # a link under another spelling) runs only where the temp disk keeps those names apart: Linux,
 # not a Mac's APFS. A module whose card is a real volume sets CARD_NOT_TMP (test_real_card.py).

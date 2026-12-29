@@ -57,7 +57,7 @@ paths:
 | `paths.pool_family_max` | the most files a family folder keeps in the device's folder: `{default: 24, DRUMLOOPS: null}` caps every family at 24, but for breaks. A family keeps its locked files, then the ones rated Keep, then its packs' files in turn. Unset, no cap. On a profile with bank sets, the rest still feed the banks |
 | `paths.pool_prepare` | sounds fitted to the device as they're rendered, by category. `tuned`: only the ones the build tuned to C. `note`: none over `audio.max_duration_s`, a known note tuned to C (a loop keeps its speed). `clip`: the longest stretch that fits and is at least half sound, with short fades. `loop`: a steady stretch crossfaded to loop, a known note tuned to C; one that decays too far stays out. `table`: each library folder's single cycles as one wavetable of 64 at C, a marker each (`WAVES` only). The master stays as it is. For a mono, 16-bit, 44.1 kHz device, and not for a category that self-filling bank sets draw on |
 | `paths.lowercase_names` | `true` puts family folders and file names in lower case (category folders keep theirs), for a device that lists a folder in an order case could change |
-| `storage_mb` | warns when a render is bigger; `size = "auto"` fits the master to it |
+| `storage_mb` | warns when a render is bigger |
 
 **A device not in `devices`.** A family folder holding a path over the limit gets one shorter
 name, cut in the middle and sized from its longest path, and each file is then cut as much as it
