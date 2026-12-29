@@ -11,21 +11,41 @@ the better one first. A guess gets 50%. It asks twice:
 
 It reads what it's given and changes nothing. No build calls it: a recipe that wins here has earned
 a blind test on new ratings, not a say in the picks.
+
+That test is a contest between the master as it stands and what a sealed model (packs/models.py) would
+change in it. In each category, the best-scored sounds the build left out only for want of room or for
+their vendor's or pack's share meet the worst-scored picks you haven't rated. `start` fixes the model,
+the categories and the sounds that may be asked about. `draw` makes a blind list, a block of 24 and 3
+random picks. `report` reads your answers and applies a rule that was fixed before the first of them
+(`decide`). A win changes no pick.
 """
 from __future__ import annotations
 
+import json
+import random
+from collections import Counter
 from collections.abc import Callable
 from typing import NamedTuple
 
 import numpy as np
 
+from .. import places
+from . import answers, manifests, models, vendors, why_log
 from .curate import taste
-from .curate.families import _limit_threads
+from .curate.copies import CATEGORY_COPY_COS, _copies_within, _copy_vectors
+from .curate.families import NEAR_DUP_COS, _limit_threads
+from .state import Unreadable
 
 FOLDS, DEALS = 10, 5        # packs are dealt into FOLDS groups, DEALS times over, and the scores averaged
 FIRST = 300                 # ratings on earlier lists before a later one is scored
 FEWEST = 40                 # rated sounds a category needs for a line of its own
 DRAWS = 300                 # times the packs are drawn again for a range
+
+BENCHED = "over_budget", "vendor_capped", "pack_capped"     # left out for room or a share, past every other check
+ROUND = 0.04                # the share of a category a round changes: a contest's sounds are drawn from twice that
+SIDE, EXTRA = 12, 3         # a block's sounds from each side, and its random picks, which don't count
+CHECK, MOST = 24, 72        # sounds a side at the first check, and at the last
+AHEAD = 2.4                 # standard errors the challenger's side must lead by: equal sides pass under 5% of the time
 
 
 class Answers(NamedTuple):
@@ -147,3 +167,203 @@ def replay(answers: Answers, champion: Recipe = chance_recipe, challenger: Recip
                 if rows.sum() >= FEWEST:
                     results.append(_compare(view, str(c), seen.at(rows), [s[rows] for s in scores]))
     return results
+
+
+# ---- the blind contest ----------------------------------------------------------------------------------------
+def decide(ins, outs) -> str:
+    """win, lose or "" (not yet), from the stars of the sounds that would come in and of the picks that would
+    go, in the order they were asked, 1 for a sound of the wrong kind. It's checked after every block from CHECK a side on."""
+    a, b = np.asarray(ins, float), np.asarray(outs, float)
+    for n in range(CHECK, min(len(a), len(b), MOST) + 1, SIDE):
+        x, y = a[:n], b[:n]
+        lead, error = x.mean() - y.mean(), np.sqrt((x.var(ddof=1) + y.var(ddof=1)) / n)
+        if lead <= 0:
+            return "lose"
+        if lead >= AHEAD * error and (x < 3).sum() <= (y < 3).sum():
+            return "win"
+    return "lose" if min(len(a), len(b)) >= MOST else ""
+
+
+def _pack(path) -> str:
+    vendors.ensure()
+    return vendors.pack_key(path) or path
+
+
+def _log() -> list[dict]:
+    """Every line of your answers, the listening apps' newest among them."""
+    told = answers.take_in()
+    if told["waiting"] or told["unread"]:
+        raise Unreadable("some of your answers aren't in the log yet: `fourier review log` names them")
+    return answers.check()
+
+
+class _Heard:
+    """The sounds you've said anything about, and any others added since: what a blind list can't hold a copy of."""
+
+    def __init__(self, rows, paths):
+        """paths: every sound that may be asked about."""
+        on = [r["on"] for r in rows if "path" in r["on"]]
+        self.sounds, self.paths = {o["sound"] for o in on}, {o["path"]: None for o in on}
+        self.files, self.vectors, self.audio = answers.Files(), _copy_vectors([*self.paths, *paths]), {}
+
+    def new(self, path) -> str | None:
+        """The sound's hash, or None: it's one of these, a byte copy, a near copy or another cut of one, or it can't be compared."""
+        got = self.files.hashed(path) if path not in self.paths and path in self.vectors else None
+        if not got or got[0] in self.sounds:
+            return None
+        v, others = self.vectors[path][1], [p for p in self.paths if p in self.vectors]
+        if others:
+            alike = np.stack([self.vectors[p][1] for p in others]) @ v
+            close = [path, *(others[i] for i in np.flatnonzero(alike >= CATEGORY_COPY_COS))]
+            if alike.max() > NEAR_DUP_COS or _copies_within(close, np.stack([self.vectors[p][1] for p in close]), new={0}, sigs=self.audio):
+                return None
+        return got[0]
+
+    def add(self, path) -> None:
+        self.paths[path] = None
+
+    def first(self, paths, n) -> list[str]:
+        """The first n of these that are new, none a copy of one before it."""
+        out: list[str] = []
+        for p in paths:
+            if len(out) < n and self.new(p):
+                out.append(p)
+                self.add(p)
+        return out
+
+
+def start(contest: str, model: str, categories: list[str]) -> None:
+    """Seal what the contest is about: the model, the categories, and for each the sounds that may be asked about."""
+    from sqlalchemy import select
+
+    from ..db.models import Sample
+    from ..db.session import session_scope
+    recipe = model.rsplit(".", 1)[0]
+    if any(r["act"] == "contest" and r["model"].rsplit(".", 1)[0] == recipe for r in models.registry()):
+        raise ValueError(f"{recipe} has had its contest. Another try is another chance to win by luck: bring a new recipe")
+    scores, rows, master = models.scores(model), _log(), places.master_dir()
+    if not why_log.read_routes(master):
+        raise Unreadable(f"the reasons kept for {master} aren't from the build that made it")
+    picks = {c: [e["src"] for e in d["entries"]] for c, d in manifests.read(master)["categories"].items()}
+    held = {p for ps in picks.values() for p in ps}
+    out = {c: (why_log.read(master, c) or {}).get("out") or {} for c in categories}
+    ids = {int(i) for o in out.values() for why in BENCHED for i in o.get(why, ())}
+    with session_scope() as s:
+        path_of = {i: p for i, p in s.execute(select(Sample.id, Sample.path)) if i in ids or p in held}
+    id_of = {p: i for i, p in path_of.items()}
+
+    def ranked(paths, category, best):
+        known = [(scores[k], p) for p in paths if (k := (id_of.get(p, -1), category)) in scores]
+        return [p for _s, p in sorted(known, key=lambda x: (-x[0] if best else x[0], x[1]))]
+    pools, heard = {}, _Heard(rows, path_of.values())
+    with _limit_threads():
+        for c in categories:
+            n = 2 * max(1, round(ROUND * len(picks[c])))
+            left = {path_of[int(i)] for why in BENCHED for i in out[c].get(why, ()) if int(i) in path_of} - held
+            go = heard.first(ranked(picks[c], c, best=False), n)
+            for p in picks[c]:              # (what comes in can't be a copy of any pick, either)
+                heard.add(p)
+            pools[c] = {"in": heard.first(ranked(left, c, best=True), n), "out": go}
+            if short := [f"{len(ps)} {side}" for side, ps in pools[c].items() if len(ps) < n]:
+                raise ValueError(f"{c} needs {n} sounds a side to draw from, and has {', '.join(short)}")
+    heard.files.save()
+    some = random.Random(contest).sample(sorted((c, p) for c, ps in picks.items() for p in ps), min(len(held), 40 * EXTRA))
+    models.seal("contest", f"contests/{contest}", {"contest.json": json.dumps({"pools": pools, "random": some}, ensure_ascii=False).encode()}, model=model)
+
+
+def _blocks(contest) -> list[tuple[dict, list[dict]]]:
+    """(the registry's line, the sounds) of each block so far. Unreadable if the contest, its model or a block has changed."""
+    models.check(models.check(f"contests/{contest}")["model"])
+    names = [r["id"] for r in models.registry() if r["act"] == "block" and r["contest"] == contest]
+    return [(models.check(n), json.loads(models.read(n, "block.json"))) for n in names]
+
+
+def draw(contest: str) -> tuple[str, list[tuple[str, str]]]:
+    """Seal the next block and return its list: (the id to queue it under, [(library file, category)] in the order to hear them).
+    Two blocks can wait at once. After that, a block is drawn only when the ones before it leave the contest open."""
+    so_far, rows = _blocks(contest), _log()
+    if len(so_far) * SIDE >= CHECK and ((r := report(contest)).says or r.waiting):
+        raise ValueError(f"no block to draw: {r.says or f'{r.waiting} sounds of the last ones wait for your answer'}")
+    doc = json.loads(models.read(f"contests/{contest}", "contest.json"))
+    name = f"{contest}-{len(so_far) + 1}"
+    rng, asked = random.Random(name), [x for _row, sounds in so_far for x in sounds]
+    heard = _Heard(rows, [*(p for c in doc["pools"].values() for side in c.values() for p in side), *(p for _c, p in doc["random"]),
+                          *(x["path"] for x in asked)])
+    for x in asked:
+        heard.add(x["path"])
+        heard.sounds.add(x["sound"])
+    turns = Counter(x["category"] for x in asked if x["side"] == "in")
+    in_blocks = Counter(k for _row, sounds in so_far for k in {_pack(x["path"]) for x in sounds if x["side"] != "random"})
+    here: dict = {"in": set(), "out": set()}
+    left = {c: {side: rng.sample(ps, len(ps)) for side, ps in pool.items()} for c, pool in doc["pools"].items()}
+    block: list[dict] = []
+
+    def take(c, side):
+        for p in left[c][side]:
+            k = _pack(p)
+            if k not in here[side] and in_blocks[k] < 2 and (sound := heard.new(p)):
+                return {"path": p, "sound": sound, "category": c, "side": side}
+        return None
+    with _limit_threads():
+        order = rng.sample(sorted(left), len(left))
+        while len(block) < 2 * SIDE:
+            if not order:
+                raise ValueError(f"{contest}: the sounds left to ask about don't fill a block")
+            c = min(order, key=turns.__getitem__)
+            pair = [x for side in ("in", "out") if (x := take(c, side))]
+            if len(pair) < 2:
+                order.remove(c)
+                continue
+            turns[c] += 1
+            for x in pair:
+                here[x["side"]].add(_pack(x["path"]))
+                heard.add(x["path"])
+                heard.sounds.add(x["sound"])
+            block += pair
+        for c, p in doc["random"]:
+            if len(block) < 2 * SIDE + EXTRA and (sound := heard.new(p)):
+                block.append({"path": p, "sound": sound, "category": c, "side": "random"})
+                heard.add(p)
+    heard.files.save()
+    rng.shuffle(block)
+    models.seal("block", f"contests/{name}", {"block.json": json.dumps(block, ensure_ascii=False).encode()}, contest=contest)
+    return name, [(x["path"], x["category"]) for x in block]
+
+
+class Report(NamedTuple):
+    """Where a contest stands. The random picks count for nothing here."""
+    says: str               # win, lose or "" (not yet)
+    answers: int            # those the rule has read: whole blocks, in the order drawn
+    waiting: int            # sounds of the blocks after them you haven't answered
+    lead: float             # stars, what would come in less what would go
+    lows: tuple[int, int]   # 1s and 2s: coming in, going
+    categories: dict[str, tuple[int, float]]        # pairs heard, and the lead
+
+
+def report(contest: str) -> Report:
+    """Read the answers given to a contest's lists. An answer counts on the list that asked, given after it was sealed."""
+    blocks, rows = _blocks(contest), _log()
+    dead = answers.undone(rows)
+    pairs: dict = {}
+    ins: list = []
+    outs: list = []
+    waiting, says = 0, ""
+    for row, sounds in blocks:
+        asked = {x["sound"]: x for x in sounds if x["side"] != "random"}
+        said = {}
+        for r in rows:
+            sound = r["on"].get("sound")
+            if sound in asked and r["n"] <= row["lines"]:
+                raise Unreadable(f"{row['id']}: line {r['n']} of your answers is about one of its sounds, from before it was sealed")
+            if sound in asked and r.get("list") == row["id"].split("/")[1] and r["act"] in ("rate", "misfiled") and r["id"] not in dead:
+                said[sound] = r["is"]["stars"] if r["act"] == "rate" else 1
+        if says or waiting or len(said) < len(asked):
+            waiting += len(asked) - len(said)
+            continue
+        for h, x in asked.items():
+            (ins if x["side"] == "in" else outs).append(said[h])
+            pairs.setdefault(x["category"], {"in": [], "out": []})[x["side"]].append(said[h])
+        says = decide(ins, outs)
+    return Report(says, len(ins) + len(outs), waiting, float(np.mean(ins) - np.mean(outs)) if ins else 0.0,
+                  (sum(s < 3 for s in ins), sum(s < 3 for s in outs)),
+                  {c: (len(p["in"]), float(np.mean(p["in"]) - np.mean(p["out"]))) for c, p in sorted(pairs.items())})

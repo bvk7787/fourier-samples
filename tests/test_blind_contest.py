@@ -1,0 +1,291 @@
+"""A blind contest between the master and what a sealed model would change in it (packs/contest.py: start, draw, report).
+An invented library, listener and master, in a scratch home."""
+from __future__ import annotations
+
+import json
+import shutil
+from collections import Counter
+
+import numpy as np
+import pytest
+import soundfile as sf
+
+from fourier.db import session as sess
+from fourier.db.models import Sample
+from fourier.packs import answers, contest, models, vendors, why_log
+from fourier.packs.contest import decide, draw, report, start
+from fourier.packs.state import Unreadable
+
+CATS = ["CLAPS", "HATS", "SNARES"]
+CARD = "# taste/stars.1\nLicence: MIT\n"
+
+
+class Home:
+    """60 picks and 60 benched sounds in each category, two from a pack. Sound i's score is a number the model made up."""
+
+    def __init__(self, tmp):
+        self.master, self.lib, self.rng = tmp / "master", tmp / "SampleLibrary", np.random.default_rng(1)
+        self.path, self.vec, self.cat = {}, {}, {}
+        man, self.scores, self.benched = {"generated": "g1", "categories": {}}, [], {}
+        for c in CATS:
+            picks, benched = ([self.wav(c, f"{side} {i:02}", i // 2) for i in range(60)] for side in ("pick", "benched"))
+            man["categories"][c] = {"entries": [{"src": self.path[i], "family": "f"} for i in picks]}
+            self.benched[c] = benched
+            self.scores += [(i, c, float(self.rng.normal())) for i in picks] + [(i, c, 1 + float(self.rng.normal())) for i in benched]
+        self.master.mkdir()
+        (self.master / "manifest.json").write_text(json.dumps(man))
+        self.man = man
+
+    def wav(self, c, name, pack, like=None, near=1.0):
+        i = len(self.path) + 1
+        p = self.lib / f"Acme{pack % 7}" / f"Pack {c} {pack}" / f"{name}.wav"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        if like is None:
+            sf.write(p, self.rng.uniform(-0.5, 0.5, 800), 44100)
+        else:
+            shutil.copy(self.path[like], p)
+        v = self.rng.normal(size=128)
+        v /= np.linalg.norm(v)
+        self.vec[i] = v if like is None else near * self.vec[like] + np.sqrt(1 - near ** 2) * v
+        self.path[i], self.cat[i] = str(p), c
+        return i
+
+    def ready(self):
+        """The database, the index and the build's reasons, as they stand."""
+        with sess.session_scope() as s:
+            for i, p in self.path.items():
+                s.add(Sample(id=i, path=p, rel_path=p.split("SampleLibrary/")[1], filename=p.split("/")[-1], file_hash=str(i), file_size_bytes=1))
+        np.savez(sess.default_db_path().with_name("clap_index.npz"), ids=np.array(list(self.vec)), embeddings=np.array(list(self.vec.values()), "f4"))
+        for c in CATS:
+            out = {"over_budget": {str(i): None for i in self.benched[c][:30]}, "vendor_capped": {str(i): "Acme1" for i in self.benched[c][30:]}}
+            why_log.write(self.master, c, {"category": c, "out": out})
+        why_log.write_routes(self.master, {1: ["votes", "CLAPS"]})
+        why_log.stamp_routes(self.master, "g1")
+        models.seal_model("taste/stars.1", self.scores, [("ab", "HATS", 4)], CARD)
+
+    def rate(self, i, stars, **more):
+        return answers.add("rate", answers.Files().subject(self.path[i]), {"stars": stars, "category": self.cat[i]}, **more)
+
+    def answer(self, name, stars):
+        """Answer a whole list. stars: {side: stars} or a function of the sound."""
+        with answers._locked():
+            answers._append([answers._line("rate", answers.Files().subject(x["path"]), {"stars": stars(x) if callable(stars) else stars[x["side"]], "category": x["category"], "does": "teach"}, list=name)
+                             for x in sorted(block(name), key=lambda x: x["side"])])
+
+
+def block(name):
+    return json.loads(models.read(f"contests/{name}", "block.json"))
+
+
+@pytest.fixture
+def h(tmp_path, monkeypatch):
+    for k, v in (("HOME", "user"), ("FOURIER_HOME", "home"), ("FOURIER_LIBRARY", "SampleLibrary"), ("FOURIER_CURATED_DIR", "master")):
+        monkeypatch.setenv(k, str(tmp_path / v))
+    monkeypatch.setattr(contest.places, "master_dir", lambda: str(tmp_path / "master"))
+    monkeypatch.setattr(contest, "ROUND", 0.2)              # (24 of 60 a side to draw from, 72 in all)
+    (tmp_path / "home").mkdir()
+    sess.init_db(tmp_path / "home/library.db")
+    vendors.forget()
+    answers.add("kinds", {}, {"right": {}, "names": {}})
+    yield Home(tmp_path)
+    if sess._engine is not None:
+        sess._engine.dispose()
+
+
+def test_a_contest_to_its_end(h):
+    h.ready()
+    start("stars", "taste/stars.1", CATS)
+    pools = json.loads(models.read("contests/stars", "contest.json"))["pools"]
+    score = {h.path[i]: s for i, _c, s in h.scores}
+    for c in CATS:
+        assert pools[c]["in"] == sorted((h.path[i] for i in h.benched[c]), key=lambda p: -score[p])[:24]
+        assert pools[c]["out"] == sorted((e["src"] for e in h.man["categories"][c]["entries"]), key=score.get)[:24]
+    seen, packs, turns = [], Counter(), Counter()
+    for k in (1, 2):
+        name, paths = draw("stars")
+        sounds = block(name)
+        assert name == f"stars-{k}" and paths == [(x["path"], x["category"]) for x in sounds] and len(paths) == 27
+        for side in ("in", "out"):
+            mine = [x for x in sounds if x["side"] == side]
+            assert len({contest._pack(x["path"]) for x in mine}) == 12 and all(x["path"] in pools[x["category"]][side] for x in mine)
+        assert Counter(x["category"] for x in sounds if x["side"] == "in") == Counter(x["category"] for x in sounds if x["side"] == "out")
+        turns.update(x["category"] for x in sounds if x["side"] == "in")
+        packs.update({contest._pack(x["path"]) for x in sounds if x["side"] != "random"})
+        seen += [x["path"] for x in sounds]
+    assert len(set(seen)) == 54 and max(packs.values()) <= 2 and set(turns.values()) == {8}
+    with pytest.raises(ValueError, match="48 sounds of the last ones wait"):
+        draw("stars")
+    h.answer("stars-1", {"in": 3, "out": 3, "random": 1})
+    assert report("stars")[:3] == ("", 24, 24)
+    h.answer("stars-2", {"in": 4, "out": 3, "random": 1})
+    got = report("stars")
+    assert (got.says, got.answers, got.waiting, got.lead, got.lows) == ("win", 48, 0, 0.5, (0, 0))
+    assert sum(n for n, _lead in got.categories.values()) == 24
+    with pytest.raises(ValueError, match="no block to draw: win"):
+        draw("stars")
+    with pytest.raises(ValueError, match="taste/stars has had its contest"):
+        start("again", "taste/stars.1", CATS)
+
+
+def test_an_undone_answer_waits_and_a_wrong_kind_counts_as_a_1(h):
+    h.ready()
+    start("stars", "taste/stars.1", CATS)
+    draw("stars")
+    h.answer("stars-1", {"in": 4, "out": 4, "random": 4})
+    x = next(x for x in block("stars-1") if x["side"] == "in")
+    last = [r for r in answers.check() if r["on"].get("path") == x["path"]][-1]
+    answers.add("undo", undoes=last["id"])
+    assert report("stars")[:3] == ("", 0, 1)
+    on = answers.Files().subject(x["path"])
+    answers.add("rate", on, {"stars": 4, "category": x["category"]}, list="map")       # another list's answer isn't this one's
+    assert report("stars").waiting == 1
+    answers.add("misfiled", on, {"stars": 4, "category": x["category"]}, list="stars-1")
+    assert report("stars").lead == -3 / 12 and report("stars").lows == (1, 0)
+
+
+def test_no_block_holds_a_rated_sound_or_a_copy_of_one(h, monkeypatch):
+    """Every other sound the model likes best repeats one that is rated: the same file, its bytes under another name, a near
+    copy by ear, or the same recording that CLAP hears less close. Half are rated only after the contest starts."""
+    rated, bad, benched = {}, set(), {c: h.benched[c][:] for c in CATS}
+    for c in CATS:
+        for k, i in enumerate(benched[c][::2]):
+            j = h.wav(c, f"rated {k}", 100 + k, like=i, near=(1.0, 0.99, 0.8)[k % 3])
+            if k % 3 == 1:                                  # alike to CLAP alone: another recording
+                sf.write(h.path[j], h.rng.uniform(-0.5, 0.5, 800), 44100)
+            if k % 3 == 2:                                  # one recording at another level: other bytes
+                sf.write(h.path[j], sf.read(h.path[i])[0] * 0.5, 44100)
+            rated[j] = i
+            bad.add(h.path[i])
+    direct = [i for c in CATS for i in benched[c][1::10]]
+    picks = [i for i in h.path if "/pick " in h.path[i]][::7]
+    h.ready()
+    early = list(rated)[::2]
+    for i in early:
+        h.rate(i, 4)
+    monkeypatch.setattr(contest, "ROUND", 0.1)
+    start("stars", "taste/stars.1", CATS)
+    for i in [*list(rated)[1::2], *direct, *picks]:
+        h.rate(i, 4)
+        bad.add(h.path[i])
+    draw("stars")
+    asked = {x["path"] for x in block("stars-1")}
+    assert len(asked) == 27 and not asked & bad
+    pools = json.loads(models.read("contests/stars", "contest.json"))["pools"]
+    assert not {p for c in CATS for p in pools[c]["in"]} & {h.path[rated[j]] for j in early}
+
+
+def test_a_rated_byte_copy_counts_without_an_embedding(h):
+    first = max((s, i) for i, c, s in h.scores if i in h.benched["HATS"])[1]
+    copy = h.wav("HATS", "copy", 200, like=first)
+    del h.vec[copy]
+    h.ready()
+    h.rate(copy, 4)
+    start("stars", "taste/stars.1", CATS)
+    pool = json.loads(models.read("contests/stars", "contest.json"))["pools"]["HATS"]["in"]
+    assert len(pool) == 24 and h.path[first] not in pool
+
+
+def test_six_blocks_and_no_pack_in_more_than_two(h, monkeypatch):
+    monkeypatch.setattr(contest, "ROUND", 0.3)
+    h.ready()
+    start("stars", "taste/stars.1", CATS)
+    blocks = []
+    for k in range(6):
+        name, _paths = draw("stars")
+        n = iter(range(27))
+        h.answer(name, lambda x: 3 + (next(n) % 12 < (6 if x["side"] == "in" else 5)))       # ahead, by too little
+        blocks.append([x for x in block(name) if x["side"] != "random"])
+        assert report("stars").says == ("" if k < 5 else "lose") and report("stars").answers == 24 * (k + 1)
+    assert max(Counter(p for b in blocks for p in {contest._pack(x["path"]) for x in b}).values()) == 2
+    assert len({x["sound"] for b in blocks for x in b}) == 144
+    with pytest.raises(ValueError, match="no block to draw: lose"):
+        draw("stars")
+
+
+def test_what_comes_in_is_no_copy_of_a_pick(h):
+    score = {i: s for i, _c, s in h.scores}
+    best = max((i for i in h.path if h.cat[i] == "HATS" and i not in h.benched["HATS"]), key=score.get)     # (one that won't go)
+    twin = h.wav("HATS", "twin", 200, like=best, near=0.8)
+    h.benched["HATS"].append(twin)
+    h.scores.append((twin, "HATS", 99.0))
+    other = next(i for i in h.path if h.cat[i] == "CLAPS")
+    h.benched["HATS"].append(other)                         # a pick, in another category
+    h.scores.append((other, "HATS", 99.0))
+    h.ready()
+    start("stars", "taste/stars.1", CATS)
+    pool = json.loads(models.read("contests/stars", "contest.json"))["pools"]["HATS"]["in"]
+    assert len(pool) == 24 and not {h.path[twin], h.path[other]} & set(pool)
+
+
+def test_refusals(h, tmp_path):
+    """Changed scores, a shortened log, an answer from before the seal, reasons from another build."""
+    h.ready()
+    why_log.stamp_routes(h.master, "g0")
+    with pytest.raises(Unreadable, match="aren't from the build"):
+        start("stars", "taste/stars.1", CATS)
+    why_log.stamp_routes(h.master, "g1")
+    h.rate(1, 4)
+    start("stars", "taste/stars.1", CATS)
+    draw("stars")
+    h.answer("stars-1", {"in": 4, "out": 3, "random": 3})
+    assert report("stars").answers == 24
+
+    scores = tmp_path / "home/models/taste/stars.1/scores.npy"
+    good = scores.read_bytes()
+    scores.chmod(0o644)
+    scores.write_bytes(good[:-1] + b"\x01")
+    for ask in (report, draw):
+        with pytest.raises(Unreadable, match="scores.npy isn't the file that was sealed"):
+            ask("stars")
+    scores.write_bytes(good)
+
+    log = tmp_path / "home/answers/log.jsonl"
+    whole = log.read_bytes()
+    log.write_bytes(b"".join(whole.splitlines(keepends=True)[:1]))
+    for ask in (report, draw):
+        with pytest.raises(Unreadable, match="has lost or changed a line"):
+            ask("stars")
+    log.write_bytes(whole)
+    assert report("stars").answers == 24
+
+    # the same block, sealed after its answers were given
+    models.seal("contest", "contests/late", {"contest.json": b"{}"}, model="taste/stars.1")
+    models.seal("block", "contests/late-1", {"block.json": json.dumps(block("stars-1")).encode()}, contest="late")
+    with pytest.raises(Unreadable, match="from before it was sealed"):
+        report("late")
+
+
+def test_a_contest_that_cant_be_filled_isnt_started(h):
+    h.benched["HATS"] = h.benched["HATS"][:20]
+    h.ready()
+    with pytest.raises(ValueError, match="HATS needs 24 sounds a side to draw from, and has 20 in"):
+        start("stars", "taste/stars.1", CATS)
+    assert [r["act"] for r in models.registry()] == ["model"]          # so the recipe still has its one contest
+
+
+# ---- the rule ---------------------------------------------------------------------------------------------------
+def test_the_rule():
+    four, three = [4] * 72, [3] * 72
+    assert decide(four[:12], three[:12]) == ""                          # never before 48 answers
+    assert decide(four[:24], three[:24]) == "win" and decide(three[:24], three[:24]) == "lose"
+    assert decide(([4] * 23 + [1]), three[:24]) == ""                   # ahead, with more 1s and 2s
+    a, b = ([4, 3] * 36), ([4, 3, 3] * 24)                              # ahead, never by enough
+    assert [decide(a[:n], b[:n]) for n in (24, 36, 48, 60, 72)] == ["", "", "", "", "lose"]
+    assert decide(three[:24] + four[:12], three[:36]) == "lose"         # a loss at a check is final
+
+
+@pytest.mark.parametrize("mix", [(.07, .18, .50, .25), (.01, .05, .19, .75), (.25, .25, .25, .25)])
+@pytest.mark.parametrize("pack", [0.0, 0.4, 0.6])
+def test_equals_are_promoted_at_most_5_times_in_100(mix, pack):
+    """20,000 invented contests between equals, checked after every block. pack: how much of a sound's worth is its pack's,
+    with every pack in two blocks, the most a draw allows."""
+    rng, n = np.random.default_rng(4), 20_000
+    marks = np.array([-np.inf, *np.quantile(rng.normal(size=1_000_000), np.cumsum(mix)[:3])])
+
+    def side():
+        packs = np.repeat(rng.normal(size=(n, 3, 1, 12)), 2, axis=2).reshape(n, 72)
+        worth = pack * packs + np.sqrt(1 - pack ** 2) * rng.normal(size=(n, 72))
+        return np.searchsorted(marks, worth)
+    wins = sum(decide(a, b) == "win" for a, b in zip(side(), side()))
+    assert wins / n <= 0.05
+
