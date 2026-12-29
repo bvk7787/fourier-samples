@@ -282,12 +282,40 @@ def test_an_atmosphere_with_a_loud_click_isnt_clipped():
 
 
 def test_a_loop_longer_than_a_channel_is_stretched_whole(mine):
-    slow = _loop(4, 80)                                             # 12 s, and 5.5 s at 174
+    slow = _loop(4, 84)                                             # 11.4 s, and 10.9 s at 88
     _put(mine, "DRUMLOOPS/a/Rollé One.wav", slow)
+    mine.write(_scene(bpm=88) | dict(breaks=[dict(file="DRUMLOOPS/a/Rollé One.wav", bars=4)] * 2))
     out, _said, _got = mine()
     _n, y, _s = _chan(out, 1, 1)
-    want = L.break_audio(slow, 4, 174)
+    want = L.break_audio(slow, 4, 88)
     assert len(y) == len(want) and np.corrcoef(y, want)[0, 1] > .999
+
+
+@pytest.mark.parametrize("held, over", [(4, 0), (8, 0), (4, 300), (12, -200)])
+def test_a_file_that_holds_more_bars_gives_its_first_ones(mine, held, over):
+    """Not all of them in the time of the listed ones, at twice the speed."""
+    whole = _loop(held, 172, over)
+    whole[len(whole) * 2 // held:] *= .2                            # after the first two bars
+    _put(mine, "DRUMLOOPS/a/stomp.wav", whole)
+    out, _said, _got = mine()
+    _n, y, _s = _chan(out, 1, 2)
+    want = L.break_audio(whole[:round(len(whole) * 2 / held)], 2, 174)
+    assert len(y) == round(2 * 240 / 174 * SR) and np.corrcoef(y, want)[0, 1] > .999
+
+
+@pytest.mark.parametrize("held, at, bars", [(4, 140, 1), (8, 140, 1), (1, 140, .25), (4, 120, .25)])
+def test_a_longer_file_still_has_to_fit(held, at, bars):
+    assert L.times(held * 240 / at * SR, bars, 174) == 0
+    with pytest.raises(ValueError, match="doesn't hold"):
+        L.break_audio(_loop(held, at), bars, 174)
+
+
+def test_a_break_that_does_not_hold_its_bars_stops_the_render(mine):
+    for bars, says in ((3, "lasts 3.00 bars at 174 BPM, and the list says 2"), (1, "lasts 1.00 bars")):
+        _put(mine, "DRUMLOOPS/a/stomp.wav", _loop(bars, 174))
+        with pytest.raises(Q.TemplateError, match=re.escape(says)):
+            mine()
+    assert not mine.out.exists()
 
 
 @pytest.mark.parametrize("n", [220, 2205, 10585])

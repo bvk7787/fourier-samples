@@ -22,7 +22,8 @@ the scenes instead, which needs no release at all (packs/frozen.py). A file that
 put in its place. A `shadow` channel plays the first break in pieces, as in every bank set.
 
 What each sound goes through, so that scenes sit at one level and swap without a jump:
-  break   stretched to exactly its bars at the scene's bpm, at BREAK_LUFS
+  break   its first bars, as many as the list says, stretched to exactly that at the scene's bpm,
+          at BREAK_LUFS
   shot    from its attack, SHOT_S at most
   atmos   its end faded into its start, so it loops without a seam, at ATMOS_DB
   voice   `as: voice` is a held note: a steady part of it loops while the gate is high
@@ -59,6 +60,8 @@ GOAL = {"shot": -24.0, "bass": -25.0, "chord": -27.0, "acid": -27.0, "key": -28.
         "stab": -29.0, "voice": -31.0}
 KINDS = tuple(k for k in GOAL if k != "shot")
 TAU = 0.15
+STRETCH = 0.08                          # how far a break's own tempo may sit from its scene's
+TIMES = (1, 2, 3, 4, 6, 8, 12, 16)      # how many times over a file may hold its listed bars
 PEAK, BREAK_PEAK = 0.7, -1.5            # a sound's highest sample; a break's true peak, dBFS
 SHOT_S, ONE_SHOT_S = 1.5, 3.0
 SHOTS_MAX = 7                           # what fits a channel's 11 s
@@ -186,7 +189,8 @@ def scene_files(scene: dict) -> list[str]:
 def check(doc: dict, room: int) -> Callable[[dict, str], Path]:
     """Where a scene's file is: in the set the list is frozen to, else in its release. Raises
     TemplateError when the release or a file isn't there or can't be read, or when a break or
-    the shots are longer than room, the frames a channel holds."""
+    the shots are longer than room, the frames a channel holds, or a break's file doesn't hold
+    its bars (times)."""
     held = doc["frozen"]
     root = Path(places.releases_root())
     if held:
@@ -221,6 +225,10 @@ def check(doc: dict, room: int) -> Callable[[dict, str], Path]:
                 raise TemplateError(f"{doc['path']}: {s['name']}: {b['file']}: {b['bars']:g} bars at "
                                     f"{s['bpm']:g} BPM are {n / SR:.1f} s, and a channel holds "
                                     f"{room / SR:.0f} s")
+            if not times(seconds[find(s, b["file"])] * SR, b["bars"], s["bpm"]):
+                raise TemplateError(f"{doc['path']}: {s['name']}: {b['file']} lasts "
+                                    f"{seconds[find(s, b['file'])] * s['bpm'] / 240:.2f} bars at {s['bpm']:g} "
+                                    f"BPM, and the list says {b['bars']:g}")
     return find
 
 
@@ -283,8 +291,19 @@ def lufs(x: np.ndarray) -> float:
     return float(of(p[of(p) > of(p.mean()) - 10].mean()))
 
 
+def times(frames: float, bars: float, bpm: float) -> int:
+    """How many times over a file of that many frames holds bars at about bpm: a four-bar file
+    listed as two bars holds them twice. 0 when none of TIMES fits."""
+    r = frames / (bars * 240 / bpm * SR)
+    k = min(TIMES, key=lambda k: abs(r / k - 1))
+    return k if abs(r / k - 1) <= STRETCH else 0
+
+
 def break_audio(x: np.ndarray, bars: float, bpm: float) -> np.ndarray:
     n = round(bars * 240 / bpm * SR)
+    if not (k := times(len(x), bars, bpm)):
+        raise ValueError(f"it doesn't hold {bars:g} bars at about {bpm:g} BPM")
+    x = x[:round(len(x) / k)]
     if abs(n - len(x)) > 2:
         x = resample(x, n)                  # a loop is periodic, which is what this assumes
     x = x.copy()
