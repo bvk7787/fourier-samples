@@ -1389,6 +1389,14 @@ def _bank_markers(master: Path, stage: Path, pool: dict[str, str], device):
     return markers
 
 
+def check_prepared(templates, device) -> None:
+    """Stop when a bank set that picks its own sounds would get ones paths.pool_prepare changed."""
+    prep = sorted(set(device.pool_prepare or {}) & set(BANK_CATEGORIES))
+    if prep and any(not t.listed for t in (load_templates() if templates is None else templates)):
+        raise TemplateError(f"a bank set that fills itself draws on {', '.join(prep)}, "
+                            f"which paths.pool_prepare changes: list its scenes, or leave them out of pool_prepare")
+
+
 def write_banks(master, stage, pool: dict[str, str], device, log=print, templates=None,
                 budget=None, scenes=None, rated=None, held=frozenset()) -> dict:
     """Every template's bank set into stage (the render being written), from the Pool files
@@ -1406,6 +1414,7 @@ def write_banks(master, stage, pool: dict[str, str], device, log=print, template
         log(f"  bank set templates: {path}")
         templates = load_templates(path)
     room = max_frames(device)
+    check_prepared(templates, device)
     man = manifests.read(Path(master) / "manifest.json")
     stage = Path(stage)
     sets = banks = files = size = 0

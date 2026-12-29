@@ -26,6 +26,8 @@ them unset renders exactly as before, byte for byte and path for path):
   paths.lowercase_names  true: family folders and file names in lower case
   paths.pool_categories  the categories kept in the device's folder; a profile with bank sets
                       still renders the ones its banks draw on, then leaves them out
+  paths.pool_prepare  sounds fitted to the device: tuned, clipped, looped or built into
+                      wavetables (packs/pool_prepare.py)
   paths.files_per_folder  a folder over the limit continues in numbered siblings
                       ("punchy", "punchy-2", ...), filled in the master's order; a path lock's
                       paths never move, and new files fill the room its folders have left
@@ -885,8 +887,14 @@ def _assignment(master_dir, device, lock=None):
     if not device.takes:
         over |= take_files(Path(master_dir))
     over |= {f.master for f in files if not _rendered_category(device, f.category)}
+    from . import pool_prepare
+    fit = pool_prepare.plan(master_dir, device)
+    over |= fit.skip.keys()
     if over:
         files = [f for f in files if f.master not in over]
+    if fit.names:                   # a sound tuned here says the note it plays
+        from dataclasses import replace
+        files = [replace(f, stem=fit.names.get(f.master, f.stem)) for f in files]
     # the profile's own name rules and extension (None/".wav" for a profile that sets neither)
     rules = device if (_names_apply(device) or _ext(device) != ".wav") else None
     tree = Path(device.roots[0].strip("/")) if device.roots else Path()
@@ -1048,6 +1056,9 @@ def _render_into(master, device, base, stage, max_mb, log, lock, release, scenes
     root = _device_root(device)
     budget =int(max_mb * 1024 * 1024) if max_mb else None  # SD holds more than RAM; no cap unless asked
 
+    if device.bank_sets and device.pool_prepare:
+        from .squid import check_prepared
+        check_prepared(None, device)
     files, a = _assignment(master, device, lock)
     prefix = _card_prefix(device)
     too_long = sorted((p for p in (_full(prefix, r) for r in a.paths.values())
@@ -1107,6 +1118,13 @@ def _render_into(master, device, base, stage, max_mb, log, lock, release, scenes
     cdir = _render_cache_dir()
     md5s = _manifest_md5s(master) if cdir else {}
     loops = _loop_entries(master) if (device.max_duration_s or device.cue_sets) else {}
+    from collections import Counter
+
+    from . import pool_prepare
+    fit = pool_prepare.plan(master, device)
+    fitted = {f.key: fit.how[f.master] for f in files if f.master in fit.how}
+    for (cat, why), n in sorted(Counter((m.split("/")[0], why) for m, why in fit.skip.items()).items()):
+        log(f"  {cat}: {n} not in the Pool on their own ({why})")
     errors, todo, hits = {}, [], 0
     for i, (key, src, rel, cat, locked) in enumerate(jobs):
         dest = stage / rel
@@ -1117,6 +1135,9 @@ def _render_into(master, device, base, stage, max_mb, log, lock, release, scenes
             plan = {}
             log(f"  WARNING: {rel}: can't read its length ({e})")
         opts = _convert_opts(device, cat, plan)
+        if key in fitted:
+            opts = dict(opts, preserve_length=False, prepare=fitted[key], convert=_convert_fingerprint())
+            opts.pop("max_duration_s", None)
         cpath = None
         if cdir:
             try:

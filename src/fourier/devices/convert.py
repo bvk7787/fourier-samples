@@ -12,6 +12,8 @@ resampling, mono and dual-mono handling:
   cut_frames      a loop is cut at this many source frames instead (whole bars, chosen by
                   packs/render.loop_plan), with the same fade
   markers         a `cue ` chunk with these sample positions, before the written WAV's data
+  prepare         a sound fitted to the device: tuned, clipped, looped or built into a table
+                  (packs/pool_prepare.py)
   8-bit           converted at 32-bit (no dither), then TPDF-dithered to 8 bits with the same
                   content-seeded dither the exporter uses, and written as PCM_U8 (WAV) or
                   PCM_S8 (AIFF); a cycle is quantized without dither, as the exporter does
@@ -101,10 +103,31 @@ def add_cue_markers(path, positions) -> None:
     path.write_bytes(bytes(blob))
 
 
+def _prepared(source: Path, dest: Path, tmp: Path, prepare: dict, sr: int, bits: int, dither: bool) -> None:
+    """A sound fitted to the device (packs/pool_prepare.py): folded to mono and resampled, then prepared,
+    then taken to the device's bits."""
+    import numpy as np
+    import soundfile as sf
+
+    from ..packs import pool_prepare as P
+    if prepare["how"] == "table":
+        samples, marks = P.table(prepare)
+        sf.write(str(dest), samples, sr, subtype="PCM_16")
+        add_cue_markers(dest, marks)
+        return
+    mid = tmp / "mid.wav"
+    _convert_and_copy(source, mid, target_sr=sr, target_bit_depth=32, convert_to_mono=True, dither=False)
+    y = P.prepare(sf.read(str(mid), dtype="float64")[0], sr, prepare)
+    if dither:
+        y = _tpdf_dither(y, bits, zlib.crc32(np.ascontiguousarray(y, dtype=np.float32).tobytes()))
+    sf.write(str(dest), np.clip(y, -1, 1 - 2.0 ** (1 - bits)), sr, subtype=subtype(bits))
+
+
 def convert(source, dest, target_sr: int, target_bit_depth: int, convert_to_mono: bool,
             dither: bool, collapse_dual_mono: bool = False, preserve_length: bool = False,
             out_format: str = "wav", max_duration_s: float | None = None,
-            cut_frames: int | None = None, markers: tuple | list | None = None) -> None:
+            cut_frames: int | None = None, markers: tuple | list | None = None,
+            prepare: dict | None = None) -> None:
     """Convert one file for a device whose profile asks for 8-bit, AIFF, a length limit or
     cue markers."""
     import numpy as np
@@ -113,6 +136,9 @@ def convert(source, dest, target_sr: int, target_bit_depth: int, convert_to_mono
     source, dest = Path(source), Path(dest)
     tmp = Path(tempfile.mkdtemp(prefix=".fourier-convert-", dir=dest.parent))
     try:
+        if prepare:
+            _prepared(source, dest, tmp, prepare, target_sr, target_bit_depth, dither)
+            return
         src = source
         if cut_frames and not preserve_length:
             src = _trimmed(source, None, target_sr, tmp, frames=int(cut_frames))

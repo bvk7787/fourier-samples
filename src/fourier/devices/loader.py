@@ -103,7 +103,8 @@ FACTS: dict[str | None, dict[str, tuple[str, Any]]] = {
               "kit_folders": ("kit_folders", False),
               "lowercase_names": ("lowercase_names", False),
               "pool_categories": ("pool_categories", None),
-              "pool_family_max": ("pool_family_max", None)},
+              "pool_family_max": ("pool_family_max", None),
+              "pool_prepare": ("pool_prepare", None)},
     "audio": {"sample_rate": ("sample_rate", 44100), "bit_depth": ("bit_depth", 16),
               "channels": ("channels", "stereo"), "formats": ("formats", ["wav"]),
               "max_slices": ("max_slices", None), "max_duration_s": ("max_duration_s", None),
@@ -143,6 +144,8 @@ class DeviceProfile:
     # the most files a family folder of the browsable folder holds: {"default": n, CATEGORY: n
     # or None (no cap)}; None: no cap. The rest still feed the bank sets (packs/render.py)
     pool_family_max: dict[str, int | None] | None = None
+    # how the browsable folder's sounds are fitted to the device, by category (packs/pool_prepare.py)
+    pool_prepare: dict[str, str] | None = None
     # the folders under card_dir Fourier owns on the card, the first holding the categories
     # ("Pool/Fourier"). A sync touches nothing else, bank sets aside (bank_sets). None: the
     # whole card folder.
@@ -325,6 +328,20 @@ class DeviceProfile:
         if fm and pc and (odd := sorted(k for k in fm if k != "default" and k not in pc)):
             raise DeviceProfileError(f"{where}: paths.pool_family_max names {', '.join(odd)}, which "
                                      f"paths.pool_categories doesn't keep in the Pool")
+        prep = kw.get("pool_prepare")
+        if prep is not None:
+            from ..packs.pool_prepare import HOW
+            if not isinstance(prep, dict) or not prep or not all(v in HOW for v in prep.values()):
+                raise DeviceProfileError(f"{where}: paths.pool_prepare must map categories to {', '.join(HOW)}")
+            if any((how == "table") != (cat == "WAVES") for cat, how in prep.items()):
+                raise DeviceProfileError(f"{where}: paths.pool_prepare builds tables from WAVES, and only from WAVES")
+            if pc and (odd := sorted(set(prep) - set(pc))):
+                raise DeviceProfileError(f"{where}: paths.pool_prepare names {', '.join(odd)}, which "
+                                         f"paths.pool_categories doesn't keep in the Pool")
+            if not kw.get("max_duration_s") or kw.get("channels") != "mono" or kw.get("bit_depth", 16) != 16 \
+                    or kw.get("sample_rate", 44100) != 44100:
+                raise DeviceProfileError(f"{where}: paths.pool_prepare needs a mono, 16-bit, 44.1 kHz device with "
+                                         f"audio.max_duration_s")
         if kw.get("ascii_names") is not None and not isinstance(kw["ascii_names"], bool):
             raise DeviceProfileError(f"{where}: paths.ascii_names must be true or false")
         if "extends" in raw:

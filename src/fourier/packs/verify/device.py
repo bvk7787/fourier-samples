@@ -120,9 +120,11 @@ def check_render(master_dir, render_out, device, lock=None):
     mine = [p.relative_to(master) for p in master.rglob("*.wav")
             if not any(part.startswith((".", "_")) for part in p.relative_to(master).parts)
             and p.relative_to(master).as_posix() not in takes]
+    from ..pool_prepare import plan
     from ..render import family_max, pool_category
+    out = plan(master, device).skip             # what the profile's pool_prepare leaves out
     fam = Counter((p.parts[0], p.parts[1] if len(p.parts) > 2 else "") for p in mine
-                  if pool_category(device, p.parts[0]))
+                  if pool_category(device, p.parts[0]) and p.as_posix() not in out)
     have: Counter = Counter()       # a capped family counts its cap (paths.pool_family_max)
     for (c, _f), n in fam.items():
         cap = family_max(device, c)
@@ -171,7 +173,8 @@ def check_render(master_dir, render_out, device, lock=None):
                  + (" / mono" if device.mono else ""), wrong)
     if max_s:
         yield judged(f"{did}: files within {max_s:g} s", long_)
-    want = Counter(sf.info(str(master / p)).frames for p in mine if p.parts[0] == WAVES)
+    want = Counter(sf.info(str(master / p)).frames for p in mine
+                   if p.parts[0] == WAVES and WAVES not in (device.pool_prepare or {}))
     yield judged(f"{did}: WAVES keep every sample", [(n, f"{k} short") for n, k in (want - waves).items()])
     yield judged(f"{did}: no clipped files (full-scale runs)", clipped)
     if device.max_path_length:
