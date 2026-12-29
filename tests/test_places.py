@@ -74,7 +74,7 @@ def test_output_folders(toml, monkeypatch, tmp_path):
 def test_output_folders_are_whole_paths(toml, monkeypatch, tmp_path):
     """[output] takes a folder's whole path (or ~/...): a relative one would move with the
     folder fourier runs from, and a number or a list is no folder. doctor says so in its row."""
-    from fourier.cli import setup as D
+    from fourier.cli import doctor as D
     monkeypatch.delenv("FOURIER_CURATED_DIR", raising=False)
     monkeypatch.chdir(tmp_path)
     toml('[output]\nmaster = "~/Curated"\npublish = "~/Pub"\nrenders = "~/R"\n')

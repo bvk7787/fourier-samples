@@ -1,6 +1,6 @@
 """Loading the CLAP model makes no network request (analysis/clap_features.py): it loads
 from the pinned revision's folder in the Hugging Face cache with the Hub offline and
-Transformers' safetensors conversion off, and stops when it isn't there (only setup
+Transformers' safetensors conversion off, and stops when it isn't there (only the README's command
 downloads it). Every test here fails any socket connection."""
 import importlib.util
 import logging
@@ -8,6 +8,7 @@ import os
 import socket
 import sys
 import types
+from pathlib import Path
 
 import pytest
 
@@ -65,6 +66,7 @@ def fake_clap(monkeypatch):
     no = types.SimpleNamespace(is_available=lambda: False)
     torch.backends = types.SimpleNamespace(mps=no)
     torch.cuda = no
+    torch.Tensor = type("Tensor", (), {})       # scipy looks for it once torch is imported
     torch.device = lambda name: name
     tlog = types.ModuleType("transformers.utils.logging")
     tlog.set_verbosity_error = lambda: calls.append(("quiet", "verbosity"))
@@ -96,16 +98,33 @@ def test_a_downloaded_model_loads_offline(hf_cache, fake_clap, no_network):
     assert logging.getLogger("huggingface_hub.utils._http").level == logging.ERROR
 
 
-def test_only_setup_downloads_the_model(hf_cache, fake_clap, no_network):
-    """Without the model in the cache, loading it stops with one line pointing at setup:
-    nothing else downloads it (the network is used only when you say yes in setup)."""
+def test_a_damaged_model_names_the_whole_folder_to_delete(hf_cache, fake_clap, no_network, monkeypatch):
+    """A snapshot links to the files in blobs/: with only the snapshot deleted, the download
+    linked the damaged file again."""
+    snap = _snapshot(hf_cache)
+
+    def broken(*_a, **_k):
+        raise OSError("config.json is not a valid JSON file")
+    monkeypatch.setattr(sys.modules["transformers"].ClapModel, "from_pretrained", broken)
+    with pytest.raises(OSError) as e:
+        CF._load_model_and_processor()
+    whole = hf_cache / "models--laion--clap-htsat-unfused"
+    assert snap.is_relative_to(whole)
+    assert f"delete {whole}, then `uvx --from huggingface_hub hf download " in str(e.value)
+
+
+def test_nothing_downloads_the_model(hf_cache, fake_clap, no_network):
+    """Without the model in the cache, loading it stops with one line that has the command."""
     from fourier.cli._app import user_errors
     assert CF.cached_snapshot() is None
     with pytest.raises(CF.ClapModelMissing) as e:
         CF._load_model_and_processor()
-    assert str(e.value) == ("the CLAP model isn't downloaded: run `fourier setup`, which "
-                            "downloads it (about 600 MB, once)")
+    assert str(e.value) == (
+        "the CLAP model isn't downloaded: `uvx --from huggingface_hub hf download "
+        f"{CF.CLAP_MODEL_ID} --revision {CF.CLAP_REVISION}` downloads it (about 600 MB, once)")
     assert isinstance(e.value, user_errors())                  # one line, no bug report
+    readme = (Path(__file__).parents[1] / "README.md").read_text()
+    assert CF.MODEL_GET.split("`")[1] in readme                # the same command there
     assert [c for c in fake_clap if c[0] != "quiet"] == []     # from_pretrained never ran
 
 
@@ -115,9 +134,15 @@ def test_an_incomplete_download_is_not_a_cached_model(hf_cache):
     assert CF.cached_snapshot() is None
 
 
-def test_setup_and_doctor_find_the_model_without_the_hub(hf_cache, no_network, monkeypatch):
+def test_the_readme_downloads_the_pinned_model():
+    """The README's command is the only thing that downloads the model."""
+    readme = (Path(__file__).parents[1] / "README.md").read_text(encoding="utf-8")
+    assert f"hf download {CF.CLAP_MODEL_ID} --revision {CF.CLAP_REVISION}" in readme
+
+
+def test_doctor_finds_the_model_without_the_hub(hf_cache, no_network, monkeypatch):
     from fourier.cli import enrich as E
-    from fourier.cli import setup as S
+    from fourier.cli import doctor as S
     def real(path):                          # the encoder itself, not a test's stand-in
         pass
     real.__module__ = CF.__name__
@@ -140,45 +165,6 @@ def test_the_real_model_loads_with_no_network(hf_cache, no_network, monkeypatch)
     assert CF.cached_snapshot(), f"the pinned revision isn't in {REAL_HF_CACHE}"
     model, processor, device = CF._load_model_and_processor()     # (hf_cache clears it after)
     assert model is not None and processor is not None
-
-
-def test_setup_downloads_the_model_with_one_progress_bar(hf_cache, monkeypatch, capsys):
-    """setup's download: the Hub's own bars off (one per file, and its downloader's), and
-    one bar of ours following the bytes in the cache; a failed download raises."""
-    from fourier.cli import setup as S
-    seen = {}
-    hub = types.ModuleType("huggingface_hub")
-    hu = types.ModuleType("huggingface_hub.utils")
-    hu.disable_progress_bars = lambda: seen.setdefault("bars_off", True)
-    hub.utils = hu
-
-    class Api:
-        def model_info(self, repo, revision=None, files_metadata=False):
-            return types.SimpleNamespace(siblings=[types.SimpleNamespace(size=3000),
-                                                  types.SimpleNamespace(size=1000)])
-    hub.HfApi = Api
-
-    def snapshot_download(repo_id, revision):
-        blobs = hf_cache / ("models--" + repo_id.replace("/", "--")) / "blobs"
-        blobs.mkdir(parents=True)
-        (blobs / "abc.incomplete").write_bytes(b"x" * 4000)
-        seen["env"] = __import__("os").environ.get("HF_HUB_DISABLE_PROGRESS_BARS")
-        if seen.get("fail"):
-            raise OSError("connection reset")
-        return str(hf_cache / "snap")
-    hub.snapshot_download = snapshot_download
-    monkeypatch.setitem(sys.modules, "huggingface_hub", hub)
-    monkeypatch.setitem(sys.modules, "huggingface_hub.utils", hu)
-    monkeypatch.delenv("HF_HUB_DISABLE_PROGRESS_BARS", raising=False)
-    assert S.download_clap_model() == str(hf_cache / "snap")
-    assert seen["bars_off"] and seen["env"] == "1"
-    out = capsys.readouterr().out
-    assert out.count("CLAP model") == 1 and "Reconstructing" not in out and "4.0" in out
-    import shutil
-    shutil.rmtree(hf_cache)
-    seen["fail"] = True
-    with pytest.raises(OSError, match="connection reset"):
-        S.download_clap_model()
 
 
 def test_an_unchanged_index_is_not_written_again(tmp_path, monkeypatch):

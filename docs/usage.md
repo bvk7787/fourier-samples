@@ -8,8 +8,7 @@ is always current.
 
 | Section | Command | What it does |
 |---------|---------|--------------|
-| Get started | `setup` | Sets up for your library: samples, Sononym's database, devices, size (`--size`), the CLAP model, a check |
-| | `demo` | Runs the whole pipeline on a generated library, in a sandbox folder |
+| Get started | `demo` | Runs the whole pipeline on a generated library, in a sandbox folder |
 | | `doctor` | Shows what a build needs, what's missing, and roughly how long a first build takes |
 | Build and load | `build` | Scans, analyzes what's new, builds the master and verifies it (`CATEGORY`, `--dry-run`, `--resume`, `-j N`, `--no-scan`) |
 | | `render` | Converts the master or a release for one device (`--release vN`, `--dry-run`, `--check`, `--new-only`) |
@@ -53,28 +52,26 @@ virtual environment. The docs follow main, and PyPI can lag it (CHANGELOG.md lis
 under Unreleased). To install main:
 
 ```bash
-uv tool install --reinstall "fourier-samples @ git+https://github.com/bvk7787/fourier-samples"
-fourier setup      # puts back the CLAP software a reinstall leaves out
+uv tool install --reinstall "fourier-samples[clap] @ git+https://github.com/bvk7787/fourier-samples"
 ```
 
 **From a checkout.** Run it through uv, which installs the versions in `uv.lock`, the ones CI
 tests:
 
 ```bash
-uv sync --locked --extra clap      # once (fourier setup runs this too)
+uv sync --python 3.13 --locked --extra clap      # once
 uv run --locked --extra clap fourier doctor
 ```
 
 An alias runs it from any folder:
 `alias fourier='uv run --project ~/path/to/fourier-samples --locked --extra clap fourier'`. With
 `--locked`, uv stops when pyproject.toml and uv.lock disagree, and after a `git pull` that changes
-the lock, the next run installs what it pins. On Linux without an NVIDIA GPU, `fourier setup` installs
-PyTorch's CPU build instead: the lock's is the CUDA one, several GB larger.
+the lock, the next run installs what it pins.
 
-**Updating.** `uv tool upgrade fourier-samples`, then `fourier doctor`. `fourier setup`
-installs PyTorch and Transformers into the uv tool as `--with` requirements, which an upgrade
-keeps and updates; on Linux without an NVIDIA GPU it installs PyTorch's CPU build.
-`uv tool install --reinstall` drops them, so run `fourier setup` afterwards. With pipx,
+PyTorch and Transformers take about 1 GB on a Mac and about 6 GB on Linux, where the lock's PyTorch
+is the CUDA one.
+
+**Updating.** `uv tool upgrade fourier-samples`, then `fourier doctor`. With pipx,
 `pipx upgrade fourier-samples`.
 
 **An older home.** The database is SQLite, `~/.fourier/library.db`, at schema version 3. An older
@@ -536,8 +533,7 @@ listening apps have written since the last time, names each new answer, and comp
 
 ## Settings
 
-Your settings are plain lines in `fourier.toml`; `fourier config edit` opens it. A config that
-`--config` names and isn't there yet comes from `fourier --config <path> setup`.
+Your settings are plain lines in `fourier.toml`; `fourier config edit` opens it.
 `fourier config show` prints what the config and your overlay set, with the file that set each,
 and `fourier config explain <name>` says what one does (`--detail`: a knob's exact rule, or a
 library rule's default, its value now and where that's set). Any other
@@ -566,7 +562,7 @@ sources = { home = { "Acme Pads" = "PADS" }, favor = ["Acme"] }   # a pack's one
 
 - **`size`**: `"library"` (the default) shrinks the master in proportion for a small library;
   `"fixed"` builds the full budgets whatever the library's size; `"auto"` fits half the smallest
-  device's storage; `"4GB"` fits a card. Setup's starter is `"1GB"` and standard `"3GB"`.
+  device's storage; `"4GB"` fits a card.
 - **`tempo`**: where the drum-loop tempo folders lie, and where a detected tempo folds by
   octaves (the range's top octave), since a detector can read half or double: with `85-180`, a
   break Sononym hears at 86 is filed at 172. A tempo the file, its folder ("86bpm") or
@@ -600,16 +596,12 @@ A whole new category goes in the same file: see
 
 ### Configuration
 
-`fourier setup` writes the config Fourier reads: `--config`, then `$FOURIER_CONFIG`, then a
-`fourier.toml` in the current folder, else `~/.config/fourier/fourier.toml`. Run again on an
-existing config (`--force` skips the question), it saves the old file as `fourier.toml.bak`
-(or `.bak.2` and on, beside an earlier one), writes your new answers and keeps everything else
-in it, `[output]` included. With `--yes`, a `--size` you leave out keeps the old size; the old
-Sononym database stays only when none is given or found in the library folders you answer.
+Fourier reads one config: `--config`, then `$FOURIER_CONFIG`, then a `fourier.toml` in the
+current folder, else `~/.config/fourier/fourier.toml`.
 
 ```toml
 library = ["~/Samples", "/Volumes/Archive/Drums"]   # your sample folders; a bare name ("Samples") matches it on any drive
-sononym_db = "~/Samples/sononym.db"                  # setup writes it
+sononym_db = "~/Samples/sononym.db"                  # only when it isn't in a library folder
 devices = ["digitakt_2"]
 [output]
 master = "~/Music/FourierCurated"                    # the default; renders and publish are set the same way, each a whole path or ~/
@@ -618,9 +610,8 @@ master = "~/Music/FourierCurated"                    # the default; renders and 
 Keep the master on the computer's own disk (APFS, or a Linux filesystem), never on a FAT or exFAT
 stick: a build there can lose a file whose name changes only in case or accents.
 
-**A second library or set**: `fourier --config ~/house.toml setup` writes a second config. Give
-it its own `[output]` folders so it gets its own master, renders and releases, and use it as
-`fourier --config ~/house.toml build`. Give it its own home
+**A second library or set** needs a second config with its own `[output]` folders, so it gets its
+own master, renders and releases. Use it as `fourier --config ~/house.toml build`. Give it its own home
 (`FOURIER_HOME=~/.fourier-house`) to keep ratings and build history apart too.
 
 **Environment.** These variables win over `fourier.toml` and the defaults:
@@ -643,7 +634,7 @@ it its own `[output]` folders so it gets its own master, renders and releases, a
 Fourier sets `FOURIER_RESOLVED_CONFIG` and `FOURIER_VERBOSE` (`fourier -v`) for its own worker
 processes.
 
-**A cloud-synced library** works best kept downloaded. Otherwise setup and doctor count the
+**A cloud-synced library** works best kept downloaded. Otherwise doctor counts the
 cloud-only files, the analysis skips them (`fourier tools analyze --download` fetches them), and
 a build downloads its picks first.
 
@@ -670,9 +661,8 @@ purpose leave with `fourier tools db-stats --missing --prune`.
   locks nothing. Don't delete a release.
 - **Publish refuses a master that fails verify.** Each FAIL names the file; `fourier why` says
   how it got there. A FAIL that's wrong is a bug in verify: report it.
-- **"No Sononym database".** Check that Sononym has finished analyzing, then run `fourier setup`
-  again, which finds `sononym.db` in a library folder or asks you to drag it in, or set
-  `sononym_db` with `fourier config edit`.
+- **"No Sononym database".** Check that Sononym has finished analyzing, then set
+  `sononym_db` with `fourier config edit` if `sononym.db` isn't in a library folder.
 - **"The details, for a bug report: <file>"**: attach that file to an issue. `fourier -v
   <command>` shows it on screen.
 

@@ -281,7 +281,7 @@ def test_analyze_download_fetches_them_first(library_db, monkeypatch):
 # --- doctor ---------------------------------------------------------------------------------
 def test_doctor_warns_about_cloud_only_library_files(tmp_path, monkeypatch):
     from fourier.cli import main
-    from fourier.cli.setup import check_cloud_only
+    from fourier.cli.doctor import check_cloud_only
     lib = tmp_path / "Samples"
     for rel in ("A/kick.wav", "A/snare.aif", "B/C/pad.wav", "B/notes.txt", ".hidden/x.wav"):
         (lib / rel).parent.mkdir(parents=True, exist_ok=True)

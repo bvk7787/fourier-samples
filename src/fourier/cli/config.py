@@ -118,8 +118,8 @@ def config_edit(ctx):
     """Open the fourier.toml in use in a text editor: $VISUAL or $EDITOR when set, else the
     system's (TextEdit on a Mac). It's a plain text file of `name = value` lines; save it and
     the next command uses it. `fourier config show` checks what it sets. A config that
-    --config or $FOURIER_CONFIG names and isn't there yet: `fourier setup` writes it, with
-    your answers."""
+    --config or $FOURIER_CONFIG names and isn't there yet is
+    yours to write: the README shows one."""
     from .. import layers
     from ..platforms import open_path
     from ..settings import ConfigError
@@ -127,12 +127,12 @@ def config_edit(ctx):
     explicit = config_args(ctx)
     try:
         path = layers.find_config(explicit)
-    except ConfigError as e:         # named and not there: setup writes it, with your answers
+    except ConfigError as e:         # named and not there: the README shows one
         say_config_error(str(e), explicit)
         raise SystemExit(2) from None
     if path is None:
-        console.print("No fourier.toml yet: `fourier setup` writes one "
-                      f"({layers.USER_CONFIG}).", markup=False, highlight=False, soft_wrap=True)
+        console.print("No fourier.toml yet: the README shows one to put at "
+                      f"{layers.USER_CONFIG}.", markup=False, highlight=False, soft_wrap=True)
         raise SystemExit(1)
     err = (ctx.find_root().obj or {}).get("config_error")
     if err:

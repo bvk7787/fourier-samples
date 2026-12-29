@@ -53,7 +53,7 @@ def test_the_sononym_scan_skips_fouriers_own_folders(outputs, tmp_path, monkeypa
 
 
 def test_doctor_notes_an_output_folder_inside_the_library(outputs, tmp_path, monkeypatch):
-    from fourier.cli import setup as D
+    from fourier.cli import doctor as D
     monkeypatch.setattr(places, "library_roots", lambda: [outputs])
     rows = D.check_output()
     notes = [r for r in rows if r[0] == D.INFO]

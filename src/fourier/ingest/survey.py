@@ -1,5 +1,5 @@
 """How many audio files a library folder holds, read from the disk alone (no database):
-setup's count and doctor's checks, the vendor-folder detection (packs/vendors.py) and the
+doctor's checks, the vendor-folder detection (packs/vendors.py) and the
 build's library size."""
 from __future__ import annotations
 
