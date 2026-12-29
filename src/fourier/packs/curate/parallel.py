@@ -184,6 +184,7 @@ def build_all_parallel(db_path, categories, out_dir, jobs, opts, log=print, prog
             from ...analysis.clap_features import build_index
             log(f"CLAP index stale ({idx_n} vs {db_n}); rebuilding once before fan-out...")
             build_index(session)
+            same_sound._KNOWN.clear()            # (found with the old index)
         ids, emb = load_index()
         emb_n = unit_rows(emb)          # (written beside the index here, for the workers)
         id2row = {int(i): r for r, i in enumerate(ids)}

@@ -33,13 +33,14 @@ def _find(paths) -> dict:
     from ..db.session import session_scope
     from ..digest import same_audio
     from .curate.prompts import load_index
+    from .state import database
     try:
         ids, emb = load_index()
     except (RuntimeError, OSError, ValueError):         # (nothing is analyzed: no build could pick a copy)
         return {}
     row = {int(i): k for k, i in enumerate(ids)}
     by_length = defaultdict(list)
-    with session_scope() as s:
+    with database(), session_scope() as s:
         for i, path, h, dur in s.execute(select(Sample.id, Sample.path, Sample.file_hash, Sample.duration_s)):
             if i in row and dur:
                 by_length[round(dur, 3)].append((path, h, row[i]))
