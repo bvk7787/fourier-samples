@@ -232,42 +232,63 @@ class _Heard:
         return out
 
 
-def start(contest: str, model: str, categories: list[str]) -> None:
-    """Seal what the contest is about: the model, the categories, and for each the sounds that may be asked about."""
+def ratings() -> tuple[Answers, list[str]]:
+    """Your ratings as a recipe and `replay` take them, and each sound's hash: the last answer for each, in the order given, outside
+    drum loops (they have a model of their own). Of copies only the one rated last is here, or a model would be tested on what it was taught."""
+    from .ratings import stars_by_source
+    last = {r["on"]["path"]: r for r in _log() if r["act"] in ("import", "rate", "pin") and "path" in r["on"]}
+    said = {p: s for p, s in stars_by_source().items() if p in last and s[1] not in (None, "DRUMLOOPS")}
+    heard = _Heard([], said)
+    with _limit_threads():
+        paths = heard.first(sorted(said, key=lambda p: -last[p]["n"]), len(said))[::-1]
+    heard.files.save()
+    return Answers(np.array([heard.vectors[p][1] for p in paths], float), np.array([said[p][0] for p in paths], float),
+                   np.array([said[p][1] for p in paths]), np.array([_pack(p) for p in paths]),
+                   np.array([vendors.vendor_of(places.library_rel(p), p) or "" for p in paths]), np.full(len(paths), np.nan),
+                   np.array([last[p].get("list") or "" for p in paths])), [last[p]["on"]["sound"] for p in paths]
+
+
+def offered(categories: list[str]) -> dict[str, dict[str, dict[str, int]]]:
+    """{category: {"in", "out": {library file: sample id}}}: the sounds the build left out only for room or a share, and its picks."""
     from sqlalchemy import select
 
     from ..db.models import Sample
     from ..db.session import session_scope
+    master = places.master_dir()
+    if not why_log.read_routes(master):
+        raise Unreadable(f"the reasons kept for {master} aren't from the build that made it")
+    picks = {c: {e["src"] for e in d["entries"]} for c, d in manifests.read(master)["categories"].items()}
+    held = set().union(*picks.values())
+    with session_scope() as s:
+        path_of = {i: p for i, p in s.execute(select(Sample.id, Sample.path))}
+    left = {c: {int(i) for why in BENCHED for i in ((why_log.read(master, c) or {}).get("out") or {}).get(why, ())} for c in categories}
+    return {c: {"in": {p: i for i in left[c] if (p := path_of.get(i)) and p not in held},
+                "out": {p: i for i, p in path_of.items() if p in picks[c]}} for c in categories}
+
+
+def start(contest: str, model: str, categories: list[str]) -> None:
+    """Seal what the contest is about: the model, the categories, and for each the sounds that may be asked about."""
     recipe = model.rsplit(".", 1)[0]
     if any(r["act"] == "contest" and r["model"].rsplit(".", 1)[0] == recipe for r in models.registry()):
         raise ValueError(f"{recipe} has had its contest. Another try is another chance to win by luck: bring a new recipe")
-    scores, rows, master = models.scores(model), _log(), places.master_dir()
-    if not why_log.read_routes(master):
-        raise Unreadable(f"the reasons kept for {master} aren't from the build that made it")
-    picks = {c: [e["src"] for e in d["entries"]] for c, d in manifests.read(master)["categories"].items()}
-    held = {p for ps in picks.values() for p in ps}
-    out = {c: (why_log.read(master, c) or {}).get("out") or {} for c in categories}
-    ids = {int(i) for o in out.values() for why in BENCHED for i in o.get(why, ())}
-    with session_scope() as s:
-        path_of = {i: p for i, p in s.execute(select(Sample.id, Sample.path)) if i in ids or p in held}
-    id_of = {p: i for i, p in path_of.items()}
+    scores, rows, both = models.scores(model), _log(), offered(categories)
+    pools, heard = {}, _Heard(rows, [p for sides in both.values() for ps in sides.values() for p in ps])
 
-    def ranked(paths, category, best):
-        known = [(scores[k], p) for p in paths if (k := (id_of.get(p, -1), category)) in scores]
-        return [p for _s, p in sorted(known, key=lambda x: (-x[0] if best else x[0], x[1]))]
-    pools, heard = {}, _Heard(rows, path_of.values())
+    def ranked(category, side):
+        up = 1 if side == "out" else -1
+        return sorted((p for p, i in both[category][side].items() if (i, category) in scores), key=lambda p: (up * scores[both[category][side][p], category], p))
     with _limit_threads():
         for c in categories:
-            n = 2 * max(1, round(ROUND * len(picks[c])))
-            left = {path_of[int(i)] for why in BENCHED for i in out[c].get(why, ()) if int(i) in path_of} - held
-            go = heard.first(ranked(picks[c], c, best=False), n)
-            for p in picks[c]:              # (what comes in can't be a copy of any pick, either)
+            n = 2 * max(1, round(ROUND * len(both[c]["out"])))
+            go = heard.first(ranked(c, "out"), n)
+            for p in both[c]["out"]:        # (what comes in can't be a copy of any pick, either)
                 heard.add(p)
-            pools[c] = {"in": heard.first(ranked(left, c, best=True), n), "out": go}
+            pools[c] = {"in": heard.first(ranked(c, "in"), n), "out": go}
             if short := [f"{len(ps)} {side}" for side, ps in pools[c].items() if len(ps) < n]:
                 raise ValueError(f"{c} needs {n} sounds a side to draw from, and has {', '.join(short)}")
     heard.files.save()
-    some = random.Random(contest).sample(sorted((c, p) for c, ps in picks.items() for p in ps), min(len(held), 40 * EXTRA))
+    every = sorted((c, p) for c in categories for p in both[c]["out"])
+    some = random.Random(contest).sample(every, min(len(every), 40 * EXTRA))
     models.seal("contest", f"contests/{contest}", {"contest.json": json.dumps({"pools": pools, "random": some}, ensure_ascii=False).encode()}, model=model)
 
 

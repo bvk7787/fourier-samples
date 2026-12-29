@@ -217,6 +217,25 @@ def test_what_comes_in_is_no_copy_of_a_pick(h):
     assert len(pool) == 24 and not {h.path[twin], h.path[other]} & set(pool)
 
 
+def test_replay_gets_one_answer_a_recording(h, monkeypatch):
+    """The last answer, in the order given; copies of a sound rated later are gone, and so are drum loops."""
+    from fourier.packs import ratings
+    a, b, c = (h.benched["HATS"][k] for k in range(3))
+    same, near, cut, loop = (h.wav("HATS", n, 200, like=i, near=x) for n, i, x in (("same", a, 1.0), ("near", b, 0.99), ("cut", c, 0.8), ("loop", a, 0)))
+    sf.write(h.path[near], h.rng.uniform(-0.5, 0.5, 800), 44100)
+    sf.write(h.path[cut], sf.read(h.path[c])[0] * 0.5, 44100)
+    h.cat[loop] = "DRUMLOOPS"
+    h.ready()
+    for i, stars in ((a, 1), (b, 2), (c, 3), (1, 2), (loop, 4), (cut, 1), (near, 4), (same, 3), (1, 4)):
+        h.rate(i, stars, list=f"l{i}")
+    answers.work_out()
+    monkeypatch.setattr(ratings, "load_store", lambda path=None: json.loads((sess.default_db_path().parent / "answers/ratings.json").read_text()))
+    got, hashes = contest.ratings()
+    assert list(got.stars) == [1, 4, 3, 4] and list(got.list) == [f"l{i}" for i in (cut, near, same, 1)]
+    assert hashes == [answers.Files().hashed(h.path[i])[0] for i in (cut, near, same, 1)]
+    assert set(got.category) == {"HATS", "CLAPS"} and np.allclose(got.sound[0], h.vec[cut] / np.linalg.norm(h.vec[cut]))
+
+
 def test_refusals(h, tmp_path):
     """Changed scores, a shortened log, an answer from before the seal, reasons from another build."""
     h.ready()
