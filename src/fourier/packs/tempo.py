@@ -1,7 +1,7 @@
 """Loop tempo: the tempo a loop is filed at, and the silence it's judged by.
 
 _resolve_tempo reads a loop's tempo from its filename, its folder or the analysis, kept only
-when the loop is whole bars at it (_bar_fit); _fold_tempo folds it into TEMPO_FOLD_RANGE when
+when the loop is whole bars at it (_bar_fit); _fold_tempo folds it into TEMPO_FOLD when
 that keeps whole beats. The loop silence checks (_quiet_ends, _mostly_silent) live here too.
 """
 from __future__ import annotations
@@ -12,7 +12,7 @@ from functools import lru_cache
 
 import numpy as np
 
-from .curate_config import TEMPO_FOLD_RANGE, BPM_NAME_RE, BPM_KEY_NAME_RE
+from .curate_config import BPM_NAME_RE, BPM_KEY_NAME_RE
 from .limits import NAME_TEMPO_TOL_MS   # (verify's too)
 from ..places import library_rel
 
@@ -247,7 +247,6 @@ def _name_tempo_fits(dur, bpm, explicit, path=None, pad=True, heard=()):
                for x, ms in ((dur, 0.0), (hi, 0.0 if hi == dur else EDGE_MS)))
 
 
-
 # A drum loop no name, folder, REX2 file or analyzer gives a tempo is often one or two bars, too short
 # for an analyzer. Its length alone says nothing (one, two, four or eight bars of any length fit some
 # tempo), so its hits have to agree: they sit on the 16ths of the bars its length makes. Over 259 loops
@@ -477,10 +476,3 @@ def _fold_tempo(bpm, window):
     return t
 
 
-def _fold_in_range(bpm, folded):
-    """The folded tempo, or the loop's own when the fold would leave the style's tempo range
-    (TEMPO_FOLD_RANGE, set by the tempo knob for a range narrower than its top octave; None:
-    every fold stands)."""
-    if TEMPO_FOLD_RANGE and bpm and folded and not (TEMPO_FOLD_RANGE[0] <= folded <= TEMPO_FOLD_RANGE[1]):
-        return bpm
-    return folded

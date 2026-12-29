@@ -100,8 +100,8 @@ def _quiet_transformers() -> None:
 # what gets the [clap] extra (torch, transformers) and the model, for the errors that need them
 EXTRA_GET = ('`uv tool install "fourier-samples[clap]"` installs it '
              "(in a clone: `uv sync --python 3.13 --locked --extra clap`)")
-MODEL_GET = (f"`uvx --from huggingface_hub hf download {CLAP_MODEL_ID} --revision {CLAP_REVISION}` "
-             "downloads it (about 600 MB, once)")
+MODEL_COMMAND = f"uvx --from huggingface_hub hf download {CLAP_MODEL_ID} --revision {CLAP_REVISION}"
+MODEL_GET = f"`{MODEL_COMMAND}` downloads it (about 600 MB, once)"
 MODEL_MISSING = f"the CLAP model isn't downloaded: {MODEL_GET}"
 
 
@@ -139,10 +139,9 @@ def _load_model_and_processor():
         processor = ClapProcessor.from_pretrained(str(snap), local_files_only=True)
         model = ClapModel.from_pretrained(str(snap), local_files_only=True)
     except OSError as e:
-        # the whole model's folder: a snapshot only links to its files (blobs/), and a download
-        # links a damaged one again
-        raise OSError(f"the CLAP model doesn't load ({e}): delete {snap.parents[1]}, "
-                      f"then {MODEL_GET}") from e
+        # a plain download keeps a file it already has, damaged or not
+        raise OSError(f"the CLAP model in {snap} doesn't load ({e}): "
+                      f"`{MODEL_COMMAND} --force-download` downloads it again") from e
     model.eval()
 
     # a GPU (MPS or CUDA) when available, else the CPU

@@ -42,7 +42,7 @@ from ..rules import (
 from ...analysis.librosa_features import _MAX_DURATION_S as ANALYSIS_SECONDS
 
 from . import prompts
-from ..tempo import _bpm_named, _fold_in_range, _fold_keeps_beats, _fold_tempo, _mostly_silent, _stated_in_name
+from ..tempo import _bpm_named, _fold_keeps_beats, _fold_tempo, _mostly_silent, _stated_in_name
 from .notes import _held, _name_root_pc, _pack_key2, _rating_rank, _retune_shift, _sibling_key, _stays, _tie
 from .audio import _export_policy, _process_audio
 from .fetch import _name_override_rule, _phrase_named
@@ -147,13 +147,6 @@ def _cap_vendor_share(rec, emb_n, max_share, min_vendors=3, keep=0):
     all of it, and two can't both stay under max_share, so the cap would only empty the
     category. And the cap never takes a pool below `keep` (the category's minimum): the
     best of what it removed (the previous build's files, then quality) come back up to it."""
-    if any(r.get("vendor", "?") is None for r in rec):
-        # samples with no vendor (packs/vendors.py: a library by sound type, or flat) aren't
-        # capped; the rest are capped among themselves
-        free = [r for r in rec if r.get("vendor", "?") is None]
-        kept = {id(r) for r in _cap_vendor_share([r for r in rec if r.get("vendor", "?") is not None],
-                                                 emb_n, max_share, min_vendors, max(0, keep - len(free)))}
-        return [r for r in rec if r.get("vendor", "?") is None or id(r) in kept]
     n = len(rec)
     groups = _by_vendor(rec)
     if n == 0 or len(groups) < min_vendors or all(len(g) <= max_share * n for g in groups.values()):
@@ -386,7 +379,6 @@ def _mkrec(r, pack, rel, category, support, id2row):
             # A bare number ("_087", maybe a take) keeps the old rule: it doubles only on a
             # jungle / dnb / breaks path (86 -> 172)
             _fold = _bpm
-        _fold = _fold_in_range(_bpm, _fold)
         if not _fold_keeps_beats(r.duration_s, _bpm, _fold):
             _fold = _bpm                  # halving an odd beat count leaves half a beat over
     else:
@@ -402,7 +394,7 @@ def _mkrec(r, pack, rel, category, support, id2row):
         dc=_g(r.dc_offset_ratio, 0.), rms=r.rms_mean, flat=_g(r.spectral_flatness_mean, .5),
         bpm=_bpm, bpm_src=_bsrc, bpm_fold=_fold,
         is_ab=any(rel.startswith(f"{root}/") for root in INSTRUMENT_ROOTS),
-        vendor=_vendors.vendor_of(rel, r.path),        # (first-folder: rel's first folder)
+        vendor=_vendors.vendor_of(rel),
         sup=(support.get((r.id, category), 1) if support else 1),
         ab=as_list(r.ableton_tags),
         labels=sorted(canonical_of(r)),

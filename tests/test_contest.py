@@ -10,6 +10,7 @@ import pytest
 import fourier
 from fourier.packs import contest
 from fourier.packs.contest import Answers, chance_recipe, replay, right_order, star_recipe
+from fourier.packs.curate import taste
 
 
 def _listener(n=480, packs=48, seed=0, sound=1.0, pack=0.0):
@@ -50,8 +51,46 @@ def test_no_pack_is_taught_and_scored_at_once():
         assert len(rated.pack) + len(new.pack) == len(answers.pack)
         scored.extend(new.sound[:, 0])
         return np.zeros(len(new.stars))
-    contest._new_packs(answers, [spy])
+    contest._score(answers, contest._new_packs(answers), [spy])
     assert sorted(scored) == sorted(answers.sound[:, 0])                    # and every sound is scored
+
+
+def test_a_recipe_never_sees_the_stars_it_is_asked_for():
+    answers = _listener()
+
+    def peek(rated, new):
+        assert not np.isnan(rated.stars).any()
+        return new.stars
+    assert {r.challenger for r in _all(replay(answers, challenger=peek)).values()} == {0.5}
+    assert not np.isnan(answers.stars).any()
+
+
+def test_sounds_a_recipe_cannot_score_count_as_usual_in_one_line_and_left_out_of_the_other():
+    answers = _listener()
+    pads = int((answers.category == "PADS").sum())
+
+    def only_kicks(rated, new):
+        return np.where(new.category == "KICKS", star_recipe(rated, new), np.nan)
+    got = {r.category: r for r in replay(answers, only_kicks, star_recipe) if r.view == "new packs"}
+    everything, both = got["all"], got["both can score"]
+    assert (everything.sounds, everything.both, both.sounds) == (480, 480 - pads, 480 - pads)
+    assert everything.challenger > everything.champion + 0.05 and both.challenger == both.champion
+    assert got["PADS"].champion == 0.5 and got["PADS"].both == 0
+
+
+def test_too_few_likes_or_dislikes_and_the_chance_recipe_says_so():
+    answers = _listener()
+    stars = np.where(answers.category == "PADS", 3.0, answers.stars)        # no dislike in PADS
+    rated = answers._replace(stars=stars)
+    assert (np.isnan(chance_recipe(rated, answers)) == (answers.category == "PADS")).all()
+
+
+def test_sounds_with_no_pack_are_each_a_pack_of_their_own():
+    answers = _listener()
+    pack = answers.pack.astype(object)
+    pack[:100] = None
+    assert len(set(taste.pack_numbers(pack)[:100])) == 100
+    assert all(r.challenger > 0.7 for r in _all(replay(answers._replace(pack=pack))).values())
 
 
 def test_a_recipe_that_only_knows_packs_gains_nothing_on_new_ones():
@@ -61,15 +100,14 @@ def test_a_recipe_that_only_knows_packs_gains_nothing_on_new_ones():
     assert got["new packs"].challenger == 0.5 and got["later lists"].challenger > 0.75
 
 
-def test_later_lists_are_scored_from_earlier_ones_only():
-    answers, asked = _listener(), []
-
-    def spy(rated, new):
-        asked.append((list(dict.fromkeys(rated.list)), set(new.list)))
-        return np.zeros(len(new.stars))
-    scores, = contest._later_lists(answers, [spy])
-    assert asked == [([f"list-{j}" for j in range(i)], {f"list-{i}"}) for i in (5, 6, 7)]
-    assert np.isnan(scores[:300]).all() and not np.isnan(scores[300:]).any()
+def test_later_lists_are_scored_from_earlier_answers_only():
+    answers = _listener()
+    got = [(t.sum(), set(answers.list[a])) for t, a in contest._later_lists(answers)]
+    assert got == [(300, {"list-5"}), (360, {"list-6"}), (420, {"list-7"})]
+    names = answers.list.copy()
+    names[470:] = "list-6"                                                  # taken up again after list-7
+    for taught, asked in contest._later_lists(answers._replace(list=names)):
+        assert np.flatnonzero(taught).max() < np.flatnonzero(asked).min()
 
 
 def test_the_star_recipe_learns_what_the_sound_says():
@@ -77,7 +115,7 @@ def test_the_star_recipe_learns_what_the_sound_says():
     for r in _all(results).values():
         assert r.challenger > 0.75 and r.challenger > r.champion and r.low <= r.challenger - r.champion <= r.high
     assert [(r.view, r.category) for r in results] == [
-        (v, c) for v in ("new packs", "later lists") for c in ("all", "KICKS", "PADS")]
+        (v, c) for v in ("new packs", "later lists") for c in ("all", "both can score", "KICKS", "PADS")]
     assert results == replay(_listener())                                   # the same answer every time
 
 

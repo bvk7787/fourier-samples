@@ -11,7 +11,7 @@ import soundfile as sf
 from childproc import run_child
 
 from fourier import taxonomy
-from fourier.packs import curate_config, library_ratings, patches, rules
+from fourier.packs import library_ratings, patches, rules
 from fourier.packs.curate import audio, copies, gate, homes, listen, prompts
 from fourier.packs.curate_config import CATEGORIES
 
@@ -50,7 +50,7 @@ def test_a_category_claims_by_path_tags_and_length(hums, monkeypatch):
     assert route_one(_hum(), monkeypatch)[1] != "HUMS"
 
 
-def test_a_reservation_beats_a_claim_and_an_off_category_claims_nothing(hums, monkeypatch):
+def test_a_reservation_beats_a_claim(hums, monkeypatch):
     monkeypatch.setattr(rules, "NAME_RESERVED", [(("zorbl",), "SYNTH")])
     assert route_one(_hum(), monkeypatch)[1] != "HUMS"
     monkeypatch.setattr(rules, "NAME_RESERVED", [])
@@ -58,9 +58,6 @@ def test_a_reservation_beats_a_claim_and_an_off_category_claims_nothing(hums, mo
     assert route_one(_hum(), monkeypatch)[1] != "HUMS"
     monkeypatch.delitem(homes.PACK_HOME, "Acme")
     assert route_one(_hum(), monkeypatch)[1] == "HUMS"
-    monkeypatch.setattr(curate_config, "CATEGORIES_OFF", {"HUMS"})
-    monkeypatch.setattr(homes, "CATEGORIES_OFF", {"HUMS"})
-    assert rules.claimed_by("Acme/Hum 1.wav", (), 30) is None and route_one(_hum(), monkeypatch)[1] != "HUMS"
 
 
 def test_copies_follow_the_one_that_is_claimed(hums):
@@ -252,9 +249,9 @@ add_categories:
     engine: {dims: [[br, [dark, bright]]], noise: '(?!x)x', cut_to: 5, claims: {match: /hums/, min_s: 3}}
     budget: 40
 """)
-    (work / "fourier.toml").write_text(f"""size = "fixed"
-    overlay = "mine.yaml"
+    (work / "fourier.toml").write_text(f"""    overlay = "mine.yaml"
     [advanced]
+LIBRARY_SCALE = false
     BUDGETS = {{KICKS = 4}}
     [output]
     master = "{out}"

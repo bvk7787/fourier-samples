@@ -7,14 +7,7 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-from fourier import knobs, layers
 from fourier.metadata import names as SH
-from fourier.packs import vendors as V
-
-
-@pytest.fixture(scope="module")
-def known():
-    return layers.defaults()
 
 
 # --- the path words -------------------------------------------------------------------------
@@ -34,28 +27,9 @@ def test_path_words_and_tokenizer(rel, labels):
 
 
 # --- vendors -------------------------------------------------------------------------------
-def test_layouts_are_detected():
-    assert V.detect(["Acme/Pack A/Kick 01.wav", "Northwind/Loops/Groove.wav", "Vendor C/x/y.wav"])["layout"] == V.PACKS
-    types = ["Drums/Kicks/Kick 01.wav", "Drums/Snares/SD 01.wav", "Loops/174/Groove 01.wav",
-             "Bass/808s/808 01.wav", "One Shots/Hits/Hit.wav", "Pads/Pad 01.wav"]
-    assert V.detect(types)["layout"] == V.TYPES
-    umb = [f"Downloads/Pack {i}/Kicks/Kick {j}.wav" for i in range(5) for j in range(3)]
-    got = V.detect(umb)
-    assert got["layout"] == V.UMBRELLA and got["umbrellas"] == ["Downloads"]
-    assert V.detect([f"{i:03d}.wav" for i in range(20)] + ["Kicks/Kick 01.wav"])["layout"] == V.FLAT
 
 
 # --- tempo folding --------------------------------------------------------------------------
-def test_the_tempo_range_folds_breaks_acid_as_before(known):
-    assert knobs.apply({"tempo": "85-180"}, known) == []                          # the default: nothing set
-    got = dict((k, v) for _, k, v in knobs.apply({"tempo": "70-180"}, known))
-    assert set(got) == {"curate_config.TEMPO_BANDS"}                               # 70-180: its bands only
-    assert knobs.fold_window(85, 180) == ((90.0, 180.0), None)
-    assert knobs.fold_window(70, 180) == ((90.0, 180.0), None)                    # the same fold
-    got = dict((k, v) for _, k, v in knobs.apply({"tempo": "118-140"}, known))
-    assert got["curate_config.TEMPO_FOLD"] == (70.0, 140.0)
-    assert got["curate_config.TEMPO_FOLD_RANGE"] == (118.0, 140.0)
-    assert got["curate_config.TEMPO_BANDS"][:4] == (60, 75, 118, 120)              # 5-BPM inner edges
 
 
 # --- tempo from names, folders and WAV chunks ---------------------------------------------------

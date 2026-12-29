@@ -93,15 +93,6 @@ def test_citation_quotes_are_on_their_pages(path):
     assert not wrong, f"{path.name}: quotes not found on cited pages: {wrong}"
 
 
-def test_generic_profiles_claim_nothing():
-    """The fallbacks for devices without a profile cite no manual and set no limits."""
-    for did in ("generic_folder", "generic_sd_card"):
-        p = DeviceLoader().load(did)
-        assert not p.verified and p.manual is None and not p.citations
-        assert p.max_path_length is None and p.storage_mb is None
-        assert {p.source(n) for n in p.sources} == {"unverified"}
-
-
 def test_a_value_without_a_source_is_refused():
     raw = {"id": "x", "audio": {"sample_rate": {"value": 48000}}}
     with pytest.raises(DeviceProfileError, match="cite"):

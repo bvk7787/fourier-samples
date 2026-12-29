@@ -36,7 +36,6 @@ from ...devices.exporter import FOLD_VERSION, fold_sides, fold_to_stereo
 from .. import identity as _id   # what counts as the same sound (four tiers)
 from .. import manifests
 from .. import why_log
-from .. import vendors as _vendors
 from ..naming import CATEGORY_NOUN, rank_traits as _rank_traits, naming_dims, name_families
 from ..rules import (
     as_list, canonical_of, mallet_label, stab_named, scratch_named, drum_named_in,
@@ -374,7 +373,7 @@ def build_taxonomy(session, category, out_dir, rebuild_index=False, homes=None, 
     loudness=False copies each pick as it is, with none of the export's audio processing.
     Only tests pass it, for fixtures that aren't real audio.
     scale: {"factor": f, "samples": n} for a library-scaled build (packs/scale.py), only ever
-    given when f < 1; without it (f = 1, size = "fixed") nothing below
+    given when f < 1; without it (f = 1) nothing below
     changes. Returns a summary dict, or (summary, file_entries) when return_entries is True
     (parallel builds collect entries so the parent writes the manifest once).
 
@@ -451,7 +450,6 @@ def _load_clap(b: _Category, rebuild_index, homes, support, votes) -> None:
         homes, support, votes = _get_homes(session, emb_n, id2row, log, b.out_dir)
     b.votes = votes or {}
     b.homes, b.support = homes, support
-    _vendors.prepare(session)            # each library folder's layout (vendors = "auto" only)
     if b.category in LISTENS:            # (a parallel build's parent heard it already)
         b.ear = hear(session, emb_n, id2row, log)
 

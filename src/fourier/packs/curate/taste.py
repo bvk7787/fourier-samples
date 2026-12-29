@@ -100,16 +100,21 @@ def model_test(X, stars, rated):
     return (float(right[pairs].mean()) if n else 0.0), n
 
 
+def pack_numbers(packs):
+    """A number for each sound's pack, from 0. A sound with no pack (None) is a pack of its own."""
+    return np.unique([p or f"no pack {i}" for i, p in enumerate(packs)], return_inverse=True)[1]
+
+
 def pack_folds(packs, n, rng):
     """A fold from 0 to n - 1 for each sound, dealt by whole packs: no pack is ever in two folds."""
-    names, at = np.unique(packs, return_inverse=True)
-    return rng.integers(0, n, len(names))[at]
+    at = pack_numbers(packs)
+    return rng.integers(0, n, at.max() + 1)[at]
 
 
 def stars_above(X, stars, categories, packs, Xnew, new_categories):
     """How many stars above its category's average each new sound should get, from its sound alone:
     ridge regression on all four stars, one model for every category. No build uses it. It's the
-    challenger that packs/contest.py tests against the recipe above."""
+    challenger in packs/contest.py."""
     average = {c: stars[categories == c].mean() for c in set(categories)}
     above = stars - np.array([average[c] for c in categories])
     mu, sd = X.mean(0), X.std(0) + 1e-9
