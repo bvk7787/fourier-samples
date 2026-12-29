@@ -925,3 +925,206 @@ def test_a_row_with_ids_that_arent_text_holds_nothing_up(h):
     h.app(("1", "a", "4", {"undoes": ["x"]}), (["2"], "a", "4", {}), ("3", "a", "3", {}))
     A.take_in()
     assert h.store()["taught"][a]["stars"] == 3
+
+
+# --- with the log as without it ---
+
+def _no_log(h):
+    os.remove(A.log_path())
+    os.remove(A.mark_path())
+
+
+def _move(h, old, new):
+    (h.lib / new).parent.mkdir(exist_ok=True)
+    os.rename(h.lib / old, h.lib / new)
+    h.db.execute("DELETE FROM samples WHERE rel_path = ?", (str(old),))
+    h.scan(new)
+    return str(h.lib / new)
+
+
+class Plain:
+    """The same said to a home without a log, by ratings.py's own functions on a store file. One rule is the log's: the latest
+    answer to a sound takes the older ones' place, but for a misfiled elsewhere under what only teaches. An undo is the
+    history without that answer."""
+
+    def __init__(self, h, master):
+        self.path, self.master, self.did, self.out = str(h.tmp / "plain.json"), master, [], {}
+
+    def do(self, *op):
+        self.did.append(op)
+
+    def answer(self, x, stars, cat, note=None, to=None, scope=None, source="cli", teach=False):
+        """stars: 4 to 1, or None for a misfiled."""
+        s = R.load_store(self.path)
+        r, t = s["ratings"].get(x), s["taught"].pop(x, None)
+        teach = teach or stars in (3, 2)
+        if r and (not teach or r["verdict"] != "misfiled" or r["category"] == cat):
+            if teach or source == "listen":                     # (a drop given again by command keeps the slot it left: set_ratings)
+                del s["ratings"][x]
+        else:
+            r = None
+        R.save_store(s, self.path)
+        note = note or max((e for e in (r, t) if e and e.get("notes")), key=lambda e: e["at"], default={}).get("notes")
+        if not teach:
+            R.set_ratings(self.master, [(_t(x, cat), {None: "misfiled"}.get(stars, str(stars)), to, scope, note)], store_path=self.path, source=source)
+        if stars == 4 or teach:
+            R.teach([(x, stars, cat, note)], store_path=self.path)
+        s = R.load_store(self.path)
+        for k in ("ratings", "taught"):                         # (when it was given, for the later note)
+            if x in s[k] and "at" not in s[k][x]:
+                s[k][x]["at"] = self.n
+        R.save_store(s, self.path)
+        cat = cat if teach else s["ratings"][x]["category"]
+        out = self.out.setdefault(x, set())
+        out -= {cat, to}
+        out |= {cat} if stars is None else set()
+
+    def store(self, moved):
+        """Everything said so far, from the start, and what was moved out of where: compared in every field but when and the hash."""
+        self.out = {}
+        R.save_store({"version": 1, "taught": {}, "held": {}}, self.path)
+        for self.n, (what, *args) in enumerate(self.did):
+            if what == "answer":
+                self.answer(*args[:-1], **args[-1])
+            elif what == "clear":
+                R.clear_ratings(None, {args[0]}, store_path=self.path)
+                self.out.pop(args[0], None)
+            elif what == "unpin":
+                R.only_teach(self.path)
+            elif what == "hold":
+                R.hold([args[0]], args[1], store_path=self.path, release=args[2])
+            elif what == "guess":
+                s = R.load_store(self.path)
+                s["auto_misfiled"] = {args[0]: args[1]} if args else {}
+                R.save_store(s, self.path)
+        return _bare(R.load_store(self.path), moved), {moved.get(x, x): sorted(o) for x, o in self.out.items() if o}
+
+
+def _bare(s, moved=None):
+    skip = ("rated_at", "since", "hash", "at")
+    return {k: {(moved or {}).get(x, x): {f: v for f, v in e.items() if f not in skip} for x, e in (s.get(k) or {}).items()}
+            for k in ("ratings", "taught", "held", "auto_misfiled")}
+
+
+@pytest.mark.acceptance("A40")
+@pytest.mark.parametrize("seed", range(30))
+def test_every_command_and_answer_does_the_same_with_the_log_as_without(h, seed):
+    """Random histories, both homes compared in every field after each step."""
+    d, m, cats = random.Random(seed), str(h.tmp / "master"), ["HATS", "SNARES", "FX"]
+    names, now = {f"x/{n}": h.wav(f"x/{n}", i) for i, n in enumerate("abc")}, {}
+    plain, apps, seen = Plain(h, m), {}, []
+    for step in range(14):
+        rel, x = d.choice(sorted(names.items()))                # x: the name plain knows it by, before any move
+        here, cat, note = now.get(x, x), d.choice(cats), d.choice([None, None, f"note {step}"])
+        what = d.choice(["rate", "rate", "misfiled", "teach", "app", "app", "app", "undo", "clear", "hold", "release", "guess", "unpin", "move", "gone"])
+        if what == "rate":
+            stars = d.choice([4, 3, 2, 1])
+            scope = d.choice([None, "set"]) if stars == 1 else None
+            R.set_ratings(m, [(_t(here, cat), str(stars), None, scope, note)])
+            plain.do("answer", x, stars, cat, note, None, scope, {})
+            if stars == 1:                                      # (its category can be an earlier drop's, so undoing that one is another matter)
+                apps = {i: op for i, op in apps.items() if op[1] != x}
+        elif what == "misfiled":
+            to = d.choice([None, *(c for c in cats if c != cat)])
+            R.set_ratings(m, [(_t(here, cat), "misfiled", to, None, note)])
+            plain.do("answer", x, None, cat, note, to, None, {})
+        elif what == "teach":
+            stars = d.choice([4, 3, 2, 1])
+            R.teach([(here, stars, cat, note)])
+            plain.do("answer", x, stars, cat, note, {"teach": True})
+        elif what == "app" and os.path.exists(here):
+            stars, kind = d.choice("1234"), d.choice([None, None, "voice"])
+            h.app((f"app{step}", os.path.relpath(here, h.lib), stars, {"shown": cat, "kind": kind if cat != "FX" else None, "note": note or ""}))
+            wrong = kind and cat != "FX"
+            plain.do("answer", x, None if wrong else int(stars), cat, note, {"source": "listen"})
+            apps[f"app{step}"] = plain.did[-1]
+        elif what == "undo" and apps:
+            i = d.choice(sorted(apps))
+            h.app((f"undo{step}", os.path.relpath(here, h.lib), None, {"undoes": i}))
+            plain.did = [op for op in plain.did if op is not apps[i]]
+            del apps[i]
+        elif what == "clear":
+            R.clear_ratings(None, {here})
+            plain.do("clear", x)
+        elif what in ("hold", "release"):
+            R.hold([here], note, release=what == "release")
+            plain.do("hold", x, note, what == "release")
+        elif what == "guess":
+            g = {"category": cat, "other": "PADS", "margin": 0.5}
+            A.keep_guesses({here: g})
+            plain.do("guess", x, g)
+        elif what == "unpin":
+            R.only_teach()
+            plain.do("unpin")
+            apps = {}                                           # (it answers for the ones before it, so undoing those is another matter)
+        elif what == "move" and os.path.exists(here):
+            now[x] = _move(h, os.path.relpath(here, h.lib), f"{step}/{os.path.basename(here)}")
+        elif what == "gone" and x == here and os.path.exists(here) and d.random() < 0.3:         # (one that moved first is listed where it last was, or first)
+            os.remove(here)
+        else:
+            continue
+        seen.append((what, rel, cat, note))
+        A.catch_up()
+        s = R.load_store()
+        got = _bare(s), {x: e["categories"] for x, e in s["moved_out"].items()}
+        assert got == plain.store(now), seen
+
+
+@pytest.mark.parametrize("log", [True, False])
+def test_a_retired_category_is_the_one_it_became(h, log):
+    a = h.wav("a", 1)
+    e = {"verdict": "misfiled", "category": "BELLS", "rated_at": "2026-01-01T00:00:00+00:00"}
+    if log:
+        h.say("import", a, {"ratings": e})
+        h.store()
+    else:
+        _no_log(h)
+        R.save_store({"version": 1, "ratings": {a: e}})
+    assert R.misfiled_map() == {a: "ACOUSTIC"}
+    R.set_ratings(str(h.tmp / "master"), [(_t(a), "4", None)])
+    assert R.moved_out().get(a) == ({"ACOUSTIC"} if log else None)          # (only the log remembers it)
+    R.set_ratings(str(h.tmp / "master"), [(_t(a, "ACOUSTIC"), "3", None)])
+    assert R.misfiled_map() == {} == R.moved_out()
+
+
+@pytest.mark.parametrize("log", [True, False])
+def test_a_file_that_is_gone_doesnt_refuse_the_rest_of_an_import(h, log):
+    paths = [h.wav(f"f{i}", i) for i in range(9)]
+    if not log:
+        _no_log(h)
+    for p in paths[1:]:
+        os.remove(p)
+    R.set_ratings(str(h.tmp / "master"), [(_t(p), "4", None) for p in paths])
+    assert set(R.keep_pins()) == set(paths)
+    if log:                                                     # more than MISSING_MOST: they were never there, so nothing is away
+        h.wav("f3", 3)
+        assert A.unused(*A.catch_up()) == [f"the file has changed since you rated it, listen again: {A.places.library_rel(paths[3])}"]
+
+
+def test_a_guess_from_before_can_be_cleared(h):
+    from fourier.packs.review import auto_misfile
+    a = h.wav("a", 1)
+    h.say("import", a, {"auto_misfiled": {"category": "HATS", "other": "FX"}})
+    h.store()
+    assert R.auto_misfiled_srcs() == {a}
+    auto_misfile(str(h.tmp / "master"), clear=True, log=lambda m: None)
+    assert R.auto_misfiled_srcs() == set()
+
+
+def test_files_of_the_wrong_shape_and_a_log_that_is_gone_are_named(h):
+    import pickle
+    h.say("rate", h.wav("a", 1), FOUR)
+    h.store()
+    open(A.Files().cache, "w").write("[]")
+    assert h.store()["ratings"]
+    for text in ("null", "[]", '{"a": 1}'):
+        open(A.guesses_path(), "w").write(text)
+        with pytest.raises(A.Stop, match="guesses"):
+            A.work_out()
+    os.remove(A.guesses_path())
+    os.remove(A.log_path())
+    with pytest.raises(Unreadable, match="log.jsonl, are gone"):
+        R.load_store()
+    r = CliRunner().invoke(main, ["review", "score"], terminal_width=300)
+    assert r.exit_code == 2 and "are gone" in " ".join(r.output.split()), r.output
+    assert "x; y" in str(pickle.loads(pickle.dumps(A.Stop(["x", "y"]))))

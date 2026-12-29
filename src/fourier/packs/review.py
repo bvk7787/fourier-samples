@@ -108,6 +108,7 @@ def auto_misfile(master_dir, margin=AUTO_MISFILE_MARGIN, store_path=None, dry_ru
         if _logged(store_path):             # (a guess is no answer: it has a file of its own)
             from . import answers
             answers.keep_guesses(A)
+            answers.work_out()
         else:
             save_store(store, store_path)
     A = store["auto_misfiled"]

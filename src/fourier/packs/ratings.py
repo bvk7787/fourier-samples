@@ -238,6 +238,7 @@ def tag_label(r):
 # ---------------------------------------------------------------------------
 def load_store(path=None):
     """The ratings, or an empty store before the first. A file that can't be read is Unreadable."""
+    from . import answers
     from .state import Unreadable, ratings_unreadable
     path = path or default_store()
     if os.path.exists(path):
@@ -255,6 +256,8 @@ def load_store(path=None):
             raise ratings_unreadable(path, e) from e
     elif _logged(path):
         raise Unreadable(f"{path} isn't there. `fourier review log` works it out from your answers.")
+    elif answers.lost(path):
+        raise Unreadable(f"your answers, {answers.log_path()}, are gone. Put a copy back with `fourier review log --restore`.")
     else:
         store = {"version": 1}
     store.setdefault("ratings", {})
@@ -263,35 +266,23 @@ def load_store(path=None):
     # categories renamed or folded since a rating was stored (BELLS / MALLETS -> ACOUSTIC,
     # ...): a Keep or a Misfiled keeps pointing at the same folder under its new name
     from .curate_config import RENAMED_CATEGORIES
+    from .rules import renamed_category
     for sect in ("ratings", "colors", "auto_misfiled", "taught"):
         for path, r in store.get(sect, {}).items():
             if not isinstance(r, dict):
                 continue
             new = None
             if r.get("category") in RENAMED_CATEGORIES:
-                new = _renamed_category(r["category"], path, r.get("verdict"))
+                new = renamed_category(r["category"], path, r.get("verdict"))
                 r["category"] = new
-            if r.get("other") in RENAMED_CATEGORIES:
-                r["other"] = RENAMED_CATEGORIES[r["other"]]
+            for k in ("other", "target"):
+                if r.get(k) in RENAMED_CATEGORIES:
+                    r[k] = renamed_category(r[k], path, "keep" if k == "target" else None)
             if isinstance(r.get("out"), str):
                 head, _, rest = r["out"].partition("/")
                 if head in RENAMED_CATEGORIES:
                     r["out"] = f"{new or RENAMED_CATEGORIES[head]}/{rest}"
     return store
-
-
-def _renamed_category(category, path, verdict):
-    """Where a rating in a retired category now points. MALLETS was folded into ACOUSTIC
-    (acoustic tuned percussion) and SYNTH (synth mallets): a Keep on a synth or
-    drum-machine pack's patch (an FM "Marimba") follows it to SYNTH."""
-    from .curate_config import ORCH_PACK_EXCLUDE, RENAMED_CATEGORIES
-    new = RENAMED_CATEGORIES[category]
-    if category in ("MALLETS", "BELLS") and verdict == "keep":
-        from .rules import pack_of
-        pack = pack_of(None, path or "")
-        if ORCH_PACK_EXCLUDE.search(pack if pack != "?" else ""):
-            return "SYNTH"
-    return new
 
 
 def save_store(store, path=None):
@@ -1364,9 +1355,17 @@ def _save(store, store_path, said) -> None:
         save_store(store, store_path)
 
 
+def _taught(src, t) -> tuple:
+    """What only teaches as the answer it is, for the log."""
+    is_ = {"does": "teach", "stars": t["stars"], "category": t.get("category"), "notes": t.get("notes") or ""}
+    return "rate", src, is_, {"taught": {"rated_at": t["rated_at"]}} if t.get("rated_at") else None
+
+
 def _as_said(src, r) -> tuple:
     """A stored rating as the answer it is, for the log. A 3 or a 2 teaches there, as it does from the listening apps."""
-    is_ = {"category": r["category"], **{k: r[k] for k in ("target", "scope", "notes") if r.get(k)}}
+    is_ = {"category": r["category"], **{k: r[k] for k in ("target", "scope") if r.get(k)}}
+    if r.get("notes") is not None:
+        is_["notes"] = r["notes"]
     book = {"ratings": {k: r.get(k) for k in ("family", "out", "master", "source", "via", "rated_in", "rated_at")}}
     return ("misfiled", src, is_, book) if r["verdict"] == "misfiled" else ("rate", src, {**is_, "stars": SCALE[r["verdict"]]}, book)
 
@@ -1542,7 +1541,7 @@ def set_ratings(master_dir, rated, store_path=None, source="cli"):
         notes = ((more[1] if len(more) > 1 else None) or "").strip() or old.get("notes")
         if notes:
             R[t["src"]]["notes"] = notes
-        said.append(_as_said(t["src"], R[t["src"]]))
+        said.append(_as_said(t["src"], {**R[t["src"]], "notes": ((more[1] if len(more) > 1 else None) or "").strip() or None}))     # (an older note goes on by itself)
     _save(store, store_path, said)
     return len(rated)
 
@@ -1592,7 +1591,9 @@ def only_teach(store_path=None, dry_run=False) -> dict:
     for src, r in sorted(R.items()):
         if r.get("target"):
             unpinned(src, r, f"misfiled>{r.pop('target')}")
-            lines.append(_as_said(src, r))
+            lines.append(_as_said(src, {**r, "notes": r.get("notes") or ""}))
+            if src in T:                    # (a misfiled is an answer in place of the older ones: what it was taught comes back)
+                lines.append(_taught(src, T[src]))
             n["moves"] += 1
         if r.get("verdict") in ("keep", "good", "fine"):
             n[r["verdict"]] += 1
@@ -1601,8 +1602,7 @@ def only_teach(store_path=None, dry_run=False) -> dict:
             new = T.get(src) or {}
             T[src] = {**new, **old} if _when(old) >= _when(new) else {**old, **new}   # (the later word counts)
             unpinned(src, r, r["verdict"])
-            t = T[src]
-            lines.append(("rate", src, {"does": "teach", **{k: t[k] for k in ("stars", "category", "notes") if k in t}}, {"taught": {"rated_at": t.get("rated_at")}}))
+            lines.append(_taught(src, T[src]))
             del R[src]
     if not dry_run:
         _save(store, store_path, lines)

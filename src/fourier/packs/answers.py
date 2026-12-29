@@ -40,6 +40,8 @@ from .. import places
 from ..ingest.importer import QUICK_BYTES
 from ..paths import home_path, sqlite_uri
 from . import manifests
+from .curate_config import RENAMED_CATEGORIES
+from .rules import renamed_category
 from .state import Unreadable
 
 ACTS = frozenset("rate misfiled right pin hold release bar unbar clear undo gone import kinds list".split())
@@ -47,6 +49,7 @@ DOES = {4: "pin", 3: "teach", 2: "teach", 1: "drop"}        # what a new answer 
 WORD = {4: "keep", 3: "good", 2: "fine", 1: "drop"}
 SECTIONS = ("ratings", "taught", "held", "colors", "auto_misfiled", "unpinned")      # today's store
 JUDGED = {"ratings", "taught", "right", "barred", "moved_out"}      # what an answer says of a sound: these go together
+GONE = "gone:"                      # starts the "sound" of a file nobody could read when it was rated
 MISSING_MOST = 5                    # more rated files gone than this: the library is likely away
 
 
@@ -54,8 +57,11 @@ class Stop(Unreadable):
     """The log can't be used as it is. names: what's wrong, one string a problem."""
 
     def __init__(self, names):
-        self.names = list(names)
+        self.names = list(names)                # (args, for a pickled one, is the message: __reduce__)
         super().__init__("; ".join(self.names[:10]) + (f"; and {len(self.names) - 10:,} more" if len(self.names) > 10 else ""))
+
+    def __reduce__(self):
+        return type(self), (self.names,)
 
 
 def sha(data: bytes) -> str:
@@ -123,6 +129,11 @@ def guesses_path() -> str:
 def on() -> bool:
     """Whether this home has the log. If so it's the only record of your ratings."""
     return os.path.exists(log_path())
+
+
+def lost(old_store) -> bool:
+    """Whether this home had a log, by its mark, and has none now: then no store at the old path says it has no ratings."""
+    return str(old_store) == str(home_path("ratings.json")) and not on() and _marked()["lines"] > 0
 
 
 def app_log_path() -> str:
@@ -330,19 +341,31 @@ def replay(rows, find=lambda sound, size, path: (path, "there")) -> tuple:
     for r in sorted(live, key=order):
         sound = r["on"]["sound"]
         file = at[sound, r["on"]["path"]][0]
-        _apply(files[file], [files[f] for f in same[sound]], r)
+        _apply(files[file], [files[f] for f in same[sound]], {**r, "is": _renamed(r["act"], r["is"], r["on"]["path"])})
     return files, at
+
+
+def _renamed(act, is_, path) -> dict:
+    """What a line says, with today's name for each category that has been renamed or folded since (as ratings.load_store)."""
+    if act == "import":
+        return {k: _renamed(e.get("verdict"), e, path) for k, e in is_.items()}
+    pins = act in ("keep", "pin") or is_.get("does") == "pin"
+    new = {k: renamed_category(is_[k], path, "keep" if pins or k == "target" else None) for k in ("category", "target", "other")
+           if is_.get(k) in RENAMED_CATEGORIES}
+    return {**is_, **new} if new else is_
 
 
 def _apply(me, same, r) -> None:
     """One line's effect on its file's entries (me) and on those of its byte copies (same, me among them)."""
     act, is_, stored = r["act"], r["is"], r.get("stored") or {}
     cat, when = is_.get("category"), r.get("heard") or r["t"]
+    noted: list = []                            # what this line replaces that has a note
 
     def drop(section, if_=lambda e: True):
         for entries in same:
             if section in entries and if_(entries[section]):
-                del entries[section]
+                gone = entries.pop(section)
+                noted.extend([gone] if gone.get("notes") else [])
 
     here = lambda e: e.get("category") == cat
 
@@ -355,8 +378,8 @@ def _apply(me, same, r) -> None:
                 entries["moved_out"] = {"categories": sorted(now), "n": r["n"], "hash": r["on"]["sound"][:16]}
 
     def entry(section, **said):
-        # (a note stays until another replaces it, as in ratings.teach and set_ratings)
-        notes = is_.get("notes") or me.get(section, {}).get("notes")
+        # (the note of an answer goes on to the one that replaces it, unless that has one, or says "" for none)
+        notes = is_["notes"] if "notes" in is_ else max(noted, key=lambda e: e["n"], default={}).get("notes")
         out = {**said, "category": cat, "rated_at": when, **stored.get(section, {}), "n": r["n"], "hash": r["on"]["sound"][:16]}
         return {**out, "notes": notes} if notes else out
 
@@ -373,25 +396,22 @@ def _apply(me, same, r) -> None:
             moved(out=is_["ratings"]["category"])
     elif act in ("rate", "pin"):
         does = is_["does"] if act == "rate" else "pin"
-        judged = rating(verdict=is_.get("verdict") or WORD[is_["stars"]]) if does != "teach" else None
-        taught = entry("taught", stars=is_["stars"]) if act == "rate" and does != "drop" else None
         # (what only teaches doesn't say it belongs in the category it was misfiled in, so that stays)
-        drop("ratings", lambda e: bool(judged) or here(e) or e["verdict"] != "misfiled")
+        drop("ratings", lambda e: does != "teach" or here(e) or e["verdict"] != "misfiled")
         if act == "rate":
             drop("taught")
-        if taught:
-            me["taught"] = taught
-        if judged:
-            me["ratings"] = judged
+            if does != "drop":
+                me["taught"] = entry("taught", stars=is_["stars"])
+        if does != "teach":
+            me["ratings"] = rating(verdict=is_.get("verdict") or WORD[is_["stars"]])
         if does == "pin":
             drop("barred")
         moved(back=cat)
     elif act == "misfiled":
-        wrong = rating(verdict="misfiled", **({"target": is_["target"]} if is_.get("target") else {}))
         drop("ratings")
         drop("taught")
         drop("right", here)
-        me["ratings"] = wrong
+        me["ratings"] = rating(verdict="misfiled", **({"target": is_["target"]} if is_.get("target") else {}))
         moved(out=cat, back=is_.get("target"))
     elif act == "right":
         drop("ratings", lambda e: here(e) and e["verdict"] == "misfiled")
@@ -418,8 +438,8 @@ class Files:
     def __init__(self):
         self.cache = str(home_path("cache", "answers", "hashes.json"))
         try:
-            self.known: dict = json.loads(_read(self.cache) or b"{}")
-        except ValueError:                      # (it's made again)
+            self.known: dict = dict(json.loads(_read(self.cache) or b"{}"))
+        except (ValueError, TypeError):         # (it's made again)
             self.known = {}
         db = home_path("library.db")
         if not db.exists():
@@ -457,6 +477,14 @@ class Files:
         if not got:
             raise ValueError(f"{path} isn't on the disk")
         return {"sound": got[0], "size": got[1], "path": path}
+
+    def subject_or_gone(self, path, last=None) -> dict:
+        """subject, also for a file that isn't there: as an earlier line had it (last), or by its path alone. That one never
+        matches another sound, and once a file is there you're asked to listen again."""
+        try:
+            return self.subject(path)
+        except ValueError:
+            return last or {"sound": GONE + path, "size": 0, "path": path}
 
     def heard(self, row) -> dict:
         """What a line about an app's row is on: the file that still holds what you heard, there or where it's gone since.
@@ -500,27 +528,40 @@ def make(rows, files):
     now, at = replay(rows, files.find)
     told: dict = {k: [] for k in ("changed", "missing", "moved", "gone")}
     for (sound, path), (file, how, gone) in at.items():
-        if how != "there" and any(e["hash"] == sound[:16] for e in now[file].values()):
+        if how != "there" and (how == "changed" or not sound.startswith(GONE)) and any(e["hash"] == sound[:16] for e in now[file].values()):
             told["gone" if how == "missing" and gone else how].append(path)
     out: dict = {"version": 1, **{k: {} for k in (*SECTIONS, "right", "barred", "moved_out")}}
     for file, entries in now.items():
         for k, e in entries.items():
             out[k][file] = {f: v for f, v in e.items() if f != "n"}
-    out["auto_misfiled"].update(guesses())
+    if (guessed := guesses()) is not None:
+        out["auto_misfiled"] = {}
+        for path, g in guessed.items():         # (a guess follows its file, as an answer does)
+            on = g.get("on") or {}
+            file = files.find(on["sound"], on["size"], path)[0] if on else path
+            out["auto_misfiled"][file] = {**{k: v for k, v in g.items() if k != "on"}, "hash": on.get("sound", "")[:16]}
     return out, told
 
 
-def guesses() -> dict:
+def guesses() -> dict | None:
+    """What keep_guesses kept, or None before it did."""
+    data = _read(guesses_path())
     try:
-        return json.loads(_read(guesses_path()) or b"{}")
-    except ValueError as e:
+        if not data:
+            return None
+        got = json.loads(data)
+        if not all(isinstance(g, dict) for g in got.values()):
+            raise ValueError("it isn't a list of sounds")
+        return got
+    except (ValueError, AttributeError) as e:
         raise Stop([f"the detector's guesses, {guesses_path()}, can't be read ({e}): delete the file, or put back a good copy"]) from e
 
 
-def keep_guesses(entries) -> None:
-    """The detector's guesses from now on, worked into the ratings."""
-    _write(guesses_path(), _dump({p: {k: v for k, v in e.items() if k != "hash"} for p, e in entries.items()}).encode())
-    work_out()
+def keep_guesses(entries, files=None) -> None:
+    """The detector's guesses from now on: {path: entry}. Each keeps its file's whole hash, to follow it."""
+    files = files or Files()
+    _write(guesses_path(), _dump({p: {**{k: v for k, v in e.items() if k != "hash"}, "on": files.subject_or_gone(p)} for p, e in entries.items()}).encode())
+    files.save()
 
 
 def _library_away() -> None:
@@ -560,15 +601,7 @@ def record(said) -> None:
     take_in(files)
     with _locked():
         last = {r["on"]["path"]: r["on"] for r in check() if "path" in r["on"]}
-
-        def on_(path):
-            try:
-                return files.subject(path)
-            except ValueError:                  # (a file that has gone can still be released or cleared)
-                if path not in last:
-                    raise
-                return last[path]
-        _append([_line(act, on_(path), {**is_, **({"does": is_.get("does") or DOES[is_["stars"]]} if act == "rate" else {})},
+        _append([_line(act, files.subject_or_gone(path, last.get(path)), {**is_, **({"does": is_.get("does") or DOES[is_["stars"]]} if act == "rate" else {})},
                        stored=stored) for act, path, is_, stored in said])
     work_out(files)
 

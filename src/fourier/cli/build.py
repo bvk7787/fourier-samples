@@ -1528,6 +1528,9 @@ def _print_scorecard(master_dir, always=False):
             for line in format_scorecard(sc, prev):
                 console.print(line, markup=False, highlight=False)
     except Exception as e:
+        from ..packs.state import Unreadable
+        if always and isinstance(e, Unreadable):    # (`review score` is about nothing else)
+            raise
         say_plain(f"scorecard skipped: {e}", style="yellow")
 
 
