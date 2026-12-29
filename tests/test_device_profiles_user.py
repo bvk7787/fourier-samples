@@ -34,7 +34,7 @@ def test_the_package_profiles_set_none_of_the_new_rules():
 
 
 def test_devices_show_prints_the_profile_file(tmp_path, monkeypatch):
-    """`fourier devices show <id>` names the file, the one to copy for a device of your own
+    """`fourier devices show <id>` names the file, the one to override
     (docs/usage.md), and the docs and help send you there."""
     from pathlib import Path
 
@@ -46,7 +46,7 @@ def test_devices_show_prints_the_profile_file(tmp_path, monkeypatch):
     _write(mine, "box.yaml", id="zz_box", name="Zz Box")
     monkeypatch.setenv("FOURIER_DEVICES", str(mine))
     monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "home"))
-    for did, path, who in (("generic_sd_card", DEFAULT_DEVICES_DIR / "generic_sd_card.yaml",
+    for did, path, who in (("m8_tracker", DEFAULT_DEVICES_DIR / "m8_tracker.yaml",
                             "the package's profile"), ("zz_box", mine / "box.yaml", "your own profile")):
         r = CliRunner().invoke(main, ["devices", "show", did])
         assert r.exit_code == 0, r.output

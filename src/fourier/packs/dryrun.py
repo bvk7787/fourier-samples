@@ -3,8 +3,7 @@
 Per category: its budget, the estimated size (AVG_FILE_MB), and, when the library's CLAP
 index is there, how many samples call it home before the category's filters (an upper
 bound: a category whose home count is under its budget will run short). Then the total with
-the derived sets (SETS_SHARE), the storage limit size = "auto" fits (STORAGE_SHARE of the
-smallest configured device) and whether a short category's surplus moves (POOL_SURPLUS).
+the derived sets (SETS_SHARE).
 With the analysed library's size, also what it can fill at most: each category's budget or its
 home count, whichever is smaller (none where the home count is under the category's minimum,
 which a build leaves empty), and no more in all than the samples there are. A library small
@@ -41,10 +40,10 @@ def home_counts(session, log=lambda m: None) -> dict | None:
 def _instrument_pools(session, emb_n, id2row, homes, support) -> dict:
     """{instrument category: candidates its selection keeps}, as a build selects them."""
     from .curate import _fetch_rows, _mirror_dups, _select_records, _wave_hashes
-    from .curate_config import CATEGORIES, CATEGORIES_OFF
+    from .curate_config import CATEGORIES
     out = {}
     for cat, cfg in CATEGORIES.items():
-        if cfg.get("kind") != "instrument" or cat in CATEGORIES_OFF:
+        if cfg.get("kind") != "instrument":
             continue
         try:
             rows = _fetch_rows(session, cfg, cat)
@@ -70,8 +69,7 @@ def picks(budgets: dict, samples: int) -> dict:
 def plan(categories, homes: dict | None = None, samples: int | None = None) -> dict:
     """The dry-run numbers for these categories. samples: the analysed samples (with CLAP
     embeddings), when known: then "picks" and "picks_mb" say what this library can fill."""
-    from .curate_config import (AVG_FILE_MB, BUDGETS, POOL_SURPLUS, SETS_SHARE,
-                                STORAGE_SHARE)
+    from .curate_config import AVG_FILE_MB, BUDGETS, SETS_SHARE
     rows = []
     for c in categories:
         b = BUDGETS.get(c, 0)
@@ -79,11 +77,8 @@ def plan(categories, homes: dict | None = None, samples: int | None = None) -> d
                          homes=None if homes is None else homes.get(c)))
     files = sum(r["budget"] for r in rows)
     mb = sum(r["mb"] for r in rows)
-    from .. import knobs
-    known = {"curate_config.STORAGE_SHARE": STORAGE_SHARE}
-    limit = knobs.storage_limit_mb(known)
     out = dict(rows=rows, files=files, mb=mb, total_mb=mb * (1 + SETS_SHARE),
-               sets_share=SETS_SHARE, limit=limit, surplus=bool(POOL_SURPLUS))
+               sets_share=SETS_SHARE)
     if samples is not None:
         from .curate import MIN_PER_FAMILY
         from .curate_config import CATEGORIES
@@ -135,6 +130,6 @@ def _scaled(out: dict, rows: list, samples: int, homes, homed, f: float) -> dict
     files = sum(est.values())
     mb = sum(r["mb"] for r in rows)
     out.update(files=files, mb=mb, total_mb=mb * (1 + SETS_SHARE), picks=files,
-               picks_mb=mb * (1 + SETS_SHARE), scale=f, surplus=False,
+               picks_mb=mb * (1 + SETS_SHARE), scale=f,
                categories=sum(1 for v in est.values() if v), samples=samples)
     return out

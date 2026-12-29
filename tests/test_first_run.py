@@ -503,18 +503,15 @@ def test_config_show_is_readable(tmp_path):
     b = Sandbox(tmp_path)
     toml = b.user / ".config" / "fourier" / "fourier.toml"
     toml.parent.mkdir(parents=True)
-    toml.write_text(f'library = ["{b.lib}"]\ndevices = ["digitakt_2"]\ntempo = "80-170"\n')
+    toml.write_text(f'library = ["{b.lib}"]\ndevices = ["digitakt_2"]\n')
     out = b.run("config", "show")
     assert "$dict" not in out and "$tuple" not in out
     flat = _flat(out)
     assert "preset" not in flat                                # one style: nothing to name
-    assert "tempo = 80-170 (your fourier.toml)" in flat
-    # the internal values the tempo knob stands for are counted; --all lists them
-    assert "TEMPO_BANDS" not in flat and "(--all lists them)" in flat
+    assert "devices = [digitakt_2] (your fourier.toml)" in flat and "BUDGETS" not in flat
     out = b.run("config", "show", "--all")
     flat = _flat(out)
     assert "$dict" not in out and "$tuple" not in out and "curate_config.BUDGETS = {" in flat
-    assert "TEMPO_BANDS = [" in flat and "your fourier.toml (tempo)" in flat
 
 
 @pytest.mark.acceptance("A3")
@@ -543,8 +540,7 @@ def test_a_small_three_vendor_library_fills_its_drums_and_loops(tmp_path):
     # category to its minimum are what this test is about (the next test scales it)
     toml = b.user / ".config" / "fourier" / "fourier.toml"
     assert "[advanced]" not in toml.read_text()
-    assert "size =" not in toml.read_text()
-    toml.write_text('size = "fixed"\n' + toml.read_text())
+    toml.write_text(toml.read_text() + '[advanced]\nLIBRARY_SCALE = false\n')
     assert "FAIL" not in out
     # a dry run (every category, without --all) writes nothing, not even the resolved config
     import shutil
@@ -640,7 +636,6 @@ def test_a_small_library_gets_a_master_its_size(tmp_path):
     out = _flat(b.configure("m8_tracker"))
     assert "the master scales down to it, and a category builds from 2 usable" in out
     assert "OK master size: Your library has 48 audio files: the master will hold up to about" in out
-    assert "library scale: on (the master follows the library's size" in _flat(b.run("config", "show"))
     out = _flat(b.run("build", "--all"))
     assert "Your library has 48 usable samples: the master will hold up to about" in out
     assert "KICKS: budget 6 (the style's" in out and "minimum 2, 1 folder" in out

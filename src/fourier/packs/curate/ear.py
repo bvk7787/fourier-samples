@@ -102,7 +102,7 @@ def _teachers(rows, kinds, longest, not_drums) -> dict:
         name = os.path.splitext(os.path.basename(rel))[0].replace("_", " ")
         k = named(kinds, name)
         if k and not (not_drums and any(re.search(DRUMS[d], name, re.I) for d in DRUM_KINDS)):
-            by[k][_vendors.pack_key(rel) or rel.split("/")[0]].append((_draw(rel), row))
+            by[k][_vendors.pack_key(rel)].append((_draw(rel), row))
     out = {}
     for k, packs in by.items():
         some = sorted((d, row, pk) for pk, got in packs.items() for d, row in sorted(got)[:TEACH_PER_PACK])
@@ -152,7 +152,7 @@ def _rows(session, id2row) -> list:
 
 
 def _key(rows, emb_n) -> str:
-    h = hashlib.sha256(repr((VERSION, _vendors.mode(), DRUMS, TONES, _LONGEST, TEACH_MIN, TEACH_PACKS, TEACH_KINDS, TEACH_PER_PACK,
+    h = hashlib.sha256(repr((VERSION, "first-folder", DRUMS, TONES, _LONGEST, TEACH_MIN, TEACH_PACKS, TEACH_KINDS, TEACH_PER_PACK,
                              TEACH_MOST, TEACH_PASS, emb_n.shape)).encode())
     for a in range(0, len(emb_n), 20000):           # (every row: a file edited in place counts)
         h.update(np.asarray(emb_n[a:a + 20000], dtype=np.float32).tobytes())
