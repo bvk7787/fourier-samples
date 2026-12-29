@@ -903,7 +903,7 @@ def test_damaged_or_missing_ratings_stop_every_reader(h):
             with pytest.raises(Unreadable):
                 read()
     os.rename(A.log_path(), A.log_path() + ".away")                                         # the note left at the old path
-    (h.home / "ratings.json").write_text(R.MOVED + " to answers/log.jsonl")
+    (h.home / "ratings.json").write_text('"Your ratings moved to answers/log.jsonl"')       # (a version from before the log can't read past it)
     with pytest.raises(Unreadable, match="^Your ratings moved"):
         R.keep_pins()
 

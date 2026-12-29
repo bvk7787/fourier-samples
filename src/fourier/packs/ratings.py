@@ -243,15 +243,16 @@ def load_store(path=None):
     if os.path.exists(path):
         try:
             with open(path) as f:
-                text = f.read()
-            store = {} if text.startswith(MOVED) else json.loads(text)
+                store = json.load(f)
+            if isinstance(store, str):          # (left at the old path once the answer log took its place: it says where)
+                raise Unreadable(store)
             for sect in ("ratings", "colors", "auto_misfiled", "taught", "held", "unpinned", "moved_out"):
                 if not isinstance(store.get(sect, {}), dict):
                     raise ValueError(f"its {sect} aren't a list of sounds")
+        except Unreadable:
+            raise
         except (OSError, ValueError, AttributeError) as e:
             raise ratings_unreadable(path, e) from e
-        if text.startswith(MOVED):
-            raise Unreadable(" ".join(text.split()))
     elif _logged(path):
         raise Unreadable(f"{path} isn't there. `fourier review log` works it out from your answers.")
     else:
@@ -305,8 +306,6 @@ def save_store(store, path=None):
     os.replace(tmp, path)
 
 
-# how the file at a store's old path starts, once the answer log has taken its place (a person or a script reads it)
-MOVED = "Your ratings moved"
 # what a home with an answer log refuses: Live's tags, and following moved files (answers.Files does)
 LIVES = {"harvest", "apply_tags", "mark_clear", "rekey_by_hash"}
 # the stores whose lock this process holds (store_lock): a function holding it may call another
