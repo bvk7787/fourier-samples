@@ -373,6 +373,87 @@ def test_a_swap_stopped_after_a_folder_renamed_by_case_is_finished_on_a_disk_tha
     assert _files(m) == want
 
 
+# (the master's files, the build's): one sound each, whose bytes are its number
+RENAMES = {
+    "case": ({"Fam/Kick.wav": 1}, {"fam/kick.wav": 1}),
+    "accent": ({"Caf\u00e9/\u00e9.wav": 1}, {"Cafe\u0301/e\u0301.wav": 1}),
+    "accent back": ({"Cafe\u0301/e\u0301.wav": 1}, {"Caf\u00e9/\u00e9.wav": 1}),
+    "accent and case": ({"B\u00e9b\u00e9/\u00e9.wav": 1}, {"BE\u0301BE\u0301/E\u0301.wav": 1}),
+    "sharp s": ({"Stra\u00dfe/ma\u00df.wav": 1}, {"Strasse/mass.wav": 1}),
+    "capital sharp s": ({"f/ma\u00df.wav": 1}, {"f/MA\u1e9e.wav": 1}),
+    "dotted I": ({"\u0130/\u0130.wav": 1}, {"i\u0307/i\u0307.wav": 1}),
+    "new sound too": ({"f/\u00e9.wav": 1, "f/K.wav": 2}, {"f/e\u0301.wav": 3, "f/k.wav": 4}),
+    "crossed case": ({"f/A.wav": 1, "f/b.wav": 2}, {"f/a.wav": 2, "f/B.wav": 1}),
+    "crossed accent": ({"f/\u00e9.wav": 1, "f/u\u0308.wav": 2}, {"f/e\u0301.wav": 2, "f/\u00fc.wav": 1}),
+    "crossed folders": ({"A/k.wav": 1, "\u00e9/k.wav": 2}, {"a/k.wav": 2, "e\u0301/k.wav": 1}),
+}
+
+
+def _sounds(root, sounds, when):
+    m = _master(root, files=[("KICKS", *rel.split("/")) for rel in sounds])
+    for rel, n in sounds.items():
+        (m / "KICKS" / rel).write_bytes(b"sound %d" % n)
+    man = json.loads((m / "manifest.json").read_text())
+    (m / "manifest.json").write_text(json.dumps({**man, "generated": when}))
+    return m
+
+
+@pytest.mark.parametrize("stop", [False, True], ids=["whole", "stopped"])
+@pytest.mark.parametrize("what", RENAMES)
+def test_every_sound_survives_a_rename_the_disk_may_not_see(env, monkeypatch, what, stop):
+    """Names that differ only in case, in how an accent is stored, or as "ß" and "ss" do: one
+    name on APFS, two on most Linux disks. The master ends as the build either way, spelled as
+    the build spells it, and so does a swap stopped before its clean-up and finished later."""
+    from fourier.cli import build as B
+    old, new = RENAMES[what]
+    m = _sounds(env.master, old, "2000-01-02T00:00:00Z")
+    nxt = _sounds(Path(str(m) + ".next"), new, "2000-01-03T00:00:00Z")
+    before, want = _files(m), _files(nxt)
+    if stop:
+        real = os.walk
+
+        def walk(top, *a, **k):
+            if str(top) == str(m) and (nxt / B.SWAP_MARK).exists() \
+                    and B._read_swap_mark(nxt)["stage"] == "sync":
+                raise KeyboardInterrupt
+            return real(top, *a, **k)
+        with monkeypatch.context() as mp:
+            mp.setattr(os, "walk", walk)
+            with pytest.raises(KeyboardInterrupt):
+                B._swap_in(str(nxt), str(m))
+        B._check_build_target(str(m))
+    else:
+        B._swap_in(str(nxt), str(m))
+    assert _files(m) == want
+    assert _files(Path(str(m) + ".prev")) == before
+
+
+@pytest.mark.needs_case_sensitive_tmp
+def test_a_name_changing_only_in_unicode_form_keeps_its_sound_on_a_disk_that_folds(env, folding):
+    """The new spelling matched the old file, which the clean-up then deleted as dropped."""
+    from fourier.cli.build import _swap_in
+    m = _master(env.master, files=(("KICKS", "Caf\u00e9", "\u00e9.wav"),))
+    folding(m / "KICKS" / "Caf\u00e9" / "\u00e9.wav", "e\u0301.wav")
+    folding(m / "KICKS" / "Caf\u00e9", "Cafe\u0301")
+    nxt = _master(Path(str(m) + ".next"), files=(("KICKS", "Cafe\u0301", "e\u0301.wav"),))
+    _swap_in(str(nxt), str(m))
+    assert os.listdir(m / "KICKS") == ["Cafe\u0301"]
+    assert os.listdir(m / "KICKS" / "Cafe\u0301") == ["e\u0301.wav"]
+    assert (m / "KICKS" / "Cafe\u0301" / "e\u0301.wav").read_bytes() == "KICKS/e\u0301.wav".encode()
+
+
+def test_two_names_that_differ_only_in_case_both_stay_on_a_disk_that_keeps_case(env):
+    """The second one put in place removed the first."""
+    from fourier.cli.build import _swap_in
+    if _disk_folds_case(env.tmp):
+        pytest.skip("this disk folds case")
+    m = _sounds(env.master, {"f/Kick.wav": 1}, "2000-01-02T00:00:00Z")
+    nxt = _sounds(Path(str(m) + ".next"), {"f/Kick.wav": 1, "f/kick.wav": 2}, "2000-01-03T00:00:00Z")
+    want = _files(nxt)
+    _swap_in(str(nxt), str(m))
+    assert _files(m) == want
+
+
 def _old_and_new(env):
     """A master (k1) and a verified build in .next that drops k1 and adds k2."""
     m = _master(env.master, files=(("KICKS", "fam", "k1.wav"), ("KICKS", "fam", "k0.wav")))
