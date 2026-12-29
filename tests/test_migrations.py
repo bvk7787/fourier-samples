@@ -106,7 +106,7 @@ def test_an_analyzed_home_is_analyzed_after_the_update(tmp_path, fresh):
     """The librosa step's done mark is computed_at, which it always set with mfcc_mean: a home
     an earlier version analyzed stays at schema 3 with nothing to analyze again, the columns no
     model declares keep their values, and a sample with a pack_items row still deletes."""
-    from fourier.cli.setup import pending_analysis
+    from fourier.cli.doctor import pending_analysis
     db = tmp_path / "library.db"
     _version_3_home(db)
     e = S.init_db(db)

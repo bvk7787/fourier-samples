@@ -53,7 +53,7 @@ def run_scan(only=(), prune=False) -> None:
     from ..metadata import providers as P
     from ..places import library, sononym_db
     if not any(library()):
-        console.print("[red]No library folder: set library in fourier.toml (fourier setup)[/red]")
+        console.print("[red]No library folder: set library in fourier.toml (the README shows one)[/red]")
         raise SystemExit(2)
     files_back()
     names = P.configured()

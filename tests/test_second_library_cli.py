@@ -48,7 +48,7 @@ def two(tmp_path_factory):
     b.cfg_b = b.tmp / "b.toml"
     b.cfg_b.write_text(f'library = ["{b.other}"]\ndevices = ["generic_folder"]\n'
                        f'[output]\nmaster = "{b.master_b}"\n')
-    b.run("setup", "--yes", "--library", str(b.lib), "--device", "digitakt_2", "--no-clap")
+    b.configure("digitakt_2")
     return b
 
 

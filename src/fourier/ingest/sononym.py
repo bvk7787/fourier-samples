@@ -41,7 +41,7 @@ def default_library_root() -> Path | None:
             return r
     return roots[0] if roots else None
 
-# what fourier.toml and setup call the database's key
+# what fourier.toml calls the database's key
 CONFIG_KEY = "sononym_db"
 
 
@@ -80,8 +80,7 @@ def missing() -> str | None:
     and the fourier.toml key to set. None when there is one."""
     from ..places import sononym_db, sononym_db_looked
     fix = (f"Sononym is required: add your library folder in Sononym and let it finish "
-           f"analyzing, then set {CONFIG_KEY} in fourier.toml to its sononym.db (`fourier setup` "
-           f"asks for it).")
+           f"analyzing, then set {CONFIG_KEY} in fourier.toml to its sononym.db.")
     db, looked = sononym_db(), sononym_db_looked()      # (a library mistake: PlacesError)
     from ..places import library_roots, root_state
     for root in library_roots():            # its database on a drive that isn't there
