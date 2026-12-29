@@ -17,7 +17,7 @@ TOP = {"demo", "doctor", "build", "render", "sync", "sets", "publish", "releases
        "diff", "config", "devices", "review", "tools"}
 SUBGROUPS = {
     "sets": {"list", "check", "freeze", "update", "export"},
-    "tools": {"scan", "analyze", "db-stats", "squid-check"},
+    "tools": {"scan", "analyze", "audit", "db-stats", "squid-check"},
     "config": {"show", "explain"},
     "devices": {"list", "show"},
     "review": {"rate", "import", "ratings", "score", "queue", "misfiles", "unpin", "hold", "log"},

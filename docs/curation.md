@@ -319,7 +319,7 @@ down (3.5).
 `_allocate_budget` spreads the budget over folders by cluster size (a drum category's by the evenly
 spread hits in each: "Listening"). Each folder picks the file
 nearest each sub-cluster's center, nudged by votes, quality (`QUAL_WEIGHT`) and, in the note
-categories, VOX and PHRASES, `sources.favor`, with pins first. **Stable picks**: files and folders of the latest archived build stay while
+categories, VOX and PHRASES, `FAVORED_SOURCES`, with pins first. **Stable picks**: files and folders of the latest archived build stay while
 still in the pool, so a rule change moves only the files it touches (`FOURIER_NO_STICKY=1`
 builds fresh; `FOURIER_REPICK` names categories to pick afresh around the sounds you rated 4 or 3). New ratings can move more of the drum loops (below).
 
@@ -369,7 +369,7 @@ or for a pack's share of the loops, `LEAN_WEIGHT`), it takes a 4 or a 3 and pass
 
 ### 3.5 Library scale
 
-For every `size` but `"fixed"`, the master is sized to the library (`packs/scale.py`):
+The master is sized to the library (`packs/scale.py`):
 
     f = min(1, samples / (LIBRARY_PER_MASTER x budgets' total))
 
@@ -388,8 +388,8 @@ turn it off (`LIBRARY_SCALE`).
   `DRUMLOOP_HAR_MAX` (0.68).
 - **Length**: 1 s to `DRUMLOOP_DUR_MAX` (16 s), with a whole-bar tempo.
 - **Silence**: a loop more than 45% silence (`LOOP_SILENT_SHARE_MAX`) is left out, in PHRASES too.
-- **Tempo bands** (`TEMPO_BANDS`): 5 BPM wide across the `tempo` range (85-180), coarse outside
-  it, and wider for tops (`TOPS_TEMPO_BANDS`). A band under 40 candidates (`TEMPO_BAND_MIN`)
+- **Tempo bands** (`TEMPO_BANDS`): 5 BPM wide from 85 to 180 BPM, coarse outside
+  that, and wider for tops (`TOPS_TEMPO_BANDS`). A band under 40 candidates (`TEMPO_BAND_MIN`)
   merges into its smaller neighbor, and a band gets one folder per 110 files.
 - **Folder names** lead with the tempo (`124bpm-...`), or a range (`090-095bpm-...`) when files
   differ by more than 2 BPM.
@@ -511,8 +511,7 @@ Four `engine` settings are for sounds no label finds:
   minimum takes some back.
 
 The name is in capitals and new. `kind` and `noun` are required; the rest work as in
-`config/taxonomy.yaml`, and `carve_from` needs `anti`. `devices` sees it
-(`categories = { FIELD = "off" }`), and `fourier config show --all` lists it.
+`config/taxonomy.yaml`, and `carve_from` needs `anti`. `fourier config show --all` lists it.
 
 ## 5. Naming
 
