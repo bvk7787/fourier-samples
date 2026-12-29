@@ -114,9 +114,9 @@ def check_config() -> list[tuple]:
     except ConfigError as e:
         return [(FAIL, "config", f"{path}: {e}")]
     doc = layers._read(path)
-    known = {"library", "devices", "overlay", "providers", "sononym_db",
+    known = {"library", "devices", "overlay", "sononym_db",
              "output", "advanced", "add_categories"}
-    extra = sorted(set(doc) - known - set(layers.RETIRED))     # (a retired key warns in resolve)
+    extra = sorted(set(doc) - known)
     own = len(r.sources)
     out = [(OK, "config", f"{path} ("
                           + (f"{own} setting{'' if own == 1 else 's'} of your own; " if own else "")
@@ -250,16 +250,8 @@ def check_providers(session, demo=None) -> list[tuple]:
     else:
         live = latest_live_db()
         out.append((OK, "Live's file index", live or "not found (optional)"))
-    try:
-        P.configured()
-    except P.ProviderError as e:
-        return out + [(FAIL, "providers", str(e))]
-    if session is None:
-        return out
-    try:
+    if session is not None:
         out.append((OK, "providers", ", ".join(P.names(session))))
-    except Exception as e:           # a provider named in fourier.toml without its data
-        out.append((FAIL, "providers", str(e)))
     return out
 
 
@@ -565,7 +557,7 @@ def doctor(ctx):
     err = (ctx.find_root().obj or {}).get("config_error")
     if err:                        # nothing else can be checked until the config loads
         from ._app import config_args, config_fix
-        fix = config_fix(err, config_args(ctx))
+        fix = config_fix(config_args(ctx))
         print_rows([(FAIL, "config", err + (f". {fix}" if fix else ""))])
         raise SystemExit(1)
     from ._app import read_only_config

@@ -30,7 +30,7 @@ def test_a_misspelled_setting_is_named_with_the_one_it_resembles(cfg):
 
 def test_every_key_fourier_reads_is_known(cfg):
     r = _resolve(cfg, 'library = ["/x"]\ndevices = ["m8_tracker"]\n'
-                      'sononym_db = "/x.db"\nproviders = ["path"]\n'
+                      'sononym_db = "/x.db"\n'
                       '[output]\nmaster = "/m"\n'
                       '[advanced]\nSLOW_LOOP_SHARE = 0.4\n')
     assert r.warnings == []
@@ -55,7 +55,7 @@ def test_a_places_mistake_ends_in_one_line_and_no_bug_report(cfg, monkeypatch):
         places.reset()
     out = " ".join(r.output.split())
     assert "library must be a folder or a list of folders" in out, r.output
-    assert "bug report" not in out and "`fourier config edit` opens it to fix" in out
+    assert "bug report" not in out and str(cfg / "fourier.toml") in out
     assert not list(home.rglob("error-*.txt"))
 
 

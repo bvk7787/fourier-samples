@@ -103,8 +103,7 @@ fourier render m8_tracker --release v1  # and for the M8,
 fourier sync m8_tracker /Volumes/M8     # onto its card
 ```
 
-New to Terminal? [Getting started on a Mac](https://github.com/bvk7787/fourier-samples/blob/main/docs/start.md)
-goes one step at a time. [Usage](https://github.com/bvk7787/fourier-samples/blob/main/docs/usage.md)
+[Usage](https://github.com/bvk7787/fourier-samples/blob/main/docs/usage.md)
 covers releases, loading each device, rating, settings and troubleshooting.
 [Curation](https://github.com/bvk7787/fourier-samples/blob/main/docs/curation.md) has the rules a
 build follows. A coding assistant can read
