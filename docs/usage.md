@@ -514,7 +514,8 @@ the one `--to` (in a CSV, `category`) names, and a Drop stays out. `review impor
 With Ableton Live you can tag files in its browser instead (`Fourier|Keep`, `Fourier|Drop`,
 `Fourier|Misfiled`, `Fourier|Move-CLAPS`). `fourier review ratings` and every build harvest the
 tags. Live has no tag for a 3 or a 2: rating a file one takes its Fourier tag off, and tagging it or
-making it a Favorite in Live later wins.
+making it a Favorite in Live later wins. Taking a tag off in Live leaves the rating; `fourier review rate
+"<name>" clear` removes both.
 
 ## Settings
 
