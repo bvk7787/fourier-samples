@@ -66,7 +66,7 @@ from .families import (
 from .copies import _drop_copies, _settle_keepers
 from .taste import pack_limit, pack_supply, rated_records, read_ratings, seat_packs
 from .sticky import (
-    _apply_sticky_names, _choose_outname, _naming_order, _previous_families, _previous_outnames,
+    _apply_sticky_names, _choose_outname, _naming_order, _previous_families, _previous_levels, _previous_outnames,
     _previous_ratings, _previous_sources, _spelled_right, _why_prev)
 from .gate import WAVES_CATEGORY, _select_records
 
@@ -173,7 +173,7 @@ def update_build_manifest(out_dir, category, summary, file_entries):
         source_samples=summary["source_samples"],
         note_gated=summary.get("note_gated", 0), loop_gated=summary.get("loop_gated", 0),
         chain_gated=summary.get("chain_gated", 0),
-        **{k: summary[k] for k in ("budget", "ratings", "pool") if k in summary},
+        **{k: summary[k] for k in ("budget", "ratings", "pool", "levels") if k in summary},
         entries=file_entries,
     )
     if summary.get("scale"):
@@ -204,7 +204,7 @@ def merge_manifest(out_dir, results):
             source_samples=summary["source_samples"],
             note_gated=summary.get("note_gated", 0), loop_gated=summary.get("loop_gated", 0),
             chain_gated=summary.get("chain_gated", 0),
-            **{k: summary[k] for k in ("budget", "ratings", "pool") if k in summary},
+            **{k: summary[k] for k in ("budget", "ratings", "pool", "levels") if k in summary},
             entries=entries,
         )
     # a library-scaled build records its scale (the minimum and folder sizes)
@@ -355,6 +355,7 @@ class _Category:
     quiet_ids: Any = None
     dsp_fallback: Any = None    # outputs copied verbatim after a DSP failure
     prev_names: Any = None      # source -> its file name in the previous build
+    levels: Any = None          # folder -> the loudness its files are brought to (_level_folder)
 
     def medoid_pick(self, idxs, want):
         idxs = [i for i in idxs if self.rec[i]["id"] not in self.over_pack] if self.over_pack else idxs
@@ -1259,7 +1260,7 @@ def _export_folders(b: _Category) -> None:
     b.manifest, b.file_entries, b.total, b.conv, b.failed, b.n_quiet = [], [], 0, 0, 0, 0
     b.quiet_ids = set()          # picks skipped at export as near-silent (`fourier why`: too quiet)
     b.dsp_fallback = set()
-    b.prev_names = _previous_outnames(b.category)
+    b.prev_names, b.levels = _previous_outnames(b.category), _previous_levels(b.category)
     # (an import failure stops the build here, rather than failing every pick in turn)
     import soundfile  # noqa: F401
     for c, want in zip(b.clusters, b.allocs):
@@ -1315,12 +1316,12 @@ def _export_folder(b: _Category, c) -> None:
                    category=category)
     if category in LEVEL_CATS and loudness:
         _level_folder(kroot, [e for e in file_entries if e["family"] == c["name"]],
-                      rms_ceil_db=ONESHOT_RMS_CEIL_DB.get(category))
+                      rms_ceil_db=ONESHOT_RMS_CEIL_DB.get(category), levels=b.levels)
     elif category in DRUM_LEVEL_CATS and loudness:
         # a drum folder's loudest hits come down to its median + DRUM_LEVEL_OVER_DB, so
         # browsing it doesn't jump in level
         _level_folder(kroot, [e for e in file_entries if e["family"] == c["name"]],
-                      tol_db=DRUM_LEVEL_OVER_DB, up=False)
+                      tol_db=DRUM_LEVEL_OVER_DB, up=False, levels=b.levels)
     b.total += cop
     b.manifest.append(dict(
         family=c["name"], desc="", source=c["source"],
@@ -1402,6 +1403,8 @@ def _finish_category(b: _Category, return_entries):
         summary["scale"] = _scale_doc(b.scale)
     if b.ratings:                # the ratings its drum loops followed (_read_ratings)
         summary["ratings"], summary["pool"] = b.ratings, b.pool
+    if levels := {c["name"]: b.levels[c["name"]] for c in clusters if c["name"] in b.levels}:
+        summary["levels"] = levels
     log(f"DONE {category}: {len(clusters)} families (from {k0}), {total} files "
         f"({conv} transcoded, {failed} failed, {b.n_quiet} near-silent skipped), {n} sources, {stats['twins']} twins collapsed, "
         f"{stats.get('near_dup', 0)} near-dups pruned, {stats.get('loop_gated', 0)} loops dropped")

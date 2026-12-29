@@ -98,6 +98,21 @@ def test_a_downloaded_model_loads_offline(hf_cache, fake_clap, no_network):
     assert logging.getLogger("huggingface_hub.utils._http").level == logging.ERROR
 
 
+def test_a_damaged_model_names_the_whole_folder_to_delete(hf_cache, fake_clap, no_network, monkeypatch):
+    """A snapshot links to the files in blobs/: with only the snapshot deleted, the download
+    linked the damaged file again."""
+    snap = _snapshot(hf_cache)
+
+    def broken(*_a, **_k):
+        raise OSError("config.json is not a valid JSON file")
+    monkeypatch.setattr(sys.modules["transformers"].ClapModel, "from_pretrained", broken)
+    with pytest.raises(OSError) as e:
+        CF._load_model_and_processor()
+    whole = hf_cache / "models--laion--clap-htsat-unfused"
+    assert snap.is_relative_to(whole)
+    assert f"delete {whole}, then `uvx --from huggingface_hub hf download " in str(e.value)
+
+
 def test_nothing_downloads_the_model(hf_cache, fake_clap, no_network):
     """Without the model in the cache, loading it stops with one line that has the command."""
     from fourier.cli._app import user_errors
