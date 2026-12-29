@@ -264,13 +264,13 @@ def config_text(where: dict[str, Path]) -> str:
             f"library = [{q(where['library'])}]\n"
             f"devices = [{', '.join(q(d) for d in DEVICES)}]\n"
             "# budgets sized to the synthetic library, built as they are (not scaled to it)\n"
-            'size = "fixed"\n'
             "\n"
             "[output]\n"
             f"master = {q(where['master'])}\n"
             f"renders = {q(where['renders'])}\n"
             f"publish = {q(where['publish'])}\n\n"
             "[advanced]\n"
+            "LIBRARY_SCALE = false\n"
             f"BUDGETS = {{{budgets}}}\n")
 
 

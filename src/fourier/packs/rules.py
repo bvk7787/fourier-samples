@@ -761,9 +761,9 @@ def longest(category) -> float:
 def claimed_by(rel, ab_tags=(), dur=None):
     """The added category that claims a file (its engine's `claims`), or None. `match` and `unless`
     are regexes read as NEVER_IN's are, `min_s` and `max_s` its length in seconds."""
-    from .curate_config import CATEGORIES, CATEGORIES_OFF
+    from .curate_config import CATEGORIES
     for category, cfg in CATEGORIES.items():
-        c = cfg.get("claims") if category not in CATEGORIES_OFF else None
+        c = cfg.get("claims")
         if not c or (c.get("min_s") and (dur or 0) < c["min_s"]) or (c.get("max_s") and (dur or 0) > c["max_s"]):
             continue
         said = f"{rel} [{', '.join(ab_tags or ())}]"

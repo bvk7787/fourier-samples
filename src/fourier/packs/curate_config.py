@@ -71,15 +71,7 @@ DEMO_PATH = _re.compile(
 
 # Cap any single source folder (a vendor's pack folder) to this share of a
 # category, so no one vendor's aesthetic dominates.
-VENDOR_MAX_SHARE = _setting("VENDOR_MAX_SHARE", 0.40,
-    "The most of a category one vendor may supply, 0 to 1 (the sources knob's vendor_max).")
-# Which folder of a library path is a sample's vendor for that cap (packs/vendors.py, the
-# `vendors` knob): "auto" (the default: each library folder's layout decides, vendor/pack
-# folders, folders by sound type, an umbrella folder of packs, or a flat folder of files) or
-# "first-folder" (the first folder is always the vendor: a vendor/pack/... library).
-VENDORS = _setting("VENDORS", "auto",
-    "Which folder of a library path is a sample's vendor: \"auto\" reads each library folder's "
-    "layout, \"first-folder\" takes the first folder (the vendors knob).")
+VENDOR_MAX_SHARE = 0.40
 # The share of a drum category's places set aside for hits the ear gives 0.5 to 0.9 for it, spread
 # evenly like the rest (curate/even.py): a category of only the surest hits has no odd ones.
 UNUSUAL_SHARE = _setting("UNUSUAL_SHARE", {},
@@ -195,21 +187,10 @@ PLUCKED_NAME_RE = _re.compile(
 # at 82 groups with 164 BPM jungle. A tempo the file or its folder states is the producer's
 # and never folds (curate/gate._mkrec). The window keeps house / techno / breaks (120-140)
 # and dnb (170-176) at their native tempos.
-TEMPO_FOLD = _setting("TEMPO_FOLD", (90.0, 180.0),
-    "The octave detected loop tempos fold into, (low, high): a loop read at half or double "
-    "time is filed at its tempo there; a stated tempo isn't folded (the tempo knob).")
-# The tempo knob folds into its range's top octave and, for a range narrower than two
-# octaves' worth (a low edge above half the high one: house 118-140, hip hop 70-100), never
-# out of the range: a fold that would land outside (lo, hi) leaves the loop at its own tempo
-# (fourier/knobs.fold_window). None: no such limit (a range that holds its whole top octave,
-# as 85-180 does). Detected loop tempos always fold; stated ones never do.
-TEMPO_FOLD_RANGE = _setting("TEMPO_FOLD_RANGE", None,
-    "The tempo knob's range when a fold must stay inside it, else None (the tempo knob).")
-# The bands are the tempo knob's default range, 85-180 (fourier/knobs.tempo_bands): 5-BPM
-# bands from 85 to 180, two coarse ones below (60, 75) and one above (190).
-TEMPO_BANDS = _setting("TEMPO_BANDS", (60, 75, 85, 90, 95, 100, 105, 110, 115, 120, 125, 130, 135, 140,
-               145, 150, 155, 160, 165, 170, 175, 180, 190, 201),
-    "The edges of the drum-loop tempo folders, in BPM (the tempo knob).")
+TEMPO_FOLD = (90.0, 180.0)
+# 5-BPM bands from 85 to 180, two coarse ones below (60, 75) and one above (190).
+TEMPO_BANDS = (60, 75, 85, 90, 95, 100, 105, 110, 115, 120, 125, 130, 135, 140,
+               145, 150, 155, 160, 165, 170, 175, 180, 190, 201)
 # (180-200: a tempo the filename states isn't folded, so 180-193 dnb loops stay fast)
 # (5-BPM bands throughout, so a folder's tempo label fits every loop in it, and 60-90 for
 # slow loops that aren't folded up, below.)
@@ -824,7 +805,7 @@ KEYS_CHORD_NAME_RE = _re.compile(
 # its files there or nowhere, where a category's CLAP gate alone would let a few slip into
 # a neighbouring category.
 PACK_HOME = _setting("PACK_HOME", {},
-    "Packs whose every sample has one home, {pack name: category} (the sources knob's home).")
+    "Packs whose every sample has one home, {pack name: category}.")
 
 # Categories renamed after ratings were stored against them. The ratings
 # store maps old names on load.
@@ -913,7 +894,7 @@ for _t, _c in ABLETON_TAG_CATEGORY.items():
 # families => fuller folders and the total tracks the budget. They're weighted toward
 # breakbeat and acid material: drum loops get the biggest budget, then SYNTH and SUB.
 # Folders are few and full (FOLDER_MAX 12, up to 120 files a folder): fewer folders to
-# read on the device, more to choose from inside each. The categories knob scales them.
+# read on the device, more to choose from inside each.
 BUDGETS = _setting("BUDGETS", {
     "DRUMLOOPS": 1900, "PHRASES": 600, "KICKS": 825, "SNARES": 750, "HATS": 750, "PERC": 600,
     "SUB": 900, "TOMS": 340, "CLAPS": 360, "CYMBALS": 300, "FX": 660,
@@ -922,12 +903,12 @@ BUDGETS = _setting("BUDGETS", {
     # (PIANO holds the organs too)
     "PIANO": 200, "WAVES": 350, "ACOUSTIC": 150,
 },
-    "How many files each category holds (the categories and size knobs scale them).")
+    "How many files each category holds (all of them, or the ones to change).")
 BUDGETS = _tax.add_values(BUDGETS, "budget")   # ...and an added category's own
 # What one exported file weighs on a card, on average, per category (MB; 16-bit WAV; rough
 # defaults: loops and pads heavy, drum hits light), and the derived sets' extra share
-# (the 00_KITS copies, as a share of the categories: a few tens of MB). The size knob turns a
-# card size into budgets with these (fourier/knobs.py).
+# (the 00_KITS copies, as a share of the categories: a few tens of MB). `build --dry-run`
+# sizes the master with these.
 AVG_FILE_MB = {
     "KICKS": 0.06, "SNARES": 0.05, "CLAPS": 0.05, "HATS": 0.04, "CYMBALS": 0.29, "TOMS": 0.10,
     "PERC": 0.05, "DRUMLOOPS": 1.01, "PHRASES": 1.89, "SUB": 0.37, "SYNTH": 0.47, "STABS": 0.26,
@@ -936,16 +917,7 @@ AVG_FILE_MB = {
 }
 AVG_FILE_MB = _tax.add_values(AVG_FILE_MB, "avg_file_mb")
 SETS_SHARE = 0.01
-# size = "auto" (fourier/knobs.py): budgets scaled down (never up) so the curated build with
-# its sets fits this share of the smallest configured device's storage, and one surplus round:
-# the files a category's pool couldn't fill go to the categories that filled theirs, which
-# are rebuilt with the larger budget (curate.parallel.surplus_budgets). Off by default (the budgets
-# as they are).
-STORAGE_SHARE = 0.5
-POOL_SURPLUS = _setting("POOL_SURPLUS", False,
-    "Whether the budget a category can't use goes to the categories that filled theirs (the "
-    "size knob).")
-# Library scale (packs/scale.py; LIBRARY_SCALE, on unless size = "fixed"): the master's size follows the analyzed
+# Library scale (packs/scale.py; LIBRARY_SCALE, off only for the generated library): the master's size follows the analyzed
 # library. A library with fewer than LIBRARY_PER_MASTER usable samples for each file the
 # budgets add up to gets a master scaled by f = samples / (LIBRARY_PER_MASTER x budgets), with
 # a smaller minimum, smaller folders and fewer of them; at f = 1 (a library at least that
@@ -956,8 +928,7 @@ POOL_SURPLUS = _setting("POOL_SURPLUS", False,
 # a stray than a sound to play); it gets about one folder per SCALED_FOLDER_FILES files, and
 # a folder under SCALED_FOLDER_MIN_FILES merges into its nearest neighbour of the same band.
 LIBRARY_SCALE = _setting("LIBRARY_SCALE", True,
-    "Whether the master scales down to a small library (the size knob: off for \"fixed\", on "
-    "for every other size).")
+    "Whether the master scales down to a small library.")
 LIBRARY_PER_MASTER = 8
 SCALED_KEEP_ALL = 24
 SCALED_MIN_FILES = 2
@@ -972,11 +943,6 @@ SCALED_FOLDER_MIN_FILES = 3
 # together (09_PHRASES; added before any device path lock). A category an overlay adds is
 # numbered after all of these (taxonomy.with_added), so it never renumbers them.
 CATEGORY_ORDER = _tax.order()
-# categories left out of a build (the categories knob: WAVES = "off"); their folder numbers
-# stay free, so the others keep theirs
-CATEGORIES_OFF = _setting("CATEGORIES_OFF", set(),
-    "The categories a build leaves out (the categories knob).")
-
 
 # Derived sets (packs/sets.py): copies of curated files grouped for playing,
 # numbered 00 so they sit above the categories on both devices.
@@ -1355,8 +1321,8 @@ CYMBAL_CRASH_RE = _re.compile(r"(?<![a-z])(?:crash(?:es)?|splash|china)(?![a-z])
 # the tightest path: the M8's 127 (manual p.74) = "/Samples/Fourier/" (17) + "08_DRUMLOOPS/"
 # (13) + a family name of up to FAMILY_NAME_MAX + "/" + STEM_MAX + ".wav" + 2 for a "_2".
 STEM_MAX = _setting("STEM_MAX", 46,
-    "The longest file name, in characters, sized for the tightest device path (the devices "
-    "knob).")
+    "The longest file name, in characters, sized for the tightest device path "
+    "(`devices`).")
 # Names are canonical: a file's source name minus vendor boilerplate, cut in the middle to
 # STEM_MAX (exporter.canonical_stem).
 # Pack boilerplate stripped from file names, in order (exporter._strip_boilerplate): regexes,
@@ -1365,7 +1331,7 @@ NAME_BOILERPLATE = _setting("NAME_BOILERPLATE", [r"[ _-]*sample[ _-]?pack(?=[ _-
     "Pack boilerplate stripped from file names, in order (regexes); your vendor names and "
     "codes go here.")
 FAMILY_NAME_MAX = _setting("FAMILY_NAME_MAX", 44,
-    "The longest family folder name, in characters (the devices knob).")
+    "The longest family folder name, in characters (sized by `devices`).")
 # A one-shot whose end is still loud (last 10 ms above this, dB below peak) gets an
 # END_FADE_MS fade-out: a source cut off while still sounding clicks (pads, synths and
 # basses most often).

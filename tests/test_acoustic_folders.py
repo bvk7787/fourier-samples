@@ -9,7 +9,6 @@ import pytest
 
 from fourier.packs.curate import fetch, gate, reach
 from fourier.packs import rules
-from fourier.packs import vendors
 from fourier.packs.curate_config import CATEGORIES
 
 
@@ -41,17 +40,6 @@ def test_a_vendors_or_packs_name_never_names_the_instrument():
     assert fetch._name_tags("Acme/Qzv/Sax Hits/Misc/QSV_01.wav") == []
     assert fetch._name_tags("Acme/Qzv/Tenor Saxophone/Takes/Qzv Run/QSV_01.wav") == []         # two folders up
     assert fetch._name_tags("Acme/Qzv/Tenor Saxophone/Takes/QSV_01.wav") == ["Sax"]
-
-
-def test_the_vendor_and_pack_folders_follow_the_librarys_layout(monkeypatch):
-    monkeypatch.setattr(vendors, "mode", lambda: vendors.AUTO)
-    for layout, depth in ((vendors.TYPES, 0), (vendors.PACKS, 2)):
-        monkeypatch.setattr(vendors, "_layout_for", lambda p, lay=layout: {"layout": lay, "umbrellas": ["Store"]})
-        assert vendors.pack_depth("Acme/Qzv/Note.wav") == depth
-    monkeypatch.setattr(vendors, "_layout_for", lambda p: {"layout": vendors.UMBRELLA, "umbrellas": ["Store"]})
-    assert vendors.pack_depth("Store/Acme/Qzv/Note.wav") == 3 and vendors.pack_depth("Acme/Qzv/Note.wav") == 2
-    monkeypatch.setattr(vendors, "_layout_for", lambda p: {"layout": vendors.TYPES, "umbrellas": []})
-    assert fetch._name_tags("Tenor Saxophone/Vibrato/Qzv 01.wav") == ["Sax"]
 
 
 def test_a_synth_patch_or_a_loop_takes_no_instrument_tag():
