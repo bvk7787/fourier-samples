@@ -1073,7 +1073,7 @@ def verify(master_dir, renders, keep, no_audio, no_db, quick, detail):
 
 
 def _post_build_ratings(master_dir, live_dir=None, kept=None):
-    """After a build: rebuild the sets (KITS/, SLICE/), put back the Live tags kept before the
+    """After a build: rebuild the sets (KITS/), put back the Live tags kept before the
     build replaced their folders (kept, ratings.live_tags), re-apply stored ratings as Live tags
     when Live is in use (ratings.writes_sidecars: a provider, or sidecars already in the
     master or in live_dir, the master this build replaces), print the scorecard, verify.
@@ -1574,13 +1574,13 @@ def _dry_run(cats):
                 "folders; the first build's analysis says how many are usable)"
         console.print(line + ".", highlight=False)
         size = (f"{p['total_mb']:,.0f} MB" if p["total_mb"] < 1000 else f"{p['total_mb'] / 1000:,.1f} GB")
-        console.print(f"Budgets, scaled to this library: {p['files']:,} files, about {size} with the kit "
-                      f"and slice sets (+{p['sets_share']:.0%}); "
+        console.print(f"Budgets, scaled to this library: {p['files']:,} files, about {size} with the kits "
+                      f"(+{p['sets_share']:.0%}); "
                       f"the style's own add up to {sum(r['style_budget'] for r in p['rows']):,}.",
                       highlight=False)
     else:
-        console.print(f"Budgets: {p['files']:,} files, about {p['total_mb'] / 1000:,.1f} GB with the kit and "
-                      f"slice sets (+{p['sets_share']:.0%}).", highlight=False)
+        console.print(f"Budgets: {p['files']:,} files, about {p['total_mb'] / 1000:,.1f} GB with the kits "
+                      f"(+{p['sets_share']:.0%}).", highlight=False)
     if n and not scaled:
         console.print(describe(n, p["files"]) + ".", highlight=False)
         console.print(f"This library: up to about {round(p['picks']):,} files, {p['picks_mb'] / 1000:,.1f} GB, "

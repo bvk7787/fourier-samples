@@ -22,16 +22,16 @@ files at once, and a sync client can leave conflict copies.
 |---|---|
 | `<CATEGORY>/<family>/<file>.wav` | curated files, one folder level per family |
 | `<CATEGORY>/_manifest.json` | per folder: sources, CLAP phrase, band, traits, tempo, base note, pool size |
-| `KITS/`, `SLICE/` | derived sets (section 9) |
+| `KITS/` | the drum kits, a derived set (section 9) |
 | `manifest.json` | what the build read (`config_hash`, `code_hash`, `clap_model`, ...) and every entry's source, `out_md5`, band, tempo and DSP fields (`packs/manifests.py`) |
-| `loops.csv`, `phrases.csv` | every drum loop (tempo, bars, swing, slice readiness) and phrase (tempo, the key its pack states) |
+| `loops.csv`, `phrases.csv` | every drum loop (tempo, bars, swing, and `slice_clean`, the share of its equal 16th slices, at most 64, that start on a hit or hold none) and phrase (tempo, the key its pack states) |
 | `CHANGELOG.md` | what changed since the previous archived build, with counts per reason |
 | `_REVIEW/` | the review queue (hard links; never published or rendered) |
 
 ### 1.1 Categories, in play order
 
 Renders number the category folders in this order (`CATEGORY_ORDER`); the master keeps plain
-names. Derived sets render as `00_KITS` and `00_SLICE`.
+names. The kits render as `00_KITS`.
 
 | # | Category | Kind | Holds |
 |---|---|---|---|
@@ -647,11 +647,6 @@ lock changed since.
 Built after every build from the manifest (`sets.py`). Set files are hardlinks to the curated
 files, except leveled kit files.
 
-**SLICE** (`00_SLICE`) holds drum loops of 1, 2 or 4 whole bars (`SLICE_BARS`) where 80% of the
-16th slices start on a hit or hold none (`SLICE_READY`), one in eight starts on a hit
-(`SLICE_MIN_HITS`), and swing is under 56% (`SWING_FLAG`, MPC-style, 50 = straight). The grid is
-at most `SLICE_MAX` (64) slices, lowered by the `devices` knob.
-
 **Kits.** Up to 24 kits (`KIT_COUNT`, MPC program kits aside): acoustic kit packs first (`KIT_ACOUSTIC_PACKS`, at most
 10), then up to 10 drum machines (`KIT_MACHINE_MAX`), then the most complete packs. Slots
 (`KIT_ROLES`) are kick, snare, clap, closed hat, open hat, cymbal, two toms and two percs,
@@ -730,8 +725,7 @@ and measures the audio itself:
   (two files in one category with the same audio only warn: two packs' copies of one cycle);
 - at most 120 files a folder (Keeps too) and 12 folders a category (the loop categories' tempo
   ranges aside), and names and folders within the lengths the build recorded;
-- KITS and SLICE copies of curated files, every kit with a kick, a snare and both hats, every
-  SLICE loop 1, 2 or 4 bars at its tempo;
+- KITS copies of curated files, every kit with a kick, a snare and both hats;
 - no Drop and no Misfiled file where it was rated out, every Keep where it was rated;
 - every copy or note the why logs left out left for one the master holds;
 - no peak over -1 dBFS, no DC, no file that cancels in mono (the drums at the drum limits), no

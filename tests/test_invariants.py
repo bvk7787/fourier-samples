@@ -212,7 +212,7 @@ def test_a_pyin_fill_never_lands_on_a_c_its_numbered_set_plays(monkeypatch):
     assert rec[4]["retune"] == pytest.approx(2.1) and rec[4]["root_src"] == "pyin"   # C5: free
 
 
-# --- pitch at the ends of the range, lengths, names, WAVES, SLICE, drum phase, added loops ---------
+# --- pitch at the ends of the range, lengths, names, WAVES, drum phase, added loops ---------
 
 def test_a_c1_bass_reads_c_and_a_note_past_the_range_reads_nothing():
     from fourier.packs.verify.audio import pitch
@@ -246,23 +246,6 @@ def test_a_single_cycle_under_256_samples_fails(tmp_path):
     cyc = (0.8 * np.sin(2 * np.pi * np.arange(200) / 200)).astype("float32")
     files = [dict(cat="WAVES", fam="cycle", fn="Qzv_Sine.wav", y=cyc, src="Acme/Waves/Qzv Sine.wav")]
     assert _level(list(check_audio(_master(tmp_path, files))), "WAVES as long as their sources") == FAIL
-
-
-def test_slice_copies_are_one_two_or_four_bars(tmp_path):
-    import shutil
-
-    from fourier.packs.verify.audio import check_slices
-    loops = [_loop(4.0, fn="Qzv_Eight.wav"), _loop(1.5, fn="Qzv_Three.wav"),           # 8 and 3 beats at 120
-             # half time at 87, folded to 174: 2 beats at 87 are 4 (one bar) at the folder's tempo
-             dict(_loop(60 / 87 * 2, fam="170-175bpm-rolling", bpm=87.0, fold=174.0, fn="Qzv_Half.wav"),
-                  bpm_bars=174.0)]
-    m = _master(tmp_path, loops)
-    for e in m.man["categories"]["DRUMLOOPS"]["entries"]:
-        (m.root / "SLICE").mkdir(exist_ok=True)
-        shutil.copy(m.root / "DRUMLOOPS" / e["out"], m.root / "SLICE" / e["out"].split("/")[1])
-        m.sets.append(("SLICE", {"out": e["out"].split("/")[1], "came_from": f"DRUMLOOPS/{e['out']}"}))
-    got = next(r for r in check_slices(m))
-    assert got.level == FAIL and got.detail.startswith("1:") and "Qzv_Three" in got.detail
 
 
 def test_a_drum_held_to_the_drum_phase_limits(tmp_path):

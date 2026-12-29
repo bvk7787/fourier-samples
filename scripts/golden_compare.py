@@ -6,7 +6,7 @@
         [--ignore FIELD ...]  entry or summary fields to leave out (for a documented drift)
         [--json REPORT.json]  write the full report
 
-Compares every entry field, category summary and derived set (KITS, SLICE); see
+Compares every entry field, category summary and derived set (KITS); see
 src/fourier/packs/golden.py. A missing field equals None; run metadata (timestamps, git
 sha, code/config/ratings hashes) is not compared.
 """

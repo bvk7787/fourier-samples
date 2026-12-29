@@ -37,9 +37,6 @@ audio:
     # width/panning options on the device. Stereo files whose channels are identical are
     # rendered mono (same sound, half the RAM).
   formats: {value: [wav], status: convention}
-  max_slices: {value: 64, status: convention, cite: slice-grid}
-    # the largest count CREATE SLICE GRID's [FUNC] snap offers (2/4/8/16/32/64, p.99); the
-    # manual states no hard maximum
   dither: {value: true, status: convention}
 
 storage_mb: {value: 20000, cite: drive-size}   # +Drive is 20 GB (p.29); per project: 400 MB / 1016 slots (p.17)
