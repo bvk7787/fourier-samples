@@ -81,6 +81,11 @@ def _previous_families(category):
     return out
 
 
+def _previous_picks(category) -> set:
+    """The sources of a category's picks in the latest archived build (_previous_families)."""
+    return set().union(*_previous_families(category).values())
+
+
 def _previous_folders(category) -> dict:
     """{source: (its folder, its band)} of a category's picks in the latest archived build."""
     _previous_families(category)                     # loads the archived build once
@@ -99,7 +104,7 @@ def _previous_setting(name, default):
 
 
 def _previous_start(category) -> str | None:
-    """When the latest archived build began this category: a rating given since is news to this one."""
+    """When the latest archived build began this category."""
     _previous_families(category)                     # loads the archived build once
     return _previous(category).get("began") or (_PREV_FAMS.get("doc") or {}).get("generated")
 

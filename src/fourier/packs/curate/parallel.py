@@ -28,7 +28,7 @@ from .notes import _c_played, _folder_number_roots, _name_root_midi, _retune_con
 from .ear import hear
 from .homes import compute_homes
 from .copies import _cross_copies, _named_home
-from .sticky import _previous_families, _sample_ids
+from .sticky import _previous_picks, _sample_ids
 from .category import TooFewSamples, merge_manifest
 
 
@@ -76,7 +76,7 @@ def _cross_one_note(results, skip=(), pins=None, roots=None, prev=None):
     rec, groups = [], defaultdict(list)
     for c, e in ents:
         tune, pyin = own.get(e["src"], (None, None))
-        old = prev.get(c, ()) if prev is not None else set().union(*_previous_families(c).values())
+        old = prev.get(c, ()) if prev is not None else _previous_picks(c)
         groups[c].append(len(rec))
         # (a pYIN-rooted note plays the C its exported name states: the build's renote)
         on = _name_root_midi(os.path.basename(e.get("out") or "")) if e.get("root_src") == "pyin" else None
@@ -86,8 +86,8 @@ def _cross_one_note(results, skip=(), pins=None, roots=None, prev=None):
                         heard=e["src"] in liked, lean=int(e["src"] in liked)))
     out: dict = {}
     for i, b in _retune_conflicts(list(groups.values()), rec, folder).items():
-        if rec[i]["cat"] == rec[b]["cat"]:
-            continue              # (within a category its own pass decided)
+        if rec[i]["cat"] == rec[b]["cat"] or rec[i]["incumbent"]:
+            continue              # (within a category its own pass decided, and nothing takes the last build's pick out of another)
         p = _c_played(rec[b])
         out.setdefault(rec[i]["cat"], {})[rec[i]["path"]] = (
             rec[b]["cat"], rec[b]["path"], None if p is None else _note_name(12 * int(round(p / 12))))
@@ -267,6 +267,7 @@ def _dup_winner(src, cats, pins=None):
     from ..curate_config import CATEGORY_ORDER
     if pins and pins.get(src) in cats:
         return pins[src]                  # a Keep stays where it was rated
+    cats = [c for c in cats if src in _previous_picks(c)] or cats       # (and a pick where the last build had it)
     named = _named_home(src, cats)
     if named:
         return named

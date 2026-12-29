@@ -353,7 +353,7 @@ def test_a_three_leaves_a_detected_misfile_alone(env):  # noqa: F811
 def _recs(n, good=(), fine=(), prev=(), low=()):          # (low: rated 2 since the last build)
     return [dict(id=i, row=i, path=f"/l/Kit {i:03d}.wav", clip=0, sup=1, qual=1.0, fav=0, tune=float(i % 12 + 40),
                  vendor="ABC"[(i >= 40) + (i >= 50)], pack="Orch", incumbent=i in prev,
-                 level="good" if i in good else "fine" if i in (*fine, *low) else None, said=-1 if i in low else None) for i in range(n)]
+                 level="good" if i in good else "fine" if i in (*fine, *low) else None, low=i in low) for i in range(n)]
 
 
 P = np.random.default_rng(0).normal(size=(60, 6))
@@ -480,8 +480,7 @@ def test_a_build_takes_the_threes_first_and_the_twos_last_and_then_stays_put(mon
 
     def marked(*a, **k):                          # (_kicks stubs the gate, which marks these)
         rec, fm, stats = pool(*a, **k)
-        new = {"good": 1, "fine": -1} if len(out) == 1 else {}        # (rated after the first build)
-        return [dict(r, level=said.get(r["path"]), said=new.get(said.get(r["path"])), incumbent=r["path"] in out[-1] if out else False) for r in rec], fm, stats
+        return [dict(r, level=said.get(r["path"]), low=len(out) == 1 and said.get(r["path"]) == "fine", incumbent=r["path"] in out[-1] if out else False) for r in rec], fm, stats
     monkeypatch.setattr(category, "_select_records", marked)
 
     def build(prev=()):
@@ -500,8 +499,8 @@ def test_a_build_takes_the_threes_first_and_the_twos_last_and_then_stays_put(mon
         second = build(first)
         assert set(liked) <= srcs(second) and not set(plain) & srcs(second)
         assert len(second) == len(first)
-        # (a 3 takes one place at most: nothing else moves)
-        assert len(srcs(first) - set(plain) - srcs(second)) <= len(liked)
+        # (the 3s take the places of the 2s: nothing else moves)
+        assert srcs(first) - srcs(second) == set(plain)
         assert srcs(build(second)) == srcs(second)
     finally:
         sticky._PREV_FAMS.clear()

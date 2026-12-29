@@ -340,7 +340,7 @@ def _cap_siblings(idxs, rec, cap=SIBLING_CAP, key=None, spread=None, why=None):
     identity.patch_key, a set or one named patch's takes; the build passes identity.cap_key),
     spread across the set's register (lowest, highest, then between) within `spread` (MIDI
     notes, SET_SPREAD_RANGE in a tonal category: notes outside it only when the set has no
-    more inside), loudest velocity layer first (_prefer_loud_layers). A Keep always stays;
+    more inside), loudest velocity layer first (_prefer_loud_layers). A Keep always stays, and so does a pick you like (_held);
     files that belong to no set are untouched. `why`, a dict, gets each file left out:
     {sample id: [cap, names the set keeps in the folder]} (the why log's sibling_capped)."""
     key = key or _id.patch_key
@@ -349,8 +349,8 @@ def _cap_siblings(idxs, rec, cap=SIBLING_CAP, key=None, spread=None, why=None):
         k = key(rec[i]["path"])
         (sets[k] if k else keep).append(i)
     for g in sets.values():
-        pins = [i for i in g if rec[i].get("pin")]
-        rest = sorted((i for i in g if not rec[i].get("pin")),
+        pins = [i for i in g if rec[i].get("pin") or _held(rec[i])]
+        rest = sorted((i for i in g if i not in pins),
                       key=lambda i: (rec[i]["tune"] is None, rec[i]["tune"] or 0, rec[i]["path"]))
         room = max(0, cap - len(pins))
         far = [i for i in rest if _outside_spread(rec[i], spread)] if spread else []
@@ -361,19 +361,15 @@ def _cap_siblings(idxs, rec, cap=SIBLING_CAP, key=None, spread=None, why=None):
                 rest = []
         if 0 < room < len(rest) and len({_rating_rank(rec[i]) for i in rest}) > 1:
             def pick_some(ids, n):
-                some: list = []
-                for was in ([i for i in ids if _held(rec[i])], [i for i in ids if rec[i].get("incumbent")]):
-                    was = [i for i in was if i not in set(some)]
-                    some += _spread_pick(was, rec, min(n - len(some), len(was)))
+                was = [i for i in ids if rec[i].get("incumbent")]
+                some = _spread_pick(was, rec, min(n, len(was)))
                 return some + _spread_pick([i for i in ids if i not in set(some)], rec, n - len(some))
             keep += pins + _by_rating(rest, room, rec, pick_some)
             continue
         # the previous build's picks of the set first (stable picks), then as below
         inc = [i for i in rest if rec[i].get("incumbent")]
         if inc and 0 < room < len(rest):
-            mine = [i for i in inc if _held(rec[i])]            # (the ones you rated 4 or 3 yourself before those)
-            ipick = _spread_pick(mine, rec, min(room, len(mine)))
-            ipick += _spread_pick([i for i in inc if i not in set(ipick)], rec, min(room, len(inc)) - len(ipick))
+            ipick = _spread_pick(inc, rec, min(room, len(inc)))
             left = room - len(ipick)
             rest2 = [i for i in rest if i not in set(ipick)]
             keep += pins + ipick + (_cap_siblings_fill(rest2, rec, left) if left > 0 else [])
@@ -628,32 +624,6 @@ def _spread_keep(P, want, inc=None, cost=None, must=None):
         taken = set(out)
         out += medoids([p for p in rest if p not in taken], need - len(out))
     return kept + out
-
-
-def _allocs_for_incumbents(allocs, clusters, rec, sizes, floor, ceil, keep_bands=()):
-    """Move folder slots toward the previous build's files: a folder holding more
-    incumbents than its allocation gets up to that many (within `ceil` and its pool), paid
-    for by newcomer slots of folders in the same band (never below their incumbents or
-    `floor`), so the category and each band keep their totals (budgets, band shares). The ones you
-    rated 4 or 3 yourself first, at the cost of the others."""
-    allocs = list(allocs)
-    mine = [sum(1 for i in c["idxs"] if _held(rec[i]) and rec[i]["clip"] == 0) for c in clusters]
-    inc = [sum(1 for i in c["idxs"] if rec[i].get("incumbent") and rec[i]["clip"] == 0) for c in clusters]
-    groups = defaultdict(list)
-    for j, c in enumerate(clusters):
-        if c.get("band") not in keep_bands:
-            groups[c.get("band")].append(j)
-    for js, had in ((js, had) for had in (mine, inc) for js in groups.values()):
-        for j in sorted(js, key=lambda j: (-(had[j] - allocs[j]), j)):
-            want = min(had[j], ceil, sizes[j])
-            while allocs[j] < want:
-                donors = [d for d in js if d != j and allocs[d] > max(had[d], floor)]
-                if not donors:
-                    break
-                d = max(donors, key=lambda d: (allocs[d] - max(inc[d], floor), allocs[d] - max(had[d], floor), -d))
-                allocs[d] -= 1
-                allocs[j] += 1
-    return allocs
 
 
 def _medoid_cost(i, centre, rec, P):

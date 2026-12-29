@@ -123,18 +123,26 @@ def _leans(store_path=None):
     return _reaching(leans(store_path))
 
 
-def _said_since(category, store_path=None):
-    """What you've said of the pool's sounds since the latest archived build began this category, reaching as
-    _levels: 1 for a 4 or a 3, -1 for a 2 or a 1, else None. None with no such build or nothing new."""
-    from ..ratings import SCALE, _when, load_store
-    from .sticky import _previous_start
+def _knows(store_path=None) -> int | None:
+    """The number of the last line of the answer log that these ratings hold (answers.py), or None without one."""
+    from ..ratings import load_store
+    store = load_store(store_path)
+    return max((r["n"] for sect in ("ratings", "taught") for r in store.get(sect, {}).values() if "n" in r), default=None)
+
+
+def _low_since(category, store_path=None):
+    """Which of the pool's sounds you've rated 2 or 1 since the latest archived build, reaching as _levels: True or
+    None. What counts is what that build knew: an answer the log took in after it is new, whenever you gave it. A build
+    or a rating from before the log goes by time. None with no such build or nothing new."""
+    from ..ratings import _when, load_store
+    from .sticky import _previous, _previous_start
     start = _when(dict(rated_at=_previous_start(category)))
     if not start:
         return None
-    store = load_store(store_path)
-    stars = {s: (t["stars"], t) for s, t in store.get("taught", {}).items()}
-    stars.update({s: (SCALE[r["verdict"]], r) for s, r in store["ratings"].items() if r.get("verdict") in SCALE})
-    return _reaching({s: 1 if n >= 3 else -1 for s, (n, r) in stars.items() if _when(r) > start})
+    store, knew = load_store(store_path), _previous(category).get("knew")
+    low = {s: r for s, r in store.get("taught", {}).items() if r["stars"] < 3 and s not in store["ratings"]}
+    low.update({s: r for s, r in store["ratings"].items() if r.get("verdict") in ("fine", "drop")})
+    return _reaching({s: True for s, r in low.items() if (r["n"] > knew if knew and "n" in r else _when(r) > start)})
 
 
 def _patch_leans(rec, category, store_path=None) -> dict:
