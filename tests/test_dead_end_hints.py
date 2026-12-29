@@ -48,7 +48,7 @@ def test_without_clap_a_build_offers_no_scan_only_with_something_to_build_from(l
     monkeypatch.setattr(E, "clap_extra_missing", lambda: True)
     out = _flat(_run(lib, "build").output)
     assert ("The CLAP model a build needs isn't installed: `uv tool install "
-            '"fourier-samples[clap]"` installs it (in a clone: `uv sync --locked --extra clap`).') in out, out
+            '"fourier-samples[clap]"` installs it (in a clone: `uv sync --python 3.13 --locked --extra clap`).') in out, out
     assert "--no-scan" not in out, out              # it answers "nothing scanned yet"
     from fourier.db.models import Sample, SampleFeatures
     S._engine = S._SessionLocal = None
