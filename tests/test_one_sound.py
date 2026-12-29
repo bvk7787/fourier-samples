@@ -80,13 +80,11 @@ def test_a_numbered_patchs_notes_are_heard():
     assert picked(names, tune=few) == picked(names)
 
 
-def test_an_earlier_pick_far_from_the_key_gives_way_once_unless_you_like_it():
+def test_an_earlier_pick_stays_however_far_from_the_key():
     names = [f"Zorbl {n}{o}" for o in (1, 2, 3, 4) for n in "CEGA"]
     assert picked(names) == ["Zorbl C3"]
-    assert picked(names, had="Zorbl C1") == ["Zorbl C3"] and picked(names, had="Zorbl E3") == ["Zorbl E3"]
-    assert picked(names, had="Zorbl C1", liked="Zorbl C1") == ["Zorbl C1"]
-    assert picked(names, had="Zorbl C3", also=["Zorbl C1", "Zorbl G4"]) == ["Zorbl C1", "Zorbl G4"]     # (all you rated stay)
-    assert picked(names[:4], had="Zorbl E1") == ["Zorbl E1"]                # nothing nearer than far: it stays
+    assert picked(names, had="Zorbl C1") == ["Zorbl C1"] and picked(names, had="Zorbl E3") == ["Zorbl E3"]
+    assert picked(names, had="Zorbl C3", also=["Zorbl C1", "Zorbl G4"]) == ["Zorbl C1", "Zorbl C3", "Zorbl G4"]
 
 
 def test_a_chord_has_no_one_note():
@@ -190,27 +188,12 @@ def test_a_harpsichord_is_no_chord_and_an_unknown_key_is_not_far():
     assert picked(["Zorbl E3", "Zorbl"], had="Zorbl") == ["Zorbl"]
 
 
-def test_a_better_note_takes_the_previous_picks_place():
-    ds = [dict(path=f"/l/Zorbl {n}.wav", incumbent=n == "C1", prev_family="lead-dark" if n == "C1" else None) for n in ("C1", "C3", "E3")]
-    listen._hand_over(ds, [ds[1]], lambda d: None)
-    assert ds[1]["incumbent"] and ds[1]["in_for"] == "/l/Zorbl C1.wav" and ds[1]["prev_family"] == "lead-dark" and not ds[2]["incumbent"]
-    listen._hand_over(ds[1:], [ds[1]], lambda d: None)                          # nothing left out was a pick: nothing moves
-    assert not ds[2]["incumbent"]
-
-
 def test_a_reserved_name_with_a_drums_word_in_it_passes_the_gates_name_checks(monkeypatch):
     from fourier.packs.curate import gate
     monkeypatch.setattr(rules, "NAME_RESERVED", [(("qzvword",), "PERC")])
     g = SimpleNamespace(misfiled=SimpleNamespace(categories=lambda *a, **k: set()))
     r = why_row("/lib/SampleLibrary/Acme/Zorbl/Qzvword Kick 04.wav")
     assert gate._kept_out(g, r, "KICKS") and not gate._kept_out(g, r, "PERC")
-
-
-def test_a_place_isnt_handed_on_from_or_to_a_sound_you_dont_like():
-    for was, new in ((dict(level="fine"), {}), (dict(lean=-1), {}), ({}, dict(lean=-1))):
-        a, b = dict(path="/l/a.wav", incumbent=True, **was), dict(path="/l/b.wav", incumbent=False, **new)
-        listen._hand_over([a, b], [b], lambda d: None)
-        assert not b["incumbent"]
 
 
 def test_a_barred_drums_twin_keeps_its_own_home(monkeypatch):

@@ -98,10 +98,10 @@ def _retune_conflicts(groups, rec, roots=None):
     for ids in by.values():
         if len({n for _, n in ids}) < 2:
             continue
-        # a Keep's, else a previous pick you rated 4 or 3, else the smallest shift in whole semitones, then the previous build's
-        # pick (a few cents of fine tuning don't unseat it), then the exact shift
-        best = min(ids, key=lambda t: (not rec[t[0]].get("pin"), not _held(rec[t[0]]), round(abs(rec[t[0]]["retune"])),
-                                       not rec[t[0]].get("incumbent"), round(abs(rec[t[0]]["retune"]), 3),
+        # a Keep's, else one you've rated 4 or 3 since the previous build, else that build's pick (of two, the one you
+        # rated 4 or 3), else the smallest shift
+        best = min(ids, key=lambda t: (not rec[t[0]].get("pin"), _claim(rec[t[0]]), not _held(rec[t[0]]),
+                                       round(abs(rec[t[0]]["retune"]), 3),
                                        rec[t[0]]["tune"] is None, rec[t[0]]["tune"] or 0, rec[t[0]]["path"]))
         lost.update({i: best[0] for i, n in ids if n != best[1] and not rec[i].get("pin")})
     return lost
@@ -206,9 +206,9 @@ def _one_note_per_c_checked(clusters, rec, why=None, ids=None, roots=None):
 
 
 def _rating_rank(r) -> int:
-    """0 for a file you rated 3, 2 for one you rated 2, 1 for the rest: what every step that has
+    """0 for a file you rated 3, 2 for one you rated 2 (unless it kept its place with that), 1 for the rest: what every step that has
     more files than places sorts by, ahead of the previous build's files."""
-    return {"good": 0, "fine": 2}.get(r.get("level"), 1)
+    return 0 if r.get("level") == "good" else 2 if r.get("level") == "fine" and not _stays(r) else 1
 
 
 def _tie(r) -> int:
@@ -227,9 +227,15 @@ def _held(r) -> bool:
 
 
 def _stays(r) -> bool:
-    """A pick of the previous build that keeps its place. One you've rated 2 or 1 since, with a rating
-    that only teaches, has to win it again; one that already won it with that rating keeps it."""
-    return bool(r.get("incumbent")) and (_tie(r) <= 0 or bool(r.get("settled") or r.get("stood")))
+    """A pick of the previous build that keeps its place. One you've rated 2 or 1 since (`said`,
+    reach._said_since) has to win it again; one that won it with that rating keeps it."""
+    return bool(r.get("incumbent")) and (r.get("said") or 0) >= 0
+
+
+def _claim(r) -> int:
+    """Which of two files that can't both stay goes first: 0 a Keep or one you've rated 4 or 3 since the last
+    build, 1 a pick of that build that stays, 2 any other."""
+    return 0 if r.get("pin") is True or (r.get("said") or 0) > 0 else 1 if _stays(r) else 2
 
 
 def _one_per_round_robin(groups, rec):
@@ -247,7 +253,7 @@ def _one_per_round_robin(groups, rec):
     for ids in by.values():
         if len(ids) < 2:
             continue
-        best = min(ids, key=lambda i: (not rec[i].get("pin"), _rating_rank(rec[i]), not rec[i].get("incumbent"), _tie(rec[i]),
+        best = min(ids, key=lambda i: (not rec[i].get("pin"), _claim(rec[i]), _rating_rank(rec[i]), _tie(rec[i]),
                                        _id.rr_number(rec[i]["path"]), rec[i]["path"]))
         drop |= {i for i in ids if i != best and not rec[i].get("pin")}
     if not drop:

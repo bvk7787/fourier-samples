@@ -29,7 +29,8 @@ from ..curate_config import BUDGETS, CATEGORIES, CATEGORIES_OFF, FOLDER_MIN_FILE
 from . import even, motion
 from .ear import DRUM_KINDS
 from .folders import is_shaker, NOT_FROM, STAB_MAX_S, folder_kind, named_fx
-from .notes import _held, _stays, _tie
+from .notes import _claim, _held, _stays, _tie
+from .sticky import SHARES, _swept
 
 # the drum kinds a category holds, and the ear's surest and next-surest marks for it (toms: being
 # surer said nothing about how good a tom is)
@@ -277,6 +278,8 @@ def listen(g) -> None:
 
 
 def _leave_out(g, out) -> None:
+    sits, swept = {d["id"] for d in g.rec if _stays(d)}, _swept(g.category)
+    out = {i: why for i, why in out.items() if i not in sits or why[0] not in SHARES or why[0] in swept}
     if not out:
         return
     for d in g.rec:
@@ -431,13 +434,10 @@ def _one_a_patch(g, sounds, safe, out) -> None:
     def first(d, middle=middle):
         key = key_of(d)
         off = 99 if key is None else abs(key - middle) + (0 if key % 12 == 0 else 3)    # a C where there is one
-        # (the previous build's pick, unless its key is known and far, and you don't like it as it is)
-        far = abs(key - middle) > KEY_FAR if key is not None else not d.get("incumbent")
-        return (d["id"] not in safe, d.get("level") == "fine", not _held(d),
-                far, not d.get("incumbent"), off, _tie(d), draw(rels[d["id"]]))
+        far = key is None or abs(key - middle) > KEY_FAR
+        return _claim(d), d["id"] not in safe, d.get("level") == "fine", far, off, _tie(d), draw(rels[d["id"]])
     for patch, ds in sorted(groups.items()):
         ds = [d for d in ds if d["id"] not in out]
-        # (previous picks you rated 4 or 3 yourself all stay, as when a rule comes to call their patches one)
         kept = [d for d in ds if d["id"] in safe or _held(d)]
         if not ds:
             continue
@@ -448,13 +448,13 @@ def _one_a_patch(g, sounds, safe, out) -> None:
         if whole and not kept and not whole([sounds[d["id"]] for d in ds]):
             out.update({d["id"]: ("sounds_like", sounds[d["id"]].heard()) for d in ds})
             continue
+        kept = [d for d in ds if d["id"] in safe or _stays(d)]     # (the last build's picks stay, and speak for their patch)
         part = min((p for d in ds if (p := _part_of(parts, rels[d["id"]])) is not None), default=None)
         of_part.update({d["id"]: part for d in ds})
         keys = parts[part].get("keys") if part is not None else None
         if keys:
             kept = _at_keys(ds, kept, keys, lambda d: of[rels[d["id"]]][1], first)
             out.update({d["id"]: ("same_patch", kept[0]["id"]) for d in ds if not any(d is k for k in kept)})
-            _hand_over(ds, kept, key_of)
             continue
         # (a long run's numbers are settings, worth a few files, unless the notes they play are its keys)
         notes = [heard[d["id"]] for d in ds if d["id"] in heard]
@@ -463,20 +463,7 @@ def _one_a_patch(g, sounds, safe, out) -> None:
         ds = sorted(ds, key=first)
         for d in ds[max(most, len(kept)):]:
             out[d["id"]] = ("same_patch", ds[0]["id"])
-        _hand_over(ds, ds[:max(most, len(kept))], key_of)
     _parts_full(g, parts, of_part, rels, safe, out)
-
-
-def _hand_over(ds, kept, key_of) -> None:
-    """A patch's better note takes the place of the previous pick it stands in for: without that a newcomer,
-    it could lose the place to another patch, and a better note would cost the sound. A pick you rated 2 or 1
-    has no place to hand on, and a note you rated so takes none."""
-    gone = sorted((d for d in ds if _stays(d) and d.get("level") != "fine" and not any(d is k for k in kept)), key=lambda d: d["path"])
-    for d in gone:
-        new = [k for k in kept if not k.get("incumbent") and _tie(k) <= 0 and k.get("level") != "fine"]
-        if new:
-            to = min(new, key=lambda k: (abs((key_of(k) or 0) - (key_of(d) or 0)), k["path"]))
-            to.update(incumbent=True, in_for=d["path"], prev_family=d.get("prev_family"))
 
 
 def _at_keys(ds, kept, keys, key_of, first) -> list:
@@ -537,7 +524,7 @@ def _moving_first(g, sounds, safe, out) -> None:
     left = [d for d in g.rec if d["id"] not in out]
     go = motion.moving([d["path"] for d in left], g.category)
     still = [d for d in left if d["path"] not in go and d["id"] not in safe and not _held(d)]
-    room = max(0, int(STILL_POOL * _budget(g)) - (len(left) - len(still)))
+    room = 0 if "static" in _swept(g.category) else max(0, int(STILL_POOL * _budget(g)) - (len(left) - len(still)))
     for d in sorted(still, key=lambda d: (not d.get("incumbent"), _tie(d), draw(sounds[d["id"]].rel)))[room:]:
         out[d["id"]] = ("static", None)
 

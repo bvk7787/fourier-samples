@@ -350,10 +350,10 @@ def test_a_three_leaves_a_detected_misfile_alone(env):  # noqa: F811
 
 # --- what they do ----------------------------------------------------------------------------------
 
-def _recs(n, good=(), fine=(), prev=()):
+def _recs(n, good=(), fine=(), prev=(), low=()):          # (low: rated 2 since the last build)
     return [dict(id=i, row=i, path=f"/l/Kit {i:03d}.wav", clip=0, sup=1, qual=1.0, fav=0, tune=float(i % 12 + 40),
                  vendor="ABC"[(i >= 40) + (i >= 50)], pack="Orch", incumbent=i in prev,
-                 level="good" if i in good else "fine" if i in fine else None) for i in range(n)]
+                 level="good" if i in good else "fine" if i in (*fine, *low) else None, said=-1 if i in low else None) for i in range(n)]
 
 
 P = np.random.default_rng(0).normal(size=(60, 6))
@@ -363,8 +363,8 @@ ALL = list(range(60))
 def test_threes_come_first_and_twos_last():
     got = families._stable_pick(ALL, 10, _recs(60, good=range(4), fine=range(50, 60)), P)
     assert len(got) == len(set(got)) == 10 and set(range(4)) <= set(got) and max(got) < 50
-    # ahead of the previous build's unrated files, and a 2 it held gives way
-    got = families._stable_pick(ALL, 10, _recs(60, good=range(4), fine={20}, prev=range(20, 30)), P)
+    # ahead of the previous build's unrated files, and one of those you've rated 2 since gives way
+    got = families._stable_pick(ALL, 10, _recs(60, good=range(4), low={20}, prev=range(20, 30)), P)
     assert set(range(4)) <= set(got) and 20 not in got and len(set(got) & set(range(21, 30))) == 6
     # a 2 fills a place nothing else wants
     got = families._stable_pick(list(range(12)), 11, _recs(60, fine=range(9, 12)), P)
@@ -475,11 +475,13 @@ def test_a_build_takes_the_threes_first_and_the_twos_last_and_then_stays_put(mon
     _paths, _build = _kicks(monkeypatch, tmp_path, n=40)
     _cloud(monkeypatch, [])
     said: dict = {}
+    out: list = []
     pool, n = category._select_records, iter(range(9))
 
     def marked(*a, **k):                          # (_kicks stubs the gate, which marks these)
         rec, fm, stats = pool(*a, **k)
-        return [dict(r, level=said.get(r["path"])) for r in rec], fm, stats
+        new = {"good": 1, "fine": -1} if len(out) == 1 else {}        # (rated after the first build)
+        return [dict(r, level=said.get(r["path"]), said=new.get(said.get(r["path"])), incumbent=r["path"] in out[-1] if out else False) for r in rec], fm, stats
     monkeypatch.setattr(category, "_select_records", marked)
 
     def build(prev=()):
@@ -487,6 +489,7 @@ def test_a_build_takes_the_threes_first_and_the_twos_last_and_then_stays_put(mon
         sticky._PREV_FAMS.update(doc={"categories": {"KICKS": {"entries": prev}}}, moves={})
         _s, entries = C.build_taxonomy(None, "KICKS", str(tmp_path / f"m{next(n)}"), homes={}, support={}, votes={},
                                        loudness=False, return_entries=True, budget_override=12, log=lambda m: None)
+        out.append(srcs(entries))
         return entries
     srcs = lambda es: {e["src"] for e in es}
     try:

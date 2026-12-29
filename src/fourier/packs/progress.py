@@ -65,7 +65,7 @@ def fingerprint(session, categories, opts: dict) -> str:
         index = None
     doc = dict(meta=meta, code=_code_hash(), db=_db_state(session), index=index,
                categories=sorted(categories), opts={k: opts[k] for k in sorted(opts)},
-               env={k: os.environ.get(k) for k in ("FOURIER_NO_STICKY", "FOURIER_REPICK")})
+               env={k: os.environ.get(k) for k in ("FOURIER_NO_STICKY", "FOURIER_REPICK", "FOURIER_SWEEP")})
     return hashlib.sha256(json.dumps(doc, sort_keys=True, default=str).encode()).hexdigest()[:24]
 
 

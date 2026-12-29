@@ -79,7 +79,7 @@ def main():
         except SystemExit as e:
             assert not e.code, e.code
         m = manifests.read(out / "manifest.json")["categories"]
-        return {c: sorted((e["src"], e["out"], e["out_md5"], e.get("lean")) for e in v["entries"]) for c, v in m.items()}
+        return {c: sorted((e["src"], e["out"], e["out_md5"]) for e in v["entries"]) for c, v in m.items()}
     first = build()
     why = {}
     run = max((home / "why").iterdir(), key=lambda d: d.stat().st_mtime)
@@ -111,7 +111,6 @@ def test_a_build_listens_and_a_rebuild_keeps_its_picks(tmp_path):
     assert one["why"]["KICKS"].get("less_sure") or one["why"]["KICKS"].get("sounds_like"), one["why"]
     assert one["why"]["SUB"].get("same_patch") and one["why"]["SUB"].get("static"), one["why"]
     assert one["settled"]                                       # the same ratings, the same files
-    lean = [e for c in one["taught"].values() for e in c if e[3] == -1]
-    assert lean and one["taught"] != one["first"]               # 2s that won their place again say so, and some lost it
+    assert one["taught"] != one["first"]                        # some you've rated 2 since lost their places
     cut = lambda d: {c: [[e[0].split("SampleLibrary/")[1], *e[1:]] for e in v] for c, v in d.items()}      # noqa: E731
     assert cut(one["first"]) == cut(two["first"])

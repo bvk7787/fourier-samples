@@ -1,0 +1,229 @@
+"""A build after the first starts from the last one (curate/settle.py). Invented names only."""
+from __future__ import annotations
+
+from collections import Counter
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from fourier.packs.curate import category, copies, notes, reach, settle, sticky
+from test_cloud_only import _cloud, _kicks
+
+
+class Kicks:
+    """Builds of KICKS over 300 made-up files. The gate is stubbed: `said` is what you've rated since the last
+    build ("keep", "fine" or "drop"), `gone` the files no longer there or barred by a rule."""
+
+    def __init__(self, mp, tmp_path):
+        self.paths, _ = _kicks(mp, tmp_path, n=300)
+        _cloud(mp, [])
+        self.tmp, self.said, self.gone, self.n = tmp_path, {}, set(), 0
+        mp.setattr("fourier.packs.curate.copies.CATEGORY_COPY_COS", 1.0)         # (_kicks' files hold one sound)
+        mp.setattr(category, "hear", lambda *a, **k: None)
+        pool = category._select_records
+
+        def marked(*a, **k):
+            rec, fm, stats = pool(*a, **k)
+            was, say = set().union(set(), *sticky._previous_families("KICKS").values()), self.said.get
+            return [dict(r, incumbent=r["path"] in was, pin=say(r["path"]) == "keep", level="fine" if say(r["path"]) == "fine" else None,
+                         said={"keep": 1, "fine": -1}.get(say(r["path"])))
+                    for r in rec if r["path"] not in self.gone and say(r["path"]) != "drop"], fm, stats
+        mp.setattr(category, "_select_records", marked)
+
+    def build(self, prev=(), budget=90, moves=None, filled=90):
+        from fourier.packs import curate
+        self.n += 1
+        sticky._PREV_FAMS.clear()
+        sticky._PREV_FAMS.update(doc={"categories": {"KICKS": {"entries": list(prev), "filled": filled}}}, moves=moves or {})
+        try:
+            self.summary, entries = curate.build_taxonomy(None, "KICKS", str(self.tmp / f"m{self.n}"), homes={}, support={}, votes={}, loudness=False,
+                                                return_entries=True, budget_override=budget, log=lambda m: None)
+        finally:
+            sticky._PREV_FAMS.clear()
+        return entries
+
+
+@pytest.fixture
+def kicks(monkeypatch, tmp_path):
+    return Kicks(monkeypatch, tmp_path)
+
+
+def folders(entries):
+    return {e["src"]: e["family"] for e in entries}
+
+
+def change(old, new):
+    """(what left, what came), when nothing that stayed changed its folder or name."""
+    a, b = folders(old), folders(new)
+    names = lambda es: {e["src"]: e["out"] for e in es}     # noqa: E731
+    assert all(a[s] == b[s] and names(old)[s] == names(new)[s] for s in a.keys() & b.keys())
+    return a.keys() - b.keys(), b.keys() - a.keys()
+
+
+@pytest.mark.acceptance("A40")
+def test_a_rebuild_with_nothing_new_changes_nothing(kicks):
+    first = kicks.build()
+    second = kicks.build(first)
+    assert change(first, second) == change(second, kicks.build(second)) == (set(), set())
+
+
+@pytest.mark.acceptance("A40")
+def test_ratings_change_only_what_you_rated_and_the_places_they_need(kicks):
+    first = kicks.build()
+    picks, others = sorted(folders(first)), sorted(set(kicks.paths) - set(folders(first)))
+    kicks.said = {**dict.fromkeys(picks[:3], "drop"), **dict.fromkeys(picks[3:5], "fine"), **dict.fromkeys(others[:9], "keep")}
+    second = kicks.build(first)
+    left, came = change(first, second)
+    assert set(picks[:5]) <= left and set(others[:9]) <= came and len(left) == len(came) == 9       # four more give a 4 their places
+    kicks.said = {k: v for k, v in kicks.said.items() if v == "drop"}
+    assert change(second, kicks.build(second)) == (set(), set())
+
+
+def test_one_new_file_comes_in_for_one_that_left(kicks):
+    first = kicks.build()
+    kicks.gone = {sorted(folders(first))[7]}
+    second = kicks.build(first)
+    left, came = change(first, second)
+    assert left == kicks.gone and len(came) == 1
+    kicks.gone = set()                          # (it's back: its place is taken)
+    assert change(second, kicks.build(second)) == (set(), set())
+
+
+def test_a_category_that_lost_every_pick_is_built_anew(kicks):
+    first = kicks.build()
+    kicks.gone = set(folders(first))
+    assert len(kicks.build(first)) == 90
+
+
+@pytest.mark.parametrize("budget", [80, 100])
+def test_a_new_budget_only_adds_or_only_takes(kicks, budget):
+    first = kicks.build()
+    second = kicks.build(first, budget)
+    left, came = change(first, second)
+    assert len(second) == budget and not (came if budget < 90 else left)
+    assert change(second, kicks.build(second, budget, filled=kicks.summary["filled"])) == (set(), set())
+
+
+def test_a_place_a_copy_left_empty_stays_empty_and_one_no_file_could_fill_doesnt(kicks):
+    first = kicks.build()
+    assert kicks.summary["filled"] == 90
+    short = [e for e in first if e is not first[5]]             # (another category kept its recording)
+    kicks.gone = {first[5]["src"]}
+    assert change(short, kicks.build(short)) == (set(), set()) and kicks.summary["filled"] == 90
+    kicks.gone = set(sorted(kicks.paths)[50:])
+    few = kicks.build()
+    assert len(few) == kicks.summary["filled"] == 50
+    kicks.gone = set()                                          # a new pack
+    left, came = change(few, kicks.build(few, filled=50))
+    assert not left and len(came) == 40
+
+
+def test_a_2_stays_when_nothing_can_take_its_place(kicks):
+    first = kicks.build()
+    low = sorted(folders(first))[0]
+    kicks.said, kicks.gone = {low: "fine"}, set(kicks.paths) - set(folders(first))
+    assert change(first, kicks.build(first)) == (set(), set())
+    kicks.gone = set(sorted(kicks.gone)[60:])     # some that can
+    left, came = change(first, kicks.build(first))
+    assert left == {low} and len(came) == 1
+
+
+def test_a_moved_library_folder_keeps_its_picks(kicks):
+    first = kicks.build()
+    was = [dict(e, src="/old" + e["src"]) for e in first]
+    assert change(first, kicks.build(was, moves={e["src"]: e["src"][4:] for e in was})) == (set(), set())
+
+
+def loops(monkeypatch, tempos, was, new_folders, bands=None, most=120):
+    """old_folders over loops of these tempos: {folder: the loops in it}. was: {folder: its loops in the last build}."""
+    rec = [dict(path=f"/l/{i}.wav", row=i, band=(bands or {}).get(i, "full"), bpm=t) for i, t in enumerate(tempos)]
+    monkeypatch.setattr(settle, "_previous_folders", lambda c: {f"/l/{i}.wav": (f, "full") for f, some in was.items() for i in some})
+    b = SimpleNamespace(rec=rec, category="DRUMLOOPS", ceil=most, emb_n=np.eye(len(rec), dtype=np.float32),
+                        clusters=[dict(name=f, idxs=list(some), _pick=list(some)) for f, some in new_folders.items()])
+    settle.old_folders(b)
+    assert b.allocs == [len(c["_pick"]) for c in b.clusters]
+    return {c["name"]: c["_pick"] for c in b.clusters}
+
+
+def test_picks_go_back_to_their_folders_and_new_ones_join_them(monkeypatch):
+    got = loops(monkeypatch, [100, 101, 102, 171, 172, 173, 100], {"100-105bpm-dry": [0, 1, 2], "170-175bpm-hard": [3, 4, 5]},
+                {"100-105bpm-wet": [0, 1, 6], "x": [2, 3], "170-175bpm-soft": [4, 5]})
+    assert got == {"100-105bpm-dry": [0, 1, 2, 6], "170-175bpm-hard": [3, 4, 5]}
+
+
+def test_a_loop_no_old_folder_can_take_gets_its_own(monkeypatch):
+    was = {"165-170bpm-dry": [0, 1, 2]}
+    assert loops(monkeypatch, [165, 166, 167, 164.2], was, {"165-170bpm-x": [0, 1, 2], "160-165bpm-y": [3]}) \
+        == {"165-170bpm-dry": [0, 1, 2], "160-165bpm-y": [3]}                    # (verify holds a folder to its name's tempo)
+    assert loops(monkeypatch, [165, 166, 167, 168], was, {"165-170bpm-dry": [0, 1, 2, 3]}, most=3) \
+        == {"165-170bpm-dry": [0, 1, 2], "165-170bpm-dry-2": [3]}                # full
+    assert loops(monkeypatch, [165, 166, 167], was, {"x": [0, 1], "tops": [2]}, bands={2: "tops"}) \
+        == {"165-170bpm-dry": [0, 1], "tops": [2]}                               # another band now
+
+
+def test_a_copy_that_came_back_corrects_the_why_log(monkeypatch):
+    """An old pick lost its place to a new edition of it, and another file was left out as that one's copy."""
+    rec = [dict(id=10 + i, path=f"/l/{i}.wav", row=i, clip=0, incumbent=i == 0) for i in range(4)]
+    monkeypatch.setattr(settle, "_copies_within", lambda *a, **k: [(0, 1)])
+    b = SimpleNamespace(rec=rec, category="KICKS", cfg=dict(kind="oneshot"), budget=2, prev_srcs={"/l/0.wav", "/l/9.wav"}, slow=(), note_ids={},
+                        emb_n=np.eye(4), why={"copy": {12: 11}, "over_budget": {10: None}}, stats={"copy": 1}, log=lambda m: None,
+                        clusters=[dict(idxs=[0, 1, 3], _pick=[1, 3])])
+    settle.put_back(b)
+    assert sorted(b.clusters[0]["_pick"]) == [0, 3] and b.why == {"copy": {}, "over_budget": {}} and b.stats == {"copy": 0}
+
+
+def test_a_pick_stays_over_a_better_copy_and_one_you_like_stays_beside_a_keep(monkeypatch):
+    monkeypatch.setattr(copies, "_copy_measure", lambda p: (9.0 if "long" in p else 1.0, 16))
+    pick, long = dict(id=1, path="/l/a.wav", incumbent=True), dict(id=2, path="/l/long.wav")
+    assert copies._copy_keepers([0, 1], [pick, long]) == {0}
+    assert copies._copy_keepers([0, 1], [dict(pick, incumbent=False), long]) == {1}
+    assert copies._copy_keepers([0, 1], [pick, dict(long, said=1, level="good", heard=True)]) == {1}
+    assert copies._copy_keepers([0, 1], [pick, dict(long, pin=True)]) == {1}
+    assert copies._copy_keepers([0, 1], [dict(pick, level="good", heard=True), dict(long, pin=True)]) == {0, 1}
+
+
+def test_only_what_you_rated_since_the_last_build_is_news(monkeypatch, tmp_path):
+    from fourier.packs import ratings
+    rated = lambda v, day: dict(verdict=v, category="KICKS", rated_at=f"2026-01-{day}T10:00:00+00:00")       # noqa: E731
+    store = str(tmp_path / "ratings.json")
+    ratings.save_store({"ratings": {"/l/old.wav": rated("good", "01"), "/l/new.wav": rated("good", "03"), "/l/low.wav": rated("fine", "03"),
+                                    "/l/kind.wav": rated("misfiled", "03")},
+                        "taught": {"/l/taught.wav": dict(stars=4, category="KICKS", rated_at="2026-01-03T10:00:00+00:00")}}, store)
+    doc = {"generated": "2026-01-04T00:00:00Z", "categories": {"KICKS": {"began": "2026-01-02T00:00:00Z", "entries": []}}}
+    monkeypatch.setitem(sticky._PREV_FAMS, "doc", doc)
+    said = reach._said_since("KICKS", store)
+    assert [said(f"/l/{n}.wav") for n in ("old", "new", "low", "kind", "taught")] == [None, 1, -1, None, 1]
+    assert reach._said_since("SNARES", store) is None             # (no start of its own: the build's end)
+    monkeypatch.setitem(sticky._PREV_FAMS, "doc", None)
+    assert reach._said_since("KICKS", store) is None
+
+
+def test_a_2_since_the_last_build_has_to_win_its_place_again():
+    assert notes._stays(dict(incumbent=True, lean=-1)) and not notes._stays(dict(incumbent=True, lean=-1, said=-1)) and not notes._stays(dict(said=1))
+
+
+def test_a_share_rule_touches_an_old_pick_only_in_a_sweep(monkeypatch):
+    from fourier.packs.curate import gate, listen
+    rec = [dict(id=i, path=f"/l/{i}.wav", incumbent=i < 2, said=-1 if i == 1 else None) for i in range(4)]
+
+    def left(rule):
+        g = SimpleNamespace(category="SYNTH", rec=list(rec), stats={}, why={})
+        listen._leave_out(g, {i: (rule, None) for i in range(3)})
+        capped = gate._Gate.gone(g, rec, rec[3:], rule)
+        assert capped == g.rec if rule in sticky.SHARES else len(capped) == 2
+        return [d["id"] for d in g.rec]
+    assert left("static") == [0, 3] and left("sounds_like") == [3]
+    monkeypatch.setenv("FOURIER_SWEEP", "SYNTH:static, PADS:less_sure")
+    assert left("static") == [3] and left("less_sure") == [0, 3]
+    for wrong in ("SYNHT:static", "SYNTH:sounds_like", "SYNTH"):
+        monkeypatch.setenv("FOURIER_SWEEP", wrong)
+        with pytest.raises(ValueError, match="FOURIER_SWEEP"):
+            sticky._swept("SYNTH")
+
+
+def test_a_repicked_category_is_refoldered(kicks, monkeypatch):
+    first = kicks.build()
+    monkeypatch.setattr(sticky, "_liked", lambda: set())
+    monkeypatch.setenv("FOURIER_REPICK", "KICKS")
+    assert Counter(folders(kicks.build([dict(e, family="old") for e in first])).values())["old"] == 0

@@ -24,7 +24,7 @@ from ..rules import pack_of, acoustic_reserved, stab_named
 from .prompts import load_index
 from .audio import TRIM_FLOOR_DB
 from .families import _limit_threads
-from .notes import _held, _rating_rank, _tie
+from .notes import _claim, _held, _rating_rank, _stays, _tie
 
 
 # one recording picked by two categories under two names (a pack shipped twice, renamed):
@@ -160,7 +160,7 @@ def _prune_near_dups(rec, emb_n, thr, keep=0, partners=None, apart=None):
 
 
 def _prune_near_dups_in(rec, emb_n, thr, keep, partners, apart):
-    order = sorted(range(len(rec)), key=lambda i: (_rating_rank(rec[i]), not rec[i].get("incumbent"),
+    order = sorted(range(len(rec)), key=lambda i: (_claim(rec[i]), _rating_rank(rec[i]),
                                                    rec[i].get("even") is None, _tie(rec[i]), -rec[i]["qual"], rec[i]["id"]))
     keep_idx, dropped = [], []
     # the kept vectors, one row each, in a matrix made once: building it from a list for
@@ -366,13 +366,15 @@ def _copy_measure(path):
 
 def _copy_keepers(group, rec):
     """Which of one recording's picks in a category (indices into rec) stay: every Keep (two
-    Keeps stay, as rated), else one, the one you rated best: then the longest sound (a shorter cut loses; within 5%, one
+    Keeps stay, as rated) and every pick of the previous build that you like, else one: by its claim
+    (_claim), then the one you rated best, then the longest sound (a shorter cut loses; within 5%, one
     edition's padding), then the deeper bit depth, then a kit's pin, the previous build's
     file, the higher quality, the lower id."""
-    keeps = [i for i in group if rec[i].get("pin") is True]
+    liked = {i for i in group if _held(rec[i]) or rec[i].get("heard") and (rec[i].get("level") == "good" or _tie(rec[i]) < 0)}
+    keeps = {i for i in group if rec[i].get("pin") is True or i in liked and _stays(rec[i])}
     if keeps:
-        return set(keeps)
-    said = {i: (_rating_rank(rec[i]), -int(_held(rec[i]) or bool(rec[i].get("heard")) and (rec[i].get("level") == "good" or _tie(rec[i]) < 0)), _tie(rec[i])) for i in group}
+        return keeps
+    said = {i: (_claim(rec[i]), _rating_rank(rec[i]), i not in liked, _tie(rec[i])) for i in group}
     group = [i for i in group if said[i] == min(said.values())]
     m = {i: _copy_measure(rec[i]["path"]) for i in group}
     longest = max(m[i][0] for i in group)

@@ -14,14 +14,18 @@ from .test_listen import SURE, gate, names
 LIKED = dict(incumbent=True, heard=True, lean=1)
 
 
-def test_a_rated_sound_that_sits_still_stays(monkeypatch):
+def test_a_pick_that_sits_still_stays(monkeypatch):
     monkeypatch.setattr(motion, "moving", lambda paths, cat: {p for p in paths if "Go" in p})
     files = [(f"/l/Acme/Go{i}x.wav", ("tone", "bass", SURE), {}) for i in range(9)] + \
         [("/l/Acme/Still ax.wav", ("tone", "bass", SURE), LIKED), ("/l/Acme/Still bx.wav", ("tone", "bass", SURE), dict(incumbent=True)),
          ("/l/Acme/Still cx.wav", ("tone", "bass", SURE), dict(incumbent=True, lean=1))]        # (its rating is another file's)
     g = gate("SUB", files, budget=5)
     L.listen(g)
-    assert [n for n in names(g) if "Still" in n] == ["Still ax.wav"]
+    assert [n for n in names(g) if "Still" in n] == ["Still ax.wav", "Still bx.wav", "Still cx.wav"]
+    files.append(("/l/Acme/Still new.wav", ("tone", "bass", SURE), {}))
+    g = gate("SUB", files, budget=5)
+    L.listen(g)
+    assert "Still new.wav" not in names(g)              # (there is no room for one the last build didn't have)
 
 
 def points(n):
@@ -37,14 +41,14 @@ def test_the_ones_you_rated_go_last_when_a_folder_has_fewer_places():
     assert families._spread_keep(points(12), 5, inc + [False] * 2) == families._spread_keep(points(12), 5, inc + [False] * 2, must=[False] * 12)
 
 
-def test_a_rated_loop_stays_on_its_folders_shortlist_and_in_its_pack():
+def test_a_picked_loop_stays_on_its_folders_shortlist_and_in_its_pack():
     rec = [dict(id=i, path=f"/l/Acme/Qzv/{i}.wav", row=i, chance=0.9 - i / 100, bpm=170, clip=0, sup=1, qual=1.0, fav=0) for i in range(40)]
     rec[39].update(LIKED, chance=0.1)
     rec[38].update(incumbent=True, chance=0.1)
     got = families._shortlist(list(range(40)), 4, rec)
-    assert 39 in got and 38 not in got
+    assert 39 in got and 38 in got and 37 not in got
     out = taste.seat_packs(rec, points(40), 4)
-    assert len(out) == 36 and 39 not in out
+    assert not {38, 39} & set(out) and 37 in out
 
 
 def test_held_is_your_own_rating_of_a_previous_pick():

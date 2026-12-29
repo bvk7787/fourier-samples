@@ -54,7 +54,6 @@ NEAR_DUP_COS = 0.985      # CLAP cosine above which two samples are treated as n
 LEAN_WEIGHT = 0.10        # medoid nudge by a rating that only teaches (ratings.leans): it settles near-ties
 CHANCE_WEIGHT = 0.30      # medoid nudge toward the files you'd likely rate 3 or 4 (curate/taste.py)
 SHORTLIST = 1.5           # with chances, a folder picks among this many of its likeliest unrated files a place
-STAY_ON_LIST = 2.0        # ...and the previous build's keep their places while they're among this many, if you've rated since
 SAME_CHANCE = 0.02        # a chance this close to the last one on the list is as good
 
 
@@ -664,16 +663,14 @@ def _medoid_cost(i, centre, rec, P):
 
 
 def _shortlist(ids, want, rec):
-    """The unrated files of ids a folder chooses `want` from: the likeliest SHORTLIST a place, and
-    the previous build's among the likeliest STAY_ON_LIST (all of them when it followed the same
-    ratings: `settled`) and those you rated 4 or 3 yourself (`_held`), with those as likely as the last one. All of ids where there are no
+    """The unrated files of ids a folder chooses `want` from: the previous build's picks, the likeliest
+    SHORTLIST a place and those as likely as the last of them. All of ids where there are no
     chances (curate/taste.py), or when they're rated: a rating isn't a guess."""
     if any(rec[i].get("chance") is None or rec[i].get("level") for i in ids):
         return ids
     chance = sorted((rec[i]["chance"] for i in ids), reverse=True)
-    new, old = (chance[min(len(ids), max(1, int(np.ceil(k * want)))) - 1] - SAME_CHANCE
-                for k in (SHORTLIST, STAY_ON_LIST))
-    return [i for i in ids if rec[i].get("settled") or _held(rec[i]) or rec[i]["chance"] >= (old if rec[i].get("incumbent") else new)]
+    least = chance[min(len(ids), max(1, int(np.ceil(SHORTLIST * want)))) - 1] - SAME_CHANCE
+    return [i for i in ids if _stays(rec[i]) or rec[i]["chance"] >= least]
 
 
 def _stable_pick(idxs, want, rec, P, stable=True):

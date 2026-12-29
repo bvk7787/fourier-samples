@@ -123,6 +123,20 @@ def _leans(store_path=None):
     return _reaching(leans(store_path))
 
 
+def _said_since(category, store_path=None):
+    """What you've said of the pool's sounds since the latest archived build began this category, reaching as
+    _levels: 1 for a 4 or a 3, -1 for a 2 or a 1, else None. None with no such build or nothing new."""
+    from ..ratings import SCALE, _when, load_store
+    from .sticky import _previous_start
+    start = _when(dict(rated_at=_previous_start(category)))
+    if not start:
+        return None
+    store = load_store(store_path)
+    stars = {s: (t["stars"], t) for s, t in store.get("taught", {}).items()}
+    stars.update({s: (SCALE[r["verdict"]], r) for s, r in store["ratings"].items() if r.get("verdict") in SCALE})
+    return _reaching({s: 1 if n >= 3 else -1 for s, (n, r) in stars.items() if _when(r) > start})
+
+
 def _patch_leans(rec, category, store_path=None) -> dict:
     """{path: -1} of a category's candidates whose patch (packs/patches.py) you gave a 2 or a 1 that only
     teaches, whichever key or take you heard. rec: the candidates, with what the ratings say of each

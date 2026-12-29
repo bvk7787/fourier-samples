@@ -124,15 +124,15 @@ def test_a_folder_picks_from_a_shortlist_of_the_likeliest():
     assert families._shortlist(ids, 5, [_rec(i) for i in ids]) == ids       # no ratings: as before
 
 
-def test_an_unlikely_file_of_the_last_build_gives_its_place_up():
+def test_an_unlikely_file_of_the_last_build_keeps_its_place():
     P, ids = np.eye(20) * 10, list(range(20))
     recs = [_rec(i, chance=0.9 - 0.04 * i, incumbent=i in (9, 15)) for i in ids]
     got = families._stable_pick(ids, 5, recs, P)
-    assert 9 in got and 15 not in got and max(set(got) - {9}) < 9     # 9 is among the likeliest 10, 15 isn't
+    assert {9, 15} <= set(got) and max(set(got) - {9, 15}) < 9        # a new one has to be among the likeliest
     recs = [dict(r, incumbent=r["id"] in got) for r in recs]
     assert set(families._stable_pick(ids, 5, recs, P)) == set(got)          # and a rebuild moves nothing
-    rated = [dict(r, level="good" if r["id"] == 15 else None) for r in recs]
-    assert 15 in families._stable_pick(ids, 5, rated, P)                    # a rating isn't a guess
+    rated = [dict(r, level="good" if r["id"] == 19 else None) for r in recs]
+    assert 19 in families._stable_pick(ids, 5, rated, P)                    # a rating isn't a guess
 
 
 def test_the_store_gives_the_four_ratings_only(tmp_path):
@@ -167,8 +167,7 @@ def test_no_pack_crowds_out_the_rest_but_what_you_rated_stays():
     ranges = lambda ids: [sum(i % 4 == 0 for i in ids), sum(i % 4 != 0 for i in ids)]
     assert len(big) == 50 and {3, 5, 6, 9} <= big and abs(ranges(big)[0] - 12) <= 2
     assert left(prev=big) == big
-    other = left(prev=range(100, 150))                        # another start: other files, as many of each range
-    assert other != big and ranges(other) == ranges(big)
+    assert set(range(100, 150)) <= left(prev=range(100, 150)) # the last build's picks all stay, whatever the limit
     assert set(range(40)) <= left(good=range(40))             # every 3 before any unrated file
     assert left(keeps=range(60)) == set(range(60))            # Keeps can pass the limit, and use it up
     assert taste.seat_packs(pool(), emb, 200) == {}
@@ -184,7 +183,7 @@ def test_a_pack_over_its_limit_gives_its_likeliest():
 @pytest.mark.acceptance("A30")
 def test_a_build_gives_room_to_what_you_like_and_then_stays_put(monkeypatch, tmp_path):
     """A whole drum loop build: fast loops are liked and slow ones aren't, and one pack holds most
-    of the fast ones. Rebuilds from their own picks move nothing."""
+    of the fast ones. Rebuilds move nothing, and neither do ratings of other loops."""
     from fourier.packs import curate as C
     from fourier.packs.curate import category, sticky
     from test_cloud_only import _cloud, _kicks
@@ -220,7 +219,8 @@ def test_a_build_gives_room_to_what_you_like_and_then_stays_put(monkeypatch, tmp
     try:
         before = build(rated=False)
         assert 100 <= count(before, fast) <= 140 and not any("ratings" in m for m in said)
-        first = build(list(before.values()))
+        assert set(build(list(before.values()))) == set(before)         # (rated since: only the picks a build makes anew follow it)
+        first = build()
         assert len(first) == len(before) and count(first, fast) > count(before, fast)
         assert sum(pack[p] == "V/Big" for p in first) <= 48             # 20% of 240
         assert any("at most 48 files a pack" in m for m in said)
@@ -289,8 +289,7 @@ class _Library:
             self.sticky._PREV_FAMS.clear()
         b = e.value.args[0]
         got = dict(entries=[dict(src=b.rec[i]["path"], family=f"f{j}") for j, c in enumerate(b.clusters) for i in c["_pick"]])
-        if b.ratings:
-            got.update(ratings=b.ratings, pool=b.pool)
+        got["filled"] = b.filled
         if b.f is not None:
             got["budget"] = int(b.budget)
         self.b = b
@@ -306,29 +305,27 @@ def _srcs(m):
 
 
 @pytest.mark.parametrize("seed, big", [(2, False), (0, True), (4, True)])
-def test_a_rebuild_with_the_same_ratings_moves_nothing(monkeypatch, tmp_path, seed, big):
-    """A loop nobody picked can change folders from build to build, and a near-copy can stand in for
-    another, so a place on a folder's shortlist can change too: with the same ratings over the same
-    files the last build's loops all stay."""
+def test_a_rebuild_moves_no_loop_you_didnt_rate(monkeypatch, tmp_path, seed, big):
+    """A loop nobody picked can change folders from build to build, a near-copy can stand in for another, and
+    every rating changes the other loops' chances. The last build's loops stay through all of it."""
     lib = _Library(monkeypatch, tmp_path, seed, big)
-    first = lib.build(lib.build(stars=[]))
-    assert len(_srcs(first)) == 480 and not lib.b.settled and (not big or any("counts too" in m for m in lib.log))
+    first = lib.build()
+    assert len(_srcs(first)) == 480 and (not big or any("counts too" in m for m in lib.log))
     again = lib.build(first)
-    assert lib.b.settled and _srcs(again) == _srcs(first) == _srcs(lib.build(again))
-    more = lib.build(again, stars=[2] * 20 + lib.stars[20:])            # new ratings: some give their places up
-    assert more["ratings"] != again["ratings"] and more["pool"] == again["pool"] and _srcs(more) != _srcs(again)
-    lib.rows = lib.rows + [SimpleNamespace(id=9999, path="/lib/SampleLibrary/V/New/Loop.wav")]
-    wider = lib.build(again)                                            # new files: they may compete
-    assert wider["pool"] != again["pool"] and not lib.b.settled
+    assert _srcs(again) == _srcs(first) == _srcs(lib.build(again))
+    assert _srcs(lib.build(again, stars=[2] * 20 + lib.stars[20:])) == _srcs(again)
+    new = [dict(r, id=r["id"] + 5000, path=r["path"].replace("/V/", "/New/"), pin=None, level=None) for r in lib.rec[-300:]]
+    lib.rec += new                                                      # (a new pack that sounds just like it)
+    assert _srcs(lib.build(again)) == _srcs(again)
 
 
 def test_a_rebuild_replaces_only_a_pick_that_is_gone(monkeypatch, tmp_path):
     lib = _Library(monkeypatch, tmp_path, 0, True)
     first = lib.build(lib.build(stars=[]))
     gone = next(e for e in first["entries"] if lib.paths.index(e["src"]) >= 200 and not lib.rec[lib.paths.index(e["src"])].get("pin"))
-    short = dict(first, entries=[e for e in first["entries"] if e is not gone])       # (its export failed)
-    again = lib.build(short)
-    assert _srcs(short) <= _srcs(again) and len(_srcs(again)) == 480
+    lib.rec = [r for r in lib.rec if r["path"] != gone["src"]]
+    again = lib.build(first)
+    assert _srcs(first) - _srcs(again) == {gone["src"]} and len(_srcs(again)) == 480
 
 
 @pytest.mark.parametrize("seed", [0, 2])
@@ -347,10 +344,11 @@ def test_loops_rated_2_fill_only_what_the_others_cant(monkeypatch, tmp_path, see
     twos = {r["path"] for r in lib.rec if r.get("level") == "fine"}
     others = len(lib.rec) - len(twos)
     monkeypatch.setattr(taste, "INSTRUMENT_PACK_MAX_SHARE", 1.0)
-    got = _srcs(lib.build(lib.build(stars=[], budget=others - 60), budget=others - 60))
+    got = _srcs(lib.build(budget=others - 60))
     assert len(got) == others - 60 and not got & twos
-    got = _srcs(lib.build(lib.build(stars=[], budget=others + 5), budget=others + 5))
-    assert len(got) == others + 5 and len(got & twos) == 5
+    full = lib.build(budget=others + 5)
+    assert len(_srcs(full)) == others + 5 and len(_srcs(full) & twos) == 5
+    assert _srcs(lib.build(full, budget=others + 5)) == _srcs(full)         # (rated before that build, which took them all the same)
 
 
 def test_one_2_doesnt_stop_a_pack_giving_its_likeliest():
@@ -358,8 +356,8 @@ def test_one_2_doesnt_stop_a_pack_giving_its_likeliest():
     recs = [_rec(i, chance=0.9 if i % 2 else 0.2, level="fine" if i == 1 else None) for i in range(200)]
     kept = set(range(200)) - set(taste.seat_packs(recs, emb, 40))
     assert len(kept) == 40 and all(i % 2 for i in kept) and 1 not in kept
-    recs = [_rec(i, chance=0.9 if i % 2 else 0.2, incumbent=i < 50, settled=i < 50) for i in range(200)]
-    assert set(range(50)) <= set(range(200)) - set(taste.seat_packs(recs, emb, 40))      # same ratings: they all stay
+    recs = [_rec(i, chance=0.9 if i % 2 else 0.2, incumbent=i < 50) for i in range(200)]
+    assert set(range(50)) <= set(range(200)) - set(taste.seat_packs(recs, emb, 40))      # the last build's all stay
     recs = [_rec(i, pack="A" if i < 100 else "B", level="fine" if 100 <= i < 190 else None) for i in range(200)]
     assert taste.pack_limit(taste.pack_supply(recs), 100) == 90         # B's 2s don't hold A's others back
 
@@ -450,15 +448,28 @@ def test_a_slow_share_stands_a_loop_with_no_tempo_and_never_passes_the_budget(mo
         assert sum(_shares(monkeypatch, share)[1].values()) == 200
 
 
-def test_a_slow_share_set_later_takes_effect_and_then_moves_nothing(monkeypatch, tmp_path):
+def test_a_raised_slow_share_swaps_in_as_many_slow_loops_as_it_takes(monkeypatch, tmp_path):
+    from fourier.packs.curate import settle
     lib = _Library(monkeypatch, tmp_path, 0, True)
     bpm = {p: r.get("bpm_fold") or r["bpm"] for p, r in zip(lib.paths, lib.rec)}
     slow = lambda doc: sum((bpm[p] or 999) < 110 for p in _srcs(doc))  # noqa: E731
-    first = lib.build(lib.build(stars=[]))
-    monkeypatch.setattr(lib.category, "SLOW_LOOP_SHARE", 0.4)
+    first = lib.build()
+
+    def share(now, before):
+        for m in (lib.category, settle):
+            monkeypatch.setattr(m, "SLOW_LOOP_SHARE", now)
+        monkeypatch.setattr(settle, "_previous_setting", lambda name, default: before)
+    share(0.4, 0.0)
     then = lib.build(first)
-    assert not lib.b.settled and slow(then) >= 0.39 * 480 > 2 * slow(first)
-    assert _srcs(lib.build(then)) == _srcs(then) and lib.b.settled
+    out, came = _srcs(first) - _srcs(then), _srcs(then) - _srcs(first)
+    assert slow(then) >= 0.39 * 480 > 2 * slow(first)
+    assert len(out) == len(came) == slow(then) - slow(first) and all(bpm[p] >= 110 for p in out)
+    by_id = {r["id"]: r["path"] for r in lib.rec}
+    assert {by_id[i] for i in lib.b.why["slow_share"]} == out                # each one says why it left
+    share(0.4, 0.4)
+    assert _srcs(lib.build(then)) == _srcs(then)                             # done once
+    share(0.1, 0.4)
+    assert _srcs(lib.build(then)) == _srcs(then)                             # a lower least share pushes nothing out
 
 
 @pytest.mark.parametrize("rated", [True, False])

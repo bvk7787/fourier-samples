@@ -321,6 +321,10 @@ def test_a_kick_with_another_drum_in_it_comes_last(monkeypatch):
     monkeypatch.setattr(motion, "with_another_drum", lambda paths: asked.append(paths) or {"Acme/Qzv/k0.wav"} & set(paths))
     g = gate("KICKS", files, budget=1)
     L.listen(g)
+    assert names(g) == ["k0.wav", "k1.wav", "k2.wav", "k3.wav"]        # (a pick of the last build stays)
+    files[0][2]["incumbent"] = False
+    g = gate("KICKS", files, budget=1)
+    L.listen(g)
     assert names(g) == ["k1.wav", "k2.wav", "k3.wav"] and g.why["another_drum"] == {0: None}
     g = gate("KICKS", files, budget=9)              # too few: it fills
     L.listen(g)
@@ -443,7 +447,7 @@ def test_a_cache_another_version_left_or_a_damaged_one_is_measured_again(tmp_pat
 
 def test_a_kick_with_another_drum_is_the_last_to_come_back():
     files = [("Acme/Qzv/k.wav", ("drum", "kick", SURE), {})] + [(f"Acme/Qzv/d{i}.wav", ("drum", "kick", 0.3), {}) for i in range(6)] + \
-            [("Acme/Qzv/mixed.wav", ("drum", "kick", SURE), dict(incumbent=True))]
+            [("Acme/Qzv/mixed.wav", ("drum", "kick", SURE), {})]
     g = gate("KICKS", files, budget=0.4, floor=7)
     g.cfg["budget"] = 1
     with pytest.MonkeyPatch.context() as m:
@@ -582,8 +586,10 @@ def test_an_earlier_pick_rated_two_has_to_win_its_place_again():
     P = np.array([[0.0], [0.02], [0.04]])
     rec = [dict(path=f"/l/{i}", clip=0, sup=1, qual=0.5, fav=0, incumbent=i == 0) for i in range(3)]
     assert F._stable_pick(range(3), 1, rec, P) == [0]
-    rec[0]["lean"] = -1
+    rec[0].update(lean=-1, said=-1)
     assert F._stable_pick(range(3), 1, rec, P) == [1]
+    rec[0]["said"] = None                                          # rated before the last build, which took it all the same
+    assert F._stable_pick(range(3), 1, rec, P) == [0]
 
 
 @pytest.mark.acceptance("A33")
@@ -602,21 +608,6 @@ def test_loops_settle_near_ties_by_rating_in_a_folder_and_in_a_packs_share():
     rec = loops(r2=1)
     rec[2]["chance"] = 0.1                                         # rated 4, but its kind is a long shot: no pin
     assert F._stable_pick(range(4), 2, rec, P) != [2]
-
-
-def test_a_two_that_won_its_place_with_that_rating_keeps_it():
-    from fourier.packs.curate.notes import _stays
-    assert _stays(dict(incumbent=True)) and _stays(dict(incumbent=True, lean=1)) and not _stays(dict(lean=1))
-    assert not _stays(dict(incumbent=True, lean=-1))               # rated 2 since: it has to win again
-    assert _stays(dict(incumbent=True, lean=-1, stood=True))       # it did, in the last build
-    assert _stays(dict(incumbent=True, lean=-1, settled=True))
-
-
-def test_the_manifest_says_who_stood_against_a_two(monkeypatch):
-    from fourier.packs.curate import sticky
-    entries = [dict(family="a", src="/l/1.wav", lean=-1), dict(family="a", src="/l/2.wav")]
-    monkeypatch.setattr(sticky, "_PREV_FAMS", {"doc": {"categories": {"KICKS": {"entries": entries}}}, "moves": {"/l/1.wav": "/l/new.wav"}})
-    assert sticky._stood("KICKS") == {"/l/new.wav"} and sticky._stood("HATS") == set()
 
 
 # --- the caches, the names and the settings around it ---------------------------------
@@ -667,22 +658,6 @@ def test_a_file_with_no_numbers_in_it_sits_still(tmp_path):
     assert motion.measure(str(tmp_path / "n.wav")) == (0.0, None) and motion.measure(str(tmp_path / "gone.wav")) is None
 
 
-def test_a_snare_folder_keeps_its_name_and_never_takes_a_rims(monkeypatch):
-    from fourier.packs.curate import sticky
-    from fourier.packs.curate_config import CATEGORIES
-    monkeypatch.setattr(sticky, "_name_still_true", lambda *a: True)
-
-    def named(old, new):
-        monkeypatch.setattr(sticky, "_PREV_FAMS", {"doc": {"categories": {"SNARES": {"entries": [
-            dict(family=old, src=f"/l/{i}.wav") for i in range(20)]}}}, "moves": {}})
-        rec = [dict(path=f"/l/{i}.wav", band="snare") for i in range(20)]
-        c = [dict(name=new, idxs=list(range(20)))]
-        sticky._apply_sticky_names(c, "SNARES", rec, CATEGORIES["SNARES"])
-        return c[0]["name"]
-    assert named("tight-gritty", "dark-gritty") == "tight-gritty"
-    assert named("rim-rimshot-dark", "dark-gritty") == "dark-gritty" and named("dark-gritty", "rim-tight") == "rim-tight"
-
-
 @pytest.mark.parametrize("value, says", [({"SUB": "zorbl("}, "NEVER_IN: SUB: bad regex"), ({"SUB": ["a", "b"]}, "expected one regex")])
 def test_a_never_in_that_cant_work_stops_at_the_config(value, says):
     from fourier import settings
@@ -727,18 +702,17 @@ def test_a_kits_open_hat_stays_out_where_there_are_only_closed_folders():
 
 # --- the build calls them ---------------------------------------------------------------
 
-def test_the_gate_joins_a_few_rims_to_the_snares_and_remembers_who_stood(monkeypatch):
+def test_the_gate_joins_a_few_rims_to_the_snares(monkeypatch):
     from fourier.packs.curate import gate as G
     from fourier.packs.curate import sticky
     from fourier.packs.curate_config import CATEGORIES
     rows = [_row(i, f"Acme/Qzv {i}/{'Rimshot' if i < 4 else 'Snare'} {i}.wav") for i in range(1, 30)]
-    entries = [dict(family="tight", src=r.path, **({"lean": -1} if r.id == 7 else {})) for r in rows]
+    entries = [dict(family="tight", src=r.path) for r in rows]
     monkeypatch.setattr(sticky, "_PREV_FAMS", {"doc": {"categories": {"SNARES": {"entries": entries}}}, "moves": {}})
     emb = np.random.default_rng(3).standard_normal((29, 64)).astype(np.float32)
     rec, _fm, _stats = G._select_records(rows, CATEGORIES["SNARES"], emb / np.linalg.norm(emb, axis=1, keepdims=True),
                                          {r.id: i for i, r in enumerate(rows)}, category="SNARES")
     assert {1, 2, 3} <= {d["id"] for d in rec} and {d["band"] for d in rec} == {"snare"}
-    assert [d["id"] for d in rec if d["stood"]] == [7]
 
 
 def test_a_build_leaves_a_bell_untuned_and_the_manifest_says_so(tmp_path, monkeypatch):

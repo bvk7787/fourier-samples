@@ -46,7 +46,7 @@ from ..tempo import _bpm_named, _fold_in_range, _fold_keeps_beats, _fold_tempo, 
 from .notes import _held, _name_root_pc, _pack_key2, _rating_rank, _retune_shift, _sibling_key, _stays, _tie
 from .audio import _export_policy, _process_audio
 from .fetch import _name_override_rule, _phrase_named
-from .reach import _leans, _levels, _misfiled_index, _patch_leans, _rating_reach
+from .reach import _leans, _levels, _misfiled_index, _patch_leans, _rating_reach, _said_since
 from .guards import (
     _chain_guard_mode, _folder_note_rms, _is_mislabeled_loop, _is_sample_chain, _loop_guard_mode,
     _note_window, _quiet_release, _window_note)
@@ -56,7 +56,7 @@ from .families import LEAN_WEIGHT, NEAR_DUP_COS, _by_rating, _spread_keep
 from .folders import folder_kind
 from .listen import _PHRASE, draw, listen, settle_bands, spoken
 from .copies import _both_liked, _content_key, _grooves_apart, _prune_near_dups, _recordings_apart
-from .sticky import _previous_families, _stood
+from .sticky import _previous_families, _swept
 
 
 # the instrument categories (PIANO, ACOUSTIC) skip that prune, since a multisample's notes sit
@@ -600,6 +600,10 @@ class _Gate:
             self.out(r, reason, detail)
 
     def gone(self, before, after, reason, detail=None):
+        """What is left when a share rule takes `after` of `before`: those, and the previous build's picks."""
+        if reason not in _swept(self.category) and any(_stays(d) for d in before):
+            took = {d["id"] for d in after}
+            after = [d for d in before if d["id"] in took or _stays(d)]
         if self.why is not None:
             kept = {d["id"] for d in after}
             for d in before:
@@ -727,9 +731,10 @@ def _gate_setup(g: _Gate) -> None:
     g.held = []                  # (score margin, row, pack, rel): gated by CLAP alone (the floor)
     g.phrases_on = PHRASES_CATEGORY in CATEGORIES
     # Keeps pinned here go first, so an unpinned byte-identical or content twin can't
-    # claim the dedup slot and knock the pinned file out (stable: order otherwise kept)
-    if category and pins:
-        rows = g.rows = sorted(rows, key=lambda r: pins.get(r.path) != category)
+    # claim the dedup slot and knock the pinned file out (stable: order otherwise kept); then the
+    # previous build's picks, so a new pack's copy of one is the copy
+    if category:
+        rows = g.rows = sorted(rows, key=lambda r: (pins.get(r.path) != category, r.path not in g.prev_here))
     # each folder's median level of its notes (no release word), for the release-take rule
     g.note_rms = _folder_note_rms(rows) if category in KEY_NOISE_CATS else {}
     # the loudest source peak of each multisample set, for the soft-layer rule
@@ -1335,7 +1340,7 @@ def _settle_pool(g: _Gate) -> None:
     _prev = _previous_families(category) if category else {}
     _prev_fam = {src: fam for fam, srcs in _prev.items() for src in srcs}
     from ..ratings import agreed, leans, liked_sources
-    level, lean, stood = _levels(), _leans(), _stood(category) if category else set()
+    level, lean, said = _levels(), _leans(), _said_since(category)
     heard, kept = {*leans(), *liked_sources()}, agreed()
     for d in rec:
         d["lean"] = lean(d["path"], d.get("fhash"), d.get("dur")) if lean else None
@@ -1343,7 +1348,7 @@ def _settle_pool(g: _Gate) -> None:
         d["heard"] = d["path"] in heard             # (rated itself: a rating reaches a file's editions too)
         d["agreed"] = d["path"] in kept
         d["incumbent"] = d["path"] in _prev_fam
-        d["stood"] = d["path"] in stood
+        d["said"] = said(d["path"], d.get("fhash"), d.get("dur")) if said else None
         d["prev_family"] = _prev_fam.get(d["path"])
     for d in g.unpicked or ():        # (a file on your list of those not to pick still says what you like)
         d.update(lean=lean(d["path"], d["fhash"], d["dur"]) if lean else None,
