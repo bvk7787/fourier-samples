@@ -156,7 +156,7 @@ def test_storage_limit_reads_the_configured_devices(known, tmp_path, monkeypatch
     monkeypatch.setenv("FOURIER_CONFIG", str(cfg))
     places.reset()
     assert knobs.storage_limit_mb(known) == (20000 * 0.5, "digitakt_2")
-    cfg.write_text('devices = ["m8_tracker"]\n')
+    cfg.write_text('devices = ["samples_ii"]\n')
     assert knobs.storage_limit_mb(known) is None
 
 
