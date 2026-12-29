@@ -101,13 +101,20 @@ def auto_misfile(master_dir, margin=AUTO_MISFILE_MARGIN, store_path=None, dry_ru
     file always wins; `clear` removes them all). The next build treats them like a
     Misfiled rating: excluded from that category (with multisample siblings) and
     re-homed."""
-    from .ratings import PRIORITY, load_store, save_store
+    from .ratings import PRIORITY, _logged, load_store, save_store
     store = load_store(store_path)
+
+    def save():
+        if _logged(store_path):             # (a guess is no answer: it has a file of its own)
+            from . import answers
+            answers.keep_guesses(A)
+        else:
+            save_store(store, store_path)
     A = store["auto_misfiled"]
     if clear:
         n = len(A)
         A.clear()
-        save_store(store, store_path)
+        save()
         log(f"misfiles: cleared {n}")
         return []
     man, entries = _manifest_entries(master_dir)
@@ -126,7 +133,7 @@ def auto_misfile(master_dir, margin=AUTO_MISFILE_MARGIN, store_path=None, dry_ru
             A.setdefault(d["entry"]["src"], dict(category=d["category"], other=d["other"],
                                                  margin=round(d["margin"], 3),
                                                  master=man.get("generated"), at=now))
-        save_store(store, store_path)
+        save()
     log(f"misfiles: {len(hits)} above margin {margin} ({len(new)} new)"
         + (" [dry run]" if dry_run else f"; {len(A)} stored"))
     return hits
@@ -273,7 +280,7 @@ def stamps(master_dir) -> list:
 def build_queue(master_dir, n=40, store_path=None, seed=None, log=print):
     """Rebuild <master>/_REVIEW with n items. Call after harvest + apply_tags so the
     previous queue's tags are safe in the store and on the master copies."""
-    from .ratings import given, load_store, mark_clear
+    from .ratings import _logged, given, load_store, mark_clear
     man, entries = _manifest_entries(master_dir)
     ratings = given(load_store(store_path))
     seed = len(ratings) if seed is None else seed
@@ -304,7 +311,8 @@ def build_queue(master_dir, n=40, store_path=None, seed=None, log=print):
         shutil.rmtree(final_qdir)
     os.replace(qdir, final_qdir)
     qdir = final_qdir
-    mark_clear([qid], store_path)       # (its links are new: any tag there is one you give)
+    if not _logged(store_path):
+        mark_clear([qid], store_path)   # (its links are new: any tag there is one you give)
     b = Counter(bk for _, bk, _ in items)
     c = Counter(e["category"] for e, _, _ in items)
     log(f"review: {len(items)} files in {qdir}")

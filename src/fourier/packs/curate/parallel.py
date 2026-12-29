@@ -119,7 +119,8 @@ def _worker_build(category, out_dir, budget=None):
     except (UnsafePath, TooFewSamples) as e:     # stops the build / leaves the category out
         return (category, None, None, e, lines)
     except Exception as e:
-        return (category, None, None, str(e), lines)
+        plain = state.as_unreadable(e)               # (the database locked part way: it stops the build too)
+        return (category, None, None, plain if isinstance(plain, state.Unreadable) else str(e), lines)
 
 
 def _log_worker(log, category, lines):

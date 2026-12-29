@@ -27,10 +27,10 @@ class _MisfiledIndex:
     its multisample set, a set-wide rating's patch). categories(path, file_hash=, dur=)
     returns every category the file, a copy or edition of it, or its set was rated Misfiled
     in (a scattered set can be misfiled in two folders at once); category() returns one of
-    them, else None."""
+    them, else None. moved_out: the ones it left by a rating a later one replaced (ratings.moved_out)."""
 
-    def __init__(self, misfiled, reach=None):
-        self.exact = dict(misfiled)
+    def __init__(self, misfiled, reach=None, moved_out=None):
+        self.exact, self.moved_out = dict(misfiled), moved_out or {}
         self.reach = reach if reach is not None else _id.Reach(misfiled=self.exact)
 
     def rated_by(self, path, category, file_hash=None, dur=None):
@@ -53,7 +53,7 @@ class _MisfiledIndex:
         return ("@auto:" if names[0][0] else "") + names[0][1]
 
     def categories(self, path, vec=None, file_hash=None, dur=None):
-        out = self.reach.misfiled(path, file_hash, dur)
+        out = self.reach.misfiled(path, file_hash, dur) | self.moved_out.get(path, set()) | self.moved_out.get(file_hash, set())
         c = self.exact.get(path)
         if c is not None:
             out.add(c)
@@ -70,9 +70,8 @@ class _MisfiledIndex:
 def _misfiled_index(misfiled, emb_n=None, id2row=None, pid=None):
     """A _MisfiledIndex over these Misfiled ratings, reaching as _rating_reach does (the
     set tier replaced the CLAP check, SIBLING_COS, that emb_n and id2row served)."""
-    if not misfiled:
-        return _MisfiledIndex({})
-    return _MisfiledIndex(misfiled, _rating_reach(misfiled=misfiled))
+    from ..ratings import moved_out
+    return _MisfiledIndex(misfiled, _rating_reach(misfiled=misfiled) if misfiled else None, moved_out())
 
 
 _REACH: dict = {}

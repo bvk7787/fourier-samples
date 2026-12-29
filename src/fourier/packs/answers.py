@@ -1,4 +1,4 @@
-"""One record of your answers: <home>/answers/log.jsonl, which ratings.json can be worked out from.
+"""One record of your answers: <home>/answers/log.jsonl, which your ratings are worked out from.
 
 Lines are only added, and the later line wins. An undo is a line of its own. Each has its number (n), an id, a time (t),
 who wrote it (by) and a checksum (sum), and says:
@@ -16,7 +16,10 @@ list and why (what asked you), row (the listening app's own line) and stored (th
 `does` is what the stars meant when you gave them (pin, teach or drop), so a later change of mind about that can't rewrite
 an old answer. The listening apps still write <home>/annotations/log.jsonl; take_in adds their new rows here, and whatever
 else writes an answer calls it first, so the later line is the later answer. The backup is a copy of the log in git:
-`fourier review log --restore` puts one back. No build reads any of this yet.
+`fourier review log --restore` puts one back.
+
+Once the log is there (on), a build and every command that reads your ratings first takes in new rows and works the store
+out again (catch_up): <home>/answers/ratings.json, which packs/ratings.py then reads. Only record and the apps add to it.
 """
 from __future__ import annotations
 
@@ -37,21 +40,22 @@ from .. import places
 from ..ingest.importer import QUICK_BYTES
 from ..paths import home_path, sqlite_uri
 from . import manifests
+from .state import Unreadable
 
 ACTS = frozenset("rate misfiled right pin hold release bar unbar clear undo gone import kinds list".split())
 DOES = {4: "pin", 3: "teach", 2: "teach", 1: "drop"}        # what a new answer does, unless its line says otherwise
 WORD = {4: "keep", 3: "good", 2: "fine", 1: "drop"}
 SECTIONS = ("ratings", "taught", "held", "colors", "auto_misfiled", "unpinned")      # today's store
-JUDGED = {"ratings", "taught", "right", "barred"}           # what an answer says of a sound: these go together
+JUDGED = {"ratings", "taught", "right", "barred", "moved_out"}      # what an answer says of a sound: these go together
 MISSING_MOST = 5                    # more rated files gone than this: the library is likely away
 
 
-class Stop(Exception):
+class Stop(Unreadable):
     """The log can't be used as it is. names: what's wrong, one string a problem."""
 
     def __init__(self, names):
         self.names = list(names)
-        super().__init__("; ".join(self.names))
+        super().__init__("; ".join(self.names[:10]) + (f"; and {len(self.names) - 10:,} more" if len(self.names) > 10 else ""))
 
 
 def sha(data: bytes) -> str:
@@ -89,6 +93,8 @@ def _read(path) -> bytes:
             return f.read()
     except FileNotFoundError:
         return b""
+    except OSError as e:
+        raise Stop([f"{path} can't be read ({e.strerror})"]) from e
 
 
 def _path_in(line: bytes) -> str:
@@ -102,6 +108,21 @@ def _path_in(line: bytes) -> str:
 
 def log_path() -> str:
     return str(home_path("answers", "log.jsonl"))
+
+
+def store_path() -> str:
+    """The ratings worked out from the log."""
+    return str(home_path("answers", "ratings.json"))
+
+
+def guesses_path() -> str:
+    """The misfile detector's calls (review.auto_misfile): {path: entry}. They aren't answers, so they aren't in the log."""
+    return str(home_path("answers", "guesses.json"))
+
+
+def on() -> bool:
+    """Whether this home has the log. If so it's the only record of your ratings."""
+    return os.path.exists(log_path())
 
 
 def app_log_path() -> str:
@@ -168,7 +189,10 @@ def _set_mark(data: bytes) -> None:
 
 
 def _marked() -> dict:
-    return json.loads(_read(mark_path()) or b"null") or {"bytes": 0, "lines": 0, "sha": sha(b"")}
+    try:
+        return json.loads(_read(mark_path()) or b"null") or {"bytes": 0, "lines": 0, "sha": sha(b"")}
+    except ValueError as e:
+        raise Stop([f"{mark_path()}, which says how long the answer log was, can't be read. If the log is whole, delete it"]) from e
 
 
 def _lost(data: bytes) -> str | None:
@@ -209,12 +233,14 @@ def _append(new) -> list:
 
 
 def check() -> list:
-    """The log's lines, or Stop: a damaged line, or lines lost since the last write."""
+    """The log's lines, or Stop: a damaged line, lines lost since the last write, or none at all. An end cut short counts as
+    damage unless the mark says it was never confirmed."""
     data = _read(log_path())
     lost = _lost(data)
-    rows, bad, _n = _scan(data if lost else data[:data.rfind(b"\n") + 1])
-    if names := [f"line {n} of the answers: {why}" for n, why in bad] + ([lost] if lost else []):
-        raise Stop(names)
+    rows, bad, _n = _scan(data[:data.rfind(b"\n") + 1] if _marked()["lines"] and not lost else data)
+    names = [f"line {n} of the answers: {why}" for n, why in bad] + ([lost] if lost else [])
+    if names or not rows:
+        raise Stop([f"your answers, {log_path()}, can't be read whole", *(names or ["it's empty: restore it from a backup"])])
     return rows
 
 
@@ -282,7 +308,8 @@ def replay(rows, find=lambda sound, size, path: (path, "there")) -> tuple:
     """What the log says: ({file: {section: entry}}, {(sound, path): (file, how, whether you deleted it)}). find: Files.find.
 
     The later answer wins, whichever list or category it came from. (A 3 or a 2 leaves one thing said before it: that the
-    sound is misfiled in another category.) Copies with the same bytes are one sound: an answer to one replaces what was
+    sound is misfiled in another category.) moved_out keeps every category you said it doesn't belong in, whatever you said
+    of it elsewhere since, until an answer puts it back there. Copies with the same bytes are one sound: an answer to one replaces what was
     said of the others, and when one goes, its answers are the others'. A file that changed keeps the answers to its old
     bytes, but they count as older than any to what it holds now. So does what a store held for a copy that has gone,
     beside what it held for the file itself."""
@@ -319,6 +346,14 @@ def _apply(me, same, r) -> None:
 
     here = lambda e: e.get("category") == cat
 
+    def moved(out=None, back=None):
+        """It doesn't belong in the category out, and does in back."""
+        for entries in same:
+            was = entries.pop("moved_out", {}).get("categories", ())
+            now = {*was, *([out] if entries is me else ())} - {back, None}
+            if now:
+                entries["moved_out"] = {"categories": sorted(now), "n": r["n"], "hash": r["on"]["sound"][:16]}
+
     def entry(section, **said):
         # (a note stays until another replaces it, as in ratings.teach and set_ratings)
         notes = is_.get("notes") or me.get(section, {}).get("notes")
@@ -334,6 +369,8 @@ def _apply(me, same, r) -> None:
             for section in JUDGED:
                 me.pop(section, None)
         me.update({s: {**e, "n": r["n"], "hash": r["on"]["sound"][:16]} for s, e in is_.items()})
+        if (is_.get("ratings") or {}).get("verdict") == "misfiled":
+            moved(out=is_["ratings"]["category"])
     elif act in ("rate", "pin"):
         does = is_["does"] if act == "rate" else "pin"
         judged = rating(verdict=is_.get("verdict") or WORD[is_["stars"]]) if does != "teach" else None
@@ -348,16 +385,19 @@ def _apply(me, same, r) -> None:
             me["ratings"] = judged
         if does == "pin":
             drop("barred")
+        moved(back=cat)
     elif act == "misfiled":
         wrong = rating(verdict="misfiled", **({"target": is_["target"]} if is_.get("target") else {}))
         drop("ratings")
         drop("taught")
         drop("right", here)
         me["ratings"] = wrong
+        moved(out=cat, back=is_.get("target"))
     elif act == "right":
         drop("ratings", lambda e: here(e) and e["verdict"] == "misfiled")
         drop("right")
         me["right"] = entry("right")
+        moved(back=cat)
     elif act == "hold":
         me["held"] = {"since": when, **stored.get("held", {}), "n": r["n"], "hash": r["on"]["sound"][:16],
                       **({"notes": is_["notes"]} if is_.get("notes") else {})}
@@ -367,7 +407,7 @@ def _apply(me, same, r) -> None:
     elif act in ("release", "unbar"):
         drop({"release": "held", "unbar": "barred"}[act])
     elif act == "clear":
-        for section in ("ratings", "taught", "right"):
+        for section in ("ratings", "taught", "right", "moved_out"):
             drop(section)
 
 
@@ -377,7 +417,10 @@ class Files:
 
     def __init__(self):
         self.cache = str(home_path("cache", "answers", "hashes.json"))
-        self.known: dict = json.loads(_read(self.cache) or b"{}")
+        try:
+            self.known: dict = json.loads(_read(self.cache) or b"{}")
+        except ValueError:                      # (it's made again)
+            self.known = {}
         db = home_path("library.db")
         if not db.exists():
             raise Stop([f"there's no library database at {db}: `fourier tools scan` makes it"])
@@ -450,20 +493,34 @@ class Files:
         return path, "changed" if at else "missing"
 
 
-# ---- ratings.json, worked out ---------------------------------------------------------------------------------
+# ---- the ratings, worked out ---------------------------------------------------------------------------------
 def make(rows, files):
-    """(the store, {"changed", "missing", "moved", "gone": paths}). The store has today's sections, and right and barred, which
-    no build reads yet. A sound whose bytes changed keeps its answers until you rate it again, and so does one that's missing."""
+    """(the store, {"changed", "missing", "moved", "gone": paths}). The store has the sections ratings.py reads, and right and
+    barred, which no build reads yet. A sound whose bytes changed keeps its answers until you rate it again, and so does one that's missing."""
     now, at = replay(rows, files.find)
     told: dict = {k: [] for k in ("changed", "missing", "moved", "gone")}
     for (sound, path), (file, how, gone) in at.items():
         if how != "there" and any(e["hash"] == sound[:16] for e in now[file].values()):
             told["gone" if how == "missing" and gone else how].append(path)
-    out: dict = {"version": 1, **{k: {} for k in (*SECTIONS, "right", "barred")}}
+    out: dict = {"version": 1, **{k: {} for k in (*SECTIONS, "right", "barred", "moved_out")}}
     for file, entries in now.items():
         for k, e in entries.items():
             out[k][file] = {f: v for f, v in e.items() if f != "n"}
+    out["auto_misfiled"].update(guesses())
     return out, told
+
+
+def guesses() -> dict:
+    try:
+        return json.loads(_read(guesses_path()) or b"{}")
+    except ValueError as e:
+        raise Stop([f"the detector's guesses, {guesses_path()}, can't be read ({e}): delete the file, or put back a good copy"]) from e
+
+
+def keep_guesses(entries) -> None:
+    """The detector's guesses from now on, worked into the ratings."""
+    _write(guesses_path(), _dump({p: {k: v for k, v in e.items() if k != "hash"} for p, e in entries.items()}).encode())
+    work_out()
 
 
 def _library_away() -> None:
@@ -473,7 +530,7 @@ def _library_away() -> None:
 
 
 def work_out(files=None, deleted=False):
-    """The store worked out from the log, saved beside it as answers/ratings.json, and what to tell (make). Stop when
+    """The store worked out from the log, saved beside it (store_path), and what to tell (make). Stop when
     the log is damaged or shorter than it was, the library is away, or more than MISSING_MOST rated files are gone, unless
     you say you deleted them."""
     files = files or Files()
@@ -486,9 +543,43 @@ def work_out(files=None, deleted=False):
             _append([_line("gone", on[p], {}) for p in told["missing"]])
         elif len(told["missing"]) > MISSING_MOST:
             raise Stop([f"{len(told['missing'])} rated files are missing"] + [f"missing: {p}" for p in told["missing"]])
-        _write(str(home_path("answers", "ratings.json")), json.dumps(out, indent=1, sort_keys=True).encode())
+        _write(store_path(), json.dumps(out, indent=1, sort_keys=True).encode())
         files.save()
     return out, told
+
+
+def catch_up(deleted=False) -> tuple:
+    """Take in the apps' new rows and work the ratings out: (take_in's answer, what work_out has to tell)."""
+    files = Files()
+    return take_in(files), work_out(files, deleted)[1]
+
+
+def record(said) -> None:
+    """Add answers given to Fourier itself, after the apps' new rows, and work the ratings out: [(act, path, is_, stored)]."""
+    files = Files()
+    take_in(files)
+    with _locked():
+        last = {r["on"]["path"]: r["on"] for r in check() if "path" in r["on"]}
+
+        def on_(path):
+            try:
+                return files.subject(path)
+            except ValueError:                  # (a file that has gone can still be released or cleared)
+                if path not in last:
+                    raise
+                return last[path]
+        _append([_line(act, on_(path), {**is_, **({"does": is_.get("does") or DOES[is_["stars"]]} if act == "rate" else {})},
+                       stored=stored) for act, path, is_, stored in said])
+    work_out(files)
+
+
+def unused(took, told) -> list:
+    """What catch_up found that needs you, a line each."""
+    rel = places.library_rel
+    return ([f"waiting: {rel(a['path'])}: {why}" for a, why in took["waiting"]]
+            + [f"{why}, nor which sound it was" for why in took["unread"]]
+            + [f"the file has changed since you rated it, listen again: {rel(p)}" for p in told["changed"]]
+            + [f"missing: {rel(p)}" for p in told["missing"]])
 
 
 # ---- the listening apps' rows ---------------------------------------------------------------------------------
@@ -499,7 +590,9 @@ def app_rows() -> tuple:
     for n, line in enumerate(_read(app_log_path()).split(b"\n")[:-1], 1):
         try:
             r = json.loads(line)
-            out.append((r["id"], r["t"], r["path"]) and r)
+            if not all(isinstance(x, str) for x in (r["id"], r["t"], r["path"], r.get("undoes") or "")):
+                raise TypeError
+            out.append(r)
         except (ValueError, KeyError, TypeError):
             bad.append((len(out), _path_in(line), f"line {n} of the listening apps' log can't be read"))
     return out, bad
@@ -573,24 +666,4 @@ def take_in(files=None, past=None, rows=None) -> dict:
         files.save()
     last = {a["path"]: k for k, a in enumerate(apps) if a.get("rating") and a["id"] in have}
     told["waiting"] = [(a, why) for k, a, why in waiting if last.get(a["path"], -1) < k]
-    return told
-
-
-# ---- beside today's store --------------------------------------------------------------------------------------
-def compare(today, rows, files) -> dict:
-    """The store worked out from these lines beside today's, every field of every entry but the hash (today's covers a file's
-    first 8 KB): {"unused": [(section, path)] sounds answered since the starting copy; "differ": [(section, path, fields)]}."""
-    now = make(rows, files)[0]
-    start = max((i for i, r in enumerate(rows) if r["by"] == "migration"), default=-1) + 1
-    names = {r["id"]: r["on"].get("path") for r in rows}
-    since = {names[r.get("undoes") or r["id"]] for r in rows[start:]}
-    told: dict = {"unused": [], "differ": []}
-    for k in SECTIONS:
-        t, n = today.get(k) or {}, now[k]
-        for p in sorted({*t, *n}):
-            a, b = ({f: v for f, v in (s.get(p) or {}).items() if f != "hash"} for s in (t, n))
-            if a != b and p in since:
-                told["unused"].append((k, p))
-            elif a != b:
-                told["differ"].append((k, p, {f: (a.get(f), b.get(f)) for f in {*a, *b} if a.get(f) != b.get(f)}))
     return told

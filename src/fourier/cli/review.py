@@ -5,7 +5,7 @@ import sys
 
 import click
 
-from ._app import console, main, say_plain
+from ._app import answers_in, console, main, say_plain
 from .build import _print_scorecard
 
 
@@ -18,6 +18,9 @@ def review():
     rate` or `review import` (a CSV file), or in Ableton Live's browser with tags
     (Fourier|Keep / Drop / Misfiled / Move-<CAT>) that `review ratings` harvests. All of
     them write the same ratings store ($FOURIER_HOME/ratings.json).
+
+    With an answer log ($FOURIER_HOME/answers/log.jsonl) that is the only record: every rating is a line in it, the
+    listening apps' included, and Live's tags no longer count.
 
     \b
     Without Live: rate, import, queue, score, misfiles.
@@ -43,6 +46,7 @@ def _master_or_stop(master_dir):
                       f"run `fourier build` first, or give --from", style="red",
                       markup=False, highlight=False)
         raise SystemExit(1)
+    answers_in()
     return master_dir
 
 
@@ -271,7 +275,9 @@ def unpin(master_dir, dry_run):
 
     from ..packs.ratings import apply_tags, default_store, harvest, live_master_dir, mark_clear, only_teach, uses_live
     from ..packs.review import stamps
+    from ..packs import answers
     say = lambda m: console.print(m, markup=False, highlight=False, soft_wrap=True)
+    answers_in()
     store = default_store()
     if not dry_run and os.path.exists(store):
         saved = f"{store}.{datetime.now():%Y%m%dT%H%M%S}"
@@ -285,7 +291,7 @@ def unpin(master_dir, dry_run):
     if live:                                # (and once more, to see where no old tag is left)
         apply_tags(master_dir, log=lambda m: None)
         harvest(master_dir, log=lambda m: None)
-    elif master_dir and not dry_run:
+    elif master_dir and not dry_run and not answers.on():
         mark_clear(stamps(master_dir))
     say(f"{'would only teach' if dry_run else 'only teach now'}: {n['keep']} rated 4, {n['good']} rated 3, {n['fine']} rated 2; "
         f"{n['moves']} moves to a named category {'would go' if dry_run else 'gone'}")
@@ -307,6 +313,7 @@ def hold(list_file, note, release):
     from ..packs import ratings
     from ..packs.library_ratings import Library
     from ..places import library_rel
+    answers_in()
     with open(list_file, encoding="utf-8-sig") as f:
         said = [line.rstrip("\r\n") for line in f if line.strip()]
     # (a file that has gone since can be let go too, by the path it's stored under)
@@ -324,23 +331,18 @@ def hold(list_file, note, release):
     console.print(f"{'released' if release else 'held'}: {n} of {len(said)}", highlight=False)
 
 
-@review.command("log", short_help="Your answers in one log, beside ratings.json.")
+@review.command("log", short_help="Take in new answers, and say which can't be used.")
 @click.option("--restore", "copy", type=click.Path(exists=True, dir_okay=False), default=None, help="Put this copy of the log back")
 @click.option("--deleted", is_flag=True, default=False, help="You deleted the rated files it names as missing")
 def log(copy, deleted):
-    """Take in the listening apps' new answers and compare the log with ratings.json.
+    """Take in the listening apps' new answers and work your ratings out from the log.
 
-    The log ($FOURIER_HOME/answers/log.jsonl) holds every answer once, and ratings.json can be worked out from it. This names
-    each new answer and anything in ratings.json the log doesn't explain. Builds still read ratings.json. Exits 1 when something
-    needs a look."""
-    import json
-    import os
-
+    The log ($FOURIER_HOME/answers/log.jsonl) holds every answer once. A build and every command that reads your ratings do
+    this first by themselves; here each new answer is named too. Exits 1 when one needs a look."""
     from ..packs import answers as A
-    from ..packs.ratings import default_store
     from ..places import library_rel
     say = lambda m: say_plain(m, soft_wrap=True)
-    if not (copy or os.path.exists(A.log_path())):
+    if not (copy or A.on()):
         say(f"no log yet at {A.log_path()}")
         raise SystemExit(1)
     try:
@@ -349,11 +351,7 @@ def log(copy, deleted):
             say(f"{back:,} lines brought back from {copy}" + (f"; {lost:,} lines are lost: neither file has them whole" if lost else ""))
             for name in names:
                 say(f"lost, rate it again: {name}")
-        files = A.Files()
-        took = A.take_in(files)
-        _store, told = A.work_out(files, deleted)
-        with open(default_store(), encoding="utf-8") as f:
-            beside = A.compare(json.load(f), A.check(), files)
+        took, told = A.catch_up(deleted)
     except A.Stop as e:
         for name in e.names:
             say(name)
@@ -361,18 +359,10 @@ def log(copy, deleted):
     for a, act in took["taken"]:
         said = {"rate": f"rated {a.get('rating')}", "undo": "undone"}.get(act, act)
         say(f"new: {library_rel(a['path'])}: {said}" + (f" ({a['list']})" if a.get("list") else ""))
-    for a, why in took["waiting"]:
-        say(f"waiting: {library_rel(a['path'])}: {why}")
-    for why in took["unread"]:
-        say(f"{why}, nor which sound it was")
-    for p in told["changed"]:
-        say(f"the file has changed since you rated it, listen again: {library_rel(p)}")
-    for p in told["missing"]:
-        say(f"missing: {library_rel(p)}")
-    for k, p, fields in beside["differ"]:
-        say(f"differs: {k}: {library_rel(p)}: " + ", ".join(sorted(fields)))
-    say(f"{len({p for _k, p in beside['unused']}):,} answers not in ratings.json yet; {len(beside['differ']):,} other differences")
-    if beside["differ"] or took["waiting"] or copy and (lost or names):
+    for name in A.unused(took, told):
+        say(name)
+    say(f"{len(took['waiting']) + len(took['unread']):,} answers unused; {len(took['taken']):,} new ones taken in")
+    if took["waiting"] or copy and (lost or names):
         raise SystemExit(1)
 
 

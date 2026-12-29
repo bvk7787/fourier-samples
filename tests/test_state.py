@@ -115,14 +115,52 @@ def test_with_a_master_there_too_the_build_names_the_ratings(home, monkeypatch, 
 
 
 @pytest.mark.acceptance("A8")
-def test_a_database_error_as_ratings_follow_moved_files_stops_the_build(home, monkeypatch):
+@pytest.mark.parametrize("error", [sqlite3.OperationalError("database is locked"), KeyError("category"), OSError(28, "No space left on device")])
+def test_an_error_as_ratings_follow_moved_files_stops_the_build(home, monkeypatch, error):
     _said, harvest = _harvest(home, monkeypatch)
+
+    def fails(*a, **k):
+        raise error
+    monkeypatch.setattr("fourier.packs.ratings.rekey_by_hash", fails)
+    with pytest.raises(type(error)):                    # (the command says it in one line, below)
+        harvest()
+
+
+@pytest.mark.acceptance("A8")
+@pytest.mark.parametrize("damage", ["cut", "empty", "cut, and nothing says how long it was", "empty, and nothing says how long it was", "unreadable"])
+def test_an_answer_log_that_cant_be_read_stops_the_build(home, monkeypatch, damage):
+    from fourier.packs import answers
+    monkeypatch.setenv("HOME", str(home / "user"))
+    _said, harvest = _harvest(home, monkeypatch)
+    answers.add("kinds", {}, {"right": {}, "names": {}})
+    answers.add("list", {}, {"id": "x", "draw": "x"})
+    harvest()                                           # whole, it's what the build reads
+    log = home / "answers" / "log.jsonl"
+    log.write_bytes(b"" if damage.startswith("empty") else log.read_bytes()[:-30])
+    if "nothing says" in damage:
+        (home / "user/.config/fourier").joinpath(answers.mark_path().rsplit("/", 1)[1]).unlink()
+    if damage == "unreadable":
+        log.unlink()
+        log.mkdir()
+    with pytest.raises(state.Unreadable) as e:
+        harvest()
+    _one_line(e, log)
+
+
+@pytest.mark.parametrize("jobs", [1, 2])
+def test_a_database_locked_part_way_is_said_once_and_named(home, monkeypatch, jobs):
+    from fourier.cli import build
 
     def locked(*a, **k):
         raise sqlite3.OperationalError("database is locked")
-    monkeypatch.setattr("fourier.packs.ratings.rekey_by_hash", locked)
-    with pytest.raises(sqlite3.OperationalError):       # (the command says it in one line, below)
-        harvest()
+    monkeypatch.setattr(parallel.curate, "build_taxonomy", locked)
+    if jobs == 1:
+        with pytest.raises(sqlite3.OperationalError):   # (_curate_next names it)
+            build._build_serial(["KICKS", "HATS"], [], str(home / "out"), None, [], [], False, {})
+    else:
+        monkeypatch.setattr(parallel, "_WORKER", dict(homes=None, support=None, votes=None, opts={}))
+        with pytest.raises(state.Unreadable, match="library.db, can't be read"):
+            parallel._stop_on_unsafe(None, parallel._worker_build("KICKS", str(home / "out"))[3])
 
 
 @pytest.mark.acceptance("A8")
@@ -161,6 +199,7 @@ def test_a_worker_that_meets_one_stops_the_whole_build(home, monkeypatch):
 @pytest.mark.parametrize("error,plain", [
     (state.Unreadable("the previous build, /x/a.json, can't be read (Qzv)"), "the previous build, /x/a.json, can't be read"),
     (sqlite3.OperationalError("database is locked"), "can't be read (database is locked)"),
+    (sqlite3.DatabaseError("database disk image is malformed"), "can't be read (database disk image is malformed)"),
     (sqlite3.DatabaseError("file is not a database"), "can't be read (file is not a database)"),
     (sqlite3.OperationalError("unable to open database file"), "can't be read (unable to open database file)"),
     (sqlite3.OperationalError("no such column: qzv"), None)])
