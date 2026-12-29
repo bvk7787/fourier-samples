@@ -1,6 +1,7 @@
 """Unit tests for the trim/loudness export primitives (pure DSP, no files)."""
 import numpy as np
 import pytest
+import soundfile as sf
 
 from fourier.packs.curate.audio import LOOP_RMS_DB, _trim_edges, _normalize, _export_policy, _amp_from_db
 
@@ -119,7 +120,7 @@ def test_render_resample_never_clips(tmp_path):
     dst = tmp_path / "b.wav"
     _convert_and_copy(src, dst, target_sr=48000, target_bit_depth=16, convert_to_mono=False, dither=False)
     z, _ = sf.read(str(dst))
-    assert np.abs(z).max() <= 0.8913 + 1e-3
+    assert np.abs(z).max() < 1 - 1 / 32768                       # it rings past full scale
 
 
 def test_mono_downmix_keeps_level_of_wide_files():
@@ -162,6 +163,37 @@ def test_canonical_stem_pairs_brackets():
     out = canonical_stem(long, 46)
     assert len(out) <= 46 and out.count("[") == out.count("]")
     assert canonical_stem(out, 46) == out                     # idempotent
+
+
+@pytest.mark.acceptance("A15")
+@pytest.mark.parametrize("peak_db, clips", [(-10.0, False), (-3.0, False), (-1.0, True), (0.0, True)])
+def test_resampling_turns_a_file_down_only_when_it_would_clip(tmp_path, peak_db, clips):
+    """A flat-topped wave rings past its own peak when it's resampled. With room for that it keeps
+    its level; without, it's turned down just enough that no sample reaches the top code."""
+    from fourier.devices.exporter import _convert_and_copy
+    sr, peak = 16726, min(10 ** (peak_db / 20), 1 - 2 ** -14)
+    y = peak * np.sign(np.sin(2 * np.pi * 997 * np.arange(sr) / sr + 0.1))
+    src, out = tmp_path / "in.wav", tmp_path / "out.wav"
+    sf.write(str(src), y, sr, subtype="PCM_24")
+    _convert_and_copy(src, out, target_sr=48000, target_bit_depth=16, convert_to_mono=False, dither=True)
+    x = sf.read(str(out))[0]
+    top, lost = np.abs(x).max(), 20 * np.log10(np.sqrt((y ** 2).mean() / (x ** 2).mean()))
+    assert top > peak * 1.1 or clips                    # it does ring past its own peak
+    assert (np.abs(x) >= 1 - 1 / 32768).sum() == 0
+    assert top > 0.999 and lost > 0.5 if clips else lost < 0.3
+
+
+@pytest.mark.acceptance("A15")
+@pytest.mark.parametrize("bits", [8, 16, 24, 32])
+def test_a_resampled_file_reaches_no_top_code_at_any_bit_depth(tmp_path, bits):
+    from fourier.devices.convert import convert
+    src, out = tmp_path / "in.wav", tmp_path / "out.wav"
+    for i, hz in enumerate((997, 6714, 11025)):
+        y = 0.891 * np.sign(np.sin(2 * np.pi * hz * np.arange(22050) / 22050 + 0.7))
+        sf.write(str(src), y, 22050, subtype="PCM_24")
+        convert(src, out, target_sr=48000, target_bit_depth=bits, convert_to_mono=False, dither=True)
+        x = np.abs(sf.read(str(out), dtype="float64")[0])
+        assert (x >= 1 - 1 / 2 ** (bits - 1)).sum() == 0 and x.max() > 0.9
 
 
 # ---------------------------------------------------------------------------

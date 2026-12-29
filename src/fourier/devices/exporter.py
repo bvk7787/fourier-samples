@@ -183,7 +183,6 @@ def _convert_and_copy(
     from ..audioio import load as load_audio
     audio, sr = load_audio(source, sr=None, mono=False)
     audio = fold_to_stereo(audio, sides=fold_sides(source, audio.shape[0] if audio.ndim == 2 else 1))
-    src_peak = float(np.max(np.abs(audio), initial=0.0))
     if convert_to_mono:
         audio = _mono_downmix(audio, keep_level=not preserve_length)
     if preserve_length:
@@ -231,12 +230,13 @@ def _convert_and_copy(
             pad = [(0, 0)] * (audio.ndim - 1) + [(0, n_out - audio.shape[-1])]
             audio = np.pad(audio, pad)
         sr = target_sr
-        # the resampled waveform's peaks can land between the old samples and overshoot:
-        # scale back to the source peak rather than clip (a -1 dBFS source can reach full
-        # scale once resampled)
+        # the resampled waveform's peaks can land between the old samples and overshoot. A file
+        # with room for that keeps its level; only one that would clip is turned down, to full
+        # scale less the few 16-bit codes dither needs
         new_peak = float(np.max(np.abs(audio), initial=0.0))
-        if src_peak > 0 and new_peak > src_peak:
-            audio = audio * (src_peak / new_peak)
+        top = 1.0 - 4.0 / 32768
+        if new_peak > top:
+            audio = audio * (top / new_peak)
         # the resampling filter can lift a faded-in start (or a loop's faded end) off zero:
         # keep the master's quiet edges quiet, with the same half-millisecond ramp
         nf = max(2, min(audio.shape[-1] // 4, int(round(target_sr * 0.0005))))

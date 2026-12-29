@@ -94,6 +94,7 @@ change the CLI or the config).
 
 ### Fixed
 
+- **A render keeps a file's level unless it would clip.** Resampling for a device can lift a flat-topped file past its own peak, and the render turned every such file down to it, headroom or not. Now only a file that would clip is turned down. A render made again has some files louder than the last one, on locked paths too.
 - **A folder named for an instrument holds it.** The name check knew "sax" and not "saxophone", nor tremolo, spiccato or pizzicato, so a folder of mixed strings and brass could be called "saxophone note". In STABS, ACOUSTIC and the categories you add to `INSTRUMENT_NAMED_EXTRA`, an instrument in the name now has to be at least half the files. [Curation](docs/curation.md#51-folders)
 - **A drum category over its budget gives up the hits you'd rate 4 or 3 last.** A rebuild gave places to the previous build's hits without looking at those ratings first.
 - **Kicks, hats and claps from a drum machine called TOM are no longer taken for toms.** The noise words of those categories, and a kit's kick, matched "tom" in any case; now TOM in capitals counts only after a size ("LOW TOM 3") or when the name doesn't say the category's own drum. "Tom" beside a number or an underscore ("Kick_Tom_01") counts too, as in the drum names; it used to slip by. And `fourier why` gives the reason for every file a noise word turns away.
