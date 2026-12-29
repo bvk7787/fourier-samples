@@ -693,6 +693,27 @@ changed files, so Live's indexer sees only the changes. The manifest is archived
 `fourier publish` runs verify, stages a copy, checks every `out_md5`, then renames it to
 `<publish root>/releases/v<N>` and moves `LATEST.txt` forward.
 
+### Why a sound changed
+
+A sound stays from build to build unless changing it has a clear benefit. `fourier diff OLD NEW --record`
+(`changes.py`) reads two finished builds and gives every change one reason with its evidence. It changes nothing.
+
+| Reason | Evidence |
+|---|---|
+| Liked, held | your rating and its date, or the date you held it |
+| Disliked | a 2 or a 1 with its date, or `NEVER_PICK` |
+| Misfiled, broken, duplicate, source gone | your Misfiled rating, or what the new build's why log says. A duplicate's other copy has to be in both builds |
+| Decided | your own list, `--decisions`: a date, what (`in`, `out`, `rename`, `larger`, `smaller`), a category, a path or folder, and why, tab-separated |
+| Fills a gap | farther from every pick of the old build than 95% of them are from each other (`GAP_SHARE`) |
+| Better match | 0.3 more likely to be liked (`BETTER_MARGIN`), in a category whose score is proven (`SCORED`, the drum loops) and when both builds recorded it |
+
+A sound that comes in for one of these takes the place of one that left for one, or of the pick most like it. What is
+left over is a side effect: it is listed under "Put back" with what came in instead. A folder's name goes
+the same way, and is only untrue when an instrument or tempo in it no longer fits. A sound you rated 4 or 3, held or decided is always put back. A category with more than 5
+to put back (`MAX_BACK`, `--most-back`) exits 1.
+
+`--summary` counts what changed by category, for builds too far apart to trace each sound.
+
 ## 11. Verify
 
 `fourier verify` runs after every build and before every publish. It checks outcomes on the
