@@ -14,7 +14,7 @@ change the CLI or the config).
 ### Removed
 
 - **`fourier setup` is gone.** The [README](README.md#your-library) has what it did: two commands that install CLAP, and a `fourier.toml` of two lines. A config you already have works as before, and `fourier doctor` still says what's missing.
-- **`fourier open`, `fourier config edit` and `fourier tools audit`,** with the beginner's guide. Your folders are in the README's table, `fourier.toml` is a text file, and `fourier why` explains one sound.
+- **`fourier open` and `fourier config edit`,** with the beginner's guide. Your folders are in the README's table, `fourier.toml` is a text file, and `fourier why` explains one sound.
 - **The `providers` setting.** Builds use Live's tags whenever the database holds them.
 - **Messages for settings that went in earlier versions** (`preset`, `retune`, `loudness` and others). In `fourier.toml` such a line is ignored with a warning, and in `[advanced]` it stops with one line, as any unknown name does. Curly quotes in a config aren't read as straight ones any more.
 - **The settings `size`, `tempo`, `categories`, `vendors` and `sources`.** Builds always use one set of values: the budgets scaled down for a small library, loop folders from 85 to 180 BPM, every category, the first folder under the library as the maker, and at most 40% of a category from one maker. `devices` stays, and so do an overlay's `advanced:` rules, `PACK_HOME` and `FAVORED_SOURCES` among them. A line for a removed setting is ignored, with a warning. A library whose first folders aren't makers is capped by those folders now. [Settings](docs/usage.md#settings)

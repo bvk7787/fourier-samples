@@ -1,4 +1,4 @@
-"""fourier build, why, diff and verify: the master."""
+"""fourier build, why, diff and verify, and fourier tools audit: the master."""
 from __future__ import annotations
 
 import filecmp
@@ -18,7 +18,7 @@ from rich import box
 from rich.console import JustifyMethod
 from rich.table import Table
 
-from ._app import console, main, say_plain
+from ._app import console, main, say_plain, tools
 from ..places import master_dir as _master_dir
 from ..guards import CloudOnlySources, rmtree_own, unwritable
 
@@ -952,6 +952,37 @@ def _clap_of(ids):
     return vectors
 
 
+
+
+# ---------------------------------------------------------------------------
+# fourier tools audit: coverage blind spots, the master vs the whole library
+# ---------------------------------------------------------------------------
+@tools.command("audit", short_help="Find what the master leaves out of the library.")
+@click.option("--from", "master_dir", default=None,
+              help="Master to audit (default: $FOURIER_CURATED_DIR, else [output] master, "
+                   "else ~/Music/FourierCurated)")
+@click.option("--out", "out_path", default=None,
+              help="Write the markdown report to this path")
+@click.option("--far", default=0.55, type=float, show_default=True,
+              help="Nearest-curated-cosine threshold below which a sample counts as poorly covered")
+def audit(master_dir, out_path, far):
+    """Audit the master against the whole library for blind spots: kinds of sound the
+    library has plenty of and the master barely covers.
+
+    Three lenses: the classifier's categories the master leaves uncovered, CLAP
+    nearest-neighbor coverage (regions far from every pick, clustered and named by their
+    top filename words), and packs big in the library but thin in the master.
+
+    \b
+      fourier tools audit
+      fourier tools audit --out ~/audit.md
+    """
+    from ..packs.audit import run_audit
+
+    from .releases import need_master
+    master_dir = need_master(master_dir)
+    with session_scope() as session:
+        run_audit(session, master_dir, far=far, out_path=out_path, log=say_plain)
 
 
 def _need_master(master_dir) -> None:

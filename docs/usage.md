@@ -21,7 +21,7 @@ is always current.
 | Settings | `config` | `show` what's in effect, `explain NAME` what a setting does |
 | | `devices` | The device profiles: `list` and `show ID` |
 | Listen and rate | `review` | `rate`, `import`, `queue`, `score`, `misfiles`, and `ratings` (harvests Live's tags) |
-| Advanced | `tools` | `scan` and `analyze` (the steps a build runs), `db-stats`, `squid-check` (what a Squid Salmple would load) |
+| Advanced | `tools` | `scan` and `analyze` (the steps a build runs), `audit` (what the master leaves out), `db-stats`, `squid-check` (what a Squid Salmple would load) |
 
 ## Words used here
 

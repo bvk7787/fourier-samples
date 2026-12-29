@@ -304,6 +304,8 @@ def test_why_limit_help_and_rated_when():
 @pytest.mark.parametrize("args, says, never", [
     (["publish", "--help"], "Master dir (default: $FOURIER_CURATED_DIR, else [output] master, else "
      "~/Music/FourierCurated)", "or ~/Music/FourierCurated"),
+    (["tools", "audit", "--help"], "Master to audit (default: $FOURIER_CURATED_DIR, else [output] "
+     "master, else ~/Music/FourierCurated)", None),
     (["diff", "--help"], "($FOURIER_HOME/builds)", "~/.fourier"),
     (["render", "--help"], "the device profile's paths.card_dir", None),
 ])

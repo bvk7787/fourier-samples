@@ -478,7 +478,7 @@ def main(ctx, db, config_path, verbose):
         pass
 
 
-@main.group("tools", short_help="Power tools: scan, analyze and the database.")
+@main.group("tools", short_help="Power tools: scan, analyze, audit and the database.")
 def tools():
     """Power tools for the steps `fourier build` runs for you, for looking after the
     library and its database, and for checking a Squid Salmple stick.
@@ -486,6 +486,7 @@ def tools():
     \b
       fourier tools scan                 # bring new and changed files into the database
       fourier tools analyze --status     # how far each analysis step has got
+      fourier tools audit                # what the master leaves out of the library
       fourier tools db-stats             # what the database holds
       fourier tools squid-check <stick>  # what a Squid Salmple would load from it
     """
