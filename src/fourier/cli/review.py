@@ -79,7 +79,7 @@ def rate(query, verdict, move_to, whole_set, note, master_dir):
     """Rate one file: 4 or keep (it stays), 3 or good (it goes ahead of similar unrated
     sounds), 2 or fine (used only where there's room), 1 or drop (the next build leaves it out), or
     misfiled (the next build moves it to another category; --to names which); clear removes
-    a rating given here or imported (also one whose file is gone from the master or the
+    a rating, and its tag in Live (also one whose file is gone from the master or the
     library). A rating covers every edition of the file's recording (a .wav and its .aif, a
     copy in another pack); a drop covers one note of a multisample set unless --set, and a
     misfiled its multisample set (--set: the patch's takes too). QUERY is what `fourier why`
@@ -100,8 +100,8 @@ def rate(query, verdict, move_to, whole_set, note, master_dir):
       fourier review rate "Kick 01" clear
     """
     from ..packs.library_ratings import Library, aim, lookup
-    from ..packs.ratings import (apply_tags, harvest, rateable, rating_label, set_ratings, uses_live,
-                                 verdict_named)
+    from ..packs.ratings import (apply_tags, harvest, rateable, rating_label, set_ratings, untag,
+                                 uses_live, verdict_named)
     say = lambda m: console.print(m, markup=False, highlight=False)
     verdict = verdict_named(verdict)
     if whole_set and verdict not in ("drop", "misfiled"):
@@ -154,6 +154,7 @@ def rate(query, verdict, move_to, whole_set, note, master_dir):
         say(str(e))
         raise SystemExit(2) from None
     if live:
+        untag(master_dir, {t["src"]})
         apply_tags(master_dir, log=lambda m: None)
     what = (AFTER_LIBRARY if t.get("library") else AFTER)[verdict].format(cat=t["category"])
     if verdict == "misfiled" and move_to:
@@ -163,16 +164,12 @@ def rate(query, verdict, move_to, whole_set, note, master_dir):
     say(f"{t['path']}: {word}{' (the whole set)' if whole_set else ''} ({what})")
 
 
-# where a stored rating came from: Live's browser (its tag wins at every harvest) or here
-FROM_LIVE = ("tag", "favorite")
-
-
 def _clear(query, master_dir, say) -> None:
     """`review rate QUERY clear`: remove the stored rating of the one file QUERY names (in the
-    master, or a stored rating whose file is gone from it). A rating from a Live tag is
-    changed in Live: the tag would bring it back."""
+    master, or a stored rating whose file is gone from it), and its tag in Live. A Favorite is
+    the user's own, and stays."""
     from ..packs.ratings import (_short_src, clear_ratings, find_rateable, given, load_store,
-                                 stored_matching, uses_live)
+                                 rated_in_live, stored_matching)
     R = given(load_store())
     found = {t["src"]: R[t["src"]] for t in find_rateable(master_dir, query) if t["src"] in R}
     for src, r in stored_matching(query):
@@ -192,14 +189,11 @@ def _clear(query, master_dir, say) -> None:
         srcs = [srcs[pick - 1]]
     src = srcs[0]
     r = found[src]
-    in_master = any(t["src"] == src for t in find_rateable(master_dir, src))
-    if r.get("source") in FROM_LIVE and in_master and uses_live(master_dir):
-        say(f"{_short_src(src)} is rated {r['verdict'].capitalize()} by its tag in Live's browser: "
-            f"remove or change the Fourier tag there (the next build, or `fourier review "
-            f"ratings`, reads it).")
-        raise SystemExit(2)
     clear_ratings(master_dir, {src})
     say(f"{_short_src(src)}: {r['verdict'].capitalize()} rating cleared")
+    if rated_in_live(master_dir, src):
+        say("Live's browser still shows it as a Favorite or with a Fourier tag, which the next build "
+            "counts as a rating: take that off there too.")
 
 
 @review.command("import", short_help="Import ratings from a CSV file, without Live.")
@@ -231,7 +225,7 @@ def import_ratings(csv_path, master_dir, teaching, dry_run):
       Acme/Breaks/Loop 07.wav,keep,DRUMLOOPS,,
     """
     from ..packs.ratings import (SCALE, VERDICTS, _category_named, apply_tags, harvest, read_ratings_csv, set_ratings,
-                                 teach, uses_live)
+                                 teach, untag, uses_live)
     say = lambda m: console.print(m, markup=False, highlight=False, soft_wrap=True)
     master_dir = _master_or_stop(master_dir)
     try:
@@ -254,6 +248,7 @@ def import_ratings(csv_path, master_dir, teaching, dry_run):
             harvest(master_dir, log=lambda m: None)
         set_ratings(master_dir, rated, source="csv")
         if live:
+            untag(master_dir, {t["src"] for t, *_ in rated})
             apply_tags(master_dir, log=lambda m: None)
     counts = {v: sum(1 for _t, x, *_m in rated if x == v) for v in VERDICTS}
     said = ", ".join(f"{n} {v}" for v, n in counts.items() if n or v not in ("good", "fine"))
@@ -329,6 +324,58 @@ def hold(list_file, note, release):
     console.print(f"{'released' if release else 'held'}: {n} of {len(said)}", highlight=False)
 
 
+@review.command("log", short_help="Your answers in one log, beside ratings.json.")
+@click.option("--restore", "copy", type=click.Path(exists=True, dir_okay=False), default=None, help="Put this copy of the log back")
+@click.option("--deleted", is_flag=True, default=False, help="You deleted the rated files it names as missing")
+def log(copy, deleted):
+    """Take in the listening apps' new answers and compare the log with ratings.json.
+
+    The log ($FOURIER_HOME/answers/log.jsonl) holds every answer once, and ratings.json can be worked out from it. This names
+    each new answer and anything in ratings.json the log doesn't explain. Builds still read ratings.json. Exits 1 when something
+    needs a look."""
+    import json
+    import os
+
+    from ..packs import answers as A
+    from ..packs.ratings import default_store
+    from ..places import library_rel
+    say = lambda m: say_plain(m, soft_wrap=True)
+    if not (copy or os.path.exists(A.log_path())):
+        say(f"no log yet at {A.log_path()}")
+        raise SystemExit(1)
+    try:
+        if copy:
+            back, lost, names = A.restore(copy)
+            say(f"{back:,} lines brought back from {copy}" + (f"; {lost:,} lines are lost: neither file has them whole" if lost else ""))
+            for name in names:
+                say(f"lost, rate it again: {name}")
+        files = A.Files()
+        took = A.take_in(files)
+        _store, told = A.work_out(files, deleted)
+        with open(default_store(), encoding="utf-8") as f:
+            beside = A.compare(json.load(f), A.check(), files)
+    except A.Stop as e:
+        for name in e.names:
+            say(name)
+        raise SystemExit(1) from None
+    for a, act in took["taken"]:
+        said = {"rate": f"rated {a.get('rating')}", "undo": "undone"}.get(act, act)
+        say(f"new: {library_rel(a['path'])}: {said}" + (f" ({a['list']})" if a.get("list") else ""))
+    for a, why in took["waiting"]:
+        say(f"waiting: {library_rel(a['path'])}: {why}")
+    for why in took["unread"]:
+        say(f"{why}, nor which sound it was")
+    for p in told["changed"]:
+        say(f"the file has changed since you rated it, listen again: {library_rel(p)}")
+    for p in told["missing"]:
+        say(f"missing: {library_rel(p)}")
+    for k, p, fields in beside["differ"]:
+        say(f"differs: {k}: {library_rel(p)}: " + ", ".join(sorted(fields)))
+    say(f"{len({p for _k, p in beside['unused']}):,} answers not in ratings.json yet; {len(beside['differ']):,} other differences")
+    if beside["differ"] or took["waiting"] or copy and (lost or names):
+        raise SystemExit(1)
+
+
 @review.command("ratings", short_help="Harvest the rating tags from Live's browser (needs Live).")
 @click.option("--from", "master_dir", default=None,
               help="Master to harvest (default: your master)")
@@ -336,7 +383,8 @@ def hold(list_file, note, release):
               help="Also write stored ratings back into the master as Live tags")
 def ratings(master_dir, do_apply):
     """Harvest Fourier|Keep / Drop / Misfiled tags (Ableton browser) into the ratings store.
-    Needs Ableton Live: without it, rate with `review rate` or `review import`.
+    Needs Ableton Live: without it, rate with `review rate` or `review import`. Taking a tag off
+    in Live leaves the rating: `review rate <name> clear` removes it.
 
     A Favorite (red Collection) on an untagged file counts as Keep; --apply then writes
     the Keep tag into Live right away."""

@@ -1073,7 +1073,7 @@ def verify(master_dir, renders, keep, no_audio, no_db, quick, detail):
 
 
 def _post_build_ratings(master_dir, live_dir=None, kept=None):
-    """After a build: rebuild the sets (KITS/, SLICE/), put back the Live tags kept before the
+    """After a build: rebuild the sets (KITS/), put back the Live tags kept before the
     build replaced their folders (kept, ratings.live_tags), re-apply stored ratings as Live tags
     when Live is in use (ratings.writes_sidecars: a provider, or sidecars already in the
     master or in live_dir, the master this build replaces), print the scorecard, verify.
@@ -1418,19 +1418,15 @@ def _sync_into(build_dir, out_dir) -> dict:
         rel_root = os.path.relpath(root, build_dir)
         odir = os.path.join(out_dir, rel_root)
         os.makedirs(odir, exist_ok=True)
-        # names on disk by lowercase: APFS (and FAT32) fold case, so "kick.wav" replacing
-        # "Kick.wav" would otherwise match the old file and then be deleted as dropped
-        actual = {x.lower(): x for x in os.listdir(odir)}
+        # a disk that folds names (APFS: case, an accent's Unicode form, "ß" and "ss") finds
+        # "kick.wav" as the old "Kick.wav", and the clean-up below would delete it as a name the
+        # build doesn't have: the old entry takes the build's spelling first
+        names = set(os.listdir(odir))
         for d in dirs:
-            # a folder renamed only in case takes the new name: makedirs would find "fam" as
-            # the old "Fam", and the clean-up below delete the files put in it as Fam's
-            old, new = os.path.join(odir, actual.get(d.lower(), d)), os.path.join(odir, d)
-            # (only where the disk shows both spellings as one folder: on a disk that keeps
-            # case they are two, and the clean-up removes the old one as before)
-            if old != new and os.path.isdir(old) and not os.path.islink(old) and (
-                    os.path.lexists(new) and os.path.samefile(old, new)):
-                os.rename(old, new)
-                actual[d.lower()] = d
+            old = _listed_as(odir, d, names)
+            p = os.path.join(odir, old or d)
+            if old not in (None, d) and os.path.isdir(p) and not os.path.islink(p):
+                os.rename(p, os.path.join(odir, d))
         for f in files:
             rel = os.path.normpath(os.path.join(rel_root, f))
             if rel in (SWAP_MARK, SWAP_MARK + ".tmp"):
@@ -1439,16 +1435,13 @@ def _sync_into(build_dir, out_dir) -> dict:
             if rel == "manifest.json":
                 continue                         # last, below
             src, dst = os.path.join(build_dir, rel), os.path.join(out_dir, rel)
-            if actual.get(f.lower(), f) != f:
-                os.remove(os.path.join(odir, actual[f.lower()]))    # same name, other case
-                actual[f.lower()] = f
-                n["changed"] += 1
-                _link_or_copy(src, dst)
-                continue
+            old = _listed_as(odir, f, names)
+            if old not in (None, f):
+                os.rename(os.path.join(odir, old), dst)
             had = os.path.exists(dst)
             if had and (os.path.samefile(src, dst) or (
                     os.path.getsize(src) == os.path.getsize(dst) and filecmp.cmp(src, dst, shallow=False))):
-                n["same"] += 1
+                n["same" if old == f else "changed"] += 1
                 continue
             n["changed" if had else "added"] += 1
             put(src, dst, f)
@@ -1471,6 +1464,23 @@ def _sync_into(build_dir, out_dir) -> dict:
     if os.path.exists(src) and not (os.path.exists(dst) and os.path.samefile(src, dst)):
         put(src, dst, "manifest.json")
     return n
+
+
+def _listed_as(folder, name, names) -> str | None:
+    """The spelling the folder lists (names) for the entry the disk finds as `name`: another one
+    where the disk takes the two as one name, None when it finds nothing. The disk decides; the
+    names only say which entry to ask about first (two can be links to one file)."""
+    from ..card import name_key
+    path = os.path.join(folder, name)
+    if name in names:
+        return name
+    if not os.path.exists(path):
+        return None
+    for x in sorted(names, key=lambda x: (name_key(x) != name_key(name), x)):
+        p = os.path.join(folder, x)
+        if os.path.exists(p) and os.path.samefile(p, path):
+            return x
+    return None
 
 
 def _ours_hidden(name: str) -> bool:
@@ -1564,13 +1574,13 @@ def _dry_run(cats):
                 "folders; the first build's analysis says how many are usable)"
         console.print(line + ".", highlight=False)
         size = (f"{p['total_mb']:,.0f} MB" if p["total_mb"] < 1000 else f"{p['total_mb'] / 1000:,.1f} GB")
-        console.print(f"Budgets, scaled to this library: {p['files']:,} files, about {size} with the kit "
-                      f"and slice sets (+{p['sets_share']:.0%}); "
+        console.print(f"Budgets, scaled to this library: {p['files']:,} files, about {size} with the kits "
+                      f"(+{p['sets_share']:.0%}); "
                       f"the style's own add up to {sum(r['style_budget'] for r in p['rows']):,}.",
                       highlight=False)
     else:
-        console.print(f"Budgets: {p['files']:,} files, about {p['total_mb'] / 1000:,.1f} GB with the kit and "
-                      f"slice sets (+{p['sets_share']:.0%}).", highlight=False)
+        console.print(f"Budgets: {p['files']:,} files, about {p['total_mb'] / 1000:,.1f} GB with the kits "
+                      f"(+{p['sets_share']:.0%}).", highlight=False)
     if n and not scaled:
         console.print(describe(n, p["files"]) + ".", highlight=False)
         console.print(f"This library: up to about {round(p['picks']):,} files, {p['picks_mb'] / 1000:,.1f} GB, "

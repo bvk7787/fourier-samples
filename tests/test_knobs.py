@@ -31,7 +31,7 @@ def test_every_name_a_knob_uses_is_a_setting_or_in_reads():
     from fourier.settings import SETTABLE
     src = Path(knobs.__file__).read_text()
     named = set(re.findall(r'"((?:curate_config|sets)\.[A-Z][A-Z0-9_]*)"', src))
-    assert "sets.SLICE_MAX" in named and "curate_config.BUDGETS" in named
+    assert "curate_config.BUDGETS" in named
     assert named - set(knobs.READS) <= set(SETTABLE), named - set(knobs.READS) - set(SETTABLE)
 
 
@@ -110,7 +110,7 @@ def test_on_brings_back_a_category_an_earlier_layer_switched_off(known):
 
 
 def test_size(known):
-    seven = dict((k, v) for _, k, v in knobs.apply({"size": "7GB"}, known))["curate_config.BUDGETS"]
+    seven = dict((k, v) for _, k, v in knobs.apply({"size": "6.3GB"}, known))["curate_config.BUDGETS"]
     assert 10500 < sum(seven.values()) < 12500                  # about the full budgets
     two = dict((k, v) for _, k, v in knobs.apply({"size": "2000MB"}, known))["curate_config.BUDGETS"]
     assert sum(two.values()) < sum(seven.values()) / 3

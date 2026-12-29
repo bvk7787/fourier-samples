@@ -153,7 +153,7 @@ def check_limits(m: Master):
 
 
 def check_sets(m: Master):
-    """KITS and SLICE files are copies of curated files (a kit file maybe turned down by its
+    """Set files (KITS; SLICE in an older master) are copies of curated files (a kit file maybe turned down by its
     gain_db), and every kit has a kick, a snare, a closed and an open hat."""
     import soundfile as sf
     ent = {f"{c}/{e['out']}": (c, e) for c, e in m.entries}

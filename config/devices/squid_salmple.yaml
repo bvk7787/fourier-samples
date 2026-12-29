@@ -37,8 +37,7 @@ paths:
     status: convention
     # a curated Pool for a 4 GB stick: the drums, breaks, tonal one-shots, vox and FX a channel
     # takes on the fly (pads, synths and keys come tuned to C, for V/Oct on channels 6 to 8).
-    # Wavetables feed F-Wave and leave the Pool; the SLICE set (the Digitakt's slice grid; the
-    # Squid's breaks carry their own markers), SUB, PHRASES, ACOUSTIC and BIRDS aren't
+    # Wavetables feed F-Wave and leave the Pool; SUB, PHRASES, ACOUSTIC and BIRDS aren't
     # rendered for the Squid at all. Browsing the whole library is easier on the M8 and the
     # Digitakt.
   pool_family_max:
@@ -70,10 +69,9 @@ audio:
   cue_sets: {value: 64, cite: markers}
     # markers become cue sets (p.14); the manual doesn't state the 64, the firmware changelog
     # does (v88: 64 cue sets; v125: cue split makes 64; v141 fixed loading a WAV with more
-    # than 64 markers), and SquidManager's kCueNumSets is 64. Breaks (DRUMLOOPS, SLICE) get
+    # than 64 markers), and SquidManager's kCueNumSets is 64. Breaks (DRUMLOOPS) get
     # one per beat, every 2nd past 64.
   dither: {value: true, status: convention}
-  # no max_slices: cue sets aren't the SLICE set's grid, which the Squid must not change
 
 citations:
   usb-dir:

@@ -1,5 +1,11 @@
 """What differs between systems (fourier/platforms.py)."""
+import contextlib
+import multiprocessing
 import os
+import signal
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 
@@ -68,3 +74,50 @@ def test_a_volume_root_is_a_mounted_card_never_home_or_root(monkeypatch, mounted
     home = Path(P.os.environ["HOME"])
     for p in ("/", home, home.parent, home / "Music"):
         assert not P.is_volume_root(p), p
+
+
+_POOL_OWNER = """
+import multiprocessing, sys, time
+from fourier.platforms import process_pool
+
+def busy(n):
+    while n:
+        pass
+
+if __name__ == "__main__":
+    multiprocessing.set_start_method(sys.argv[1])
+    pool = process_pool(3)
+    list(pool.map(time.sleep, [0.2] * 6))        # every worker has started
+    pool.submit(busy, 1)                         # one works on, the others wait for a task
+    print(*pool._processes, flush=True)
+    time.sleep(600)
+"""
+
+
+@pytest.mark.parametrize("how", ["SIGTERM", "SIGKILL"])
+@pytest.mark.parametrize("start", [m for m in ("fork", "spawn", "forkserver")
+                                   if m in multiprocessing.get_all_start_methods()
+                                   and not (m == "fork" and sys.platform == "darwin")])
+def test_pool_workers_end_when_their_parent_is_killed(tmp_path, start, how):
+    """A killed build runs no clean-up, and its workers stayed, each holding its memory."""
+    script = tmp_path / "owner.py"
+    script.write_text(_POOL_OWNER)
+    env = {**os.environ, "PYTHONPATH": str(Path(P.__file__).parents[1])}
+    owner = subprocess.Popen([sys.executable, str(script), start], stdout=subprocess.PIPE,
+                             text=True, env=env)
+    pids = [int(p) for p in owner.stdout.readline().split()]
+    try:
+        assert len(pids) == 3
+        owner.send_signal(getattr(signal, how))
+        # the workers hold the other end of this pipe: it closes when the last one is gone
+        owner.communicate(timeout=10)
+        pids = []
+    except subprocess.TimeoutExpired:
+        pytest.fail(f"workers still there 10 seconds after {how}")
+    finally:
+        owner.kill()
+        for p in pids:
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(p, signal.SIGKILL)
+        owner.stdout.close()
+        owner.wait()

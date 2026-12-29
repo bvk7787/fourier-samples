@@ -195,7 +195,7 @@ def _reaching(said):
         return None
     try:
         from ...db.session import db_exists
-        facts, _members, copies = _rated_facts(sorted(said)) if db_exists() else ({}, {}, {})
+        facts, _members, copies = _rated_facts(sorted(said), sets=False) if db_exists() else ({}, {}, {})
     except Exception:               # a database this can't read: by names, as _rating_reach does
         facts, copies = {}, {}
     reach = _id.Reach(said, facts=facts, copies=copies)
@@ -205,25 +205,26 @@ def _reaching(said):
     return level
 
 
-def _rated_facts(rated):
+def _rated_facts(rated, sets=True):
     """({source: (file hash, seconds)} of these rated sources, {path: set key} of every file in
     their folders, identity.set_keys on the roots the build reads for them: _number_root,
     {file hash: [rated sources]} of the library's editions of them whose bytes another file
-    shares), from the database."""
+    shares), from the database. sets: False reads no folder, for a reader of no set ({})."""
     from sqlalchemy import or_
     from ...db.session import session_scope
     facts, rows = {}, []
     folders = sorted({os.path.dirname(p) for p in rated})
+    want = set(folders)
     with session_scope() as s:
         for i in range(0, len(rated), 900):
             for r in s.execute(select(Sample.path, Sample.file_hash, Sample.duration_s)
                                .where(Sample.path.in_(rated[i:i + 900]))):
                 facts[r[0]] = (r[1], r[2])
         q0 = sample_select("path", "base_note", "base_note_confidence", "own_root_midi", session=s)
-        for i in range(0, len(folders), 200):
+        for i in range(0, len(folders) if sets else 0, 200):
             q = q0.where(or_(*[_under_folder(f)
                                for f in folders[i:i + 200]]))
-            rows += [r for r in fetch(s, q) if os.path.dirname(r.path or "") in set(folders)]
+            rows += [r for r in fetch(s, q) if os.path.dirname(r.path or "") in want]
         # a byte copy of an edition under another name is that recording too: only an edition
         # whose hash another file shares can have one, so only those rows are read
         by_ed = defaultdict(list)
