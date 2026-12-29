@@ -42,7 +42,7 @@ def rig(tmp_path, monkeypatch):
         put(pack / f"Closed {i}.wav", hit(6000, a / 4, .02, 1, 20 + i))
         put(pack / f"Open {i}.wav", hit(6000, a / 4, .2, 1, 30 + i, 2))
         put(pack / f"Ride {i}.wav", hit(4000, a / 4, .3, 1, 40 + i, 3))
-    mine.mkdir()
+    mine.mkdir(exist_ok=True)               # test_set_export.py has scenes there too
     monkeypatch.setenv("FOURIER_LIBRARY", str(lib))
     monkeypatch.setenv("FOURIER_DEVICES", str(mine))
     monkeypatch.setenv("FOURIER_LOCK_DIR", str(tmp_path / "locks"))

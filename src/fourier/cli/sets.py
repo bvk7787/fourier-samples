@@ -85,15 +85,19 @@ def freeze_cmd(name, device_id, source):
 
 @sets_cmd.command("export", short_help="Write sets as folders of WAVs for a sampler or a DAW.")
 @click.argument("out", type=click.Path(file_okay=False))
-@click.argument("versions", nargs=-1, required=True, metavar="NAME/vN...")
+@click.argument("versions", nargs=-1, metavar="NAME/vN...")
 @click.option("--for", "device_id", default=None, metavar="DEVICE",
               help="A device from `fourier devices list`: its sample rate and bit depth. Without it, 24-bit at each file's own rate, for a DAW")
 @click.option("--only", multiple=True, metavar="SCENE|KIT", help="Just this scene or kit (repeat for more)")
-def export_cmd(out, versions, device_id, only):
+@click.option("--remove", multiple=True, metavar="NAME", help="Take this set out of the folder (repeat for more)")
+def export_cmd(out, versions, device_id, only, remove):
     """Write frozen sets into OUT/Fourier-Sets: SCENES/<BPM> <NAME>/ and KITS/<NAME>/, stereo and
-    full length, each file named by its part first. Replaces an earlier export in OUT."""
+    full length, each file named by its part first. Replaces the version of each set that's there,
+    and leaves other sets alone: SCENES and KITS each hold one set, and only --remove takes it out."""
+    if not versions and not remove:
+        raise click.UsageError("name a set and version to export, or a set to --remove")
     from ..packs import set_export as E
-    E.export(list(versions), out, DeviceLoader().load(device_id) if device_id else None, only, _say)
+    E.export(list(versions), out, DeviceLoader().load(device_id) if device_id else None, only, remove, _say)
 
 
 @sets_cmd.command("update", short_help="Make a set's next version and show what changes.")
