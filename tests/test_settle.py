@@ -328,6 +328,8 @@ def test_nothing_new_in_one_category_takes_a_pick_out_of_another(monkeypatch):
     pins = {"/l/new.wav": "KICKS"}
     assert copies._cross_copies(made(), pins=pins)[0] == {}                                          # both stay
     assert copies._cross_copies(made("a", "a"), pins=pins)[0] == {"PERC": {"/l/old.wav": ("KICKS", "/l/new.wav")}}     # one sound, which you want in KICKS
+    monkeypatch.setattr("fourier.packs.ratings.keepers", lambda *a: {"/l/old.wav"})                  # (the pick is one you rated 3)
+    assert copies._cross_copies(made(), pins=pins)[0] == {} and copies._cross_copies(made())[0] == {"KICKS": {"/l/new.wav": ("PERC", "/l/old.wav")}}
     # one file that two categories want
     assert parallel._dup_winner("/l/two.wav", ["KICKS", "SNARES"]) == "SNARES" and parallel._dup_winner("/l/x.wav", ["KICKS", "SNARES"]) == "KICKS"
     assert parallel._dup_winner("/l/two.wav", ["KICKS", "SNARES"], {"/l/two.wav": "KICKS"}) == "KICKS"
