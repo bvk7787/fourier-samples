@@ -1,0 +1,5 @@
+# tests/test_decisions.py: small budgets, so that places run out, and in overlay.yaml one library rule of each kind
+overlay = "overlay.yaml"
+size = "fixed"
+[advanced]
+BUDGETS = {DRUMLOOPS = 15, PHRASES = 15, KICKS = 15, SNARES = 15, HATS = 15, PERC = 15, SUB = 15, TOMS = 15, CLAPS = 15, CYMBALS = 15, FX = 15, SYNTH = 15, PADS = 15, STABS = 15, BLIPS = 15, VOX = 15, PIANO = 15, WAVES = 15, ACOUSTIC = 15}

@@ -78,6 +78,11 @@ report are in the pull request for anyone to read.
 The synthetic golden (`tests/golden/synthetic_build.py --check`) runs in CI on 280 generated
 samples. It catches a change in picks, but it can't show how a rule plays on a real library.
 
+`tests/test_decisions.py` covers the rules themselves: which category each of 8,285 invented sounds
+goes to and why. A failure lists what moved, in groups. The reviewer checks that the pull request
+gives a reason for each group, and quotes the counts from the private run on real sounds: what it
+fixed and what it broke among the ones the maintainer has judged.
+
 So a change to curation also runs `scripts/golden_harness.py` on the maintainer's library. It
 freezes his database, caches, ratings and device locks into a scratch folder, rebuilds there
 and compares the result with a reference build, usually the latest release. Its report either
