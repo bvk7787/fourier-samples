@@ -374,10 +374,9 @@ def _states_note(path):
 
 
 def _under_folder(folder):
-    """A file directly or deeper under this folder (a LIKE with its own wildcards escaped by
-    "!")."""
-    pat = folder.replace("!", "!!").replace("%", "!%").replace("_", "!_")
-    return Sample.path.like(pat + "/%", escape="!")
+    """A file directly or deeper under this folder, as a range of the path index ("0" follows "/"): a
+    LIKE reads every row of the library for each folder."""
+    return Sample.path.between(folder + "/", folder + "0")
 
 
 _PC = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}

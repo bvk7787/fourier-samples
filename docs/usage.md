@@ -612,6 +612,9 @@ devices = ["digitakt_2"]
 master = "~/Music/FourierCurated"                    # the default; renders and publish are set the same way, each a whole path or ~/
 ```
 
+Keep the master on the computer's own disk (APFS, or a Linux filesystem), never on a FAT or exFAT
+stick: a build there can lose a file whose name changes only in case or accents.
+
 **A second library or set**: `fourier --config ~/house.toml setup` writes a second config. Give
 it its own `[output]` folders so it gets its own master, renders and releases, and use it as
 `fourier --config ~/house.toml build`. Give it its own home

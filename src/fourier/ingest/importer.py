@@ -174,13 +174,45 @@ _QUICK_ONLY = (f"file_hash IS NOT NULL AND file_hash = quick_hash "
                f"AND (file_size_bytes IS NULL OR file_size_bytes > {QUICK_BYTES})")
 
 
-def settle_hashes(session: Session, log_cb=None, counts: dict | None = None) -> int:
+def known_files(session: Session) -> set:
+    """The paths of the files whose full hash matters most: every file in the ratings store
+    (rated, taught, held, its old Live tag let go, a color, a suspected misfile), every pick in
+    the master, and every file NEVER_PICK names whose row has only its quick hash. A store or a
+    master that isn't there yet adds none; one that can't be read is named in the log and adds
+    none (the build stops on it itself)."""
+    from .. import places
+    from ..packs import manifests
+    from ..packs.curate_config import NEVER_PICK
+    from ..packs.ratings import default_store, load_store
+    out: set = set()
+    try:
+        store = load_store()
+        for sect in ("ratings", "taught", "held", "unpinned", "colors", "auto_misfiled"):
+            out |= set(store.get(sect) or {})
+    except (OSError, ValueError, AttributeError, TypeError) as e:
+        log.warning(f"{default_store()} can't be read ({e}): this scan doesn't read its files in full")
+    man = Path(places.master_dir()) / "manifest.json"
+    if man.exists():
+        try:
+            out |= {e["src"] for c in (manifests.read(man).get("categories") or {}).values()
+                    for e in c.get("entries") or () if e.get("src")}
+        except (OSError, ValueError, AttributeError, TypeError) as e:
+            log.warning(f"{man} can't be read ({e}): this scan doesn't read its picks in full")
+    out |= {path for path, rel in session.execute(text(f"SELECT path, rel_path FROM samples WHERE {_QUICK_ONLY}"))
+            if NEVER_PICK.search(rel or places.library_rel(path or ""))}
+    return out
+
+
+def settle_hashes(session: Session, log_cb=None, counts: dict | None = None, paths=()) -> int:
     """Give exact identity to the rows that lack it, reading only what that needs:
     - rows with a quick hash and no file_hash (rows an older version wrote, which earlier
       code moved to quick_hash when it opened the database): read in full;
     - rows scanned before schema 3 whose first 8 KB another row shares: read in full, so
       file_hash tells them apart and equal hashes mean equal bytes everywhere (twins,
-      ratings, moves).
+      ratings, moves);
+    - rows scanned before schema 3 among paths (known_files): read in full before a file that
+      starts alike arrives, so a rating can follow its file to a new name.
+    quick_hash keeps the hash of the first 8 KB, which older ratings and logs may still hold.
     A file whose bytes changed since its row was stored (_content_changed at first sight)
     gets its new facts and is analyzed again (counts["changed"]).
     Runs after every scan: it finds nothing to do once every such row is settled. A file
@@ -192,6 +224,11 @@ def settle_hashes(session: Session, log_cb=None, counts: dict | None = None) -> 
     rows = list(session.execute(text(
         cols + f"{older} OR ({_QUICK_ONLY} AND quick_hash IN (SELECT quick_hash FROM samples "
         "WHERE quick_hash IS NOT NULL GROUP BY quick_hash HAVING COUNT(*) > 1))")))
+    want, have = sorted({p for p in paths if p}), {r[0] for r in rows}
+    for i in range(0, len(want), 500):
+        some = {f"p{k}": p for k, p in enumerate(want[i:i + 500])}
+        rows += [r for r in session.execute(text(
+            cols + f"path IN ({', '.join(':' + k for k in some)}) AND {_QUICK_ONLY}"), some) if r[0] not in have]
     n, settled = 0, []
     for sid, path, size, quick, full, mtime_ns, dur, sr, ch in rows:
         if not path or platforms.cloud_only(path):
@@ -216,7 +253,7 @@ def settle_hashes(session: Session, log_cb=None, counts: dict | None = None) -> 
         settled.append({"i": sid, "q": hashes[0], "h": hashes[1], "s": st.st_size, "t": st.st_mtime_ns})
     _update_rows(session, settled)
     if n and log_cb:
-        log_cb(f"read {n:,} files in full to tell them apart")
+        log_cb(f"read {n:,} files in full")
     return n
 
 
@@ -343,9 +380,11 @@ def _upsert_sample_from_sononym(
 
 def _settle(counts: dict) -> None:
     """Settle the hashes of the rows the sync touched: rows from before schema 3 are settled on
-    the first sync after it, and rows an older version wrote whenever it has."""
+    the first sync after it, rows an older version wrote whenever it has, and a file you rate
+    or a build picks (known_files) on the next one."""
     with session_scope() as session:
-        counts["read_in_full"] = settle_hashes(session, log_cb=log.info, counts=counts)
+        counts["read_in_full"] = settle_hashes(session, log_cb=log.info, counts=counts,
+                                               paths=known_files(session))
 
 
 def _unmark_missing(paths: set) -> None:
