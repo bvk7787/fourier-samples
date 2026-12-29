@@ -675,7 +675,7 @@ FX_FOLDER_RE = _re.compile(
     r"|whoosh(?:es)?|noises?|impacts?|transitions?)(?![a-z])", _re.I)
 FX_FOLDER_NOT = {"PADS"}
 # Sample chains (grid files: evenly spaced one-shots end to end, made for a sampler's slice
-# grid) are no grooves or phrases: out of the loop categories (and so 00_SLICE), by a folder
+# grid) are no grooves or phrases: out of the loop categories, by a folder
 # ("Slice Grid", "Grid", "Sliced Library", "Sample Chains") or a grid token in the name
 # ("Qzv_g16").
 SAMPLE_CHAIN_PATH_RE = _re.compile(
@@ -926,7 +926,7 @@ BUDGETS = _setting("BUDGETS", {
 BUDGETS = _tax.add_values(BUDGETS, "budget")   # ...and an added category's own
 # What one exported file weighs on a card, on average, per category (MB; 16-bit WAV; rough
 # defaults: loops and pads heavy, drum hits light), and the derived sets' extra share
-# (00_KITS and 00_SLICE copies, as a share of the categories). The size knob turns a
+# (the 00_KITS copies, as a share of the categories: a few tens of MB). The size knob turns a
 # card size into budgets with these (fourier/knobs.py).
 AVG_FILE_MB = {
     "KICKS": 0.06, "SNARES": 0.05, "CLAPS": 0.05, "HATS": 0.04, "CYMBALS": 0.29, "TOMS": 0.10,
@@ -935,7 +935,7 @@ AVG_FILE_MB = {
     "VOX": 0.46,
 }
 AVG_FILE_MB = _tax.add_values(AVG_FILE_MB, "avg_file_mb")
-SETS_SHARE = 0.12
+SETS_SHARE = 0.01
 # size = "auto" (fourier/knobs.py): budgets scaled down (never up) so the curated build with
 # its sets fits this share of the smallest configured device's storage, and one surplus round:
 # the files a category's pool couldn't fill go to the categories that filled theirs, which

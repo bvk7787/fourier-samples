@@ -1,4 +1,4 @@
-"""Derived sets (packs/sets.py): slice metrics, kits, SLICE copies, and verify's check that they're copies."""
+"""Derived sets (packs/sets.py): slice metrics, kits, and verify's check that they're copies."""
 import pytest
 import json
 import os
@@ -34,7 +34,7 @@ def test_straight_loop_slices_clean(tmp_path):
     _loop(p)
     m = S.slice_metrics(p, 120)
     assert m["bars"] == 2
-    assert m["slice_clean"] >= S.SLICE_READY
+    assert m["slice_clean"] >= 0.8
     assert m["swing"] is not None and abs(m["swing"] - 50) < 3
 
 
@@ -54,20 +54,6 @@ def test_onsets_over_a_ringing_ride_land_on_the_attacks():
     dev = on[1:] - np.round(on[1:] / six) * six
     assert len(on) >= 12
     assert np.max(np.abs(dev)) < 0.002
-
-
-def test_sparse_loop_is_not_slice_ready(tmp_path):
-    """A crash loop with one hit a bar has every slice "clean" (empty) but nothing to chop:
-    it stays out of 00_SLICE."""
-    p = tmp_path / "crash.wav"
-    six = 60.0 / 120 / 4
-    sf.write(str(p), _clicks([0.0, 16 * six], 32 * six), SR)
-    m = S.slice_metrics(p, 120)
-    assert m["slice_clean"] == 1.0 and m["slice_hits"] < S.SLICE_MIN_HITS
-    assert not S.slice_ready(dict(m, swing=None))
-    q = tmp_path / "busy.wav"
-    _loop(q)
-    assert S.slice_ready(S.slice_metrics(q, 120))
 
 
 def test_swung_loop_flagged(tmp_path):
@@ -119,9 +105,7 @@ def test_build_sets(tmp_path):
     kit = next(iter(kits))
     assert kit.startswith("kit-")
     assert len(s["KITS"]["entries"]) == 10          # 6 single roles + 2 toms + 2 percs
-    assert [e["out"] for e in s["SLICE"]["entries"]] == ["120bpm/straight.wav"]
-    assert (root / "SLICE" / "120bpm" / "straight.wav").read_bytes() == \
-        (root / "DRUMLOOPS" / "120bpm" / "straight.wav").read_bytes()
+    assert set(s) == {"KITS"} and not (root / "SLICE").exists()
     rows = (root / "loops.csv").read_text().splitlines()
     assert rows[0].startswith("folder,file,bpm") and len(rows) == 3
     assert "swung" in [r for r in rows if "swung.wav" in r][0]
@@ -156,8 +140,10 @@ def test_verify_checks_sets(tmp_path):
 
 def test_derived_dirs_render_first():
     from fourier.packs.curate_config import category_dir
-    assert category_dir("KITS") == "00_KITS" and category_dir("SLICE") == "00_SLICE"
-    assert category_dir("KICKS") == "01_KICKS"
+    assert category_dir("KITS") == "00_KITS"
+    # a category's number is its place in the taxonomy's order, whatever sets there are: songs on a
+    # device play these paths
+    assert [category_dir(c)[:3] for c in ("KICKS", "DRUMLOOPS", "VOX")] == ["01_", "08_", "19_"]
 
 
 def test_master_files_key_sets(tmp_path):
@@ -216,15 +202,6 @@ def test_kit_slots_follow_names():
         "hat_closed", [H("Tamb 707 2"), H("Hat 707 Closed")])] == ["Hat 707 Closed.wav"]
     # nothing fits: any file of the role
     assert len(S._slot_candidates("clap", [C("Swipe")])) == 1
-
-
-def test_slice_ready_needs_whole_short_bars():
-    ok = dict(slice_clean=0.9, swing=50.0, bars=4, bar_err=0.02)
-    assert S.slice_ready(ok)
-    assert not S.slice_ready(dict(ok, bars=8))            # 128 slices: past the 64 grid
-    assert not S.slice_ready(dict(ok, bars=0.25))         # a quarter-bar fill
-    assert not S.slice_ready(dict(ok, bar_err=0.3))       # not whole bars
-    assert not S.slice_ready(dict(ok, swing=60.0))
 
 
 def test_kit_slots_turned_down_to_their_role_level(tmp_path):
@@ -299,3 +276,71 @@ def test_loops_csv_bars_at_folder_tempo(tmp_path):
     for r in rows:
         f = r.split(",")
         assert f[3] == f[5] or float(f[3]) == float(f[5])       # bars == bars_at_folder_bpm
+
+
+def _older(tmp_path):
+    """A master an older version built: its straight loop copied into a SLICE set too."""
+    root = _master(tmp_path)
+    S.build_sets(root, log=lambda *a: None)
+    man = manifests.read(root / "manifest.json")
+    e = next(e for e in man["categories"]["DRUMLOOPS"]["entries"] if e["out"].endswith("straight.wav"))
+    dst = root / "SLICE" / e["out"]
+    dst.parent.mkdir(parents=True)
+    dst.write_bytes((root / "DRUMLOOPS" / e["out"]).read_bytes())
+    man["sets"]["SLICE"] = {"entries": [dict(family=e["family"], out=e["out"], src=e["src"], out_md5=e["out_md5"],
+                                             came_from=f"DRUMLOOPS/{e['out']}")]}
+    manifests.write(root / "manifest.json", man)
+    return root
+
+
+def test_a_build_takes_an_older_masters_slice_set_out(tmp_path):
+    """Verify and the guards take a master that still has SLICE; the next build removes the folder
+    and its manifest entries, and leaves every other file as it was."""
+    from fourier.guards import check_master_contents, unknown_master_files
+    from fourier.packs.verify import PASS
+    from fourier.packs.verify.master import Master, check_files, check_sets
+    root = _older(tmp_path)
+
+    def files():
+        return {p.relative_to(root).as_posix(): p.read_bytes() for p in root.rglob("*")
+                if p.is_file() and p.name != "manifest.json"}
+
+    def passes():
+        m = Master(root, store_path=str(tmp_path / "none.json"))
+        res = [*check_files(m), *check_sets(m)]
+        assert res and all(r.level == PASS for r in res), [(r.check, r.detail) for r in res if r.level != PASS]
+
+    before = files()
+    assert "SLICE/120bpm/straight.wav" in before
+    passes()
+    check_master_contents(root)
+    assert unknown_master_files(root) == []
+    S.build_sets(root, log=lambda *a: None)
+    assert not (root / "SLICE").exists()
+    assert set(manifests.read(root / "manifest.json")["sets"]) == {"KITS"}
+    assert files() == {k: v for k, v in before.items() if not k.startswith("SLICE/")}
+    passes()
+
+
+def test_a_render_leaves_slice_out_unless_the_device_has_it(tmp_path):
+    """An older release's SLICE copies aren't rendered, and the check of the render doesn't miss
+    them; the ones a device's lock has keep their paths, since its songs play them."""
+    from test_render_profile_fields import _dev
+
+    from fourier.packs import render as R
+    from fourier.packs.device_lock import Lock
+    from fourier.packs.verify import FAIL
+    from fourier.packs.verify.device import check_render
+    root, dev = _older(tmp_path), _dev()
+    _files, a = R._assignment(root, dev)
+    loop = "08_DRUMLOOPS/120bpm/straight.wav"
+    assert loop in a.paths.values() and not [p for p in a.paths.values() if "SLICE" in p]
+    out = tmp_path / "o"
+    R.render_master_to_device(root, dev, out, log=lambda m: None)
+    assert not [r for r in check_render(root, out, dev) if r.level == FAIL and "every master file" in r.check]
+    e = manifests.read(root / "manifest.json")["sets"]["SLICE"]["entries"][0]
+    lock = Lock(dev.device_id, "", files={f"SLICE|{e['src']}": dict(
+        path="00_SLICE/120bpm/straight.wav", master=f"SLICE/{e['out']}", md5=e["out_md5"], release="v1")})
+    _files, b = R._assignment(root, dev, lock)
+    assert b.paths[f"SLICE|{e['src']}"] == "00_SLICE/120bpm/straight.wav"
+    assert {k: v for k, v in b.paths.items() if not k.startswith("SLICE|")} == a.paths

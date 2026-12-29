@@ -137,7 +137,7 @@ def test_the_profile_loads():
 
 
 def test_the_squid_sizes_nothing_in_the_master():
-    """Its 64 cue sets don't reach the SLICE grid and it sets no name or path limit, so a
+    """Its 64 cue sets don't reach the slice grid and it sets no name or path limit, so a
     config with it in `devices` builds the picks it builds without it."""
     from fourier import knobs, layers
     known = layers.defaults()
@@ -154,12 +154,13 @@ def _pool(out, rel):
 def test_the_pool_is_mono_16_bit_44k_and_never_over_11_s(rendered):
     _m, out, r, _lines = rendered
     pool = sorted((out / "Pool" / "Fourier").rglob("*.wav"))
-    assert r["failed"] == 0 and len(pool) == r["files"] == 38
+    assert r["failed"] == 0 and len(pool) == r["files"] == 37
     for p in pool:
         i = sf.info(str(p))
         assert (i.samplerate, i.channels, i.subtype) == (44100, 1, "PCM_16"), p
         assert i.frames <= 11 * SR, p
-    assert {p.relative_to(out).parts[2] for p in pool} >= {"08_DRUMLOOPS", "00_KITS", "00_SLICE"}
+    tops = {p.relative_to(out).parts[2] for p in pool}
+    assert tops >= {"08_DRUMLOOPS", "00_KITS"} and "00_SLICE" not in tops       # (the master is an older one)
 
 
 def test_a_long_loop_keeps_its_most_whole_bars(rendered):
@@ -192,8 +193,7 @@ def test_breaks_carry_cue_markers_on_their_true_8th_note_grid(rendered):
                             ("08_DRUMLOOPS/120-125bpm/break_07.wav", 120, 16),
                             ("08_DRUMLOOPS/120-125bpm/break_05.wav", 120, 16),
                             ("08_DRUMLOOPS/170-175bpm/amen_zorbl.wav", 174, 16),
-                            ("08_DRUMLOOPS/170-175bpm/amen_qzv.wav", 174, 16),
-                            ("00_SLICE/120-125bpm/break_01.wav", 120, 8)):
+                            ("08_DRUMLOOPS/170-175bpm/amen_qzv.wav", 174, 16)):
         marks = SM.wav_markers(_pool(out, rel))
         assert list(marks) == [round(k * 30 / bpm * SR) for k in range(0, 2 * beats)], rel
     assert SM.wav_markers(next(out.rglob("qzv_line_c.wav"))) == ()     # a phrase isn't a break
@@ -428,7 +428,7 @@ def test_pool_breaks_keep_their_markers_before_the_audio_and_no_busy_chunk(rende
     import struct
     _m, out, _r, _lines = rendered
     breaks = [p for p in (out / "Pool" / "Fourier").rglob("*.wav") if SM.wav_markers(p)]
-    assert len(breaks) == 10
+    assert len(breaks) == 9
     for p in breaks:
         blob, ids, at = p.read_bytes(), [], 12
         while at + 8 <= len(blob):

@@ -121,7 +121,9 @@ def check_render(master_dir, render_out, device, lock=None):
             if not any(part.startswith((".", "_")) for part in p.relative_to(master).parts)
             and p.relative_to(master).as_posix() not in takes]
     from ..pool_prepare import plan
-    from ..render import family_max, pool_category
+    from ..render import family_max, old_slices, pool_category
+    old = old_slices(master, lock)              # an older master's SLICE copies, which no render adds
+    mine = [p for p in mine if p.as_posix() not in old]
     out = plan(master, device).skip             # what the profile's pool_prepare leaves out
     fam = Counter((p.parts[0], p.parts[1] if len(p.parts) > 2 else "") for p in mine
                   if pool_category(device, p.parts[0]) and p.as_posix() not in out)

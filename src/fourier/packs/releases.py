@@ -24,7 +24,7 @@ from . import manifests
 def manifest_counts(manifest: dict) -> dict:
     """What a master or release holds, counted the one way every command reports it:
     categories with files, the audio files in them (one per source), and the copies the
-    kit and slice sets (KITS, SLICE) add."""
+    sets (KITS; SLICE too in older ones) add."""
     cats = manifest.get("categories") or {}
     sets = manifest.get("sets") or {}
     n = {c: len(cd.get("entries") or ()) for c, cd in cats.items() if isinstance(cd, dict)}
@@ -33,11 +33,11 @@ def manifest_counts(manifest: dict) -> dict:
 
 
 def describe_counts(c: dict) -> str:
-    """'7 categories, 66 audio files (+12 copies in the kit and slice sets)'."""
+    """'7 categories, 66 audio files (+12 copies in the kits)'."""
     out = (f"{c['categories']} categor{'y' if c['categories'] == 1 else 'ies'}, "
            f"{c['files']:,} audio files")
     if c.get("set_files"):
-        out += f" (+{c['set_files']:,} copies in the kit and slice sets)"
+        out += f" (+{c['set_files']:,} copies in the kits)"
     return out
 
 
@@ -47,7 +47,7 @@ def _path2id(session):
 
 
 class ReleaseFile(NamedTuple):
-    """One audio file of a release (categories only; the kit and slice sets aren't here)."""
+    """One audio file of a release (categories only; the kits aren't here)."""
     category: str
     family: str | None
     out_path: str                 # CATEGORY/family/file.wav

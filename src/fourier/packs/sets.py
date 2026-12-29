@@ -8,15 +8,12 @@ beside the categories. Built after a whole build from its manifest.
                  and `kit_takes` in the manifest) has that program's hits in their slots,
                  and its snare's and closed hat's recorded takes beside them (`take_of`:
                  the hit's KITS path); every other kit is the one it is without programs
-  SLICE/<family>/  drum loops that slice cleanly on an equal 16th grid (the Digitakt 2
-                 Slice machine's CREATE SLICE GRID, the M8's even slices), not swung
-  loops.csv      every drum loop's tempo, bars, swing and slice verdict
+  loops.csv      every drum loop's tempo, bars and swing, and how cleanly it slices
   phrases.csv    every phrase's tempo and the key its pack states (packs/keys.py)
 
-Renders number them 00_KITS / 00_SLICE (curate_config.DERIVED_DIRS). The manifest lists
-them under "sets" (not "categories"), so category rules don't apply to the copies. SLICE
-files are byte-identical to the curated file they came from; a kit file is too, or that
-file turned down to its role's level (KIT_LEVEL_DB, `gain_db` in the manifest). A take is
+Renders number them 00_KITS (curate_config.DERIVED_DIRS). The manifest lists
+them under "sets" (not "categories"), so category rules don't apply to the copies. A kit
+file is byte-identical to the curated file it came from, or that file turned down to its role's level (KIT_LEVEL_DB, `gain_db` in the manifest). A take is
 turned down by its hit's gain, so a hit and its takes play at one level.
 """
 from __future__ import annotations
@@ -34,20 +31,16 @@ import numpy as np
 from ..digest import md5_file
 from ..metadata.names import KICK_WORD, tom_beside
 from ..settings import for_module as _for_module
-from .limits import SLICE_BARS as SLICE_BARS   # (verify holds SLICE to it too)
 from . import manifests
 
 _setting = _for_module("sets")   # a setting: fourier/settings.py SETTABLE
 
-# a build always adds 00_KITS and 00_SLICE
+# a build always adds 00_KITS
 SLICE_STEP = 16            # slices per bar (16ths)
 SLICE_MAX = _setting("SLICE_MAX", 64,
-    "The most slices a 00_SLICE loop gets (the devices knob).")   # the Digitakt 2's largest grid (p.99)
+    "The most equal slices loops.csv judges a drum loop on (the devices knob).")   # the Digitakt 2's largest grid (p.99)
 SLICE_TOL_S = 0.010        # an onset this close to a slice start counts as on it
-SLICE_READY = 0.80         # share of slices that start on a hit or hold none
-SLICE_MIN_HITS = 0.125     # ...and at least this share start on a hit: 2 a bar (not a crash or FX loop)
-# (SLICE_BARS, 1, 2 or 4 bars for 16ths on a 64-slice grid: limits.py)
-SLICE_BAR_ERR = 0.1        # ...and whole bars (beats off), so the grid lines up
+SLICE_BAR_ERR = 0.1        # a loop this many beats off whole ones at most is on its grid
 SWING_FLAG = 56.0          # swing % (MPC-style) from which a loop is "swung"
 KIT_COUNT = 24             # kits kept: acoustic kits, then drum machines, then the most complete packs
 # Kits (so the sets don't lean too hard on particular drum machines, the library's
@@ -169,15 +162,6 @@ def slice_metrics(path, bpm):
 # ---------------------------------------------------------------------------
 # Sets
 # ---------------------------------------------------------------------------
-def slice_ready(e):
-    """A drum loop for 00_SLICE: cleanly sliceable on a 16th grid, busy enough to chop
-    (SLICE_MIN_HITS), straight, whole bars, and 1, 2 or 4 bars long (SLICE_BARS)."""
-    hits = e.get("slice_hits")
-    return ((e.get("slice_clean") or 0) >= SLICE_READY and (e.get("swing") or 50.0) < SWING_FLAG
-            and (1.0 if hits is None else hits) >= SLICE_MIN_HITS
-            and e.get("bars") in SLICE_BARS and (e.get("bar_err") or 0.0) <= SLICE_BAR_ERR)
-
-
 def _copy(src, dst):
     dst.parent.mkdir(parents=True, exist_ok=True)
     try:
@@ -531,14 +515,14 @@ def write_phrases(root: Path, man: dict) -> int:
 
 
 def build_sets(master_dir, log=print):
-    """Write KITS/, SLICE/ and loops.csv into a built master and list them in its manifest."""
+    """Write KITS/ and loops.csv into a built master and list the kits in its manifest."""
     root = Path(master_dir)
     mp = root / "manifest.json"
     man = manifests.read(mp)
-    for d in ("KITS", "SLICE"):
+    for d in ("KITS", "SLICE"):         # (SLICE: a set older masters have, rebuilt in place)
         if (root / d).exists():
             shutil.rmtree(root / d)
-    sets: dict = {"KITS": {"entries": []}, "SLICE": {"entries": []}}
+    sets: dict = {"KITS": {"entries": []}}
     from .mpc import path_key
     kits, progs = _kit_plan(man, root)
     # (category, source) -> entry: a program hit's takes (`kit_takes`) are found in its category
@@ -576,23 +560,16 @@ def build_sets(master_dir, log=print):
                     **({"gain_db": tg} if tg else {})))
     rows = []
     for e in (man.get("categories", {}).get("DRUMLOOPS") or {}).get("entries", []):
-        ready = slice_ready(e)
         fb = e.get("bpm_fold") or e.get("bpm")
         _bb = e.get("bpm_bars") or e.get("bpm")              # the tempo "bars" was counted at
         bars_f = round(e["bars"] * fb / _bb, 2) if e.get("bars") and _bb and fb else None
         rows.append([e["family"], os.path.basename(e["out"]), e.get("bpm"), e.get("bars"), fb, bars_f,
-                     e.get("swing"), e.get("slice_clean"), "yes" if ready else "",
+                     e.get("swing"), e.get("slice_clean"),
                      "swung" if (e.get("swing") or 50.0) >= SWING_FLAG else ""])
-        if ready:
-            dst = root / "SLICE" / e["out"]
-            _copy(root / "DRUMLOOPS" / e["out"], dst)
-            sets["SLICE"]["entries"].append(dict(family=e["family"], out=e["out"], src=e["src"],
-                                                 out_md5=e.get("out_md5") or md5_file(dst),
-                                                 came_from=f"DRUMLOOPS/{e['out']}"))
     with open(root / "loops.csv", "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["folder", "file", "bpm", "bars", "folder_bpm", "bars_at_folder_bpm", "swing_pct",
-                    "slice_clean", "slice_ready", "swung"])
+                    "slice_clean", "swung"])
         w.writerows(rows)
     write_phrases(root, man)
     man["sets"] = sets
@@ -600,5 +577,5 @@ def build_sets(master_dir, log=print):
     _drop_unused_riders(root, man, {e["came_from"] for e in sets["KITS"]["entries"]}, log)
     manifests.write(mp, man)
     log(f"sets: {len({e['family'] for e in sets['KITS']['entries']})} kits "
-        f"({len(sets['KITS']['entries'])} files), {len(sets['SLICE']['entries'])} slice-ready loops")
+        f"({len(sets['KITS']['entries'])} files)")
     return sets

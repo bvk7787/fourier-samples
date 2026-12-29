@@ -110,7 +110,7 @@ def test_on_brings_back_a_category_an_earlier_layer_switched_off(known):
 
 
 def test_size(known):
-    seven = dict((k, v) for _, k, v in knobs.apply({"size": "7GB"}, known))["curate_config.BUDGETS"]
+    seven = dict((k, v) for _, k, v in knobs.apply({"size": "6.3GB"}, known))["curate_config.BUDGETS"]
     assert 10500 < sum(seven.values()) < 12500                  # about the full budgets
     two = dict((k, v) for _, k, v in knobs.apply({"size": "2000MB"}, known))["curate_config.BUDGETS"]
     assert sum(two.values()) < sum(seven.values()) / 3

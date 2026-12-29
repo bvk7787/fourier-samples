@@ -406,7 +406,7 @@ def harvest(master_dir=None, store_path=None, log=print):
     for cat, cd in man.get("categories", {}).items():
         for e in cd.get("entries", []):
             by_out[os.path.join(cat, e["out"])] = (cat, e)
-    # a rating made on a set copy (KITS/, SLICE/) counts for the curated file it copies
+    # a rating made on a set copy (KITS/) counts for the curated file it copies
     for sname, sd in (man.get("sets") or {}).items():
         for e in sd.get("entries", []):
             cat, _, out = (e.get("came_from") or "").partition("/")
@@ -825,7 +825,7 @@ LIVE_TAGS_KEPT = "live-tags-kept"      # in the home: the sidecars no build coul
 
 
 def _key_of(man):
-    """{master path: key}: a category's file keyed by its source, a set's copy (KITS/, SLICE/)
+    """{master path: key}: a category's file keyed by its source, a set's copy (KITS/)
     by its set and the source of the file it copies."""
     srcs = {os.path.join(cat, e["out"]): e["src"] for cat, cd in man.get("categories", {}).items()
             for e in cd.get("entries", [])}
@@ -1397,7 +1397,7 @@ def _short_src(src):
 
 def rateable(master_dir):
     """Every file in the master a rating can name: [{src, category, family, out, path, also,
-    short}], where path is CATEGORY/family/file.wav, also lists its copies (KITS/, SLICE/,
+    short}], where path is CATEGORY/family/file.wav, also lists its copies (KITS/,
     the review queue's _REVIEW/ links) and short is its library path."""
     man = _manifest(master_dir)
     out, by_path = [], {}

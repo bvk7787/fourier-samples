@@ -369,7 +369,7 @@ def run(root=DEFAULT_DIR, say=print) -> dict:
     return {"root": root, "master": where["master"], "env": where["env"], "log": where["log"],
             "renders": {d: (where["renders"] / d, _count_wavs(where["renders"] / d)) for d in DEVICES},
             "categories": cats, "example": example, "files": len(files),
-            "sets": {s: _count_wavs(where["master"] / s) for s in ("KITS", "SLICE")
+            "sets": {s: _count_wavs(where["master"] / s) for s in ("KITS",)
                      if (where["master"] / s).is_dir()}}
 
 

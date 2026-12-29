@@ -11,6 +11,10 @@ change the CLI or the config).
 
 - **The Squid Salmple's bank sets are new.** Every set uses one channel layout that follows the module's output pairs (1-2 breaks, 3-4 a kit's snare and hats, 5 its kick and 6 vox, all drum bus material; 7 texture and 8 tonal, the melodic pair) and one CV map (CV 1 the cue set of channels 1 and 2, CV 4 the fill macro, CV 2 and 3 free). The sets are `F-Scene` (16 complete scenes over three tempo bands), and the parts bins `F-Brk` (breaks from 80 to 152 BPM, two of one tempo and length a bank), `F-DnB` (the same from 153 to 185 BPM), `F-Kit` (a kit on 3-5), `F-Drum` (a full kit, one drum a channel) and `F-Tone` (vox, texture and tonal). `F-Jungle`, `F-Melody` and `F-Brk5` are retired, and `F-Kit` keeps channels 3-5 with the kick moved from 3 to 5. On a stick synced with 0.2.0, `fourier sync squid_salmple <stick> --delete` removes the retired sets; a bank the module saved inside one stays whole, and so does its set. Without `--delete` they stay beside the new ones. A templates file of your own keeps working; to use the layout, start a copy from the package's again.
 
+### Removed
+
+- **The `00_SLICE` folder.** It held copies of drum loops already in `08_DRUMLOOPS`, and every device can slice those itself. No other folder's number changes. The next build takes `SLICE` out of the master, and a render of an older release leaves it out too, unless you locked its paths by rendering a release: those files stay where your songs look for them. On a card, `fourier sync --delete` removes files that aren't locked. `loops.csv` still says how cleanly each loop slices (`slice_clean`); its `slice_ready` column is gone. A size (`size = "4GB"` or `"auto"`) no longer keeps 12% for the copies, so such a build picks about a tenth more files. [Curation](docs/curation.md#9-derived-sets)
+
 ### Added
 
 - **`paths.pool_prepare`** in a device profile fits sounds to the device as they're rendered: only tuned subs, long recordings clipped or looped, single cycles built into wavetables. The Squid's Pool can hold every category this way. The master doesn't change. [Device profiles](docs/device-profiles.md)

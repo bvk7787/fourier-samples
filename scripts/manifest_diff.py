@@ -21,6 +21,6 @@ ch = [(B[k][0], B[k][1]) for k in B if k in A and A[k][2] != B[k][2]]
 print("audio changed", len(ch), ch[:15])
 mv = [(A[k][1], B[k][1]) for k in B if k in A and A[k][1] != B[k][1] and A[k][2] == B[k][2]]
 print("moved/renamed", len(mv), mv[:5])
-for s in ("SLICE", "KITS"):
+for s in ("KITS",):
     sa = {e["out"]: e.get("out_md5") for e in a["sets"][s]["entries"]}; sb = {e["out"]: e.get("out_md5") for e in b["sets"][s]["entries"]}
     print(s, "added", len(set(sb) - set(sa)), "removed", len(set(sa) - set(sb)), "changed", sum(1 for k in sb if k in sa and sa[k] != sb[k]))

@@ -31,7 +31,7 @@ for p in files:
     pk = float(a.max())
     if 20 * np.log10(pk + 1e-12) > -0.5:
         res["peak over -0.5 dBFS"].append(rel)
-    waves, loop = "WAVES" in top, ("DRUMLOOPS" in top or "PHRASES" in top or "SLICE" in top)
+    waves, loop = "WAVES" in top, ("DRUMLOOPS" in top or "PHRASES" in top)
     if waves:
         if len(y) < 256:
             res["cycles under 256"].append((rel, len(y)))
@@ -61,10 +61,6 @@ for e in m["categories"]["DRUMLOOPS"]["entries"]:
     if abs(exact - e["bars"]) > 0.26:
         bad_bars.append((e["out"], e["bars"], round(exact, 2)))
 res["bars not at the folder tempo"] = bad_bars
-dl = {"DRUMLOOPS/" + e["out"]: e for e in m["categories"]["DRUMLOOPS"]["entries"]}
-sl = m["sets"]["SLICE"]["entries"]     # set entries carry no bars: read their DRUMLOOPS entry
-res["SLICE not 1/2/4 bars"] = [e["out"] for e in sl
-                               if (dl.get(e.get("came_from") or "") or {}).get("bars") not in (1, 2, 4)]
 print(f"{render}: {len(files)} files")
 for k in sorted(res):
     v = res[k]

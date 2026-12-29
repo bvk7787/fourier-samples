@@ -102,7 +102,7 @@ def devices(value, known) -> dict:
         stem = min(names) - NAME_ROOM
         if stem < out.get("curate_config.STEM_MAX", known["curate_config.STEM_MAX"]):
             out["curate_config.STEM_MAX"] = stem
-    # the SLICE set's grid follows the device with the fewest slices (audio.max_slices), when
+    # the grid loops.csv judges a loop's slices on follows the device with the fewest slices (audio.max_slices), when
     # one takes fewer than the grid; never up
     k = "sets.SLICE_MAX"
     if slices and k in known and min(slices) < known[k]:
@@ -342,7 +342,7 @@ def size(value, known) -> dict:
     configured device's storage, and a category its pool can't fill hands its surplus to the
     others (POOL_SURPLUS); or a card size ("5GB", "800MB"): the budgets keep their proportions
     and are scaled so the master, with its derived sets, fits (AVG_FILE_MB per category,
-    SETS_SHARE for 00_KITS and 00_SLICE). Every value but "fixed" also scales to the library."""
+    SETS_SHARE for 00_KITS). Every value but "fixed" also scales to the library."""
     scale = value != "fixed"
     out: dict[str, Any] = {}
     if known["curate_config.LIBRARY_SCALE"] != scale:
