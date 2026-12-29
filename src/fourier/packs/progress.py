@@ -51,9 +51,11 @@ def _db_state(session) -> list:
 
 def fingerprint(session, categories, opts: dict) -> str:
     """What a build's output depends on, hashed. Two builds with the same fingerprint make
-    the same categories."""
+    the same categories. Stops first when the previous build or the ratings can't be read (state.check)."""
     from ..paths import clap_index_path
+    from . import state
     from .curate import _build_meta
+    state.check()
     meta = _build_meta()
     meta.pop("git_sha", None)                    # the code itself is hashed below
     meta.pop("fourier_version", None)

@@ -229,10 +229,16 @@ def tag_label(r):
 # Store
 # ---------------------------------------------------------------------------
 def load_store(path=None):
+    """The ratings, or an empty store before the first. A file that can't be read is Unreadable."""
     path = path or default_store()
     if os.path.exists(path):
-        with open(path) as f:
-            store = json.load(f)
+        try:
+            with open(path) as f:
+                store = json.load(f)
+            store.get("ratings", {}).items()
+        except (OSError, ValueError, AttributeError) as e:
+            from .state import ratings_unreadable
+            raise ratings_unreadable(path, e) from e
     else:
         store = {"version": 1}
     store.setdefault("ratings", {})

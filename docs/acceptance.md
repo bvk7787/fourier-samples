@@ -20,7 +20,7 @@ in the same pull request, with its test written first.
 | A5 | With Sononym, without Live, a build fills every category the library has sounds for and passes verify. | tests |
 | A6 | A small library gets a master in proportion to it. | tests |
 | A7 | A build that stops picks up with `--resume`, and a resumed build equals an uninterrupted one. | CI: full / An interrupted build resumes to the same result |
-| A8 | A build that fails or stops leaves the master as it was. | tests |
+| A8 | A build that fails or stops leaves the master as it was, and one that can't read the previous build, your ratings or the database stops and names it. | tests |
 | A9 | Rebuilding with nothing changed moves no file. | tests |
 | A10 | A Drop rating removes the file at the next build, and a Misfiled one moves it to the category named. | tests |
 | A11 | `fourier why <name>` says where a file landed and which rule put it there. | tests |
