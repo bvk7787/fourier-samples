@@ -19,6 +19,7 @@ change the CLI or the config).
 
 ### Added
 
+- **A folder keeps its loudness from build to build.** One sound coming or going used to shift the folder's median and change its neighbors' audio. The manifest now holds each folder's level. [Curation](docs/curation.md)
 - **One log of every answer.** `~/.fourier/answers/log.jsonl` holds each rating, misfile, hold and undo as a line that is never changed. `fourier review log` takes in the listening apps' new answers, names them, and compares the store it works out with `ratings.json`, field by field. Builds still read `ratings.json`. [Usage](docs/usage.md#listening-and-rating)
 - **`paths.pool_prepare`** in a device profile fits sounds to the device as they're rendered: only tuned subs, long recordings clipped or looped, single cycles built into wavetables. The Squid's Pool can hold every category this way. The master doesn't change. [Device profiles](docs/device-profiles.md)
 - **`fourier sync` loads your frozen sets with the render.** An export in `<renders>/<device>-sets` goes to `Fourier-Sets` beside the card folder. Files the device changed are kept, `--delete` leaves the sets alone, and an export of another version than your list or recipe is frozen to stops the sync before it copies anything. `--no-sets` leaves them out. [Usage](docs/usage.md#loading-a-device)
