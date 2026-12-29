@@ -122,14 +122,15 @@ def _fix_phase(kroot, entries, kind="oneshot", category=None):
     return n
 
 
-def _level_folder(kroot, entries, tol_db=None, rms_ceil_db=None, up=True):
+def _level_folder(kroot, entries, tol_db=None, rms_ceil_db=None, up=True, levels=None):
     """Bring a melodic folder's files within tol_db (LEVEL_TOL_DB) of its median
     short-term loudness: down freely, up only to the -1 dBFS peak ceiling (not at all with
     up=False: drum folders, DRUM_LEVEL_CATS, only turn their loudest hits down). A changed file
     is written anew (never in place: it may be a hardlink into the audio cache); its entry
     gets level_db and a fresh out_md5. The median is the folder's files but an MPC program
-    kit's riders (`rider`), which follow it, so they move no other file. Returns files
-    changed."""
+    kit's riders (`rider`), which follow it, so they move no other file. levels: {folder: the level the
+    last build used}, used in place of the median, so a file that comes or goes changes no other's
+    audio; a folder not in it is added. Returns files changed."""
     import soundfile as sf
     from ..curate_config import LEVEL_TOL_DB
     tol = LEVEL_TOL_DB if tol_db is None else tol_db
@@ -145,9 +146,12 @@ def _level_folder(kroot, entries, tol_db=None, rms_ceil_db=None, up=True):
         if np.isfinite(v):
             loud[e["out"]] = v
     ref = [v for e in entries if not e.get("rider") and (v := loud.get(e["out"])) is not None]
-    if len(ref) < 3:
-        return 0
-    med = float(np.median(ref))
+    levels, folder = {} if levels is None else levels, entries[0].get("family") if entries else None
+    if folder not in levels:
+        if len(ref) < 3:
+            return 0
+        levels[folder] = float(np.median(ref))
+    med = levels[folder]
     ceiling = _amp_from_db(PEAK_CEILING_DB)
     n = 0
     for e in entries:
