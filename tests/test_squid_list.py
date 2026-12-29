@@ -1,4 +1,5 @@
 """A bank set made from your own list of scenes (packs/squid_list.py)."""
+import os
 import re
 
 import numpy as np
@@ -277,6 +278,27 @@ def test_a_dry_run_checks_the_list_and_counts_its_scenes(mine, tmp_path, monkeyp
     r = run()
     assert r.exit_code != 0 and "boom" in r.output
     assert not mine.out.exists()
+
+
+@pytest.mark.parametrize("name", ["squid_templates.yaml", "squid_scenes.yaml"])
+@pytest.mark.parametrize("how", ["a link to nothing", "a folder", "no permission"])
+def test_a_file_of_yours_that_cannot_be_read_stops_the_render(mine, name, how):
+    """Taken for no templates at all, a broken link left the sets out of the render, and the
+    next `sync --delete` would have taken them off the stick."""
+    mine()
+    before = {p: p.read_bytes() for p in mine.out.rglob("*") if p.is_file()}
+    f = mine.dir / name
+    if how == "no permission":
+        f.chmod(0)
+        if os.access(f, os.R_OK):
+            pytest.skip("this user reads everything")
+    else:
+        f.unlink()
+        f.symlink_to(mine.dir / "gone.yaml") if how == "a link to nothing" else f.mkdir()
+    with pytest.raises(Q.TemplateError, match=re.escape(str(f))):
+        mine()
+    assert {p: p.read_bytes() for p in mine.out.rglob("*") if p.is_file()} == before      # the last one stays
+    assert Q.where_to_edit() == str(mine.dir / "squid_templates.yaml")
 
 
 def test_a_channel_the_set_leaves_unused_is_empty_and_flat(mine):

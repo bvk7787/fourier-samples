@@ -85,15 +85,28 @@ def user_templates() -> list[Path]:
 
 
 def templates_path() -> Path | None:
-    """The templates file in use: the first of yours that's there, else None (the Pool alone)."""
-    return next((p for p in user_templates() if p.is_file()), None)
+    """The templates file in use: the first of yours that's there, else None (the Pool alone).
+    TemplateError for one that's there and can't be read, a link to nothing included: a render
+    without its sets would have the next `sync --delete` take them off the stick."""
+    for p in user_templates():
+        try:
+            os.lstat(p)
+        except (FileNotFoundError, NotADirectoryError):
+            continue
+        except OSError as e:
+            raise TemplateError(f"{p}: can't be read ({e.strerror})") from None
+        if not p.is_file():
+            what = f"a link to {os.readlink(p)}, which isn't there" if p.is_symlink() else "not a file"
+            raise TemplateError(f"{p}: {what}. Put it back, or take it away for a render with no bank sets")
+        return p
+    return None
 
 
 def where_to_edit() -> str:
     """Where to change the templates, for a message: your file, or where to start one."""
-    if used := templates_path():
-        return str(used)
     mine = user_templates()
+    if used := next((p for p in mine if os.path.lexists(p)), None):
+        return str(used)
     start = f"start it as a copy of {TEMPLATES}"
     if not mine:
         return f"{USER_TEMPLATES} ({start}; it's read once FOURIER_DEVICES isn't none)"

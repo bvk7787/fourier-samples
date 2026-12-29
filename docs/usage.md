@@ -249,8 +249,8 @@ Set Scenes/Bank 1/1/B1acme_roll.wav                          a bank channel, set
   a list beside it has the scenes, a bank each, up to 99. Copy the package's
   `config/squid_templates.yaml` to start one; its top explains every key. Without one, a render
   writes the Pool alone. Like device profiles, a `squid_templates.yaml` in a `$FOURIER_DEVICES`
-  folder comes first, and `FOURIER_DEVICES=none` reads none. A mistake in either file stops the
-  render with one line naming the file and the place.
+  folder comes first, and `FOURIER_DEVICES=none` reads none. A mistake in either file, or a link to
+  one that's gone, stops the render with one line naming the file.
 
   ```yaml
   # squid_templates.yaml, below its layout and cv
