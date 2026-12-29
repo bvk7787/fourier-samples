@@ -31,7 +31,6 @@ from ..rules import pack_of
 from .families import _allocate_budget, _limit_threads, _shortlist
 from .fetch import _fetch_rows_by_id
 from .gate import _mkrec, _spread_cap
-from .notes import _stays
 
 MIN_RATED, MIN_EACH = 60, 15    # rated files a category needs, and of them 3-4s and 1-2s, before this acts
 PULL = 4.0                      # a tempo, vendor or pack counts for itself once it has about this many ratings
@@ -126,7 +125,7 @@ def seat_packs(rec, emb_n, limit, whole=()):
         if room < len(rs):
             some = [rs[p] for p in _shortlist(range(len(rs)), room, rs)] if room > 0 else []
             stay = {some[p]["id"] for p in _spread_cap(some, emb_n, room, ties=True)} if len(some) > room else {r["id"] for r in some}
-            stay |= {r["id"] for r in rs if _stays(r)}
+            stay |= {r["id"] for r in rs if r.get("incumbent")}
             out.update({r["id"]: pack for r in rs if r["id"] not in stay})
     for pack, rs in packs.items():
         if pack is None or len(rs) <= limit:

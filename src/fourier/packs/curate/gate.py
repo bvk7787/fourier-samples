@@ -604,9 +604,9 @@ class _Gate:
 
     def gone(self, before, after, reason, detail=None):
         """What is left when a share rule takes `after` of `before`: those, and the previous build's picks."""
-        if reason not in _swept(self.category) and any(_stays(d) for d in before):
+        if reason not in _swept(self.category) and any(d.get("incumbent") for d in before):
             took = {d["id"] for d in after}
-            after = [d for d in before if d["id"] in took or _stays(d)]
+            after = [d for d in before if d["id"] in took or d.get("incumbent")]
         if self.why is not None:
             kept = {d["id"] for d in after}
             for d in before:

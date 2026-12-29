@@ -34,9 +34,9 @@ def put_back(b) -> None:
     new = {i for i in at if not rec[i].get("incumbent") and not rec[i].get("pin")}
     slow = _slow_loops_due(b, at, new)
     new -= slow
-    # (where there's no room for all of them: the ones you like, then the likeliest)
-    out = sorted((i for i in home if i not in at and _stays(rec[i]) and rec[i]["clip"] == 0),
-                 key=lambda i: (not _held(rec[i]), -rec[i].get("chance", 0.0), rec[i]["path"]))
+    # (where there's no room for all of them: the ones you like, then the likeliest; one rated 2 since, only where a place is left)
+    out = sorted((i for i in home if i not in at and rec[i].get("incumbent") and rec[i]["clip"] == 0),
+                 key=lambda i: (not _held(rec[i]), not _stays(rec[i]), -rec[i].get("chance", 0.0), rec[i]["path"]))
     # (where a copy in another category left a place empty, it stays empty)
     liked = lambda k: not _rating_rank(rec[k]) or _tie(rec[k]) < 0       # noqa: E731
     gone = set(sorted(new, key=lambda k: (liked(k), rec[k].get("chance", 0.0), -(rec[k].get("even") or 0), rec[k]["path"]))[:max(0, len(at) - places)])
@@ -48,7 +48,7 @@ def put_back(b) -> None:
     back, unseated = set(), []
     for i in out:
         same = repeats[i] & (new if _held(rec[i]) else at.keys())
-        if same - new:
+        if same - new or not _stays(rec[i]) and (same or empty <= 0):
             continue
         if same:
             leave = same

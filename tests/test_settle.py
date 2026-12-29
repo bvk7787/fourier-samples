@@ -18,7 +18,7 @@ class Kicks:
     def __init__(self, mp, tmp_path):
         self.paths, _ = _kicks(mp, tmp_path, n=300)
         _cloud(mp, [])
-        self.tmp, self.said, self.gone, self.n = tmp_path, {}, set(), 0
+        self.tmp, self.said, self.gone, self.n, self.teach = tmp_path, {}, set(), 0, False
         mp.setattr("fourier.packs.curate.copies.CATEGORY_COPY_COS", 1.0)         # (_kicks' files hold one sound)
         mp.setattr(category, "hear", lambda *a, **k: None)
         pool = category._select_records
@@ -27,7 +27,8 @@ class Kicks:
             rec, fm, stats = pool(*a, **k)
             was, say = set().union(set(), *sticky._previous_families("KICKS").values()), self.said.get
             return [dict(r, incumbent=r["path"] in was, pin=say(r["path"]) == "keep", low=say(r["path"]) == "fine",
-                         level=say(r["path"]) if say(r["path"]) in ("good", "fine") else None)
+                         level=say(r["path"]) if say(r["path"]) in ("good", "fine") and not self.teach else None,
+                         lean={"good": 1, "fine": -1}.get(say(r["path"])) if self.teach else None, heard=say(r["path"]) is not None)
                     for r in rec if r["path"] not in self.gone and say(r["path"]) != "drop"], fm, stats
         mp.setattr(category, "_select_records", marked)
 
@@ -162,6 +163,17 @@ def test_a_2_stays_when_nothing_can_take_its_place(kicks):
     assert left == {low} and len(came) == 1
 
 
+def test_a_2_goes_last_whichever_kind_of_rating_and_wherever_its_place_is(kicks):
+    first = kicks.build()
+    low = set(sorted(folders(first))[:4])
+    kicks.teach, kicks.said = True, dict.fromkeys(low, "fine")          # (a 2 that only teaches, as the listening apps give)
+    left, came = change(first, kicks.build(first))
+    assert left == low and len(came) == 4
+    kicks.gone = set(kicks.paths) - set(folders(first)) - came | set(sorted(came)[:3])
+    left, came = change(first, kicks.build(first))
+    assert len(left) == len(came) == 1 and left <= low
+
+
 def test_a_moved_library_folder_keeps_its_picks(kicks):
     first = kicks.build()
     was = [dict(e, src="/old" + e["src"]) for e in first]
@@ -258,11 +270,11 @@ def test_a_share_rule_touches_an_old_pick_only_in_a_sweep(monkeypatch):
         g = SimpleNamespace(category="SYNTH", rec=list(rec), stats={}, why={})
         listen._leave_out(g, {i: (rule, None) for i in range(3)})
         capped = gate._Gate.gone(g, rec, rec[3:], rule)
-        assert capped == g.rec if rule in sticky.SHARES else len(capped) == 2
+        assert capped == g.rec if rule in sticky.SHARES else len(capped) == 3
         return [d["id"] for d in g.rec]
-    assert left("static") == [0, 3] and left("sounds_like") == [3]
+    assert left("static") == [0, 1, 3] and left("sounds_like") == [3]      # (one rated 2 since stays in the pool: nothing may replace it)
     monkeypatch.setenv("FOURIER_SWEEP", "SYNTH:static, PADS:less_sure")
-    assert left("static") == [3] and left("less_sure") == [0, 3]
+    assert left("static") == [3] and left("less_sure") == [0, 1, 3]
     for wrong in ("SYNHT:static", "SYNTH:sounds_like", "SYNTH"):
         monkeypatch.setenv("FOURIER_SWEEP", wrong)
         with pytest.raises(ValueError, match="FOURIER_SWEEP"):

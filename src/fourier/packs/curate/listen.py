@@ -278,7 +278,7 @@ def listen(g) -> None:
 
 
 def _leave_out(g, out) -> None:
-    sits, swept = {d["id"] for d in g.rec if _stays(d)}, _swept(g.category)
+    sits, swept = {d["id"] for d in g.rec if d.get("incumbent")}, _swept(g.category)
     out = {i: why for i, why in out.items() if i not in sits or why[0] not in SHARES or why[0] in swept}
     if not out:
         return
