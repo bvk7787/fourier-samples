@@ -431,7 +431,7 @@ def test_no_threes_or_twos_pick_what_they_did():
 def test_a_rating_covers_the_files_other_editions(monkeypatch):
     wav, aif = "/x/Acme/Drums/117/Qzv_Brk_7_117.wav", "/x/Acme/Drums/117/Qzv_Brk_7_117.aif"
     monkeypatch.setattr(R, "levels", lambda store_path=None: {wav: "good"})
-    monkeypatch.setattr(curate_reach, "_rated_facts", lambda rated: ({wav: ("h1", 4.0)}, {}, {}))
+    monkeypatch.setattr(curate_reach, "_rated_facts", lambda rated, sets=True: ({wav: ("h1", 4.0)}, {}, {}))
     monkeypatch.setattr("fourier.db.session.db_exists", lambda *a: True)
     level = curate_reach._levels()
     assert I.edition_key(wav) == I.edition_key(aif)
