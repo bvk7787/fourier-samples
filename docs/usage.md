@@ -83,14 +83,14 @@ library again (as long as a first build).
 ## Trying a change first
 
 ```bash
-fourier trial more-breaks --set tempo=90-180
+fourier trial more-slow-loops --set SLOW_LOOP_SHARE=0.2
 ```
 
-This copies your home and master to `~/.fourier-trials/more-breaks`, builds there and prints a report. Your own files
+This copies your home and master to `~/.fourier-trials/more-slow-loops`, builds there and prints a report. Your own files
 are only read. On a Mac (APFS) the copies take no space until something in them changes; elsewhere they take as much as the originals.
 
-- `--set NAME=VALUE` tries a knob or a library rule, and can be given more than once. `--overlay FILE` tries an edited
-  copy of your overlay. With neither, the trial shows what your next build would do with your new samples and answers.
+- `--set NAME=VALUE` tries a library rule in place of your value for it, and can be given more than once.
+  `--overlay FILE` tries an edited copy of your overlay. With neither, the trial shows what your next build would do with your new samples and answers.
 - **The report** compares the trial with your master, and with your last release if that's another version. It lists:
   - the sounds you rated 4 or 3, moved or hold that left. The command exits 1 when your master loses one.
   - the answers that weren't used, and why.

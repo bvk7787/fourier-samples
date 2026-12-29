@@ -77,14 +77,14 @@ def test_an_answer_from_the_apps_that_the_ratings_lack_is_named():
 
 
 def test_a_setting_goes_in_the_trials_config_and_every_output_is_its_own(tmp_path):
-    doc = {"library": ["~/Säm\"ples"], "output": {"master": "/mine"}, "advanced": {"curate_config.VENDOR_MAX_SHARE": 0.4}, "sources": {"home": {"a b": "PADS"}}}
-    new = T._with(doc, ["tempo=90-170", "VENDOR_MAX_SHARE=0.3", "NEVER_PICK=['a', 'b']"])
+    doc = {"library": ["~/Säm\"ples"], "output": {"master": "/mine"}, "advanced": {"curate_config.SLOW_LOOP_SHARE": 0.4, "PACK_HOME": {"a b": "PADS"}}}
+    new = T._with(doc, ["SLOW_LOOP_SHARE=0.3", "PACK_MOST=[['a', 9]]", "NEVER_PICK=a|b c"])
     got = tomllib.loads(T._write_config(tmp_path, new, None).read_text())
-    assert got["library"] == doc["library"] and got["sources"] == doc["sources"] and got["tempo"] == "90-170"
-    assert got["advanced"] == {"VENDOR_MAX_SHARE": 0.3, "NEVER_PICK": ["a", "b"]}
+    assert got["library"] == doc["library"]
+    assert got["advanced"] == {"PACK_HOME": {"a b": "PADS"}, "SLOW_LOOP_SHARE": 0.3, "PACK_MOST": [["a", 9]], "NEVER_PICK": "a|b c"}
     assert {str(Path(p).parent) for p in got["output"].values()} == {str(tmp_path)} and len(got["output"]) == 3
-    assert doc["advanced"] == {"curate_config.VENDOR_MAX_SHARE": 0.4}
-    for wrong in ("tempo", "NOT_A_SETTING=1", "output=1"):
+    assert "PACK_MOST" not in doc["advanced"]
+    for wrong in ("SLOW_LOOP_SHARE", "NOT_A_SETTING=1", "output=1"):
         with pytest.raises(ConfigError):
             T._with(doc, [wrong])
 
@@ -153,13 +153,13 @@ def test_a_trial_reports_what_a_build_would_change_and_changes_nothing(tmp_path)
         return {p: p.read_bytes() for d in ("home", "master", "library", "publish") for p in (demo / d).rglob("*")
                 if p.is_file() and p.suffix not in (".db-shm", ".db-wal")}
     before = look()
-    out = fourier("trial", "one", "--set", 'CATEGORIES_OFF=["WAVES"]', "--set", "SLOW_LOOP_SHARE=0.0", "--set", "tempo=85-180", code=1)
+    out = fourier("trial", "one", "--set", "NEVER_PICK=Single Cycle", "--set", "PIANO_PACKS=no such pack", "--set", "SLOW_LOOP_SHARE=0.0", code=1)
     assert look() == before
     at = demo / "home-trials/one"
     assert f"Likes lost from your master: 1\n\n- WAVES: {pick['WAVES']}: you rated it 3" in out
-    assert '`CATEGORIES_OFF=["WAVES"]` changes 12 sounds.' in out
-    assert "`SLOW_LOOP_SHARE=0.0` did nothing: the build is the same without it." in out
-    assert "`tempo=85-180` did nothing: your settings come out the same without it." in out
+    assert "`NEVER_PICK=Single Cycle` changes 12 sounds." in out
+    assert "`PIANO_PACKS=no such pack` did nothing: the build is the same without it." in out
+    assert "`SLOW_LOOP_SHARE=0.0` did nothing: your settings come out the same without it." in out
     assert "is release v1" in out and "## Answers not used\n\nNone." in out
     assert "Out: 12 decided, 1 " in out and "In: 1 misfiled." in out and "no reason" not in out
     page = (at / "report.md").read_text()

@@ -45,7 +45,7 @@ Sound = tuple | str         # one sound, whichever of its byte copies: (hash, si
 
 @main.command("trial", short_help="Try a build on a copy of your home, and see what it would change.")
 @click.argument("name")
-@click.option("--set", "sets", multiple=True, metavar="NAME=VALUE", help="A setting to try, as fourier.toml has it (repeatable)")
+@click.option("--set", "sets", multiple=True, metavar="NAME=VALUE", help="A library rule to try, in place of your value for it (repeatable)")
 @click.option("--overlay", type=click.Path(exists=True, dir_okay=False), help="An edited copy of your overlay to try")
 @click.option("--jobs", "-j", default=1, show_default=True, help="As for `fourier build`")
 @click.option("--no-scan", is_flag=True, help="As for `fourier build`: from the database as it is")
@@ -56,7 +56,7 @@ def trial(ctx, name, sets, overlay, jobs, no_scan):
     setting you change costs one more build, without it. Nothing of yours changes. Exits 1 when a like was lost.
 
     \b
-      fourier trial louder-breaks --set tempo=90-180
+      fourier trial more-slow-loops --set SLOW_LOOP_SHARE=0.2
       fourier trial new-rules --overlay ~/edited-library.yaml
     """
     from ..settings import write_resolved
@@ -263,27 +263,22 @@ def _config(ctx) -> tuple[dict, str | None]:
 
 
 def _with(doc, sets) -> dict:
-    """doc with these NAME=VALUE settings: a knob, or a library rule under [advanced], where it beats the overlay's."""
-    from ..knobs import KNOBS
+    """doc with these NAME=VALUE library rules under [advanced], where they beat the overlay's."""
     from ..layers import qualify
     from ..settings import ConfigError
     out = {**doc, "advanced": dict(doc.get("advanced") or {})}
     for item in sets:
         name, eq, text = item.partition("=")
-        name = name.strip()
         if not eq:
             raise ConfigError(f"--set {item}: expected NAME=VALUE")
         try:
             value = tomllib.loads(f"v = {text}")["v"]
-        except tomllib.TOMLDecodeError:         # (tempo=85-180: quotes in a shell are easy to lose)
+        except tomllib.TOMLDecodeError:         # (a regex without its quotes, which a shell takes off)
             value = text.strip()
-        if name in KNOBS:
-            out[name] = value
-        else:
-            key = qualify(name)
-            for k in (key, key.partition(".")[2]):
-                out["advanced"].pop(k, None)
-            out["advanced"][key.partition(".")[2]] = value
+        key = qualify(name.strip())
+        for k in (key, key.partition(".")[2]):
+            out["advanced"].pop(k, None)
+        out["advanced"][key.partition(".")[2]] = value
     return out
 
 
