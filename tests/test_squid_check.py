@@ -385,7 +385,7 @@ def test_a_render_and_what_it_says_about_the_export(tmp_path):
     this list."""
     from fourier.packs import render as R
 
-    from .squid_sets import write_sets
+    from .squid_sets import NAMES, write_sets
     from .test_squid_device import _dev, _master
     R.render_master_to_device(_master(tmp_path / "master"), _dev(), tmp_path / "out",
                               log=lambda *_: None)
@@ -402,8 +402,7 @@ def test_a_render_and_what_it_says_about_the_export(tmp_path):
     brk, scene = r.sets[1].banks[0], r.sets[2].banks[0]
     assert brk.name == "Brk 01"                     # its unused channels are flat Chan-00x files
     assert [c.via for c in brk.channels] == ["folder"] * 2 + ["fallback"] * 6
-    assert [c.shown for c in scene.channels] == ["B1break_", "B2break_", "S3snare_", "H4hat_a.",
-                                                 "K5kick_a", "V6shout_", "X7long_p", "T8lead_1"]
+    assert [c.shown for c in scene.channels] == [f"{NAMES[ch]}.wav"[:8] for ch in range(1, 9)]
     pool = next(w for w in r.wavs if w.path == "Pool/Fourier/08_DRUMLOOPS/120-125bpm/break_01.wav")
     bank = next(w for w in r.wavs if w.path == "Set F-Brk/Bank 1/1/B1break_01.wav")
     assert (pool.cue_source, bank.cue_source) == ("markers", "busy")

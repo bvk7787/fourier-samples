@@ -55,6 +55,6 @@ layout:
 cv:
   1: {to: [1], cue_set: 99}                             # break 1's slice
   2: {to: [2], cue_set: 99}                             # break 2's slice
-  4: {to: [1, 2], bits: 30, rate: 30, decay: 40}        # crunches and shortens the breaks
+  4: {to: [1, 2], bits: 30, rate: 30, decay: 40}        # crunches and shortens 1 and 2
 
 Scenes: {set: Scenes, list: squid_scenes.yaml, channels: [1, 2, 3, 4, 5, 6, 7, 8]}
