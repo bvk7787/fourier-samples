@@ -8,11 +8,11 @@ embeds the samples; curation compares them with its text prompts.
 The index is cached at ~/.fourier/clap_index.npz as a dense (N, 512) float32 matrix and
 the matching ID array.
 
-Optional dependency group [clap] (`fourier setup` installs it; in a checkout of the source: uv sync --extra clap)
+Optional dependency group [clap] (the README's install command has it; in a checkout: uv sync --extra clap)
   - transformers>=4.40
   - torch>=2.2
 
-Only `fourier setup` downloads the model (cli/setup.download_clap_model). Everything else
+Only the README's command downloads the model. Everything here
 loads it from the Hugging Face cache with the Hub offline, or stops with ClapModelMissing.
 """
 
@@ -67,7 +67,7 @@ def hf_hub_cache() -> Path:
 
 def cached_snapshot() -> Path | None:
     """The pinned revision's folder in the Hugging Face cache, when what loading the model and
-    its processor reads is there (`fourier setup` downloads it)."""
+    its processor reads is there."""
     snap = (hf_hub_cache() / ("models--" + CLAP_MODEL_ID.replace("/", "--")) / "snapshots"
             / CLAP_REVISION)
     have = lambda *names: any((snap / n).is_file() for n in names)
@@ -97,12 +97,12 @@ def _quiet_transformers() -> None:
         pass
 
 
-MODEL_MISSING = ("the CLAP model isn't downloaded: run `fourier setup`, which downloads it "
+MODEL_MISSING = ("the CLAP model isn't downloaded: the README has the command "
                  "(about 600 MB, once)")
 
 
 class ClapModelMissing(RuntimeError):
-    """The pinned CLAP model isn't in the Hugging Face cache. Only `fourier setup` downloads
+    """The pinned CLAP model isn't in the Hugging Face cache. Only the README's command downloads
     it, so whatever needed the model stops with this one line."""
 
     def __init__(self, msg: str = MODEL_MISSING):
@@ -114,7 +114,7 @@ def _load_model_and_processor():
     """Load the CLAP model + processor once and cache in process memory, from the pinned
     revision's folder in the Hugging Face cache with the Hub offline (HF_HUB_OFFLINE), so a
     load makes no network request at all. Raises ClapModelMissing when it isn't downloaded:
-    only `fourier setup` downloads it (the network only when you say yes there)."""
+    this never downloads it."""
     quiet_hub()
     snap = cached_snapshot()
     if snap is None:
@@ -125,7 +125,7 @@ def _load_model_and_processor():
         from transformers import ClapModel, ClapProcessor  # type: ignore
     except ImportError as exc:
         raise ImportError(
-            "CLAP needs PyTorch and Transformers (the [clap] extra): `fourier setup` installs them"
+            "CLAP needs PyTorch and Transformers (the [clap] extra): the README has the command"
         ) from exc
     _quiet_transformers()
 
@@ -135,8 +135,8 @@ def _load_model_and_processor():
         processor = ClapProcessor.from_pretrained(str(snap), local_files_only=True)
         model = ClapModel.from_pretrained(str(snap), local_files_only=True)
     except OSError as e:
-        raise OSError(f"the CLAP model in {snap} doesn't load ({e}): run `fourier setup` to "
-                      f"download it again") from e
+        raise OSError(f"the CLAP model in {snap} doesn't load ({e}): download it again "
+                      f"(the README has the command)") from e
     model.eval()
 
     # a GPU (MPS or CUDA) when available, else the CPU

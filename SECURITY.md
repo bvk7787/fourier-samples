@@ -20,12 +20,7 @@ no listening port and sends no telemetry. It reads your sample library and write
 - the device card you name to `fourier sync`;
 - scratch folders in the system's temp folder, removed when the command ends.
 
-It uses the network only for:
-
-- `fourier setup` installing PyTorch and Transformers when you say yes (from PyPI, or PyTorch's
-  own index for a CPU-only build);
-- `fourier setup` downloading the CLAP model from Hugging Face once, pinned to one revision,
-  when you say yes (nothing else downloads it).
+It never uses the network: you install PyTorch, Transformers and the CLAP model yourself.
 
 Issues worth reporting privately include:
 

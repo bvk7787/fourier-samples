@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import logging
 import os
-import shlex
 import shutil
 import sys
 import tempfile
@@ -85,15 +84,14 @@ def say_plain(message, **kw) -> None:
 
 def config_fix(err: str, config_path: str | None = None) -> str | None:
     """What to run for a config error: for a config that --config (config_path) or
-    $FOURIER_CONFIG names and isn't there, the setup that writes it; for an error in a
+    $FOURIER_CONFIG names and isn't there, where to see one; for an error in a
     fourier.toml that's there, `fourier config edit`."""
     from .. import layers
     from ..settings import ConfigError
     try:
         layers.find_config(config_path)
     except ConfigError:              # named, and not there: nothing to edit yet
-        return (f"`fourier --config {shlex.quote(config_path)} setup` writes it." if config_path
-                else "`fourier setup` writes it.")
+        return "Write it first: the README shows one."
     return "`fourier config edit` opens it to fix." if ".toml" in err else None
 
 
@@ -240,15 +238,13 @@ def _help_asked(ctx) -> bool:
 SELF_CONTAINED = ("demo",)
 # commands that read only the paths they're given: no home, config or database at all
 STANDALONE = (("tools", "squid-check"),)
-# commands that write the config: nothing to resolve yet (setup resolves it once written)
-WRITES_CONFIG = ("setup",)
 # commands that still run with a config that doesn't load (each says so where it matters):
 # `config edit` is how it gets fixed, `open config` shows it
 CONFIG_ERROR_OK = ("config", "open", "doctor")
 
 # `fourier --help` lists the commands in these sections, in this order
 SECTIONS = (
-    ("Get started", ("setup", "demo", "doctor")),
+    ("Get started", ("demo", "doctor")),
     ("Build and load", ("build", "render", "sync", "sets")),
     ("Releases", ("publish", "releases")),
     ("Look inside", ("open", "why", "verify", "diff")),
@@ -286,7 +282,7 @@ def stopped_by_user() -> None:
 def user_errors() -> tuple:
     """The errors that mean a setting or a file of the user's is wrong (a config, a device
     profile, a provider named there, a device lock, the Squid's bank set templates) or that
-    something setup provides is missing (the CLAP model): each says what and where, so it ends
+    the CLAP model isn't downloaded: each says what and where, so it ends
     in its own message, with no bug report."""
     from ..analysis.clap_features import ClapModelMissing
     from ..db.migrations import OlderHomeError
@@ -431,7 +427,7 @@ class SectionedGroup(click.Group):
 def main(ctx, db, config_path, verbose):
     """Fourier Samples: curate a sample library into device-ready folders for hardware samplers.
 
-    New here? `fourier demo` tries it on a generated library, and `fourier setup` sets it up
+    New here? `fourier demo` tries it on a generated library, and the README sets it up
     for yours. Each command's --help says more.
     """
     logging.basicConfig(
@@ -453,8 +449,7 @@ def main(ctx, db, config_path, verbose):
                           f"config: --db and --config are ignored[/yellow]")
         return
     _check_home()
-    if ctx.invoked_subcommand not in WRITES_CONFIG:
-        _resolve_config(ctx, config_path)
+    _resolve_config(ctx, config_path)
     ctx.obj["config_args"] = (config_path,)
     from ..db.session import db_exists, use_db
     use_db(db)                # opened on first use: --help and doctor leave no database behind

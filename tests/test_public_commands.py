@@ -13,7 +13,7 @@ from fourier.cli import enrich as E
 from fourier.cli import ingest as I
 from fourier.cli import releases as R
 
-TOP = {"setup", "demo", "doctor", "build", "render", "sync", "sets", "publish", "releases", "open", "why", "verify",
+TOP = {"demo", "doctor", "build", "render", "sync", "sets", "publish", "releases", "open", "why", "verify",
        "diff", "config", "devices", "review", "tools"}
 SUBGROUPS = {
     "sets": {"list", "check", "freeze", "update", "export"},
@@ -22,7 +22,7 @@ SUBGROUPS = {
     "devices": {"list", "show"},
     "review": {"rate", "import", "ratings", "score", "queue", "misfiles", "unpin", "hold"},
 }
-REMOVED = ("init", "plan", "scan", "analyze", "pack", "import", "enrich", "db", "library",
+REMOVED = ("setup", "init", "plan", "scan", "analyze", "pack", "import", "enrich", "db", "library",
            "categories", "play", "search")
 
 
@@ -260,11 +260,11 @@ def test_build_without_the_clap_model_stops_before_scanning(stages, monkeypatch,
     monkeypatch.setattr(E, "clap_extra_missing", lambda: True)
     r = _build(tmp_path, "--all")
     assert r.exit_code == 1 and stages == [], r.output
-    assert "run `fourier setup`" in " ".join(r.output.split())
+    assert "the README has the command" in " ".join(r.output.split())
 
 
 def test_build_counts_what_it_analyzes(stages, monkeypatch, tmp_path):
-    from fourier.cli import setup as S
+    from fourier.cli import doctor as S
     monkeypatch.setattr(S, "pending_analysis", lambda session=None: {"derived": 1200, "librosa": 1200,
                                                                       "clap": 1200})
     r = _build(tmp_path, "--all")

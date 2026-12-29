@@ -15,9 +15,9 @@ renamed.** [Usage](usage.md) is the reference for everything after this page, an
 |---|---|
 | **A Mac with Apple Silicon** | That's what it's tested on. Intel Macs are untested. |
 | **Sononym** (paid) | Fourier reads Sononym's analysis of your samples (step 4). |
-| **Free disk space** | About 25 GB for the full set from a large library, about 5 GB for the starter set. |
+| **Free disk space** | About 25 GB for the full set from a large library, less for a small one. |
 | **An internet connection** for setup | PyTorch and Transformers (about 1 GB installed) and the CLAP model (about 600 MB), once. After that it works offline. |
-| **Time** | 10 to 20 minutes to set up. The first build takes hours on a large library; setup's check says roughly how long. |
+| **Time** | 10 to 20 minutes to set up. The first build takes hours on a large library; `fourier doctor` says roughly how long. |
 | **Your samples on this Mac** | On its own disk or an external drive. In iCloud Drive, right-click the folder and choose **Keep Downloaded** first. |
 
 ## 1. Open Terminal
@@ -54,27 +54,9 @@ and the M8, all inside a new `fourier-demo` folder in your home folder. It takes
 ## 4. Set it up for your samples
 
 Open Sononym, add your sample folder as a library and wait until it has analyzed every file.
-Then:
-
-```bash
-fourier setup
-```
-
-Pressing **Return** takes the suggested answer in `[brackets]`. Setup asks for:
-
-- **Your samples.** Drag your sample folder from Finder into Terminal and press Return. Setup
-  looks for Sononym's database, `sononym.db`, in that folder, and asks you to drag it in if it
-  isn't there.
-- **Devices.** Type the number next to your sampler; for both, separate the numbers with a comma.
-- **How big a set.** `starter` (about 1,500 sounds, 1 GB, quick to load), `standard` (about
-  4,500, 3 GB) or `full` (about 11,500, 7 GB). Starting small is fine.
-
-It saves the answers to `~/.config/fourier/fourier.toml`, then offers to install CLAP, which
-listens to each sample so Fourier can sort a sound even when its name says nothing. Say yes:
-PyTorch and Transformers take about 1 GB installed, and the model about 600 MB. Only setup
-downloads them; if you say no, the first build stops and asks you to run setup again. Last comes the
-check: each line is **OK**, **WARN** (worth a look), **NEXT** (the first build does it),
-**FAIL** (would stop a build, with what to do) or **INFO**.
+Then follow [Your library](../README.md#your-library) in the README, and run `fourier doctor`:
+each line is **OK**, **WARN** (worth a look), **NEXT** (the first build does it), **FAIL** (would
+stop a build, with what to do) or **INFO**.
 
 ## 5. The first build
 

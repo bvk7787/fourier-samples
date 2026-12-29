@@ -264,8 +264,8 @@ def test_the_process_steps_start_one_worker_per_cpu(db, monkeypatch):
 
 def _no_counts(monkeypatch):
     """No database behind the analysis's sample counts."""
-    import fourier.cli.setup as setup
-    monkeypatch.setattr(setup, "pending_analysis", lambda *a, **k: {})
+    import fourier.cli.doctor as D
+    monkeypatch.setattr(D, "pending_analysis", lambda *a, **k: {})
 
 
 class _Ctx:

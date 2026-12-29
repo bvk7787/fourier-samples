@@ -54,7 +54,7 @@ WORKER_CAPS = {"librosa": 4, "quality": 4, "events": 6, "own": 6}
 def _workers(n, cap: int, jobs=None) -> int:
     """A step's worker count: n when given (--workers), else one per CPU, at most cap. A
     build's -j (jobs) can raise that up to cap and never lowers it: -j counts category
-    workers, and setup passes one fewer than the CPUs."""
+    workers."""
     if n:
         return max(1, n)
     return max(1, min(cap, max(os.cpu_count() or 1, jobs or 0)))
@@ -172,7 +172,7 @@ def _keep_on_stop(save, step: str):
 
 
 # where to get the CLAP model (the [clap] extra: torch and transformers, then the model)
-CLAP_INSTALL = "`fourier setup` installs it"
+CLAP_INSTALL = "the README has the command"
 
 
 def clap_extra_missing() -> bool:
@@ -185,7 +185,7 @@ def clap_extra_missing() -> bool:
 
 
 def clap_model_missing() -> bool:
-    """True when the pinned CLAP model isn't downloaded yet (only `fourier setup` downloads
+    """True when the pinned CLAP model isn't downloaded yet (the README's command downloads
     it). A stand-in encoder (tests) needs none."""
     from ..analysis import clap_features as CF
     if getattr(CF.embed_audio_file, "__module__", CF.__name__) != CF.__name__:
@@ -227,8 +227,8 @@ def model_stop(scanning: bool = True) -> str | None:
     if not clap_model_missing():
         return None
     why = model_need(scanning)
-    return (f"The CLAP model isn't downloaded, and this build needs it ({why}): run `fourier "
-            f"setup`, which downloads it (about 600 MB, once).") if why else None
+    return (f"The CLAP model isn't downloaded, and this build needs it ({why}): the README has "
+            f"the command (about 600 MB, once).") if why else None
 
 
 def _candidates(session, Sample, SononymMeta, category_filter=None):
@@ -644,13 +644,13 @@ def enrich_clap(limit, category_filter, workers, force, build_index_flag):
     """
     Compute Tier 3 CLAP audio embeddings.
 
-    Loads laion/clap-htsat-unfused offline, from where `fourier setup` downloaded it; without
+    Loads laion/clap-htsat-unfused offline, from where it was downloaded; without
     it the step is skipped, as without the [clap] extra. Encodes each audio file into a
     512-dim embedding stored as a BLOB in the database.
 
     With --build-index it then writes the CLAP index builds read.
 
-    Runs in `fourier tools analyze` (--only clap). Needs the CLAP model (`fourier setup`
+    Runs in `fourier tools analyze` (--only clap). Needs the CLAP model (the README's command
     installs it).
     """
     from rich.progress import BarColumn, Progress, TaskProgressColumn, TextColumn, TimeRemainingColumn
@@ -683,12 +683,12 @@ def enrich_clap(limit, category_filter, workers, force, build_index_flag):
                           markup=False, highlight=False)
             return
 
-        if clap_model_missing():         # only `fourier setup` downloads it
+        if clap_model_missing():         # never downloaded here
             from .. import platforms
             n = sum(1 for s in samples if not (s.path and platforms.cloud_only(s.path)))
             if n:
                 console.print(f"clap: skipped: {n:,} new sample{'s' if n != 1 else ''} won't get "
-                              f"CLAP readings until `fourier setup` installs the model (about "
+                              f"CLAP readings until you download the model (about "
                               f"600 MB, once).", style="yellow", markup=False, highlight=False)
             return
 
