@@ -73,7 +73,7 @@ def test_unreadable_sidecar_does_not_clear_ratings(tmp_path):
     with open(p, "w") as fh:
         fh.write(txt[: len(txt) // 2])
     s = harvest(m, store, log=QUIET)
-    assert s["cleared"] == 0
+    assert s["untagged"] == 0
     assert load_store(store)["ratings"].get(SD_SRC, {}).get("verdict") == "keep"
 
 

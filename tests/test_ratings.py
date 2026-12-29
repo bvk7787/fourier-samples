@@ -68,7 +68,7 @@ def test_read_folder_tags(tmp_path):
     assert read_folder_tags(m) == {os.path.join("KICKS", "808-sub", "BD 808.wav"): ["Fourier|Keep"]}
 
 
-def test_harvest_lifecycle_untag_clears_rebuild_does_not(tmp_path):
+def test_harvest_lifecycle_neither_an_untag_nor_a_rebuild_clears(tmp_path):
     store = str(tmp_path / "ratings.json")
     m = _master(tmp_path / "m", "t1", ENTRIES, {
         ("KICKS", "808-sub"): [("BD 808.wav", ["Fourier|Keep"])],
@@ -79,16 +79,16 @@ def test_harvest_lifecycle_untag_clears_rebuild_does_not(tmp_path):
     assert R["/lib/SampleLibrary/A/BD 808.wav"]["verdict"] == "keep"
     assert R["/lib/SampleLibrary/A/SD 1.wav"]["category"] == "SNARES"
 
-    # untag the snare in Live (same master) -> cleared
+    # the snare's tag is gone (same master): untagged in Live or a lost sidecar, the rating stays
     os.remove(os.path.join(m, "SNARES", "crack", "Ableton Folder Info", "a.xmp"))
-    s = harvest(m, store, log=lambda x: None)
-    assert s["cleared"] == 1
-    assert "/lib/SampleLibrary/A/SD 1.wav" not in load_store(store)["ratings"]
+    said = []
+    assert harvest(m, store, log=said.append)["untagged"] == 1
+    assert load_store(store)["ratings"] == R and "1 rated file(s) have lost their tag" in said[-1]
 
     # rebuild: new master, no sidecars -> the kick keeps its rating
     m2 = _master(tmp_path / "m2", "t2", ENTRIES)
     s = harvest(m2, store, log=lambda x: None)
-    assert s["cleared"] == 0
+    assert s["untagged"] == 0
     assert load_store(store)["ratings"]["/lib/SampleLibrary/A/BD 808.wav"]["verdict"] == "keep"
 
 
@@ -128,7 +128,7 @@ def test_apply_tags_restores_rating_after_rebuild(tmp_path):
     assert os.path.exists(os.path.join(m2, "KICKS", "808-sub", "Ableton Folder Info", LIVE_USER_XMP))
     assert read_folder_tags(m2) == {BD_REL: ["Fourier|Keep"]}
     assert apply_tags(m2, store, log=lambda x: None)["folders_written"] == 0   # idempotent
-    # harvesting the rebuilt master adopts it, so untagging there now clears
+    # harvesting the rebuilt master adopts it
     harvest(m2, store, log=lambda x: None)
     assert load_store(store)["ratings"][BD_SRC]["master"] == "t2"
 
@@ -406,4 +406,4 @@ def test_harvest_and_write_back_say_only_what_happened(tmp_path):
                 {("KICKS", "808-sub"): [("BD 808.wav", ["Fourier|Keep"])]})
     harvest(m, store, log=said.append)
     assert len(said) == 1 and said[0].startswith("ratings: +1 new; 1 rated in "), said
-    assert "Favorites" not in said[0] and "colored" not in said[0] and "cleared" not in said[0]
+    assert "Favorites" not in said[0] and "colored" not in said[0] and "lost" not in said[0]
