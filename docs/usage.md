@@ -633,7 +633,7 @@ doctor`'s output, or open an issue with the build log.
 | What you see | Why, and what to do |
 |--------------|---------------------|
 | A sample is in the wrong place | `fourier why "<part of its name>"` says which rule put it there. Rate it Misfiled and the next build moves it. |
-| My loops are in the wrong tempo folder | A loop's tempo comes from its name or a folder that states one, then Sononym, then Fourier's own reading, folded into your `tempo` range. Set `tempo` to the range you play. |
+| My loops are in the wrong tempo folder | A loop's tempo comes from its name or a folder that states one, then Sononym, then Fourier's own reading, folded by octaves to between 90 and 180 BPM. Put the tempo in the file's or folder's name (`86bpm`) and it's filed there. |
 | My 8-bar loops are missing | Drum loops are at most 16 s (8 bars at 120 BPM). |
 | My lo-fi or trap loops are missing | Drums under a chord read as tonal ("too harmonic"), and trap, dubstep and future bass folders stay out of the drum loops by design. |
 | My bass is called C but was an F | Tonal one-shots are tuned to C and renamed for the note they now play. |
