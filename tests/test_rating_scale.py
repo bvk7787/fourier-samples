@@ -516,3 +516,17 @@ def test_the_gate_marks_the_pool_with_your_threes_and_twos(monkeypatch):
         g.rec = [dict(path=f"/l/{x}.wav", fhash=x, dur=1.0) for x in "abcd"]
         gate._settle_pool(g)
         assert [(r["level"], r["incumbent"]) for r in g.rec] == want
+
+
+def test_a_held_sound_isnt_marked_down_for_another_key_of_its_patch(monkeypatch):
+    from fourier.packs import ratings
+    from fourier.packs.curate import gate
+    monkeypatch.setattr(gate, "_previous_families", lambda c: {})
+    monkeypatch.setattr(gate, "_patch_leans", lambda rec, c: {d["path"]: -1 for d in rec if not d["lean"]})
+    monkeypatch.setattr(gate, "_leans", lambda: lambda p, h, s: -1 if p == "/l/c.wav" else None)
+    monkeypatch.setattr(ratings, "agreed", lambda: {"/l/b.wav", "/l/c.wav"})
+    g = gate._Gate.__new__(gate._Gate)
+    g.category, g.stats, g.held, g.floor, g.rows, g.kit_long = "SYNTH", {}, [], 0, [], None
+    g.rec = [dict(path=f"/l/{x}.wav", fhash=x, dur=1.0) for x in "abc"]
+    gate._settle_pool(g)
+    assert [r["lean"] for r in g.rec] == [-1, None, -1]         # (its own 2 still counts)

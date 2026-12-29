@@ -764,3 +764,15 @@ def test_a_build_leaves_a_bell_untuned_and_the_manifest_says_so(tmp_path, monkey
     bells = {e["src"] for e in entries if e["src"].endswith("8.wav")}
     assert bells and {e["src"] for e in entries if e.get("no_one_pitch")} == bells
     assert {e.get("retune") for e in entries if e["src"] in bells} == {None} and {e.get("retune") for e in entries} == {None, -2.0}
+
+
+@pytest.mark.parametrize("name, value, says", [("CLASSIC_BREAK_TEMPOS", (130, 110), "slowest first"), ("CLASSIC_BREAK_TEMPOS", ("fast",), "tempos in BPM"),
+                                               ("INSTRUMENT_NAMED_EXTRA", {"ZORBL"}, "no category ZORBL")])
+def test_a_folder_rule_that_cant_work_stops_at_the_config(tmp_path, name, value, says):
+    import subprocess
+    import sys
+    from fourier import settings
+    settings.write_resolved(tmp_path / "r.json", {f"curate_config.{name}": value})
+    r = subprocess.run([sys.executable, "-c", "import fourier.packs.curate_config"], capture_output=True, text=True,
+                       env={**os.environ, settings.ENV: str(tmp_path / "r.json")})
+    assert r.returncode and name in r.stderr and says in r.stderr

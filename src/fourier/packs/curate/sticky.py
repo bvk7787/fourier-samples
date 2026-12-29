@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import re
+import unicodedata
 from collections import defaultdict
 
 import numpy as np
@@ -19,7 +20,7 @@ from ...places import library_rel
 from ...devices.exporter import canonical_stem
 from .. import manifests
 
-from .families import _GENRE_RX, _INST_RX, genre_evidence
+from .families import _GENRE_RX, _backed, genre_evidence
 
 
 _PREV_FAMS: dict = {}
@@ -212,6 +213,17 @@ def _naming_order(picks, rec, prev_names):
     return sorted(picks, key=key)
 
 
+def _spelled_right(stem):
+    """A name an unzip read under the wrong code page (its UTF-8 bytes shown as cp437), as it
+    was meant; any other name as it is."""
+    if stem.isascii():
+        return stem
+    try:
+        return " ".join(unicodedata.normalize("NFC", stem).encode("cp437").decode("utf-8").split())
+    except UnicodeError:
+        return stem
+
+
 def _choose_outname(stem, taken, prev_name=None, limit=None):
     """A file's name in its folder (`taken`: the names already there, lowercased; APFS and
     FAT32 cards fold case). Its previous build's name when that is still one of its own names
@@ -250,13 +262,10 @@ def _name_still_true(name, c, rels, texts, category):
     for w, (word_rx, path_rx) in _GENRE_RX.items():
         if w != c.get("band") and word_rx.search(joined) and np.mean([bool(path_rx.search(r)) for r in rels]) < GENRE_SUPPORT_MIN:
             return False
-    for w, (word_rx, rx) in _INST_RX.items():
-        if word_rx.search(joined) and np.mean([bool(rx.search(t)) for t in texts]) < GENRE_SUPPORT_MIN:
-            return False
-    return True
+    return _backed(joined, texts, category, c.get("band"))
 
 
-_LEAD_RE = re.compile(r"^(?:(?:[a-z]+-)?(?:\d{3}(?:-\d{3})?bpm|freetempo)(?:-tops)?|classic-breaks|[a-z]+-[a-g]s?\d(?=-|$))")
+_LEAD_RE = re.compile(r"^(?:(?:[a-z]+-)?(?:\d{3}(?:-\d{3})?bpm|freetempo)(?:-tops)?|classic-breaks(?:-\d{3}(?:-\d{3})?bpm)?|[a-z]+-[a-g]s?\d(?=-|$))")
 
 
 def _name_lead(name):

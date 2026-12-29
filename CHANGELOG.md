@@ -15,11 +15,13 @@ change the CLI or the config).
 
 - **Frozen sets.** `fourier sets freeze` copies every sound your Squid scenes or Samples II kits use into a folder of its own, with your list or recipe and each sound's hash, library file and release. `frozen: my-scenes/v1` renders it without the release or the library. `fourier sets update` makes the next version and shows what changes. [Usage](docs/usage.md#frozen-sets)
 - **A Squid Salmple bank set can be your own list of scenes.** A template with `list: squid_scenes.yaml` writes a bank for each scene, with the sounds you name, from the release you name. Breaks are stretched to the bar, sounds are leveled by kind and held voices loop while the gate is high. [Usage](docs/usage.md#the-squid-salmple)
-- **`fourier review hold LIST`** keeps picks you agreed to without rating them. New packs can't push one out, a low CLAP score can't refuse it, and it teaches nothing. `--release` lets them go. [Curation](docs/curation.md#listening)
+- **`fourier review hold LIST`** keeps picks you agreed to without rating them. New packs can't push one out, a low CLAP score can't refuse it, and it teaches nothing. A 2 on another key of its patch doesn't count against it. `--release` lets them go. [Curation](docs/curation.md#listening)
 - **Two sounds you like never knock each other out.** Two takes that sound almost alike both stay when you rated them 4 or 3 or hold them, unless they're one recording. [Curation](docs/curation.md#listening)
 - **Sounds you rated 4 or 3 stay when the library grows.** New packs bring new candidates, and a synth or a loop you like could lose its place to them. Now it's the last to go. A rule can still take one out. [Curation](docs/curation.md#listening)
 - **`PACK_MOST` sets the most files a pack may give**, all categories together, for a big pack you haven't rated yet. You can set some categories' share yourself. A library rule. [Curation](docs/curation.md#listening)
 - **`LOOP_STYLES` gives a style of drum loop its own folder**, like garage, at any tempo and with every loop kept. A library rule. [Curation](docs/curation.md#drum-loop-bands)
+- **`CLASSIC_BREAK_TEMPOS` splits the classic breaks by tempo**, with the range in each folder name. A library rule. [Curation](docs/curation.md#drum-loop-bands)
+- **A file name an unzip scrambled is put right in the build**, like a hard space that came out as two odd characters.
 - **`BAND_SHARES` sets how a category divides over its bands**, like fewer live phrases or FX sweeps. A library rule. [Curation](docs/curation.md)
 - **`NEVER_PICK` names files never to pick**, such as other copies of a recording you rated low. Your ratings of them still count. A library rule. [Curation](docs/curation.md)
 - **`DRIVEN_RE` names packs whose clipping is their sound**, like 8-bit samples, so it doesn't leave them out. A library rule. [Curation](docs/curation.md#listening)
@@ -89,6 +91,7 @@ change the CLI or the config).
 
 ### Fixed
 
+- **A folder named for an instrument holds it.** The name check knew "sax" and not "saxophone", nor tremolo, spiccato or pizzicato, so a folder of mixed strings and brass could be called "saxophone note". In STABS, ACOUSTIC and the categories you add to `INSTRUMENT_NAMED_EXTRA`, an instrument in the name now has to be at least half the files. [Curation](docs/curation.md#51-folders)
 - **A drum category over its budget gives up the hits you'd rate 4 or 3 last.** A rebuild gave places to the previous build's hits without looking at those ratings first.
 - **Kicks, hats and claps from a drum machine called TOM are no longer taken for toms.** The noise words of those categories, and a kit's kick, matched "tom" in any case; now TOM in capitals counts only after a size ("LOW TOM 3") or when the name doesn't say the category's own drum. "Tom" beside a number or an underscore ("Kick_Tom_01") counts too, as in the drum names; it used to slip by. And `fourier why` gives the reason for every file a noise word turns away.
 - **Loops filed a few BPM off.** A folder's decimal tempo ("Zorbl 166.5") counts now, as a file name's does. An analyzer's guess 3 to 4% off on a one-bar loop is snapped to the loop's length like any other; it used to stay, and `verify` stopped the build when such a loop was picked.

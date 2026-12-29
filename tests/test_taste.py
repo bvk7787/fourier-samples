@@ -459,3 +459,22 @@ def test_a_slow_share_set_later_takes_effect_and_then_moves_nothing(monkeypatch,
     then = lib.build(first)
     assert not lib.b.settled and slow(then) >= 0.39 * 480 > 2 * slow(first)
     assert _srcs(lib.build(then)) == _srcs(then) and lib.b.settled
+
+
+@pytest.mark.parametrize("rated", [True, False])
+def test_classic_breaks_split_by_tempo_keep_every_loop(monkeypatch, tmp_path, rated):
+    """200 loops marked classic, 150 of them in one tempo range: every one stays, in folders of one range each and no fuller than any other."""
+    from fourier.packs.curate_config import CATEGORIES
+    lib = _Library(monkeypatch, tmp_path, 0, pairs=0)
+    monkeypatch.setitem(CATEGORIES, "DRUMLOOPS", {**CATEGORIES["DRUMLOOPS"], "band_tempo": {**CATEGORIES["DRUMLOOPS"]["band_tempo"],
+                                                                                          "classic": (0, 110, 130, 1000)}})
+    for i in range(200):
+        t = 95. if i < 20 else 120. if i < 50 else 131. + i % 40
+        lib.rec[i].update(band="classic", bpm=t, bpm_fold=t)
+        lib.rec[i].pop("level", None)               # (one you rated 2 comes in where there's room)
+    got = lib.build(stars=None if rated else [], budget=900)
+    mine = [[lib.rec[lib.paths.index(e["src"])]["bpm"] for e in got["entries"] if e["family"] == f and lib.paths.index(e["src"]) < 200]
+            for f in sorted({e["family"] for e in got["entries"]})]
+    mine = [m for m in mine if m]
+    assert sum(map(len, mine)) == 200 and max(map(len, mine)) <= 120 and len(mine) == 4
+    assert all(sum(lo <= t < hi for t in m) in (0, len(m)) for m in mine for lo, hi in ((0, 110), (110, 130), (130, 1000)))

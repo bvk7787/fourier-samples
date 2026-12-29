@@ -23,7 +23,7 @@ from collections import defaultdict
 
 import numpy as np
 
-from .curate_config import LOOP_STYLES
+from .curate_config import CLASSIC_BREAK_TEMPOS, INSTRUMENT_NAMED_WORDS, INSTRUMENT_WORDS, LOOP_STYLES
 from .curate_config import taxonomy_view as _tax   # config/taxonomy.yaml + an overlay's added categories
 
 NAME_CAP = 5            # max units in a name (lead, each body word, each whole trait)
@@ -384,6 +384,11 @@ def pairwise_traits(c, other, dims, blocked=(), banned=(), taken=()):
 BAND_DEFAULT = {"wave": "cycle", "hat": "closed", "fx": "misc", "cymbal": "cymbal"}
 
 
+def _names_an_instrument(phrase) -> bool:
+    said = " " + " ".join(phrase or ()) + " "
+    return any(f" {w} " in said for w in (*INSTRUMENT_WORDS, *INSTRUMENT_NAMED_WORDS))
+
+
 def _body_and_lead(c, category, cfg, phrase, noun):
     kind = cfg["kind"]
     if kind == "instrument":
@@ -391,6 +396,8 @@ def _body_and_lead(c, category, cfg, phrase, noun):
             body = phrase
         elif c.get("source"):
             body = [c["source"]]
+        elif c.get("mostly") and not _names_an_instrument(phrase):
+            body = [c["mostly"]]
         elif phrase:
             body = phrase
         else:
@@ -402,6 +409,8 @@ def _body_and_lead(c, category, cfg, phrase, noun):
         # bell"), any other phrase would contradict the files ("music box" on xylophones)
         inst_w = set(words(c["inst"]))
         body = phrase if (phrase and inst_w <= set(phrase)) else [c["inst"]]
+    elif c.get("mostly") and not _names_an_instrument(phrase):
+        body = [c["mostly"]]            # (what most of its files play: category._name_folders)
     else:
         body = phrase if phrase else [noun]
     note_tok = note_name(c["tune"]) if c.get("tune") is not None else None
@@ -414,6 +423,8 @@ def _body_and_lead(c, category, cfg, phrase, noun):
         # slowest first
         lead = [band or "lead"] + ([tempo_lead(c)] if c.get("bpm") else
                                    (["freetempo"] if c.get("free_tempo") else []))
+    elif bt == "loop" and band == "classic" and CLASSIC_BREAK_TEMPOS and c.get("bpm"):
+        lead, body = ["classic-breaks", tempo_lead(c)], []       # one a tempo range: "classic-breaks-110-130bpm"
     elif bt == "loop" and band == "classic":
         lead, body = ["classic"], ["breaks"]    # one folder, every tempo: "classic-breaks"
     elif bt == "loop" and band in LOOP_STYLES:
@@ -496,6 +507,8 @@ def name_families(clusters, category, cfg, Zp, phrases, clap_z=CLAP_Z,
             k = word_key.get(sib[j])
             traits = [sib[j]] + [t for t in traits if word_key.get(t) != k]
         ntr = 1 if (leads[j] or len(bodies[j]) >= 2) else 2
+        if leads[j][:1] == ["classic-breaks"]:
+            ntr = 0                     # (its tempo range tells it apart)
         full, seen = (assemble_name(leads[j], bodies[j], traits, ntr) if cap is None else
                       assemble_name(leads[j], bodies[j], traits, ntr, max_chars=min(NAME_MAX_CHARS, cap)))
         pre, _ = assemble_name(leads[j], bodies[j], [], 0)

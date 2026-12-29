@@ -427,7 +427,9 @@ a narrow range (`tempo = "118-140"` keeps a 174 at 174).
 `classic` holds loops named or foldered as classic breaks (`CLASSIC_BREAK_RE`,
 `CLASSIC_BREAK_PATH_RE`, extended by an overlay) in one folder over every tempo, all kept. The
 band is a label for what the user calls classic, and says nothing about a loop's origin or
-license. `tops` holds hat, shaker, perc, conga and ride loops; `full` everything else.
+license. `CLASSIC_BREAK_TEMPOS`, a library
+rule, splits it by tempo: `[110, 130]` makes `classic-breaks-090-110bpm`, `classic-breaks-110-130bpm` and
+`classic-breaks-130-175bpm`. `tops` holds hat, shaker, perc, conga and ride loops; `full` everything else.
 
 `LOOP_STYLES`, a library rule, gives a style a band and folder the same way: `{garage: ^Acme/Zorbl/}` puts that
 pack's drum loops in `garage-beats` whatever their tempo and keeps all of them, away from breaks of the same tempo.
@@ -525,7 +527,7 @@ A folder name is **lead + body + traits** (`naming.py`), at most 5 units and 44 
 | Part | Rule |
 |---|---|
 | Lead | tempo for loops, role and tempo for PHRASES, the band for HATS, CYMBALS, FX and WAVES, `rim` for SNARES, band and note for ACOUSTIC, `chord`, `electric`, `organ`, `clav` or note for PIANO; none elsewhere |
-| Body | the CLAP phrase that stands out for the folder, in the top 3 for 40% of its files (`NAME_SUPPORT_MIN`); a genre, machine or instrument word needs 30% of the paths behind it (`GENRE_SUPPORT_MIN`) |
+| Body | the CLAP phrase that stands out for the folder, in the top 3 for 40% of its files (`NAME_SUPPORT_MIN`); a genre, machine or instrument word needs 30% of the paths behind it (`GENRE_SUPPORT_MIN`), and an instrument in a category named for them (STABS, ACOUSTIC and the ones a library adds to `INSTRUMENT_NAMED_EXTRA`) needs half |
 | Machine | a drum folder half from one machine (909, 808, SP-1200: `DRUM_MACHINES`, `MACHINE_SHARE`) takes its name, as a SUB or SYNTH folder half 303 does |
 | Noun | dropped (`NOUN_DROP`: `tight-punchy-gritty`); PIANO, ACOUSTIC and WAVES keep theirs |
 | Traits | measured character z-scored within the category (dark/bright, clean/gritty, snappy/soft), one word per dimension in a fixed order |
