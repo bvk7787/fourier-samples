@@ -256,7 +256,13 @@ def ratings() -> tuple[Answers, list[str]]:
     """Your ratings as a recipe and `replay` take them, and each sound's hash: the last answer for each, in the order given, outside
     drum loops (they have a model of their own). Of copies only the one rated last is here, or a model would be tested on what it was taught."""
     from .ratings import stars_by_source
-    last = {r["on"]["path"]: r for r in _log() if r["act"] in ("import", "rate", "pin") and "path" in r["on"]}
+    rows, last = _log(), {}
+    dead = answers.undone(rows)
+    for r in rows:
+        if r["act"] in ("import", "rate") and r["id"] not in dead:
+            last[r["on"]["path"]] = r
+        elif r["act"] == "pin":             # (it says nothing of when you rated the sound, if you did)
+            last.setdefault(r["on"]["path"], r)
     said = {p: s for p, s in stars_by_source().items() if p in last and s[1] not in (None, "DRUMLOOPS")}
     heard = _Heard([], said)
     with _limit_threads():
