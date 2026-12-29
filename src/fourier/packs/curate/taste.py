@@ -39,6 +39,8 @@ TEMPO_WIDTH = 0.12              # octaves: loops this far apart in tempo speak f
 ROOM_POWER = 1.5                # a loop's weight in the shares is its chance to this power: more room for the likely
 MODEL_PARTS, MODEL_C, MODEL_MOST = 12, 0.03, 2.0     # its size, its caution, and the most it can say (log-odds)
 MODEL_PASS, MODEL_PAIRS = 0.60, 100     # the share of close-tempo pairs it must rank right, and the fewest pairs
+STAR_CAUTION = 3, 10, 30, 100, 300      # stars_above tries these ridge strengths, and keeps the best on held-out packs
+STAR_SHARED = 0.5                       # what a rating says of a sound in another category, against 1 in its own
 
 
 def _near(a, b):
@@ -96,6 +98,39 @@ def model_test(X, stars, rated):
     n = int(pairs.sum())
     right = (got[:, None] > got[None, :]) + 0.5 * (got[:, None] == got[None, :])
     return (float(right[pairs].mean()) if n else 0.0), n
+
+
+def pack_folds(packs, n, rng):
+    """A fold from 0 to n - 1 for each sound, dealt by whole packs: no pack is ever in two folds."""
+    names, at = np.unique(packs, return_inverse=True)
+    return rng.integers(0, n, len(names))[at]
+
+
+def stars_above(X, stars, categories, packs, Xnew, new_categories):
+    """How many stars above its category's average each new sound should get, from its sound alone:
+    ridge regression on all four stars, one model for every category. No build uses it. It's the
+    challenger that packs/contest.py tests against the recipe above."""
+    average = {c: stars[categories == c].mean() for c in set(categories)}
+    above = stars - np.array([average[c] for c in categories])
+    mu, sd = X.mean(0), X.std(0) + 1e-9
+    Z = (X - mu) / sd
+
+    def alike(A, its_categories):
+        same = np.asarray(its_categories)[:, None] == categories[None, :]
+        return A @ Z.T / X.shape[1] * np.where(same, 1.0, STAR_SHARED)
+
+    def fit(K, y, caution):
+        return np.linalg.solve(K + caution * np.eye(len(y)), y)
+
+    K, fold = alike(Z, categories), pack_folds(packs, 5, np.random.default_rng(0))
+
+    def missed(caution):
+        off = 0.0
+        for f in set(fold):
+            out = fold == f
+            off += ((above[out] - K[np.ix_(out, ~out)] @ fit(K[np.ix_(~out, ~out)], above[~out], caution)) ** 2).sum()
+        return off
+    return alike((Xnew - mu) / sd, new_categories) @ fit(K, above, min(STAR_CAUTION, key=missed))
 
 
 def pack_supply(rec):
