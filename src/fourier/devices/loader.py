@@ -107,7 +107,7 @@ FACTS: dict[str | None, dict[str, tuple[str, Any]]] = {
               "pool_prepare": ("pool_prepare", None)},
     "audio": {"sample_rate": ("sample_rate", 44100), "bit_depth": ("bit_depth", 16),
               "channels": ("channels", "stereo"), "formats": ("formats", ["wav"]),
-              "max_slices": ("max_slices", None), "max_duration_s": ("max_duration_s", None),
+              "max_duration_s": ("max_duration_s", None),
               "cue_sets": ("cue_sets", None), "dither": ("dither", True)},
     None: {"storage_mb": ("storage_mb", None)},
 }
@@ -160,7 +160,6 @@ class DeviceProfile:
     bit_depth: int = 16
     channels: str = "stereo"          # stereo keeps each file's channels; mono folds everything
     formats: list[str] = field(default_factory=lambda: ["wav"])
-    max_slices: int | None = None
     max_duration_s: float | None = None
     cue_sets: int | None = None       # breaks get cue markers on their beat grid, this many at most
     dither: bool = True
@@ -282,7 +281,6 @@ class DeviceProfile:
                                             PATH_LENGTH_MAX, "characters"),
                   "paths.max_name_length": (*NAME_LENGTH_RANGE, "characters"),
                   "paths.files_per_folder": (1, None, "files"),
-                  "audio.max_slices": (1, None, "slices"),
                   "paths.shown_name_length": (1, None, "characters"),
                   "audio.cue_sets": (1, None, "cue sets")}
         for name, (lo, top, unit) in ranges.items():

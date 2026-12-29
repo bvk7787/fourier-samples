@@ -104,12 +104,13 @@ def test_harvest_reads_review_queue_and_survives_regeneration(tmp_path):
     assert load_store(store)["ratings"]["/lib/SD 1.wav"]["verdict"] == "drop"
 
 
-def test_untag_in_current_queue_clears(tmp_path):
+def test_untag_in_current_queue_keeps_the_rating(tmp_path):
     store = str(tmp_path / "ratings.json")
     m = _master_with_queue(tmp_path / "m", "review-1", tag="Fourier|Keep")
     harvest(m, store, log=lambda x: None)
     os.remove(os.path.join(m, REVIEW_DIR, "Ableton Folder Info", LIVE_USER_XMP))
-    assert harvest(m, store, log=lambda x: None)["cleared"] == 1
+    assert harvest(m, store, log=lambda x: None)["untagged"] == 1
+    assert load_store(store)["ratings"]["/lib/SD 1.wav"]["verdict"] == "keep"
 
 
 def test_select_queue_skips_siblings_of_rated():

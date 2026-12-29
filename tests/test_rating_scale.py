@@ -245,8 +245,8 @@ def test_a_new_tag_beside_an_old_one_counts_and_doesnt_clear_it(env):  # noqa: F
     _tagged(m, KICK, "Fourier|Keep", "Fourier|Drop")
     _quiet_harvest(m, store)
     assert R.drop_set(store) == {KICK}
-    _tagged(m, KICK, "Fourier|Keep")                                  # the Drop is taken back: only the old tag is left
-    assert _quiet_harvest(m, store) == {} and R.drop_set(store) == set()
+    _tagged(m, KICK, "Fourier|Keep")                                  # only the old tag is left: still no Keep, and the Drop stays
+    assert _quiet_harvest(m, store) == {} and R.drop_set(store) == {KICK}
 
 
 @pytest.mark.acceptance("A33")
@@ -431,7 +431,7 @@ def test_no_threes_or_twos_pick_what_they_did():
 def test_a_rating_covers_the_files_other_editions(monkeypatch):
     wav, aif = "/x/Acme/Drums/117/Qzv_Brk_7_117.wav", "/x/Acme/Drums/117/Qzv_Brk_7_117.aif"
     monkeypatch.setattr(R, "levels", lambda store_path=None: {wav: "good"})
-    monkeypatch.setattr(curate_reach, "_rated_facts", lambda rated: ({wav: ("h1", 4.0)}, {}, {}))
+    monkeypatch.setattr(curate_reach, "_rated_facts", lambda rated, sets=True: ({wav: ("h1", 4.0)}, {}, {}))
     monkeypatch.setattr("fourier.db.session.db_exists", lambda *a: True)
     level = curate_reach._levels()
     assert I.edition_key(wav) == I.edition_key(aif)

@@ -3,7 +3,7 @@
 It stands in for a real library wherever Fourier must run without one: the CI golden
 build (tests/golden), the demo (`fourier demo`, later), and the DSP tests. Every file is a
 known case with the metadata a classifier would give it, so a build over it exercises the
-whole pipeline: routing, clustering, naming, the export DSP, kits, slices and verify.
+whole pipeline: routing, clustering, naming, the export DSP, kits and verify.
 
     files = generate(root)            # writes WAVs under root, returns [SynthFile]
     write_sononym_db(root / "sononym.db", root, files)    # a stand-in for Sononym's analysis

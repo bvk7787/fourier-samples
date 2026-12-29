@@ -61,14 +61,14 @@ def change(old, new):
     return a.keys() - b.keys(), b.keys() - a.keys()
 
 
-@pytest.mark.acceptance("A40")
+@pytest.mark.acceptance("A41")
 def test_a_rebuild_with_nothing_new_changes_nothing(kicks):
     first = kicks.build()
     second = kicks.build(first)
     assert change(first, second) == change(second, kicks.build(second)) == (set(), set())
 
 
-@pytest.mark.acceptance("A40")
+@pytest.mark.acceptance("A41")
 def test_ratings_change_only_what_you_rated_and_the_places_they_need(kicks):
     first = kicks.build()
     picks, others = sorted(folders(first)), sorted(set(kicks.paths) - set(folders(first)))
