@@ -190,3 +190,59 @@ def test_review_rate_set_flag(tmp_path):
     from fourier.cli import main
     r = CliRunner().invoke(main, ["review", "rate", "x", "keep", "--set", "--from", str(tmp_path)])
     assert r.exit_code == 2 and "--set goes with drop or misfiled" in r.output
+
+
+FOLDERS = ("a%b", "a%b/c", "a%bc", "a%b0", "aXb", "A%B", "z")
+
+
+@pytest.fixture
+def analyzed(tmp_path):
+    """A database of analyzed files, two in each of FOLDERS, whose ids run against their paths."""
+    from fourier.db import session as sess
+    from fourier.db.models import SononymMeta
+    _library_db(tmp_path, [(p(f"Acme/{f}/Qzv {n}.wav"), None, 1.0) for n in ("é", "9") for f in reversed(FOLDERS)])
+    with sess.session_scope() as s:
+        s.add_all(SononymMeta(sample_id=i + 1) for i in range(2 * len(FOLDERS)))
+    yield sess
+    sess._engine.dispose()
+    sess._engine = sess._SessionLocal = None
+
+
+def test_a_folders_files_are_found_by_the_path_index(analyzed):
+    import os
+    from sqlalchemy import select, text
+    from fourier.db.models import Sample
+    from fourier.packs.curate.notes import _under_folder
+    q = select(Sample.path).where(_under_folder(p("Acme/a%b")))
+    with analyzed.session_scope() as s:
+        got = {x for x in s.execute(q).scalars() if os.path.dirname(x) == p("Acme/a%b")}
+        plan = str(s.execute(text(f"EXPLAIN QUERY PLAN {q.compile(compile_kwargs={'literal_binds': True})}")).all())
+    assert got == {p("Acme/a%b/Qzv é.wav"), p("Acme/a%b/Qzv 9.wav")}
+    assert "SEARCH samples" in plan and "SCAN" not in plan
+
+
+def test_folders_are_read_in_id_order(analyzed, monkeypatch):
+    # (the index gives them by path; what is read off a folder's files keeps the order a build always had)
+    from fourier.packs.curate import notes
+    read, fetch = [], notes.fetch
+
+    def watch(s, q):
+        read.append([r.path for r in fetch(s, q)])
+        return fetch(s, q)
+    monkeypatch.setattr(notes, "fetch", watch)
+    monkeypatch.setattr(curate_reach, "fetch", watch)
+    rated = [p(f"Acme/{f}/Qzv 9.wav") for f in ("a%b", "z")]
+    by_id = [p(f"Acme/{f}/Qzv {n}.wav") for n in ("é", "9") for f in ("z", "a%b")]
+    curate_reach._rated_facts(rated)
+    with analyzed.session_scope() as s:
+        notes._folder_number_roots(s, [p(f"Acme/{f}/Qzv Env Lead 059.wav") for f in ("a%b", "z")])
+    assert len(read) == 2
+    for paths in read:
+        assert [x for x in paths if x in by_id] == by_id
+
+
+def test_what_reaches_by_recording_reads_no_folder(analyzed, monkeypatch):
+    rated = p("Acme/z/Qzv 9.wav")
+    monkeypatch.setattr(curate_reach, "_under_folder", lambda f: pytest.fail("read a folder"))
+    level = curate_reach._reaching({rated: "good"})
+    assert level(rated) == "good" and level(p("Acme/z/Qzv é.wav")) is None
