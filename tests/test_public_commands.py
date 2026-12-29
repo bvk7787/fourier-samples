@@ -20,7 +20,7 @@ SUBGROUPS = {
     "tools": {"scan", "analyze", "db-stats", "squid-check"},
     "config": {"show", "explain"},
     "devices": {"list", "show"},
-    "review": {"rate", "import", "ratings", "score", "queue", "misfiles", "unpin", "hold"},
+    "review": {"rate", "import", "ratings", "score", "queue", "misfiles", "unpin", "hold", "log"},
 }
 REMOVED = ("setup", "init", "plan", "scan", "analyze", "pack", "import", "enrich", "db", "library",
            "categories", "play", "search")

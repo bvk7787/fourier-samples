@@ -20,7 +20,7 @@ in the same pull request, with its test written first.
 | A5 | With Sononym, without Live, a build fills every category the library has sounds for and passes verify. | tests |
 | A6 | A small library gets a master in proportion to it. | tests |
 | A7 | A build that stops picks up with `--resume`, and a resumed build equals an uninterrupted one. | CI: full / An interrupted build resumes to the same result |
-| A8 | A build that fails or stops leaves the master as it was. | tests |
+| A8 | A build that fails or stops leaves the master as it was, and one that can't read the previous build, your ratings or the database stops and names it. | tests |
 | A9 | Rebuilding with nothing changed moves no file. | tests |
 | A10 | A Drop rating removes the file at the next build, and a Misfiled one moves it to the category named. | tests |
 | A11 | `fourier why <name>` says where a file landed and which rule put it there. | tests |
@@ -59,3 +59,4 @@ What a musician hears, or can check, in the curated set. The numbers are the cod
 | A37 | A frozen version never changes: an update is a new version, made when you ask, that says what's different and takes the sounds it keeps from the last one. | tests |
 | A38 | An export of frozen sets has every scene and kit in a folder of its own, stereo and full length, at the scene's tempo, tuning and level balance, with nothing clipped or limited. | tests |
 | A39 | `fourier sync` loads a device's export of your frozen sets with its render, keeps the files of it the device changed, never deletes one, and copies nothing while the export is unfinished or another version than your list or recipe is frozen to. | tests |
+| A40 | Every answer is a line in one log that is only added to, and the ratings worked out from it are the same after an undo as before the answer. A damaged or lost line, a missing library and an answer `ratings.json` hasn't got are each named, a copy of the log brings lost lines back, and `ratings.json` is never written. | tests |

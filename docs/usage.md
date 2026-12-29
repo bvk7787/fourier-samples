@@ -477,6 +477,7 @@ fourier review unpin                                      # the ratings you alre
 fourier review hold grooves.txt                           # keep these picks when new packs arrive, unrated
 fourier review queue                                     # the files whose rating teaches most, in <master>/_REVIEW
 fourier review score                                     # a build against your ratings
+fourier review log                                       # your answers in one log, beside ratings.json
 ```
 
 A rating covers its file's byte copies and editions (a `.wav` and its `.aif`, a pack shipped
@@ -491,6 +492,22 @@ With Ableton Live you can tag files in its browser instead (`Fourier|Keep`, `Fou
 tags. Live has no tag for a 3 or a 2: rating a file one takes its Fourier tag off, and tagging it or
 making it a Favorite in Live later wins. Taking a tag off in Live leaves the rating; `fourier review rate
 "<name>" clear` removes both.
+
+`~/.fourier/answers/log.jsonl` is one record of every answer: ratings, misfiles, holds and undos, one line
+each, only ever added to. `ratings.json` can be worked out from it. `fourier review log` takes in what the
+listening apps have written since the last time, names each new answer, and compares every field with
+`ratings.json`. Builds don't read the log yet.
+
+- Your latest answer to a sound counts, whichever list or category it came from. The order of the lines
+  decides, and a time is only information. Identical files are one sound: when one goes, its answers stay with
+  the other.
+- An answer counts for the audio you heard. If the file was renamed before the answer came in, the answer
+  follows it; if other audio has taken its place, the answer waits and the command asks you to rate it again.
+- Damage never stops an answer from being saved. The command names a damaged line and its sound, and lines
+  lost from the end: the log's length and checksum are also kept in `~/.config/fourier`. The backup is a copy
+  of the log in git. `--restore FILE` puts one back, keeps what only the log has, and names what neither has.
+- It stops when the library isn't there or more than 5 rated files are missing; `--deleted` says you deleted
+  them. A rated file whose contents changed keeps its rating and is named, so you can listen again.
 
 ## Settings
 
