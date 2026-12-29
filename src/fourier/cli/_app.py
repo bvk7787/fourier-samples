@@ -297,11 +297,12 @@ def user_errors() -> tuple:
     from ..packs.frozen import FrozenError
     from ..packs.samples_ii import RecipeError
     from ..packs.squid import TemplateError
+    from ..packs.state import Unreadable
     from ..places import PlacesError
     from ..settings import ConfigError
     from ..taxonomy import TaxonomyError
     return (ClapModelMissing, ConfigError, DeviceProfileError, DuckDBHomeError, FrozenError, LockClash, OlderHomeError,
-            PlacesError, ProviderError, RecipeError, TaxonomyError, TemplateError)
+            PlacesError, ProviderError, RecipeError, TaxonomyError, TemplateError, Unreadable)
 
 
 def _command(ctx, e: BaseException) -> str:
@@ -383,8 +384,9 @@ class SectionedGroup(click.Group):
         except Exception as e:                     # noqa: BLE001 (the last stop before a traceback)
             if ctx.params.get("verbose"):
                 raise
-            if isinstance(e, user_errors()):
-                said(ctx, e)
+            from ..packs.state import as_unreadable
+            if isinstance(plain := as_unreadable(e), user_errors()):
+                said(ctx, plain)
                 raise SystemExit(2) from None
             unhandled(ctx, e)
             raise SystemExit(1) from None
