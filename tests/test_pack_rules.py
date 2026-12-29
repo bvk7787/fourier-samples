@@ -128,17 +128,14 @@ def test_the_minimum_brings_none_back_past_the_most(most, monkeypatch):
 def test_the_shares_add_up(monkeypatch):
     budgets = {c: b for c, b in zip("ABCDEFG", (825, 750, 360, 755, 300, 340, 90))}
     monkeypatch.setattr(L, "live_budgets", lambda: budgets)
-    monkeypatch.setattr(L, "CATEGORIES", {**budgets, "ZORBL": {}, "OFF": {}})      # ZORBL sets no budget
-    monkeypatch.setattr(L, "CATEGORIES_OFF", ["OFF"])
+    monkeypatch.setattr(L, "CATEGORIES", {**budgets, "ZORBL": {}})      # ZORBL sets no budget
     for files in (0, 5, 10, 150):
         monkeypatch.setattr(L, "PACK_MOST", [("^Vqx/", files)])
         assert sum(L._shares(c)[0][1] for c in (*budgets, "ZORBL")) == files
-    assert L._shares("ZORBL")[0][1] == 8 and L._shares("OFF")[0][1] == 0
+    assert L._shares("ZORBL")[0][1] == 8
     monkeypatch.setattr(L, "PACK_MOST", [("^Vqx/", 150, {"A": 0, "B": 60})])
     got = {c: L._shares(c)[0][1] for c in (*budgets, "ZORBL")}
     assert got["A"] == 0 and got["B"] == 60 and sum(got.values()) == 150 and got["D"] > got["C"]
-    monkeypatch.setattr(L, "PACK_MOST", [("^Vqx/", 150, {"OFF": 60})])
-    assert sum(L._shares(c)[0][1] for c in (*budgets, "ZORBL")) == 150 and L._shares("OFF")[0][1] == 0
 
 
 def test_a_banks_break_keeps_the_beat_grid(tmp_path, monkeypatch):

@@ -28,9 +28,9 @@ def _wav(path):
 def test_a_config_typed_with_smart_quotes_still_loads(tmp_path):
     from fourier import layers
     p = tmp_path / "fourier.toml"
-    p.write_text('vendors = “auto”\nsources = { favor = [“bombo”] }\n')
+    p.write_text('overlay = “auto”\nsources = { favor = [“bombo”] }\n')
     doc = layers._read(p)
-    assert doc["vendors"] == "auto" and doc["sources"] == {"favor": ["bombo"]}
+    assert doc["overlay"] == "auto" and doc["sources"] == {"favor": ["bombo"]}
 
 
 def test_a_broken_config_names_config_edit(tmp_path):
@@ -98,13 +98,6 @@ def test_open_platforms(monkeypatch, tmp_path):
     monkeypatch.setattr(platforms.sys, "platform", "linux")
     monkeypatch.setattr(platforms.shutil, "which", lambda name: None)
     assert platforms.open_path(tmp_path) is None
-
-
-def test_every_setting_has_plain_help():
-    from fourier.knobs import KNOBS, PLAIN_HELP
-    assert set(PLAIN_HELP) == set(KNOBS)
-    for name, (plain, example) in PLAIN_HELP.items():
-        assert example.startswith(name + " = ") and "_" not in plain.replace("00_", ""), name
 
 
 def _master(tmp_path):

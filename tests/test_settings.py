@@ -64,7 +64,7 @@ from fourier.packs import curate_config as cc, naming, sets, audiocache
 from fourier.packs.curate import category, gate, sticky
 settings.load_all_and_check()
 print(json.dumps(dict(
-    vendor_max=[cc.VENDOR_MAX_SHARE, type(cc.VENDOR_MAX_SHARE).__name__, gate.VENDOR_MAX_SHARE],
+    slow_share=[cc.SLOW_LOOP_SHARE, type(cc.SLOW_LOOP_SHARE).__name__],
     machines=list(next(reversed(cc.DRUM_MACHINES))),
     pattern_default=gate._cap_instrument_packs.__defaults__[0].pattern,
     acoustic=sets.KIT_ACOUSTIC_PACKS.pattern, stem_max=sticky.STEM_MAX,
@@ -89,7 +89,7 @@ def _probe(tmp_path, values):
 def test_overrides_reach_derived_values_defaults_and_other_modules(tmp_path):
     base = json.loads(_probe(tmp_path, None).stdout)
     r = _probe(tmp_path, {
-        "curate_config.VENDOR_MAX_SHARE": 1,                    # an int for a float default
+        "curate_config.SLOW_LOOP_SHARE": 1,                    # an int for a float default
         "curate_config.DRUM_MACHINES_EXTRA": [("zorbl", "zorbl ?drum")],
         "curate_config.INSTRUMENT_PACKS": re.compile("qzv strings", re.IGNORECASE),
         "sets.KIT_ACOUSTIC_PACKS": re.compile("zorbl", re.IGNORECASE),
@@ -98,7 +98,7 @@ def test_overrides_reach_derived_values_defaults_and_other_modules(tmp_path):
     })
     assert r.returncode == 0, r.stderr
     got = json.loads(r.stdout)
-    assert got["vendor_max"] == [1.0, "float", 1.0]              # coerced; curate's import follows
+    assert got["slow_share"] == [1.0, "float"]                   # coerced
     assert got["machines"] == ["zorbl", "zorbl ?drum"]           # derived from the override
     assert got["pattern_default"] == "qzv strings"               # default argument bound at def time
     assert got["acoustic"] == "zorbl" and got["stem_max"] == 30
@@ -107,9 +107,9 @@ def test_overrides_reach_derived_values_defaults_and_other_modules(tmp_path):
 
 
 @pytest.mark.parametrize("values, message", [
-    ({"curate_config.VENDOR_MAX_SHARE": "loud"}, "expected a float"),
+    ({"curate_config.SLOW_LOOP_SHARE": "loud"}, "expected a float"),
     ({"curate_config.PERC_SOURCE_RE": "perc"}, "expected a Pattern"),
-    ({"curate_config.VENDOR_MAX_SHAREE": 3.0}, "not settings"),
+    ({"curate_config.SLOW_LOOP_SHAREE": 3.0}, "not settings"),
     ({"curate_config.LOOP_LIMIT_DB": 3.0}, "not settings"),                  # a constant
     ({"curate_config.ABLETON_TAGS_BY_CATEGORY": {}}, "not settings"),        # derived
     ({"curate.MIN_PER_FAMILY": 4}, "not settings"),                          # a constant now
@@ -170,8 +170,6 @@ def test_config_explain_says_what_a_library_rule_does(tmp_path):
     assert "now      ^Acme [A-Z]ianos$  (set by your fourier.toml)" in out, out
 
 
-def test_config_explain_categories_is_the_knob_then_the_folders(tmp_path):
+def test_config_explain_categories_is_the_folders(tmp_path):
     out = _explain("categories", cwd=tmp_path)
-    knob = out.index("Leave a category out")
-    assert "categories  a setting for fourier.toml" in out
-    assert knob < out.index("taxonomy ") < out.index("01_KICKS"), out
+    assert out.index("taxonomy ") < out.index("01_KICKS"), out

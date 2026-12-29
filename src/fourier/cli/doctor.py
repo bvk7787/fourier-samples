@@ -56,36 +56,16 @@ CLOUD_HINT = ('Finder: "Keep Downloaded" on the library folder; OneDrive: "Alway
 THIN_FILES, THIN_PACKS = 300, 3
 
 
-def _folders_phrase(layout, rels, packs) -> str:
-    """How the library's folders read in its detected layout (packs/vendors.py): " in 13
-    pack folders", " in 6 sound-type folders", ", most of them loose in the library folder"."""
-    from ..packs import vendors as V
-    plural = lambda n, w: f"{n} {w}{'' if n == 1 else 's'}"
-    if layout == V.FLAT:
-        return ", most of them loose in the library folder"
-    if layout == V.TYPES:
-        tops = {r.split("/")[0] for r in rels if "/" in r}
-        return f" in {plural(len(tops), 'sound-type folder')}"
-    if layout == V.UMBRELLA:
-        inner = {tuple(r.split("/")[:3]) for r in rels if r.count("/") >= 3}
-        return f" in {plural(len(inner) or len(packs), 'pack folder')}"
-    return f" in {plural(len(packs), 'pack folder')}"
-
-
 def check_thin(roots) -> list[tuple]:
     """A WARN, with what to expect, when the library is small: fewer than THIN_FILES audio
     files or THIN_PACKS packs (vendor/pack folders)."""
     packs: set = set()
-    rels: list = []
-    files, _cloud = survey(roots, THIN_FILES * 20, packs, rels)
-    from ..packs import vendors as V
-    layout = V.detect(rels)["layout"]
-    by_type = layout in (V.TYPES, V.FLAT)        # no packs in the path: only the file count says
-    if not files or (files >= THIN_FILES and (files >= THIN_FILES * 20 or by_type or len(packs) >= THIN_PACKS)):
+    files, _cloud = survey(roots, THIN_FILES * 20, packs)
+    if not files or (files >= THIN_FILES and (files >= THIN_FILES * 20 or len(packs) >= THIN_PACKS)):
         return []
     from ..packs.curate import MIN_PER_FAMILY
     from ..packs.curate_config import LIBRARY_SCALE, SCALED_MIN_FILES
-    lib = f"a small library ({files:,} audio files{_folders_phrase(layout, rels, packs)})"
+    lib = f"a small library ({files:,} audio files in {len(packs)} pack folder{'' if len(packs) == 1 else 's'})"
     if LIBRARY_SCALE:
         return [(WARN, "library size",
                  f"{lib}: the master scales down to it, and a category builds "
@@ -135,7 +115,7 @@ def check_config() -> list[tuple]:
         return [(FAIL, "config", f"{path}: {e}")]
     doc = layers._read(path)
     known = {"library", "devices", "overlay", "providers", "sononym_db",
-             "output", "advanced", "add_categories"} | set(__import__("fourier.knobs", fromlist=["KNOBS"]).KNOBS)
+             "output", "advanced", "add_categories"}
     extra = sorted(set(doc) - known - set(layers.RETIRED))     # (a retired key warns in resolve)
     own = len(r.sources)
     out = [(OK, "config", f"{path} ("
@@ -192,7 +172,6 @@ def check_library(session, demo=None) -> list[tuple]:
         out.append((FAIL, "audio files", f"none in the library folders ({', '.join(readable_exts())})"))
     elif has_audio:
         out += [] if demo else check_thin(roots)
-        out.append(check_layout(session, roots))
     unfinished = (FAIL, "samples in the database", "none: the demo didn't finish. "
                   f"`fourier demo --dir {shlex.quote(str(demo))}` makes it again") if demo else None
     if session is None and unfinished:
@@ -232,17 +211,6 @@ def check_library(session, demo=None) -> list[tuple]:
                     f"{'is' if other == 1 else 'are'} under none of this config's library folders "
                     f"(another config's library): builds and these counts leave them out"))
     return out
-
-
-def check_layout(session, roots) -> tuple:
-    """One line on whose vendor cap a sample counts toward (packs/vendors.py): with vendors =
-    "auto" the layout detected in each library folder (from the database once scanned, else
-    from the files), with "first-folder" that the first folder is the vendor."""
-    from ..packs import vendors as V
-    if V.mode() != V.AUTO:
-        return (OK, "library layout", "vendors = \"first-folder\": the first folder under the library "
-                                      "folder is each sample's vendor (\"auto\" detects the layout)")
-    return (OK, "library layout", V.describe(V.layouts(session, roots)))
 
 
 CLOUD_SCAN_MAX = 300_000      # audio files doctor checks for cloud-only placeholders
@@ -484,11 +452,6 @@ def check_clap(session, demo=None) -> list[tuple]:
     return out
 
 
-# the package's generic profiles: unverified on purpose (no device, no manual), so doctor
-# names them as INFO, where a device's own unverified profile is a WARN
-GENERIC_PROFILES = ("generic_folder", "generic_sd_card")
-
-
 def check_devices(devices: list[str]) -> list[tuple]:
     from ..devices.loader import DeviceLoader
     from ..knobs import limit_problem
@@ -507,15 +470,13 @@ def check_devices(devices: list[str]) -> list[tuple]:
             out.append((FAIL, f"device: {d}", why))
             continue
         detail = f"{p.name}, {p.sample_rate} Hz / {p.bit_depth}-bit, load: {p.load}"
-        generic = d in GENERIC_PROFILES
         if not p.verified:
-            detail += ("; a generic starting point, unverified by design (it describes no device)"
-                       if generic else "; unverified profile (no manual behind it)")
+            detail += "; unverified profile (no manual behind it)"
         if p.load == "card-sync" and p.card_dir:
             from ..platforms import mount_points
             mounted = [v for v in mount_points() if (v / p.card_dir.lstrip("/")).is_dir()]
             detail += f"; mounted at {mounted[0]}" if mounted else "; card not mounted"
-        out.append((OK if p.verified else INFO if generic else WARN, f"device: {d}", detail))
+        out.append((OK if p.verified else WARN, f"device: {d}", detail))
         for msg in p.warnings:
             out.append((WARN, f"device: {d}", msg))
     return out

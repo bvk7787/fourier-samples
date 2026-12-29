@@ -1,17 +1,17 @@
 """Settings: the few curation values a config may set, applied where each is defined.
 
-SETTABLE below is the whole list: what the six knobs write (fourier/knobs.py), the library
-rules an overlay sets (pack and folder names of one person's library) and the categories it
-adds. Every other value in the curation modules is a plain constant.
+SETTABLE below is the whole list: the library rules an overlay sets (pack and folder
+names of one person's library, its budgets), the categories it adds, and the name lengths
+`devices` sizes (fourier/knobs.py). Every other value in the curation modules is a plain constant.
 A setting is defined as
 
-    VENDOR_MAX_SHARE = _setting("VENDOR_MAX_SHARE", 0.4,
-        "The most of a category one vendor may supply, 0 to 1.")
+    PIANO_PACKS = _setting("PIANO_PACKS", "",
+        "The packs whose files go to PIANO, and only there.")
 
 where _setting = for_module("curate_config"), and the last argument is the one line on what the
 setting does that `fourier config explain` prints (about()). With no resolved config the
 default comes back unchanged. With $FOURIER_RESOLVED_CONFIG pointing at a resolved.json, an
-override for "curate_config.VENDOR_MAX_SHARE" replaces the default at the moment it is defined, so
+override for "curate_config.PIANO_PACKS" replaces the default at the moment it is defined, so
 everything computed from it follows: derived values, default arguments bound at def time,
 names other modules import, and spawned workers, which inherit the environment variable.
 
@@ -37,10 +37,10 @@ class ConfigError(ValueError):
     """A resolved config that can't apply: bad file, unknown key, wrong kind."""
 
 
-# Every setting, "<module>.<NAME>" -> what sets it: a knob (fourier/knobs.py), "library" (a
+# Every setting, "<module>.<NAME>" -> what sets it: "devices" (fourier/knobs.py), "library" (a
 # rule about one person's packs and folders, for their overlay's advanced: table) or the
 # overlay's add_categories. Add one rarely: a new value is a constant unless
-# a knob or a library overlay needs to set it (CONTRIBUTING.md).
+# a library overlay needs to set it (CONTRIBUTING.md).
 _LIBRARY_RULES = """
     ACOUSTIC_MALLET_PACKS CLASSIC_BREAK_PATH_RE CLASSIC_BREAK_PROMPTS CLASSIC_BREAK_RE
     DRUM_MACHINES_EXTRA FX_PROMPTS_EXTRA GENRE_WORDS_EXTRA INSTRUMENT_LABELS_EXTRA
@@ -53,10 +53,8 @@ SETTABLE: dict[str, str] = {
     **{f"curate_config.{n}": "library" for n in _LIBRARY_RULES.split()},
     "sets.KIT_ACOUSTIC_PACKS": "library",
     "curate_config.ADDED_CATEGORIES": "add_categories",
-    "curate_config.FAVORED_SOURCES": "library, sources",
-    "curate_config.PACK_HOME": "library, sources",
-    "curate_config.VENDOR_MAX_SHARE": "sources",
-    "curate_config.VENDORS": "vendors",
+    "curate_config.FAVORED_SOURCES": "library",
+    "curate_config.PACK_HOME": "library",
     "curate_config.KIT_ACOUSTIC_SHARE": "library",
     "curate_config.NEAR_COPY_COS": "library",
     "curate_config.NEAR_COPY_MACHINES_EXTRA": "library",
@@ -70,13 +68,8 @@ SETTABLE: dict[str, str] = {
     "curate_config.PATCH_NAMING": "library",
     "curate_config.SLOW_LOOP_SHARE": "library",
     "curate_config.UNUSUAL_SHARE": "library",
-    "curate_config.TEMPO_BANDS": "tempo",
-    "curate_config.TEMPO_FOLD": "tempo",
-    "curate_config.TEMPO_FOLD_RANGE": "tempo",
-    "curate_config.BUDGETS": "categories, size",
-    "curate_config.CATEGORIES_OFF": "categories",
-    "curate_config.POOL_SURPLUS": "size",
-    "curate_config.LIBRARY_SCALE": "size",
+    "curate_config.BUDGETS": "library",
+    "curate_config.LIBRARY_SCALE": "library",
     "curate_config.STEM_MAX": "devices",
     "curate_config.FAMILY_NAME_MAX": "devices",
 }

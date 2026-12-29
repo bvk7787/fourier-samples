@@ -38,7 +38,6 @@ is always current.
 | render | the master or a release converted for one device |
 | release | an immutable copy of the master, `releases/vN` |
 | path lock | the record of the paths a released render put on a device; later releases keep them |
-| knob | one of the six settings in `fourier.toml` |
 | library rule | a setting about your own packs and folders (`PIANO_PACKS`, ...), set in an overlay |
 | overlay | a private YAML file with rules for your own packs and categories |
 | CLAP | the AI model that listens to each sound and describes it; it runs on your computer |
@@ -181,8 +180,6 @@ last sync wrote it isn't read again.
 | Dirtywave M8 | `m8_tracker`: `/Samples/Fourier/NN_CATEGORY/family`, 44.1 kHz / 16-bit, paths under 128 characters |
 | SoundForce Samples II | `samples_ii`: one folder a kit from your recipe ([below](#samples-ii-kits)), 44.1 kHz / 16-bit mono |
 | ALM Squid Salmple | `squid_salmple`: `/ALM022/Pool/Fourier/NN_CATEGORY/family` and ten bank sets, 44.1 kHz / 16-bit mono, 11 s at most |
-| Another sampler that reads WAV from an SD card | `generic_sd_card`: 44.1 kHz / 16-bit, 128 files a folder, plain-ASCII names; unverified |
-| A DAW or a folder you copy yourself | `generic_folder`: 44.1 kHz / 24-bit, no limits |
 
 Every value in a profile cites the device's manual or says it's a convention or unverified.
 
@@ -471,22 +468,6 @@ frozen: my-scenes/v1
 - `fourier sets list` shows your sets, and `fourier sets check` checks every sound's hash. Back up
   `~/.fourier/sets`: it's the only copy.
 
-### Your own device
-
-Copy `generic_sd_card.yaml` (the file `fourier devices show generic_sd_card` prints, or
-[on GitHub](https://github.com/bvk7787/fourier-samples/tree/main/config/devices)) to
-`~/.config/fourier/devices/<id>.yaml`, change its `id` and `name`, and set what the device plays
-and its limits, each marked `status: unverified` until you cite the manual. Then:
-
-```bash
-fourier devices show my_sampler     # each value and where it comes from
-fourier render my_sampler
-```
-
-Add it to `devices` in `fourier.toml` so builds size names for it. Your profiles survive an
-update. [device-profiles.md](device-profiles.md) covers the fields and what a render does with
-each.
-
 ## Listening and rating
 
 Rate a file from 4 to 1 and every later build follows:
@@ -554,8 +535,8 @@ listening apps have written since the last time, names each new answer, and comp
 
 Your settings are plain lines in `fourier.toml`; `fourier config edit` opens it.
 `fourier config show` prints what the config and your overlay set, with the file that set each,
-and `fourier config explain <name>` says what one does (`--detail`: a knob's exact rule, or a
-library rule's default, its value now and where that's set). Any other
+and `fourier config explain <name>` says what one does (`--detail`: its default, its value now and
+where that's set). Any other
 name stops with one line naming it. A retired setting set to what builds do anyway
 (`retune = "detect"`, `preset = "breaks-acid"`) loads with one line saying to delete it; set to
 anything else, it stops, since the build would differ from what it asks for.
@@ -567,28 +548,6 @@ Drum loops get the biggest budget, in 5-BPM folders from 85 to 180 BPM, then syn
 Trap, dubstep and future bass folders stay out of the drum loops. Melodic one-shots are tuned to
 C. Loops get up to 3 dB of limiting. Kicks, subs and near-mono files are made mono. Names are
 tidied, and every build makes `00_KITS`. None of that is a setting.
-
-### Knobs
-
-```toml
-devices = ["digitakt_2", "m8_tracker"]      # what you build for; names fit the strictest one
-categories = { WAVES = "off", VOX = 1.5 }   # off, on, or a budget weight
-tempo = "85-180"                            # where the 5-BPM loop folders lie, and where loops fold
-size = "library"                            # the default: the budgets, scaled down for a small library
-vendors = "auto"                            # how a library's layout names its vendors; or "first-folder"
-sources = { home = { "Acme Pads" = "PADS" }, favor = ["Acme"] }   # a pack's one home; a nudge (melodic categories)
-```
-
-- **`size`**: `"library"` (the default) shrinks the master in proportion for a small library;
-  `"fixed"` builds the full budgets whatever the library's size; `"auto"` fits half the smallest
-  device's storage; `"4GB"` fits a card.
-- **`tempo`**: where the drum-loop tempo folders lie, and where a detected tempo folds by
-  octaves (the range's top octave), since a detector can read half or double: with `85-180`, a
-  break Sononym hears at 86 is filed at 172. A tempo the file, its folder ("86bpm") or
-  the pack's REX2 file of the same loop states is filed as stated. A fold never takes a loop out of a narrower range.
-- **`vendors`**: no vendor may supply more than 40% of a category. With `"auto"`, vendor or pack
-  folders give the first folder, an umbrella folder of packs (`Downloads/`) the one below it, and
-  folders by sound type or a flat folder no vendor at all. `fourier doctor` prints the layout.
 
 ### Your packs
 
@@ -693,13 +652,11 @@ doctor`'s output, or open an issue with the build log.
 | What you see | Why, and what to do |
 |--------------|---------------------|
 | A sample is in the wrong place | `fourier why "<part of its name>"` says which rule put it there. Rate it Misfiled and the next build moves it. |
-| My loops are in the wrong tempo folder | A loop's tempo comes from its name or a folder that states one, then Sononym, then Fourier's own reading, folded into your `tempo` range. Set `tempo` to the range you play. |
+| My loops are in the wrong tempo folder | A loop's tempo comes from its name or a folder that states one, then Sononym, then Fourier's own reading, folded by octaves to between 90 and 180 BPM. Put the tempo in the file's or folder's name (`86bpm`) and it's filed there. |
 | My 8-bar loops are missing | Drum loops are at most 16 s (8 bars at 120 BPM). |
 | My lo-fi or trap loops are missing | Drums under a chord read as tonal ("too harmonic"), and trap, dubstep and future bass folders stay out of the drum loops by design. |
 | My bass is called C but was an F | Tonal one-shots are tuned to C and renamed for the note they now play. |
 | Some files are in no category | `fourier why "<file>"` names the gate, the budget or the copy that kept it out. |
 | A file is "too quiet" | It's near-silent once trimmed, or a soft velocity layer of a louder take. |
-| The set is too big for my card | `size = "1GB"` (or the card's size). `fourier build --dry-run` shows the size per category first. |
 | Builds are slow | `fourier build -j 4` builds categories in parallel. The first build's analysis is the long part, and it runs once. |
-| One pack fills a whole category | With `vendors = "first-folder"`, a library sorted by sound type has one "vendor" per type folder. Use `vendors = "auto"`. |
 | A render cut my folder names | The device isn't in `devices`, so the master's names weren't sized for it. Add it and build again. |
