@@ -22,12 +22,10 @@ bank sets). Once a release is on a device its paths stay put, so your projects k
 Fourier is built for one setup and has strong opinions about it: a large library analyzed by
 Sononym, a Digitakt 2, an M8 and a Squid Salmple, on a Mac or Linux. It builds one style.
 Breaks, jungle, drum and bass and acid come first, house and techno after, so drum loops get the
-biggest share, filed in 5-BPM folders from 85 to 180 BPM. Six settings adjust it, and everything else is a constant.
+biggest share, filed in 5-BPM folders from 85 to 180 BPM. `devices` says what you build for, a private file holds rules about your own packs, and everything else is a constant.
 
 If your setup is close to that, it fits. If it isn't, fork it. Fourier doesn't browse or tag a
-library (Sononym does that), edit samples or find new ones, and it ships no audio. Any sampler
-that loads WAV folders can use `generic_sd_card` or `generic_folder`, without the care the three
-reference devices get.
+library (Sononym does that), edit samples or find new ones, and it ships no audio.
 
 ## What a build makes
 
@@ -57,9 +55,8 @@ gets about 11,500 sounds; a few packs get a master in proportion.
 
 - **Sononym** (paid), with your library added and fully analyzed. Fourier reads its analysis.
 - **macOS or Linux**, Python 3.11 or later (uv brings one). Tested on Apple Silicon. No Windows.
-- **PyTorch and Transformers (about 1 GB installed) and the CLAP model (about 600 MB)**, which
-  `fourier setup` installs once, and **about 25 GB free** for a large library's master, renders
-  and releases.
+- **PyTorch and Transformers (about 1 GB installed, about 6 GB on Linux) and the CLAP model (about 600 MB)**,
+  installed once, and **about 25 GB free** for a large library's master, renders and releases.
 - **Hours for the first build** of a large library. Later builds take minutes.
 - **Optional:** Ableton Live. A build reads its tags when they're there; rating works without it.
 
@@ -71,12 +68,34 @@ uv tool install fourier-samples
 fourier demo                                       # a generated library, built and rendered in ./fourier-demo
 ```
 
-The demo needs no library, no Sononym and no model, and touches nothing outside its folder.
+The demo needs no library, no Sononym and no model, and touches nothing outside its folder. In a
+clone of this repository, `uv run --python 3.13 --locked fourier demo` runs the code you're
+looking at.
+
+## Your library
+
+Add your sample folder in Sononym and let it finish analyzing. Then install CLAP, which listens to
+every sound so Fourier can sort the ones whose names say nothing:
+
+```bash
+uv tool install "fourier-samples[clap]"     # adds PyTorch and Transformers
+uvx --from huggingface_hub hf download laion/clap-htsat-unfused --revision 8fa0f1c6d0433df6e97c127f64b2a1d6c0dcda8a
+```
+
+Name your folders and devices in `~/.config/fourier/fourier.toml`. Two lines are enough:
+
+```toml
+library = ["~/Samples"]                    # the folder Sononym analyzed, with its sononym.db
+devices = ["digitakt_2", "m8_tracker"]     # and "squid_salmple"
+```
+
+`fourier doctor` checks all of it, says what's missing and estimates the first build's time. In a
+clone, use `uv sync --python 3.13 --locked --extra clap` for the first command and put
+`uv run --locked --extra clap` before each `fourier`.
 
 ## The workflow
 
 ```bash
-fourier setup                           # your samples, Sononym's database, devices, the CLAP model
 fourier build                           # scan, analyze what's new, build and verify (resumable)
 fourier publish --notes "first set"     # releases/v1, which never changes
 fourier render digitakt_2 --release v1  # v1 for the device, its paths locked there
@@ -84,8 +103,7 @@ fourier render m8_tracker --release v1  # and for the M8,
 fourier sync m8_tracker /Volumes/M8     # onto its card
 ```
 
-New to Terminal? [Getting started on a Mac](https://github.com/bvk7787/fourier-samples/blob/main/docs/start.md)
-goes one step at a time. [Usage](https://github.com/bvk7787/fourier-samples/blob/main/docs/usage.md)
+[Usage](https://github.com/bvk7787/fourier-samples/blob/main/docs/usage.md)
 covers releases, loading each device, rating, settings and troubleshooting.
 [Curation](https://github.com/bvk7787/fourier-samples/blob/main/docs/curation.md) has the rules a
 build follows. A coding assistant can read
@@ -109,7 +127,7 @@ a library folder. What it writes:
 
 | What | Where, by default | Moved by |
 |------|-------------------|----------|
-| Config, and `fourier.toml.bak` when setup rewrites it | `~/.config/fourier/fourier.toml` | `--config` or `$FOURIER_CONFIG` |
+| Your config, which Fourier only reads | `~/.config/fourier/fourier.toml` | `--config` or `$FOURIER_CONFIG` |
 | Home: database, CLAP index, caches, ratings, build history, frozen sets | `~/.fourier` | `$FOURIER_HOME` |
 | Master, with `<master>.next` during a build and `<master>.prev` after | `~/Music/FourierCurated` | `[output] master` |
 | Renders | `~/Music/FourierRenders` | `[output] renders` |
@@ -124,8 +142,9 @@ a library folder. What it writes:
   passes, and never overwrites a release. There is no option to skip either.
 - **It refuses to overwrite what it didn't make**, and `fourier sync --delete` removes only
   unchanged files it put on the card.
-- **Network** only when you say yes in `fourier setup`: PyTorch, Transformers and the CLAP model,
-  pinned to one revision. No telemetry.
+- **Fourier makes no network requests** and sends no telemetry. You download PyTorch and the CLAP
+  model yourself, with the two commands under [Your library](#your-library). If your library is in
+  a cloud folder, a build has your Mac download the picks that aren't on its disk.
 - **Your master, renders and releases are copies of your samples**, under their licenses. Keep
   them for your own use. The manifest and logs name your packs, so check them before posting.
 - **How it's tested.** Every pull request runs lint, types, the fast tests, a synthetic build

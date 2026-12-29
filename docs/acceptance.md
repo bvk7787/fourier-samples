@@ -16,7 +16,7 @@ in the same pull request, with its test written first.
 | A1 | The package installs into a clean environment, and `fourier --version`, `doctor` and `demo` run. | CI: package / Run the installed command |
 | A2 | `fourier demo` builds, verifies and renders inside its own folder, from a stand-in library and Sononym database (no Sononym install, no Live, no download), and leaves the user's home alone. | tests |
 | A3 | `fourier --help` and `fourier doctor` on a new machine create nothing. | tests |
-| A4 | With Sononym, without Live, `fourier setup` takes a dragged-in folder and a device, and writes a config `fourier doctor` passes. | tests |
+| A4 | With Sononym, without Live, the README's config, a folder and a device, passes `fourier doctor`. | tests |
 | A5 | With Sononym, without Live, a build fills every category the library has sounds for and passes verify. | tests |
 | A6 | A small library gets a master in proportion to it. | tests |
 | A7 | A build that stops picks up with `--resume`, and a resumed build equals an uninterrupted one. | CI: full / An interrupted build resumes to the same result |

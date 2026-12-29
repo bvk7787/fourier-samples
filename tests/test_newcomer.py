@@ -1,75 +1,7 @@
-"""What someone new to a terminal does: drags a folder in from Finder, answers with a device's
-name or its number in the list, edits fourier.toml in TextEdit (smart quotes on), and wants a
-folder shown in Finder rather than a path to find."""
+"""A config with a mistake in it, a CSV of ratings, and `render --new-only`."""
 from __future__ import annotations
 
-import sys
-from pathlib import Path
-
 import pytest
-from click.testing import CliRunner
-
-from fourier.cli import main
-from fourier.cli.setup import folder_answers, pick_devices
-
-
-def _esc(p) -> str:
-    """How macOS Terminal pastes a folder dragged into it."""
-    s = str(p)
-    for ch in " ()&'":
-        s = s.replace(ch, "\\" + ch)
-    return s + " "
-
-
-def test_a_dragged_folder_is_the_folder(tmp_path):
-    a = tmp_path / "Sample Packs (Bought)"
-    b = tmp_path / "Hits, Set Two"
-    c = tmp_path / "Loops"
-    for d in (a, b, c):
-        d.mkdir()
-    assert folder_answers([_esc(a)]) == [str(a)]
-    assert folder_answers([f"'{a}'"]) == [str(a)]
-    assert folder_answers([str(b)]) == [str(b)]                  # a comma in its name
-    assert folder_answers([_esc(a) + _esc(c)]) == [str(a), str(c)]  # two dragged in at once
-    assert folder_answers([f"{c}, {a}"]) == [str(c), str(a)]
-    assert folder_answers(["", "  "]) == []
-
-
-def test_devices_by_number_or_name():
-    known = ["digitakt_2", "m8_tracker", "generic_folder"]
-    names = {"digitakt_2": "Elektron Digitakt 2", "m8_tracker": "Dirtywave M8",
-             "generic_folder": "Generic folder"}
-    assert pick_devices(["1"], known, names) == (["digitakt_2"], [])
-    assert pick_devices(["Digitakt 2, m8"], known, names) == (["digitakt_2", "m8_tracker"], [])
-    assert pick_devices(["digitakt_2"], known, names) == (["digitakt_2"], [])
-    assert pick_devices(["9, polysampler"], known, names) == ([], ["9", "polysampler"])
-
-
-@pytest.mark.acceptance("A4")
-def test_setup_takes_a_dragged_folder_and_a_device_number(tmp_path, monkeypatch):
-    empty = tmp_path / "Empty"
-    empty.mkdir()
-    lib = tmp_path / "My Samples"
-    lib.mkdir()
-    _wav(lib / "Kick 01.wav")
-    from fourier.synthlib import write_sononym_db
-    write_sononym_db(lib / "sononym.db", lib, ["Kick 01.wav"])     # Sononym has analyzed it
-    target = tmp_path / "fourier.toml"
-    drag = _esc
-    answers = "\n".join([drag(empty), drag(lib),         # an empty folder is asked again
-                         "", "1",                         # no device default: asked again
-                         "1"]) + "\n"                    # the starter size
-    r = CliRunner().invoke(main, ["--config", str(target), "setup", "--no-clap"], input=answers)
-    text = target.read_text() if target.exists() else ""
-    assert str(lib) in text, r.output
-    assert "digitakt_2" in text, r.output
-    import tomllib
-    doc = tomllib.loads(text)
-    from fourier import layers
-    assert doc["size"] == "1GB" and not set(doc) & set(layers.RETIRED)     # no retired setting
-    assert doc["sononym_db"] == str(lib / "sononym.db")
-    assert "Drag your sample folder" in r.output
-    assert "No audio files there" in r.output
 
 
 def _wav(path):
@@ -78,15 +10,7 @@ def _wav(path):
     sf.write(str(path), np.zeros(4800, dtype="float32"), 48000)
 
 
-def test_a_config_typed_with_smart_quotes_still_loads(tmp_path):
-    from fourier import layers
-    p = tmp_path / "fourier.toml"
-    p.write_text('vendors = “auto”\nsources = { favor = [“bombo”] }\n')
-    doc = layers._read(p)
-    assert doc["vendors"] == "auto" and doc["sources"] == {"favor": ["bombo"]}
-
-
-def test_a_broken_config_names_config_edit(tmp_path):
+def test_a_broken_config_names_its_line(tmp_path):
     from fourier import layers
     from fourier.settings import ConfigError
     p = tmp_path / "fourier.toml"
@@ -96,68 +20,6 @@ def test_a_broken_config_names_config_edit(tmp_path):
     p.write_text('sources = { favor = ["bombo" }\n')
     with pytest.raises(ConfigError, match=r"line 1 .*isn't closed"):
         layers._read(p)
-
-
-def _recording_editor(tmp_path) -> tuple[str, Path]:
-    log = tmp_path / "edited.txt"
-    script = tmp_path / "ed.py"
-    script.write_text(f"import sys; open({str(log)!r}, 'w').write(sys.argv[1])\n")
-    return f"{sys.executable} {script}", log
-
-
-def test_config_edit_opens_the_file_even_when_it_doesnt_load(tmp_path, monkeypatch):
-    cfg = tmp_path / "fourier.toml"
-    cfg.write_text("vendors = auto\n")                         # not valid TOML
-    monkeypatch.setenv("FOURIER_CONFIG", str(cfg))
-    editor, log = _recording_editor(tmp_path)
-    monkeypatch.setenv("EDITOR", editor)
-    r = CliRunner().invoke(main, ["config", "edit"])
-    assert r.exit_code == 0, r.output
-    assert log.read_text() == str(cfg)
-    assert "doesn't load as it is" in r.output
-    r = CliRunner().invoke(main, ["config", "show"])            # show still says what's wrong
-    assert r.exit_code == 2 and "fourier config edit" in r.output
-
-
-def test_config_edit_without_a_config_points_at_setup(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-    r = CliRunner().invoke(main, ["config", "edit"])
-    assert r.exit_code == 1 and "fourier setup" in r.output
-
-
-def test_open_shows_the_folder_or_says_what_makes_it(tmp_path, monkeypatch):
-    master = tmp_path / "Curated"
-    monkeypatch.setenv("FOURIER_CURATED_DIR", str(master))
-    opened = []
-    monkeypatch.setattr("fourier.platforms.open_path", lambda p, text=False: opened.append(str(p)) or ["open"])
-    r = CliRunner().invoke(main, ["open"])
-    assert r.exit_code == 1 and "fourier build" in r.output and not opened
-    master.mkdir()
-    r = CliRunner().invoke(main, ["open"])
-    assert r.exit_code == 0 and opened == [str(master)]
-    r = CliRunner().invoke(main, ["open", "renders", "digitakt_2", "--print"])
-    assert r.output.strip() == str(tmp_path / "FourierRenders" / "digitakt_2")
-    r = CliRunner().invoke(main, ["open", "master", "digitakt_2"])
-    assert r.exit_code == 2
-
-
-def test_open_platforms(monkeypatch, tmp_path):
-    from fourier import platforms
-    ran = []
-    monkeypatch.setattr(platforms.subprocess, "run", lambda cmd, **k: ran.append(cmd))
-    monkeypatch.setattr(platforms.sys, "platform", "darwin")
-    assert platforms.open_path(tmp_path) == ["open", str(tmp_path)]
-    assert platforms.open_path(tmp_path / "f.toml", text=True)[:2] == ["open", "-t"]
-    monkeypatch.setattr(platforms.sys, "platform", "linux")
-    monkeypatch.setattr(platforms.shutil, "which", lambda name: None)
-    assert platforms.open_path(tmp_path) is None
-
-
-def test_every_setting_has_plain_help():
-    from fourier.knobs import KNOBS, PLAIN_HELP
-    assert set(PLAIN_HELP) == set(KNOBS)
-    for name, (plain, example) in PLAIN_HELP.items():
-        assert example.startswith(name + " = ") and "_" not in plain.replace("00_", ""), name
 
 
 def _master(tmp_path):

@@ -13,16 +13,16 @@ from fourier.cli import enrich as E
 from fourier.cli import ingest as I
 from fourier.cli import releases as R
 
-TOP = {"setup", "demo", "doctor", "build", "render", "sync", "sets", "publish", "releases", "open", "why", "verify",
+TOP = {"demo", "doctor", "build", "render", "sync", "sets", "publish", "releases", "why", "verify",
        "diff", "config", "devices", "review", "tools"}
 SUBGROUPS = {
     "sets": {"list", "check", "freeze", "update", "export"},
     "tools": {"scan", "analyze", "audit", "db-stats", "squid-check"},
-    "config": {"show", "edit", "explain"},
+    "config": {"show", "explain"},
     "devices": {"list", "show"},
     "review": {"rate", "import", "ratings", "score", "queue", "misfiles", "unpin", "hold", "log"},
 }
-REMOVED = ("init", "plan", "scan", "analyze", "pack", "import", "enrich", "db", "library",
+REMOVED = ("setup", "init", "plan", "scan", "analyze", "pack", "import", "enrich", "db", "library",
            "categories", "play", "search")
 
 
@@ -260,11 +260,11 @@ def test_build_without_the_clap_model_stops_before_scanning(stages, monkeypatch,
     monkeypatch.setattr(E, "clap_extra_missing", lambda: True)
     r = _build(tmp_path, "--all")
     assert r.exit_code == 1 and stages == [], r.output
-    assert "run `fourier setup`" in " ".join(r.output.split())
+    assert '`uv tool install "fourier-samples[clap]"` installs it' in " ".join(r.output.split())
 
 
 def test_build_counts_what_it_analyzes(stages, monkeypatch, tmp_path):
-    from fourier.cli import setup as S
+    from fourier.cli import doctor as S
     monkeypatch.setattr(S, "pending_analysis", lambda session=None: {"derived": 1200, "librosa": 1200,
                                                                       "clap": 1200})
     r = _build(tmp_path, "--all")
@@ -277,13 +277,12 @@ def _options(cmd) -> set:
 
 def test_the_docs_name_only_commands_and_options_that_exist():
     """usage.md's command table, and every `fourier <command> --option` the docs and the help
-    texts show, name commands, subcommands, `open` places and options the CLI has: a removed
-    one (`open report`) goes from the docs with it. The CHANGELOG and design history keep
+    texts show, name commands, subcommands and options the CLI has: a removed
+    one goes from the docs with it. The CHANGELOG and design history keep
     theirs."""
     import re
     from pathlib import Path
 
-    from fourier.cli.opener import PLACES
     root = Path(__file__).resolve().parents[1]
     tree = {tuple(p.split()[1:]): c for p, c in _walk(main)}
     rows = [ln for ln in (root / "docs" / "usage.md").read_text().splitlines()
@@ -298,10 +297,6 @@ def test_the_docs_name_only_commands_and_options_that_exist():
                 assert word in _options(cmd), (name, token)
             elif word.islower() and isinstance(cmd, click.Group):
                 assert word in cmd.commands, (name, token)
-            elif word.islower() and name == "open":
-                assert word in PLACES, (name, token)
-        if name == "open":
-            assert "`config`" in text
     files = [*root.glob("*.md"), *(root / "docs").glob("*.md"), *(root / "skills").rglob("*.md"),
              *(root / "src" / "fourier").rglob("*.py")]
     for f in files:

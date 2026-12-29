@@ -15,12 +15,8 @@ ROWS = [  # rel, Sononym (classes, categories), Live tags, duration, events
 ]
 
 
-def _db(tmp_path, monkeypatch, sononym=True, ableton=True, config=None):
+def _db(tmp_path, monkeypatch, sononym=True, ableton=True):
     monkeypatch.setenv("FOURIER_CONFIG", "none")
-    if config is not None:
-        cfg = tmp_path / "fourier.toml"
-        cfg.write_text(config)
-        monkeypatch.setenv("FOURIER_CONFIG", str(cfg))
     S._engine = S._SessionLocal = None
     S.init_db(tmp_path / "t.db")
     P.forget()
@@ -41,10 +37,10 @@ def _reset():
     S._engine = S._SessionLocal = None
 
 
-def test_auto_uses_sononym_and_live_when_they_have_data(tmp_path, monkeypatch):
+def test_uses_sononym_and_live_when_they_have_data(tmp_path, monkeypatch):
     s = _db(tmp_path, monkeypatch)
     assert P.names(s) == ("sononym", "ableton") and P.live(s)
-    assert P.describe(s) == "providers: sononym, ableton [auto]"
+    assert P.describe(s) == "providers: sononym, ableton"
 
 
 def test_without_sononym_rows_sononym_still_classifies_and_nothing_is_a_candidate(tmp_path, monkeypatch):
@@ -55,53 +51,11 @@ def test_without_sononym_rows_sononym_still_classifies_and_nothing_is_a_candidat
     assert R.fetch(s, R.sample_select("id", "classes", session=s)) == []
 
 
-def test_config_names_them(tmp_path, monkeypatch):
-    """fourier.toml wins over what the database has: Live's tags are there, but unused."""
-    s = _db(tmp_path, monkeypatch, config='providers = ["sononym"]\n')
-    assert P.names(s) == ("sononym",) and not P.live(s)
-    assert P.describe(s) == "providers: sononym [fourier.toml]"
-
-
-@pytest.mark.parametrize("body, msg", [('providers = ["sononym", "echonest"]\n', "unknown providers echonest"),
-                                       ('providers = "sononym"\n', "must be a list"),
-                                       ('providers = ["ableton"]\n', "providers must include sononym"),
-                                       ('providers = ["path", "audio"]\n', "unknown providers path, audio")])
-def test_bad_config(tmp_path, monkeypatch, body, msg):
-    cfg = tmp_path / "fourier.toml"
-    cfg.write_text(body)
-    monkeypatch.setenv("FOURIER_CONFIG", str(cfg))
-    with pytest.raises(P.ProviderError, match=msg):
-        P.configured()
-
-
 def test_sononym_rows_are_as_before(tmp_path, monkeypatch):
     """With Sononym in use the rows are Sononym's."""
     s = _db(tmp_path, monkeypatch)
     got = R.fetch(s, R.sample_select("id", "classes", "categories", session=s))
     assert [(r.classes, r.categories) for r in got] == [tuple(x[1]) for x in ROWS]
-
-
-def test_config_without_live_leaves_its_tags_out(tmp_path, monkeypatch):
-    """providers = ["sononym"]: Live's tags are in the database, but no row carries them and
-    no filter matches them."""
-    s = _db(tmp_path, monkeypatch, config='providers = ["sononym"]\n')
-    assert [r.ableton_tags for r in R.fetch(s, R.sample_select("id", "ableton_tags", session=s))] == [None] * 4
-    assert R.like_any("ableton_tags", ["Kick"], "t", quoted=True, session=s) == ("1 = 0", {})
-
-
-def test_cli_config_reaches_the_providers(tmp_path, monkeypatch):
-    """--config is where every reader of fourier.toml looks, providers included."""
-    from click.testing import CliRunner
-
-    from fourier.cli import main
-    cfg = tmp_path / "mine.toml"
-    cfg.write_text('providers = ["sononym"]\n')
-    monkeypatch.setenv("FOURIER_CONFIG", "none")
-    monkeypatch.delenv("FOURIER_RESOLVED_CONFIG", raising=False)
-    CliRunner().invoke(main, ["--db", str(tmp_path / "c.db"), "--config", str(cfg), "tools", "db-stats"])
-    import os
-    assert os.environ["FOURIER_CONFIG"] == str(cfg.resolve())
-    assert P.configured() == ["sononym"]
 
 
 def test_without_live_path_words_stand_in_for_its_tags(tmp_path, monkeypatch):

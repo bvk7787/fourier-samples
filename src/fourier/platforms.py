@@ -13,8 +13,6 @@
   rsync).
 - copy_file_whole(src, dst): one file copied through a temporary file and renamed into
   place, without extended attributes (card sync, which decides file by file what to copy).
-- open_path(path, text): a folder in the file browser (Finder), or a text file in the
-  system's text editor (`fourier open`, `fourier config edit`).
 - process_pool(workers, ...): worker processes started the platform's way (fork on Linux
   before Python 3.14, spawn on macOS, forkserver on Linux from 3.14). A worker
   forked from a process that already ran torch runs it on one thread: torch's OpenMP
@@ -232,22 +230,6 @@ def file_browser() -> str:
     if sys.platform == "darwin":
         return "Finder"
     return "your file manager"
-
-
-def open_path(path, text: bool = False) -> list[str] | None:
-    """Show a folder in the file browser, or open a text file in the system's text editor
-    (macOS: Finder, or TextEdit with `open -t`; Linux: xdg-open). Returns the command run, or None when this system has no way to open it."""
-    p = str(path)
-    if sys.platform == "darwin":
-        cmd = ["open", "-t", p] if text else ["open", p]
-        subprocess.run(cmd, check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        return cmd
-    if not shutil.which("xdg-open"):
-        return None
-    cmd = ["xdg-open", p]
-    subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                     start_new_session=True)
-    return cmd
 
 
 def _end_with_parent() -> None:

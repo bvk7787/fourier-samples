@@ -66,8 +66,7 @@ so ratings given under them still land.
 Labels come from Sononym's class and category for every file, and Live's auto-tags when Live is
 there (`metadata/providers.py` says whether it is), each voting for its category
 (`ABLETON_TAG_CATEGORY`) as Sononym's equal. Without Live, words in the name and folder stand in
-(`NAME_TAGS`; abbreviations such as BD and CH in `config/providers/path.yaml`). A `providers`
-list in `fourier.toml` must include `sononym`. CLAP embeds each file's first 10 seconds, since
+(`NAME_TAGS`; abbreviations such as BD and CH in `config/providers/path.yaml`). CLAP embeds each file's first 10 seconds, since
 its feature extractor crops a longer clip at a random offset.
 
 ### Sources and resolution
@@ -143,7 +142,7 @@ earlier ones changed its candidates (`_routes.json` beside the why log), and `fo
 32. **votes**: Sononym and Live's tags vote; most votes wins.
 33. **clap**: a tie in votes goes to the category whose CLAP anchor is closest.
 34. **twin**: byte-identical copies share one home (PHRASES if either is a phrase).
-35. **pack_home**: a pack sent to one category (`PACK_HOME`, the `sources.home` knob) is out
+35. **pack_home**: a pack sent to one category (`PACK_HOME`) is out
     of every other.
 36. **scope**: PIANO, ACOUSTIC and WAVES (and a CLAP-gated category) take files by their own
     rules (3.2), whatever their home.
@@ -189,13 +188,13 @@ keeping a CLAP-spread subset:
 | VOX choirs | at most 25% of the VOX budget (`VOX_CHOIR_SHARE`) |
 | PHRASES folder | at most 30 candidates from one source folder (`dir_cap`) |
 | Instrument packs | in PIANO and ACOUSTIC, each pack at most 20% (`INSTRUMENT_PACK_MAX_SHARE`) |
-| Vendor | one vendor at most 40% (`VENDOR_MAX_SHARE`, the `sources.vendor_max` knob); a pool from fewer than three vendors isn't capped |
+| Vendor | one vendor at most 40% (`VENDOR_MAX_SHARE`); a pool from fewer than three vendors isn't capped |
 | Near-duplicates | CLAP cosine over 0.985 (`NEAR_DUP_COS`), the better one kept |
 | Routed rows | rows routed in from another bucket at most 35% (`ROUTED_MAX_SHARE`) |
 
 No cap or prune takes a category below its folder minimum; a pool still under it leaves the
 category empty. Every rule that leaves a file out writes its reason to the why log
-(`packs/why_log.py`). The vendor comes from `packs/vendors.py`, by the `vendors` knob.
+(`packs/why_log.py`). The vendor is the first folder of the library path (`packs/vendors.py`).
 
 #### Listening
 
@@ -313,14 +312,13 @@ A category gets at most `FOLDER_MAX` (12) folders (DRUMLOOPS 32) of 15 to 120 fi
 
 `BUDGETS`: KICKS 825, SNARES 750, CLAPS 360, HATS 750, CYMBALS 300, TOMS 340, PERC 600,
 DRUMLOOPS 1900, PHRASES 600, SUB 900, SYNTH 1000, STABS 325, PADS 600, PIANO 200, ACOUSTIC 150,
-WAVES 350, FX 660, BLIPS 225, VOX 375. The `categories` knob weights them and `size` scales them
-(3.5); `size = "auto"` also moves what a short pool can't fill to categories that filled theirs
-(`POOL_SURPLUS`).
+WAVES 350, FX 660, BLIPS 225, VOX 375. A small library scales them
+down (3.5).
 
 `_allocate_budget` spreads the budget over folders by cluster size (a drum category's by the evenly
 spread hits in each: "Listening"). Each folder picks the file
 nearest each sub-cluster's center, nudged by votes, quality (`QUAL_WEIGHT`) and, in the note
-categories, VOX and PHRASES, `sources.favor`, with pins first.
+categories, VOX and PHRASES, `FAVORED_SOURCES`, with pins first.
 
 **A build starts from the last one** (`settle.py`, and `notes._stays`). A pick stays, in its folder and under its name,
 until you ask for a change:
@@ -393,15 +391,15 @@ or for a pack's share of the loops, `LEAN_WEIGHT`), it takes a 4 or a 3 and pass
 
 ### 3.5 Library scale
 
-For every `size` but `"fixed"`, the master is sized to the library (`packs/scale.py`):
+The master is sized to the library (`packs/scale.py`):
 
     f = min(1, samples / (LIBRARY_PER_MASTER x budgets' total))
 
 `samples` counts samples with a CLAP embedding; `LIBRARY_PER_MASTER` is 8. Below f = 1, a
 category with a usable pool of n gets the scaled budget or `keep(n)` (every file up to
 `SCALED_KEEP_ALL`, 24, plus one in 8 beyond), whichever is larger. `SCALED_MIN_FILES` (2) files
-build a category; folders hold about `SCALED_FOLDER_FILES` (24). The golden and the demo use
-`size = "fixed"`.
+build a category; folders hold about `SCALED_FOLDER_FILES` (24). The golden and the demo
+turn it off (`LIBRARY_SCALE`).
 
 ## 4. Category rules
 
@@ -412,8 +410,8 @@ build a category; folders hold about `SCALED_FOLDER_FILES` (24). The golden and 
   `DRUMLOOP_HAR_MAX` (0.68).
 - **Length**: 1 s to `DRUMLOOP_DUR_MAX` (16 s), with a whole-bar tempo.
 - **Silence**: a loop more than 45% silence (`LOOP_SILENT_SHARE_MAX`) is left out, in PHRASES too.
-- **Tempo bands** (`TEMPO_BANDS`): 5 BPM wide across the `tempo` range (85-180), coarse outside
-  it, and wider for tops (`TOPS_TEMPO_BANDS`). A band under 40 candidates (`TEMPO_BAND_MIN`)
+- **Tempo bands** (`TEMPO_BANDS`): 5 BPM wide from 85 to 180 BPM, coarse outside
+  that, and wider for tops (`TOPS_TEMPO_BANDS`). A band under 40 candidates (`TEMPO_BAND_MIN`)
   merges into its smaller neighbor, and a band gets one folder per 110 files.
 - **Folder names** lead with the tempo (`124bpm-...`), or a range (`090-095bpm-...`) when files
   differ by more than 2 BPM.
@@ -437,12 +435,11 @@ A drum loop none of these gives a tempo is left out.
 
 #### Tempo folding
 
-A detected tempo (Sononym's or librosa's) folds by octaves into the top octave of the `tempo`
-range (`TEMPO_FOLD`: [90, 180)), which bounds a detector's half or double misread. A tempo the
+A detected tempo (Sononym's or librosa's) folds by octaves into one octave (`TEMPO_FOLD`:
+[90, 180)), which bounds a detector's half or double misread. A tempo the
 file, its folder or its REX2 file states never folds: an "83bpm" break is filed at 83 on any path. A slow
 detected tempo from a hip-hop, downtempo or dub path (`NO_FOLD_RE`) stays slow unless the path
-also says jungle, dnb, break, rave, amen or hardcore (`FOLD_ANYWAY_RE`), and a fold never leaves
-a narrow range (`tempo = "118-140"` keeps a 174 at 174).
+also says jungle, dnb, break, rave, amen or hardcore (`FOLD_ANYWAY_RE`).
 
 #### Drum-loop bands
 
@@ -510,7 +507,7 @@ add_categories:
     engine: {dims: [[br, [dark, bright]]], break_min: 0.3, dur_max: 30.0, trim_lead_db: -30.0}
     carve_from: {FX: 0.25}       # keep its sounds out of FX (FX's exclude_phrases)
     budget: 60                   # BUDGETS
-    avg_file_mb: 2.0             # its file size, for the size knob
+    avg_file_mb: 2.0             # its file size, for the dry run
     rms_ceiling_db: -18.0        # ONESHOT_RMS_CEIL_DB
     folder_words: [field]        # NOUN_DROP
     name_words: {rain: rain|drizzle}   # INSTRUMENT_WORDS: words its folder names may carry
@@ -536,8 +533,7 @@ Four `engine` settings are for sounds no label finds:
   minimum takes some back.
 
 The name is in capitals and new. `kind` and `noun` are required; the rest work as in
-`config/taxonomy.yaml`, and `carve_from` needs `anti`. The knobs see it
-(`categories = { FIELD = "off" }`), and `fourier config show --all` lists it.
+`config/taxonomy.yaml`, and `carve_from` needs `anti`. `fourier config show --all` lists it.
 
 ## 5. Naming
 

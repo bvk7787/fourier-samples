@@ -225,7 +225,7 @@ def active() -> Path | None:
 
 
 REAL_ONLY = ("The demo's analysis and CLAP are stand-ins (no model, no download), so {what} "
-             "needs your own library: `fourier setup` in a new Terminal window.")
+             "needs your own library: the README shows its config.")
 
 
 def prepare(root) -> Path:
@@ -260,17 +260,17 @@ def layout(root: Path) -> dict[str, Path]:
 def config_text(where: dict[str, Path]) -> str:
     q = lambda p: json.dumps(str(p))          # a TOML basic string
     budgets = ", ".join(f"{c} = {n}" for c, n in BUDGETS.items())
-    return ("# The config `fourier demo` wrote for this demo; your own is elsewhere (fourier setup).\n"
+    return ("# The config `fourier demo` wrote for this demo; your own is elsewhere.\n"
             f"library = [{q(where['library'])}]\n"
             f"devices = [{', '.join(q(d) for d in DEVICES)}]\n"
             "# budgets sized to the synthetic library, built as they are (not scaled to it)\n"
-            'size = "fixed"\n'
             "\n"
             "[output]\n"
             f"master = {q(where['master'])}\n"
             f"renders = {q(where['renders'])}\n"
             f"publish = {q(where['publish'])}\n\n"
             "[advanced]\n"
+            "LIBRARY_SCALE = false\n"
             f"BUDGETS = {{{budgets}}}\n")
 
 
@@ -402,13 +402,12 @@ def summary(r: dict) -> list[str]:
         "Try next. The first line points fourier at the demo in this shell:",
         f"  . {env}",
         f"  {'fourier why ' + json.dumps(r['example']):<28}  # where a sample landed, and the rule that put it there",
-        f"  {'fourier open':<28}  # the demo's master in your file browser",
         f"  {'fourier review rate ' + json.dumps(r['example']) + ' drop':<28}  # rate a file, then",
         f"  {'fourier build':<28}  # rebuild: the rating takes effect",
         "",
         "On your own library, in a new Terminal window:",
         *(f"  {cmd:<38}  # {what}" for cmd, what in (
-            ("fourier setup", "your samples, Sononym, devices and size; the CLAP model"),
+            ("fourier doctor", "what a build needs, once your fourier.toml names your samples"),
             ("fourier build", "scan, analyze, build and verify (resumable)"),
             ("fourier publish", "save it as release v1, which never changes"),
             (f"fourier render {DEVICES[0]} --release v1", "the folders to load with Elektron Transfer"),

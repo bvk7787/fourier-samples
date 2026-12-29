@@ -20,8 +20,8 @@ def main():
     home, lib, out = work / "home", work / "lib" / "SampleLibrary", work / "out" / "FourierCurated"
     for d in (home, lib, out.parent, work / "locks"):
         d.mkdir(parents=True, exist_ok=True)
-    (work / "fourier.toml").write_text(f"""size = "fixed"
-    [advanced]
+    (work / "fourier.toml").write_text(f"""    [advanced]
+LIBRARY_SCALE = false
     BUDGETS = {{KICKS = 4, SUB = 6, SYNTH = 6}}
     [output]
     master = "{out}"

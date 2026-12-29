@@ -55,7 +55,7 @@ def test_no_step_reads_a_missing_file(db, monkeypatch, step):
 
 
 def test_missing_samples_arent_left_to_analyze(db):
-    from fourier.cli.setup import check_analysis, pending_analysis
+    from fourier.cli.doctor import check_analysis, pending_analysis
     with S.session_scope() as s:
         left = pending_analysis(s)
         assert left["librosa"] == left["clap"] == left["derived"] == 3, left
