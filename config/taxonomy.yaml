@@ -13,8 +13,8 @@
 # folder order: a category's position is its folder number (01_KICKS, 02_SNARES, ...)
 order: [KICKS, SNARES, CLAPS, HATS, CYMBALS, TOMS, PERC, DRUMLOOPS, PHRASES, SUB, SYNTH, STABS, PADS,
   PIANO, ACOUSTIC, WAVES, FX, BLIPS, VOX]
-# the derived sets, numbered 00 so they sit above the categories
-sets: {KITS: 00_KITS, SLICE: 00_SLICE}
+# the derived set, numbered 00 so it sits above the categories
+sets: {KITS: 00_KITS}
 # where special files go: musical loops, single-cycle waves, named scratches, chords on keys
 homes: {phrases: PHRASES, waves: WAVES, scratches: FX, key_chords: null}
 # one-shots with these labels may be single-note keys for PIANO

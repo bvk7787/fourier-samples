@@ -1,5 +1,5 @@
 """verify's checks on the master's audio, measured here: peak, DC, mono cancellation, edge
-clicks, lengths, WAVES frames, whole-beat loops and SLICE copies, and the pitch of tuned
+clicks, lengths, WAVES frames, whole-beat loops, and the pitch of tuned
 one-shots."""
 from __future__ import annotations
 
@@ -160,26 +160,4 @@ def check_audio(m: Master):
                  level=WARN)
 
 
-def check_slices(m: Master):
-    """Every SLICE copy is whole beats at its loop's tempo, and 1, 2 or 4 bars (SLICE_BARS)."""
-    import soundfile as sf
-    ent = {f"{c}/{e['out']}": e for c, e in m.entries}
-    slices = [(e, ent.get(e.get("came_from") or "")) for s, e in m.sets if s == "SLICE"]
-    # (at the tempo the build counted its bars at: bpm_bars, a half-time loop's folded one)
-    if not slices:
-        return
-    bad, want = [], {4 * b for b in limits.SLICE_BARS}
-    for e, loop in slices:
-        p = m.root / "SLICE" / e["out"]
-        bpm = loop and (loop.get("bpm_bars") or loop.get("bpm_fold") or loop.get("bpm"))
-        if loop is None or not bpm or not p.is_file():
-            bad.append((f"SLICE/{e['out']}", "no loop with a tempo behind it"))
-            continue
-        x, sr = sf.read(str(p), always_2d=True)
-        n = beats(x, sr, bpm, loop.get("bpm_src") in ("name", "folder", "rex"))
-        if n not in want:
-            bad.append((f"SLICE/{e['out']}", f"{n or 'no whole'} beats at {bpm:g} BPM"))
-    yield judged("SLICE loops are 1, 2 or 4 bars at their tempo", bad)
-
-
-CHECKS = (check_audio, check_slices)
+CHECKS = (check_audio,)

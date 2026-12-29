@@ -79,7 +79,6 @@ SETTABLE: dict[str, str] = {
     "curate_config.LIBRARY_SCALE": "size",
     "curate_config.STEM_MAX": "devices",
     "curate_config.FAMILY_NAME_MAX": "devices",
-    "sets.SLICE_MAX": "devices",
 }
 # the library rules: what an overlay's advanced: table is for
 LIBRARY_RULES = frozenset(k for k, who in SETTABLE.items() if "library" in who.split(", "))

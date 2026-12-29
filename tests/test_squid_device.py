@@ -133,11 +133,11 @@ def test_the_profile_loads():
     assert (d.load, d.sample_refs, d.locks) == ("card-sync", "copies", False)
     assert (d.sample_rate, d.bit_depth, d.mono, d.max_duration_s, d.cue_sets) == (44100, 16, True, 11, 64)
     assert d.card_dir == "/ALM022" and d.roots == ["Pool/Fourier"] and d.bank_sets
-    assert d.max_slices is None and d.max_name_length is None and d.max_path_length is None
+    assert d.max_name_length is None and d.max_path_length is None
 
 
 def test_the_squid_sizes_nothing_in_the_master():
-    """Its 64 cue sets don't reach the SLICE grid and it sets no name or path limit, so a
+    """It sets no name or path limit, so a
     config with it in `devices` builds the picks it builds without it."""
     from fourier import knobs, layers
     known = layers.defaults()
@@ -154,12 +154,13 @@ def _pool(out, rel):
 def test_the_pool_is_mono_16_bit_44k_and_never_over_11_s(rendered):
     _m, out, r, _lines = rendered
     pool = sorted((out / "Pool" / "Fourier").rglob("*.wav"))
-    assert r["failed"] == 0 and len(pool) == r["files"] == 38
+    assert r["failed"] == 0 and len(pool) == r["files"] == 37
     for p in pool:
         i = sf.info(str(p))
         assert (i.samplerate, i.channels, i.subtype) == (44100, 1, "PCM_16"), p
         assert i.frames <= 11 * SR, p
-    assert {p.relative_to(out).parts[2] for p in pool} >= {"08_DRUMLOOPS", "00_KITS", "00_SLICE"}
+    tops = {p.relative_to(out).parts[2] for p in pool}
+    assert tops >= {"08_DRUMLOOPS", "00_KITS"} and "00_SLICE" not in tops       # (the master is an older one)
 
 
 def test_a_long_loop_keeps_its_most_whole_bars(rendered):
@@ -192,8 +193,7 @@ def test_breaks_carry_cue_markers_on_their_true_8th_note_grid(rendered):
                             ("08_DRUMLOOPS/120-125bpm/break_07.wav", 120, 16),
                             ("08_DRUMLOOPS/120-125bpm/break_05.wav", 120, 16),
                             ("08_DRUMLOOPS/170-175bpm/amen_zorbl.wav", 174, 16),
-                            ("08_DRUMLOOPS/170-175bpm/amen_qzv.wav", 174, 16),
-                            ("00_SLICE/120-125bpm/break_01.wav", 120, 8)):
+                            ("08_DRUMLOOPS/170-175bpm/amen_qzv.wav", 174, 16)):
         marks = SM.wav_markers(_pool(out, rel))
         assert list(marks) == [round(k * 30 / bpm * SR) for k in range(0, 2 * beats)], rel
     assert SM.wav_markers(next(out.rglob("qzv_line_c.wav"))) == ()     # a phrase isn't a break
@@ -428,7 +428,7 @@ def test_pool_breaks_keep_their_markers_before_the_audio_and_no_busy_chunk(rende
     import struct
     _m, out, _r, _lines = rendered
     breaks = [p for p in (out / "Pool" / "Fourier").rglob("*.wav") if SM.wav_markers(p)]
-    assert len(breaks) == 10
+    assert len(breaks) == 9
     for p in breaks:
         blob, ids, at = p.read_bytes(), [], 12
         while at + 8 <= len(blob):
@@ -1671,7 +1671,7 @@ def test_f_wave_renders_tables_from_the_pool(tmp_path):
 
 def test_the_curated_pool_keeps_the_banks_whole(tmp_path, monkeypatch):
     """The Squid's Pool is curated for a 4 GB stick: paths.pool_categories keep the drums,
-    breaks, tonal one-shots, vox and FX a channel takes on the fly (the SLICE set and the
+    breaks, tonal one-shots, vox and FX a channel takes on the fly (the
     phrases aren't rendered at all, wavetables only feed F-Wave), and paths.pool_family_max
     keeps 24 files a family folder, breaks aside. What the cap leaves out is still rendered
     for the bank sets, which keep their own copies. verify --render expects what the Pool

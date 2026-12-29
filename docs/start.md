@@ -122,9 +122,8 @@ Digitakt 2 over USB, open Elektron Transfer, make a folder on the +Drive (such a
 drag the numbered folders (`00_KITS`, `01_KICKS`, ...) into it. A full set takes hours over USB,
 so run `caffeinate -i` in a Terminal window until Transfer finishes, then press Ctrl-C.
 
-On the Digitakt 2, `01_KICKS` to `19_VOX` hold the categories, `00_KITS` holds drum kits and
-`00_SLICE` holds loops ready for slicing. A project holds up to 400 MB of samples (manual p.17),
-so load the ones you use.
+On the Digitakt 2, `01_KICKS` to `19_VOX` hold the categories, and `00_KITS` holds drum
+kits. A project holds up to 400 MB of samples (manual p.17), so load the ones you use.
 
 **M8:** put the M8 in disk mode so its card shows in Finder's sidebar, and replace `M8` in
 `/Volumes/M8` with the card's name:

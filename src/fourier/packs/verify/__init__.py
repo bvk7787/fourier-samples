@@ -12,7 +12,7 @@ pinned by unit tests.
   master   master.py: manifest against disk, out_md5, one category a source, no two files
            alike, folder and name limits, sets, ratings, the why logs' keepers, tempo and
            tuning records; audio.py: peak, DC, phase, edges, lengths, WAVES frames,
-           whole-beat loops and SLICE copies, re-detected pitch
+           whole-beat loops, re-detected pitch
   render   device.py: (--render DEVICE) a scratch render, with the device's lock, checked
            for count, format, length, path and folder limits, clipping, and every locked
            path present with its audio; a Squid render's bank names (info.txt) too, and

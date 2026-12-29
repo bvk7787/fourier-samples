@@ -241,14 +241,14 @@ Set F-Brk/  Set F-DnB/  Set F-Drum/  Set F-Tone/  ...        the parts bins
 
 - **The Pool** is curated for the 4 GB stick the module ships with: the profile's
   `paths.pool_categories` keep the drums, kits, breaks, stabs, pads, synths, keys, vox, FX and
-  blips (wavetables feed `F-Wave`; slices, subs, phrases, acoustic and birds stay on the other
+  blips (wavetables feed `F-Wave`; subs, phrases, acoustic and birds stay on the other
   devices), and `paths.pool_family_max` keeps 24 files a family folder, breaks aside, the ones
   rated Keep first, then each pack in turn. What a cap leaves out still feeds the bank sets.
   Files are mono, 16-bit, 44.1 kHz, folded the way every mono render
   folds (a phase-inverted file keeps one channel). The Squid holds about 11 s a channel: a loop
   over 11 s keeps the most whole bars that fit, down to a power of two (7 bars keep 4, so it
   still lines up with a 16-step pattern), anything else is cut at 11 s, both with a short
-  fade. Breaks (`DRUMLOOPS`, `SLICE`) carry markers on their beat grid from sample 0, before
+  fade. Breaks (`DRUMLOOPS`) carry markers on their beat grid from sample 0, before
   the audio as editors write them, which the Squid turns into one cue set per 8th note (every 2nd
   past 63, so an 8-bar loop gets one a beat). A break whose file brings its own slice points (cue
   markers) keeps those. So a Pool break's cue set 0 is its first 8th,
@@ -502,6 +502,7 @@ fourier review unpin                                      # the ratings you alre
 fourier review hold grooves.txt                           # keep these picks when new packs arrive, unrated
 fourier review queue                                     # the files whose rating teaches most, in <master>/_REVIEW
 fourier review score                                     # a build against your ratings
+fourier review log                                       # your answers in one log, beside ratings.json
 ```
 
 A rating covers its file's byte copies and editions (a `.wav` and its `.aif`, a pack shipped
@@ -514,7 +515,24 @@ the one `--to` (in a CSV, `category`) names, and a Drop stays out. `review impor
 With Ableton Live you can tag files in its browser instead (`Fourier|Keep`, `Fourier|Drop`,
 `Fourier|Misfiled`, `Fourier|Move-CLAPS`). `fourier review ratings` and every build harvest the
 tags. Live has no tag for a 3 or a 2: rating a file one takes its Fourier tag off, and tagging it or
-making it a Favorite in Live later wins.
+making it a Favorite in Live later wins. Taking a tag off in Live leaves the rating; `fourier review rate
+"<name>" clear` removes both.
+
+`~/.fourier/answers/log.jsonl` is one record of every answer: ratings, misfiles, holds and undos, one line
+each, only ever added to. `ratings.json` can be worked out from it. `fourier review log` takes in what the
+listening apps have written since the last time, names each new answer, and compares every field with
+`ratings.json`. Builds don't read the log yet.
+
+- Your latest answer to a sound counts, whichever list or category it came from. The order of the lines
+  decides, and a time is only information. Identical files are one sound: when one goes, its answers stay with
+  the other.
+- An answer counts for the audio you heard. If the file was renamed before the answer came in, the answer
+  follows it; if other audio has taken its place, the answer waits and the command asks you to rate it again.
+- Damage never stops an answer from being saved. The command names a damaged line and its sound, and lines
+  lost from the end: the log's length and checksum are also kept in `~/.config/fourier`. The backup is a copy
+  of the log in git. `--restore FILE` puts one back, keeps what only the log has, and names what neither has.
+- It stops when the library isn't there or more than 5 rated files are missing; `--deleted` says you deleted
+  them. A rated file whose contents changed keeps its rating and is named, so you can listen again.
 
 ## Settings
 
@@ -533,7 +551,7 @@ Fourier builds one style: breaks, jungle, drum and bass and acid first, house an
 Drum loops get the biggest budget, in 5-BPM folders from 85 to 180 BPM, then synths and basses.
 Trap, dubstep and future bass folders stay out of the drum loops. Melodic one-shots are tuned to
 C. Loops get up to 3 dB of limiting. Kicks, subs and near-mono files are made mono. Names are
-tidied, and every build makes `00_KITS` and `00_SLICE`. None of that is a setting.
+tidied, and every build makes `00_KITS`. None of that is a setting.
 
 ### Knobs
 
@@ -596,6 +614,9 @@ devices = ["digitakt_2"]
 [output]
 master = "~/Music/FourierCurated"                    # the default; renders and publish are set the same way, each a whole path or ~/
 ```
+
+Keep the master on the computer's own disk (APFS, or a Linux filesystem), never on a FAT or exFAT
+stick: a build there can lose a file whose name changes only in case or accents.
 
 **A second library or set**: `fourier --config ~/house.toml setup` writes a second config. Give
 it its own `[output]` folders so it gets its own master, renders and releases, and use it as

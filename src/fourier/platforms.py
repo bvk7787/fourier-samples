@@ -250,9 +250,27 @@ def open_path(path, text: bool = False) -> list[str] | None:
     return cmd
 
 
+def _end_with_parent() -> None:
+    """End this pool worker when the process that started it is gone, however it went: a kill
+    runs no Python there, and the worker would wait for its next task for ever, holding its
+    memory. The watching thread sleeps until then. In a process no pool started it does nothing."""
+    import multiprocessing
+    import threading
+    parent = multiprocessing.parent_process()
+    if parent is None:
+        return
+
+    def watch():
+        parent.join()           # its end of a pipe closes with it, under every start method
+        os._exit(1)
+    threading.Thread(target=watch, name="fourier-parent", daemon=True).start()
+
+
 def _worker_start(initializer, initargs):
-    """A pool worker's first step (process_pool): one torch thread when this worker inherited
-    a loaded torch (fork), then the pool's own initializer."""
+    """A pool worker's first step (process_pool): it ends with its parent from here on; one
+    torch thread when this worker inherited a loaded torch (fork), then the pool's own
+    initializer."""
+    _end_with_parent()
     if "torch" in sys.modules:
         try:
             sys.modules["torch"].set_num_threads(1)
@@ -268,7 +286,7 @@ def process_pool(workers: int, initializer=None, initargs=()):
     this process set up after its imports (a forked worker has it, a spawned one hasn't),
     and gets what it needs through initargs or its task's arguments. Left by an exception
     (Ctrl-C, an error), the pool cancels the work not started and ends its workers instead
-    of waiting for them."""
+    of waiting for them. Killed, it can't, so each worker ends itself (_end_with_parent)."""
     from concurrent.futures import ProcessPoolExecutor
 
     class Pool(ProcessPoolExecutor):

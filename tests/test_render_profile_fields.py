@@ -1,7 +1,6 @@
 """A render follows the profile fields it used to ignore (formats, 8-bit, max_duration_s,
-max_slices, max_name_length, ascii_names, files_per_folder), and only when a profile sets
+max_name_length, ascii_names, files_per_folder), and only when a profile sets
 them: a profile that doesn't renders exactly as before."""
-import json
 import unicodedata
 
 import numpy as np
@@ -140,25 +139,3 @@ def test_files_per_folder_splits_and_a_lock_keeps_its_paths(tmp_path, monkeypatc
     out = tmp_path / "o"
     R.render_master_to_device(master, dev, out, log=lambda m: None, lock=load_lock(dev.device_id, lock_dir))
     assert max(len(list(d.glob("*.wav"))) for d in (out / "01_KICKS").iterdir()) == 2
-
-
-def _slice_master(root, bars):
-    m = _master(root, {("DRUMLOOPS", "loops"): [("Loop_A", 0.2)], ("SLICE", "loops"): [("Loop_A", 0.2)]})
-    (root / "manifest.json").write_text(json.dumps({
-        "categories": {"DRUMLOOPS": {"entries": [{"family": "loops", "out": "loops/Loop_A.wav",
-                                                  "src": "/lib/SampleLibrary/X/Loop A.wav", "bars": bars}]}},
-        "sets": {"SLICE": {"entries": [{"family": "loops", "out": "loops/Loop_A.wav",
-                                        "src": "/lib/SampleLibrary/X/Loop A.wav",
-                                        "came_from": "DRUMLOOPS/loops/Loop_A.wav"}]}}}))
-    return m
-
-
-def test_max_slices_leaves_loops_with_a_finer_grid_out_of_the_slice_set(tmp_path):
-    m = _slice_master(tmp_path / "m", bars=2.0)          # 32 sixteenths
-    def slice_files(dev):
-        return [v for v in R._assignment(m, dev)[1].paths.values() if v.startswith("00_SLICE")]
-    assert slice_files(_dev(max_slices=64)) == slice_files(_dev()) != []
-    assert slice_files(_dev(max_slices=32)) != []
-    assert slice_files(_dev(max_slices=16)) == []
-    assert R._slice_overflow(m, _dev(max_slices=16)) == {"SLICE/loops/Loop_A.wav"}
-    assert any(v.startswith("08_DRUMLOOPS") for v in R._assignment(m, _dev(max_slices=16))[1].paths.values())

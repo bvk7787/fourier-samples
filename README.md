@@ -43,13 +43,13 @@ Acme Drums Vol 3/                            KICKS/                     01_KICKS
 Northwind Loops/                             DRUMLOOPS/                 08_DRUMLOOPS/
   174/Break 174 dusty.aif                      170-175bpm-dusty/          170-175bpm-dusty/
   ...                                            Break_174_dusty.wav        Break_174_dusty.wav
-                                             KITS/  SLICE/              00_KITS/  00_SLICE/
+                                             KITS/                      00_KITS/
                                              manifest.json  loops.csv
                                              phrases.csv
 ```
 
 The master holds nineteen categories in play order, families of similar sounds named by CLAP (an
-AI model that runs on your computer), drum kits and slice-ready loops, and a manifest that
+AI model that runs on your computer), drum kits, and a manifest that
 records where every file came from and why it's there (`fourier why <name>`). A large library
 gets about 11,500 sounds; a few packs get a master in proportion.
 

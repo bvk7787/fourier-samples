@@ -67,7 +67,7 @@ print(json.dumps(dict(
     vendor_max=[cc.VENDOR_MAX_SHARE, type(cc.VENDOR_MAX_SHARE).__name__, gate.VENDOR_MAX_SHARE],
     machines=list(next(reversed(cc.DRUM_MACHINES))),
     pattern_default=gate._cap_instrument_packs.__defaults__[0].pattern,
-    slice_max=sets.SLICE_MAX, stem_max=sticky.STEM_MAX,
+    acoustic=sets.KIT_ACOUSTIC_PACKS.pattern, stem_max=sticky.STEM_MAX,
     perc_source=[cc.PERC_SOURCE_RE.pattern, bool(cc.PERC_SOURCE_RE.flags & re.I)],
     fp=audiocache.dsp_fingerprint(), th=settings.tunables_hash(),
     meta=category._build_meta()["overrides"],
@@ -92,7 +92,7 @@ def test_overrides_reach_derived_values_defaults_and_other_modules(tmp_path):
         "curate_config.VENDOR_MAX_SHARE": 1,                    # an int for a float default
         "curate_config.DRUM_MACHINES_EXTRA": [("zorbl", "zorbl ?drum")],
         "curate_config.INSTRUMENT_PACKS": re.compile("qzv strings", re.IGNORECASE),
-        "sets.SLICE_MAX": 32,
+        "sets.KIT_ACOUSTIC_PACKS": re.compile("zorbl", re.IGNORECASE),
         "curate_config.STEM_MAX": 30,
         "curate_config.PERC_SOURCE_RE": re.compile("/perc-only/", re.IGNORECASE),
     })
@@ -101,7 +101,7 @@ def test_overrides_reach_derived_values_defaults_and_other_modules(tmp_path):
     assert got["vendor_max"] == [1.0, "float", 1.0]              # coerced; curate's import follows
     assert got["machines"] == ["zorbl", "zorbl ?drum"]           # derived from the override
     assert got["pattern_default"] == "qzv strings"               # default argument bound at def time
-    assert got["slice_max"] == 32 and got["stem_max"] == 30
+    assert got["acoustic"] == "zorbl" and got["stem_max"] == 30
     assert got["perc_source"] == ["/perc-only/", True]
     assert got["fp"] == base["fp"]                               # no setting changes processed audio
 
@@ -138,9 +138,9 @@ def test_settings_edits_keep_the_audio_cache_warm(tmp_path):
     in the code; the settings hash and the manifest's overrides record every change."""
     base = json.loads(_probe(tmp_path, None).stdout)
     assert base["meta"] == {}
-    edit = json.loads(_probe(tmp_path, {"curate_config.STEM_MAX": 30, "sets.SLICE_MAX": 32}).stdout)
+    edit = json.loads(_probe(tmp_path, {"curate_config.STEM_MAX": 30, "curate_config.FAMILY_NAME_MAX": 32}).stdout)
     assert edit["fp"] == base["fp"] and edit["th"] != base["th"]
-    assert set(edit["meta"]) == {"curate_config.STEM_MAX", "sets.SLICE_MAX"}
+    assert set(edit["meta"]) == {"curate_config.STEM_MAX", "curate_config.FAMILY_NAME_MAX"}
     assert json.loads(_probe(tmp_path, None).stdout)["th"] == base["th"]   # stable
 
 

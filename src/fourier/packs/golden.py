@@ -6,7 +6,7 @@ difference in any entry field, category summary or derived set fails it.
 
 - Categories are keyed by the source path relative to the library, so the same
   library mounted somewhere else (a frozen copy, another machine) still compares.
-- Sets (KITS, SLICE) are keyed by their output path.
+- Sets (KITS, and SLICE in older manifests) are keyed by their output path.
 - A field missing on one side equals None on the other (older manifests leave
   optional fields out).
 - Build metadata that changes on every run (timestamps, git sha, code and config

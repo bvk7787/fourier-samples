@@ -188,7 +188,7 @@ class Quiet:
             rows = [f"  {c:<{width}}  {n:>5,}" for c, n in cats.items()]
             half = (len(rows) + 1) // 2
             out += [f"{a}      {b}".rstrip() for a, b in zip(rows[:half], rows[half:] + [""])]
-            sets = {s: _count_wavs(Path(self.out_dir) / s) for s in ("KITS", "SLICE")}
+            sets = {s: _count_wavs(Path(self.out_dir) / s) for s in ("KITS",)}
             sets = {s: n for s, n in sets.items() if n}
             if sets:
                 out.append("  plus " + " and ".join(f"{s} ({n:,} files)" for s, n in sets.items())
