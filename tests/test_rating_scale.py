@@ -245,8 +245,8 @@ def test_a_new_tag_beside_an_old_one_counts_and_doesnt_clear_it(env):  # noqa: F
     _tagged(m, KICK, "Fourier|Keep", "Fourier|Drop")
     _quiet_harvest(m, store)
     assert R.drop_set(store) == {KICK}
-    _tagged(m, KICK, "Fourier|Keep")                                  # the Drop is taken back: only the old tag is left
-    assert _quiet_harvest(m, store) == {} and R.drop_set(store) == set()
+    _tagged(m, KICK, "Fourier|Keep")                                  # only the old tag is left: still no Keep, and the Drop stays
+    assert _quiet_harvest(m, store) == {} and R.drop_set(store) == {KICK}
 
 
 @pytest.mark.acceptance("A33")
