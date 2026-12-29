@@ -46,8 +46,8 @@ QUIET_KEY = "fourier.build_quiet"     # a quiet build's capture (cli/quiet.py), 
 @click.option("--resume", is_flag=True, default=False,
               help="--all: keep the categories an unfinished build already made, if nothing changed")
 @click.option("--dry-run", is_flag=True, default=False,
-              help="Print files and disk space per category (every category unless one is given), "
-                   "and what size = auto does; write nothing")
+              help="Print files and disk space per category "
+                   "(every category unless one is given); write nothing")
 @click.option("--no-scan", is_flag=True, default=False,
               help="Skip the scan and the analysis: build from the database as it is")
 @click.option("--verbose/--quiet", "verbose", default=None,
@@ -122,8 +122,7 @@ def _build(ctx, category, out_dir, do_all, rebuild_index,
     if not category and not dry_run:
         do_all = True
     if do_all or (dry_run and not category):
-        from ..packs.curate_config import CATEGORIES_OFF
-        cats = [c for c in CATEGORIES if c not in CATEGORIES_OFF]      # the categories knob
+        cats = list(CATEGORIES)
     elif category and category.upper() in CATEGORIES:
         cats = [category.upper()]
     else:
@@ -182,8 +181,8 @@ def _check_library(b: _Build, do_all) -> None:
         say_plain(f"library: {e}", style="red")
         raise SystemExit(2) from None
     if not _roots and not _names:
-        console.print("No sample folder set up yet: `fourier setup` asks where your samples are "
-                      "(it writes library = [...] in fourier.toml).", style="red", markup=False,
+        console.print("No sample folder set up yet: name yours in fourier.toml, as "
+                      "library = [...] (the README shows one).", style="red", markup=False,
                       highlight=False)
         raise SystemExit(2)
     # a device whose limits leave no room for the master's names (doctor FAILs it too)
@@ -231,18 +230,14 @@ def _start_build(b: _Build) -> None:
     if _q is not None:                  # the detail from here on goes to the log
         _q.start(out_dir, len(cats))
     _check_missing_sources(out_dir)
-    from ..metadata.providers import ProviderError, describe
+    from ..metadata.providers import describe
     from ..metadata.rows import outside_note, unmapped
-    try:
-        with session_scope() as _s:
-            say_plain(describe(_s), style="dim")
-            _other = outside_note(_s)
-            if _other:                  # another config's library shares this home's database
-                console.print(_other + ".", style="yellow", markup=False, highlight=False, soft_wrap=True)
-            _un = unmapped(_s)
-    except ProviderError as e:
-        say_plain(str(e), style="red")
-        raise SystemExit(2) from None
+    with session_scope() as _s:
+        say_plain(describe(_s), style="dim")
+        _other = outside_note(_s)
+        if _other:                  # another config's library shares this home's database
+            console.print(_other + ".", style="yellow", markup=False, highlight=False, soft_wrap=True)
+        _un = unmapped(_s)
     if _un:   # a label the taxonomy can't see would drop its samples from every category
         names = ", ".join(f"{k}:{lab} ({n:,})" for (k, lab), n in sorted(_un.items()))
         say_plain(f"sononym labels with no canonical mapping: {names}. Add them to "
@@ -461,11 +456,11 @@ def _let_go_if_intact(out_dir, cats) -> None:
 
 
 def _build_serial(cats, done, build_dir, progress, failed, empty, rebuild_index, kw):
-    """A whole build's categories one after another (-j 1), then one surplus round (size =
-    "auto"), the cross-category dedupe and the manifest: as build_all_parallel does. A
+    """A whole build's categories one after another (-j 1), then the cross-category
+    dedupe and the manifest: as build_all_parallel does. A
     category too few samples could fill is named in empty; one that fails, in failed."""
-    from ..packs.curate import (POOL_SURPLUS, TooFewSamples, _dedupe_across, build_taxonomy,
-                                merge_manifest, surplus_budgets)
+    from ..packs.curate import (TooFewSamples, _dedupe_across, build_taxonomy,
+                                merge_manifest)
     res = []
     with session_scope() as session:
         for cat in cats:
@@ -487,21 +482,6 @@ def _build_serial(cats, done, build_dir, progress, failed, empty, rebuild_index,
             except Exception as e:
                 console.print(str(e) if str(e).startswith(cat) else f"{cat}: {e}", style="red",
                               markup=False, highlight=False)
-                failed.append(cat)
-        # (none in a library-scaled build: its budgets already follow the pools)
-        raised = surplus_budgets(res) if POOL_SURPLUS and not failed and not kw.get("scale") else {}
-        for cat, budget in sorted(raised.items()):      # one surplus round (size = "auto")
-            console.print(f"[cyan]Curating {cat} again with the surplus: {budget} files...[/cyan]")
-            try:
-                summary, entries = build_taxonomy(
-                    session, cat, build_dir, return_entries=True,
-                    budget_override=budget, log=say_plain, **kw)
-                summary["budget"] = budget
-                res = [(cat, summary, entries) if r[0] == cat else r for r in res]
-            except CloudOnlySources:
-                raise
-            except Exception as e:
-                console.print(f"{cat}: {e}", style="red", markup=False, highlight=False)
                 failed.append(cat)
     # as the parallel path does: each source in one category, one manifest write
     _dedupe_across(build_dir, res, log=lambda m: console.print(m, markup=False, highlight=False))
@@ -685,7 +665,8 @@ def _preflight() -> None:
     """Stop with one line when the database can't make a build: nothing scanned, or no CLAP
     embeddings (they place every sample)."""
     from sqlalchemy import text
-    from .enrich import CLAP_INSTALL, clap_extra_missing
+    from ..analysis.clap_features import EXTRA_GET
+    from .enrich import clap_extra_missing
     from ..metadata.rows import library_unscanned
     with session_scope() as s:
         n = s.execute(text("SELECT COUNT(*) FROM samples")).scalar() or 0
@@ -698,14 +679,14 @@ def _preflight() -> None:
                if not _scanned_off() else
                "nothing scanned yet: run `fourier build` without --no-scan to scan the library")
     elif not emb and clap_extra_missing():
-        msg = f"no CLAP embeddings: they need the CLAP model ({CLAP_INSTALL})"
+        msg = f"no CLAP embeddings: they need the CLAP model: {EXTRA_GET}"
     elif not emb:
         msg = ("no CLAP embeddings yet: none of the library's files could be analyzed"
                if not _scanned_off() else
                "no CLAP embeddings yet: run `fourier build` without --no-scan to analyze the library")
     else:
         return
-    console.print(msg, style="red", markup=False, highlight=False)
+    console.print(msg, style="red", markup=False, highlight=False, soft_wrap=True)
     raise SystemExit(1)
 
 
@@ -748,7 +729,7 @@ def _os_basename(p):
 
 def _stop_without_model(scanning: bool = True) -> None:
     """Stop the build with one line when it can't run at all without the CLAP model and the
-    model isn't downloaded (enrich.model_stop: only `fourier setup` downloads it)."""
+    model isn't downloaded (enrich.model_stop)."""
     from .enrich import model_stop
     msg = model_stop(scanning)
     if msg:
@@ -764,16 +745,18 @@ def _scan_and_analyze(ctx, out_dir=None, jobs=None) -> None:
     (enrich.model_stop); otherwise the CLAP step says which new samples go without. Each step
     runs on one worker per CPU, raised by a larger -j (jobs), at most its own cap
     (enrich._workers, WORKER_CAPS); the CLAP step on its own default."""
+    from ..analysis.clap_features import EXTRA_GET
     from .enrich import clap_extra_missing, run_analysis
     from .ingest import run_scan
-    from .setup import pending_analysis
+    from .doctor import pending_analysis
     if clap_extra_missing():
         from ..db.session import peek
         # --no-scan builds from what's analyzed already: only a database with CLAP embeddings
         analyzed = peek("SELECT 1 FROM sample_features WHERE clap_embedding IS NOT NULL LIMIT 1")
-        console.print("The CLAP model a build needs isn't installed: run `fourier setup`"
+        console.print("The CLAP model a build needs isn't installed: " + EXTRA_GET
                       + (" (or build from the database as it is with --no-scan)." if analyzed
-                         else "."), style="red", markup=False, highlight=False)
+                         else "."), style="red", markup=False, highlight=False,
+                      soft_wrap=True)
         raise SystemExit(1)
     _stop_without_model()
     _stage("Scan the library")
@@ -1513,11 +1496,11 @@ def _print_scorecard(master_dir, always=False):
 
 
 def _library_files() -> int:
-    """The audio files under the library folders (setup's count, capped), or 0."""
+    """The audio files under the library folders (doctor's count, capped), or 0."""
     try:
         from ..places import library_roots
         from ..ingest.survey import survey
-        from .setup import COUNT_CAP
+        from .doctor import COUNT_CAP
         return survey(library_roots(), COUNT_CAP)[0]
     except Exception:
         return 0
@@ -1540,8 +1523,8 @@ def _dry_run(cats):
             if n:
                 homes = home_counts(session, log=lambda m: console.print(m, markup=False, highlight=False))
     from ..packs.scale import describe
-    # before any analysis: size the master from the library's audio files (as doctor and
-    # setup do), or say it can't be sized yet
+    # before any analysis: size the master from the library's audio files (as doctor does),
+    # or say it can't be sized yet
     files = 0 if n else _library_files()
     p = plan(cats, homes, samples=n if n else (files or None))
     if not n and files:
@@ -1584,19 +1567,12 @@ def _dry_run(cats):
                       f"can be filled from its {n:,} analyzed samples (each category's budget or its "
                       f"home samples, whichever is fewer; none where they're under the category's "
                       f"minimum; a category's filters take more out).", highlight=False)
-    if p["limit"]:
-        mb, dev = p["limit"]
-        fits = "fits" if p["total_mb"] <= mb else "doesn't fit: size = \"auto\" scales it down"
-        console.print(f"Storage: {mb / 1000:,.1f} GB is the share of {dev}'s storage a master may use; "
-                      f"the budgets' total {fits}.", markup=False, highlight=False)
     if scaled:
         console.print("Each category's budget follows its pool: all of a small one, about one in "
                       f"{LIBRARY_PER_MASTER} of a large one (or its scaled share of the style's budget, "
                       "if more).", highlight=False)
     else:
-        console.print("A category short of its budget hands the rest to the others (size = \"auto\")."
-                      if p["surplus"] else "A category short of its budget stays short (size = \"fixed\").",
-                      highlight=False)
+        console.print("A category short of its budget stays short.", highlight=False)
     if not n:
         console.print("What this library fills: known once it's analyzed (a build without "
                       "--dry-run does it first).", highlight=False)

@@ -151,12 +151,12 @@ jobs:
         with:
           path: ${{ runner.temp }}/hf-hub
           key: clap-model-${{ steps.clap.outputs.revision }}
-      - name: Download the model (setup's own download, at the pinned revision)
+      - name: Download the model (the README's download, at the pinned revision)
         if: ${{ matrix.leg == 'latest' && steps.model.outputs.cache-hit != 'true' }}
         shell: bash
         run: |
           HF_HUB_CACHE="$RUNNER_TEMP/hf-hub" "$RUNNER_TEMP/venv/bin/python" -c \
-            "from fourier.cli.setup import download_clap_model; download_clap_model()"
+            "from huggingface_hub import snapshot_download; from fourier.analysis.clap_features import CLAP_MODEL_ID, CLAP_REVISION; snapshot_download(CLAP_MODEL_ID, revision=CLAP_REVISION)"
       - name: The model loads with no network
         if: ${{ matrix.leg == 'latest' }}
         shell: bash

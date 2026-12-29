@@ -7,7 +7,6 @@ import pytest
 from fourier.db import session as S
 from fourier.db.models import Sample, SononymMeta
 from fourier.packs import manifests
-from fourier.packs import vendors as V
 
 
 @pytest.fixture
@@ -97,19 +96,6 @@ def test_manifests_pass_odd_documents_through():
     odd = {"categories": {"KICKS": "not a dict", "SNARES": {"entries": "nope"},
                           "HATS": {"entries": ["a string", {"out": "x.wav"}]}}}
     assert manifests.stored(odd) == odd                  # nothing to make relative, nothing lost
-
-
-def test_vendor_layout_edges(monkeypatch):
-    assert V.detect([]) == {"layout": V.PACKS, "umbrellas": [], "files": 0}
-    assert V.describe({}) == V.describe({"_key": 1}) == "no samples scanned yet"
-
-    class Broken:
-        def get_bind(self):
-            raise RuntimeError("no database")
-    monkeypatch.setattr(V, "detect_folders", lambda roots: {"r": "from the files"})
-    from fourier.packs import curate_config as cc
-    monkeypatch.setattr(cc, "VENDORS", "auto")
-    assert V.layouts(Broken(), ["r"]) == {"r": "from the files"}
 
 
 def test_deleting_samples_clears_an_old_homes_resolution_rows(db):

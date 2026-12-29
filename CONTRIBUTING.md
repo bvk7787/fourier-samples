@@ -95,10 +95,10 @@ identical; a rule change explains each move.
 
 - **Tests.** A behavior change comes with a test.
 - **Command names.** Adding, renaming or removing a command updates `tests/test_public_commands.py`.
-- **Settings, rarely.** A new value is a plain constant unless a knob writes it or it names a
+- **Settings, rarely.** A new value is a plain constant unless it names a
   user's own packs (a library rule: `_setting("NAME", default, "what it does")` plus a line in
-  `settings.SETTABLE`). A new knob needs a reason the style can't decide. A removed setting that
-  real configs still hold gets an entry in `layers.RETIRED`.
+  `settings.SETTABLE`). A removed one is a
+  changelog line.
 - **No one's library.** Code, tests and docs name no real sample pack or vendor. Tests use
   invented names (Acme, Northwind, ...).
 - **Device profiles** cite a manual page for every value or mark it a convention or unverified

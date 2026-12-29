@@ -8,11 +8,11 @@ embeds the samples; curation compares them with its text prompts.
 The index is cached at ~/.fourier/clap_index.npz as a dense (N, 512) float32 matrix and
 the matching ID array.
 
-Optional dependency group [clap] (`fourier setup` installs it; in a checkout of the source: uv sync --extra clap)
+Optional dependency group [clap] (EXTRA_GET has the command)
   - transformers>=4.40
   - torch>=2.2
 
-Only `fourier setup` downloads the model (cli/setup.download_clap_model). Everything else
+Only the user's own command (MODEL_GET) downloads the model. Everything here
 loads it from the Hugging Face cache with the Hub offline, or stops with ClapModelMissing.
 """
 
@@ -67,7 +67,7 @@ def hf_hub_cache() -> Path:
 
 def cached_snapshot() -> Path | None:
     """The pinned revision's folder in the Hugging Face cache, when what loading the model and
-    its processor reads is there (`fourier setup` downloads it)."""
+    its processor reads is there."""
     snap = (hf_hub_cache() / ("models--" + CLAP_MODEL_ID.replace("/", "--")) / "snapshots"
             / CLAP_REVISION)
     have = lambda *names: any((snap / n).is_file() for n in names)
@@ -97,13 +97,17 @@ def _quiet_transformers() -> None:
         pass
 
 
-MODEL_MISSING = ("the CLAP model isn't downloaded: run `fourier setup`, which downloads it "
-                 "(about 600 MB, once)")
+# what gets the [clap] extra (torch, transformers) and the model, for the errors that need them
+EXTRA_GET = ('`uv tool install "fourier-samples[clap]"` installs it '
+             "(in a clone: `uv sync --python 3.13 --locked --extra clap`)")
+MODEL_COMMAND = f"uvx --from huggingface_hub hf download {CLAP_MODEL_ID} --revision {CLAP_REVISION}"
+MODEL_GET = f"`{MODEL_COMMAND}` downloads it (about 600 MB, once)"
+MODEL_MISSING = f"the CLAP model isn't downloaded: {MODEL_GET}"
 
 
 class ClapModelMissing(RuntimeError):
-    """The pinned CLAP model isn't in the Hugging Face cache. Only `fourier setup` downloads
-    it, so whatever needed the model stops with this one line."""
+    """The pinned CLAP model isn't in the Hugging Face cache. Only the user's own command (MODEL_GET)
+    downloads it, so whatever needed the model stops with this one line."""
 
     def __init__(self, msg: str = MODEL_MISSING):
         super().__init__(msg)
@@ -114,7 +118,7 @@ def _load_model_and_processor():
     """Load the CLAP model + processor once and cache in process memory, from the pinned
     revision's folder in the Hugging Face cache with the Hub offline (HF_HUB_OFFLINE), so a
     load makes no network request at all. Raises ClapModelMissing when it isn't downloaded:
-    only `fourier setup` downloads it (the network only when you say yes there)."""
+    this never downloads it."""
     quiet_hub()
     snap = cached_snapshot()
     if snap is None:
@@ -125,7 +129,7 @@ def _load_model_and_processor():
         from transformers import ClapModel, ClapProcessor  # type: ignore
     except ImportError as exc:
         raise ImportError(
-            "CLAP needs PyTorch and Transformers (the [clap] extra): `fourier setup` installs them"
+            f"CLAP needs PyTorch and Transformers (the [clap] extra): {EXTRA_GET}"
         ) from exc
     _quiet_transformers()
 
@@ -135,8 +139,9 @@ def _load_model_and_processor():
         processor = ClapProcessor.from_pretrained(str(snap), local_files_only=True)
         model = ClapModel.from_pretrained(str(snap), local_files_only=True)
     except OSError as e:
-        raise OSError(f"the CLAP model in {snap} doesn't load ({e}): run `fourier setup` to "
-                      f"download it again") from e
+        # a plain download keeps a file it already has, damaged or not
+        raise OSError(f"the CLAP model in {snap} doesn't load ({e}): "
+                      f"`{MODEL_COMMAND} --force-download` downloads it again") from e
     model.eval()
 
     # a GPU (MPS or CUDA) when available, else the CPU

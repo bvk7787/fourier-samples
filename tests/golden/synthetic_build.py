@@ -11,7 +11,7 @@
    scaled budget, and pass verify.
 3. Replaces the CLAP text encoder with a deterministic stand-in (no torch, no model).
 4. Runs `fourier build --all --no-scan` with small budgets from
-   tests/golden/synthetic.toml (size = "fixed"), into <work>/out/FourierCurated. The config
+   tests/golden/synthetic.toml (LIBRARY_SCALE = false), into <work>/out/FourierCurated. The config
    is copied to <work>/fourier.toml with every [output] folder under <work>/out.
 
 --own then reads Fourier's own analysis (`fourier tools analyze --only own`) and builds again.

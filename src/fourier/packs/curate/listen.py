@@ -25,7 +25,7 @@ from ...places import library_rel
 from ...taxonomy import KEYS_APART
 from .. import patches
 from ..scale import live_budgets
-from ..curate_config import BUDGETS, CATEGORIES, CATEGORIES_OFF, FOLDER_MIN_FILES, ORGAN_NAME_RE, PACK_MOST, UNUSUAL_SHARE
+from ..curate_config import BUDGETS, CATEGORIES, FOLDER_MIN_FILES, ORGAN_NAME_RE, PACK_MOST, UNUSUAL_SHARE
 from . import even, motion
 from .ear import DRUM_KINDS
 from .folders import is_shaker, NOT_FROM, STAB_MAX_S, folder_kind, named_fx
@@ -295,7 +295,7 @@ def _shares(category) -> list:
     """[(pack regex, files)]: what each pack of PACK_MOST may give this category: the number the rule sets for
     it, else its share by budget of what those leave, the places rounding leaves going to the largest
     remainders, so that the shares add up."""
-    budgets = {**{c: _BUDGET for c in CATEGORIES if c not in CATEGORIES_OFF}, **live_budgets()}
+    budgets = {**{c: _BUDGET for c in CATEGORIES}, **live_budgets()}
     out = []
     for rx, files, *own in PACK_MOST:
         said = {c: n for c, n in (own[0] if own else {}).items() if c in budgets}       # (one that is off gives nothing)

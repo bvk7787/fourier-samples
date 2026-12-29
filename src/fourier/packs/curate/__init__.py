@@ -71,5 +71,4 @@ from .families import MIN_PER_FAMILY  # noqa: F401
 from .copies import _EDITION_RE  # noqa: F401
 from .gate import _select_records  # noqa: F401
 from .category import _build_meta, build_taxonomy, merge_manifest, TooFewSamples  # noqa: F401
-from .parallel import _dedupe_across, build_all_parallel, surplus_budgets  # noqa: F401
-from ..curate_config import POOL_SURPLUS  # noqa: F401
+from .parallel import _dedupe_across, build_all_parallel  # noqa: F401

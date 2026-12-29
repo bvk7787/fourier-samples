@@ -3,7 +3,7 @@ analyzed (a stand-in database in Sononym's own schema, sononym.db in the library
 Ableton Live, and the default style. The real CLI, one process per command (as from a
 shell), in a sandboxed home, config, master, publish root and device locks:
 
-    fourier setup (--yes), doctor, tools scan, build --all (--dry-run; --no-scan; one that
+    doctor, tools scan, build --all (--dry-run; --no-scan; one that
     scans, analyzes and fails before any category, one that fails part way and --resume),
     verify, why, render, sync, publish (--dry-run; one that fails verify), releases,
     render --release (--dry-run)
@@ -308,6 +308,13 @@ class Sandbox:
         assert not changed, f"fourier {' '.join(args)} changed the library: {changed[:5]}"
         return out
 
+    def configure(self, device):
+        """The fourier.toml the README shows, for this library and one device."""
+        toml = self.user / ".config" / "fourier" / "fourier.toml"
+        toml.parent.mkdir(parents=True)
+        toml.write_text(f'library = ["{self.lib}"]\ndevices = ["{device}"]\n')
+        return self.run("doctor")
+
     def db(self, sql):
         import sqlite3
 
@@ -342,12 +349,9 @@ def test_a_first_run_with_sononym_without_live(box):
     # before anything: help and doctor read nothing and say what's missing
     b.run("--help")
     out = _flat(b.run("doctor", ok=False))
-    assert "FAIL" in out and "fourier setup" in out
-    # the CLAP stand-in counts as installed; the model download is skipped (--no-clap)
-    out = _flat(b.run("setup", "--yes", "--library", str(b.lib), "--device", "digitakt_2",
-                      "--no-clap"))
-    assert (b.user / ".config" / "fourier" / "fourier.toml").exists()
-    assert f"Found {b.n_files} audio files" in out and "Next: fourier build (it can stop" in out, out
+    assert "FAIL" in out and "the README shows one" in out
+    out = _flat(b.configure("digitakt_2"))
+    assert "FAIL" not in out, out
     assert f"INFO first build: a first build of {b.n_files} samples takes" in out
 
     # nothing scanned: one line saying what to run, no traceback
@@ -490,7 +494,7 @@ def test_a_first_run_with_sononym_without_live(box):
 
 def test_sync_before_any_render_says_to_render(tmp_path):
     b = Sandbox(tmp_path)
-    b.run("setup", "--yes", "--library", str(b.lib), "--device", "m8_tracker", "--no-clap")
+    b.configure("m8_tracker")
     out = _flat(b.run("sync", "m8_tracker", str(tmp_path / "card"), ok=False))
     assert "no render yet: run `fourier render m8_tracker --release v1`" in out
 
@@ -499,18 +503,15 @@ def test_config_show_is_readable(tmp_path):
     b = Sandbox(tmp_path)
     toml = b.user / ".config" / "fourier" / "fourier.toml"
     toml.parent.mkdir(parents=True)
-    toml.write_text(f'library = ["{b.lib}"]\ndevices = ["digitakt_2"]\ntempo = "80-170"\n')
+    toml.write_text(f'library = ["{b.lib}"]\ndevices = ["digitakt_2"]\n')
     out = b.run("config", "show")
     assert "$dict" not in out and "$tuple" not in out
     flat = _flat(out)
     assert "preset" not in flat                                # one style: nothing to name
-    assert "tempo = 80-170 (your fourier.toml)" in flat
-    # the internal values the tempo knob stands for are counted; --all lists them
-    assert "TEMPO_BANDS" not in flat and "(--all lists them)" in flat
+    assert "devices = [digitakt_2] (your fourier.toml)" in flat and "BUDGETS" not in flat
     out = b.run("config", "show", "--all")
     flat = _flat(out)
     assert "$dict" not in out and "$tuple" not in out and "curate_config.BUDGETS = {" in flat
-    assert "TEMPO_BANDS = [" in flat and "your fourier.toml (tempo)" in flat
 
 
 @pytest.mark.acceptance("A3")
@@ -533,16 +534,14 @@ def test_a_small_three_vendor_library_fills_its_drums_and_loops(tmp_path):
     libraries' warnings stay out of the output."""
     b = Sandbox(tmp_path, make=make_small_library)
     assert b.n_files == 48
-    out = _flat(b.run("setup", "--yes", "--library", str(b.lib), "--device", "m8_tracker",
-                      "--no-clap"))
+    out = _flat(b.configure("m8_tracker"))
     assert "WARN library size: a small library (48 audio files in 3 pack folders)" in out
     # the full budgets and minimum (6), not scaled to the library: the floors that fill a
     # category to its minimum are what this test is about (the next test scales it)
     toml = b.user / ".config" / "fourier" / "fourier.toml"
     assert "[advanced]" not in toml.read_text()
-    assert "size =" not in toml.read_text()
-    toml.write_text('size = "fixed"\n' + toml.read_text())
-    assert "Nothing would stop a build" in out
+    toml.write_text(toml.read_text() + '[advanced]\nLIBRARY_SCALE = false\n')
+    assert "FAIL" not in out
     # a dry run (every category, without --all) writes nothing, not even the resolved config
     import shutil
     shutil.rmtree(b.home / "run", ignore_errors=True)
@@ -632,13 +631,11 @@ def test_a_small_library_gets_a_master_its_size(tmp_path):
     """The same small library with the master scaled to it (the default):
     every category with a few usable samples builds, each keeps what it has (no floor needs to
     readmit a gated loop), folders are few and small, verify holds the build to its recorded
-    budgets, and doctor, setup, the dry run and the build say how big the master will be."""
+    budgets, and doctor, the dry run and the build say how big the master will be."""
     b = Sandbox(tmp_path, make=make_small_library)
-    out = _flat(b.run("setup", "--yes", "--library", str(b.lib), "--device", "m8_tracker",
-                      "--no-clap"))
+    out = _flat(b.configure("m8_tracker"))
     assert "the master scales down to it, and a category builds from 2 usable" in out
     assert "OK master size: Your library has 48 audio files: the master will hold up to about" in out
-    assert "library scale: on (the master follows the library's size" in _flat(b.run("config", "show"))
     out = _flat(b.run("build", "--all"))
     assert "Your library has 48 usable samples: the master will hold up to about" in out
     assert "KICKS: budget 6 (the style's" in out and "minimum 2, 1 folder" in out
@@ -684,7 +681,7 @@ def make_editions(root: Path) -> int:
 @pytest.mark.slow
 def test_every_keep_stays_even_on_files_a_build_takes_for_copies(tmp_path):
     b = Sandbox(tmp_path, make_editions)
-    b.run("setup", "--yes", "--library", str(b.lib), "--device", "digitakt_2", "--no-clap")
+    b.configure("digitakt_2")
     b.run("build", "--all")
     held = lambda: {e["src"] for cd in manifests.read(b.master / "manifest.json")["categories"].values()
                     for e in cd.get("entries") or ()}

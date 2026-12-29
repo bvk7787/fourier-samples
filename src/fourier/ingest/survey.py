@@ -1,18 +1,16 @@
 """How many audio files a library folder holds, read from the disk alone (no database):
-setup's count and doctor's checks, the vendor-folder detection (packs/vendors.py) and the
-build's library size."""
+doctor's checks and the build's library size."""
 from __future__ import annotations
 
 import os
 
 
-def survey(roots, cap: int, packs: set | None = None, rels: list | None = None) -> tuple[int, int]:
+def survey(roots, cap: int, packs: set | None = None) -> tuple[int, int]:
     """(audio files, how many of them a cloud drive keeps only online) under roots, the
     first `cap` audio files at most (one lstat each): the readable formats
     (ingest/formats.py), dot files and folders left out, a folder symlink followed when it
     leads out of the library folder (each real folder once). `packs`, a set, gets each
-    file's vendor/pack folders (the first two under its root); `rels`, a list, each file's
-    path under its root ("/"-separated)."""
+    file's vendor/pack folders (the first two under its root)."""
     from .. import platforms
     from .formats import AUDIO_EXTS, readable_exts
     exts = tuple(readable_exts() or AUDIO_EXTS)
@@ -51,8 +49,6 @@ def survey(roots, cap: int, packs: set | None = None, rels: list | None = None) 
                     cloud += platforms.cloud_only(e.path)
                     if packs is not None:
                         packs.add(tuple(rel.split("/")[:2]) if rel else (".",))
-                    if rels is not None:
-                        rels.append(sub + e.name)
             except OSError:
                 continue
     return seen, cloud

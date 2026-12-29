@@ -1,11 +1,8 @@
 """fourier config: what the config layers resolved to."""
 from __future__ import annotations
 
-import inspect
 import json
 import os
-import shlex
-import subprocess
 from pathlib import Path
 
 import click
@@ -96,92 +93,42 @@ def _explain_categories():
             _say(f"      e.g. {', '.join(ex[c])}")
 
 
-@main.group("config", short_help="Show, explain or edit your settings (fourier.toml).")
+@main.group("config", short_help="Show or explain your settings (fourier.toml).")
 @click.pass_context
 def config_cmd(ctx):
     """Your settings: what the config layers resolve to (overlay, fourier.toml), what each
-    setting does, and `config edit` to change them.
+    setting does.
 
     \b
-      fourier config edit              # open fourier.toml in your text editor
       fourier config show              # what's in effect, and where each value came from
-      fourier config explain tempo     # what one setting does
+      fourier config explain PIANO_PACKS   # what one setting does
     """
-    if ctx.invoked_subcommand != "edit":         # edit is how a broken config gets fixed
-        from ._app import config_error_stop
-        config_error_stop(ctx)
+    from ._app import config_error_stop
+    config_error_stop(ctx)
 
 
-@config_cmd.command("edit", short_help="Open your fourier.toml in a text editor.")
-@click.pass_context
-def config_edit(ctx):
-    """Open the fourier.toml in use in a text editor: $VISUAL or $EDITOR when set, else the
-    system's (TextEdit on a Mac). It's a plain text file of `name = value` lines; save it and
-    the next command uses it. `fourier config show` checks what it sets. A config that
-    --config or $FOURIER_CONFIG names and isn't there yet: `fourier setup` writes it, with
-    your answers."""
+def _devices_setting(r) -> tuple[str, str] | None:
+    """(the devices, the file that sets them), or None."""
     from .. import layers
-    from ..platforms import open_path
-    from ..settings import ConfigError
-    from ._app import config_args, say_config_error
-    explicit = config_args(ctx)
-    try:
-        path = layers.find_config(explicit)
-    except ConfigError as e:         # named and not there: setup writes it, with your answers
-        say_config_error(str(e), explicit)
-        raise SystemExit(2) from None
-    if path is None:
-        console.print("No fourier.toml yet: `fourier setup` writes one "
-                      f"({layers.USER_CONFIG}).", markup=False, highlight=False, soft_wrap=True)
-        raise SystemExit(1)
-    err = (ctx.find_root().obj or {}).get("config_error")
-    if err:
-        console.print(f"It doesn't load as it is: {err}", style="yellow", markup=False,
-                      highlight=False, soft_wrap=True)
-    editor = os.environ.get("VISUAL") or os.environ.get("EDITOR")
-    if editor:
-        subprocess.run([*shlex.split(editor), str(path)], check=False)
-        console.print(f"{path}: `fourier config show` checks it.", markup=False, highlight=False, soft_wrap=True)
-        return
-    if open_path(path, text=True) is None:
-        console.print(f"No text editor to open it with here: it's {path}.", markup=False,
-                      highlight=False, soft_wrap=True)
-        raise SystemExit(1)
-    console.print(f"Opened {path}. Save it when you're done (Cmd-S on a Mac); the next "
-                  "`fourier` command uses it, and `fourier config show` checks it.",
-                  markup=False, highlight=False, soft_wrap=True)
-
-
-def _knob_settings(r) -> list[tuple[str, str, str]]:
-    """[(knob, value, file)]: each Tier 1 knob a config file sets (the last file wins, as in
-    resolve)."""
-    from .. import layers
-    from ..knobs import KNOBS
-    got = {}
+    got = None
     for f in r.files:
         p = Path(f)
         try:
             doc = layers._read(p)
         except Exception:
             continue
-        if r.config and p == Path(r.config):
-            label = f"config:{p.name}"
-        else:
-            label = f"file:{p.name}"
-        for k in KNOBS:
-            if k in doc:
-                got[k] = (k, _short(doc[k]), label)
-    return [got[k] for k in KNOBS if k in got]
+        if "devices" in doc:
+            got = (_short(doc["devices"]), f"your {p.name}")
+    return got
 
 
 @config_cmd.command("show", short_help="Show the settings and library rules the config sets.")
 @click.option("--all", "show_all", is_flag=True,
-              help="Every setting with what sets it, the values the knobs stand for included")
+              help="Every setting with what sets it")
 @click.pass_context
 def config_show(ctx, show_all):
-    """The knobs the config files set, and the library rules and advanced settings your own
-    files set directly, with where each came from (--all: every setting, the ones the knobs
-    stand for included)."""
+    """The devices, and the library rules your own files set, with where each came from (--all:
+    every setting)."""
     from .. import layers
     from ..settings import ENV, decode
     r = (ctx.obj or {}).get("resolved")
@@ -193,46 +140,35 @@ def config_show(ctx, show_all):
     r = r or layers.Resolved()
     say = lambda m: console.print(m, markup=False, highlight=False)   # noqa: E731
     say(f"config files: {', '.join(r.files) or '(none: the code defaults)'}")
-    knobs = _knob_settings(r)
-    if knobs:
-        say("settings (fourier.toml, the overlay):")
-        for name, value, where in knobs:
-            say(f"  {name} = {value}    ({_source_words(where)})")
-    say(_scale_line(r))
+    if got := _devices_setting(r):
+        say(f"devices = {got[0]}    ({got[1]})")
     if show_all:
         keys = sorted(SETTABLE)
     else:
-        # by default only what your own files set directly (advanced: and [advanced]); the
-        # values the knobs above stand for are counted, and --all lists them
+        # by default only what your own files set directly (advanced: and [advanced])
         keys = sorted(k for k in r.values if _yours(r.sources.get(k, "")))
-        rest = len(r.values) - len(keys)
         if not keys:
-            say("library rules and advanced settings: none set in your files" + (
-                f"; the knobs above set {rest} (--all lists them)" if rest
-                else " (--all lists every one)"))
+            say("library rules: none set in your files (--all lists every one)")
             return
     say("every setting, with what sets it:" if show_all else
-        "library rules and advanced settings your files set:")
+        "library rules your files set:")
     defaults = layers.defaults() if show_all else {}
     for k in keys:
         v = r.values[k] if k in r.values else defaults.get(k)
         name = k if show_all else k.split(".", 1)[-1]
         src = _source_words(r.sources.get(k, "default"))
         say(f"  {name} = {_short(v, 100)}    ({src}; {_set_by(k)})")
-    if not show_all and rest:
-        say(f"  ... and {rest} more that the knobs above set (--all lists them)")
 
 
 def _set_by(key: str) -> str:
     """What sets a setting, in words (settings.SETTABLE)."""
-    from ..knobs import KNOBS
-    return " or ".join("a library rule" if who == "library" else f"the {who} knob" if who in KNOBS
-                       else f"set by {who}" for who in SETTABLE[key].split(", "))
+    who = SETTABLE[key]
+    return "a library rule" if who == "library" else f"set by {who}"
 
 
 def _yours(src: str) -> bool:
     """A value one of the user's own files sets directly: the overlay's advanced: table or
-    fourier.toml's [advanced] (one a knob stands for is not)."""
+    fourier.toml's [advanced] (one `devices` sets is not)."""
     kind = src.partition(":")[0]
     return kind in ("config", "overlay") and not src.endswith(")")
 
@@ -249,83 +185,28 @@ def _source_words(src: str) -> str:
     return src
 
 
-def _scale_line(r) -> str:
-    """Whether the master follows the library's size (packs/scale.py), and what that means."""
-    from .. import layers
-    from ..packs.curate_config import LIBRARY_PER_MASTER
-    k = "curate_config.LIBRARY_SCALE"
-    on = r.values[k] if k in r.values else layers.defaults()[k]
-    if on:
-        return (f"library scale: on (the master follows the library's size and reaches its full "
-                f"budgets at {LIBRARY_PER_MASTER} usable samples a file; `fourier doctor` says how "
-                f"big it will be)")
-    return 'library scale: off (size = "fixed": the full budgets whatever the library\'s size)'
-
-
-def _explain_knob(name, detail=False) -> None:
-    """A Tier 1 knob: what it does, an example line for fourier.toml, and with detail the
-    exact rule and the settings behind it."""
-    from .. import layers
-    from ..knobs import KNOBS, PLAIN_HELP
-    plain, example = PLAIN_HELP.get(name, ("", ""))
-    console.print(f"[bold]{name}[/bold]  a setting for fourier.toml (`fourier config edit` opens it)")
-    if plain:
-        _say("  " + plain)
-        _say(f"  For example:  {example}")
-    if not detail:
-        console.print(f"  `fourier config explain {name} --detail`: the exact rule and the advanced "
-                      "settings behind it.", style="dim", markup=False, highlight=False, soft_wrap=True)
-        return
-    _say("  " + " ".join(inspect.getdoc(KNOBS[name]).split()))  # type: ignore[union-attr]
-    known = layers.defaults()
-    for k, who in sorted(SETTABLE.items()):
-        if name in who.split(", "):
-            _say(f"  sets {k} (default {_short(known[k], 80)})")
-
-
 @config_cmd.command("explain", short_help="List the settings, or explain one, or the category folders.")
 @click.argument("key", required=False)
 @click.option("--detail", is_flag=True, help="For a setting: the exact rule and the advanced settings behind it")
 @click.pass_context
 def config_explain(ctx, key, detail):
-    """With no name: the six settings and the library rules. A knob (size, tempo, ...): what
-    it does, and with --detail the values behind it. A library rule: what it does, and with
-    --detail its default, its value now and where that's set. `categories`: the knob, then
-    every folder the taxonomy makes, with example files."""
+    """With no name: the library rules. A library rule: what it does, and with --detail its
+    default, its value now and where that's set. `categories`: every folder the taxonomy makes,
+    with example files."""
     from rich.markup import escape
 
     from .. import layers
-    from ..knobs import KNOBS, PLAIN_HELP
     from ..settings import ConfigError, about
     if key is None:
         say = lambda m: console.print(m, markup=False, highlight=False, soft_wrap=True)   # noqa: E731
-        say("The six settings, for fourier.toml or an overlay (`fourier config explain <name>`):")
-        for name in KNOBS:
-            say(f"  {name}: {PLAIN_HELP[name][0]}")
+        say("In fourier.toml, `devices` lists what you build for (`fourier devices list`); names "
+            "fit the strictest one.")
         rules = sorted(k.split(".", 1)[1] for k in LIBRARY_RULES)
         say("In an overlay's advanced: table, the library rules (your own pack and folder names): "
             + ", ".join(rules) + ". `fourier config explain <rule>` says what one does.")
         return
-    if key == "categories":            # the knob, then the folders it acts on
-        _explain_knob(key, detail)
+    if key == "categories":
         _explain_categories()
-        return
-    if key in KNOBS:
-        _explain_knob(key, detail)
-        return
-    name = key.rsplit(".", 1)[-1]
-    gone = layers.RETIRED.get(name)
-    if gone is not None:
-        if gone.value is layers.ANY:
-            said = (f"{name} no longer does anything: {gone.why}. A config that sets it loads "
-                    f"with a warning")
-        elif gone.value is layers.NONE:
-            said = (f"{name} is retired: builds always use {gone.using()}. A config that sets "
-                    f"it stops with an error")
-        else:
-            said = (f"{name} is retired: builds always use {gone.using()}. A config that sets "
-                    f"it to that loads with a warning, and to anything else stops with an error")
-        console.print(f"{said}; delete the line.", markup=False, highlight=False)
         return
     try:
         k = layers.qualify(key)
