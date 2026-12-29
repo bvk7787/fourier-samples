@@ -160,6 +160,7 @@ def _run_select(tmp_path, monkeypatch, rows, store_data, category="KICKS"):
         def __exit__(self, *a):
             return False
     monkeypatch.setattr(dbs, "session_scope", lambda: _CM())
+    monkeypatch.setattr(dbs, "db_exists", lambda: False)
     rng = np.random.default_rng(0)
     E = rng.normal(size=(len(rows), 16)).astype("float32")
     E /= np.linalg.norm(E, axis=1, keepdims=True)
