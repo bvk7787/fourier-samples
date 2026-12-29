@@ -13,6 +13,7 @@ change the CLI or the config).
 
 ### Added
 
+- **A folder keeps its loudness from build to build.** One sound coming or going used to shift the folder's median and change its neighbors' audio. The manifest now holds each folder's level. [Curation](docs/curation.md)
 - **`paths.pool_prepare`** in a device profile fits sounds to the device as they're rendered: only tuned subs, long recordings clipped or looped, single cycles built into wavetables. The Squid's Pool can hold every category this way. The master doesn't change. [Device profiles](docs/device-profiles.md)
 - **`fourier sync` loads your frozen sets with the render.** An export in `<renders>/<device>-sets` goes to `Fourier-Sets` beside the card folder. Files the device changed are kept, `--delete` leaves the sets alone, and an export of another version than your list or recipe is frozen to stops the sync before it copies anything. `--no-sets` leaves them out. [Usage](docs/usage.md#loading-a-device)
 - **`fourier sets export`** writes frozen scenes and kits as folders of stereo, full-length WAVs for a sampler or a DAW, at the tempo, tuning and balance they were chosen with. [Usage](docs/usage.md#frozen-sets)
