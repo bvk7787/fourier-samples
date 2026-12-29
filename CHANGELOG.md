@@ -97,6 +97,7 @@ change the CLI or the config).
 ### Fixed
 
 - **A build that is killed leaves no worker processes behind.** They stayed, each holding its memory, until you ended them by hand. Now they end within seconds, a forced kill included.
+- **A sound whose name changes only in how an accent is stored stays in the master.** On a Mac's disk "é" as one character and as "e" plus an accent are one name, as "ß" and "ss" are, so putting a new build in place could delete the file. Names that differ only that way, or only in case, are renamed instead.
 - **A render keeps a file's level unless it would clip.** Resampling for a device can lift a flat-topped file past its own peak, and the render turned every such file down to it, headroom or not. Now only a file that would clip is turned down. A render made again has some files louder than the last one, on locked paths too.
 - **A folder named for an instrument holds it.** The name check knew "sax" and not "saxophone", nor tremolo, spiccato or pizzicato, so a folder of mixed strings and brass could be called "saxophone note". In STABS, ACOUSTIC and the categories you add to `INSTRUMENT_NAMED_EXTRA`, an instrument in the name now has to be at least half the files. [Curation](docs/curation.md#51-folders)
 - **A drum category over its budget gives up the hits you'd rate 4 or 3 last.** A rebuild gave places to the previous build's hits without looking at those ratings first.
