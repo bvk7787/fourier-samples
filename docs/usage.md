@@ -1,7 +1,6 @@
 # Using Fourier Samples
 
-The reference for everything after the first build. [Getting started](start.md) covers the
-first hour, and [curation.md](curation.md) has the rules a build follows. Each command's `--help`
+The reference for everything after the [README](../README.md)'s first steps. [curation.md](curation.md) has the rules a build follows. Each command's `--help`
 is always current.
 
 ## Commands
@@ -17,11 +16,10 @@ is always current.
 | | `sets` | Freezes your Squid scenes or Samples II kits with a copy of every sound: `freeze`, `update`, `export`, `list`, `check` ([below](#frozen-sets)) |
 | Releases | `publish` | Cuts an immutable release from the master (`--dry-run`) |
 | | `releases` | Lists the releases on disk, which is latest, and each one's notes |
-| Look inside | `open` | Opens the master, a device's render, the releases, the logs, the home, or `config` (your fourier.toml) (`--print`: the path) |
-| | `why` | Says where a sample landed and why (`--detail`, `--rules`) |
+| Look inside | `why` | Says where a sample landed and why (`--detail`, `--rules`) |
 | | `verify` | Checks the master's outcomes: files, limits, ratings, audio (`--render DEVICE`, `--quick`, `--detail`) |
 | | `diff` | Shows what changed between two builds |
-| Settings | `config` | `edit` opens fourier.toml, `show` what's in effect, `explain NAME` what a setting does |
+| Settings | `config` | `show` what's in effect, `explain NAME` what a setting does |
 | | `devices` | The device profiles: `list` and `show ID` |
 | Listen and rate | `review` | `rate`, `import`, `queue`, `score`, `misfiles`, and `ratings` (harvests Live's tags) |
 | Advanced | `tools` | `scan` and `analyze` (the steps a build runs), `audit` (what the master leaves out), `db-stats`, `squid-check` (what a Squid Salmple would load) |
@@ -129,7 +127,6 @@ fourier publish --dry-run                     # what v2 would change against v1
 fourier render digitakt_2 --dry-run           # what the master changes on the device: must say SAFE
 fourier publish --notes "new packs"
 fourier render digitakt_2 --release v2 --new-only
-fourier open renders digitakt_2-new-in-v2     # drag these into the same +Drive folder
 ```
 
 `publish --dry-run` shows what moved or dropped, which is normal after a rebuild, and exits 0. It
@@ -533,13 +530,11 @@ listening apps have written since the last time, names each new answer, and comp
 
 ## Settings
 
-Your settings are plain lines in `fourier.toml`; `fourier config edit` opens it.
+Your settings are plain lines in `fourier.toml`.
 `fourier config show` prints what the config and your overlay set, with the file that set each,
 and `fourier config explain <name>` says what one does (`--detail`: its default, its value now and
 where that's set). Any other
-name stops with one line naming it. A retired setting set to what builds do anyway
-(`retune = "detect"`, `preset = "breaks-acid"`) loads with one line saying to delete it; set to
-anything else, it stops, since the build would differ from what it asks for.
+rule name stops with one line naming it, and any other key is ignored with a warning.
 
 ### The style
 
@@ -628,7 +623,7 @@ purpose leave with `fourier tools db-stats --missing --prune`.
   it), FAIL (would stop a build, with what to do) or INFO. It exits non-zero only on a FAIL.
   In a shell pointed at the demo, it checks the demo, which needs no model and analyzes nothing.
 - **Reading a build.** A build shows a summary: files per category, categories left empty,
-  verify's result and where the full log is (`fourier open logs`; `--verbose` prints it all).
+  verify's result and where the full log is (`~/.fourier/logs`; `--verbose` prints it all).
   verify PASS with WARN lines is normal.
 - **A build stopped.** The master is unchanged until a whole build has verified, and `fourier
   build --resume` picks up. A one-category build (`fourier build KICKS`) writes into the master
@@ -640,7 +635,7 @@ purpose leave with `fourier tools db-stats --missing --prune`.
 - **Publish refuses a master that fails verify.** Each FAIL names the file; `fourier why` says
   how it got there. A FAIL that's wrong is a bug in verify: report it.
 - **"No Sononym database".** Check that Sononym has finished analyzing, then set
-  `sononym_db` with `fourier config edit` if `sononym.db` isn't in a library folder.
+  `sononym_db` in `fourier.toml` if `sononym.db` isn't in a library folder.
 - **"The details, for a bug report: <file>"**: attach that file to an issue. `fourier -v
   <command>` shows it on screen.
 

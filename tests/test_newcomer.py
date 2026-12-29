@@ -1,22 +1,7 @@
-"""What someone new to a terminal does: edits fourier.toml in TextEdit (smart quotes on), and wants a
-folder shown in Finder rather than a path to find."""
+"""A config with a mistake in it, a CSV of ratings, and `render --new-only`."""
 from __future__ import annotations
 
-import sys
-from pathlib import Path
-
 import pytest
-from click.testing import CliRunner
-
-from fourier.cli import main
-
-
-def _esc(p) -> str:
-    """How macOS Terminal pastes a folder dragged into it."""
-    s = str(p)
-    for ch in " ()&'":
-        s = s.replace(ch, "\\" + ch)
-    return s + " "
 
 
 def _wav(path):
@@ -25,15 +10,7 @@ def _wav(path):
     sf.write(str(path), np.zeros(4800, dtype="float32"), 48000)
 
 
-def test_a_config_typed_with_smart_quotes_still_loads(tmp_path):
-    from fourier import layers
-    p = tmp_path / "fourier.toml"
-    p.write_text('overlay = “auto”\nsources = { favor = [“bombo”] }\n')
-    doc = layers._read(p)
-    assert doc["overlay"] == "auto" and doc["sources"] == {"favor": ["bombo"]}
-
-
-def test_a_broken_config_names_config_edit(tmp_path):
+def test_a_broken_config_names_its_line(tmp_path):
     from fourier import layers
     from fourier.settings import ConfigError
     p = tmp_path / "fourier.toml"
@@ -43,61 +20,6 @@ def test_a_broken_config_names_config_edit(tmp_path):
     p.write_text('sources = { favor = ["bombo" }\n')
     with pytest.raises(ConfigError, match=r"line 1 .*isn't closed"):
         layers._read(p)
-
-
-def _recording_editor(tmp_path) -> tuple[str, Path]:
-    log = tmp_path / "edited.txt"
-    script = tmp_path / "ed.py"
-    script.write_text(f"import sys; open({str(log)!r}, 'w').write(sys.argv[1])\n")
-    return f"{sys.executable} {script}", log
-
-
-def test_config_edit_opens_the_file_even_when_it_doesnt_load(tmp_path, monkeypatch):
-    cfg = tmp_path / "fourier.toml"
-    cfg.write_text("vendors = auto\n")                         # not valid TOML
-    monkeypatch.setenv("FOURIER_CONFIG", str(cfg))
-    editor, log = _recording_editor(tmp_path)
-    monkeypatch.setenv("EDITOR", editor)
-    r = CliRunner().invoke(main, ["config", "edit"])
-    assert r.exit_code == 0, r.output
-    assert log.read_text() == str(cfg)
-    assert "doesn't load as it is" in r.output
-    r = CliRunner().invoke(main, ["config", "show"])            # show still says what's wrong
-    assert r.exit_code == 2 and "fourier config edit" in r.output
-
-
-def test_config_edit_without_a_config_points_at_the_readme(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-    r = CliRunner().invoke(main, ["config", "edit"])
-    assert r.exit_code == 1 and "the README shows one" in " ".join(r.output.split())
-
-
-def test_open_shows_the_folder_or_says_what_makes_it(tmp_path, monkeypatch):
-    master = tmp_path / "Curated"
-    monkeypatch.setenv("FOURIER_CURATED_DIR", str(master))
-    opened = []
-    monkeypatch.setattr("fourier.platforms.open_path", lambda p, text=False: opened.append(str(p)) or ["open"])
-    r = CliRunner().invoke(main, ["open"])
-    assert r.exit_code == 1 and "fourier build" in r.output and not opened
-    master.mkdir()
-    r = CliRunner().invoke(main, ["open"])
-    assert r.exit_code == 0 and opened == [str(master)]
-    r = CliRunner().invoke(main, ["open", "renders", "digitakt_2", "--print"])
-    assert r.output.strip() == str(tmp_path / "FourierRenders" / "digitakt_2")
-    r = CliRunner().invoke(main, ["open", "master", "digitakt_2"])
-    assert r.exit_code == 2
-
-
-def test_open_platforms(monkeypatch, tmp_path):
-    from fourier import platforms
-    ran = []
-    monkeypatch.setattr(platforms.subprocess, "run", lambda cmd, **k: ran.append(cmd))
-    monkeypatch.setattr(platforms.sys, "platform", "darwin")
-    assert platforms.open_path(tmp_path) == ["open", str(tmp_path)]
-    assert platforms.open_path(tmp_path / "f.toml", text=True)[:2] == ["open", "-t"]
-    monkeypatch.setattr(platforms.sys, "platform", "linux")
-    monkeypatch.setattr(platforms.shutil, "which", lambda name: None)
-    assert platforms.open_path(tmp_path) is None
 
 
 def _master(tmp_path):

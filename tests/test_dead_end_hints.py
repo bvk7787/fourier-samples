@@ -63,27 +63,24 @@ def test_without_clap_a_build_offers_no_scan_only_with_something_to_build_from(l
 
 
 def test_a_config_that_isnt_there_yet_points_at_the_readme(lib, monkeypatch):
-    """--config naming a file that isn't there: every command's hint is to write it, never
-    `config edit`, which can't open it."""
+    """--config naming a file that isn't there: every command's hint is to write it."""
     import fourier.cli.enrich as E
     monkeypatch.setattr(E, "clap_extra_missing", lambda: True)
     target = lib / "my configs" / "zorbl.toml"
     fix = "Write it first: the README shows one."
-    for args in (["doctor"], ["config", "edit"], ["config", "show"], ["open", "config", "--print"],
-                 ["open", "master"], ["build", "--dry-run"]):
+    for args in (["doctor"], ["config", "show"], ["build", "--dry-run"]):
         r = _run(lib, "--config", str(target), *args)
         out = _flat(r.output)
         assert r.exit_code in (1, 2) and fix in out, (args, out)
-        assert "config edit" not in out, (args, out)
     monkeypatch.setenv("FOURIER_CONFIG", str(target))           # named by the environment
-    out = _flat(_run(lib, "config", "edit").output)
-    assert fix in out and "config edit" not in out, out
+    out = _flat(_run(lib, "config", "show").output)
+    assert fix in out, out
     monkeypatch.delenv("FOURIER_CONFIG")
     target.parent.mkdir()
-    # a file that's there and doesn't load: `config edit` is the fix
+    # a file that's there and doesn't load: its file and line
     target.write_text("vendors = auto\n")
     out = _flat(_run(lib, "--config", str(target), "doctor").output)
-    assert "`fourier config edit` opens it to fix" in out and fix not in out, out
+    assert f"{target}: line 1 (vendors = auto)" in out and fix not in out, out
 
 
 @pytest.fixture
