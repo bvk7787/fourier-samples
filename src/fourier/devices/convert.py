@@ -132,6 +132,9 @@ def convert(source, dest, target_sr: int, target_bit_depth: int, convert_to_mono
             raise ValueError("cue markers go in 16, 24 or 32-bit WAV files")
         if bits == 8:
             y, sr = sf.read(str(mid), dtype="float64")
+            peak, top = float(np.max(np.abs(y), initial=0.0)), 125.5 / 128      # dither and rounding add 1.5
+            if peak > top and not preserve_length:
+                y *= top / peak
             if dither and not preserve_length:
                 seed = zlib.crc32(np.ascontiguousarray(y, dtype=np.float32).tobytes())
                 y = _tpdf_dither(y, 8, seed)
