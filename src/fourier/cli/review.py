@@ -324,6 +324,58 @@ def hold(list_file, note, release):
     console.print(f"{'released' if release else 'held'}: {n} of {len(said)}", highlight=False)
 
 
+@review.command("log", short_help="Your answers in one log, beside ratings.json.")
+@click.option("--restore", "copy", type=click.Path(exists=True, dir_okay=False), default=None, help="Put this copy of the log back")
+@click.option("--deleted", is_flag=True, default=False, help="You deleted the rated files it names as missing")
+def log(copy, deleted):
+    """Take in the listening apps' new answers and compare the log with ratings.json.
+
+    The log ($FOURIER_HOME/answers/log.jsonl) holds every answer once, and ratings.json can be worked out from it. This names
+    each new answer and anything in ratings.json the log doesn't explain. Builds still read ratings.json. Exits 1 when something
+    needs a look."""
+    import json
+    import os
+
+    from ..packs import answers as A
+    from ..packs.ratings import default_store
+    from ..places import library_rel
+    say = lambda m: say_plain(m, soft_wrap=True)
+    if not (copy or os.path.exists(A.log_path())):
+        say(f"no log yet at {A.log_path()}")
+        raise SystemExit(1)
+    try:
+        if copy:
+            back, lost, names = A.restore(copy)
+            say(f"{back:,} lines brought back from {copy}" + (f"; {lost:,} lines are lost: neither file has them whole" if lost else ""))
+            for name in names:
+                say(f"lost, rate it again: {name}")
+        files = A.Files()
+        took = A.take_in(files)
+        _store, told = A.work_out(files, deleted)
+        with open(default_store(), encoding="utf-8") as f:
+            beside = A.compare(json.load(f), A.check(), files)
+    except A.Stop as e:
+        for name in e.names:
+            say(name)
+        raise SystemExit(1) from None
+    for a, act in took["taken"]:
+        said = {"rate": f"rated {a.get('rating')}", "undo": "undone"}.get(act, act)
+        say(f"new: {library_rel(a['path'])}: {said}" + (f" ({a['list']})" if a.get("list") else ""))
+    for a, why in took["waiting"]:
+        say(f"waiting: {library_rel(a['path'])}: {why}")
+    for why in took["unread"]:
+        say(f"{why}, nor which sound it was")
+    for p in told["changed"]:
+        say(f"the file has changed since you rated it, listen again: {library_rel(p)}")
+    for p in told["missing"]:
+        say(f"missing: {library_rel(p)}")
+    for k, p, fields in beside["differ"]:
+        say(f"differs: {k}: {library_rel(p)}: " + ", ".join(sorted(fields)))
+    say(f"{len({p for _k, p in beside['unused']}):,} answers not in ratings.json yet; {len(beside['differ']):,} other differences")
+    if beside["differ"] or took["waiting"] or copy and (lost or names):
+        raise SystemExit(1)
+
+
 @review.command("ratings", short_help="Harvest the rating tags from Live's browser (needs Live).")
 @click.option("--from", "master_dir", default=None,
               help="Master to harvest (default: your master)")

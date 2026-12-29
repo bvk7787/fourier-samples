@@ -609,4 +609,4 @@ def test_a_scan_goes_on_past_a_store_it_cant_read(lib, tmp_path, monkeypatch, ca
     _known(lib, tmp_path, monkeypatch)
     (tmp_path / "home" / "ratings.json").write_text("{")
     assert _scan(tmp_path, lib).get("read_in_full") == 2        # the barred and the picked
-    assert "ratings.json can't be read" in caplog.text
+    assert "ratings.json, can't be read" in caplog.text
