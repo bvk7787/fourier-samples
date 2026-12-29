@@ -98,6 +98,7 @@ change the CLI or the config).
 - **Squid Pool names are lower case** (`paths.lowercase_names`, new in device profiles): the Pool lists a folder alphabetically and where case puts a name is unknown, so family folders and file names are lower case and list in the order Fourier expects. Category folders keep theirs.
 - **A loop cut to the Squid's 11 s keeps a power of two of its bars** (an 8-bar loop at 170 BPM keeps 4, where it kept 7), so it lines up with a 16-step pattern when it loops. Its Pool file changes on the next sync.
 - The Squid scenes' middle tempo band is 118 to 140 BPM (it was 125 to 140), so house tempos count in it.
+- **Builds read each loop once.** What a build reads from a loop's audio (its silence, the tempo its length gives, its onsets) is kept in `~/.fourier/cache/loopread.sqlite` and read again only when the file, that code or a library it uses changes. The picks are the same. The first build after such a change takes the longer time. [Curation](docs/curation.md#6-export-dsp-chain)
 
 ### Fixed
 
