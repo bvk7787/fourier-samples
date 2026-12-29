@@ -523,13 +523,16 @@ each, only ever added to. `ratings.json` can be worked out from it. `fourier rev
 listening apps have written since the last time, names each new answer, and compares every field with
 `ratings.json`. Builds don't read the log yet.
 
-- Damage never stops an answer from being saved. The command names a damaged line, and lines lost from the
-  end: the log's length and checksum are also kept in `~/.config/fourier`. `--restore FILE` brings lines back
-  from a copy, and `--accept` goes on without them.
-- It stops when the library isn't there or more than 5 rated files are missing. A rated file whose contents
-  changed keeps its rating and is named, so you can listen again.
-- The order of the lines decides, and a time is only information. When an answer arrives late and you've
-  answered that sound elsewhere too, it waits, and `--settle ID newest` or `oldest` places it.
+- Your latest answer to a sound counts, whichever list or category it came from. The order of the lines
+  decides, and a time is only information. Identical files are one sound: when one goes, its answers stay with
+  the other.
+- An answer counts for the audio you heard. If the file was renamed before the answer came in, the answer
+  follows it; if other audio has taken its place, the answer waits and the command asks you to rate it again.
+- Damage never stops an answer from being saved. The command names a damaged line and its sound, and lines
+  lost from the end: the log's length and checksum are also kept in `~/.config/fourier`. The backup is a copy
+  of the log in git. `--restore FILE` puts one back, keeps what only the log has, and names what neither has.
+- It stops when the library isn't there or more than 5 rated files are missing; `--deleted` says you deleted
+  them. A rated file whose contents changed keeps its rating and is named, so you can listen again.
 
 ## Settings
 

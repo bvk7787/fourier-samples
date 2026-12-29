@@ -9,9 +9,10 @@ import random
 import shutil
 import signal
 import sqlite3
+import threading
 import time
 import unicodedata
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 import pytest
 from click.testing import CliRunner
@@ -22,7 +23,6 @@ from fourier.packs import ratings as R
 
 KINDS = {"right": {"HATS": ["hat"], "SNARES": ["snare", "rim"], "BLIPS": []}, "names": {"GARAGE": "DRUMLOOPS"}}
 FOUR = {"stars": 4, "category": "HATS"}
-DAY = 86400
 
 
 class Home:
@@ -33,7 +33,7 @@ class Home:
         (self.home / "annotations").mkdir(parents=True)
         self.lib.mkdir()
         self.db = sqlite3.connect(self.home / "library.db")
-        self.db.execute("CREATE TABLE samples (path TEXT UNIQUE, rel_path TEXT, file_size_bytes INTEGER)")
+        self.db.execute("CREATE TABLE samples (path TEXT UNIQUE, rel_path TEXT, file_size_bytes INTEGER, file_hash TEXT)")
         (tmp / "master").mkdir()
         self.master({})
 
@@ -50,8 +50,12 @@ class Home:
         return str(p)
 
     def scan(self, rel):
-        self.db.execute("INSERT OR REPLACE INTO samples VALUES (?, ?, ?)", (str(self.lib / rel), str(rel), os.path.getsize(self.lib / rel)))
+        self.db.execute("INSERT OR REPLACE INTO samples VALUES (?, ?, ?, ?)", (str(self.lib / rel), str(rel), os.path.getsize(self.lib / rel), self.hash(rel)))
         self.db.commit()
+
+    def hash(self, rel):
+        """As a scan and the apps store it."""
+        return A.sha((self.lib / rel).read_bytes())[:16] if (self.lib / rel).exists() else ""
 
     def say(self, act, path=None, is_=None, **more):
         on = A.Files().subject(path) if path else more.pop("on", {})
@@ -67,7 +71,7 @@ class Home:
         """Rows as a listening app writes them."""
         with open(self.home / "annotations/log.jsonl", "a") as f:
             for i, path, rating, more in rows:
-                f.write(json.dumps({"id": i, "t": "2026-02-03T10:00:00-0600", "path": path, "shown": "HATS", "list": "l1", "why": "random",
+                f.write(json.dumps({"id": i, "t": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "path": path, "hash": self.hash(path), "shown": "HATS", "list": "l1", "why": "random",
                                     "rating": rating, "kind": None, "note": "", "undoes": None, **more}) + "\n")
 
 
@@ -165,17 +169,6 @@ def test_what_the_stars_meant_stays(h, monkeypatch):
     assert list(s["ratings"]) == [a] and set(s["taught"]) == {a, b}
 
 
-def test_scenes_and_annoyances(h):
-    on = {"set": "scenes", "version": 3, "item": "scene-04", "heard": "ab12"}
-    A.add("rate", on, {"stars": 2})
-    A.add("rate", {**on, "version": 4}, {"stars": 4})               # the next version sounds the same: one rating
-    n = A.add("annoy", {}, {"says": "names get cut"})
-    s = h.store()
-    assert [x["stars"] for x in s["items"]] == [4] and len(s["annoyances"]) == 1 and not s["ratings"]
-    A.add("fixed", {}, {"note": n["id"]})
-    assert not h.store()["annoyances"]
-
-
 # --- which file ---
 
 def test_an_answer_follows_its_file_and_never_a_decoy(h):
@@ -205,13 +198,13 @@ def test_a_keep_whose_file_changed_stays_and_is_named(h):
 
 def test_copies_share_an_answer_and_a_files_own_beats_a_missing_copys(h):
     a, c = h.wav("A/x.wav", 1), h.wav("B/x.wav", 1)
-    h.say("import", c, {"score": {"verdict": "keep", "category": "TOMS"}})
-    h.say("import", a, {"score": {"verdict": "drop", "category": "PERC"}})
+    h.say("import", c, {"ratings": {"verdict": "keep", "category": "TOMS"}})
+    h.say("import", a, {"ratings": {"verdict": "drop", "category": "PERC"}})
     s, told = A.work_out(A.Files())
-    assert s["ratings"][a]["verdict"] == "drop" and s["ratings"][c]["verdict"] == "keep" and told["disagree"] == [a]
+    assert s["ratings"][a]["verdict"] == "drop" and s["ratings"][c]["verdict"] == "keep"
     os.remove(a)
     s, told = A.work_out(A.Files())
-    assert {p: e["verdict"] for p, e in s["ratings"].items()} == {c: "keep"} and told["disagree"]
+    assert {p: e["verdict"] for p, e in s["ratings"].items()} == {c: "keep"}
     h.wav("A/x.wav", 1)
     h.say("rate", a, {"stars": 2, "category": "PERC"})              # a new answer is for the sound, both copies
     s = h.store()
@@ -229,13 +222,6 @@ def test_only_library_files_spelled_as_scanned(h):
     render.write_bytes(b"other")
     with pytest.raises(ValueError, match="isn't a scanned file"):
         f.subject(str(render))
-    a = h.wav("a.wav", 2)
-    out = h.tmp / "master/HATS/f/a.wav"
-    out.parent.mkdir(parents=True)
-    out.write_bytes(b"made louder")
-    h.master({"HATS": [{"out": "f/a.wav", "src": a}]})
-    on = A.Files().subject(str(out))                                # a master file is its source
-    assert on["path"] == a and on["sound"] == A.sha(open(a, "rb").read())
 
 
 @pytest.mark.acceptance("A40")
@@ -258,7 +244,8 @@ def test_the_library_away_or_many_files_gone_stops(h):
     os.remove(ps[5])
     with pytest.raises(A.Stop, match="6 rated files are missing"):
         h.store()
-    assert len(A.accept()) == 6 and len(h.told()["gone"]) == 6              # you deleted them
+    A.work_out(A.Files(), deleted=True)
+    assert len(h.told()["gone"]) == 6              # you deleted them
 
 
 # --- the apps' rows ---
@@ -278,7 +265,7 @@ def test_new_rows_are_taken_in_and_named(h):
     assert s["taught"][ps[4]]["stars"] == 3                         # BIRDS has no list of kinds: nothing is wrong there
     rows = {r["id"]: r for r in A.check()}
     assert (rows["1"]["list"], rows["1"]["why"], rows["1"]["on"]["path"]) == ("five", "review", ps[0])
-    assert rows["1"]["played"] == {"as": "library original", "sound": rows["1"]["on"]["sound"]} and rows["6"]["list"] == "six"
+    assert rows["1"]["row"]["file"] == "library original" and rows["6"]["list"] == "six"
     assert not A.take_in()["taken"]
 
 
@@ -297,17 +284,12 @@ def test_rows_that_cant_be_read_or_changed_are_named(h):
     h.wav("a", 1)
     h.app(("1", "a", "4", {}), ("2", "not/scanned.wav", "4", {}), ("3", "a", None, {"undoes": "2"}))
     told = A.take_in()
-    assert len(told["taken"]) == 1 and [a["id"] for a, _why in told["waiting"]] == ["2", "3"]
-    log = h.home / "annotations/log.jsonl"
-    log.write_text(log.read_text().replace('"rating": "4"', '"rating": "1"', 1))
-    assert A.take_in()["differ"] == ["1"]
-    with open(log, "a") as f:
+    assert len(told["taken"]) == 1 and not told["waiting"]           # an undone answer has nothing to wait for
+    h.app(("4", "not/scanned.wav", "4", {}))
+    assert [a["id"] for a, _why in A.take_in()["waiting"]] == ["4"]
+    with open(h.home / "annotations/log.jsonl", "a") as f:
         f.write('{"id": "9"')
-    A.take_in()                                                     # still being written: it waits
-    with open(log, "a") as f:
-        f.write("\n")
-    with pytest.raises(A.Stop, match="line 4 of"):
-        A.take_in()
+    assert not A.take_in()["unread"]                                # still being written: it waits
 
 
 def test_the_two_logs_written_at_once_lose_nothing(h):
@@ -319,52 +301,6 @@ def test_the_two_logs_written_at_once_lose_nothing(h):
     assert sum(e["verdict"] == "drop" for e in h.store()["ratings"].values()) == 6
 
 
-def test_a_row_beside_an_answer_given_elsewhere_waits_for_you(h):
-    a = h.wav("a", 1)
-    h.app(("1", "a", "2", {}))
-    h.say("rate", a, FOUR)                                          # straight into the log: before or after it?
-    told = A.take_in()
-    assert not told["taken"] and "was it before or after line" in told["waiting"][0][1]
-    assert A.take_in(settle={"1": "oldest"})["taken"] and h.store()["ratings"][a]["verdict"] == "keep"
-    h.app(("2", "a", "1", {}))
-    assert A.take_in(settle={"2": "newest"})["taken"] and h.store()["ratings"][a]["verdict"] == "drop"
-
-
-def test_the_apps_order_holds_whatever_its_clock_said(h):
-    """Rows lost and taken in again go back between their neighbours, with every time in the log wrong."""
-    a = h.wav("a", 1)
-    h.app(*((str(i), "a", str(1 + i % 4), {"t": f"20{30 - i}-02-03T10:00:00-0600"}) for i in range(8)))
-    A.take_in()
-    want = h.store()
-    lines = log_bytes().splitlines(keepends=True)
-    for lost in range(1, 9):
-        rows = [json.loads(x) for n, x in enumerate(lines) if n != lost]
-        put(b"".join(A._text({**{k: v for k, v in r.items() if k != "sum"}, "n": n}) for n, r in enumerate(rows, 1)))
-        os.remove(A.mark_path())
-        assert len(A.take_in()["taken"]) == 1 and h.store() == want
-    assert want["ratings"][a]["verdict"] == "keep"
-
-
-def test_rows_from_before_the_log_are_never_read_by_todays_rule(h):
-    h.wav("a", 1)
-    h.app(("1", "a", "4", {}), ("2", "a", "3", {}))
-    A.add("kinds", {}, {**KINDS, "past": 1})
-    told = A.take_in()
-    assert [a["id"] for a, _act in told["taken"]] == ["2"] and "from before the log" in told["waiting"][0][1]
-
-
-def test_a_late_answer_goes_where_you_say(h):
-    a, b = h.wav("a", 1), h.wav("b", 2)
-    old = "2020-01-01T12:00:00-06:00"
-    last = h.say("rate", a, FOUR)
-    with pytest.raises(A.Unsure, match="before or after line"):
-        h.say("rate", a, {"stars": 1, "category": "HATS"}, heard=old)
-    h.say("rate", a, {"stars": 1, "category": "HATS"}, heard=old, before=last["id"])
-    h.say("rate", b, {"stars": 3, "category": "HATS"}, heard=old)   # the only answer about b: nothing to ask
-    s = h.store()
-    assert s["ratings"][a]["verdict"] == "keep" and s["taught"][b]["rated_at"] == old
-
-
 # ---- random histories, against a reference that reads the answers in true order ----
 def _truth(events, sound):
     E = [e for e in sorted(events, key=lambda e: e["true"]) if e["sound"] == sound and not e["dead"]]
@@ -372,21 +308,29 @@ def _truth(events, sound):
     def last(*acts, ok=lambda e: True):
         return max((i for i, e in enumerate(E) if e["act"] in acts and ok(e)), default=-1)
     out = {}
-    clear, rate, wrong, right = last("clear"), last("rate"), last("misfiled"), last("right")
-    if rate > clear:
-        s, c = E[rate]["stars"], E[rate]["category"]
-        if s > 1:
-            out["taught"] = (s, c)
-        if s == 1:
-            out["score"] = ("drop", c)
-        if s == 4 and max(last("bar"), last("misfiled", ok=lambda x: x["category"] == c)) < rate:
-            out["score"] = ("keep", c)
-    if wrong > clear:
-        c = E[wrong]["category"]
-        if max(last("right", ok=lambda x: x["category"] == c), last("rate", ok=lambda x: x["stars"] == 4 and x["category"] == c)) < wrong:
-            out["wrong"] = c
-    if right > clear and last("misfiled", ok=lambda x: x["category"] == E[right]["category"]) < right:
-        out["right"] = E[right]["category"]
+    for e in E:
+        act, c, kind = e["act"], e["category"], (out.get("ratings") or ("", ""))
+        if act == "rate":
+            if e["stars"] in (1, 4) or kind[0] != "misfiled" or kind[1] == c:
+                out.pop("ratings", None)
+            out.pop("taught", None)
+            if e["stars"] > 1:
+                out["taught"] = (e["stars"], c)
+            if e["stars"] in (1, 4):
+                out["ratings"] = ({1: "drop", 4: "keep"}[e["stars"]], c)
+        elif act == "misfiled":
+            out.pop("taught", None)
+            if out.get("right") == c:
+                del out["right"]
+            out["ratings"] = ("misfiled", c)
+        elif act == "right":
+            if kind == ("misfiled", c):
+                del out["ratings"]
+            out["right"] = c
+        elif act == "bar" and kind[0] == "keep":
+            del out["ratings"]
+        elif act == "clear":
+            out = {}
     if last("hold") > last("release"):
         out["held"] = True
     if last("bar") > max(last("unbar"), last("rate", ok=lambda x: x["stars"] == 4)):
@@ -395,78 +339,47 @@ def _truth(events, sound):
 
 
 def _seen(rows, sound):
-    s = A.replay(rows)["sounds"].get((sound, sound), {})
+    s = A.replay(rows)[0].get(sound, {})
     out = {"taught": (s["taught"]["stars"], s["taught"]["category"])} if "taught" in s else {}
-    out.update({"score": (s["score"]["verdict"], s["score"]["category"])} if "score" in s else {})
-    out.update({k: s[k]["category"] for k in ("wrong", "right") if k in s})
+    out.update({"ratings": (s["ratings"]["verdict"], s["ratings"]["category"])} if "ratings" in s else {})
+    out.update({"right": s["right"]["category"]} if "right" in s else {})
     out.update({k: True for k in ("held", "barred") if k in s})
     return out
 
 
-def _history(seed, jumps, sounds=3, steps=40):
-    """One random history with undos, late answers and wrong clocks, straight into the log: (sounds that end wrong, late
-    answers, how many had to be asked about)."""
+def _history(seed, sounds=3, steps=40):
+    """One random history with undos, straight into the log, with every time in it wrong: how many sounds end wrong."""
     rnd = random.Random(seed)
-    rows, ev, late, asked = [], [], 0, 0
-    true, skew, left = 1792800000.0, 0, 0
-    at = lambda s, z: datetime.fromtimestamp(s, timezone(timedelta(hours=z))).isoformat(timespec="seconds")
+    rows, ev = [], []
 
-    def add(act, on, is_, now, heard=None, before="look", **more):
+    def add(act, on, is_, **more):
+        now = datetime.fromtimestamp(1792800000 + rnd.randrange(-365, 365) * 86400, timezone.utc).isoformat()
         r = A._line(act, on, is_, now=now, id=str(len(rows)), **more)
         if act == "rate":
             r["is"]["does"] = A.DOES[is_["stars"]]
-        if heard:
-            r["heard"] = heard
-            if spot := A.place(rows, r) if before == "look" else before:
-                r["before"] = spot
         rows.append({**r, "n": len(rows) + 1})
         return r
 
-    for i in range(12):
-        add("annoy", {}, {"says": "x"}, at(true + i * 3600, -5))
-    true += 86400
     for step in range(steps):
-        true += rnd.choice([30, 300, 7200, 90000, 200000])
-        zone = -5 if true < 1793520000 else -6                      # the clocks go back during the run
-        left = max(0, left - 1)
-        skew = skew if left else 0
-        if step < steps - 6 and not skew and rnd.random() < .08:
-            skew, left = rnd.choice(jumps), rnd.randrange(1, 4) + 1
-        now, x = at(true + skew, zone), rnd.random()
-        alive, gone = [e for e in ev if not e["dead"]], [e for e in ev if e["dead"]]
+        x, alive, gone = rnd.random(), [e for e in ev if not e["dead"]], [e for e in ev if e["dead"]]
         if x < .12 and alive:
             e = rnd.choice(alive)
-            e["dead"] = add("undo", {}, {}, now, undoes=e["id"])["id"]
+            e["dead"] = add("undo", {}, {}, undoes=e["id"])["id"]
         elif x < .16 and gone:
             e = rnd.choice(gone)
-            add("undo", {}, {}, now, undoes=e["dead"])
+            add("undo", {}, {}, undoes=e["dead"])
             e["dead"] = None
         else:
             act, s = rnd.choice("rate rate rate rate misfiled right hold release bar unbar clear".split()), f"s{rnd.randrange(sounds)}"
-            e = dict(act=act, sound=s, stars=rnd.randrange(1, 5), category=rnd.choice("ABC"), dead=None, true=true)
+            e = dict(act=act, sound=s, stars=rnd.randrange(1, 5), category=rnd.choice("ABC"), dead=None, true=step)
             is_ = {"category": e["category"], **({"stars": e["stars"]} if act == "rate" else {})}
-            on = {"sound": s, "path": s, "size": 1}
-            if len(ev) > 3 and rnd.random() < .25:
-                late += 1
-                h = at(true - rnd.random() * 6 * 86400, zone)
-                e["true"] = A._secs(h) - .5
-                try:
-                    r = add(act, on, is_, now, heard=h)
-                except A.Unsure:                                    # you're asked, and say which answer came first
-                    asked += 1
-                    after = [f["id"] for f in sorted(ev, key=lambda f: f["true"]) if f["sound"] == s and f["true"] > e["true"]]
-                    r = add(act, on, is_, now, heard=h, before=after[0] if after else None)
-            else:
-                r = add(act, on, is_, now)
-            e["id"] = r["id"]
+            e["id"] = add(act, {"sound": s, "path": s, "size": 1}, is_)["id"]
             ev.append(e)
-    return sum(_seen(rows, s) != _truth(ev, s) for s in {e["sound"] for e in ev}), late, asked
+    return sum(_seen(rows, s) != _truth(ev, s) for s in {e["sound"] for e in ev})
 
 
-@pytest.mark.parametrize("jumps", [(365 * DAY, -365 * DAY), (DAY, -DAY, 3600, -3600), (600, -600, 7 * DAY, -7 * DAY)])
-def test_random_histories_end_right_whatever_the_clock_does(jumps):
-    wrong, late, _asked = (sum(x) for x in zip(*[_history(i, jumps) for i in range(500)]))
-    assert wrong == 0 and late > 3000
+def test_random_histories_end_right_whatever_the_clock_does():
+    assert sum(_history(i) for i in range(1500)) == 0
 
 
 # --- damage, kills and loss ---
@@ -524,16 +437,18 @@ def test_every_damaged_line_is_named_and_comes_back_from_a_copy(h):
 
 def test_damage_never_stops_an_answer_from_being_saved(h):
     _filled(h, 5)
-    data = log_bytes().splitlines(keepends=True)
+    whole = log_bytes()
+    data = whole.splitlines(keepends=True)
     data[2] = b"xx\n"
     put(b"".join(data))
     a = h.wav("new", 77)
     h.say("rate", a, FOUR)
     with pytest.raises(A.Stop, match="line 3 of the answers"):
         h.store()
-    names = A.accept()
-    assert any(n.startswith("line 3") for n in names)
-    assert h.store()["ratings"][a]["verdict"] == "keep" and not A.accept()
+    copy = h.tmp / "copy.jsonl"
+    copy.write_bytes(whole)
+    assert A.restore(str(copy)) == (1, 0, [])
+    assert h.store()["ratings"][a]["verdict"] == "keep" and len(h.store()["taught"]) + sum(e["verdict"] == "drop" for e in h.store()["ratings"].values()) == 6
 
 
 def test_lines_lost_from_the_end_are_noticed_even_with_the_whole_home_restored(h):
@@ -554,34 +469,19 @@ def test_lines_lost_from_the_end_are_noticed_even_with_the_whole_home_restored(h
         h.store()
     copy = h.tmp / "copy.jsonl"
     copy.write_bytes(full)
-    assert A.restore(str(copy)) == 1
+    assert A.restore(str(copy)) == (1, 0, [])
     s = h.store()
     assert {b, c} <= set(s["ratings"])
 
 
-def test_lost_lines_without_a_copy_can_be_let_go(h):
+def test_an_older_copy_says_how_many_answers_are_lost(h):
     _filled(h, 5)
-    put(b"".join(log_bytes().splitlines(keepends=True)[:-2]))
+    lines = log_bytes().splitlines(keepends=True)
+    (h.tmp / "copy.jsonl").write_bytes(b"".join(lines[:3]))
+    put(b"".join(lines[:-2]))
     with pytest.raises(A.Stop):
         h.store()
-    assert "had 6 lines" in A.accept()[0]
-    assert A.check()[-1]["is"] == {"had": 6} and h.store()
-
-
-def test_a_copy_that_mends_only_some_leaves_the_rest_named(h):
-    _filled(h, 8)
-    lines = log_bytes().splitlines(keepends=True)
-    copy = h.tmp / "copy.jsonl"
-    copy.write_bytes(b"".join(lines[:4]))
-    put(b"".join([*lines[:2], b"xx\n", *lines[3:6], b"yy\n", *lines[7:]]))    # lines 3 and 7, and the copy has 3
-    A.restore(str(copy))
-    with pytest.raises(A.Stop) as e:
-        h.store()
-    assert e.value.names[0] == "line 7 of the answers: it can't be read"
-    put(b"".join([*lines[:5], *lines[6:]]))                         # line 6 is gone, and the copy hasn't got it
-    A.restore(str(copy))
-    with pytest.raises(A.Stop, match="missing or extra"):
-        h.store()
+    assert A.restore(str(h.tmp / "copy.jsonl")) == (0, 2, []) and h.store()
 
 
 def test_a_write_cut_short_at_any_byte_needs_nobody(h):
@@ -595,7 +495,7 @@ def test_a_write_cut_short_at_any_byte_needs_nobody(h):
         with open(A.mark_path(), "w") as f:
             f.write(mark)
         s = h.store()
-        assert a in s["ratings"] and (a in s["held"]) == (cut >= len(line) - 1), cut      # (whole but for its line end counts)
+        assert a in s["ratings"] and (a in s["held"]) == (cut == len(line)), cut
         h.say("release", a)
         assert a not in h.store()["held"]
 
@@ -603,7 +503,7 @@ def test_a_write_cut_short_at_any_byte_needs_nobody(h):
 def _writer(seed):
     rnd = random.Random(seed)
     while True:
-        r = A.add("annoy", {}, {"says": "x" * rnd.randrange(400)})
+        r = A.add("hold", {"sound": "s", "path": "s", "size": 1}, {"notes": "x" * rnd.randrange(400)})
         os.write(1, (r["id"] + "\n").encode())
 
 
@@ -628,28 +528,237 @@ def test_killed_writers_lose_no_confirmed_answer(h):
     assert len(said) > 25 and set(said) <= {r["id"] for r in rows}
 
 
+# --- the review of #291: one test for each thing it found ---
+
+@pytest.mark.parametrize("second, category", [("right", "HATS"), ("right", "PERC"), ("rate", "PERC")])
+def test_removing_one_of_two_identical_files_loses_no_answer(h, second, category):
+    a, b = h.wav("A/x", 1), h.wav("B/y", 1)
+    h.say("rate", a, FOUR)
+    h.say("hold", a)
+    h.say(second, b, {"category": category, **({"stars": 3} if second == "rate" else {})})
+    both = h.store()
+    os.remove(a)
+    s, told = A.work_out(A.Files())
+    for k in ("ratings", "taught", "held", "right"):
+        assert [e for p, e in s[k].items() if p == b] == list(both[k].values()), k
+    assert told["moved"] == [a] and s["held"]
+
+
+def test_the_later_answer_counts_when_a_copy_goes(h):
+    a, b = h.wav("A/x", 1), h.wav("B/y", 1)
+    h.say("rate", b, FOUR)
+    h.say("misfiled", a, {"category": "HATS"})
+    assert {e["verdict"] for e in h.store()["ratings"].values()} == {"misfiled"}
+    os.remove(a)
+    s = h.store()
+    assert {p: e["verdict"] for p, e in s["ratings"].items()} == {b: "misfiled"} and not s["taught"]
+
+
+def test_a_changed_keep_stays_beside_a_filed_right_until_you_rate_it(h):
+    a = h.wav("a", 1)
+    h.say("rate", a, FOUR)
+    with open(a, "ab") as f:
+        f.write(b"tag")
+    h.say("right", a, {"category": "HATS"})
+    s, told = A.work_out(A.Files())
+    assert s["ratings"][a]["verdict"] == "keep" and s["right"][a] and told["changed"] == [a]
+    h.say("rate", a, {"stars": 1, "category": "HATS"})
+    s, told = A.work_out(A.Files())
+    assert s["ratings"][a]["verdict"] == "drop" and not told["changed"]         # (it isn't asked again)
+
+
+@pytest.mark.parametrize("when", [1, 2, 3])
+def test_a_restore_killed_or_out_of_space_leaves_a_log(h, monkeypatch, when):
+    _filled(h, 5)
+    copy = h.tmp / "copy.jsonl"
+    copy.write_bytes(log_bytes())
+    new = h.say("rate", h.wav("new", 50), FOUR)
+    whole, real, n = log_bytes(), os.replace, [0]
+
+    def stop(a, b):
+        n[0] += 1
+        if n[0] == when:
+            raise OSError(28, "No space left on device")
+        real(a, b)
+    monkeypatch.setattr(A.os, "replace", stop)
+    with pytest.raises(OSError):
+        A.restore(str(copy))
+    monkeypatch.setattr(A.os, "replace", real)
+    assert log_bytes() == whole
+    A.restore(str(copy))
+    assert new["id"] in {r["id"] for r in A.check()}
+
+
+def test_a_file_replaced_before_its_answer_comes_in_doesnt_get_it(h):
+    a, b = h.wav("a", 1), h.wav("b", 2)
+    h.app(("1", "a", "4", {}), ("2", "b", "3", {}))
+    h.wav("a", 3)
+    told = A.take_in()
+    assert [(r["id"], why) for r, why in told["waiting"]] == [("1", "the file has changed since you rated it: rate it again")]
+    s = h.store()
+    assert not s["ratings"] and list(s["taught"]) == [b]                        # the answer behind it isn't held up
+    assert A.take_in()["waiting"]                                               # said until it's settled
+    h.app(("3", "a", "1", {"undoes": "1"}))                                     # you listen again
+    assert not A.take_in()["waiting"] and h.store()["ratings"][a]["verdict"] == "drop"
+
+
+def test_a_file_known_by_its_first_8_kb_that_changed_since_waits(h):
+    a = h.wav("a", 1)
+    quick = A.sha(open(a, "rb").read(8192))[:16]
+    h.app(("1", "a", "4", {"hash": quick}), ("2", "a", "3", {"hash": quick, "t": "2026-02-03T10:00:00-0600"}))
+    told = A.take_in()                                                          # (the second was given before the file's last change)
+    assert [r["id"] for r, _act in told["taken"]] == ["1"] and [r["id"] for r, _why in told["waiting"]] == ["2"]
+
+
+def test_a_file_renamed_or_moved_before_its_answer_comes_in_keeps_it(h):
+    a = h.wav("a", 1)
+    h.app(("1", "a", "4", {}))
+    os.rename(a, h.lib / "z")
+    assert A.take_in()["waiting"]                                               # until the library is scanned
+    h.db.execute("DELETE FROM samples WHERE rel_path = 'a'")
+    h.scan("z")
+    assert not A.take_in()["waiting"] and list(h.store()["ratings"]) == [str(h.lib / "z")]
+
+
+def test_an_answer_undone_while_it_waited_is_settled(h):
+    a = h.wav("a", 1)
+    h.app(("1", "a", "4", {}), ("2", "a", None, {"undoes": "1"}))
+    os.rename(a, h.tmp / "away")
+    assert not A.take_in()["waiting"]
+    os.rename(h.tmp / "away", a)
+    A.take_in()
+    s = h.store()
+    assert not s["ratings"] and not s["taught"]
+
+
+def test_a_damaged_row_of_the_apps_is_named_and_holds_nothing_up(h):
+    a, b = h.wav("a", 1), h.wav("b", 2)
+    log = h.home / "annotations/log.jsonl"
+    h.app(("1", "a", "4", {}))
+    row = log.read_text()
+    log.write_text(row[:-4] + "\n" + '{"id": "2", "t": "2026\n')                # one says which sound it was, one doesn't
+    h.app(("3", "b", "1", {}))
+    for _ in range(2):
+        told = A.take_in()
+        assert [(r["path"], why.split(":")[0]) for r, why in told["waiting"]] == [("a", "line 1 of the listening apps' log can't be read")]
+        assert len(told["unread"]) == 1 and told["unread"][0].startswith("line 2 of")
+        assert h.store()["ratings"][b]["verdict"] == "drop"
+    h.app(("4", "a", "3", {}))                                                  # (a later rating settles it, an earlier one doesn't)
+    assert not A.take_in()["waiting"] and h.store()["taught"][a]["stars"] == 3
+
+
+def test_a_rating_no_app_gives_waits_and_holds_nothing_up(h):
+    h.wav("a", 1)
+    b = h.wav("b", 2)
+    h.app(("1", "a", "5", {}), ("2", "b", "4", {}))
+    assert [r["id"] for r, _why in A.take_in()["waiting"]] == ["1"] and list(h.store()["ratings"]) == [b]
+
+
+def test_threads_of_one_app_lose_nothing(h):
+    """Both listening apps answer from threads: some rate, some take rows in and work the store out."""
+    on, said, wrong = A.Files().subject(h.wav("a", 1)), [], []
+    h.app(*[(str(i), "a", "3", {}) for i in range(20)])
+
+    def rate():
+        said.extend(A.add("rate", on, {"stars": 3, "category": "HATS"})["id"] for _ in range(20))
+
+    def read():
+        for _ in range(8):
+            A.take_in()
+            A.work_out()
+
+    def go(f):
+        try:
+            f()
+        except BaseException as e:
+            wrong.append(e)
+    ts = [threading.Thread(target=go, args=(f,)) for f in (rate, read) * 4]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join()
+    ids = [r["id"] for r in A.check()]
+    assert not wrong and len(said) == 80 and {*said, *map(str, range(20))} <= set(ids) and len(ids) == 101
+
+
+@pytest.mark.parametrize("first, then, says", [
+    (("4", "HATS", None), ("1", "SNARES", "kick"), "misfiled"), (("1", "HATS", None), ("4", "HATS", "kick"), "misfiled"),
+    (("4", "HATS", "kick"), ("1", "SNARES", None), "drop"), (("1", "HATS", "kick"), ("4", "SNARES", None), "keep"),
+    (("4", "HATS", None), ("3", "SNARES", None), None), (("1", "HATS", None), ("2", "SNARES", None), None),
+    (("3", "HATS", "kick"), ("3", "HATS", None), None), (("3", "HATS", "kick"), ("3", "SNARES", None), "misfiled"), (("4", "HATS", None), ("1", "SNARES", None), "drop")])
+def test_the_latest_answer_counts_whichever_list_or_category(h, first, then, says):
+    a = h.wav("a", 1)
+    h.app(*[(str(i), "a", stars, {"list": str(i), "shown": shown, "kind": kind}) for i, (stars, shown, kind) in enumerate((first, then))])
+    A.take_in()
+    s = h.store()
+    assert (s["ratings"].get(a) or {}).get("verdict") == says
+    assert (s["taught"].get(a) or {}).get("category") in ((then[1],) if then[0] != "1" and not then[2] else (None,))
+
+
+def test_a_restore_names_every_answer_it_cant_bring_back(h):
+    _filled(h, 8)
+    whole = log_bytes().splitlines(keepends=True)
+    copy = h.tmp / "copy.jsonl"
+    copy.write_bytes(b"".join(whole[:7]))
+    put(b"".join(whole[:5]))                                                    # the end is lost: lines 6 to 9
+    for i in range(3):
+        h.say("rate", h.wav(f"n{i}", 70 + i), FOUR)
+    now = log_bytes().splitlines(keepends=True)
+    now[6] = now[6].replace(b'"act":"rate"', b'"act":"rat ')                    # and an answer given since is damaged
+    put(b"".join(now))
+    with pytest.raises(A.Stop, match="n1"):                                     # it says which sound
+        A.check()
+    back, lost, names = A.restore(str(copy))
+    assert (back, lost) == (2, 3) and len(names) == 1 and "n1" in names[0]
+    s = h.store()
+    assert {str(h.lib / "n0"), str(h.lib / "n2")} <= set(s["ratings"])
+
+
+def test_a_restore_keeps_an_undo_of_a_line_only_the_copy_has(h):
+    a = h.wav("a", 1)
+    r = h.say("rate", a, FOUR)
+    copy = h.tmp / "copy.jsonl"
+    copy.write_bytes(log_bytes())
+    h.say("undo", undoes=r["id"])
+    now = log_bytes().splitlines(keepends=True)
+    put(now[0] + b"xx\n" + now[2])
+    assert A.restore(str(copy)) == (2, 0, []) and not h.store()["ratings"]
+
+
+def test_a_full_disk_leaves_the_log_whole(h, monkeypatch):
+    """A write that stops part way, for want of space: the answer is refused aloud, and nothing before it is hurt."""
+    a, b = h.wav("a", 1), h.wav("b", 2)
+    h.say("rate", a, FOUR)
+    real = os.fsync
+
+    def full(fd):
+        os.ftruncate(fd, os.fstat(fd).st_size - 20)
+        raise OSError(28, "No space left on device")
+    monkeypatch.setattr(A.os, "fsync", full)
+    with pytest.raises(OSError):
+        h.say("rate", b, FOUR)
+    monkeypatch.setattr(A.os, "fsync", real)
+    assert list(h.store()["ratings"]) == [a]
+    h.say("rate", b, FOUR)
+    assert list(h.store()["ratings"]) == [a, b]
+
 # --- the command ---
 
 @pytest.mark.acceptance("A40")
 def test_review_log_names_what_todays_store_hasnt_got(h):
     run = lambda *a: CliRunner().invoke(main, ["review", "log", *a], terminal_width=200)
-    a, b = h.wav("a", 1), h.wav("b", 2)
+    a = h.wav("a", 1)
+    h.wav("b", 2)
     A.add("import", A.Files().subject(a), {"taught": {"stars": 3, "category": "HATS", "rated_at": "2026-01-01T00:00:00Z"}}, by="migration")
     today = h.home / "ratings.json"
-    e = {"stars": 3, "category": "HATS", "rated_at": "2026-01-01T00:00:00Z", "hash": A._first_8k(a)}
+    e = {"stars": 3, "category": "HATS", "rated_at": "2026-01-01T00:00:00Z", "hash": "of the first 8 KB"}
     today.write_text(json.dumps({"version": 1, "ratings": {}, "taught": {a: e}}))
     was = today.read_bytes()
     r = run()
-    assert r.exit_code == 0 and "0 answers not in ratings.json yet" in r.output and "0 other differences" in r.output, r.output
+    assert r.exit_code == 0 and "0 answers not in ratings.json yet; 0 other differences" in r.output, r.output
     h.app(("1", "b", "4", {"list": "five"}))
-    (h.home / "annotations/review").mkdir()
-    (h.home / "annotations/review/five.json").write_text(json.dumps(
-        dict(id="five", title="Five", blind=True, added="2026-02-01", sounds=[{"path": "b"}, {"path": "secret one"}])))
-    A.add("list", {}, {"id": "five", "draw": "random"})
     r = run()
     assert r.exit_code == 0 and "new: b: rated 4 (five)" in r.output and "1 answers not in ratings.json yet" in r.output, r.output
-    assert "list five: 1 of 2 answered, a random draw" in r.output and "secret" not in r.output
-    assert [x["on"]["path"] for x in A.random_answers(A.check())] == [b]
     e["category"] = "FX"
     today.write_text(json.dumps({"version": 1, "ratings": {}, "taught": {a: e}}))
     r = run()
@@ -657,8 +766,29 @@ def test_review_log_names_what_todays_store_hasnt_got(h):
     today.write_bytes(was)
     put(log_bytes()[:-9] + b"\n")
     r = run()
-    assert r.exit_code == 1 and "line 4 of the answers" in r.output
+    assert r.exit_code == 1 and "line 3 of the answers" in r.output
     assert today.read_bytes() == was                                # it never writes ratings.json
+
+
+def test_review_log_takes_new_answers_in_first_and_says_what_a_restore_lost(h):
+    run = lambda *a: CliRunner().invoke(main, ["review", "log", *a], terminal_width=200)
+    (h.home / "ratings.json").write_text('{"version": 1, "ratings": {}, "taught": {}}')
+    a = h.wav("a", 1)
+    h.wav("b", 2)
+    h.say("rate", a, FOUR)
+    copy = h.tmp / "copy.jsonl"
+    copy.write_bytes(log_bytes())
+    os.remove(a)
+    h.app(("1", "b", "3", {}))
+    assert run("--deleted").exit_code == 0
+    assert [r["act"] for r in A.check()] == ["kinds", "rate", "rate", "gone"]
+    put(log_bytes().replace(b'"act":"gone"', b'"act":"gon "'))
+    r = run()
+    assert r.exit_code == 1 and "line 4 of the answers: its checksum is wrong" in r.output and "SampleLibrary/a)" in r.output, r.output
+    r = run("--restore", str(copy))
+    assert r.exit_code == 1 and "1 lines are lost" in r.output and "lost, rate it again: line 4: " in r.output, r.output
+    r = run()                                                       # said once; the log as it was stays beside the new one
+    assert r.exit_code == 0 and any("before-restore" in n for n in os.listdir(h.home / "answers")), r.output
 
 
 def test_no_log_yet(tmp_path, monkeypatch):

@@ -325,19 +325,14 @@ def hold(list_file, note, release):
 
 
 @review.command("log", short_help="Your answers in one log, beside ratings.json.")
-@click.option("--restore", "copy", type=click.Path(exists=True, dir_okay=False), default=None,
-              help="Bring lost or damaged lines back from this copy of the log")
-@click.option("--accept", "accepted", is_flag=True, default=False,
-              help="Go on without the damaged lines, lost lines and missing files it names")
-@click.option("--settle", "settle", type=(str, click.Choice(["newest", "oldest"])), multiple=True, metavar="ID newest|oldest",
-              help="Say where a late answer goes among your answers to that sound")
-def log(copy, accepted, settle):
+@click.option("--restore", "copy", type=click.Path(exists=True, dir_okay=False), default=None, help="Put this copy of the log back")
+@click.option("--deleted", is_flag=True, default=False, help="You deleted the rated files it names as missing")
+def log(copy, deleted):
     """Take in the listening apps' new answers and compare the log with ratings.json.
 
-    The log ($FOURIER_HOME/answers/log.jsonl) holds every answer once, and ratings.json can be worked
-    out from it. This adds what the apps have written since, names each new answer and anything in
-    ratings.json the log doesn't explain, and saves the store it works out as answers/ratings.json.
-    Builds still read ratings.json. Exits 1 when something needs a look."""
+    The log ($FOURIER_HOME/answers/log.jsonl) holds every answer once, and ratings.json can be worked out from it. This names
+    each new answer and anything in ratings.json the log doesn't explain. Builds still read ratings.json. Exits 1 when something
+    needs a look."""
     import json
     import os
 
@@ -349,44 +344,35 @@ def log(copy, accepted, settle):
         say(f"no log yet at {A.log_path()}")
         raise SystemExit(1)
     try:
-        files = A.Files()
         if copy:
-            say(f"{A.restore(copy):,} lines brought back from {copy}")
-        if accepted:
-            for name in A.accept(files):
-                say(f"accepted: {name}")
-        took = A.take_in(files, settle=dict(settle))
-        _store, told = A.work_out(files)
-        rows = A.check()
+            back, lost, names = A.restore(copy)
+            say(f"{back:,} lines brought back from {copy}" + (f"; {lost:,} lines are lost: neither file has them whole" if lost else ""))
+            for name in names:
+                say(f"lost, rate it again: {name}")
+        files = A.Files()
+        took = A.take_in(files)
+        _store, told = A.work_out(files, deleted)
         with open(default_store(), encoding="utf-8") as f:
-            beside = A.compare(json.load(f), rows, files)
+            beside = A.compare(json.load(f), A.check(), files)
     except A.Stop as e:
-        for name in e.names[:20]:
+        for name in e.names:
             say(name)
-        if len(e.names) > 20:
-            say(f"... and {len(e.names) - 20:,} more")
         raise SystemExit(1) from None
     for a, act in took["taken"]:
         said = {"rate": f"rated {a.get('rating')}", "undo": "undone"}.get(act, act)
         say(f"new: {library_rel(a['path'])}: {said}" + (f" ({a['list']})" if a.get("list") else ""))
     for a, why in took["waiting"]:
-        say(f"waiting: {a['id']} {library_rel(a['path'])}: {why}")
-    for i in took["differ"]:
-        say(f"changed in the app's log since it was taken in: {i}")
+        say(f"waiting: {library_rel(a['path'])}: {why}")
+    for why in took["unread"]:
+        say(f"{why}, nor which sound it was")
     for p in told["changed"]:
         say(f"the file has changed since you rated it, listen again: {library_rel(p)}")
     for p in told["missing"]:
         say(f"missing: {library_rel(p)}")
-    for p in told["disagree"]:
-        say(f"a copy of the same sound has another answer: {library_rel(p)}")
-    for d in A.review_lists(rows):
-        if not d["withdrawn"]:
-            say(f"list {d['id']}: {d['answered']} of {d['sounds']} answered" + (", a random draw" if d["draw"] else ""))
-    say(f"{len(rows):,} lines; {len({p for _k, p in beside['unused']}):,} answers not in ratings.json yet")
-    for k, p, fields in beside["differ"][:20]:
+    for k, p, fields in beside["differ"]:
         say(f"differs: {k}: {library_rel(p)}: " + ", ".join(sorted(fields)))
-    say(f"{len(beside['differ']):,} other differences from ratings.json")
-    if beside["differ"] or took["waiting"] or took["differ"]:
+    say(f"{len({p for _k, p in beside['unused']}):,} answers not in ratings.json yet; {len(beside['differ']):,} other differences")
+    if beside["differ"] or took["waiting"] or copy and (lost or names):
         raise SystemExit(1)
 
 
