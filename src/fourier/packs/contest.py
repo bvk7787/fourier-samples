@@ -34,11 +34,12 @@ from typing import NamedTuple
 import numpy as np
 
 from .. import places
-from . import answers, manifests, models, vendors, why_log
+from . import answers, manifests, models, why_log
 from .curate import taste
 from .curate.copies import CATEGORY_COPY_COS, _copies_within, _copy_vectors
 from .curate.families import NEAR_DUP_COS, _limit_threads
 from .state import Unreadable
+from .vendors import pack_key, vendor_of
 
 FOLDS, DEALS = 10, 5        # packs are dealt into FOLDS groups, DEALS times over, and the scores averaged
 FIRST = 300                 # ratings on earlier lists before a later one is scored
@@ -208,11 +209,6 @@ def decide(ins, outs) -> str:
     return "lose" if min(len(a), len(b)) >= MOST else ""
 
 
-def _pack(path) -> str:
-    vendors.ensure()
-    return vendors.pack_key(path) or path
-
-
 def _log() -> list[dict]:
     """Every line of your answers, the listening apps' newest among them."""
     told = answers.take_in()
@@ -267,8 +263,8 @@ def ratings() -> tuple[Answers, list[str]]:
         paths = heard.first(sorted(said, key=lambda p: -last[p]["n"]), len(said))[::-1]
     heard.files.save()
     return Answers(np.array([heard.vectors[p][1] for p in paths], float), np.array([said[p][0] for p in paths], float),
-                   np.array([said[p][1] for p in paths]), np.array([_pack(p) for p in paths]),
-                   np.array([vendors.vendor_of(places.library_rel(p), p) or "" for p in paths]), np.full(len(paths), np.nan),
+                   np.array([said[p][1] for p in paths]), np.array([pack_key(p) for p in paths]),
+                   np.array([vendor_of(places.library_rel(p)) for p in paths]), np.full(len(paths), np.nan),
                    np.array([last[p].get("list") or "" for p in paths])), [last[p]["on"]["sound"] for p in paths]
 
 
@@ -338,14 +334,14 @@ def draw(contest: str) -> tuple[str, list[tuple[str, str]]]:
         heard.add(x["path"])
         heard.sounds.add(x["sound"])
     turns = Counter(x["category"] for x in asked if x["side"] == "in")
-    in_blocks = Counter(k for _row, sounds in so_far for k in {_pack(x["path"]) for x in sounds if x["side"] != "random"})
+    in_blocks = Counter(k for _row, sounds in so_far for k in {pack_key(x["path"]) for x in sounds if x["side"] != "random"})
     here: dict = {"in": set(), "out": set()}
     left = {c: {side: rng.sample(ps, len(ps)) for side, ps in pool.items()} for c, pool in doc["pools"].items()}
     block: list[dict] = []
 
     def take(c, side):
         for p in left[c][side]:
-            k = _pack(p)
+            k = pack_key(p)
             if k not in here[side] and in_blocks[k] < 2 and (sound := heard.new(p)):
                 return {"path": p, "sound": sound, "category": c, "side": side}
         return None
@@ -361,7 +357,7 @@ def draw(contest: str) -> tuple[str, list[tuple[str, str]]]:
                 continue
             turns[c] += 1
             for x in pair:
-                here[x["side"]].add(_pack(x["path"]))
+                here[x["side"]].add(pack_key(x["path"]))
                 heard.add(x["path"])
                 heard.sounds.add(x["sound"])
             block += pair

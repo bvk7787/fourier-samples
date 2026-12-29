@@ -12,7 +12,7 @@ import soundfile as sf
 
 from fourier.db import session as sess
 from fourier.db.models import Sample
-from fourier.packs import answers, contest, models, vendors, why_log
+from fourier.packs import answers, contest, models, why_log
 from fourier.packs.contest import decide, draw, report, start
 from fourier.packs.state import Unreadable
 
@@ -85,7 +85,6 @@ def h(tmp_path, monkeypatch):
     monkeypatch.setattr(contest, "ROUND", 0.2)              # (24 of 60 a side to draw from, 72 in all)
     (tmp_path / "home").mkdir()
     sess.init_db(tmp_path / "home/library.db")
-    vendors.forget()
     answers.add("kinds", {}, {"right": {}, "names": {}})
     yield Home(tmp_path)
     if sess._engine is not None:
@@ -107,10 +106,10 @@ def test_a_contest_to_its_end(h):
         assert name == f"stars-{k}" and paths == [(x["path"], x["category"]) for x in sounds] and len(paths) == 27
         for side in ("in", "out"):
             mine = [x for x in sounds if x["side"] == side]
-            assert len({contest._pack(x["path"]) for x in mine}) == 12 and all(x["path"] in pools[x["category"]][side] for x in mine)
+            assert len({contest.pack_key(x["path"]) for x in mine}) == 12 and all(x["path"] in pools[x["category"]][side] for x in mine)
         assert Counter(x["category"] for x in sounds if x["side"] == "in") == Counter(x["category"] for x in sounds if x["side"] == "out")
         turns.update(x["category"] for x in sounds if x["side"] == "in")
-        packs.update({contest._pack(x["path"]) for x in sounds if x["side"] != "random"})
+        packs.update({contest.pack_key(x["path"]) for x in sounds if x["side"] != "random"})
         seen += [x["path"] for x in sounds]
     assert len(set(seen)) == 54 and max(packs.values()) <= 2 and set(turns.values()) == {8}
     with pytest.raises(ValueError, match="48 sounds of the last ones wait"):
@@ -196,7 +195,7 @@ def test_six_blocks_and_no_pack_in_more_than_two(h, monkeypatch):
         h.answer(name, lambda x: 3 + (next(n) % 12 < (6 if x["side"] == "in" else 5)))       # ahead, by too little
         blocks.append([x for x in block(name) if x["side"] != "random"])
         assert report("stars").says == ("" if k < 5 else "lose") and report("stars").answers == 24 * (k + 1)
-    assert max(Counter(p for b in blocks for p in {contest._pack(x["path"]) for x in b}).values()) == 2
+    assert max(Counter(p for b in blocks for p in {contest.pack_key(x["path"]) for x in b}).values()) == 2
     assert len({x["sound"] for b in blocks for x in b}) == 144
     with pytest.raises(ValueError, match="no block to draw: lose"):
         draw("stars")
