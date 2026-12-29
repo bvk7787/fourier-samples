@@ -188,6 +188,13 @@ def _previous_outnames(category):
             for e in ((doc.get("categories") or {}).get(category) or {}).get("entries", [])}
 
 
+def _previous_levels(category) -> dict:
+    """{folder: the loudness (dB) the latest archived build brought its files to}; a category picked afresh has none."""
+    _previous_families(category)                     # loads the archived build once
+    was = ((_PREV_FAMS["doc"] or {}).get("categories") or {}).get(category) or {}
+    return {} if category in _repicked() else dict(was.get("levels") or {})
+
+
 def _own_names(stem, limit):
     """The names a file of this stem may carry: its canonical stem, or it with _2, _3 ..."""
     base = canonical_stem(stem, limit)

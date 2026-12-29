@@ -565,7 +565,7 @@ Then:
 | Format | integer PCM depth kept; float sources become 24-bit; more than two channels fold to stereo |
 | Fallback | a file whose processing throws is copied verbatim as `dsp_fallback`, which fails verify |
 | Phase | stereo that cancels in mono (L/R correlation under -0.8, or 10 dB lost) keeps its louder channel; drums at -0.3 or 4.5 dB. Partly out of phase is a listening call, so verify only warns |
-| Leveling | in melodic folders (`LEVEL_CATS`) a file more than 3 dB off the median moves toward it (up at most 6 dB); in drum folders loud hits only come down |
+| Leveling | in melodic folders (`LEVEL_CATS`) a file more than 3 dB off the median moves toward it (up at most 6 dB); in drum folders loud hits only come down. The manifest saves the level (`levels`) and later builds use it, so a file that comes or goes changes no other's audio |
 | Rotation | drum loops and late-starting phrases ([Rotation](#rotation)) |
 
 Processed files are cached in `~/.fourier/cache/audio` (`audiocache.py`), keyed by source,
