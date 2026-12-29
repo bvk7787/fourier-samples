@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 from . import squid_module_sim as sim
+from .test_guards_cli import env  # noqa: F401  (a fixture)
 from .test_squid_module_sim import *  # noqa: F401,F403  (the scenarios, collected again here)
 
 CARD = os.environ.get("FOURIER_TEST_REAL_CARD")
@@ -84,3 +85,27 @@ def stick(tmp_path, monkeypatch, built):  # noqa: F811  (this one, on the card, 
     shutil.copytree(built, render)
     yield alm, render, sim.Module(alm)
     shutil.rmtree(root.parent, ignore_errors=True)
+
+
+def test_frozen_sets_load_beside_a_render(env, monkeypatch):  # noqa: F811
+    """tests/test_sync_sets.py's first scenario on the card: both folders load, a second sync has
+    nothing to copy, and a file the device changed stays."""
+    import fourier.platforms as plat
+
+    from .test_guards_cli import _device_edit, _flat, _render, _run
+    from .test_sync_sets import KELP, _audio, _export
+    vol = Path(str(CARD)) / f"fourier-test-{uuid.uuid4().hex[:8]}"
+    vol.mkdir()
+    monkeypatch.setattr(plat, "mount_points", lambda: [vol])
+    try:
+        r, base = _render(env), _export(env)
+        sync = ("sync", "m8_tracker", str(vol), "--from", str(r))
+        res = _run(env, *sync)
+        assert res.exit_code == 0, res.output
+        folder, sets = vol / "Samples/Fourier", vol / "Samples/Fourier-Sets"
+        assert _audio(folder) == _audio(r) and _audio(sets) == _audio(base)
+        assert _flat(_run(env, *sync, "--dry-run").output).count("nothing to copy") == 2
+        edited = _device_edit(sets, KELP)
+        assert _run(env, *sync).exit_code == 0 and (sets / KELP).read_bytes() == edited
+    finally:
+        shutil.rmtree(vol, ignore_errors=True)

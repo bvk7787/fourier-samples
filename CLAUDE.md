@@ -35,7 +35,8 @@ swap       cli/build              <master>.next replaces the master only when ve
 publish    packs/releases         releases/vN, which never changes
 render     packs/render           the master or a release for one device profile; locks its paths
 sync       cli/releases, syncplan a render copied onto an SD card or stick, only into the
-                                  profile's own folders (paths.roots)
+                                  profile's own folders (paths.roots), with your frozen sets
+                                  (set_export) beside it
 ```
 
 `route_rows`, `_select_records` and `build_taxonomy` are short lists of named steps that share

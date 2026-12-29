@@ -58,3 +58,4 @@ What a musician hears, or can check, in the curated set. The numbers are the cod
 | A36 | A frozen set of Squid scenes or Samples II kits renders the same files with the release and the library gone. A sound of it that's missing or changed stops the render and is named, and the last render stays. | tests |
 | A37 | A frozen version never changes: an update is a new version, made when you ask, that says what's different and takes the sounds it keeps from the last one. | tests |
 | A38 | An export of frozen sets has every scene and kit in a folder of its own, stereo and full length, at the scene's tempo, tuning and level balance, with nothing clipped or limited. | tests |
+| A39 | `fourier sync` loads a device's export of your frozen sets with its render, keeps the files of it the device changed, never deletes one, and copies nothing while the export is unfinished or another version than your list or recipe is frozen to. | tests |

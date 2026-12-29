@@ -16,7 +16,7 @@ from fourier.packs import set_export as E
 from fourier.packs import squid_list as L
 from fourier.packs import take_rules as R
 
-from .test_frozen_sets import _make, _publish, home, scenes  # noqa: F401 (fixtures)
+from .test_frozen_sets import _make, _pin, _publish, home, scenes  # noqa: F401 (fixtures)
 from .test_samples_ii import SR, rig  # noqa: F401 (rig is a fixture)
 from .test_squid_list import _hz, _loop, _tone, mine  # noqa: F401 (mine is a fixture)
 
@@ -262,3 +262,39 @@ def test_a_take_at_another_rate_starts_on_its_hit(rig, tmp_path):
     b = E._at(x, sr, SR).mean(1)
     m = min(len(a), len(b))
     assert sr == 96000 and np.corrcoef(a[:m], b[:m])[0, 1] > .97
+
+
+def test_to_load_is_whole_exports_of_the_versions_you_are_frozen_to(both, scenes, rig, home, tmp_path):
+    files, labels, notes = E.to_load(both)
+    assert labels == ["my-scenes/v1", "my-kits/v1"] and set(files) == set(_bytes(both)) and notes == []
+    f = both / "SCENES/174 ZORBL/KEY_soft.wav"
+    assert files["SCENES/174 ZORBL/KEY_soft.wav"] == [f.stat().st_size, hashlib.md5(f.read_bytes()).hexdigest()]
+    assert E._frozen_to() == ({}, {})                   # nothing you have is frozen
+    assert E.pins() == ["my-kits/v1", "my-scenes/v1"]   # the only set of each kind
+    shutil.copytree(home / "sets/my-kits/v1", home / "sets/my-kits/v2")
+    p = home / "sets/my-kits/v2"
+    text = (p / "manifest.json").read_text().replace('"version": 1', '"version": 2')
+    for f, new in (("manifest.json", text), ("manifest.sha256", hashlib.sha256(text.encode()).hexdigest())):
+        (p / f).chmod(0o644)
+        (p / f).write_text(new)
+    assert E.pins() == ["my-kits/v2", "my-scenes/v1"]   # its newest version
+    shutil.rmtree(p)
+    _copy_set(home, "my-scenes", "other")
+    assert E.pins() == ["my-kits/v1"]                   # two, and nothing says which
+    _pin(scenes.dir / "squid_scenes.yaml", "my-scenes/v1")
+    _pin(E.S.recipe_path(), "my-kits/v1")
+    assert E._frozen_to() == ({"my-scenes": "my-scenes/v1", "my-kits": "my-kits/v1"}, {})
+    assert E.pins() == ["my-scenes/v1", "my-kits/v1"] and E.to_load(both)[1] == labels
+    (both / "KITS" / E.VERSION).write_text("my-kits/v3 (part)\n")
+    with pytest.raises(F.FrozenError, match="KITS has my-kits/v3, and yours is frozen to my-kits/v1"):
+        E.to_load(both)
+    shutil.rmtree(home / "sets/my-kits")                # the set can't be opened: said, and it goes
+    _files, labels, notes = E.to_load(both)
+    assert labels == ["my-scenes/v1", "my-kits/v3 (part)"]
+    assert len(notes) == 1 and "which version of your kits" in notes[0] and "my-kits/v1" in notes[0]
+    # what a killed export left stops it, and the next export clears it
+    (both / ".export-abc/SCENES").mkdir(parents=True)
+    with pytest.raises(F.FrozenError, match="didn't finish"):
+        E.to_load(both)
+    _out(tmp_path, "my-scenes/v1")
+    assert E.to_load(both)[1] == labels and sorted(p.name for p in both.iterdir()) == ["KITS", "SCENES"]

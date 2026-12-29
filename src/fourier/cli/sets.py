@@ -1,10 +1,12 @@
 """fourier sets: your Squid scenes and Samples II kits, frozen with their sounds (packs/frozen.py)."""
 from __future__ import annotations
 
+import os
+
 import click
 
 from ..devices.loader import DeviceLoader
-from ._app import console, main
+from ._app import console, hold_home, main
 
 
 def _say(m: str) -> None:
@@ -93,10 +95,13 @@ def freeze_cmd(name, device_id, source):
 def export_cmd(out, versions, device_id, only, remove):
     """Write frozen sets into OUT/Fourier-Sets: SCENES/<BPM> <NAME>/ and KITS/<NAME>/, stereo and
     full length, each file named by its part first. Replaces the version of each set that's there,
-    and leaves other sets alone: SCENES and KITS each hold one set, and only --remove takes it out."""
+    and leaves other sets alone: SCENES and KITS each hold one set, and only --remove takes it out.
+    `fourier sync` loads the export in <render folder>-sets, such as
+    ~/Music/FourierRenders/m8_tracker-sets, onto that device's card."""
     if not versions and not remove:
         raise click.UsageError("name a set and version to export, or a set to --remove")
     from ..packs import set_export as E
+    hold_home(outputs=(os.path.join(out, E.FOLDER),))       # a sync may be reading it
     E.export(list(versions), out, DeviceLoader().load(device_id) if device_id else None, only, remove, _say)
 
 

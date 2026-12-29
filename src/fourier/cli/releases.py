@@ -288,8 +288,10 @@ def _new_only(device_id, release, out_dir, base, again="") -> None:
 @click.option("--preview", is_flag=True, default=False,
               help="Sync a render of the master (no --release) to a device that locks its paths "
                    "without the warning, and with --delete")
+@click.option("--no-sets", is_flag=True, default=False,
+              help="Leave out your frozen sets (`fourier sets export`), which go on the card with the render")
 def sync(device_id, volume, render_dir, delete, dry_run, force, overwrite_changed=False,
-         preview=False):
+         preview=False, no_sets=False):
     """Copy a device render onto a mounted card, such as the M8's SD card.
 
     VOLUME must be where the card is mounted (/Volumes/M8, /media/<you>/M8), or a card an
@@ -319,6 +321,12 @@ def sync(device_id, volume, render_dir, delete, dry_run, force, overwrite_change
     songs on the device load samples by path, and the next build can move a preview's paths.
     --delete refuses one unless --preview is given.
 
+    Your frozen sets go on the card with it: an export in <render folder>-sets (`fourier sets
+    export ~/Music/FourierRenders/m8_tracker-sets my-scenes/v1 --for m8_tracker`) is copied to
+    Fourier-Sets, beside the card folder, in the same way. --delete never removes a file of
+    theirs, and --overwrite-changed goes for both folders. Nothing is copied while the export is
+    another version than your list or recipe is frozen to.
+
     \b
       fourier sync m8_tracker /Volumes/M8
       fourier sync squid_salmple /Volumes/SQUID
@@ -327,19 +335,32 @@ def sync(device_id, volume, render_dir, delete, dry_run, force, overwrite_change
     _open_render(s)
     _check_render(s)
     _guard_card(s)
-    _plan(s)
-    console.print(f"Copying {s.render_dir} -> {s.dest}{' (dry run)' if dry_run else ''} ...",
-                  markup=False, highlight=False, soft_wrap=True)
-    if dry_run:
-        _show_dry_run(s)
-        return
-    _record_before_copying(s)
-    _copy_and_delete(s)
-    _sweep(s)
-    msg, short = _count_audio(s)
-    from ..syncplan import record_sync
-    record_sync(s.plan, done=True)          # what the card folder now holds of Fourier's
-    _report(s, msg, short)
+    if no_sets:
+        s.again += " --no-sets"
+    parts = [s, *([] if no_sets else _sets(s))]
+    for p in parts:                         # every stop comes before anything is copied
+        _plan(p)
+    bad = False
+    for p in parts:
+        console.print(f"Copying {p.render_dir} -> {p.dest}{' (dry run)' if dry_run else ''} ...",
+                      markup=False, highlight=False, soft_wrap=True)
+        if dry_run:
+            _show_dry_run(p)
+            continue
+        _record_before_copying(p)
+        _copy_and_delete(p)
+        _sweep(p)
+        msg, short = _count_audio(p)
+        from ..syncplan import record_sync
+        record_sync(p.plan, done=True)      # what the card folder now holds of Fourier's
+        bad = _report(p, msg, short) or bad
+    if len(parts) > 1 and any(p.plan.conflicts or p.plan.unknown or p.plan.differ for p in parts):
+        console.print(f"--overwrite-changed goes for both {s.dest} and {parts[1].dest}: it would "
+                      f"replace the edits you made on the device in either.", markup=False, highlight=False, soft_wrap=True)
+    if bad:
+        raise SystemExit(1)
+    if not dry_run:
+        console.print("Eject the card before removing it.")
 
 
 @dataclass
@@ -356,7 +377,9 @@ class _Sync:
     overwrite_changed: Any
     preview: Any
     dev: Any = None                 # set by _open_render
+    out: Any = None                 # the folder render writes to, paths.root aside
     again: Any = None
+    what: str = "on the card, {} in the render"     # what the counts are of
     marker: Any = None              # set by _check_render
     dest: Any = None                # set by _guard_card
     roots: Any = None
@@ -389,7 +412,8 @@ def _open_render(s: _Sync) -> None:
                      + (["--from", render_dir] if render_dir else []) + (["--delete"] if delete else [])
                      + (["--preview"] if preview else []))
     # where render put it: paths.root inside the renders folder, as on the card
-    render_dir = str(dev.render_folder(render_dir or _renders_dir(device_id)))
+    s.out = render_dir or _renders_dir(device_id)
+    render_dir = str(dev.render_folder(s.out))
     if not dry_run:                 # the render it reads and the lock it may settle; the card below
         from ..packs.device_lock import lock_path
         from ..packs.squid_scenes import lock_path as scenes_path
@@ -484,6 +508,62 @@ def _guard_card(s: _Sync) -> None:
     s.dest, s.roots = dest, roots
 
 
+def _sets(s: _Sync) -> list[_Sync]:
+    """Your frozen sets as a sync of their own, [] when there are none to load: the export beside
+    the render (set_export.beside), into Fourier-Sets beside the card folder, recorded as
+    <device>-sets. Stops when the export isn't whole or current, or the card can't take it."""
+    from ..card import check_card_dest, name_key
+    from ..guards import UnsafePath
+    from ..packs import frozen
+    from ..packs import set_export as E
+
+    def say(text):
+        console.print(text, markup=False, highlight=False, soft_wrap=True)
+    if s.dev.bank_sets or s.roots:              # (the Squid's sets are its banks)
+        return []
+    base, alone = E.beside(s.out), "Nothing was copied (--no-sets syncs the render alone)."
+
+    def make():
+        return " ".join(["`fourier sets export", shlex.quote(str(base.parent)), *(E.pins() or ["NAME/vN"]),
+                         f"--for {s.device_id}`"])
+    if s.marker.get("new_only"):
+        if base.is_dir():
+            say("A --new-only folder goes on its own: sync the full render to load your frozen sets.")
+        return []
+    if not s.dry_run and base.is_dir():
+        from ._app import hold_home
+        hold_home(reads=(str(base),))           # sets export writes it
+    try:
+        files, labels, notes = E.to_load(base)
+    except frozen.FrozenError as e:
+        _stop(f"{e}, with {make()}. {alone}")
+    except OSError as e:
+        _stop(f"your frozen sets can't be read: {e}. {alone}")
+    if not files:
+        if frozen.names():
+            say(f"Your frozen sets ({', '.join(frozen.names())}) aren't in this sync: {make()} writes them to "
+                f"{base}, where it looks (--no-sets hides this).")
+        return []
+    dest = Path(s.dest).parent / E.FOLDER
+    try:
+        dest = check_card_dest(dest, s.volume, str(base), False, f"{s.device_id}-sets")
+    except UnsafePath as e:
+        _stop(f"{e}. {alone}")
+    if name_key(os.path.realpath(dest)) == name_key(os.path.realpath(s.dest)):
+        _stop(f"{s.dest} is where your frozen sets go too: give {s.device_id} another card folder. {alone}")
+    limit, on_card = s.dev.max_path_length, len("/" + os.path.relpath(dest, os.path.realpath(s.volume)) + "/")
+    if limit and (long := [f for f in files if on_card + len(f) > limit]):
+        _stop(f"{len(long)} files of {', '.join(labels)} would have a path over the {s.dev.name}'s {limit} "
+              f"characters, e.g. {long[0]}. {alone}")
+    for note in notes:
+        console.print(note, style="yellow", markup=False, highlight=False, soft_wrap=True)
+    if not s.dry_run:
+        hold_home(outputs=(str(dest),))
+    return [_Sync(f"{s.device_id}-sets", s.volume, str(base), False, s.dry_run, s.force, s.overwrite_changed,
+                  s.preview, dev=s.dev, again=s.again, marker={"files": files}, dest=str(dest), roots=(),
+                  what=f"in {E.FOLDER} on the card, {{}} in the export of {', '.join(labels)}")]
+
+
 def _plan(s: _Sync) -> None:
     """What the sync copies, keeps and deletes (plan_sync), or a stop before anything is
     copied; sets plan."""
@@ -497,6 +577,13 @@ def _plan(s: _Sync) -> None:
                            roots=s.roots, bank_sets=s.dev.bank_sets)
     except UnsafePath as e:
         _stop(f"{e}. Nothing was copied.")
+    # a file of yours where the copy needs a folder
+    dirs = {s.dest, *(os.path.join(s.dest, d) for r in s.plan.copy
+                      for d in map(str, Path(s.plan.card_names.get(r, r)).parents) if d != ".")}
+    if f := next((d for d in sorted(dirs) if os.path.lexists(d) and not os.path.isdir(d)), None):
+        _stop(f"{f} is a file, and the sync needs a folder there: move it. Nothing was copied.")
+    if f := next((f for r in s.plan.copy if os.path.isdir(f := os.path.join(s.dest, s.plan.card_names.get(r, r)))), None):
+        _stop(f"{f} is a folder, and the sync has a file of that name: move it. Nothing was copied.")
 
 
 def _show_dry_run(s: _Sync) -> None:
@@ -522,7 +609,7 @@ def _record_before_copying(s: _Sync) -> None:
     record_sync(s.plan)
     from ._app import stop_note
     stop_note(f"Some files are on the card and some aren't yet: run the same `fourier sync "
-              f"{s.device_id}` again to finish before you eject it.")
+              f"{s.dev.device_id}` again to finish before you eject it.")
 
 
 def _copy_and_delete(s: _Sync) -> None:
@@ -543,9 +630,10 @@ def _copy_and_delete(s: _Sync) -> None:
         _stop(str(e))
     except OSError as e:
         from ._app import say_unwritable
-        if say_unwritable(f"fourier sync {s.device_id}", e):
+        if say_unwritable(f"fourier sync {s.dev.device_id}", e):
             raise SystemExit(1) from None
-        _stop(f"copy failed: {e}")
+        _stop(f"copy failed: {e}. Some files are on the card and some aren't: once that's fixed, run "
+              f"`{s.again}` again to finish.")
 
 
 def _sweep(s: _Sync) -> None:
@@ -575,27 +663,25 @@ def _count_audio(s: _Sync) -> tuple[str, bool]:
     n_dst = sum(1 for r in plan.scope_files() if _is_audio(os.path.basename(r)))
     left = sum(1 for r in plan.kept_extra + plan.locked + plan.differ
                if r not in plan.rendered and _is_audio(os.path.basename(r)))
-    msg = f"{n_dst} audio files on the card, {n_src} in the render" + _card_extras(plan, _is_audio) \
+    msg = f"{n_dst} audio files {s.what.format(n_src)}" + _card_extras(plan, _is_audio) \
         + (f"; removed {s.junk} '._' / .DS_Store files" if s.junk else "")
     return msg, n_dst < n_src or (s.delete and n_dst != n_src + left)
 
 
-def _report(s: _Sync, msg: str, short: bool) -> None:
-    """Says what the sync did and what it left on the card; exits 1 when the card is short of
+def _report(s: _Sync, msg: str, short: bool) -> bool:
+    """Says what the sync did and what it left on the card. True when the card is short of
     the render's files or doesn't hold what the render has (_sync_report)."""
     plan = s.plan
     console.print(plan.summary(), markup=False, highlight=False)
     if short:
         console.print(f"[red]{msg}[/red]")
-        raise SystemExit(1)
+        return True
     if not (plan.kept or plan.conflicts or plan.unknown or plan.differ or plan.kept_extra or plan.locked
             or plan.foreign_sets or plan.user_banks or plan.saved_banks):
-        console.print(f"[green]{msg}[/green]. Eject the card before removing it.")
-        return
+        console.print(f"[green]{msg}[/green].")
+        return False
     console.print(f"[green]{msg}[/green].")
-    if _sync_report(plan, s.again):
-        raise SystemExit(1)
-    console.print("Eject the card before removing it.")
+    return _sync_report(plan, s.again)
 
 def _card_extras(plan, is_audio) -> str:
     """Why the card holds more audio files than the render: those the render doesn't have,

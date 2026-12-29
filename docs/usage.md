@@ -13,8 +13,8 @@ is always current.
 | | `doctor` | Shows what a build needs, what's missing, and roughly how long a first build takes |
 | Build and load | `build` | Scans, analyzes what's new, builds the master and verifies it (`CATEGORY`, `--dry-run`, `--resume`, `-j N`, `--no-scan`) |
 | | `render` | Converts the master or a release for one device (`--release vN`, `--dry-run`, `--check`, `--new-only`) |
-| | `sync` | Copies a render onto a mounted SD card (`--delete`, `--dry-run`, `--overwrite-changed`, `--preview`) |
-| | `sets` | Freezes your Squid scenes or Samples II kits with a copy of every sound: `freeze`, `update`, `list`, `check` ([below](#frozen-sets)) |
+| | `sync` | Copies a render onto a mounted SD card (`--delete`, `--dry-run`, `--overwrite-changed`, `--preview`, `--no-sets`) |
+| | `sets` | Freezes your Squid scenes or Samples II kits with a copy of every sound: `freeze`, `update`, `export`, `list`, `check` ([below](#frozen-sets)) |
 | Releases | `publish` | Cuts an immutable release from the master (`--dry-run`) |
 | | `releases` | Lists the releases on disk, which is latest, and each one's notes |
 | Look inside | `open` | Opens the master, a device's render, the releases, the logs, the home, or `config` (your fourier.toml) (`--print`: the path) |
@@ -145,6 +145,13 @@ last sync wrote it isn't read again.
 - Songs on the M8 load samples by path, so sync a release's render (`render m8_tracker
   --release v1`). A preview of the master gets a warning, since the next build can move its
   paths, and `--delete` refuses one unless you pass `--preview`.
+- Your frozen sets go on the card with it, in `Fourier-Sets` beside the card folder
+  (`/Samples/Fourier-Sets`), once you've exported them beside the render:
+  `fourier sets export ~/Music/FourierRenders/m8_tracker-sets my-scenes/v1 my-kits/v1 --for m8_tracker`.
+  They're kept, compared and recorded the same way, but `--delete` never removes one, so an older
+  version's scenes stay until you delete them. `--overwrite-changed` goes for both folders. A sync
+  copies nothing while the export is another version than your list or recipe is frozen to, and says
+  what to run. `--no-sets` leaves them out.
 - Sync copies only a finished render. A render is written beside the previous one and replaces
   it once it finishes, so it needs room for both.
 
@@ -443,7 +450,8 @@ frozen: my-scenes/v1
   `SCENES` and `KITS` each hold one set, and the `version.txt` in each names its version. Exporting a set
   replaces that folder in full and leaves the other alone. `--remove my-kits` takes a set out. It
   stops when another set is in the folder, or when `--only` would leave a part of the whole set there.
-  A Fourier release never changes an export.
+  A Fourier release never changes an export. `fourier sync` [loads](#loading-a-device) the one in
+  `<renders>/m8_tracker-sets` onto the M8's card.
 - `fourier sets list` shows your sets, and `fourier sets check` checks every sound's hash. Back up
   `~/.fourier/sets`: it's the only copy.
 
