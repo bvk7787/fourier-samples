@@ -19,6 +19,7 @@ from ..curate_config import (
 from ...places import library_rel
 from ...metadata.providers import live   # Live's tags are in use, or NAME_TAGS stand in
 from ...metadata.rows import CANDIDATE_FIELDS, fetch, like_any, sample_select
+from .. import state
 from ..rules import as_list, labels_for, is_wave
 
 from ...metadata.names import _note_hits
@@ -313,11 +314,7 @@ def _fetch_rows_raw(session, cfg, category=None):
                 _have.add(_rr.id)
     # files rated Keep here, or Move-<this category> elsewhere (ratings.keep_pins): pinned
     # here, whatever the classifier says (a build with other providers may not offer them)
-    try:
-        from ..ratings import keep_pins
-        _mv = sorted(p for p, t in keep_pins().items() if t == category)
-    except Exception:
-        _mv = []
+    _mv = sorted(p for p, t in state.keeps().items() if t == category)
     if _mv:
         _have = {r.id for r in rows}
         for i in range(0, len(_mv), 900):

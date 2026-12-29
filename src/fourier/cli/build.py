@@ -258,7 +258,7 @@ def _start_build(b: _Build) -> None:
 def _harvest_ratings(b: _Build) -> None:
     """Harvests Live's ratings from the masters a rebuild replaces (a failed harvest stops
     the build), rekeys ratings to files the library moved, and warns of keeps that are gone."""
-    from ..packs.ratings import harvest, live_master_dir
+    from ..packs.ratings import harvest, live_master_dir, rekey_by_hash
     out_dir = b.out_dir
     # harvest Ableton "Fourier|..." ratings BEFORE a rebuild replaces the folders holding
     # them (Live keeps the tags in XMP sidecars inside the master): the master being
@@ -276,13 +276,10 @@ def _harvest_ratings(b: _Build) -> None:
             say_plain(f"ratings harvest failed for {d}: {e}", style="red")
             console.print("Not rebuilding: the rebuild would discard ratings that weren't harvested.")
             raise SystemExit(1)
-    # ratings follow files the library moved (matched by file hash)
-    try:
-        from ..packs.ratings import rekey_by_hash
-        with session_scope() as session:
-            rekey_by_hash(session, log=lambda m: console.print(m, markup=False, highlight=False))
-    except Exception as e:
-        say_plain(f"ratings rekey skipped: {e}", style="yellow")
+    # ratings follow files the library moved (matched by file hash). An error stops the build: it
+    # would go on without the Keeps of moved files
+    with session_scope() as session:
+        rekey_by_hash(session, log=lambda m: console.print(m, markup=False, highlight=False))
     _warn_gone_keeps()
 
 
