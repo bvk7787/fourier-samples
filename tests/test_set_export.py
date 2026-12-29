@@ -1,6 +1,7 @@
 """`fourier sets export` (packs/set_export.py): frozen sets as folders of stereo, full-length WAVs."""
 # ruff: noqa: F811 (fixtures of other test files, asked for by name)
 import hashlib
+import os
 import shutil
 
 import numpy as np
@@ -53,8 +54,8 @@ def _read(f):
 @pytest.mark.acceptance("A38")
 def test_scenes_are_folders_named_by_tempo_with_the_part_first(wide, tmp_path):
     base = _out(tmp_path, "my-scenes/v1")
-    assert (base / "versions.txt").read_text() == "my-scenes/v1\n"
-    assert sorted(p.name for p in (base / "SCENES").iterdir()) == ["170 QZV", "174 ZORBL"]
+    assert (base / "SCENES/version.txt").read_text() == "my-scenes/v1\n"
+    assert sorted(p.name for p in (base / "SCENES").iterdir() if p.is_dir()) == ["170 QZV", "174 ZORBL"]
     assert sorted(p.name for p in (base / "SCENES/174 ZORBL").iterdir()) == [
         "ATMOS_drift.wav", "BASS_low.wav", "BREAK1_Rollé_One.wav", f"{STOMP}.wav", "KEY_soft.wav",
         f"{HEY}.wav", "SHOT2_boom.wav", "VOICE_ooh_e3.wav"]
@@ -92,8 +93,10 @@ def test_a_retuned_sound_keeps_the_name_the_release_gave_it(scenes, tmp_path):
 def test_a_device_gets_its_own_rate_and_depth(wide, tmp_path):
     for dev, rate in (("m8_tracker", 44100), ("digitakt_2", 48000)):
         base = _out(tmp_path / dev, "my-scenes/v1", "--for", dev, "--only", "QZV")
-        assert [p.name for p in (base / "SCENES").iterdir()] == ["170 QZV"]
+        assert [p.name for p in (base / "SCENES").iterdir() if p.is_dir()] == ["170 QZV"]
         assert {(sf.info(str(f)).samplerate, sf.info(str(f)).subtype) for f in base.rglob("*.wav")} == {(rate, "PCM_16")}
+        assert (base / "SCENES/version.txt").read_text() == "my-scenes/v1 (part)\n"
+        assert _out(tmp_path / dev, "my-scenes/v1", "--for", dev, "--only", "QZV") == base           # a part again
         assert sf.info(str(base / f"SCENES/170 QZV/{STOMP}.wav")).frames == round(2 * 240 / 170 * rate)
 
 
@@ -123,47 +126,107 @@ def test_a_kit_has_every_take_as_the_module_plays_it(rig, tmp_path):
     assert max(off) - min(off) < .5, off
 
 
-def test_an_export_replaces_only_an_export(wide, tmp_path):
-    base = _out(tmp_path, "my-scenes/v1")
+def _bytes(folder):
+    return {str(p.relative_to(folder)): (p.read_bytes(), p.stat().st_mtime_ns) for p in folder.rglob("*") if p.is_file()}
+
+
+def _copy_set(home, name, to):
+    """The set again under another name, as `sets freeze` would have made it."""
+    shutil.copytree(home / f"sets/{name}", home / f"sets/{to}")
+    p = home / f"sets/{to}/v1"
+    text = (p / "manifest.json").read_text().replace(f'"name": "{name}"', f'"name": "{to}"')
+    for f, new in (("manifest.json", text), ("manifest.sha256", hashlib.sha256(text.encode()).hexdigest())):
+        (p / f).chmod(0o644)
+        (p / f).write_text(new)
+
+
+@pytest.fixture
+def both(wide, rig, tmp_path):
+    """Scenes and kits in one export."""
+    rig.render()
+    _make("my-kits", "samples_ii")
+    return _out(tmp_path, "my-scenes/v1", "my-kits/v1")
+
+
+@pytest.mark.acceptance("A38")
+@pytest.mark.parametrize("dev", [(), ("--for", "m8_tracker"), ("--for", "digitakt_2")])
+def test_exporting_one_set_leaves_the_others_alone(both, tmp_path, dev):
+    base = _out(tmp_path / "d", "my-scenes/v1", "my-kits/v1", *dev)
+    kits, scenes_ = _bytes(base / "KITS"), _bytes(base / "SCENES")
+    assert len(kits) > 5 and kits["version.txt"][0] == b"my-kits/v1\n"
     (base / "SCENES/174 ZORBL/old.wav").write_bytes(b"x")
-    assert not (_out(tmp_path, "my-scenes/v1") / "SCENES/174 ZORBL/old.wav").exists()
-    (base / "versions.txt").unlink()
-    with pytest.raises(F.FrozenError, match="isn't an export of sets"):
-        E.export(["my-scenes/v1"], tmp_path / "x", log=lambda *_: None)
-    assert (base / "SCENES").is_dir()
-    with pytest.raises(F.FrozenError, match="no scene or kit named NOPE"):
-        E.export(["my-scenes/v1"], tmp_path / "y", only=["QZV", "NOPE"], log=lambda *_: None)
-    assert not list((tmp_path / "y").iterdir())
+    _out(tmp_path / "d", "my-scenes/v1", *dev)
+    assert _bytes(base / "KITS") == kits                                                     # not even touched
+    assert {f: b for f, (b, _t) in _bytes(base / "SCENES").items()} == {f: b for f, (b, _t) in scenes_.items()}
+    assert sorted(p.name for p in base.iterdir()) == ["KITS", "SCENES"]
 
 
-def test_an_export_that_cannot_be_put_in_place_leaves_the_last_one(wide, tmp_path, monkeypatch):
-    base = _out(tmp_path, "my-scenes/v1")
-    before = sorted(p.name for p in base.rglob("*"))
-    real, calls = E.os.rename, []
+def test_a_set_goes_only_when_it_is_named(both, tmp_path):
+    scenes_ = _bytes(both / "SCENES")
+    with pytest.raises(F.FrozenError, match="has no set nope to remove"):
+        E.export([], tmp_path / "x", remove=["my-kits", "nope"], log=lambda *_: None)
+    assert (both / "KITS").is_dir()
+    _out(tmp_path, "--remove", "my-kits")
+    assert _bytes(both / "SCENES") == scenes_ and [p.name for p in both.iterdir()] == ["SCENES"]
+    assert CliRunner().invoke(main, ["sets", "export", str(tmp_path / "x")]).exit_code == 2
+
+
+def _stops(pins, out, says, **kw):
+    with pytest.raises(F.FrozenError, match=says):
+        E.export(pins, out, log=lambda *_: None, **kw)
+
+
+def test_another_set_or_a_part_never_takes_a_sets_place(both, tmp_path, home):
+    _copy_set(home, "my-scenes", "other")
+    before, x, both_ = _bytes(both), tmp_path / "x", ["my-scenes/v1", "my-kits/v1"]
+    _stops(["other/v1"], x, "--remove my-scenes")
+    _stops(["my-scenes/v1"], x, "just a part", only=["QZV"])
+    _stops(["my-scenes/v1", "other/v1"], x, "both go in SCENES")
+    _stops(["other/v1"], x, "don't go together", only=["QZV"], remove=["my-scenes"])
+    _stops(["my-scenes/v1"], x, "to export and to remove", remove=["my-scenes"])
+    _stops([], x, "without its version: my-kits", remove=["my-kits/v1"])
+    _stops(both_, tmp_path / "part", "my-kits/v1 has nothing named QZV", only=["QZV"])
+    assert _bytes(both) == before
+    _out(tmp_path, "other/v1", "--remove", "my-scenes")
+    after = _bytes(both)
+    assert after["SCENES/version.txt"][0] == b"other/v1\n"
+    assert {k: v for k, v in after.items() if k[0] == "K"} == {k: v for k, v in before.items() if k[0] == "K"}
+
+
+def test_an_export_replaces_only_an_export(both, tmp_path, home):
+    top, x = both / "SCENES", tmp_path / "x"
+    for text in (b"", b"mine", b"\xff\xfe"):
+        (top / "version.txt").write_bytes(text)
+        _stops(["my-scenes/v1"], x, "isn't an export of a set")
+    (top / "version.txt").write_text("my-scenes/v1\n")
+    os.rename(top, tmp_path / "elsewhere")
+    top.symlink_to(tmp_path / "elsewhere")
+    _stops(["my-scenes/v1"], x, "isn't an export of a set")
+    _out(tmp_path, "--remove", "my-kits")                                  # what isn't ours doesn't stop this
+    assert (tmp_path / "elsewhere/170 QZV").is_dir() and [p.name for p in both.iterdir()] == ["SCENES"]
+    _stops(["my-scenes/v1"], tmp_path / "y", "no scene or kit named NOPE", only=["QZV", "NOPE"])
+    assert not list((tmp_path / "y" / E.FOLDER).iterdir())
+    with pytest.raises(UnsafePath):
+        E.export(["my-scenes/v1"], home / "sets/my-scenes/v1", log=lambda *_: None)
+
+
+@pytest.mark.parametrize("why", [OSError(5, "no"), KeyboardInterrupt()])
+@pytest.mark.parametrize("fails", [{2}, {2, 3}])                          # the new folder, and putting the old one back
+def test_a_swap_that_fails_never_loses_a_set(both, tmp_path, home, monkeypatch, why, fails):
+    _copy_set(home, "my-scenes", "other")
+    before, real, calls = _bytes(both), E.os.rename, []
 
     def rename(a, b):
         calls.append(b)
-        if len(calls) == 2:
-            raise OSError(5, "no")
+        if len(calls) in fails:
+            raise why
         real(a, b)
-    monkeypatch.setattr(E.os, "rename", rename)
-    with pytest.raises(OSError):
-        E.export(["my-scenes/v1"], tmp_path / "x", log=lambda *_: None)
-    assert sorted(p.name for p in base.rglob("*")) == before and [p.name for p in base.parent.iterdir()] == [E.FOLDER]
-
-
-def test_an_export_stays_out_of_the_sets_and_never_merges_two(wide, tmp_path, home):
-    with pytest.raises(UnsafePath):
-        E.export(["my-scenes/v1"], home / "sets/my-scenes/v1", log=lambda *_: None)
-    shutil.copytree(home / "sets/my-scenes", home / "sets/other")
-    p = home / "sets/other/v1"
-    p.joinpath("manifest.json").chmod(0o644)
-    p.joinpath("manifest.sha256").chmod(0o644)
-    text = p.joinpath("manifest.json").read_text().replace('"name": "my-scenes"', '"name": "other"')
-    p.joinpath("manifest.json").write_text(text)
-    p.joinpath("manifest.sha256").write_text(hashlib.sha256(text.encode()).hexdigest())
-    with pytest.raises(F.FrozenError, match="two of these sets have SCENES/174 ZORBL"):
-        E.export(["my-scenes/v1", "other/v1"], tmp_path / "z", log=lambda *_: None)
+    with monkeypatch.context() as m, pytest.raises(type(why)):
+        m.setattr(E.os, "rename", rename)
+        E.export(["my-kits/v1"], tmp_path / "x", remove=["my-scenes"], log=lambda *_: None)
+    assert {k: v for k, v in _bytes(both).items() if k[0] == "S"} == {k: v for k, v in before.items() if k[0] == "S"}
+    _stops([], tmp_path / "x", "no set nope", remove=["nope"])              # the next command puts it back
+    assert _bytes(both) == before and sorted(p.name for p in both.iterdir()) == ["KITS", "SCENES"]
 
 
 def test_levels_hold_for_what_loops_and_what_starts_late(scenes, tmp_path):

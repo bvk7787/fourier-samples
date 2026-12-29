@@ -440,8 +440,10 @@ frozen: my-scenes/v1
   file's name (`BASS_low.wav`), with a number when there are several. The files are stereo and full
   length where the Squid's and the Samples II's are short and mono, at the same tempo, tuning and
   balance. They're 24-bit at each file's own rate, or what a device plays with `--for m8_tracker`.
-  An export replaces the one already in `OUT`, so name every set you want each time. `versions.txt`
-  names the versions, and a Fourier release never changes them.
+  `SCENES` and `KITS` each hold one set, and the `version.txt` in each names its version. Exporting a set
+  replaces that folder in full and leaves the other alone. `--remove my-kits` takes a set out. It
+  stops when another set is in the folder, or when `--only` would leave a part of the whole set there.
+  A Fourier release never changes an export.
 - `fourier sets list` shows your sets, and `fourier sets check` checks every sound's hash. Back up
   `~/.fourier/sets`: it's the only copy.
 

@@ -3,7 +3,9 @@
     Fourier-Sets/
       SCENES/174 HARBOR/ATMOS_drift.wav  BASS_low.wav  (BREAK, SHOT, VOICE, KEY)
       KITS/DUSTY/                one file a take (KICK, SNARE, HAT, OPEN, RIDE)
-      versions.txt      the version of each set in the folder
+
+SCENES and KITS each hold one set, whole, with a version.txt that names it. An export replaces the
+folders of the sets it's given and leaves the rest as they are; only `remove` takes a set out.
 
 Everything is read from the frozen set (packs/frozen.py), so a release or the library can go or
 change and an export stays as it is.
@@ -24,6 +26,7 @@ nothing clips, nothing is limited, and two scenes still sit at one level.
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import tempfile
 import zlib
@@ -45,7 +48,8 @@ from . import samples_ii as S
 from . import squid_list as Q
 from . import take_rules as R
 
-FOLDER, VERSIONS = "Fourier-Sets", "versions.txt"
+FOLDER, VERSION = "Fourier-Sets", "version.txt"
+TOPS = {F.SCENES: "SCENES", F.KITS: "KITS"}
 PEAK_DB = -1.0
 STEM = 60                       # characters of a sound's own name
 SR = R.SR
@@ -172,35 +176,90 @@ def _write(path: Path, x: np.ndarray, sr: int, bits: int) -> None:
     sf.write(str(path), np.clip(x, -1, 1 - 2.0 ** (1 - bits)), sr, subtype=f"PCM_{bits}")
 
 
-def _swap(new: Path, base: Path) -> None:
-    """new in place of base; when that fails, base is as it was."""
-    old = new.with_name(new.name + "-old")
-    if base.exists():
-        os.rename(base, old)
+def _aside(top: Path) -> Path:
+    return top.with_name(f".{top.name}-old")
+
+
+def _settle(top: Path) -> None:
+    """Finish what a killed export left: the old folder goes back when there's no new one."""
+    old = _aside(top)
+    if old.exists() and not os.path.lexists(top):
+        os.rename(old, top)
+    shutil.rmtree(old, ignore_errors=True)
+
+
+def _swap(new: Path, top: Path) -> None:
+    """new in place of top. The old folder is deleted only once new is there, so whatever stops
+    this (Ctrl-C, a card that fails), it's back, or in _aside for the next export to put back."""
+    old = _aside(top)
+    if top.exists():
+        os.rename(top, old)
     try:
-        os.rename(new, base)
-    except OSError:
+        os.rename(new, top)
+    except BaseException:
         if old.exists():
-            os.rename(old, base)
+            os.rename(old, top)
         raise
     shutil.rmtree(old, ignore_errors=True)
 
 
-def export(pins: list[str], out, device=None, only=(), log=print) -> dict:
-    """Write each set of pins ("my-scenes/v1") under out/Fourier-Sets, replacing what an export
-    left there. device: a profile, or None for a DAW (24-bit, each file's own rate). only: just
-    the scenes and kits of these names. The peaks and trims, for whoever asks."""
+def _label(top: Path) -> tuple[str, bool] | None:
+    """The set an export left in this folder and whether it's all of it, None when it isn't one."""
+    if top.is_symlink() or not (top / VERSION).is_file():
+        return None
+    m = re.fullmatch(r"([^/\s]+/v\d+)( \(part\))?", (top / VERSION).read_text(errors="replace").strip())
+    return (m[1], not m[2]) if m else None
+
+
+def _plan(sets: list, base: Path, only, remove) -> dict[str, str]:
+    """The sets to take out, by folder. Stops before anything is written when an export would
+    take the place of something it wasn't told to."""
+    if only and remove:
+        raise F.FrozenError("--only and --remove don't go together: use one at a time")
+    if v := [n for n in remove if "/" in n]:
+        raise F.FrozenError(f"--remove takes a set's name without its version: {v[0].split('/')[0]}")
+    for top in TOPS.values():
+        _settle(base / top)
+    now = {top: _label(base / top) for top in TOPS.values()}
+    out = {top: got[0] for top, got in now.items() if got and got[0].split("/")[0] in remove}
+    if gone := sorted(set(remove) - {label.split("/")[0] for label in out.values()}):
+        raise F.FrozenError(f"{base} has no set {', '.join(gone)} to remove")
+    new: dict[str, str] = {}
+    for held in sets:
+        top, name = TOPS[held.doc["kind"]], held.doc["name"]
+        if name in remove:
+            raise F.FrozenError(f"{held.label} is to export and to remove: an export replaces it without --remove")
+        if top in new:
+            raise F.FrozenError(f"{new[top]} and {held.label} both go in {top}: export them to folders of their own")
+        new[top] = held.label
+        if top in out or not os.path.lexists(base / top):
+            continue
+        if not (got := now[top]):
+            raise F.FrozenError(f"{base / top} isn't an export of a set: move it aside")
+        if got[0].split("/")[0] != name:
+            raise F.FrozenError(f"{base / top} has {got[0]}: export {held.label} to a folder of its own, "
+                                f"or take the other out with --remove {got[0].split('/')[0]}")
+        if only and got[1]:
+            raise F.FrozenError(f"{base / top} has all of {got[0]}, and --only would leave just a part: "
+                                "export the part to a folder of its own")
+    return out
+
+
+def export(pins: list[str], out, device=None, only=(), remove=(), log=print) -> dict:
+    """Write each set of pins ("my-scenes/v1") under out/Fourier-Sets, in place of the version of
+    it there. Other sets there stay as they are, except the ones remove names ("my-scenes"),
+    which go last. device: a profile, or None for a DAW (24-bit, each file's own rate). only:
+    just the scenes and kits of these names. The peaks and trims, for whoever asks."""
     rate, bits = (device.sample_rate, device.bit_depth) if device else (None, 24)
     base = check_output_place(Path(out) / FOLDER, "the export", "renders")
-    if os.path.lexists(base) and not (base / VERSIONS).is_file():
-        raise F.FrozenError(f"{base} isn't an export of sets: move it aside")
+    sets = [F.open_set(pin) for pin in pins]
+    out_of = _plan(sets, base, only, remove)
     asked, there = set(only), set()
-    base.parent.mkdir(parents=True, exist_ok=True)
-    stage = Path(tempfile.mkdtemp(prefix=f".{FOLDER}-", dir=base.parent))
+    base.mkdir(parents=True, exist_ok=True)
+    stage = Path(tempfile.mkdtemp(prefix=".export-", dir=base))
     done: dict = {}
     try:
-        for pin in pins:
-            held = F.open_set(pin)
+        for held in sets:
             held.check()
             todo: dict[str, Callable[[], Iterator]] = {}
             if held.doc["kind"] == F.SCENES:
@@ -213,10 +272,8 @@ def export(pins: list[str], out, device=None, only=(), log=print) -> dict:
                     if not only or n in asked:
                         there.add(n)
                         todo[f"KITS/{n}"] = partial(kit_sounds, n, kit, held, rate)
-            if two := [n for n in todo if (stage / n).exists()]:
-                raise F.FrozenError(f"two of these sets have {two[0]}: export them to folders of their own")
             if not todo:
-                continue
+                raise F.FrozenError(f"{held.label} has nothing named {', '.join(only)}: leave it out")
             # twice through, so a set of any size is never in memory whole: the peak, then the files
             peak = {n: max(float(np.abs(x).max()) for _r, _n, x, _sr in make()) for n, make in todo.items()}
             trim = PEAK_DB - float(R.db(max(peak.values())))
@@ -225,13 +282,17 @@ def export(pins: list[str], out, device=None, only=(), log=print) -> dict:
                 (stage / n).mkdir(parents=True)
                 for f, (_role, _name, x, sr) in zip(_names([q[:2] for q in sounds]), sounds, strict=True):
                     _write(stage / n / f, x * 10 ** (trim / 20), sr, bits)
+            (stage / TOPS[held.doc["kind"]] / VERSION).write_text(f"{held.label}{' (part)' if only else ''}\n")
             done[held.label] = dict(peaks={n: round(float(R.db(p)), 1) for n, p in peak.items()}, trim=round(trim, 1))
-            log(f"{held.label}: {len(todo)} {held.doc['kind']}, all {trim:+.1f} dB")
         if gone := sorted(asked - there):
             raise F.FrozenError(f"no scene or kit named {', '.join(gone)} in these sets")
-        (stage / VERSIONS).write_text("".join(f"{k}\n" for k in done))
-        os.chmod(stage, 0o755)
-        _swap(stage, base)
+        for held in sets:
+            _swap(stage / TOPS[held.doc["kind"]], base / TOPS[held.doc["kind"]])
+            log(f"{held.label}: {len(done[held.label]['peaks'])} {held.doc['kind']}, all {done[held.label]['trim']:+.1f} dB")
+        for top, label in out_of.items():
+            if top not in {TOPS[s.doc["kind"]] for s in sets}:
+                os.rename(base / top, stage / f"{top}-out")
+            log(f"{label}: removed")
     finally:
         shutil.rmtree(stage, ignore_errors=True)
     return done
