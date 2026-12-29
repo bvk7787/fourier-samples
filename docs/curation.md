@@ -326,7 +326,7 @@ categories, VOX and PHRASES, `sources.favor`, with pins first.
 until you ask for a change:
 
 - A new rating. A 4 gets a place, and at most one pick you haven't rated leaves for it. A 3 teaches: it takes a place
-  only where one is open, ahead of unrated sounds. A 2 leaves if another sound can take its place, a 1 or a Misfiled
+  only where one is open, ahead of unrated sounds. A 2 leaves if another sound can take its place and stays if none can, a 1 or a Misfiled
   leaves. A 2 or a 1 counts as new when the last build didn't know it (`reach._low_since`: the answer log's line number,
   or its time where there's no log). Older ones have had their say, and still teach.
 - A rule that calls a pick wrong for its category (not its kind, a copy, broken), or a source that's gone.

@@ -208,7 +208,7 @@ def _one_note_per_c_checked(clusters, rec, why=None, ids=None, roots=None):
 def _rating_rank(r) -> int:
     """0 for a file you rated 3, 2 for one you rated 2 (unless it kept its place with that), 1 for the rest: what every step that has
     more files than places sorts by, ahead of the previous build's files."""
-    return 0 if r.get("level") == "good" else 2 if r.get("level") == "fine" and not _stays(r) else 1
+    return 0 if r.get("level") == "good" else 2 if r.get("low") or r.get("level") == "fine" and not _stays(r) else 1
 
 
 def _tie(r) -> int:
