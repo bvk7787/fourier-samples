@@ -10,7 +10,8 @@ from pathlib import Path
 import numpy as np
 
 from ... import taxonomy
-from ...digest import md5_file
+from ...digest import md5_file, same_audio
+from ...places import library_rel
 from .. import limits, manifests, why_log
 from ..played_pitch import pc_off
 from . import FAIL, WARN, Result, judged
@@ -180,7 +181,7 @@ def check_sets(m: Master):
 
 def check_ratings(m: Master):
     """No Drop (or, by the database, a byte copy of one) and no Misfiled file in the category
-    it was rated out of; every Keep in the category it was rated in."""
+    it was rated out of; every Keep in the category it was rated in, itself or as a file with exactly its audio."""
     dropped = {(m.rows or {}).get(p, (None,))[0] for p in m.drops} - {None}
     leak = [f"{c}/{e['out']}" for c, e in m.entries if e["src"] in m.drops
             or (not m.kept(c, e) and (m.rows or {}).get(e["src"], (None,))[0] in dropped)]
@@ -188,7 +189,9 @@ def check_ratings(m: Master):
     yield judged("no Misfiled file in the category it was rated out of",
                  [f"{c}/{e['out']}" for c, e in m.entries if m.misfiled.get(e["src"]) == c and not m.kept(c, e)])
     held = {(e["src"], c) for c, e in m.entries}
-    lost = {p: c for p, c in m.pins.items() if (p, c) not in held}
+    twin = {(e["same_as"], c): e["src"] for c, e in m.entries if e.get("same_as")}
+    lost = {p: c for p, c in m.pins.items() if (p, c) not in held
+            and not ((library_rel(p), c) in twin and same_audio(p, twin[library_rel(p), c]))}
     # (a Keep given since this build on a sound it left out waits for the next one)
     waiting = m.pending & set(lost)
     lost = {p: c for p, c in lost.items() if p not in waiting}

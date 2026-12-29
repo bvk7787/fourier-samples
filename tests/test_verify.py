@@ -215,3 +215,19 @@ def test_publish_refuses_a_master_that_fails_verify(tmp_path, monkeypatch):
     assert r.exit_code == 1, r.output
     assert "not publishing" in r.output
     assert not (dest / "releases" / "v1").exists()
+
+
+def test_a_keep_is_held_by_a_file_with_exactly_its_audio(tmp_path):
+    from fourier.packs import ratings
+    lib = tmp_path / "SampleLibrary" / "V"
+    lib.mkdir(parents=True)
+    for name, y in (("a", _hit()), ("same", _hit()), ("other", _hit(0.3))):
+        sf.write(lib / f"{name}.wav", y, SR, subtype="PCM_24")
+    root, store = _master(tmp_path, [("KICKS", "f", "a.wav", _hit(), "x.wav")])
+    man = json.loads(open(f"{root}/manifest.json").read())
+    for rated, fails in (("same", False), ("other", True)):
+        man["categories"]["KICKS"]["entries"][0].update(src=str(lib / "a.wav"), same_as=f"V/{rated}.wav")
+        open(f"{root}/manifest.json", "w").write(json.dumps(man))
+        ratings.save_store({"ratings": {str(lib / f"{rated}.wav"): dict(verdict="keep", category="KICKS")}}, store)
+        _ok, got = verify_master(root, session=None, store_path=store, log=lambda *a: None)
+        assert any(r.level == FAIL and "every Keep" in r.check for r in got) == fails

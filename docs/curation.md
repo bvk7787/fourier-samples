@@ -336,6 +336,9 @@ until you ask for a change:
 - A raised `SLOW_LOOP_SHARE`. The build swaps in as many slow loops as it takes, once, and the ones that left say so
   in `fourier why` and `fourier diff --record`.
 
+Two files with exactly the same audio are one sound. When you rate 4 a file with the audio of a pick, the pick stays and
+takes the Keep (`gate._keep_the_pick`), its manifest entry names your file (`same_as`), and verify compares the two.
+
 A category keeps its number of files. It grows when its budget does, or when the last build ran out of files to fill it
 (`filled` in the manifest) and the library has more now. An empty place goes to a pick that lost its own on the way, then to a new file. A new file joins the folder of the
 picks around it. A pick changes folder only when its band or tempo no longer fits the folder, and a new file

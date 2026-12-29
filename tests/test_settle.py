@@ -227,3 +227,27 @@ def test_a_repicked_category_is_refoldered(kicks, monkeypatch):
     monkeypatch.setattr(sticky, "_liked", lambda: set())
     monkeypatch.setenv("FOURIER_REPICK", "KICKS")
     assert Counter(folders(kicks.build([dict(e, family="old") for e in first])).values())["old"] == 0
+
+
+def test_a_keep_on_the_same_audio_as_a_pick_goes_to_the_pick(monkeypatch, tmp_path):
+    """Whichever copy you rate, it's one sound: the pick stays, and the copy you rated stays out."""
+    import soundfile as sf
+    from fourier.packs import ratings
+    from fourier.packs.curate import gate
+    from fourier.packs.curate_config import CATEGORIES
+    from test_curate import _row
+    paths = [str(tmp_path / "SampleLibrary" / "Acme" / f"Pack{i}" / f"Zorbl Snare {i}.wav") for i in range(4)]
+    rng = np.random.default_rng(0)
+    sounds = [rng.normal(0, 0.1, 4000) for _ in range(3)]
+    for p, y, form in zip(paths, [sounds[0], sounds[1], sounds[0], sounds[2]], ("WAV", "WAV", "WAVEX", "WAV")):       # (2 is 0 in another wrapper)
+        (tmp_path / p).parent.mkdir(parents=True)
+        sf.write(p, y, 44100, subtype="PCM_24", format=form)
+    emb = np.eye(4, 8, dtype=np.float32)[[0, 1, 0, 3]]
+    rows = [_row(id=i, filename=f"Zorbl Snare {i}.wav", path=p, file_hash=f"h{i}", duration_s=0.4, rel_path=p.split("/SampleLibrary/")[1]) for i, p in enumerate(paths)]
+    monkeypatch.setitem(sticky._PREV_FAMS, "doc", {"categories": {"SNARES": {"entries": [dict(family="f", src=p) for p in paths[:2]]}}})
+    monkeypatch.setitem(sticky._PREV_FAMS, "moves", {})
+    monkeypatch.setattr(ratings, "keep_pins", lambda *a: {paths[2]: "SNARES", paths[3]: "SNARES"})
+    why: dict = {}
+    rec, _fm, _st = gate._select_records(rows, CATEGORIES["SNARES"], emb, {i: i for i in range(4)}, category="SNARES", why=why)
+    assert {d["path"]: (bool(d.get("pin")), d["same_as"]) for d in rec} \
+        == {paths[0]: (True, paths[2]), paths[1]: (False, None), paths[3]: (True, None)} and why["twins"] == {2: 0}

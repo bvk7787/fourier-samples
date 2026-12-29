@@ -1330,6 +1330,7 @@ def _file_entry(b: _Category, c, r, src, outp) -> dict:
     return dict(
         family=c["name"], out=str(outp.relative_to(kroot)), src=src,
         out_md5=md5_file(outp), support=r["sup"], band=r.get("band"),
+        **({"same_as": library_rel(r["same_as"])} if r.get("same_as") else {}),      # (the file you rated: gate._keep_the_pick)
         **({"loop_row": True} if r.get("loop_row") else {}),
         sononym=vt.get("son_labels", []), ableton=vt.get("ab_tags") or r.get("ab", []),
         son_cats=vt.get("son_cats", []), ab_cats=vt.get("ab_cats", []),
