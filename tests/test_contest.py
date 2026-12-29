@@ -40,7 +40,6 @@ def test_right_order_counts_pairs_inside_a_category():
     assert right_order(np.array([0, 1, 2, 9, 0]), stars, cat) == 1.0        # B has no pair to order
     assert right_order(np.array([2, 1, 0, 0, 0]), stars, cat) == 0.0
     assert right_order(np.zeros(5), stars, cat) == 0.5                      # a tie is a guess
-    assert right_order(np.array([0, 1, np.nan, 0, 0]), stars, cat) == pytest.approx(2 / 3)     # and so is a nan
     assert np.isnan(right_order(np.zeros(2), stars[3:], cat[3:]))
 
 
@@ -66,7 +65,7 @@ def test_a_recipe_never_sees_the_stars_it_is_asked_for():
     assert not np.isnan(answers.stars).any()
 
 
-def test_sounds_a_recipe_cannot_score_are_a_guess_in_one_line_and_left_out_of_the_other():
+def test_sounds_a_recipe_cannot_score_count_as_usual_in_one_line_and_left_out_of_the_other():
     answers = _listener()
     pads = int((answers.category == "PADS").sum())
 

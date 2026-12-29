@@ -9,7 +9,7 @@ the better one first. A guess gets 50%. It asks twice:
 - "later lists": each list you rated is scored by a model taught only on the lists before it, as it
   would have been that day. A pack can be in both an earlier and a later list.
 
-A recipe can say it can't score a sound. A pair with such a sound counts as a guess, and a second
+A recipe can say it can't score a sound. It then counts as usual for its category, and a second
 line leaves out every sound that either recipe couldn't score: a lead that's only in the first line
 comes from scoring more sounds, not from ordering them better.
 
@@ -47,7 +47,8 @@ class Answers(NamedTuple):
         return Answers(*(column[rows] for column in self))
 
 
-# (rated, new) -> a score for each new sound, nan where it can't say. The new sounds' stars are blank (nan).
+# (rated, new) -> how far each new sound is above or below its category's usual, on any scale; nan where it
+# can't say. The new sounds' stars are blank (nan).
 Recipe = Callable[[Answers, Answers], np.ndarray]
 
 
@@ -93,14 +94,14 @@ def star_recipe(rated: Answers, new: Answers) -> np.ndarray:
 
 
 def right_order(score, stars, category) -> float:
-    """The share of pairs put in the right order, averaged over categories by their ratings. A tie or
-    a nan score is a guess. nan: no pairs."""
+    """The share of pairs put in the right order, averaged over categories by their ratings. A tie
+    is a guess. nan: no pairs."""
     total = sounds = 0.0
     for c in np.unique(category):
         s, y = score[category == c], stars[category == c]
         better = np.sign(y[:, None] - y[None, :])
         if better.any():
-            agrees = np.nansum(better * np.sign(s[:, None] - s[None, :])) / np.abs(better).sum()
+            agrees = (better * np.sign(s[:, None] - s[None, :])).sum() / np.abs(better).sum()
             total, sounds = total + len(y) * (1 + agrees) / 2, sounds + len(y)
     return total / sounds if sounds else float("nan")
 
@@ -138,6 +139,9 @@ def _score(answers: Answers, splits, recipes: list[Recipe]) -> tuple[Answers, li
 
 
 def _compare(view, category, answers: Answers, scores) -> Result:
+    can = int((~np.isnan(scores).any(0)).sum())
+    scores = [np.nan_to_num(s) for s in scores]       # can't say: as usual
+
     def both(rows):
         return [right_order(s[rows], answers.stars[rows], answers.category[rows]) for s in scores]
     champion, challenger = both(slice(None))
@@ -147,7 +151,7 @@ def _compare(view, category, answers: Answers, scores) -> Result:
     lead = np.array([b - a for a, b in draws])
     lead = lead[~np.isnan(lead)]        # a draw can miss every pair of a small category
     low, high = np.quantile(lead, [.05, .95]) if len(lead) else (np.nan, np.nan)
-    return Result(view, category, len(answers.stars), int((~np.isnan(scores).any(0)).sum()), champion, challenger, low, high,
+    return Result(view, category, len(answers.stars), can, champion, challenger, low, high,
                   float((lead > 0).mean()) if len(lead) else np.nan)
 
 
