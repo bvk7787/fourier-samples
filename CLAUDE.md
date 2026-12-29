@@ -81,8 +81,8 @@ step in `homes.py` (`_STEP_OF`) that records itself with `say`, under its own id
   `devices` sizes (`knobs.py`), the library rules an overlay's `advanced:` sets, and
   `add_categories`. Each is `NAME = _setting("NAME", default, "what it does")` in `curate_config` or `sets`, and `fourier config explain` prints that line; every
   other value is a plain constant. Layers resolve as defaults <
-  overlay < `fourier.toml`, and any other name stops with one line. `layers.RETIRED` holds gone
-  settings a real config may still have; they load with one warning or stop with one line.
+  overlay < `fourier.toml`, and any other name stops with one line. A setting that goes
+  leaves no message of its own behind.
   There are no presets and no `--set` config override (`review rate --set` is unrelated).
 - **Releases have no escape hatches.** A release is never overwritten, is cut only from a master
   that passes verify, and always locks its paths when rendered. There is no `--force`,

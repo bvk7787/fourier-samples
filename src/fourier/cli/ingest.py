@@ -15,19 +15,14 @@ SCAN_STEPS = ("sononym", "ableton")
 
 
 def require_sononym(ctx=None) -> None:
-    """Stop, having written nothing, unless fourier.toml's providers include Sononym and its
-    database can be read: one line saying where Fourier looked and which key to set
+    """Stop, having written nothing, unless Sononym's database can be
+    read: one line saying where Fourier looked and which key to set
     (ingest/sononym.missing). Run before the home is held."""
     from ..ingest.sononym import missing
-    from ..metadata import providers as P
     from ..places import library, sononym_db_looked
     if not sononym_db_looked() and not any(library()):
         return          # no library set up yet: the build and the scan say that first
-    try:
-        P.configured()
-        why = missing()
-    except P.ProviderError as e:
-        why = str(e)
+    why = missing()
     if why:
         from ._app import read_only_config
         read_only_config(ctx)
@@ -50,21 +45,15 @@ def run_scan(only=(), prune=False) -> None:
     file index is there. only: just these SCAN_STEPS; prune: drop samples Sononym no longer
     has."""
     from ..ingest.ableton_tags import latest_live_db
-    from ..metadata import providers as P
     from ..places import library, sononym_db
     if not any(library()):
         console.print("[red]No library folder: set library in fourier.toml (the README shows one)[/red]")
         raise SystemExit(2)
     files_back()
-    names = P.configured()
     want = set(only) if only else None
 
     def use(step, available):
-        if want is not None:
-            return step in want
-        if names is not None:
-            return step in names
-        return available
+        return available if want is None else step in want
 
     sdb = sononym_db()
     if use("sononym", sdb is not None and sdb.exists()):

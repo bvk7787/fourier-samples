@@ -78,17 +78,14 @@ _DISAGREE_WHAT = {"shape": "one-shot or loop", "tempo": "tempo (beyond an octave
 def _disagreements(examples) -> None:
     """Where Sononym's readings and Fourier's own disagree (metadata/resolve.disagreements):
     counts of each kind, and the first examples. Reading only."""
-    from ..metadata.providers import SONONYM, ProviderError, has_data
+    from ..metadata.providers import SONONYM, has_data
     from ..metadata.resolve import disagreements
     with session_scope() as session:
         if not has_data(session, SONONYM):
             console.print("disagreements: Sononym not found: nothing to compare (Fourier's own "
                           "analysis is what the build reads).", markup=False, highlight=False)
             return
-        try:
-            got = disagreements(session)       # this config's library (rows.sample_select)
-        except ProviderError as e:
-            raise click.ClickException(str(e)) from None
+        got = disagreements(session)       # this config's library (rows.sample_select)
     if not any(got["compared"].values()):
         console.print("disagreements: nothing to compare (none of this library's samples has both "
                       "Sononym's readings and Fourier's own analysis: `fourier tools analyze`).",

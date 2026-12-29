@@ -264,9 +264,8 @@ def _new_only(device_id, release, out_dir, base, again="") -> None:
         shutil.rmtree(stage, ignore_errors=True)
         raise
     console.print(f"{n:,} files {release} adds to the device ({mb:.1f} MB), in folders of their "
-                  f"own: {folder}. Copy them into the same folders on the device (`fourier open "
-                  f"renders {device_id}-new-in-{release}` shows them).", markup=False,
-                  highlight=False, soft_wrap=True)
+                  f"own: {folder}. Copy them into the same folders on the device.",
+                  markup=False, highlight=False, soft_wrap=True)
 
 @main.command("sync", short_help="Copy a device render onto a mounted SD card.")
 @click.argument("device_id")

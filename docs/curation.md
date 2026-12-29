@@ -66,8 +66,7 @@ so ratings given under them still land.
 Labels come from Sononym's class and category for every file, and Live's auto-tags when Live is
 there (`metadata/providers.py` says whether it is), each voting for its category
 (`ABLETON_TAG_CATEGORY`) as Sononym's equal. Without Live, words in the name and folder stand in
-(`NAME_TAGS`; abbreviations such as BD and CH in `config/providers/path.yaml`). A `providers`
-list in `fourier.toml` must include `sononym`. CLAP embeds each file's first 10 seconds, since
+(`NAME_TAGS`; abbreviations such as BD and CH in `config/providers/path.yaml`). CLAP embeds each file's first 10 seconds, since
 its feature extractor crops a longer clip at a random offset.
 
 ### Sources and resolution

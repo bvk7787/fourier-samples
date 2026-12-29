@@ -13,12 +13,12 @@ from fourier.cli import enrich as E
 from fourier.cli import ingest as I
 from fourier.cli import releases as R
 
-TOP = {"demo", "doctor", "build", "render", "sync", "sets", "publish", "releases", "open", "why", "verify",
+TOP = {"demo", "doctor", "build", "render", "sync", "sets", "publish", "releases", "why", "verify",
        "diff", "config", "devices", "review", "tools"}
 SUBGROUPS = {
     "sets": {"list", "check", "freeze", "update", "export"},
-    "tools": {"scan", "analyze", "audit", "db-stats", "squid-check"},
-    "config": {"show", "edit", "explain"},
+    "tools": {"scan", "analyze", "db-stats", "squid-check"},
+    "config": {"show", "explain"},
     "devices": {"list", "show"},
     "review": {"rate", "import", "ratings", "score", "queue", "misfiles", "unpin", "hold"},
 }
@@ -277,13 +277,12 @@ def _options(cmd) -> set:
 
 def test_the_docs_name_only_commands_and_options_that_exist():
     """usage.md's command table, and every `fourier <command> --option` the docs and the help
-    texts show, name commands, subcommands, `open` places and options the CLI has: a removed
-    one (`open report`) goes from the docs with it. The CHANGELOG and design history keep
+    texts show, name commands, subcommands and options the CLI has: a removed
+    one goes from the docs with it. The CHANGELOG and design history keep
     theirs."""
     import re
     from pathlib import Path
 
-    from fourier.cli.opener import PLACES
     root = Path(__file__).resolve().parents[1]
     tree = {tuple(p.split()[1:]): c for p, c in _walk(main)}
     rows = [ln for ln in (root / "docs" / "usage.md").read_text().splitlines()
@@ -298,10 +297,6 @@ def test_the_docs_name_only_commands_and_options_that_exist():
                 assert word in _options(cmd), (name, token)
             elif word.islower() and isinstance(cmd, click.Group):
                 assert word in cmd.commands, (name, token)
-            elif word.islower() and name == "open":
-                assert word in PLACES, (name, token)
-        if name == "open":
-            assert "`config`" in text
     files = [*root.glob("*.md"), *(root / "docs").glob("*.md"), *(root / "skills").rglob("*.md"),
              *(root / "src" / "fourier").rglob("*.py")]
     for f in files:
