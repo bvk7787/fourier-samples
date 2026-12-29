@@ -23,7 +23,7 @@ from ..curate_config import (
     NAME_PHRASES, NAME_EXCLUDE_WORDS, NAME_SUPPORT_FULL, FOLDER_MAX, SET_TOGETHER_SKIP, LEVEL_CATS,
     DRUM_LEVEL_CATS, DRUM_LEVEL_OVER_DB, RETUNE_CATS, MONO_CATS, DUR_CAP, PHRASES_CATEGORY,
     KEYBOARD_NAME_RE, KEYS_EXCLUDE, CATEGORIES, NAMEABLE_EXTRA, NAME_SUPPORT_MIN,
-    GENRE_SUPPORT_MIN, SLOW_LOOP_BPM, SLOW_LOOP_SHARE, LOOP_STYLES, INSTRUMENT_NAMED,
+    GENRE_SUPPORT_MIN, SLOW_LOOP_BPM, SLOW_LOOP_SHARE, LOOP_STYLES, INSTRUMENT_NAMED, INSTRUMENT_NAMED_AFTER,
     INSTRUMENT_NAMED_MIN, SIBLING_CAP_CATS, SIBLING_SETS_ONLY, SET_SPREAD_RANGE,
     sibling_cap, SCRATCH_HOME, QUIET_RMS_DB, ONESHOT_RMS_CEIL_DB, FOLDER_MIN_FILES, MIRROR_ROOT_RE,
     MACHINE_SHARE, DRUM_MACHINE_CATS, SYNTH_MACHINE_CATS, CURATION_SEED, BUDGETS,
@@ -671,13 +671,21 @@ def _cluster_families(b: _Category) -> None:
                 # fixed shares: folders (and files, below) follow what the band is for,
                 # not how big its pool happens to be
                 share = cfg["band_share"].get(band, share)
+            if band in _split:          # by tempo alone, no folder over the ceiling: every file keeps its place
+                bpm = lambda i: float(rec[i].get("bpm_fold") or rec[i]["bpm"] or 0)     # noqa: E731
+                for g in _tempo_band_groups([rec[i].get("bpm_fold") or rec[i]["bpm"] for i in idx], _edges(cfg, band), _band_min(idx)):
+                    some = sorted((idx[q] for q in g), key=lambda i: (bpm(i), i))
+                    parts = int(np.ceil(len(some) / max(ceil, 1)))
+                    groups.extend(sorted(int(i) for i in part) for part in np.array_split(some, parts))
+                    gkeys.extend([None] * parts); k0 += parts
+                continue
             if cfg.get("tempo_bands"):
                 sub, k = _cluster_by_tempo(P[idx], [rec[i].get("bpm_fold") or rec[i]["bpm"] for i in idx],
                                            _edges(cfg, band), floor,
                                            kmax=max(1, int(round(kmax * share))),
                                            kmin=max(1, int(round(kmin * share))),
                                            kdiv=cfg.get("kdiv", 800),
-                                           files=len(idx) if band in _split else budget * share if cfg.get("tempo_folder_files") else None,
+                                           files=budget * share if cfg.get("tempo_folder_files") else None,
                                            per_folder=cfg.get("tempo_folder_files"),
                                            shares=[n for z, n in sorted(b.shares.items(), key=lambda x: x[0][1])
                                                    if z[0] == band] if b.taste else None,
@@ -819,10 +827,8 @@ def _describe_folders(b: _Category) -> None:
 
 def _top_instrument(files, cfg) -> tuple[str | None, int]:
     """(the orchestral instrument most of these files are, as a folder name says it, how many are), or (None, 0)."""
-    tc = Counter(acoustic_label(d, cfg["ableton_any"]) for d in files)
-    tc.pop(None, None)
-    lab, n = max(tc.items(), key=lambda kv: kv[1], default=(None, 0))
-    return (re.sub(r"[^a-z0-9]+", "-", lab.lower()).strip("-") if lab else None), n
+    tc = Counter(re.sub(r"[^a-z0-9]+", "-", lab.lower()).strip("-") for lab in (acoustic_label(d, cfg["ableton_any"]) for d in files) if lab)
+    return max(tc.items(), key=lambda kv: kv[1], default=(None, 0))
 
 
 def _score_name_phrases(b: _Category) -> None:
@@ -1008,8 +1014,13 @@ def _name_folders(b: _Category) -> None:
         for c in clusters:              # (what its picks are, where its pool can be something else)
             _pk = c["_pick"] or c["idxs"]
             lab, n_ = _top_instrument([rec[i] for i in _pk], cfg)
-            if lab:
+            if lab or _top_instrument([rec[i] for i in c["idxs"]], cfg)[0]:
                 c["source"] = lab if n_ / len(_pk) >= INSTRUMENT_NAMED_MIN else None
+    if category in INSTRUMENT_NAMED:
+        for c in clusters:              # (a folder of violins and cellos is "strings", whatever its sound is like)
+            files = [library_rel(rec[i]["path"] or "") + " | " + " ".join(rec[i].get("ab") or []) for i in c["_pick"] or c["idxs"]]
+            if not c.get("source") and not c.get("inst"):
+                c["inst"] = next((w for w in INSTRUMENT_NAMED_AFTER if w != c.get("band") and _backed(w, files, category)), None)
     # a phrase names a folder only if it describes most of its files, and a genre or
     # drum-machine word only if the files' paths say so too (curate_config NAME_SUPPORT_MIN)
     for j, c in enumerate(clusters):

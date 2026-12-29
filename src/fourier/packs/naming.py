@@ -389,8 +389,8 @@ def _body_and_lead(c, category, cfg, phrase, noun):
     if kind == "instrument":
         if cfg.get("clap_source") and phrase:
             body = phrase
-        elif c.get("source"):
-            body = [c["source"]]
+        elif c.get("source") or c.get("inst"):
+            body = [c.get("source") or c["inst"]]
         elif phrase:
             body = phrase
         else:
