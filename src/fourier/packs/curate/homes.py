@@ -28,7 +28,7 @@ from ..curate_config import (
     PHRASE_ROLE_PHRASES, KEYBOARD_NAME_RE, KEYS_EXCLUDE, KEYS_CHORD_HOME, PIANO_ANCHOR, PIANO_ANTI,
     CATEGORIES, STAB_CHORD_FROM, SCRATCH_FROM, SCRATCH_HOME, FX_SCRATCH_PHRASES, DRUM_NAME_FROM,
     FX_TRANSITION_FROM, DRUM_MACHINES, SYNTH_MACHINES, DRUM_NAME_RULES, DEMO_PATH, RIM_NAME_RE,
-    INST_ROUTED_PACKS, ORCH_PACK_EXCLUDE, CATEGORIES_OFF)
+    INST_ROUTED_PACKS, ORCH_PACK_EXCLUDE)
 from ...places import library_rel
 from ...metadata.rows import HOME_FIELDS, fetch, sample_select
 from ..rules import (
@@ -463,7 +463,7 @@ def _route_setup(emb_n, id2row, mirrors, routes, pid) -> _Route:
     phrases_on = PHRASES_CATEGORY in CATEGORIES
     misfiled = _misfiled_index(misfiled_map(), emb_n, id2row, pid=pid)
     return _Route(emb_n, id2row, mirrors, _Say(routes), part, anchors, tag2cats, keys_anchors,
-                  piano_min_chroma, phrases_on, misfiled, any(cfg.get("claims") for c, cfg in part.items() if c not in CATEGORIES_OFF))
+                  piano_min_chroma, phrases_on, misfiled, any(cfg.get("claims") for cfg in part.values()))
 
 
 # The steps, in ROUTE_STEPS' order: each takes the row in hand and returns True when a rule

@@ -1,12 +1,11 @@
 """Library scale: the master's size follows the analyzed library (curate_config.LIBRARY_SCALE,
-on for every size but "fixed"; the synthetic golden and the demo use size = "fixed" to build
+on unless [advanced] says false, as the synthetic golden and the demo do, to build
 their budgets whatever the library's size).
 
     f = min(1, samples / (LIBRARY_PER_MASTER x budgets))
 
 samples: the samples a build can place (those with a CLAP embedding, as doctor and `build
---dry-run` count them); budgets: the total of the categories a build makes (BUDGETS less
-CATEGORIES_OFF, after the categories and size knobs). A library with at least
+--dry-run` count them); budgets: the total of the categories a build makes (BUDGETS). A library with at least
 LIBRARY_PER_MASTER usable samples for each file the budgets add up to gets f = 1, and its
 build is exactly what it was before scaling existed. Below 1, per category
 (curate.category.build_taxonomy, its `scale` argument), with n its usable pool after the filters:
@@ -19,8 +18,7 @@ build is exactly what it was before scaling existed. Below 1, per category
 
 So a small pool keeps nearly all its usable files, a large one about one in LIBRARY_PER_MASTER
 or its scaled budget, whichever is more, and the master tracks the library rather than a
-fraction of a fraction of it. There's no surplus round (size = "auto") in a scaled build: the
-scaled budgets already follow the pools.
+fraction of a fraction of it.
 """
 from __future__ import annotations
 
@@ -28,14 +26,13 @@ import math
 
 
 def live_budgets() -> dict:
-    """{category: budget} for the categories a build makes (the categories knob's off ones
-    left out)."""
-    from .curate_config import BUDGETS, CATEGORIES_OFF
-    return {c: b for c, b in BUDGETS.items() if c not in CATEGORIES_OFF}
+    """{category: budget} for the categories a build makes."""
+    from .curate_config import BUDGETS
+    return dict(BUDGETS)
 
 
 def factor(samples: int | None, total: int | None = None) -> float:
-    """The library scale factor f in (0, 1]: 1.0 with LIBRARY_SCALE off (size = "fixed"), for an unknown or empty
+    """The library scale factor f in (0, 1]: 1.0 with LIBRARY_SCALE off, for an unknown or empty
     library, and for a library of at least LIBRARY_PER_MASTER x total samples (total: the
     budgets' total, by default that of every category a build makes)."""
     from .curate_config import LIBRARY_PER_MASTER, LIBRARY_SCALE
@@ -120,5 +117,5 @@ def describe(samples: int, files: float, categories: int | None = None, f: float
                 f"{round(files):,} files{cats}, fewer once near-duplicates and the categories' "
                 f"gates are taken out (it grows with the library up to the style's budgets, "
                 f"reached at {LIBRARY_PER_MASTER} usable samples a file)")
-    why = 'size = "fixed"' if not LIBRARY_SCALE else f"{samples:,} usable samples, enough for them"
+    why = 'LIBRARY_SCALE is off' if not LIBRARY_SCALE else f"{samples:,} usable samples, enough for them"
     return f"The style's budgets: about {round(files):,} files ({why})"

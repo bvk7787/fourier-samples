@@ -6356,8 +6356,7 @@
      ]
     ]
    },
-   "curate_config.LIBRARY_SCALE": false,
-   "curate_config.VENDORS": "first-folder"
+   "curate_config.LIBRARY_SCALE": false
   },
   "providers": [
    "sononym",
