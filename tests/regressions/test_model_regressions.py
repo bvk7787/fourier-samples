@@ -29,6 +29,7 @@ def test_a_build_stops_without_the_model_only_when_it_cannot_run(monkeypatch, mi
     """A build without the model stopped for samples it could never embed (a file that
     failed to load, a cloud-only placeholder). It stops only with no embeddings at all or
     prompts to encode; doctor FAILs the same cases (model_need)."""
+    from fourier.analysis.clap_features import MODEL_GET
     from fourier.cli import enrich as E
     from fourier.db import session as DS
     from fourier.packs.curate import prompts
@@ -40,7 +41,7 @@ def test_a_build_stops_without_the_model_only_when_it_cannot_run(monkeypatch, mi
         assert got is None
     else:
         assert got == (f"The CLAP model isn't downloaded, and this build needs it ({stops}): "
-                       f"the README has the command (about 600 MB, once).")
+                       f"{MODEL_GET}.")
         assert E.model_need(scanning) == stops
 
 

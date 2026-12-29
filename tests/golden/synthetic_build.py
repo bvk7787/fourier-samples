@@ -68,7 +68,7 @@ def fingerprint_changes(before: dict, after: dict) -> list[str]:
 
 
 AUDIO_FIELDS = ("out_md5", "level_db", "gain_db", "rotate_ms", "trim_ms", "phase_fix", "root_midi", "retune",
-                "root_src", "bars", "bpm_bars", "swing", "slice_clean", "slice_hits", "slice_ready")
+                "root_src", "bars", "bpm_bars", "swing", "slice_clean")
 
 
 def deps() -> dict:

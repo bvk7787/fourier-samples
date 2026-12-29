@@ -8,11 +8,11 @@ embeds the samples; curation compares them with its text prompts.
 The index is cached at ~/.fourier/clap_index.npz as a dense (N, 512) float32 matrix and
 the matching ID array.
 
-Optional dependency group [clap] (the README's install command has it; in a checkout: uv sync --extra clap)
+Optional dependency group [clap] (EXTRA_GET has the command)
   - transformers>=4.40
   - torch>=2.2
 
-Only the README's command downloads the model. Everything here
+Only the user's own command (MODEL_GET) downloads the model. Everything here
 loads it from the Hugging Face cache with the Hub offline, or stops with ClapModelMissing.
 """
 
@@ -97,13 +97,17 @@ def _quiet_transformers() -> None:
         pass
 
 
-MODEL_MISSING = ("the CLAP model isn't downloaded: the README has the command "
-                 "(about 600 MB, once)")
+# what gets the [clap] extra (torch, transformers) and the model, for the errors that need them
+EXTRA_GET = ('`uv tool install "fourier-samples[clap]"` installs it '
+             "(in a clone: `uv sync --locked --extra clap`)")
+MODEL_GET = (f"`uvx --from huggingface_hub hf download {CLAP_MODEL_ID} --revision {CLAP_REVISION}` "
+             "downloads it (about 600 MB, once)")
+MODEL_MISSING = f"the CLAP model isn't downloaded: {MODEL_GET}"
 
 
 class ClapModelMissing(RuntimeError):
-    """The pinned CLAP model isn't in the Hugging Face cache. Only the README's command downloads
-    it, so whatever needed the model stops with this one line."""
+    """The pinned CLAP model isn't in the Hugging Face cache. Only the user's own command (MODEL_GET)
+    downloads it, so whatever needed the model stops with this one line."""
 
     def __init__(self, msg: str = MODEL_MISSING):
         super().__init__(msg)
@@ -125,7 +129,7 @@ def _load_model_and_processor():
         from transformers import ClapModel, ClapProcessor  # type: ignore
     except ImportError as exc:
         raise ImportError(
-            "CLAP needs PyTorch and Transformers (the [clap] extra): the README has the command"
+            f"CLAP needs PyTorch and Transformers (the [clap] extra): {EXTRA_GET}"
         ) from exc
     _quiet_transformers()
 
@@ -135,8 +139,8 @@ def _load_model_and_processor():
         processor = ClapProcessor.from_pretrained(str(snap), local_files_only=True)
         model = ClapModel.from_pretrained(str(snap), local_files_only=True)
     except OSError as e:
-        raise OSError(f"the CLAP model in {snap} doesn't load ({e}): download it again "
-                      f"(the README has the command)") from e
+        raise OSError(f"the CLAP model in {snap} doesn't load ({e}): delete that "
+                      f"folder, then {MODEL_GET}") from e
     model.eval()
 
     # a GPU (MPS or CUDA) when available, else the CPU

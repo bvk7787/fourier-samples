@@ -40,8 +40,7 @@ paths:
 | `audio.sample_rate`, `bit_depth`, `channels` | converts to them (8-bit: TPDF-dithered, unsigned in WAV, signed in AIFF) |
 | `audio.formats` | writes WAV when the list has `wav`, else AIFF (`.aif`) |
 | `audio.max_duration_s` | cuts a longer file there, with a 5 ms fade (never a single-cycle waveform); a loop keeps the most whole bars that fit |
-| `audio.cue_sets` | gives breaks (`DRUMLOOPS`, `SLICE`) `cue ` markers on their beat grid, or at the slice points their files bring, at most this many cue sets |
-| `audio.max_slices` | leaves out of the `SLICE` set the loops whose 16th-note grid needs more slices |
+| `audio.cue_sets` | gives breaks (`DRUMLOOPS`) `cue ` markers on their beat grid, or at the slice points their files bring, at most this many cue sets |
 | `paths.card_dir`, `root` | puts the render there on the card (`fourier sync`); `root` is also the render's folder inside `<renders>/<device>` |
 | `paths.folder_depth` | 2: `CATEGORY/family/file`; 1: `CATEGORY/family__file`. `root` counts as one level, so a profile with `root` needs 2 or more |
 | `paths.files_per_folder` | continues a full folder in numbered siblings (`punchy`, `punchy-2`, ...); `null`: no limit |

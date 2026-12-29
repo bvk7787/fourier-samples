@@ -688,7 +688,8 @@ def _preflight() -> None:
     """Stop with one line when the database can't make a build: nothing scanned, or no CLAP
     embeddings (they place every sample)."""
     from sqlalchemy import text
-    from .enrich import CLAP_INSTALL, clap_extra_missing
+    from ..analysis.clap_features import EXTRA_GET
+    from .enrich import clap_extra_missing
     from ..metadata.rows import library_unscanned
     with session_scope() as s:
         n = s.execute(text("SELECT COUNT(*) FROM samples")).scalar() or 0
@@ -701,14 +702,14 @@ def _preflight() -> None:
                if not _scanned_off() else
                "nothing scanned yet: run `fourier build` without --no-scan to scan the library")
     elif not emb and clap_extra_missing():
-        msg = f"no CLAP embeddings: they need the CLAP model ({CLAP_INSTALL})"
+        msg = f"no CLAP embeddings: they need the CLAP model: {EXTRA_GET}"
     elif not emb:
         msg = ("no CLAP embeddings yet: none of the library's files could be analyzed"
                if not _scanned_off() else
                "no CLAP embeddings yet: run `fourier build` without --no-scan to analyze the library")
     else:
         return
-    console.print(msg, style="red", markup=False, highlight=False)
+    console.print(msg, style="red", markup=False, highlight=False, soft_wrap=True)
     raise SystemExit(1)
 
 
@@ -767,6 +768,7 @@ def _scan_and_analyze(ctx, out_dir=None, jobs=None) -> None:
     (enrich.model_stop); otherwise the CLAP step says which new samples go without. Each step
     runs on one worker per CPU, raised by a larger -j (jobs), at most its own cap
     (enrich._workers, WORKER_CAPS); the CLAP step on its own default."""
+    from ..analysis.clap_features import EXTRA_GET
     from .enrich import clap_extra_missing, run_analysis
     from .ingest import run_scan
     from .doctor import pending_analysis
@@ -774,9 +776,10 @@ def _scan_and_analyze(ctx, out_dir=None, jobs=None) -> None:
         from ..db.session import peek
         # --no-scan builds from what's analyzed already: only a database with CLAP embeddings
         analyzed = peek("SELECT 1 FROM sample_features WHERE clap_embedding IS NOT NULL LIMIT 1")
-        console.print("The CLAP model a build needs isn't installed: the README has the command"
+        console.print("The CLAP model a build needs isn't installed: " + EXTRA_GET
                       + (" (or build from the database as it is with --no-scan)." if analyzed
-                         else "."), style="red", markup=False, highlight=False)
+                         else "."), style="red", markup=False, highlight=False,
+                      soft_wrap=True)
         raise SystemExit(1)
     _stop_without_model()
     _stage("Scan the library")
@@ -1073,7 +1076,7 @@ def verify(master_dir, renders, keep, no_audio, no_db, quick, detail):
 
 
 def _post_build_ratings(master_dir, live_dir=None, kept=None):
-    """After a build: rebuild the sets (KITS/, SLICE/), put back the Live tags kept before the
+    """After a build: rebuild the sets (KITS/), put back the Live tags kept before the
     build replaced their folders (kept, ratings.live_tags), re-apply stored ratings as Live tags
     when Live is in use (ratings.writes_sidecars: a provider, or sidecars already in the
     master or in live_dir, the master this build replaces), print the scorecard, verify.
@@ -1574,13 +1577,13 @@ def _dry_run(cats):
                 "folders; the first build's analysis says how many are usable)"
         console.print(line + ".", highlight=False)
         size = (f"{p['total_mb']:,.0f} MB" if p["total_mb"] < 1000 else f"{p['total_mb'] / 1000:,.1f} GB")
-        console.print(f"Budgets, scaled to this library: {p['files']:,} files, about {size} with the kit "
-                      f"and slice sets (+{p['sets_share']:.0%}); "
+        console.print(f"Budgets, scaled to this library: {p['files']:,} files, about {size} with the kits "
+                      f"(+{p['sets_share']:.0%}); "
                       f"the style's own add up to {sum(r['style_budget'] for r in p['rows']):,}.",
                       highlight=False)
     else:
-        console.print(f"Budgets: {p['files']:,} files, about {p['total_mb'] / 1000:,.1f} GB with the kit and "
-                      f"slice sets (+{p['sets_share']:.0%}).", highlight=False)
+        console.print(f"Budgets: {p['files']:,} files, about {p['total_mb'] / 1000:,.1f} GB with the kits "
+                      f"(+{p['sets_share']:.0%}).", highlight=False)
     if n and not scaled:
         console.print(describe(n, p["files"]) + ".", highlight=False)
         console.print(f"This library: up to about {round(p['picks']):,} files, {p['picks_mb'] / 1000:,.1f} GB, "

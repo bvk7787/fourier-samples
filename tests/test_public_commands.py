@@ -260,7 +260,7 @@ def test_build_without_the_clap_model_stops_before_scanning(stages, monkeypatch,
     monkeypatch.setattr(E, "clap_extra_missing", lambda: True)
     r = _build(tmp_path, "--all")
     assert r.exit_code == 1 and stages == [], r.output
-    assert "the README has the command" in " ".join(r.output.split())
+    assert '`uv tool install "fourier-samples[clap]"` installs it' in " ".join(r.output.split())
 
 
 def test_build_counts_what_it_analyzes(stages, monkeypatch, tmp_path):

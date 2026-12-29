@@ -68,6 +68,9 @@ An alias runs it from any folder:
 `--locked`, uv stops when pyproject.toml and uv.lock disagree, and after a `git pull` that changes
 the lock, the next run installs what it pins.
 
+PyTorch and Transformers take about 1 GB on a Mac and about 6 GB on Linux, where the lock's PyTorch
+is the CUDA one.
+
 **Updating.** `uv tool upgrade fourier-samples`, then `fourier doctor`. With pipx,
 `pipx upgrade fourier-samples`.
 
@@ -233,14 +236,14 @@ Set F-Brk/  Set F-DnB/  Set F-Drum/  Set F-Tone/  ...        the parts bins
 
 - **The Pool** is curated for the 4 GB stick the module ships with: the profile's
   `paths.pool_categories` keep the drums, kits, breaks, stabs, pads, synths, keys, vox, FX and
-  blips (wavetables feed `F-Wave`; slices, subs, phrases, acoustic and birds stay on the other
+  blips (wavetables feed `F-Wave`; subs, phrases, acoustic and birds stay on the other
   devices), and `paths.pool_family_max` keeps 24 files a family folder, breaks aside, the ones
   rated Keep first, then each pack in turn. What a cap leaves out still feeds the bank sets.
   Files are mono, 16-bit, 44.1 kHz, folded the way every mono render
   folds (a phase-inverted file keeps one channel). The Squid holds about 11 s a channel: a loop
   over 11 s keeps the most whole bars that fit, down to a power of two (7 bars keep 4, so it
   still lines up with a 16-step pattern), anything else is cut at 11 s, both with a short
-  fade. Breaks (`DRUMLOOPS`, `SLICE`) carry markers on their beat grid from sample 0, before
+  fade. Breaks (`DRUMLOOPS`) carry markers on their beat grid from sample 0, before
   the audio as editors write them, which the Squid turns into one cue set per 8th note (every 2nd
   past 63, so an 8-bar loop gets one a beat). A break whose file brings its own slice points (cue
   markers) keeps those. So a Pool break's cue set 0 is its first 8th,
@@ -509,7 +512,7 @@ Fourier builds one style: breaks, jungle, drum and bass and acid first, house an
 Drum loops get the biggest budget, in 5-BPM folders from 85 to 180 BPM, then synths and basses.
 Trap, dubstep and future bass folders stay out of the drum loops. Melodic one-shots are tuned to
 C. Loops get up to 3 dB of limiting. Kicks, subs and near-mono files are made mono. Names are
-tidied, and every build makes `00_KITS` and `00_SLICE`. None of that is a setting.
+tidied, and every build makes `00_KITS`. None of that is a setting.
 
 ### Knobs
 

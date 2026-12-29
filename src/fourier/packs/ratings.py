@@ -406,7 +406,7 @@ def harvest(master_dir=None, store_path=None, log=print):
     for cat, cd in man.get("categories", {}).items():
         for e in cd.get("entries", []):
             by_out[os.path.join(cat, e["out"])] = (cat, e)
-    # a rating made on a set copy (KITS/, SLICE/) counts for the curated file it copies
+    # a rating made on a set copy (KITS/) counts for the curated file it copies
     for sname, sd in (man.get("sets") or {}).items():
         for e in sd.get("entries", []):
             cat, _, out = (e.get("came_from") or "").partition("/")
@@ -805,7 +805,7 @@ def apply_tags(master_dir, store_path=None, log=print):
 
 
 def _copies_of(man, srcs) -> dict:
-    """{source: [its paths in a master, kits and slices included]} for these sources."""
+    """{source: [its paths in a master, kits included]} for these sources."""
     out: dict = defaultdict(list)
     came = {}
     for cat, cd in (man.get("categories") or {}).items():
@@ -825,7 +825,7 @@ LIVE_TAGS_KEPT = "live-tags-kept"      # in the home: the sidecars no build coul
 
 
 def _key_of(man):
-    """{master path: key}: a category's file keyed by its source, a set's copy (KITS/, SLICE/)
+    """{master path: key}: a category's file keyed by its source, a set's copy (KITS/)
     by its set and the source of the file it copies."""
     srcs = {os.path.join(cat, e["out"]): e["src"] for cat, cd in man.get("categories", {}).items()
             for e in cd.get("entries", [])}
@@ -1167,7 +1167,7 @@ def _moved_to(moved: dict, src: str) -> str:
 
 
 def _shown_at(master_dir, srcs) -> list:
-    """Every path in the master that holds one of these sources: kits, slices and the review queue too."""
+    """Every path in the master that holds one of these sources: kits and the review queue too."""
     from .review import REVIEW_DIR, review_index
     queue = (review_index(master_dir) or {}).get("items") or {}
     return [rel for places in _copies_of(_manifest(master_dir), srcs).values() for rel in places] + [
@@ -1397,7 +1397,7 @@ def _short_src(src):
 
 def rateable(master_dir):
     """Every file in the master a rating can name: [{src, category, family, out, path, also,
-    short}], where path is CATEGORY/family/file.wav, also lists its copies (KITS/, SLICE/,
+    short}], where path is CATEGORY/family/file.wav, also lists its copies (KITS/,
     the review queue's _REVIEW/ links) and short is its library path."""
     man = _manifest(master_dir)
     out, by_path = [], {}

@@ -77,14 +77,14 @@ def test_synthetic_build_matches_the_golden(tmp_path):
 def test_the_synthetic_library_scaled_builds_every_category(tmp_path):
     """The scaled path end to end (synthetic_build.py --scale): the style's own budgets (about
     11,600 files) scaled to the 280-file library, so every category keeps what it has in one
-    or two folders (a folder per tempo range for the loops), kits and slices are made, and
+    or two folders (a folder per tempo range for the loops), kits are made, and
     verify passes against the recorded budgets. The golden above builds with LIBRARY_SCALE off."""
     r = run_child([sys.executable, str(ROOT / "tests" / "golden" / "synthetic_build.py"),
                    str(tmp_path / "work"), "--scale"])
     assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
     assert "synthetic --scale: factor 0.00" in r.stdout and "19 of 19 categories" in r.stdout
     man = manifests.read(tmp_path / "work" / "out" / "FourierCurated" / "manifest.json")
-    assert man["scale"]["samples"] == 280 and set(man["sets"]) == {"KITS", "SLICE"}
+    assert man["scale"]["samples"] == 280 and set(man["sets"]) == {"KITS"}
     folders = {c: len({e["family"] for e in cd["entries"]}) for c, cd in man["categories"].items()}
     assert max(folders.values()) <= 3 and sum(folders.values()) < 30, folders
     assert all(len(cd["entries"]) <= cd["budget"] <= 24 for cd in man["categories"].values())
