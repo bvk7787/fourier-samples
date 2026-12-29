@@ -588,7 +588,8 @@ one pitch (a bell, a metal hit) and keeps its own.
 A drum loop whose on-beat hits sit consistently 12-45 ms late (`ROTATE_MIN_MS`, `ROTATE_MAX_MS`)
 is rotated onto the grid, keeping its length (`rotate_ms`); fills, swung loops and loops mostly
 on the grid keep their feel. A loop or phrase that opens on 12-45 ms of silence moves to its
-first sound, by a cut when that leaves it whole beats (`trim_ms`).
+first sound, by a cut when that leaves it whole beats (`trim_ms`). A loop that is whole beats only
+without the digital silence at its end keeps that end silent, whatever the export does to its level.
 
 ## 7. Ratings
 

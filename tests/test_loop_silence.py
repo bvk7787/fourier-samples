@@ -4,6 +4,7 @@ loop's late start behind silence is rotated (or cut) onto its downbeat."""
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
 import soundfile as sf
 
 from fourier.packs.curate import audio, gate
@@ -11,6 +12,7 @@ from fourier.packs import tempo
 from fourier.packs import curate_config
 from fourier.packs import limits
 from fourier.packs import why_log
+from fourier.packs.verify.audio import whole_beats
 
 SR = 44100
 
@@ -186,3 +188,60 @@ def test_a_lead_in_on_top_of_whole_beats_is_cut(tmp_path, monkeypatch):
     frames = sf.info(str(p)).frames
     assert frames < n and tempo._whole_beats(frames / SR, 117.0, limits.NAME_TEMPO_TOL_MS)
     assert np.abs(sf.read(str(p))[0][:int(0.0008 * SR)]).max() < 0.05
+
+
+# --- a silent pad at the end -------------------------------------------------------------------
+
+def _padded(path, how):
+    """8 beats at 120 BPM and 50 ms more: zeros behind a groove with a DC offset, or dither at -95 dBFS behind a
+    quiet one."""
+    n = _late(path, 120, 8, 0.0)
+    y, end = sf.read(str(path))[0], int(0.05 * SR)
+    if how == "dc":
+        y, pad = 0.8 * y + 0.05, np.zeros(end)
+    else:
+        y, pad = 0.2 * y, 10 ** (-95 / 20) * np.where(np.arange(end) % 2, 1.0, -1.0)
+    sf.write(str(path), np.concatenate([y, pad]), SR, subtype="PCM_24")
+    return n
+
+
+@pytest.mark.parametrize("how", ["dc", "dither"])
+def test_a_silent_pad_stays_silent_through_the_export(tmp_path, how):
+    src, out = tmp_path / "Qxvwz Beat 120bpm.wav", tmp_path / "out.wav"
+    n = _padded(src, how)
+    dur = sf.info(str(src)).duration
+    assert tempo._resolve_tempo(src.name, dur, None, None, path=str(src)) == (120.0, "name")
+    y = audio._process_audio(sf.read(str(src))[0], SR, "loop", False, False, "rms")
+    sf.write(str(out), y, SR, subtype="PCM_24")
+    y = sf.read(str(out), always_2d=True)[0]
+    assert not whole_beats(y, SR, 120.0)
+    audio._silence_pad(out, src, 120.0)
+    x = sf.read(str(out), always_2d=True)[0]
+    assert whole_beats(x, SR, 120.0) and len(x) == len(y)
+    k = len(y) - round(tempo._quiet_ends(str(src))[1] * SR)
+    assert k <= n and np.array_equal(x[:k], y[:k]) and not x[k:].any()
+
+
+def test_a_pad_the_tempo_doesnt_need_left_out_is_left_alone(tmp_path):
+    src, out = tmp_path / "Qxvwz Beat.wav", tmp_path / "out.wav"
+    _padded(src, "dc")
+    y = audio._process_audio(sf.read(str(src))[0], SR, "loop", False, False, "rms")
+    sf.write(str(out), y, SR, subtype="PCM_24")
+    before = out.read_bytes()
+    dur = sf.info(str(src)).duration
+    for bpm in (None, 8 * 60 / dur, 101.0):          # no tempo; whole beats with the pad; neither way
+        audio._silence_pad(out, src, bpm)
+        assert out.read_bytes() == before
+
+
+def test_a_late_loop_with_a_silent_pad_is_cut_too(tmp_path):
+    """Rotated, its lead-in would follow the pad, which then isn't its end."""
+    p = tmp_path / "late.wav"
+    n = _late(p, 120, 8, 0.02, extra_s=0.02)
+    y = np.concatenate([sf.read(str(p))[0], np.zeros(int(0.05 * SR))])
+    y[:int(0.02 * SR)] = 2e-4                        # room tone, not digital silence
+    sf.write(str(p), y, SR, subtype="PCM_24")
+    out = audio._rotate_and_slice(p, 120.0, "/l/Acme/Qxvwz Beat 120bpm.wav")
+    assert "rotate_ms" not in out and 17 <= out["trim_ms"] <= 20
+    x = sf.read(str(p), always_2d=True)[0]
+    assert whole_beats(x, SR, 120.0) and len(x) < n + int(0.05 * SR)
