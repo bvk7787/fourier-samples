@@ -1,8 +1,8 @@
 """A build after the first starts from the last one: a pick stays, in its folder, until you ask for a change.
 
-You ask by rating a sound (a 4 or a 3 brings it in; a 2, a 1 or a Misfiled takes it out), by raising
-SLOW_LOOP_SHARE, or with FOURIER_REPICK or FOURIER_SWEEP. Only ratings newer than the last build count:
-an older one has had its say.
+You ask by rating a sound (a 4 brings it in; a 2, a 1 or a Misfiled takes it out), by raising
+SLOW_LOOP_SHARE, or with FOURIER_REPICK or FOURIER_SWEEP. A 3 teaches: it asks for nobody's place. Only a 2 or
+a 1 newer than the last build counts: an older one has had its say.
 
 By the time a category's picks are made, the steps before have weighed the whole library again, and a new
 file can have pushed out an old pick on the way. put_back undoes each such swap; old_folders then puts
@@ -16,33 +16,30 @@ from collections import Counter, defaultdict
 from .. import naming, why_log
 from ..curate_config import FAMILY_NAME_MAX, SLOW_LOOP_SHARE
 from .copies import _copies_within, _tempo_apart
-from .notes import _held, _stays
+from .notes import _held, _rating_rank, _stays, _tie
 from .sticky import _previous, _previous_folders, _previous_setting, _repicked
 
 
-def _asked(r) -> bool:
-    """Whether a new file has a claim to its place: a Keep, or one you've rated 4 or 3 since the last build."""
-    return bool(r.get("pin")) or (r.get("said") or 0) > 0
-
-
 def put_back(b) -> None:
-    """Puts back each pick of the last build that still qualifies, in place of a new file nobody asked for or in
-    an empty place. One that repeats a pick that stays doesn't come back. A category holds as many files as last
-    time, and more only as its budget grew or the last build ran out of files to fill it."""
+    """Puts back each pick of the last build that still qualifies, in place of a new file that's no Keep or in an
+    empty place. One you like (notes._held) always comes back: where Keeps took every place, one you haven't rated
+    goes for it. Another doesn't if it repeats a pick that stays. A category holds as many files as last time, and
+    more only as its budget grew, the last build ran out of files to fill it, or you like them all."""
     if not b.prev_srcs or b.category in _repicked():
         b.filled = min(b.budget, sum(len(c["_pick"]) for c in b.clusters))
         return
     places = len(b.prev_srcs) + b.budget - _previous(b.category).get("filled", b.budget)
     rec, at = b.rec, {i: c for c in b.clusters for i in c["_pick"]}
     home = {i: c for c in b.clusters for i in c["idxs"]}
-    new = {i for i in at if not rec[i].get("incumbent") and not _asked(rec[i])}
+    new = {i for i in at if not rec[i].get("incumbent") and not rec[i].get("pin")}
     slow = _slow_loops_due(b, at, new)
     new -= slow
     # (where there's no room for all of them: the ones you like, then the likeliest)
     out = sorted((i for i in home if i not in at and _stays(rec[i]) and rec[i]["clip"] == 0),
                  key=lambda i: (not _held(rec[i]), -rec[i].get("chance", 0.0), rec[i]["path"]))
     # (where a copy in another category left a place empty, it stays empty)
-    gone = set(sorted(new, key=lambda k: (rec[k].get("chance", 0.0), -(rec[k].get("even") or 0), rec[k]["path"]))[:max(0, len(at) - places)])
+    liked = lambda k: not _rating_rank(rec[k]) or _tie(rec[k]) < 0       # noqa: E731
+    gone = set(sorted(new, key=lambda k: (liked(k), rec[k].get("chance", 0.0), -(rec[k].get("even") or 0), rec[k]["path"]))[:max(0, len(at) - places)])
     for k in gone:
         at.pop(k)["_pick"].remove(k)
     new -= gone
@@ -50,16 +47,17 @@ def put_back(b) -> None:
     repeats = _repeats(b, out, at) if out else {}
     back, unseated = set(), []
     for i in out:
-        same = repeats[i] & at.keys()
+        same = repeats[i] & (new if _held(rec[i]) else at.keys())
         if same - new:
             continue
         if same:
             leave = same
         elif empty > 0:
             leave = set()
-        elif new:           # (the new file most like it: of its folder, else of its band)
-            leave = {max(new, key=lambda k: (at[k] is home[i], rec[k].get("band") == rec[i].get("band"),
-                                             rec[k].get("even") or 0, rec[k]["path"]))}
+        elif new or _held(rec[i]):      # (the file most like it: of its folder, else of its band)
+            unrated = new or {k for k in at if k not in slow and not rec[k].get("pin") and not _held(rec[k])}
+            leave = set(sorted(unrated, key=lambda k: (not liked(k), at[k] is home[i], rec[k].get("band") == rec[i].get("band"),
+                                                       -rec[k].get("chance", 0.0), rec[k].get("even") or 0, rec[k]["path"]))[-1:])
         else:
             unseated.append(rec[i]["id"])
             continue
@@ -67,6 +65,7 @@ def put_back(b) -> None:
             at.pop(k)["_pick"].remove(k)
         new -= leave
         gone |= leave
+        back -= leave
         empty += len(leave) - 1
         home[i]["_pick"].append(i)
         at[i] = home[i]

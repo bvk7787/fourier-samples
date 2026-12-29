@@ -119,11 +119,13 @@ def index_stale(session):
 _WORKER: dict = {}
 
 
-def _worker_init(db_path, homes, support, votes, opts, texts):
+def _worker_init(db_path, homes, support, votes, opts, texts, same):
     """A build worker: the database read-only beside the parent's, the homes and the prompt
-    vectors the parent computed (so a worker never runs the CLAP text encoder)."""
+    vectors the parent computed (so a worker never runs the CLAP text encoder), and the files it found to be one sound."""
     global _TEXT_VECS
-    from ...db.session import open_in_worker
+    from .. import same_sound
+    from ...db.session import db_path_in_use, open_in_worker
     open_in_worker(db_path)
+    same_sound._KNOWN.update({(str(db_path_in_use()), paths): got for (_db, paths), got in same.items()})
     _TEXT_VECS = texts
     _WORKER.update(homes=homes, support=support, votes=votes, opts=opts)

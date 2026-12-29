@@ -42,8 +42,8 @@ The package, one module per stage, leaves first. A module imports only the ones 
       kind of sound a folder names
    7. homes.py: routing, and the route it records for each sample [prompts, fetch, reach]
    8. families.py: clustering, allocation, picks [notes]
-   9. copies.py: one recording kept once [prompts, audio, families]
-  10. sticky.py: the previous build
+   9. sticky.py: the previous build
+  10. copies.py: one recording kept once [prompts, audio, families, sticky]
   11. gate.py: selection, _select_records and its steps [the modules above]
   12. taste.py: what your ratings say about unrated files [fetch, families, gate]
   13. settle.py: the previous build's picks back in their places [notes, copies, sticky]

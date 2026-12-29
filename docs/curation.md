@@ -288,8 +288,8 @@ never a set.
 The CLAP prune skips WAVES, never pairs loops more than `SAME_TEMPO_BPM` (2 BPM) apart, and in
 PIANO and ACOUSTIC removes only true copies, since a multisample's notes sit above 0.985. After
 the picks, one recording picked twice stays once, as the last build's pick (`_drop_copies`), across categories too
-(`_cross_copies`, `_dup_winner`: the earlier category in play order unless a Keep or its name
-says otherwise). Copies that leave aren't refilled.
+(`_cross_copies`, `_dup_winner`: where the last build had it, else the earlier category in play order unless a
+Keep or its name says otherwise). Copies that leave aren't refilled.
 
 ### 3.3 Families, bands and folder shaping
 
@@ -325,9 +325,10 @@ categories, VOX and PHRASES, `sources.favor`, with pins first.
 **A build starts from the last one** (`settle.py`, and `notes._stays`). A pick stays, in its folder and under its name,
 until you ask for a change:
 
-- A rating given since the last build began (`reach._said_since`). A 4 gets a place and a 3 goes ahead of unrated
-  sounds, each in place of at most one unrated pick. A 2 leaves if another sound can take its place, a 1 or a
-  Misfiled leaves. Older ratings have had their say, and still teach.
+- A new rating. A 4 gets a place, and at most one pick you haven't rated leaves for it. A 3 teaches: it takes a place
+  only where one is open, ahead of unrated sounds. A 2 leaves if another sound can take its place, a 1 or a Misfiled
+  leaves. A 2 or a 1 counts as new when the last build didn't know it (`reach._low_since`: the answer log's line number,
+  or its time where there's no log). Older ones have had their say, and still teach.
 - A rule that calls a pick wrong for its category (not its kind, a copy, broken), or a source that's gone.
   Rules that only say there are better sounds or enough of a kind (`sticky.SHARES`) turn new files away and
   leave the picks. `FOURIER_SWEEP=SYNTH:static` applies the ones you name to the picks too.
@@ -336,15 +337,22 @@ until you ask for a change:
 - A raised `SLOW_LOOP_SHARE`. The build swaps in as many slow loops as it takes, once, and the ones that left say so
   in `fourier why` and `fourier diff --record`.
 
-Two files with exactly the same audio are one sound. When you rate 4 a file with the audio of a pick, the pick stays and
-takes the Keep (`gate._keep_the_pick`), its manifest entry names your file (`same_as`), and verify compares the two.
+**A pick you rated 4 or 3, or agreed to keep, never leaves to make room** (`notes._held`). It stays beside a new Keep that is
+its near copy, plays its C or fills its set, and in a category where you like every pick, a new Keep adds a file. Nothing
+new in one category takes a pick out of another, with one exception: a sound you rate 4 where you want it leaves the place where it
+was.
+
+**Files with exactly the same samples are one sound** (`same_sound.py`), whatever their names, folders or headers. What you last
+said of one, 1 to 4, counts for all of them: a 1 or a 2 on a copy is a 1 or a 2 on the pick, and a 1 on the pick keeps its
+copies out. A 4 goes to the pick, which so keeps its place, or to the file you rated where none is picked. verify reads
+your ratings the same way.
 
 A category keeps its number of files. It grows when its budget does, or when the last build ran out of files to fill it
 (`filled` in the manifest) and the library has more now. An empty place goes to a pick that lost its own on the way, then to a new file. A new file joins the folder of the
 picks around it. A pick changes folder only when its band or tempo no longer fits the folder, and a new file
 gets a folder of its own only when no old one can take it.
 
-Sounds rated 3 are picked before the previous build's files, and ones rated 2 only when the rest
+Among new files, sounds rated 3 are picked before the others, and ones rated 2 only when the rest
 of the folder leaves places (`_stable_pick`); where room follows your ratings (below), only when the
 rest of the category does. Like a Drop, either covers its file's byte copies
 and editions (`reach._levels`). Every gate still applies to both.

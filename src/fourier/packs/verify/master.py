@@ -10,8 +10,7 @@ from pathlib import Path
 import numpy as np
 
 from ... import taxonomy
-from ...digest import md5_file, same_audio
-from ...places import library_rel
+from ...digest import md5_file
 from .. import limits, manifests, why_log
 from ..played_pitch import pc_off
 from . import FAIL, WARN, Result, judged
@@ -44,7 +43,7 @@ class Master:
         self.entries = [(c, e) for c, cd in (self.man.get("categories") or {}).items()
                         for e in cd.get("entries", [])]
         self.sets = [(s, e) for s, sd in (self.man.get("sets") or {}).items() for e in sd.get("entries", [])]
-        self.pins = ratings.keep_pins(store_path)
+        self.pins = ratings.keep_pins(store_path, {e["src"]: c for c, e in self.entries})
         self.pending = ratings.pending_keeps(self.man.get("generated"), store_path)
         self.drops = ratings.drop_set(store_path)
         self.misfiled = ratings.misfiled_map(store_path)
@@ -180,8 +179,8 @@ def check_sets(m: Master):
 
 
 def check_ratings(m: Master):
-    """No Drop (or, by the database, a byte copy of one) and no Misfiled file in the category
-    it was rated out of; every Keep in the category it was rated in, itself or as a file with exactly its audio."""
+    """No Drop (or a file with its audio: same_sound.py) and no Misfiled file in the category
+    it was rated out of; every Keep in the category it was rated in, itself or as the pick with its audio."""
     dropped = {(m.rows or {}).get(p, (None,))[0] for p in m.drops} - {None}
     leak = [f"{c}/{e['out']}" for c, e in m.entries if e["src"] in m.drops
             or (not m.kept(c, e) and (m.rows or {}).get(e["src"], (None,))[0] in dropped)]
@@ -189,9 +188,7 @@ def check_ratings(m: Master):
     yield judged("no Misfiled file in the category it was rated out of",
                  [f"{c}/{e['out']}" for c, e in m.entries if m.misfiled.get(e["src"]) == c and not m.kept(c, e)])
     held = {(e["src"], c) for c, e in m.entries}
-    twin = {(e["same_as"], c): e["src"] for c, e in m.entries if e.get("same_as")}
-    lost = {p: c for p, c in m.pins.items() if (p, c) not in held
-            and not ((library_rel(p), c) in twin and same_audio(p, twin[library_rel(p), c]))}
+    lost = {p: c for p, c in m.pins.items() if (p, c) not in held}
     # (a Keep given since this build on a sound it left out waits for the next one)
     waiting = m.pending & set(lost)
     lost = {p: c for p, c in lost.items() if p not in waiting}

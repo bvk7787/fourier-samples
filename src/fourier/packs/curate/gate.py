@@ -38,7 +38,6 @@ from ..rules import (
     is_stab, stab_named, scratch_named, drum_named_in, drum_name_wins, drum_folder_wins,
     barred_from, key_noise_named, never_here, not_drum_loop, style_excluded, fx_folder_veto, fx_transition_shaped,
     is_ir, is_preview, name_reserved, is_loop_row, longest)
-from ...digest import same_audio
 # the seconds of a file the librosa analysis reads (its onset rate is theirs)
 from ...analysis.librosa_features import _MAX_DURATION_S as ANALYSIS_SECONDS
 
@@ -47,7 +46,7 @@ from ..tempo import _bpm_named, _fold_in_range, _fold_keeps_beats, _fold_tempo, 
 from .notes import _held, _name_root_pc, _pack_key2, _rating_rank, _retune_shift, _sibling_key, _stays, _tie
 from .audio import _export_policy, _process_audio
 from .fetch import _name_override_rule, _phrase_named
-from .reach import _leans, _levels, _misfiled_index, _patch_leans, _rating_reach, _said_since
+from .reach import _leans, _levels, _low_since, _misfiled_index, _patch_leans, _rating_reach
 from .guards import (
     _chain_guard_mode, _folder_note_rms, _is_mislabeled_loop, _is_sample_chain, _loop_guard_mode,
     _note_window, _quiet_release, _window_note)
@@ -57,15 +56,13 @@ from .families import LEAN_WEIGHT, NEAR_DUP_COS, _by_rating, _spread_keep
 from .folders import folder_kind
 from .listen import _PHRASE, draw, listen, settle_bands, spoken
 from .copies import _both_liked, _content_key, _grooves_apart, _prune_near_dups, _recordings_apart
-from .sticky import _previous_families, _swept
+from .sticky import _previous_families, _previous_picks, _swept
 
 
 # the instrument categories (PIANO, ACOUSTIC) skip that prune, since a multisample's notes sit
 # above it; pairs above this are compared as audio (COPY_XCORR), and one recording under two
 # names (a pack shipped twice) drops its copy. No copy comes back to fill a minimum.
 INSTRUMENT_COPY_COS = 0.95
-# two files under this are never read to see whether they hold exactly the same audio (_keep_the_pick)
-SAME_AUDIO_COS = 0.999
 
 
 def _g(v, dv):
@@ -575,7 +572,7 @@ class _Gate:
     drops: Any = None           # paths rated Drop
     misfiled: Any = None        # rated and detected Misfiled verdicts (_misfiled_index)
     prev_here: Any = None       # the previous build's files in this category
-    same_as: Any = None         # one of those -> the file you rated 4 that is the same audio (_keep_the_pick)
+    liked_here: Any = frozenset()       # ...the ones you rated 4 or 3 or agreed to keep
     phrases_on: bool = False    # PHRASES is a category
     note_rms: Any = None        # folder -> its notes' median RMS (_quiet_release)
     soft: bool = False          # the soft-layer rule applies
@@ -584,6 +581,8 @@ class _Gate:
     rec: Any = None             # the admitted candidates (_mkrec dicts)
     seen_hash: Any = None       # byte hashes admitted (_Seen)
     seen_ck: Any = None         # content keys admitted (pack, stem, duration)
+    same: Any = None            # a file of a sound you rated -> every file with exactly its audio, and
+    seen_same: Any = None       # ...{path: id} of those admitted
     fm: Any = None              # nameable vendors' packs in the pool (may name a folder)
     held: Any = None            # loops only the CLAP gate kept out, for the floor
     agreed: Any = None          # paths you agreed to keep and haven't rated low since (_agreed_here)
@@ -721,7 +720,7 @@ def _gate_setup(g: _Gate) -> None:
         pia_anti = Tpa.mean(0); pia_anti /= np.linalg.norm(pia_anti) + 1e-9
         g.pia_anchor, g.pia_anti = pia_anchor, pia_anti
 
-    from ..ratings import agreed, keep_pins, keepers, misfiled_map
+    from ..ratings import agreed, keep_pins, keepers, misfiled_map, one_sounds
     pins = g.pins = keep_pins()
     g.agreed = agreed() & keepers()
     # a rating reaches its file's byte copies and editions (and a set-wide one its set); a
@@ -729,13 +728,12 @@ def _gate_setup(g: _Gate) -> None:
     g.reach = _rating_reach()
     g.drops = g.reach.drops
     g.misfiled = _misfiled_index(misfiled_map(), g.emb_n, g.id2row)
-    g.prev_here = set().union(*_previous_families(category).values()) \
-        if category and _previous_families(category) else set()
+    g.prev_here = _previous_picks(category) if category else set()
+    g.liked_here = g.prev_here & keepers()
     g.rec, g.seen_hash, g.seen_ck, g.fm, g.unpicked = [], _Seen(), set(), set(), []
+    g.same, g.seen_same = one_sounds(), {}
     g.held = []                  # (score margin, row, pack, rel): gated by CLAP alone (the floor)
     g.phrases_on = PHRASES_CATEGORY in CATEGORIES
-    _keep_the_pick(g)
-    rows = g.rows
     # Keeps pinned here go first, so an unpinned byte-identical or content twin can't
     # claim the dedup slot and knock the pinned file out (stable: order otherwise kept); then the
     # previous build's picks, so a new pack's copy of one is the copy
@@ -752,25 +750,6 @@ def _gate_setup(g: _Gate) -> None:
             k = _sibling_key(r.path) if pk is not None else None
             if k is not None and pk > set_peak.get(k, -1e9):
                 set_peak[k] = pk
-
-
-def _keep_the_pick(g: _Gate) -> None:
-    """A file you rated 4 with exactly the audio of a pick of the last build is that pick: the pick takes the Keep
-    and stays, and the file you rated is left out as its copy."""
-    g.same_as = {}
-    kept = [r for r in g.rows if g.pins.get(r.path) == g.category and r.path not in g.prev_here and r.id in g.id2row]
-    picks = [r for r in g.rows if r.path in g.prev_here and r.id in g.id2row] if kept else []
-    for r in kept:
-        v = g.emb_n[g.id2row[r.id]]
-        pick = next((p for p in picks if p.file_hash and p.file_hash == r.file_hash
-                     or float(g.emb_n[g.id2row[p.id]] @ v) > SAME_AUDIO_COS and same_audio(p.path, r.path)), None)
-        if pick is not None:
-            g.pins[pick.path] = g.category
-            del g.pins[r.path]
-            g.same_as[pick.path] = r.path
-            g.out(r, "twins", pick.id)
-    copies = set(g.same_as.values())
-    g.rows = [r for r in g.rows if r.path not in copies]
 
 
 def _clipped(r, category) -> bool:
@@ -1035,7 +1014,7 @@ def _kit_file_too_long(g: _Gate, r, rel, pack, cap, rest) -> None:
     p = copy.copy(g)
     p.stats, p.why, p.gate_scores, p.lift_cap = dict(g.stats), None, {}, True
     p.rec, p.held, p.kit_long, p.unpicked = [], list(g.held or ()), [], []
-    p.seen_hash, p.seen_ck, p.fm = _Seen(g.seen_hash), set(g.seen_ck), set(g.fm)
+    p.seen_hash, p.seen_ck, p.fm, p.seen_same = _Seen(g.seen_hash), set(g.seen_ck), set(g.fm), dict(g.seen_same or {})
     if rest(p, r, rel, pack):
         return
     d = _mkrec(r, pack, rel, g.category, g.support, g.id2row)
@@ -1321,7 +1300,7 @@ def _copy_of_seen(g: _Gate, r, pack) -> bool:
     """A file you listed as never to pick is out here, where every file on its way into the pool passes. A
     byte copy or content twin of a row already in the pool is out; otherwise the row's
     hash and content key are marked seen (and its pack, if a nameable vendor's). A file rated
-    Keep here is never out as a copy: two Keeps on one recording both stay."""
+    Keep here is never out as a copy, nor is a pick of the last build you like: two on one recording both stay."""
     stats, seen_hash, seen_ck = g.stats, g.seen_hash, g.seen_ck
     if _not_to_pick(g, r):              # (past every gate: it would have joined the pool here)
         stats["never_pick"] = stats.get("never_pick", 0) + 1
@@ -1329,9 +1308,14 @@ def _copy_of_seen(g: _Gate, r, pack) -> bool:
             g.unpicked.append(dict(path=r.path, fhash=r.file_hash, dur=r.duration_s))
         g.out(r, "never_pick")
         return True
-    kept = g.category is not None and (g.pins or {}).get(r.path) == g.category
+    kept = g.category is not None and (g.pins or {}).get(r.path) == g.category or r.path in g.liked_here
     if r.file_hash and r.file_hash in seen_hash and not kept:
         _twin(r, seen_hash, stats, g.out)
+        return True
+    same = [g.seen_same[p] for p in (g.same or {}).get(r.path, ()) if p in g.seen_same]
+    if same and not kept:               # (the last build's pick went before it: _gate_setup)
+        stats["twins"] += 1
+        g.out(r, "twins", same[0])
         return True
     ck = _content_key(pack, r.filename, r.duration_s)
     if ck in seen_ck and not kept:
@@ -1339,6 +1323,8 @@ def _copy_of_seen(g: _Gate, r, pack) -> bool:
         g.out(r, "twins")
         return True
     seen_ck.add(ck)
+    if g.same and r.path in g.same:
+        g.seen_same[r.path] = r.id
     if r.file_hash:
         seen_hash.add(r.file_hash, r.id)
     if is_nameable_vendor(r.rel_path, r.path):
@@ -1365,7 +1351,7 @@ def _settle_pool(g: _Gate) -> None:
     _prev = _previous_families(category) if category else {}
     _prev_fam = {src: fam for fam, srcs in _prev.items() for src in srcs}
     from ..ratings import agreed, leans, liked_sources
-    level, lean, said = _levels(), _leans(), _said_since(category)
+    level, lean, low = _levels(), _leans(), _low_since(category)
     heard, kept = {*leans(), *liked_sources()}, agreed()
     for d in rec:
         d["lean"] = lean(d["path"], d.get("fhash"), d.get("dur")) if lean else None
@@ -1373,9 +1359,8 @@ def _settle_pool(g: _Gate) -> None:
         d["heard"] = d["path"] in heard             # (rated itself: a rating reaches a file's editions too)
         d["agreed"] = d["path"] in kept
         d["incumbent"] = d["path"] in _prev_fam
-        d["said"] = said(d["path"], d.get("fhash"), d.get("dur")) if said else None
+        d["low"] = bool(low and low(d["path"], d.get("fhash"), d.get("dur")))
         d["prev_family"] = _prev_fam.get(d["path"])
-        d["same_as"] = (g.same_as or {}).get(d["path"])
     for d in g.unpicked or ():        # (a file on your list of those not to pick still says what you like)
         d.update(lean=lean(d["path"], d["fhash"], d["dur"]) if lean else None,
                  level=level(d["path"], d["fhash"], d["dur"]) if level else None)

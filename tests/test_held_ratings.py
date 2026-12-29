@@ -94,10 +94,6 @@ def test_the_loops_you_rated_or_agreed_to_stay_within_the_budget_and_a_rebuild_m
 
 
 def test_a_folders_places_go_to_the_rated_picks_before_the_others():
-    rec = [dict(incumbent=True, clip=0) for _ in range(30)] + [dict(LIKED, clip=0) for _ in range(30)] + [dict(clip=0) for _ in range(60)]
-    folders = [dict(idxs=list(range(a, b))) for a, b in ((0, 30), (30, 60), (60, 120))]
-    got = families._allocs_for_incumbents([20, 20, 20], folders, rec, [30, 30, 60], 15, 120)
-    assert got == [15, 30, 15] and sum(got) == 60
     assert families._divide_range(13, [20, 20], [12, 0], [0, 0], 6, 30, [12, 0]) == [7, 6]        # within the range's share
     assert families._divide_range(20, [20, 20], [16, 12], [0, 0], 6, 30, [0, 12]) == [8, 12]
 
@@ -105,6 +101,8 @@ def test_a_folders_places_go_to_the_rated_picks_before_the_others():
 def test_a_sets_places_go_to_the_rated_notes_before_the_others():
     rec = [dict(path=f"/l/Acme/Qzv/Zorbl {n}3.wav", tune=t, name_pc=None, incumbent=True, **(dict(heard=True, lean=1) if n in "DEF" else {})) for n, t in zip("CDEFG", (60, 62, 64, 65, 67))]
     assert {rec[i]["path"][-6] for i in families._cap_siblings(range(5), rec, 3)} == set("DEF")
+    keep = dict(path="/l/Acme/Qzv/Zorbl B3.wav", tune=71, name_pc=None, pin=True)                      # (nor for a new Keep)
+    assert {([*rec, keep])[i]["path"][-6] for i in families._cap_siblings(range(6), [*rec, keep], 3)} == set("DEFB")
     rec.append(dict(path="/l/Acme/Qzv/Zorbl A3.wav", tune=69, name_pc=None, level="fine"))             # (and with a 2 in the set)
     assert {rec[i]["path"][-6] for i in families._cap_siblings(range(6), rec, 3)} == set("DEF")
 
@@ -126,7 +124,7 @@ def test_two_takes_you_like_both_stay_however_alike(tmp_path):
     assert left() == [0, 1]                                 # (c is a's recording)
     for how in (dict(heard=True, lean=1), dict(level="good"), dict(pin=True)):
         assert left(agreed=False, **how) == [0, 1]
-    assert left(agreed=False) == [0] and left(agreed=False, lean=1) == [1]            # (a lean alone is another file's rating: one stays)
+    assert left(agreed=False) == [0] and left(agreed=False, lean=1) == [0]            # (a lean alone is another file's rating: the one you agreed to stays)
     assert left(level="fine") == [0] and left(lean=-1) == [0]
 
 

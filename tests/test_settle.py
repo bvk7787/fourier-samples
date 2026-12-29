@@ -12,8 +12,8 @@ from test_cloud_only import _cloud, _kicks
 
 
 class Kicks:
-    """Builds of KICKS over 300 made-up files. The gate is stubbed: `said` is what you've rated since the last
-    build ("keep", "fine" or "drop"), `gone` the files no longer there or barred by a rule."""
+    """Builds of KICKS over 300 made-up files. The gate is stubbed: `said` is what you've rated
+    ("keep", "good", "fine" or "drop"), `gone` the files no longer there or barred by a rule."""
 
     def __init__(self, mp, tmp_path):
         self.paths, _ = _kicks(mp, tmp_path, n=300)
@@ -26,8 +26,8 @@ class Kicks:
         def marked(*a, **k):
             rec, fm, stats = pool(*a, **k)
             was, say = set().union(set(), *sticky._previous_families("KICKS").values()), self.said.get
-            return [dict(r, incumbent=r["path"] in was, pin=say(r["path"]) == "keep", level="fine" if say(r["path"]) == "fine" else None,
-                         said={"keep": 1, "fine": -1}.get(say(r["path"])))
+            return [dict(r, incumbent=r["path"] in was, pin=say(r["path"]) == "keep", low=say(r["path"]) == "fine",
+                         level=say(r["path"]) if say(r["path"]) in ("good", "fine") else None)
                     for r in rec if r["path"] not in self.gone and say(r["path"]) != "drop"], fm, stats
         mp.setattr(category, "_select_records", marked)
 
@@ -87,6 +87,39 @@ def test_one_new_file_comes_in_for_one_that_left(kicks):
     left, came = change(first, second)
     assert left == kicks.gone and len(came) == 1
     kicks.gone = set()                          # (it's back: its place is taken)
+    assert change(second, kicks.build(second)) == (set(), set())
+
+
+@pytest.mark.acceptance("A29")
+def test_a_new_3_takes_an_open_place_and_nobody_elses(kicks):
+    first = kicks.build()
+    others = sorted(set(kicks.paths) - set(folders(first)))
+    kicks.said = dict.fromkeys(others[:10], "good")
+    assert change(first, kicks.build(first)) == (set(), set())
+    kicks.gone = set(sorted(folders(first))[:3])
+    left, came = change(first, kicks.build(first))
+    assert left == kicks.gone and len(came) == 3 and came <= set(others[:10])
+
+
+@pytest.mark.acceptance("A29")
+@pytest.mark.parametrize("n", [1, 6, 12, 40])
+def test_a_4_never_takes_the_place_of_a_3(kicks, n):
+    first = kicks.build()
+    others = sorted(set(kicks.paths) - set(folders(first)))
+    for folder in sorted(set(folders(first).values())):
+        threes = {s for s, f in folders(first).items() if f == folder}
+        kicks.said = {**dict.fromkeys(threes, "good"), **dict.fromkeys(others[:n], "keep")}
+        left, came = change(first, kicks.build(first))
+        assert came == set(others[:n]) and len(left) == n and not left & threes
+
+
+@pytest.mark.acceptance("A29")
+def test_a_category_of_nothing_but_3s_grows_for_a_4(kicks):
+    first = kicks.build()
+    others = sorted(set(kicks.paths) - set(folders(first)))
+    kicks.said = {**dict.fromkeys(folders(first), "good"), **dict.fromkeys(others[:2], "keep")}
+    second = kicks.build(first)
+    assert change(first, second) == (set(), set(others[:2]))
     assert change(second, kicks.build(second)) == (set(), set())
 
 
@@ -178,7 +211,7 @@ def test_a_pick_stays_over_a_better_copy_and_one_you_like_stays_beside_a_keep(mo
     pick, long = dict(id=1, path="/l/a.wav", incumbent=True), dict(id=2, path="/l/long.wav")
     assert copies._copy_keepers([0, 1], [pick, long]) == {0}
     assert copies._copy_keepers([0, 1], [dict(pick, incumbent=False), long]) == {1}
-    assert copies._copy_keepers([0, 1], [pick, dict(long, said=1, level="good", heard=True)]) == {1}
+    assert copies._copy_keepers([0, 1], [pick, dict(long, level="good", heard=True)]) == {0}         # (a 3 asks for no place)
     assert copies._copy_keepers([0, 1], [pick, dict(long, pin=True)]) == {1}
     assert copies._copy_keepers([0, 1], [dict(pick, level="good", heard=True), dict(long, pin=True)]) == {0, 1}
 
@@ -187,25 +220,39 @@ def test_only_what_you_rated_since_the_last_build_is_news(monkeypatch, tmp_path)
     from fourier.packs import ratings
     rated = lambda v, day: dict(verdict=v, category="KICKS", rated_at=f"2026-01-{day}T10:00:00+00:00")       # noqa: E731
     store = str(tmp_path / "ratings.json")
-    ratings.save_store({"ratings": {"/l/old.wav": rated("good", "01"), "/l/new.wav": rated("good", "03"), "/l/low.wav": rated("fine", "03"),
+    ratings.save_store({"ratings": {"/l/old.wav": rated("fine", "01"), "/l/new.wav": rated("good", "03"), "/l/low.wav": rated("fine", "03"),
                                     "/l/kind.wav": rated("misfiled", "03")},
-                        "taught": {"/l/taught.wav": dict(stars=4, category="KICKS", rated_at="2026-01-03T10:00:00+00:00")}}, store)
+                        "taught": {"/l/taught.wav": dict(stars=2, category="KICKS", rated_at="2026-01-03T10:00:00+00:00")}}, store)
     doc = {"generated": "2026-01-04T00:00:00Z", "categories": {"KICKS": {"began": "2026-01-02T00:00:00Z", "entries": []}}}
     monkeypatch.setitem(sticky._PREV_FAMS, "doc", doc)
-    said = reach._said_since("KICKS", store)
-    assert [said(f"/l/{n}.wav") for n in ("old", "new", "low", "kind", "taught")] == [None, 1, -1, None, 1]
-    assert reach._said_since("SNARES", store) is None             # (no start of its own: the build's end)
+    low = reach._low_since("KICKS", store)
+    assert [low(f"/l/{n}.wav") for n in ("old", "new", "low", "kind", "taught")] == [None, None, True, None, True]
+    assert reach._low_since("SNARES", store) is None             # (no start of its own: the build's end)
     monkeypatch.setitem(sticky._PREV_FAMS, "doc", None)
-    assert reach._said_since("KICKS", store) is None
+    assert reach._low_since("KICKS", store) is None
+
+
+def test_an_answer_the_last_build_didnt_know_is_news_whenever_you_gave_it(monkeypatch, tmp_path):
+    """The answer log numbers its lines, and one can come in after a build with an earlier time on it."""
+    from fourier.packs import ratings
+    fine = lambda n, day: dict(verdict="fine", category="KICKS", n=n, rated_at=f"2026-01-{day}T10:00:00+00:00")       # noqa: E731
+    store = str(tmp_path / "ratings.json")
+    ratings.save_store({"ratings": {"/l/known.wav": fine(7, "03"), "/l/late.wav": fine(8, "01")}}, store)
+    doc = {"categories": {"KICKS": {"began": "2026-01-02T00:00:00Z", "knew": 7, "entries": []}}}
+    monkeypatch.setitem(sticky._PREV_FAMS, "doc", doc)
+    low = reach._low_since("KICKS", store)
+    assert low("/l/late.wav") and not low("/l/known.wav") and reach._knows(store) == 8
+    ratings.save_store({"ratings": {"/l/a.wav": {k: v for k, v in fine(0, "03").items() if k != "n"}}}, store)
+    assert reach._low_since("KICKS", store)("/l/a.wav") and reach._knows(store) is None         # (a store without a log: by its time)
 
 
 def test_a_2_since_the_last_build_has_to_win_its_place_again():
-    assert notes._stays(dict(incumbent=True, lean=-1)) and not notes._stays(dict(incumbent=True, lean=-1, said=-1)) and not notes._stays(dict(said=1))
+    assert notes._stays(dict(incumbent=True, lean=-1)) and not notes._stays(dict(incumbent=True, lean=-1, low=True)) and not notes._stays(dict(level="good"))
 
 
 def test_a_share_rule_touches_an_old_pick_only_in_a_sweep(monkeypatch):
     from fourier.packs.curate import gate, listen
-    rec = [dict(id=i, path=f"/l/{i}.wav", incumbent=i < 2, said=-1 if i == 1 else None) for i in range(4)]
+    rec = [dict(id=i, path=f"/l/{i}.wav", incumbent=i < 2, low=i == 1) for i in range(4)]
 
     def left(rule):
         g = SimpleNamespace(category="SYNTH", rec=list(rec), stats={}, why={})
@@ -229,25 +276,46 @@ def test_a_repicked_category_is_refoldered(kicks, monkeypatch):
     assert Counter(folders(kicks.build([dict(e, family="old") for e in first])).values())["old"] == 0
 
 
-def test_a_keep_on_the_same_audio_as_a_pick_goes_to_the_pick(monkeypatch, tmp_path):
-    """Whichever copy you rate, it's one sound: the pick stays, and the copy you rated stays out."""
-    import soundfile as sf
-    from fourier.packs import ratings
+def test_a_pick_you_like_is_never_the_copy_the_note_or_the_take_that_goes():
+    """Beside a new Keep it repeats, a pick you rated 3 stays: in the pool, on its C and as a round robin."""
+    v = np.ones((2, 4), dtype=np.float32) / 2
+    three = dict(id=1, row=0, path="/l/Zorbl C2.wav", qual=0.5, incumbent=True, level="good")
+    keep = dict(id=2, row=1, path="/l/Zorbl D2.wav", qual=0.5, pin=True)
+    assert len(copies._prune_near_dups([three, keep], v, 0.9)[0]) == 2
+    assert [d["id"] for d in copies._prune_near_dups([dict(three, level=None), keep], v, 0.9)[0]] == [2]
+    takes = [dict(three, path="/l/Zorbl C2 rr1.wav"), dict(keep, path="/l/Zorbl C2 rr2.wav")]
+    assert notes._one_per_round_robin([[0, 1]], takes) == ([[0, 1]], 0)
+    assert notes._one_per_round_robin([[0, 1]], [dict(takes[0], level=None), takes[1]])[1] == 1
+
+
+def test_a_pick_you_like_is_no_twin_of_a_keep(monkeypatch):
     from fourier.packs.curate import gate
-    from fourier.packs.curate_config import CATEGORIES
-    from test_curate import _row
-    paths = [str(tmp_path / "SampleLibrary" / "Acme" / f"Pack{i}" / f"Zorbl Snare {i}.wav") for i in range(4)]
-    rng = np.random.default_rng(0)
-    sounds = [rng.normal(0, 0.1, 4000) for _ in range(3)]
-    for p, y, form in zip(paths, [sounds[0], sounds[1], sounds[0], sounds[2]], ("WAV", "WAV", "WAVEX", "WAV")):       # (2 is 0 in another wrapper)
-        (tmp_path / p).parent.mkdir(parents=True)
-        sf.write(p, y, 44100, subtype="PCM_24", format=form)
-    emb = np.eye(4, 8, dtype=np.float32)[[0, 1, 0, 3]]
-    rows = [_row(id=i, filename=f"Zorbl Snare {i}.wav", path=p, file_hash=f"h{i}", duration_s=0.4, rel_path=p.split("/SampleLibrary/")[1]) for i, p in enumerate(paths)]
-    monkeypatch.setitem(sticky._PREV_FAMS, "doc", {"categories": {"SNARES": {"entries": [dict(family="f", src=p) for p in paths[:2]]}}})
+    g = gate._Gate(*[None] * 5, "SNARES", *[None] * 10)
+    g.pins, g.stats, g.seen_hash, g.seen_ck, g.fm, g.unpicked = {"/l/b/Zorbl.wav": "SNARES"}, dict(twins=0), gate._Seen(), set(), set(), []
+    row = lambda i, d: SimpleNamespace(id=i, path=f"/l/{d}/Zorbl.wav", rel_path=f"Acme/P/{d}/Zorbl.wav", filename="Zorbl.wav", file_hash=f"h{i}", duration_s=1.0)       # noqa: E731
+    monkeypatch.setattr(gate, "_not_to_pick", lambda g, r: False)
+    g.liked_here = {"/l/a/Zorbl.wav"}
+    assert [gate._copy_of_seen(g, row(i, d), "P") for i, d in enumerate("bac")] == [False, False, True]
+
+
+def _across(monkeypatch, sitting, liked=()):
+    """The previous build's picks, {category: sources}, for the passes across categories."""
+    monkeypatch.setitem(sticky._PREV_FAMS, "doc", {"categories": {c: {"entries": [dict(family="f", src=s) for s in some]} for c, some in sitting.items()}})
     monkeypatch.setitem(sticky._PREV_FAMS, "moves", {})
-    monkeypatch.setattr(ratings, "keep_pins", lambda *a: {paths[2]: "SNARES", paths[3]: "SNARES"})
-    why: dict = {}
-    rec, _fm, _st = gate._select_records(rows, CATEGORIES["SNARES"], emb, {i: i for i in range(4)}, category="SNARES", why=why)
-    assert {d["path"]: (bool(d.get("pin")), d["same_as"]) for d in rec} \
-        == {paths[0]: (True, paths[2]), paths[1]: (False, None), paths[3]: (True, None)} and why["twins"] == {2: 0}
+    monkeypatch.setattr("fourier.packs.ratings.keepers", lambda *a: set(liked))
+
+
+@pytest.mark.acceptance("A41")
+def test_nothing_new_in_one_category_takes_a_pick_out_of_another(monkeypatch):
+    from fourier.packs.curate import parallel
+    _across(monkeypatch, {"PERC": ["/l/old.wav"], "SNARES": ["/l/two.wav"]}, liked=["/l/new.wav"])
+    monkeypatch.setattr(copies, "_copy_vectors", lambda s: {})
+    monkeypatch.setattr(copies, "_cross_copy_pairs", lambda m, v: [(0, 1)])
+    made = lambda new="a", old="b": [("KICKS", {}, [dict(src="/l/new.wav", out_md5=new)]), ("PERC", {}, [dict(src="/l/old.wav", out_md5=old)])]     # noqa: E731
+    assert copies._cross_copies(made())[0] == {"KICKS": {"/l/new.wav": ("PERC", "/l/old.wav")}}       # (even one you rated 3)
+    pins = {"/l/new.wav": "KICKS"}
+    assert copies._cross_copies(made(), pins=pins)[0] == {}                                          # both stay
+    assert copies._cross_copies(made("a", "a"), pins=pins)[0] == {"PERC": {"/l/old.wav": ("KICKS", "/l/new.wav")}}     # one sound, which you want in KICKS
+    # one file that two categories want
+    assert parallel._dup_winner("/l/two.wav", ["KICKS", "SNARES"]) == "SNARES" and parallel._dup_winner("/l/x.wav", ["KICKS", "SNARES"]) == "KICKS"
+    assert parallel._dup_winner("/l/two.wav", ["KICKS", "SNARES"], {"/l/two.wav": "KICKS"}) == "KICKS"

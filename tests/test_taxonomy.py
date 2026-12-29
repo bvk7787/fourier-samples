@@ -1195,14 +1195,6 @@ def test_spread_caps_keep_incumbents():
     assert [d["id"] for d in kept] == [0] and n == 1
 
 
-def test_allocations_follow_incumbents_within_a_band():
-    rec = [dict(clip=0, incumbent=i < 30) for i in range(100)]
-    clusters = [dict(idxs=list(range(0, 40)), band="a"), dict(idxs=list(range(40, 100)), band="a"),
-                dict(idxs=[], band="b")]
-    out = families._allocs_for_incumbents([20, 30, 5], clusters, rec, [40, 60, 0], 5, 120)
-    assert out == [30, 20, 5] and sum(out) == 55              # band totals kept
-
-
 def test_cluster_starts_from_previous_folders():
     rng = np.random.default_rng(3)
     P = np.vstack([rng.normal(0, .3, (40, 3)) + 6 * np.eye(3)[c] for c in range(3)])

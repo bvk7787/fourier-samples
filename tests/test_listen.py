@@ -586,9 +586,9 @@ def test_an_earlier_pick_rated_two_has_to_win_its_place_again():
     P = np.array([[0.0], [0.02], [0.04]])
     rec = [dict(path=f"/l/{i}", clip=0, sup=1, qual=0.5, fav=0, incumbent=i == 0) for i in range(3)]
     assert F._stable_pick(range(3), 1, rec, P) == [0]
-    rec[0].update(lean=-1, said=-1)
+    rec[0].update(lean=-1, low=True)
     assert F._stable_pick(range(3), 1, rec, P) == [1]
-    rec[0]["said"] = None                                          # rated before the last build, which took it all the same
+    rec[0]["low"] = False                                          # rated before the last build, which took it all the same
     assert F._stable_pick(range(3), 1, rec, P) == [0]
 
 
