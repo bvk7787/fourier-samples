@@ -859,7 +859,14 @@ def why(query, master_dir, rules, limit, detail):
 @main.command("diff", short_help="Show what changed between two builds.")
 @click.argument("old", required=False)
 @click.argument("new", required=False)
-def diff(old, new):
+@click.option("--record", is_flag=True, help="Give each sound that changed one reason, and fail when too many had none.")
+@click.option("--summary", is_flag=True, help="Count what changed by category, for builds far apart.")
+@click.option("--decisions", type=click.Path(exists=True, dir_okay=False),
+              help="What you decided, for --record: a date, what (in, out, rename, larger, smaller), a category, "
+                   "a path or folder, and why, tab-separated, one a line.")
+@click.option("--out", "out_path", type=click.Path(dir_okay=False), help="Write --record's rows here too, tab-separated.")
+@click.option("--most-back", type=click.IntRange(0), default=None, help="The most a category may have to put back (default 5).")
+def diff(old, new, record, summary, decisions, out_path, most_back):
     """What changed between two builds: folders renamed / new / gone, files added,
     removed or moved. OLD and NEW are master folders, manifest files or archived build
     stamps ($FOURIER_HOME/builds); defaults: the previous archived build vs your current master.
@@ -867,6 +874,10 @@ def diff(old, new):
     \b
       fourier diff
       fourier diff ~/Music/FourierCurated.prev ~/Music/FourierCurated
+      fourier diff OLD NEW --record --decisions decisions.tsv
+
+    --record says why each sound came or left: you rated, held or decided it, it was misfiled, broken or a
+    copy, or it fills a gap. The rest left as a side effect, and it lists them to put back.
     """
     from ..packs.builddiff import archived, diff_manifests, format_diff, load_manifest
     from ..packs.ratings import live_master_dir
@@ -877,8 +888,88 @@ def diff(old, new):
             console.print("[red]need OLD: fewer than two archived builds[/red]")
             raise SystemExit(1)
         old = str(arch[-2])
+    if record and summary:
+        raise click.UsageError("--record or --summary, not both")
+    if (decisions or out_path or most_back is not None) and not record:
+        raise click.UsageError("--decisions, --out and --most-back go with --record")
+    if record or summary:
+        raise SystemExit(_change_record(load_manifest(old), load_manifest(new), new, summary, decisions, out_path, most_back))
     console.print(format_diff(diff_manifests(load_manifest(old), load_manifest(new))),
                   markup=False, highlight=False)
+
+
+def _change_record(old, new, new_dir, summary, decisions, out_path, most) -> int:
+    """`fourier diff --record` or `--summary`: prints it, and returns 1 when a category has too many to put back."""
+    from sqlalchemy import select
+
+    from ..db.models import Sample
+    from ..db.session import read_only
+    from ..packs import changes, why_log
+    from ..packs.ratings import load_store
+    try:
+        said = changes.Said(load_store(), changes.read_decisions(decisions) if decisions else None, new.get("generated"))
+    except (OSError, ValueError) as e:
+        console.print(str(e), style="red", markup=False, highlight=False)
+        return 1
+    if summary:
+        console.print(changes.summary(old, new, said), markup=False, highlight=False, soft_wrap=True)
+        return 0
+    most, docs, ids, paths = changes.MAX_BACK if most is None else most, {}, {}, {}
+    # (the reasons are the last build's that finished here: another's would explain nothing)
+    logged = why_log.read_routes(new_dir) is not None
+    if not logged:
+        console.print("No reasons on record from this build, so nothing left for one the build gave.", markup=False, highlight=False)
+    if read_only():                     # (without a library that opens as it is, a gone file can't be told from any other)
+        with session_scope() as session:
+            srcs = sorted({e["src"] for m in (old, new) for c in m["categories"].values() for e in c.get("entries", ())})
+            for i in range(0, len(srcs), 900):
+                ids.update({p: s for s, p in session.execute(select(Sample.id, Sample.path).where(Sample.path.in_(srcs[i:i + 900])))})
+            paths.update({s: p for p, s in ids.items()})
+
+    def src_of(detail):
+        """The source a reason's detail names: a sample id, a path, or a list that ends in one."""
+        d = detail[-1] if isinstance(detail, (list, tuple)) and detail else detail
+        return paths.get(d) if isinstance(d, int) else d if isinstance(d, str) and os.path.isabs(d) else None
+
+    def left_why(cat, src):
+        if logged and cat not in docs:
+            docs[cat] = why_log.read(new_dir, cat) or {}
+        got = why_log.prev_reason(docs[cat], src) if logged else None       # (it knows where a renamed folder's files went)
+        if got is None and logged and src in ids:
+            got = why_log.reason_for(docs[cat], ids[src])
+        if got is None and ids and src not in ids and not os.path.exists(src) and not elsewhere(src):
+            got = "missing", None
+        return got
+
+    def elsewhere(src):
+        """Whether the library has a file of that name, which a renamed folder's would."""
+        with session_scope() as session:
+            return session.execute(select(Sample.id).where(Sample.filename == os.path.basename(src)).limit(1)).first() is not None
+    rec = changes.record(old, new, said, left_why, _clap_of(ids) if ids else None, src_of)
+    console.print(changes.format_record(rec, old, new, most), markup=False, highlight=False, soft_wrap=True)
+    if out_path:
+        changes.write_rows(rec, out_path)
+    return 1 if changes.failures(rec, most) else 0
+
+
+def _clap_of(ids):
+    """{path: its unit CLAP vector} for a set of paths with one, or None without an index."""
+    import numpy as np
+
+    from ..paths import home_path
+    try:                                # (the copies a build made; loading the index any other way writes them)
+        got, emb = (np.load(home_path(f"clap_index.{k}.npy"), mmap_mode="r") for k in ("ids", "emb"))
+    except (OSError, ValueError):
+        return None
+    if len(got) != len(emb):
+        return None
+    row = {int(s): i for i, s in enumerate(got)}
+
+    def vectors(srcs):
+        have = sorted((s for s in srcs if ids.get(s) in row), key=lambda s: row[ids[s]])
+        X = np.asarray(emb[[row[ids[s]] for s in have]], dtype=np.float32) if have else np.zeros((0, 1))
+        return dict(zip(have, X / (np.linalg.norm(X, axis=1, keepdims=True) + 1e-9)))
+    return vectors
 
 
 
