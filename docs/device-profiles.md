@@ -5,48 +5,14 @@ so **every value cites a page of the device's manual or says it's a convention o
 `{value: 127, cite: path-length}` points at a quote and page in the profile's `citations:`, and
 `{value: 128, status: convention}` or `status: unverified` says nobody has cited it. The loader
 refuses a value without one of these. `digitakt_2`, `m8_tracker`,
-`squid_salmple` and `samples_ii` are cited;
-`generic_sd_card` and `generic_folder` render a usable library with no limits claimed.
+`squid_salmple` and `samples_ii` are cited.
 
 The maintainer keeps the manuals and checks device facts in a separate tool, outside this
 repository. When the manual PDFs are present, `FOURIER_MANUALS_DIR` lets
 `tests/test_device_citations.py` check that every quote is on its cited page; without them it
 skips that check.
 
-## Making your own device
-
-Copy the package profile closest to your device into `~/.config/fourier/devices/<id>.yaml`:
-`generic_sd_card.yaml` for a sampler that reads an SD card, `generic_folder.yaml` for one you
-copy files to yourself. Change its `id`, `name` and `description`, and set what it takes:
-
-- `load`: `card-sync` (an SD card or drive that `fourier sync` copies to), `transfer` (its
-  maker's app, which never overwrites a file) or `copy` (you copy the render yourself);
-- `audio`: sample rate (44.1 or 48 kHz), bit depth (16, 24, or 8 if it takes 8-bit files),
-  mono or stereo, WAV or AIFF, and the longest file it takes;
-- `paths`: the folder on the card, folder levels (2 for `CATEGORY/family`, or 1 for `CATEGORY`
-  with the family in the file name), the most files in one folder, the longest file path and
-  file or folder name, and whether its screen shows only plain-ASCII names;
-- `storage_mb`: its storage.
-
-The copy may not have the limit keys yet. Add the ones your device has, each written as
-`{value: N, status: unverified}`: `paths.max_path_length`, `paths.max_name_length`,
-`audio.max_duration_s` and `storage_mb`. Use the manual's numbers, and leave out a limit you
-don't know. Then:
-
-```bash
-fourier devices show my_sampler     # each value and where it comes from
-fourier render my_sampler           # the master, converted for it
-```
-
-Add it to `devices = [...]` in `fourier.toml` so builds size the master's names for its path
-limit.
-
-**Path limits.** Take the card folder, the longest category folder (`08_DRUMLOOPS/`), ".wav" and
-a "_2" off the path limit. What's left must give the family folder and the file name at least 12
-characters each, and a name limit must be 14 or more. `fourier doctor` FAILs a profile whose
-limit is too tight and says the least that works; a build stops on it.
-
-### Where profiles come from
+## Where profiles come from
 
 - The package's profiles load first (`fourier devices show <id>` prints each one's file, and
   they're [on GitHub](https://github.com/bvk7787/fourier-samples/tree/main/config/devices)),
@@ -60,14 +26,14 @@ limit is too tight and says the least that works; a build stops on it.
   `audio` and `citations` merge key by key:
 
 ```yaml
-id: my_card_device
-name: My card device, 64 files a folder
-extends: generic_sd_card
+id: m8_tracker
+override: true
+extends: m8_tracker
 paths:
-  files_per_folder: {value: 64, status: unverified}
+  card_dir: {value: /Samples/My-Set, status: convention}
 ```
 
-### What a render does with each value
+## What a render does with each value
 
 | Key | A render |
 |-----|----------|

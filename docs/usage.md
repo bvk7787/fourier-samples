@@ -159,8 +159,6 @@ last sync wrote it isn't read again.
 | Dirtywave M8 | `m8_tracker`: `/Samples/Fourier/NN_CATEGORY/family`, 44.1 kHz / 16-bit, paths under 128 characters |
 | SoundForce Samples II | `samples_ii`: one folder a kit from your recipe ([below](#samples-ii-kits)), 44.1 kHz / 16-bit mono |
 | ALM Squid Salmple | `squid_salmple`: `/ALM022/Pool/Fourier/NN_CATEGORY/family` and ten bank sets, 44.1 kHz / 16-bit mono, 11 s at most |
-| Another sampler that reads WAV from an SD card | `generic_sd_card`: 44.1 kHz / 16-bit, 128 files a folder, plain-ASCII names; unverified |
-| A DAW or a folder you copy yourself | `generic_folder`: 44.1 kHz / 24-bit, no limits |
 
 Every value in a profile cites the device's manual or says it's a convention or unverified.
 
@@ -448,22 +446,6 @@ frozen: my-scenes/v1
   `<renders>/m8_tracker-sets` onto the M8's card.
 - `fourier sets list` shows your sets, and `fourier sets check` checks every sound's hash. Back up
   `~/.fourier/sets`: it's the only copy.
-
-### Your own device
-
-Copy `generic_sd_card.yaml` (the file `fourier devices show generic_sd_card` prints, or
-[on GitHub](https://github.com/bvk7787/fourier-samples/tree/main/config/devices)) to
-`~/.config/fourier/devices/<id>.yaml`, change its `id` and `name`, and set what the device plays
-and its limits, each marked `status: unverified` until you cite the manual. Then:
-
-```bash
-fourier devices show my_sampler     # each value and where it comes from
-fourier render my_sampler
-```
-
-Add it to `devices` in `fourier.toml` so builds size names for it. Your profiles survive an
-update. [device-profiles.md](device-profiles.md) covers the fields and what a render does with
-each.
 
 ## Listening and rating
 

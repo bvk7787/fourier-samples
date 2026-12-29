@@ -952,7 +952,5 @@ def test_paths_takes_is_true_or_false_and_only_the_squid_sets_it():
         DeviceProfile.from_dict(raw)
     assert DeviceProfile.from_dict(dict(id="zz")).takes is False
     loader = DeviceLoader(user_dirs=[])
-    assert {d: loader.load(d).takes for d in ("digitakt_2", "m8_tracker", "generic_folder",
-                                              "generic_sd_card", "squid_salmple")} == {
-        "digitakt_2": False, "m8_tracker": False, "generic_folder": False, "generic_sd_card": False,
-        "squid_salmple": True}
+    assert {d: loader.load(d).takes for d in ("digitakt_2", "m8_tracker", "squid_salmple")} == {
+        "digitakt_2": False, "m8_tracker": False, "squid_salmple": True}

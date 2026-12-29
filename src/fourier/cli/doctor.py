@@ -483,11 +483,6 @@ def check_clap(session, demo=None) -> list[tuple]:
     return out
 
 
-# the package's generic profiles: unverified on purpose (no device, no manual), so doctor
-# names them as INFO, where a device's own unverified profile is a WARN
-GENERIC_PROFILES = ("generic_folder", "generic_sd_card")
-
-
 def check_devices(devices: list[str]) -> list[tuple]:
     from ..devices.loader import DeviceLoader
     from ..knobs import limit_problem
@@ -506,15 +501,13 @@ def check_devices(devices: list[str]) -> list[tuple]:
             out.append((FAIL, f"device: {d}", why))
             continue
         detail = f"{p.name}, {p.sample_rate} Hz / {p.bit_depth}-bit, load: {p.load}"
-        generic = d in GENERIC_PROFILES
         if not p.verified:
-            detail += ("; a generic starting point, unverified by design (it describes no device)"
-                       if generic else "; unverified profile (no manual behind it)")
+            detail += "; unverified profile (no manual behind it)"
         if p.load == "card-sync" and p.card_dir:
             from ..platforms import mount_points
             mounted = [v for v in mount_points() if (v / p.card_dir.lstrip("/")).is_dir()]
             detail += f"; mounted at {mounted[0]}" if mounted else "; card not mounted"
-        out.append((OK if p.verified else INFO if generic else WARN, f"device: {d}", detail))
+        out.append((OK if p.verified else WARN, f"device: {d}", detail))
         for msg in p.warnings:
             out.append((WARN, f"device: {d}", msg))
     return out

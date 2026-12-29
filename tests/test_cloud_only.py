@@ -296,7 +296,7 @@ def test_doctor_warns_about_cloud_only_library_files(tmp_path, monkeypatch):
     assert "(the first 2 checked)" in detail
     assert check_cloud_only([tmp_path / "gone"]) == []
     cfg = tmp_path / "fourier.toml"
-    cfg.write_text(f'library = ["{lib}"]\ndevices = ["generic_folder"]\n')
+    cfg.write_text(f'library = ["{lib}"]\ndevices = ["digitakt_2"]\n')
     monkeypatch.setenv("FOURIER_CONFIG", str(cfg))
     monkeypatch.delenv("FOURIER_LIBRARY", raising=False)
     places.reset()

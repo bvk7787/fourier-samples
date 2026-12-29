@@ -25,9 +25,7 @@ Breaks, jungle, drum and bass and acid come first, house and techno after, so dr
 biggest share, filed in 5-BPM folders from 85 to 180 BPM. Six settings adjust it, and everything else is a constant.
 
 If your setup is close to that, it fits. If it isn't, fork it. Fourier doesn't browse or tag a
-library (Sononym does that), edit samples or find new ones, and it ships no audio. Any sampler
-that loads WAV folders can use `generic_sd_card` or `generic_folder`, without the care the three
-reference devices get.
+library (Sononym does that), edit samples or find new ones, and it ships no audio.
 
 ## What a build makes
 
