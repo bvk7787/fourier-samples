@@ -612,7 +612,10 @@ refused, since no build would follow it.
 
 Drop beats Misfiled beats Keep, and a Keep on the file itself beats a sibling's Misfiled. A Live
 Favorite with no Fourier tag counts as Keep. Each build harvests Live's tags first (a failed
-harvest stops it) and writes ratings back after, changing only `Fourier|` keywords. Your other
+harvest stops it) and writes ratings back after, changing only `Fourier|` keywords. A tag adds a rating or changes one, and
+never removes one: a tag taken off in Live looks the same as a lost sidecar, so the rating stays and the
+next build writes its tag again. `fourier review rate <name> clear` removes both. A rating given on the
+command line or from a CSV file stays as you gave it while its tag says the same. Your other
 keywords, colors and the Live tags you hid follow each file to its new folder or name, matched
 by its source (a file the build leaves out takes them with it). A folder's own color, keywords
 and hidden tags, which Live keeps in the folder's own `Ableton Folder Info` sidecar, stay while

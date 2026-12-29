@@ -12,9 +12,10 @@ A rebuild replaces the master folder and its sidecars, so:
 - `harvest` copies the tags and colors into a durable store (~/.fourier/ratings.json)
   keyed by SOURCE path (resolved through the master's manifest). `fourier build`
   runs it against the live master before every build.
-- A rating (or color) is cleared only when it disappears from the SAME master it was
-  harvested from (you removed it in Live). A file that merely comes back untagged
-  after a rebuild keeps it.
+- A tag that's gone never removes a rating: Live or a lost sidecar may have dropped it, and
+  the two look alike. `fourier review rate <name> clear` removes one. A color goes when it
+  disappears from the master it was harvested from.
+- A tag that says what a rating given without Live says already leaves that rating as it is.
 - A Favorite (Collection slot 1) on a file with no Fourier tag counts as Keep, and
   the write-back then puts a real Fourier|Keep tag on it. Explicit tags always win;
   un-favoriting later does not remove the Keep.
@@ -393,7 +394,8 @@ def mark_clear(stamps, store_path=None) -> None:
 
 @locks_store
 def harvest(master_dir=None, store_path=None, log=print):
-    """Merge the master's Fourier|... tags and Collection colors into the store."""
+    """Merge the master's Fourier|... tags and Collection colors into the store. A tag adds or
+    changes a rating and never removes one."""
     master_dir = master_dir or live_master_dir()
     if not master_dir or not os.path.exists(os.path.join(master_dir, "manifest.json")):
         log("ratings: no master with a manifest to harvest")
@@ -432,7 +434,7 @@ def harvest(master_dir=None, store_path=None, log=print):
     moved = store.get("moved") or {}
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
     seen_r, seen_c = set(), set()
-    s = dict(added=0, changed=0, cleared=0, unmatched=0, colored=0, from_favorites=0,
+    s = dict(added=0, changed=0, untagged=0, unmatched=0, colored=0, from_favorites=0,
              unreadable=0)
     s["unreadable"] = len(unreadable)
     # gather every copy of a source's rating first (master copy + review-queue copy)
@@ -486,22 +488,24 @@ def harvest(master_dir=None, store_path=None, log=print):
                 s["changed"] += 1
             if fresh and c["source"] == "favorite":
                 s["from_favorites"] += 1
-            R[src] = dict(verdict=v, category=cat, family=e.get("family"),
-                          out=os.path.join(cat, e["out"]), master=c["hstamp"],
-                          rated_at=now if fresh else old.get("rated_at", now),
-                          source=c["source"] if fresh else old.get("source", "tag"),
-                          via=c["via"] if fresh else old.get("via"))
-            if v == "misfiled" and c["target"]:
-                R[src]["target"] = c["target"]
-            if not fresh and old.get("hash"):
-                R[src]["hash"] = old["hash"]
-            if old and old.get("notes"):
-                R[src]["notes"] = old["notes"]
-            # the master the verdict was given in (never re-stamped; the scorecard's "back")
-            rated_in = ((rix.get("master") or stamp) if c["queue"] else c["hstamp"]) if fresh \
-                else old.get("rated_in")
-            if rated_in:
-                R[src]["rated_in"] = rated_in
+            # (a rating given without Live, which its tag only repeats, stays as it was given)
+            if fresh or old.get("master") != MANUAL_STAMP:
+                R[src] = dict(verdict=v, category=cat, family=e.get("family"),
+                              out=os.path.join(cat, e["out"]), master=c["hstamp"],
+                              rated_at=now if fresh else old.get("rated_at", now),
+                              source=c["source"] if fresh else old.get("source", "tag"),
+                              via=c["via"] if fresh else old.get("via"))
+                if v == "misfiled" and c["target"]:
+                    R[src]["target"] = c["target"]
+                if not fresh and old.get("hash"):
+                    R[src]["hash"] = old["hash"]
+                if old and old.get("notes"):
+                    R[src]["notes"] = old["notes"]
+                # the master the verdict was given in (never re-stamped; the scorecard's "back")
+                rated_in = ((rix.get("master") or stamp) if c["queue"] else c["hstamp"]) if fresh \
+                    else old.get("rated_in")
+                if rated_in:
+                    R[src]["rated_in"] = rated_in
         colors = sorted({x for c in cs for x in c["colors"]})
         if colors:
             c = cs[0]
@@ -510,32 +514,31 @@ def harvest(master_dir=None, store_path=None, log=print):
             C[src] = dict(colors=colors, category=c["cat"], family=c["e"].get("family"),
                           out=os.path.join(c["cat"], c["e"]["out"]), master=c["hstamp"],
                           **({"hash": _h} if _h else {}))
-    # harvested from THIS master earlier but gone now: you removed it in Live. A folder
-    # whose sidecar couldn't be read tells us nothing, so its ratings stay.
-    def _unreadable(r):
-        if r.get("master") == qid and REVIEW_DIR in unreadable:
-            return True
-        return os.path.dirname(r.get("out") or "") in unreadable
-    for D, seen, key in ((R, seen_r, "cleared"), (C, seen_c, None)):
-        for src, r in list(D.items()):
-            if r.get("master") in ({stamp, qid} - {None}) and src not in seen \
-                    and not _unreadable(r):
-                del D[src]
-                if key:
-                    s[key] += 1
+    # harvested from THIS master earlier but gone now. A rating stays, and is only counted: a tag
+    # removed in Live and a lost sidecar look alike. A color goes. A folder whose sidecar
+    # couldn't be read tells us nothing.
+    def _gone(D, seen):
+        return [src for src, r in D.items() if r.get("master") in ({stamp, qid} - {None}) and src not in seen
+                and not (r.get("master") == qid and REVIEW_DIR in unreadable)
+                and os.path.dirname(r.get("out") or "") not in unreadable]
+    s["untagged"] = len(_gone(R, seen_r))
+    for src in _gone(C, seen_c):
+        del C[src]
     s["colored"] = len(C)
     save_store(store, store_path)
     s["total"] = len(R)
     # what the harvest found, leaving out what's zero (without Live it finds nothing to say)
     found = [f"+{s['added']} new" + (f" ({s['from_favorites']} from Favorites)" if s["from_favorites"] else "")
              if s["added"] else "", f"{s['changed']} changed" if s["changed"] else "",
-             f"{s['cleared']} cleared" if s["cleared"] else "",
              f"{s['unmatched']} unmatched" if s["unmatched"] else ""]
     found = [x for x in found if x]
     if found or s["colored"]:
         log(f"ratings: {', '.join(found) or 'no changes'}; {s['total']} rated"
             + (f", {s['colored']} colored" if s["colored"] else "")
             + f" in {store_path or default_store()}")
+    if s["untagged"]:
+        log(f"ratings: {s['untagged']} rated file(s) have lost their tag in Live and keep their rating "
+            f"(`fourier review rate <name> clear` removes one)")
     if unreadable:
         log(f"ratings: WARNING {len(unreadable)} sidecar(s) couldn't be read, their ratings were kept "
             f"as stored: {', '.join(sorted(unreadable)[:3])}")
@@ -1155,22 +1158,42 @@ def _moved_to(moved: dict, src: str) -> str:
     return src
 
 
+def _shown_at(master_dir, srcs) -> list:
+    """Every path in the master that holds one of these sources: kits, slices and the review queue too."""
+    from .review import REVIEW_DIR, review_index
+    queue = (review_index(master_dir) or {}).get("items") or {}
+    return [rel for places in _copies_of(_manifest(master_dir), srcs).values() for rel in places] + [
+        os.path.join(REVIEW_DIR, name) for name, it in queue.items() if it["src"] in srcs]
+
+
+def rated_in_live(master_dir, src) -> bool:
+    """Whether Live still rates this source, by a Fourier tag or as a Favorite on one of its copies: the
+    next harvest would store that rating again."""
+    items = read_folder_items(master_dir)
+    return any(verdict_of(it["keywords"]) or FAVORITE_COLORS & set(it["colors"])
+               for it in (items.get(rel) for rel in _shown_at(master_dir, {src})) if it)
+
+
 @locks_store
 def clear_ratings(master_dir, srcs, store_path=None) -> int:
-    """Remove the stored ratings of these sources, and their Fourier|... tags from the
+    """Remove the stored ratings of these sources, and their Fourier|... tags from every copy in the
     master's sidecars (so a harvest doesn't bring them back). Returns how many were stored."""
     store = load_store(store_path)
     n = sum(1 for src in srcs if [x for x in (store["ratings"].pop(src, None), (store.get("taught") or {}).pop(src, None)) if x])
     save_store(store, store_path)
-    if not master_dir or not os.path.exists(os.path.join(master_dir, "manifest.json")):
-        return n
-    man = _manifest(master_dir)
+    if master_dir and os.path.exists(os.path.join(master_dir, "manifest.json")):
+        untag(master_dir, srcs)
+    return n
+
+
+def untag(master_dir, srcs) -> None:
+    """Take the Fourier|... tags off every copy of these sources in the master's sidecars. A new rating
+    needs it too: apply_tags writes its tag on the category's file, and an older one on a kit's or the
+    review queue's copy would win at the next harvest."""
     by_folder = defaultdict(set)
-    for cat, cd in man.get("categories", {}).items():
-        for e in cd.get("entries", []):
-            if e.get("src") in srcs:
-                fam, fn = os.path.split(e["out"])
-                by_folder[os.path.join(master_dir, cat, fam)].add(fn)
+    for rel in _shown_at(master_dir, srcs):
+        folder, fn = os.path.split(os.path.join(master_dir, rel))
+        by_folder[folder].add(fn)
     for folder, names in by_folder.items():
         path = os.path.join(folder, "Ableton Folder Info", LIVE_USER_XMP)
         if not os.path.exists(path):
@@ -1191,7 +1214,6 @@ def clear_ratings(master_dir, srcs, store_path=None) -> int:
             with open(tmp, "w") as f:
                 f.write(_render_xmp(items, creator))
             os.replace(tmp, path)
-    return n
 
 
 def given(store) -> dict:
@@ -1350,8 +1372,8 @@ RATINGS_SAID = "4, 3, 2, 1, keep, good, fine, drop or misfiled"
 # Drop: no other note of its set; a Misfiled: its multisample set) or "set" (the file's set or
 # described patch, identity.patch_key: "I don't want this instrument")
 SCOPES = ("file", "set")
-# the `master` stamp of a rating given on the command line or from a CSV file: harvest clears
-# a rating only when it disappears from the master it was harvested from, which this never is
+# the `master` stamp of a rating given on the command line or from a CSV file. A harvest replaces
+# such a rating only when a tag says something else
 MANUAL_STAMP = "manual"
 
 
@@ -1425,7 +1447,7 @@ def set_ratings(master_dir, rated, store_path=None, source="cli"):
     `out` is None, and a Drop's category too when no build filed it). Each is stored as a
     harvested tag would be (keyed by source path, with its category, family and master path), so
     builds, `review score`, `queue` and `misfiles` read it the same way; its `master` is
-    MANUAL_STAMP, so a harvest never clears it. move_to (misfiled only) is the category the file belongs in; scope "set" (drop
+    MANUAL_STAMP, so a harvest leaves it be until a tag says otherwise. move_to (misfiled only) is the category the file belongs in; scope "set" (drop
     or misfiled) gives the rating to the file's whole set (SCOPES)."""
     stamp = _manifest(master_dir).get("generated") or ""
     store = load_store(store_path)

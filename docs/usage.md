@@ -514,7 +514,8 @@ the one `--to` (in a CSV, `category`) names, and a Drop stays out. `review impor
 With Ableton Live you can tag files in its browser instead (`Fourier|Keep`, `Fourier|Drop`,
 `Fourier|Misfiled`, `Fourier|Move-CLAPS`). `fourier review ratings` and every build harvest the
 tags. Live has no tag for a 3 or a 2: rating a file one takes its Fourier tag off, and tagging it or
-making it a Favorite in Live later wins.
+making it a Favorite in Live later wins. Taking a tag off in Live leaves the rating; `fourier review rate
+"<name>" clear` removes both.
 
 ## Settings
 
@@ -596,6 +597,9 @@ devices = ["digitakt_2"]
 [output]
 master = "~/Music/FourierCurated"                    # the default; renders and publish are set the same way, each a whole path or ~/
 ```
+
+Keep the master on the computer's own disk (APFS, or a Linux filesystem), never on a FAT or exFAT
+stick: a build there can lose a file whose name changes only in case or accents.
 
 **A second library or set**: `fourier --config ~/house.toml setup` writes a second config. Give
 it its own `[output]` folders so it gets its own master, renders and releases, and use it as

@@ -59,6 +59,7 @@ change the CLI or the config).
 
 ### Changed
 
+- **Taking a `Fourier` tag off in Live no longer clears the rating.** A tag that's gone looks the same as a lost sidecar, and a build after one could clear every rating Live showed. Now the rating stays, the build says how many files lost their tag, and it writes the tags again. To clear a rating, run `fourier review rate "<name>" clear`: it now works on a rating given in Live too, and takes the tag off. A new tag or a different one still counts, and a rating you gave with `fourier review` keeps its date, category and `--set` when its tag only repeats it. [Curation](docs/curation.md#7-ratings)
 - **`sources.favor` (`FAVORED_SOURCES`) nudges the melodic categories only** (the note categories, VOX and PHRASES). A pack you like for its synths no longer gets a head start in the drums.
 - **Sounds that were lost before they were heard.** Shakers, tambourines, cabasas and maracas named so, or in a folder named so, go to PERC (HATS took them, then refused them by ear), where they get 15% of the places at most. A bass, chord, drum or vocal the classifiers file as something its folder rules out is offered to the category the folder names. A keyboard whose name gives its one note is no phrase, however much it wobbles, nor is an acoustic instrument's. Clipping alone no longer keeps a drum loop out. A drum loop nothing gives a tempo takes the one its length makes, when its hits sit on the 16ths of whole bars. And `KIT_ACOUSTIC_SHARE`, a rule for an overlay's `advanced:` table, keeps a least share of a drum category for acoustic kit packs. docs/curation.md.
 - **A sound with no one pitch keeps its own.** A bell or a metal hit gives two pitch readings two different notes; the build tuned it by one, and verify, reading the other, then stopped the build. It now asks for the second reading first and leaves such a sound untuned.
@@ -95,6 +96,7 @@ change the CLI or the config).
 
 ### Fixed
 
+- **A build that is killed leaves no worker processes behind.** They stayed, each holding its memory, until you ended them by hand. Now they end within seconds, a forced kill included.
 - **A sound whose name changes only in how an accent is stored stays in the master.** On a Mac's disk "é" as one character and as "e" plus an accent are one name, as "ß" and "ss" are, so putting a new build in place could delete the file. Names that differ only that way, or only in case, are renamed instead.
 - **A render keeps a file's level unless it would clip.** Resampling for a device can lift a flat-topped file past its own peak, and the render turned every such file down to it, headroom or not. Now only a file that would clip is turned down. A render made again has some files louder than the last one, on locked paths too.
 - **A folder named for an instrument holds it.** The name check knew "sax" and not "saxophone", nor tremolo, spiccato or pizzicato, so a folder of mixed strings and brass could be called "saxophone note". In STABS, ACOUSTIC and the categories you add to `INSTRUMENT_NAMED_EXTRA`, an instrument in the name now has to be at least half the files. [Curation](docs/curation.md#51-folders)
