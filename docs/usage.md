@@ -1,7 +1,6 @@
 # Using Fourier Samples
 
-The reference for everything after the first build. [Getting started](start.md) covers the
-first hour, and [curation.md](curation.md) has the rules a build follows. Each command's `--help`
+The reference for everything after the [README](../README.md)'s first steps. [curation.md](curation.md) has the rules a build follows. Each command's `--help`
 is always current.
 
 ## Commands
@@ -16,11 +15,10 @@ is always current.
 | | `sets` | Freezes your Squid scenes or Samples II kits with a copy of every sound: `freeze`, `update`, `export`, `list`, `check` ([below](#frozen-sets)) |
 | Releases | `publish` | Cuts an immutable release from the master (`--dry-run`) |
 | | `releases` | Lists the releases on disk, which is latest, and each one's notes |
-| Look inside | `open` | Opens the master, a device's render, the releases, the logs, the home, or `config` (your fourier.toml) (`--print`: the path) |
-| | `why` | Says where a sample landed and why (`--detail`, `--rules`) |
+| Look inside | `why` | Says where a sample landed and why (`--detail`, `--rules`) |
 | | `verify` | Checks the master's outcomes: files, limits, ratings, audio (`--render DEVICE`, `--quick`, `--detail`) |
 | | `diff` | Shows what changed between two builds |
-| Settings | `config` | `edit` opens fourier.toml, `show` what's in effect, `explain NAME` what a setting does |
+| Settings | `config` | `show` what's in effect, `explain NAME` what a setting does |
 | | `devices` | The device profiles: `list` and `show ID` |
 | Listen and rate | `review` | `rate`, `import`, `queue`, `score`, `misfiles`, and `ratings` (harvests Live's tags) |
 | Advanced | `tools` | `scan` and `analyze` (the steps a build runs), `audit` (what the master leaves out), `db-stats`, `squid-check` (what a Squid Salmple would load) |
@@ -37,7 +35,6 @@ is always current.
 | render | the master or a release converted for one device |
 | release | an immutable copy of the master, `releases/vN` |
 | path lock | the record of the paths a released render put on a device; later releases keep them |
-| knob | one of the six settings in `fourier.toml` |
 | library rule | a setting about your own packs and folders (`PIANO_PACKS`, ...), set in an overlay |
 | overlay | a private YAML file with rules for your own packs and categories |
 | CLAP | the AI model that listens to each sound and describes it; it runs on your computer |
@@ -111,7 +108,6 @@ fourier publish --dry-run                     # what v2 would change against v1
 fourier render digitakt_2 --dry-run           # what the master changes on the device: must say SAFE
 fourier publish --notes "new packs"
 fourier render digitakt_2 --release v2 --new-only
-fourier open renders digitakt_2-new-in-v2     # drag these into the same +Drive folder
 ```
 
 `publish --dry-run` shows what moved or dropped, which is normal after a rebuild, and exits 0. It
@@ -519,13 +515,11 @@ same by itself and names each new answer.
 
 ## Settings
 
-Your settings are plain lines in `fourier.toml`; `fourier config edit` opens it.
+Your settings are plain lines in `fourier.toml`.
 `fourier config show` prints what the config and your overlay set, with the file that set each,
-and `fourier config explain <name>` says what one does (`--detail`: a knob's exact rule, or a
-library rule's default, its value now and where that's set). Any other
-name stops with one line naming it. A retired setting set to what builds do anyway
-(`retune = "detect"`, `preset = "breaks-acid"`) loads with one line saying to delete it; set to
-anything else, it stops, since the build would differ from what it asks for.
+and `fourier config explain <name>` says what one does (`--detail`: its default, its value now and
+where that's set). Any other
+rule name stops with one line naming it, and any other key is ignored with a warning.
 
 ### The style
 
@@ -534,28 +528,6 @@ Drum loops get the biggest budget, in 5-BPM folders from 85 to 180 BPM, then syn
 Trap, dubstep and future bass folders stay out of the drum loops. Melodic one-shots are tuned to
 C. Loops get up to 3 dB of limiting. Kicks, subs and near-mono files are made mono. Names are
 tidied, and every build makes `00_KITS`. None of that is a setting.
-
-### Knobs
-
-```toml
-devices = ["digitakt_2", "m8_tracker"]      # what you build for; names fit the strictest one
-categories = { WAVES = "off", VOX = 1.5 }   # off, on, or a budget weight
-tempo = "85-180"                            # where the 5-BPM loop folders lie, and where loops fold
-size = "library"                            # the default: the budgets, scaled down for a small library
-vendors = "auto"                            # how a library's layout names its vendors; or "first-folder"
-sources = { home = { "Acme Pads" = "PADS" }, favor = ["Acme"] }   # a pack's one home; a nudge (melodic categories)
-```
-
-- **`size`**: `"library"` (the default) shrinks the master in proportion for a small library;
-  `"fixed"` builds the full budgets whatever the library's size; `"auto"` fits half the smallest
-  device's storage; `"4GB"` fits a card.
-- **`tempo`**: where the drum-loop tempo folders lie, and where a detected tempo folds by
-  octaves (the range's top octave), since a detector can read half or double: with `85-180`, a
-  break Sononym hears at 86 is filed at 172. A tempo the file, its folder ("86bpm") or
-  the pack's REX2 file of the same loop states is filed as stated. A fold never takes a loop out of a narrower range.
-- **`vendors`**: no vendor may supply more than 40% of a category. With `"auto"`, vendor or pack
-  folders give the first folder, an umbrella folder of packs (`Downloads/`) the one below it, and
-  folders by sound type or a flat folder no vendor at all. `fourier doctor` prints the layout.
 
 ### Your packs
 
@@ -636,7 +608,7 @@ purpose leave with `fourier tools db-stats --missing --prune`.
   it), FAIL (would stop a build, with what to do) or INFO. It exits non-zero only on a FAIL.
   In a shell pointed at the demo, it checks the demo, which needs no model and analyzes nothing.
 - **Reading a build.** A build shows a summary: files per category, categories left empty,
-  verify's result and where the full log is (`fourier open logs`; `--verbose` prints it all).
+  verify's result and where the full log is (`~/.fourier/logs`; `--verbose` prints it all).
   verify PASS with WARN lines is normal.
 - **A build stopped.** The master is unchanged until a whole build has verified, and `fourier
   build --resume` picks up. A one-category build (`fourier build KICKS`) writes into the master
@@ -648,7 +620,7 @@ purpose leave with `fourier tools db-stats --missing --prune`.
 - **Publish refuses a master that fails verify.** Each FAIL names the file; `fourier why` says
   how it got there. A FAIL that's wrong is a bug in verify: report it.
 - **"No Sononym database".** Check that Sononym has finished analyzing, then set
-  `sononym_db` with `fourier config edit` if `sononym.db` isn't in a library folder.
+  `sononym_db` in `fourier.toml` if `sononym.db` isn't in a library folder.
 - **"The details, for a bug report: <file>"**: attach that file to an issue. `fourier -v
   <command>` shows it on screen.
 
@@ -660,13 +632,11 @@ doctor`'s output, or open an issue with the build log.
 | What you see | Why, and what to do |
 |--------------|---------------------|
 | A sample is in the wrong place | `fourier why "<part of its name>"` says which rule put it there. Rate it Misfiled and the next build moves it. |
-| My loops are in the wrong tempo folder | A loop's tempo comes from its name or a folder that states one, then Sononym, then Fourier's own reading, folded into your `tempo` range. Set `tempo` to the range you play. |
+| My loops are in the wrong tempo folder | A loop's tempo comes from its name or a folder that states one, then Sononym, then Fourier's own reading, folded by octaves to between 90 and 180 BPM. Put the tempo in the file's or folder's name (`86bpm`) and it's filed there. |
 | My 8-bar loops are missing | Drum loops are at most 16 s (8 bars at 120 BPM). |
 | My lo-fi or trap loops are missing | Drums under a chord read as tonal ("too harmonic"), and trap, dubstep and future bass folders stay out of the drum loops by design. |
 | My bass is called C but was an F | Tonal one-shots are tuned to C and renamed for the note they now play. |
 | Some files are in no category | `fourier why "<file>"` names the gate, the budget or the copy that kept it out. |
 | A file is "too quiet" | It's near-silent once trimmed, or a soft velocity layer of a louder take. |
-| The set is too big for my card | `size = "1GB"` (or the card's size). `fourier build --dry-run` shows the size per category first. |
 | Builds are slow | `fourier build -j 4` builds categories in parallel. The first build's analysis is the long part, and it runs once. |
-| One pack fills a whole category | With `vendors = "first-folder"`, a library sorted by sound type has one "vendor" per type folder. Use `vendors = "auto"`. |
 | A render cut my folder names | The device isn't in `devices`, so the master's names weren't sized for it. Add it and build again. |

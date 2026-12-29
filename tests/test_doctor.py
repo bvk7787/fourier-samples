@@ -10,7 +10,6 @@ from fourier.cli import main
 from fourier.cli import doctor as S
 
 
-
 @pytest.fixture(autouse=True)
 def same_machine(monkeypatch, tmp_path):
     """The same machine everywhere: no CLAP extra or model, and a home folder of
@@ -274,27 +273,6 @@ def test_unreadable_files_are_errors_not_files_waiting_for_analysis(tmp_path, mo
     assert "Kick Broken.wav" in out
     # the first build's line counts the three readable files, not five
     assert "a first build of 3 samples takes" in out
-
-
-def test_the_layout_line_is_the_same_before_and_after_the_scan(tmp_path, monkeypatch):
-    lib = tmp_path / "SampleLibrary"
-    for kind in ("Kicks", "Snares", "Hats"):
-        for i in range(2):
-            _wav(lib / kind / f"{kind[:-1]} {i}.wav")
-    cfg = tmp_path / "fourier.toml"
-    cfg.write_text(f'library = ["{lib}"]\ndevices = ["digitakt_2"]\n')
-    from fourier.synthlib import write_sononym_db
-    write_sononym_db(lib / "sononym.db", lib, sorted(p.relative_to(lib).as_posix() for p in lib.rglob("*.wav")))
-    from fourier.packs import curate_config as cc
-    monkeypatch.setattr(cc, "VENDORS", "auto")             # vendors = "auto"
-    line = lambda out: next(x for x in out.splitlines() if "library layout" in x)
-    before = line(_run(tmp_path, monkeypatch, "doctor").output)
-    assert "folders by sound type" in before
-    assert "6 new" in _run(tmp_path, monkeypatch, "tools", "scan").output
-    assert line(_run(tmp_path, monkeypatch, "doctor").output) == before
-    # a small library by sound type is counted in its own words, not "pack folders"
-    out = _flat(_run(tmp_path, monkeypatch, "doctor").output)
-    assert "a small library (6 audio files in 3 sound-type folders)" in out
 
 
 def test_a_dry_run_before_the_first_scan_sizes_from_the_files(tmp_path, monkeypatch):

@@ -32,7 +32,7 @@ def _resolve_config(ctx, config_path):
     from ..settings import ENV, ConfigError, load_all_and_check
     try:
         if config_path:
-            # the keys that aren't settings (providers) are read wherever they're
+            # the keys that aren't settings (library, output) are read wherever they're
             # needed, workers included, from the fourier.toml find_config() names
             from .. import layers
             os.environ[layers.ENV_CONFIG] = str(layers.find_config(config_path).resolve())
@@ -82,22 +82,21 @@ def say_plain(message, **kw) -> None:
     console.print(message, markup=False, highlight=False, **kw)
 
 
-def config_fix(err: str, config_path: str | None = None) -> str | None:
-    """What to run for a config error: for a config that --config (config_path) or
-    $FOURIER_CONFIG names and isn't there, where to see one; for an error in a
-    fourier.toml that's there, `fourier config edit`."""
+def config_fix(config_path: str | None = None) -> str | None:
+    """Where to see a config, when --config (config_path) or $FOURIER_CONFIG names one that
+    isn't there. An error in one that's there names its file and line itself."""
     from .. import layers
     from ..settings import ConfigError
     try:
         layers.find_config(config_path)
     except ConfigError:              # named, and not there: nothing to edit yet
         return "Write it first: the README shows one."
-    return "`fourier config edit` opens it to fix." if ".toml" in err else None
+    return None
 
 
 def say_config_error(err: str, config_path: str | None = None) -> None:
     console.print(f"config: {err}", style="red", markup=False, highlight=False, soft_wrap=True)
-    fix = config_fix(err, config_path)
+    fix = config_fix(config_path)
     if fix:
         console.print(fix, markup=False, highlight=False, soft_wrap=True)
 
@@ -253,16 +252,15 @@ def _help_asked(ctx) -> bool:
 SELF_CONTAINED = ("demo",)
 # commands that read only the paths they're given: no home, config or database at all
 STANDALONE = (("tools", "squid-check"),)
-# commands that still run with a config that doesn't load (each says so where it matters):
-# `config edit` is how it gets fixed, `open config` shows it
-CONFIG_ERROR_OK = ("config", "open", "doctor")
+# commands that still run with a config that doesn't load (each says so where it matters)
+CONFIG_ERROR_OK = ("config", "doctor")
 
 # `fourier --help` lists the commands in these sections, in this order
 SECTIONS = (
     ("Get started", ("demo", "doctor")),
     ("Build and load", ("build", "render", "sync", "sets")),
     ("Releases", ("publish", "releases")),
-    ("Look inside", ("open", "why", "verify", "diff")),
+    ("Look inside", ("why", "verify", "diff")),
     ("Settings", ("config", "devices")),
     ("Listen and rate", ("review",)),
     ("Advanced", ("tools",)),
@@ -296,14 +294,13 @@ def stopped_by_user() -> None:
 
 def user_errors() -> tuple:
     """The errors that mean a setting or a file of the user's is wrong (a config, a device
-    profile, a provider named there, a device lock, the Squid's bank set templates) or that
+    profile, a device lock, the Squid's bank set templates) or that
     the CLAP model isn't downloaded: each says what and where, so it ends
     in its own message, with no bug report."""
     from ..analysis.clap_features import ClapModelMissing
     from ..db.migrations import OlderHomeError
     from ..db.session import DuckDBHomeError
     from ..devices.loader import DeviceProfileError
-    from ..metadata.providers import ProviderError
     from ..packs.device_lock import LockClash
     from ..packs.frozen import FrozenError
     from ..packs.samples_ii import RecipeError
@@ -313,7 +310,7 @@ def user_errors() -> tuple:
     from ..settings import ConfigError
     from ..taxonomy import TaxonomyError
     return (ClapModelMissing, ConfigError, DeviceProfileError, DuckDBHomeError, FrozenError, LockClash, OlderHomeError,
-            PlacesError, ProviderError, RecipeError, TaxonomyError, TemplateError, Unreadable)
+            PlacesError, RecipeError, TaxonomyError, TemplateError, Unreadable)
 
 
 def _command(ctx, e: BaseException) -> str:
@@ -332,7 +329,7 @@ def said(ctx, e: Exception) -> None:
     console.print(f"{_command(ctx, e)} stopped: {msg}", style="red", markup=False,
                 highlight=False, soft_wrap=True)
     from ..settings import ConfigError
-    fix = config_fix(msg, config_args(ctx)) if ".toml" in msg or isinstance(e, ConfigError) else None
+    fix = config_fix(config_args(ctx)) if ".toml" in msg or isinstance(e, ConfigError) else None
     if fix:
         console.print(fix, markup=False, highlight=False, soft_wrap=True)
 
