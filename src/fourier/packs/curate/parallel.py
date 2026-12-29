@@ -16,7 +16,7 @@ from ...db.models import Sample
 from ..curate_config import RETUNE_CATS, POOL_SURPLUS, BUDGETS
 from ...metadata.rows import fetch, sample_select
 from ...metadata import resolve as _resolve   # which source each value the build uses came from
-from .. import why_log
+from .. import state, why_log
 from .. import vendors as _vendors
 from ..naming import note_name as _note_name
 
@@ -39,16 +39,13 @@ def _entry_roots(paths):
     want = sorted(set(paths))
     if not want or not db_exists():
         return {}, {}
-    try:
-        with session_scope() as s:
-            out = {}
-            q0 = sample_select("path", "base_note", "base_note_confidence", "own_root_midi", session=s)
-            for i in range(0, len(want), 500):
-                for r in fetch(s, q0.where(Sample.path.in_(want[i:i + 500]))):
-                    out[r.path] = (_resolve.root(r).value, getattr(r, "own_root_midi", None))
-            return out, _folder_number_roots(s, want)
-    except Exception:          # never a failed build: without roots, only the names' notes count
-        return {}, {}
+    with state.database(), session_scope() as s:
+        out = {}
+        q0 = sample_select("path", "base_note", "base_note_confidence", "own_root_midi", session=s)
+        for i in range(0, len(want), 500):
+            for r in fetch(s, q0.where(Sample.path.in_(want[i:i + 500]))):
+                out[r.path] = (_resolve.root(r).value, getattr(r, "own_root_midi", None))
+        return out, _folder_number_roots(s, want)
 
 
 def _cross_one_note(results, skip=(), pins=None, roots=None, prev=None):

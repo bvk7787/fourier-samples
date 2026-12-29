@@ -14,6 +14,7 @@ from ...db.models import Sample
 from ...metadata.rows import fetch, sample_select
 from ...metadata import resolve as _resolve   # which source each value the build uses came from
 from .. import identity as _id   # what counts as the same sound (four tiers)
+from .. import state
 
 from ..curate_config import CATEGORIES
 from .notes import _number_root, _under_folder
@@ -98,10 +99,8 @@ def _rating_reach(misfiled=None, drops=None, scopes=None, auto=None):
     key = (where, tuple(sorted(misfiled.items())), tuple(sorted(drops.items())), tuple(sorted(scopes)),
            tuple(sorted(auto)))
     if key not in _REACH:
-        try:
+        with state.database():
             facts, members, copies = _rated_facts(rated) if where and rated else ({}, {}, {})
-        except Exception:               # a database this can't read: by names, as without one
-            facts, members, copies = {}, {}, {}
         _REACH.clear()
         _REACH[key] = _id.Reach(set(drops), misfiled, facts, members, drop_cats=drops, scopes=scopes,
                                 file_only=auto, copies=copies)
@@ -180,32 +179,27 @@ def _folder_mates(paths) -> set:
     from sqlalchemy import or_
     from ...db.session import db_exists, db_path_in_use, session_scope
     folders = tuple(sorted({os.path.dirname(p) for p in paths}))
-    try:
-        if not db_exists():
-            return set()
-        key = (str(db_path_in_use()), folders)
-        if key not in _MATES:           # (every melodic category of a process asks the same)
-            want, out = set(folders), set()
-            with session_scope() as s:
-                for i in range(0, len(folders), 200):
-                    q = select(Sample.path).where(or_(*[_under_folder(f) for f in folders[i:i + 200]]))
-                    out |= {p for p in s.execute(q).scalars() if os.path.dirname(p) in want}
-            _MATES.clear()
-            _MATES[key] = out
-        return _MATES[key]
-    except Exception:                   # a database this can't read: by the candidates alone
+    if not db_exists():
         return set()
+    key = (str(db_path_in_use()), folders)
+    if key not in _MATES:               # (every melodic category of a process asks the same)
+        want, out = set(folders), set()
+        with state.database(), session_scope() as s:
+            for i in range(0, len(folders), 200):
+                q = select(Sample.path).where(or_(*[_under_folder(f) for f in folders[i:i + 200]]))
+                out |= {p for p in s.execute(q).scalars() if os.path.dirname(p) in want}
+        _MATES.clear()
+        _MATES[key] = out
+    return _MATES[key]
 
 
 def _reaching(said):
     """{source: what was said of it} as a function of a file (path, file_hash, seconds), or None."""
     if not said:
         return None
-    try:
-        from ...db.session import db_exists
+    from ...db.session import db_exists
+    with state.database():
         facts, _members, copies = _rated_facts(sorted(said), sets=False) if db_exists() else ({}, {}, {})
-    except Exception:               # a database this can't read: by names, as _rating_reach does
-        facts, copies = {}, {}
     reach = _id.Reach(said, facts=facts, copies=copies)
 
     def level(path, file_hash=None, dur=None):

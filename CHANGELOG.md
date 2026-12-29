@@ -104,6 +104,7 @@ change the CLI or the config).
 
 ### Fixed
 
+- **A build stops when it can't read what it starts from.** With a damaged copy of the previous build it carried on without it, and picks could change with no word. Damaged ratings, and a database error part way, could be passed over too, and with them the Keep on a file you had moved. Now it stops and names the file. A home with none of them yet builds as before.
 - **A build that is killed leaves no worker processes behind.** They stayed, each holding its memory, until you ended them by hand. Now they end within seconds, a forced kill included.
 - **A sound whose name changes only in how an accent is stored stays in the master.** On a Mac's disk "é" as one character and as "e" plus an accent are one name, as "ß" and "ss" are, so putting a new build in place could delete the file. Names that differ only that way, or only in case, are renamed instead.
 - **A render keeps a file's level unless it would clip.** Resampling for a device can lift a flat-topped file past its own peak, and the render turned every such file down to it, headroom or not. Now only a file that would clip is turned down. A render made again has some files louder than the last one, on locked paths too.
