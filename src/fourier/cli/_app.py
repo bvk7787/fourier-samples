@@ -245,7 +245,7 @@ CONFIG_ERROR_OK = ("config", "open", "doctor")
 # `fourier --help` lists the commands in these sections, in this order
 SECTIONS = (
     ("Get started", ("demo", "doctor")),
-    ("Build and load", ("build", "render", "sync", "sets")),
+    ("Build and load", ("build", "trial", "render", "sync", "sets")),
     ("Releases", ("publish", "releases")),
     ("Look inside", ("open", "why", "verify", "diff")),
     ("Settings", ("config", "devices")),

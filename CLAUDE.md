@@ -57,7 +57,7 @@ step in `homes.py` (`_STEP_OF`) that records itself with `say`, under its own id
 
 | Path | What it holds |
 |------|---------------|
-| `src/fourier/cli/` | One module per command group. `_app.py` is the root group; `doctor.py` is demo and doctor. |
+| `src/fourier/cli/` | One module per command group. `_app.py` is the root group; `doctor.py` is demo and doctor; `trial.py` builds in a copy of the home and compares. |
 | `src/fourier/packs/` | Curation and everything after it: curate, curate_config, rules, tempo, naming, sets, mpc (MPC program kits), verify, why, releases, render, device_lock, ratings, answers (one log of every answer, which ratings.json can be worked out from; no build reads it yet), squid, squid_scenes and squid_list (a bank set from the user's own list of scenes); frozen (scenes or kits with a copy of their sounds, <home>/sets); set_export (those as folders of WAVs); samples_ii (the Samples II's kits, from a recipe, never the master) and take_rules (which recorded takes match). |
 | `src/fourier/packs/curate/` | Curation, one module per stage: notes, audio, fetch, reach, guards, homes, families, copies, sticky, gate, taste, category, parallel. |
 | `src/fourier/metadata/` | The providers (sononym, ableton), name words (`names.py`), the resolver and the rows curation reads. |
@@ -84,7 +84,8 @@ step in `homes.py` (`_STEP_OF`) that records itself with `say`, under its own id
   other value is a plain constant. Layers resolve as defaults <
   overlay < `fourier.toml`, and any other name stops with one line. `layers.RETIRED` holds gone
   settings a real config may still have; they load with one warning or stop with one line.
-  There are no presets and no `--set` config override (`review rate --set` is unrelated).
+  There are no presets, and no `--set` config override but `trial`'s, which goes in the trial's own
+  config (`review rate --set` is unrelated).
 - **Releases have no escape hatches.** A release is never overwritten, is cut only from a master
   that passes verify, and always locks its paths when rendered. There is no `--force`,
   `--no-verify` or `--no-lock` on publish or render; don't add one. The device lock
@@ -140,6 +141,7 @@ from frozen copies and compares it exactly. The suite never reads the machine it
 ```bash
 fourier doctor                           # what a build needs, and what's ready
 fourier build [--dry-run | --resume]     # scan, analyze, build into <master>.next, verify, swap
+fourier trial <name> [--set NAME=VALUE]  # the same build on a copy of the home, and what it would change
 fourier why "<name>"                     # where a sample landed, or why it was left out
 fourier review rate "<name>" 4|3|2|1|misfiled [--to CATEGORY]
 fourier publish --notes "..."            # releases/vN

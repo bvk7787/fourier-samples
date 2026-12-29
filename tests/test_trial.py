@@ -1,0 +1,169 @@
+"""fourier trial (cli/trial.py): a build tried on a copy of a home, and what its report says."""
+import json
+import os
+import sys
+import tomllib
+from pathlib import Path
+
+import pytest
+
+from childproc import run_child
+from fourier.cli import trial as T
+from fourier.settings import ConfigError
+
+ROOT = Path(__file__).resolve().parents[1]
+LIB = "/x/SampleLibrary/"
+
+
+def _build(**cats):
+    return {"categories": {c: {"entries": [{"src": LIB + s, "out": f"f/{s}", "family": "f", "out_md5": s} for s in srcs]} for c, srcs in cats.items()}}
+
+
+def _said(ratings=(), taught=(), held=(), copies=()):
+    """Answers from (name, verdict, category, day[, target]) and (name, stars, category, day); copies: names with the same bytes."""
+    store = {"ratings": {LIB + n: {"verdict": v, "category": c, "rated_at": f"2026-01-{d:02}T00:00:00+00:00", **({"target": to[0]} if to else {})}
+                         for n, v, c, d, *to in ratings},
+             "taught": {LIB + n: {"stars": k, "category": c, "rated_at": f"2026-01-{d:02}T00:00:00+00:00"} for n, k, c, d in taught},
+             "held": {LIB + n: {"since": "2026-01-01T00:00:00+00:00"} for n in held}}
+    return T.Answers(store, [(i, LIB + n, "same", 9) for i, n in enumerate(copies)])
+
+
+def _lost(said, old, new, reasons=None):
+    return [(c, p) for c, p, _why in said.lost(old, new, reasons or {})]
+
+
+def test_a_3_a_4_and_a_hold_are_never_lost_without_being_named():
+    said = _said([("a", "keep", "KICKS", 1), ("b", "fine", "KICKS", 1), ("c", "drop", "KICKS", 1), ("d", "good", "KICKS", 1)],
+                 [("e", 3, "KICKS", 1), ("f", 1, "KICKS", 1), ("g", 4, "KICKS", 1), ("i", 2, "KICKS", 1)], held=["h", "i"])
+    old = _build(KICKS=["a", "b", "c", "d", "e", "f", "g", "h", "i", "unrated"])
+    assert _lost(said, old, _build(KICKS=[])) == [("KICKS", n) for n in "adegh"]
+    assert _lost(said, old, old) == []
+
+
+def test_a_like_that_changed_category_is_lost_unless_you_moved_it():
+    said = _said([("a", "keep", "KICKS", 1), ("b", "misfiled", "KICKS", 1, "TOMS")])
+    got = said.lost(_build(KICKS=["a", "b"]), _build(TOMS=["a", "b"]), {})
+    assert got == [("KICKS", "a", "you rated it 4 (2026-01-01); now in TOMS")]
+    assert _lost(said, _build(KICKS=["b"]), _build(TOMS=[])) == [("KICKS", "b")]
+
+
+def test_byte_copies_are_one_sound_and_the_last_answer_counts():
+    said = _said([("a", "keep", "KICKS", 1)], copies=["a", "b"])
+    assert _lost(said, _build(KICKS=["b"]), _build(KICKS=["a"])) == []          # its copy sits in its place
+    assert _lost(said, _build(KICKS=["b"]), _build(KICKS=[])) == [("KICKS", "b")]
+    said = _said([("a", "keep", "KICKS", 1), ("b", "drop", "KICKS", 2)], copies=["a", "b"])
+    assert _lost(said, _build(KICKS=["a"]), _build(KICKS=[])) == []
+    assert said.unused(_build(KICKS=[]), None)[0] == []
+
+
+def test_an_answer_the_build_doesnt_show_is_named(tmp_path):
+    said = _said([("in", "keep", "KICKS", 1), ("out", "keep", "KICKS", 1), ("low", "drop", "KICKS", 1), ("two", "fine", "KICKS", 1),
+                  ("wrong", "misfiled", "KICKS", 1), ("moved", "misfiled", "KICKS", 1, "TOMS")])
+    unused, waiting = said.unused(_build(KICKS=["in", "low", "two", "wrong"]), lambda c, i: "too long")
+    assert unused == ["low: you rated it 1, and it's still in KICKS",
+                      "moved: you moved it, and it isn't in TOMS: its file is gone",
+                      "out: you rated it 4, and it isn't in KICKS: its file is gone",
+                      "wrong: you called it misfiled, and it's still in KICKS"]
+    assert waiting == ["two (KICKS)"]
+
+
+def test_an_answer_from_the_apps_that_the_ratings_lack_is_named():
+    said = _said([("a", "keep", "KICKS", 5)])
+    row = lambda i, n, day, **k: {"id": i, "t": f"2026-01-{day:02}T00:00:00+00:00", "path": LIB + n, **k}
+    rows = [row("1", "a", 4, rating="4"), row("2", "b", 4, rating="3"), row("3", "c", 4, rating="3"), row("4", "c", 4, undoes="3")]
+    assert said.not_taken_in(rows, []) == ["b: you rated it 3 (2026-01-04), and your ratings don't have that yet"]
+    later = [*rows, row("5", "a", 6, rating="1")]
+    assert len(said.not_taken_in(later, [(1, "", "line 9 can't be read")])) == 3
+
+
+def test_a_setting_goes_in_the_trials_config_and_every_output_is_its_own(tmp_path):
+    doc = {"library": ["~/Säm\"ples"], "output": {"master": "/mine"}, "advanced": {"curate_config.VENDOR_MAX_SHARE": 0.4}, "sources": {"home": {"a b": "PADS"}}}
+    new = T._with(doc, ["tempo=90-170", "VENDOR_MAX_SHARE=0.3", "NEVER_PICK=['a', 'b']"])
+    got = tomllib.loads(T._write_config(tmp_path, new, None).read_text())
+    assert got["library"] == doc["library"] and got["sources"] == doc["sources"] and got["tempo"] == "90-170"
+    assert got["advanced"] == {"VENDOR_MAX_SHARE": 0.3, "NEVER_PICK": ["a", "b"]}
+    assert {str(Path(p).parent) for p in got["output"].values()} == {str(tmp_path)} and len(got["output"]) == 3
+    assert doc["advanced"] == {"curate_config.VENDOR_MAX_SHARE": 0.4}
+    for wrong in ("tempo", "NOT_A_SETTING=1", "output=1"):
+        with pytest.raises(ConfigError):
+            T._with(doc, [wrong])
+
+
+def test_what_changed_since_it_started_is_named_but_new_answers_arent(tmp_path):
+    home, master = tmp_path / "home", tmp_path / "master"
+    for p in ("home/library.db", "home/ratings.json", "home/builds/1.json", "home/answers/log.jsonl", "home/cache/x", "master/KICKS/f/a.wav", "conf.toml"):
+        (tmp_path / p).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / p).write_text("x")
+    conf = str(tmp_path / "conf.toml")
+    base = {"home": str(home), "master": str(master), "config": conf, "overlay": None, "files": T._files(home, master), "sha256": {conf: T._sha(conf)}}
+    for p in ("home/answers/log.jsonl", "home/cache/x", "home/library.db-shm", "home/library.db-wal", "home/logs.txt", "master/.DS_Store"):
+        (tmp_path / p).write_text("" if p.endswith("-wal") else "more")
+    assert T.changed_since(base) == []
+    for p in ("home/library.db", "home/library.db-wal", "home/builds/2.json", "master/KICKS/f/a.wav", "conf.toml"):
+        (tmp_path / p).write_text("other")
+    (home / "ratings.json").unlink()
+    assert [str(Path(p).relative_to(tmp_path)) for p in T.changed_since(base)] == [
+        "conf.toml", "home/builds/2.json", "home/library.db", "home/library.db-wal", "home/ratings.json", "master/KICKS/f/a.wav"]
+
+
+def test_a_finished_trial_is_kept_and_an_unfinished_one_replaced(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "home"))
+    at = T._folder("new")
+    assert at == tmp_path / "home-trials/new"
+    (at / "home").mkdir(parents=True)
+    assert T._folder("new") == at and not at.exists()
+    (at / "home").mkdir(parents=True)
+    (at / "report.md").write_text("x")
+    (at.parent / "mine").mkdir()
+    for name in ("new", "mine", "accept", "../out", ""):
+        with pytest.raises(SystemExit):
+            T._folder(name)
+    assert (at / "report.md").exists() and (at.parent / "mine").exists()
+
+
+def test_a_build_that_differs_in_audio_or_folder_is_another_build():
+    a, b = _build(KICKS=["a", "b", "c"]), _build(KICKS=["b", "c", "d"])
+    b["categories"]["KICKS"]["entries"][1]["out_md5"] = "other"
+    assert T._apart(a, b) == {("KICKS", LIB + "a"): "out", ("KICKS", LIB + "c"): "other", ("KICKS", LIB + "d"): "in"}
+    assert T._apart(a, a) == {}
+
+
+@pytest.mark.acceptance("A41")
+@pytest.mark.slow
+def test_a_trial_reports_what_a_build_would_change_and_changes_nothing(tmp_path):
+    """On the demo's home: answers of each kind, a setting that costs a like and two that do nothing."""
+    demo = tmp_path / "demo"
+    env = {**{k: v for k, v in os.environ.items() if not k.startswith("FOURIER_") or k == "FOURIER_RUNS_DIR"},
+           "PYTHONPATH": str(ROOT / "src"), "COLUMNS": "200"}
+
+    def fourier(*args, code=0):
+        r = run_child([sys.executable, "-m", "fourier", *args], env=env, cwd=tmp_path)
+        assert r.returncode == code, r.stdout + r.stderr
+        return r.stdout
+    fourier("demo", "--dir", str(demo))
+    env.update(FOURIER_HOME=str(demo / "home"), FOURIER_CONFIG=str(demo / "demo.toml"))
+    fourier("publish", "--notes", "first")
+    built = json.loads((demo / "master/manifest.json").read_text())["categories"]
+    pick = {c: built[c]["entries"][1]["src"] for c in ("SNARES", "WAVES", "PERC")}       # (from inside the library)
+    fourier("review", "rate", os.path.basename(pick["SNARES"]), "1")
+    fourier("review", "rate", os.path.basename(pick["WAVES"]), "3")
+    fourier("review", "rate", os.path.basename(pick["PERC"]), "misfiled", "--to", "TOMS")
+
+    def look():
+        return {p: p.read_bytes() for d in ("home", "master", "library", "publish") for p in (demo / d).rglob("*")
+                if p.is_file() and p.suffix not in (".db-shm", ".db-wal")}
+    before = look()
+    out = fourier("trial", "one", "--set", 'CATEGORIES_OFF=["WAVES"]', "--set", "SLOW_LOOP_SHARE=0.0", "--set", "tempo=85-180", code=1)
+    assert look() == before
+    at = demo / "home-trials/one"
+    assert f"Likes lost from your master: 1\n\n- WAVES: {pick['WAVES']}: you rated it 3" in out
+    assert '`CATEGORIES_OFF=["WAVES"]` changes 12 sounds.' in out
+    assert "`SLOW_LOOP_SHARE=0.0` did nothing: the build is the same without it." in out
+    assert "`tempo=85-180` did nothing: your settings come out the same without it." in out
+    assert "is release v1" in out and "## Answers not used\n\nNone." in out
+    assert "Out: 12 decided, 1 " in out and "In: 1 misfiled." in out and "no reason" not in out
+    page = (at / "report.md").read_text()
+    assert f"{pick['SNARES']}: disliked, you rated it 1" in page
+    base = json.loads((at / "base.json").read_text())
+    assert T.changed_since(base) == [] and base["sha256"][str(demo / "home/ratings.json")] == T._sha(demo / "home/ratings.json")
+    assert not (at / "without").exists() and not (at / "start").exists()
