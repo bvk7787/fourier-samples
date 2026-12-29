@@ -4,8 +4,7 @@ count by.
 
 The `vendors` knob (curate_config.VENDORS):
 
-  auto           each library folder's layout decides (detect): the code's default, and what
-                 `fourier setup` writes for a new config:
+  auto           each library folder's layout decides (detect): the code's default:
                    packs      vendor/pack/... folders: as first-folder
                    types      folders by sound type (Drums/Kicks, Loops, Bass, FX, ...): there is
                               no vendor in the path, so no vendor or pack cap
@@ -16,7 +15,7 @@ The `vendors` knob (curate_config.VENDORS):
   first-folder   the first folder under the library folder is always the vendor, the first
                  two the pack (a library laid out vendor/pack/...; the default before 0.2)
 
-`fourier doctor` and `fourier setup` print the layout they detect in one line. A sample
+`fourier doctor` prints the layout it detects in one line. A sample
 with no vendor (None) is never capped, so a type-organized or flat library isn't cut to
 VENDOR_MAX_SHARE of one "vendor" that is really its whole library.
 """
@@ -151,8 +150,7 @@ def ensure(session=None) -> dict:
 
 
 def layouts(session, roots) -> dict:
-    """Each library folder's layout as a build detects it, for doctor and setup (one answer
-    for both): from this library's samples in the database once it holds any (prepare;
+    """Each library folder's layout as a build detects it, for doctor: from this library's samples in the database once it holds any (prepare;
     another library's samples left out), else from the files on disk (detect_folders)."""
     if session is not None:
         try:
@@ -225,7 +223,7 @@ def pack_depth(rel: str | None, path: str | None = None) -> int:
 
 
 def describe(layouts: dict) -> str:
-    """One line on what was detected (doctor, setup)."""
+    """One line on what was detected (doctor)."""
     roots = {k: v for k, v in layouts.items() if k != "_key"}
     if not roots:
         return "no samples scanned yet"
@@ -242,7 +240,7 @@ def describe(layouts: dict) -> str:
 
 
 def detect_folders(roots, cap: int = 20000) -> dict:
-    """{library folder: detect()} from the files on disk (setup, doctor before a scan): the
+    """{library folder: detect()} from the files on disk (doctor before a scan): the
     first `cap` audio files under each folder, as ingest.survey finds them."""
     from ..ingest.survey import survey
     out = {}

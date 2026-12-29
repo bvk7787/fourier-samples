@@ -57,11 +57,11 @@ step in `homes.py` (`_STEP_OF`) that records itself with `say`, under its own id
 
 | Path | What it holds |
 |------|---------------|
-| `src/fourier/cli/` | One module per command group. `_app.py` is the root group; `setup.py` is setup, demo and doctor. |
+| `src/fourier/cli/` | One module per command group. `_app.py` is the root group; `doctor.py` is demo and doctor. |
 | `src/fourier/packs/` | Curation and everything after it: curate, curate_config, rules, tempo, loopread (what a build reads from a loop's audio, kept between builds), naming, sets, mpc (MPC program kits), verify, why, releases, render, device_lock, ratings, answers (one log of every answer, which ratings.json can be worked out from; no build reads it yet), squid, squid_scenes and squid_list (a bank set from the user's own list of scenes); frozen (scenes or kits with a copy of their sounds, <home>/sets); set_export (those as folders of WAVs); samples_ii (the Samples II's kits, from a recipe, never the master) and take_rules (which recorded takes match). |
 | `src/fourier/packs/curate/` | Curation, one module per stage: notes, audio, fetch, reach, guards, homes, families, copies, sticky, gate, taste, category, parallel. |
 | `src/fourier/metadata/` | The providers (sononym, ableton), name words (`names.py`), the resolver and the rows curation reads. |
-| `src/fourier/ingest/`, `analysis/`, `db/`, `devices/` | The scan (and `ingest/survey.py`, the file count setup and doctor make), the analysis, the database and its migrations, device profiles and export. For the Squid Salmple: `devices/squid_facts.py` holds its stick layout and counts, `devices/squid_meta.py` reads and writes its `busy` chunk, A/B-tested against SquidManager, `devices/squid_check.py` models its loader, `packs/squid.py` writes its bank sets and `packs/squid_scenes.py` picks its scenes and keeps them in the scenes lock. |
+| `src/fourier/ingest/`, `analysis/`, `db/`, `devices/` | The scan (and `ingest/survey.py`, the file count doctor makes), the analysis, the database and its migrations, device profiles and export. For the Squid Salmple: `devices/squid_facts.py` holds its stick layout and counts, `devices/squid_meta.py` reads and writes its `busy` chunk, A/B-tested against SquidManager, `devices/squid_check.py` models its loader, `packs/squid.py` writes its bank sets and `packs/squid_scenes.py` picks its scenes and keeps them in the scenes lock. |
 | `src/fourier/settings.py`, `layers.py`, `knobs.py`, `places.py`, `platforms.py`, `digest.py` | Settings, config layers, knobs, paths, OS differences, a file's md5. |
 | `src/fourier/guards.py`, `card.py`, `cardrecord.py`, `syncplan.py` | The guards on commands that delete or replace files. `guards.py`: Fourier's own places and the master, output and release checks (curation's gates are `packs/curate/guards.py`). `card.py`: a card's names, the folders a profile owns there and the checks before a sync writes. `cardrecord.py`: what earlier syncs wrote on a card. `syncplan.py`: `plan_sync`'s named steps sort each file into a `SyncPlan` by `Outcome`, and `record_sync` records it. `safety.py` re-exports them all under the old name; a test patches a name where the code looks it up. |
 | `config/` | `taxonomy.yaml`, `devices/`, `providers/`, `squid_templates.yaml` (a user's own in `~/.config/fourier` comes first). |
@@ -138,7 +138,7 @@ from frozen copies and compares it exactly. The suite never reads the machine it
 ## The workflow
 
 ```bash
-fourier setup && fourier doctor          # config and the CLAP model; then what's ready
+fourier doctor                           # what a build needs, and what's ready
 fourier build [--dry-run | --resume]     # scan, analyze, build into <master>.next, verify, swap
 fourier why "<name>"                     # where a sample landed, or why it was left out
 fourier review rate "<name>" 4|3|2|1|misfiled [--to CATEGORY]

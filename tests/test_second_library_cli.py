@@ -46,9 +46,9 @@ def two(tmp_path_factory):
     b.n_other = make_other(b.other)
     b.master_b = b.tmp / "out-b" / "FourierCurated"
     b.cfg_b = b.tmp / "b.toml"
-    b.cfg_b.write_text(f'library = ["{b.other}"]\ndevices = ["generic_folder"]\n'
+    b.cfg_b.write_text(f'library = ["{b.other}"]\ndevices = ["digitakt_2"]\n'
                        f'[output]\nmaster = "{b.master_b}"\n')
-    b.run("setup", "--yes", "--library", str(b.lib), "--device", "digitakt_2", "--no-clap")
+    b.configure("digitakt_2")
     return b
 
 
@@ -113,7 +113,7 @@ def test_a_build_into_another_librarys_master_stops_before_anything_changes(two)
     assert man["library"]["folders"] == [str(b.lib)]           # recorded by the build
     before = (b.master / "manifest.json").read_bytes()
     cfg = b.tmp / "shared.toml"
-    cfg.write_text(f'library = ["{b.other}"]\ndevices = ["generic_folder"]\n'
+    cfg.write_text(f'library = ["{b.other}"]\ndevices = ["digitakt_2"]\n'
                    f'[output]\nmaster = "{b.master}"\n')
     out = _flat(_run_c(b, cfg, "doctor", ok=False))
     assert "FAIL output: master" in out and "holds another library's build" in out
