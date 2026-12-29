@@ -42,9 +42,10 @@ LENGTH_HITS_MIN = 6
 @lru_cache(maxsize=1)
 def _code() -> str:
     import librosa
+    import numba
     import scipy
     import soundfile as sf
-    v = [m.__version__ for m in (np, scipy, librosa, sf)] + [sf.__libsndfile_version__, sys.version]
+    v = [m.__version__ for m in (np, scipy, librosa, numba, sf)] + [sf.__libsndfile_version__, sys.version]
     return hashlib.sha256(_SOURCE + repr(v).encode()).hexdigest()
 
 
@@ -83,14 +84,15 @@ def _connect(p):
 
 
 def _kept(what, work):
-    """work(), or what it gave before for the same key and code. An error is raised, never kept."""
+    """work(), or what it gave before for the same key and code. An error is raised, never kept. The checksum covers
+    the key too: a store deleted while others have it open can give one key's row for another's."""
     if os.environ.get("FOURIER_NO_AUDIO_CACHE", "") in ("1", "true", "yes"):
         return work()
     k = hashlib.sha256(repr((_code(), what)).encode()).hexdigest()
     c = _open()
     try:
         row = c and c.execute("SELECT answer FROM kept WHERE key = ?", (k,)).fetchone()
-        if row and (a := str(row[0]))[:16] == _sum(a[16:]):
+        if row and (a := str(row[0]))[:16] == _sum(k + a[16:]):
             return json.loads(a[16:])
     except sqlite3.DatabaseError:
         c = None
@@ -98,7 +100,7 @@ def _kept(what, work):
     try:
         if c:
             a = json.dumps(got)
-            c.execute("INSERT OR REPLACE INTO kept VALUES (?, ?)", (k, _sum(a) + a))
+            c.execute("INSERT OR REPLACE INTO kept VALUES (?, ?)", (k, _sum(k + a) + a))
     except sqlite3.Error:
         pass
     return got
@@ -136,12 +138,19 @@ def _silence(path):
 
 def _ends(y, sr):
     a = np.abs(y).max(axis=1)
-    pk = float(a.max()) if len(a) else 0.0
-    if pk <= 0:
+    pk = _peak(a)
+    if not pk:
         return 0.0, 0.0
     on = np.nonzero(a > pk * 10 ** (LOOP_QUIET_DB / 20.0))[0]
     snd = np.nonzero(a > 10 ** (LOOP_PAD_DBFS / 20.0))[0]
-    return (float(on[0]) / sr, float(len(a) - 1 - snd[-1]) / sr) if len(snd) else (0.0, 0.0)
+    return float(on[0]) / sr, float(len(a) - 1 - snd[-1]) / sr
+
+
+def _peak(a) -> float:
+    """The peak of a loop's levels, or 0 when it has no sound to measure: all of it under LOOP_PAD_DBFS, or a value
+    in it that isn't a number."""
+    pk = float(a.max()) if len(a) else 0.0
+    return pk if 10 ** (LOOP_PAD_DBFS / 20.0) < pk < np.inf else 0.0
 
 
 def silent_share_audio(y, sr):
@@ -150,8 +159,8 @@ def silent_share_audio(y, sr):
     if y.ndim == 1:
         y = y[:, None]
     a = np.abs(y).max(axis=1)
-    pk = float(a.max()) if len(a) else 0.0
-    if pk <= 0:
+    pk = _peak(a)
+    if not pk:
         return 1.0
     on = np.nonzero(a >= pk * 10 ** (LOOP_SILENT_DB / 20.0))[0]
     ends = int(on[0]) + (len(a) - 1 - int(on[-1]))

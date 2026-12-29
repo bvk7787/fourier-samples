@@ -128,7 +128,7 @@ def test_files_with_the_same_first_8_kb_are_told_apart(tmp_path):
 
 def test_an_edit_to_the_code_or_a_new_library_version_reads_again(monkeypatch):
     was = L._code()
-    for m in ("numpy", "scipy", "librosa", "soundfile"):
+    for m in ("numpy", "scipy", "librosa", "numba", "soundfile"):
         with monkeypatch.context() as mp:
             mp.setattr(importlib.import_module(m), "__version__", "9")
             L._code.cache_clear()
@@ -158,12 +158,15 @@ def test_code_edited_during_a_build_keys_what_the_build_runs(tmp_path):
 
 
 RACE = """
-import sys, time
+import os, sys, time
 from fourier.packs import loopread as L
+gone = os.unlink
+os.unlink = lambda p: (time.sleep(int(sys.argv[1]) / 50), gone(p))     # workers that meet a damaged store overlap
 L._code()
 while time.time() < float(sys.argv[2]):
     pass
-wrong = sum(L._kept((who, i), lambda: [i]) != [i] for who in ("all", sys.argv[1]) for i in range(200))
+wrong = sum(L._kept((who, i), lambda: [who, i, "x" * 900]) != [who, i, "x" * 900]
+            for i in range(800) for who in ("all", sys.argv[1]))
 print(wrong, L._open() is not None)
 """
 
@@ -175,7 +178,40 @@ def test_eight_workers_open_a_new_store_together(tmp_path):
         got = [c.communicate()[0].split() for c in [_child(RACE, i, t, FOURIER_HOME=str(home)) for i in range(8)]]
         assert got == [["0", "True"]] * 8
         with sqlite3.connect(home / "cache/loopread.sqlite") as c:
-            assert c.execute("SELECT count(*) FROM kept").fetchone()[0] == 200 * 9
+            assert c.execute("SELECT count(*) FROM kept").fetchone()[0] == 800 * 9
+
+
+def test_eight_workers_find_a_damaged_store_together(tmp_path):
+    """One deletes it while others have it open, and SQLite can then give one key's row for another's."""
+    for r in range(2):
+        home = tmp_path / f"h{r}"
+        (home / "cache").mkdir(parents=True)
+        (home / "cache/loopread.sqlite").write_bytes(b"junk" * 5000)
+        t = time.time() + 3
+        got = [c.communicate()[0].split() for c in [_child(RACE, i, t, FOURIER_HOME=str(home)) for i in range(8)]]
+        later = _child(RACE, 0, 0, FOURIER_HOME=str(home)).communicate()[0].split()
+        assert [g[0] for g in [*got, later]] == ["0"] * 9
+
+
+def test_another_loops_answer_is_not_taken(tmp_path):
+    a, b = _loop(tmp_path / "a.wav"), _loop(tmp_path / "b.wav", lead=0.05)
+    want = _kept(a), _kept(b)
+    c = L._open()
+    rows = dict(c.execute("SELECT key, answer FROM kept"))
+    for k, other in zip(rows, reversed(rows.values()), strict=True):
+        c.execute("UPDATE kept SET answer = ? WHERE key = ?", (other, k))
+    assert (_kept(a), _kept(b)) == want
+
+
+@pytest.mark.parametrize("bad", [np.nan, np.inf, None])
+def test_a_loop_with_no_sound_to_measure_counts_as_silent(tmp_path, bad):
+    """Not as one without silence, which a build would take: too quiet to hear, or not all numbers."""
+    p, y = tmp_path / "a.wav", np.full(SR * 4, 1e-5)
+    if bad is not None:
+        y = np.sin(np.arange(SR * 4) * 0.05)
+        y[SR] = bad
+    sf.write(p, y, SR, subtype="FLOAT")
+    assert _kept(p) == ((0.0, 0.0), 1.0, None)
 
 
 def test_a_killed_build_leaves_the_store_whole(store):
