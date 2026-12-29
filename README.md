@@ -69,7 +69,8 @@ fourier demo                                       # a generated library, built 
 ```
 
 The demo needs no library, no Sononym and no model, and touches nothing outside its folder. In a
-clone of this repository, `uv run --locked fourier demo` runs the code you're looking at.
+clone of this repository, `uv run --python 3.13 --locked fourier demo` runs the code you're
+looking at.
 
 ## Your library
 
@@ -89,7 +90,7 @@ devices = ["digitakt_2", "m8_tracker"]     # and "squid_salmple"
 ```
 
 `fourier doctor` checks all of it, says what's missing and estimates the first build's time. In a
-clone, use `uv sync --locked --extra clap` for the first command and put
+clone, use `uv sync --python 3.13 --locked --extra clap` for the first command and put
 `uv run --locked --extra clap` before each `fourier`.
 
 ## The workflow
