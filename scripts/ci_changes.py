@@ -25,7 +25,7 @@ NOT_DISK = re.compile(
     r"|scripts/(?!ci_changes|disk_tests)|tests/(golden|regressions|data)/"
     r"|tests/test_(?!(safety|guards_cli|ctrl_c|device_lock|home_lock|platforms|squid_device"
     r"|squid_module_sim|taxonomy|cloud_only|build_hygiene|review|ratings"
-    r"|audiocache|copies)\.py$)\w+\.py$")
+    r"|audiocache|copies|sync_sets)\.py$)\w+\.py$")
 
 
 def needed(paths) -> dict[str, bool]:

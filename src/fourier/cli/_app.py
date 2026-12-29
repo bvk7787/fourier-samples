@@ -184,7 +184,9 @@ def hold_home(ctx=None, outputs=(), reads=()) -> None:
       build    writes the master it builds into (its .next and .prev sit beside it)
       render   reads the master or release; writes its render folders and the device's lock
       publish  reads the master; writes the publish root
-      sync     reads the render; writes the device's lock and the card folder
+      sync     reads the render and the export of your sets; writes the device's lock and the
+               card folders
+      export   writes the export of your sets
 
     Scan and analyze write only the home. Read-only commands and dry runs never call it."""
     from .. import homelock
