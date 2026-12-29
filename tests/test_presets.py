@@ -24,21 +24,14 @@ def resolve(tmp_path, monkeypatch):
 def test_the_defaults_are_breaks_acid():
     known = layers.defaults()
     assert known["curate_config.BUDGETS"]["DRUMLOOPS"] == 1900
-    assert known["curate_config.TEMPO_BANDS"][:3] == (60, 75, 85)
-    assert known["curate_config.POOL_SURPLUS"] is False
     from fourier.packs import curate_config as cc          # a constant in the code now
     assert "trap" in cc.DRUMLOOP_STYLE_EXCLUDE.pattern
 
 
-def test_the_tempo_default_is_what_85_180_makes():
-    from fourier import knobs
-    assert knobs.tempo("85-180", layers.defaults()) == {}
-
-
 def test_preset_breaks_acid_warns_once_and_builds_the_same(resolve):
-    without = resolve('vendors = "first-folder"\n')
-    got = resolve('preset = "breaks-acid"\nvendors = "first-folder"\n')
-    assert got.values == without.values == {"curate_config.VENDORS": "first-folder"}
+    without = resolve('devices = ["m8_tracker"]\n')
+    got = resolve('preset = "breaks-acid"\ndevices = ["m8_tracker"]\n')
+    assert got.values == without.values == {}
     assert got.warnings == [f"`preset` in {resolve.toml} no longer does anything: Fourier builds one "
                             f"style (breaks-acid's) now; delete the line"]
 
@@ -49,19 +42,19 @@ def test_any_other_preset_is_an_error(resolve, name):
         resolve(f'preset = "{name}"\n')
     assert str(e.value) == (f'`preset = "{name}"` in {resolve.toml}: presets are gone and builds '
                             f"use one style now (breaks-acid's), so this config would pick "
-                            f"differently; delete the line (`tempo` and `categories` adjust the "
-                            f'style; docs/usage.md on GitHub, "The style")')
+                            f"differently; delete the line (docs/usage.md on "
+                            f'GitHub, "The style")')
 
 
 def test_an_overlay_description_warns(resolve, tmp_path):
-    (tmp_path / "mine.yaml").write_text("description: my library\nadvanced:\n  VENDOR_MAX_SHARE: 0.4\n")
+    (tmp_path / "mine.yaml").write_text("description: my library\nadvanced:\n  SLOW_LOOP_SHARE: 0.4\n")
     r = resolve('overlay = "mine.yaml"\n')
     assert r.warnings == [f"`description` in {(tmp_path / 'mine.yaml').resolve()} no longer does "
                           f"anything: presets are gone; delete the line"]
 
 
 def test_extends_in_an_overlay_is_an_error(resolve, tmp_path):
-    (tmp_path / "mine.yaml").write_text("extends: breaks-acid\nadvanced:\n  VENDOR_MAX_SHARE: 0.4\n")
+    (tmp_path / "mine.yaml").write_text("extends: breaks-acid\nadvanced:\n  SLOW_LOOP_SHARE: 0.4\n")
     with pytest.raises(ConfigError, match=r"mine.yaml: `extends` is gone .*; delete the line"):
         resolve('overlay = "mine.yaml"\n')
 

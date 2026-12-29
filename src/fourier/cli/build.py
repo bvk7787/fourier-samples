@@ -46,8 +46,8 @@ QUIET_KEY = "fourier.build_quiet"     # a quiet build's capture (cli/quiet.py), 
 @click.option("--resume", is_flag=True, default=False,
               help="--all: keep the categories an unfinished build already made, if nothing changed")
 @click.option("--dry-run", is_flag=True, default=False,
-              help="Print files and disk space per category (every category unless one is given), "
-                   "and what size = auto does; write nothing")
+              help="Print files and disk space per category "
+                   "(every category unless one is given); write nothing")
 @click.option("--no-scan", is_flag=True, default=False,
               help="Skip the scan and the analysis: build from the database as it is")
 @click.option("--verbose/--quiet", "verbose", default=None,
@@ -122,8 +122,7 @@ def _build(ctx, category, out_dir, do_all, rebuild_index,
     if not category and not dry_run:
         do_all = True
     if do_all or (dry_run and not category):
-        from ..packs.curate_config import CATEGORIES_OFF
-        cats = [c for c in CATEGORIES if c not in CATEGORIES_OFF]      # the categories knob
+        cats = list(CATEGORIES)
     elif category and category.upper() in CATEGORIES:
         cats = [category.upper()]
     else:
@@ -467,8 +466,8 @@ def _build_serial(cats, done, build_dir, progress, failed, empty, rebuild_index,
     """A whole build's categories one after another (-j 1), then one surplus round (size =
     "auto"), the cross-category dedupe and the manifest: as build_all_parallel does. A
     category too few samples could fill is named in empty; one that fails, in failed."""
-    from ..packs.curate import (POOL_SURPLUS, TooFewSamples, _dedupe_across, build_taxonomy,
-                                merge_manifest, surplus_budgets)
+    from ..packs.curate import (TooFewSamples, _dedupe_across, build_taxonomy,
+                                merge_manifest)
     res = []
     with session_scope() as session:
         for cat in cats:
@@ -490,21 +489,6 @@ def _build_serial(cats, done, build_dir, progress, failed, empty, rebuild_index,
             except Exception as e:
                 console.print(str(e) if str(e).startswith(cat) else f"{cat}: {e}", style="red",
                               markup=False, highlight=False)
-                failed.append(cat)
-        # (none in a library-scaled build: its budgets already follow the pools)
-        raised = surplus_budgets(res) if POOL_SURPLUS and not failed and not kw.get("scale") else {}
-        for cat, budget in sorted(raised.items()):      # one surplus round (size = "auto")
-            console.print(f"[cyan]Curating {cat} again with the surplus: {budget} files...[/cyan]")
-            try:
-                summary, entries = build_taxonomy(
-                    session, cat, build_dir, return_entries=True,
-                    budget_override=budget, log=say_plain, **kw)
-                summary["budget"] = budget
-                res = [(cat, summary, entries) if r[0] == cat else r for r in res]
-            except CloudOnlySources:
-                raise
-            except Exception as e:
-                console.print(f"{cat}: {e}", style="red", markup=False, highlight=False)
                 failed.append(cat)
     # as the parallel path does: each source in one category, one manifest write
     _dedupe_across(build_dir, res, log=lambda m: console.print(m, markup=False, highlight=False))
@@ -1590,19 +1574,12 @@ def _dry_run(cats):
                       f"can be filled from its {n:,} analyzed samples (each category's budget or its "
                       f"home samples, whichever is fewer; none where they're under the category's "
                       f"minimum; a category's filters take more out).", highlight=False)
-    if p["limit"]:
-        mb, dev = p["limit"]
-        fits = "fits" if p["total_mb"] <= mb else "doesn't fit: size = \"auto\" scales it down"
-        console.print(f"Storage: {mb / 1000:,.1f} GB is the share of {dev}'s storage a master may use; "
-                      f"the budgets' total {fits}.", markup=False, highlight=False)
     if scaled:
         console.print("Each category's budget follows its pool: all of a small one, about one in "
                       f"{LIBRARY_PER_MASTER} of a large one (or its scaled share of the style's budget, "
                       "if more).", highlight=False)
     else:
-        console.print("A category short of its budget hands the rest to the others (size = \"auto\")."
-                      if p["surplus"] else "A category short of its budget stays short (size = \"fixed\").",
-                      highlight=False)
+        console.print("A category short of its budget stays short.", highlight=False)
     if not n:
         console.print("What this library fills: known once it's analyzed (a build without "
                       "--dry-run does it first).", highlight=False)

@@ -155,12 +155,11 @@ def _name_tags(rel, loop=False) -> list:
     path has no loop or phrase word (_phrase_named) or tempo is a ringing note, a one-shot
     here), never to a file whose name or folder says synth or keys (ACOUSTIC_NAME_EXCLUDE: a
     patch named for what it imitates), and never from a vendor's or pack's folder
-    (vendors.pack_depth). A one-shot whose own name and folder name no sound
+    (the first two). A one-shot whose own name and folder name no sound
     (names.near_labels) and no drums or hits may take one from the folder just above its own
     ("Tenor Saxophone/Vibrato/Note C3.wav"): the file's own words speak first."""
     from ...metadata.names import drum_hit_named, near_labels, path_bpm, shape_labels, shape_scope
     from ..curate_config import ACOUSTIC_ABLETON_TAGS, ACOUSTIC_NAME_EXCLUDE, NAME_TAGS
-    from ..vendors import pack_depth
     name, folder = shape_scope(rel)
     stem = os.path.splitext(name)[0]
     drum_hit = drum_hit_named(name)
@@ -168,10 +167,9 @@ def _name_tags(rel, loop=False) -> list:
     near = own + _words_text(folder) if folder and not drum_hit else own
     folders = [p for p in (rel or "").split("/") if p][:-1]
     above = folders[:folders.index(folder)] if folder in folders else []
-    depth = pack_depth(rel)
     inst = {t for t in ACOUSTIC_ABLETON_TAGS if t not in _BOWED_NAME_TAGS}
     synth = bool(ACOUSTIC_NAME_EXCLUDE.search(f"{stem} {folder}"))
-    mine = own if len(above) < depth else near           # (a pack's folder names no instrument)
+    mine = own if len(above) < 2 else near           # (a pack's folder names no instrument)
     a_loop = loop and ("class.loop" in shape_labels(rel) or path_bpm(rel) is not None
                        or not _note_hits(stem.replace("_", " ")) or _phrase_named(rel))
     tags = [t for t, words in NAME_TAGS.items()
@@ -181,7 +179,7 @@ def _name_tags(rel, loop=False) -> list:
         far = _words_text(" ".join(above))
         tags += [t for t, words in NAME_TAGS.items() if t not in tags and "loop" in t.lower()
                  and any(_has_word(far, w) for w in words)]
-    elif not a_loop and not drum_hit and not synth and not tags and len(above) > depth \
+    elif not a_loop and not drum_hit and not synth and not tags and len(above) > 2 \
             and not near_labels(rel) and not any(_DRUM_FOLDER_RE.search(f) for f in (folder, above[-1])):
         up = _words_text(above[-1])
         tags += [t for t, words in NAME_TAGS.items() if t in inst and any(_has_word(up, w) for w in words)]

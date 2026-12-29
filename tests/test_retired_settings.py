@@ -12,7 +12,7 @@ from fourier import layers
 from fourier.settings import ConfigError
 
 ROOT = Path(__file__).resolve().parents[1]
-BASE = 'vendors = "first-folder"\n'
+BASE = 'devices = ["m8_tracker"]\n'
 
 
 @pytest.fixture
@@ -31,7 +31,7 @@ def _resolve(tmp, text, **kw):
 def test_retired_is_what_a_real_config_can_still_hold():
     assert set(layers.RETIRED) == {"preset", "DESCRIBE", "preparers", "description", "loudness",
                                    "retune", "stereo", "names", "sets", "fold", "words", "scale",
-                                   "files", "LIBRARY_SCALE"}
+                                   "files"}
 
 
 @pytest.mark.parametrize("line, name", [("SOUND_TRAIN = false", "SOUND_TRAIN"),
@@ -56,8 +56,8 @@ def test_the_owners_config_loads_with_two_warnings(cfg):
 def test_describe_warns_once_and_builds_the_same(cfg, value):
     """The owner's config turns folder descriptions on: they only filled the manifest's
     `desc`, so DESCRIBE warns and is ignored at any value."""
-    without = _resolve(cfg, BASE + 'devices = ["m8_tracker", "digitakt_2"]\n')
-    got = _resolve(cfg, BASE + f'devices = ["m8_tracker", "digitakt_2"]\n[advanced]\nDESCRIBE = {value}\n')
+    without = _resolve(cfg, BASE + '')
+    got = _resolve(cfg, BASE + f'[advanced]\nDESCRIBE = {value}\n')
     assert got.values == without.values and got.hash == without.hash
     assert got.warnings == [f"`DESCRIBE` in {cfg / 'fourier.toml'} no longer does anything: folder "
                             f"descriptions are gone; delete the line"]
@@ -78,16 +78,14 @@ def test_an_unknown_key_still_fails(cfg):
 
 def test_no_retired_name_is_a_live_setting():
     """A retired name that still had a tunable or a knob would hide it."""
-    from fourier.knobs import KNOBS
-    live = {k.rsplit(".", 1)[-1] for k in layers.defaults()} | set(KNOBS)
-    # but LIBRARY_SCALE: the size knob sets it, and the [advanced] line is retired
-    assert live & set(layers.RETIRED) == {"LIBRARY_SCALE"}
+    live = {k.rsplit(".", 1)[-1] for k in layers.defaults()} | set(layers.CONFIG_KEYS)
+    assert not live & set(layers.RETIRED)
 
 
 def test_no_retired_name_is_settable():
     from fourier import settings
     hidden = {k.split(".")[1] for k in settings.SETTABLE} & set(layers.RETIRED)
-    assert hidden == {"LIBRARY_SCALE"} and settings.SETTABLE["curate_config.LIBRARY_SCALE"] == "size"
+    assert not hidden
 
 
 def test_a_retired_name_in_an_overlays_advanced_warns(cfg):
@@ -205,9 +203,8 @@ def test_a_retired_knob_at_another_value_fails_with_one_line(cfg, name, default,
 
 
 def test_the_retired_knobs_are_the_ones_the_plan_names():
-    from fourier.knobs import KNOBS
     knobs = {"loudness", "retune", "stereo", "names", "sets", "fold", "words", "scale", "files"}
-    assert knobs <= set(layers.RETIRED) and not knobs & set(KNOBS)
+    assert knobs <= set(layers.RETIRED)
     assert layers.RETIRED["files"].value is layers.NONE          # no count builds the same
 
 

@@ -1,7 +1,6 @@
 """A whole build: the categories in workers, then the passes across categories.
 
-build_all_parallel computes homes once, runs one category per worker (_worker_build), shares
-the files short categories couldn't fill (surplus_budgets), then keeps each source in one
+build_all_parallel computes homes once, runs one category per worker (_worker_build), then keeps each source in one
 category (_dedupe_across: duplicates, copies, one note per C) and writes the why logs of
 what it moved.
 """
@@ -13,11 +12,10 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from ...db.models import Sample
-from ..curate_config import RETUNE_CATS, POOL_SURPLUS, BUDGETS
+from ..curate_config import RETUNE_CATS, BUDGETS
 from ...metadata.rows import fetch, sample_select
 from ...metadata import resolve as _resolve   # which source each value the build uses came from
 from .. import why_log
-from .. import vendors as _vendors
 from ..naming import note_name as _note_name
 
 from .. import curate      # build_taxonomy, looked up when called (tests and scripts replace it)
@@ -99,7 +97,7 @@ def _cross_one_note(results, skip=(), pins=None, roots=None, prev=None):
 # merged in the parent (avoids a shared-manifest write race). Per-category output
 # is byte-identical to a serial build since each category is independently seeded.
 # ---------------------------------------------------------------------------
-def _worker_build(category, out_dir, budget=None):
+def _worker_build(category, out_dir):
     """(category, summary, entries, error, log lines): the category's log lines go back to
     the parent, which prints them, so a parallel build logs what a serial one does."""
     from ...db.session import session_scope
@@ -110,14 +108,11 @@ def _worker_build(category, out_dir, budget=None):
             summary, entries = curate.build_taxonomy(
                 session, category, out_dir,
                 homes=_WORKER["homes"], support=_WORKER["support"], votes=_WORKER["votes"],
-                rebuild_index=False, return_entries=True, log=lines.append,
-                budget_override=budget, **_WORKER["opts"])
+                rebuild_index=False, return_entries=True, log=lines.append, **_WORKER["opts"])
         if prompts._TEXT_MISSES:
             lines.append(f"{category}: {len(prompts._TEXT_MISSES)} CLAP prompt(s) the parent didn't "
                          f"embed were embedded in a worker (text_prompts misses them)")
             prompts._TEXT_MISSES.clear()
-        if budget is not None:
-            summary["budget"] = int(budget)
         return (category, summary, entries, None, lines)
     except (UnsafePath, TooFewSamples) as e:     # stops the build / leaves the category out
         return (category, None, None, e, lines)
@@ -138,25 +133,6 @@ def _stop_on_unsafe(ex, err):
     from ...guards import UnsafePath
     if isinstance(err, UnsafePath):
         raise err
-
-
-def surplus_budgets(results, budgets=None) -> dict:
-    """{category: raised budget} for one surplus round (POOL_SURPLUS): the files the
-    categories that fell short of their budget didn't fill, shared among the categories
-    that filled theirs in proportion to their budgets (largest remainders). {} when no
-    category fell short or none filled its budget."""
-    budgets = BUDGETS if budgets is None else budgets
-    got = {c: s["files"] for c, s, _e in results if s is not None and c in budgets}
-    short = sum(budgets[c] - n for c, n in got.items() if n < budgets[c])
-    full = {c: budgets[c] for c, n in got.items() if n >= budgets[c]}
-    if short <= 0 or not full:
-        return {}
-    total = sum(full.values())
-    raw = {c: b * short / total for c, b in full.items()}
-    add = {c: int(v) for c, v in raw.items()}
-    for c in sorted(raw, key=lambda c: (raw[c] - add[c], c), reverse=True)[:short - sum(add.values())]:
-        add[c] += 1
-    return {c: full[c] + n for c, n in add.items() if n}
 
 
 def _prompt_vectors() -> dict:
@@ -190,7 +166,6 @@ def build_all_parallel(db_path, categories, out_dir, jobs, opts, log=print, prog
         id2row = {int(i): r for r, i in enumerate(ids)}
         routes: dict = {}
         homes, support, votes = compute_homes(session, emb_n, id2row, log, routes)
-        _vendors.prepare(session)
         hear(session, emb_n, id2row, log)       # (kept in a file, which the workers read)
     why_log.write_routes(out_dir, routes)     # what `fourier why` says routed each sample
     del emb, emb_n, routes  # free ~0.5 GB in the parent before the workers start
@@ -232,25 +207,6 @@ def build_all_parallel(db_path, categories, out_dir, jobs, opts, log=print, prog
                 results.append((category, summary, entries))
                 if progress is not None:
                     progress.done(category, summary, entries)
-        # (no surplus round in a library-scaled build: its budgets already follow the pools)
-        raised = surplus_budgets(results) if POOL_SURPLUS and not opts.get("scale") else {}
-        if raised:
-            log(f"surplus: {sum(BUDGETS[c] - s['files'] for c, s, _e in results if s and s['files'] < BUDGETS.get(c, 0))} "
-                f"files the short categories couldn't fill go to {len(raised)} others; rebuilding them")
-            again = {c: ex.submit(_worker_build, c, out_dir, b) for c, b in sorted(raised.items())}
-            redo = {}
-            for c, fut in again.items():
-                category, summary, entries, err, lines = fut.result()
-                _log_worker(log, category, lines)
-                _stop_on_unsafe(ex, err)
-                if err:
-                    log(f"[{category}] surplus rebuild FAILED: {err}")
-                    results = [r for r in results if r[0] != category]
-                else:
-                    log(f"[{category}] {summary['files']} files (budget {summary['budget']})"
-                        + (f", {summary['failed']} failed" if summary.get("failed") else ""))
-                    redo[category] = (category, summary, entries)
-            results = [redo.get(r[0], r) for r in results]
     results.sort(key=lambda r: r[0])   # stable order -> deterministic manifest
     n = _dedupe_across(out_dir, results, log=log)
     if n:
@@ -345,7 +301,6 @@ def _dedupe_across(out_dir, results, log=None):
         except (OSError, ValueError):
             pass
     return n
-
 
 
 def _drop_chains(dups, copies, notes):
