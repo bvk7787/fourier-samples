@@ -527,3 +527,86 @@ def test_an_open_takes_no_write_lock(tmp_path):
         other.rollback()
         other.close()
         e.dispose()
+
+
+# --- the files you rated, hold, bar or have picked: read in full before anything starts like them ----
+
+def _known(lib, tmp_path, monkeypatch):
+    """A library scanned before schema 3, no two files alike at the start: five files that matter,
+    each for its own reason, and one that doesn't."""
+    import json
+    import re
+
+    from fourier.packs import curate_config
+    from fourier.packs.ratings import save_store
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "home"))
+    (tmp_path / "home").mkdir()
+    names = ("Rated", "Taught", "Held", "Barred", "Picked", "Other")
+    paths = {n: _hit(lib / "Acme" / "Hits" / f"Qzv {n}.wav", 300.0 + 40 * i, lead=0.0) for i, n in enumerate(names)}
+    _scan(tmp_path, lib)
+    _from_before()
+    quick = _facts(tmp_path)[paths["Rated"].name]["quick"]
+    save_store({"version": 1,
+                "ratings": {str(paths["Rated"]): {"verdict": "keep", "category": "CLAPS", "hash": quick}},
+                "taught": {str(paths["Taught"]): {"stars": 3, "category": "CLAPS"},
+                           "/gone/Qzv Lost.wav": {"stars": 2, "category": "CLAPS"}},
+                "held": {str(paths["Held"]): {"since": "2026-01-01"}}})
+    monkeypatch.setattr(curate_config, "NEVER_PICK", re.compile(r"^Acme/Hits/Qzv Barred\.wav$"))
+    master = Path(places.master_dir())
+    master.mkdir(parents=True)
+    (master / "manifest.json").write_text(json.dumps({"categories": {"CLAPS": {"entries": [
+        {"family": "a", "out": "a/Qzv_Picked.wav", "src": str(paths["Picked"])}]}}}))
+    return paths
+
+
+def test_files_that_matter_are_read_in_full_by_the_next_scan(lib, tmp_path, monkeypatch):
+    """Rated, taught, held, barred and picked files get their full hash though nothing else starts
+    like them; the first 8 KB's hash stays, the analysis stays, and the scan after reads nothing."""
+    paths = _known(lib, tmp_path, monkeypatch)
+    before = _facts(tmp_path)
+    for f in before.values():
+        _analyzed(f["id"])
+    got = _scan(tmp_path, lib)
+    after = _facts(tmp_path)
+    assert got.get("read_in_full") == 5 and not got.get("changed")
+    for n, p in paths.items():
+        b, a = before[p.name], after[p.name]
+        assert a["quick"] == b["quick"] == b["hash"]
+        assert (a["hash"] == IMP._hashes(p)[1] != a["quick"]) is (n != "Other"), n
+        assert _analysis(a["id"]) == (1, 1)
+    assert _scan(tmp_path, lib).get("read_in_full") == 0
+
+
+@pytest.mark.parametrize("taken", [False, True])
+def test_a_rating_follows_its_file_past_one_that_starts_alike(lib, tmp_path, monkeypatch, taken):
+    """The rated file is renamed, and another with its first 8 KB and size has its old name (and
+    with taken, its old path): the rating goes with the sound."""
+    from fourier.packs.ratings import load_store, rekey_by_hash
+    p = _known(lib, tmp_path, monkeypatch)["Rated"]
+    _scan(tmp_path, lib)
+    with S.session_scope() as s:
+        out = rekey_by_hash(s, log=lambda m: None)
+    assert out["changed"] == 0 and out["moved"] == 0            # a longer hash of the same sound
+    new = p.with_name("Qzv Renamed.wav")
+    decoy = lib / "Zorbl" / p.name
+    decoy.parent.mkdir()
+    shutil.copy2(p, decoy)
+    _edit_tail(decoy)
+    os.rename(p, new)
+    if taken:                                                   # ...at its old path too
+        shutil.copyfile(decoy, p)
+        _bump(p, 7)
+    _scan(tmp_path, lib)
+    with S.session_scope() as s:
+        out = rekey_by_hash(s, log=lambda m: None)
+    assert (out["moved"], out["changed"]) == (1, 0)
+    assert set(load_store()["ratings"]) == {str(new)}
+
+
+def test_a_scan_goes_on_past_a_store_it_cant_read(lib, tmp_path, monkeypatch, caplog):
+    """A damaged ratings store or manifest is named and the scan still finishes, with the files the
+    others name read in full."""
+    _known(lib, tmp_path, monkeypatch)
+    (tmp_path / "home" / "ratings.json").write_text("{")
+    assert _scan(tmp_path, lib).get("read_in_full") == 2        # the barred and the picked
+    assert "ratings.json can't be read" in caplog.text
