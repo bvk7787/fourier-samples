@@ -1029,7 +1029,12 @@ def test_the_pool_is_curated(tmp_path, monkeypatch):
         assert n >= 1 and (n == 1 or fam.parent.name == "08_DRUMLOOPS"), fam
     assert len(list((pool / "08_DRUMLOOPS").rglob("*.wav"))) > 2     # breaks keep every loop
     assert [p.name for p in pool.glob("*_SYNTH/*/*.wav")] == [Path(keep["out"]).name.lower()]
-    assert any("past paths.pool_family_max" in x for x in lines), lines
+    said = lambda: [x for x in lines if "past paths.pool_family_max" in x or "no sounds rated Keep" in x]
+    assert len(said()) == 1, lines
+    lines.clear()
+    monkeypatch.setattr(R, "_keep_sources", set)            # another home, say: the cap says it had no ratings
+    R.render_master_to_device(master, d, tmp_path / "out2", log=lines.append)
+    assert len(said()) == 2 and "ratings.json" in said()[1], lines
     assert not list(out.rglob("qzv_line_c.wav"))           # PHRASES: not on the Squid at all
     from fourier.packs.verify import FAIL
     from fourier.packs.verify.device import check_render
