@@ -281,7 +281,7 @@ def test_a_dry_run_checks_the_list_and_counts_its_scenes(mine, tmp_path, monkeyp
 
 
 @pytest.mark.parametrize("name", ["squid_templates.yaml", "squid_scenes.yaml"])
-@pytest.mark.parametrize("how", ["a link to nothing", "a folder", "no permission"])
+@pytest.mark.parametrize("how", ["a link to nothing", "a folder", "no permission", "not UTF-8"])
 def test_a_file_of_yours_that_cannot_be_read_stops_the_render(mine, name, how):
     """Taken for no templates at all, a broken link left the sets out of the render, and the
     next `sync --delete` would have taken them off the stick."""
@@ -292,6 +292,8 @@ def test_a_file_of_yours_that_cannot_be_read_stops_the_render(mine, name, how):
         f.chmod(0)
         if os.access(f, os.R_OK):
             pytest.skip("this user reads everything")
+    elif how == "not UTF-8":
+        f.write_bytes(b"# caf\xe9\n" + f.read_bytes())
     else:
         f.unlink()
         f.symlink_to(mine.dir / "gone.yaml") if how == "a link to nothing" else f.mkdir()
