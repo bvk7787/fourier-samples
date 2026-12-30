@@ -393,12 +393,17 @@ def test_a_2_comes_back_when_a_later_step_would_drop_what_replaced_it(monkeypatc
     monkeypatch.setattr(settle, "_same_recording", lambda a, b: why == "elsewhere" and {a, b} == {paths[1], paths[3]})
     monkeypatch.setattr(settle, "_copies_within", lambda *a, **k: [])
 
+    said: list = []
+
     def picks():
         b = SimpleNamespace(rec=rec, category="KICKS", cfg=dict(kind="oneshot"), budget=2, ceil=120, loudness=True, prev_srcs={paths[0], paths[2]}, slow=(), note_ids={},
-                            why={}, stats={}, emb_n=np.eye(4), log=lambda m: None, clusters=[dict(idxs=[0, 1, 2], _pick=[1, 2])])
+                            why={}, stats={}, emb_n=np.eye(4), log=said.append, clusters=[dict(idxs=[0, 1, 2], _pick=[1, 2])])
         settle.put_back(b)
         return sorted(b.clusters[0]["_pick"])
     assert picks() == [0, 2]
     sf.write(paths[1], rng.normal(0, 0.1, 22050), 22050)
     monkeypatch.setattr(settle, "_same_recording", lambda a, b: False)
-    assert picks() == [1, 2]                                    # (one that ships takes the place)
+    assert picks() == [1, 2] and not any("can't be read" in m for m in said)       # (one that ships takes the place)
+    with open(paths[1], "w") as f:
+        f.write("no audio")
+    assert picks() == [1, 2] and any(paths[1] in m and "can't be read" in m for m in said)

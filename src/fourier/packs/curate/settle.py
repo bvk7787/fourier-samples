@@ -117,7 +117,11 @@ def _lost_later(b, new) -> list:
             return True
         if how != "peak" or b.cfg["kind"] == "waves" or not b.loudness:
             return False
-        y, sr = sf.read(r["path"])
+        try:
+            y, sr = sf.read(r["path"])
+        except (OSError, RuntimeError) as e:            # (the export copies it as it is, and verify names it)
+            b.log(f"{b.category}: {r['path']} can't be read ({e})")
+            return False
         return _rms_db(_process_audio(y, sr, b.cfg["kind"], lead, tail, how, mono=b.category in MONO_CATS)) < QUIET_RMS_DB
     return [k for k in new if lost(b.rec[k])]
 
