@@ -3,8 +3,6 @@ from __future__ import annotations
 
 import json
 import os
-import shlex
-import subprocess
 from pathlib import Path
 
 import click
@@ -95,60 +93,18 @@ def _explain_categories():
             _say(f"      e.g. {', '.join(ex[c])}")
 
 
-@main.group("config", short_help="Show, explain or edit your settings (fourier.toml).")
+@main.group("config", short_help="Show or explain your settings (fourier.toml).")
 @click.pass_context
 def config_cmd(ctx):
     """Your settings: what the config layers resolve to (overlay, fourier.toml), what each
-    setting does, and `config edit` to change them.
+    setting does.
 
     \b
-      fourier config edit              # open fourier.toml in your text editor
       fourier config show              # what's in effect, and where each value came from
       fourier config explain PIANO_PACKS   # what one setting does
     """
-    if ctx.invoked_subcommand != "edit":         # edit is how a broken config gets fixed
-        from ._app import config_error_stop
-        config_error_stop(ctx)
-
-
-@config_cmd.command("edit", short_help="Open your fourier.toml in a text editor.")
-@click.pass_context
-def config_edit(ctx):
-    """Open the fourier.toml in use in a text editor: $VISUAL or $EDITOR when set, else the
-    system's (TextEdit on a Mac). It's a plain text file of `name = value` lines; save it and
-    the next command uses it. `fourier config show` checks what it sets. A config that
-    --config or $FOURIER_CONFIG names and isn't there yet is
-    yours to write: the README shows one."""
-    from .. import layers
-    from ..platforms import open_path
-    from ..settings import ConfigError
-    from ._app import config_args, say_config_error
-    explicit = config_args(ctx)
-    try:
-        path = layers.find_config(explicit)
-    except ConfigError as e:         # named and not there: the README shows one
-        say_config_error(str(e), explicit)
-        raise SystemExit(2) from None
-    if path is None:
-        console.print("No fourier.toml yet: the README shows one to put at "
-                      f"{layers.USER_CONFIG}.", markup=False, highlight=False, soft_wrap=True)
-        raise SystemExit(1)
-    err = (ctx.find_root().obj or {}).get("config_error")
-    if err:
-        console.print(f"It doesn't load as it is: {err}", style="yellow", markup=False,
-                      highlight=False, soft_wrap=True)
-    editor = os.environ.get("VISUAL") or os.environ.get("EDITOR")
-    if editor:
-        subprocess.run([*shlex.split(editor), str(path)], check=False)
-        console.print(f"{path}: `fourier config show` checks it.", markup=False, highlight=False, soft_wrap=True)
-        return
-    if open_path(path, text=True) is None:
-        console.print(f"No text editor to open it with here: it's {path}.", markup=False,
-                      highlight=False, soft_wrap=True)
-        raise SystemExit(1)
-    console.print(f"Opened {path}. Save it when you're done (Cmd-S on a Mac); the next "
-                  "`fourier` command uses it, and `fourier config show` checks it.",
-                  markup=False, highlight=False, soft_wrap=True)
+    from ._app import config_error_stop
+    config_error_stop(ctx)
 
 
 def _devices_setting(r) -> tuple[str, str] | None:
@@ -251,20 +207,6 @@ def config_explain(ctx, key, detail):
         return
     if key == "categories":
         _explain_categories()
-        return
-    name = key.rsplit(".", 1)[-1]
-    gone = layers.RETIRED.get(name)
-    if gone is not None:
-        if gone.value is layers.ANY:
-            said = (f"{name} no longer does anything: {gone.why}. A config that sets it loads "
-                    f"with a warning")
-        elif gone.value is layers.NONE:
-            said = (f"{name} is retired: builds always use {gone.using()}. A config that sets "
-                    f"it stops with an error")
-        else:
-            said = (f"{name} is retired: builds always use {gone.using()}. A config that sets "
-                    f"it to that loads with a warning, and to anything else stops with an error")
-        console.print(f"{said}; delete the line.", markup=False, highlight=False)
         return
     try:
         k = layers.qualify(key)

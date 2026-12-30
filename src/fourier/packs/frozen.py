@@ -366,14 +366,12 @@ def _kits(sounds: _Sounds, kits: dict, lock: dict, scratch: Path) -> tuple[dict,
 def _my_list(source: str | None):
     """(the template, its list's path) for the list a set of scenes is made from."""
     from .squid import load_templates
-    mine = [t for t in load_templates() if t.listed and source in (None, t.listed["mine"].name)]
+    mine = [t for t in load_templates() if source in (None, t.listed["mine"].name)]
     if len(mine) != 1:
         raise FrozenError(f"{len(mine)} templates in squid_templates.yaml have `list: "
                           f"{source or '<file>'}`, and a set is made from one"
                           + (": name its file with --list" if mine or source else ""))
-    listed = mine[0].listed
-    assert listed
-    return mine[0], listed["mine"]
+    return mine[0], mine[0].listed["mine"]
 
 
 def make(name: str, device, log, source: str | None = None, update: bool = False,
