@@ -141,9 +141,11 @@ def load_templates(path=None) -> list[Template]:
     if path is None:
         return []
     try:
-        doc = yaml.safe_load(path.read_text())
+        doc = yaml.safe_load(path.read_text(encoding="utf-8"))
     except OSError as e:
         raise TemplateError(f"{path}: {e}") from None
+    except UnicodeDecodeError:
+        raise TemplateError(f"{path}: save it as UTF-8 text") from None
     except yaml.YAMLError as e:
         mark = getattr(e, "problem_mark", None)
         where = f"{path}: line {mark.line + 1}" if mark else str(path)

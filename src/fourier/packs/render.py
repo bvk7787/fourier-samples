@@ -1039,7 +1039,8 @@ def _render_into(master, device, base, stage, max_mb, log, lock, release):
     total = 0; nfiles = 0; skipped = 0; failed = 0
     per_cat: dict[str, int] = {}
     written: set[str] = set()
-    capped = pool_capped(master, files, device, _keep_sources() if device.pool_family_max else (),
+    rated = _keep_sources() if device.pool_family_max else set()
+    capped = pool_capped(master, files, device, rated,
                          {j[0] for j in jobs if j[4]})     # past paths.pool_family_max
     jobs = [j for j in jobs if j[0] not in capped]
     # convert (cache hits are hardlinked, misses converted in parallel), then apply the
@@ -1122,6 +1123,9 @@ def _render_into(master, device, base, stage, max_mb, log, lock, release):
     if capped:
         log(f"  {len(capped):,} files left out of the Pool: past paths.pool_family_max, the most files "
             f"a family folder holds")
+        if not rated:
+            from ..paths import home_path
+            log(f"  no sounds rated Keep in {home_path('ratings.json')}, so ratings didn't choose which stay")
     if lock:
         log(f"  lock: {len(a.kept)} locked paths kept, {len(a.new)} new, {len(a.retired)} retired "
             f"(kept on the card), {len(a.changed)} with changed audio ({kept_orig} rendered from "
