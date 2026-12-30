@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 import soundfile as sf
 
+from fourier.packs import answers as answers_
 from fourier.packs import ratings, same_sound
 from fourier.packs.curate import gate, prompts, reach, sticky
 from fourier.packs.curate_config import CATEGORIES
@@ -154,10 +155,46 @@ def _give(lib, answers, on, categories):
     ratings.save_store(store)
 
 
+def _log(lib, answers, on, categories):
+    """The store the answer log works out from these answers (answers.replay), a line each."""
+    rows = []
+    for n, (a, k, c) in enumerate(zip(answers, on, categories), 1):
+        verdict, _, to = str(a).partition(">")
+        stars = a if isinstance(a, int) else ratings.SCALE.get(verdict)
+        what = dict(stars=stars, category=c, does=a_does(a)) if stars else dict(category="SNARES", **({"target": to} if to else {}))
+        rows.append(dict(id=str(n), n=n, t=DAY.format(1 + n), act="rate" if stars else "misfiled", on=dict(sound=f"{k:0>16}", size=1, path=lib.paths[k]), **{"is": what}))
+    store: dict = {"ratings": {}, "taught": {}}
+    for path, entries in answers_.replay(rows)[0].items():
+        for section in store.keys() & entries.keys():
+            store[section][path] = entries[section]
+    ratings.save_store(store)
+
+
+def a_does(a):
+    return "teach" if isinstance(a, int) or a in ("good", "fine") else "drop" if a == "drop" else "pin"
+
+
 def _outcome(lib, k="pick"):
     """What the answers come to for a file: where it's pinned, out, its level, what it teaches, misfiled out of, newly low."""
     p, low = lib.paths[k], reach._low_since("SNARES")
     return ratings.keep_pins().get(p), p in ratings.drop_set(), ratings.levels().get(p), ratings.leans().get(p), ratings.misfiled_map().get(p), bool(low and low(p))
+
+
+def test_an_answer_on_a_copy_is_an_answer_on_the_pick_in_the_log_too(lib):
+    """There a later 3 or 2 replaces an earlier rating of the same file, so it does from a copy."""
+    rng = np.random.default_rng(11)
+    kinds = ["keep", "good", "fine", "drop", "misfiled", "misfiled>PERC"]
+    for _ in range(400):
+        said = [kinds[i] for i in rng.integers(len(kinds), size=rng.integers(1, 7))]
+        on = [("pick", "copy", "third")[i] for i in rng.integers(3, size=len(said))]
+        heard = [("SNARES", "SNARES", "FX", "PERC")[i] for i in rng.integers(4, size=len(said))]
+        _log(lib, said, ["pick"] * len(said), ["SNARES"] * len(said))
+        want = _outcome(lib)
+        assert (want[0], want[1], want[3]) == {"keep": ("SNARES", False, None), "drop": (None, True, None), "good": (None, False, 1), "fine": (None, False, -1),
+                                               "misfiled": (None, False, None), "misfiled>PERC": ("PERC", False, None)}[said[-1]], said
+        _log(lib, said, on, heard)
+        assert _outcome(lib) == want, (said, on, heard)
+        assert {_outcome(lib, k)[1:3] for k in ("copy", "third")} == {want[1:3]}, (said, on, heard)
 
 
 @pytest.mark.acceptance("A27", "A29")
@@ -176,6 +213,7 @@ def test_an_answer_on_a_copy_is_an_answer_on_the_pick(lib):
         assert _outcome(lib) == want, (said, on, heard)
         assert not {lib.paths["copy"], lib.paths["third"]} & ratings.keep_pins().keys()
         assert {_outcome(lib, k)[1:3] for k in ("copy", "third")} == {want[1:3]}, (said, on, heard)
+        assert said[-1] != "misfiled" or not {"pick", "copy", "third"} & lib.pool().keys(), (said, on, heard)      # (no copy of it comes back)
         assert lib.verified(SNARES=["pick"]) == (not want[1] and want[0] != "PERC" and want[4] is None), (said, on, heard)
         # a Misfiled out of a category the pick isn't in changes nothing of this
         _give(lib, [*said, "keep"], [*on, "other"], [*heard, "SNARES"])
@@ -184,7 +222,8 @@ def test_an_answer_on_a_copy_is_an_answer_on_the_pick(lib):
         if free:
             store["ratings"][lib.paths[free]] = dict(verdict="misfiled", category="PERC", rated_at=DAY.format(int(rng.integers(1, 9))))
             ratings.save_store(store)
-            assert _outcome(lib) == want and ratings.misfiled_map()[lib.paths[free]] == "PERC", (said, on, heard)
+            # (a file is misfiled out of one category at most: the pick's, when that was the last word on the sound)
+            assert _outcome(lib) == want and ratings.misfiled_map()[lib.paths[free]] == ("SNARES" if real == ["misfiled"] else "PERC"), (said, on, heard)
 
 
 def test_the_later_line_of_the_log_counts_or_the_later_time(lib):

@@ -61,7 +61,7 @@ def _find(paths) -> dict:
 
 def one_sound(store, picked=None) -> dict:
     """These ratings (ratings.load_store) with every answer on a file of a sound counting as if you had given it on the
-    sound's pick: the last rating stands, and what only teaches stands beside it. Stars never move a pick: they rate it
+    sound's pick: the last rating stands, and what only teaches stands beside it (or in its place, as in the answer log). Stars never move a pick: they rate it
     where it sits. A Misfiled that names a category moves it. One out of another category than the pick's says that file
     doesn't belong there, and nothing of the pick.
 
@@ -89,10 +89,15 @@ def one_sound(store, picked=None) -> dict:
         pick = min((p for p in files if p in (sits if picked is None else picked)), key=lambda p: (sits.get(p) not in stars[-1:], p), default=None)
         home = sits.get(pick) or (stars[-1] if stars else None)
         order = [p for p in order if wrong.get(p, home) == home]
-        out.update({p: c for p, c in wrong.items() if c != home or p == order[-1]})
+        out.update({p: c for p, c in wrong.items() if c != home})
         if not order:
             continue
         last = said[order[-1]]
+        # (in the log a later 3 or 2 replaces a rating of the same file, though it only teaches: answers.py)
+        if lines and taught and max(e["n"] for e in taught.values()) > last["n"] and (last["verdict"] != "misfiled" or last["category"] == home):
+            continue
+        if order[-1] in wrong:
+            out.update(dict.fromkeys(files, home))
         if last["verdict"] != "misfiled":
             last = {**last, "category": home}
         R.update(dict.fromkeys(files if last["verdict"] in ("good", "fine", "drop") else [pick or order[-1]], last))
