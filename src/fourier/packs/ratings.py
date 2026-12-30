@@ -236,6 +236,12 @@ def tag_label(r):
 # ---------------------------------------------------------------------------
 # Store
 # ---------------------------------------------------------------------------
+def moved_note(text) -> dict:
+    """What to leave at a store's old path once the answer log has taken its place. load_store says text. A version from before
+    the log stops on it in every command that reads ratings, where it would read a damaged or missing store as none."""
+    return {"ratings": {"moved": text}, "taught": ["moved"], "held": ["moved"]}
+
+
 def load_store(path=None):
     """The ratings, or an empty store before the first. A file that can't be read is Unreadable."""
     from . import answers
@@ -245,8 +251,8 @@ def load_store(path=None):
         try:
             with open(path) as f:
                 store = json.load(f)
-            if isinstance(store, str):          # (left at the old path once the answer log took its place: it says where)
-                raise Unreadable(store)
+            if isinstance(moved := (store.get("ratings") or {}).get("moved"), str):
+                raise Unreadable(moved)         # (a note at the old path, once the answer log took its place: it says where)
             for sect in ("ratings", "colors", "auto_misfiled", "taught", "held", "unpinned", "moved_out"):
                 if not isinstance(store.get(sect, {}), dict):
                     raise ValueError(f"its {sect} aren't a list of sounds")
@@ -1358,7 +1364,7 @@ def _save(store, store_path, said) -> None:
 def _taught(src, t) -> tuple:
     """What only teaches as the answer it is, for the log."""
     is_ = {"does": "teach", "stars": t["stars"], "category": t.get("category"), "notes": t.get("notes") or ""}
-    return "rate", src, is_, {"taught": {"rated_at": t["rated_at"]}} if t.get("rated_at") else None
+    return "rate", src, is_, {"taught": {"rated_at": t["rated_at"]}} if t.get("rated_at") else None, t.get("hash")
 
 
 def _as_said(src, r) -> tuple:
@@ -1591,7 +1597,7 @@ def only_teach(store_path=None, dry_run=False) -> dict:
     for src, r in sorted(R.items()):
         if r.get("target"):
             unpinned(src, r, f"misfiled>{r.pop('target')}")
-            lines.append(_as_said(src, {**r, "notes": r.get("notes") or ""}))
+            lines.append((*_as_said(src, {**r, "notes": r.get("notes") or ""}), r.get("hash")))
             if src in T:                    # (a misfiled is an answer in place of the older ones: what it was taught comes back)
                 lines.append(_taught(src, T[src]))
             n["moves"] += 1

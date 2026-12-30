@@ -211,7 +211,7 @@ def answers_in(always=False) -> None:
     names = answers.unused(took, told)
     for name in names:
         say_plain(name, soft_wrap=True)
-    n = len(took["waiting"]) + len(took["unread"])
+    n = len(took["waiting"]) + len(took["unread"]) + len(told["lost"])
     if n or always:
         say_plain(f"{n:,} answers unused; {len(took['taken']):,} new ones taken in")
 

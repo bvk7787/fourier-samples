@@ -6,7 +6,7 @@ who wrote it (by) and a checksum (sum), and says:
   on    the sound: {"sound": sha256 of the library file, "size", "path": as the database spells it}
   act   rate {"stars", "category", "does", "notes"?, "scope"?}   misfiled {"category", "target"?, "notes"?, "scope"?}
         right {"category"}: it's filed right       pin {"verdict", "category"}       hold, release, bar, unbar, clear
-        undo (undoes: a line's id)                 gone: you deleted the file
+        undo (undoes: a line's id)                 gone: you deleted the file       now {"sound", "size", "path"}: where Fourier found the file last, moved or changed
         import {slot: entry}: what a store held before the log
         kinds {"right", "names"}: how to read the listening apps' rows       list {"id", "draw"}: where a list came from
 
@@ -44,7 +44,7 @@ from .curate_config import RENAMED_CATEGORIES
 from .rules import renamed_category
 from .state import Unreadable
 
-ACTS = frozenset("rate misfiled right pin hold release bar unbar clear undo gone import kinds list".split())
+ACTS = frozenset("rate misfiled right pin hold release bar unbar clear undo gone now import kinds list".split())
 DOES = {4: "pin", 3: "teach", 2: "teach", 1: "drop"}        # what a new answer does, unless its line says otherwise
 WORD = {4: "keep", 3: "good", 2: "fine", 1: "drop"}
 SECTIONS = ("ratings", "taught", "held", "colors", "auto_misfiled", "unpinned")      # today's store
@@ -318,31 +318,60 @@ def undone(rows) -> set:
 def replay(rows, find=lambda sound, size, path: (path, "there")) -> tuple:
     """What the log says: ({file: {section: entry}}, {(sound, path): (file, how, whether you deleted it)}). find: Files.find.
 
-    The later answer wins, whichever list or category it came from. (A 3 or a 2 leaves one thing said before it: that the
-    sound is misfiled in another category.) moved_out keeps every category you said it doesn't belong in, whatever you said
-    of it elsewhere since, until an answer puts it back there. Copies with the same bytes are one sound: an answer to one replaces what was
-    said of the others, and when one goes, its answers are the others'. A file that changed keeps the answers to its old
-    bytes, but they count as older than any to what it holds now. So does what a store held for a copy that has gone,
-    beside what it held for the file itself."""
-    dead = undone(rows)
-    live = [r for r in rows if r["id"] not in dead and "path" in r["on"]]
-    at: dict = {}
-    for r in live:
-        key = r["on"]["sound"], r["on"]["path"]
-        at[key] = *(at.get(key) or find(key[0], r["on"]["size"], key[1]))[:2], r["act"] == "gone"
-    files: dict = defaultdict(dict)
-    same: dict = defaultdict(set)
-    for (sound, _path), (file, *_how) in at.items():
-        same[sound].add(file)
+    Each file has the answers given to it, as in ratings.json, and the later one wins, whichever list or category it came
+    from. (A 3 or a 2 leaves one thing said before it: that the sound is misfiled in another category.) moved_out keeps every
+    category you said it doesn't belong in, whatever you said of it elsewhere since, until an answer puts it back there. When
+    a file moves or goes, its answers are those of the file that holds its bytes now, in the order they were given. A file
+    that changed keeps the answers to its old bytes, but they count as older than any to what it holds now. So does what a
+    store held for a copy that has gone, beside what it held for the file itself.
+
+    Each entry has the number of the line that said it (n), or of the undo that brought it back."""
+    seen = {(r["on"]["sound"], r["on"]["path"]): r["is"] for r in rows if r["act"] == "now"}
+
+    def where(sound, size, path):
+        file, how = find(sound, size, path)
+        if how == "missing" and (now := seen.get((sound, path))):       # (it moved or changed once, and has again)
+            then = find(now["sound"], now["size"], now["path"])
+            if then[1] != "missing":
+                return then[0], "moved" if (now["sound"], then[1]) in ((sound, "there"), (sound, "moved")) else "changed"
+            file = now["path"]
+        return file, how
+    said = [r for r in rows if "path" in r["on"] and r["act"] != "now"]
+    key = lambda r: (r["on"]["sound"], r["on"]["path"])      # noqa: E731
+    place: dict = {}
+    for r in said:
+        if key(r) not in place:
+            place[key(r)] = where(r["on"]["sound"], r["on"]["size"], r["on"]["path"])
 
     def order(r):
-        how = at[r["on"]["sound"], r["on"]["path"]][1]
+        how = place[key(r)][1]
         return how in ("there", "moved"), 2 if r["act"] != "import" else how == "there", r["n"]
-    for r in sorted(live, key=order):
-        sound = r["on"]["sound"]
-        file = at[sound, r["on"]["path"]][0]
-        _apply(files[file], [files[f] for f in same[sound]], {**r, "is": _renamed(r["act"], r["is"], r["on"]["path"])})
-    return files, at
+
+    def entries(lines, dead):
+        me: dict = {}
+        for r in sorted((r for r in lines if r["id"] not in dead and r["act"] != "undo"), key=order):
+            _apply(me, {**r, "is": _renamed(r["act"], r["is"], r["on"]["path"])})
+        return me
+    dead, on = undone(rows), {r["id"]: place[key(r)][0] for r in said}
+    lines: dict = defaultdict(list)             # each file's own, and the undos of them
+    undos: dict = defaultdict(list)
+    for r in rows:
+        if r["act"] == "undo" and r["undoes"] in on:
+            on[r["id"]] = on[r["undoes"]]
+            undos[on[r["id"]]].append(r)
+        if r["id"] in on:
+            lines[on[r["id"]]].append(r)
+    files = {f: entries(some, dead) for f, some in lines.items() if any(r["id"] not in dead and r["act"] != "undo" for r in some)}
+    # what an undo brought back was said again then: a build that has seen the line undone hasn't seen this
+    for f in files.keys() & undos.keys():
+        back: dict = {}
+        for u in undos[f]:
+            then = [r for r in lines[f] if r["n"] <= u["n"]]
+            was, is_ = (entries(x, undone(x)) for x in (then[:-1], then))
+            back.update({(k, e["n"]): u["n"] for k, e in is_.items() if was.get(k) != e})
+        for k, e in files[f].items():
+            e["n"] = back.get((k, e["n"]), e["n"])
+    return files, {key(r): (*place[key(r)], r["act"] == "gone") for r in said if r["id"] not in dead}
 
 
 def _renamed(act, is_, path) -> dict:
@@ -355,27 +384,24 @@ def _renamed(act, is_, path) -> dict:
     return {**is_, **new} if new else is_
 
 
-def _apply(me, same, r) -> None:
-    """One line's effect on its file's entries (me) and on those of its byte copies (same, me among them)."""
+def _apply(me, r) -> None:
+    """One line's effect on its file's entries."""
     act, is_, stored = r["act"], r["is"], r.get("stored") or {}
     cat, when = is_.get("category"), r.get("heard") or r["t"]
     noted: list = []                            # what this line replaces that has a note
 
     def drop(section, if_=lambda e: True):
-        for entries in same:
-            if section in entries and if_(entries[section]):
-                gone = entries.pop(section)
-                noted.extend([gone] if gone.get("notes") else [])
+        if section in me and if_(me[section]):
+            gone = me.pop(section)
+            noted.extend([gone] if gone.get("notes") else [])
 
     here = lambda e: e.get("category") == cat
 
     def moved(out=None, back=None):
         """It doesn't belong in the category out, and does in back."""
-        for entries in same:
-            was = entries.pop("moved_out", {}).get("categories", ())
-            now = {*was, *([out] if entries is me else ())} - {back, None}
-            if now:
-                entries["moved_out"] = {"categories": sorted(now), "n": r["n"], "hash": r["on"]["sound"][:16]}
+        now = {*me.pop("moved_out", {}).get("categories", ()), out} - {back, None}
+        if now:
+            me["moved_out"] = {"categories": sorted(now), "n": r["n"], "hash": r["on"]["sound"][:16]}
 
     def entry(section, **said):
         # (the note of an answer goes on to the one that replaces it, unless that has one, or says "" for none)
@@ -479,12 +505,24 @@ class Files:
         return {"sound": got[0], "size": got[1], "path": path}
 
     def subject_or_gone(self, path, last=None) -> dict:
-        """subject, also for a file that isn't there: as an earlier line had it (last), or by its path alone. That one never
-        matches another sound, and once a file is there you're asked to listen again."""
+        """subject, also for a file that isn't there: as an earlier line had it (last), as the file that holds what the scan
+        read there, or by its path alone. That one matches no sound and is named (make) until you rate it where it is now."""
         try:
             return self.subject(path)
         except ValueError:
-            return last or {"sound": GONE + path, "size": 0, "path": path}
+            if last:
+                return last
+        for (said,) in self._db.execute("SELECT file_hash FROM samples WHERE path = ?", (path,)).fetchall():
+            if on := self._holding(said):
+                return on
+        return {"sound": GONE + path, "size": 0, "path": path}
+
+    def _holding(self, said) -> dict | None:
+        """The file there now whose bytes have this hash of the scan's."""
+        for (p,) in self._db.execute("SELECT path FROM samples WHERE file_hash = ? ORDER BY path", (said,)):
+            if said and (got := self.hashed(p)) and got[0][:16] == said:
+                return {"sound": got[0], "size": got[1], "path": p}
+        return None
 
     def heard(self, row) -> dict:
         """What a line about an app's row is on: the file that still holds what you heard, there or where it's gone since.
@@ -496,9 +534,8 @@ class Files:
             why = str(e)
         if at and at["sound"][:16] == said:
             return at
-        for (p,) in self._db.execute("SELECT path FROM samples WHERE file_hash = ? ORDER BY path", (said,)):
-            if said and (got := self.hashed(p)) and got[0][:16] == said:
-                return {"sound": got[0], "size": got[1], "path": p}
+        if on := self._holding(said):
+            return on
         if at:
             with open(at["path"], "rb") as f:
                 quick = sha(f.read(QUICK_BYTES))[:16]
@@ -523,23 +560,33 @@ class Files:
 
 # ---- the ratings, worked out ---------------------------------------------------------------------------------
 def make(rows, files):
-    """(the store, {"changed", "missing", "moved", "gone": paths}). The store has the sections ratings.py reads, and right and
+    """(the store, {"changed", "missing", "moved", "gone", "lost": paths}). lost: rated under a name nothing is found by. The store has the sections ratings.py reads, and right and
     barred, which no build reads yet. A sound whose bytes changed keeps its answers until you rate it again, and so does one that's missing."""
     now, at = replay(rows, files.find)
-    told: dict = {k: [] for k in ("changed", "missing", "moved", "gone")}
+    told: dict = {k: [] for k in ("changed", "missing", "moved", "gone", "lost", "now")}
+    dead = undone(rows)
+    last = {(r["on"]["sound"], r["on"]["path"]): r for r in rows if "path" in r["on"] and r["act"] != "now" and r["id"] not in dead}
     for (sound, path), (file, how, gone) in at.items():
-        if how != "there" and (how == "changed" or not sound.startswith(GONE)) and any(e["hash"] == sound[:16] for e in now[file].values()):
-            told["gone" if how == "missing" and gone else how].append(path)
+        # (also a rating of what a changed file held before, given after one of what it holds now: that one counts)
+        late = how == "changed" and (r := last[sound, path])["act"] in ("rate", "misfiled") and r["n"] > max((e["n"] for e in now[file].values()), default=0)
+        if how != "there" and (late or any(e["hash"] == sound[:16] for e in now[file].values())):
+            told["gone" if how == "missing" and gone else "lost" if how == "missing" and sound.startswith(GONE) else how].append(path)
+        if how in ("moved", "changed") and (got := files.hashed(file)):
+            told["now"].append(((sound, path), {"sound": got[0], "size": got[1], "path": file}))
     out: dict = {"version": 1, **{k: {} for k in (*SECTIONS, "right", "barred", "moved_out")}}
     for file, entries in now.items():
         for k, e in entries.items():
-            out[k][file] = {f: v for f, v in e.items() if f != "n"}
+            out[k][file] = e                    # (n says which of two answers came later, and what a build has seen)
     if (guessed := guesses()) is not None:
-        out["auto_misfiled"] = {}
+        out["auto_misfiled"], told["guesses"] = {}, {}
         for path, g in guessed.items():         # (a guess follows its file, as an answer does)
             on = g.get("on") or {}
-            file = files.find(on["sound"], on["size"], path)[0] if on else path
+            file, how = files.find(on["sound"], on["size"], path) if on else (path, "")
             out["auto_misfiled"][file] = {**{k: v for k, v in g.items() if k != "on"}, "hash": on.get("sound", "")[:16]}
+            got = files.hashed(file) if how in ("moved", "changed") else None
+            told["guesses"][file] = {**g, "on": {"sound": got[0], "size": got[1], "path": file}} if got else g
+        if told["guesses"] == guessed:
+            told["guesses"] = {}
     return out, told
 
 
@@ -579,6 +626,12 @@ def work_out(files=None, deleted=False):
         rows = check()
         _library_away()
         out, told = make(rows, files)
+        on = {(r["on"]["sound"], r["on"]["path"]): r["on"] for r in rows if "path" in r["on"]}
+        seen = {(r["on"]["sound"], r["on"]["path"]): r["is"] for r in rows if r["act"] == "now"}
+        if new := [_line("now", on[k], is_, by="fourier") for k, is_ in told["now"] if seen.get(k) != is_]:
+            _append(new)
+        if told.get("guesses"):                 # (where they are now, to follow the file from there)
+            _write(guesses_path(), _dump(told["guesses"]).encode())
         if deleted:
             on = {r["on"]["path"]: r["on"] for r in rows if "path" in r["on"]}
             _append([_line("gone", on[p], {}) for p in told["missing"]])
@@ -596,13 +649,19 @@ def catch_up(deleted=False) -> tuple:
 
 
 def record(said) -> None:
-    """Add answers given to Fourier itself, after the apps' new rows, and work the ratings out: [(act, path, is_, stored)]."""
+    """Add answers given to Fourier itself, after the apps' new rows, and work the ratings out: [(act, path, is_, stored)],
+    and with a hash after them what's said is of the sound that had it, not of what the file holds since."""
     files = Files()
     take_in(files)
     with _locked():
-        last = {r["on"]["path"]: r["on"] for r in check() if "path" in r["on"]}
-        _append([_line(act, files.subject_or_gone(path, last.get(path)), {**is_, **({"does": is_.get("does") or DOES[is_["stars"]]} if act == "rate" else {})},
-                       stored=stored) for act, path, is_, stored in said])
+        last, was = {}, {}
+        for r in check():
+            if "path" in r["on"]:
+                last[r["on"]["path"]] = r["on"]
+                was[r["on"]["sound"][:16]] = r["on"]
+        on = lambda path, hash=None: {**was[hash], "path": path} if hash in was else files.subject_or_gone(path, last.get(path))     # noqa: E731
+        _append([_line(act, on(path, *of), {**is_, **({"does": is_.get("does") or DOES[is_["stars"]]} if act == "rate" else {})},
+                       stored=stored) for act, path, is_, stored, *of in said])
     work_out(files)
 
 
@@ -611,6 +670,7 @@ def unused(took, told) -> list:
     rel = places.library_rel
     return ([f"waiting: {rel(a['path'])}: {why}" for a, why in took["waiting"]]
             + [f"{why}, nor which sound it was" for why in took["unread"]]
+            + [f"rated, but it isn't there and no scan says which file it is now, so rate that one: {rel(p)}" for p in told["lost"]]
             + [f"the file has changed since you rated it, listen again: {rel(p)}" for p in told["changed"]]
             + [f"missing: {rel(p)}" for p in told["missing"]])
 

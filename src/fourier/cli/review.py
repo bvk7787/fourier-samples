@@ -361,8 +361,8 @@ def log(copy, deleted):
         say(f"new: {library_rel(a['path'])}: {said}" + (f" ({a['list']})" if a.get("list") else ""))
     for name in A.unused(took, told):
         say(name)
-    say(f"{len(took['waiting']) + len(took['unread']):,} answers unused; {len(took['taken']):,} new ones taken in")
-    if took["waiting"] or copy and (lost or names):
+    say(f"{len(took['waiting']) + len(took['unread']) + len(told['lost']):,} answers unused; {len(took['taken']):,} new ones taken in")
+    if took["waiting"] or told["lost"] or copy and (lost or names):
         raise SystemExit(1)
 
 

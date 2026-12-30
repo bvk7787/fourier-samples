@@ -501,8 +501,8 @@ lines. Live's tags no longer count there, and the old `ratings.json` isn't read.
 same by itself and names each new answer.
 
 - Your latest answer to a sound counts, whichever list or category it came from. The order of the lines
-  decides, and a time is only information. Identical files are one sound: when one goes, its answers stay with
-  the other.
+  decides, and a time is only information. Each file keeps the answers you gave it. When a file goes and an
+  identical one is still there, its answers pass to that one.
 - A sound you called misfiled stays out of that category whatever you say of it elsewhere later, until an
   answer puts it back there.
 - An answer counts for the audio you heard. If the file was renamed before the answer came in, the answer
