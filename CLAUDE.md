@@ -58,13 +58,54 @@ step in `homes.py` (`_STEP_OF`) that records itself with `say`, under its own id
 | Path | What it holds |
 |------|---------------|
 | `src/fourier/cli/` | One module per command group. `_app.py` is the root group; `doctor.py` is demo and doctor. |
-| `src/fourier/packs/` | Curation and everything after it: curate, curate_config, rules, tempo, loopread (what a build reads from a loop's audio, kept between builds), naming, sets, mpc (MPC program kits), verify, why, releases, render, device_lock, ratings, answers (one log of every answer, which ratings.json can be worked out from; no build reads it yet), contest (two ways of learning taste, compared on ratings you already gave; no build calls it), squid, squid_scenes and squid_list (a bank set from the user's own list of scenes); frozen (scenes or kits with a copy of their sounds, <home>/sets); set_export (those as folders of WAVs); samples_ii (the Samples II's kits, from a recipe, never the master) and take_rules (which recorded takes match). |
-| `src/fourier/packs/curate/` | Curation, one module per stage: notes, audio, fetch, reach, guards, homes, families, copies, sticky, gate, taste, category, parallel. |
+| `src/fourier/packs/` | Curation and everything after it, a line for each file: |
+| `packs/answers.py` | One log of every answer, which ratings.json can be worked out from (no build reads it yet). |
+| `packs/audiocache.py` | Processed audio kept between builds. |
+| `packs/audit.py` | The master's coverage of the whole library. |
+| `packs/builddiff.py` | What changed between two builds. |
+| `packs/changes.py` | Why each sound came, left or moved between two builds. |
+| `packs/contest.py` | Two ways of learning taste, compared on ratings you already gave (no build calls it). |
+| `packs/curate/` | Curation, one module per stage: notes, audio, fetch, reach, guards, homes, families, copies, sticky, gate, taste, category, parallel. |
+| `packs/curate_config.py` | Each category's configuration. |
+| `packs/device_lock.py` | A file's path on a device never changes. |
+| `packs/dryrun.py` | `fourier build --dry-run`. |
+| `packs/frozen.py` | Scenes or kits with a copy of their sounds, <home>/sets. |
+| `packs/golden.py` | Whether a build reproduces a reference build. |
+| `packs/identity.py` | What counts as the same sound. |
+| `packs/keys.py` | The key a loop's pack states for it. |
+| `packs/library_ratings.py` | Rating a sound the master doesn't hold. |
+| `packs/limits.py` | The numbers the build and verify share. |
+| `packs/loopread.py` | What a build reads from a loop's audio, kept between builds. |
+| `packs/manifests.py` | A master's manifest.json. |
+| `packs/mpc.py` | MPC program kits. |
+| `packs/naming.py` | Folder names. |
+| `packs/patches.py` | Which files are one instrument. |
+| `packs/played_pitch.py` | The pitch a finished one-shot plays. |
+| `packs/pool_prepare.py` | Sounds fitted to a device's memory and loops. |
+| `packs/progress.py` | Resuming a `build --all`. |
+| `packs/ratings.py` | Your ratings and each build's scorecard. |
+| `packs/releases.py` | What a release holds, and the plan against one. |
+| `packs/render.py` | The master as a device-ready image. |
+| `packs/review.py` | The queue of sounds worth rating. |
+| `packs/rules.py` | What names, folders and tags say. |
+| `packs/samples_ii.py` | The Samples II's kits, from a recipe, never the master. |
+| `packs/scale.py` | The master's size for the library's. |
+| `packs/set_export.py` | Frozen sets as folders of WAVs. |
+| `packs/sets.py` | The sets grouped for playing beside the categories. |
+| `packs/squid.py` | Squid Salmple bank sets. |
+| `packs/squid_list.py` | A bank set from the user's own list of scenes. |
+| `packs/state.py` | What a build starts from. |
+| `packs/take_rules.py` | Which recorded takes match. |
+| `packs/tempo.py` | A loop's tempo and silence. |
+| `packs/vendors.py` | Whose vendor cap a sample counts toward. |
+| `packs/verify/` | `fourier verify`'s checks. |
+| `packs/why.py` | `fourier why`. |
+| `packs/why_log.py` | Why a build left each candidate out. |
 | `src/fourier/metadata/` | The providers (sononym, ableton), name words (`names.py`), the resolver and the rows curation reads. |
-| `src/fourier/ingest/`, `analysis/`, `db/`, `devices/` | The scan (and `ingest/survey.py`, the file count doctor makes), the analysis, the database and its migrations, device profiles and export. For the Squid Salmple: `devices/squid_facts.py` holds its stick layout and counts, `devices/squid_meta.py` reads and writes its `busy` chunk, A/B-tested against SquidManager, `devices/squid_check.py` models its loader, `packs/squid.py` writes its bank sets and `packs/squid_scenes.py` picks its scenes and keeps them in the scenes lock. |
+| `src/fourier/ingest/`, `analysis/`, `db/`, `devices/` | The scan (and `ingest/survey.py`, the file count doctor makes), the analysis, the database and its migrations, device profiles and export. For the Squid Salmple: `devices/squid_facts.py` holds its stick layout and counts, `devices/squid_meta.py` reads and writes its `busy` chunk, A/B-tested against SquidManager, `devices/squid_check.py` models its loader, `packs/squid.py` writes its bank sets. |
 | `src/fourier/settings.py`, `layers.py`, `knobs.py`, `places.py`, `platforms.py`, `digest.py` | Settings, config layers, name lengths per device, paths, OS differences, a file's md5. |
 | `src/fourier/guards.py`, `card.py`, `cardrecord.py`, `syncplan.py` | The guards on commands that delete or replace files. `guards.py`: Fourier's own places and the master, output and release checks (curation's gates are `packs/curate/guards.py`). `card.py`: a card's names, the folders a profile owns there and the checks before a sync writes. `cardrecord.py`: what earlier syncs wrote on a card. `syncplan.py`: `plan_sync`'s named steps sort each file into a `SyncPlan` by `Outcome`, and `record_sync` records it. `safety.py` re-exports them all under the old name; a test patches a name where the code looks it up. |
-| `config/` | `taxonomy.yaml`, `devices/`, `providers/`, `squid_templates.yaml` (a user's own in `~/.config/fourier` comes first). |
+| `config/` | `taxonomy.yaml`, `devices/`, `providers/`, `squid_templates.yaml` (one to copy to `~/.config/fourier`). |
 | `tests/`, `tests/golden/` | The suite, with `helpers.py` for code only tests need; the synthetic build and its golden. |
 | `scripts/` | The golden harness for a real library, manifest diffs, the render audit. |
 
@@ -88,8 +129,7 @@ step in `homes.py` (`_STEP_OF`) that records itself with `say`, under its own id
   that passes verify, and always locks its paths when rendered. There is no `--force`,
   `--no-verify` or `--no-lock` on publish or render; don't add one. The device lock
   (`packs/device_lock.py`) alone keeps a device whole across releases, so a build never has to
-  extend an earlier release. The Squid's scenes lock (`packs/squid_scenes.py`) keeps its scene
-  banks' picks the same way, saved with the render as the device lock is. What a release holds is read from `releases/vN/manifest.json`; the
+  extend an earlier release. What a release holds is read from `releases/vN/manifest.json`; the
   `release` tables older databases hold are left alone.
 - **SQLite only** (`<home>/library.db`). A DuckDB home stops with one line
   (`db/session.check_sqlite`); the `duckdb` package stays only to read Sononym's database.
