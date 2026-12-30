@@ -32,11 +32,11 @@ class Kicks:
                     for r in rec if r["path"] not in self.gone and say(r["path"]) != "drop"], fm, stats
         mp.setattr(category, "_select_records", marked)
 
-    def build(self, prev=(), budget=90, moves=None, filled=90):
+    def build(self, prev=(), budget=90, moves=None, filled=90, was=None, overrides=None):
         from fourier.packs import curate
         self.n += 1
         sticky._PREV_FAMS.clear()
-        sticky._PREV_FAMS.update(doc={"categories": {"KICKS": {"entries": list(prev), "filled": filled}}}, moves=moves or {})
+        sticky._PREV_FAMS.update(doc={"categories": {"KICKS": {"entries": list(prev), **(was or {"filled": filled})}}, "overrides": overrides}, moves=moves or {})
         try:
             self.summary, entries = curate.build_taxonomy(None, "KICKS", str(self.tmp / f"m{self.n}"), homes={}, support={}, votes={}, loudness=False,
                                                 return_entries=True, budget_override=budget, log=lambda m: None)
@@ -153,6 +153,19 @@ def test_a_place_a_copy_left_empty_stays_empty_and_one_no_file_could_fill_doesnt
     assert not left and len(came) == 40
 
 
+def test_a_build_from_before_filled_was_saved_says_how_full_it_was(kicks):
+    kicks.gone = set(sorted(kicks.paths)[50:])
+    few = kicks.build()
+    kicks.gone = set()
+    left, came = change(few, kicks.build(few, was=dict(source_samples=50)))              # a new pack: its pool had held no more
+    assert not left and len(came) == 40
+    first = kicks.build()
+    assert change(first, kicks.build(first, was=dict(source_samples=300))) == (set(), set())
+    had = {"curate_config.BUDGETS": {"$dict": [["KICKS", 90]]}}
+    left, came = change(first, kicks.build(first, 100, was=dict(source_samples=300), overrides=had))       # its budget raised in the same build
+    assert not left and len(came) == 10
+
+
 def test_a_2_stays_when_nothing_can_take_its_place(kicks):
     first = kicks.build()
     low = sorted(folders(first))[0]
@@ -205,6 +218,13 @@ def test_a_loop_no_old_folder_can_take_gets_its_own(monkeypatch):
         == {"165-170bpm-dry": [0, 1, 2], "165-170bpm-dry-2": [3]}                # full
     assert loops(monkeypatch, [165, 166, 167], was, {"x": [0, 1], "tops": [2]}, bands={2: "tops"}) \
         == {"165-170bpm-dry": [0, 1], "tops": [2]}                               # another band now
+
+
+def test_a_folder_name_too_long_for_a_new_limit_is_shortened(monkeypatch):
+    """A device added can lower FAMILY_NAME_MAX, and verify holds every folder to it."""
+    monkeypatch.setattr(settle, "FAMILY_NAME_MAX", 16)
+    got = loops(monkeypatch, [165, 166, 170, 171], {"165-170bpm-rolling-dark": [0, 1], "short": [2, 3]}, {"x": [0, 1], "y": [2, 3]})
+    assert got == {"165-170bpm": [0, 1], "short": [2, 3]}
 
 
 def test_a_copy_that_came_back_corrects_the_why_log(monkeypatch):
