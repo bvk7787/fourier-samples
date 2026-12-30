@@ -1304,7 +1304,7 @@ def _export_folder(b: _Category, c) -> None:
             if not src.lower().endswith(".wav"):
                 b.conv += 1
             if cfg["kind"] == "loop" and loudness:
-                _silence_pad(outp, src, _loop_tempo(rec[i]))
+                _silence_pad(outp, src, rec[i].get("bpm"), rec[i].get("bpm_fold"))
             file_entries.append(_file_entry(b, c, rec[i], src, outp))
             if category == "DRUMLOOPS":
                 import soundfile as sf

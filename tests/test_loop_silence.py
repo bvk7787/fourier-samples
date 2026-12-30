@@ -245,3 +245,31 @@ def test_a_late_loop_with_a_silent_pad_is_cut_too(tmp_path):
     assert "rotate_ms" not in out and 17 <= out["trim_ms"] <= 20
     x = sf.read(str(p), always_2d=True)[0]
     assert whole_beats(x, SR, 120.0) and len(x) < n + int(0.05 * SR)
+
+
+@pytest.mark.parametrize("lead_ms, level", [(30, 0.018), (37, 0.01), (44, 0.0035)])
+def test_a_short_loop_behind_room_tone_with_a_quiet_end_is_not_rotated(tmp_path, lead_ms, level):
+    """12 ms short of 8 beats without its lead-in, so no cut fits it: whole beats only with some of the silence after
+    its last hit left out, which a rotation would put inside the loop."""
+    p, lead = tmp_path / "Qxvwz Beat 120bpm.wav", int(lead_ms / 1000 * SR)
+    _late(p, 120, 8, lead_ms / 1000, extra_s=lead_ms / 1000 - 0.012)
+    y = sf.read(str(p))[0]
+    y[:lead] = level * 0.5 * np.sin(np.arange(lead) * 0.3)
+    sf.write(str(p), y, SR, subtype="PCM_24")
+    assert whole_beats(y[:, None], SR, 120.0)
+    out = audio._rotate_and_slice(p, 120.0, str(p))
+    assert "rotate_ms" not in out and whole_beats(sf.read(str(p), always_2d=True)[0], SR, 120.0)
+
+
+def test_a_loop_filed_at_twice_its_tempo_keeps_its_pad_silent_at_both(tmp_path):
+    """8 beats at 70 and half a beat of silence: 17 whole beats at 140, so only 70 needs the silence left out."""
+    src, out = tmp_path / "Qxvwz Break 070.wav", tmp_path / "out.wav"
+    _late(src, 70, 8, 0.0)
+    y = np.concatenate([0.8 * sf.read(str(src))[0] + 0.05, np.zeros(int(30 / 70 * SR))])
+    sf.write(str(src), y, SR, subtype="PCM_24")
+    y = audio._process_audio(sf.read(str(src))[0], SR, "loop", False, False, "rms")
+    sf.write(str(out), y, SR, subtype="PCM_24")
+    assert whole_beats(y[:, None], SR, 140.0) and not whole_beats(y[:, None], SR, 70.0)
+    audio._silence_pad(out, src, 70.0, 140.0)
+    x = sf.read(str(out), always_2d=True)[0]
+    assert whole_beats(x, SR, 140.0) and whole_beats(x, SR, 70.0)
