@@ -105,7 +105,7 @@ def put(data):
 def test_rate_then_undo_leaves_the_store_as_it_was(h):
     a, b = h.wav("a", 1), h.wav("b", 2)
     h.say("rate", a, {"stars": 3, "category": "HATS", "notes": "crisp"})
-    before, bare = h.store(), lambda s: {k: {p: {f: v for f, v in e.items() if f != "n"} for p, e in x.items()} for k, x in s.items() if k != "version"}
+    before, bare = h.store(), lambda s: {k: {p: {f: v for f, v in e.items() if f not in ("n", "back")} for p, e in x.items()} for k, x in s.items() if k != "version"}
     one = h.say("rate", a, {"stars": 1, "category": "HATS"})
     four = h.say("rate", b, FOUR)
     s = h.store()
@@ -1102,13 +1102,13 @@ def test_a_render_takes_new_answers_in(h):
 
 
 def test_a_build_sees_which_answers_are_new_since_the_last_one(h):
-    """Each entry has its line's number, whatever time it was given at, and one that an undo brings back has the undo's."""
+    """Each entry has its line's number, whatever time it was given at, and one that an undo brings back the undo's too."""
     b = [h.wav(x, i) for i, x in enumerate("abc", 1)][1]
 
     def seen():
         A.catch_up()
         s = R.load_store()
-        return {(os.path.basename(p), e.get("stars") or e["verdict"]): e["n"] for k in ("ratings", "taught") for p, e in s[k].items()}
+        return {(os.path.basename(p), e.get("stars") or e["verdict"]): e.get("back") or e["n"] for k in ("ratings", "taught") for p, e in s[k].items()}
     h.app(("1", "a", "2", {}), ("2", "b", "3", {}))
     first = seen()
     assert first == {("a", 2): 2, ("b", 3): 3}
@@ -1123,4 +1123,4 @@ def test_a_build_sees_which_answers_are_new_since_the_last_one(h):
     h.say("hold", b)
     A.add("undo", undoes=h.say("release", b)["id"])
     s = h.store()
-    assert s["held"][b]["n"] == 10 and s["taught"][b]["n"] == 3      # only what the undo brought back
+    assert (s["held"][b]["n"], s["held"][b]["back"]) == (8, 10) and s["taught"][b]["n"] == 3 and "back" not in s["taught"][b]      # only what the undo brought back

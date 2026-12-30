@@ -325,7 +325,8 @@ def replay(rows, find=lambda sound, size, path: (path, "there")) -> tuple:
     that changed keeps the answers to its old bytes, but they count as older than any to what it holds now. So does what a
     store held for a copy that has gone, beside what it held for the file itself.
 
-    Each entry has the number of the line that said it (n), or of the undo that brought it back."""
+    Each entry has the number of the line that said it (n), which says what came later, and one that an undo brought back
+    the undo's (back): a build that has seen the log up to a line hasn't seen what came or came back after it."""
     seen = {(r["on"]["sound"], r["on"]["path"]): r["is"] for r in rows if r["act"] == "now"}
 
     def where(sound, size, path):
@@ -362,7 +363,6 @@ def replay(rows, find=lambda sound, size, path: (path, "there")) -> tuple:
         if r["id"] in on:
             lines[on[r["id"]]].append(r)
     files = {f: entries(some, dead) for f, some in lines.items() if any(r["id"] not in dead and r["act"] != "undo" for r in some)}
-    # what an undo brought back was said again then: a build that has seen the line undone hasn't seen this
     for f in files.keys() & undos.keys():
         back: dict = {}
         for u in undos[f]:
@@ -370,7 +370,8 @@ def replay(rows, find=lambda sound, size, path: (path, "there")) -> tuple:
             was, is_ = (entries(x, undone(x)) for x in (then[:-1], then))
             back.update({(k, e["n"]): u["n"] for k, e in is_.items() if was.get(k) != e})
         for k, e in files[f].items():
-            e["n"] = back.get((k, e["n"]), e["n"])
+            if (k, e["n"]) in back:
+                e["back"] = back[k, e["n"]]
     return files, {key(r): (*place[key(r)], r["act"] == "gone") for r in said if r["id"] not in dead}
 
 
@@ -576,7 +577,7 @@ def make(rows, files):
     out: dict = {"version": 1, **{k: {} for k in (*SECTIONS, "right", "barred", "moved_out")}}
     for file, entries in now.items():
         for k, e in entries.items():
-            out[k][file] = e                    # (n says which of two answers came later, and what a build has seen)
+            out[k][file] = e                    # (with n and back: replay)
     if (guessed := guesses()) is not None:
         out["auto_misfiled"], told["guesses"] = {}, {}
         for path, g in guessed.items():         # (a guess follows its file, as an answer does)
