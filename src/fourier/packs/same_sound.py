@@ -70,7 +70,6 @@ def one_sound(store, picked=None) -> dict:
     from .curate.sticky import _previous_places
     from .ratings import _when
     R, T = dict(store["ratings"]), dict(store.get("taught") or {})
-    at = lambda e: (_when(e), e.get("n") or 0)       # noqa: E731
     out, done = {}, set()
     for path in sorted(same := copies({*R, *T})):
         if path in done:
@@ -78,6 +77,9 @@ def one_sound(store, picked=None) -> dict:
         files = sorted(same[path])
         done.update(files)
         said, taught = ({p: X.pop(p) for p in files if p in X} for X in (R, T))
+        # (the later line of the answer log, or the later time where some of them aren't in it)
+        lines = all(e.get("n") for e in (*said.values(), *taught.values()))
+        at = lambda e: e["n"] if lines else _when(e)     # noqa: E731, B023
         if taught:
             T.update(dict.fromkeys(files, max(taught.items(), key=lambda t: (at(t[1]), t[0]))[1]))
         sits = _previous_places()

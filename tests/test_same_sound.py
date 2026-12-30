@@ -187,6 +187,15 @@ def test_an_answer_on_a_copy_is_an_answer_on_the_pick(lib):
             assert _outcome(lib) == want and ratings.misfiled_map()[lib.paths[free]] == "PERC", (said, on, heard)
 
 
+def test_the_later_line_of_the_log_counts_or_the_later_time(lib):
+    two = lambda **n: {"ratings": {lib.paths["pick"]: dict(verdict="keep", category="SNARES", rated_at=DAY.format(5), n=3),       # noqa: E731
+                                   lib.paths["copy"]: dict(dict(verdict="drop", category="SNARES", rated_at=DAY.format(4)), **n)}}
+    ratings.save_store(two(n=4))                                # (taken in late: the log's order)
+    assert not ratings.keep_pins() and lib.paths["pick"] in ratings.drop_set()
+    ratings.save_store(two())
+    assert ratings.keep_pins() and not ratings.drop_set()
+
+
 def test_a_misfiled_elsewhere_stays_beside_a_later_answer(lib):
     lib.rate(category="PERC", pick="misfiled")
     store = ratings.load_store()
