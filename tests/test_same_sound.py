@@ -99,7 +99,7 @@ def test_the_last_answer_on_a_sound_counts(lib):
     assert ratings.keep_pins() == {lib.paths["pick"]: "SNARES"} and lib.verified(SNARES=["pick", "other"])
     lib.rate(pick="drop", copy="keep")
     assert ratings.keep_pins() == {lib.paths["pick"]: "SNARES"} and not ratings.drop_set() and "pick" in lib.pool()
-    assert lib.verified(SNARES=["pick"]) and not lib.verified(SNARES=["other"]) and not lib.verified(PERC=["pick"])
+    assert lib.verified(SNARES=["pick"]) and not lib.verified(SNARES=["other"])
     lib.rate(copy="keep", pick="drop")
     assert not ratings.keep_pins() and lib.pool().keys() == {"other"}
     lib.rate(pick="misfiled", copy="keep")
@@ -110,12 +110,48 @@ def test_the_last_answer_on_a_sound_counts(lib):
     assert not ratings.keep_pins() and lib.pool()["pick"]["low"] and set(ratings.leans().values()) == {-1}
 
 
-def test_a_sound_goes_where_you_rate_it_4_as_the_file_it_was(lib):
+def test_a_4_on_a_copy_keeps_the_pick_where_it_sits(lib):
     lib.built(PERC=["pick"], SNARES=["other"])
-    lib.rate(copy="keep")
-    assert ratings.keep_pins() == {lib.paths["pick"]: "SNARES"} and lib.pool()["pick"]["pin"] and "pick" not in lib.pool("PERC")
-    lib.built(SNARES=["other"])                                 # none is picked: the one you rated
-    assert ratings.keep_pins() == {lib.paths["copy"]: "SNARES"} and lib.verified(SNARES=["copy"])
+    lib.rate(copy="keep")                                       # (in SNARES)
+    assert ratings.keep_pins() == {lib.paths["pick"]: "PERC"} and lib.pool("PERC")["pick"]["pin"] and "pick" not in lib.pool()
+    assert lib.verified(PERC=["pick"])
+    lib.built(SNARES=["other"])                                 # none is picked: the one you rated, where you rated it
+    assert ratings.keep_pins() == {lib.paths["copy"]: "SNARES"} and lib.verified(SNARES=["copy"]) and not lib.verified(PERC=["copy"])
+
+
+def _say(lib, *said):
+    """Stores these answers, each a day later than the one before: (file, verdict, category[, target])."""
+    ratings.save_store({"ratings": {lib.paths[k]: dict(verdict=v, category=c, rated_at=DAY.format(2 + n), **({"target": to[0]} if to else {}))
+                                    for n, (k, v, c, *to) in enumerate(said)}})
+
+
+@pytest.mark.parametrize("on", ["pick", "copy"])
+@pytest.mark.parametrize("order", [1, -1])
+def test_a_misfiled_speaks_of_its_own_category_only(lib, on, order):
+    other = "copy" if on == "pick" else "pick"
+    wrong = (other, "misfiled", "PERC")
+    _say(lib, *[(on, "keep", "SNARES"), wrong][::order])
+    assert ratings.keep_pins() == {lib.paths["pick"]: "SNARES"} and "pick" in lib.pool() and lib.verified(SNARES=["pick"])
+    _say(lib, *[(on, "good", "SNARES"), wrong][::order])
+    assert lib.pool()["pick"]["level"] == "good" and "PERC" in ratings.misfiled_map().values()
+    _say(lib, *[(on, "drop", "SNARES"), wrong][::order])
+    assert lib.pool().keys() == {"other"} == lib.pool("PERC").keys() and not lib.verified(PERC=["third"])
+
+
+def test_the_last_filing_moves_a_pick_and_stars_dont(lib):
+    pins, pick = ratings.keep_pins, lib.paths["pick"]
+    for said, home in (([("copy", "misfiled", "SNARES", "PERC")], "PERC"),
+                       ([("copy", "misfiled", "SNARES", "PERC"), ("pick", "keep", "SNARES")], "PERC"),
+                       ([("pick", "keep", "SNARES"), ("copy", "misfiled", "SNARES", "PERC")], "PERC"),
+                       ([("copy", "misfiled", "SNARES", "PERC"), ("third", "misfiled", "PERC", "FX")], "FX"),
+                       ([("copy", "misfiled", "SNARES", "PERC"), ("third", "misfiled", "PERC"), ("pick", "keep", "SNARES")], "SNARES"),
+                       ([("pick", "drop", "SNARES"), ("copy", "misfiled", "SNARES", "PERC")], "PERC")):
+        _say(lib, *said)
+        assert pins() == {pick: home}, said
+    _say(lib, ("copy", "misfiled", "SNARES", "PERC"), ("pick", "drop", "SNARES"))
+    assert not pins() and ratings.drop_set() >= {pick}
+    _say(lib, ("copy", "misfiled", "SNARES", "PERC"), ("pick", "good", "PERC"))
+    assert not pins() and ratings.levels()[pick] == "good" and ratings.misfiled_map() == {lib.paths["copy"]: "SNARES"}
 
 
 def test_a_misfiled_elsewhere_stays_beside_a_later_answer(lib):

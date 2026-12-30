@@ -1365,7 +1365,7 @@ def misfiled_map(store_path=None):
     except (OSError, ValueError):
         return {}
     R = store["ratings"]
-    m = {src: r["category"] for src, r in R.items() if r.get("verdict") == "misfiled"}
+    m = {**store.get("misfiled", {}), **{src: r["category"] for src, r in R.items() if r.get("verdict") == "misfiled"}}
     # automatic detections (review.auto_misfile) apply unless a human rated the file
     m.update({src: c for src, c in _auto_misfiled(store).items() if src not in m})
     return _without_mirror_twins(m)

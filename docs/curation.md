@@ -342,8 +342,9 @@ Keep whose band has filled its folders, in a category with all 12, takes the pla
 
 **Files with exactly the same samples are one sound** (`same_sound.py`), whatever their names, folders or headers. What you last
 said of one, 1 to 4, counts for all of them: a 1 or a 2 on a copy is a 1 or a 2 on the pick, and a 1 on the pick keeps its
-copies out. A 4 goes to the pick, which so keeps its place, or to the file you rated where none is picked. verify reads
-your ratings the same way.
+copies out. A 4 goes to the pick, which stays in its category even when you rated a copy in another, or to the file you rated where
+none is picked. Only a Misfiled that names a category moves a pick, and the last one counts. A Misfiled speaks of its own
+category: it never undoes a rating in another. verify reads your ratings the same way.
 
 A category keeps its number of files. It grows when its budget does, or when the last build ran out of files to fill it
 (`filled` in the manifest) and the library has more now. An empty place goes to a pick that lost its own on the way, then to a new file. A new file joins the folder of the
