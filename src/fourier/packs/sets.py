@@ -32,6 +32,7 @@ from ..digest import md5_file
 from ..metadata.names import KICK_WORD, tom_beside
 from ..settings import for_module as _for_module
 from . import manifests
+from .loopread import onsets as _onsets
 
 _setting = _for_module("sets")   # a setting: fourier/settings.py SETTABLE
 
@@ -73,46 +74,6 @@ KIT_UNDER_DB = 6.0
 # ---------------------------------------------------------------------------
 # Slice metrics (per exported drum loop)
 # ---------------------------------------------------------------------------
-ONSET_MIN_RISE_DB = 3.0     # an onset's envelope rises at least this much within 2 ms
-
-
-def _onsets(y, sr):
-    """Attack times (s): librosa onsets refined to the steepest rise of the 0.5 ms envelope
-    near each (the point 30% of the way up that rise), plus a hit at 0 when the file opens
-    loud and the detector missed it. Refining by the rise, not by the first sample at 30% of
-    the window's peak, keeps a hit over a ringing ride or cymbal from reading 25-35 ms early
-    (which would rotate a ride loop or a break that is on its grid)."""
-    import librosa
-    hop = 64
-    env = librosa.onset.onset_strength(y=y.astype("float32"), sr=sr, hop_length=hop, center=False)
-    fr = librosa.onset.onset_detect(onset_envelope=env, sr=sr, hop_length=hop, units="frames")
-    w = max(1, int(sr * 0.0005))
-    k = max(1, int(sr * 0.002))
-    lev = np.sqrt(np.convolve(y * y, np.ones(w) / w, "same"))
-    ldb = 20 * np.log10(lev + 1e-7)
-    out = []
-    for f in fr:
-        s0, s1 = max(k, int((f - 12) * hop)), min(len(y), int((f + 12) * hop) + 2048)
-        if s1 - s0 < 2:
-            continue
-        rise = ldb[s0:s1] - ldb[s0 - k:s1 - k]
-        i = s0 + int(np.argmax(rise))                                 # end of the steepest 2 ms rise
-        if rise[i - s0] < ONSET_MIN_RISE_DB:                          # no attack to place here
-            continue
-        lo, hi = float(lev[i - k]), float(lev[i])
-        j = i - k + int(np.argmax(lev[i - k:i + 1] >= lo + 0.3 * (hi - lo)))
-        out.append(j / sr)
-    out = sorted(out)
-    out = [t for n, t in enumerate(out) if n == 0 or t - out[n - 1] > 0.005]   # one per hit
-    w = max(1, int(sr * 0.01))
-    if len(y) > w and (not out or out[0] > 0.015):
-        head = float(np.sqrt(np.mean(y[:w] ** 2)))
-        body = float(np.sqrt(np.mean(y ** 2)))
-        if body > 0 and head >= body * 10 ** (-12 / 20):
-            out.insert(0, 0.0)
-    return np.array(sorted(out))
-
-
 def slice_metrics(path, bpm):
     """{bars, slice_clean, swing} for a drum loop at its tempo, or {} when it can't be judged.
     slice_clean: share of equal 16th slices (at most SLICE_MAX) that start on a hit or hold

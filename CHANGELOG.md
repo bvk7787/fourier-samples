@@ -90,6 +90,7 @@ change the CLI or the config).
 - `fourier tools squid-check` calls a file of up to 524,288 frames (11.89 s) near-11-s (WARN), where it was too-long (ERROR) past SquidManager's 524,287: the stick that ships with the module holds 16 such files, and the module loads them.
 - **Squid Pool names are lower case** (`paths.lowercase_names`, new in device profiles): the Pool lists a folder alphabetically and where case puts a name is unknown, so family folders and file names are lower case and list in the order Fourier expects. Category folders keep theirs.
 - **A loop cut to the Squid's 11 s keeps a power of two of its bars** (an 8-bar loop at 170 BPM keeps 4, where it kept 7), so it lines up with a 16-step pattern when it loops. Its Pool file changes on the next sync.
+- **Builds read each loop once.** What a build reads from a loop's audio (its silence, the tempo its length gives, its onsets) is kept in `~/.fourier/cache/loopread.sqlite` and read again only when the file, that code or a library it uses changes. The picks are the same. The first build after such a change takes the longer time. [Curation](docs/curation.md#6-export-dsp-chain)
 
 ### Fixed
 
