@@ -26,6 +26,7 @@ from collections import Counter, defaultdict
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
+from unicodedata import normalize
 
 import click
 
@@ -367,16 +368,19 @@ class Answers:
     """What you've said of each sound, from a trial's ratings. Byte copies are one sound, and the latest answer to any counts."""
 
     def __init__(self, store: dict, samples):
-        """samples: (id, path, hash, size) of the library's files."""
+        """samples: (id, path, path inside the library, hash, size) of the library's files."""
         from ..packs.ratings import _when, given
-        self.ids = {p: i for i, p, _h, _n in samples}
-        self._sound = {p: (h, n) for _i, p, h, n in samples if h}
+        self.ids = {p: i for i, p, _r, _h, _n in samples}
+        self._file = {normalize("NFC", r): p for _i, p, r, _h, _n in samples}
+        self._sound = {p: (h, n) for _i, p, _r, h, n in samples if h}
         self.said = {}
         for src, r in sorted(given(store).items(), key=lambda x: _when(x[1])):
             self.said[self.sound(src)] = {**r, "src": src, "when": _when(r)}
         self.held = {self.sound(s) for s in store.get("held") or {}}
 
     def sound(self, src) -> Sound:
+        """src: a file's path, or its path inside the library, as the listening apps write it."""
+        src = self._file.get(normalize("NFC", src), src)
         return self._sound.get(src, src)
 
     def where(self, build) -> dict:
@@ -416,7 +420,7 @@ class Answers:
         now, out, waiting = self.where(new), [], []
         for s, r in self.said.items():
             c, to, verdict, rel = r.get("category"), r.get("target"), r["verdict"], library_rel(r["src"])
-            want = to or (c if verdict == "keep" else None)
+            want = to or (c if verdict == "keep" and r.get("source") != "taught" else None)      # (a 4 that only teaches asks for no place)
             if want and want not in now[s]:
                 there = f", it's in {', '.join(now[s])}" if now[s] else ""
                 gone = "its file is gone" if not os.path.lexists(r["src"]) else why_left(want, self.ids.get(r["src"]))
@@ -448,10 +452,10 @@ def _answers(at: Path, new) -> tuple[Answers, list, list]:
     from ..packs.ratings import load_store
     db = sqlite3.connect(sqlite_uri(at / "home/library.db", mode="ro"), uri=True)
     try:
-        samples = db.execute("SELECT id, path, file_hash, file_size_bytes FROM samples").fetchall()
+        samples = db.execute("SELECT id, path, rel_path, file_hash, file_size_bytes FROM samples").fetchall()
     finally:
         db.close()
-    names = {i: os.path.basename(p) for i, p, _h, _n in samples}
+    names = {i: os.path.basename(p) for i, p, _r, _h, _n in samples}
 
     def why_left(category, sid):
         doc = why_log.read(at / "master", category) or {}

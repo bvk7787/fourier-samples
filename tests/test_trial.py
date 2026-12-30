@@ -23,11 +23,11 @@ def _build(**cats):
 
 def _said(ratings=(), taught=(), held=(), copies=()):
     """Answers from (name, verdict, category, day[, target]) and (name, stars, category, day); copies: names with the same bytes."""
-    store = {"ratings": {LIB + n: {"verdict": v, "category": c, "rated_at": f"2026-01-{d:02}T00:00:00+00:00", **({"target": to[0]} if to else {})}
+    store = {"ratings": {LIB + n: {"verdict": v, "category": c, "source": "cli", "rated_at": f"2026-01-{d:02}T00:00:00+00:00", **({"target": to[0]} if to else {})}
                          for n, v, c, d, *to in ratings},
              "taught": {LIB + n: {"stars": k, "category": c, "rated_at": f"2026-01-{d:02}T00:00:00+00:00"} for n, k, c, d in taught},
              "held": {LIB + n: {"since": "2026-01-01T00:00:00+00:00"} for n in held}}
-    return T.Answers(store, [(i, LIB + n, "same", 9) for i, n in enumerate(copies)])
+    return T.Answers(store, [(i, LIB + n, n, "same", 9) for i, n in enumerate(copies)])
 
 
 def _lost(said, old, new, reasons=None):
@@ -60,7 +60,7 @@ def test_byte_copies_are_one_sound_and_the_last_answer_counts():
 
 def test_an_answer_the_build_doesnt_show_is_named(tmp_path):
     said = _said([("in", "keep", "KICKS", 1), ("out", "keep", "KICKS", 1), ("low", "drop", "KICKS", 1), ("two", "fine", "KICKS", 1),
-                  ("wrong", "misfiled", "KICKS", 1), ("moved", "misfiled", "KICKS", 1, "TOMS")])
+                  ("wrong", "misfiled", "KICKS", 1), ("moved", "misfiled", "KICKS", 1, "TOMS")], [("taught", 4, "KICKS", 1)])
     unused, waiting = said.unused(_build(KICKS=["in", "low", "two", "wrong"]), lambda c, i: "too long")
     assert unused == ["low: you rated it 1, and it's still in KICKS",
                       "moved: you moved it, and it isn't in TOMS: its file is gone",
@@ -70,9 +70,10 @@ def test_an_answer_the_build_doesnt_show_is_named(tmp_path):
 
 
 def test_an_answer_from_the_apps_that_the_ratings_lack_is_named():
-    said = _said([("a", "keep", "KICKS", 5)])
-    row = lambda i, n, day, **k: {"id": i, "t": f"2026-01-{day:02}T00:00:00+00:00", "path": LIB + n, **k}
-    rows = [row("1", "a", 4, rating="4"), row("2", "b", 4, rating="3"), row("3", "c", 4, rating="3"), row("4", "c", 4, undoes="3")]
+    said = _said([("a", "keep", "KICKS", 5)], copies=["a", "é"])
+    row = lambda i, n, day, **k: {"id": i, "t": f"2026-01-{day:02}T00:00:00+0000", "path": n, **k}      # (a path inside the library)
+    rows = [row("1", "a", 4, rating="4"), row("2", "b", 4, rating="3"), row("3", "c", 4, rating="3"), row("4", "c", 4, undoes="3"),
+            row("6", "e\u0301", 4, rating="4")]                 # (a byte copy of a, its accent stored another way)
     assert said.not_taken_in(rows, []) == ["b: you rated it 3 (2026-01-04), and your ratings don't have that yet"]
     later = [*rows, row("5", "a", 6, rating="1")]
     assert len(said.not_taken_in(later, [(1, "", "line 9 can't be read")])) == 3
