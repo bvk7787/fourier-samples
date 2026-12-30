@@ -9,7 +9,7 @@ import pytest
 import soundfile as sf
 
 from fourier.packs import ratings, same_sound
-from fourier.packs.curate import gate, prompts, sticky
+from fourier.packs.curate import gate, prompts, reach, sticky
 from fourier.packs.curate_config import CATEGORIES
 from fourier.packs.verify import FAIL
 from fourier.packs.verify.master import Master, check_ratings
@@ -64,7 +64,7 @@ def lib(tmp_path, monkeypatch):
     def verified(**categories):
         root = tmp_path / "master"
         root.mkdir(exist_ok=True)
-        (root / "manifest.json").write_text(json.dumps({"categories": {c: {"entries": [dict(src=paths[k], out=f"f/{k}.wav") for k in some]} for c, some in categories.items()}}))
+        (root / "manifest.json").write_text(json.dumps({"generated": "now", "categories": {c: {"entries": [dict(src=paths[k], out=f"f/{k}.wav") for k in some]} for c, some in categories.items()}}))
         return not [r for r in check_ratings(Master(str(root))) if r.level == FAIL]
     yield SimpleNamespace(paths=paths, rate=rate, pool=pool, built=built, verified=verified)
     sess._engine.dispose()
@@ -99,15 +99,11 @@ def test_the_last_answer_on_a_sound_counts(lib):
     assert ratings.keep_pins() == {lib.paths["pick"]: "SNARES"} and lib.verified(SNARES=["pick", "other"])
     lib.rate(pick="drop", copy="keep")
     assert ratings.keep_pins() == {lib.paths["pick"]: "SNARES"} and not ratings.drop_set() and "pick" in lib.pool()
-    assert lib.verified(SNARES=["pick"]) and not lib.verified(SNARES=["other"])
+    assert lib.verified(SNARES=["pick"]) and not lib.verified(SNARES=["other"]) and not lib.verified(PERC=["pick"])
     lib.rate(copy="keep", pick="drop")
     assert not ratings.keep_pins() and lib.pool().keys() == {"other"}
     lib.rate(pick="misfiled", copy="keep")
     assert ratings.keep_pins() == {lib.paths["pick"]: "SNARES"} and not ratings.misfiled_map()
-    with_taught = ratings.load_store()
-    with_taught["taught"] = {lib.paths["third"]: dict(stars=2, category="SNARES", rated_at=DAY.format(9))}
-    ratings.save_store(with_taught)
-    assert not ratings.keep_pins() and lib.pool()["pick"]["low"] and set(ratings.leans().values()) == {-1}
 
 
 def test_a_4_on_a_copy_keeps_the_pick_where_it_sits(lib):
@@ -115,6 +111,13 @@ def test_a_4_on_a_copy_keeps_the_pick_where_it_sits(lib):
     lib.rate(copy="keep")                                       # (in SNARES)
     assert ratings.keep_pins() == {lib.paths["pick"]: "PERC"} and lib.pool("PERC")["pick"]["pin"] and "pick" not in lib.pool()
     assert lib.verified(PERC=["pick"])
+    lib.built(SNARES=["pick"])                                  # (a master from before the pick moved)
+    store = ratings.load_store()
+    assert not lib.verified(PERC=["pick"])
+    store["ratings"][lib.paths["copy"]].update(out=None, rated_in="now")
+    ratings.save_store(store)
+    assert lib.verified(PERC=["pick"])                          # ...and a 4 given since on a copy waits for the next build
+    lib.rate(copy="keep")
     lib.built(SNARES=["other"])                                 # none is picked: the one you rated, where you rated it
     assert ratings.keep_pins() == {lib.paths["copy"]: "SNARES"} and lib.verified(SNARES=["copy"]) and not lib.verified(PERC=["copy"])
 
@@ -138,20 +141,50 @@ def test_a_misfiled_speaks_of_its_own_category_only(lib, on, order):
     assert lib.pool().keys() == {"other"} == lib.pool("PERC").keys() and not lib.verified(PERC=["third"])
 
 
-def test_the_last_filing_moves_a_pick_and_stars_dont(lib):
-    pins, pick = ratings.keep_pins, lib.paths["pick"]
-    for said, home in (([("copy", "misfiled", "SNARES", "PERC")], "PERC"),
-                       ([("copy", "misfiled", "SNARES", "PERC"), ("pick", "keep", "SNARES")], "PERC"),
-                       ([("pick", "keep", "SNARES"), ("copy", "misfiled", "SNARES", "PERC")], "PERC"),
-                       ([("copy", "misfiled", "SNARES", "PERC"), ("third", "misfiled", "PERC", "FX")], "FX"),
-                       ([("copy", "misfiled", "SNARES", "PERC"), ("third", "misfiled", "PERC"), ("pick", "keep", "SNARES")], "SNARES"),
-                       ([("pick", "drop", "SNARES"), ("copy", "misfiled", "SNARES", "PERC")], "PERC")):
-        _say(lib, *said)
-        assert pins() == {pick: home}, said
-    _say(lib, ("copy", "misfiled", "SNARES", "PERC"), ("pick", "drop", "SNARES"))
-    assert not pins() and ratings.drop_set() >= {pick}
-    _say(lib, ("copy", "misfiled", "SNARES", "PERC"), ("pick", "good", "PERC"))
-    assert not pins() and ratings.levels()[pick] == "good" and ratings.misfiled_map() == {lib.paths["copy"]: "SNARES"}
+KINDS = ["keep", "good", "fine", "drop", "misfiled", "misfiled>PERC", 4, 3, 2, 1]                # (a number only teaches)
+
+
+def _give(lib, answers, on, categories):
+    """A store after these answers, a day apart: each on one of the files, as ratings.set_ratings and teach keep them."""
+    store: dict = {"ratings": {}, "taught": {}}
+    for n, (a, k, c) in enumerate(zip(answers, on, categories)):
+        verdict, _, to = str(a).partition(">")
+        said = dict(category="SNARES" if verdict == "misfiled" else c, rated_at=DAY.format(1 + n) if n else DAY.format(1)[:12] + "1:00:00+00:00", **({"target": to} if to else {}))
+        store["taught" if isinstance(a, int) else "ratings"][lib.paths[k]] = dict(said, **({"stars": a} if isinstance(a, int) else {"verdict": verdict}))
+    ratings.save_store(store)
+
+
+def _outcome(lib, k="pick"):
+    """What the answers come to for a file: where it's pinned, out, its level, what it teaches, misfiled out of, newly low."""
+    p, low = lib.paths[k], reach._low_since("SNARES")
+    return ratings.keep_pins().get(p), p in ratings.drop_set(), ratings.levels().get(p), ratings.leans().get(p), ratings.misfiled_map().get(p), bool(low and low(p))
+
+
+@pytest.mark.acceptance("A27", "A29")
+def test_an_answer_on_a_copy_is_an_answer_on_the_pick(lib):
+    """Random answers on the pick's own file, and the same ones spread over its copies, some heard in another category."""
+    rng = np.random.default_rng(7)
+    for _ in range(400):
+        said = [KINDS[i] for i in rng.integers(len(KINDS), size=rng.integers(1, 7))]
+        on = [("pick", "copy", "third")[i] for i in rng.integers(3, size=len(said))]
+        heard = [("SNARES", "SNARES", "FX", "PERC")[i] for i in rng.integers(4, size=len(said))]
+        _give(lib, said, ["pick"] * len(said), ["SNARES"] * len(said))
+        want = _outcome(lib)
+        real = [a for a in said if isinstance(a, str)][-1:]
+        assert (want[0], want[1]) == ({"keep": "SNARES", "misfiled>PERC": "PERC"}.get(*real) if real else None, real == ["drop"]), said
+        _give(lib, said, on, heard)
+        assert _outcome(lib) == want, (said, on, heard)
+        assert not {lib.paths["copy"], lib.paths["third"]} & ratings.keep_pins().keys()
+        assert {_outcome(lib, k)[1:3] for k in ("copy", "third")} == {want[1:3]}, (said, on, heard)
+        assert lib.verified(SNARES=["pick"]) == (not want[1] and want[0] != "PERC" and want[4] is None), (said, on, heard)
+        # a Misfiled out of a category the pick isn't in changes nothing of this
+        _give(lib, [*said, "keep"], [*on, "other"], [*heard, "SNARES"])
+        store = ratings.load_store()
+        free = next((k for k in ("copy", "third") if lib.paths[k] not in store["ratings"]), None)
+        if free:
+            store["ratings"][lib.paths[free]] = dict(verdict="misfiled", category="PERC", rated_at=DAY.format(int(rng.integers(1, 9))))
+            ratings.save_store(store)
+            assert _outcome(lib) == want and ratings.misfiled_map()[lib.paths[free]] == "PERC", (said, on, heard)
 
 
 def test_a_misfiled_elsewhere_stays_beside_a_later_answer(lib):

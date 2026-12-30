@@ -43,8 +43,9 @@ class Master:
         self.entries = [(c, e) for c, cd in (self.man.get("categories") or {}).items()
                         for e in cd.get("entries", [])]
         self.sets = [(s, e) for s, sd in (self.man.get("sets") or {}).items() for e in sd.get("entries", [])]
-        self.pins = ratings.keep_pins(store_path, {e["src"]: c for c, e in self.entries})
-        self.pending = ratings.pending_keeps(self.man.get("generated"), store_path)
+        picked = {e["src"] for _c, e in self.entries}
+        self.pins = ratings.keep_pins(store_path, picked)
+        self.pending = ratings.pending_keeps(self.man.get("generated"), store_path, picked)
         self.drops = ratings.drop_set(store_path)
         self.misfiled = ratings.misfiled_map(store_path)
         self.session = session

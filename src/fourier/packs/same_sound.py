@@ -59,49 +59,39 @@ def _find(paths) -> dict:
     return out
 
 
-def one_sound(store, sitting=None) -> dict:
-    """These ratings (ratings.load_store) with each sound's last stars said of every file of it, and its last filing.
+def one_sound(store, picked=None) -> dict:
+    """These ratings (ratings.load_store) with every answer on a file of a sound counting as if you had given it on the
+    sound's pick: the last rating stands, and what only teaches stands beside it. Stars never move a pick: they rate it
+    where it sits. A Misfiled that names a category moves it. One out of another category than the pick's says that file
+    doesn't belong there, and nothing of the pick.
 
-    Stars never move a pick: a Keep on another file of it pins the pick where it sits. A Misfiled speaks of its own
-    category: the later of it and the stars given there counts, and stars given elsewhere stay. One that names where the
-    sound goes moves it there, until a later filing. sitting: {path: category} of the picks, the latest archived build's
-    when None. "misfiled" holds the Misfileds, {file: category}, since a file can have stars as well."""
+    The picks are the latest archived build's, or these (picked: the files of a master, for verify); one that build didn't
+    have is where its last stars put it. "misfiled" holds the Misfileds a file keeps beside its rating, {file: category}."""
+    from .curate.sticky import _previous_places
     from .ratings import _when
     R, T = dict(store["ratings"]), dict(store.get("taught") or {})
-    same = copies({*R, *T})
-    done: set = set()
-    out: dict = {}
-    for path in sorted(same):
+    at = lambda e: (_when(e), e.get("n") or 0)       # noqa: E731
+    out, done = {}, set()
+    for path in sorted(same := copies({*R, *T})):
         if path in done:
             continue
         files = sorted(same[path])
         done.update(files)
         said, taught = ({p: X.pop(p) for p in files if p in X} for X in (R, T))
-        filed = {p: said.pop(p) for p in list(said) if said[p]["verdict"] == "misfiled"}
-        at = lambda e: (_when(e), e.get("n") or 0)       # noqa: E731
-        stars = {p: max(at(e) for e in (said.get(p), taught.get(p)) if e) for p in files if p in said or p in taught}
-        where = {p: (said.get(p) or taught[p]).get("category") for p in stars}
-        stars = {p: t for p, t in stars.items() if not any(f["category"] == where[p] and at(f) > t for f in filed.values())}
-        last = max(stars, key=lambda p: (stars[p], p), default=None)
-        mine = said.get(last) or {}
-        filed = {p: f for p, f in filed.items() if f.get("target") or last is None or f["category"] != where[last] or at(f) > stars[last]}
-        move = max((p for p, f in filed.items() if f.get("target") and not any(g["category"] == f["target"] and at(g) > at(f) for g in filed.values())
-                    and (last is None or mine.get("verdict") == "keep" or at(f) > stars[last])), key=lambda p: (at(filed[p]), p), default=None)
-        out.update({p: f["category"] for p, f in filed.items() if p != move})
-        if move or mine.get("verdict") == "keep":
-            if sitting is None:
-                from .curate.sticky import _previous_places
-                sitting = _previous_places()
-            own = move or last
-            category = filed[move]["target"] if move else where[last]
-            picks = sorted((p for p in files if p in sitting), key=lambda p: (p != own, sitting[p] != category, p))
-            seat = picks[0] if picks else own
-            if not move and seat != own and sitting[seat] not in {f["category"] for f in filed.values()}:
-                category = sitting[seat]
-            R[seat] = filed[move] if move else {**mine, "category": category}
-            files = [seat]
-        elif mine:
-            R.update(dict.fromkeys(files, mine))
-        if last in taught:
-            T.update(dict.fromkeys(files, taught[last]))
+        if taught:
+            T.update(dict.fromkeys(files, max(taught.items(), key=lambda t: (at(t[1]), t[0]))[1]))
+        sits = _previous_places()
+        order = sorted(said, key=lambda p: (at(said[p]), p))
+        wrong = {p: said[p]["category"] for p in said if said[p]["verdict"] == "misfiled" and not said[p].get("target")}
+        stars = [said[p]["category"] for p in order if said[p]["verdict"] != "misfiled"]
+        pick = min((p for p in files if p in (sits if picked is None else picked)), key=lambda p: (sits.get(p) not in stars[-1:], p), default=None)
+        home = sits.get(pick) or (stars[-1] if stars else None)
+        order = [p for p in order if wrong.get(p, home) == home]
+        out.update({p: c for p, c in wrong.items() if c != home or p == order[-1]})
+        if not order:
+            continue
+        last = said[order[-1]]
+        if last["verdict"] != "misfiled":
+            last = {**last, "category": home}
+        R.update(dict.fromkeys(files if last["verdict"] in ("good", "fine", "drop") else [pick or order[-1]], last))
     return {**store, "ratings": R, "taught": T, "misfiled": out}

@@ -298,10 +298,10 @@ def one_sounds(store_path=None) -> dict:
     return copies({*store["ratings"], *store.get("taught", {})})
 
 
-def _by_sound(store_path=None, sitting=None) -> dict:
+def _by_sound(store_path=None, picked=None) -> dict:
     """The store as builds and verify read it: files with exactly the same audio are one sound (same_sound.py)."""
     from .same_sound import one_sound
-    return one_sound(load_store(store_path), sitting)
+    return one_sound(load_store(store_path), picked)
 
 
 @contextmanager
@@ -1078,11 +1078,11 @@ def _without_mirror_twins(m):
             if not (MIRROR_ROOT_RE.search(rel(k)) and os.path.basename(k).lower() in outside)}
 
 
-def keep_pins(store_path=None, sitting=None):
+def keep_pins(store_path=None, picked=None):
     """{source path: category} for every file rated Keep (incl. Favorites). Curation
-    always selects these, in the category they were rated in. sitting: same_sound.one_sound's."""
+    always selects these, in the category they were rated in. picked: same_sound.one_sound's."""
     try:
-        R = _by_sound(store_path, sitting)["ratings"]
+        R = _by_sound(store_path, picked)["ratings"]
     except (OSError, ValueError):
         return {}
     pins = {src: r["category"] for src, r in R.items() if r.get("verdict") == "keep"}
@@ -1092,11 +1092,11 @@ def keep_pins(store_path=None, sitting=None):
     return _without_mirror_twins(pins)
 
 
-def pending_keeps(generated, store_path=None):
+def pending_keeps(generated, store_path=None, picked=None):
     """The sources rated Keep outside the master (library_ratings) since the build that made it
     (its manifest's `generated`): the next build adds them, and this master owes them nothing."""
     try:
-        R = load_store(store_path)["ratings"]
+        R = _by_sound(store_path, picked)["ratings"]
     except (OSError, ValueError):
         return set()
     return {src for src, r in R.items() if r.get("verdict") == "keep" and r.get("out", "") is None
