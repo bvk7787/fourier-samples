@@ -458,7 +458,7 @@ def test_a_raised_slow_share_swaps_in_as_many_slow_loops_as_it_takes(monkeypatch
     def share(now, before):
         for m in (lib.category, settle):
             monkeypatch.setattr(m, "SLOW_LOOP_SHARE", now)
-        monkeypatch.setattr(settle, "_previous_setting", lambda name, default: before)
+        monkeypatch.setattr(settle, "_previous_setting", lambda name, default: before if name == "SLOW_LOOP_SHARE" else default)
     share(0.4, 0.0)
     then = lib.build(first)
     out, came = _srcs(first) - _srcs(then), _srcs(then) - _srcs(first)

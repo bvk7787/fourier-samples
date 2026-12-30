@@ -1,4 +1,5 @@
 """A bank set made from your own list of scenes (packs/squid_list.py)."""
+import os
 import re
 
 import numpy as np
@@ -203,8 +204,8 @@ def test_a_mistake_in_the_list_stops_with_one_line(mine, scenes, says):
 def test_a_listed_template_takes_only_what_a_scene_holds(mine):
     f = mine.dir / "squid_templates.yaml"
     for old, new, says in (("list: squid_scenes.yaml", "list: ../x.yaml", "beside this one"),
-                           ("list: squid_scenes.yaml", "list: squid_scenes.yaml, banks: 4", "names its own banks"),
-                           ("5: {role: atmos, loop: gate, xfade: 20, decay: 20}", "5: {role: vox}", "holds no vox"),
+                           ("list: squid_scenes.yaml", "list: squid_scenes.yaml, banks: 4", "give set, channels, list and cv"),
+                           ("5: {role: atmos, loop: gate, xfade: 20, decay: 20}", "5: {role: vox}", "role one of break"),
                            ("list: squid_scenes.yaml", "list: gone.yaml", "gone.yaml")):
         f.write_text(TEMPLATES.replace(old, new))
         with pytest.raises(Q.TemplateError, match=re.escape(says)):
@@ -265,14 +266,67 @@ def test_shots_longer_than_a_channel_stop_before_the_render(mine):
         L.check(doc, SR)
 
 
-def test_a_dry_run_checks_the_list_and_counts_its_scenes(mine, tmp_path):
-    from fourier.packs import squid_scenes
-    said = []
-    squid_scenes.preview(tmp_path / "master", _dev(), tmp_path / "out", tmp_path / "locks", said.append)
-    assert "  Set Mine: 2 scenes of squid_scenes.yaml" in said
+def test_a_dry_run_checks_the_list_and_counts_its_scenes(mine, tmp_path, monkeypatch):
+    from click.testing import CliRunner
+
+    from fourier.cli import main
+    run = lambda: CliRunner().invoke(main, ["--db", str(tmp_path / "lib.db"), "render", "squid_salmple", "--from",
+                                            str(tmp_path / "master"), "--out", str(tmp_path / "out"), "--dry-run"])
+    r = run()
+    assert r.exit_code == 0 and "Set Mine: 2 scenes of squid_scenes.yaml" in r.output, r.output
     (mine.root / "FX/a/boom.wav").unlink()
-    with pytest.raises(Q.TemplateError, match="boom"):
-        squid_scenes.preview(tmp_path / "master", _dev(), tmp_path / "out", tmp_path / "locks", said.append)
+    r = run()
+    assert r.exit_code != 0 and "boom" in r.output
+    assert not mine.out.exists()
+
+
+@pytest.mark.parametrize("name", ["squid_templates.yaml", "squid_scenes.yaml"])
+@pytest.mark.parametrize("how", ["a link to nothing", "a folder", "no permission"])
+def test_a_file_of_yours_that_cannot_be_read_stops_the_render(mine, name, how):
+    """Taken for no templates at all, a broken link left the sets out of the render, and the
+    next `sync --delete` would have taken them off the stick."""
+    mine()
+    before = {p: p.read_bytes() for p in mine.out.rglob("*") if p.is_file()}
+    f = mine.dir / name
+    if how == "no permission":
+        f.chmod(0)
+        if os.access(f, os.R_OK):
+            pytest.skip("this user reads everything")
+    else:
+        f.unlink()
+        f.symlink_to(mine.dir / "gone.yaml") if how == "a link to nothing" else f.mkdir()
+    with pytest.raises(Q.TemplateError, match=re.escape(str(f))):
+        mine()
+    assert {p: p.read_bytes() for p in mine.out.rglob("*") if p.is_file()} == before      # the last one stays
+    assert Q.where_to_edit() == str(mine.dir / "squid_templates.yaml")
+
+
+def test_a_channel_the_set_leaves_unused_is_empty_and_flat(mine):
+    """Bank N/chan-00N.wav with no numbered folder (the Squid loads it when folder N doesn't
+    exist, p.22): no audio and a new channel's busy chunk, as the module's own saves hold one,
+    so loading the bank clears that channel."""
+    f = mine.dir / "squid_templates.yaml"
+    f.write_text(f.read_text().replace("channels: [1, 2, 3, 4, 5, 6, 7, 8]", "channels: [1, 2]"))
+    mine.write({k: v for k, v in _scene().items() if k in ("name", "bpm", "breaks")} | dict(voices=[]))
+    out, _said, got = mine()
+    b = out / "Set Mine" / "Bank 1"
+    assert sorted(p.name for p in b.iterdir()) == ["1", "2", *(f"chan-00{c}.wav" for c in range(3, 9)), "info.txt"]
+    assert got["banks"]["files"] == 8
+    for ch in range(3, 9):
+        y, s, _busy = SM.read_wav(b / f"chan-00{ch}.wav", ch - 1)
+        assert len(y) == 0 and s == Q.empty_channel(ch) and s.speed == Q.SPEED == 32750
+
+
+def test_max_mb_counts_the_banks(mine, tmp_path):
+    """--max-mb caps the whole image: the banks get what the Pool's files leave, and the bank
+    that would pass the cap is left out with every one after it, and a line says so."""
+    out, _said, _got = mine()
+    size = lambda d, glob: sum(p.stat().st_size for p in d.glob(glob))
+    cap = (size(out, "Pool/**/*.wav") + size(out, "Set Mine/Bank 1/**/*.wav") + 1000) / 2**20
+    said = []
+    got = R.render_master_to_device(tmp_path / "master", _dev(), tmp_path / "cap", max_mb=cap, log=said.append)
+    assert got["banks"]["banks"] == 1 and size(tmp_path / "cap", "**/*.wav") <= cap * 2**20
+    assert "  WARNING: --max-mb is spent, so the banks from Set Mine/Bank 2 on are left out" in said
 
 
 def test_an_atmosphere_with_a_loud_click_isnt_clipped():
