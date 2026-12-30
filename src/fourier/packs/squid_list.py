@@ -19,7 +19,7 @@ list's order, and picks nothing.
 A release never changes, so a scene sounds the same however the library or the rules change
 after it. A scene can name a `release` of its own. `frozen: my-scenes/v1` renders a frozen set of
 the scenes instead, which needs no release at all (packs/frozen.py). A file that isn't in the release stops the render with its scene and name; nothing is
-put in its place. A `shadow` channel plays the first break in pieces, as in every bank set.
+put in its place. A `shadow` channel plays the first break in pieces.
 
 What each sound goes through, so that scenes sit at one level and swap without a jump:
   break   its first bars, as many as the list says, stretched to exactly that at the scene's bpm,
@@ -419,7 +419,7 @@ def bank(t: Template, scene: dict, find, room: int) -> dict[int, tuple[str, np.n
             _pcm(got[0] if isinstance(got, tuple) else got)
             return got
         except (ValueError, sf.LibsndfileError) as e:
-            raise TemplateError(f"{t.listed['path'] if t.listed else ''}: {scene['name']}: {f}: {e}") from None
+            raise TemplateError(f"{t.listed['path']}: {scene['name']}: {f}: {e}") from None
 
     def put(role, ch, path, x, cues=None):
         y = _pcm(x)

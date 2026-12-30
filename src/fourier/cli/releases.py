@@ -113,17 +113,14 @@ def render(device_id, master_dir, release, out_dir, max_mb, check, card_dir, dry
     except Exception:                          # noqa: BLE001 (render_device says what's wrong)
         base, new_base = Path(out_dir), new_dir
     from ..packs.samples_ii import lock_path as kits_path
-    from ..packs.squid_scenes import lock_path as scenes_path
-    hold_home(reads=(master_dir,), outputs=(base, lock_path(device_id), scenes_path(device_id),
-                                            kits_path(device_id), new_base))
+    hold_home(reads=(master_dir,), outputs=(base, lock_path(device_id), kits_path(device_id), new_base))
     say = lambda m: console.print(m, markup=False, highlight=False, soft_wrap=True)  # noqa: E731
     stop_note(_render_stopped(device_id, out_dir, again, given_out=out_given, say=say))
     # a render of another device waiting there with its lock unsaved: render_device saves that
     # lock first, so hold it too
     other = (read_render_marker(base) or {}).get("device")
-    from ..packs.squid_scenes import PENDING
-    if other and other != device_id and ((base / RENDER_LOCK).is_file() or (base / PENDING).is_file()):
-        hold_home(outputs=(lock_path(other), scenes_path(other)))
+    if other and other != device_id and (base / RENDER_LOCK).is_file():
+        hold_home(outputs=(lock_path(other),))
     try:
         # a render's lines name paths: never hard-wrapped (soft_wrap; the terminal folds them)
         r = render_device(device_id, master_dir, out_dir, max_mb=max_mb,
@@ -177,7 +174,6 @@ def _render_stopped(device_id, out_dir, again, given_out=False, say=None):
     an earlier run left between its two renames is put in place first (recover_render), so
     the line compares against what's there when this run starts."""
     from ..packs.render import RENDER_LOCK, RENDER_MARKER, recover_render
-    from ..packs.squid_scenes import PENDING
     try:
         dev = DeviceLoader().load(device_id)
         base, card = dev.render_folder(out_dir), dev.load == "card-sync"
@@ -199,16 +195,13 @@ def _render_stopped(device_id, out_dir, again, given_out=False, say=None):
         kept = marker_id() == before
         what = (f"The previous render in {base} is as it was" if kept
                 else f"The new render is in place at {base}")
-        locks = " and ".join(w for f, w in ((RENDER_LOCK, "device lock"), (PENDING, "scenes lock"))
-                             if (base / f).is_file())
-        if not locks:
+        if not (base / RENDER_LOCK).is_file():
             return f"{what}: `{again}` renders again." if kept else f"{what}."
-        isnt, it = ("aren't", "them") if " and " in locks else ("isn't", "it")
         if card:
             sync = f"fourier sync {device_id} <card>" + (f" --from {out_dir}" if given_out else "")
-            return (f"{what}, but its {locks} {isnt} saved yet: the next `{again}` or "
-                    f"`{sync}` saves {it} first.")
-        return (f"{what}, but its {locks} {isnt} saved yet: run `{again}` (it saves the lock "
+            return (f"{what}, but its device lock isn't saved yet: the next `{again}` or "
+                    f"`{sync}` saves it first.")
+        return (f"{what}, but its device lock isn't saved yet: run `{again}` (it saves the lock "
                 f"first) before you load its folders onto the device.")
     return note
 
@@ -417,8 +410,7 @@ def _open_render(s: _Sync) -> None:
     render_dir = str(dev.render_folder(s.out))
     if not dry_run:                 # the render it reads and the lock it may settle; the card below
         from ..packs.device_lock import lock_path
-        from ..packs.squid_scenes import lock_path as scenes_path
-        hold_home(reads=(render_dir,), outputs=(lock_path(device_id), scenes_path(device_id)))
+        hold_home(reads=(render_dir,), outputs=(lock_path(device_id),))
     s.dev, s.again, s.render_dir = dev, again, render_dir
 
 
@@ -452,10 +444,8 @@ def _check_render(s: _Sync) -> None:
         note = settle_lock(render_dir, device_id, act=not dry_run)
     except LockNotSaved as e:
         _stop(f"{e}, and sync once it finishes. Nothing was copied.")
-    from ..packs.squid_scenes import settle as settle_scenes
-    for note in (note, settle_scenes(render_dir, device_id, act=not dry_run)):
-        if note:
-            console.print(note, markup=False, highlight=False, soft_wrap=True)
+    if note:
+        console.print(note, markup=False, highlight=False, soft_wrap=True)
     if delete and marker.get("new_only"):
         _stop(f"{render_dir} holds only the files {marker.get('release') or 'a release'} adds (a "
               f"--new-only folder), so --delete would remove every other file Fourier put on the "
@@ -799,10 +789,11 @@ def _device_preview(device_id, master_dir, out_dir=None) -> None:
     say = lambda m: console.print(m, markup=False, highlight=False, soft_wrap=True)  # noqa: E731
     lock = lock_to_render_with(device, out_dir or _renders_dir(device_id), log=say)
     r = device_plan(master_dir, device, lock, log=say)
-    if device.bank_sets:                # the Squid's scenes lock and what it would keep
-        from ..packs.squid_scenes import preview
-        preview(master_dir, device, device.render_folder(out_dir or _renders_dir(device_id)),
-                log=say)
+    if device.bank_sets:                # the lists' files are there, and the banks they make
+        from ..packs.squid import check_lists, load_templates
+        check_lists(device)
+        for t in load_templates():
+            say(f"  {t.folder}: {len(t.listed['scenes'])} scenes of {t.listed['path'].name}")
     if not r["safe"]:
         raise SystemExit(1)
 

@@ -134,11 +134,9 @@ def devices_show(device_id):
     for msg in profile.warnings:
         console.print(f"warning: {msg}", style="yellow", markup=False, highlight=False)
     if profile.bank_sets:
-        from ..packs.squid import TEMPLATES, templates_path, where_to_edit
-        used = templates_path()
-        how = "yours" if used != TEMPLATES else f"the package's; to change them, put yours in {where_to_edit()}"
-        console.print(f"bank set templates: {used} ({how})", markup=False, highlight=False,
-                      soft_wrap=True)
+        from ..packs.squid import templates_path, where_to_edit
+        console.print(f"bank set templates: {templates_path() or f'none, so no bank sets; put yours in {where_to_edit()}'}",
+                      markup=False, highlight=False, soft_wrap=True)
 
 
 @tools.command("squid-check", short_help="Check what a Squid Salmple would load from a stick.")

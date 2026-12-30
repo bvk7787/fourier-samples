@@ -22,8 +22,7 @@ them unset renders exactly as before, byte for byte and path for path):
   paths.ascii_names   set (true or false): names NFC-normalized; true: also plain ASCII
                       (NFKD, accents dropped, a few letters spelled out, the rest "_")
   paths.lowercase_names  true: family folders and file names in lower case
-  paths.pool_categories  the categories kept in the device's folder; a profile with bank sets
-                      still renders the ones its banks draw on, then leaves them out
+  paths.pool_categories  the categories kept in the device's folder
   paths.pool_prepare  sounds fitted to the device: tuned, clipped, looped or built into
                       wavetables (packs/pool_prepare.py)
   paths.files_per_folder  a folder over the limit continues in numbered siblings
@@ -35,8 +34,7 @@ them unset renders exactly as before, byte for byte and path for path):
   paths.takes         a kit hit's recorded takes (manifest entries with `take_of`, in their
                       categories and in 00_KITS); without it they're left out of the render
                       and of its path lock
-  sample_refs copies  a release render locks no paths (the Squid's scenes lock its picks,
-                      packs/squid_scenes.py)
+  sample_refs copies  a release render locks no paths
 """
 from __future__ import annotations
 
@@ -787,7 +785,7 @@ def family_max(device, category: str) -> int | None:
 
 def pool_capped(master_dir, files, device, rated=frozenset(), locked=frozenset()) -> set[str]:
     """The keys of files past their family's cap (family_max) in the browsable folder, which
-    feed the bank sets only. A family keeps its locked files, then the ones rated Keep (rated:
+    the render leaves out. A family keeps its locked files, then the ones rated Keep (rated:
     sources), then its packs' files in turn (the first of each pack, then the second...), in
     the master's order, so a capped folder reaches every pack it holds."""
     if not getattr(device, "pool_family_max", None):
@@ -831,16 +829,6 @@ def _keep_sources() -> set[str]:
     return liked_most()
 
 
-def _rendered_category(device, category: str) -> bool:
-    """Whether a render converts a category: the Pool's, and on a profile with bank sets the
-    ones its banks draw on (squid.BANK_CATEGORIES), which leave the image once the banks are
-    written."""
-    if pool_category(device, category):
-        return True
-    from .squid import BANK_CATEGORIES
-    return bool(device.bank_sets) and category in BANK_CATEGORIES
-
-
 def _assignment(master_dir, device, lock=None):
     """(files, Assignment) for rendering master_dir to device, honoring its path lock. The
     Assignment's `shortened` is (family folders, file names) cut to fit the path limit."""
@@ -850,7 +838,7 @@ def _assignment(master_dir, device, lock=None):
     # (SLICE: an older master's copies of drum loops, a set builds no longer make)
     files = [f for f in master_files(master_dir) if f.category != "SLICE"]
     over = set() if device.takes else take_files(Path(master_dir))
-    over |= {f.master for f in files if not _rendered_category(device, f.category)}
+    over |= {f.master for f in files if not pool_category(device, f.category)}
     from . import pool_prepare
     fit = pool_prepare.plan(master_dir, device)
     over |= fit.skip.keys()
@@ -931,8 +919,6 @@ def render_master_to_device(master_dir, device, out_dir, max_mb=None, log=print,
     a superset of what the device already has. Rendering a release records its new paths in
     the lock, always: a release is what goes onto a device. The lock is saved only when the
     render is put in place (commit_lock); one that fails or stops before that leaves it as it was.
-    A Squid render reads its scenes lock (packs/squid_scenes.py), and a release render saves the
-    scenes it wrote the same way, once the render is in place.
 
     The render is written into a hidden folder beside its place and moved in when every file
     converted, its marker (write_render_marker) written last; a render with a failed file is
@@ -947,20 +933,16 @@ def render_master_to_device(master_dir, device, out_dir, max_mb=None, log=print,
                            f"Restore the profile or start a new lock.")
     base = device.render_folder(out_dir)
     _check_out_dir(base, master)
-    from . import squid_scenes
     from .device_lock import lock_digest, lock_text
     from .squid import check_lists
     if device.bank_sets:
         check_lists(device)
     before = lock_digest(device.device_id, lock_dir) if release and device.locks else None
-    # the Squid's scene picks: read by every render, saved by a release's (squid_scenes)
-    scenes = squid_scenes.load(device.device_id, lock_dir) if device.bank_sets else None
-    scenes_before = squid_scenes.digest(device.device_id, lock_dir) if release else None
     # written beside base and moved into it only when every file converted, so a render
     # that fails or is stopped leaves the previous one as it was
     stage = start_render_folder(base, device.device_id, log)
     try:
-        summary = _render_into(master, device, base, stage, max_mb, log, lock, release, scenes)
+        summary = _render_into(master, device, base, stage, max_mb, log, lock, release)
     except BaseException as e:
         full = isinstance(e, OSError) and _out_of_room(str(e))
         shutil.rmtree(stage, ignore_errors=True)
@@ -969,8 +951,6 @@ def render_master_to_device(master_dir, device, out_dir, max_mb=None, log=print,
         raise
     missing = summary.pop("_missing")
     new_lock, locked_new, done = summary.pop("_lock"), summary.pop("_locked_new"), summary.pop("_done")
-    new_scenes = summary.pop("_scenes")
-    new_scenes = new_scenes if release else None
     no_room = summary.pop("_no_room") or (summary["failed"] and _disk_full(stage))
     if summary["failed"]:
         shutil.rmtree(stage, ignore_errors=True)
@@ -984,45 +964,32 @@ def render_master_to_device(master_dir, device, out_dir, max_mb=None, log=print,
     # locked files the image can't hold are recorded, so a sync never removes them from a card
     # a release's lock goes in with the render, and the marker names the lock it was rendered
     # against, so settle_lock can save it if a stop comes between the move and the save
-    # and so do its scene picks (squid_scenes.PENDING, scenes_before)
     if new_lock is not None:
         (stage / RENDER_LOCK).write_text(lock_text(new_lock))
-    if new_scenes is not None:
-        (stage / squid_scenes.PENDING).write_text(squid_scenes.lock_text(new_scenes))
     write_render_marker(stage, device.device_id, release=release, missing=missing,
-                        **({"lock_before": before} if new_lock is not None else {}),
-                        **({"scenes_before": scenes_before} if new_scenes is not None else {}))
+                        **({"lock_before": before} if new_lock is not None else {}))
     saved: list = []
-    scened: list = []
 
     def moved():
         if new_lock is not None:
             saved.append(commit_lock(base, device.device_id, lock_dir))
-        if new_scenes is not None:
-            scened.append(squid_scenes.commit(base, device.device_id, lock_dir))
     put_render_in_place(stage, base, moved=moved)
     summary["replaced"] = True
     if saved and locked_new:
         log(f"  locked {locked_new} new paths -> {saved[0]}")
-    if scened:
-        n = sum(len(v) for v in new_scenes["sets"].values())
-        log(f"  scenes lock: {n} scene bank{'' if n == 1 else 's'} -> {scened[0]}")
     log(done)
     return summary
 
 
-def _render_into(master, device, base, stage, max_mb, log, lock, release, scenes=None):
+def _render_into(master, device, base, stage, max_mb, log, lock, release):
     """render_master_to_device's work: every file converted into stage (base is where the
-    render will be); returns the summary. scenes: the Squid's scenes lock to start from."""
+    render will be); returns the summary."""
     from .device_lock import record
 
     c = device
     root = _device_root(device)
     budget =int(max_mb * 1024 * 1024) if max_mb else None  # SD holds more than RAM; no cap unless asked
 
-    if device.bank_sets and device.pool_prepare:
-        from .squid import check_prepared
-        check_prepared(None, device)
     files, a = _assignment(master, device, lock)
     prefix = _card_prefix(device)
     too_long = sorted((p for p in (_full(prefix, r) for r in a.paths.values())
@@ -1072,11 +1039,9 @@ def _render_into(master, device, base, stage, max_mb, log, lock, release, scenes
     total = 0; nfiles = 0; skipped = 0; failed = 0
     per_cat: dict[str, int] = {}
     written: set[str] = set()
-    feed: dict[str, str] = {}       # key -> path of a file only the bank sets use (pool_categories)
     capped = pool_capped(master, files, device, _keep_sources() if device.pool_family_max else (),
-                         {j[0] for j in jobs if j[4]})     # past paths.pool_family_max: feed too
-    n_capped = 0
-    cut: set[str] = set()           # the keys the size budget left out
+                         {j[0] for j in jobs if j[4]})     # past paths.pool_family_max
+    jobs = [j for j in jobs if j[0] not in capped]
     # convert (cache hits are hardlinked, misses converted in parallel), then apply the
     # size budget in job order, as a one-by-one render would
     cdir = _render_cache_dir()
@@ -1136,13 +1101,9 @@ def _render_into(master, device, base, stage, max_mb, log, lock, release, scenes
             log(f"  {'ERROR (locked path, projects on the device use it)' if locked else 'FAILED'}: "
                 f"{rel} from {src}: {errors[i]}")
             continue
-        if not pool_category(device, cat) or key in capped:   # converted for the banks, then removed
-            feed[key] = rel
-            n_capped += pool_category(device, cat)
-            continue
         sz = dest.stat().st_size
         if budget is not None and not locked and total + sz > budget:
-            dest.unlink(missing_ok=True); skipped += 1; cut.add(key)
+            dest.unlink(missing_ok=True); skipped += 1
             continue
         total += sz; nfiles += 1; per_cat[cat] = per_cat.get(cat, 0) + 1
         written.add(key)
@@ -1157,27 +1118,10 @@ def _render_into(master, device, base, stage, max_mb, log, lock, release, scenes
     banks = None
     if device.bank_sets and not failed:
         from .squid import write_banks
-        banks = write_banks(master, stage, {f.master: a.paths[f.key] for f in files
-                                            if f.key in written or f.key in feed}, device, log,
-                            budget=None if budget is None else max(0, budget - total),
-                            scenes=scenes, held={f.master for f in files if f.key in cut})
-    if feed:                        # the bank sets' own copies hold what they used
-        for rel in feed.values():
-            (stage / rel).unlink(missing_ok=True)
-        for d in sorted({(stage / r).parent for r in feed.values()}, key=lambda p: -len(p.parts)):
-            for p in (d, d.parent):
-                try:
-                    p.rmdir()                   # only when it's left empty
-                except OSError:
-                    pass
-        cats = sorted({jobs[i][3] for i in range(len(jobs)) if jobs[i][0] in feed
-                       and not pool_category(device, jobs[i][3])})
-        if len(feed) > n_capped:
-            log(f"  {len(feed) - n_capped:,} files of {', '.join(cats)} feed the bank sets only: "
-                f"the profile's paths.pool_categories leaves them out of the Pool")
-        if n_capped:
-            log(f"  {n_capped:,} more feed the bank sets only: past paths.pool_family_max, the "
-                f"most files a Pool family folder holds")
+        banks = write_banks(stage, device, log, budget=None if budget is None else max(0, budget - total))
+    if capped:
+        log(f"  {len(capped):,} files left out of the Pool: past paths.pool_family_max, the most files "
+            f"a family folder holds")
     if lock:
         log(f"  lock: {len(a.kept)} locked paths kept, {len(a.new)} new, {len(a.retired)} retired "
             f"(kept on the card), {len(a.changed)} with changed audio ({kept_orig} rendered from "
@@ -1211,8 +1155,7 @@ def _render_into(master, device, base, stage, max_mb, log, lock, release, scenes
                 new=len(a.new), kept=len(a.kept), retired=len(a.retired), changed=len(a.changed),
                 missing=len(missing), _missing=sorted(missing), banks=banks,
                 _no_room=any(_out_of_room(e) for e in errors.values()),
-                _lock=new_lock, _locked_new=sum(1 for k in a.new if k in written), _done=done,
-                _scenes=(banks or {}).get("scenes"))
+                _lock=new_lock, _locked_new=sum(1 for k in a.new if k in written), _done=done)
 
 
 def device_plan(master_dir, device, lock, log=print) -> dict:
@@ -1281,8 +1224,6 @@ def render_device(device_id, master_dir, out_dir, max_mb=None, log=print, releas
         notes.append(settle_lock(base, None, lock_dir))
     except LockNotSaved as e:     # this render replaces it
         notes.append(f"WARNING: {e}. This render replaces it.")
-    from .squid_scenes import settle
-    notes.append(settle(base, None, lock_dir))
     for note in filter(None, notes):
         log(note)
     if device.kit_folders:        # its kits come from the library by a recipe, never the master

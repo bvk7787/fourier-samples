@@ -138,24 +138,6 @@ def test_the_shares_add_up(monkeypatch):
     assert got["A"] == 0 and got["B"] == 60 and sum(got.values()) == 150 and got["D"] > got["C"]
 
 
-def test_a_banks_break_keeps_the_beat_grid(tmp_path, monkeypatch):
-    from fourier.devices import squid_meta as SM
-    from fourier.packs import squid
-    master, stage = tmp_path / "m", tmp_path / "s"
-    for d in (master / "DRUMLOOPS", stage):
-        d.mkdir(parents=True)
-    sf.write(master / "DRUMLOOPS/a.wav", np.zeros(88200), 44100)
-    for n in "ab":
-        marked(stage / f"{n}.wav", [0.1, 0.33, 0.7], sr=44100)
-    e = {"bpm": 120.0, "cuts": [0.0, 0.1, 0.33, 0.7]}
-    monkeypatch.setattr(render, "_loop_entries", lambda m: {str(master / "DRUMLOOPS/a.wav"): e, str(master / "DRUMLOOPS/b.wav"): {"bpm": 120.0}})
-    marks = squid._bank_markers(master, stage, {"DRUMLOOPS/a.wav": "a.wav", "DRUMLOOPS/b.wav": "b.wav"},
-                                SimpleNamespace(cue_sets=64, max_duration_s=11, sample_rate=44100))
-    assert marks(stage / "a.wav") == tuple(k * 11025 for k in range(8))
-    monkeypatch.setattr(SM, "wav_markers", lambda p: ("its own",))
-    assert marks(stage / "b.wav") == ("its own",)
-
-
 # --- a style's own folder ---------------------------------------------------------------------------------
 
 def _config(tmp_path, value, code):

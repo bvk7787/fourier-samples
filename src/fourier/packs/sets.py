@@ -54,6 +54,7 @@ KIT_NAME_DROP = {"the", "sample", "samples", "pack", "kit", "kits", "by"}
 KIT_GENERIC = {"presets", "samples", "sample-pack", "kits", "drums", "one-shots", "oneshots", "wav"}
 KIT_ROLES = ("kick", "snare", "clap", "hat_closed", "hat_open", "cymbal", "tom", "perc")
 KIT_REQUIRED = ("kick", "snare", "hat_closed", "hat_open")
+KIT_MIN_ROLES = 6          # ...and how many roles in all
 KIT_PER_ROLE = {"tom": 2, "perc": 2}
 KIT_TAKES = 4              # a program kit's hit and its recorded takes, at most (packs/mpc.py)
 # Kit levelling (kits play at one common level): every drum one-shot is
@@ -356,7 +357,7 @@ def _kits(man, root=None):
     return _kit_plan(man, root)[0]
 
 
-def _kit_plan(man, root=None, count=None, required=KIT_REQUIRED, min_roles=6):
+def _kit_plan(man, root=None):
     """([(kit name, [(category, entry)])], the names of the program kits): per (pack,
     drum machine), one file a role
     (two toms, two percs). The best kit of each drum machine comes first (acid and house
@@ -367,12 +368,7 @@ def _kit_plan(man, root=None, count=None, required=KIT_REQUIRED, min_roles=6):
     (_program_hits) has each slot of its kit filled with the program's hit for that role, a
     role it has none for in the master picked from the pack's files as above. A program kit
     doesn't count toward KIT_COUNT: it takes its pack kit's place, else follows the others in
-    pack order, KIT_ACOUSTIC_MAX program kits in all.
-
-    count (default KIT_COUNT), required and min_roles (the roles a kit must have, and how many
-    in all) let a device draw a longer list for itself (packs/squid.squid_kits): the master's
-    00_KITS always takes the defaults."""
-    count = KIT_COUNT if count is None else count
+    pack order, KIT_ACOUSTIC_MAX program kits in all."""
     quiet = _quiet_check(root)
     from .curate import _machine_label, _pack_key2
     groups = defaultdict(lambda: defaultdict(list))
@@ -390,10 +386,10 @@ def _kit_plan(man, root=None, count=None, required=KIT_REQUIRED, min_roles=6):
         slots = {r: sorted(_slot_candidates(r, roles.get(r, [])),
                            key=lambda ce: os.path.basename(ce[1]["out"]).lower())
                  for r in KIT_ROLES}
-        if not all(slots.get(r) for r in required):
+        if not all(slots.get(r) for r in KIT_REQUIRED):
             continue
         have = [r for r in KIT_ROLES if slots[r]]
-        if len(have) < min_roles:
+        if len(have) < KIT_MIN_ROLES:
             continue
         pick = []
         for r in KIT_ROLES:
@@ -410,14 +406,14 @@ def _kit_plan(man, root=None, count=None, required=KIT_REQUIRED, min_roles=6):
     machines.sort(key=lambda t: (-t[0], -t[1], t[2], t[3] or ""))
     first = acoustic + machines
     kits = first + [t for t in kits if t not in first and not t[3]]
-    top = [t[2:] for t in kits[:count]]
+    top = [t[2:] for t in kits[:KIT_COUNT]]
     by_name = lambda ce: os.path.basename(ce[1]["out"]).lower()   # noqa: E731
     progs = []
     for pack, own in sorted(_program_hits(man).items()):
         slots = {r: sorted(_slot_candidates(r, (groups.get((pack, None)) or {}).get(r, [])),
                            key=by_name)
                  for r in KIT_ROLES}
-        if not all(own.get(r) or slots[r] for r in required):
+        if not all(own.get(r) or slots[r] for r in KIT_REQUIRED):
             continue
         pick = []
         for r in KIT_ROLES:
