@@ -20,8 +20,8 @@ That test is a contest between the master as it stands and what a sealed model (
 change in it. In each category, the best-scored sounds the build left out only for want of room or for
 their vendor's or pack's share meet the worst-scored picks you haven't rated. `start` fixes the model,
 the categories and the sounds that may be asked about. `draw` makes a blind list, a block of 24 and 3
-random picks. `report` reads your answers and applies a rule that was fixed before the first of them
-(`decide`). A win changes no pick.
+random benched sounds. `report` reads your answers and applies a rule that was fixed before the first
+of them (RULE, `decide`). A win changes no pick.
 """
 from __future__ import annotations
 
@@ -48,9 +48,20 @@ DRAWS = 300                 # times the packs are drawn again for a range
 
 BENCHED = "over_budget", "vendor_capped", "pack_capped"     # left out for room or a share, past every other check
 ROUND = 0.04                # the share of a category a round changes: a contest's sounds are drawn from twice that
-SIDE, EXTRA = 12, 3         # a block's sounds from each side, and its random picks, which don't count
+SIDE, EXTRA = 12, 3         # a block's sounds from each side, and its random benched ones, which don't count
 CHECK, MOST = 24, 72        # sounds a side at the first check, and at the last
-AHEAD = 2.4                 # standard errors the challenger's side must lead by: equal sides pass under 5% of the time
+AHEAD = 2.4                 # standard errors a win must lead by, with and without the biggest vendor. Tuned on invented contests: equal
+                            # sides win under 5% of the time, and so does a side where only that vendor's sounds are better
+SAME = 0.99                 # rank correlation from which two models' scores are one model's
+RULE = """\
+- Win: from 48 answers on, checked after each block of 24, the sounds that would come in are 2.4 standard errors ahead in stars, with
+  no more 1s and 2s, and are still 2.4 ahead with the vendor that gives most of them left out of both sides. A wrong kind counts as a 1.
+- Lose: not ahead at a check, or no win by 144.
+- The first verdict is sealed and stands. Only your own answers count.
+- Each block also has 3 random benched sounds. They don't count, but the report shows them: if they do as well as the sounds that would
+  come in, benched sounds are simply good, and the model added nothing.
+- The same scores never get a second contest, whatever they're called. A new model's needs your yes.
+"""
 
 
 class Answers(NamedTuple):
@@ -195,16 +206,19 @@ def replay(answers: Answers, champion: Recipe = chance_recipe, challenger: Recip
 
 
 # ---- the blind contest ----------------------------------------------------------------------------------------
+def _ahead(x, y) -> bool:
+    return min(len(x), len(y)) > 1 and x.mean() > y.mean() and x.mean() - y.mean() >= AHEAD * np.sqrt(x.var(ddof=1) / len(x) + y.var(ddof=1) / len(y))
+
+
 def decide(ins, outs) -> str:
-    """win, lose or "" (not yet), from the stars of the sounds that would come in and of the picks that would
-    go, in the order they were asked, 1 for a sound of the wrong kind. It's checked after every block from CHECK a side on."""
-    a, b = np.asarray(ins, float), np.asarray(outs, float)
+    """win, lose or "" (not yet), by RULE. ins, outs: (stars, whether it's from the biggest vendor) of the sounds that would come in
+    and of the picks that would go, in the order they were asked."""
+    a, b = (np.array(side, float).reshape(-1, 2) for side in (ins, outs))
     for n in range(CHECK, min(len(a), len(b), MOST) + 1, SIDE):
         x, y = a[:n], b[:n]
-        lead, error = x.mean() - y.mean(), np.sqrt((x.var(ddof=1) + y.var(ddof=1)) / n)
-        if lead <= 0:
+        if x[:, 0].mean() <= y[:, 0].mean():
             return "lose"
-        if lead >= AHEAD * error and (x < 3).sum() <= (y < 3).sum():
+        if _ahead(x[:, 0], y[:, 0]) and (x[:, 0] < 3).sum() <= (y[:, 0] < 3).sum() and _ahead(x[x[:, 1] == 0, 0], y[y[:, 1] == 0, 0]):
             return "win"
     return "lose" if min(len(a), len(b)) >= MOST else ""
 
@@ -292,12 +306,23 @@ def offered(categories: list[str]) -> dict[str, dict[str, dict[str, int]]]:
                 "out": {p: i for i, p in path_of.items() if p in picks[c]}} for c in categories}
 
 
-def start(contest: str, model: str, categories: list[str]) -> None:
-    """Seal what the contest is about: the model, the categories, and for each the sounds that may be asked about."""
-    recipe = model.rsplit(".", 1)[0]
-    if any(r["act"] == "contest" and r["model"].rsplit(".", 1)[0] == recipe for r in models.registry()):
-        raise ValueError(f"{recipe} has had its contest. Another try is another chance to win by luck: bring a new recipe")
-    scores, rows, both = models.scores(model), _log(), offered(categories)
+def _same(a: dict, b: dict) -> bool:
+    """Whether two models put the sounds they both scored in the same order, near enough."""
+    both = sorted(a.keys() & b.keys())
+    x, y = (np.argsort(np.argsort([m[k] for k in both], kind="stable"), kind="stable") for m in (a, b))
+    return len(both) > 1 and float(np.corrcoef(x, y)[0, 1]) >= SAME
+
+
+def start(contest: str, model: str, categories: list[str], yes: str = "") -> None:
+    """Seal what the contest is about: the model, the categories, and for each the sounds that may be asked about.
+    yes: what you said when you agreed to this contest, which every one after the first needs."""
+    scores, had = models.scores(model), [r for r in models.registry() if r["act"] == "contest"]
+    for r in had:
+        if _same(scores, models.scores(r["model"])):
+            raise ValueError(f"{model} scores sounds as {r['model']} does, which had its contest. Another try is another chance to win by luck")
+    if had and not yes.strip():
+        raise ValueError("there has been a contest: another needs your yes")
+    rows, both = _log(), offered(categories)
     pools, heard = {}, _Heard(rows, [p for sides in both.values() for ps in sides.values() for p in ps])
 
     def ranked(category, side):
@@ -313,9 +338,11 @@ def start(contest: str, model: str, categories: list[str]) -> None:
             if short := [f"{len(ps)} {side}" for side, ps in pools[c].items() if len(ps) < n]:
                 raise ValueError(f"{c} needs {n} sounds a side to draw from, and has {', '.join(short)}")
     heard.files.save()
-    every = sorted((c, p) for c in categories for p in both[c]["out"])
-    some = random.Random(contest).sample(every, min(len(every), 40 * EXTRA))
-    models.seal("contest", f"contests/{contest}", {"contest.json": json.dumps({"pools": pools, "random": some}, ensure_ascii=False).encode()}, model=model)
+    rng, vendors = random.Random(contest), Counter(vendor_of(places.library_rel(p)) for pool in pools.values() for p in pool["in"])
+    benched = {c: sorted(both[c]["in"].keys() - set(pools[c]["in"])) for c in categories}
+    some = [(c, p) for c, ps in benched.items() for p in rng.sample(ps, min(len(ps), 10 * EXTRA))]
+    doc = {"pools": pools, "random": rng.sample(some, len(some)), "biggest": max(sorted(vendors), key=vendors.__getitem__)}
+    models.seal("contest", f"contests/{contest}", {"contest.json": json.dumps(doc, ensure_ascii=False).encode()}, model=model, yes=yes)
 
 
 def _blocks(contest) -> list[tuple[dict, list[dict]]]:
@@ -378,39 +405,55 @@ def draw(contest: str) -> tuple[str, list[tuple[str, str]]]:
 
 
 class Report(NamedTuple):
-    """Where a contest stands. The random picks count for nothing here."""
+    """Where a contest stands."""
     says: str               # win, lose or "" (not yet)
     answers: int            # those the rule has read: whole blocks, in the order drawn
     waiting: int            # sounds of the blocks after them you haven't answered
     lead: float             # stars, what would come in less what would go
-    lows: tuple[int, int]   # 1s and 2s: coming in, going
-    categories: dict[str, tuple[int, float]]        # pairs heard, and the lead
+    without: float          # the same without the biggest vendor
+    lows: list[int]         # 1s and 2s: coming in, going
+    stars: list[float]      # the average of what would come in, of what would go, and of the random benched sounds,
+    extras: int             # of which you've answered this many
+    categories: dict[str, list[float]]      # pairs heard, and the lead
 
 
 def report(contest: str) -> Report:
-    """Read the answers given to a contest's lists. An answer counts on the list that asked, given after it was sealed."""
-    blocks, rows = _blocks(contest), _log()
+    """Read your answers to a contest's lists, or its verdict once there is one. An answer counts on the list that asked, given after it was sealed."""
+    blocks, verdict = _blocks(contest), f"contests/{contest}-verdict"
+    if any(r["id"] == verdict for r in models.registry()):
+        return Report(**json.loads(models.read(verdict, "report.json")))
+    rows, biggest = _log(), json.loads(models.read(f"contests/{contest}", "contest.json"))["biggest"]
     dead = answers.undone(rows)
-    pairs: dict = {}
-    ins: list = []
-    outs: list = []
+    heard: dict = {"in": [], "out": [], "random": []}      # (stars, from the biggest vendor, category)
     waiting, says = 0, ""
     for row, sounds in blocks:
-        asked = {x["sound"]: x for x in sounds if x["side"] != "random"}
+        asked = {x["sound"]: x for x in sounds}
         said = {}
         for r in rows:
             sound = r["on"].get("sound")
             if sound in asked and r["n"] <= row["lines"]:
                 raise Unreadable(f"{row['id']}: line {r['n']} of your answers is about one of its sounds, from before it was sealed")
-            if sound in asked and r.get("list") == row["id"].split("/")[1] and r["act"] in ("rate", "misfiled") and r["id"] not in dead:
+            if (sound in asked and r.get("list") == row["id"].split("/")[1] and r["act"] in ("rate", "misfiled") and r["by"] == "you"
+                    and r["id"] not in dead):
                 said[sound] = r["is"]["stars"] if r["act"] == "rate" else 1
-        if says or waiting or len(said) < len(asked):
-            waiting += len(asked) - len(said)
+        left = sum(h not in said and x["side"] != "random" for h, x in asked.items())
+        if says or waiting or left:
+            waiting += left
             continue
         for h, x in asked.items():
-            (ins if x["side"] == "in" else outs).append(said[h])
-            pairs.setdefault(x["category"], {"in": [], "out": []})[x["side"]].append(said[h])
-        says = decide(ins, outs)
-    return Report(says, len(ins) + len(outs), waiting, float(np.mean(ins) - np.mean(outs)) if ins else 0.0,
-                  (sum(s < 3 for s in ins), sum(s < 3 for s in outs)),
-                  {c: (len(p["in"]), float(np.mean(p["in"]) - np.mean(p["out"]))) for c, p in sorted(pairs.items())})
+            if h in said:
+                heard[x["side"]].append((said[h], vendor_of(places.library_rel(x["path"])) == biggest, x["category"]))
+        says = decide(*([h[:2] for h in heard[side]] for side in ("in", "out")))
+
+    def average(side, keep=lambda h: True):
+        got = [h[0] for h in heard[side] if keep(h)]
+        return float(np.mean(got)) if got else 0.0
+
+    def lead(keep=lambda h: True):
+        return average("in", keep) - average("out", keep)
+    got = Report(says, len(heard["in"]) + len(heard["out"]), waiting, lead(), lead(lambda h: not h[1]),
+                 [sum(h[0] < 3 for h in heard[side]) for side in ("in", "out")], [average(side) for side in heard], len(heard["random"]),
+                 {c: [n, lead(lambda h, c=c: h[2] == c)] for c, n in sorted(Counter(h[2] for h in heard["in"]).items())})
+    if says:
+        models.seal("verdict", verdict, {"report.json": json.dumps(got._asdict()).encode()}, contest=contest)
+    return got
