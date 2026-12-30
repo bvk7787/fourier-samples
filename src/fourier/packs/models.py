@@ -12,9 +12,12 @@ changed since, and a log that lost or changed a line from before. The log's orde
 """
 from __future__ import annotations
 
+import contextlib
+import fcntl
 import io
 import json
 import os
+import re
 import shutil
 from pathlib import Path
 
@@ -42,27 +45,43 @@ def _mark() -> dict:
     return {"log": _log().relative_to(home_path()).as_posix(), "lines": len(lines), "log_sha": answers.sha(b"".join(lines))}
 
 
+@contextlib.contextmanager
+def _locked():
+    """Hold the store against other writers."""
+    home_path("models").mkdir(parents=True, exist_ok=True)
+    with open(home_path("models", "registry.lock"), "a") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        yield
+
+
 def registry() -> list[dict]:
-    return [json.loads(x) for x in _lines(home_path("models", "registry.jsonl"))]
+    """Every whole line. One that a crash cut short was never a seal."""
+    return [json.loads(x) for x in _lines(home_path("models", "registry.jsonl")) if x.endswith(b"\n")]
 
 
 def seal(act: str, name: str, files: dict[str, bytes], **more) -> None:
     """Keep these files as <home>/models/<name> for good, and add the registry's line. A name is used once."""
+    if not re.fullmatch(r"\w[\w.-]*/\w[\w.-]*", name):
+        raise ValueError(f"{name!r} isn't a name for a model: JOB/RECIPE.N, in letters, digits, dots and dashes")
     into = home_path("models", name)
-    if into.exists():
-        raise ValueError(f"there's already a {name} in {home_path('models')}, and what's sealed never changes")
     new = into.with_name(f".{into.name}.new")
-    shutil.rmtree(new, ignore_errors=True)
-    new.mkdir(parents=True)
-    for file, data in files.items():
-        (new / file).write_bytes(data)
-        (new / file).chmod(0o444)
-    os.replace(new, into)
-    row = {"act": act, "id": name, "t": answers._now(), "files": {f: answers.sha(d) for f, d in files.items()}, **_mark(), **more}
-    with open(home_path("models", "registry.jsonl"), "a", encoding="utf-8") as f:
-        f.write(json.dumps(row, sort_keys=True) + "\n")
-        f.flush()
-        os.fsync(f.fileno())
+    with _locked():
+        if any(r["id"] == name for r in registry()):
+            raise ValueError(f"there's already a {name} in {home_path('models')}, and what's sealed never changes")
+        for left in (new, into):                # (a crash's: it has no line, so it was never sealed)
+            shutil.rmtree(left, ignore_errors=True)
+        new.mkdir(parents=True)
+        for file, data in files.items():
+            (new / file).write_bytes(data)
+            (new / file).chmod(0o444)
+        os.replace(new, into)
+        row = {"act": act, "id": name, "t": answers._now(), "files": {f: answers.sha(d) for f, d in files.items()}, **_mark(), **more}
+        with open(home_path("models", "registry.jsonl"), "a+b") as f:
+            f.seek(0)
+            f.truncate(f.read().rfind(b"\n") + 1)
+            f.write((json.dumps(row, sort_keys=True) + "\n").encode())
+            f.flush()
+            os.fsync(f.fileno())
 
 
 def check(name: str) -> dict:

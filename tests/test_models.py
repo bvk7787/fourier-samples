@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import multiprocessing
 import re
 from pathlib import Path
 
@@ -96,6 +97,53 @@ def test_numbers_only(log, tmp_path):
     with pytest.raises(ValueError, match="[Oo]bject arrays"):
         models.scores("taste/bad.1")
     assert json.loads((tmp_path / "models/registry.jsonl").read_text())["id"] == "taste/bad.1"
+
+
+def test_a_crash_while_sealing_leaves_nothing_in_the_way(log, tmp_path):
+    """Before its line is whole, a seal never happened: the folder and the half line go when the name is sealed again."""
+    _seal()
+    left = tmp_path / "models/taste/stars.2"
+    left.mkdir()
+    (left / "scores.npy").write_bytes(b"half")
+    book = tmp_path / "models/registry.jsonl"
+    book.write_bytes(book.read_bytes() + b'{"act": "model", "id": "taste/st')
+    assert models.scores("taste/stars.1")[7, "KICKS"] == 0.5
+    with pytest.raises(ValueError, match="nothing called taste/stars.2"):
+        models.check("taste/stars.2")
+    _seal("taste/stars.2", scores=[(7, "KICKS", 2.0)])
+    assert models.scores("taste/stars.2") == {(7, "KICKS"): 2.0} and [r["id"] for r in models.registry()] == ["taste/stars.1", "taste/stars.2"]
+
+
+def _seal_many(go, wins):
+    go.wait()
+    for i in range(40):
+        try:
+            _seal(f"taste/s.{i}")
+            wins.put(i)
+        except ValueError:
+            pass
+
+
+def test_two_writers_at_once(log):
+    ctx = multiprocessing.get_context("spawn")
+    go, wins = ctx.Event(), ctx.Queue()
+    both = [ctx.Process(target=_seal_many, args=(go, wins)) for _ in range(2)]
+    for p in both:
+        p.start()
+    go.set()
+    got = sorted(wins.get(timeout=30) for _ in range(40))
+    for p in both:
+        p.join()
+    assert got == list(range(40)) and wins.empty() and len(models.registry()) == 40
+    for i in got:
+        models.check(f"taste/s.{i}")
+
+
+@pytest.mark.parametrize("name", ["../../x.1", "/tmp/x.1", "taste/../x.1", "taste/.x", "x.1", "taste//x.1", "taste/x 1", "taste/stars/1"])
+def test_a_name_stays_in_the_store(log, tmp_path, name):
+    with pytest.raises(ValueError, match="isn't a name for a model"):
+        _seal(name)
+    assert not (tmp_path / "models").exists()
 
 
 def test_no_build_reads_a_model():
