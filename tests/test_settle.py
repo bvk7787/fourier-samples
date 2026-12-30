@@ -211,7 +211,7 @@ def test_a_copy_that_came_back_corrects_the_why_log(monkeypatch):
     """An old pick lost its place to a new edition of it, and another file was left out as that one's copy."""
     rec = [dict(id=10 + i, path=f"/l/{i}.wav", row=i, clip=0, incumbent=i == 0) for i in range(4)]
     monkeypatch.setattr(settle, "_copies_within", lambda *a, **k: [(0, 1)])
-    b = SimpleNamespace(rec=rec, category="KICKS", cfg=dict(kind="oneshot"), budget=2, prev_srcs={"/l/0.wav", "/l/9.wav"}, slow=(), note_ids={},
+    b = SimpleNamespace(rec=rec, category="KICKS", cfg=dict(kind="oneshot"), budget=2, ceil=120, prev_srcs={"/l/0.wav", "/l/9.wav"}, slow=(), note_ids={},
                         emb_n=np.eye(4), why={"copy": {12: 11}, "over_budget": {10: None}}, stats={"copy": 1}, log=lambda m: None,
                         clusters=[dict(idxs=[0, 1, 3], _pick=[1, 3])])
     settle.put_back(b)
@@ -333,3 +333,52 @@ def test_nothing_new_in_one_category_takes_a_pick_out_of_another(monkeypatch):
     # one file that two categories want
     assert parallel._dup_winner("/l/two.wav", ["KICKS", "SNARES"]) == "SNARES" and parallel._dup_winner("/l/x.wav", ["KICKS", "SNARES"]) == "KICKS"
     assert parallel._dup_winner("/l/two.wav", ["KICKS", "SNARES"], {"/l/two.wav": "KICKS"}) == "KICKS"
+
+
+def test_a_4_whose_bands_folders_are_full_takes_a_place_there(monkeypatch):
+    """Twelve folders is the most verify allows, so its band can't open another: an unrated pick of the band goes."""
+    from fourier.packs.limits import FOLDER_MAX
+    rec, was = [], {}
+    for f in range(FOLDER_MAX):
+        for _ in range(4 if f == 0 else 2):
+            was[f"/l/{len(rec):02}.wav"] = (f"folder-{f}", f"band{f}")
+            rec.append(dict(id=len(rec), row=len(rec), path=f"/l/{len(rec):02}.wav", band=f"band{f}", clip=0, incumbent=True))
+    rec[0]["level"] = "good"
+    keep, lost = len(rec), len(rec) - 1                         # (the steps before gave the Keep the last pick's place)
+    rec.append(dict(id=keep, row=keep, path="/l/keep.wav", band="band0", clip=0, pin=True))
+    monkeypatch.setattr(settle, "_previous_folders", lambda c: was)
+    monkeypatch.setattr(settle, "_copies_within", lambda *a, **k: [])
+    b = SimpleNamespace(rec=rec, category="FX", cfg=dict(kind="oneshot"), budget=lost + 1, ceil=4, prev_srcs=set(was), slow=(), note_ids={}, why={}, stats={},
+                        emb_n=np.eye(len(rec), dtype=np.float32), log=lambda m: None, clusters=[dict(name="x", idxs=list(range(len(rec))), _pick=[*range(lost), keep])])
+    settle.put_back(b)
+    settle.old_folders(b)
+    got = {c["name"]: c["_pick"] for c in b.clusters}
+    assert len(got) == FOLDER_MAX and sorted(got["folder-0"]) == [0, 2, 3, keep] and lost in got[f"folder-{FOLDER_MAX - 1}"]
+
+
+@pytest.mark.parametrize("why", ["quiet", "elsewhere"])
+def test_a_2_comes_back_when_a_later_step_would_drop_what_replaced_it(monkeypatch, tmp_path, why):
+    import soundfile as sf
+    paths = [str(tmp_path / f"{n}.wav") for n in ("low", "new", "stays", "other")]
+    rng = np.random.default_rng(0)
+    for p in paths:
+        sf.write(p, rng.normal(0, 0.1, 22050), 22050)
+    y = rng.normal(0, 0.003, 22050)
+    y[[0, -1]] = 0.9                                            # (two clicks and hiss)
+    if why == "quiet":
+        sf.write(paths[1], y, 22050)
+    rec = [dict(id=i, row=i, path=p, clip=0, incumbent=i != 1, low=i == 0) for i, p in enumerate(paths[:3])]
+    _across(monkeypatch, {"KICKS": [paths[0], paths[2]], "PERC": [paths[3]]})
+    monkeypatch.setattr(settle, "_copy_vectors", lambda srcs: {p: (9, np.eye(4)[1]) for p in srcs})
+    monkeypatch.setattr(settle, "_same_recording", lambda a, b: why == "elsewhere" and {a, b} == {paths[1], paths[3]})
+    monkeypatch.setattr(settle, "_copies_within", lambda *a, **k: [])
+
+    def picks():
+        b = SimpleNamespace(rec=rec, category="KICKS", cfg=dict(kind="oneshot"), budget=2, ceil=120, loudness=True, prev_srcs={paths[0], paths[2]}, slow=(), note_ids={},
+                            why={}, stats={}, emb_n=np.eye(4), log=lambda m: None, clusters=[dict(idxs=[0, 1, 2], _pick=[1, 2])])
+        settle.put_back(b)
+        return sorted(b.clusters[0]["_pick"])
+    assert picks() == [0, 2]
+    sf.write(paths[1], rng.normal(0, 0.1, 22050), 22050)
+    monkeypatch.setattr(settle, "_same_recording", lambda a, b: False)
+    assert picks() == [1, 2]                                    # (one that ships takes the place)

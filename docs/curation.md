@@ -324,7 +324,7 @@ categories, VOX and PHRASES, `FAVORED_SOURCES`, with pins first.
 until you ask for a change:
 
 - A new rating. A 4 gets a place, and at most one pick you haven't rated leaves for it. A 3 teaches: it takes a place
-  only where one is open, ahead of unrated sounds. A 2 leaves if another sound can take its place and stays if none can, a 1 or a Misfiled
+  only where one is open, ahead of unrated sounds. A 2 leaves if another sound can take its place and stays if none can (nor when its replacement would come out near-silent, or repeats a pick of another category), a 1 or a Misfiled
   leaves. A 2 or a 1 counts as new when the last build didn't know it (`reach._low_since`: the answer log's line number,
   or its time where there's no log). Older ones have had their say, and still teach.
 - A rule that calls a pick wrong for its category (not its kind, a copy, broken), or a source that's gone.
@@ -337,8 +337,8 @@ until you ask for a change:
 
 **A pick you rated 4 or 3, or agreed to keep, never leaves to make room** (`notes._held`). It stays beside a new Keep that is
 its near copy, plays its C or fills its set, and in a category where you like every pick, a new Keep adds a file. Nothing
-new in one category takes a pick out of another, with one exception: a sound you rate 4 where you want it leaves the place where it
-was.
+new in one category takes a pick out of another, with one exception: where a new Keep would play exactly what it does. A
+Keep whose band has filled its folders, in a category with all 12, takes the place of an unrated pick of that band.
 
 A category keeps its number of files. It grows when its budget does, or when the last build ran out of files to fill it
 (`filled` in the manifest) and the library has more now. An empty place goes to a pick that lost its own on the way, then to a new file. A new file joins the folder of the

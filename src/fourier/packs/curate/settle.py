@@ -12,12 +12,16 @@ from __future__ import annotations
 
 import re
 from collections import Counter, defaultdict
+from itertools import zip_longest
+
+import numpy as np
 
 from .. import naming, why_log
-from ..curate_config import FAMILY_NAME_MAX, SLOW_LOOP_SHARE
-from .copies import _copies_within, _tempo_apart
+from ..curate_config import CATEGORIES, FAMILY_NAME_MAX, FOLDER_MAX, MONO_CATS, QUIET_RMS_DB, SLOW_LOOP_SHARE
+from .audio import _export_policy, _process_audio, _rms_db
+from .copies import CROSS_COPY_COS, _copies_within, _copy_vectors, _same_recording, _tempo_apart
 from .notes import _held, _rating_rank, _stays, _tie
-from .sticky import _previous, _previous_folders, _previous_setting, _repicked
+from .sticky import _previous, _previous_folders, _previous_picks, _previous_setting, _repicked
 
 
 def put_back(b) -> None:
@@ -46,6 +50,19 @@ def put_back(b) -> None:
     empty = places - len(at)
     repeats = _repeats(b, out, at) if out else {}
     back, unseated = set(), []
+
+    def trade(leave, i=None):
+        """Seats the old pick i, or nothing, in place of these."""
+        for k in leave:
+            at.pop(k)["_pick"].remove(k)
+        new.difference_update(leave)
+        gone.update(leave)
+        back.difference_update(leave)
+        if i is not None:
+            home[i]["_pick"].append(i)
+            at[i] = home[i]
+            back.add(i)
+
     for i in out:
         same = repeats[i] & (new if _held(rec[i]) else at.keys())
         if same - new or not _stays(rec[i]) and (same or empty <= 0):
@@ -61,15 +78,15 @@ def put_back(b) -> None:
         else:
             unseated.append(rec[i]["id"])
             continue
-        for k in leave:
-            at.pop(k)["_pick"].remove(k)
-        new -= leave
-        gone |= leave
-        back -= leave
+        trade(leave, i)
         empty += len(leave) - 1
-        home[i]["_pick"].append(i)
-        at[i] = home[i]
-        back.add(i)
+    low = [i for i in out if i not in at and not _stays(rec[i]) and not repeats[i] & at.keys()]
+    for k, i in zip(_lost_later(b, sorted(new)) if low else (), low):
+        trade({k}, i)
+    full = _over_full(b, at)
+    left = [i for i in out if i not in at and _stays(rec[i]) and not repeats[i] & at.keys() and rec[i].get("band") not in full.values()]
+    for k, i in zip_longest(full, left[:len(full)]):
+        trade({k}, i)
     b.filled = b.budget - max(0, places - len(at))
     _correct_why(b, {rec[i]["id"] for i in back}, {rec[i]["id"] for i in gone})
     if back:
@@ -77,6 +94,40 @@ def put_back(b) -> None:
     if slow and unseated:
         b.why["slow_share"] = dict.fromkeys(unseated[-len(slow):])
         b.log(f"{b.category}: {len(slow)} places go to slow loops (SLOW_LOOP_SHARE was {_previous_setting('SLOW_LOOP_SHARE', 0.0)})")
+
+
+def _lost_later(b, new) -> list:
+    """The new files a later step would leave out, with nothing in their place: near-silent once exported, or the
+    recording of another category's pick (copies._cross_copies)."""
+    import soundfile as sf
+    how, (lead, tail) = _export_policy(b.cfg["kind"])
+    old = _copy_vectors({p for c in CATEGORIES if c != b.category for p in _previous_picks(c)})
+    paths, V = list(old), np.array([v for _id, v in old.values()], dtype="float32")
+
+    def lost(r):
+        near = np.flatnonzero(V @ b.emb_n[r["row"]] >= CROSS_COPY_COS) if paths else ()
+        if any(_same_recording(r["path"], paths[j]) for j in near):
+            return True
+        if how != "peak" or b.cfg["kind"] == "waves" or not b.loudness:
+            return False
+        y, sr = sf.read(r["path"])
+        return _rms_db(_process_audio(y, sr, b.cfg["kind"], lead, tail, how, mono=b.category in MONO_CATS)) < QUIET_RMS_DB
+    return [k for k in new if lost(b.rec[k])]
+
+
+def _over_full(b, at) -> dict:
+    """{an unrated pick that leaves: its band}, where Keeps bring a band more files than its folders hold and the category
+    has all the folders it may (limits.FOLDER_MAX): a Keep takes a place in its own band."""
+    if b.cfg.get("kind") == "loop":
+        return {}
+    bands, folders, out = defaultdict(list), dict(_previous_folders(b.category).values()), {}
+    for i in at:
+        bands[b.rec[i].get("band")].append(b.rec[i] | {"i": i})
+    for band, rs in bands.items():
+        room = b.ceil * (sum(x == band for x in folders.values()) + max(0, FOLDER_MAX - len(folders)))
+        some = sorted((r for r in rs if not r.get("pin") and not _held(r)), key=lambda r: (bool(r.get("incumbent")), r.get("chance", 0.0), r["path"]))
+        out.update({r["i"]: band for r in some[:max(0, len(rs) - room)]})
+    return out
 
 
 def _repeats(b, some, picks) -> dict:
