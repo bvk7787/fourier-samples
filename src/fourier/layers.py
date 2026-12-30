@@ -36,9 +36,6 @@ any other name stops with one line. Plain TOML/YAML values are converted to each
 kind: a list becomes a tuple or set where the default is one, a string becomes a regex
 (with the default's flags), dict keys take the default's key type.
 
-A setting that's gone but that a real config may still hold is in RETIRED: it loads with
-one warning (`preset = "breaks-acid"` and the retired settings at their defaults among them).
-
 resolve() returns the overrides and where each came from; write() puts them in a
 resolved.json under $FOURIER_HOME/run and returns its path for $FOURIER_RESOLVED_CONFIG.
 """
@@ -64,60 +61,6 @@ ADDED = "curate_config.ADDED_CATEGORIES"
 ORDER = "curate_config.CATEGORY_ORDER"
 
 
-ANY = object()          # Retired.value: whatever the config sets it to
-NONE = object()         # Retired.value: no value builds the same now (every one is an error)
-
-
-@dataclass(frozen=True)
-class Retired:
-    """A setting that's gone. why: what to tell the user. value: ANY when no value changes a
-    pick any more (any value warns and is ignored); else the value builds always use now (that
-    value warns, any other is a ConfigError, since the build would differ from what was asked).
-    error: that ConfigError's own words, with {fix} for "delete the line" (else a generic one).
-    uses: what builds always use now, in words, when repr(value) doesn't say it."""
-    why: str
-    value: object = ANY
-    error: str | None = None
-    uses: str | None = None
-
-    def using(self) -> str:
-        return self.uses or repr(self.value)
-
-
-def _knob(name: str, default, uses: str | None = None) -> Retired:
-    """A retired knob (fourier/knobs.py): its default value warns, any other is a ConfigError."""
-    using = uses or f'{name} = "{default}"'
-    return Retired(f"builds always use {using}", default,
-                   f"the {name} setting is gone and builds always use {using}; {{fix}}", using)
-
-
-# Retired settings a real config may still hold, by name: fourier.toml and overlay keys, and
-# [advanced] keys. Any other name that isn't a setting stops with not_a_setting().
-RETIRED: dict[str, Retired] = {
-    # style presets (a fourier.toml key): the code's defaults are breaks-acid's
-    "preset": Retired("Fourier builds one style (breaks-acid's) now", "breaks-acid",
-                      "presets are gone and builds use one style now (breaks-acid's), so this "
-                      "config would pick differently; {fix} (docs/usage.md on GitHub, \"The "
-                      "style\")"),
-    # folder descriptions from a local LLM: they only filled the manifest's `desc`
-    "DESCRIBE": Retired("folder descriptions are gone"),
-    # the preparer plug-ins (a fourier.toml key)
-    "preparers": Retired("preparer plug-ins are gone; Fourier reads what soundfile reads"),
-    # an overlay's description line (overlays were private presets)
-    "description": Retired("presets are gone"),
-    # knobs (fourier.toml and overlay keys): builds use what was their default
-    "loudness": _knob("loudness", "standard"),
-    "retune": _knob("retune", "detect"),
-    "stereo": _knob("stereo", "fold-near-mono"),
-    "names": _knob("names", "canonical"),
-    "sets": _knob("sets", "on"),
-    "fold": _knob("fold", "auto"),
-    "words": _knob("words", {}, "the built-in words"),
-    "scale": _knob("scale", "library", 'scale = "library"'),
-    "files": _knob("files", NONE, "the budgets, scaled to the library"),
-}
-
-
 def not_a_setting(key: str, where: str | None = None) -> ConfigError:
     """The one line for a name in [advanced] or advanced: that isn't a setting, with the
     closest setting's name when one is close."""
@@ -129,24 +72,6 @@ def not_a_setting(key: str, where: str | None = None) -> ConfigError:
     hint = f"; did you mean {close[0]}?" if close else ""
     return ConfigError(f"`{key}`{f' in {where}' if where else ''} isn't a setting "
                        f"(`fourier config explain` lists them){hint}")
-
-
-def retired(key: str, value, where: str) -> str | None:
-    """The warning for a retired setting (RETIRED) set to value in `where` (a file), or None
-    when key isn't retired. Raises ConfigError when the retired setting
-    asks for something builds no longer do."""
-    name = str(key).rsplit(".", 1)[-1]
-    got = RETIRED.get(name)
-    if got is None:
-        return None
-    fix = "delete the line"
-    if got.value is not ANY and value != got.value:
-        if got.error:
-            shown = f'"{value}"' if isinstance(value, str) else repr(value)
-            raise ConfigError(f"`{name} = {shown}` in {where}: {got.error.format(fix=fix)}")
-        raise ConfigError(f"`{name}` in {where} is gone ({got.why}), and builds always use "
-                          f"{got.using()} now; {fix}")
-    return f"`{name}` in {where} no longer does anything: {got.why}; {fix}"
 
 
 @dataclass
@@ -290,12 +215,6 @@ def from_plain(key: str, value, default):
     return value
 
 
-# what a text editor's "smart quotes" type in place of straight ones (macOS TextEdit does by
-# default): read as straight quotes when the file doesn't parse as written
-SMART_QUOTES = (str.maketrans({"\u201c": '"', "\u201d": '"', "\u201e": '"'}),
-                str.maketrans({"\u2018": "'", "\u2019": "'"}))
-
-
 def _parse(path: Path, text: str):
     return tomllib.loads(text) if path.suffix == ".toml" else (yaml.safe_load(text) or {})
 
@@ -305,18 +224,7 @@ def _read(path: Path):
     try:
         return _parse(path, text)
     except (tomllib.TOMLDecodeError, yaml.YAMLError) as e:
-        err = e
-    for i in range(len(SMART_QUOTES)):          # curly double quotes first, then single
-        fixed = text
-        for t in SMART_QUOTES[:i + 1]:
-            fixed = fixed.translate(t)
-        if fixed == text:
-            continue
-        try:
-            return _parse(path, fixed)
-        except (tomllib.TOMLDecodeError, yaml.YAMLError):
-            pass
-    raise ConfigError(f"{path}: {plain_error(err, text)}") from None
+        raise ConfigError(f"{path}: {plain_error(e, text)}") from None
 
 
 def plain_error(err, text: str) -> str:
@@ -362,8 +270,8 @@ def plain_error(err, text: str) -> str:
     return f"line {n}" + (f" ({shown})" if shown else "") + f": {what}"
 
 
-# the keys a fourier.toml holds: what layers, places and providers read from it; and the ones an overlay holds
-CONFIG_KEYS = ("overlay", "library", "devices", "output", "sononym_db", "providers",
+# the keys a fourier.toml holds (layers and places read them), and the ones an overlay holds
+CONFIG_KEYS = ("overlay", "library", "devices", "output", "sononym_db",
                "advanced", "add_categories")
 OVERLAY_KEYS = ("advanced", "add_categories")
 
@@ -377,7 +285,7 @@ def unknown_keys(doc: dict, where: str, overlay: bool = False) -> list[str]:
     known = sorted(OVERLAY_KEYS if overlay else CONFIG_KEYS)
     out = []
     for key in doc:
-        if key in known or key in RETIRED:          # (a retired one warns in resolve)
+        if key in known:
             continue
         close = difflib.get_close_matches(str(key).lower(), known, n=1, cutoff=0.6)
         out.append(f"{where}: {key!r} isn't a setting Fourier reads, so it's ignored"
@@ -404,9 +312,6 @@ def _overlay(value, config: Path) -> tuple[Path, dict] | None:
     if not isinstance(doc, dict):
         raise ConfigError(f"{p}: an overlay holds name: value lines (a YAML mapping); this "
                           f"file holds a {type(doc).__name__}")
-    if "extends" in doc:
-        raise ConfigError(f"{p}: `extends` is gone (presets are gone, so there's nothing to "
-                          f"extend); delete the line")
     return p, doc
 
 
@@ -421,10 +326,6 @@ def resolve(config: str | None = None, known: dict | None = None) -> Resolved:
             raise ConfigError(f"{where}: advanced = {table!r}: it's a table of NAME = value lines "
                               f"([advanced] in fourier.toml, advanced: in an overlay)")
         for key, value in (table or {}).items():
-            said = retired(key, value, where)
-            if said:
-                r.warnings.append(said)
-                continue
             k = qualify(key, where)
             r.values[k] = from_plain(k, value, known[k])
             r.sources[k] = label
@@ -455,9 +356,6 @@ def resolve(config: str | None = None, known: dict | None = None) -> Resolved:
         """One file: its add_categories, its devices (fourier/knobs.py), then its [advanced] table."""
         if ldoc.get("add_categories"):
             add_categories(ldoc["add_categories"], label)
-        gone = [k for k in ldoc if k not in CONFIG_KEYS and k not in OVERLAY_KEYS and k in RETIRED]
-        for k in gone:                       # a retired setting: warned and left out
-            r.warnings.append(retired(k, ldoc[k], where))
         if "devices" in ldoc:
             devices_(ldoc, label)
         apply(ldoc.get("advanced"), label, where)

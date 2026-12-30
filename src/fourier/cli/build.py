@@ -230,18 +230,14 @@ def _start_build(b: _Build) -> None:
     if _q is not None:                  # the detail from here on goes to the log
         _q.start(out_dir, len(cats))
     _check_missing_sources(out_dir)
-    from ..metadata.providers import ProviderError, describe
+    from ..metadata.providers import describe
     from ..metadata.rows import outside_note, unmapped
-    try:
-        with session_scope() as _s:
-            say_plain(describe(_s), style="dim")
-            _other = outside_note(_s)
-            if _other:                  # another config's library shares this home's database
-                console.print(_other + ".", style="yellow", markup=False, highlight=False, soft_wrap=True)
-            _un = unmapped(_s)
-    except ProviderError as e:
-        say_plain(str(e), style="red")
-        raise SystemExit(2) from None
+    with session_scope() as _s:
+        say_plain(describe(_s), style="dim")
+        _other = outside_note(_s)
+        if _other:                  # another config's library shares this home's database
+            console.print(_other + ".", style="yellow", markup=False, highlight=False, soft_wrap=True)
+        _un = unmapped(_s)
     if _un:   # a label the taxonomy can't see would drop its samples from every category
         names = ", ".join(f"{k}:{lab} ({n:,})" for (k, lab), n in sorted(_un.items()))
         say_plain(f"sononym labels with no canonical mapping: {names}. Add them to "
