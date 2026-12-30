@@ -32,7 +32,7 @@ def put_back(b) -> None:
     if not b.prev_srcs or b.category in _repicked():
         b.filled = min(b.budget, sum(len(c["_pick"]) for c in b.clusters))
         return
-    places = len(b.prev_srcs) + b.budget - _previous(b.category).get("filled", b.budget)
+    places = len(b.prev_srcs) + b.budget - _filled(b)
     rec, at = b.rec, {i: c for c in b.clusters for i in c["_pick"]}
     home = {i: c for c in b.clusters for i in c["idxs"]}
     new = {i for i in at if not rec[i].get("incumbent") and not rec[i].get("pin")}
@@ -94,6 +94,13 @@ def put_back(b) -> None:
     if slow and unseated:
         b.why["slow_share"] = dict.fromkeys(unseated[-len(slow):])
         b.log(f"{b.category}: {len(slow)} places go to slow loops (SLOW_LOOP_SHARE was {_previous_setting('SLOW_LOOP_SHARE', 0.0)})")
+
+
+def _filled(b) -> int:
+    """How much of its budget the last build filled. A build from before it said so had that budget, or all its pool held."""
+    was = _previous(b.category)
+    budget = dict((_previous_setting("BUDGETS", None) or {}).get("$dict", ())).get(b.category, b.budget)
+    return was.get("filled", min(budget, was.get("source_samples", budget)))
 
 
 def _lost_later(b, new) -> list:
@@ -182,8 +189,8 @@ def tempo_fits(folder, bpm) -> bool:
 
 
 def old_folders(b) -> None:
-    """Puts every pick of the last build back in its folder, under that folder's name, unless its band or its
-    tempo now rules the folder out. A new one joins the folder most of the picks around it came from, else the
+    """Puts every pick of the last build back in its folder, under that folder's name (shortened when names may
+    no longer be that long), unless its band or its tempo now rules the folder out. A new one joins the folder most of the picks around it came from, else the
     one that sounds most like it; with none that can take it, it gets a folder of its own."""
     was = {} if b.category in _repicked() else _previous_folders(b.category)
     rec, picks = b.rec, defaultdict(list)
@@ -200,7 +207,8 @@ def old_folders(b) -> None:
     folders, left = {}, list(b.clusters)
     for name in sorted(picks, key=lambda f: (-len(picks[f]), f)):
         c = max(left or b.clusters, key=lambda c: len(set(c["_pick"]) & set(picks[name])))
-        folders[name] = {**c, "idxs": c["idxs"] if any(c is x for x in left) else [], "name": name, "_pick": picks[name]}
+        folders[name] = {**c, "idxs": c["idxs"] if any(c is x for x in left) else [], "_pick": picks[name],
+                         "name": name if len(name) <= FAMILY_NAME_MAX else naming.fit_name(name, FAMILY_NAME_MAX, {f.lower() for f in picks})}
         left = [x for x in left if x is not c]
 
     def takes(c, i):
