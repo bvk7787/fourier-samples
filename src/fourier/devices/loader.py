@@ -138,11 +138,10 @@ class DeviceProfile:
     # family folders and file names in lower case, so a device that sorts by byte (or whose
     # sort by case is unknown) lists them in the order the master's names sort
     lowercase_names: bool = False
-    # the master categories (and sets) the device's browsable folder holds; None: all. On a
-    # profile with bank_sets, the others still feed the bank sets that draw on them
+    # the master categories (and sets) the device's browsable folder holds; None: all
     pool_categories: list[str] | None = None
     # the most files a family folder of the browsable folder holds: {"default": n, CATEGORY: n
-    # or None (no cap)}; None: no cap. The rest still feed the bank sets (packs/render.py)
+    # or None (no cap)}; None: no cap
     pool_family_max: dict[str, int | None] | None = None
     # how the browsable folder's sounds are fitted to the device, by category (packs/pool_prepare.py)
     pool_prepare: dict[str, str] | None = None
