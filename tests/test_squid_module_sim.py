@@ -24,6 +24,7 @@ from fourier.packs import render as R
 from fourier.packs import squid as Q
 
 from . import squid_module_sim as sim
+from .squid_sets import SETS, write_sets
 from .test_squid_device import _dev, _master
 
 FSETS = ("set f-brk", "set f-dnb", "set f-drum", "set f-kit", "set f-scene", "set f-tone")
@@ -31,24 +32,14 @@ FSETS = ("set f-brk", "set f-dnb", "set f-drum", "set f-kit", "set f-scene", "se
 
 @pytest.fixture(scope="module")
 def built(tmp_path_factory):
-    """The render these scenarios sync: the package's drum and tone sets and a kit bin (its
-    sampler bins and F-Keys left out, so a stick holds the default set, the user's and Fourier's within 16 even when the
-    simulated FAT card lists every one twice)."""
-    import yaml
-
-    from fourier.packs import squid as Q
+    """The render these scenarios sync, with six of Fourier's sets in it, so a stick holds the
+    default set, the user's and Fourier's within 16 even when the simulated FAT card lists
+    every one twice."""
     tmp = tmp_path_factory.mktemp("sq4")
-    doc = yaml.safe_load(Q.TEMPLATES.read_text())
-    for name in ("Waves", "Chops", "Rise", "Record", "Keys"):
-        doc.pop(name)
-    # a kit bin of two banks on the scenes' 3 to 5 (the retired F-Kit), which these scenarios
-    # save into and drop banks from
-    doc["Kits"] = {"set": "F-Kit", "bank": "KIT", "channels": [3, 4, 5]}
-    (tmp / "devices").mkdir()
-    (tmp / "devices" / "squid_templates.yaml").write_text(yaml.safe_dump(doc))
-    with pytest.MonkeyPatch.context() as mp:
-        mp.setenv("FOURIER_DEVICES", str(tmp / "devices"))
-        R.render_master_to_device(_master(tmp / "master"), _dev(), tmp / "out", log=lambda m: None)
+    R.render_master_to_device(_master(tmp / "master"), _dev(), tmp / "out", log=lambda m: None)
+    write_sets(tmp / "out", {**{n: SETS[n] for n in ("F-Brk", "F-DnB", "F-Drum", "F-Scene", "F-Tone")},
+                             "F-Kit": [(3, 4, 5)] * 2})
+    R.write_render_marker(tmp / "out", "squid_salmple")
     return tmp / "out"
 
 
@@ -835,7 +826,7 @@ def test_11_a_parts_channel_loaded_into_a_scene_keeps_the_layouts_settings(stick
     mod.load_bank("Set F-Scene", 1)
     scene3 = mod.ram[2].meta
     mod.load_one(3, "Set F-Kit", 2)
-    assert mod.ram[2].name == "S3clap_b.wav"
+    assert mod.ram[2].name == "S3snare_a.wav"
     got = mod.ram[2].meta
     assert (got.cv, got.channel_flags, got.choke, got.quant) == (
         scene3.cv, scene3.channel_flags, scene3.choke, scene3.quant)
@@ -880,14 +871,10 @@ def test_12_a_020_stick_loses_the_retired_sets_with_delete_and_keeps_what_the_mo
     one, which stays whole with its set."""
     alm, render, mod = stick
     old = tmp_path / "old"
-    devices = tmp_path / "devices"
-    devices.mkdir()
-    (devices / "squid_templates.yaml").write_text(
-        (Path(__file__).parent / "data" / "squid" / "templates-0.2.0.yaml").read_text())
-    monkeypatch.setenv("FOURIER_DEVICES", str(devices))
-    from .test_squid_device import _dev, _master
     R.render_master_to_device(_master(tmp_path / "master"), _dev(), old, log=lambda m: None)
-    monkeypatch.setenv("FOURIER_DEVICES", "none")
+    write_sets(old, {"F-Jungle": [tuple(range(1, 9))] * 3, "F-Kit": [(3, 4, 5)] * 2,
+                     "F-Melody": [(7, 8)] * 2, "F-Brk5": [(1, 2)] * 2})
+    R.write_render_marker(old, "squid_salmple")
     assert sorted(p.name for p in old.glob("Set *")) == [
         "Set F-Brk5", "Set F-Jungle", "Set F-Kit", "Set F-Melody"]
     assert _sync(tmp_path, alm, old).exit_code == 0
