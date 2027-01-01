@@ -242,3 +242,11 @@ def test_a_misfiled_elsewhere_stays_beside_a_later_answer(lib):
     ratings.save_store(store)
     assert ratings.misfiled_map() == {lib.paths["pick"]: "PERC"} and ratings.levels()[lib.paths["third"]] == "good"
     assert ratings.load_store() == store                        # (nothing is written)
+
+
+@pytest.mark.parametrize("on", ["pick", "copy"])
+def test_a_sound_filed_out_of_a_category_stays_out_when_nothing_of_it_is_picked(lib, on):
+    lib.rate(**{on: "misfiled"})
+    assert lib.pool().keys() == {"other"}                       # the build after the answer
+    lib.built(SNARES=["other"])
+    assert lib.pool().keys() == {"other"}                       # and the one after that

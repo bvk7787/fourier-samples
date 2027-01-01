@@ -87,7 +87,7 @@ def one_sound(store, picked=None) -> dict:
         wrong = {p: said[p]["category"] for p in said if said[p]["verdict"] == "misfiled" and not said[p].get("target")}
         stars = [said[p]["category"] for p in order if said[p]["verdict"] != "misfiled"]
         pick = min((p for p in files if p in (sits if picked is None else picked)), key=lambda p: (sits.get(p) not in stars[-1:], p), default=None)
-        home = sits.get(pick) or (stars[-1] if stars else None)
+        home = sits.get(pick) or (stars[-1] if stars else wrong.get(order[-1]) if order else None)
         order = [p for p in order if wrong.get(p, home) == home]
         out.update({p: c for p, c in wrong.items() if c != home})
         if not order:
