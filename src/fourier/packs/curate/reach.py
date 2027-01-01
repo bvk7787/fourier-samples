@@ -27,10 +27,10 @@ class _MisfiledIndex:
     its multisample set, a set-wide rating's patch). categories(path, file_hash=, dur=)
     returns every category the file, a copy or edition of it, or its set was rated Misfiled
     in (a scattered set can be misfiled in two folders at once); category() returns one of
-    them, else None."""
+    them, else None. moved_out: the ones it left by a rating a later one replaced (ratings.moved_out)."""
 
-    def __init__(self, misfiled, reach=None):
-        self.exact = dict(misfiled)
+    def __init__(self, misfiled, reach=None, moved_out=None):
+        self.exact, self.moved_out = dict(misfiled), moved_out or {}
         self.reach = reach if reach is not None else _id.Reach(misfiled=self.exact)
 
     def rated_by(self, path, category, file_hash=None, dur=None):
@@ -53,7 +53,7 @@ class _MisfiledIndex:
         return ("@auto:" if names[0][0] else "") + names[0][1]
 
     def categories(self, path, vec=None, file_hash=None, dur=None):
-        out = self.reach.misfiled(path, file_hash, dur)
+        out = self.reach.misfiled(path, file_hash, dur) | self.moved_out.get(path, set()) | self.moved_out.get(file_hash, set())
         c = self.exact.get(path)
         if c is not None:
             out.add(c)
@@ -70,9 +70,8 @@ class _MisfiledIndex:
 def _misfiled_index(misfiled, emb_n=None, id2row=None, pid=None):
     """A _MisfiledIndex over these Misfiled ratings, reaching as _rating_reach does (the
     set tier replaced the CLAP check, SIBLING_COS, that emb_n and id2row served)."""
-    if not misfiled:
-        return _MisfiledIndex({})
-    return _MisfiledIndex(misfiled, _rating_reach(misfiled=misfiled))
+    from ..ratings import moved_out
+    return _MisfiledIndex(misfiled, _rating_reach(misfiled=misfiled) if misfiled else None, moved_out())
 
 
 _REACH: dict = {}
@@ -126,13 +125,14 @@ def _knows(store_path=None) -> int | None:
     """The number of the last line of the answer log that these ratings hold (answers.py), or None without one."""
     from ..ratings import load_store
     store = load_store(store_path)
-    return max((r["n"] for sect in ("ratings", "taught") for r in store.get(sect, {}).values() if "n" in r), default=None)
+    return max((r.get("back") or r["n"] for sect in ("ratings", "taught") for r in store.get(sect, {}).values() if "n" in r), default=None)
 
 
 def _low_since(category, store_path=None):
     """Which of the pool's sounds you've rated 2 or 1 since the latest archived build, reaching as _levels: True or
-    None. What counts is what that build knew: an answer the log took in after it is new, whenever you gave it. A build
-    or a rating from before the log goes by time. None with no such build or nothing new."""
+    None. What counts is what that build knew: an answer the log took in after it is new, whenever you gave it, and so
+    is one an undo brought back. A build or a rating from before the log goes by time. None with no such build or
+    nothing new."""
     from ..ratings import _by_sound, _when
     from .sticky import _previous, _previous_start
     start = _when(dict(rated_at=_previous_start(category)))
@@ -141,7 +141,7 @@ def _low_since(category, store_path=None):
     store, knew = _by_sound(store_path), _previous(category).get("knew")
     low = {s: r for s, r in store.get("taught", {}).items() if r["stars"] < 3 and s not in store["ratings"]}
     low.update({s: r for s, r in store["ratings"].items() if r.get("verdict") in ("fine", "drop")})
-    return _reaching({s: True for s, r in low.items() if (r["n"] > knew if knew and "n" in r else _when(r) > start)})
+    return _reaching({s: True for s, r in low.items() if ((r.get("back") or r["n"]) > knew if knew and "n" in r else _when(r) > start)})
 
 
 def _patch_leans(rec, category, store_path=None) -> dict:

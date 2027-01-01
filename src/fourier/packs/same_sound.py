@@ -66,17 +66,19 @@ def one_sound(store, picked=None) -> dict:
     doesn't belong there, and nothing of the pick.
 
     The picks are the latest archived build's, or these (picked: the files of a master, for verify); one that build didn't
-    have is where its last stars put it. "misfiled" holds the Misfileds a file keeps beside its rating, {file: category}."""
+    have is where its last stars put it. "misfiled" holds the Misfileds a file keeps beside its rating, {file: category}.
+    A category the sound was moved out of (moved_out, which only the answer log has) is closed to all its files, until a
+    later answer puts one back there."""
     from .curate.sticky import _previous_places
     from .ratings import _when
-    R, T = dict(store["ratings"]), dict(store.get("taught") or {})
+    R, T, M = (dict(store.get(k) or {}) for k in ("ratings", "taught", "moved_out"))
     out, done = {}, set()
-    for path in sorted(same := copies({*R, *T})):
+    for path in sorted(same := copies({*R, *T, *M})):
         if path in done:
             continue
         files = sorted(same[path])
         done.update(files)
-        said, taught = ({p: X.pop(p) for p in files if p in X} for X in (R, T))
+        said, taught, gone = ({p: X.pop(p) for p in files if p in X} for X in (R, T, M))
         # (the later line of the answer log, or the later time where some of them aren't in it)
         lines = all(e.get("n") for e in (*said.values(), *taught.values()))
         at = lambda e: e["n"] if lines else _when(e)     # noqa: E731, B023
@@ -88,6 +90,10 @@ def one_sound(store, picked=None) -> dict:
         stars = [said[p]["category"] for p in order if said[p]["verdict"] != "misfiled"]
         pick = min((p for p in files if p in (sits if picked is None else picked)), key=lambda p: (sits.get(p) not in stars[-1:], p), default=None)
         home = sits.get(pick) or (stars[-1] if stars else wrong.get(order[-1]) if order else None)
+        if gone:
+            into = [(e.get("target") if e.get("verdict") == "misfiled" else home, e.get("n") or 0) for e in (*said.values(), *taught.values())]
+            if shut := {c for g in gone.values() for c in g["categories"] if not any(c == to and n > g["n"] for to, n in into)}:
+                M.update(dict.fromkeys(files, {"categories": sorted(shut), "hash": None}))
         order = [p for p in order if wrong.get(p, home) == home]
         out.update({p: c for p, c in wrong.items() if c != home})
         if not order:
@@ -101,4 +107,4 @@ def one_sound(store, picked=None) -> dict:
         if last["verdict"] != "misfiled":
             last = {**last, "category": home}
         R.update(dict.fromkeys(files if last["verdict"] in ("good", "fine", "drop") else [pick or order[-1]], last))
-    return {**store, "ratings": R, "taught": T, "misfiled": out}
+    return {**store, "ratings": R, "taught": T, "moved_out": M, "misfiled": out}

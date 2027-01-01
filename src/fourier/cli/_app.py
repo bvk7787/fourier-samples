@@ -201,6 +201,21 @@ def hold_home(ctx=None, outputs=(), reads=()) -> None:
         ctx.find_root().call_on_close(homelock.release)
 
 
+def answers_in(always=False) -> None:
+    """For a command that reads your ratings: work them out from the answer log, when this home has one, with the listening
+    apps' new answers in it (packs/answers.py). Names each answer that isn't used; always: says so when all are."""
+    from ..packs import answers
+    if not answers.on():
+        return
+    took, told = answers.catch_up()
+    names = answers.unused(took, told)
+    for name in names:
+        say_plain(name, soft_wrap=True)
+    n = len(took["waiting"]) + len(took["unread"]) + len(told["lost"])
+    if n or always:
+        say_plain(f"{n:,} answers unused; {len(took['taken']):,} new ones taken in")
+
+
 # ---------------------------------------------------------------------------
 # Root group
 # ---------------------------------------------------------------------------
