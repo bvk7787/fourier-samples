@@ -1,5 +1,5 @@
 """One log of every answer (packs/answers.py): ratings.json worked out from it, undo, late answers, damage and loss,
-the listening apps' rows, and `fourier review log` beside today's store."""
+the listening apps' rows, and the ratings every build and command reads once a home has the log."""
 from __future__ import annotations
 
 import json
@@ -20,6 +20,7 @@ from click.testing import CliRunner
 from fourier.cli import main
 from fourier.packs import answers as A
 from fourier.packs import ratings as R
+from fourier.packs.state import Unreadable
 
 KINDS = {"right": {"HATS": ["hat"], "SNARES": ["snare", "rim"], "BLIPS": []}, "names": {"GARAGE": "DRUMLOOPS"}}
 FOUR = {"stars": 4, "category": "HATS"}
@@ -104,7 +105,7 @@ def put(data):
 def test_rate_then_undo_leaves_the_store_as_it_was(h):
     a, b = h.wav("a", 1), h.wav("b", 2)
     h.say("rate", a, {"stars": 3, "category": "HATS", "notes": "crisp"})
-    before = h.store()
+    before, bare = h.store(), lambda s: {k: {p: {f: v for f, v in e.items() if f not in ("n", "back")} for p, e in x.items()} for k, x in s.items() if k != "version"}
     one = h.say("rate", a, {"stars": 1, "category": "HATS"})
     four = h.say("rate", b, FOUR)
     s = h.store()
@@ -112,7 +113,7 @@ def test_rate_then_undo_leaves_the_store_as_it_was(h):
     assert s["ratings"][b]["verdict"] == "keep" and s["taught"][b]["stars"] == 4
     h.say("undo", undoes=one["id"])
     again = h.say("undo", undoes=four["id"])
-    assert h.store() == before
+    assert bare(h.store()) == bare(before)
     h.say("undo", undoes=again["id"])                               # an undo can be undone
     assert h.store()["ratings"][b]["verdict"] == "keep"
 
@@ -152,7 +153,7 @@ def test_the_bookkeeping_is_what_todays_code_stores(h):
     h.say("rate", b, {"stars": 1, "category": "HATS", "scope": "set", "notes": "harsh"}, stored=stored)
     h.say("misfiled", c, {"category": "HATS", "target": "FX", "scope": "set"}, stored=stored)
     h.say("rate", d, {"stars": 2, "category": "HATS", "notes": "dull"})
-    bare = lambda s: {k: {p: {f: v for f, v in e.items() if f not in ("rated_at", "hash")} for p, e in s[k].items()} for k in ("ratings", "taught")}
+    bare = lambda s: {k: {p: {f: v for f, v in e.items() if f not in ("rated_at", "hash", "n")} for p, e in s[k].items()} for k in ("ratings", "taught")}
     assert bare(h.store()) == bare(R.load_store(today))
     assert all(e["rated_at"] and len(e["hash"]) == 16 for k in ("ratings", "taught") for e in h.store()[k].values())
     made = str(h.home / "answers/ratings.json")
@@ -196,7 +197,7 @@ def test_a_keep_whose_file_changed_stays_and_is_named(h):
     assert h.store()["ratings"][a]["verdict"] == "drop"
 
 
-def test_copies_share_an_answer_and_a_files_own_beats_a_missing_copys(h):
+def test_copies_keep_their_own_answers_and_a_files_own_beats_a_missing_copys(h):
     a, c = h.wav("A/x.wav", 1), h.wav("B/x.wav", 1)
     h.say("import", c, {"ratings": {"verdict": "keep", "category": "TOMS"}})
     h.say("import", a, {"ratings": {"verdict": "drop", "category": "PERC"}})
@@ -206,9 +207,9 @@ def test_copies_share_an_answer_and_a_files_own_beats_a_missing_copys(h):
     s, told = A.work_out(A.Files())
     assert {p: e["verdict"] for p, e in s["ratings"].items()} == {c: "keep"}
     h.wav("A/x.wav", 1)
-    h.say("rate", a, {"stars": 2, "category": "PERC"})              # a new answer is for the sound, both copies
+    h.say("rate", a, {"stars": 2, "category": "PERC"})              # (what one says of the other is for whoever reads the ratings)
     s = h.store()
-    assert not s["ratings"] and list(s["taught"]) == [a]
+    assert list(s["ratings"]) == [c] and list(s["taught"]) == [a]
 
 
 def test_only_library_files_spelled_as_scanned(h):
@@ -539,16 +540,16 @@ def test_removing_one_of_two_identical_files_loses_no_answer(h, second, category
     both = h.store()
     os.remove(a)
     s, told = A.work_out(A.Files())
-    for k in ("ratings", "taught", "held", "right"):
-        assert [e for p, e in s[k].items() if p == b] == list(both[k].values()), k
-    assert told["moved"] == [a] and s["held"]
+    for k in ("ratings", "taught", "held", "right"):                                        # the later one, where both had one
+        assert s[k].get(b) == max((e for e in both[k].values()), key=lambda e: e["n"], default=None) or k == "ratings" and second == "rate", k
+    assert told["moved"] == [a] and s["held"] and (second == "right" or not s["ratings"])
 
 
 def test_the_later_answer_counts_when_a_copy_goes(h):
     a, b = h.wav("A/x", 1), h.wav("B/y", 1)
     h.say("rate", b, FOUR)
     h.say("misfiled", a, {"category": "HATS"})
-    assert {e["verdict"] for e in h.store()["ratings"].values()} == {"misfiled"}
+    assert {p: e["verdict"] for p, e in h.store()["ratings"].items()} == {a: "misfiled", b: "keep"}
     os.remove(a)
     s = h.store()
     assert {p: e["verdict"] for p, e in s["ratings"].items()} == {b: "misfiled"} and not s["taught"]
@@ -745,34 +746,24 @@ def test_a_full_disk_leaves_the_log_whole(h, monkeypatch):
 # --- the command ---
 
 @pytest.mark.acceptance("A40")
-def test_review_log_names_what_todays_store_hasnt_got(h):
+def test_review_log_names_each_new_answer_and_each_one_it_cant_use(h):
     run = lambda *a: CliRunner().invoke(main, ["review", "log", *a], terminal_width=200)
-    a = h.wav("a", 1)
     h.wav("b", 2)
-    A.add("import", A.Files().subject(a), {"taught": {"stars": 3, "category": "HATS", "rated_at": "2026-01-01T00:00:00Z"}}, by="migration")
-    today = h.home / "ratings.json"
-    e = {"stars": 3, "category": "HATS", "rated_at": "2026-01-01T00:00:00Z", "hash": "of the first 8 KB"}
-    today.write_text(json.dumps({"version": 1, "ratings": {}, "taught": {a: e}}))
-    was = today.read_bytes()
+    c = h.wav("c", 3)
+    h.app(("1", "b", "4", {"list": "five"}), ("2", "c", "4", {"hash": "other audio"}))
     r = run()
-    assert r.exit_code == 0 and "0 answers not in ratings.json yet; 0 other differences" in r.output, r.output
-    h.app(("1", "b", "4", {"list": "five"}))
+    assert r.exit_code == 1 and "new: b: rated 4 (five)" in r.output and "waiting: c: the file has changed" in r.output, r.output
+    assert "1 answers unused; 1 new ones taken in" in r.output
+    h.app(("3", "c", "3", {}))
     r = run()
-    assert r.exit_code == 0 and "new: b: rated 4 (five)" in r.output and "1 answers not in ratings.json yet" in r.output, r.output
-    e["category"] = "FX"
-    today.write_text(json.dumps({"version": 1, "ratings": {}, "taught": {a: e}}))
-    r = run()
-    assert r.exit_code == 1 and "differs: taught: a: category" in r.output
-    today.write_bytes(was)
+    assert r.exit_code == 0 and "0 answers unused" in r.output and R.stars_by_source()[c] == (3, "HATS")
     put(log_bytes()[:-9] + b"\n")
     r = run()
     assert r.exit_code == 1 and "line 3 of the answers" in r.output
-    assert today.read_bytes() == was                                # it never writes ratings.json
 
 
 def test_review_log_takes_new_answers_in_first_and_says_what_a_restore_lost(h):
     run = lambda *a: CliRunner().invoke(main, ["review", "log", *a], terminal_width=200)
-    (h.home / "ratings.json").write_text('{"version": 1, "ratings": {}, "taught": {}}')
     a = h.wav("a", 1)
     h.wav("b", 2)
     h.say("rate", a, FOUR)
@@ -795,3 +786,367 @@ def test_no_log_yet(tmp_path, monkeypatch):
     monkeypatch.setenv("FOURIER_HOME", str(tmp_path))
     r = CliRunner().invoke(main, ["review", "log"])
     assert r.exit_code == 1 and "no log yet" in r.output and not os.listdir(tmp_path)
+
+
+# --- once a home has the log, it's the only record ---
+
+def _t(path, cat="HATS"):
+    return {"src": path, "category": cat, "out": None, "family": None}
+
+
+@pytest.mark.acceptance("A40")
+def test_ratings_given_to_fourier_are_lines_after_the_apps_own(h):
+    a, b, c, d = (h.wav(x, i) for i, x in enumerate("abcd"))
+    old = h.home / "ratings.json"
+    old.write_text("Your ratings moved")
+    h.app(("1", "a", "1", {}))
+    R.set_ratings(str(h.tmp / "master"), [(_t(a), "keep", None, None, "round"), (_t(b), "misfiled", "FX"), (_t(c), "3", None), (_t(d), "drop", None, "set")])
+    assert [r["act"] for r in A.check()] == ["kinds", "rate", "rate", "misfiled", "rate", "rate"]       # his 1 came first, so the 4 counts
+    s = R.load_store()
+    assert R.keep_pins() == {a: "HATS", b: "FX"} and s["ratings"][a]["notes"] == "round" and s["ratings"][a]["source"] == "cli"
+    assert c not in s["ratings"] and R.leans()[c] == 1                                      # a 3 teaches, as from the apps
+    assert R.drop_categories() == {d: "HATS"} and R.rating_scopes() == {d: "set"}
+    assert R.pending_keeps("2026-01-01T00:00:00Z") == {a}
+    assert R.hold([c, d], "agreed") == 2 and R.hold([d], release=True) == 1 and R.agreed() == {c}
+    assert R.teach([(d, 4, "HATS", "warm")]) == 1 and d not in R.drop_categories() and R.stars_by_source()[d] == (4, "HATS")
+    assert R.clear_ratings(None, {c, "not rated"}) == 1 and c not in R.stars_by_source() and R.agreed() == {c}
+    assert R.only_teach() == {"keep": 1, "good": 0, "fine": 0, "moves": 1}
+    assert R.keep_pins() == {} and R.misfiled_map() == {b: "HATS"} and R.stars_by_source()[a] == (4, "HATS")
+    assert old.read_text() == "Your ratings moved"
+
+
+def test_a_file_that_has_gone_can_still_be_cleared_and_released(h):
+    a = h.wav("a", 1)
+    h.say("rate", a, FOUR)
+    h.say("hold", a)
+    h.store()
+    os.remove(a)
+    assert R.clear_ratings(None, {a}) == 1 and R.hold([a], release=True) == 1
+    assert not R.load_store()["ratings"] and not R.agreed()
+
+
+def test_nothing_else_writes_the_ratings(h):
+    a = h.wav("a", 1)
+    h.say("rate", a, FOUR)
+    h.store()
+    was = log_bytes(), open(A.store_path(), "rb").read()
+    for writes in (lambda: R.harvest(str(h.tmp / "master")), lambda: R.apply_tags(str(h.tmp / "master")), lambda: R.mark_clear(["x"]),
+                   lambda: R.rekey_by_hash(None), lambda: R.save_store({"version": 1})):
+        with pytest.raises(A.Stop):
+            writes()
+    assert (log_bytes(), open(A.store_path(), "rb").read()) == was and not (h.home / "ratings.json").exists()
+    assert not R.writes_sidecars(str(h.tmp / "master")) and not R.uses_live(str(h.tmp / "master"))
+    other = str(h.tmp / "other.json")                                                       # (a store of its own is anyone's)
+    R.teach([(a, 2, "HATS")], store_path=other)
+    assert R.leans(other) == {a: -1}
+
+
+def test_the_detectors_guesses_have_a_file_of_their_own(h):
+    import numpy as np
+    from fourier.packs.review import auto_misfile
+    a, b, c = (h.wav(x, i) for i, x in enumerate("abc"))
+    h.master({"HATS": [{"src": a, "out": "f/a.wav"}, {"src": c, "out": "f/c.wav"}], "FX": [{"src": b, "out": "f/b.wav"}]})
+    h.store()
+    was = log_bytes()
+    vecs = {a: np.array([1.0, 0.0]), c: np.array([0.0, 1.0]), b: np.array([0.0, 1.0])}
+    auto_misfile(str(h.tmp / "master"), margin=0.1, vecs=vecs, log=lambda m: None)
+    assert R.misfiled_map() == {c: "HATS"} and log_bytes() == was
+    h.store()
+    assert R.auto_misfiled_srcs() == {c}
+    h.say("rate", c, FOUR)
+    h.store()
+    assert R.misfiled_map() == {}
+    auto_misfile(str(h.tmp / "master"), clear=True, log=lambda m: None)
+    assert R.load_store()["auto_misfiled"] == {}
+
+
+@pytest.mark.parametrize("later", [[("rate", 4)], [("rate", 4), ("rate", 3)], [("rate", 1), ("rate", 3)], [("misfiled", None), ("rate", 2)]])
+def test_a_sound_you_moved_stays_out_whatever_you_say_of_it_elsewhere(h, later):
+    from fourier.packs.curate.reach import _misfiled_index
+    a = h.wav("a", 1)
+    h.say("misfiled", a, {"category": "SNARES"})
+    for act, stars in later:
+        h.say(act, a, {"category": "HATS", **({"stars": stars} if stars else {})})
+    copy = h.wav("copy", 1)
+    h.store()
+    out = lambda p, hash=None: "SNARES" in _misfiled_index(R.misfiled_map()).categories(p, file_hash=hash)
+    assert out(a) and out(copy, A.sha(open(a, "rb").read())[:16]) and not out(h.wav("else", 9))
+    h.say("rate", a, {"category": "SNARES", "stars": 3})                                   # an answer there takes it back
+    h.store()
+    assert not out(a) and not out(copy)
+
+
+def test_a_move_ends_where_you_put_it_back(h):
+    a = h.wav("a", 1)
+    h.say("misfiled", a, {"category": "SNARES", "target": "HATS"})
+    m = h.say("misfiled", a, {"category": "HATS", "target": "SNARES"})
+    assert h.store()["moved_out"][a]["categories"] == ["HATS"]
+    h.say("undo", undoes=m["id"])
+    assert h.store()["moved_out"][a]["categories"] == ["SNARES"]
+    h.say("right", a, {"category": "SNARES"})
+    assert h.store()["moved_out"] == {}
+
+
+def test_damaged_or_missing_ratings_stop_every_reader(h):
+    a = h.wav("a", 1)
+    h.say("rate", a, FOUR)
+    h.store()
+    readers = (R.keep_pins, R.drop_set, R.levels, R.leans, R.stars_by_source, R.rating_scopes, R.misfiled_map, R.auto_misfiled_srcs,
+               R.agreed, R.moved_out, lambda: R.pending_keeps("x"))
+    whole = open(A.store_path()).read()
+    for text in (whole[:40], '{"held": null}', None):
+        if text is None:
+            os.remove(A.store_path())
+        else:
+            open(A.store_path(), "w").write(text)
+        for read in readers:
+            with pytest.raises(Unreadable):
+                read()
+    os.rename(A.log_path(), A.log_path() + ".away")                                         # the note left at the old path
+    (h.home / "ratings.json").write_text(json.dumps(R.moved_note("Your ratings moved to answers/log.jsonl")))
+    with pytest.raises(Unreadable, match="^Your ratings moved"):
+        R.keep_pins()
+
+
+def test_a_command_takes_new_answers_in_and_stops_on_a_damaged_log(h):
+    h.wav("a", 1)
+    h.app(("1", "a", "4", {}))
+    run = lambda *a: CliRunner().invoke(main, [*a], terminal_width=200)
+    r = run("review", "score")
+    assert r.exit_code == 0 and list(R.keep_pins()) == [str(h.lib / "a")], r.output
+    put(log_bytes().replace(b'"stars":4', b'"stars":1'))
+    for cmd in (("review", "score"), ("verify", "--quick"), ("publish", "--dry-run"), ("why", "a")):
+        r = run(*cmd)
+        assert r.exit_code == 2 and "its checksum is wrong" in " ".join(r.output.split()), (cmd, r.output)
+
+
+def test_a_row_with_ids_that_arent_text_holds_nothing_up(h):
+    a = h.wav("a", 1)
+    h.app(("1", "a", "4", {"undoes": ["x"]}), (["2"], "a", "4", {}), ("3", "a", "3", {}))
+    A.take_in()
+    assert h.store()["taught"][a]["stars"] == 3
+
+
+# --- with the log as without it (test_answers_parity.py runs whole histories) ---
+
+def _no_log(h):
+    os.remove(A.log_path())
+    os.remove(A.mark_path())
+
+
+@pytest.mark.parametrize("log", [True, False])
+def test_a_retired_category_is_the_one_it_became(h, log):
+    a = h.wav("a", 1)
+    e = {"verdict": "misfiled", "category": "BELLS", "rated_at": "2026-01-01T00:00:00+00:00"}
+    if log:
+        h.say("import", a, {"ratings": e})
+        h.store()
+    else:
+        _no_log(h)
+        R.save_store({"version": 1, "ratings": {a: e}})
+    assert R.misfiled_map() == {a: "ACOUSTIC"}
+    R.set_ratings(str(h.tmp / "master"), [(_t(a), "4", None)])
+    assert R.moved_out().get(a) == ({"ACOUSTIC"} if log else None)          # (only the log remembers it)
+    R.set_ratings(str(h.tmp / "master"), [(_t(a, "ACOUSTIC"), "3", None)])
+    assert R.misfiled_map() == {} == R.moved_out()
+
+
+@pytest.mark.parametrize("log", [True, False])
+def test_a_file_that_is_gone_doesnt_refuse_the_rest_of_an_import(h, log):
+    paths = [h.wav(f"f{i}", i) for i in range(9)]
+    if not log:
+        _no_log(h)
+    for p in paths[1:]:
+        os.remove(p)
+    R.set_ratings(str(h.tmp / "master"), [(_t(p), "4", None) for p in paths])
+    assert set(R.keep_pins()) == set(paths)
+    if log:                                                     # more than MISSING_MOST: they were never there, so nothing is away
+        h.wav("f3", 3)
+        said = A.unused(*A.catch_up())
+        assert len(said) == 8 and sum("rate that one" in x for x in said) == 7 and "listen again" in said[-1] and "f3" in said[-1]
+
+
+def test_a_guess_from_before_can_be_cleared(h):
+    from fourier.packs.review import auto_misfile
+    a = h.wav("a", 1)
+    h.say("import", a, {"auto_misfiled": {"category": "HATS", "other": "FX"}})
+    h.store()
+    assert R.auto_misfiled_srcs() == {a}
+    auto_misfile(str(h.tmp / "master"), clear=True, log=lambda m: None)
+    assert R.auto_misfiled_srcs() == set()
+
+
+def test_files_of_the_wrong_shape_and_a_log_that_is_gone_are_named(h):
+    import pickle
+    h.say("rate", h.wav("a", 1), FOUR)
+    h.store()
+    open(A.Files().cache, "w").write("[]")
+    assert h.store()["ratings"]
+    for text in ("null", "[]", '{"a": 1}'):
+        open(A.guesses_path(), "w").write(text)
+        with pytest.raises(A.Stop, match="guesses"):
+            A.work_out()
+    os.remove(A.guesses_path())
+    os.remove(A.log_path())
+    with pytest.raises(Unreadable, match="log.jsonl, are gone"):
+        R.load_store()
+    r = CliRunner().invoke(main, ["review", "score"], terminal_width=300)
+    assert r.exit_code == 2 and "are gone" in " ".join(r.output.split()), r.output
+    assert "x; y" in str(pickle.loads(pickle.dumps(A.Stop(["x", "y"]))))
+
+
+@pytest.mark.parametrize("app", [True, False])
+def test_unpin_keeps_a_3_given_to_a_copy(h, app):
+    a, b = h.wav("a", 1), h.wav("b", 1)
+    R.set_ratings(str(h.tmp / "master"), [(_t(a, "SNARES"), "misfiled", "HATS")])
+    h.app(("1", "b", "3", {})) if app else R.teach([(b, 3, "HATS")])
+    R.only_teach()
+    s = R.load_store()
+    assert s["taught"][b]["stars"] == 3 and s["ratings"][a]["verdict"] == "misfiled" and "target" not in s["ratings"][a]
+
+
+@pytest.mark.parametrize("row", [True, False])
+def test_an_answer_by_a_files_old_name_counts_or_is_named(h, row):
+    """A master from before the file moved still calls it x/a. The scan's old row, if it's still there, says what it held."""
+    a = h.wav("x/a", 1)
+    (h.lib / "y").mkdir()
+    os.rename(a, h.lib / "y/a")
+    if not row:
+        h.db.execute("DELETE FROM samples WHERE rel_path = 'x/a'")
+    h.scan("y/a")
+    R.set_ratings(str(h.tmp / "master"), [(_t(a), "1", None)])
+    names = A.unused(*A.catch_up())
+    assert (R.drop_set() == {str(h.lib / "y/a")} and not names) if row else (len(names) == 1 and "x/a" in names[0] and "rate that one" in names[0]), names
+    if not row:
+        r = CliRunner().invoke(main, ["review", "log"], terminal_width=300)
+        assert r.exit_code == 1 and "1 answers unused" in r.output
+        R.clear_ratings(None, {a})
+        assert not A.unused(*A.catch_up())
+
+
+def test_answers_follow_a_file_that_changed_and_then_moved(h):
+    a = h.wav("x/a", 1)
+    h.say("rate", a, FOUR)
+    h.store()
+    h.wav("x/a", 2)
+    assert h.told()["changed"] == [a]
+    (h.lib / "y").mkdir()
+    os.rename(a, h.lib / "y/a")
+    h.scan("y/a")
+    s, told = A.work_out()
+    assert list(s["ratings"]) == [str(h.lib / "y/a")] and told["changed"] == [a]
+    n = len(A.check())
+    assert h.store() == s and len(A.check()) == n                   # said once
+
+
+def test_unpin_says_nothing_of_audio_you_havent_heard(h):
+    a = h.wav("a", 1)
+    R.set_ratings(str(h.tmp / "master"), [(_t(a), "4", None)])
+    h.wav("a", 2)
+    R.only_teach()
+    assert R.stars_by_source()[a] == (4, "HATS") and h.told()["changed"] == [a]
+
+
+def test_a_rating_of_what_a_changed_file_held_is_named_when_it_doesnt_count(h):
+    """It came by the file's old name, from a master with the audio of before; you've rated what the file holds now."""
+    a = h.wav("a", 1)
+    h.say("rate", a, FOUR)
+    h.store()
+    os.rename(a, h.lib / "b")
+    h.db.execute("DELETE FROM samples WHERE path = ?", (a,))
+    h.scan("b")
+    h.store()
+    b = h.wav("b", 2)
+    h.say("rate", b, {"stars": 3, "category": "HATS"})
+    assert h.told()["changed"] == []
+    R.set_ratings(str(h.tmp / "master"), [(_t(a), "drop", None)])
+    assert h.store()["taught"][b]["stars"] == 3 and h.told()["changed"] == [a]
+    h.say("rate", b, {"stars": 3, "category": "HATS"})
+    assert h.told()["changed"] == []
+
+
+def test_a_guess_follows_a_file_that_moved_and_then_changed(h):
+    a = h.wav("a", 1)
+    A.keep_guesses({a: {"category": "HATS", "other": "FX", "margin": 0.5}})
+    os.rename(a, h.lib / "b")
+    h.scan("b")
+    assert list(h.store()["auto_misfiled"]) == [str(h.lib / "b")]
+    b = h.wav("b", 2)
+    assert list(h.store()["auto_misfiled"]) == [b]
+    os.rename(b, h.lib / "c")                                   # and moved once more, with what it holds now
+    h.scan("c")
+    assert list(h.store()["auto_misfiled"]) == [str(h.lib / "c")]
+
+
+def test_verify_names_a_moved_sound_back_in_its_old_category(h):
+    from fourier.packs.verify.master import Master, check_ratings
+    a = h.wav("a", 1)
+    h.say("misfiled", a, {"category": "HATS", "target": "SNARES"})
+    h.say("rate", a, {"stars": 4, "category": "SNARES"})        # (no misfiled rating is left to say so)
+    h.store()
+
+    def found(cat):
+        h.master({cat: [{"src": a, "out": "f/a.wav"}]})
+        return [r for r in check_ratings(Master(h.tmp / "master")) if "Misfiled" in r.check]
+    assert [r.level for r in found("SNARES")] == ["PASS"]
+    bad = found("HATS")
+    assert [r.level for r in bad] == ["FAIL"] and "HATS/f/a.wav" in str(bad)
+
+
+def test_a_render_takes_new_answers_in(h):
+    a = h.wav("a", 1)
+    h.master({"HATS": [{"src": a, "out": "f/a.wav"}]})
+    h.app(("1", "a", "4", {}))
+    CliRunner().invoke(main, ["render", "m8_tracker", "--dry-run"], terminal_width=200)
+    assert [r["id"] for r in A.check()][1:] == ["1"]
+
+
+def test_a_build_sees_which_answers_are_new_since_the_last_one(h):
+    """Each entry has its line's number, whatever time it was given at, and one that an undo brings back the undo's too."""
+    b = [h.wav(x, i) for i, x in enumerate("abc", 1)][1]
+
+    def seen():
+        A.catch_up()
+        s = R.load_store()
+        return {(os.path.basename(p), e.get("stars") or e["verdict"]): e.get("back") or e["n"] for k in ("ratings", "taught") for p, e in s[k].items()}
+    h.app(("1", "a", "2", {}), ("2", "b", "3", {}))
+    first = seen()
+    assert first == {("a", 2): 2, ("b", 3): 3}
+    h.app(("3", "a", "1", {}))
+    knew = max(seen().values())
+    assert knew == 4
+    h.app(("4", "a", None, {"undoes": "3"}), ("5", "c", "3", {"t": "2020-01-01T00:00:00+0000"}))
+    now = seen()
+    assert now == {("a", 2): 5, ("b", 3): 3, ("c", 3): 6}       # the 2 is back, and new to that build. So is one that came in late
+    A.add("undo", undoes="4-undo")                              # and the drop is back
+    assert seen() == {("a", "drop"): 7, ("b", 3): 3, ("c", 3): 6}
+    h.say("hold", b)
+    A.add("undo", undoes=h.say("release", b)["id"])
+    s = h.store()
+    assert (s["held"][b]["n"], s["held"][b]["back"]) == (8, 10) and s["taught"][b]["n"] == 3 and "back" not in s["taught"][b]      # only what the undo brought back
+
+
+@pytest.mark.parametrize("log", [True, False])
+def test_a_rating_without_a_category_counts_where_its_sound_belongs(h, monkeypatch, log):
+    """As the first rounds of loops were stored: a 2 and a 1 that don't say which category they were heard in."""
+    from types import SimpleNamespace
+
+    from fourier.packs.curate import taste
+    two, one = h.wav("a", 1), h.wav("b", 2)
+    when = "2026-09-01T00:00:00+00:00"
+    said = {"taught": {two: {"stars": 2, "category": None, "rated_at": when}}, "ratings": {one: {"verdict": "drop", "category": None, "rated_at": when}}}
+    if log:
+        for section, entries in said.items():
+            for path, e in entries.items():
+                h.say("import", path, {section: e})
+        h.store()
+    else:
+        _no_log(h)
+        R.save_store({"version": 1, **said})
+    assert R.leans() == {two: -1} and R.drop_set() == {one} and R.stars_by_source() == {two: (2, None), one: (1, None)}
+    rows = {1: SimpleNamespace(id=1, path=two, rel_path="a", file_hash="x"), 2: SimpleNamespace(id=2, path=one, rel_path="b", file_hash="y")}
+    monkeypatch.setattr(taste, "MIN_RATED", 1)
+    monkeypatch.setattr(taste, "_fetch_rows_by_id", lambda session, ids: [rows[i] for i in ids])
+    monkeypatch.setattr(taste, "_mkrec", lambda r, *a: r.path)
+    learns = lambda c: taste.rated_records(SimpleNamespace(execute=lambda q: [(1, two), (2, one)]), c, {1: "DRUMLOOPS", 2: "DRUMLOOPS"}, None, {1: 0, 2: 1})      # noqa: E731
+    assert learns("DRUMLOOPS") == ([two, one], [2, 1]) and learns("HATS") == ([], [])

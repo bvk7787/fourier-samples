@@ -77,6 +77,7 @@ FILTER_WORDS = {
     "never_pick": "on your list of files not to pick (NEVER_PICK)",
     "sounds_like": "sound like something other than {cat}",
     "shakers_full": "shakers and tambourines past their share",
+    "slow_share": "gave their places to slow loops when you raised SLOW_LOOP_SHARE",
     "one_drum": "almost the same hit as one {cat} took first, from the same machine or pack",
     "less_sure": "less surely {cat} than the ones taken first",
     "another_drum": "kicks with another drum in them",

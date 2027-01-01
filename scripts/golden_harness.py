@@ -82,13 +82,19 @@ def db_file(home: Path) -> Path:
     return duck if duck.exists() else home / "library.db"
 
 
+def answer_files(home: Path) -> list:
+    """The ratings a build of this home reads: the answer log and what's worked out from it, else ratings.json."""
+    got = [home / "answers" / f for f in ("ratings.json", "log.jsonl", "guesses.json") if (home / "answers/log.jsonl").exists()]
+    return [p for p in got if p.exists()] or [home / "ratings.json"]
+
+
 def real_state(home: Path) -> dict:
     """What must not change while the harness runs."""
     builds = sorted(p.name for p in (home / "builds").glob("*.json")) if (home / "builds").exists() else []
     from fourier.packs.ratings import live_master_dir
     master = os.environ.get("FOURIER_CURATED_DIR") or live_master_dir()
     mf = Path(master) / "manifest.json" if master else None
-    return {"ratings": sha16(home / "ratings.json"), "builds": builds,
+    return {"ratings": sha16(answer_files(home)[0]), "builds": builds,
             "master_manifest": sha16(mf) if mf and mf.exists() else None}
 
 
@@ -102,7 +108,7 @@ def freeze(home: Path, work: Path, ref: dict, ref_path: Path, lock_dir: Path | N
         raise FileNotFoundError(f"no library DB in {home}")
     # a SQLite DB in WAL mode keeps recent writes in its -wal file until a checkpoint
     wal = [db.with_name(db.name + s) for s in ("-wal", "-shm") if db.with_name(db.name + s).exists()]
-    parts = [db, *wal, home / "ratings.json"] + [home / f for f in CLAP_FILES if (home / f).exists()]
+    parts = [db, *wal, *answer_files(home)] + [home / f for f in CLAP_FILES if (home / f).exists()]
     parts += [home / "cache" / c for c in ("clap_text", "pitch", "ear")
               + (("audio",) if audio_cache == "clone" else ()) if (home / "cache" / c).exists()]
     for p in parts:
@@ -199,9 +205,9 @@ def main(argv=None) -> int:
         print(f"golden harness: --config {a.config}: {e}", file=sys.stderr)
         return 2
 
-    have = sha16(home / "ratings.json")
+    have = sha16(answer_files(home)[0])
     if have != ref.get("ratings_hash"):
-        print(f"golden harness: {home / 'ratings.json'} hashes to {have}, the reference was built "
+        print(f"golden harness: {answer_files(home)[0]} hashes to {have}, the reference was built "
               f"with {ref.get('ratings_hash')}; its ratings can't be reproduced from this home",
               file=sys.stderr)
         return 3
