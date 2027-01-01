@@ -74,7 +74,7 @@ class Home:
 
 
 def block(name):
-    return json.loads(models.read(f"contests/{name}", "block.json"))
+    return json.loads(models.read(f"blocks/{name}", "block.json"))
 
 
 @pytest.fixture
@@ -138,11 +138,42 @@ def test_the_first_verdict_stands(h, tmp_path):
         h.answer(f"stars-{k}", {"in": 4, "out": 1, "random": 3})
     answers.add("undo", undoes=answers.check()[-1]["id"])
     assert report("stars") == lost and [r["act"] for r in models.registry()][-1] == "verdict"
-    path = tmp_path / "home/models/contests/stars-verdict/report.json"
+    path = tmp_path / "home/models/verdicts/stars/report.json"
     path.chmod(0o644)
     path.write_text(path.read_text().replace("lose", "win"))
     with pytest.raises(Unreadable, match="isn't the file that was sealed"):
         report("stars")
+
+
+def test_a_finished_block_counts_as_it_stood(h):
+    """Once its 24th contest sound is answered, no later answer or undo changes what a block says."""
+    h.ready()
+    start("stars", "taste/stars.1", CATS)
+    draw("stars")
+    x, y = [x for x in block("stars-1") if x["side"] == "in"][:2]
+    subject = answers.Files().subject
+    first = answers.add("rate", subject(x["path"]), {"stars": 1, "category": x["category"]}, list="stars-1")
+    answers.add("rate", subject(x["path"]), {"stars": 2, "category": x["category"]}, list="stars-1", undoes=None)
+    back = answers.add("undo", undoes=first["id"])
+    for z in block("stars-1"):                              # (the random ones last, as they may be)
+        if z["side"] != "random" and z is not x and z["sound"] != x["sound"]:
+            answers.add("rate", subject(z["path"]), {"stars": 3, "category": z["category"]}, list="stars-1")
+    stood = report("stars")
+    assert (stood.answers, stood.lead, stood.lows, stood.extras) == (24, pytest.approx(-1 / 12), [1, 0], 0)
+    answers.add("undo", undoes=answers.check()[-1]["id"])
+    answers.add("undo", undoes=back["id"])
+    h.answer("stars-1", {"in": 4, "out": 1, "random": 4})
+    answers.add("misfiled", subject(y["path"]), {"category": y["category"]}, list="stars-1")
+    assert report("stars")[:7] == (*stood[:6], [*stood.stars[:2], 4]) and report("stars").extras == 3
+
+
+def test_contests_with_names_alike(h):
+    h.ready()
+    start("stars", "taste/stars.1", CATS)
+    models.seal_model("taste/other.1", [(i, c, float(h.rng.normal())) for i, c, _s in h.scores], [], CARD)
+    start("stars-verdict", "taste/other.1", CATS, yes="yes")
+    start_names = [draw("stars")[0], draw("stars-verdict")[0]]
+    assert start_names == ["stars-1", "stars-verdict-1"] and report("stars").says == report("stars-verdict").says == ""
 
 
 def test_only_your_own_answers_count(h):
@@ -175,12 +206,13 @@ def test_an_undone_answer_waits_and_a_wrong_kind_counts_as_a_1(h):
     h.ready()
     start("stars", "taste/stars.1", CATS)
     draw("stars")
-    h.answer("stars-1", {"in": 4, "out": 4, "random": 4})
     x = next(x for x in block("stars-1") if x["side"] == "in")
-    last = [r for r in answers.check() if r["on"].get("path") == x["path"]][-1]
-    answers.add("undo", undoes=last["id"])
-    assert report("stars")[:3] == ("", 0, 1)
     on = answers.Files().subject(x["path"])
+    answers.add("undo", undoes=answers.add("rate", on, {"stars": 4, "category": x["category"]}, list="stars-1")["id"])
+    for y in block("stars-1"):
+        if y["sound"] != x["sound"]:
+            answers.add("rate", answers.Files().subject(y["path"]), {"stars": 4, "category": y["category"]}, list="stars-1")
+    assert report("stars")[:3] == ("", 0, 1)
     answers.add("rate", on, {"stars": 4, "category": x["category"]}, list="map")       # another list's answer isn't this one's
     assert report("stars").waiting == 1
     answers.add("misfiled", on, {"stars": 4, "category": x["category"]}, list="stars-1")
@@ -229,19 +261,19 @@ def test_a_rated_byte_copy_counts_without_an_embedding(h):
     assert len(pool) == 24 and h.path[first] not in pool
 
 
-def test_six_blocks_and_no_pack_in_more_than_two(h, monkeypatch):
-    monkeypatch.setattr(contest, "ROUND", 0.3)
+def test_eight_blocks_and_no_pack_in_more_than_two(h, monkeypatch):
+    monkeypatch.setattr(contest, "ROUND", 0.4)
     h.ready()
     start("stars", "taste/stars.1", CATS)
     blocks = []
-    for k in range(6):
+    for k in range(8):
         name, _paths = draw("stars")
         n = iter(range(27))
         h.answer(name, lambda x: 3 + (next(n) % 12 < (6 if x["side"] == "in" else 5)))       # ahead, by too little
         blocks.append([x for x in block(name) if x["side"] != "random"])
-        assert report("stars").says == ("" if k < 5 else "lose") and report("stars").answers == 24 * (k + 1)
+        assert report("stars").says == ("" if k < 7 else "lose") and report("stars").answers == 24 * (k + 1)
     assert max(Counter(p for b in blocks for p in {contest.pack_key(x["path"]) for x in b}).values()) == 2
-    assert len({x["sound"] for b in blocks for x in b}) == 144
+    assert len({x["sound"] for b in blocks for x in b}) == 192
     with pytest.raises(ValueError, match="no block to draw: lose"):
         draw("stars")
 
@@ -261,9 +293,8 @@ def test_what_comes_in_is_no_copy_of_a_pick(h):
     assert len(pool) == 24 and not {h.path[twin], h.path[other]} & set(pool)
 
 
-def test_replay_gets_one_answer_a_recording(h, monkeypatch):
+def test_replay_gets_one_answer_a_recording(h):
     """The last answer, in the order given; copies of a sound rated later are gone, and so are drum loops."""
-    from fourier.packs import ratings
     a, b, c = (h.benched["HATS"][k] for k in range(3))
     same, near, cut, loop = (h.wav("HATS", n, 200, like=i, near=x) for n, i, x in (("same", a, 1.0), ("near", b, 0.99), ("cut", c, 0.8), ("loop", a, 0)))
     sf.write(h.path[near], h.rng.uniform(-0.5, 0.5, 800), 44100)
@@ -274,8 +305,6 @@ def test_replay_gets_one_answer_a_recording(h, monkeypatch):
         h.rate(i, stars, list=f"l{i}")
     answers.add("pin", answers.Files().subject(h.path[cut]), {"verdict": "drop", "category": "HATS"}, list="later")
     answers.add("undo", undoes=h.rate(cut, 4, list="undone")["id"])
-    answers.work_out()
-    monkeypatch.setattr(ratings, "load_store", lambda path=None: json.loads((sess.default_db_path().parent / "answers/ratings.json").read_text()))
     got, hashes = contest.ratings()
     assert list(got.stars) == [1, 4, 3, 4] and list(got.list) == [f"l{i}" for i in (cut, near, same, 1)]
     assert hashes == [answers.Files().hashed(h.path[i])[0] for i in (cut, near, same, 1)]
@@ -315,7 +344,7 @@ def test_refusals(h, tmp_path):
 
     # the same block, sealed after its answers were given
     models.seal("contest", "contests/late", {"contest.json": b'{"biggest": ""}'}, model="taste/stars.1")
-    models.seal("block", "contests/late-1", {"block.json": json.dumps(block("stars-1")).encode()}, contest="late")
+    models.seal("block", "blocks/late-1", {"block.json": json.dumps(block("stars-1")).encode()}, contest="late")
     with pytest.raises(Unreadable, match="from before it was sealed"):
         report("late")
 
@@ -334,12 +363,12 @@ def _from(stars, biggest=()):
 
 
 def test_the_rule():
-    four, three = _from([4] * 72), _from([3] * 72)
+    four, three = _from([4] * 96), _from([3] * 96)
     assert decide(four[:12], three[:12]) == ""                          # never before 48 answers
     assert decide(four[:24], three[:24]) == "win" and decide(three[:24], three[:24]) == "lose"
     assert decide(_from([4] * 23 + [1]), three[:24]) == ""              # ahead, with more 1s and 2s
-    a, b = _from([4, 3] * 36), _from([4, 3, 3] * 24)                    # ahead, never by enough
-    assert [decide(a[:n], b[:n]) for n in (24, 36, 48, 60, 72)] == ["", "", "", "", "lose"]
+    a, b = _from([4, 3] * 48), _from([4, 3, 3] * 32)                    # ahead, never by enough
+    assert [decide(a[:n], b[:n]) for n in (24, 48, 72, 84, 96)] == ["", "", "", "", "lose"]
     assert decide(three[:24] + four[:12], three[:36]) == "lose"         # a loss at a check is final
 
 
@@ -361,8 +390,8 @@ def _wins(mix, pack, vendor_gain=0.0, n=20_000):
     marks = np.array([-np.inf, *np.quantile(rng.normal(size=1_000_000), np.cumsum(mix)[:3])])
 
     def side(share, gain):
-        luck, big = (np.repeat(x, 2, axis=2).reshape(n, 72) for x in (rng.normal(size=(n, 3, 1, 12)), rng.random((n, 3, 1, 12)) < share))
-        worth = pack * luck + np.sqrt(1 - pack ** 2) * rng.normal(size=(n, 72)) + gain * big
+        luck, big = (np.repeat(x, 2, axis=2).reshape(n, 96) for x in (rng.normal(size=(n, 4, 1, 12)), rng.random((n, 4, 1, 12)) < share))
+        worth = pack * luck + np.sqrt(1 - pack ** 2) * rng.normal(size=(n, 96)) + gain * big
         return np.stack([np.searchsorted(marks, worth), big], axis=2)
     return sum(decide(a, b) == "win" for a, b in zip(side(.5, vendor_gain), side(.33, 0))) / n
 

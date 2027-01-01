@@ -49,15 +49,15 @@ DRAWS = 300                 # times the packs are drawn again for a range
 BENCHED = "over_budget", "vendor_capped", "pack_capped"     # left out for room or a share, past every other check
 ROUND = 0.04                # the share of a category a round changes: a contest's sounds are drawn from twice that
 SIDE, EXTRA = 12, 3         # a block's sounds from each side, and its random benched ones, which don't count
-CHECK, MOST = 24, 72        # sounds a side at the first check, and at the last
-AHEAD = 2.4                 # standard errors a win must lead by, with and without the biggest vendor. Tuned on invented contests: equal
+CHECK, MOST = 24, 96        # sounds a side at the first check, and at the last
+AHEAD = 2.5                 # standard errors a win must lead by, with and without the biggest vendor. Tuned on invented contests: equal
                             # sides win under 5% of the time, and so does a side where only that vendor's sounds are better
 SAME = 0.99                 # rank correlation from which two models' scores are one model's
 RULE = """\
-- Win: from 48 answers on, checked after each block of 24, the sounds that would come in are 2.4 standard errors ahead in stars, with
-  no more 1s and 2s, and are still 2.4 ahead with the vendor that gives most of them left out of both sides. A wrong kind counts as a 1.
-- Lose: not ahead at a check, or no win by 144.
-- The first verdict is sealed and stands. Only your own answers count.
+- Win: from 48 answers on, checked after each block of 24, the sounds that would come in are 2.5 standard errors ahead in stars, with
+  no more 1s and 2s, and are still 2.5 ahead with the vendor that gives most of them left out of both sides. A wrong kind counts as a 1.
+- Lose: not ahead at a check, or no win by 192.
+- Only your own answers count, as they stood when the last of a block's 24 was answered. The first verdict is sealed and stands.
 - Each block also has 3 random benched sounds. They don't count, but the report shows them: if they do as well as the sounds that would
   come in, benched sounds are simply good, and the model added nothing.
 - The same scores never get a second contest, whatever they're called. A new model's needs your yes.
@@ -270,22 +270,24 @@ def ratings() -> tuple[Answers, list[str]]:
     """Your ratings as a recipe and `replay` take them, and each sound's hash: the last answer for each, in the order given, outside
     drum loops (they have a model of their own). Of copies only the one rated last is here, or a model would be tested on what it was taught."""
     from .ratings import stars_by_source
+    answers.catch_up()
     rows, last = _log(), {}
     dead = answers.undone(rows)
     for r in rows:
         if r["act"] in ("import", "rate") and r["id"] not in dead:
-            last[r["on"]["path"]] = r
+            last[r["on"]["sound"]] = r
         elif r["act"] == "pin":             # (it says nothing of when you rated the sound, if you did)
-            last.setdefault(r["on"]["path"], r)
-    said = {p: s for p, s in stars_by_source().items() if p in last and s[1] not in (None, "DRUMLOOPS")}
+            last.setdefault(r["on"]["sound"], r)
+    said = {p: s for p, s in stars_by_source().items() if s[1] not in (None, "DRUMLOOPS")}
     heard = _Heard([], said)
+    by = {p: last[got[0]] for p in said if (got := heard.files.hashed(p)) and got[0] in last}
     with _limit_threads():
-        paths = heard.first(sorted(said, key=lambda p: -last[p]["n"]), len(said))[::-1]
+        paths = heard.first(sorted(by, key=lambda p: -by[p]["n"]), len(by))[::-1]
     heard.files.save()
     return Answers(np.array([heard.vectors[p][1] for p in paths], float), np.array([said[p][0] for p in paths], float),
                    np.array([said[p][1] for p in paths]), np.array([pack_key(p) for p in paths]),
                    np.array([vendor_of(places.library_rel(p)) for p in paths]), np.full(len(paths), np.nan),
-                   np.array([last[p].get("list") or "" for p in paths])), [last[p]["on"]["sound"] for p in paths]
+                   np.array([by[p].get("list") or "" for p in paths])), [by[p]["on"]["sound"] for p in paths]
 
 
 def offered(categories: list[str]) -> dict[str, dict[str, dict[str, int]]]:
@@ -400,7 +402,7 @@ def draw(contest: str) -> tuple[str, list[tuple[str, str]]]:
                 heard.add(p)
     heard.files.save()
     rng.shuffle(block)
-    models.seal("block", f"contests/{name}", {"block.json": json.dumps(block, ensure_ascii=False).encode()}, contest=contest)
+    models.seal("block", f"blocks/{name}", {"block.json": json.dumps(block, ensure_ascii=False).encode()}, contest=contest)
     return name, [(x["path"], x["category"]) for x in block]
 
 
@@ -417,25 +419,36 @@ class Report(NamedTuple):
     categories: dict[str, list[float]]      # pairs heard, and the lead
 
 
+def _answers(rows, name, sounds) -> dict[str, int]:
+    """{sound: your stars on this block's list}, as they stood when the last of its 24 was answered, whatever you said or took back since.
+    The random sounds', which count for nothing, as they stand now."""
+    random_ones = {x["sound"] for x in sounds if x["side"] == "random"}
+    asked = {x["sound"] for x in sounds} - random_ones
+
+    def stand(rows):
+        dead = answers.undone(rows)
+        return {r["on"]["sound"]: r["is"]["stars"] if r["act"] == "rate" else 1 for r in rows
+                if r.get("list") == name and r["act"] in ("rate", "misfiled") and r["by"] == "you" and r["id"] not in dead}
+    now = stand(rows)
+    for i, r in enumerate(rows):
+        if (r.get("list") == name or r["act"] == "undo") and asked <= (then := stand(rows[:i + 1])).keys():
+            return {h: then[h] for h in asked} | {h: now[h] for h in random_ones & now.keys()}
+    return {h: now[h] for h in asked & now.keys()}
+
+
 def report(contest: str) -> Report:
     """Read your answers to a contest's lists, or its verdict once there is one. An answer counts on the list that asked, given after it was sealed."""
-    blocks, verdict = _blocks(contest), f"contests/{contest}-verdict"
+    blocks, verdict = _blocks(contest), f"verdicts/{contest}"
     if any(r["id"] == verdict for r in models.registry()):
         return Report(**json.loads(models.read(verdict, "report.json")))
     rows, biggest = _log(), json.loads(models.read(f"contests/{contest}", "contest.json"))["biggest"]
-    dead = answers.undone(rows)
     heard: dict = {"in": [], "out": [], "random": []}      # (stars, from the biggest vendor, category)
     waiting, says = 0, ""
     for row, sounds in blocks:
         asked = {x["sound"]: x for x in sounds}
-        said = {}
-        for r in rows:
-            sound = r["on"].get("sound")
-            if sound in asked and r["n"] <= row["lines"]:
-                raise Unreadable(f"{row['id']}: line {r['n']} of your answers is about one of its sounds, from before it was sealed")
-            if (sound in asked and r.get("list") == row["id"].split("/")[1] and r["act"] in ("rate", "misfiled") and r["by"] == "you"
-                    and r["id"] not in dead):
-                said[sound] = r["is"]["stars"] if r["act"] == "rate" else 1
+        if early := [r["n"] for r in rows if r["on"].get("sound") in asked and r["n"] <= row["lines"]]:
+            raise Unreadable(f"{row['id']}: line {early[0]} of your answers is about one of its sounds, from before it was sealed")
+        said = _answers(rows, row["id"].split("/")[1], sounds)
         left = sum(h not in said and x["side"] != "random" for h, x in asked.items())
         if says or waiting or left:
             waiting += left
