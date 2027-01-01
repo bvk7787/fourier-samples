@@ -400,9 +400,10 @@ def _apply(me, r) -> None:
 
     def moved(out=None, back=None):
         """It doesn't belong in the category out, and does in back."""
-        now = {*me.pop("moved_out", {}).get("categories", ()), out} - {back, None}
-        if now:
-            me["moved_out"] = {"categories": sorted(now), "n": r["n"], "hash": r["on"]["sound"][:16]}
+        was = me.pop("moved_out", {})
+        now = {*was.get("categories", ()), out} - {back, None}
+        if now:                                 # (n: the last line that moved it out)
+            me["moved_out"] = {"categories": sorted(now), "n": r["n"] if out else was["n"], "hash": r["on"]["sound"][:16]}
 
     def entry(section, **said):
         # (the note of an answer goes on to the one that replaces it, unless that has one, or says "" for none)
