@@ -309,6 +309,19 @@ LIVES = {"harvest", "apply_tags", "mark_clear", "rekey_by_hash"}
 _HELD: set = set()
 
 
+def one_sounds(store_path=None) -> dict:
+    """{file: every library file with exactly its audio} of the sounds you've rated that have more than one."""
+    from .same_sound import copies
+    store = load_store(store_path)
+    return copies({*store["ratings"], *store.get("taught", {})})
+
+
+def _by_sound(store_path=None, picked=None) -> dict:
+    """The store as builds and verify read it: files with exactly the same audio are one sound (same_sound.py)."""
+    from .same_sound import one_sound
+    return one_sound(load_store(store_path), picked)
+
+
 @contextmanager
 def store_lock(path=None):
     """Hold the ratings store's lock (flock on <store>.lock) while it's loaded, changed and
@@ -1089,10 +1102,10 @@ def _without_mirror_twins(m):
             if not (MIRROR_ROOT_RE.search(rel(k)) and os.path.basename(k).lower() in outside)}
 
 
-def keep_pins(store_path=None):
+def keep_pins(store_path=None, picked=None):
     """{source path: category} for every file rated Keep (incl. Favorites). Curation
-    always selects these, in the category they were rated in."""
-    R = load_store(store_path)["ratings"]
+    always selects these, in the category they were rated in. picked: same_sound.one_sound's."""
+    R = _by_sound(store_path, picked)["ratings"]
     pins = {src: r["category"] for src, r in R.items() if r.get("verdict") == "keep"}
     # a Move-<CAT> pins the file in its target (and stays Misfiled where it was rated)
     pins.update({src: r["target"] for src, r in R.items()
@@ -1100,10 +1113,10 @@ def keep_pins(store_path=None):
     return _without_mirror_twins(pins)
 
 
-def pending_keeps(generated, store_path=None):
+def pending_keeps(generated, store_path=None, picked=None):
     """The sources rated Keep outside the master (library_ratings) since the build that made it
     (its manifest's `generated`): the next build adds them, and this master owes them nothing."""
-    R = load_store(store_path)["ratings"]
+    R = _by_sound(store_path, picked)["ratings"]
     return {src for src, r in R.items() if r.get("verdict") == "keep" and r.get("out", "") is None
             and generated and r.get("rated_in") == generated}
 
@@ -1308,14 +1321,14 @@ def drop_set(store_path=None):
 
 def drop_categories(store_path=None):
     """{source path: the category it was rated Drop in}."""
-    R = load_store(store_path)["ratings"]
+    R = _by_sound(store_path)["ratings"]
     return _without_mirror_twins({src: r.get("category") for src, r in R.items() if r.get("verdict") == "drop"})
 
 
 def levels(store_path=None):
     """{source path: "good" or "fine"} for the sounds rated 3 and 2: they never bring a file in or
     keep it out, they only order similar ones (curate/families.py _stable_pick)."""
-    R = load_store(store_path)["ratings"]
+    R = _by_sound(store_path)["ratings"]
     return _without_mirror_twins({src: r["verdict"] for src, r in R.items() if r.get("verdict") in ("good", "fine")})
 
 
@@ -1387,9 +1400,9 @@ def misfiled_map(store_path=None):
     """{source path: category} for every file rated Misfiled, plus automatic
     high-confidence detections the human has not rated. Curation never puts the file
     back in that category; compute_homes re-homes it to its next-best candidate."""
-    store = load_store(store_path)
+    store = _by_sound(store_path)
     R = store["ratings"]
-    m = {src: r["category"] for src, r in R.items() if r.get("verdict") == "misfiled"}
+    m = {**store.get("misfiled", {}), **{src: r["category"] for src, r in R.items() if r.get("verdict") == "misfiled"}}
     # automatic detections (review.auto_misfile) apply unless a human rated the file
     m.update({src: c for src, c in _auto_misfiled(store).items() if src not in m})
     return _without_mirror_twins(m)
@@ -1399,8 +1412,8 @@ def moved_out(store_path=None) -> dict:
     """{source path, and its hash: the categories you said it doesn't belong in}, whatever you said of it elsewhere since.
     It covers the sound itself, whichever copy; misfiled_map's latest rating covers its set too."""
     out: dict = {}
-    for src, e in (load_store(store_path).get("moved_out") or {}).items():
-        for k in (src, e["hash"]):
+    for src, e in (_by_sound(store_path).get("moved_out") or {}).items():
+        for k in {src, e["hash"]} - {None}:
             out.setdefault(k, set()).update(e["categories"])
     return out
 
@@ -1618,7 +1631,7 @@ def only_teach(store_path=None, dry_run=False) -> dict:
 def leans(store_path=None) -> dict:
     """{source path: 1 for a 4 or a 3, -1 for a 2 or a 1} of the ratings that only teach: between picks
     that are otherwise equal, a build takes the first and passes over the second."""
-    store = load_store(store_path)
+    store = _by_sound(store_path)
     return _without_mirror_twins({src: 1 if t["stars"] >= 3 else -1 for src, t in store.get("taught", {}).items()
                                   if src not in store["ratings"]})
 

@@ -65,7 +65,7 @@ step in `homes.py` (`_STEP_OF`) that records itself with `say`, under its own id
 | `packs/builddiff.py` | What changed between two builds. |
 | `packs/changes.py` | Why each sound came, left or moved between two builds. |
 | `packs/contest.py` | Two ways of learning taste, compared on ratings you already gave (no build calls it). |
-| `packs/curate/` | Curation, one module per stage: notes, audio, fetch, reach, guards, homes, families, copies, sticky, gate, taste, category, parallel. |
+| `packs/curate/` | Curation, one module per stage: notes, audio, fetch, reach, guards, homes, families, copies, sticky, gate, taste, settle, category, parallel. |
 | `packs/curate_config.py` | Each category's configuration. |
 | `packs/device_lock.py` | A file's path on a device never changes. |
 | `packs/dryrun.py` | `fourier build --dry-run`. |
@@ -88,6 +88,7 @@ step in `homes.py` (`_STEP_OF`) that records itself with `say`, under its own id
 | `packs/render.py` | The master as a device-ready image. |
 | `packs/review.py` | The queue of sounds worth rating. |
 | `packs/rules.py` | What names, folders and tags say. |
+| `packs/same_sound.py` | Files with exactly the same audio are one sound. |
 | `packs/samples_ii.py` | The Samples II's kits, from a recipe, never the master. |
 | `packs/scale.py` | The master's size for the library's. |
 | `packs/set_export.py` | Frozen sets as folders of WAVs. |

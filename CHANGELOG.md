@@ -7,6 +7,10 @@ change the CLI or the config).
 
 ## [Unreleased]
 
+### Breaking changes
+
+- **Your picks stay put.** A build after the first keeps every sound, folder and name until you ask for a change. A new 4 gets a place, and at most one sound you haven't rated leaves for it. A new 3 teaches and takes only an open place. A 2 leaves when another sound can take its place, a 1 leaves, and a sound you rated 3 or 4 never leaves to make room. One new rating of a drum loop used to move many others. New packs only fill empty places. Rules that say there are better sounds turn new files away, and `FOURIER_SWEEP` applies one to the picks you have. Files with exactly the same audio are one sound: your last rating of any of them counts for all, and the one already picked stays. [Curation](docs/curation.md#34-budgets-and-allocation)
+
 ### Removed
 
 - **The bank sets Fourier filled itself on the Squid Salmple** (`F-Scene`, `F-Brk`, `F-DnB`, `F-Drum`, `F-Tone`, `F-Keys` and the sampler bins), with the lock that kept their picks. Banks come from your own list of scenes; with no `squid_templates.yaml` of yours, a render writes the Pool alone. The Pool, your scenes and frozen sets are the same as before. On a stick synced with an older version, `fourier sync squid_salmple <stick> --delete` removes the old sets, and a bank the module saved inside one stays whole. A `squid_salmple.scenes.json` in your releases' `devices` folder is no longer read. [The Squid Salmple](docs/usage.md#the-squid-salmple)

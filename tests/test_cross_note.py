@@ -47,6 +47,8 @@ def test_a_keep_stays_and_the_previous_pick_breaks_a_tie():
     res = [("PADS", {}, [a]), ("SYNTH", {}, [d])]
     assert set(_cross(res, prev={"SYNTH": {d["src"]}})) == {"PADS"}
     assert set(_cross(res, prev={"PADS": {a["src"]}})) == {"SYNTH"}
+    # a Keep in one category never takes the previous build's pick out of the other
+    assert _cross(res, pins={d["src"]: "SYNTH"}, prev={"PADS": {a["src"]}}) == {}
 
 
 def test_only_true_sets_retuned_notes_and_the_retuned_categories():
@@ -90,7 +92,7 @@ def test_the_dedupe_drops_the_note_and_logs_it(tmp_path, monkeypatch):
     why_log.write(tmp_path, "SUB", {"category": "SUB", "kept": 9, "files": 1, "out": {}, "counts": {}})
     monkeypatch.setattr(parallel, "_sample_ids", lambda srcs: {sub["src"]: 7} if sub["src"] in srcs else {})
     monkeypatch.setattr(parallel, "_entry_roots", lambda paths: ({}, {}))
-    monkeypatch.setattr(parallel, "_previous_families", lambda c: {})
+    monkeypatch.setattr(parallel, "_previous_picks", lambda c: set())
     res = [("SUB", {"files": 1}, [sub]), ("SYNTH", {"files": 1}, [syn])]
     said = []
     assert parallel._dedupe_across(tmp_path, res, log=said.append) == 1
@@ -153,7 +155,7 @@ def _dedupe(tmp_path, monkeypatch, res, docs, ids, copies=None):
         why_log.write(tmp_path, cat, doc)
     monkeypatch.setattr(parallel, "_sample_ids", lambda srcs: {s: i for s, i in ids.items() if s in srcs})
     monkeypatch.setattr(parallel, "_entry_roots", lambda paths: ({}, {}))
-    monkeypatch.setattr(parallel, "_previous_families", lambda c: {})
+    monkeypatch.setattr(parallel, "_previous_picks", lambda c: set())
     monkeypatch.setattr(parallel, "_cross_copies", lambda results, skip=(), pins=None: (copies or {}, {}))
     parallel._dedupe_across(tmp_path, res)
     return {cat: why_log.read(tmp_path, cat) for cat in docs}

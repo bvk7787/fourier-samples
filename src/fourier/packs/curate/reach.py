@@ -121,6 +121,29 @@ def _leans(store_path=None):
     return _reaching(leans(store_path))
 
 
+def _knows(store_path=None) -> int | None:
+    """The number of the last line of the answer log that these ratings hold (answers.py), or None without one."""
+    from ..ratings import load_store
+    store = load_store(store_path)
+    return max((r.get("back") or r["n"] for sect in ("ratings", "taught") for r in store.get(sect, {}).values() if "n" in r), default=None)
+
+
+def _low_since(category, store_path=None):
+    """Which of the pool's sounds you've rated 2 or 1 since the latest archived build, reaching as _levels: True or
+    None. What counts is what that build knew: an answer the log took in after it is new, whenever you gave it, and so
+    is one an undo brought back. A build or a rating from before the log goes by time. None with no such build or
+    nothing new."""
+    from ..ratings import _by_sound, _when
+    from .sticky import _previous, _previous_start
+    start = _when(dict(rated_at=_previous_start(category)))
+    if not start:
+        return None
+    store, knew = _by_sound(store_path), _previous(category).get("knew")
+    low = {s: r for s, r in store.get("taught", {}).items() if r["stars"] < 3 and s not in store["ratings"]}
+    low.update({s: r for s, r in store["ratings"].items() if r.get("verdict") in ("fine", "drop")})
+    return _reaching({s: True for s, r in low.items() if ((r.get("back") or r["n"]) > knew if knew and "n" in r else _when(r) > start)})
+
+
 def _patch_leans(rec, category, store_path=None) -> dict:
     """{path: -1} of a category's candidates whose patch (packs/patches.py) you gave a 2 or a 1 that only
     teaches, whichever key or take you heard. rec: the candidates, with what the ratings say of each
