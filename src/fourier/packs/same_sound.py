@@ -63,7 +63,7 @@ def one_sound(store, picked=None) -> dict:
     """These ratings (ratings.load_store) with every answer on a file of a sound counting as if you had given it on the
     sound's pick: the last rating stands, and what only teaches stands beside it (or in its place, as in the answer log). Stars never move a pick: they rate it
     where it sits. A Misfiled that names a category moves it. One out of another category than the pick's says that file
-    doesn't belong there, and nothing of the pick.
+    doesn't belong there, and nothing of the pick. Stars given in another category since never undo one.
 
     The picks are the latest archived build's, or these (picked: the files of a master, for verify); one that build didn't
     have is where its last stars put it. "misfiled" holds the Misfileds a file keeps beside its rating, {file: category}.
@@ -90,10 +90,25 @@ def one_sound(store, picked=None) -> dict:
         stars = [said[p]["category"] for p in order if said[p]["verdict"] != "misfiled"]
         pick = min((p for p in files if p in (sits if picked is None else picked)), key=lambda p: (sits.get(p) not in stars[-1:], p), default=None)
         home = sits.get(pick) or (stars[-1] if stars else wrong.get(order[-1]) if order else None)
-        if gone:
-            into = [(e.get("target") if e.get("verdict") == "misfiled" else home, e.get("n") or 0) for e in (*said.values(), *taught.values())]
-            if shut := {c for g in gone.values() for c in g["categories"] if not any(c == to and n > g["n"] for to, n in into)}:
-                M.update(dict.fromkeys(files, {"categories": sorted(shut), "hash": None}))
+        # each answer that puts the sound in a category: stars in the one they were given in
+        into = [(e.get("target") if e.get("verdict") == "misfiled" else e.get("category"), e) for e in (*said.values(), *taught.values())]
+        shut = {c for g in gone.values() for c in g["categories"] if not any(c == to and (e.get("n") or 0) > g["n"] for to, e in into)}
+        if shut:
+            M.update(dict.fromkeys(files, {"categories": sorted(shut), "hash": None}))
+        filed = max((p for p in said if said[p]["verdict"] == "misfiled" and (not pick or said[p]["category"] == home)), key=lambda p: at(said[p]), default=None)
+        if filed and not any(to == said[filed]["category"] and at(e) > at(said[filed]) for to, e in into):
+            # stars given elsewhere since don't undo it: a 3 or a 2 only teaches, a 4 or a 1 counts where you gave it
+            since = [p for p in order if at(said[p]) > at(said[filed])]
+            last = next((said[p] for p in reversed(since) if said[p]["verdict"] in ("keep", "drop")), None)
+            soft = [said[p] for p in since if said[p]["verdict"] in ("good", "fine")]
+            if soft and not last:
+                T.update(dict.fromkeys(files, {**soft[-1], "stars": 3 if soft[-1]["verdict"] == "good" else 2}))
+            others = {p: c for p, c in wrong.items() if c != said[filed]["category"]} if said[filed].get("target") else {}
+            out.update({**dict.fromkeys(files, said[filed]["category"]), **others})
+            R.update(dict.fromkeys(files, last) if last and last["verdict"] == "drop" else {pick or filed: last or said[filed]})
+            continue
+        if home in shut and stars:          # (the log drops a Misfiled for a later 4 elsewhere, and keeps what it closed)
+            home = stars[-1]
         order = [p for p in order if wrong.get(p, home) == home]
         out.update({p: c for p, c in wrong.items() if c != home})
         if not order:

@@ -173,6 +173,12 @@ def _log(lib, answers, on, categories):
     ratings.save_store(store)
 
 
+def _places(rng, said, *where):
+    """Where each answer was heard: anywhere, but in SNARES once the sound was called misfiled there (elsewhere, stars don't undo that)."""
+    filed = [any(str(a).startswith("misfiled") for a in said[:n]) for n in range(len(said))]
+    return ["SNARES" if f else where[i] for f, i in zip(filed, rng.integers(len(where), size=len(said)))]
+
+
 def a_does(a):
     return "teach" if isinstance(a, int) or a in ("good", "fine") else "drop" if a == "drop" else "pin"
 
@@ -190,7 +196,7 @@ def test_an_answer_on_a_copy_is_an_answer_on_the_pick_in_the_log_too(lib):
     for _ in range(400):
         said = [kinds[i] for i in rng.integers(len(kinds), size=rng.integers(1, 7))]
         on = [("pick", "copy", "third")[i] for i in rng.integers(3, size=len(said))]
-        heard = [("SNARES", "SNARES", "FX", "PERC")[i] for i in rng.integers(4, size=len(said))]
+        heard = _places(rng, said, "SNARES", "SNARES", "FX", "PERC")
         _log(lib, said, ["pick"] * len(said), ["SNARES"] * len(said))
         want = _outcome(lib)
         assert (want[0], want[1], want[3]) == {"keep": ("SNARES", False, None), "drop": (None, True, None), "good": (None, False, 1), "fine": (None, False, -1),
@@ -208,7 +214,7 @@ def test_moves_and_undos_reach_the_copies_as_the_log_has_them(lib):
     for _ in range(400):
         said = ["keep", *(kinds[i] for i in rng.integers(len(kinds), size=rng.integers(1, 7)))]
         on = [("pick", "copy", "third")[i] for i in rng.integers(3, size=len(said))]
-        heard = [("SNARES", "SNARES", "FX")[i] for i in rng.integers(3, size=len(said))]
+        heard = _places(rng, said, "SNARES", "SNARES", "FX")
         _log(lib, said, ["pick"] * len(said), ["SNARES"] * len(said))
         want, out = _outcome(lib)[:5], shut("pick")
         _log(lib, said, on, heard)
@@ -230,7 +236,7 @@ def test_an_answer_on_a_copy_is_an_answer_on_the_pick(lib):
     for _ in range(400):
         said = [KINDS[i] for i in rng.integers(len(KINDS), size=rng.integers(1, 7))]
         on = [("pick", "copy", "third")[i] for i in rng.integers(3, size=len(said))]
-        heard = [("SNARES", "SNARES", "FX", "PERC")[i] for i in rng.integers(4, size=len(said))]
+        heard = _places(rng, said, "SNARES", "SNARES", "FX", "PERC")
         _give(lib, said, ["pick"] * len(said), ["SNARES"] * len(said))
         want = _outcome(lib)
         real = [a for a in said if isinstance(a, str)][-1:]
@@ -276,3 +282,22 @@ def test_a_sound_filed_out_of_a_category_stays_out_when_nothing_of_it_is_picked(
     assert lib.pool().keys() == {"other"}                       # the build after the answer
     lib.built(SNARES=["other"])
     assert lib.pool().keys() == {"other"}                       # and the one after that
+
+
+@pytest.mark.acceptance("A10", "A27")
+@pytest.mark.parametrize("give", [_give, _log])
+@pytest.mark.parametrize("sits", ["SNARES", None])
+@pytest.mark.parametrize("on", ["pick", "copy"])
+def test_stars_given_elsewhere_never_undo_a_misfiled(lib, give, sits, on):
+    """Out of SNARES by the one file, then heard in FX as the other: every copy stays out of SNARES, until stars given in SNARES."""
+    other = "copy" if on == "pick" else "pick"
+    lib.built(SNARES=["pick", "other"] if sits else ["other"])
+    shut = lambda: {"SNARES" in (ratings.misfiled_map().get(p), *ratings.moved_out().get(p, ())) for p in map(lib.paths.get, ("pick", "copy", "third"))}  # noqa: E731
+    for filed in ("misfiled", "misfiled>PERC"):
+        for stars in ("keep", "good", "fine", *((3, 2) if give is _give else ())):
+            give(lib, [filed, stars], [on, other], ["SNARES", "FX"])
+            pins = set(ratings.keep_pins().values())
+            assert pins == ({"FX"} if stars == "keep" else {"PERC"} if ">" in filed else set()), (filed, stars)
+            assert shut() == {True} and not {"pick", "copy", "third"} & lib.pool().keys(), (filed, stars)
+        give(lib, [filed, "keep"], [on, other], ["SNARES", "SNARES"])
+        assert set(ratings.keep_pins().values()) == {"SNARES"} and shut() == {False}
