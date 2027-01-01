@@ -1124,3 +1124,29 @@ def test_a_build_sees_which_answers_are_new_since_the_last_one(h):
     A.add("undo", undoes=h.say("release", b)["id"])
     s = h.store()
     assert (s["held"][b]["n"], s["held"][b]["back"]) == (8, 10) and s["taught"][b]["n"] == 3 and "back" not in s["taught"][b]      # only what the undo brought back
+
+
+@pytest.mark.parametrize("log", [True, False])
+def test_a_rating_without_a_category_counts_where_its_sound_belongs(h, monkeypatch, log):
+    """As the first rounds of loops were stored: a 2 and a 1 that don't say which category they were heard in."""
+    from types import SimpleNamespace
+
+    from fourier.packs.curate import taste
+    two, one = h.wav("a", 1), h.wav("b", 2)
+    when = "2026-09-01T00:00:00+00:00"
+    said = {"taught": {two: {"stars": 2, "category": None, "rated_at": when}}, "ratings": {one: {"verdict": "drop", "category": None, "rated_at": when}}}
+    if log:
+        for section, entries in said.items():
+            for path, e in entries.items():
+                h.say("import", path, {section: e})
+        h.store()
+    else:
+        _no_log(h)
+        R.save_store({"version": 1, **said})
+    assert R.leans() == {two: -1} and R.drop_set() == {one} and R.stars_by_source() == {two: (2, None), one: (1, None)}
+    rows = {1: SimpleNamespace(id=1, path=two, rel_path="a", file_hash="x"), 2: SimpleNamespace(id=2, path=one, rel_path="b", file_hash="y")}
+    monkeypatch.setattr(taste, "MIN_RATED", 1)
+    monkeypatch.setattr(taste, "_fetch_rows_by_id", lambda session, ids: [rows[i] for i in ids])
+    monkeypatch.setattr(taste, "_mkrec", lambda r, *a: r.path)
+    learns = lambda c: taste.rated_records(SimpleNamespace(execute=lambda q: [(1, two), (2, one)]), c, {1: "DRUMLOOPS", 2: "DRUMLOOPS"}, None, {1: 0, 2: 1})      # noqa: E731
+    assert learns("DRUMLOOPS") == ([two, one], [2, 1]) and learns("HATS") == ([], [])
