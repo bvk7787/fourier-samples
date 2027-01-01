@@ -755,7 +755,7 @@ def take_in(files=None, past=None, rows=None) -> dict:
                     both.append(_line(act, files.heard(a), is_, id=a["id"], heard=a["t"], row=a, list=a.get("list"),
                                       why=a.get("why"), **more))
                 except ValueError as e:
-                    if a["id"] not in taken_back:
+                    if a["id"] not in taken_back and a.get("why") != "again":      # (one that rates nothing needs nobody)
                         waiting.append((k, a, str(e)))
             if both:
                 new += both

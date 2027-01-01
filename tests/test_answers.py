@@ -300,6 +300,27 @@ def test_a_contest_learns_nothing_from_a_sound_asked_again(h, monkeypatch):
     assert A.check()[-1]["act"] == "again" and same == hashes and list(later.stars) == list(taught.stars) and list(later.list) == list(taught.list)
 
 
+def test_an_answer_that_rates_nothing_never_asks_for_anything_or_names_its_sound(h):
+    from fourier.packs import contest as K
+    h.wav("Zorbl", 1)
+    h.app(("1", "Zorbl", "4", {}))
+    A.catch_up()
+    h.app(("2", "Zorbl", "3", {"why": "again"}), ("3", "Zorbl", None, {"why": "again", "undoes": "2"}), ("4", "Zorbl", "3", {"why": "again", "hash": "other audio"}))
+    r = CliRunner().invoke(main, ["review", "log"], terminal_width=200)
+    assert r.exit_code == 0 and "2 to sounds asked again" in r.output and "0 answers unused" in r.output and "Zorbl" not in r.output, r.output
+    assert K._log()[-1]["id"] == "3-undo"
+
+
+def test_a_second_asking_hides_no_warning_that_a_file_changed(h):
+    a = h.wav("a", 1)
+    for i, seed, why in (("1", 1, "x"), ("2", 2, "x"), ("3", 1, "x"), ("4", 1, "again")):
+        h.wav("a", seed)
+        h.app((i, "a", i, {"why": why}))
+        A.catch_up()
+    h.wav("a", 2)
+    assert A.catch_up()[1]["changed"] == [a]
+
+
 def test_a_second_asking_settles_no_answer_that_waits(h):
     h.wav("a", 1)
     h.app(("1", "a", "4", {"hash": "other audio"}), ("2", "a", "4", {"why": "again"}))
