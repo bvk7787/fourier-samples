@@ -162,13 +162,10 @@ print("ok")
     assert r.stdout.strip() == "ok", r.stderr
 
 
-def test_a_styles_hat_loop_is_a_top_and_its_folder_keeps_its_name(monkeypatch):
-    from fourier.packs.curate import sticky
+def test_a_styles_hat_loop_is_a_top(monkeypatch):
     monkeypatch.setattr(rules, "LOOP_STYLES", {"garage": "^Vqx/"})
     assert rules.loop_band("Hat Loop 130.wav", [], "Vqx/Hat Loop 130.wav") == "tops"
     assert rules.loop_band("Qzv 130.wav", ["Closed Hihat"], "Vqx/Qzv 130.wav") == "garage"
-    still = lambda band: sticky._name_still_true("garage-beats", {"band": band}, ["Vqx/Qzv 1.wav"] * 4, [""] * 4, "DRUMLOOPS")   # noqa: E731
-    assert still("garage") and not still("full")
 
 
 @pytest.mark.parametrize("value, says", [({"tops": "x"}, "not classic, full or tops"), ({"UK Garage": "x"}, "one word"), ({"garage": "x("}, "bad regex")])

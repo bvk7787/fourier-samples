@@ -503,6 +503,8 @@ own master, renders and releases. Use it as `fourier --config ~/house.toml build
 - `FOURIER_REPICK=KICKS,HATS`: fresh picks in these categories only. The sounds you rated 4 or 3 there, or agreed
   to keep (`fourier review hold`), hold
   their places while they pass every rule, and the new picks spread around them.
+- `FOURIER_SWEEP=SYNTH:static,PADS:vendor_capped`: apply these rules to the picks you have, too. A rule that only says
+  there are better sounds, or enough of a kind, otherwise just turns new files away.
 - `FOURIER_NO_AUDIO_CACHE=1`, `FOURIER_NO_RENDER_CACHE=1`: build or render without the caches.
 - `FOURIER_RENDER_CACHE`, `FOURIER_STAGING_DIR`: the render cache and the release staging folder.
 - `FOURIER_MANUALS_DIR`: the manual PDFs the device-citation tests check quotes against.

@@ -14,14 +14,18 @@ from .test_listen import SURE, gate, names
 LIKED = dict(incumbent=True, heard=True, lean=1)
 
 
-def test_a_rated_sound_that_sits_still_stays(monkeypatch):
+def test_a_pick_that_sits_still_stays(monkeypatch):
     monkeypatch.setattr(motion, "moving", lambda paths, cat: {p for p in paths if "Go" in p})
     files = [(f"/l/Acme/Go{i}x.wav", ("tone", "bass", SURE), {}) for i in range(9)] + \
         [("/l/Acme/Still ax.wav", ("tone", "bass", SURE), LIKED), ("/l/Acme/Still bx.wav", ("tone", "bass", SURE), dict(incumbent=True)),
          ("/l/Acme/Still cx.wav", ("tone", "bass", SURE), dict(incumbent=True, lean=1))]        # (its rating is another file's)
     g = gate("SUB", files, budget=5)
     L.listen(g)
-    assert [n for n in names(g) if "Still" in n] == ["Still ax.wav"]
+    assert [n for n in names(g) if "Still" in n] == ["Still ax.wav", "Still bx.wav", "Still cx.wav"]
+    files.append(("/l/Acme/Still new.wav", ("tone", "bass", SURE), {}))
+    g = gate("SUB", files, budget=5)
+    L.listen(g)
+    assert "Still new.wav" not in names(g)              # (there is no room for one the last build didn't have)
 
 
 def points(n):
@@ -37,14 +41,14 @@ def test_the_ones_you_rated_go_last_when_a_folder_has_fewer_places():
     assert families._spread_keep(points(12), 5, inc + [False] * 2) == families._spread_keep(points(12), 5, inc + [False] * 2, must=[False] * 12)
 
 
-def test_a_rated_loop_stays_on_its_folders_shortlist_and_in_its_pack():
+def test_a_picked_loop_stays_on_its_folders_shortlist_and_in_its_pack():
     rec = [dict(id=i, path=f"/l/Acme/Qzv/{i}.wav", row=i, chance=0.9 - i / 100, bpm=170, clip=0, sup=1, qual=1.0, fav=0) for i in range(40)]
     rec[39].update(LIKED, chance=0.1)
     rec[38].update(incumbent=True, chance=0.1)
     got = families._shortlist(list(range(40)), 4, rec)
-    assert 39 in got and 38 not in got
+    assert 39 in got and 38 in got and 37 not in got
     out = taste.seat_packs(rec, points(40), 4)
-    assert len(out) == 36 and 39 not in out
+    assert not {38, 39} & set(out) and 37 in out
 
 
 def test_held_is_your_own_rating_of_a_previous_pick():
@@ -90,10 +94,6 @@ def test_the_loops_you_rated_or_agreed_to_stay_within_the_budget_and_a_rebuild_m
 
 
 def test_a_folders_places_go_to_the_rated_picks_before_the_others():
-    rec = [dict(incumbent=True, clip=0) for _ in range(30)] + [dict(LIKED, clip=0) for _ in range(30)] + [dict(clip=0) for _ in range(60)]
-    folders = [dict(idxs=list(range(a, b))) for a, b in ((0, 30), (30, 60), (60, 120))]
-    got = families._allocs_for_incumbents([20, 20, 20], folders, rec, [30, 30, 60], 15, 120)
-    assert got == [15, 30, 15] and sum(got) == 60
     assert families._divide_range(13, [20, 20], [12, 0], [0, 0], 6, 30, [12, 0]) == [7, 6]        # within the range's share
     assert families._divide_range(20, [20, 20], [16, 12], [0, 0], 6, 30, [0, 12]) == [8, 12]
 
@@ -101,6 +101,8 @@ def test_a_folders_places_go_to_the_rated_picks_before_the_others():
 def test_a_sets_places_go_to_the_rated_notes_before_the_others():
     rec = [dict(path=f"/l/Acme/Qzv/Zorbl {n}3.wav", tune=t, name_pc=None, incumbent=True, **(dict(heard=True, lean=1) if n in "DEF" else {})) for n, t in zip("CDEFG", (60, 62, 64, 65, 67))]
     assert {rec[i]["path"][-6] for i in families._cap_siblings(range(5), rec, 3)} == set("DEF")
+    keep = dict(path="/l/Acme/Qzv/Zorbl B3.wav", tune=71, name_pc=None, pin=True)                      # (nor for a new Keep)
+    assert {([*rec, keep])[i]["path"][-6] for i in families._cap_siblings(range(6), [*rec, keep], 3)} == set("DEFB")
     rec.append(dict(path="/l/Acme/Qzv/Zorbl A3.wav", tune=69, name_pc=None, level="fine"))             # (and with a 2 in the set)
     assert {rec[i]["path"][-6] for i in families._cap_siblings(range(6), rec, 3)} == set("DEF")
 
@@ -122,7 +124,7 @@ def test_two_takes_you_like_both_stay_however_alike(tmp_path):
     assert left() == [0, 1]                                 # (c is a's recording)
     for how in (dict(heard=True, lean=1), dict(level="good"), dict(pin=True)):
         assert left(agreed=False, **how) == [0, 1]
-    assert left(agreed=False) == [0] and left(agreed=False, lean=1) == [1]            # (a lean alone is another file's rating: one stays)
+    assert left(agreed=False) == [0] and left(agreed=False, lean=1) == [0]            # (a lean alone is another file's rating: the one you agreed to stays)
     assert left(level="fine") == [0] and left(lean=-1) == [0]
 
 
