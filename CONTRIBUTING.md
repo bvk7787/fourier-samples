@@ -88,7 +88,8 @@ with `--update` and says in the pull request what moved and why.
 **The sorting test.** `tests/test_decisions.py` runs the real routing and selection on thousands of
 invented sounds and compares where each one goes, and why, with `tests/data/decisions/expected.tsv`. A rule
 change regenerates it with `python tests/test_decisions.py --update`; the file's diff is the record,
-and the pull request gives a reason for each group that moved.
+and the pull request gives a reason for each group that moved. It tests sorting, not which candidates are
+picked: its docstring lists what it can't see.
 
 **The harness.** The golden can't show how a rule plays on a real library, so a curation change
 also runs `scripts/golden_harness.py --reference <releases/vN>` on the maintainer's library. It

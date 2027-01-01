@@ -1,12 +1,16 @@
-"""No sound goes to another category, or for another reason, unless the pull request says so.
+"""The sorting test: no sound goes to another category, or for another reason, unless the pull request says so.
 
     python tests/test_decisions.py            what moved against tests/data/decisions/expected.tsv
     python tests/test_decisions.py --update   writes the new answer there; its diff is the record
 
-It runs Fourier's own routing and selection over thousands of invented sounds and stops each category once its files
-are picked, before folder names and audio. Everything is drawn by hash, and what a learned model or an audio file
-would say is given, so every machine gets the same answer. The words are typed here, not read from the rules, so
-that a word dropped from a rule still has its case.
+It runs Fourier's own routing and selection over thousands of invented sounds and records the category and band each
+one goes to, the rule that decided, what refused it, and whether a pick of the last build lost its place. Everything is
+drawn by hash, and what a learned model or an audio file would say is given, so every machine gets the same answer. The
+words are typed here, not read from the rules, so that a word dropped from a rule still has its case.
+
+It tests sorting, not picking. It can't see which of a category's candidates are picked, folders, names, a pack's limit
+(but for the one pack of loops in _rated_loops), copies across categories, what a changed budget does, or anything that
+needs the audio itself. scripts/golden_harness.py shows those on a real library.
 """
 from __future__ import annotations
 
@@ -264,6 +268,8 @@ def _edges(L):
         L.add(f"{pick(PACKS, word)}/Hats/Band {word} {int(secs * 100)}.wav", "hat", secs=secs, blur=0.2, sure=True)
     for folder, cls, kind in itertools.product(("Percussion", "Foley", "Metal", "Drum Hits"), ("Loop", "OneShot"), ("lead", "bass")):      # a drum's folder, a tone's vote
         L.add(f"{PACKS[4]}/{folder}/Vqx {cls} {kind}.wav", kind, tags=[], cls=[cls], secs=1.0, blur=0.2)
+    for folder, secs in itertools.product(("Open Hats", "Closed Hats", "Pedal Hats"), (0.2, 0.9)):     # a hat only its folder names
+        L.add(f"{PACKS[5]}/{folder}/{pick(JUNK, folder, secs)} {int(secs * 10)}{len(folder)}.wav", "hat", secs=secs, blur=0.2, sure=True)
     for extra, kind in itertools.product(("Previews", "Demos", "Impulse Responses", "Construction Kit"), ("kick", "lead", "pad", "piano")):
         L.add(f"{PACKS[0]}/{extra}/Vqx {KINDS[kind][0][0]}.wav", kind)
 
@@ -334,6 +340,15 @@ def _loops(L):
         L.add(f"{PACKS[i % 8]}/Wavetables/Drumkit/{pick(JUNK, 'wk', i)} Kick {i}.wav", "kick", secs=(0.006, 0.02, 0.3)[i % 3])
 
 
+def _rated_loops(L):
+    """Enough rated drum loops for the ratings to have a say (taste.MIN_RATED), and a pack with more loops than its limit."""
+    for i in range(112):
+        big = i >= 64
+        L.add(f"{'Zorblax/One' if big else PACKS[i % 8]}/Drum Loops/Taste Break {i} 120bpm.wav", "kick", son=None, cls=["Loop"], tags=["Drum Loop"], secs=8.0, heard="drum break",
+              blur=0.5, tempo_bpm=120.0, bpm=120.0, bpm_reliable=1, harmonicity=0.2, n_events=16, onset_rate_hz=5.0,
+              said=None if big else dict(stars=(3, 3, 2, 1)[i // 8 % 4], category="DRUMLOOPS", rated_at="2026-01-01T00:00:00+00:00"))
+
+
 def _house(L):
     """What overlay.yaml's library rules and the ratings act on. Each rated sound has one that sounds like it, rated a 3 too beside a 3 or a 4."""
     for kind, k in KINDS.items():
@@ -373,7 +388,7 @@ def _twins(L):
 
 def library():
     L = Library()
-    for part in (_plain, _contested, _words, _pairs, _edges, _hears, _crowds, _loops, _house, _twins):
+    for part in (_plain, _contested, _words, _pairs, _edges, _hears, _crowds, _loops, _rated_loops, _house, _twins):
         part(L)
     return L
 
@@ -468,13 +483,14 @@ def decide(sounds, emb, embed, ratings, previous, measured, same_recording, give
     copies._same_recording = digest.same_audio = lambda a, b: same_recording(a[len(LIB) + 1:], b[len(LIB) + 1:])
     if given_ear:
         import sklearn.cluster
-        from fourier.packs.curate import ear as E
+        from fourier.packs.curate import ear as E, taste
         sklearn.cluster.KMeans = Spread
+        taste.model_test = lambda *a: (0.0, 0)      # (what he likes by sound: the model sits out)
         drums, tones = sorted(E.DRUMS), sorted(E.TONES)
         heard = E.Ear(given_ear(0, drums), drums, given_ear(1, tones), tones)
         C.hear = lambda *a, **k: heard
 
-    routes, seen, picked, select = {}, {}, {}, C._select_records
+    routes, seen, picked, over, select = {}, {}, {}, {}, C._select_records
     homes, support, votes = H.compute_homes(s, emb, {i: i - 1 for i in ids.values()}, lambda *a: None, routes=routes)
 
     def spy(rows, *a, **k):
@@ -487,6 +503,7 @@ def decide(sounds, emb, embed, ratings, previous, measured, same_recording, give
 
     def chosen(b):
         picked[cat] = {b.rec[i]["path"] for c in b.clusters for i in c["_pick"]}
+        over[cat] = set(b.why.get("pack_capped") or ())
         raise _Chosen
     C._select_records, C._name_folders = spy, chosen
     for cat in CATEGORIES:
@@ -502,6 +519,8 @@ def decide(sounds, emb, embed, ratings, previous, measured, same_recording, give
             said = [r for r, them in why.items() if i in them and not r.startswith("_")]
             if i not in pool and c == own:
                 out += said or ["no_reason" if i in offered else "never_offered"]
+            elif i in pool and i in over.get(c, ()):
+                out.append(f"{c}:pack_capped")
             elif i in pool and (c, f"{LIB}/{rel}") in last and f"{LIB}/{rel}" not in picked.get(c, ()):
                 out.append(f"{c}:lost_its_place")
             elif i not in pool and CATEGORIES[c]["kind"] not in ("oneshot", "loop"):    # (these choose by name, whatever its home)

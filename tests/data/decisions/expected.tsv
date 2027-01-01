@@ -284,6 +284,14 @@ Acme/One/Drum Loops/Limit Break 24.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS
 Acme/One/Drum Loops/Limit Break 8.wav	DRUMLOOPS/full/148	votes>DRUMLOOPS	
 Acme/One/Drum Loops/Said None Break 0 120bpm.wav	-	votes>DRUMLOOPS	gated_out
 Acme/One/Drum Loops/Said held Break 0 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Acme/One/Drum Loops/Taste Break 0 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Acme/One/Drum Loops/Taste Break 16 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Acme/One/Drum Loops/Taste Break 24 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Acme/One/Drum Loops/Taste Break 32 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Acme/One/Drum Loops/Taste Break 40 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Acme/One/Drum Loops/Taste Break 48 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Acme/One/Drum Loops/Taste Break 56 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Acme/One/Drum Loops/Taste Break 8 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
 Acme/One/Drum/Drovo 49.wav	-	perc_source>PERC	sounds_like
 Acme/One/Drum/Plim 8.wav	DRUMLOOPS/full/160	votes>DRUMLOOPS	
 Acme/One/Drums/Drovo303.wav	-	fx_drum_leak>None family	
@@ -1141,6 +1149,14 @@ Drovo/One/Drum Hits/Zorbl Noise C3 130.wav	FX/noise	votes>FX
 Drovo/One/Drum Loops/Limit Break 14.wav	DRUMLOOPS/full/179	votes>DRUMLOOPS	
 Drovo/One/Drum Loops/Limit Break 22.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
 Drovo/One/Drum Loops/Limit Break 6.wav	-	votes>DRUMLOOPS	duration
+Drovo/One/Drum Loops/Taste Break 14 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Drovo/One/Drum Loops/Taste Break 22 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Drovo/One/Drum Loops/Taste Break 30 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Drovo/One/Drum Loops/Taste Break 38 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Drovo/One/Drum Loops/Taste Break 46 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Drovo/One/Drum Loops/Taste Break 54 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Drovo/One/Drum Loops/Taste Break 6 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Drovo/One/Drum Loops/Taste Break 62 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
 Drovo/One/Drum Percussion/Qzv 44.wav	-	folder_named>PERC	sounds_like
 Drovo/One/Drums/DrovoCrashingBass.wav	-	fx_drum_leak>None family	
 Drovo/One/Drums/DrovoCymb.wav	-	fx_drum_leak>None family	
@@ -1931,6 +1947,8 @@ Fenk/One/Claps/Vqx Clap C3 15.wav	-	drum_name>CLAPS	sounds_like
 Fenk/One/Claps/Zorbl Handclap 05.wav	CLAPS	drum_name>CLAPS	
 Fenk/One/Claptrap/Other Oskit 56.wav	-	keys>None	
 Fenk/One/Clav/Vqx 16.wav	-	keys>None	
+Fenk/One/Closed Hats/Drovo 911.wav	HATS/closed	votes>HATS	
+Fenk/One/Closed Hats/Yarn 211.wav	HATS/closed	votes>HATS	
 Fenk/One/Conga/Oskit 5.wav	DRUMLOOPS/full/160	votes>DRUMLOOPS	
 Fenk/One/Cymbal/Drovo 64.wav	-	folder_named>CYMBALS	sounds_like
 Fenk/One/Cymbals/Beside 3 Crash 1.wav	-	drum_name>CYMBALS	twins
@@ -1955,6 +1973,14 @@ Fenk/One/Drum Hits/Vqx Pizzicato 063.wav	-	acoustic>ACOUSTIC	chain_gated
 Fenk/One/Drum Loops/Limit Break 13.wav	DRUMLOOPS/full/111	votes>DRUMLOOPS	
 Fenk/One/Drum Loops/Limit Break 21.wav	-	votes>DRUMLOOPS	too_harmonic
 Fenk/One/Drum Loops/Limit Break 5.wav	-	votes>DRUMLOOPS	duration
+Fenk/One/Drum Loops/Taste Break 13 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Fenk/One/Drum Loops/Taste Break 21 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Fenk/One/Drum Loops/Taste Break 29 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Fenk/One/Drum Loops/Taste Break 37 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Fenk/One/Drum Loops/Taste Break 45 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Fenk/One/Drum Loops/Taste Break 5 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Fenk/One/Drum Loops/Taste Break 53 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Fenk/One/Drum Loops/Taste Break 61 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
 Fenk/One/Drum Synth/Yarn 77.wav	-	votes>SYNTH family	sounds_like
 Fenk/One/Drums/DrovoAtmos.wav	FX/misc	votes>FX family	
 Fenk/One/Drums/DrovoCymbal.wav	-	fx_drum_leak>None family	
@@ -2220,6 +2246,8 @@ Fenk/One/One Shots/Zorbl Piano 3.wav	-	keys>None	PIANO:sounds_like
 Fenk/One/One Shots/Zorbl Psi 3.wav	-	votes>SYNTH	sounds_like
 Fenk/One/One Shots/Zorbl Supersaw 3.wav	-	votes>SYNTH	sounds_like
 Fenk/One/One Shots/Zorbl Washboard 3.wav	-	votes>SYNTH	sounds_like
+Fenk/One/Open Hats/Fenk 29.wav	HATS/open	votes>HATS	
+Fenk/One/Open Hats/Qzv 99.wav	HATS/open	votes>HATS	
 Fenk/One/Orch/Vqx 18.wav	-	votes>SYNTH clap	sounds_like
 Fenk/One/Organ/Drovo heard 024.wav	-	votes>SYNTH	PIANO:sounds_like static
 Fenk/One/Organ/Fenk heard 036.wav	SYNTH	votes>SYNTH	PIANO:sounds_like
@@ -2243,6 +2271,8 @@ Fenk/One/Pads/Said good Pad 1.wav	PADS	votes>PADS
 Fenk/One/Pads/Said held Pad 1.wav	PADS	votes>PADS	
 Fenk/One/Pads/Said keep Pad 1.wav	PADS	votes>PADS	
 Fenk/One/Pads/Said misfiled Pad 1.wav	-	misfiled>None	
+Fenk/One/Pedal Hats/Oskit 210.wav	HATS/closed	votes>HATS	
+Fenk/One/Pedal Hats/Vqx 910.wav	HATS/closed	votes>HATS	
 Fenk/One/Percussion FX/Plim 53.wav	-	votes>SYNTH family	folder_says
 Fenk/One/Percussion/Beside 3 Conga 0.wav	PERC	drum_name>PERC	
 Fenk/One/Percussion/Beside held Conga 1.wav	-	drum_name>PERC	twins
@@ -2630,12 +2660,12 @@ House Few/One/Blips/Tulo Blip.wav	BLIPS	votes>BLIPS
 House Few/One/Claps/Zorbl Clap.wav	-	drum_name>CLAPS	sounds_like
 House Few/One/Cymbals/Drovo Crash.wav	-	drum_name>CYMBALS	less_sure
 House Few/One/Hats/Fenk Hat.wav	HATS/closed	drum_name>HATS	
-House Few/One/Kicks/Oskit Kick.wav	KICKS	drum_name>KICKS	
+House Few/One/Kicks/Oskit Kick.wav	-	drum_name>KICKS	pack_most
 House Few/One/Leads/Mirel Lead.wav	-	votes>SYNTH	pack_most
-House Few/One/Pads/Mirel Pad.wav	PADS	votes>PADS	
+House Few/One/Pads/Mirel Pad.wav	-	votes>PADS	pack_most
 House Few/One/Percussion/Yarn Conga.wav	PERC	drum_name>PERC	
 House Few/One/Piano/Oskit Piano.wav	-	keys>None	PIANO:pack_most
-House Few/One/Risers/Zorbl Riser.wav	FX/riser	votes>FX	
+House Few/One/Risers/Zorbl Riser.wav	-	votes>FX	pack_most
 House Few/One/Snares/Yarn Snare.wav	SNARES/snare	drum_name>SNARES	
 House Few/One/Stabs/Drovo Stab.wav	-	stab>STABS	pack_most
 House Few/One/Toms/Vqx Tom.wav	-	drum_name>TOMS	pack_most
@@ -2843,6 +2873,14 @@ Northwind/One/Drum Loops/Limit Break 17.wav	DRUMLOOPS/full/100	votes>DRUMLOOPS
 Northwind/One/Drum Loops/Limit Break 9.wav	DRUMLOOPS/full/152	votes>DRUMLOOPS	
 Northwind/One/Drum Loops/Said None Break 1 120bpm.wav	-	votes>DRUMLOOPS	gated_out
 Northwind/One/Drum Loops/Said held Break 1 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Northwind/One/Drum Loops/Taste Break 1 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Northwind/One/Drum Loops/Taste Break 17 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Northwind/One/Drum Loops/Taste Break 25 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Northwind/One/Drum Loops/Taste Break 33 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Northwind/One/Drum Loops/Taste Break 41 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Northwind/One/Drum Loops/Taste Break 49 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Northwind/One/Drum Loops/Taste Break 57 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Northwind/One/Drum Loops/Taste Break 9 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
 Northwind/One/Drums/DrovoGuitar.wav	ACOUSTIC/plucked	acoustic>ACOUSTIC	
 Northwind/One/Drums/DrovoHammer.wav	-	votes>FX family	sounds_like
 Northwind/One/Drums/DrovoOneShot.wav	-	votes>FX family	sounds_like
@@ -3726,6 +3764,14 @@ Oskit/One/Drum Hits/Tulo Build Up Vqx 061.wav	FX/riser	votes>FX
 Oskit/One/Drum Loops/Limit Break 15.wav	DRUMLOOPS/full/90	votes>DRUMLOOPS	
 Oskit/One/Drum Loops/Limit Break 23.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
 Oskit/One/Drum Loops/Limit Break 7.wav	DRUMLOOPS/full/122	votes>DRUMLOOPS	
+Oskit/One/Drum Loops/Taste Break 15 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Oskit/One/Drum Loops/Taste Break 23 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Oskit/One/Drum Loops/Taste Break 31 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Oskit/One/Drum Loops/Taste Break 39 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Oskit/One/Drum Loops/Taste Break 47 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Oskit/One/Drum Loops/Taste Break 55 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Oskit/One/Drum Loops/Taste Break 63 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Oskit/One/Drum Loops/Taste Break 7 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
 Oskit/One/Drum Vocal/Mirel 69.wav	-	folder_named>VOX	sounds_like
 Oskit/One/Drums/Drovo Snap C3 110.wav	-	drum_name>CLAPS	sounds_like
 Oskit/One/Drums/DrovoBackSpin.wav	-	scratch>FX family	sounds_like
@@ -4464,6 +4510,14 @@ Plim/One/Drum Hits/Vqx OneShot lead.wav	-	votes>SYNTH	sounds_like
 Plim/One/Drum Loops/Limit Break 12.wav	DRUMLOOPS/full/109	votes>DRUMLOOPS	
 Plim/One/Drum Loops/Limit Break 20.wav	-	votes>DRUMLOOPS	too_harmonic
 Plim/One/Drum Loops/Limit Break 4.wav	-	votes>DRUMLOOPS	duration
+Plim/One/Drum Loops/Taste Break 12 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Plim/One/Drum Loops/Taste Break 20 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Plim/One/Drum Loops/Taste Break 28 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Plim/One/Drum Loops/Taste Break 36 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Plim/One/Drum Loops/Taste Break 4 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Plim/One/Drum Loops/Taste Break 44 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Plim/One/Drum Loops/Taste Break 52 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Plim/One/Drum Loops/Taste Break 60 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
 Plim/One/Drum Piano/Mirel 20.wav	SYNTH	votes>SYNTH	
 Plim/One/Drums/DrovoBlipvert.wav	-	votes>FX family	sounds_like
 Plim/One/Drums/DrovoGong.wav	-	fx_drum_leak>None family	
@@ -5259,6 +5313,14 @@ Qzv Works/One/Drum Loops/Limit Break 19.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS
 Qzv Works/One/Drum Loops/Limit Break 3.wav	-	votes>DRUMLOOPS	duration
 Qzv Works/One/Drum Loops/Said None Break 3 120bpm.wav	-	votes>DRUMLOOPS	gated_out
 Qzv Works/One/Drum Loops/Said held Break 3 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Qzv Works/One/Drum Loops/Taste Break 11 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Qzv Works/One/Drum Loops/Taste Break 19 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Qzv Works/One/Drum Loops/Taste Break 27 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Qzv Works/One/Drum Loops/Taste Break 3 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Qzv Works/One/Drum Loops/Taste Break 35 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Qzv Works/One/Drum Loops/Taste Break 43 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Qzv Works/One/Drum Loops/Taste Break 51 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Qzv Works/One/Drum Loops/Taste Break 59 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
 Qzv Works/One/Drum Loops/Vqx 45.wav	-	votes>SYNTH	loop_folder
 Qzv Works/One/Drums/DrovoBalalaika.wav	ACOUSTIC/plucked	acoustic>ACOUSTIC	
 Qzv Works/One/Drums/DrovoBrass.wav	-	acoustic>ACOUSTIC	sounds_like
@@ -6150,6 +6212,14 @@ Zorbl/One/Drum Loops/Limit Break 18.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS
 Zorbl/One/Drum Loops/Limit Break 2.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
 Zorbl/One/Drum Loops/Said None Break 2 120bpm.wav	-	votes>DRUMLOOPS	gated_out
 Zorbl/One/Drum Loops/Said held Break 2 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Zorbl/One/Drum Loops/Taste Break 10 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Zorbl/One/Drum Loops/Taste Break 18 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Zorbl/One/Drum Loops/Taste Break 2 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Zorbl/One/Drum Loops/Taste Break 26 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Zorbl/One/Drum Loops/Taste Break 34 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Zorbl/One/Drum Loops/Taste Break 42 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Zorbl/One/Drum Loops/Taste Break 50 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Zorbl/One/Drum Loops/Taste Break 58 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
 Zorbl/One/Drums/Drovo Uplifter 7 066.wav	-	votes>FX	sounds_like
 Zorbl/One/Drums/DrovoAhVox.wav	-	fx_drum_leak>None family	
 Zorbl/One/Drums/DrovoBouzouki.wav	ACOUSTIC/plucked	acoustic>ACOUSTIC	
@@ -6809,6 +6879,54 @@ Zorblax/One/Bass/Yarn Bass 001.wav	SUB	votes>SUB
 Zorblax/One/Bass/Yarn Bass 002.wav	SUB	votes>SUB	SUB:lost_its_place
 Zorblax/One/Bass/Yarn Bass 004.wav	SUB	votes>SUB	
 Zorblax/One/Bass/Yarn Bass 016.wav	SUB	votes>SUB	
+Zorblax/One/Drum Loops/Taste Break 100 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	DRUMLOOPS:pack_capped
+Zorblax/One/Drum Loops/Taste Break 101 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Zorblax/One/Drum Loops/Taste Break 102 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Zorblax/One/Drum Loops/Taste Break 103 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Zorblax/One/Drum Loops/Taste Break 104 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	DRUMLOOPS:pack_capped
+Zorblax/One/Drum Loops/Taste Break 105 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Zorblax/One/Drum Loops/Taste Break 106 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Zorblax/One/Drum Loops/Taste Break 107 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Zorblax/One/Drum Loops/Taste Break 108 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Zorblax/One/Drum Loops/Taste Break 109 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Zorblax/One/Drum Loops/Taste Break 110 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Zorblax/One/Drum Loops/Taste Break 111 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Zorblax/One/Drum Loops/Taste Break 64 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Zorblax/One/Drum Loops/Taste Break 65 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Zorblax/One/Drum Loops/Taste Break 66 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Zorblax/One/Drum Loops/Taste Break 67 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Zorblax/One/Drum Loops/Taste Break 68 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Zorblax/One/Drum Loops/Taste Break 69 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Zorblax/One/Drum Loops/Taste Break 70 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	DRUMLOOPS:pack_capped
+Zorblax/One/Drum Loops/Taste Break 71 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Zorblax/One/Drum Loops/Taste Break 72 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Zorblax/One/Drum Loops/Taste Break 73 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Zorblax/One/Drum Loops/Taste Break 74 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Zorblax/One/Drum Loops/Taste Break 75 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	DRUMLOOPS:pack_capped
+Zorblax/One/Drum Loops/Taste Break 76 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Zorblax/One/Drum Loops/Taste Break 77 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	DRUMLOOPS:pack_capped
+Zorblax/One/Drum Loops/Taste Break 78 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Zorblax/One/Drum Loops/Taste Break 79 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Zorblax/One/Drum Loops/Taste Break 80 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Zorblax/One/Drum Loops/Taste Break 81 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Zorblax/One/Drum Loops/Taste Break 82 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Zorblax/One/Drum Loops/Taste Break 83 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Zorblax/One/Drum Loops/Taste Break 84 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Zorblax/One/Drum Loops/Taste Break 85 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Zorblax/One/Drum Loops/Taste Break 86 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Zorblax/One/Drum Loops/Taste Break 87 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Zorblax/One/Drum Loops/Taste Break 88 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Zorblax/One/Drum Loops/Taste Break 89 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Zorblax/One/Drum Loops/Taste Break 90 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	DRUMLOOPS:pack_capped
+Zorblax/One/Drum Loops/Taste Break 91 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Zorblax/One/Drum Loops/Taste Break 92 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Zorblax/One/Drum Loops/Taste Break 93 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	DRUMLOOPS:pack_capped
+Zorblax/One/Drum Loops/Taste Break 94 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Zorblax/One/Drum Loops/Taste Break 95 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Zorblax/One/Drum Loops/Taste Break 96 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Zorblax/One/Drum Loops/Taste Break 97 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	DRUMLOOPS:pack_capped
+Zorblax/One/Drum Loops/Taste Break 98 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
+Zorblax/One/Drum Loops/Taste Break 99 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
 Zorblax/One/Hats/Drovo Hat 018.wav	HATS/closed	drum_name>HATS	
 Zorblax/One/Hats/Fenk Hat 003.wav	HATS/closed	drum_name>HATS	
 Zorblax/One/Hats/Fenk Hat 016.wav	HATS/closed	drum_name>HATS	
