@@ -18,7 +18,7 @@ from rich import box
 from rich.console import JustifyMethod
 from rich.table import Table
 
-from ._app import console, main, say_plain, tools
+from ._app import answers_in, console, main, say_plain, tools
 from ..places import master_dir as _master_dir
 from ..guards import CloudOnlySources, rmtree_own, unwritable
 
@@ -136,6 +136,8 @@ def _build(ctx, category, out_dir, do_all, rebuild_index,
     b = _Build(ctx, out_dir, cats, rebuild_index, jobs, resume)
     from ._app import stop_note
     stop_note(f"Nothing in {out_dir} changed.")      # until curation says more
+    from ..packs.ratings import not_after_going_back
+    not_after_going_back()
     _check_library(b, do_all)
     _scan_library(b, no_scan)
     _start_build(b)
@@ -252,9 +254,15 @@ def _start_build(b: _Build) -> None:
 
 
 def _harvest_ratings(b: _Build) -> None:
-    """Harvests Live's ratings from the masters a rebuild replaces (a failed harvest stops
-    the build), rekeys ratings to files the library moved, and warns of keeps that are gone."""
+    """Works the ratings out from the answer log. Without one, harvests Live's ratings from the
+    masters a rebuild replaces (a failed harvest stops the build) and rekeys ratings to files the
+    library moved. Then it warns of keeps that are gone."""
+    from ..packs import answers
     from ..packs.ratings import harvest, live_master_dir, rekey_by_hash
+    if answers.on():
+        answers_in(always=True)
+        _warn_gone_keeps()
+        return
     out_dir = b.out_dir
     # harvest Ableton "Fourier|..." ratings BEFORE a rebuild replaces the folders holding
     # them (Live keeps the tags in XMP sidecars inside the master): the master being
@@ -285,6 +293,7 @@ def _curate_next(b: _Build) -> None:
     or between categories, or when no category had enough samples."""
     from ._app import stop_note
     from ..packs.progress import Progress, fingerprint, resumable
+    from ..packs.state import as_unreadable
     out_dir, cats, rebuild_index, jobs, resume = b.out_dir, b.cats, b.rebuild_index, b.jobs, b.resume
     build_dir = out_dir.rstrip("/") + ".next"
     opts: dict = {}
@@ -321,7 +330,7 @@ def _curate_next(b: _Build) -> None:
     except SystemExit:
         raise
     except Exception as e:      # before or between categories: nothing a resume needs, or a resume
-        _stop_partial(build_dir, out_dir, f"build stopped: {e}")
+        _stop_partial(build_dir, out_dir, f"build stopped: {as_unreadable(e)}")
     if empty:
         console.print(f"[yellow]{len(empty)} categor{'y' if len(empty) == 1 else 'ies'} left empty: "
                       f"the library has too few samples for them ({', '.join(sorted(empty))}).[/yellow]")
@@ -367,6 +376,7 @@ def _swap_next(b: _Build) -> None:
     the master (the old one kept as <out>.prev), archives the build and prunes the audio cache."""
     from ._app import stop_note
     from ..packs.builddiff import archive_build
+    from ..packs import answers
     from ..packs.ratings import harvest
     out_dir, build_dir = b.out_dir, b.build_dir
     # ratings and tags made in Live while this build ran are in the old master's sidecars:
@@ -374,7 +384,8 @@ def _swap_next(b: _Build) -> None:
     if os.path.exists(os.path.join(out_dir, "manifest.json")):
         try:
             from ..packs.ratings import apply_tags, live_tags, restore_live_tags, writes_sidecars
-            harvest(out_dir, log=lambda m: console.print(m, markup=False, highlight=False))
+            if not answers.on():
+                harvest(out_dir, log=lambda m: console.print(m, markup=False, highlight=False))
             # the swap replaces the master's sidecars: the user's own tags go into the new ones
             restore_live_tags(live_tags(out_dir, log=say_plain), build_dir, log=say_plain)
             if writes_sidecars(build_dir, out_dir):
@@ -461,6 +472,7 @@ def _build_serial(cats, done, build_dir, progress, failed, empty, rebuild_index,
     category too few samples could fill is named in empty; one that fails, in failed."""
     from ..packs.curate import (TooFewSamples, _dedupe_across, build_taxonomy,
                                 merge_manifest)
+    from ..packs.state import Unreadable, as_unreadable
     res = []
     with session_scope() as session:
         for cat in cats:
@@ -480,6 +492,8 @@ def _build_serial(cats, done, build_dir, progress, failed, empty, rebuild_index,
                 console.print(f"{e}: left empty", style="yellow", markup=False, highlight=False)
                 empty.append(cat)
             except Exception as e:
+                if isinstance(as_unreadable(e), Unreadable):    # (every category would say it)
+                    raise
                 console.print(str(e) if str(e).startswith(cat) else f"{cat}: {e}", style="red",
                               markup=False, highlight=False)
                 failed.append(cat)
@@ -797,6 +811,7 @@ def why(query, master_dir, rules, limit, detail):
     """
     from ._app import read_only_config
     read_only_config()
+    answers_in()
     from ..packs.ratings import live_master_dir
     from ..packs.why import explain, format_why, precedence_table
     if rules or not query:
@@ -872,6 +887,7 @@ def diff(old, new, record, summary, decisions, out_path, most_back):
         raise click.UsageError("--record or --summary, not both")
     if (decisions or out_path or most_back is not None) and not record:
         raise click.UsageError("--decisions, --out and --most-back go with --record")
+    answers_in()
     if record or summary:
         raise SystemExit(_change_record(load_manifest(old), load_manifest(new), new, summary, decisions, out_path, most_back))
     console.print(format_diff(diff_manifests(load_manifest(old), load_manifest(new))),
@@ -1047,6 +1063,7 @@ def verify(master_dir, renders, keep, no_audio, no_db, quick, detail):
     from ..packs.ratings import live_master_dir
     master_dir = master_dir or live_master_dir() or _master_dir()
     _need_master(master_dir)
+    answers_in()
     if not _run_verify(master_dir, renders, audio=not no_audio, use_db=not no_db, keep=keep, detail=detail,
                        quick=quick):
         raise SystemExit(1)
@@ -1064,6 +1081,7 @@ def _post_build_ratings(master_dir, live_dir=None, kept=None):
     except Exception as e:
         say_plain(f"sets skipped: {e}", style="yellow")
     try:
+        from ..packs import answers
         from ..packs.ratings import apply_tags, let_go_live_tags, mark_clear, restore_live_tags, writes_sidecars
         from ..packs.review import stamps
         if kept is not None:
@@ -1071,7 +1089,7 @@ def _post_build_ratings(master_dir, live_dir=None, kept=None):
             let_go_live_tags(master_dir)        # in place: the snapshot held meanwhile goes
         if writes_sidecars(master_dir, live_dir):
             apply_tags(master_dir, log=say_plain)
-        else:
+        elif not answers.on():
             mark_clear(stamps(master_dir))      # no sidecar in it, so no tag from before an unpin
     except Exception as e:
         say_plain(f"ratings write-back skipped: {e}", style="yellow")
@@ -1492,6 +1510,9 @@ def _print_scorecard(master_dir, always=False):
             for line in format_scorecard(sc, prev):
                 console.print(line, markup=False, highlight=False)
     except Exception as e:
+        from ..packs.state import Unreadable
+        if always and isinstance(e, Unreadable):    # (`review score` is about nothing else)
+            raise
         say_plain(f"scorecard skipped: {e}", style="yellow")
 
 

@@ -48,6 +48,7 @@ class Master:
         self.pending = ratings.pending_keeps(self.man.get("generated"), store_path, picked)
         self.drops = ratings.drop_set(store_path)
         self.misfiled = ratings.misfiled_map(store_path)
+        self.moved_out = ratings.moved_out(store_path)
         self.session = session
         self.loops = loop_categories()
         # {source path: (file hash, frames)} from the database, or None without one
@@ -187,7 +188,7 @@ def check_ratings(m: Master):
             or (not m.kept(c, e) and (m.rows or {}).get(e["src"], (None,))[0] in dropped)]
     yield judged("no Drop in the master", leak)
     yield judged("no Misfiled file in the category it was rated out of",
-                 [f"{c}/{e['out']}" for c, e in m.entries if m.misfiled.get(e["src"]) == c and not m.kept(c, e)])
+                 [f"{c}/{e['out']}" for c, e in m.entries if (m.misfiled.get(e["src"]) == c or c in m.moved_out.get(e["src"], ())) and not m.kept(c, e)])
     held = {(e["src"], c) for c, e in m.entries}
     lost = {p: c for p, c in m.pins.items() if (p, c) not in held}
     # (a Keep given since this build on a sound it left out waits for the next one)

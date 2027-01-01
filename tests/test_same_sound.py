@@ -156,14 +156,17 @@ def _give(lib, answers, on, categories):
 
 
 def _log(lib, answers, on, categories):
-    """The store the answer log works out from these answers (answers.replay), a line each."""
+    """The store the answer log works out from these answers (answers.replay), a line each. "undo" takes back the line before it."""
     rows = []
     for n, (a, k, c) in enumerate(zip(answers, on, categories), 1):
+        if a == "undo":
+            rows.append(dict(id=str(n), n=n, t=DAY.format(1 + n), act="undo", on={}, undoes=str(n - 1), **{"is": {}}))
+            continue
         verdict, _, to = str(a).partition(">")
         stars = a if isinstance(a, int) else ratings.SCALE.get(verdict)
         what = dict(stars=stars, category=c, does=a_does(a)) if stars else dict(category="SNARES", **({"target": to} if to else {}))
         rows.append(dict(id=str(n), n=n, t=DAY.format(1 + n), act="rate" if stars else "misfiled", on=dict(sound=f"{k:0>16}", size=1, path=lib.paths[k]), **{"is": what}))
-    store: dict = {"ratings": {}, "taught": {}}
+    store: dict = {"ratings": {}, "taught": {}, "moved_out": {}}
     for path, entries in answers_.replay(rows)[0].items():
         for section in store.keys() & entries.keys():
             store[section][path] = entries[section]
@@ -195,6 +198,29 @@ def test_an_answer_on_a_copy_is_an_answer_on_the_pick_in_the_log_too(lib):
         _log(lib, said, on, heard)
         assert _outcome(lib) == want, (said, on, heard)
         assert {_outcome(lib, k)[1:3] for k in ("copy", "third")} == {want[1:3]}, (said, on, heard)
+
+
+def test_moves_and_undos_reach_the_copies_as_the_log_has_them(lib):
+    """What the sound was moved out of, and an answer an undo brings back, which is new to a build but keeps its place in the order."""
+    rng = np.random.default_rng(13)
+    kinds = ["keep", "good", "fine", "drop", "misfiled", "misfiled>PERC", "undo"]
+    shut = lambda k: ratings.moved_out().get(lib.paths[k], set())           # noqa: E731
+    for _ in range(400):
+        said = ["keep", *(kinds[i] for i in rng.integers(len(kinds), size=rng.integers(1, 7)))]
+        on = [("pick", "copy", "third")[i] for i in rng.integers(3, size=len(said))]
+        heard = [("SNARES", "SNARES", "FX")[i] for i in rng.integers(3, size=len(said))]
+        _log(lib, said, ["pick"] * len(said), ["SNARES"] * len(said))
+        want, out = _outcome(lib)[:5], shut("pick")
+        _log(lib, said, on, heard)
+        assert _outcome(lib)[:5] == want and shut("pick") == shut("copy") == shut("third") == out, (said, on, heard)
+        # the build after that, with none of it picked where the last word says it's wrong
+        if "undo" not in said and said[-1].startswith("misfiled"):
+            lib.built(SNARES=["other"])
+            assert not {"pick", "copy", "third"} & lib.pool().keys(), (said, on, heard)
+            lib.built(SNARES=["pick", "other"])
+    _log(lib, ["fine", "keep", "undo"], ["pick"] * 3, ["SNARES"] * 3)
+    back = ratings.load_store()["taught"][lib.paths["pick"]]
+    assert (back["n"], back["back"]) == (1, 3) and reach._knows() == 3
 
 
 @pytest.mark.acceptance("A27", "A29")

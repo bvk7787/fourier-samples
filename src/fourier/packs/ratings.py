@@ -68,8 +68,16 @@ LIVE_USER_XMP = "dc66a3fa-0fe1-5352-91cf-3ec237e9ee90.xmp"
 
 
 def default_store():
+    """The ratings: worked out from the answer log when this home has one (answers.py)."""
     from ..paths import home_path
-    return str(home_path("ratings.json"))
+    from . import answers
+    return answers.store_path() if answers.on() else str(home_path("ratings.json"))
+
+
+def _logged(store_path=None) -> bool:
+    """Whether this store is the one worked out from the answer log, which only a line in the log changes."""
+    from . import answers
+    return answers.on() and os.path.abspath(store_path or default_store()) == os.path.abspath(answers.store_path())
 
 
 def default_scorecards():
@@ -228,17 +236,34 @@ def tag_label(r):
 # ---------------------------------------------------------------------------
 # Store
 # ---------------------------------------------------------------------------
+def moved_note(text) -> dict:
+    """What to leave at a store's old path once the answer log has taken its place. load_store says text. A version from before
+    the log stops on it in every command that reads ratings, where it would read a damaged or missing store as none."""
+    return {"ratings": {"moved": text}, "taught": ["moved"], "held": ["moved"]}
+
+
 def load_store(path=None):
     """The ratings, or an empty store before the first. A file that can't be read is Unreadable."""
+    from . import answers
+    from .state import Unreadable, ratings_unreadable
     path = path or default_store()
     if os.path.exists(path):
         try:
             with open(path) as f:
                 store = json.load(f)
-            store.get("ratings", {}).items()
+            if isinstance(moved := (store.get("ratings") or {}).get("moved"), str):
+                raise Unreadable(moved)         # (a note at the old path, once the answer log took its place: it says where)
+            for sect in ("ratings", "colors", "auto_misfiled", "taught", "held", "unpinned", "moved_out"):
+                if not isinstance(store.get(sect, {}), dict):
+                    raise ValueError(f"its {sect} aren't a list of sounds")
+        except Unreadable:
+            raise
         except (OSError, ValueError, AttributeError) as e:
-            from .state import ratings_unreadable
             raise ratings_unreadable(path, e) from e
+    elif _logged(path):
+        raise Unreadable(f"{path} isn't there. `fourier review log` works it out from your answers.")
+    elif answers.lost(path):
+        raise Unreadable(f"your answers, {answers.log_path()}, are gone. Put a copy back with `fourier review log --restore`.")
     else:
         store = {"version": 1}
     store.setdefault("ratings", {})
@@ -247,16 +272,18 @@ def load_store(path=None):
     # categories renamed or folded since a rating was stored (BELLS / MALLETS -> ACOUSTIC,
     # ...): a Keep or a Misfiled keeps pointing at the same folder under its new name
     from .curate_config import RENAMED_CATEGORIES
+    from .rules import renamed_category
     for sect in ("ratings", "colors", "auto_misfiled", "taught"):
         for path, r in store.get(sect, {}).items():
             if not isinstance(r, dict):
                 continue
             new = None
             if r.get("category") in RENAMED_CATEGORIES:
-                new = _renamed_category(r["category"], path, r.get("verdict"))
+                new = renamed_category(r["category"], path, r.get("verdict"))
                 r["category"] = new
-            if r.get("other") in RENAMED_CATEGORIES:
-                r["other"] = RENAMED_CATEGORIES[r["other"]]
+            for k in ("other", "target"):
+                if r.get(k) in RENAMED_CATEGORIES:
+                    r[k] = renamed_category(r[k], path, "keep" if k == "target" else None)
             if isinstance(r.get("out"), str):
                 head, _, rest = r["out"].partition("/")
                 if head in RENAMED_CATEGORIES:
@@ -264,22 +291,11 @@ def load_store(path=None):
     return store
 
 
-def _renamed_category(category, path, verdict):
-    """Where a rating in a retired category now points. MALLETS was folded into ACOUSTIC
-    (acoustic tuned percussion) and SYNTH (synth mallets): a Keep on a synth or
-    drum-machine pack's patch (an FM "Marimba") follows it to SYNTH."""
-    from .curate_config import ORCH_PACK_EXCLUDE, RENAMED_CATEGORIES
-    new = RENAMED_CATEGORIES[category]
-    if category in ("MALLETS", "BELLS") and verdict == "keep":
-        from .rules import pack_of
-        pack = pack_of(None, path or "")
-        if ORCH_PACK_EXCLUDE.search(pack if pack != "?" else ""):
-            return "SYNTH"
-    return new
-
-
 def save_store(store, path=None):
     path = path or default_store()
+    if _logged(path):
+        from .answers import Stop
+        raise Stop([f"{path} is worked out from your answers, so nothing else writes it"])
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     tmp = path + ".tmp"
     with open(tmp, "w") as f:
@@ -287,6 +303,8 @@ def save_store(store, path=None):
     os.replace(tmp, path)
 
 
+# what a home with an answer log refuses: Live's tags, and following moved files (answers.Files does)
+LIVES = {"harvest", "apply_tags", "mark_clear", "rekey_by_hash"}
 # the stores whose lock this process holds (store_lock): a function holding it may call another
 _HELD: set = set()
 
@@ -333,6 +351,12 @@ def locks_store(fn):
 
     @functools.wraps(fn)
     def run(*args, **kwargs):
+        if _logged(sig.bind(*args, **kwargs).arguments.get("store_path")):
+            from . import answers
+            if fn.__name__ in LIVES:
+                raise answers.Stop([f"{fn.__name__}: ratings no longer come from Live or go back there, and the answer log follows "
+                                    f"moved files itself. Rate with the listening app or `fourier review rate`"])
+            answers.catch_up()              # (what it changes is what you've said until now)
         with store_lock(sig.bind(*args, **kwargs).arguments.get("store_path")):
             return fn(*args, **kwargs)
     return run
@@ -411,10 +435,24 @@ def mark_clear(stamps, store_path=None) -> None:
         save_store(store, store_path)
 
 
+def not_after_going_back() -> None:
+    """Stops what would read Live's tags in a home that had the answer log and went back to ratings.json: no tag was
+    written while the log counted, so they'd undo the newer ratings."""
+    from ..paths import home_path
+    from .answers import on
+    from .state import Unreadable
+    away = sorted(home_path().glob("answers.off-*"))
+    if away and not on():
+        raise Unreadable(f"you went back from the answer log ({away[-1]}), and this would read Live's older tags over your newer "
+                         "ratings. Switch to the log again first. Nothing was changed.")
+
+
 @locks_store
 def harvest(master_dir=None, store_path=None, log=print):
     """Merge the master's Fourier|... tags and Collection colors into the store. A tag adds or
     changes a rating and never removes one."""
+    if store_path is None:
+        not_after_going_back()
     master_dir = master_dir or live_master_dir()
     if not master_dir or not os.path.exists(os.path.join(master_dir, "manifest.json")):
         log("ratings: no master with a manifest to harvest")
@@ -1081,10 +1119,7 @@ def _without_mirror_twins(m):
 def keep_pins(store_path=None, picked=None):
     """{source path: category} for every file rated Keep (incl. Favorites). Curation
     always selects these, in the category they were rated in. picked: same_sound.one_sound's."""
-    try:
-        R = _by_sound(store_path, picked)["ratings"]
-    except (OSError, ValueError):
-        return {}
+    R = _by_sound(store_path, picked)["ratings"]
     pins = {src: r["category"] for src, r in R.items() if r.get("verdict") == "keep"}
     # a Move-<CAT> pins the file in its target (and stays Misfiled where it was rated)
     pins.update({src: r["target"] for src, r in R.items()
@@ -1095,10 +1130,7 @@ def keep_pins(store_path=None, picked=None):
 def pending_keeps(generated, store_path=None, picked=None):
     """The sources rated Keep outside the master (library_ratings) since the build that made it
     (its manifest's `generated`): the next build adds them, and this master owes them nothing."""
-    try:
-        R = _by_sound(store_path, picked)["ratings"]
-    except (OSError, ValueError):
-        return set()
+    R = _by_sound(store_path, picked)["ratings"]
     return {src for src, r in R.items() if r.get("verdict") == "keep" and r.get("out", "") is None
             and generated and r.get("rated_in") == generated}
 
@@ -1196,6 +1228,9 @@ def _shown_at(master_dir, srcs) -> list:
 def rated_in_live(master_dir, src) -> bool:
     """Whether Live still rates this source, by a Fourier tag or as a Favorite on one of its copies: the
     next harvest would store that rating again."""
+    from . import answers
+    if answers.on():
+        return False
     items = read_folder_items(master_dir)
     return any(verdict_of(it["keywords"]) or FAVORITE_COLORS & set(it["colors"])
                for it in (items.get(rel) for rel in _shown_at(master_dir, {src})) if it)
@@ -1206,6 +1241,11 @@ def clear_ratings(master_dir, srcs, store_path=None) -> int:
     """Remove the stored ratings of these sources, and their Fourier|... tags from every copy in the
     master's sidecars (so a harvest doesn't bring them back). Returns how many were stored."""
     store = load_store(store_path)
+    if _logged(store_path):
+        from .answers import record
+        some = [src for src in srcs if src in store["ratings"] or src in store["taught"]]
+        record([("clear", src, {}, None) for src in some])
+        return len(some)
     n = sum(1 for src in srcs if [x for x in (store["ratings"].pop(src, None), (store.get("taught") or {}).pop(src, None)) if x])
     save_store(store, store_path)
     if master_dir and os.path.exists(os.path.join(master_dir, "manifest.json")):
@@ -1295,20 +1335,14 @@ def drop_set(store_path=None):
 
 def drop_categories(store_path=None):
     """{source path: the category it was rated Drop in}."""
-    try:
-        R = _by_sound(store_path)["ratings"]
-    except (OSError, ValueError):
-        return {}
+    R = _by_sound(store_path)["ratings"]
     return _without_mirror_twins({src: r.get("category") for src, r in R.items() if r.get("verdict") == "drop"})
 
 
 def levels(store_path=None):
     """{source path: "good" or "fine"} for the sounds rated 3 and 2: they never bring a file in or
     keep it out, they only order similar ones (curate/families.py _stable_pick)."""
-    try:
-        R = _by_sound(store_path)["ratings"]
-    except (OSError, ValueError):
-        return {}
+    R = _by_sound(store_path)["ratings"]
     return _without_mirror_twins({src: r["verdict"] for src, r in R.items() if r.get("verdict") in ("good", "fine")})
 
 
@@ -1316,10 +1350,7 @@ def stars_by_source(store_path=None) -> dict:
     """{source path: (4 to 1, the category it was rated in or None)} for every file rated Keep,
     3, 2 or Drop, and every one you only taught with (teach; a rating of the same file wins): what
     the builds learn from (curate/taste.py)."""
-    try:
-        store = load_store(store_path)
-    except (OSError, ValueError):
-        return {}
+    store = load_store(store_path)
     said = {src: (int(t["stars"]), t.get("category")) for src, t in store.get("taught", {}).items()
             if src not in store["ratings"]}
     said.update({src: (SCALE[r["verdict"]], r.get("category"))
@@ -1334,25 +1365,48 @@ def teach(heard, store_path=None) -> int:
     (stars_by_source) and break ties by them elsewhere (leans). No 4 is kept in and no 1 is left out."""
     store = load_store(store_path)
     T = store.setdefault("taught", {})
+    said: list = []
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
     for src, stars, category, *notes in heard:
         if stars not in SCALE.values():
             raise ValueError(f"{stars!r}: 4 to 1")
+        said.append(("rate", src, {"stars": stars, "category": category, "does": "teach", **({"notes": notes[0]} if notes and notes[0] else {})}, None))
         # (its hash stays, and its note until another replaces it)
         T[src] = {**{k: v for k, v in (T.get(src) or {}).items() if k in ("hash", "notes")},
                   "stars": stars, "category": category, "rated_at": now,
                   **({"notes": notes[0]} if notes and notes[0] else {})}
-    save_store(store, store_path)
+    _save(store, store_path, said)
     return len(heard)
+
+
+def _save(store, store_path, said) -> None:
+    """Save a changed store, or where there's an answer log add the answers that changed it: answers.record's said."""
+    if _logged(store_path):
+        from .answers import record
+        record(said)
+    else:
+        save_store(store, store_path)
+
+
+def _taught(src, t) -> tuple:
+    """What only teaches as the answer it is, for the log."""
+    is_ = {"does": "teach", "stars": t["stars"], "category": t.get("category"), "notes": t.get("notes") or ""}
+    return "rate", src, is_, {"taught": {"rated_at": t["rated_at"]}} if t.get("rated_at") else None, t.get("hash")
+
+
+def _as_said(src, r) -> tuple:
+    """A stored rating as the answer it is, for the log. A 3 or a 2 teaches there, as it does from the listening apps."""
+    is_ = {"category": r["category"], **{k: r[k] for k in ("target", "scope") if r.get(k)}}
+    if r.get("notes") is not None:
+        is_["notes"] = r["notes"]
+    book = {"ratings": {k: r.get(k) for k in ("family", "out", "master", "source", "via", "rated_in", "rated_at")}}
+    return ("misfiled", src, is_, book) if r["verdict"] == "misfiled" else ("rate", src, {**is_, "stars": SCALE[r["verdict"]]}, book)
 
 
 def rating_scopes(store_path=None):
     """{source path: "set"} for the Drop and Misfiled ratings given for the file's whole set
     (`fourier review rate ... --set`, a `scope` column of `set` in `review import`)."""
-    try:
-        R = load_store(store_path)["ratings"]
-    except (OSError, ValueError):
-        return {}
+    R = load_store(store_path)["ratings"]
     return {src: "set" for src, r in R.items() if r.get("scope") == "set" and r.get("verdict") in ("drop", "misfiled")}
 
 
@@ -1360,15 +1414,22 @@ def misfiled_map(store_path=None):
     """{source path: category} for every file rated Misfiled, plus automatic
     high-confidence detections the human has not rated. Curation never puts the file
     back in that category; compute_homes re-homes it to its next-best candidate."""
-    try:
-        store = _by_sound(store_path)
-    except (OSError, ValueError):
-        return {}
+    store = _by_sound(store_path)
     R = store["ratings"]
     m = {**store.get("misfiled", {}), **{src: r["category"] for src, r in R.items() if r.get("verdict") == "misfiled"}}
     # automatic detections (review.auto_misfile) apply unless a human rated the file
     m.update({src: c for src, c in _auto_misfiled(store).items() if src not in m})
     return _without_mirror_twins(m)
+
+
+def moved_out(store_path=None) -> dict:
+    """{source path, and its hash: the categories you said it doesn't belong in}, whatever you said of it elsewhere since.
+    It covers the sound itself, whichever copy; misfiled_map's latest rating covers its set too."""
+    out: dict = {}
+    for src, e in (_by_sound(store_path).get("moved_out") or {}).items():
+        for k in {src, e["hash"]} - {None}:
+            out.setdefault(k, set()).update(e["categories"])
+    return out
 
 
 def _auto_misfiled(store):
@@ -1384,10 +1445,7 @@ def _auto_misfiled(store):
 def auto_misfiled_srcs(store_path=None):
     """The sources misfiled_map holds by an automatic detection, not a rating: they cover their
     own recording and editions only, never their set (identity.Reach file_only)."""
-    try:
-        return set(_auto_misfiled(load_store(store_path)))
-    except (OSError, ValueError):
-        return set()
+    return set(_auto_misfiled(load_store(store_path)))
 
 
 # ---------------------------------------------------------------------------
@@ -1479,6 +1537,7 @@ def set_ratings(master_dir, rated, store_path=None, source="cli"):
     stamp = _manifest(master_dir).get("generated") or ""
     store = load_store(store_path)
     R = store["ratings"]
+    said: list = []
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
     for t, verdict, move_to, *more in rated:
         v = verdict_named(verdict)
@@ -1515,7 +1574,8 @@ def set_ratings(master_dir, rated, store_path=None, source="cli"):
         notes = ((more[1] if len(more) > 1 else None) or "").strip() or old.get("notes")
         if notes:
             R[t["src"]]["notes"] = notes
-    save_store(store, store_path)
+        said.append(_as_said(t["src"], {**R[t["src"]], "notes": ((more[1] if len(more) > 1 else None) or "").strip() or None}))     # (an older note goes on by itself)
+    _save(store, store_path, said)
     return len(rated)
 
 
@@ -1555,6 +1615,7 @@ def only_teach(store_path=None, dry_run=False) -> dict:
     store = load_store(store_path)
     R, T, n = store["ratings"], store.setdefault("taught", {}), dict(keep=0, good=0, fine=0, moves=0)
     U = store.setdefault("unpinned", {})
+    lines: list = []
 
     def unpinned(src, r, says):
         """Its tag, wherever Live still shows it, is old from here on (_forget_old_tags)."""
@@ -1563,6 +1624,9 @@ def only_teach(store_path=None, dry_run=False) -> dict:
     for src, r in sorted(R.items()):
         if r.get("target"):
             unpinned(src, r, f"misfiled>{r.pop('target')}")
+            lines.append((*_as_said(src, {**r, "notes": r.get("notes") or ""}), r.get("hash")))
+            if src in T:                    # (a misfiled is an answer in place of the older ones: what it was taught comes back)
+                lines.append(_taught(src, T[src]))
             n["moves"] += 1
         if r.get("verdict") in ("keep", "good", "fine"):
             n[r["verdict"]] += 1
@@ -1571,19 +1635,17 @@ def only_teach(store_path=None, dry_run=False) -> dict:
             new = T.get(src) or {}
             T[src] = {**new, **old} if _when(old) >= _when(new) else {**old, **new}   # (the later word counts)
             unpinned(src, r, r["verdict"])
+            lines.append(_taught(src, T[src]))
             del R[src]
     if not dry_run:
-        save_store(store, store_path)
+        _save(store, store_path, lines)
     return n
 
 
 def leans(store_path=None) -> dict:
     """{source path: 1 for a 4 or a 3, -1 for a 2 or a 1} of the ratings that only teach: between picks
     that are otherwise equal, a build takes the first and passes over the second."""
-    try:
-        store = _by_sound(store_path)
-    except (OSError, ValueError):
-        return {}
+    store = _by_sound(store_path)
     return _without_mirror_twins({src: 1 if t["stars"] >= 3 else -1 for src, t in store.get("taught", {}).items()
                                   if src not in store["ratings"]})
 
@@ -1596,10 +1658,7 @@ def liked_sources(store_path=None) -> set:
 def agreed(store_path=None) -> set:
     """The sources you agreed to keep without rating them (hold): a pick among them is as hard to lose as
     one you rated 4 or 3 (curate.notes._held), and says nothing of your taste."""
-    try:
-        return set(_without_mirror_twins(load_store(store_path).get("held") or {}))
-    except (OSError, ValueError):
-        return set()
+    return set(_without_mirror_twins(load_store(store_path).get("held") or {}))
 
 
 def keepers(store_path=None) -> set:
@@ -1621,7 +1680,7 @@ def hold(sources, note=None, store_path=None, release=False) -> int:
             del H[src]
         else:
             H[src] = {"since": now, **({"notes": note} if note else {})}
-    save_store(store, store_path)
+    _save(store, store_path, [("release" if release else "hold", src, {"notes": note} if note else {}, None) for src in some])
     return len(some)
 
 
@@ -1735,7 +1794,10 @@ def writes_sidecars(*masters) -> bool:
     """Whether a build writes the stored ratings back into its master as Live sidecars
     (apply_tags): when Live is one of the build's providers (its tags are in the database, or
     fourier.toml names it), or one of these masters already holds sidecars (someone rates it
-    in Live's browser). Without Live a master gets none."""
+    in Live's browser). Without Live a master gets none, and neither does one with an answer log."""
+    from . import answers
+    if answers.on():
+        return False
     try:
         from ..db.session import db_exists, session_scope
         from ..metadata.providers import live
@@ -1750,5 +1812,8 @@ def writes_sidecars(*masters) -> bool:
 
 def uses_live(master_dir):
     """True when the master holds Live sidecars (someone rates it in Live's browser)."""
+    from . import answers
+    if answers.on():                    # (nobody rates in Live once the answer log is there)
+        return False
     pattern = os.path.join(glob.escape(master_dir), "**", "Ableton Folder Info", "*.xmp")
     return next(iter(glob.iglob(pattern, recursive=True)), None) is not None
