@@ -64,7 +64,7 @@ step in `homes.py` (`_STEP_OF`) that records itself with `say`, under its own id
 | `packs/audit.py` | The master's coverage of the whole library. |
 | `packs/builddiff.py` | What changed between two builds. |
 | `packs/changes.py` | Why each sound came, left or moved between two builds. |
-| `packs/contest.py` | Two ways of learning taste, compared on ratings you already gave (no build calls it). |
+| `packs/contest.py` | Two ways of learning taste, compared on ratings you already gave, and a blind contest between the master and a sealed model's choices (no build calls it). |
 | `packs/curate/` | Curation, one module per stage: notes, audio, fetch, reach, guards, homes, families, copies, sticky, gate, taste, settle, category, parallel. |
 | `packs/curate_config.py` | Each category's configuration. |
 | `packs/device_lock.py` | A file's path on a device never changes. |
