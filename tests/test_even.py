@@ -184,7 +184,7 @@ def build(category, rec, emb, budget, before=(), scale=None):
     from fourier.packs.curate import category as K
     from fourier.packs.curate import gate as G
     ids = {i for f in before for i in f}
-    rec = [{**{k: v for k, v in d.items() if k not in ("even", "prev_family")}, "incumbent": d["id"] in ids, "pack": d["vendor"], "stood": False,
+    rec = [{**{k: v for k, v in d.items() if k not in ("even", "prev_family")}, "incumbent": d["id"] in ids, "pack": d["vendor"],
             "tune": None, "bpm": None, "dur": 0.3, "is_ab": False, "ab": [], **dict.fromkeys(("br", "atk", "dec", "sub", "noi", "har", "cr"), 0.5)} for d in rec]
     for j, f in enumerate(before):
         for d in rec:
@@ -273,15 +273,6 @@ def test_a_raised_budget_is_the_drums_only():
     from types import SimpleNamespace as N
     assert L._budget(N(category="KICKS", places=99, cfg={"budget": 10})) == 99
     assert L._budget(N(category="SYNTH", places=99, cfg={"budget": 10})) == 10
-
-
-def test_a_repicked_category_forgets_which_ratings_it_followed(monkeypatch):
-    from fourier.packs.curate import sticky
-    monkeypatch.setattr(sticky, "_PREV_FAMS", {"doc": {"categories": {"DRUMLOOPS": {"entries": [], "ratings": "x"}}}, "moves": {}})
-    monkeypatch.delenv("FOURIER_REPICK", raising=False)
-    assert sticky._previous_ratings("DRUMLOOPS")["ratings"] == "x"
-    monkeypatch.setenv("FOURIER_REPICK", "DRUMLOOPS")
-    assert sticky._previous_ratings("DRUMLOOPS") == {}
 
 
 def test_a_hit_rated_3_goes_before_one_you_would_rate_4():

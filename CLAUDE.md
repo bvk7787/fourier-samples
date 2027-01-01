@@ -59,13 +59,13 @@ step in `homes.py` (`_STEP_OF`) that records itself with `say`, under its own id
 |------|---------------|
 | `src/fourier/cli/` | One module per command group. `_app.py` is the root group; `doctor.py` is demo and doctor; `trial.py` builds in a copy of the home and compares. |
 | `src/fourier/packs/` | Curation and everything after it, a line for each file: |
-| `packs/answers.py` | One log of every answer, which ratings.json can be worked out from (no build reads it yet). |
+| `packs/answers.py` | One log of every answer; a home that has it reads its ratings from there. |
 | `packs/audiocache.py` | Processed audio kept between builds. |
 | `packs/audit.py` | The master's coverage of the whole library. |
 | `packs/builddiff.py` | What changed between two builds. |
 | `packs/changes.py` | Why each sound came, left or moved between two builds. |
 | `packs/contest.py` | Two ways of learning taste, compared on ratings you already gave (no build calls it). |
-| `packs/curate/` | Curation, one module per stage: notes, audio, fetch, reach, guards, homes, families, copies, sticky, gate, taste, category, parallel. |
+| `packs/curate/` | Curation, one module per stage: notes, audio, fetch, reach, guards, homes, families, copies, sticky, gate, taste, settle, category, parallel. |
 | `packs/curate_config.py` | Each category's configuration. |
 | `packs/device_lock.py` | A file's path on a device never changes. |
 | `packs/dryrun.py` | `fourier build --dry-run`. |
@@ -88,6 +88,7 @@ step in `homes.py` (`_STEP_OF`) that records itself with `say`, under its own id
 | `packs/render.py` | The master as a device-ready image. |
 | `packs/review.py` | The queue of sounds worth rating. |
 | `packs/rules.py` | What names, folders and tags say. |
+| `packs/same_sound.py` | Files with exactly the same audio are one sound. |
 | `packs/samples_ii.py` | The Samples II's kits, from a recipe, never the master. |
 | `packs/scale.py` | The master's size for the library's. |
 | `packs/set_export.py` | Frozen sets as folders of WAVs. |
@@ -171,7 +172,8 @@ pytest -q -n auto -m acceptance tests                    # docs/acceptance.md (C
 python tests/golden/synthetic_build.py /tmp/syn --check  # 280 generated files vs the golden
 ```
 
-A change meant to alter picks regenerates the golden with `--update` and says what moved. On the
+A change meant to alter picks regenerates the golden with `--update` and says what moved;
+`tests/test_decisions.py --update` does the same for where its invented sounds go, and why. On the
 maintainer's library, `scripts/golden_harness.py --reference <releases/vN>` rebuilds a release
 from frozen copies and compares it exactly. The suite never reads the machine it runs on (`conftest.py`).
 

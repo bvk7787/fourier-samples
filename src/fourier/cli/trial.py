@@ -26,7 +26,6 @@ from collections import Counter, defaultdict
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
-from unicodedata import normalize
 
 import click
 
@@ -41,7 +40,6 @@ STATE = {"library.db", "library.db-wal", "clap_index.npz", "ratings.json", "buil
 # the variables that would lead a trial's build back to your own places
 YOURS = ("FOURIER_HOME", "FOURIER_CONFIG", "FOURIER_RESOLVED_CONFIG", "FOURIER_CURATED_DIR", "FOURIER_LOCK_DIR",
          "FOURIER_RENDER_CACHE", "FOURIER_STAGING_DIR")
-Sound = tuple | str         # one sound, whichever of its byte copies: (hash, size), or its path when it isn't in the database
 
 
 @main.command("trial", short_help="Try a build on a copy of your home, and see what it would change.")
@@ -333,7 +331,7 @@ def _env(at: Path, **more) -> dict:
 
 def _failed(at: Path, args, **env) -> str:
     """Runs a fourier command in this folder's home, its output in build.log: "", or the log's end when it fails."""
-    with open(at / "build.log", "w") as f:
+    with _in_home(at), open(at / "build.log", "w") as f:
         code = subprocess.run([sys.executable, "-P", "-m", "fourier", *args], env=_env(at, **env), stdout=f, stderr=subprocess.STDOUT,
                               check=False).returncode
     return "\n".join((at / "build.log").read_text(errors="replace").rstrip().splitlines()[-12:]) or "no output" if code else ""
@@ -355,33 +353,41 @@ def _decided(at: Path, what, effect) -> None:
 # ---- the report ----------------------------------------------------------------------------------------------------
 @contextmanager
 def _in_home(at: Path):
-    """The trial's home as this process's, for the functions that look a file up there."""
+    """A trial's home as this process's, for the functions that look a file up there. The mark an answer log keeps outside its
+    home (answers.mark_path) goes before and after, so a trial leaves none and a cut-off one's never misleads the next."""
+    from ..packs import answers
     was = os.environ.get("FOURIER_HOME")
     os.environ["FOURIER_HOME"] = str(at / "home")
+    mark = Path(answers.mark_path())
+    mark.unlink(missing_ok=True)
     try:
         yield
     finally:
+        mark.unlink(missing_ok=True)
         os.environ.pop("FOURIER_HOME") if was is None else os.environ.update(FOURIER_HOME=was)
 
 
 class Answers:
-    """What you've said of each sound, from a trial's ratings. Byte copies are one sound, and the latest answer to any counts."""
+    """What you've said of each sound, from a trial's ratings. Files with the same audio are one sound, and the latest answer counts."""
 
-    def __init__(self, store: dict, samples):
-        """samples: (id, path, path inside the library, hash, size) of the library's files."""
-        from ..packs.ratings import _when, given
-        self.ids = {p: i for i, p, _r, _h, _n in samples}
-        self._file = {normalize("NFC", r): p for _i, p, r, _h, _n in samples}
-        self._sound = {p: (h, n) for _i, p, _r, h, n in samples if h}
-        self.said = {}
-        for src, r in sorted(given(store).items(), key=lambda x: _when(x[1])):
-            self.said[self.sound(src)] = {**r, "src": src, "when": _when(r)}
+    def __init__(self, store: dict, same: dict):
+        """same: {path: every file that is that sound} (same_sound.copies)."""
+        from ..packs.ratings import SCALE, _when
+        self.same = same
+        words = {n: v for v, n in SCALE.items()}
+        given = [*((src, {**t, "verdict": words[t["stars"]], "teaches": True}) for src, t in (store.get("taught") or {}).items()),
+                 *(store.get("ratings") or {}).items()]
+        self.said = {self.sound(src): {**r, "src": src} for src, r in sorted(given, key=lambda x: (x[1].get("n") or 0, _when(x[1])))}
         self.held = {self.sound(s) for s in store.get("held") or {}}
+        self.wrong = defaultdict(set)           # the categories you moved a sound out of
+        for src, e in (store.get("moved_out") or {}).items():
+            self.wrong[self.sound(src)] |= set(e["categories"])
+        for s, r in self.said.items():
+            if r["verdict"] == "misfiled":
+                self.wrong[s].add(r["category"])
 
-    def sound(self, src) -> Sound:
-        """src: a file's path, or its path inside the library, as the listening apps write it."""
-        src = self._file.get(normalize("NFC", src), src)
-        return self._sound.get(src, src)
+    def sound(self, src) -> str:
+        return min(self.same.get(src) or [src])
 
     def where(self, build) -> dict:
         """{sound: the categories a build has it in}."""
@@ -408,71 +414,59 @@ class Answers:
         for c, m in old["categories"].items():
             for e in m["entries"]:
                 s = self.sound(e["src"])
-                likes, to = self.likes(s), self.said.get(s, {}).get("target")
-                if likes and c not in now[s] and to not in now[s]:
+                likes, moved = self.likes(s), c in self.wrong.get(s, ()) and now[s]
+                if likes and c not in now[s] and not moved:
                     rel = library_rel(e["src"])
                     why = f"now in {', '.join(now[s])}" if now[s] else reasons.get((c, rel), "no reason recorded")
                     out.append((c, rel, why if why.startswith("you ") else f"{likes}; {why}"))
         return sorted(out)
 
     def unused(self, new, why_left) -> tuple[list, list]:
-        """(the answers the build doesn't show, the sounds rated 2 that are still in), a line each. why_left(category, id): text."""
+        """(the answers the build doesn't show, the sounds rated 2 that are still in), a line each. why_left(category, path): text."""
         now, out, waiting = self.where(new), [], []
         for s, r in self.said.items():
-            c, to, verdict, rel = r.get("category"), r.get("target"), r["verdict"], library_rel(r["src"])
-            want = to or (c if verdict == "keep" and r.get("source") != "taught" else None)      # (a 4 that only teaches asks for no place)
-            if want and want not in now[s]:
-                there = f", it's in {', '.join(now[s])}" if now[s] else ""
-                gone = "its file is gone" if not os.path.lexists(r["src"]) else why_left(want, self.ids.get(r["src"]))
-                out.append(f"{rel}: {'you moved it' if to else 'you rated it 4'}, and it isn't in {want}{there}: {gone}")
-            elif verdict == "misfiled" and c in now[s]:
-                out.append(f"{rel}: you called it misfiled, and it's still in {c}")
-            elif verdict == "drop" and now[s]:
-                out.append(f"{rel}: you rated it 1, and it's still in {', '.join(now[s])}")
-            elif verdict == "fine" and now[s]:
-                waiting.append(f"{rel} ({', '.join(now[s])})")
+            to, verdict, rel, at = r.get("target"), r["verdict"], library_rel(r["src"]), ", ".join(now[s])
+            if to and to not in now[s] or verdict == "keep" and not now[s] and not r.get("teaches"):    # (a 4 that only teaches asks for no place)
+                gone = why_left(to or r["category"], r["src"]) if os.path.lexists(r["src"]) else "its file is gone"
+                out.append(f"{rel}: {'you moved it' if to else 'you rated it 4'}, and it isn't in{f' {to}' if to else ''}: {gone}")
+            elif verdict == "drop" and at:
+                out.append(f"{rel}: you rated it 1, and it's still in {at}")
+            elif verdict == "fine" and at:
+                waiting.append(f"{rel} ({at})")
+        out += [f"{library_rel(s)}: you called it misfiled, and it's still in {c}" for s, cs in self.wrong.items() for c in cs & {*now[s]}]
         return sorted(out), sorted(waiting)
-
-    def not_taken_in(self, rows, damaged) -> list:
-        """The listening apps' answers (answers.app_rows) that the ratings don't have yet."""
-        last: dict = {}
-        for r in rows:
-            if r.get("undoes") and (last.get(r["path"]) or {}).get("id") == r["undoes"]:
-                del last[r["path"]]
-            if r.get("rating"):
-                last[r["path"]] = r
-        have = lambda r: self.said.get(self.sound(r["path"]), {"when": -1})["when"] >= int(datetime.fromisoformat(r["t"]).timestamp())     # noqa: E731
-        return [f"{library_rel(p)}: you rated it {r['rating']} ({r['t'][:10]}), and your ratings don't have that yet"
-                for p, r in sorted(last.items()) if not have(r)] + [why for _n, _p, why in damaged]
 
 
 def _answers(at: Path, new) -> tuple[Answers, list, list]:
-    """A trial's Answers, and what Answers.unused finds."""
-    from ..packs import answers, why_log
+    """A trial's Answers, and what Answers.unused finds, after what the answer log's own reading names."""
+    from ..packs import answers, same_sound, why_log
     from ..packs.ratings import load_store
     db = sqlite3.connect(sqlite_uri(at / "home/library.db", mode="ro"), uri=True)
     try:
-        samples = db.execute("SELECT id, path, rel_path, file_hash, file_size_bytes FROM samples").fetchall()
+        paths = dict(db.execute("SELECT id, path FROM samples"))
     finally:
         db.close()
-    names = {i: os.path.basename(p) for i, p, _r, _h, _n in samples}
+    ids = {p: i for i, p in paths.items()}
 
-    def why_left(category, sid):
+    def why_left(category, src):
         doc = why_log.read(at / "master", category) or {}
-        got = why_log.reason_for(doc, sid) if sid is not None else None
-        return why_log.describe(*got, {**doc, "category": category}, name_of=lambda i: names.get(i, str(i))) if got else "no reason recorded"
+        got = why_log.reason_for(doc, ids[src]) if src in ids else None
+        return why_log.describe(*got, {**doc, "category": category}, name_of=lambda i: os.path.basename(paths.get(i, str(i)))) if got else "no reason recorded"
     with _in_home(at):
-        said = Answers(load_store(), samples)
+        named = answers.unused(*answers.catch_up()) if answers.on() else []
+        store = load_store()
+        said = Answers(store, same_sound.copies({*store["ratings"], *(store.get("taught") or {}), *(store.get("held") or {}), *(store.get("moved_out") or {})}))
         unused, waiting = said.unused(new, why_left)
-        return said, said.not_taken_in(*answers.app_rows()) + unused, waiting
+        return said, named + unused, waiting
 
 
 def _compared(at: Path, old: Path, tsv: Path) -> tuple[list, str]:
     """`fourier diff --record` of a build against the trial's: (its rows, its page). It runs in the trial, whose why log has the reasons."""
     tsv.unlink(missing_ok=True)
     decided = ["--decisions", str(at / "decisions.tsv")] if (at / "decisions.tsv").exists() else []
-    r = subprocess.run([sys.executable, "-P", "-m", "fourier", "diff", str(old), str(at / "master"), "--record", "--out", str(tsv), *decided],
-                       env=_env(at), capture_output=True, text=True, check=False)
+    with _in_home(at):
+        r = subprocess.run([sys.executable, "-P", "-m", "fourier", "diff", str(old), str(at / "master"), "--record", "--out", str(tsv), *decided],
+                           env=_env(at), capture_output=True, text=True, check=False)
     if not tsv.exists():
         _stop(f"the builds couldn't be compared: {(r.stdout + r.stderr).strip()[-600:]}")
     with open(tsv, encoding="utf-8", newline="") as f:
@@ -519,6 +513,8 @@ def _report(name, at: Path, base, effects) -> tuple[str, str, list]:
         against.append((f"release {release.parent.name}", last, release, at / "changes-release.tsv"))
     head = [f"# Trial {name}", "", f"{_n(manifest_counts(new)['files'], 'sound')}; your master has {base['sounds']:,}"
             + (f" and is release {release.parent.name}." if release and len(against) == 1 else ".")]
+    if not (at / "home/answers/log.jsonl").exists():
+        head.append("Your home has no answer log yet, so an answer the map has and your ratings don't isn't listed.")
     with _in_home(at):
         from ..packs.builddiff import archived
         started = archived()[-2].stem if len(archived()) > 1 else None

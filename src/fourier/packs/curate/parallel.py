@@ -20,13 +20,14 @@ from ..naming import note_name as _note_name
 
 from .. import curate      # build_taxonomy, looked up when called (tests and scripts replace it)
 from . import prompts
+from .. import same_sound
 from .prompts import (
     _WORKER, _worker_init, index_stale, load_index, prepare_prompts, text_prompts, unit_rows)
 from .notes import _c_played, _folder_number_roots, _name_root_midi, _retune_conflicts
 from .ear import hear
 from .homes import compute_homes
 from .copies import _cross_copies, _named_home
-from .sticky import _previous_families, _sample_ids
+from .sticky import _previous_picks, _sample_ids
 from .category import TooFewSamples, merge_manifest
 
 
@@ -71,7 +72,7 @@ def _cross_one_note(results, skip=(), pins=None, roots=None, prev=None):
     rec, groups = [], defaultdict(list)
     for c, e in ents:
         tune, pyin = own.get(e["src"], (None, None))
-        old = prev.get(c, ()) if prev is not None else set().union(*_previous_families(c).values())
+        old = prev.get(c, ()) if prev is not None else _previous_picks(c)
         groups[c].append(len(rec))
         # (a pYIN-rooted note plays the C its exported name states: the build's renote)
         on = _name_root_midi(os.path.basename(e.get("out") or "")) if e.get("root_src") == "pyin" else None
@@ -81,8 +82,8 @@ def _cross_one_note(results, skip=(), pins=None, roots=None, prev=None):
                         heard=e["src"] in liked, lean=int(e["src"] in liked)))
     out: dict = {}
     for i, b in _retune_conflicts(list(groups.values()), rec, folder).items():
-        if rec[i]["cat"] == rec[b]["cat"]:
-            continue              # (within a category its own pass decided)
+        if rec[i]["cat"] == rec[b]["cat"] or rec[i]["incumbent"]:
+            continue              # (within a category its own pass decided, and nothing takes the last build's pick out of another)
         p = _c_played(rec[b])
         out.setdefault(rec[i]["cat"], {})[rec[i]["path"]] = (
             rec[b]["cat"], rec[b]["path"], None if p is None else _note_name(12 * int(round(p / 12))))
@@ -114,7 +115,8 @@ def _worker_build(category, out_dir):
     except (UnsafePath, TooFewSamples) as e:     # stops the build / leaves the category out
         return (category, None, None, e, lines)
     except Exception as e:
-        return (category, None, None, str(e), lines)
+        plain = state.as_unreadable(e)               # (the database locked part way: it stops the build too)
+        return (category, None, None, plain if isinstance(plain, state.Unreadable) else str(e), lines)
 
 
 def _log_worker(log, category, lines):
@@ -150,6 +152,7 @@ def build_all_parallel(db_path, categories, out_dir, jobs, opts, log=print, prog
     from concurrent.futures import as_completed
     from ...db.session import session_scope, shared_with_workers
     from ...platforms import process_pool
+    from ..ratings import keep_pins
 
     prepare_prompts(log)                # the workers then find every prompt in the cache
     with session_scope() as session:
@@ -158,6 +161,7 @@ def build_all_parallel(db_path, categories, out_dir, jobs, opts, log=print, prog
             from ...analysis.clap_features import build_index
             log(f"CLAP index stale ({idx_n} vs {db_n}); rebuilding once before fan-out...")
             build_index(session)
+            same_sound._KNOWN.clear()            # (found with the old index)
         ids, emb = load_index()
         emb_n = unit_rows(emb)          # (written beside the index here, for the workers)
         id2row = {int(i): r for r, i in enumerate(ids)}
@@ -170,8 +174,9 @@ def build_all_parallel(db_path, categories, out_dir, jobs, opts, log=print, prog
 
     # a resumed build (packs/progress.py) keeps the categories it already finished
     results = [(c, *done[c]) for c in categories if done and c in done]
+    keep_pins()                                      # (finds the files that are one sound, once for all the workers)
     with shared_with_workers(db_path), \
-            process_pool(jobs, _worker_init, (db_path, homes, support, votes, opts, texts)) as ex:
+            process_pool(jobs, _worker_init, (db_path, homes, support, votes, opts, texts, same_sound._KNOWN)) as ex:
         # biggest budgets first, so a long category doesn't start last (results are sorted below)
         order = sorted((c for c in categories if not (done and c in done)),
                        key=lambda c: (-BUDGETS.get(c, 0), c))
@@ -220,6 +225,7 @@ def _dup_winner(src, cats, pins=None):
     from ..curate_config import CATEGORY_ORDER
     if pins and pins.get(src) in cats:
         return pins[src]                  # a Keep stays where it was rated
+    cats = [c for c in cats if src in _previous_picks(c)] or cats       # (and a pick where the last build had it)
     named = _named_home(src, cats)
     if named:
         return named

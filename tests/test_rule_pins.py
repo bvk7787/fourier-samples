@@ -60,14 +60,10 @@ def test_a_folder_is_named_for_an_instrument_when_enough_of_it_is(phrase, yes, n
 
 
 def test_a_category_named_for_its_instruments_asks_for_half():
-    from fourier.packs.curate import sticky
     texts = lambda n: ["Acme/Kalimba/K1.wav | Mallets"] * n + ["Acme/Marimba/M1.wav | Mallets"] * (10 - n)     # noqa: E731
     assert families._backed("kalimba note", texts(5), "ACOUSTIC") and not families._backed("kalimba note", texts(4), "ACOUSTIC")
     assert families._backed("kalimba note", texts(0), "SYNTH")       # (there it only says what a sound is like)
     assert not families._backed("vox stab", texts(0), "STABS")
-    # the band leads a name whatever the folder holds, and an old name that isn't true goes
-    still = lambda name, n: sticky._name_still_true(name, {"band": "string"}, texts(n), texts(n), "ACOUSTIC")     # noqa: E731
-    assert still("string-c3-kalimba", 6) and not still("string-c3-kalimba", 4)
 
 
 def test_an_acoustic_folder_goes_by_most_of_its_files():
@@ -91,14 +87,11 @@ def test_a_folder_of_one_instrument_says_so_when_no_phrase_does():
 
 def test_classic_breaks_split_by_tempo_with_the_range_in_the_name(monkeypatch):
     from fourier.packs import naming
-    from fourier.packs.curate import sticky
     c = dict(band_type="loop", band="classic", bpm=118., bpm_range=[111, 128])
     lead = lambda: naming._body_and_lead(c, "DRUMLOOPS", dict(kind="loop"), None, "break")     # noqa: E731
     assert lead() == (["breaks"], ["classic"])
     monkeypatch.setattr(naming, "CLASSIC_BREAK_TEMPOS", (110, 130))
     assert lead() == ([], ["classic-breaks", "110-130bpm"])
-    assert sticky._name_lead("classic-breaks-110-130bpm") != sticky._name_lead("classic-breaks-130-150bpm")
-    assert sticky._name_lead("classic-breaks-clean") == "classic-breaks"
 
 
 def _select(category, rows):

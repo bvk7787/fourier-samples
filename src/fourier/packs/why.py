@@ -234,10 +234,7 @@ def explain_row(r, route=None, manifest=None, store_path=None, live=True, why_do
     from .ratings import load_store
     from .rules import is_loop_row
     w = Why(path=r.path, route=route, routes=routes)
-    try:
-        R = load_store(store_path)["ratings"]
-    except (OSError, ValueError):
-        R = {}
+    R = load_store(store_path)["ratings"]
     w.rating = R.get(r.path)
     if is_loop_row(r):
         from ..metadata.resolve import loop_tempo

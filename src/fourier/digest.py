@@ -12,3 +12,15 @@ def md5_file(path) -> str:
         for block in iter(lambda: f.read(1 << 20), b""):
             h.update(block)
     return h.hexdigest()
+
+
+def same_audio(a, b) -> bool:
+    """Whether two sound files hold exactly the same samples at the same rate, whatever their headers say."""
+    import numpy as np
+    import soundfile as sf
+    try:
+        x, y = sf.info(str(a)), sf.info(str(b))
+        return (x.samplerate, x.channels, x.frames) == (y.samplerate, y.channels, y.frames) \
+            and bool(np.array_equal(sf.read(str(a))[0], sf.read(str(b))[0]))
+    except (OSError, RuntimeError):
+        return False

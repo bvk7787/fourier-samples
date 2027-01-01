@@ -21,13 +21,14 @@ def _build(**cats):
     return {"categories": {c: {"entries": [{"src": LIB + s, "out": f"f/{s}", "family": "f", "out_md5": s} for s in srcs]} for c, srcs in cats.items()}}
 
 
-def _said(ratings=(), taught=(), held=(), copies=()):
+def _said(ratings=(), taught=(), held=(), copies=(), moved_out=()):
     """Answers from (name, verdict, category, day[, target]) and (name, stars, category, day); copies: names with the same bytes."""
     store = {"ratings": {LIB + n: {"verdict": v, "category": c, "source": "cli", "rated_at": f"2026-01-{d:02}T00:00:00+00:00", **({"target": to[0]} if to else {})}
                          for n, v, c, d, *to in ratings},
              "taught": {LIB + n: {"stars": k, "category": c, "rated_at": f"2026-01-{d:02}T00:00:00+00:00"} for n, k, c, d in taught},
-             "held": {LIB + n: {"since": "2026-01-01T00:00:00+00:00"} for n in held}}
-    return T.Answers(store, [(i, LIB + n, n, "same", 9) for i, n in enumerate(copies)])
+             "held": {LIB + n: {"since": "2026-01-01T00:00:00+00:00"} for n in held},
+             "moved_out": {LIB + n: {"categories": [c]} for n, c in moved_out}}
+    return T.Answers(store, dict.fromkeys([LIB + n for n in copies], {LIB + n for n in copies}))
 
 
 def _lost(said, old, new, reasons=None):
@@ -47,6 +48,8 @@ def test_a_like_that_changed_category_is_lost_unless_you_moved_it():
     got = said.lost(_build(KICKS=["a", "b"]), _build(TOMS=["a", "b"]), {})
     assert got == [("KICKS", "a", "you rated it 4 (2026-01-01); now in TOMS")]
     assert _lost(said, _build(KICKS=["b"]), _build(TOMS=[])) == [("KICKS", "b")]
+    said = _said([("a", "keep", "TOMS", 2)], moved_out=[("a", "KICKS")])        # (you moved it, and rated it since)
+    assert _lost(said, _build(KICKS=["a"]), _build(TOMS=["a"])) == []
 
 
 def test_byte_copies_are_one_sound_and_the_last_answer_counts():
@@ -56,27 +59,22 @@ def test_byte_copies_are_one_sound_and_the_last_answer_counts():
     said = _said([("a", "keep", "KICKS", 1), ("b", "drop", "KICKS", 2)], copies=["a", "b"])
     assert _lost(said, _build(KICKS=["a"]), _build(KICKS=[])) == []
     assert said.unused(_build(KICKS=[]), None)[0] == []
+    log = T.Answers({"ratings": {LIB + "a": {"verdict": "keep", "category": "KICKS", "n": 9, "rated_at": "2026-01-01"}},
+                     "taught": {LIB + "b": {"stars": 1, "category": "KICKS", "n": 8, "rated_at": "2026-01-09"}}}, said.same)
+    assert log.likes(LIB + "a")                 # in the answer log the later line counts, whatever its time
 
 
 def test_an_answer_the_build_doesnt_show_is_named(tmp_path):
     said = _said([("in", "keep", "KICKS", 1), ("out", "keep", "KICKS", 1), ("low", "drop", "KICKS", 1), ("two", "fine", "KICKS", 1),
-                  ("wrong", "misfiled", "KICKS", 1), ("moved", "misfiled", "KICKS", 1, "TOMS")], [("taught", 4, "KICKS", 1)])
-    unused, waiting = said.unused(_build(KICKS=["in", "low", "two", "wrong"]), lambda c, i: "too long")
-    assert unused == ["low: you rated it 1, and it's still in KICKS",
+                  ("wrong", "misfiled", "KICKS", 1), ("moved", "misfiled", "KICKS", 1, "TOMS")], [("taught", 4, "KICKS", 1)],
+                 moved_out=[("in", "TOMS")])
+    unused, waiting = said.unused(_build(KICKS=["in", "low", "two", "wrong"], TOMS=["in"]), lambda c, src: "too long")
+    assert unused == ["in: you called it misfiled, and it's still in TOMS",
+                      "low: you rated it 1, and it's still in KICKS",
                       "moved: you moved it, and it isn't in TOMS: its file is gone",
-                      "out: you rated it 4, and it isn't in KICKS: its file is gone",
+                      "out: you rated it 4, and it isn't in: its file is gone",
                       "wrong: you called it misfiled, and it's still in KICKS"]
     assert waiting == ["two (KICKS)"]
-
-
-def test_an_answer_from_the_apps_that_the_ratings_lack_is_named():
-    said = _said([("a", "keep", "KICKS", 5)], copies=["a", "é"])
-    row = lambda i, n, day, **k: {"id": i, "t": f"2026-01-{day:02}T00:00:00+0000", "path": n, **k}      # (a path inside the library)
-    rows = [row("1", "a", 4, rating="4"), row("2", "b", 4, rating="3"), row("3", "c", 4, rating="3"), row("4", "c", 4, undoes="3"),
-            row("6", "e\u0301", 4, rating="4")]                 # (a byte copy of a, its accent stored another way)
-    assert said.not_taken_in(rows, []) == ["b: you rated it 3 (2026-01-04), and your ratings don't have that yet"]
-    later = [*rows, row("5", "a", 6, rating="1")]
-    assert len(said.not_taken_in(later, [(1, "", "line 9 can't be read")])) == 3
 
 
 def test_a_setting_goes_in_the_trials_config_and_every_output_is_its_own(tmp_path):
@@ -148,10 +146,10 @@ def test_a_build_that_differs_in_audio_or_folder_is_another_build():
     assert T._apart(a, a) == {}
 
 
-@pytest.mark.acceptance("A41")
+@pytest.mark.acceptance("A42")
 @pytest.mark.slow
 def test_a_trial_reports_what_a_build_would_change_and_changes_nothing(tmp_path):
-    """On the demo's home: answers of each kind, a setting that costs a like and two that do nothing."""
+    """On the demo's home with an answer log: answers of each kind, a setting that costs a like and two that do nothing."""
     demo = tmp_path / "demo"
     env = {**{k: v for k, v in os.environ.items() if not k.startswith("FOURIER_") or k == "FOURIER_RUNS_DIR"},
            "PYTHONPATH": str(ROOT / "src"), "COLUMNS": "200"}
@@ -165,23 +163,34 @@ def test_a_trial_reports_what_a_build_would_change_and_changes_nothing(tmp_path)
     fourier("publish", "--notes", "first")
     built = json.loads((demo / "master/manifest.json").read_text())["categories"]
     pick = {c: built[c]["entries"][1]["src"] for c in ("SNARES", "WAVES", "PERC")}       # (from inside the library)
+    start = "from fourier.packs import answers as A; A._append([A._line('kinds', {}, {'right': {}, 'names': {}})]); A.catch_up()"
+    (demo / "home/answers").mkdir()
+    r = run_child([sys.executable, "-c", start], env=env, cwd=tmp_path)
+    assert r.returncode == 0, r.stderr
     fourier("review", "rate", os.path.basename(pick["SNARES"]), "1")
     fourier("review", "rate", os.path.basename(pick["WAVES"]), "3")
     fourier("review", "rate", os.path.basename(pick["PERC"]), "misfiled", "--to", "TOMS")
+    hat = next(e["src"] for e in built["HATS"]["entries"])
+    (demo / "home/annotations").mkdir()
+    (demo / "home/annotations/log.jsonl").write_text("".join(json.dumps({
+        "id": i, "t": "2026-12-30T12:00:00-06:00", "path": p, "hash": h, "rating": "1", "shown": "HATS", "undoes": None}) + "\n"
+        for i, p, h in (("one", hat, T._sha(demo / "library" / hat)[:16]), ("two", "gone.wav", "0" * 16))))
+    marks = Path(os.environ["HOME"], ".config/fourier")
+    kept = {p: p.read_bytes() for p in marks.glob("answers-*")}
 
     def look():
         return {p: p.read_bytes() for d in ("home", "master", "library", "publish") for p in (demo / d).rglob("*")
                 if p.is_file() and p.suffix not in (".db-shm", ".db-wal")}
     before = look()
     out = fourier("trial", "one", "--set", "NEVER_PICK=Single Cycle", "--set", "PIANO_PACKS=no such pack", "--set", "SLOW_LOOP_SHARE=0.0", code=1)
-    assert look() == before
+    assert look() == before and {p: p.read_bytes() for p in marks.glob("answers-*")} == kept and kept
     at = demo / "home-trials/one"
     assert f"Likes lost from your master: 1\n\n- WAVES: {pick['WAVES']}: you rated it 3" in out
     assert "`NEVER_PICK=Single Cycle` changes 12 sounds." in out
     assert "`PIANO_PACKS=no such pack` did nothing: the build is the same without it." in out
     assert "`SLOW_LOOP_SHARE=0.0` did nothing: your settings come out the same without it." in out
-    assert "is release v1" in out and "## Answers not used\n\nNone." in out
-    assert "Out: 12 by the trial's settings, 1 " in out and "In: 1 misfiled." in out and "no reason" not in out
+    assert "is release v1" in out and "## Answers not used: 1\n\n- waiting: gone.wav: " in out
+    assert "Out: 12 by the trial's settings, 2 disliked" in out and "In: 1 misfiled." in out and "no reason" not in out
     page = (at / "report.md").read_text()
     assert f"{pick['SNARES']}: disliked, you rated it 1" in page
     base = json.loads((at / "base.json").read_text())

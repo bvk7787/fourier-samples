@@ -81,6 +81,8 @@ def render(device_id, master_dir, release, out_dir, max_mb, check, card_dir, dry
     if check:
         _check_paths(device_id, master_dir, card_dir, out_dir)
         return
+    from ._app import answers_in
+    answers_in()                    # (a render keeps the sounds you rated 4 first)
     if dry_run:
         _device_preview(device_id, master_dir, out_dir)
         return
@@ -991,6 +993,8 @@ def publish(src, root, notes, dry_run, base):
         console.print(f"{target} is in the way of release v{n}: move it aside, then publish again",
                       style="red", markup=False, highlight=False, soft_wrap=True)
         raise SystemExit(1)
+    from ._app import answers_in
+    answers_in()
     console.print("Verifying the master before cutting a release ...")
     if not _run_verify(src, quiet=True):
         console.print("[red]not publishing:[/red] fix the FAILs above (`fourier why \"<name>\"` "
