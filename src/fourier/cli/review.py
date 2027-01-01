@@ -357,7 +357,7 @@ def log(copy, deleted):
             say(name)
         raise SystemExit(1) from None
     for a, act in took["taken"]:
-        said = {"rate": f"rated {a.get('rating')}", "undo": "undone"}.get(act, act)
+        said = {"rate": f"rated {a.get('rating')}", "undo": "undone", "again": "asked again, changes nothing"}.get(act, act)
         say(f"new: {library_rel(a['path'])}: {said}" + (f" ({a['list']})" if a.get("list") else ""))
     for name in A.unused(took, told):
         say(name)

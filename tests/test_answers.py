@@ -13,6 +13,7 @@ import threading
 import time
 import unicodedata
 from datetime import datetime, timezone
+from types import SimpleNamespace
 
 import pytest
 from click.testing import CliRunner
@@ -268,6 +269,41 @@ def test_new_rows_are_taken_in_and_named(h):
     assert (rows["1"]["list"], rows["1"]["why"], rows["1"]["on"]["path"]) == ("five", "review", ps[0])
     assert rows["1"]["row"]["file"] == "library original" and rows["6"]["list"] == "six"
     assert not A.take_in()["taken"]
+
+
+def test_a_sound_asked_again_is_kept_and_changes_nothing(h):
+    _a, b, c = h.wav("a", 1), h.wav("b", 2), h.wav("c", 3)
+    h.app(("1", "a", "4", {}), ("2", "b", "1", {}), ("3", "c", "3", {"kind": "snare"}))
+    A.catch_up()
+    before = open(A.store_path(), "rb").read()
+    h.app(("4", "a", "1", {"why": "again"}), ("5", "b", "4", {"why": "again", "kind": "snare"}), ("6", "c", "4", {"why": "again"}),
+          ("7", "a", "2", {"why": "again", "undoes": "4"}), ("8", "b", None, {"why": "again", "undoes": "5"}))
+    took, told = A.catch_up()
+    assert open(A.store_path(), "rb").read() == before and not took["waiting"] and not any(told.values())
+    kept = {r["id"]: r for r in A.check() if r["act"] == "again"}
+    assert [kept[i]["is"]["stars"] for i in "4567"] == [1, 4, 4, 2] and kept["5"]["is"]["kind"] == "snare"
+    assert A.undone(A.check()) == {"4", "5"}
+    os.rename(h.lib / "a", h.lib / "a2")                            # a rated file that moved is still followed by its rating
+    h.scan("a2")
+    assert list(h.store()["ratings"]) == [str(h.lib / "a2"), b, c]
+
+
+def test_a_contest_learns_nothing_from_a_sound_asked_again(h, monkeypatch):
+    from fourier.packs import contest as K
+    h.wav("a", 1)
+    h.wav("b", 2)
+    monkeypatch.setattr(K, "_Heard", lambda _rows, paths: SimpleNamespace(files=A.Files(), vectors={p: (0, [1.0]) for p in paths}, first=lambda ps, n: ps[:n]))
+    h.app(("1", "a", "4", {}), ("2", "b", "1", {}))
+    taught, hashes = K.ratings()
+    h.app(("3", "a", "1", {"why": "again", "list": "twice"}))
+    later, same = K.ratings()
+    assert A.check()[-1]["act"] == "again" and same == hashes and list(later.stars) == list(taught.stars) and list(later.list) == list(taught.list)
+
+
+def test_a_second_asking_settles_no_answer_that_waits(h):
+    h.wav("a", 1)
+    h.app(("1", "a", "4", {"hash": "other audio"}), ("2", "a", "4", {"why": "again"}))
+    assert [a["id"] for a, _why in A.take_in()["waiting"]] == ["1"]
 
 
 def test_an_undo_and_a_changed_mind(h):
@@ -1129,8 +1165,6 @@ def test_a_build_sees_which_answers_are_new_since_the_last_one(h):
 @pytest.mark.parametrize("log", [True, False])
 def test_a_rating_without_a_category_counts_where_its_sound_belongs(h, monkeypatch, log):
     """As the first rounds of loops were stored: a 2 and a 1 that don't say which category they were heard in."""
-    from types import SimpleNamespace
-
     from fourier.packs.curate import taste
     two, one = h.wav("a", 1), h.wav("b", 2)
     when = "2026-09-01T00:00:00+00:00"

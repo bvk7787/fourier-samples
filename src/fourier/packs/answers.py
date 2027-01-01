@@ -6,6 +6,8 @@ who wrote it (by) and a checksum (sum), and says:
   on    the sound: {"sound": sha256 of the library file, "size", "path": as the database spells it}
   act   rate {"stars", "category", "does", "notes"?, "scope"?}   misfiled {"category", "target"?, "notes"?, "scope"?}
         right {"category"}: it's filed right       pin {"verdict", "category"}       hold, release, bar, unbar, clear
+        again {"stars", "category", "kind"?, "notes"?}: the same sound, asked a second time without saying so. It measures how
+              steady your ratings are and counts for nothing else
         undo (undoes: a line's id)                 gone: you deleted the file       now {"sound", "size", "path"}: where Fourier found the file last, moved or changed
         import {slot: entry}: what a store held before the log
         kinds {"right", "names"}: how to read the listening apps' rows       list {"id", "draw"}: where a list came from
@@ -44,7 +46,7 @@ from .curate_config import RENAMED_CATEGORIES
 from .rules import renamed_category
 from .state import Unreadable
 
-ACTS = frozenset("rate misfiled right pin hold release bar unbar clear undo gone now import kinds list".split())
+ACTS = frozenset("rate misfiled right pin hold release bar unbar clear undo gone now import kinds list again".split())
 DOES = {4: "pin", 3: "teach", 2: "teach", 1: "drop"}        # what a new answer does, unless its line says otherwise
 WORD = {4: "keep", 3: "good", 2: "fine", 1: "drop"}
 SECTIONS = ("ratings", "taught", "held", "colors", "auto_misfiled", "unpinned")      # today's store
@@ -564,6 +566,7 @@ class Files:
 def make(rows, files):
     """(the store, {"changed", "missing", "moved", "gone", "lost": paths}). lost: rated under a name nothing is found by. The store has the sections ratings.py reads, and right and
     barred, which no build reads yet. A sound whose bytes changed keeps its answers until you rate it again, and so does one that's missing."""
+    rows = [r for r in rows if r["act"] != "again"]
     now, at = replay(rows, files.find)
     told: dict = {k: [] for k in ("changed", "missing", "moved", "gone", "lost", "now")}
     dead = undone(rows)
@@ -695,7 +698,7 @@ def app_rows() -> tuple:
 
 def meaning(row, kinds):
     """(act, is_) of an app's row by today's rules: a sound that's really another kind is misfiled where you heard it;
-    any other rating counts in the category it was asked as. kinds: the log's `kinds` line."""
+    any other rating counts in the category it was asked as. One asked again (why) stays apart. kinds: the log's `kinds` line."""
     asked = row.get("shown")
     if not asked:
         raise ValueError("it doesn't say which category it was asked as")
@@ -707,8 +710,10 @@ def meaning(row, kinds):
     kind, right = row.get("kind"), kinds["right"].get(asked)
     if kind:
         is_["kind"] = kind
-        if right is not None and kind not in right:
-            return "misfiled", is_
+    if row.get("why") == "again":
+        return "again", is_
+    if kind and right is not None and kind not in right:
+        return "misfiled", is_
     return "rate", {**is_, "does": DOES[is_["stars"]]}
 
 
@@ -759,6 +764,6 @@ def take_in(files=None, past=None, rows=None) -> dict:
         if new:
             _append(new)
         files.save()
-    last = {a["path"]: k for k, a in enumerate(apps) if a.get("rating") and a["id"] in have}
+    last = {a["path"]: k for k, a in enumerate(apps) if a.get("rating") and a["id"] in have and a.get("why") != "again"}
     told["waiting"] = [(a, why) for k, a, why in waiting if last.get(a["path"], -1) < k]
     return told
