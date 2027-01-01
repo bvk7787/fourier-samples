@@ -342,7 +342,7 @@ Keep whose band has filled its folders, in a category with all 12, takes the pla
 
 **Files with exactly the same samples are one sound** (`same_sound.py`), whatever their names, folders or headers. An answer on
 any of them counts as if you had given it on the pick: the last rating stands, a 1 takes the sound out, and after a
-Misfiled no copy comes back in that category. An answer that only teaches doesn't undo a rating in `ratings.json`; in the
+Misfiled no copy comes back in that category. A later rating of a copy in another category opens it again. An answer that only teaches doesn't undo a rating in `ratings.json`; in the
 answer log a later 3 or 2 does, as on a file of its own. Stars never move a pick, even when you gave them on a copy in another category.
 Only a Misfiled that names a category moves it; one out of a category the pick isn't in speaks of that copy alone. With no
 pick, a 4 brings in the file you rated. verify reads your ratings the same way.
