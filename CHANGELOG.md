@@ -94,6 +94,7 @@ change the CLI or the config).
 
 ### Fixed
 
+- **A loop padded with silence no longer fails a whole build.** Its tempo was right without the silence at its end, but removing a DC offset or raising its level made that end count as sound, and turning it to its downbeat moved the end. Verify then found the loop too long and refused the build. The silent end now stays silent, and silence before the first sound is cut. [Curation](docs/curation.md#6-export-dsp-chain)
 - **A build stops when it can't read what it starts from.** With a damaged copy of the previous build it carried on without it, and picks could change with no word. Damaged ratings, and a database error part way, could be passed over too, and with them the Keep on a file you had moved. Now it stops and names the file. A home with none of them yet builds as before.
 - **A build that is killed leaves no worker processes behind.** They stayed, each holding its memory, until you ended them by hand. Now they end within seconds, a forced kill included.
 - **A sound whose name changes only in how an accent is stored stays in the master.** On a Mac's disk "é" as one character and as "e" plus an accent are one name, as "ß" and "ss" are, so putting a new build in place could delete the file. Names that differ only that way, or only in case, are renamed instead.
