@@ -78,6 +78,8 @@ class Said:
         return f"{got[1]} ({got[0]})" if got else None
 
     def why_in(self, category, src):
+        if said := self.decision("in", category, library_rel(src)):
+            return "decided", said
         r = self.ratings.get(src) or {}
         if r.get("verdict") == "misfiled" and r.get("target") == category:
             return "misfiled", f"you moved it here from {r.get('category')} ({(r.get('rated_at') or '')[:10]})"
@@ -87,24 +89,22 @@ class Said:
         if src in self.held and not (got and got[0] <= 2):
             h = self.held[src]
             return "held", f"on a list you hold ({(h.get('since') or '')[:10]}{', ' + h['notes'] if h.get('notes') else ''})"
-        said = self.decision("in", category, library_rel(src))
-        return ("decided", said) if said else None
+        return None
 
     def why_out(self, category, src, left, kept, where_old, where_new):
         """A cause of its own, or None. left: the why log's (reason, detail), or None; kept: the sound the detail names, or None."""
-        r, why = self.ratings.get(src) or {}, left[0] if left else None
+        if said := self.decision("out", category, library_rel(src)):
+            return "decided", said
+        r, why, got = self.ratings.get(src) or {}, left[0] if left else None, self.stars(src)
         if r.get("verdict") == "misfiled" and r.get("category") == category:
             return "misfiled", f"you called it the wrong kind here ({(r.get('rated_at') or '')[:10]})" + (f", for {r['target']}" if r.get("target") else "")
-        said, got = self.decision("out", category, library_rel(src)), self.stars(src)
-        if src in where_new and not said and why != "rated_misfiled":
+        if src in where_new and why != "rated_misfiled":
             # (it's still in the build, so only a fix of where it belongs is a reason to move it)
             return ("duplicate", f"{where_new[src]} had it too") if why == "dup_source" and where_new[src] in self.where_old.get(src, ()) else None
         if got and got[0] <= 2:
             return "disliked", f"you rated it {got[0]} ({got[2]})"
         if why in ("never_pick", "rated_drop"):
-            return "disliked", said or ("a copy of one you rated 1" if why == "rated_drop" else "on your list of files not to pick (NEVER_PICK)")
-        if said:
-            return "decided", said
+            return "disliked", ("a copy of one you rated 1" if why == "rated_drop" else "on your list of files not to pick (NEVER_PICK)")
         if why == "rated_misfiled" and left[1]:         # (a name, or "@auto" when a detection said so)
             return "misfiled", "a check of its sound found it the wrong kind here" if str(left[1]).startswith("@auto") \
                 else f"the same recording or patch as {left[1]}, which you called the wrong kind here"

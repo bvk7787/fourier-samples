@@ -18,7 +18,6 @@ import json
 import os
 import re
 import shutil
-import sqlite3
 import subprocess
 import sys
 import tomllib
@@ -30,7 +29,7 @@ from pathlib import Path
 import click
 
 from .. import demo, places
-from ..paths import fourier_home, sqlite_uri
+from ..paths import fourier_home
 from ..places import library_rel
 from ._app import config_args, console, main, read_only_config, stop_note
 
@@ -60,7 +59,7 @@ def trial(ctx, name, sets, overlay, jobs, no_scan):
     """
     from ..settings import write_resolved
     read_only_config(ctx)
-    at = _folder(name)
+    at = _folder(ctx, name)
     master = Path(places.master_dir())
     _whole(master)
     doc, overlay_was = _config(ctx)
@@ -70,9 +69,11 @@ def trial(ctx, name, sets, overlay, jobs, no_scan):
     base = _base(master, _config_path(ctx), overlay_was, sets, overlay)
     stop_note(f"Nothing of yours changed. The unfinished trial is in {at}.")
     _say(f"Copying your home and master to {at}...")
-    at.mkdir(parents=True)
-    _copy_home(fourier_home(), at / "home")
-    _clone(master, at / "master")
+    try:
+        _copy_home(fourier_home(), at / "home")
+        _clone(master, at / "master")
+    except (OSError, subprocess.CalledProcessError) as e:
+        _stop(_cant_copy(e, at, (fourier_home(), master)))
     _write_config(at, new, overlay_now)
     if wrote := changed_since(base):
         _stop(f"{', '.join(wrote[:3])} changed while it was being copied. Run this again when nothing else is writing.")
@@ -97,14 +98,15 @@ def trial(ctx, name, sets, overlay, jobs, no_scan):
         write_resolved(other / "resolved.json", values)
         if tail := _failed(other, build, FOURIER_RESOLVED_CONFIG=str(other / "resolved.json")):
             effects[what] = f"can't be judged: the build without it failed ({tail.splitlines()[-1]})."
-        elif apart := _apart(_manifest(other / "master"), _manifest(at / "master")):
-            effects[what] = f"changes {_n(len(apart), 'sound')}."
+        elif apart := _apart(a := _manifest(other / "master"), b := _manifest(at / "master")):
+            effects[what] = f"changes {_sounds(apart, a, b)}."
             _decided(at, what, apart)
         else:
             effects[what] = "did nothing: the build is the same without it."
         shutil.rmtree(other)
     shutil.rmtree(at / "start", ignore_errors=True)
-    short, whole, lost = _report(name, at, base, effects)
+    with _in_home(at):
+        short, whole, lost = _report(name, at, base, effects)
     _save(at / "report.md", whole)
     stop_note(None)
     _say("\n" + short + f"\nEvery change with its reason: {at / 'report.md'}")
@@ -131,21 +133,47 @@ def _manifest(where) -> dict:
 
 
 # ---- where a trial starts from -------------------------------------------------------------------------------------
-def _folder(name) -> Path:
-    """The trial's folder, not there yet. One that never got to its report is replaced."""
+def _folder(ctx, name) -> Path:
+    """The trial's folder, emptied and locked until the command ends. One that never got to its report is used again."""
+    from .. import homelock
+    from ..guards import rmtree_own
     if not re.fullmatch(r"\w[\w.-]*", name) or name in ("accept", "undo"):
         _stop(f"{name!r} can't be a trial's name: letters, digits, dots and dashes, and not accept or undo")
     home = Path(os.path.realpath(fourier_home()))
     at = home.with_name(home.name + "-trials") / name
-    if (at / "report.md").exists() or at.exists() and not (at / "home").exists():
+    if at.exists() and not (at / homelock.LOCK_NAME).exists():
+        _stop(f"{at} is there already, and isn't a trial's. Give this one another name")
+    try:
+        homelock.hold(f"fourier trial {name}", home=at)
+    except homelock.HomeBusy:
+        _stop(f"the trial {name} is still running")
+    ctx.find_root().call_on_close(homelock.release)
+    if (at / "report.md").exists():
         _stop(f"there's a trial {name} already. Give this one another name, or delete {at}")
-    if at.exists():
-        from .. import homelock
-        from ..guards import rmtree_own
-        if homelock.holder(at / "home"):
-            _stop(f"the trial {name} is still being built")
-        rmtree_own(at)
+    if any(homelock.holder(at / h) for h in ("home", "without/home")):      # (its command was killed, and its build goes on)
+        _stop(f"a build of the trial {name} is still running")
+    for p in at.iterdir():
+        if p.is_dir():
+            rmtree_own(p)
+        elif p.name != homelock.LOCK_NAME:
+            p.unlink()
     return at
+
+
+def _cant_copy(e, at: Path, tops) -> str:
+    """The one line for a copy that failed, with the unfinished one removed when the disk is full."""
+    from ..guards import rmtree_own
+    if shutil.disk_usage(at).free < 1 << 28:
+        for d in ("home", "master"):
+            if (at / d).exists():
+                rmtree_own(at / d)
+        return f"the disk is full, so your home and master couldn't be copied to {at}"
+    for top in tops:
+        for d, dirs, names in os.walk(top):
+            if gone := next((p for n in (*dirs, *names) if (p := Path(d, n)).is_symlink() and not p.exists()), None):
+                return f"{gone} is a link to something that isn't there. Remove it, or bring back {os.readlink(gone)}"
+    first = e.args[0][0][-1] if isinstance(e, shutil.Error) else e
+    return f"your home and master couldn't be copied to {at}: {str(first)[:300]}"
 
 
 def _whole(master) -> None:
@@ -164,7 +192,7 @@ def _files(home: Path, master: Path) -> dict:
     """{path: [size, time]} of your state files (STATE) and the master's files."""
     found = {}
     for top in (*(home / n for n in STATE), master):
-        for p in [top] if top.is_file() else [Path(d, n) for d, _dirs, names in os.walk(top) for n in names]:
+        for p in [top] if top.is_file() else [Path(d, n) for d, _dirs, names in os.walk(top, followlinks=True) for n in names]:
             st = p.stat()
             if p.name != ".DS_Store" and (st.st_size or p.name != "library.db-wal"):     # (reading the database leaves an empty one)
                 found[str(p)] = [st.st_size, st.st_mtime_ns]
@@ -326,7 +354,9 @@ def _env(at: Path, **more) -> dict:
     env = {k: v for k, v in os.environ.items() if k not in YOURS}
     src = str(Path(__file__).resolve().parents[2])
     return {**env, "PYTHONPATH": os.pathsep.join(filter(None, [src, env.get("PYTHONPATH")])),
-            "FOURIER_HOME": str(at / "home"), "FOURIER_CONFIG": str(at / "fourier.toml"), **more}
+            "FOURIER_HOME": str(at / "home"), "FOURIER_CONFIG": str(at / "fourier.toml"),
+            "FOURIER_NOT_SCANNED": os.pathsep.join([*(places.master_dir() + x for x in ("", ".next", ".prev")), places.renders_dir(), places.publish_root()]),
+            **more}
 
 
 def _failed(at: Path, args, **env) -> str:
@@ -337,17 +367,31 @@ def _failed(at: Path, args, **env) -> str:
     return "\n".join((at / "build.log").read_text(errors="replace").rstrip().splitlines()[-12:]) or "no output" if code else ""
 
 
+def _with_kits(build) -> dict:
+    """The build with its sets as categories more, whose files go by their own names."""
+    sets = {c: {"entries": [{**e, "src": f"{c}/{e['out']}"} for e in m["entries"]]} for c, m in (build.get("sets") or {}).items()}
+    return {**build, "categories": {**build["categories"], **sets}}
+
+
 def _apart(a, b) -> dict:
-    """{(category, path): "in", "out" or "other"} of the sounds only b has, only a has, or both have with another name, folder or audio."""
-    x, y = ({(c, e["src"]): (e["out"], e.get("out_md5")) for c, m in d["categories"].items() for e in m["entries"]} for d in (a, b))
-    return {k: "in" if k not in x else "out" if k not in y else "other" for k in sorted(x.keys() | y.keys()) if x.get(k) != y.get(k)}
+    """{(category, path): "in", "out", "folder" or "audio"}: only b has the sound, only a has it, or both have it with another name or folder,
+    or with other audio. Kit files are in it under their set."""
+    x, y = ({(c, e["src"]): (e["out"], e.get("out_md5")) for c, m in _with_kits(d)["categories"].items() for e in m["entries"]} for d in (a, b))
+    return {k: "in" if k not in x else "out" if k not in y else "folder" if x[k][0] != y[k][0] else "audio"
+            for k in sorted(x.keys() | y.keys()) if x.get(k) != y.get(k)}
+
+
+def _sounds(apart, new, old) -> str:
+    """"12 sounds and 40 kit files"."""
+    kits = sum(c in {*(new.get("sets") or {}), *(old.get("sets") or {})} for c, _src in apart)
+    return " and ".join(_n(n, what) for n, what in ((len(apart) - kits, "sound"), (kits, "kit file")) if n)
 
 
 def _decided(at: Path, what, effect) -> None:
     """Adds what a setting did to the list `fourier diff --record` reads as your decisions, so it's the reason those sounds have."""
     with open(at / "decisions.tsv", "a", encoding="utf-8", newline="") as f:
         csv.writer(f, delimiter="\t", lineterminator="\n").writerows(
-            [datetime.now().strftime("%Y-%m-%d"), way, c, library_rel(src), f"the trial's {what}"] for (c, src), way in effect.items() if way != "other")
+            [datetime.now().strftime("%Y-%m-%d"), way, c, library_rel(src), f"the trial's {what}"] for (c, src), way in effect.items() if way in ("in", "out") and os.path.isabs(src))
 
 
 # ---- the report ----------------------------------------------------------------------------------------------------
@@ -367,106 +411,79 @@ def _in_home(at: Path):
         os.environ.pop("FOURIER_HOME") if was is None else os.environ.update(FOURIER_HOME=was)
 
 
-class Answers:
-    """What you've said of each sound, from a trial's ratings. Files with the same audio are one sound, and the latest answer counts."""
-
-    def __init__(self, store: dict, same: dict):
-        """same: {path: every file that is that sound} (same_sound.copies)."""
-        from ..packs.ratings import SCALE, _when
-        self.same = same
-        words = {n: v for v, n in SCALE.items()}
-        given = [*((src, {**t, "verdict": words[t["stars"]], "teaches": True}) for src, t in (store.get("taught") or {}).items()),
-                 *(store.get("ratings") or {}).items()]
-        self.said = {self.sound(src): {**r, "src": src} for src, r in sorted(given, key=lambda x: (x[1].get("n") or 0, _when(x[1])))}
-        self.held = {self.sound(s) for s in store.get("held") or {}}
-        self.wrong = defaultdict(set)           # the categories you moved a sound out of
-        for src, e in (store.get("moved_out") or {}).items():
-            self.wrong[self.sound(src)] |= set(e["categories"])
-        for s, r in self.said.items():
-            if r["verdict"] == "misfiled":
-                self.wrong[s].add(r["category"])
-
-    def sound(self, src) -> str:
-        return min(self.same.get(src) or [src])
-
-    def where(self, build) -> dict:
-        """{sound: the categories a build has it in}."""
-        out = defaultdict(list)
-        for c, m in build["categories"].items():
-            for e in m["entries"]:
-                out[self.sound(e["src"])].append(c)
-        return out
-
-    def likes(self, sound) -> str | None:
-        """Why a sound may never leave: you rated it 4 or 3, moved it to a category or hold it."""
-        from ..packs.ratings import SCALE
-        r: dict = self.said.get(sound, {})
-        stars, day = SCALE.get(r.get("verdict", "")), (r.get("rated_at") or "")[:10]
-        if stars and stars >= 3:
-            return f"you rated it {stars} ({day})"
-        if r.get("target"):
-            return f"you moved it to {r['target']} ({day})"
-        return "you hold it" if sound in self.held and not r.get("verdict") else None
-
-    def lost(self, old, new, reasons) -> list:
-        """The likes that left a category: [(category, path, a line)]. reasons: {(category, path in the library): evidence}."""
-        now, out = self.where(new), []
-        for c, m in old["categories"].items():
-            for e in m["entries"]:
-                s = self.sound(e["src"])
-                likes, moved = self.likes(s), c in self.wrong.get(s, ()) and now[s]
-                if likes and c not in now[s] and not moved:
-                    rel = library_rel(e["src"])
-                    why = f"now in {', '.join(now[s])}" if now[s] else reasons.get((c, rel), "no reason recorded")
-                    out.append((c, rel, why if why.startswith("you ") else f"{likes}; {why}"))
-        return sorted(out)
-
-    def unused(self, new, why_left) -> tuple[list, list]:
-        """(the answers the build doesn't show, the sounds rated 2 that are still in), a line each. why_left(category, path): text."""
-        now, out, waiting = self.where(new), [], []
-        for s, r in self.said.items():
-            to, verdict, rel, at = r.get("target"), r["verdict"], library_rel(r["src"]), ", ".join(now[s])
-            if to and to not in now[s] or verdict == "keep" and not now[s] and not r.get("teaches"):    # (a 4 that only teaches asks for no place)
-                gone = why_left(to or r["category"], r["src"]) if os.path.lexists(r["src"]) else "its file is gone"
-                out.append(f"{rel}: {'you moved it' if to else 'you rated it 4'}, and it isn't in{f' {to}' if to else ''}: {gone}")
-            elif verdict == "drop" and at:
-                out.append(f"{rel}: you rated it 1, and it's still in {at}")
-            elif verdict == "fine" and at:
-                waiting.append(f"{rel} ({at})")
-        out += [f"{library_rel(s)}: you called it misfiled, and it's still in {c}" for s, cs in self.wrong.items() for c in cs & {*now[s]}]
-        return sorted(out), sorted(waiting)
+def _where(build, same) -> dict:
+    """{file: the categories a build has it in, itself or as a file with the same audio}."""
+    out = defaultdict(set)
+    for c, m in build["categories"].items():
+        for e in m["entries"]:
+            for f in same.get(e["src"], [e["src"]]):
+                out[f].add(c)
+    return out
 
 
-def _answers(at: Path, new) -> tuple[Answers, list, list]:
-    """A trial's Answers, and what Answers.unused finds, after what the answer log's own reading names."""
-    from ..packs import answers, same_sound, why_log
-    from ..packs.ratings import load_store
-    db = sqlite3.connect(sqlite_uri(at / "home/library.db", mode="ro"), uri=True)
-    try:
-        paths = dict(db.execute("SELECT id, path FROM samples"))
-    finally:
-        db.close()
-    ids = {p: i for i, p in paths.items()}
+def _heard(store, same, build) -> tuple:
+    """(what you said of a build's picks, a changes.Said; {file: the categories you took its sound out of})."""
+    from ..packs.changes import Said
+    from ..packs.same_sound import one_sound
+    one = one_sound(store, {e["src"] for m in build["categories"].values() for e in m["entries"]})
+    wrong = defaultdict(set, {p: set(e["categories"]) for p, e in one["moved_out"].items()})
+    for p, c in (*one["misfiled"].items(), *((p, r["category"]) for p, r in one["ratings"].items() if r["verdict"] == "misfiled")):
+        wrong[p].add(c)
+    return Said({**one, "held": {f: e for p, e in (store.get("held") or {}).items() for f in same.get(p, [p])}}), wrong
 
-    def why_left(category, src):
-        doc = why_log.read(at / "master", category) or {}
-        got = why_log.reason_for(doc, ids[src]) if src in ids else None
-        return why_log.describe(*got, {**doc, "category": category}, name_of=lambda i: os.path.basename(paths.get(i, str(i)))) if got else "no reason recorded"
-    with _in_home(at):
-        named = answers.unused(*answers.catch_up()) if answers.on() else []
-        store = load_store()
-        said = Answers(store, same_sound.copies({*store["ratings"], *(store.get("taught") or {}), *(store.get("held") or {}), *(store.get("moved_out") or {})}))
-        unused, waiting = said.unused(new, why_left)
-        return said, named + unused, waiting
+
+def _lost(old, new, store, same, reasons) -> list:
+    """The likes that left a category, a line each: what you rated 4 or 3, moved there or hold. reasons: {(category, path in the library): evidence}."""
+    (said, wrong), now, out = _heard(store, same, old), _where(new, same), []
+    for c, m in old["categories"].items():
+        for src in (e["src"] for e in m["entries"]):
+            stars, r, at = said.stars(src), said.ratings.get(src) or {}, now.get(src, set())
+            if c in at or c in wrong[src] and at or r.get("target") in at or stars and stars[0] <= 2:
+                continue
+            likes = f"you rated it {stars[0]} ({stars[2]})" if stars else f"you moved it to {r['target']} ({r['rated_at'][:10]})" if r.get("target") \
+                else "you hold it" if src in said.held and not r else None
+            if likes:
+                rel = library_rel(src)
+                why = f"now in {', '.join(sorted(at))}" if at else reasons.get((c, rel), "no reason recorded")
+                out.append(f"{c}: {rel}: " + (why if why.startswith("you ") else f"{likes}; {why}"))
+    return sorted(out)
+
+
+def _unused(new, store, same, why) -> tuple[list, list]:
+    """(the answers the build doesn't show, the sounds rated 2 that are still in), a line each. why(path): why the build left it out."""
+    (said, wrong), now, out, waiting = _heard(store, same, new), _where(new, same), [], []
+    for src, r in said.ratings.items():
+        to, at = r.get("target"), now.get(src, set())
+        if to and to not in at or r["verdict"] == "keep" and not at:        # (a 4 that only teaches asks for no place)
+            gone = why(src) if os.path.lexists(src) else "its file is gone"
+            out.append(f"{library_rel(src)}: {'you moved it' if to else 'you rated it 4'}, and it isn't in{f' {to}' if to else ''}: {gone}")
+    for c, m in new["categories"].items():
+        for src in (e["src"] for e in m["entries"]):
+            stars = (said.stars(src) or (4,))[0]
+            if c in wrong[src]:
+                out.append(f"{library_rel(src)}: you called it misfiled, and it's still in {c}")
+            elif stars == 1:
+                out.append(f"{library_rel(src)}: you rated it 1, and it's still in {c}")
+            elif stars == 2:
+                waiting.append(f"{library_rel(src)} ({c})")
+    return sorted(out), sorted(waiting)
+
+
+def _why(at: Path, src) -> str:
+    """Why a trial left a sound out, as `fourier why` says it."""
+    from ..db.session import session_scope
+    from ..packs.why import explain, headline
+    with session_scope() as session:
+        got = explain(session, src, master_dir=str(at / "master"), limit=1)
+    return headline(got[0]) if got else "the library has no such file"
 
 
 def _compared(at: Path, old: Path, tsv: Path) -> tuple[list, str]:
     """`fourier diff --record` of a build against the trial's: (its rows, its page). It runs in the trial, whose why log has the reasons."""
     tsv.unlink(missing_ok=True)
     decided = ["--decisions", str(at / "decisions.tsv")] if (at / "decisions.tsv").exists() else []
-    with _in_home(at):
-        r = subprocess.run([sys.executable, "-P", "-m", "fourier", "diff", str(old), str(at / "master"), "--record", "--out", str(tsv), *decided],
-                           env=_env(at), capture_output=True, text=True, check=False)
+    r = subprocess.run([sys.executable, "-P", "-m", "fourier", "diff", str(old), str(at / "master"), "--record", "--out", str(tsv), *decided],
+                       env=_env(at), capture_output=True, text=True, check=False)
     if not tsv.exists():
         _stop(f"the builds couldn't be compared: {(r.stdout + r.stderr).strip()[-600:]}")
     with open(tsv, encoding="utf-8", newline="") as f:
@@ -474,21 +491,18 @@ def _compared(at: Path, old: Path, tsv: Path) -> tuple[list, str]:
 
 
 def _changes(old, new, rows) -> list:
-    """The table by category and the count by reason, as lines."""
-    lines = []
-    for c in sorted({*old["categories"], *new["categories"]}):
-        a, b = ({e["src"]: e for e in (d["categories"].get(c) or {}).get("entries", ())} for d in (old, new))
-        both = a.keys() & b.keys()
-        n = [len(b.keys() - a.keys()), len(a.keys() - b.keys()), sum(a[s]["family"] != b[s]["family"] for s in both),
-             sum(a[s].get("out_md5") != b[s].get("out_md5") for s in both)]
-        if any(n):
-            lines.append(f"| {c} | {len(a):,} | {len(b):,} | " + " | ".join(f"{x:,}" if x else "" for x in n) + " |")
-    if not lines:
+    """The table by category, the kits' files too, and the count by reason, as lines."""
+    a, b = (_with_kits(d)["categories"] for d in (old, new))
+    n = Counter((c, way) for (c, _src), way in _apart(old, new).items())
+    if not n:
         return ["Nothing changes."]
+    count = lambda d, c: len((d.get(c) or {}).get("entries", ()))
+    lines = [f"| {c} | {count(a, c):,} | {count(b, c):,} | " + " | ".join(f"{n[c, w]:,}" if n[c, w] else "" for w in ("in", "out", "folder", "audio")) + " |"
+             for c in sorted({c for c, _way in n})]
     said = {"put back": "for no reason of its own", "side effect": "for no reason of its own"}
     why = Counter((r["change"], "by the trial's settings" if r["evidence"].startswith("the trial's ") else said.get(r["reason"], r["reason"]))
                   for r in rows if r["change"] in ("in", "out"))
-    return ["| Category | Before | Trial | In | Out | Other folder | Other audio |", "|---|---|---|---|---|---|---|", *lines, "",
+    return ["| Category | Before | Trial | In | Out | Other folder or name | Other audio |", "|---|---|---|---|---|---|---|", *lines, "",
             *(f"{words}: " + ", ".join(f"{n:,} {r}" for (ch, r), n in why.most_common() if ch == change) + "."
               for change, words in (("in", "In"), ("out", "Out")) if any(ch == change for ch, _r in why))]
 
@@ -503,10 +517,17 @@ def _listed(title, lines, none, most=None) -> list:
 
 
 def _report(name, at: Path, base, effects) -> tuple[str, str, list]:
-    """(the report for the terminal, the whole one, the likes lost from your master)."""
+    """(the report for the terminal, the whole one, the likes lost from your master). In the trial's home (_in_home)."""
+    from ..packs import answers, same_sound
+    from ..packs.builddiff import archived
+    from ..packs.ratings import load_store
     from ..packs.releases import manifest_counts
     new, old = _manifest(at / "master"), _manifest(at / "before.json")
-    said, unused, waiting = _answers(at, new)
+    unused = answers.unused(*answers.catch_up()) if answers.on() else []
+    store = load_store()
+    same = same_sound.copies({p for k in ("ratings", "taught", "held", "moved_out") for p in store.get(k) or {}})
+    missing, waiting = _unused(new, store, same, lambda src: _why(at, src))
+    unused += missing
     against = [("your master", old, at / "before.json", at / "changes.tsv")]
     release = Path(base["release"]) if base["release"] else None
     if release and _apart(last := _manifest(release), old):
@@ -515,9 +536,7 @@ def _report(name, at: Path, base, effects) -> tuple[str, str, list]:
             + (f" and is release {release.parent.name}." if release and len(against) == 1 else ".")]
     if not (at / "home/answers/log.jsonl").exists():
         head.append("Your home has no answer log yet, so an answer the map has and your ratings don't isn't listed.")
-    with _in_home(at):
-        from ..packs.builddiff import archived
-        started = archived()[-2].stem if len(archived()) > 1 else None
+    started = archived()[-2].stem if len(archived()) > 1 else None
     if started and base["version"] and started != re.sub("[:-]", "", base["version"]):
         head.append(f"It carries on from the build {started}, as your next build would. Your master is another one.")
     if since := changed_since(base):
@@ -526,7 +545,7 @@ def _report(name, at: Path, base, effects) -> tuple[str, str, list]:
     for n, (what, was, path, tsv) in enumerate(against):
         rows, page = _compared(at, path, tsv)
         reasons = {(r["category"], r["path"]): r["evidence"] for r in rows if r["change"] == "out"}
-        lost = [f"{c}: {rel}: {why}" for c, rel, why in said.lost(was, new, reasons)]
+        lost = _lost(was, new, store, same, reasons)
         lost_now = lost_now if n else lost
         none = "None. Every sound you rated 4 or 3, moved or hold is where it was."
         for out, most in ((short, 20), (whole, None)):
@@ -538,5 +557,6 @@ def _report(name, at: Path, base, effects) -> tuple[str, str, list]:
                     out += ["", "## Settings", "", *(f"- `{s}` {did}" for s, did in effects.items())]
             out += ["", f"## Changes from {what}", "", *_changes(was, new, rows)]
         whole += ["", re.sub(r"(?m)^#", "##", page).rstrip()]
+        whole += _listed("Kit files that changed", [f"{src}: {way}" for (_c, src), way in _apart(was, new).items() if not os.path.isabs(src)], "None.")
     whole += _listed("Rated 2 and still in", waiting, "None.")
     return "\n".join(short) + "\n", "\n".join(whole) + "\n", lost_now

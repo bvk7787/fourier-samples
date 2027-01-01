@@ -93,7 +93,7 @@ are only read. On a Mac (APFS) the copies take no space until something in them 
   - the sounds you rated 4 or 3, moved or hold that left. The command exits 1 when your master loses one.
   - the answers that weren't used, and why.
   - what each setting did. That takes one more build for each, without it.
-  - what changed in each category. `report.md` in the trial's folder has every sound with its reason.
+  - what changed in each category and in the kits. `report.md` in the trial's folder has every sound with its reason.
 - With an answer log, the trial takes in what you rated in the map so far, in its own copy of the log.
 - `base.json` there records what the trial started from. A name is used once: delete the folder when you're done with it.
 
@@ -533,7 +533,7 @@ own master, renders and releases. Use it as `fourier --config ~/house.toml build
 - `FOURIER_RENDER_CACHE`, `FOURIER_STAGING_DIR`: the render cache and the release staging folder.
 - `FOURIER_MANUALS_DIR`: the manual PDFs the device-citation tests check quotes against.
 
-Fourier sets `FOURIER_RESOLVED_CONFIG` and `FOURIER_VERBOSE` (`fourier -v`) for its own worker
+Fourier sets `FOURIER_RESOLVED_CONFIG`, `FOURIER_NOT_SCANNED` (a trial's) and `FOURIER_VERBOSE` (`fourier -v`) for its own worker
 processes.
 
 **A cloud-synced library** works best kept downloaded. Otherwise doctor counts the

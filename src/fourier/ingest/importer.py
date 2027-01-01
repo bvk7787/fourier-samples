@@ -443,7 +443,8 @@ def own_rel_prefixes(library_root: Path) -> tuple[str, ...]:
     from .. import places
     try:
         master = places.master_dir()
-        cands = [master, master + ".next", master + ".prev", places.renders_dir(), places.publish_root()]
+        cands = [master, master + ".next", master + ".prev", places.renders_dir(), places.publish_root(),
+                 *filter(None, os.environ.get("FOURIER_NOT_SCANNED", "").split(os.pathsep))]       # (a trial's: your own folders)
     except Exception:
         return ()
     root = os.path.realpath(os.path.expanduser(str(library_root)))

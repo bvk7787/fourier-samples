@@ -33,6 +33,13 @@ def test_a_low_one_leaves_and_one_sound_takes_its_place():
     assert got["out", "k2"][0] == "disliked"
 
 
+def test_what_you_decided_is_the_reason_before_a_rating():
+    """(a trial's decisions are what its settings did, and a 2 that only a setting took out left for the setting)"""
+    decided = {("out", "KICKS", "V/k2.wav"): ("2000-01-04", "the trial's X=1"), ("in", "KICKS", "V/k3.wav"): ("2000-01-04", "the trial's X=1")}
+    _, got = _rec(_m(KICKS={"a": ["k1", "k2"]}), _m(KICKS={"a": ["k1", "k3"]}), _said({"k2": (2, "KICKS"), "k3": (4, "KICKS")}, decisions=decided))
+    assert got == {("out", "k2"): ("decided", "k3"), ("in", "k3"): ("decided", "k2")}
+
+
 def test_a_side_effect_is_put_back_and_only_as_many_fill_in_as_left_for_a_reason():
     old, new = _m(FX={"a": ["low", "same", "gone"]}), _m(FX={"a": ["same", "x", "y"]})
     r, got = _rec(old, new, _said({"low": (1, "FX")}), {"gone": ("over_budget", None)})
