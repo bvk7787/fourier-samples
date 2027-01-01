@@ -357,8 +357,12 @@ def log(copy, deleted):
             say(name)
         raise SystemExit(1) from None
     for a, act in took["taken"]:
+        if a.get("why") == "again":             # (named, it would give away what a blind list is asking about)
+            continue
         said = {"rate": f"rated {a.get('rating')}", "undo": "undone"}.get(act, act)
         say(f"new: {library_rel(a['path'])}: {said}" + (f" ({a['list']})" if a.get("list") else ""))
+    if again := sum(a.get("why") == "again" for a, _act in took["taken"]):
+        say(f"{again:,} to sounds asked again, which change no rating")
     for name in A.unused(took, told):
         say(name)
     say(f"{len(took['waiting']) + len(took['unread']) + len(told['lost']):,} answers unused; {len(took['taken']):,} new ones taken in")
