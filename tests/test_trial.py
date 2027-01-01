@@ -145,13 +145,43 @@ def test_a_name_is_one_trials_until_it_ends(tmp_path, monkeypatch, capsys):
     assert T._folder(click.Context(main), "new") == at and not (at / "master").exists()          # an unfinished one is used again
     homelock.release()
     (at / "report.md").write_text("x")
-    (at.parent / "mine").mkdir()
     stops("new", "there's a trial new already")
     homelock.release()
-    stops("mine", "isn't a trial's")
     for name in ("accept", "../out", ""):
         stops(name, "can't be a trial's name")
-    assert (at / "report.md").exists() and (at.parent / "mine").exists()
+    assert (at / "report.md").exists()
+
+
+def test_only_an_unfinished_trial_of_this_home_is_ever_emptied(tmp_path, monkeypatch, capsys):
+    """A home kept by hand where a trial would go, a link to one, another home's trial, and a file of yours in a trial all stay."""
+    home, trials = tmp_path / "home", tmp_path / "home-trials"
+    monkeypatch.setenv("FOURIER_HOME", str(home))
+    for top in (home, trials / "copied", tmp_path / "elsewhere"):
+        for n in ("fourier.lock", "library.db", "ratings.json", "builds/1.json", "home/library.db"):
+            (top / n).parent.mkdir(parents=True, exist_ok=True)
+            (top / n).write_text("mine")
+    (trials / "linked").symlink_to(tmp_path / "elsewhere")
+    (trials / "others/home").mkdir(parents=True)
+    (trials / "others" / T.MARK).write_text(json.dumps({"trial": "others", "of": str(tmp_path / "another")}))
+    (trials / "renamed/home").mkdir(parents=True)
+    (trials / "renamed" / T.MARK).write_text(json.dumps({"trial": "first", "of": str(home)}))
+    (trials / "added/home").mkdir(parents=True)
+    (trials / "added" / T.MARK).write_text(json.dumps({"trial": "added", "of": str(home)}))
+    (trials / "added/my notes.txt").write_text("mine")
+    look = lambda: {p: p.read_text() for p in tmp_path.rglob("*") if p.is_file()} | {p: None for p in tmp_path.rglob("*") if p.is_dir()}     # noqa: E731
+    before = look()
+    for name, why in (("copied", "no trial of"), ("linked", "is a link"), ("others", "no trial of"), ("renamed", "no trial of"), ("added", "holds my notes.txt")):
+        with pytest.raises(SystemExit):
+            T._folder(click.Context(main), name)
+        assert why in " ".join(capsys.readouterr().out.split())
+        homelock.release()
+    assert look() == before
+    (tmp_path / "far").mkdir()
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "h2"))
+    (tmp_path / "h2-trials").symlink_to(tmp_path / "far")           # (the folder of all trials as a link)
+    with pytest.raises(SystemExit):
+        T._folder(click.Context(main), "x")
+    assert not any((tmp_path / "far").iterdir())
 
 
 def test_a_copy_that_fails_says_why_in_one_line(tmp_path, monkeypatch):
@@ -162,6 +192,9 @@ def test_a_copy_that_fails_says_why_in_one_line(tmp_path, monkeypatch):
     with pytest.raises((OSError, subprocess.CalledProcessError)) as e:
         T._copy_home(home, at / "home")
     assert T._cant_copy(e.value, at, [home]) == f"{home / 'why/lost'} is a link to something that isn't there. Remove it, or bring back {tmp_path / 'nowhere'}"
+    with pytest.raises(OSError) as e:                               # (one in the master, met while its files are listed)
+        T._files(tmp_path / "none", home)
+    assert "is a link to something that isn't there" in T._cant_copy(e.value, at, [home])
     monkeypatch.setattr(T.shutil, "disk_usage", lambda p: type("U", (), {"free": 9}))
     assert T._cant_copy(e.value, at, [home]).startswith("the disk is full") and not (at / "home").exists()
 
@@ -182,7 +215,7 @@ def test_a_build_that_differs_in_audio_folder_or_kits_is_another_build():
 def test_a_trials_scan_skips_your_own_folders(tmp_path, monkeypatch):
     from fourier.ingest.importer import own_rel_prefixes
     lib = tmp_path / "lib"
-    (tmp_path / "fourier.toml").write_text(f'library = ["{lib}"]\n[output]\nmaster = "{lib}/M"\npublish = "{lib}/P"\nrenders = "{lib}/R"\n')
+    (tmp_path / "fourier.toml").write_text(f'library = ["{lib}"]\n[output]\nmaster = "{lib}/M"\npublish = "{lib}/P: mine"\nrenders = "{lib}/R"\n')
     monkeypatch.setenv("FOURIER_CONFIG", str(tmp_path / "fourier.toml"))
     mine = set(own_rel_prefixes(lib))
     (tmp_path / "t").mkdir()
@@ -190,7 +223,7 @@ def test_a_trials_scan_skips_your_own_folders(tmp_path, monkeypatch):
     for k, v in T._env(tmp_path / "t").items():
         if k.startswith("FOURIER_"):
             monkeypatch.setenv(k, v)
-    assert mine == {"M/", "M.next/", "M.prev/", "P/", "R/"} and mine <= set(own_rel_prefixes(lib))
+    assert mine == {"M/", "M.next/", "M.prev/", "P: mine/", "R/"} and mine <= set(own_rel_prefixes(lib))
 
 
 @pytest.mark.acceptance("A42")
@@ -245,4 +278,5 @@ def test_a_trial_reports_what_a_build_would_change_and_changes_nothing(tmp_path)
     assert f"{pick['SNARES']}: disliked, you rated it 1" in page
     base = json.loads((at / "base.json").read_text())
     assert T.changed_since(base) == [] and base["sha256"][str(demo / "home/ratings.json")] == T._sha(demo / "home/ratings.json")
+    assert {p.name for p in at.iterdir()} <= T.MADE
     assert not (at / "without").exists() and not (at / "start").exists()

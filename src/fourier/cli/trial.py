@@ -1,6 +1,7 @@
 """fourier trial: what a build would change, tried on a copy of your home before anything of yours does.
 
     <home>-trials/NAME/
+      trial.json      the mark of a trial's folder: nothing without it is ever emptied
       base.json       what the trial started from: the settings and the size, time and checksum of each file (_base)
       fourier.toml    your config with the trial's settings and its own [output]; overlay.yaml, a copy of yours
       home/ master/   clones of yours; the build runs in these
@@ -36,6 +37,10 @@ from ._app import config_args, console, main, read_only_config, stop_note
 NOT_COPIED = {"fourier.lock", "logs", "run", "staging", "cards", "sets", "cache/render"}      # no build reads these
 # what an accept would replace, or a build starts from. (Not the answer log: it's only ever added to, so you may rate meanwhile)
 STATE = {"library.db", "library.db-wal", "clap_index.npz", "ratings.json", "builds", "why", "models"}
+MARK = "trial.json"         # the first thing in a trial's folder: its name and the home it's of. Nothing without it is ever emptied
+MADE = {MARK, "fourier.lock", "home", "master", "master.next", "master.prev", "renders", "publish", "start", "without", "base.json", "before.json",
+        "fourier.toml", "overlay.yaml", "build.log", "decisions.tsv", "changes.tsv", "changes-release.tsv", "report.md", "base.json.tmp",
+        "report.md.tmp", demo.MARKER}
 # the variables that would lead a trial's build back to your own places
 YOURS = ("FOURIER_HOME", "FOURIER_CONFIG", "FOURIER_RESOLVED_CONFIG", "FOURIER_CURATED_DIR", "FOURIER_LOCK_DIR",
          "FOURIER_RENDER_CACHE", "FOURIER_STAGING_DIR")
@@ -66,10 +71,10 @@ def trial(ctx, name, sets, overlay, jobs, no_scan):
     new = _with(doc, sets)
     overlay_now = overlay or overlay_was
     without = _without(ctx, doc, sets, overlay_now)
-    base = _base(master, _config_path(ctx), overlay_was, sets, overlay)
     stop_note(f"Nothing of yours changed. The unfinished trial is in {at}.")
     _say(f"Copying your home and master to {at}...")
     try:
+        base = _base(master, _config_path(ctx), overlay_was, sets, overlay)
         _copy_home(fourier_home(), at / "home")
         _clone(master, at / "master")
     except (OSError, subprocess.CalledProcessError) as e:
@@ -134,15 +139,26 @@ def _manifest(where) -> dict:
 
 # ---- where a trial starts from -------------------------------------------------------------------------------------
 def _folder(ctx, name) -> Path:
-    """The trial's folder, emptied and locked until the command ends. One that never got to its report is used again."""
+    """The trial's folder, marked as one (MARK) and locked until the command ends. An unfinished one of this home is emptied and used
+    again. Anything else that's there stops the command untouched: it may be a home you copied by hand."""
     from .. import homelock
     from ..guards import rmtree_own
     if not re.fullmatch(r"\w[\w.-]*", name) or name in ("accept", "undo"):
         _stop(f"{name!r} can't be a trial's name: letters, digits, dots and dashes, and not accept or undo")
     home = Path(os.path.realpath(fourier_home()))
     at = home.with_name(home.name + "-trials") / name
-    if at.exists() and not (at / homelock.LOCK_NAME).exists():
-        _stop(f"{at} is there already, and isn't a trial's. Give this one another name")
+    mark = json.dumps({"trial": name, "of": str(home)})
+    for p in (at.parent, at):
+        if p.is_symlink():
+            _stop(f"{p} is a link, to {os.readlink(p)}, and a trial only works in a folder of its own. Nothing was touched")
+    at.mkdir(parents=True, exist_ok=True)
+    there = sorted(p.name for p in at.iterdir())
+    if there and not ((at / MARK).is_file() and (at / MARK).read_text() == mark):
+        _stop(f"{at} is there already, with {', '.join(there[:5])} in it, and no trial of {home} made it. Nothing was touched: give this "
+              f"one another name")
+    if other := [n for n in there if n not in MADE]:
+        _stop(f"{at} holds {other[0]}, which no trial made. Nothing was touched: move it out, or give this one another name")
+    (at / MARK).write_text(mark)
     try:
         homelock.hold(f"fourier trial {name}", home=at)
     except homelock.HomeBusy:
@@ -153,9 +169,9 @@ def _folder(ctx, name) -> Path:
     if any(homelock.holder(at / h) for h in ("home", "without/home")):      # (its command was killed, and its build goes on)
         _stop(f"a build of the trial {name} is still running")
     for p in at.iterdir():
-        if p.is_dir():
+        if p.is_dir() and not p.is_symlink():
             rmtree_own(p)
-        elif p.name != homelock.LOCK_NAME:
+        elif p.name not in (MARK, homelock.LOCK_NAME):
             p.unlink()
     return at
 
@@ -355,7 +371,7 @@ def _env(at: Path, **more) -> dict:
     src = str(Path(__file__).resolve().parents[2])
     return {**env, "PYTHONPATH": os.pathsep.join(filter(None, [src, env.get("PYTHONPATH")])),
             "FOURIER_HOME": str(at / "home"), "FOURIER_CONFIG": str(at / "fourier.toml"),
-            "FOURIER_NOT_SCANNED": os.pathsep.join([*(places.master_dir() + x for x in ("", ".next", ".prev")), places.renders_dir(), places.publish_root()]),
+            "FOURIER_NOT_SCANNED": "\n".join([*(places.master_dir() + x for x in ("", ".next", ".prev")), places.renders_dir(), places.publish_root()]),
             **more}
 
 
