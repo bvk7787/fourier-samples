@@ -136,6 +136,8 @@ def _build(ctx, category, out_dir, do_all, rebuild_index,
     b = _Build(ctx, out_dir, cats, rebuild_index, jobs, resume)
     from ._app import stop_note
     stop_note(f"Nothing in {out_dir} changed.")      # until curation says more
+    from ..packs.ratings import not_after_going_back
+    not_after_going_back()
     _check_library(b, do_all)
     _scan_library(b, no_scan)
     _start_build(b)

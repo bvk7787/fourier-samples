@@ -147,6 +147,28 @@ def test_an_answer_log_that_cant_be_read_stops_the_build(home, monkeypatch, dama
     _one_line(e, log)
 
 
+@pytest.mark.acceptance("A8")
+def test_after_going_back_from_the_log_a_build_stops_until_you_switch_again(home, monkeypatch):
+    """Live's tags are older than the ratings then. Nothing is built, harvested or written."""
+    from click.testing import CliRunner
+
+    from fourier.cli import build as cli_build
+    from fourier.cli import main
+    from fourier.packs import answers, ratings
+    monkeypatch.setenv("HOME", str(home / "user"))
+    monkeypatch.setattr(cli_build, "_scan_library", lambda *a: pytest.fail("it scanned"))
+    was = (home / "ratings.json").read_bytes()
+    answers.add("kinds", {}, {"right": {}, "names": {}})
+    (home / "answers").rename(home / "answers.off-20270101-120000")
+    out = CliRunner().invoke(main, ["build", "--all", "--no-scan", "--out", f"{home}-master"], terminal_width=300)
+    assert out.exit_code and "you went back from the answer log" in " ".join(out.output.split()) and "answers.off-20270101" in out.output, out.output
+    with pytest.raises(state.Unreadable, match="you went back"):
+        ratings.harvest(f"{home}-master")
+    assert ratings.keep_pins() and (home / "ratings.json").read_bytes() == was      # (reading them goes on)
+    (home / "answers.off-20270101-120000").rename(home / "answers")
+    ratings.not_after_going_back()
+
+
 @pytest.mark.parametrize("jobs", [1, 2])
 def test_a_database_locked_part_way_is_said_once_and_named(home, monkeypatch, jobs):
     from fourier.cli import build

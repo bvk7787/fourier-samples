@@ -435,10 +435,24 @@ def mark_clear(stamps, store_path=None) -> None:
         save_store(store, store_path)
 
 
+def not_after_going_back() -> None:
+    """Stops what would read Live's tags in a home that had the answer log and went back to ratings.json: no tag was
+    written while the log counted, so they'd undo the newer ratings."""
+    from ..paths import home_path
+    from .answers import on
+    from .state import Unreadable
+    away = sorted(home_path().glob("answers.off-*"))
+    if away and not on():
+        raise Unreadable(f"you went back from the answer log ({away[-1]}), and this would read Live's older tags over your newer "
+                         "ratings. Switch to the log again first. Nothing was changed.")
+
+
 @locks_store
 def harvest(master_dir=None, store_path=None, log=print):
     """Merge the master's Fourier|... tags and Collection colors into the store. A tag adds or
     changes a rating and never removes one."""
+    if store_path is None:
+        not_after_going_back()
     master_dir = master_dir or live_master_dir()
     if not master_dir or not os.path.exists(os.path.join(master_dir, "manifest.json")):
         log("ratings: no master with a manifest to harvest")
