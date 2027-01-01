@@ -36,7 +36,7 @@ from ._app import config_args, console, main, read_only_config, stop_note
 
 NOT_COPIED = {"fourier.lock", "logs", "run", "staging", "cards", "sets", "cache/render"}      # no build reads these
 # what an accept would replace, or a build starts from. (Not the answer log: it's only ever added to, so you may rate meanwhile)
-STATE = {"library.db", "library.db-wal", "clap_index.npz", "ratings.json", "builds", "why", "models"}
+STATE = {"library.db", "library.db-wal", "clap_index.npz", "builds", "why", "models"}
 MARK = "trial.json"         # the first thing in a trial's folder: its name and the home it's of. Nothing without it is ever emptied
 MADE = {MARK, "fourier.lock", "home", "master", "master.next", "master.prev", "renders", "publish", "start", "without", "base.json", "before.json",
         "fourier.toml", "overlay.yaml", "build.log", "decisions.tsv", "changes.tsv", "changes-release.tsv", "report.md", "base.json.tmp",

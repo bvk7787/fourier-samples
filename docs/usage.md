@@ -94,7 +94,7 @@ are only read. On a Mac (APFS) the copies take no space until something in them 
   - the answers that weren't used, and why.
   - what each setting did. That takes one more build for each, without it.
   - what changed in each category and in the kits. `report.md` in the trial's folder has every sound with its reason.
-- With an answer log, the trial takes in what you rated in the map so far, in its own copy of the log.
+- The trial takes in what you rated in the map so far, in its own copy of the log.
 - `base.json` there records what the trial started from. A name is used once: delete the folder when you're done with it.
 
 ## Releases: keeping your projects working

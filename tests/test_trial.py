@@ -113,7 +113,7 @@ def test_only_a_setting_that_differs_costs_a_build_of_its_own(tmp_path, monkeypa
 
 def test_what_changed_since_it_started_is_named_but_new_answers_arent(tmp_path):
     home, master = tmp_path / "home", tmp_path / "master"
-    for p in ("home/library.db", "home/ratings.json", "home/builds/1.json", "home/answers/log.jsonl", "home/cache/x", "master/KICKS/f/a.wav", "conf.toml"):
+    for p in ("home/library.db", "home/clap_index.npz", "home/builds/1.json", "home/answers/log.jsonl", "home/cache/x", "master/KICKS/f/a.wav", "conf.toml"):
         (tmp_path / p).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / p).write_text("x")
     conf = str(tmp_path / "conf.toml")
@@ -123,9 +123,9 @@ def test_what_changed_since_it_started_is_named_but_new_answers_arent(tmp_path):
     assert T.changed_since(base) == []
     for p in ("home/library.db", "home/library.db-wal", "home/builds/2.json", "master/KICKS/f/a.wav", "conf.toml"):
         (tmp_path / p).write_text("other")
-    (home / "ratings.json").unlink()
+    (home / "clap_index.npz").unlink()
     assert [str(Path(p).relative_to(tmp_path)) for p in T.changed_since(base)] == [
-        "conf.toml", "home/builds/2.json", "home/library.db", "home/library.db-wal", "home/ratings.json", "master/KICKS/f/a.wav"]
+        "conf.toml", "home/builds/2.json", "home/clap_index.npz", "home/library.db", "home/library.db-wal", "master/KICKS/f/a.wav"]
 
 
 def test_a_name_is_one_trials_until_it_ends(tmp_path, monkeypatch, capsys):
@@ -277,6 +277,6 @@ def test_a_trial_reports_what_a_build_would_change_and_changes_nothing(tmp_path)
     assert f"{two}: decided, the trial's NEVER_PICK=Single Cycle|Kick" in page
     assert f"{pick['SNARES']}: disliked, you rated it 1" in page
     base = json.loads((at / "base.json").read_text())
-    assert T.changed_since(base) == [] and base["sha256"][str(demo / "home/ratings.json")] == T._sha(demo / "home/ratings.json")
+    assert T.changed_since(base) == [] and base["sha256"][str(demo / "home/library.db")] == T._sha(demo / "home/library.db")
     assert {p.name for p in at.iterdir()} <= T.MADE
     assert not (at / "without").exists() and not (at / "start").exists()
