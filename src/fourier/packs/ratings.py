@@ -179,6 +179,7 @@ def latest() -> dict:
     from . import answers
     if not answers.on():
         answers.there()
+        answers.Files()                         # (it stops where there's no library to rate)
         answers.add("kinds", {}, {"right": {}, "names": {}}, by="fourier")
     answers.catch_up()
     return load_store()

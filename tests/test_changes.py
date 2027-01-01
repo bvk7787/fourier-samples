@@ -153,7 +153,9 @@ def test_the_command_reads_two_builds_and_exits_1_when_it_fails(tmp_path, monkey
 
     from fourier.cli import main
     from fourier.packs import ratings
+    from helpers import empty_library
     monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "home"))
+    empty_library(tmp_path / "home")
     for n, doc in (("old", _m(FX={"f": [f"a{i}" for i in range(6)]})), ("new", _m(FX={"f": [f"b{i}" for i in range(6)]}))):
         (tmp_path / n).mkdir()
         (tmp_path / n / "manifest.json").write_text(json.dumps(doc))
@@ -166,7 +168,7 @@ def test_the_command_reads_two_builds_and_exits_1_when_it_fails(tmp_path, monkey
     ratings.teach([(f"{LIB}V/a{i}.wav", 4, "FX") for i in range(6)])
     assert run("--record").exit_code == 1 and "| FX | 6 | 6 | 0 | 6 |" in run("--summary").output
     (tmp_path / "d.tsv").write_text("yesterday\tFX\tx\ty\n")
-    assert "expected a date" in run("--record", "--decisions", str(tmp_path / "d.tsv")).output and run("--out", "x").exit_code == 2
+    assert "expected a date" in " ".join(run("--record", "--decisions", str(tmp_path / "d.tsv")).output.split()) and run("--out", "x").exit_code == 2
     assert not (tmp_path / "l.db").exists() and run("--record", "--summary").exit_code == 2       # (it only reads)
 
 

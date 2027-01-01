@@ -12,7 +12,7 @@ from fourier.db import session as sess
 from fourier.packs import answers, ratings, state
 from fourier.packs.curate import fetch, parallel, reach, sticky
 from fourier.packs.progress import fingerprint
-from helpers import log_store
+from helpers import empty_library, log_store
 
 SRC = "/x/SampleLibrary/Acme/Kits/Qzv Boom.wav"
 BUILD = {"version": 3, "categories": {"KICKS": {"entries": [{"src": SRC, "family": "deep", "out": "deep/Qzv_Boom.wav"}]}}}
@@ -134,6 +134,15 @@ def test_ratings_without_their_log_stop_every_command(home, monkeypatch, left):
         with pytest.raises(state.Unreadable, match=says):
             does()
     assert not os.path.exists(answers.log_path())
+
+
+def test_a_first_answer_starts_the_log_and_needs_a_library(tmp_path, monkeypatch):
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "new"))
+    with pytest.raises(state.Unreadable, match="tools scan"):
+        ratings.hold([SRC])
+    assert not os.path.exists(answers.log_path())
+    empty_library(tmp_path / "new")
+    assert ratings.hold([SRC]) == 1 and ratings.agreed() == {SRC} and [r["act"] for r in answers.check()] == ["kinds", "hold"]
 
 
 @pytest.mark.parametrize("jobs", [1, 2])
