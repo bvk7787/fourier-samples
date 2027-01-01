@@ -400,11 +400,10 @@ def _top(rel):
 
 def live_tags(master_dir, tops=None, log=None):
     """What a master's Live sidecars hold beside the ratings, for restore_live_tags to put
-    back once a build has replaced them: each file's own keywords (every one but Fourier|...)
-    and colors, by its source; each folder's, by its path, both its own (all its keywords, in
-    its own sidecar) and an item for it in its parent's; and whole each sidecar
-    Fourier can't rewrite (a field it doesn't read, or one it can't parse), with the source
-    of each path it names. tops: only the folders under these (the categories a one-category
+    back once a build has replaced them, every keyword but Fourier|...: each file's own keywords
+    and colors, by its source; each folder's, by its path, both its own (in its own sidecar) and an
+    item for it in its parent's; and whole each sidecar Fourier can't rewrite (a field it doesn't
+    read, or one it can't parse), with the source of each path it names. tops: only the folders under these (the categories a one-category
     build replaces, and the sets, which every build makes anew). A snapshot of this master
     that a build held and never let go of (hold_live_tags: it stopped) adds what's gone from
     the master since: an entry for a path the master no longer holds with an entry in its
@@ -443,11 +442,11 @@ def live_tags(master_dir, tops=None, log=None):
             continue
         for fp, it in items.items():
             hide = it.get("hideKeywords") or []
-            if fp == OWN:           # (no build writes a folder's own Fourier| tags: all kept)
-                kept["own"].append([folder, name, it["keywords"], it["colors"], creator, hide])
+            kw = [k for k in it["keywords"] if k.partition("|")[0].strip().lower() != TAG_GROUP.lower()]
+            if fp == OWN:
+                kept["own"].append([folder, name, kw, it["colors"], creator, hide])
                 continue
             rel = os.path.normpath(os.path.join(folder, fp))
-            kw = [k for k in it["keywords"] if k.partition("|")[0].strip().lower() != TAG_GROUP.lower()]
             if not (kw or it["colors"] or hide):
                 continue
             if rel in keys:

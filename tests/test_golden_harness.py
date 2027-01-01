@@ -101,6 +101,12 @@ def test_setup_freezes_inputs_and_isolates_the_build(setup, capsys):
     assert _tree(setup["home"]) == before                             # the real home is untouched
 
 
+def test_a_home_with_no_ratings_is_named(setup, capsys):
+    (setup["home"] / "answers" / "ratings.json").unlink()
+    assert _harness().real_state(setup["home"])["ratings"] is None
+    assert _harness().main(_args(setup, "--setup-only")) == 3 and "hashes to None" in capsys.readouterr().err
+
+
 def test_identical_build_passes(setup, monkeypatch):
     monkeypatch.setenv("FOURIER_STAGING_DIR", "/somewhere/else")      # narrower overrides are dropped
     monkeypatch.setenv("FOURIER_RESOLVED_CONFIG", "/somewhere/resolved.json")   # ...and any config

@@ -84,7 +84,7 @@ def db_file(home: Path) -> Path:
 
 def answer_files(home: Path) -> list:
     """The ratings a build of this home reads: the answer log and what's worked out from it."""
-    return [p for f in ("ratings.json", "log.jsonl", "guesses.json") if (p := home / "answers" / f).exists()]
+    return [p for f in ("ratings.json", "log.jsonl", "guesses.json") if (p := home / "answers" / f).exists()] or [home / "answers" / "ratings.json"]
 
 
 def real_state(home: Path) -> dict:
@@ -107,7 +107,7 @@ def freeze(home: Path, work: Path, ref: dict, ref_path: Path, lock_dir: Path | N
         raise FileNotFoundError(f"no library DB in {home}")
     # a SQLite DB in WAL mode keeps recent writes in its -wal file until a checkpoint
     wal = [db.with_name(db.name + s) for s in ("-wal", "-shm") if db.with_name(db.name + s).exists()]
-    parts = [db, *wal, *answer_files(home)] + [home / f for f in CLAP_FILES if (home / f).exists()]
+    parts = [db, *wal, *(p for p in answer_files(home) if p.exists())] + [home / f for f in CLAP_FILES if (home / f).exists()]
     parts += [home / "cache" / c for c in ("clap_text", "pitch", "ear")
               + (("audio",) if audio_cache == "clone" else ()) if (home / "cache" / c).exists()]
     for p in parts:

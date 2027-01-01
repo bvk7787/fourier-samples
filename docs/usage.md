@@ -409,7 +409,8 @@ the one `--to` (in a CSV, `category`) names, and a Drop stays out. `review impor
 (Excel's "CSV UTF-8") and lists the rows it couldn't match.
 
 `~/.fourier/answers/log.jsonl` is one record of every answer: ratings, misfiles, holds and undos, one line
-each, only ever added to, and it starts with the first. It's the only record: a build and every command that reads
+each, only ever added to. It starts with the first answer you give by `fourier review`, and a listening app's answers
+wait until then. It's the only record: a build and every command that reads
 your ratings first take in what the listening apps have written, work the ratings out from the log
 (`answers/ratings.json`) and name any answer they can't use. `review rate`, `import`, `hold` and `unpin` add
 lines. Nothing in Ableton Live rates a sound. A home with ratings and no log stops and says so. `fourier review log` does the

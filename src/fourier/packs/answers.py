@@ -38,7 +38,7 @@ from datetime import datetime
 
 from .. import places
 from ..ingest.importer import QUICK_BYTES
-from ..paths import home_path, sqlite_uri
+from ..paths import answers_mark, home_path, sqlite_uri
 from . import manifests
 from .curate_config import RENAMED_CATEGORIES
 from .rules import renamed_category
@@ -196,10 +196,8 @@ def _locked():
         yield
 
 
-# The mark: how long the log was after its last write, kept outside the home, so that losing or restoring the home doesn't
-# take it along.
 def mark_path() -> str:
-    return os.path.expanduser(f"~/.config/fourier/answers-{sha(os.path.realpath(home_path()).encode())[:8]}.json")
+    return str(answers_mark())
 
 
 def _set_mark(data: bytes) -> None:

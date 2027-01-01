@@ -283,11 +283,14 @@ def test_a_folders_own_tags_stay_while_the_build_keeps_the_folder(tmp_path, monk
     _sidecar(os.path.join(m, "KICKS"), {"fam": {"keywords": ["Zorbl|Fav"], "colors": ["5"]},
                                         "gone": ["Zorbl|Old"]})
     _sidecar(m, {"KICKS": ["Zorbl|Top"]})
+    _sidecar(os.path.join(m, "KICKS", "fam"), {"": {"keywords": ["Fourier|Keep", "Zorbl|Own"], "colors": []}})
     nxt = _with_files(tmp_path / "master.next", "t2", {"KICKS": [("fam", "za.wav", ZA)]})
     _swap(m, nxt)
-    assert read_folder_items(m) == {
+    own: dict = {}
+    assert read_folder_items(m, own) == {
         "KICKS": {"keywords": ["Zorbl|Top"], "colors": []},
         os.path.join("KICKS", "fam"): {"keywords": ["Zorbl|Fav"], "colors": ["5"]}}
+    assert own == {os.path.join("KICKS", "fam"): {"keywords": ["Zorbl|Own"], "colors": []}}        # (an old rating's tag stays behind)
 
 
 def _build_kicks(tmp_path, monkeypatch, out, fake_build, cat="KICKS"):
