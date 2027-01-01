@@ -9,6 +9,7 @@ import pytest
 
 from fourier.packs import why as W
 from fourier.packs import why_log
+from helpers import save_store
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -194,11 +195,9 @@ def test_routing_records_its_rules_in_route_steps_order(monkeypatch):
 
 
 def test_keep_pin_beats_name(tmp_path):
-    from fourier.packs.ratings import save_store
     p = "/lib/SampleLibrary/V/P/Snare 04.wav"
     store = str(tmp_path / "r.json")
-    save_store({"version": 1, "ratings": {p: {"verdict": "keep", "category": "PERC"}},
-                "colors": {}, "auto_misfiled": {}}, store)
+    save_store({"version": 1, "ratings": {p: {"verdict": "keep", "category": "PERC"}}}, store)
     man = {"categories": {"PERC": {"entries": [{"src": p, "out": "perc-x/Snare 04.wav"}]}}}
     from fourier.packs.curate.category import left_out_doc
     doc = left_out_doc("PERC", "built", 6, 6, {"total": 6}, {why_log.ADMITTED: {1: ["pin", None]}})
@@ -343,18 +342,15 @@ def test_keys_leave_synth_and_why_says_so(tmp_path, monkeypatch):
 
 def test_drop_and_move_ratings(tmp_path, monkeypatch):
     from fourier.packs.curate.category import left_out_doc
-    from fourier.packs.ratings import save_store
     p = "/lib/SampleLibrary/V/P/Snare 04.wav"
     monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "home"))       # the build reads its home's ratings
     (tmp_path / "home").mkdir()
-    store = str(tmp_path / "home" / "ratings.json")
-    save_store({"version": 1, "ratings": {p: {"verdict": "drop", "category": "SNARES"}},
-                "colors": {}, "auto_misfiled": {}}, store)
+    store = str(tmp_path / "home" / "answers" / "ratings.json")
+    save_store({"version": 1, "ratings": {p: {"verdict": "drop", "category": "SNARES"}}})
     r = _row(p, cats='["Perc Snares"]')
     w = W.explain_row(r, route_one(r, monkeypatch), manifest={"categories": {}}, store_path=store)
     assert W.headline(w) == "Not in the master: you rated it Drop."
-    save_store({"version": 1, "ratings": {p: {"verdict": "misfiled", "category": "SNARES", "target": "PERC"}},
-                "colors": {}, "auto_misfiled": {}}, store)
+    save_store({"version": 1, "ratings": {p: {"verdict": "misfiled", "category": "SNARES", "target": "PERC"}}}, store)
     route = route_one(r, monkeypatch)
     assert route[:2] == ("misfiled", None)         # never SNARES, and no other vote: no home
     doc = left_out_doc("PERC", "built", 6, 6, {"total": 6}, {why_log.ADMITTED: {1: ["pin", None]}})
@@ -380,10 +376,9 @@ def test_drop_and_move_ratings(tmp_path, monkeypatch):
 def test_a_rating_given_after_the_build_says_what_it_will_do(tmp_path, rating, said):
     """A file the master holds, rated after the build: why says what the rating will do, next to
     the routing that placed it."""
-    from fourier.packs.ratings import save_store
     p = "/lib/SampleLibrary/V/P/Clap Zorbl.wav"
     store = str(tmp_path / "r.json")
-    save_store({"version": 1, "ratings": {p: rating}, "colors": {}, "auto_misfiled": {}}, store)
+    save_store({"version": 1, "ratings": {p: rating}}, store)
     man = {"categories": {"CLAPS": {"entries": [{"src": p, "out": "clap/Clap Zorbl.wav"}]}}}
     w = W.explain_row(_row(p, cats='["Perc Claps"]'), ("drum_name", "CLAPS", None, ["CLAPS"], [], []),
                       manifest=man, store_path=store)

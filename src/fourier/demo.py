@@ -334,6 +334,7 @@ def run(root=DEFAULT_DIR, say=print) -> dict:
     {"root", "master", "renders": {device: (path, files)}, "categories": {cat: files},
      "example", "files"}."""
     from . import synthlib
+    from .paths import answers_mark
     root = prepare(root)
     where = layout(root)
     for k in ("library", "home", "renders", "publish"):
@@ -342,6 +343,7 @@ def run(root=DEFAULT_DIR, say=print) -> dict:
     where["env"].write_text(env_text(where))
     db = str(where["db"])
     with sandbox_env(where), standin_clap(), open(where["log"], "w") as log:
+        answers_mark().unlink(missing_ok=True)      # (this home's own: the answers of an earlier demo here went with it)
         say("1/4  Writing the synthetic library (generated tones, drums and loops)...")
         files = synthlib.generate(where["library"])
         say(f"     {len(files)} files in {where['library']}")

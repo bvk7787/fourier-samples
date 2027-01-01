@@ -20,8 +20,8 @@ an old answer. The listening apps still write <home>/annotations/log.jsonl; take
 else writes an answer calls it first, so the later line is the later answer. The backup is a copy of the log in git:
 `fourier review log --restore` puts one back.
 
-Once the log is there (on), a build and every command that reads your ratings first takes in new rows and works the store
-out again (catch_up): <home>/answers/ratings.json, which packs/ratings.py then reads. Only record and the apps add to it.
+The first answer in a new home starts the log. A build and every command that reads your ratings first takes in new rows and works the store
+out again (catch_up): <home>/answers/ratings.json, which packs/ratings.py then reads.
 """
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ from datetime import datetime
 
 from .. import places
 from ..ingest.importer import QUICK_BYTES
-from ..paths import home_path, sqlite_uri
+from ..paths import answers_mark, home_path, sqlite_uri
 from . import manifests
 from .curate_config import RENAMED_CATEGORIES
 from .rules import renamed_category
@@ -49,7 +49,7 @@ from .state import Unreadable
 ACTS = frozenset("rate misfiled right pin hold release bar unbar clear undo gone now import kinds list again".split())
 DOES = {4: "pin", 3: "teach", 2: "teach", 1: "drop"}        # what a new answer does, unless its line says otherwise
 WORD = {4: "keep", 3: "good", 2: "fine", 1: "drop"}
-SECTIONS = ("ratings", "taught", "held", "colors", "auto_misfiled", "unpinned")      # today's store
+SECTIONS = ("ratings", "taught", "held", "auto_misfiled")      # the store's, of those a line can import
 JUDGED = {"ratings", "taught", "right", "barred", "moved_out"}      # what an answer says of a sound: these go together
 GONE = "gone:"                      # starts the "sound" of a file nobody could read when it was rated
 MISSING_MOST = 5                    # more rated files gone than this: the library is likely away
@@ -129,13 +129,20 @@ def guesses_path() -> str:
 
 
 def on() -> bool:
-    """Whether this home has the log. If so it's the only record of your ratings."""
+    """Whether this home has its log yet."""
     return os.path.exists(log_path())
 
 
-def lost(old_store) -> bool:
-    """Whether this home had a log, by its mark, and has none now: then no store at the old path says it has no ratings."""
-    return str(old_store) == str(home_path("ratings.json")) and not on() and _marked()["lines"] > 0
+def there() -> None:
+    """Stops in a home that has ratings, or had a log, and has no log now: nothing else says what you've rated."""
+    if on():
+        return
+    if _marked()["lines"]:
+        raise Unreadable(f"your answers, {log_path()}, are gone. Put a copy back with `fourier review log --restore`.")
+    for p in (str(home_path("ratings.json")), store_path()):
+        if os.path.exists(p):
+            raise Unreadable(f"{p} holds ratings, and the answer log, {log_path()}, isn't there. Ratings are read only from the log: put "
+                             "a copy of it back with `fourier review log --restore`. Nothing was changed.")
 
 
 def app_log_path() -> str:
@@ -191,10 +198,8 @@ def _locked():
         yield
 
 
-# The mark: how long the log was after its last write, kept outside the home, so that losing or restoring the home doesn't
-# take it along.
 def mark_path() -> str:
-    return os.path.expanduser(f"~/.config/fourier/answers-{sha(os.path.realpath(home_path()).encode())[:8]}.json")
+    return str(answers_mark())
 
 
 def _set_mark(data: bytes) -> None:
@@ -320,7 +325,7 @@ def undone(rows) -> set:
 def replay(rows, find=lambda sound, size, path: (path, "there")) -> tuple:
     """What the log says: ({file: {section: entry}}, {(sound, path): (file, how, whether you deleted it)}). find: Files.find.
 
-    Each file has the answers given to it, as in ratings.json, and the later one wins, whichever list or category it came
+    Each file has the answers given to it, and the later one wins, whichever list or category it came
     from. (A 3 or a 2 leaves one thing said before it: that the sound is misfiled in another category.) moved_out keeps every
     category you said it doesn't belong in, whatever you said of it elsewhere since, until an answer puts it back there. When
     a file moves or goes, its answers are those of the file that holds its bytes now, in the order they were given. A file
@@ -421,7 +426,7 @@ def _apply(me, r) -> None:
         if JUDGED & is_.keys():
             for section in JUDGED:
                 me.pop(section, None)
-        me.update({s: {**e, "n": r["n"], "hash": r["on"]["sound"][:16]} for s, e in is_.items()})
+        me.update({s: {**e, "n": r["n"], "hash": r["on"]["sound"][:16]} for s, e in is_.items() if s in SECTIONS})     # (older ones have Live's too)
         if (is_.get("ratings") or {}).get("verdict") == "misfiled":
             moved(out=is_["ratings"]["category"])
     elif act in ("rate", "pin"):

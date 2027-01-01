@@ -7,6 +7,7 @@ import pytest
 from fourier.packs.curate import reach as curate_reach
 from fourier.packs import identity as I
 from fourier.packs import ratings as R
+from helpers import empty_library
 
 LIB = "/x/SampleLibrary"
 
@@ -68,18 +69,18 @@ def _target(src, cat="ACOUSTIC"):
     return dict(src=src, category=cat, family="fam", out="fam/x.wav", path=f"{cat}/fam/x.wav")
 
 
-def test_set_ratings_stores_a_scope(tmp_path):
-    store = tmp_path / "ratings.json"
+def test_set_ratings_stores_a_scope(tmp_path, monkeypatch):
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "home"))
+    empty_library(tmp_path / "home")
     (tmp_path / "manifest.json").write_text('{"generated": "t", "categories": {}}')
-    R.set_ratings(str(tmp_path), [(_target(NOTES[0]), "drop", None, "set"), (_target(WAV, "PHRASES"), "drop", None)],
-                  store_path=str(store))
-    assert R.rating_scopes(str(store)) == {NOTES[0]: "set"}
-    assert R.drop_categories(str(store)) == {NOTES[0]: "ACOUSTIC", WAV: "PHRASES"}
-    assert R.drop_set(str(store)) == {NOTES[0], WAV}
+    R.set_ratings(str(tmp_path), [(_target(NOTES[0]), "drop", None, "set"), (_target(WAV, "PHRASES"), "drop", None)])
+    assert R.rating_scopes() == {NOTES[0]: "set"}
+    assert R.drop_categories() == {NOTES[0]: "ACOUSTIC", WAV: "PHRASES"}
+    assert R.drop_set() == {NOTES[0], WAV}
     with pytest.raises(ValueError, match="Keep is for one file"):
-        R.set_ratings(str(tmp_path), [(_target(LEAD[0]), "keep", None, "set")], store_path=str(store))
+        R.set_ratings(str(tmp_path), [(_target(LEAD[0]), "keep", None, "set")])
     with pytest.raises(ValueError, match="scope"):
-        R.set_ratings(str(tmp_path), [(_target(LEAD[0]), "drop", None, "most")], store_path=str(store))
+        R.set_ratings(str(tmp_path), [(_target(LEAD[0]), "drop", None, "most")])
 
 
 def test_the_ratings_csv_takes_an_optional_scope(tmp_path, monkeypatch):

@@ -1034,7 +1034,7 @@ def test_the_pool_is_curated(tmp_path, monkeypatch):
     lines.clear()
     monkeypatch.setattr(R, "_keep_sources", set)            # another home, say: the cap says it had no ratings
     R.render_master_to_device(master, d, tmp_path / "out2", log=lines.append)
-    assert len(said()) == 2 and "ratings.json" in said()[1], lines
+    assert len(said()) == 2 and "no sounds rated Keep" in said()[1], lines
     assert not list(out.rglob("qzv_line_c.wav"))           # PHRASES: not on the Squid at all
     from fourier.packs.verify import FAIL
     from fourier.packs.verify.device import check_render

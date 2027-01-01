@@ -20,7 +20,6 @@ from pathlib import Path
 
 KEEP_LOGS = 10                    # build logs kept in <home>/logs
 TAIL = 25                         # a stopped build shows this many of the log's last lines
-RATED_CHANGED = "rated file(s) changed since you rated them"   # packs/ratings.rekey_by_hash
 WARN_SHOWN = 5
 _ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
 
@@ -194,11 +193,6 @@ class Quiet:
                 out.append("  plus " + " and ".join(f"{s} ({n:,} files)" for s, n in sets.items())
                            + ", drawn from the categories")
         out += [ln for ln in log if re.search(r"categor(y|ies) left empty", ln)]
-        # rated files whose audio changed since they were rated: said once, so said here too
-        at = next((i for i, ln in enumerate(log) if ln.startswith("ratings: ") and RATED_CHANGED in ln), None)
-        if at is not None:
-            out.append(log[at][len("ratings: "):])
-            out += [ln for ln in log[at + 1:at + 12] if ln.startswith("  ")][:11]
         # (cli/_app.answers_in: the answers it can't use, then how many)
         out += [ln for ln in log if ln.startswith(("waiting: ", "missing: ", "the file has changed since you rated it"))][:10]
         out += [ln for ln in log if re.match(r"[\d,]+ answers unused", ln)][:1]

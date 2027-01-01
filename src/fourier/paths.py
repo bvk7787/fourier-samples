@@ -10,6 +10,7 @@ Nothing here creates folders; callers do that when they write.
 """
 from __future__ import annotations
 
+import hashlib
 import os
 from pathlib import Path
 from urllib.parse import urlencode
@@ -43,6 +44,12 @@ def config_dir() -> Path:
 def home_path(*parts: str) -> Path:
     """A path under the Fourier home folder."""
     return fourier_home().joinpath(*parts)
+
+
+def answers_mark() -> Path:
+    """How long this home's answer log was after its last write (packs/answers.py). It's kept outside the home, so that losing
+    or restoring the home doesn't take it along."""
+    return Path(f"~/.config/fourier/answers-{hashlib.sha256(os.path.realpath(home_path()).encode()).hexdigest()[:8]}.json").expanduser()
 
 
 def clap_index_path() -> Path:
