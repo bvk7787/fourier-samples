@@ -14,6 +14,8 @@ from pathlib import Path
 import click
 from rich.console import Console
 
+from .. import journal
+
 console = Console()
 notes = Console(stderr=True)    # notes beside a command's own output, which may be JSON
 log = logging.getLogger("fourier")
@@ -175,7 +177,6 @@ def _check_home() -> None:
 def _settle() -> None:
     """Finishes an accept or undo that was cut off, before anything reads the settings, in a process of its own, so that this one
     meets only the finished home."""
-    from .. import journal
     if doc := journal.going():
         say_plain(f"The {doc['kind']} of a trial was cut off: finishing it first.", style="yellow")
         env = {k: v for k, v in os.environ.items() if k != "FOURIER_RESOLVED_CONFIG"}
@@ -214,7 +215,6 @@ def hold_home(ctx=None, outputs=(), reads=()) -> None:
         raise SystemExit(1) from None
     if ctx is not None:
         ctx.find_root().call_on_close(homelock.release)
-    from .. import journal
     if journal.moved_on():
         console.print(f"{command} stopped: a trial was accepted or undone just now, and this command had read the settings before. "
                       f"Run it again.", style="red", markup=False, highlight=False, soft_wrap=True)
@@ -485,6 +485,7 @@ def main(ctx, db, config_path, verbose):
         return
     _check_home()
     if (ctx.invoked_subcommand, *ctx.meta.get(ARGS_KEY, [])[:1]) in (("trial", "undo"), ("trial", "finish")):
+        journal.seen()
         return                      # (they go by the journal: the settings may be half changed)
     _settle()
     _resolve_config(ctx, config_path)

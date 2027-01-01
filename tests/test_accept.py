@@ -12,7 +12,7 @@ import numpy as np
 import pytest
 
 from childproc import run_child
-from fourier import journal
+from fourier import homelock, journal
 from fourier.cli import accept as A
 from fourier.cli import main
 from fourier.cli import trial as T
@@ -352,6 +352,17 @@ def test_an_accept_that_stops_leaves_the_last_undo(made, monkeypatch):
     assert len(list((made / "home/accepts").iterdir())) == 1
     _ok("trial", "undo")
     assert _look(made) == before
+
+
+def test_a_command_that_read_the_settings_before_an_accept_stops(made, capsys):
+    from fourier.cli import _app
+    journal.seen()
+    _ok("trial", "accept", "t")
+    with pytest.raises(SystemExit):
+        _app.hold_home()
+    homelock.release()
+    assert "had read the settings before" in " ".join(capsys.readouterr().out.split())
+    _ok("trial", "undo")                        # (a command of its own isn't held to what another one saw)
 
 
 def test_a_damaged_copy_isnt_put_back(made):

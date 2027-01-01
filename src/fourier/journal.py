@@ -14,7 +14,7 @@ from .guards import UnsafePath
 from .paths import home_path
 
 VERSION = 1
-_SEEN: list = []            # what the file said when this command read the settings (seen)
+_SEEN: list = []            # which file, and what it said when this command read the settings (seen)
 
 
 class Unfinished(UnsafePath):
@@ -66,9 +66,9 @@ def write(doc) -> None:
 
 def seen() -> None:
     """The settings are about to be read: remember which version they're of."""
-    _SEEN[:] = [read()]
+    _SEEN[:] = [path(), read()]
 
 
 def moved_on() -> bool:
     """Whether an accept or undo has run since this command read its settings."""
-    return bool(_SEEN) and read() != _SEEN[0]
+    return _SEEN[:1] == [path()] and read() != _SEEN[1]
