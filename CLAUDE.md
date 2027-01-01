@@ -77,6 +77,7 @@ step in `homes.py` (`_STEP_OF`) that records itself with `say`, under its own id
 | `packs/limits.py` | The numbers the build and verify share. |
 | `packs/loopread.py` | What a build reads from a loop's audio, kept between builds. |
 | `packs/manifests.py` | A master's manifest.json. |
+| `packs/models.py` | Sealed models in <home>/models, with a registry (no build reads them). |
 | `packs/mpc.py` | MPC program kits. |
 | `packs/naming.py` | Folder names. |
 | `packs/patches.py` | Which files are one instrument. |
