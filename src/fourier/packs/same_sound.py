@@ -1,6 +1,6 @@
 """Files that are one sound: exactly the same samples at the same rate, whatever the file, its name or its header.
 
-What you say of one you say of all: builds and verify read your ratings through one_sound. ratings.json keeps
+What you say of one you say of all: builds and verify read your ratings through one_sound. the store keeps
 each answer on the file you gave it on.
 """
 from __future__ import annotations

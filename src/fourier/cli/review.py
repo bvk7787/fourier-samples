@@ -1,4 +1,4 @@
-"""fourier review rate, import, queue, ratings, score and misfiles: the listening loop."""
+"""fourier review rate, import, queue, score and misfiles: the listening loop."""
 from __future__ import annotations
 
 import sys
@@ -14,18 +14,9 @@ def review():
     """The listening loop: rate files from 4 to 1 or Misfiled, and the next build follows the
     ratings: a 4 (Keep) stays, a 3 goes ahead of similar unrated sounds, a 2 comes in only where
     there's room, a 1 (Drop) goes, and a Misfiled moves. Any scanned file of the library can be
-    rated 4 to 1, in the master or not. Rate with `review
-    rate` or `review import` (a CSV file), or in Ableton Live's browser with tags
-    (Fourier|Keep / Drop / Misfiled / Move-<CAT>) that `review ratings` harvests. All of
-    them write the same ratings store ($FOURIER_HOME/ratings.json).
+    rated 4 to 1, in the master or not.
 
-    With an answer log ($FOURIER_HOME/answers/log.jsonl) that is the only record: every rating is a line in it, the
-    listening apps' included, and Live's tags no longer count.
-
-    \b
-    Without Live: rate, import, queue, score, misfiles.
-    Needs Live:   ratings (it harvests Live's tags; queue, score and builds harvest them
-                  too when Live has tagged the master).
+    Every rating is a line in the answer log ($FOURIER_HOME/answers/log.jsonl), the listening apps' included.
 
     \b
       fourier review rate "Kick 01" keep
@@ -66,7 +57,7 @@ AFTER = {**_ORDER, "keep": "the next build keeps it in {cat}",
          "misfiled": "the next build moves it out of {cat}"}
 
 
-@review.command("rate", short_help="Rate one file 4 to 1 or Misfiled, without Live.")
+@review.command("rate", short_help="Rate one file 4 to 1 or Misfiled.")
 @click.argument("query")
 @click.argument("verdict", type=click.Choice(
     ["4", "3", "2", "1", "keep", "good", "fine", "drop", "misfiled", "clear"], case_sensitive=False))
@@ -83,10 +74,9 @@ def rate(query, verdict, move_to, whole_set, note, master_dir):
     """Rate one file: 4 or keep (it stays), 3 or good (it goes ahead of similar unrated
     sounds), 2 or fine (used only where there's room), 1 or drop (the next build leaves it out), or
     misfiled (the next build moves it to another category; --to names which); clear removes
-    a rating, and its tag in Live (also one whose file is gone from the master or the
-    library). A rating covers every edition of the file's recording (a .wav and its .aif, a
-    copy in another pack); a drop covers one note of a multisample set unless --set, and a
-    misfiled its multisample set (--set: the patch's takes too). QUERY is what `fourier why`
+    a rating (also one whose file is gone from the master or the library). A rating covers every
+    edition of the file's recording (a .wav and its .aif, a copy in another pack); a drop covers
+    one note of a multisample set unless --set, and a misfiled its multisample set (--set: the patch's takes too). QUERY is what `fourier why`
     takes: a source path, a master path (KICKS/family/file.wav) or a piece of a file name or
     library path. When it matches several files, you pick one.
 
@@ -104,8 +94,7 @@ def rate(query, verdict, move_to, whole_set, note, master_dir):
       fourier review rate "Kick 01" clear
     """
     from ..packs.library_ratings import Library, aim, lookup
-    from ..packs.ratings import (apply_tags, harvest, rateable, rating_label, set_ratings, untag,
-                                 uses_live, verdict_named)
+    from ..packs.ratings import rateable, rating_label, set_ratings, verdict_named
     say = lambda m: console.print(m, markup=False, highlight=False)
     verdict = verdict_named(verdict)
     if whole_set and verdict not in ("drop", "misfiled"):
@@ -149,17 +138,11 @@ def rate(query, verdict, move_to, whole_set, note, master_dir):
     except ValueError as e:
         say(f"{hits[0]['path']}: {e}")
         raise SystemExit(2) from None
-    live = uses_live(master_dir)
-    if live:             # Live's tags first, so the stored rating and the tag agree after
-        harvest(master_dir, log=lambda m: None)
     try:
         set_ratings(master_dir, [(t, verdict, move_to, "set" if whole_set else None, note)])
     except ValueError as e:
         say(str(e))
         raise SystemExit(2) from None
-    if live:
-        untag(master_dir, {t["src"]})
-        apply_tags(master_dir, log=lambda m: None)
     what = (AFTER_LIBRARY if t.get("library") else AFTER)[verdict].format(cat=t["category"])
     if verdict == "misfiled" and move_to:
         from ..packs.ratings import _category_named
@@ -170,10 +153,8 @@ def rate(query, verdict, move_to, whole_set, note, master_dir):
 
 def _clear(query, master_dir, say) -> None:
     """`review rate QUERY clear`: remove the stored rating of the one file QUERY names (in the
-    master, or a stored rating whose file is gone from it), and its tag in Live. A Favorite is
-    the user's own, and stays."""
-    from ..packs.ratings import (_short_src, clear_ratings, find_rateable, given, load_store,
-                                 rated_in_live, stored_matching)
+    master, or a stored rating whose file is gone from it)."""
+    from ..packs.ratings import _short_src, clear_ratings, find_rateable, given, load_store, stored_matching
     R = given(load_store())
     found = {t["src"]: R[t["src"]] for t in find_rateable(master_dir, query) if t["src"] in R}
     for src, r in stored_matching(query):
@@ -193,14 +174,11 @@ def _clear(query, master_dir, say) -> None:
         srcs = [srcs[pick - 1]]
     src = srcs[0]
     r = found[src]
-    clear_ratings(master_dir, {src})
+    clear_ratings({src})
     say(f"{_short_src(src)}: {r['verdict'].capitalize()} rating cleared")
-    if rated_in_live(master_dir, src):
-        say("Live's browser still shows it as a Favorite or with a Fourier tag, which the next build "
-            "counts as a rating: take that off there too.")
 
 
-@review.command("import", short_help="Import ratings from a CSV file, without Live.")
+@review.command("import", short_help="Import ratings from a CSV file.")
 @click.argument("csv_path", type=click.Path(exists=True, dir_okay=False))
 @click.option("--from", "master_dir", default=None,
               help="Master the files are in (default: your master)")
@@ -228,8 +206,7 @@ def import_ratings(csv_path, master_dir, teaching, dry_run):
       Pad C3,drop,,set,
       Acme/Breaks/Loop 07.wav,keep,DRUMLOOPS,,
     """
-    from ..packs.ratings import (SCALE, VERDICTS, _category_named, apply_tags, harvest, read_ratings_csv, set_ratings,
-                                 teach, untag, uses_live)
+    from ..packs.ratings import SCALE, VERDICTS, _category_named, read_ratings_csv, set_ratings, teach
     say = lambda m: console.print(m, markup=False, highlight=False, soft_wrap=True)
     master_dir = _master_or_stop(master_dir)
     try:
@@ -247,13 +224,7 @@ def import_ratings(csv_path, master_dir, teaching, dry_run):
             raise SystemExit(1)
         return
     if not dry_run and rated:
-        live = uses_live(master_dir)
-        if live:
-            harvest(master_dir, log=lambda m: None)
         set_ratings(master_dir, rated, source="csv")
-        if live:
-            untag(master_dir, {t["src"] for t, *_ in rated})
-            apply_tags(master_dir, log=lambda m: None)
     counts = {v: sum(1 for _t, x, *_m in rated if x == v) for v in VERDICTS}
     said = ", ".join(f"{n} {v}" for v, n in counts.items() if n or v not in ("good", "fine"))
     say(f"{'would rate' if dry_run else 'rated'} {len(rated)} files ({said}); {len(skipped)} rows skipped")
@@ -261,38 +232,16 @@ def import_ratings(csv_path, master_dir, teaching, dry_run):
         raise SystemExit(1)
 
 @review.command("unpin", short_help="Turn your ratings into ones that only teach.")
-@click.option("--from", "master_dir", default=None, help="The master Live shows (default: your master)")
 @click.option("--dry-run", is_flag=True, default=False, help="Count them, change nothing")
-def unpin(master_dir, dry_run):
+def unpin(dry_run):
     """Turn every stored 4, 3 and 2 into a rating that only teaches, as `review import --teach` stores
     them: builds learn your taste and break ties by them, and nothing is pinned. A Misfiled that named
     a category no longer moves the sound there, but still keeps it out of the one you heard it in. A
-    Drop still leaves its sound out. Live's tags are read first and the old ones come off, and the store
-    as it was is saved beside it."""
-    import os
-    import shutil
-    from datetime import datetime
-
-    from ..packs.ratings import apply_tags, default_store, harvest, live_master_dir, mark_clear, only_teach, uses_live
-    from ..packs.review import stamps
-    from ..packs import answers
+    Drop still leaves its sound out."""
+    from ..packs.ratings import only_teach
     say = lambda m: console.print(m, markup=False, highlight=False, soft_wrap=True)
     answers_in()
-    store = default_store()
-    if not dry_run and os.path.exists(store):
-        saved = f"{store}.{datetime.now():%Y%m%dT%H%M%S}"
-        shutil.copy2(store, saved)
-        say(f"saved the ratings as they were: {saved}")
-    master_dir = master_dir or live_master_dir()
-    live = bool(master_dir) and not dry_run and uses_live(master_dir)
-    if live:                                # a tag given since the last harvest is a rating too
-        harvest(master_dir, log=lambda m: None)
     n = only_teach(dry_run=dry_run)
-    if live:                                # (and once more, to see where no old tag is left)
-        apply_tags(master_dir, log=lambda m: None)
-        harvest(master_dir, log=lambda m: None)
-    elif master_dir and not dry_run and not answers.on():
-        mark_clear(stamps(master_dir))
     say(f"{'would only teach' if dry_run else 'only teach now'}: {n['keep']} rated 4, {n['good']} rated 3, {n['fine']} rated 2; "
         f"{n['moves']} moves to a named category {'would go' if dry_run else 'gone'}")
 
@@ -366,36 +315,12 @@ def log(copy, deleted):
         raise SystemExit(1)
 
 
-@review.command("ratings", short_help="Harvest the rating tags from Live's browser (needs Live).")
-@click.option("--from", "master_dir", default=None,
-              help="Master to harvest (default: your master)")
-@click.option("--apply", "do_apply", is_flag=True, default=False,
-              help="Also write stored ratings back into the master as Live tags")
-def ratings(master_dir, do_apply):
-    """Harvest Fourier|Keep / Drop / Misfiled tags (Ableton browser) into the ratings store.
-    Needs Ableton Live: without it, rate with `review rate` or `review import`. Taking a tag off
-    in Live leaves the rating: `review rate <name> clear` removes it.
-
-    A Favorite (red Collection) on an untagged file counts as Keep; --apply then writes
-    the Keep tag into Live right away."""
-    from ..packs.ratings import apply_tags, harvest, live_master_dir
-    master_dir = master_dir or live_master_dir()
-    harvest(master_dir, log=say_plain)
-    if do_apply:
-        apply_tags(master_dir, log=say_plain)
-
-
 @review.command("score", short_help="Score a build against the ratings.")
 @click.option("--from", "master_dir", default=None,
               help="Built master to score (default: your master); e.g. a temp build before swapping it in")
 def score(master_dir):
-    """Score a built master against your ratings (harvests Live's tags from your master
-    first, when it has any)."""
-    from ..packs.ratings import harvest, live_master_dir, uses_live
-    live = live_master_dir()
+    """Score a built master against your ratings."""
     master_dir = _master_or_stop(master_dir)
-    if live and uses_live(live):
-        harvest(live, log=say_plain)
     _print_scorecard(master_dir, always=True)
 
 
@@ -406,17 +331,11 @@ def score(master_dir):
 def queue(n, master_dir):
     """Build a review queue in <master>/_REVIEW: the samples whose rating teaches Fourier Samples most.
 
-    Saves the previous queue's tags first (harvest + write-back into the master), then
-    picks suspected misfiles, shaky placements, neighbors of your Drops, and random spot
-    checks. Tag them in Live like anything else, or rate them with `review rate` (a queue
-    file's name works as its QUERY)."""
-    from ..packs.ratings import apply_tags, harvest, uses_live
+    It picks suspected misfiles, shaky placements, neighbors of your Drops, and random spot
+    checks. Rate them with `review rate` (a queue file's name works as its QUERY)."""
     from ..packs.review import build_queue
     master_dir = _master_or_stop(master_dir)
     say = lambda m: console.print(m, markup=False, highlight=False)
-    if uses_live(master_dir):                 # the queue's earlier tags, kept before it's replaced
-        harvest(master_dir, log=say)
-        apply_tags(master_dir, log=say)
     build_queue(master_dir, n=n, log=say)
 
 

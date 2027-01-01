@@ -1,11 +1,11 @@
-"""Review queue: bucket selection (pure) and harvest of tags made in _REVIEW."""
+"""Review queue: bucket selection (pure), and the misfile detector."""
 import json
 import os
 
 import numpy as np
 
-from fourier.packs.ratings import LIVE_USER_XMP, _render_xmp, harvest, load_store
-from fourier.packs.review import REVIEW_DIR, REVIEW_INDEX, select_queue
+from fourier.packs.review import select_queue
+from helpers import empty_library
 
 
 def _unit(*xs):
@@ -70,49 +70,6 @@ def test_select_queue_skips_structural_single_vote():
     assert not [b for _, b, _ in select_queue(E, V, {}, n=5, seed=0) if b == "shaky"]
 
 
-def _master_with_queue(root, qid, tag=None):
-    os.makedirs(root, exist_ok=True)
-    with open(os.path.join(root, "manifest.json"), "w") as f:
-        json.dump({"generated": "t1", "categories": {"SNARES": {"entries": [
-            {"family": "crack", "out": "crack/SD 1.wav", "src": "/lib/SD 1.wav"}]}}}, f)
-    q = os.path.join(root, REVIEW_DIR)
-    os.makedirs(q, exist_ok=True)
-    name = "SNARES - crack - SD 1.wav"
-    with open(os.path.join(q, REVIEW_INDEX), "w") as f:
-        json.dump({"id": qid, "items": {name: {"src": "/lib/SD 1.wav", "category": "SNARES",
-                   "family": "crack", "out": "crack/SD 1.wav", "bucket": "shaky"}}}, f)
-    if tag:
-        info = os.path.join(q, "Ableton Folder Info")
-        os.makedirs(info, exist_ok=True)
-        with open(os.path.join(info, LIVE_USER_XMP), "w") as f:
-            f.write(_render_xmp({name: [tag]}, "Live"))
-    return str(root)
-
-
-def test_harvest_reads_review_queue_and_survives_regeneration(tmp_path):
-    store = str(tmp_path / "ratings.json")
-    m = _master_with_queue(tmp_path / "m", "review-1", tag="Fourier|Drop")
-    s = harvest(m, store, log=lambda x: None)
-    r = load_store(store)["ratings"]["/lib/SD 1.wav"]
-    assert (s["unmatched"], r["verdict"], r["via"], r["master"]) == (0, "drop", "shaky", "review-1")
-    assert r["out"] == os.path.join("SNARES", "crack", "SD 1.wav")
-    # queue regenerated (new id, sidecar gone): the rating stays
-    import shutil
-    shutil.rmtree(os.path.join(m, REVIEW_DIR))
-    _master_with_queue(tmp_path / "m", "review-2")
-    harvest(m, store, log=lambda x: None)
-    assert load_store(store)["ratings"]["/lib/SD 1.wav"]["verdict"] == "drop"
-
-
-def test_untag_in_current_queue_keeps_the_rating(tmp_path):
-    store = str(tmp_path / "ratings.json")
-    m = _master_with_queue(tmp_path / "m", "review-1", tag="Fourier|Keep")
-    harvest(m, store, log=lambda x: None)
-    os.remove(os.path.join(m, REVIEW_DIR, "Ableton Folder Info", LIVE_USER_XMP))
-    assert harvest(m, store, log=lambda x: None)["untagged"] == 1
-    assert load_store(store)["ratings"]["/lib/SD 1.wav"]["verdict"] == "keep"
-
-
 def test_select_queue_skips_siblings_of_rated():
     E = [dict(src=f"/p/Chord Stab C 0{i}.wav", category="FX", family="f", out=f"f/{i}.wav",
               support=2, son_cats=["FX"], ab_cats=["FX"]) for i in range(4, 8)]
@@ -136,7 +93,7 @@ def test_select_queue_scattered_set_shows_drum_placement():
     assert "2 folders" in sc[0][1]
 
 
-def test_detect_and_auto_misfile(tmp_path):
+def test_detect_and_auto_misfile(tmp_path, monkeypatch):
     from fourier.packs.ratings import misfiled_map
     from fourier.packs.review import auto_misfile, detect_misfiles
     E, V = _entries()
@@ -149,19 +106,14 @@ def test_detect_and_auto_misfile(tmp_path):
             {"family": e["family"], "out": e["out"], "src": e["src"]})
     with open(m / "manifest.json", "w") as f:
         json.dump({"generated": "t1", "categories": cats}, f)
-    store = str(tmp_path / "ratings.json")
-    assert auto_misfile(str(m), margin=0.3, store_path=store, dry_run=True, vecs=V,
-                        log=lambda x: None)
-    assert misfiled_map(store) == {}                           # dry run stores nothing
-    auto_misfile(str(m), margin=0.3, store_path=store, vecs=V, log=lambda x: None)
-    assert misfiled_map(store) == {"/k/odd.wav": "KICKS"}
-    # a human rating on the file wins
-    s = json.load(open(store))
-    s["ratings"]["/k/odd.wav"] = {"verdict": "keep", "category": "KICKS"}
-    json.dump(s, open(store, "w"))
-    assert misfiled_map(store) == {}
-    auto_misfile(str(m), store_path=store, clear=True, log=lambda x: None)
-    assert json.load(open(store))["auto_misfiled"] == {}
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "home"))
+    empty_library(tmp_path / "home")
+    assert auto_misfile(str(m), margin=0.3, dry_run=True, vecs=V, log=lambda x: None)
+    assert misfiled_map() == {}                           # dry run stores nothing
+    auto_misfile(str(m), margin=0.3, vecs=V, log=lambda x: None)
+    assert misfiled_map() == {"/k/odd.wav": "KICKS"}
+    auto_misfile(str(m), clear=True, log=lambda x: None)
+    assert misfiled_map() == {}
 
 
 def test_build_queue_failure_keeps_the_previous_queue(tmp_path, monkeypatch):

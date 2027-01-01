@@ -20,7 +20,7 @@ is always current.
 | | `diff` | Shows what changed between two builds |
 | Settings | `config` | `show` what's in effect, `explain NAME` what a setting does |
 | | `devices` | The device profiles: `list` and `show ID` |
-| Listen and rate | `review` | `rate`, `import`, `queue`, `score`, `misfiles`, and `ratings` (harvests Live's tags) |
+| Listen and rate | `review` | `rate`, `import`, `queue`, `score`, `misfiles`, `hold`, `unpin`, `log` |
 | Advanced | `tools` | `scan` and `analyze` (the steps a build runs), `audit` (what the master leaves out), `db-stats`, `squid-check` (what a Squid Salmple would load) |
 
 ## Words used here
@@ -381,8 +381,7 @@ Rate a file from 4 to 1 and every later build follows:
 
 A **Misfiled** moves to the category you name. A 3 or a 2 only orders the sounds that would share a
 folder: it doesn't pass a quality check or change a category. Once you've rated about 60 drum
-loops, some liked and some not, the tempos, packs and makers you like get more of the room. Every way of rating writes
-`~/.fourier/ratings.json`, or the answer log below in a home that has one.
+loops, some liked and some not, the tempos, packs and makers you like get more of the room.
 
 From the command line:
 
@@ -409,17 +408,11 @@ multisample set unless `--set`. A file the master doesn't hold can be rated too,
 the one `--to` (in a CSV, `category`) names, and a Drop stays out. `review import` reads UTF-8 CSV
 (Excel's "CSV UTF-8") and lists the rows it couldn't match.
 
-With Ableton Live you can tag files in its browser instead (`Fourier|Keep`, `Fourier|Drop`,
-`Fourier|Misfiled`, `Fourier|Move-CLAPS`). `fourier review ratings` and every build harvest the
-tags. Live has no tag for a 3 or a 2: rating a file one takes its Fourier tag off, and tagging it or
-making it a Favorite in Live later wins. Taking a tag off in Live leaves the rating; `fourier review rate
-"<name>" clear` removes both.
-
 `~/.fourier/answers/log.jsonl` is one record of every answer: ratings, misfiles, holds and undos, one line
-each, only ever added to. In a home that has it, it's the only record: a build and every command that reads
+each, only ever added to, and it starts with the first. It's the only record: a build and every command that reads
 your ratings first take in what the listening apps have written, work the ratings out from the log
 (`answers/ratings.json`) and name any answer they can't use. `review rate`, `import`, `hold` and `unpin` add
-lines. Live's tags no longer count there, and the old `ratings.json` isn't read. `fourier review log` does the
+lines. Nothing in Ableton Live rates a sound. A home with ratings and no log stops and says so. `fourier review log` does the
 same by itself and names each new answer.
 
 - Your latest answer to a sound counts, whichever list or category it came from. The order of the lines

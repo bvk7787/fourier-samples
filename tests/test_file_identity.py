@@ -344,38 +344,6 @@ def test_sononym_sees_a_same_size_edit_on_a_row_from_before(lib, tmp_path):
     assert _analysis(ids["Qzv Loop 2.wav"])[0] == 1 and _analysis(ids["Qzv Kick.wav"])[0] == 1
 
 
-def test_a_rating_stored_with_a_quick_hash_follows_only_a_file_of_its_name(tmp_path):
-    """A rating whose file is gone, stored with the hash of its first 8 KB, doesn't move to
-    another file that only starts like it; it moves to one of the same name."""
-    from fourier.packs.ratings import load_store, rekey_by_hash, save_store
-
-    class Sess:
-        def __init__(self, rows):
-            self.rows = rows
-
-        def execute(self, q):
-            rows = self.rows
-
-            class R:
-                def all(self):
-                    return rows
-            return R()
-
-    other = tmp_path / "Acme" / "Qzv Clap B.wav"
-    moved = tmp_path / "Moved" / "Qzv Clap A.wav"
-    for p in (other, moved):
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_bytes(b"x")
-    store = str(tmp_path / "ratings.json")
-    rating = {"verdict": "drop", "category": "CLAPS", "hash": "q1"}
-    save_store({"version": 1, "ratings": {"/gone/Qzv Clap A.wav": dict(rating)},
-                "colors": {}, "auto_misfiled": {}}, store)
-    s = rekey_by_hash(Sess([(str(other), "h2", "q1")]), store, log=lambda x: None)
-    assert s["moved"] == 0 and "/gone/Qzv Clap A.wav" in load_store(store)["ratings"]
-    s = rekey_by_hash(Sess([(str(other), "h2", "q1"), (str(moved), "h1", "q1")]), store, log=lambda x: None)
-    assert s["moved"] == 1 and str(moved) in load_store(store)["ratings"]
-
-
 def test_the_clap_index_is_stale_when_a_samples_analysis_was_dropped(lib, tmp_path, monkeypatch):
     """forget_analysis drops a sample's CLAP embedding; the index still holds its vector, so
     curation rebuilds it (index_stale compares the samples, not only their count)."""
@@ -538,7 +506,7 @@ def _known(lib, tmp_path, monkeypatch):
     import re
 
     from fourier.packs import curate_config
-    from fourier.packs.ratings import save_store
+    from helpers import save_store
     monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "home"))
     (tmp_path / "home").mkdir()
     names = ("Rated", "Taught", "Held", "Barred", "Picked", "Other")
@@ -577,36 +545,10 @@ def test_files_that_matter_are_read_in_full_by_the_next_scan(lib, tmp_path, monk
     assert _scan(tmp_path, lib).get("read_in_full") == 0
 
 
-@pytest.mark.parametrize("taken", [False, True])
-def test_a_rating_follows_its_file_past_one_that_starts_alike(lib, tmp_path, monkeypatch, taken):
-    """The rated file is renamed, and another with its first 8 KB and size has its old name (and
-    with taken, its old path): the rating goes with the sound."""
-    from fourier.packs.ratings import load_store, rekey_by_hash
-    p = _known(lib, tmp_path, monkeypatch)["Rated"]
-    _scan(tmp_path, lib)
-    with S.session_scope() as s:
-        out = rekey_by_hash(s, log=lambda m: None)
-    assert out["changed"] == 0 and out["moved"] == 0            # a longer hash of the same sound
-    new = p.with_name("Qzv Renamed.wav")
-    decoy = lib / "Zorbl" / p.name
-    decoy.parent.mkdir()
-    shutil.copy2(p, decoy)
-    _edit_tail(decoy)
-    os.rename(p, new)
-    if taken:                                                   # ...at its old path too
-        shutil.copyfile(decoy, p)
-        _bump(p, 7)
-    _scan(tmp_path, lib)
-    with S.session_scope() as s:
-        out = rekey_by_hash(s, log=lambda m: None)
-    assert (out["moved"], out["changed"]) == (1, 0)
-    assert set(load_store()["ratings"]) == {str(new)}
-
-
 def test_a_scan_goes_on_past_a_store_it_cant_read(lib, tmp_path, monkeypatch, caplog):
     """A damaged ratings store or manifest is named and the scan still finishes, with the files the
     others name read in full."""
     _known(lib, tmp_path, monkeypatch)
-    (tmp_path / "home" / "ratings.json").write_text("{")
+    (tmp_path / "home" / "answers" / "ratings.json").write_text("{")
     assert _scan(tmp_path, lib).get("read_in_full") == 2        # the barred and the picked
     assert "ratings.json, can't be read" in caplog.text

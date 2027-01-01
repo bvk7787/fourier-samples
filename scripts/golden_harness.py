@@ -18,7 +18,7 @@ What it does, in order:
 2. Checks that the home's ratings store hashes to the reference's ratings_hash: a build
    with other ratings can't reproduce it.
 3. Freezes the inputs into <work>/home: the library DB, the CLAP index and its fast copies,
-   ratings.json, the clap_text, pitch and (optionally) audio caches. On macOS these are
+   your ratings and their log, the clap_text, pitch and (optionally) audio caches. On macOS these are
    APFS clones (cp -c): instant, and they take no space until something changes. The
    reference manifest is the only archived build, so a sticky build sticks to it. The
    device locks are copied to <work>/locks.
@@ -83,9 +83,8 @@ def db_file(home: Path) -> Path:
 
 
 def answer_files(home: Path) -> list:
-    """The ratings a build of this home reads: the answer log and what's worked out from it, else ratings.json."""
-    got = [home / "answers" / f for f in ("ratings.json", "log.jsonl", "guesses.json") if (home / "answers/log.jsonl").exists()]
-    return [p for p in got if p.exists()] or [home / "ratings.json"]
+    """The ratings a build of this home reads: the answer log and what's worked out from it."""
+    return [p for f in ("ratings.json", "log.jsonl", "guesses.json") if (p := home / "answers" / f).exists()]
 
 
 def real_state(home: Path) -> dict:

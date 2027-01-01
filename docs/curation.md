@@ -342,8 +342,8 @@ Keep whose band has filled its folders, in a category with all 12, takes the pla
 
 **Files with exactly the same samples are one sound** (`same_sound.py`), whatever their names, folders or headers. An answer on
 any of them counts as if you had given it on the pick: the last rating stands, a 1 takes the sound out, and after a
-Misfiled no copy comes back in that category. A later rating of a copy in another category opens it again. An answer that only teaches doesn't undo a rating in `ratings.json`; in the
-answer log a later 3 or 2 does, as on a file of its own. Stars never move a pick, even when you gave them on a copy in another category.
+Misfiled no copy comes back in that category. A later rating of a copy in another category opens it again. A later 3 or 2
+replaces an earlier rating, as on a file of its own. Stars never move a pick, even when you gave them on a copy in another category.
 Only a Misfiled that names a category moves it; one out of a category the pick isn't in speaks of that copy alone. With no
 pick, a 4 brings in the file you rated. verify reads your ratings the same way.
 
@@ -384,7 +384,7 @@ fewer, nothing here acts.
   Keeps and the classic breaks can pass it. `fourier why` says `over the per-pack share`.
 
 The build says so in a line or two. Nothing is stored or shared: each build learns from your own
-`ratings.json`. Every gate still applies.
+ratings. Every gate still applies.
 
 Ratings given with `review import --teach`, and all of them after `review unpin`, only teach. Drum loops learn
 from them as above, and in every category they settle ties (`ratings.leans`): between files the build
@@ -633,16 +633,12 @@ names) both stay. Verify lets a Keep given since the build wait for the next one
 over a minute (unless the category cuts its files), one the category's style leaves out or one for a category the master leaves empty is
 refused, since no build would follow it.
 
-Drop beats Misfiled beats Keep, and a Keep on the file itself beats a sibling's Misfiled. A Live
-Favorite with no Fourier tag counts as Keep. Each build harvests Live's tags first (a failed
-harvest stops it) and writes ratings back after, changing only `Fourier|` keywords. A tag adds a rating or changes one, and
-never removes one: a tag taken off in Live looks the same as a lost sidecar, so the rating stays and the
-next build writes its tag again. `fourier review rate <name> clear` removes both. A rating given on the
-command line or from a CSV file stays as you gave it while its tag says the same. Your other
-keywords, colors and the Live tags you hid follow each file to its new folder or name, matched
+Drop beats Misfiled beats Keep, and a Keep on the file itself beats a sibling's Misfiled. Every rating is
+a line in the [answer log](usage.md#listening-and-rating). Live rates nothing: a build leaves old `Fourier|` keywords behind. Your own
+keywords in Live, colors and the Live tags you hid follow each file to its new folder or name, matched
 by its source (a file the build leaves out takes them with it). A folder's own color, keywords
 and hidden tags, which Live keeps in the folder's own `Ableton Folder Info` sidecar, stay while
-the build keeps the folder; a `Fourier|` tag on a folder rates nothing, and the harvest says so.
+the build keeps the folder.
 A one-category build touches only that category's folders and the sets. A sidecar with a field
 Fourier doesn't read goes back whole only when every file it names is the same file at the same
 path; otherwise the build names it and keeps a copy in `~/.fourier/live-tags-kept`.

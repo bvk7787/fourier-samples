@@ -18,6 +18,7 @@ import pytest
 
 from fourier.packs import manifests
 from childproc import run_child
+from helpers import log_store
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_first_run import Sandbox, _flat, _has, sononym_entries  # noqa: E402
@@ -157,14 +158,14 @@ def test_a_renamed_folder_builds_from_where_the_files_are_now(built):
 
 
 def _store(b):
-    p = b.home / "ratings.json"
+    p = b.home / "answers" / "ratings.json"
     return json.loads(p.read_text()).get("ratings", {}) if p.exists() else {}
 
 
 def test_a_renamed_folder_takes_its_keep_ratings_along(built):
     """Sononym rescans a renamed folder and `tools scan --prune` drops the old rows: the same
     content at a new path. Its ratings follow it (by its hash), so the Keep stays a Keep of
-    the file where it is now, and no later harvest brings the old path back."""
+    the file where it is now."""
     b = built
     _run(b, "build", "--all")                          # (the folder renamed above is back)
     src = next(p for p in _sources(b) if "/Vendor B/Drums/Kicks/" in p)
@@ -192,15 +193,12 @@ def test_a_renamed_folder_takes_its_keep_ratings_along(built):
     assert src in _store(b) and moved not in _store(b)
 
 
-def test_a_keep_whose_file_is_gone_warns_and_can_be_cleared(built):
+def test_a_keep_whose_file_is_gone_warns_and_can_be_cleared(built, monkeypatch):
     b = built
     gone = str(b.lib / "Vendor A" / "Drums" / "Kicks" / "Old Kick 99.wav")
-    p = b.home / "ratings.json"
-    doc = json.loads(p.read_text()) if p.exists() else {"version": 1}
-    doc.setdefault("ratings", {})[gone] = dict(verdict="keep", category="KICKS", family="kick",
-                                               out="KICKS/kick/Old_Kick_99.wav", master="manual",
-                                               rated_at="2026-01-01T00:00:00+00:00", source="cli")
-    p.write_text(json.dumps(doc))
+    monkeypatch.setenv("FOURIER_HOME", str(b.home))
+    log_store({"ratings": {gone: dict(verdict="keep", category="KICKS", family="kick", out="KICKS/kick/Old_Kick_99.wav",
+                                      master="manual", rated_at="2026-01-01T00:00:00+00:00", source="cli")}})
     out = _run(b, "build", "--all", "--no-scan")
     i = out.find("at files that are gone")
     assert "1 Keep rating points at files that are gone (moved or deleted): Old Kick 99.wav" in out, \

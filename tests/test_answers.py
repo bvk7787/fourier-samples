@@ -140,21 +140,14 @@ def test_filed_right_pins_nothing_and_wrong_here_ends_it(h):
     assert not s["right"] and s["ratings"][a]["target"] == "PADS"
 
 
-def test_the_bookkeeping_is_what_todays_code_stores(h):
-    """The same answers through ratings.py and through the log: every field, apart from the time and the hash."""
+def test_a_rating_has_its_bookkeeping(h):
     a, b, c, d = (h.wav(x, i) for i, x in enumerate("abcd"))
-    today = str(h.tmp / "today.json")
-    t = lambda p: {"src": p, "category": "HATS", "out": None, "family": None}
-    R.set_ratings(str(h.tmp / "master"), [(t(a), "keep", None), (t(b), "drop", None, "set", "harsh"), (t(c), "misfiled", "FX", "set")],
-                  store_path=today, source="listen")
-    R.teach([(a, 4, "HATS"), (d, 2, "HATS", "dull")], store_path=today)
     stored = {"ratings": {"rated_in": "2026-01-01T00:00:00Z"}}
     h.say("rate", a, FOUR, stored=stored)
     h.say("rate", b, {"stars": 1, "category": "HATS", "scope": "set", "notes": "harsh"}, stored=stored)
     h.say("misfiled", c, {"category": "HATS", "target": "FX", "scope": "set"}, stored=stored)
     h.say("rate", d, {"stars": 2, "category": "HATS", "notes": "dull"})
-    bare = lambda s: {k: {p: {f: v for f, v in e.items() if f not in ("rated_at", "hash", "n")} for p, e in s[k].items()} for k in ("ratings", "taught")}
-    assert bare(h.store()) == bare(R.load_store(today))
+    h.store()
     assert all(e["rated_at"] and len(e["hash"]) == 16 for k in ("ratings", "taught") for e in h.store()[k].values())
     made = str(h.home / "answers/ratings.json")
     assert R.keep_pins(made) == {a: "HATS", c: "FX"} and R.rating_scopes(made) == {b: "set", c: "set"}
@@ -788,7 +781,7 @@ def test_no_log_yet(tmp_path, monkeypatch):
     assert r.exit_code == 1 and "no log yet" in r.output and not os.listdir(tmp_path)
 
 
-# --- once a home has the log, it's the only record ---
+# --- the log is the only record ---
 
 def _t(path, cat="HATS"):
     return {"src": path, "category": cat, "out": None, "family": None}
@@ -809,7 +802,7 @@ def test_ratings_given_to_fourier_are_lines_after_the_apps_own(h):
     assert R.pending_keeps("2026-01-01T00:00:00Z") == {a}
     assert R.hold([c, d], "agreed") == 2 and R.hold([d], release=True) == 1 and R.agreed() == {c}
     assert R.teach([(d, 4, "HATS", "warm")]) == 1 and d not in R.drop_categories() and R.stars_by_source()[d] == (4, "HATS")
-    assert R.clear_ratings(None, {c, "not rated"}) == 1 and c not in R.stars_by_source() and R.agreed() == {c}
+    assert R.clear_ratings({c, "not rated"}) == 1 and c not in R.stars_by_source() and R.agreed() == {c}
     assert R.only_teach() == {"keep": 1, "good": 0, "fine": 0, "moves": 1}
     assert R.keep_pins() == {} and R.misfiled_map() == {b: "HATS"} and R.stars_by_source()[a] == (4, "HATS")
     assert old.read_text() == "Your ratings moved"
@@ -821,24 +814,8 @@ def test_a_file_that_has_gone_can_still_be_cleared_and_released(h):
     h.say("hold", a)
     h.store()
     os.remove(a)
-    assert R.clear_ratings(None, {a}) == 1 and R.hold([a], release=True) == 1
+    assert R.clear_ratings({a}) == 1 and R.hold([a], release=True) == 1
     assert not R.load_store()["ratings"] and not R.agreed()
-
-
-def test_nothing_else_writes_the_ratings(h):
-    a = h.wav("a", 1)
-    h.say("rate", a, FOUR)
-    h.store()
-    was = log_bytes(), open(A.store_path(), "rb").read()
-    for writes in (lambda: R.harvest(str(h.tmp / "master")), lambda: R.apply_tags(str(h.tmp / "master")), lambda: R.mark_clear(["x"]),
-                   lambda: R.rekey_by_hash(None), lambda: R.save_store({"version": 1})):
-        with pytest.raises(A.Stop):
-            writes()
-    assert (log_bytes(), open(A.store_path(), "rb").read()) == was and not (h.home / "ratings.json").exists()
-    assert not R.writes_sidecars(str(h.tmp / "master")) and not R.uses_live(str(h.tmp / "master"))
-    other = str(h.tmp / "other.json")                                                       # (a store of its own is anyone's)
-    R.teach([(a, 2, "HATS")], store_path=other)
-    assert R.leans(other) == {a: -1}
 
 
 def test_the_detectors_guesses_have_a_file_of_their_own(h):
@@ -902,10 +879,6 @@ def test_damaged_or_missing_ratings_stop_every_reader(h):
         for read in readers:
             with pytest.raises(Unreadable):
                 read()
-    os.rename(A.log_path(), A.log_path() + ".away")                                         # the note left at the old path
-    (h.home / "ratings.json").write_text(json.dumps(R.moved_note("Your ratings moved to answers/log.jsonl")))
-    with pytest.raises(Unreadable, match="^Your ratings moved"):
-        R.keep_pins()
 
 
 def test_a_command_takes_new_answers_in_and_stops_on_a_damaged_log(h):
@@ -927,43 +900,27 @@ def test_a_row_with_ids_that_arent_text_holds_nothing_up(h):
     assert h.store()["taught"][a]["stars"] == 3
 
 
-# --- with the log as without it (test_answers_parity.py runs whole histories) ---
-
-def _no_log(h):
-    os.remove(A.log_path())
-    os.remove(A.mark_path())
-
-
-@pytest.mark.parametrize("log", [True, False])
-def test_a_retired_category_is_the_one_it_became(h, log):
+def test_a_retired_category_is_the_one_it_became(h):
     a = h.wav("a", 1)
     e = {"verdict": "misfiled", "category": "BELLS", "rated_at": "2026-01-01T00:00:00+00:00"}
-    if log:
-        h.say("import", a, {"ratings": e})
-        h.store()
-    else:
-        _no_log(h)
-        R.save_store({"version": 1, "ratings": {a: e}})
+    h.say("import", a, {"ratings": e})
+    h.store()
     assert R.misfiled_map() == {a: "ACOUSTIC"}
     R.set_ratings(str(h.tmp / "master"), [(_t(a), "4", None)])
-    assert R.moved_out().get(a) == ({"ACOUSTIC"} if log else None)          # (only the log remembers it)
+    assert R.moved_out().get(a) == {"ACOUSTIC"}
     R.set_ratings(str(h.tmp / "master"), [(_t(a, "ACOUSTIC"), "3", None)])
     assert R.misfiled_map() == {} == R.moved_out()
 
 
-@pytest.mark.parametrize("log", [True, False])
-def test_a_file_that_is_gone_doesnt_refuse_the_rest_of_an_import(h, log):
+def test_a_file_that_is_gone_doesnt_refuse_the_rest_of_an_import(h):
     paths = [h.wav(f"f{i}", i) for i in range(9)]
-    if not log:
-        _no_log(h)
     for p in paths[1:]:
         os.remove(p)
     R.set_ratings(str(h.tmp / "master"), [(_t(p), "4", None) for p in paths])
     assert set(R.keep_pins()) == set(paths)
-    if log:                                                     # more than MISSING_MOST: they were never there, so nothing is away
-        h.wav("f3", 3)
-        said = A.unused(*A.catch_up())
-        assert len(said) == 8 and sum("rate that one" in x for x in said) == 7 and "listen again" in said[-1] and "f3" in said[-1]
+    h.wav("f3", 3)                                              # (more than MISSING_MOST: they were never there, so nothing is away)
+    said = A.unused(*A.catch_up())
+    assert len(said) == 8 and sum("rate that one" in x for x in said) == 7 and "listen again" in said[-1] and "f3" in said[-1]
 
 
 def test_a_guess_from_before_can_be_cleared(h):
@@ -1020,7 +977,7 @@ def test_an_answer_by_a_files_old_name_counts_or_is_named(h, row):
     if not row:
         r = CliRunner().invoke(main, ["review", "log"], terminal_width=300)
         assert r.exit_code == 1 and "1 answers unused" in r.output
-        R.clear_ratings(None, {a})
+        R.clear_ratings({a})
         assert not A.unused(*A.catch_up())
 
 
@@ -1126,8 +1083,7 @@ def test_a_build_sees_which_answers_are_new_since_the_last_one(h):
     assert (s["held"][b]["n"], s["held"][b]["back"]) == (8, 10) and s["taught"][b]["n"] == 3 and "back" not in s["taught"][b]      # only what the undo brought back
 
 
-@pytest.mark.parametrize("log", [True, False])
-def test_a_rating_without_a_category_counts_where_its_sound_belongs(h, monkeypatch, log):
+def test_a_rating_without_a_category_counts_where_its_sound_belongs(h, monkeypatch):
     """As the first rounds of loops were stored: a 2 and a 1 that don't say which category they were heard in."""
     from types import SimpleNamespace
 
@@ -1135,14 +1091,10 @@ def test_a_rating_without_a_category_counts_where_its_sound_belongs(h, monkeypat
     two, one = h.wav("a", 1), h.wav("b", 2)
     when = "2026-09-01T00:00:00+00:00"
     said = {"taught": {two: {"stars": 2, "category": None, "rated_at": when}}, "ratings": {one: {"verdict": "drop", "category": None, "rated_at": when}}}
-    if log:
-        for section, entries in said.items():
-            for path, e in entries.items():
-                h.say("import", path, {section: e})
-        h.store()
-    else:
-        _no_log(h)
-        R.save_store({"version": 1, **said})
+    for section, entries in said.items():
+        for path, e in entries.items():
+            h.say("import", path, {section: e})
+    h.store()
     assert R.leans() == {two: -1} and R.drop_set() == {one} and R.stars_by_source() == {two: (2, None), one: (1, None)}
     rows = {1: SimpleNamespace(id=1, path=two, rel_path="a", file_hash="x"), 2: SimpleNamespace(id=2, path=one, rel_path="b", file_hash="y")}
     monkeypatch.setattr(taste, "MIN_RATED", 1)

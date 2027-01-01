@@ -1,10 +1,8 @@
 """Review queue: a small folder of the samples whose rating would teach Fourier the most.
 
-`fourier review queue` harvests existing ratings, writes them back into the master, and
-rebuilds <master>/_REVIEW/ with ~40 hard links named "CATEGORY - family - file.wav".
-You preview and tag them in Live exactly like the master (Fourier|Keep / Drop /
-Misfiled, or a red Favorite); `ratings.harvest` maps them back to their source through
-_REVIEW/_review.json. Renders skip "_" folders, so the queue never reaches a device.
+`fourier review queue` rebuilds <master>/_REVIEW/ with ~40 hard links named "CATEGORY - family - file.wav".
+`fourier review rate` takes their names (_REVIEW/_review.json says what each one is). Renders skip "_"
+folders, so the queue never reaches a device.
 
 Buckets (why a file was picked; kept out of the filename so it can't bias the call):
 - misfile  sounds closer to another category's centroid than to its own (CLAP)
@@ -29,7 +27,6 @@ from datetime import datetime, timezone
 import numpy as np
 
 from .curate_config import ADDED_CATEGORIES as _ADDED_CATEGORIES
-from .ratings import locks_store
 
 REVIEW_DIR = "_REVIEW"
 REVIEW_INDEX = "_review.json"
@@ -93,24 +90,20 @@ def _manifest_entries(master_dir):
     return man, entries
 
 
-@locks_store
-def auto_misfile(master_dir, margin=AUTO_MISFILE_MARGIN, store_path=None, dry_run=False,
+def auto_misfile(master_dir, margin=AUTO_MISFILE_MARGIN, dry_run=False,
                  clear=False, vecs=None, log=print):
     """Record high-confidence misfile detections (margin > `margin`) in the ratings
     store's `auto_misfiled` map, kept apart from human ratings (a Keep, Drop or Misfiled on the
     file always wins; `clear` removes them all). The next build treats them like a
     Misfiled rating: excluded from that category (with multisample siblings) and
     re-homed."""
-    from .ratings import PRIORITY, _logged, load_store, save_store
-    store = load_store(store_path)
+    from . import answers
+    from .ratings import SAYS_WHERE, latest, load_store
+    store = load_store() if dry_run else latest()
 
-    def save():
-        if _logged(store_path):             # (a guess is no answer: it has a file of its own)
-            from . import answers
-            answers.keep_guesses(A)
-            answers.work_out()
-        else:
-            save_store(store, store_path)
+    def save():                             # (a guess is no answer: it has a file of its own)
+        answers.keep_guesses(A)
+        answers.work_out()
     A = store["auto_misfiled"]
     if clear:
         n = len(A)
@@ -123,7 +116,7 @@ def auto_misfile(master_dir, margin=AUTO_MISFILE_MARGIN, store_path=None, dry_ru
         vecs = _load_vectors([e["src"] for e in entries])
     R = store["ratings"]
     hits = [d for d in detect_misfiles(entries, vecs)
-            if d["margin"] > margin and (R.get(d["entry"]["src"]) or {}).get("verdict") not in PRIORITY]
+            if d["margin"] > margin and (R.get(d["entry"]["src"]) or {}).get("verdict") not in SAYS_WHERE]
     new = [d for d in hits if d["entry"]["src"] not in A]
     for d in hits:
         log(f"  {d['margin']:.2f}  {d['category']:10s} -> {d['other']:10s} "
@@ -268,22 +261,11 @@ def _load_vectors(srcs):
     return out
 
 
-def stamps(master_dir) -> list:
-    """What a rating's `master` says of one given here: the master's build and its review queue."""
-    from .ratings import _manifest
-    try:
-        built = _manifest(master_dir).get("generated")
-    except (OSError, ValueError):
-        built = None
-    return [x for x in (built, (review_index(master_dir) or {}).get("id")) if x]
-
-
-def build_queue(master_dir, n=40, store_path=None, seed=None, log=print):
-    """Rebuild <master>/_REVIEW with n items. Call after harvest + apply_tags so the
-    previous queue's tags are safe in the store and on the master copies."""
-    from .ratings import _logged, given, load_store, mark_clear
+def build_queue(master_dir, n=40, seed=None, log=print):
+    """Rebuild <master>/_REVIEW with n items."""
+    from .ratings import given, load_store
     man, entries = _manifest_entries(master_dir)
-    ratings = given(load_store(store_path))
+    ratings = given(load_store())
     seed = len(ratings) if seed is None else seed
     vecs = _load_vectors([e["src"] for e in entries] + list(ratings))
     items = select_queue(entries, vecs, ratings, n=n, seed=seed)
@@ -312,8 +294,6 @@ def build_queue(master_dir, n=40, store_path=None, seed=None, log=print):
         shutil.rmtree(final_qdir)
     os.replace(qdir, final_qdir)
     qdir = final_qdir
-    if not _logged(store_path):
-        mark_clear([qid], store_path)   # (its links are new: any tag there is one you give)
     b = Counter(bk for _, bk, _ in items)
     c = Counter(e["category"] for e, _, _ in items)
     log(f"review: {len(items)} files in {qdir}")

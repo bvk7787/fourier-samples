@@ -1124,8 +1124,7 @@ def _render_into(master, device, base, stage, max_mb, log, lock, release):
         log(f"  {len(capped):,} files left out of the Pool: past paths.pool_family_max, the most files "
             f"a family folder holds")
         if not rated:
-            from ..paths import home_path
-            log(f"  no sounds rated Keep in {home_path('ratings.json')}, so ratings didn't choose which stay")
+            log("  no sounds rated Keep, so ratings didn't choose which stay")
     if lock:
         log(f"  lock: {len(a.kept)} locked paths kept, {len(a.new)} new, {len(a.retired)} retired "
             f"(kept on the card), {len(a.changed)} with changed audio ({kept_orig} rendered from "

@@ -32,7 +32,7 @@ def _all_state_paths():
         "pitch_cache": notes._pitch_cache_dir(),
         "clap_text_cache": clap_features._text_cache_path("kick").parent,
         "clap_index": clap_features._index_path(),
-        "staging": Path(cli.releases._release_staging(str(Path(ratings.default_store()).parent
+        "staging": Path(cli.releases._release_staging(str(Path(session.get_db_path()).parent
                                                    / "Dropbox"))),
     }
 
@@ -51,7 +51,7 @@ def test_default_layout_is_unchanged(clean_env, tmp_path):
     (home / "Dropbox").mkdir(parents=True)
     paths = _all_state_paths()
     assert paths["db"] == home / "library.db"
-    assert paths["ratings"] == home / "ratings.json"
+    assert paths["ratings"] == home / "answers" / "ratings.json"
     assert paths["builds"] == home / "builds"
     assert paths["audio_cache"] == home / "cache" / "audio"
     assert paths["render_cache"] == home / "cache" / "render"

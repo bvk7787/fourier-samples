@@ -38,7 +38,8 @@ def setup(tmp_path, monkeypatch):
     (home / "library.db").write_bytes(b"db")
     (home / "library.db-wal").write_bytes(b"recent writes")      # SQLite WAL: frozen with the DB
     (home / "clap_index.npz").write_bytes(b"idx")
-    (home / "ratings.json").write_bytes(REF_RATINGS)
+    (home / "answers").mkdir()
+    (home / "answers" / "ratings.json").write_bytes(REF_RATINGS)
     (home / "builds").mkdir()
     (home / "builds" / "20000128T000000Z.json").write_text("{}")   # a newer build: must not be used
     locks = tmp_path / "locks"
@@ -87,7 +88,7 @@ def test_setup_freezes_inputs_and_isolates_the_build(setup, capsys):
     fh = setup["work"] / "home"
     assert (fh / "library.db").read_bytes() == b"db"
     assert (fh / "library.db-wal").read_bytes() == b"recent writes"
-    assert (fh / "clap_index.npz").exists() and (fh / "ratings.json").read_bytes() == REF_RATINGS
+    assert (fh / "clap_index.npz").exists() and (fh / "answers" / "ratings.json").read_bytes() == REF_RATINGS
     assert (fh / "cache" / "audio" / "x.wav").exists() and (fh / "cache" / "pitch").is_dir()
     assert not (fh / "cache" / "render").exists()                     # not a build input
     assert [p.name for p in (fh / "builds").iterdir()] == ["20000127T051308Z.json"]   # only the reference
@@ -126,7 +127,7 @@ def test_no_sticky_and_cold_cache(setup):
 
 
 def test_ratings_that_differ_from_the_reference_stop_it(setup):
-    (setup["home"] / "ratings.json").write_bytes(b'{"keep": ["b"]}')
+    (setup["home"] / "answers" / "ratings.json").write_bytes(b'{"keep": ["b"]}')
     assert _harness().main(_args(setup, "--build-cmd", _standin(setup))) == 3
     assert not setup["work"].exists()                                 # nothing was set up
 
@@ -148,7 +149,7 @@ def test_failed_build(setup):
 def test_missing_reference(setup):
     assert _harness().main(["--reference", str(setup["tmp"] / "nope.json"), "--home", str(setup["home"]),
                             "--work", str(setup["work"])]) == 2
-    assert os.path.exists(setup["home"] / "ratings.json")
+    assert os.path.exists(setup["home"] / "answers" / "ratings.json")
 
 
 def _config(s):

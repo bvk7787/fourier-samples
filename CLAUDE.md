@@ -59,7 +59,7 @@ step in `homes.py` (`_STEP_OF`) that records itself with `say`, under its own id
 |------|---------------|
 | `src/fourier/cli/` | One module per command group. `_app.py` is the root group; `doctor.py` is demo and doctor. |
 | `src/fourier/packs/` | Curation and everything after it, a line for each file: |
-| `packs/answers.py` | One log of every answer; a home that has it reads its ratings from there. |
+| `packs/answers.py` | One log of every answer; your ratings are worked out from it. |
 | `packs/audiocache.py` | Processed audio kept between builds. |
 | `packs/audit.py` | The master's coverage of the whole library. |
 | `packs/builddiff.py` | What changed between two builds. |
