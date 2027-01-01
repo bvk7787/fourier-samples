@@ -20,7 +20,7 @@ from rich.table import Table
 
 from ._app import answers_in, console, main, say_plain, tools
 from ..places import master_dir as _master_dir
-from ..guards import CloudOnlySources, rmtree_own, unwritable
+from ..guards import CloudOnlySources, UnsafePath, rmtree_own, unwritable
 
 # ---------------------------------------------------------------------------
 # fourier build: scan, analyze, curate CATEGORY/family/file trees, verify
@@ -1423,7 +1423,12 @@ def _sync_into(build_dir, out_dir) -> dict:
         for d in dirs:
             old = _listed_as(odir, d, names)
             p = os.path.join(odir, old or d)
-            if old not in (None, d) and os.path.isdir(p) and not os.path.islink(p):
+            if os.path.islink(p):
+                raise UnsafePath(f"{p} is a link where the master needs a folder: move it out")
+            if old and not os.path.isdir(p):                # (a sound of that name, which goes)
+                os.remove(p)
+                names.discard(old)
+            elif old not in (None, d) and os.path.isdir(p) and not os.path.islink(p):
                 os.rename(p, os.path.join(odir, d))
         for f in files:
             rel = os.path.normpath(os.path.join(rel_root, f))
@@ -1434,6 +1439,11 @@ def _sync_into(build_dir, out_dir) -> dict:
                 continue                         # last, below
             src, dst = os.path.join(build_dir, rel), os.path.join(out_dir, rel)
             old = _listed_as(odir, f, names)
+            if old and os.path.isdir(p := os.path.join(odir, old)):     # (a folder of that name, which goes with its sounds)
+                if os.path.islink(p) or any(n.startswith(".") and not _ours_hidden(n) for _r, ds, fs in os.walk(p) for n in (*ds, *fs)):
+                    raise UnsafePath(f"{p} is where the master needs a file, and it's a link or holds hidden files of yours: move it out")
+                shutil.rmtree(p)
+                old = None
             if old not in (None, f):
                 os.rename(os.path.join(odir, old), dst)
             had = os.path.exists(dst)

@@ -174,6 +174,9 @@ def _missing(prune, force=False) -> None:
     import time
 
     from sqlalchemy import text as _text
+    if prune:
+        from ._app import hold_home
+        hold_home()                 # (it writes the database: not beside a build or an accept)
     session = get_session()
     try:
         samples = session.query(Sample).all()

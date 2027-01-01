@@ -26,6 +26,7 @@ from collections import Counter, defaultdict
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
+from typing import NoReturn
 
 import click
 
@@ -34,26 +35,27 @@ from ..paths import fourier_home
 from ..places import library_rel
 from ._app import config_args, console, main, read_only_config, stop_note
 
-NOT_COPIED = {"fourier.lock", "logs", "run", "staging", "cards", "sets", "cache/render"}      # no build reads these
+NOT_COPIED = {"fourier.lock", "logs", "run", "staging", "cards", "sets", "cache/render", "accepts", "accept.json"}      # no build reads these
 # what an accept would replace, or a build starts from. (Not the answer log: it's only ever added to, so you may rate meanwhile)
 STATE = {"library.db", "library.db-wal", "clap_index.npz", "ratings.json", "builds", "why", "models"}
+WORDS = ("accept", "undo", "finish")       # (finish: what a command runs when it finds an accept cut off)
 MARK = "trial.json"         # the first thing in a trial's folder: its name and the home it's of. Nothing without it is ever emptied
 MADE = {MARK, "fourier.lock", "home", "master", "master.next", "master.prev", "renders", "publish", "start", "without", "base.json", "before.json",
         "fourier.toml", "overlay.yaml", "build.log", "decisions.tsv", "changes.tsv", "changes-release.tsv", "report.md", "base.json.tmp",
-        "report.md.tmp", demo.MARKER}
+        "report.md.tmp", MARK + ".tmp", ".DS_Store", demo.MARKER}
 # the variables that would lead a trial's build back to your own places
 YOURS = ("FOURIER_HOME", "FOURIER_CONFIG", "FOURIER_RESOLVED_CONFIG", "FOURIER_CURATED_DIR", "FOURIER_LOCK_DIR",
          "FOURIER_RENDER_CACHE", "FOURIER_STAGING_DIR")
 
 
 @main.command("trial", short_help="Try a build on a copy of your home, and see what it would change.")
-@click.argument("name")
+@click.argument("words", nargs=-1, required=True, metavar="NAME | accept NAME | undo")
 @click.option("--set", "sets", multiple=True, metavar="NAME=VALUE", help="A library rule to try, in place of your value for it (repeatable)")
 @click.option("--overlay", type=click.Path(exists=True, dir_okay=False), help="An edited copy of your overlay to try")
 @click.option("--jobs", "-j", default=1, show_default=True, help="As for `fourier build`")
 @click.option("--no-scan", is_flag=True, help="As for `fourier build`: from the database as it is")
 @click.pass_context
-def trial(ctx, name, sets, overlay, jobs, no_scan):
+def trial(ctx, words, sets, overlay, jobs, no_scan):
     """Build in a copy of your home and compare the result with your master and your last release: every change with its
     reason, likes that were lost, answers that weren't used, and settings that did nothing. To know that, each
     setting you change costs one more build, without it. Nothing of yours changes. Exits 1 when a like was lost.
@@ -61,7 +63,20 @@ def trial(ctx, name, sets, overlay, jobs, no_scan):
     \b
       fourier trial more-slow-loops --set SLOW_LOOP_SHARE=0.2
       fourier trial new-rules --overlay ~/edited-library.yaml
+      fourier trial accept more-slow-loops
+      fourier trial undo
+
+    `accept` puts a finished trial in place of your master, home and settings, and `undo` goes back. An accept stops when anything
+    the trial started from has changed, but for answers you gave since, which are all kept, or when it would lose a like.
     """
+    from . import accept
+    if words[0] in WORDS:
+        if len(words) != 1 + (words[0] == "accept") or sets or overlay:
+            raise click.UsageError("`accept NAME`, `undo` or `finish`, with no settings")
+        return getattr(accept, words[0])(ctx, *words[1:])
+    if len(words) > 1:
+        raise click.UsageError("one name, without spaces")
+    name = words[0]
     from ..settings import write_resolved
     read_only_config(ctx)
     at = _folder(ctx, name)
@@ -122,7 +137,7 @@ def _say(text) -> None:
     console.print(text, markup=False, highlight=False, soft_wrap=True)
 
 
-def _stop(text):
+def _stop(text) -> NoReturn:
     console.print(f"fourier trial stopped: {text}", style="red", markup=False, highlight=False, soft_wrap=True)
     raise SystemExit(1)
 
@@ -143,22 +158,22 @@ def _folder(ctx, name) -> Path:
     again. Anything else that's there stops the command untouched: it may be a home you copied by hand."""
     from .. import homelock
     from ..guards import rmtree_own
-    if not re.fullmatch(r"\w[\w.-]*", name) or name in ("accept", "undo"):
-        _stop(f"{name!r} can't be a trial's name: letters, digits, dots and dashes, and not accept or undo")
+    if not re.fullmatch(r"\w[\w.-]*", name) or name in WORDS:
+        _stop(f"{name!r} can't be a trial's name: letters, digits, dots and dashes, and not {', '.join(WORDS)}")
     home = Path(os.path.realpath(fourier_home()))
     at = home.with_name(home.name + "-trials") / name
-    mark = json.dumps({"trial": name, "of": str(home)})
+    mark = _mark(name)
     for p in (at.parent, at):
         if p.is_symlink():
             _stop(f"{p} is a link, to {os.readlink(p)}, and a trial only works in a folder of its own. Nothing was touched")
     at.mkdir(parents=True, exist_ok=True)
     there = sorted(p.name for p in at.iterdir())
-    if there and not ((at / MARK).is_file() and (at / MARK).read_text() == mark):
+    if there and there != [MARK + ".tmp"] and not ((at / MARK).is_file() and (at / MARK).read_text() == mark):
         _stop(f"{at} is there already, with {', '.join(there[:5])} in it, and no trial of {home} made it. Nothing was touched: give this "
               f"one another name")
     if other := [n for n in there if n not in MADE]:
         _stop(f"{at} holds {other[0]}, which no trial made. Nothing was touched: move it out, or give this one another name")
-    (at / MARK).write_text(mark)
+    _save(at / MARK, mark)
     try:
         homelock.hold(f"fourier trial {name}", home=at)
     except homelock.HomeBusy:
@@ -174,6 +189,10 @@ def _folder(ctx, name) -> Path:
         elif p.name not in (MARK, homelock.LOCK_NAME):
             p.unlink()
     return at
+
+
+def _mark(name) -> str:
+    return json.dumps({"trial": name, "of": os.path.realpath(fourier_home())})
 
 
 def _cant_copy(e, at: Path, tops) -> str:

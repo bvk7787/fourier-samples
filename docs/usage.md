@@ -10,7 +10,7 @@ is always current.
 | Get started | `demo` | Runs the whole pipeline on a generated library, in a sandbox folder |
 | | `doctor` | Shows what a build needs, what's missing, and roughly how long a first build takes |
 | Build and load | `build` | Scans, analyzes what's new, builds the master and verifies it (`CATEGORY`, `--dry-run`, `--resume`, `-j N`, `--no-scan`) |
-| | `trial` | Tries a build on a copy of your home and reports what it would change ([below](#trying-a-change-first)) |
+| | `trial` | Tries a build on a copy of your home and reports what it would change; `trial accept` and `trial undo` ([below](#trying-a-change-first)) |
 | | `render` | Converts the master or a release for one device (`--release vN`, `--dry-run`, `--check`, `--new-only`) |
 | | `sync` | Copies a render onto a mounted SD card (`--delete`, `--dry-run`, `--overwrite-changed`, `--preview`, `--no-sets`) |
 | | `sets` | Freezes your Squid scenes or Samples II kits with a copy of every sound: `freeze`, `update`, `export`, `list`, `check` ([below](#frozen-sets)) |
@@ -96,6 +96,23 @@ are only read. On a Mac (APFS) the copies take no space until something in them 
   - what changed in each category and in the kits. `report.md` in the trial's folder has every sound with its reason.
 - With an answer log, the trial takes in what you rated in the map so far, in its own copy of the log.
 - `base.json` there records what the trial started from. A name is used once: delete the folder when you're done with it.
+
+```bash
+fourier trial accept more-slow-loops
+fourier trial undo
+```
+
+**Accept** puts the trial's master, database, build history and settings in place of yours. Your `fourier.toml` keeps its
+comments: only the lines of the settings you tried change. It stops, and changes nothing, when
+
+- anything the trial started from has changed since, a build or a scan for example. Answers you gave since don't count: they're
+  all kept, and your next build uses them.
+- the trial would lose a sound you rated 4 or 3, moved or hold, by your answers as they are now.
+- another program has the database open.
+
+**Undo** brings your last version back byte for byte, as long as nothing but your answers has changed since the accept. One
+version is kept, in `~/.fourier/accepts`, until the next accept. If an accept or undo is cut off, the next `fourier` command
+finishes it before it does anything else, and `fourier trial undo` goes back instead.
 
 ## Releases: keeping your projects working
 

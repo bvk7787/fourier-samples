@@ -142,6 +142,7 @@ def test_a_name_is_one_trials_until_it_ends(tmp_path, monkeypatch, capsys):
     r = run_child(other, env={**os.environ, "PYTHONPATH": str(ROOT / "src")})    # (a second command, while the first one copies)
     assert r.returncode == 1 and "still running" in r.stdout and (at / "master").exists()
     homelock.release()
+    (at / ".DS_Store").write_text("Finder's")
     assert T._folder(click.Context(main), "new") == at and not (at / "master").exists()          # an unfinished one is used again
     homelock.release()
     (at / "report.md").write_text("x")
@@ -277,6 +278,6 @@ def test_a_trial_reports_what_a_build_would_change_and_changes_nothing(tmp_path)
     assert f"{two}: decided, the trial's NEVER_PICK=Single Cycle|Kick" in page
     assert f"{pick['SNARES']}: disliked, you rated it 1" in page
     base = json.loads((at / "base.json").read_text())
-    assert T.changed_since(base) == [] and base["sha256"][str(demo / "home/ratings.json")] == T._sha(demo / "home/ratings.json")
+    assert T.changed_since(base) == [] and base["sha256"][str(demo / "home/library.db")] == T._sha(demo / "home/library.db")
     assert {p.name for p in at.iterdir()} <= T.MADE
     assert not (at / "without").exists() and not (at / "start").exists()

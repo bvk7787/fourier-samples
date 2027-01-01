@@ -57,7 +57,7 @@ step in `homes.py` (`_STEP_OF`) that records itself with `say`, under its own id
 
 | Path | What it holds |
 |------|---------------|
-| `src/fourier/cli/` | One module per command group. `_app.py` is the root group; `doctor.py` is demo and doctor; `trial.py` builds in a copy of the home and compares. |
+| `src/fourier/cli/` | One module per command group. `_app.py` is the root group; `doctor.py` is demo and doctor; `trial.py` builds in a copy of the home and compares; `accept.py` puts that build in place, and back. |
 | `src/fourier/packs/` | Curation and everything after it, a line for each file: |
 | `packs/answers.py` | One log of every answer; a home that has it reads its ratings from there. |
 | `packs/audiocache.py` | Processed audio kept between builds. |
@@ -128,6 +128,10 @@ step in `homes.py` (`_STEP_OF`) that records itself with `say`, under its own id
   leaves no message of its own behind.
   There are no presets, and no `--set` config override but `trial`'s, which goes in the trial's own
   config (`review rate --set` is unrelated).
+- **An accept is whole or not there.** `cli/accept.py` changes the home, the settings and the master in one journaled step, and
+  `journal.py`'s one file says whether it's going. `cli/_app._settle` finishes a cut-off one before any command reads the
+  settings, and `db/session.init_db` stops a script that skips that. Nothing may replace the answer log, and nothing is deleted
+  that doesn't carry a trial's or an accept's own mark.
 - **Releases have no escape hatches.** A release is never overwritten, is cut only from a master
   that passes verify, and always locks its paths when rendered. There is no `--force`,
   `--no-verify` or `--no-lock` on publish or render; don't add one. The device lock
