@@ -57,7 +57,7 @@ step in `homes.py` (`_STEP_OF`) that records itself with `say`, under its own id
 
 | Path | What it holds |
 |------|---------------|
-| `src/fourier/cli/` | One module per command group. `_app.py` is the root group; `doctor.py` is demo and doctor. |
+| `src/fourier/cli/` | One module per command group. `_app.py` is the root group; `doctor.py` is demo and doctor; `trial.py` builds in a copy of the home and compares. |
 | `src/fourier/packs/` | Curation and everything after it, a line for each file: |
 | `packs/answers.py` | One log of every answer; a home that has it reads its ratings from there. |
 | `packs/audiocache.py` | Processed audio kept between builds. |
@@ -126,7 +126,8 @@ step in `homes.py` (`_STEP_OF`) that records itself with `say`, under its own id
   other value is a plain constant. Layers resolve as defaults <
   overlay < `fourier.toml`, and any other name stops with one line. A setting that goes
   leaves no message of its own behind.
-  There are no presets and no `--set` config override (`review rate --set` is unrelated).
+  There are no presets, and no `--set` config override but `trial`'s, which goes in the trial's own
+  config (`review rate --set` is unrelated).
 - **Releases have no escape hatches.** A release is never overwritten, is cut only from a master
   that passes verify, and always locks its paths when rendered. There is no `--force`,
   `--no-verify` or `--no-lock` on publish or render; don't add one. The device lock
@@ -182,6 +183,7 @@ from frozen copies and compares it exactly. The suite never reads the machine it
 ```bash
 fourier doctor                           # what a build needs, and what's ready
 fourier build [--dry-run | --resume]     # scan, analyze, build into <master>.next, verify, swap
+fourier trial <name> [--set NAME=VALUE]  # the same build on a copy of the home, and what it would change
 fourier why "<name>"                     # where a sample landed, or why it was left out
 fourier review rate "<name>" 4|3|2|1|misfiled [--to CATEGORY]
 fourier publish --notes "..."            # releases/vN

@@ -24,6 +24,7 @@ change the CLI or the config).
 
 ### Added
 
+- **`fourier trial NAME`** builds in a copy of your home, with any settings you want to try, and reports what would change from your master and your last release: every sound with its reason, likes that were lost, answers that weren't used and settings that did nothing. Your own files are only read. [Usage](docs/usage.md#trying-a-change-first)
 - **A folder keeps its loudness from build to build.** One sound coming or going used to shift the folder's median and change its neighbors' audio. The manifest now holds each folder's level. [Curation](docs/curation.md)
 - **One log of every answer.** `~/.fourier/answers/log.jsonl` holds each rating, misfile, hold and undo as a line that is never changed. In a home that has it, a build and every command work your ratings out from it first, with the listening apps' new answers, so there is nothing to import. `review rate`, `import`, `hold` and `unpin` add lines, a 3 from the command line teaches as it does from the apps, and Live's tags no longer count. A sound you moved stays out of its old category when you rate it elsewhere later. Damaged ratings now stop `verify`, `publish`, `why` and renders too. [Usage](docs/usage.md#listening-and-rating)
 - **`paths.pool_prepare`** in a device profile fits sounds to the device as they're rendered: only tuned subs, long recordings clipped or looped, single cycles built into wavetables. The Squid's Pool can hold every category this way. The master doesn't change. [Device profiles](docs/device-profiles.md)
