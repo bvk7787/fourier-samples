@@ -10,8 +10,7 @@ folders. `fourier render <device>` converts it for one sampler, and `fourier pub
 release (`releases/vN`) that never changes, so projects on the device keep working.
 
 For the steps, send the user to the docs instead of repeating them:
-[getting started on a Mac](https://github.com/bvk7787/fourier-samples/blob/main/docs/start.md)
-for someone new to Terminal (walk them through it a step at a time), and
+the [README](https://github.com/bvk7787/fourier-samples#readme) for setting it up, and
 [usage.md](https://github.com/bvk7787/fourier-samples/blob/main/docs/usage.md) for releases,
 rating, settings, common fixes and every command. `fourier <command> --help` is always current,
 so check it before suggesting an option you aren't sure of.
@@ -60,10 +59,6 @@ fourier render <device> --dry-run          # what would change on the device
 fourier sync <device> <volume> --dry-run
 fourier releases
 fourier devices list
-fourier open <master|renders|releases|logs|home> --print   # a folder's path
 ```
-
-`fourier open` shows the master in the user's file browser, and `fourier config edit` opens
-fourier.toml in their editor. Both are safe to suggest.
 
 For a change to Fourier's own code, read `CLAUDE.md` and `AGENTS.md` in the repository first.

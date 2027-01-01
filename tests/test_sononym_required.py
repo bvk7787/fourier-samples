@@ -45,7 +45,6 @@ CASES = {
     "not Sononym's": ('sononym_db = "{tmp}/notes.db"\n',
                       "The Sononym database {tmp}/notes.db can't be read as Sononym's database"),
     "not there": ('sononym_db = "{tmp}/Gone/sononym.db"\n', "The Sononym database {tmp}/Gone/sononym.db isn't there."),
-    "ableton only": ('providers = ["ableton"]\n', "providers must include sononym"),
 }
 
 
@@ -56,17 +55,15 @@ def test_without_a_readable_sononym_database_nothing_is_written(setup, case, arg
     tmp, lib, home, cfg = setup
     extra, said = CASES[case]
     (tmp / "notes.db").write_bytes(b"SQLite format 3\x00 but not really")
-    if case == "ableton only":
-        write_sononym_db(lib / "sononym.db", lib, ["Acme/Kicks/Kick 01.wav"])
     cfg.write_text(f'library = ["{lib}"]\ndevices = ["digitakt_2"]\n' + extra.format(tmp=tmp, lib=lib))
     before = (_tree(lib), _tree(home))
     r = CliRunner().invoke(main_cli(), ["--db", str(home / "library.db"), *args])
     assert r.exit_code != 0, r.output
     lines = [ln for ln in r.output.splitlines() if said.format(tmp=tmp, lib=lib) in ln]
     assert len(lines) == 1, r.output                     # one line, said once
-    assert case == "ableton only" or "sononym_db" in lines[0]
+    assert "sononym_db" in lines[0]
     if args == ["doctor"]:
-        assert lines[0].startswith(("FAIL  Sononym:", "FAIL  providers:")), r.output
+        assert lines[0].startswith("FAIL  Sononym:"), r.output
     else:
         assert r.output.strip().splitlines()[-1] == lines[0], r.output   # the build stops there
         assert "Traceback" not in r.output and "Scan the library" not in r.output

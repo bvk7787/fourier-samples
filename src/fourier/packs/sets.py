@@ -32,6 +32,7 @@ from ..digest import md5_file
 from ..metadata.names import KICK_WORD, tom_beside
 from ..settings import for_module as _for_module
 from . import manifests
+from .loopread import onsets as _onsets
 
 _setting = _for_module("sets")   # a setting: fourier/settings.py SETTABLE
 
@@ -54,6 +55,7 @@ KIT_NAME_DROP = {"the", "sample", "samples", "pack", "kit", "kits", "by"}
 KIT_GENERIC = {"presets", "samples", "sample-pack", "kits", "drums", "one-shots", "oneshots", "wav"}
 KIT_ROLES = ("kick", "snare", "clap", "hat_closed", "hat_open", "cymbal", "tom", "perc")
 KIT_REQUIRED = ("kick", "snare", "hat_closed", "hat_open")
+KIT_MIN_ROLES = 6          # ...and how many roles in all
 KIT_PER_ROLE = {"tom": 2, "perc": 2}
 KIT_TAKES = 4              # a program kit's hit and its recorded takes, at most (packs/mpc.py)
 # Kit levelling (kits play at one common level): every drum one-shot is
@@ -72,46 +74,6 @@ KIT_UNDER_DB = 6.0
 # ---------------------------------------------------------------------------
 # Slice metrics (per exported drum loop)
 # ---------------------------------------------------------------------------
-ONSET_MIN_RISE_DB = 3.0     # an onset's envelope rises at least this much within 2 ms
-
-
-def _onsets(y, sr):
-    """Attack times (s): librosa onsets refined to the steepest rise of the 0.5 ms envelope
-    near each (the point 30% of the way up that rise), plus a hit at 0 when the file opens
-    loud and the detector missed it. Refining by the rise, not by the first sample at 30% of
-    the window's peak, keeps a hit over a ringing ride or cymbal from reading 25-35 ms early
-    (which would rotate a ride loop or a break that is on its grid)."""
-    import librosa
-    hop = 64
-    env = librosa.onset.onset_strength(y=y.astype("float32"), sr=sr, hop_length=hop, center=False)
-    fr = librosa.onset.onset_detect(onset_envelope=env, sr=sr, hop_length=hop, units="frames")
-    w = max(1, int(sr * 0.0005))
-    k = max(1, int(sr * 0.002))
-    lev = np.sqrt(np.convolve(y * y, np.ones(w) / w, "same"))
-    ldb = 20 * np.log10(lev + 1e-7)
-    out = []
-    for f in fr:
-        s0, s1 = max(k, int((f - 12) * hop)), min(len(y), int((f + 12) * hop) + 2048)
-        if s1 - s0 < 2:
-            continue
-        rise = ldb[s0:s1] - ldb[s0 - k:s1 - k]
-        i = s0 + int(np.argmax(rise))                                 # end of the steepest 2 ms rise
-        if rise[i - s0] < ONSET_MIN_RISE_DB:                          # no attack to place here
-            continue
-        lo, hi = float(lev[i - k]), float(lev[i])
-        j = i - k + int(np.argmax(lev[i - k:i + 1] >= lo + 0.3 * (hi - lo)))
-        out.append(j / sr)
-    out = sorted(out)
-    out = [t for n, t in enumerate(out) if n == 0 or t - out[n - 1] > 0.005]   # one per hit
-    w = max(1, int(sr * 0.01))
-    if len(y) > w and (not out or out[0] > 0.015):
-        head = float(np.sqrt(np.mean(y[:w] ** 2)))
-        body = float(np.sqrt(np.mean(y ** 2)))
-        if body > 0 and head >= body * 10 ** (-12 / 20):
-            out.insert(0, 0.0)
-    return np.array(sorted(out))
-
-
 def slice_metrics(path, bpm):
     """{bars, slice_clean, swing} for a drum loop at its tempo, or {} when it can't be judged.
     slice_clean: share of equal 16th slices (at most SLICE_MAX) that start on a hit or hold
@@ -356,7 +318,7 @@ def _kits(man, root=None):
     return _kit_plan(man, root)[0]
 
 
-def _kit_plan(man, root=None, count=None, required=KIT_REQUIRED, min_roles=6):
+def _kit_plan(man, root=None):
     """([(kit name, [(category, entry)])], the names of the program kits): per (pack,
     drum machine), one file a role
     (two toms, two percs). The best kit of each drum machine comes first (acid and house
@@ -367,12 +329,7 @@ def _kit_plan(man, root=None, count=None, required=KIT_REQUIRED, min_roles=6):
     (_program_hits) has each slot of its kit filled with the program's hit for that role, a
     role it has none for in the master picked from the pack's files as above. A program kit
     doesn't count toward KIT_COUNT: it takes its pack kit's place, else follows the others in
-    pack order, KIT_ACOUSTIC_MAX program kits in all.
-
-    count (default KIT_COUNT), required and min_roles (the roles a kit must have, and how many
-    in all) let a device draw a longer list for itself (packs/squid.squid_kits): the master's
-    00_KITS always takes the defaults."""
-    count = KIT_COUNT if count is None else count
+    pack order, KIT_ACOUSTIC_MAX program kits in all."""
     quiet = _quiet_check(root)
     from .curate import _machine_label, _pack_key2
     groups = defaultdict(lambda: defaultdict(list))
@@ -390,10 +347,10 @@ def _kit_plan(man, root=None, count=None, required=KIT_REQUIRED, min_roles=6):
         slots = {r: sorted(_slot_candidates(r, roles.get(r, [])),
                            key=lambda ce: os.path.basename(ce[1]["out"]).lower())
                  for r in KIT_ROLES}
-        if not all(slots.get(r) for r in required):
+        if not all(slots.get(r) for r in KIT_REQUIRED):
             continue
         have = [r for r in KIT_ROLES if slots[r]]
-        if len(have) < min_roles:
+        if len(have) < KIT_MIN_ROLES:
             continue
         pick = []
         for r in KIT_ROLES:
@@ -410,14 +367,14 @@ def _kit_plan(man, root=None, count=None, required=KIT_REQUIRED, min_roles=6):
     machines.sort(key=lambda t: (-t[0], -t[1], t[2], t[3] or ""))
     first = acoustic + machines
     kits = first + [t for t in kits if t not in first and not t[3]]
-    top = [t[2:] for t in kits[:count]]
+    top = [t[2:] for t in kits[:KIT_COUNT]]
     by_name = lambda ce: os.path.basename(ce[1]["out"]).lower()   # noqa: E731
     progs = []
     for pack, own in sorted(_program_hits(man).items()):
         slots = {r: sorted(_slot_candidates(r, (groups.get((pack, None)) or {}).get(r, [])),
                            key=by_name)
                  for r in KIT_ROLES}
-        if not all(own.get(r) or slots[r] for r in required):
+        if not all(own.get(r) or slots[r] for r in KIT_REQUIRED):
             continue
         pick = []
         for r in KIT_ROLES:

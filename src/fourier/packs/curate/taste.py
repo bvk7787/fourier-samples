@@ -31,7 +31,6 @@ from ..rules import pack_of
 from .families import _allocate_budget, _limit_threads, _shortlist
 from .fetch import _fetch_rows_by_id
 from .gate import _mkrec, _spread_cap
-from .notes import _held
 
 MIN_RATED, MIN_EACH = 60, 15    # rated files a category needs, and of them 3-4s and 1-2s, before this acts
 PULL = 4.0                      # a tempo, vendor or pack counts for itself once it has about this many ratings
@@ -39,6 +38,8 @@ TEMPO_WIDTH = 0.12              # octaves: loops this far apart in tempo speak f
 ROOM_POWER = 1.5                # a loop's weight in the shares is its chance to this power: more room for the likely
 MODEL_PARTS, MODEL_C, MODEL_MOST = 12, 0.03, 2.0     # its size, its caution, and the most it can say (log-odds)
 MODEL_PASS, MODEL_PAIRS = 0.60, 100     # the share of close-tempo pairs it must rank right, and the fewest pairs
+STAR_CAUTION = 3, 10, 30, 100, 300      # stars_above tries these ridge strengths, and keeps the best on held-out packs
+STAR_SHARED = 0.5                       # what a rating says of a sound in another category, against 1 in its own
 
 
 def _near(a, b):
@@ -98,6 +99,44 @@ def model_test(X, stars, rated):
     return (float(right[pairs].mean()) if n else 0.0), n
 
 
+def pack_numbers(packs):
+    """A number for each sound's pack, from 0. A sound with no pack (None) is a pack of its own."""
+    return np.unique([p or f"no pack {i}" for i, p in enumerate(packs)], return_inverse=True)[1]
+
+
+def pack_folds(packs, n, rng):
+    """A fold from 0 to n - 1 for each sound, dealt by whole packs: no pack is ever in two folds."""
+    at = pack_numbers(packs)
+    return rng.integers(0, n, at.max() + 1)[at]
+
+
+def stars_above(X, stars, categories, packs, Xnew, new_categories):
+    """How many stars above its category's average each new sound should get, from its sound alone:
+    ridge regression on all four stars, one model for every category. No build uses it. It's the
+    challenger in packs/contest.py."""
+    average = {c: stars[categories == c].mean() for c in set(categories)}
+    above = stars - np.array([average[c] for c in categories])
+    mu, sd = X.mean(0), X.std(0) + 1e-9
+    Z = (X - mu) / sd
+
+    def alike(A, its_categories):
+        same = np.asarray(its_categories)[:, None] == categories[None, :]
+        return A @ Z.T / X.shape[1] * np.where(same, 1.0, STAR_SHARED)
+
+    def fit(K, y, caution):
+        return np.linalg.solve(K + caution * np.eye(len(y)), y)
+
+    K, fold = alike(Z, categories), pack_folds(packs, 5, np.random.default_rng(0))
+
+    def missed(caution):
+        off = 0.0
+        for f in set(fold):
+            out = fold == f
+            off += ((above[out] - K[np.ix_(out, ~out)] @ fit(K[np.ix_(~out, ~out)], above[~out], caution)) ** 2).sum()
+        return off
+    return alike((Xnew - mu) / sd, new_categories) @ fit(K, above, min(STAR_CAUTION, key=missed))
+
+
 def pack_supply(rec):
     """{pack: its files that aren't rated 2}: those only fill what the others leave."""
     return Counter(_vendors.pack_key(r["path"]) for r in rec if r.get("level") != "fine")
@@ -116,9 +155,8 @@ def pack_limit(counts, budget):
 def seat_packs(rec, emb_n, limit, whole=()):
     """{id: pack} of the pool's files left out so that no pack gives more than `limit`: its Keeps
     and the files of a band kept `whole` always stay (they can pass the limit), then its 3s, then
-    the rest (its 2s last), each tempo range (`zone`) giving up the same share: the previous build's files
-    first, then its likeliest, spread by sound. How many a range keeps doesn't depend on that build, but for
-    the ones you rated 4 or 3, which stay past it."""
+    the rest (its 2s last), each tempo range (`zone`) giving up the same share: its
+    likeliest stay, spread by sound. The previous build's picks all stay, and can pass the limit too."""
     packs, out = defaultdict(list), {}
     for r in rec:
         packs[_vendors.pack_key(r["path"])].append(r)
@@ -127,7 +165,7 @@ def seat_packs(rec, emb_n, limit, whole=()):
         if room < len(rs):
             some = [rs[p] for p in _shortlist(range(len(rs)), room, rs)] if room > 0 else []
             stay = {some[p]["id"] for p in _spread_cap(some, emb_n, room, ties=True)} if len(some) > room else {r["id"] for r in some}
-            stay |= {r["id"] for r in rs if r.get("settled") or _held(r)}     # same ratings: the last build's files all stay
+            stay |= {r["id"] for r in rs if r.get("incumbent")}
             out.update({r["id"]: pack for r in rs if r["id"] not in stay})
     for pack, rs in packs.items():
         if pack is None or len(rs) <= limit:

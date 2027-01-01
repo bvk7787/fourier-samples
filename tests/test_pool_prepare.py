@@ -71,7 +71,6 @@ def master(tmp_path):
 
 @pytest.fixture
 def pool(master, tmp_path, monkeypatch):
-    monkeypatch.setattr(Q, "load_templates", lambda *_: [])
     d = _dev()
     d.pool_prepare = HOW
     before = {p: p.read_bytes() for p in master.rglob("*") if p.is_file()}
@@ -164,7 +163,6 @@ def test_a_change_to_a_sound_or_the_code_makes_the_file_again(master, monkeypatc
 
 
 def test_the_family_cap_picks_from_what_goes_in(master, tmp_path, monkeypatch):
-    monkeypatch.setattr(Q, "load_templates", lambda *_: [])
     d = _dev()
     d.pool_prepare, d.pool_family_max = HOW, {"default": 1}
     R.render_master_to_device(master, d, tmp_path / "out", log=lambda *_: None)
@@ -172,7 +170,6 @@ def test_the_family_cap_picks_from_what_goes_in(master, tmp_path, monkeypatch):
 
 
 def test_a_file_it_cannot_read_is_one_failed_line(master, tmp_path, monkeypatch):
-    monkeypatch.setattr(Q, "load_templates", lambda *_: [])
     d = _dev()
     d.pool_prepare = HOW
     (master / "PADS/held/Zorbl_[Amin].wav").write_bytes(b"junk")
@@ -194,7 +191,3 @@ def test_a_profile_says_what_it_cannot_do(master, tmp_path):
         doc["paths"]["pool_prepare"] = dict(value=bad, status="convention")
         with pytest.raises(DeviceProfileError, match=says):
             DeviceProfile.from_dict(doc)
-    d = _dev()
-    d.pool_prepare = HOW
-    with pytest.raises(Q.TemplateError, match="PADS, WAVES"):          # the package's own bank sets draw on them
-        R.render_master_to_device(master, d, tmp_path / "out", log=lambda *_: None)

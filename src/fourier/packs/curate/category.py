@@ -23,7 +23,7 @@ from ..curate_config import (
     NAME_PHRASES, NAME_EXCLUDE_WORDS, NAME_SUPPORT_FULL, FOLDER_MAX, SET_TOGETHER_SKIP, LEVEL_CATS,
     DRUM_LEVEL_CATS, DRUM_LEVEL_OVER_DB, RETUNE_CATS, MONO_CATS, DUR_CAP, PHRASES_CATEGORY,
     KEYBOARD_NAME_RE, KEYS_EXCLUDE, CATEGORIES, NAMEABLE_EXTRA, NAME_SUPPORT_MIN,
-    GENRE_SUPPORT_MIN, SLOW_LOOP_BPM, SLOW_LOOP_SHARE, LOOP_STYLES, INSTRUMENT_NAMED, INSTRUMENT_NAMED_AFTER,
+    GENRE_SUPPORT_MIN, SLOW_LOOP_BPM, SLOW_LOOP_SHARE, INSTRUMENT_NAMED, INSTRUMENT_NAMED_AFTER,
     INSTRUMENT_NAMED_MIN, SIBLING_CAP_CATS, SIBLING_SETS_ONLY, SET_SPREAD_RANGE,
     sibling_cap, SCRATCH_HOME, QUIET_RMS_DB, ONESHOT_RMS_CEIL_DB, FOLDER_MIN_FILES, MIRROR_ROOT_RE,
     MACHINE_SHARE, DRUM_MACHINE_CATS, SYNTH_MACHINE_CATS, CURATION_SEED, BUDGETS,
@@ -47,10 +47,10 @@ from .notes import (
     _check_detected_roots, _check_name_pitches, _fill_roots, _folder_number_roots,
     _folder_played_note, _gather_sets, _number_items, _number_root, _one_note_per_c_checked,
     _one_note_per_c_picked, _one_per_round_robin, _renamed_detected_note, _renoted_stem, _second_opinion,
-    _held, _retuned_stem, _stays, _tie)
+    _held, _rating_rank, _retuned_stem, _stays)
 from .audio import (
     _clamp_rms, _export_policy, _fix_phase, _level_folder, _loop_tempo, _process_audio, read_steadiest,
-    _own_cuts, _rms_db, _rotate_and_slice, _slice_fields)
+    _own_cuts, _rms_db, _rotate_and_slice, _silence_pad, _slice_fields)
 from .fetch import _fetch_rows, _fetch_rows_by_id, _mirror_dups, _sort_rows, _wave_hashes
 from .ear import hear
 from .listen import LISTENS
@@ -58,16 +58,18 @@ from .homes import (
     BAND_ORDER, _SYNTH_MACHINE_RX, _band_phrase_ok, _get_homes, _keys_phrase_cols,
     _keys_phrase_mask, _machine_label, _resolve_misc_fx)
 from .families import (
-    MIN_PER_FAMILY, NAME_SHARE, _allocate_banded, _allocate_budget, _allocs_for_incumbents,
+    MIN_PER_FAMILY, NAME_SHARE, _allocate_banded, _allocate_budget,
     _cap_folders, _cap_siblings, _cluster, _cluster_by_tempo, _divide_range, _hand_on, _family_kmin, _folder_kmax,
     _backed, _genre_backers, _instrument_label, _limit_threads, _merge_small_groups,
     _phrase_inst_label, _phrase_support, _share_ranges, _split_capped_groups, _stable_pick, _tempo_band_groups,
     genre_evidence)
 from .copies import _drop_copies, _settle_keepers
+from .reach import _knows
 from .taste import pack_limit, pack_supply, rated_records, read_ratings, seat_packs
 from .sticky import (
-    _apply_sticky_names, _choose_outname, _naming_order, _previous_families, _previous_levels, _previous_outnames,
-    _previous_ratings, _previous_sources, _spelled_right, _why_prev)
+    _choose_outname, _naming_order, _previous_families, _previous_levels, _previous_outnames, _previous_picks,
+    _previous_sources, _spelled_right, _why_prev)
+from .settle import old_folders, put_back
 from .gate import WAVES_CATEGORY, _select_records
 
 
@@ -173,7 +175,7 @@ def update_build_manifest(out_dir, category, summary, file_entries):
         source_samples=summary["source_samples"],
         note_gated=summary.get("note_gated", 0), loop_gated=summary.get("loop_gated", 0),
         chain_gated=summary.get("chain_gated", 0),
-        **{k: summary[k] for k in ("budget", "ratings", "pool", "levels") if k in summary},
+        **{k: summary[k] for k in ("began", "knew", "budget", "filled", "levels") if k in summary},
         entries=file_entries,
     )
     if summary.get("scale"):
@@ -204,7 +206,7 @@ def merge_manifest(out_dir, results):
             source_samples=summary["source_samples"],
             note_gated=summary.get("note_gated", 0), loop_gated=summary.get("loop_gated", 0),
             chain_gated=summary.get("chain_gated", 0),
-            **{k: summary[k] for k in ("budget", "ratings", "pool", "levels") if k in summary},
+            **{k: summary[k] for k in ("began", "knew", "budget", "filled", "levels") if k in summary},
             entries=entries,
         )
     # a library-scaled build records its scale (the minimum and folder sizes)
@@ -279,6 +281,8 @@ class _Category:
     scale: Any                  # {"factor": f, "samples": n} for a library-scaled build, or None
     log: Any
     t0: float                   # perf_counter at the start, for the summary's seconds
+    began: str = ""             # ...and the time, and the last answer the log had by then, for the
+    knew: int | None = None     # next build (reach._low_since)
     # set by _set_budget
     cfg: Any = None             # CATEGORIES[category]
     budget: Any = None          # files to pick (scaled to the pool by _select_pool)
@@ -308,11 +312,9 @@ class _Category:
     gate_doc: Any = None        # the CLAP gate's scores, for the why log
     prev_srcs: Any = None       # the previous build's files, as sources
     taste: bool = False         # the category has enough ratings to follow (_read_ratings)
-    ratings: str | None = None  # a hash of the ratings it followed, and
-    pool: str | None = None     # ...of the category's candidates, before any gate, for the next build
-    settled: bool = False       # the last build followed the same ratings over the same files
     over_pack: Any = frozenset()        # ids a pack over its limit can't give (_share_room)
     shares: Any = None          # {(band, tempo range): files}, when room follows your ratings
+    slow: Any = ()              # ...and the ranges SLOW_LOOP_SHARE keeps room for
     riders: Any = None          # MPC program kit files the pool left out (_seat_kit_files)
     # set by _cluster_families
     P: Any = None               # the pool's PCA coordinates (from CLAP)
@@ -337,6 +339,7 @@ class _Category:
     sizes: Any = None           # each folder's pool size
     allocs: Any = None          # files each folder will hold
     # set by _pick_files
+    filled: int = 0             # how much of the budget the picks fill, for the next build (settle.put_back)
     note_ids: Any = None        # one note per C: left-out id -> its keeper
     n_cloud: int = 0            # files downloaded from a cloud drive
     # set by _ready_picks
@@ -379,7 +382,7 @@ def build_taxonomy(session, category, out_dir, rebuild_index=False, homes=None, 
 
     The steps below run in order, each on the state the ones before it left in a _Category."""
     import time as _time
-    b = _Category(session, category, out_dir, loudness, scale, log, _time.perf_counter())
+    b = _Category(session, category, out_dir, loudness, scale, log, _time.perf_counter(), _now_iso(), _knows())
     _set_budget(b, budget_override)
     _load_clap(b, rebuild_index, homes, support, votes)
     _select_pool(b)
@@ -501,10 +504,9 @@ def _select_pool(b: _Category) -> None:
         from ..scale import category_budget
         b.budget = category_budget(b.budget, b.f, n)
     # files the previous build kept here stay while they're still in the pool (_stable_pick)
-    _prev_srcs = b.prev_srcs = set().union(*_previous_families(category).values()) \
-        if _previous_families(category) else set()
+    _prev_srcs = b.prev_srcs = _previous_picks(category)
     for r in rec:
-        r["incumbent"] = r["path"] in _prev_srcs or bool(r.get("in_for"))      # (listen._hand_over)
+        r["incumbent"] = r["path"] in _prev_srcs
     log(f"{category}: {n} samples ({stats['twins']} twins collapsed, "
         f"{stats.get('near_dup', 0)} near-dups pruned"
         + (f", {stats['note_gated']} out-of-range notes dropped" if stats.get('note_gated') else "")
@@ -538,23 +540,9 @@ def _read_ratings(b: _Category) -> None:
     rated, stars = rated_records(b.session, b.category, b.homes, b.support, b.id2row)
     if not rated:
         return
-    # the last build's files answer to new ratings once. With the same ones they all stay, and over
-    # the same candidates, slow share and styles (before any gate: which near-copy stands for a pair follows the last
-    # build) a rebuild moves nothing
-    _hash = lambda x: hashlib.sha256(repr(sorted(x)).encode()).hexdigest()[:16]  # noqa: E731
-    said_so = ([f"slow {SLOW_LOOP_SHARE}"] if SLOW_LOOP_SHARE else []) + ([f"styles {sorted(LOOP_STYLES.items())}"] if LOOP_STYLES else [])
-    ratings, pool = _hash(zip((r["path"] for r in rated), map(int, stars))), _hash([r.path for r in b.rows] + said_so)
-    was = _previous_ratings(b.category)
-    if was.get("ratings") == ratings:
-        b.settled = was.get("pool") == pool
-        for r in b.rec:
-            r["settled"] = r["incumbent"]
-        if b.settled and b.f is not None and was.get("budget"):
-            b.budget = int(was["budget"])       # (a scaled one follows the gated pool's size)
     said = read_ratings(b.rec, rated, stars, b.emb_n, b.budget)
     b.taste = said is not None
     if said:
-        b.ratings, b.pool = ratings, pool
         b.log(f"{b.category}: {said}")
 
 
@@ -583,12 +571,12 @@ def _share_room(b: _Category, band_min) -> None:
     room, weights = {z: len(m) for z, m in can.items()}, {z: sum(rec[i]["weight"] for i in m) for z, m in zones.items()}
     least = {z: max(floor, sum(bool(rec[i].get("pin")) or _held(rec[i]) for i in m)) for z, m in can.items()}
     if SLOW_LOOP_SHARE and b.f is None:
-        least = _slow_least(rec, zones, can, least, {z for z in zones if z[0] in whole}, b.budget)
+        least, b.slow = _slow_least(rec, zones, can, least, {z for z in zones if z[0] in whole}, b.budget)
     b.shares = _share_ranges(room, weights, least, {z for z in zones if z[0] in whole}, b.budget)
 
 
-def _slow_least(rec, zones, can, least, whole, budget) -> dict:
-    """The least places of each tempo range, the slow ones' raised to SLOW_LOOP_SHARE of the budget together:
+def _slow_least(rec, zones, can, least, whole, budget) -> tuple[dict, set]:
+    """(places, the slow ranges): the least places of each tempo range, the slow ones' raised to SLOW_LOOP_SHARE of the budget together:
     first the places the previous build's loops there hold. A range is slow when half its loops are."""
     bpm = lambda z: [rec[i].get("bpm_fold") or rec[i].get("bpm") for i in zones[z]]    # noqa: E731
     slow = sorted((z for z in zones if z not in whole and can[z] and None not in bpm(z) and np.median(bpm(z)) < SLOW_LOOP_BPM), key=str)
@@ -597,7 +585,7 @@ def _slow_least(rec, zones, can, least, whole, budget) -> dict:
     want = max(0, min(int(round(min(1.0, SLOW_LOOP_SHARE) * free)), free - others))
     held = [max(least[z], sum(bool(_stays(rec[i])) for i in can[z])) for z in slow]
     got = _divide_range(want, [len(can[z]) for z in slow], held, [least[z] for z in slow], 0, budget)
-    return {**least, **{z: max(least[z], n) for z, n in zip(slow, got)}}
+    return {**least, **{z: max(least[z], n) for z, n in zip(slow, got)}}, set(slow)
 
 
 def _edges(cfg, band):
@@ -868,16 +856,13 @@ def _open(b: _Category, idxs) -> list:
 
 def _places_by_range(b: _Category) -> list:
     """Each folder's places when room follows your ratings: the tempo ranges divide their shares
-    (_share_room) among their folders, and hand on what those can't hold. Loops rated 2 get only
-    the places the others leave empty. With nothing new since the last build, its places."""
+    (_share_room) among their folders, and hand on what those can't hold. New loops rated 2
+    get only the places the others leave empty."""
     rec, ceil, total = b.rec, b.ceil, sum(b.shares.values())
     all_ = [_open(b, c["idxs"]) for c in b.clusters]
-    some = [[i for i in x if rec[i].get("level") != "fine"] for x in all_]
+    some = [[i for i in x if _rating_rank(rec[i]) < 2] for x in all_]
     count = lambda xs, key: [sum(bool(rec[i].get(key)) for i in x) for x in xs]
     weigh = lambda xs: [sum(rec[i]["weight"] for i in x) for x in xs]
-    if b.settled:
-        held = count(all_, "incumbent")
-        return _divide_range(total, [max(len(x), h) for x, h in zip(some, held)], held, count(all_, "pin"), 0, ceil)
     held, pins, out = count(some, "incumbent"), count(some, "pin"), [0] * len(some)
     mine = [sum(_held(rec[i]) for i in x) for x in some]
     for z, want in b.shares.items():
@@ -932,10 +917,6 @@ def _allocate_files(b: _Category) -> None:
             if _allocs[j] <= 1:
                 break
             _allocs[j] -= 1
-
-    if b.prev_srcs and not b.taste and _spread is None:    # (a spread counts them already)
-        _allocs = _allocs_for_incumbents(_allocs, clusters, rec, _sizes, alloc_floor, ceil,
-                                         keep_bands=set(cfg.get("keep_all_bands") or ()))
     b.allocs = _allocs
 
 
@@ -971,6 +952,7 @@ def _pick_files(b: _Category) -> None:
         # (each left-out file points at the pick its keepers' chain ends on)
         _settle_keepers(_why, _note_ids, rec, {rec[i]["id"] for c in clusters for i in c["_pick"]}, stats)
     b.n_cloud, b.note_ids = _n_cloud, _note_ids
+    put_back(b)
     if b.prev_srcs:
         _kept = sum(1 for c in clusters for i in c["_pick"] if rec[i]["incumbent"])
         _avail = sum(1 for r in rec if r["incumbent"])
@@ -982,7 +964,7 @@ def _pick_files(b: _Category) -> None:
 
 def _name_folders(b: _Category) -> None:
     """Gathers sets into one folder, then names each folder: its drum or synth machine, the
-    phrases its picks support, its played note, and a previous build's name where it sticks."""
+    phrases its picks support, its played note. The previous build's picks then go back to its folders."""
     category, cfg, rec, clusters, emb_n, log = b.category, b.cfg, b.rec, b.clusters, b.emb_n, b.log
     T, Zp, phrases = b.T, b.Zp, b.phrases
     if category not in SET_TOGETHER_SKIP:
@@ -1042,10 +1024,8 @@ def _name_folders(b: _Category) -> None:
             c["tune"] = _folder_played_note([rec[i] for i in c["_pick"] or c["idxs"]])
     name_families(clusters, category, cfg, Zp, phrases, dims=b.dims,
                   n_primary=len(b.primary))
-    n_sticky = _apply_sticky_names(clusters, category, rec, cfg)
-    if n_sticky:
-        log(f"{category}: {n_sticky} folder name(s) kept from the previous build")
-    for c in clusters:
+    old_folders(b)
+    for c in b.clusters:
         _q = phrases.index(c["clap_phrase"]) if c.get("clap_phrase") else None
         c["clap_support"] = round(c["_support"].get(_q, 0.0), 2) if _q is not None else None
 
@@ -1303,6 +1283,8 @@ def _export_folder(b: _Category, c) -> None:
             cop += 1
             if not src.lower().endswith(".wav"):
                 b.conv += 1
+            if cfg["kind"] == "loop" and loudness:
+                _silence_pad(outp, src, rec[i].get("bpm"), rec[i].get("bpm_fold"))
             file_entries.append(_file_entry(b, c, rec[i], src, outp))
             if category == "DRUMLOOPS":
                 import soundfile as sf
@@ -1345,7 +1327,6 @@ def _file_entry(b: _Category, c, r, src, outp) -> dict:
     return dict(
         family=c["name"], out=str(outp.relative_to(kroot)), src=src,
         out_md5=md5_file(outp), support=r["sup"], band=r.get("band"),
-        **({"lean": -1} if _tie(r) > 0 else {}),          # (won its place with a 2 against it: sticky._stood)
         **({"loop_row": True} if r.get("loop_row") else {}),
         sononym=vt.get("son_labels", []), ableton=vt.get("ab_tags") or r.get("ab", []),
         son_cats=vt.get("son_cats", []), ab_cats=vt.get("ab_cats", []),
@@ -1396,13 +1377,12 @@ def _finish_category(b: _Category, return_entries):
                    style_excluded=stats.get("style_excluded", 0), soft_layers=stats.get("soft_layers", 0),
                    out=str(kroot), seconds=round(_time.perf_counter() - b.t0, 1),
                    cache_hits=b.cache_hits)
+    summary.update(began=b.began, filled=b.filled, **({"knew": b.knew} if b.knew else {}))
     if b.n_cloud:
         summary["cloud_downloaded"] = b.n_cloud
     if b.f is not None:          # a scaled category's budget and folders, recorded
         summary["budget"] = int(b.budget)
         summary["scale"] = _scale_doc(b.scale)
-    if b.ratings:                # the ratings its drum loops followed (_read_ratings)
-        summary["ratings"], summary["pool"] = b.ratings, b.pool
     if levels := {c["name"]: b.levels[c["name"]] for c in clusters if c["name"] in b.levels}:
         summary["levels"] = levels
     log(f"DONE {category}: {len(clusters)} families (from {k0}), {total} files "

@@ -108,6 +108,8 @@ class Said:
         if why == "rated_misfiled" and left[1]:         # (a name, or "@auto" when a detection said so)
             return "misfiled", "a check of its sound found it the wrong kind here" if str(left[1]).startswith("@auto") \
                 else f"the same recording or patch as {left[1]}, which you called the wrong kind here"
+        if why == "slow_share":
+            return "decided", "you raised the slow loops' share (SLOW_LOOP_SHARE)"
         if why == "missing":
             return "source gone", "no longer in the library"
         if why in COPIES and kept in where_new and kept in where_old:       # (another copy taking its place is a swap like any other)

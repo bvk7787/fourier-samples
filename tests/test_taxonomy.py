@@ -1054,29 +1054,6 @@ def test_sibling_cap_prefers_c_notes():
     assert [rec[i]["path"].split()[-1] for i in got] == ["C2.wav", "C3.wav", "C4.wav"]
 
 
-def test_sticky_names(monkeypatch):
-    doc = {"categories": {"KICKS": {"entries": [
-        {"family": "tight-punchy-gritty", "src": f"/l/SampleLibrary/V/k{i}.wav"} for i in range(10)] + [
-        {"family": "soft-round", "src": f"/l/SampleLibrary/V/s{i}.wav"} for i in range(10)]}}}
-    monkeypatch.setitem(sticky._PREV_FAMS, "doc", doc)
-    rec = [dict(path=f"/l/SampleLibrary/V/k{i}.wav", ab=[]) for i in range(8)] + \
-          [dict(path=f"/l/SampleLibrary/V/s{i}.wav", ab=[]) for i in range(8)]
-    clusters = [dict(name="bright-gritty", idxs=list(range(8)), med={"atk": 10.0, "dur": 0.3}),
-                dict(name="dark-round", idxs=list(range(8, 16)), med={"atk": 10.0, "dur": 0.3})]
-    n = sticky._apply_sticky_names(clusters, "KICKS", rec, {"kind": "oneshot"})
-    assert n == 1 and clusters[0]["name"] == "tight-punchy-gritty"
-    assert clusters[1]["name"] == "dark-round"         # "soft" no longer true (10 ms attack)
-
-
-def test_sticky_names_drop_the_category_noun(monkeypatch):
-    doc = {"categories": {"KICKS": {"entries": [
-        {"family": "cardboard-box-kick-gritty", "src": f"/l/SampleLibrary/V/k{i}.wav"} for i in range(10)]}}}
-    monkeypatch.setitem(sticky._PREV_FAMS, "doc", doc)
-    rec = [dict(path=f"/l/SampleLibrary/V/k{i}.wav", ab=[]) for i in range(8)]
-    clusters = [dict(name="cardboard-box-gritty", idxs=list(range(8)), med={"atk": 10.0, "dur": 0.3})]
-    assert sticky._apply_sticky_names(clusters, "KICKS", rec, {"kind": "oneshot"}) == 0
-
-
 def test_gather_sets_moves_stragglers_within_band():
     from fourier.packs.curate.notes import _gather_sets
     P = "/lib/SampleLibrary/V/Pack/"
@@ -1125,18 +1102,6 @@ def test_retune_holds_length_cap():
     assert len(free) > 2 * sr
 
 
-def test_name_lead_includes_tempo():
-    from fourier.packs.curate.sticky import _name_lead
-    assert _name_lead("live-120-135bpm-gritty") == "live-120-135bpm"
-    assert _name_lead("live-120-180bpm-gritty") != _name_lead("live-120-135bpm-gritty")
-    assert _name_lead("125-130bpm-tops-hi-hat-bright") == "125-130bpm-tops"
-    assert _name_lead("172bpm-rolling-dnb-break") == "172bpm"
-    assert _name_lead("mallet-c5-xylophone") == "mallet-c5"
-    assert _name_lead("mallet-cs5-bright") == "mallet-cs5"
-    assert _name_lead("ride-bright-snappy") == "ride"
-    assert _name_lead("classic-breaks-gritty") == "classic-breaks"
-
-
 def test_name_root_reads_glued_and_bare_notes():
     f = notes._name_root_pc
     assert f("ToneF#3-01.wav") == 6 and f("warmpadC3-4.wav") == 0    # glued to a patch name
@@ -1144,16 +1109,6 @@ def test_name_root_reads_glued_and_bare_notes():
     assert f("Saw_Stab_C#.wav") == 1 and f("Chord_F#_01.wav") == 6      # bare key
     for n in ("ZA7 Pad.wav", "ZD40 Kick.wav", "ZE800 Saw.wav", "B50 Pad.wav"):
         assert f(n) is None                                               # model numbers aren't notes
-
-
-def test_sticky_names_need_backed_source_words(monkeypatch):
-    # "cardboard" is a source word (INSTRUMENT_WORDS): no file says box, so the old name goes
-    doc = {"categories": {"KICKS": {"entries": [
-        {"family": "cardboard-box-gritty", "src": f"/l/SampleLibrary/V/k{i}.wav"} for i in range(10)]}}}
-    monkeypatch.setitem(sticky._PREV_FAMS, "doc", doc)
-    rec = [dict(path=f"/l/SampleLibrary/V/k{i}.wav", ab=[]) for i in range(8)]
-    clusters = [dict(name="bright-gritty", idxs=list(range(8)), med={"atk": 10.0, "dur": 0.3})]
-    assert sticky._apply_sticky_names(clusters, "KICKS", rec, {"kind": "oneshot"}) == 0
 
 
 def test_synth_machine_pattern_reads_303_sources():
@@ -1238,14 +1193,6 @@ def test_spread_caps_keep_incumbents():
     rec2 = [dict(row=0, id=0, qual=0.0, incumbent=True), dict(row=1, id=1, qual=1.0)]
     kept, n = copies._prune_near_dups(rec2, emb2, 0.985)
     assert [d["id"] for d in kept] == [0] and n == 1
-
-
-def test_allocations_follow_incumbents_within_a_band():
-    rec = [dict(clip=0, incumbent=i < 30) for i in range(100)]
-    clusters = [dict(idxs=list(range(0, 40)), band="a"), dict(idxs=list(range(40, 100)), band="a"),
-                dict(idxs=[], band="b")]
-    out = families._allocs_for_incumbents([20, 30, 5], clusters, rec, [40, 60, 0], 5, 120)
-    assert out == [30, 20, 5] and sum(out) == 55              # band totals kept
 
 
 def test_cluster_starts_from_previous_folders():

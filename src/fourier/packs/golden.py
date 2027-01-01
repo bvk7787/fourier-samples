@@ -28,7 +28,7 @@ META_KEYS = frozenset({"generated", "git_sha", "code_hash", "config_hash", "rati
                        "seed", "clap_model", "fourier_manifest", "tunables_hash", "overrides",
                        "providers", "fourier_version", "library", "src_roots", "name_limits"})
 # per-category keys that describe the run (levels: out_md5 says already what they did to the audio)
-CATEGORY_META_KEYS = frozenset({"built", "entries", "levels"})
+CATEGORY_META_KEYS = frozenset({"began", "built", "entries", "filled", "knew", "levels"})
 # manifest format ("fourier_manifest") -> the entry fields it added
 ADDED_FIELDS = {2: frozenset({"labels"})}
 EXAMPLES = 10

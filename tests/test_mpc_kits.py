@@ -14,12 +14,10 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-from fourier.devices import squid_meta as SM
 from fourier.devices.loader import DeviceLoader, DeviceProfile, DeviceProfileError
 from fourier.packs import manifests, mpc
 from fourier.packs import render as R
 from fourier.packs import sets as S
-from fourier.packs import squid as Q
 from fourier.packs.curate import gate
 from fourier.packs.curate_config import CATEGORIES
 
@@ -920,7 +918,7 @@ def test_a_device_without_takes_renders_as_it_did_and_locks_no_take(tmp_path, di
     assert res[f"{did}: every master file rendered"] == PASS
 
 
-def test_the_squid_renders_takes_and_a_snare_channel_plays_the_hit_and_its_recorded_takes(tmp_path):
+def test_the_squid_renders_takes(tmp_path):
     dev = DeviceLoader(user_dirs=[]).load("squid_salmple")
     assert dev.takes is True
     master = _with_takes(tmp_path / "m")
@@ -929,19 +927,6 @@ def test_the_squid_renders_takes_and_a_snare_channel_plays_the_hit_and_its_recor
     pool = out / "Pool" / "Fourier"
     assert (pool / "00_KITS" / "kit-acme-a" / "snare_a_wuzzle_mf1.wav").is_file()
     assert len(list(pool.glob("*_SNARES/snares/snare_a_wuzzle_mf*.wav"))) == 3
-    b = out / "Set F-Drum" / "Bank 1" / "3"
-    y, h, _b = SM.read_wav(next(b.iterdir()), 3)
-    parts = [sf.read(str(pool / "00_KITS" / "kit-acme-a" / f"{n}.wav"), dtype="int16")[0]
-             for n in ("snare_a", "snare_a_wuzzle_mf1", "snare_a_wuzzle_mf2", "snare_a_wuzzle_mf3")]
-    assert np.array_equal(y, np.concatenate(parts)) and h.channel_flags == SM.CUE_RANDOM
-    assert len(h.cue_sets) == 4
-    man = json.loads((master / "manifest.json").read_text())
-    have = {f"{c}/{e['out']}" for g in ("categories", "sets") for c, cd in man[g].items() for e in cd["entries"]}
-    kit = Q.kits(man)[0]
-    assert [p for p, _c in kit.hits["snare"]] == ["KITS/kit-acme-a/Snare_A.wav"]   # takes are no hits
-    have.discard("KITS/kit-acme-a/Snare_A_Wuzzle_mf2.wav")
-    assert Q.kit_hits(man, kit, "snare", have) == [
-        "KITS/kit-acme-a/Snare_A.wav", "KITS/kit-acme-a/Snare_A_Wuzzle_mf1.wav", "KITS/kit-acme-a/Snare_A_Wuzzle_mf3.wav"]
 
 
 # --- the profile field ----------------------------------------------------------------------------

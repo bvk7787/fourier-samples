@@ -138,24 +138,6 @@ def test_the_shares_add_up(monkeypatch):
     assert got["A"] == 0 and got["B"] == 60 and sum(got.values()) == 150 and got["D"] > got["C"]
 
 
-def test_a_banks_break_keeps_the_beat_grid(tmp_path, monkeypatch):
-    from fourier.devices import squid_meta as SM
-    from fourier.packs import squid
-    master, stage = tmp_path / "m", tmp_path / "s"
-    for d in (master / "DRUMLOOPS", stage):
-        d.mkdir(parents=True)
-    sf.write(master / "DRUMLOOPS/a.wav", np.zeros(88200), 44100)
-    for n in "ab":
-        marked(stage / f"{n}.wav", [0.1, 0.33, 0.7], sr=44100)
-    e = {"bpm": 120.0, "cuts": [0.0, 0.1, 0.33, 0.7]}
-    monkeypatch.setattr(render, "_loop_entries", lambda m: {str(master / "DRUMLOOPS/a.wav"): e, str(master / "DRUMLOOPS/b.wav"): {"bpm": 120.0}})
-    marks = squid._bank_markers(master, stage, {"DRUMLOOPS/a.wav": "a.wav", "DRUMLOOPS/b.wav": "b.wav"},
-                                SimpleNamespace(cue_sets=64, max_duration_s=11, sample_rate=44100))
-    assert marks(stage / "a.wav") == tuple(k * 11025 for k in range(8))
-    monkeypatch.setattr(SM, "wav_markers", lambda p: ("its own",))
-    assert marks(stage / "b.wav") == ("its own",)
-
-
 # --- a style's own folder ---------------------------------------------------------------------------------
 
 def _config(tmp_path, value, code):
@@ -180,13 +162,10 @@ print("ok")
     assert r.stdout.strip() == "ok", r.stderr
 
 
-def test_a_styles_hat_loop_is_a_top_and_its_folder_keeps_its_name(monkeypatch):
-    from fourier.packs.curate import sticky
+def test_a_styles_hat_loop_is_a_top(monkeypatch):
     monkeypatch.setattr(rules, "LOOP_STYLES", {"garage": "^Vqx/"})
     assert rules.loop_band("Hat Loop 130.wav", [], "Vqx/Hat Loop 130.wav") == "tops"
     assert rules.loop_band("Qzv 130.wav", ["Closed Hihat"], "Vqx/Qzv 130.wav") == "garage"
-    still = lambda band: sticky._name_still_true("garage-beats", {"band": band}, ["Vqx/Qzv 1.wav"] * 4, [""] * 4, "DRUMLOOPS")   # noqa: E731
-    assert still("garage") and not still("full")
 
 
 @pytest.mark.parametrize("value, says", [({"tops": "x"}, "not classic, full or tops"), ({"UK Garage": "x"}, "one word"), ({"garage": "x("}, "bad regex")])
