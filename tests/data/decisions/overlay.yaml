@@ -1,0 +1,14 @@
+add_categories:
+  ZORBLS: {kind: oneshot, noun: zorbl, prompts: [zorbl drone], budget: 15, engine: {noise: "(?!x)x", dims: [[br, [dark, bright]]], claims: {match: "^House Claimed/"}}}
+advanced:
+  PACK_HOME: {House Drums: KICKS}
+  INSTRUMENT_PACKS: "^Drovhall"
+  INST_ROUTED_PACKS: "^House Instruments"
+  MIRROR_ROOT_RE: "^House Mirror/"
+  ORCH_PACK_EXCLUDE: "^House Emulator"
+  ORCH_PATH_RE: "^/House Orchestra/One/(Brass)/([^/]+)/"
+  ORCH_ROOTS: ["House Orchestra/One/Brass/"]
+  NEVER_IN: {HATS: "^House Never/", FX: "^House Never/", PADS: "^House Never/"}
+  NEVER_PICK: "^House Barred/"
+  NAME_RESERVED: [[[qzvword], BLIPS]]
+  PACK_MOST: [["^House Few/", 12]]
