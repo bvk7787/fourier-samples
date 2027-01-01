@@ -1,4 +1,4 @@
-"""Regressions: ratings harvest / write-back / scorecard / pin + misfile consumption.
+"""Regressions: Live's own tags through a build, and pin + misfile consumption.
 
 Each test reproduces a defect the code must not bring back."""
 import json
@@ -7,10 +7,8 @@ import os
 import numpy as np
 import pytest
 
-from fourier.packs.ratings import (
-    LIVE_USER_XMP, _render_xmp, apply_tags, harvest, load_store, save_store, scorecard,
-)
-from fourier.packs.review import REVIEW_DIR, REVIEW_INDEX
+from fourier.packs.ratings import _render_xmp
+from helpers import LIVE_USER_XMP, read_folder_items, read_folder_tags, save_store
 
 
 @pytest.fixture(autouse=True)
@@ -21,11 +19,6 @@ def _clap_model_present(monkeypatch):
 
 
 QUIET = lambda *_: None  # noqa: E731
-
-SD_SRC = "/lib/SampleLibrary/V/P/SD 1.wav"
-SD_OUT = "crack/SD 1.wav"
-QNAME = "SNARES - crack - SD 1.wav"
-
 
 def _write_manifest(root, stamp, entries):
     """entries: {cat: [(family, filename, src)]}"""
@@ -46,87 +39,6 @@ def _sidecar(folder, items):
     return p
 
 
-def _queue(root, qid, items):
-    q = os.path.join(root, REVIEW_DIR)
-    os.makedirs(q, exist_ok=True)
-    with open(os.path.join(q, REVIEW_INDEX), "w") as fh:
-        json.dump({"id": qid, "items": items}, fh)
-    return q
-
-
-SD_QITEM = {QNAME: {"src": SD_SRC, "category": "SNARES", "family": "crack",
-                    "out": SD_OUT, "bucket": "random"}}
-
-
-# ---------------------------------------------------------------------------
-# Guards against: an unreadable sidecar is treated as "everything untagged" -> ratings cleared
-# ---------------------------------------------------------------------------
-def test_unreadable_sidecar_does_not_clear_ratings(tmp_path):
-    store = str(tmp_path / "ratings.json")
-    m = _write_manifest(tmp_path / "m", "t1", {"SNARES": [("crack", "SD 1.wav", SD_SRC)]})
-    p = _sidecar(os.path.join(m, "SNARES", "crack"), {"SD 1.wav": ["Fourier|Keep"]})
-    harvest(m, store, log=QUIET)
-    assert load_store(store)["ratings"][SD_SRC]["verdict"] == "keep"
-    # Live (or a sync client) leaves the sidecar truncated / mid-write
-    with open(p) as fh:
-        txt = fh.read()
-    with open(p, "w") as fh:
-        fh.write(txt[: len(txt) // 2])
-    s = harvest(m, store, log=QUIET)
-    assert s["untagged"] == 0
-    assert load_store(store)["ratings"].get(SD_SRC, {}).get("verdict") == "keep"
-
-
-# ---------------------------------------------------------------------------
-# Guards against: a stale review-queue tag overrides a newer, conflicting master tag
-# ---------------------------------------------------------------------------
-def test_new_master_drop_not_overridden_by_stale_queue_keep(tmp_path):
-    store = str(tmp_path / "ratings.json")
-    m = _write_manifest(tmp_path / "m", "t1", {"SNARES": [("crack", "SD 1.wav", SD_SRC)]})
-    q = _queue(m, "review-1", SD_QITEM)
-    _sidecar(q, {QNAME: ["Fourier|Keep"]})          # rated Keep in the queue
-    harvest(m, store, log=QUIET)
-    apply_tags(m, store, log=QUIET)                  # write-back puts Keep on the master copy
-    assert load_store(store)["ratings"][SD_SRC]["verdict"] == "keep"
-    # later, browsing the master, the owner changes their mind: Drop (queue copy untouched)
-    _sidecar(os.path.join(m, "SNARES", "crack"), {"SD 1.wav": ["Fourier|Drop"]})
-    harvest(m, store, log=QUIET)
-    # the new Drop must not be silently replaced by the old queue Keep (and pinned)
-    assert load_store(store)["ratings"][SD_SRC]["verdict"] == "drop"
-
-
-# ---------------------------------------------------------------------------
-# Guards against: scorecard counts a Drop rated in the current master's review queue as "back"
-# ---------------------------------------------------------------------------
-def test_scorecard_review_drop_on_current_master_is_not_back(tmp_path):
-    store = str(tmp_path / "ratings.json")
-    m = _write_manifest(tmp_path / "m", "t1", {"SNARES": [("crack", "SD 1.wav", SD_SRC)]})
-    q = _queue(m, "review-1", SD_QITEM)
-    _sidecar(q, {QNAME: ["Fourier|Drop"]})
-    harvest(m, store, log=QUIET)
-    sc = scorecard(m, store)                 # no rebuild happened
-    assert sc["categories"]["SNARES"]["drop"] == 1
-    assert sc["categories"]["SNARES"]["drops_back"] == 0
-
-
-# ---------------------------------------------------------------------------
-# Guards against: harvesting a rebuilt master re-stamps written-back Drops -> "back" vanishes
-# ---------------------------------------------------------------------------
-def test_scorecard_drop_brought_back_stays_back_after_harvest(tmp_path):
-    store = str(tmp_path / "ratings.json")
-    ent = {"SNARES": [("crack", "SD 1.wav", SD_SRC)]}
-    m1 = _write_manifest(tmp_path / "m1", "t1", ent)
-    _sidecar(os.path.join(m1, "SNARES", "crack"), {"SD 1.wav": ["Fourier|Drop"]})
-    harvest(m1, store, log=QUIET)
-    # rebuild keeps the dropped snare; post-build write-back re-tags it Drop
-    m2 = _write_manifest(tmp_path / "m2", "t2", ent)
-    apply_tags(m2, store, log=QUIET)
-    assert scorecard(m2, store)["categories"]["SNARES"]["drops_back"] == 1
-    # `fourier review score` / the next build harvests the live master (m2) first
-    harvest(m2, store, log=QUIET)
-    assert scorecard(m2, store)["categories"]["SNARES"]["drops_back"] == 1
-
-
 # ---------------------------------------------------------------------------
 # _select_records harness (synthetic rows, no DB)
 # ---------------------------------------------------------------------------
@@ -142,12 +54,8 @@ def _run_select(tmp_path, monkeypatch, rows, store_data, category="KICKS"):
     import fourier.db.session as dbs
     from fourier.packs.curate import gate
 
-    store = str(tmp_path / "ratings.json")
-    s = load_store(store)
-    for k, v in store_data.items():
-        s[k].update(v)
-    save_store(s, store)
-    monkeypatch.setenv("FOURIER_HOME", str(tmp_path))          # the store: <home>/ratings.json
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path))
+    save_store(store_data)
 
     class _S:
         def execute(self, *_a, **_k):
@@ -203,37 +111,6 @@ def test_pinned_keep_survives_hash_twin_dedup(tmp_path, monkeypatch):
     assert kept in got
 
 
-# ---------------------------------------------------------------------------
-# Guards against: build --out harvests a DIFFERENT master than the one it replaces
-# ---------------------------------------------------------------------------
-def test_build_taxonomy_harvests_the_master_it_replaces(tmp_path, monkeypatch):
-    from click.testing import CliRunner
-    import shutil
-    from fourier import cli
-    from fourier.packs import curate
-
-    home = tmp_path / "home"
-    home.mkdir()
-    monkeypatch.setenv("HOME", str(home))
-    monkeypatch.delenv("FOURIER_CURATED_DIR", raising=False)
-    store = str(tmp_path / "fhome" / "ratings.json")
-    monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "fhome"))   # the store: <home>/ratings.json
-    out = _write_manifest(tmp_path / "master", "t1",
-                          {"KICKS": [("808", "BD.wav", "/lib/SampleLibrary/V/P/BD.wav")]})
-    _sidecar(os.path.join(out, "KICKS", "808"), {"BD.wav": ["Fourier|Keep"]})
-
-    def fake_build(session, cat, out_dir, **kw):   # a rebuild replaces the category folder
-        shutil.rmtree(os.path.join(out_dir, cat), ignore_errors=True)
-        _write_manifest(out_dir, "t2", {"KICKS": [("808", "BD.wav", "/lib/SampleLibrary/V/P/BD.wav")]})
-    monkeypatch.setattr(curate, "build_taxonomy", fake_build)
-    from fourier.cli import enrich
-    monkeypatch.setattr(enrich, "clap_model_missing", lambda: False)    # curation is a stand-in
-    r = CliRunner().invoke(cli.main, ["--db", str(tmp_path / "lib.db"), "build",
-                                      "KICKS", "--no-scan", "--out", out])
-    assert r.exit_code == 0, r.output
-    assert load_store(store)["ratings"].get("/lib/SampleLibrary/V/P/BD.wav", {}).get("verdict") == "keep"
-
-
 def test_drop_excludes_the_file_everywhere_and_only_that_file(tmp_path, monkeypatch):
     """A Drop keeps the file out of every category (not only out of the measurements);
     unrated files and Keeps are unaffected."""
@@ -265,7 +142,7 @@ def test_the_homes_places_follow_fourier_home_alone(tmp_path, monkeypatch):
     assert audiocache.cache_dir() == home / "cache" / "audio"
     assert notes._pitch_cache_dir() == home / "cache" / "pitch"
     assert Path(ratings.default_scorecards()) == home / "scorecards"
-    assert Path(ratings.default_store()) == home / "ratings.json"
+    assert Path(ratings.default_store()) == home / "answers" / "ratings.json"
 
 
 # ---------------------------------------------------------------------------
@@ -290,7 +167,6 @@ def test_a_whole_builds_swap_keeps_the_users_own_live_tags(tmp_path, monkeypatch
     """Each file keeps its own keywords and colors, at its new path when the build moved or
     renamed it; one the build left out takes them with it."""
     from fourier.cli.build import _Build, _swap_next
-    from fourier.packs.ratings import read_folder_items
     monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "home"))
     m = _with_files(tmp_path / "master", "t1", {"KICKS": [
         ("fam", "za.wav", ZA), ("fam", "zb.wav", ZB), ("fam", "zc.wav", ZC)]})
@@ -305,7 +181,7 @@ def test_a_whole_builds_swap_keeps_the_users_own_live_tags(tmp_path, monkeypatch
     _swap_next(b)
     got = read_folder_items(m)
     assert sorted(got[os.path.join("KICKS", "fam", "za.wav")]["keywords"]) == [
-        "Fourier|Keep", "Zorbl|Qzvish"]
+        "Zorbl|Qzvish"]                         # (an old rating's tag stays behind)
     assert got[os.path.join("KICKS", "fam-2", "zb 2.wav")] == {"keywords": ["Zorbl|Dark"],
                                                                 "colors": ["3"]}
     assert set(got) == {os.path.join("KICKS", "fam", "za.wav"),
@@ -334,7 +210,6 @@ def test_a_one_category_build_keeps_the_users_own_live_tags(tmp_path, monkeypatc
     import shutil
     from fourier import cli
     from fourier.packs import curate
-    from helpers import read_folder_tags
     monkeypatch.setenv("HOME", str(tmp_path / "h"))
     monkeypatch.delenv("FOURIER_CURATED_DIR", raising=False)
     monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "fhome"))
@@ -349,7 +224,7 @@ def test_a_one_category_build_keeps_the_users_own_live_tags(tmp_path, monkeypatc
                                       "KICKS", "--no-scan", "--out", out])
     assert r.exit_code == 0, r.output
     assert sorted(read_folder_tags(out)[os.path.join("KICKS", "fam-2", "za.wav")]) == [
-        "Fourier|Keep", "Zorbl|Qzvish"]
+        "Zorbl|Qzvish"]
 
 
 def _unknown_field(p):
@@ -370,7 +245,6 @@ def _swap(m, nxt):
 def test_a_whole_sidecar_never_lands_on_another_file(tmp_path, monkeypatch, capsys):
     """A sidecar copied whole would tag whatever file now has its paths: one whose path holds
     another source stays out, set aside in the home, and the build names it."""
-    from fourier.packs.ratings import harvest, read_folder_items
     monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "home"))
     zx = "/lib/Qzv/za.wav"
     m = _with_files(tmp_path / "master", "t1", {"KICKS": [("fam", "za.wav", ZA)]})
@@ -381,8 +255,6 @@ def test_a_whole_sidecar_never_lands_on_another_file(tmp_path, monkeypatch, caps
         ("fam", "za.wav", zx), ("fam-2", "za.wav", ZA)]})          # another file at its path
     _swap(m, nxt)
     assert os.path.join("KICKS", "fam", "za.wav") not in read_folder_items(m)
-    harvest(m, log=QUIET)
-    assert zx not in load_store()["ratings"]
     out = " ".join(capsys.readouterr().out.split())
     assert "Live's tags in KICKS/fam weren't carried" in out, out
     aside = [os.path.join(d, f) for d, _, fs in os.walk(tmp_path / "home" / "live-tags-kept")
@@ -393,7 +265,7 @@ def test_a_whole_sidecar_never_lands_on_another_file(tmp_path, monkeypatch, caps
 def test_two_files_made_one_keep_the_tags_of_both(tmp_path, monkeypatch):
     """Their keywords together, and the first one's colors (a swap then writes the stored
     colors, which are both's)."""
-    from fourier.packs.ratings import live_tags, read_folder_items, restore_live_tags
+    from fourier.packs.ratings import live_tags, restore_live_tags
     monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "home"))
     m = _with_files(tmp_path / "master", "t1", {"KICKS": [("fam", "za.wav", ZA)],
                                                 "SNARES": [("fam", "za.wav", ZA)]})
@@ -406,17 +278,19 @@ def test_two_files_made_one_keep_the_tags_of_both(tmp_path, monkeypatch):
 
 
 def test_a_folders_own_tags_stay_while_the_build_keeps_the_folder(tmp_path, monkeypatch):
-    from fourier.packs.ratings import read_folder_items
     monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "home"))
     m = _with_files(tmp_path / "master", "t1", {"KICKS": [("fam", "za.wav", ZA), ("gone", "zb.wav", ZB)]})
     _sidecar(os.path.join(m, "KICKS"), {"fam": {"keywords": ["Zorbl|Fav"], "colors": ["5"]},
                                         "gone": ["Zorbl|Old"]})
     _sidecar(m, {"KICKS": ["Zorbl|Top"]})
+    _sidecar(os.path.join(m, "KICKS", "fam"), {"": {"keywords": ["Fourier|Keep", "Zorbl|Own"], "colors": []}})
     nxt = _with_files(tmp_path / "master.next", "t2", {"KICKS": [("fam", "za.wav", ZA)]})
     _swap(m, nxt)
-    assert read_folder_items(m) == {
+    own: dict = {}
+    assert read_folder_items(m, own) == {
         "KICKS": {"keywords": ["Zorbl|Top"], "colors": []},
         os.path.join("KICKS", "fam"): {"keywords": ["Zorbl|Fav"], "colors": ["5"]}}
+    assert own == {os.path.join("KICKS", "fam"): {"keywords": ["Zorbl|Own"], "colors": []}}        # (an old rating's tag stays behind)
 
 
 def _build_kicks(tmp_path, monkeypatch, out, fake_build, cat="KICKS"):
@@ -435,7 +309,6 @@ def _held(tmp_path):
 def test_a_one_category_build_leaves_the_other_categories_tags_alone(tmp_path, monkeypatch):
     """Tags given in Live in another category while the build runs stay as given."""
     import shutil
-    from helpers import read_folder_tags
     monkeypatch.setenv("HOME", str(tmp_path / "h"))
     monkeypatch.delenv("FOURIER_CURATED_DIR", raising=False)
     monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "fhome"))
@@ -455,7 +328,6 @@ def test_a_one_category_build_leaves_the_other_categories_tags_alone(tmp_path, m
 
 def test_a_one_category_build_that_stopped_leaves_its_tags_for_the_next(tmp_path, monkeypatch):
     import shutil
-    from helpers import read_folder_tags
     monkeypatch.setenv("HOME", str(tmp_path / "h"))
     monkeypatch.delenv("FOURIER_CURATED_DIR", raising=False)
     monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "fhome"))
@@ -498,7 +370,6 @@ def test_a_held_snapshot_adds_to_tags_given_since(tmp_path, monkeypatch):
     """A snapshot left by a build that stopped never hides what the master holds now; one
     that built nothing and left its folder as it was leaves none."""
     from fourier.packs.ratings import hold_live_tags, live_tags
-    from helpers import read_folder_tags
     _single_env(tmp_path, monkeypatch)
     out = _with_files(tmp_path / "master", "t1", {"KICKS": [("fam", "za.wav", ZA)]})
     _sidecar(os.path.join(out, "KICKS", "fam"), {"za.wav": ["Zorbl|Old"]})
@@ -559,7 +430,6 @@ def test_sidecars_set_aside_never_overwrite_each_other(tmp_path, monkeypatch):
 
 
 def test_a_tag_removed_in_live_after_a_build_stopped_stays_removed(tmp_path, monkeypatch):
-    from helpers import read_folder_tags
     _single_env(tmp_path, monkeypatch)
     out = _with_files(tmp_path / "master", "t1", {"KICKS": [("fam", "za.wav", ZA)]})
     _sidecar(os.path.join(out, "KICKS", "fam"), {"za.wav": ["Zorbl|Keep", "Zorbl|Unwanted"]})
@@ -589,7 +459,6 @@ def _stops_after(layout, tags=None):
 def test_held_tags_return_to_a_half_written_folder_entry_by_entry(tmp_path, monkeypatch):
     """The build stopped after writing some of KICKS/fam, and the user then tagged one file
     there: that file's entry is the master's, and the other file's held tags come back."""
-    from fourier.packs.ratings import read_folder_items
     _single_env(tmp_path, monkeypatch)
     out = _with_files(tmp_path / "master", "t1", {"KICKS": [("fam", "za.wav", ZA), ("fam", "zb.wav", ZB)]})
     _sidecar(os.path.join(out, "KICKS", "fam"), {"za.wav": ["Zorbl|A"]})
@@ -605,7 +474,6 @@ def test_held_tags_return_to_a_half_written_folder_entry_by_entry(tmp_path, monk
 
 
 def test_held_tags_follow_a_file_whose_old_path_is_another_files_now(tmp_path, monkeypatch):
-    from fourier.packs.ratings import read_folder_items
     _single_env(tmp_path, monkeypatch)
     out = _with_files(tmp_path / "master", "t1", {"KICKS": [("fam", "za.wav", ZA)]})
     _sidecar(os.path.join(out, "KICKS", "fam"), {"za.wav": ["Zorbl|A"]})
@@ -639,7 +507,6 @@ def test_a_snapshot_of_a_master_that_moved_is_named_and_kept(tmp_path, monkeypat
 def test_a_held_snapshot_stays_until_the_swap_lands(tmp_path, monkeypatch):
     """A swap that refuses keeps the snapshot a stopped one-category build held; the next
     whole build carries its tags in, and only then lets it go."""
-    from helpers import read_folder_tags
     _single_env(tmp_path, monkeypatch)
     out = _with_files(tmp_path / "master", "t1", {"KICKS": [("fam", "za.wav", ZA)]})
     _sidecar(os.path.join(out, "KICKS", "fam"), {"za.wav": ["Zorbl|Kept"]})
@@ -660,7 +527,6 @@ def test_a_held_snapshot_stays_until_the_swap_lands(tmp_path, monkeypatch):
 
 
 def test_each_master_holds_its_own_snapshot(tmp_path, monkeypatch):
-    from helpers import read_folder_tags
     _single_env(tmp_path, monkeypatch)
     a = _with_files(tmp_path / "A", "t1", {"KICKS": [("fam", "za.wav", ZA)]})
     _sidecar(os.path.join(a, "KICKS", "fam"), {"za.wav": ["Zorbl|InA"]})
@@ -675,7 +541,6 @@ def test_each_master_holds_its_own_snapshot(tmp_path, monkeypatch):
 
 def test_a_kit_hit_in_two_kits_gets_its_tags_in_both(tmp_path, monkeypatch):
     from fourier.packs.ratings import live_tags, restore_live_tags
-    from helpers import read_folder_tags
     monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "home"))
 
     def kits(root, names):
@@ -713,7 +578,7 @@ def _colored_folder(root, folder=("KICKS", "fam")):
 
 
 def test_a_folders_own_color_is_read_as_the_folders(tmp_path):
-    from fourier.packs.ratings import OWN, _parse_sidecar, read_folder_items
+    from fourier.packs.ratings import OWN, _parse_sidecar
     m = _with_files(tmp_path / "m", "t1", {"KICKS": [("fam", "za.wav", ZA)]})
     p = _colored_folder(m)
     assert _parse_sidecar(p) == ({OWN: {"keywords": [], "colors": ["3"]}}, "Ableton Index 12.4.16", False)
@@ -744,24 +609,6 @@ def test_a_sidecar_with_a_folder_field_fourier_doesnt_read_is_left_alone(tmp_pat
     assert _parse_sidecar(str(p))[2] is True
 
 
-def test_a_rating_written_into_a_colored_folder_keeps_its_color(tmp_path):
-    from fourier.packs.ratings import OWN, _parse_sidecar
-    store = str(tmp_path / "ratings.json")
-    m = _with_files(tmp_path / "m", "t1", {"KICKS": [("fam", "za.wav", ZA)]})
-    p = _colored_folder(m)
-    save_store({"version": 1, "ratings": {ZA: dict(verdict="keep", category="KICKS", family="fam",
-                                                    out="KICKS/fam/za.wav", master="t1")}}, store)
-    apply_tags(m, store, log=QUIET)
-    items, _creator, unknown = _parse_sidecar(p)
-    assert items == {OWN: {"keywords": [], "colors": ["3"]},
-                     "za.wav": {"keywords": ["Fourier|Keep"], "colors": []}} and not unknown
-    items.pop("za.wav")                                     # with no items, it reads as Live's
-    q = tmp_path / "again.xmp"
-    q.write_text(_render_xmp(items, "Ableton Index 12.4.16"))
-    assert "ablFR:items" not in q.read_text() and _parse_sidecar(str(q))[0] == {
-        OWN: {"keywords": [], "colors": ["3"]}}
-
-
 LIVE_FOLDER_HIDE = os.path.join(os.path.dirname(__file__), "data", "live-12.4-folder-hide.xmp")
 
 
@@ -789,19 +636,16 @@ HIDDEN = {"": {"keywords": [], "colors": [], "hideKeywords": ["Drums|Kick"]},
           "zb.wav": {"keywords": ["Zorbl|Qzv"], "colors": [], "hideKeywords": ["Zorbl|Hum & Qzv"]}}
 
 
-def test_a_hidden_live_tag_is_read_and_a_rating_still_writes_beside_it(tmp_path):
+def test_a_hidden_live_tag_is_read_and_written_as_live_has_it(tmp_path):
     """Hiding one of Live's own tags, on a folder or a file, is an everyday browser action: the
-    sidecar stays one Fourier writes ratings into, and keeps what was hidden, in Live's order."""
+    sidecar stays one Fourier can carry, and keeps what was hidden, in Live's order."""
     from fourier.packs.ratings import _parse_sidecar
-    store = str(tmp_path / "ratings.json")
     m = _with_files(tmp_path / "m", "t1", {"KICKS": [("fam", "za.wav", ZA), ("fam", "zb.wav", ZB)]})
     p = _hidden_tags(m)
     assert _parse_sidecar(p) == (HIDDEN, "Updated by Ableton Index 12.4.16", False)
-    save_store({"version": 1, "ratings": {ZA: dict(verdict="keep", category="KICKS", family="fam",
-                                                    out="KICKS/fam/za.wav", master="t1")}}, store)
-    assert apply_tags(m, store, log=QUIET)["folders_written"] == 1
-    items, _creator, unknown = _parse_sidecar(p)
-    assert items == {**HIDDEN, "za.wav": {"keywords": ["Fourier|Keep"], "colors": []}} and not unknown
+    with open(p, "w") as fh:
+        fh.write(_render_xmp(HIDDEN, "Live"))
+    assert _parse_sidecar(p)[0] == HIDDEN
     with open(p) as fh:
         text = fh.read()
     assert text.index("<ablFR:hideKeywords>") < text.index("<ablFR:items>")      # the folder's
@@ -822,7 +666,6 @@ def test_hidden_live_tags_survive_a_build(tmp_path, monkeypatch):
 def test_a_folders_own_color_survives_a_build(tmp_path, monkeypatch):
     """Through a whole build's swap, a one-category build, and a stopped one; a color Live
     removed since a build stopped stays removed."""
-    from fourier.packs.ratings import read_folder_items
     _single_env(tmp_path, monkeypatch)
 
     def own(m):
@@ -851,45 +694,3 @@ def test_a_folders_own_color_survives_a_build(tmp_path, monkeypatch):
     assert fam not in own(m)
 
 
-def test_a_folders_fourier_tag_is_no_rating(tmp_path):
-    from fourier.packs.ratings import OWN
-    store = str(tmp_path / "ratings.json")
-    m = _with_files(tmp_path / "m", "t1", {"KICKS": [("fam", "za.wav", ZA)]})
-    info = os.path.join(m, "KICKS", "fam", "Ableton Folder Info")
-    os.makedirs(info)
-    with open(os.path.join(info, LIVE_USER_XMP), "w") as fh:
-        fh.write(_render_xmp({OWN: {"keywords": ["Fourier|Drop"], "colors": []}}, "Live"))
-    said = []
-    harvest(m, store, log=said.append)
-    assert load_store(store)["ratings"] == {}
-    assert any("1 folder(s) carry a Fourier| tag" in x and os.path.join("KICKS", "fam") in x
-               for x in said), said
-
-
-# ---------------------------------------------------------------------------
-# Guards against: `review rate` during a build's harvest: the harvest saved the store it had
-# loaded before the rating, and the rating was lost
-# ---------------------------------------------------------------------------
-def test_a_rating_saved_during_a_harvest_is_kept(tmp_path, monkeypatch):
-    import subprocess
-    import sys
-    from fourier.packs import ratings as RT
-    store = str(tmp_path / "ratings.json")
-    m = _write_manifest(tmp_path / "master", "t1", {"KICKS": [("fam", "za.wav", ZA)]})
-    _sidecar(os.path.join(m, "KICKS", "fam"), {"za.wav": ["Fourier|Keep"]})
-    rate = ("import sys; from fourier.packs import ratings as RT; "
-            "t = RT.find_rateable(sys.argv[1], 'za')[0]; "
-            "RT.set_ratings(sys.argv[1], [(t, 'drop', None)], store_path=sys.argv[2])")
-    real, child = RT.read_folder_items, []
-
-    def read_while_rating(master_dir, *a, **kw):           # another process rates meanwhile
-        child.append(subprocess.Popen([sys.executable, "-c", rate, m, store]))
-        try:
-            child[0].wait(timeout=1.0)
-        except subprocess.TimeoutExpired:
-            pass                                       # it waits for the store
-        return real(master_dir, *a, **kw)
-    monkeypatch.setattr(RT, "read_folder_items", read_while_rating)
-    RT.harvest(m, store, log=QUIET)
-    assert child[0].wait(timeout=30) == 0
-    assert load_store(store)["ratings"][ZA]["verdict"] == "drop"

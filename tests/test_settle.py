@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 
 from fourier.packs.curate import category, copies, notes, reach, settle, sticky
+from helpers import save_store
 from test_cloud_only import _cloud, _kicks
 
 
@@ -249,10 +250,9 @@ def test_a_pick_stays_over_a_better_copy_and_one_you_like_stays_beside_a_keep(mo
 
 
 def test_only_what_you_rated_since_the_last_build_is_news(monkeypatch, tmp_path):
-    from fourier.packs import ratings
     rated = lambda v, day: dict(verdict=v, category="KICKS", rated_at=f"2026-01-{day}T10:00:00+00:00")       # noqa: E731
     store = str(tmp_path / "ratings.json")
-    ratings.save_store({"ratings": {"/l/old.wav": rated("fine", "01"), "/l/new.wav": rated("good", "03"), "/l/low.wav": rated("fine", "03"),
+    save_store({"ratings": {"/l/old.wav": rated("fine", "01"), "/l/new.wav": rated("good", "03"), "/l/low.wav": rated("fine", "03"),
                                     "/l/kind.wav": rated("misfiled", "03")},
                         "taught": {"/l/taught.wav": dict(stars=2, category="KICKS", rated_at="2026-01-03T10:00:00+00:00")}}, store)
     doc = {"generated": "2026-01-04T00:00:00Z", "categories": {"KICKS": {"began": "2026-01-02T00:00:00Z", "entries": []}}}
@@ -266,15 +266,14 @@ def test_only_what_you_rated_since_the_last_build_is_news(monkeypatch, tmp_path)
 
 def test_an_answer_the_last_build_didnt_know_is_news_whenever_you_gave_it(monkeypatch, tmp_path):
     """The answer log numbers its lines, and one can come in after a build with an earlier time on it."""
-    from fourier.packs import ratings
     fine = lambda n, day: dict(verdict="fine", category="KICKS", n=n, rated_at=f"2026-01-{day}T10:00:00+00:00")       # noqa: E731
     store = str(tmp_path / "ratings.json")
-    ratings.save_store({"ratings": {"/l/known.wav": fine(7, "03"), "/l/late.wav": fine(8, "01")}}, store)
+    save_store({"ratings": {"/l/known.wav": fine(7, "03"), "/l/late.wav": fine(8, "01")}}, store)
     doc = {"categories": {"KICKS": {"began": "2026-01-02T00:00:00Z", "knew": 7, "entries": []}}}
     monkeypatch.setitem(sticky._PREV_FAMS, "doc", doc)
     low = reach._low_since("KICKS", store)
     assert low("/l/late.wav") and not low("/l/known.wav") and reach._knows(store) == 8
-    ratings.save_store({"ratings": {"/l/a.wav": {k: v for k, v in fine(0, "03").items() if k != "n"}}}, store)
+    save_store({"ratings": {"/l/a.wav": {k: v for k, v in fine(0, "03").items() if k != "n"}}}, store)
     assert reach._low_since("KICKS", store)("/l/a.wav") and reach._knows(store) is None         # (a store without a log: by its time)
 
 

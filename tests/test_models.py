@@ -16,11 +16,11 @@ CARD = "# taste/stars.1\nRidge on four stars.\nLicence: MIT\n"
 SCORES = [(7, "KICKS", 0.5), (9, "PADS", -1.25)]
 
 
-@pytest.fixture(params=["annotations", "answers"])
-def log(request, tmp_path, monkeypatch):
-    """A scratch home whose answers are in the listening apps' log, or in the one log of every answer."""
+@pytest.fixture
+def log(tmp_path, monkeypatch):
+    """A scratch home and its answer log."""
     monkeypatch.setenv("FOURIER_HOME", str(tmp_path))
-    path = tmp_path / request.param / "log.jsonl"
+    path = tmp_path / "answers" / "log.jsonl"
     path.parent.mkdir()
     path.write_text('{"id": 1}\n{"id": 2}\n{"id": 3')       # (the last line is still being written)
     return path
@@ -61,18 +61,6 @@ def test_a_log_that_lost_or_changed_a_line_is_refused(log, now):
     log.write_text(now)
     with pytest.raises(Unreadable, match="has lost or changed a line"):
         models.scores("taste/stars.1")
-
-
-def test_a_seal_on_the_apps_log_still_holds_once_the_home_has_its_own(tmp_path, monkeypatch):
-    monkeypatch.setenv("FOURIER_HOME", str(tmp_path))
-    for folder in ("annotations", "answers"):
-        (tmp_path / folder).mkdir()
-    (tmp_path / "annotations/log.jsonl").write_text("{}\n")
-    _seal()
-    (tmp_path / "answers/log.jsonl").write_text("{}\n{}\n")
-    _seal("taste/stars.2")
-    assert [(r["log"], r["lines"]) for r in models.registry()] == [("annotations/log.jsonl", 1), ("answers/log.jsonl", 2)]
-    models.check("taste/stars.1")
 
 
 def test_a_name_is_used_once_and_a_card_has_its_licence(log):

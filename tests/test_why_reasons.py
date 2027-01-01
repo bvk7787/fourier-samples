@@ -15,6 +15,7 @@ from fourier.packs.curate import category, families, gate, notes, reach, sticky,
 from fourier.packs import curate_config
 from fourier.packs import why_log
 from fourier.packs.curate_config import CATEGORIES
+from helpers import save_store
 
 
 def _row(i, name, folder="Acme/Kicks", dur=0.4, **kw):
@@ -252,8 +253,7 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "home"))
     (tmp_path / "home").mkdir()
     pin = "/l/SampleLibrary/V/Pad 8.wav"
-    (tmp_path / "home" / "ratings.json").write_text(json.dumps(
-        {"ratings": {pin: {"verdict": "keep", "category": "PADS"}}}))
+    save_store({"ratings": {pin: {"verdict": "keep", "category": "PADS"}}})
     return tmp_path
 
 

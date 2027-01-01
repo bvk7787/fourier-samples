@@ -1,16 +1,18 @@
 """What a build starts from (packs/state.py): the previous build, the ratings and the database. One that
 isn't there is a first build; one that is there and can't be read stops the build in one line."""
 import json
+import os
+import shutil
 import sqlite3
-from types import SimpleNamespace
 
 import pytest
 from click.testing import CliRunner
 
 from fourier.db import session as sess
-from fourier.packs import state
+from fourier.packs import answers, ratings, state
 from fourier.packs.curate import fetch, parallel, reach, sticky
 from fourier.packs.progress import fingerprint
+from helpers import empty_library, log_store
 
 SRC = "/x/SampleLibrary/Acme/Kits/Qzv Boom.wav"
 BUILD = {"version": 3, "categories": {"KICKS": {"entries": [{"src": SRC, "family": "deep", "out": "deep/Qzv_Boom.wav"}]}}}
@@ -30,8 +32,8 @@ def home(tmp_path, monkeypatch):
     sess._engine = sess._SessionLocal = None
     (tmp_path / "builds").mkdir()
     (tmp_path / "builds" / "20260101T000000Z.json").write_text(json.dumps(BUILD))
-    (tmp_path / "ratings.json").write_text(json.dumps(RATINGS))
     sess.init_db(tmp_path / "library.db")
+    log_store(RATINGS)
     yield tmp_path
     if sess._engine is not None:
         sess._engine.dispose()
@@ -60,7 +62,8 @@ def test_what_can_be_read_is(home):
 
 def test_a_first_build_has_none_of_it(home):
     (home / "builds" / "20260101T000000Z.json").unlink()
-    (home / "ratings.json").unlink()
+    shutil.rmtree(home / "answers")
+    os.remove(answers.mark_path())
     assert _starts()
     assert sticky._previous_families("KICKS") == {} and state.keeps() == {}
 
@@ -83,90 +86,63 @@ def test_a_previous_build_that_cant_be_read_stops_the_build(home, damage, monkey
 @pytest.mark.parametrize("damage", [_cut, lambda p: p.write_text("[]"),
                                     lambda p: p.write_text(json.dumps({"ratings": {SRC: {"verdict": "keep"}}}))])
 def test_ratings_that_cant_be_read_stop_the_build(home, damage):
-    damage(home / "ratings.json")
+    damage(home / "answers" / "ratings.json")
     with pytest.raises(state.Unreadable) as e:
         _starts()
-    _one_line(e, home / "ratings.json", "can't be read")
+    _one_line(e, home / "answers" / "ratings.json", "can't be read")
     from fourier.packs.curate_config import CATEGORIES
     with sess.session_scope() as s, pytest.raises(state.Unreadable):
         fetch._fetch_rows(s, CATEGORIES["KICKS"], "KICKS")
 
 
-def _harvest(home, monkeypatch):
-    """The build's step before curation, with a master there. Returns what it said."""
-    from fourier.cli import build
-    said = []
-    (home / "master").mkdir()
-    (home / "master" / "manifest.json").write_text(json.dumps(BUILD))
-    monkeypatch.setenv("FOURIER_CURATED_DIR", str(home / "master"))
-    monkeypatch.setattr(build, "say_plain", lambda m, **k: said.append(m))
-    return said, lambda: build._harvest_ratings(SimpleNamespace(out_dir=str(home / "master")))
-
-
-@pytest.mark.acceptance("A8")
-@pytest.mark.parametrize("text", ["", "[]", '{"ratings": []}'])
-def test_with_a_master_there_too_the_build_names_the_ratings(home, monkeypatch, text):
-    said, harvest = _harvest(home, monkeypatch)
-    (home / "ratings.json").write_text(text)
-    with pytest.raises(SystemExit):
-        harvest()
-    assert len(said) == 1 and f"your ratings, {home / 'ratings.json'}, can't be read" in said[0]
-    assert "Put back a good copy" in said[0]
-
-
-@pytest.mark.acceptance("A8")
-@pytest.mark.parametrize("error", [sqlite3.OperationalError("database is locked"), KeyError("category"), OSError(28, "No space left on device")])
-def test_an_error_as_ratings_follow_moved_files_stops_the_build(home, monkeypatch, error):
-    _said, harvest = _harvest(home, monkeypatch)
-
-    def fails(*a, **k):
-        raise error
-    monkeypatch.setattr("fourier.packs.ratings.rekey_by_hash", fails)
-    with pytest.raises(type(error)):                    # (the command says it in one line, below)
-        harvest()
-
-
 @pytest.mark.acceptance("A8")
 @pytest.mark.parametrize("damage", ["cut", "empty", "cut, and nothing says how long it was", "empty, and nothing says how long it was", "unreadable"])
-def test_an_answer_log_that_cant_be_read_stops_the_build(home, monkeypatch, damage):
-    from fourier.packs import answers
-    monkeypatch.setenv("HOME", str(home / "user"))
-    _said, harvest = _harvest(home, monkeypatch)
-    answers.add("kinds", {}, {"right": {}, "names": {}})
-    answers.add("list", {}, {"id": "x", "draw": "x"})
-    harvest()                                           # whole, it's what the build reads
+def test_an_answer_log_that_cant_be_read_stops_the_build(home, damage):
+    from fourier.cli._app import answers_in
+    answers_in()                                        # whole, it's what the build reads
     log = home / "answers" / "log.jsonl"
     log.write_bytes(b"" if damage.startswith("empty") else log.read_bytes()[:-30])
     if "nothing says" in damage:
-        (home / "user/.config/fourier").joinpath(answers.mark_path().rsplit("/", 1)[1]).unlink()
+        os.remove(answers.mark_path())
     if damage == "unreadable":
         log.unlink()
         log.mkdir()
     with pytest.raises(state.Unreadable) as e:
-        harvest()
+        answers_in()
     _one_line(e, log)
 
 
 @pytest.mark.acceptance("A8")
-def test_after_going_back_from_the_log_a_build_stops_until_you_switch_again(home, monkeypatch):
-    """Live's tags are older than the ratings then. Nothing is built, harvested or written."""
-    from click.testing import CliRunner
-
+@pytest.mark.parametrize("left", ["the old store", "the worked out one", "only the note of how long the log was"])
+def test_ratings_without_their_log_stop_every_command(home, monkeypatch, left):
+    """Nothing is scanned, built or written, and no new log is started over them."""
     from fourier.cli import build as cli_build
     from fourier.cli import main
-    from fourier.packs import answers, ratings
-    monkeypatch.setenv("HOME", str(home / "user"))
     monkeypatch.setattr(cli_build, "_scan_library", lambda *a: pytest.fail("it scanned"))
-    was = (home / "ratings.json").read_bytes()
-    answers.add("kinds", {}, {"right": {}, "names": {}})
-    (home / "answers").rename(home / "answers.off-20270101-120000")
-    out = CliRunner().invoke(main, ["build", "--all", "--no-scan", "--out", f"{home}-master"], terminal_width=300)
-    assert out.exit_code and "you went back from the answer log" in " ".join(out.output.split()) and "answers.off-20270101" in out.output, out.output
-    with pytest.raises(state.Unreadable, match="you went back"):
-        ratings.harvest(f"{home}-master")
-    assert ratings.keep_pins() and (home / "ratings.json").read_bytes() == was      # (reading them goes on)
-    (home / "answers.off-20270101-120000").rename(home / "answers")
-    ratings.not_after_going_back()
+    if left.startswith("only"):
+        shutil.rmtree(home / "answers")
+    else:
+        os.remove(answers.log_path())
+        os.remove(answers.mark_path())
+        if left == "the old store":
+            (home / "answers" / "ratings.json").rename(home / "ratings.json")
+    says = "holds ratings, and the answer log" if "store" in left or "worked" in left else "are gone"
+    for args in (["build", "--all", "--no-scan", "--out", f"{home}-master"], ["review", "unpin"]):
+        out = CliRunner().invoke(main, args, terminal_width=300)
+        assert out.exit_code and says in " ".join(out.output.split()) and "--restore" in out.output, out.output
+    for does in (state.keeps, lambda: ratings.hold([SRC]), lambda: ratings.teach([(SRC, 1, "KICKS")])):
+        with pytest.raises(state.Unreadable, match=says):
+            does()
+    assert not os.path.exists(answers.log_path())
+
+
+def test_a_first_answer_starts_the_log_and_needs_a_library(tmp_path, monkeypatch):
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "new"))
+    with pytest.raises(state.Unreadable, match="tools scan"):
+        ratings.hold([SRC])
+    assert not os.path.exists(answers.log_path())
+    empty_library(tmp_path / "new")
+    assert ratings.hold([SRC]) == 1 and ratings.agreed() == {SRC} and [r["act"] for r in answers.check()] == ["kinds", "hold"]
 
 
 @pytest.mark.parametrize("jobs", [1, 2])

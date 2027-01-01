@@ -461,7 +461,9 @@ def decide(sounds, emb, embed, ratings, previous, measured, same_recording, give
     from fourier.packs.curate import category as C, copies, homes as H, motion, prompts
     from fourier.packs.curate_config import CATEGORIES
     home = Path(os.environ["FOURIER_HOME"])
-    (home / "ratings.json").write_text(json.dumps(ratings))
+    from fourier.packs import answers
+    answers.add("kinds", {}, {"right": {}, "names": {}})
+    Path(R.default_store()).write_text(json.dumps(ratings))
     (home / "builds").mkdir()
     (home / "builds" / "20260115T000000Z.json").write_text(json.dumps(previous))
     ids = {rel: n for n, rel in enumerate(sounds, 1)}

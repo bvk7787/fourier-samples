@@ -146,7 +146,7 @@ _TEMPO_FROM = {"sononym": "Sononym's analysis", "fourier:audio": "Fourier's own 
                "fourier:name": "its name", "fourier:folder": "its folder's name",
                "rex": "its REX2 file"}
 
-# where a stored rating came from (ratings.json's "source"), in words
+# where a stored rating came from (its "source"), in words
 _RATED_BY = {"tag": "a Live tag", "favorite": "a Live Favorite", "cli": "fourier review rate",
              "csv": "fourier review import"}
 

@@ -7,10 +7,12 @@ import re
 
 import pytest
 
+from fourier.packs import answers
 from fourier.packs import library_ratings as LR
 from fourier.packs import why as W
 from fourier.packs import why_log
-from fourier.packs.ratings import MANUAL_STAMP, drop_set, keep_pins, load_store, scorecard
+from fourier.packs.ratings import drop_set, keep_pins, load_store, scorecard
+from helpers import log_store
 from test_ratings_without_live import LIB, _cli, _master
 
 ROOT = "/lib/SampleLibrary"
@@ -54,7 +56,7 @@ def lib(tmp_path, monkeypatch):
         s.add(MissingFile(sample_id=99, path=f"{ROOT}/Acme/Gone/Zorbl Gone.wav"))
     why_log.write_routes(m, {i: ["votes", home] for i, (_r, _d, _h, home) in enumerate(FILES, 1) if home})
     why_log.stamp_routes(m, "2000-01-01T00:00:00Z")
-    yield m, str(tmp_path / "fhome" / "ratings.json")
+    yield m, str(tmp_path / "fhome" / "answers" / "ratings.json")
     if sess._engine is not None:
         sess._engine.dispose()
 
@@ -93,7 +95,7 @@ def test_a_keep_on_a_file_outside_the_master_is_a_pin_for_the_next_build(lib):
                                        "Qzv/Again/Qzv Loop.wav"))
     assert keep_pins(store) == {a: "DRUMLOOPS", b: "PHRASES"} and drop_set(store) == {q}
     got = load_store(store)["ratings"][a]
-    assert (got["out"], got["family"], got["master"]) == (None, None, MANUAL_STAMP)
+    assert (got["out"], got["family"], got["master"]) == (None, None, "manual")
     # nothing is lost: this master was built before the ratings
     assert scorecard(str(m), store)["totals"]["keeps_lost"] == 0
     assert "puts it in DRUMLOOPS" in W._pending(got, []) and W._pending(got, ["DRUMLOOPS"]) is None
@@ -147,16 +149,15 @@ def test_a_whole_library_path_is_that_file(lib, monkeypatch):
 
 def test_the_same_rating_again_isnt_news(lib):
     """A Keep a build lost, rated again, is still owed to verify; a Drop keeps the slot it left."""
-    from fourier.packs.ratings import pending_keeps, save_store
+    from fourier.packs.ratings import pending_keeps
     m, store = lib
     stamp = "2000-01-01T00:00:00Z"
     a, q = f"{ROOT}/Acme/Breaks/Zorbl Loop 07.wav", f"{ROOT}/Qzv/Again/Qzv Loop.wav"
     assert _cli("rate", "Zorbl Loop 07", "keep", "--from", str(m)).exit_code == 0
     assert pending_keeps(stamp, store) == {a}
-    st = load_store(store)
-    st["ratings"][a]["rated_in"] = "1999-01-01T00:00:00Z"
-    st["ratings"][q] = {"verdict": "drop", "category": "DRUMLOOPS", "out": "DRUMLOOPS/f/Qzv.wav"}
-    save_store(st, store)
+    log_store({"ratings": {q: {"verdict": "drop", "category": "DRUMLOOPS", "out": "DRUMLOOPS/f/Qzv.wav"}}})
+    answers.add("rate", {"sound": answers.GONE + a, "size": 0, "path": a}, {"stars": 4, "category": "DRUMLOOPS"},
+                stored={"ratings": {"rated_in": "1999-01-01T00:00:00Z"}})
     assert _cli("rate", "Zorbl Loop 07", "keep", "--from", str(m)).exit_code == 0
     assert _cli("rate", "Qzv Loop", "drop", "--from", str(m)).exit_code == 0
     assert pending_keeps(stamp, store) == set()

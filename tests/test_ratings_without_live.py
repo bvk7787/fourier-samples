@@ -1,5 +1,4 @@
-"""Ratings without Ableton Live: `fourier review rate` and `fourier review import` write the
-ratings store Live's harvest writes, and builds, score and harvest read them the same way."""
+"""Giving ratings with `fourier review rate` and `fourier review import`, as builds and score read them."""
 import json
 import os
 
@@ -8,11 +7,8 @@ from click.testing import CliRunner
 
 from fourier.cli import main
 from fourier.cli import review as RV
-from fourier.packs.ratings import (
-    LIVE_USER_XMP, MANUAL_STAMP, _render_xmp, drop_set, find_rateable, harvest, keep_pins, load_store,
-    misfiled_map, scorecard,
-)
-from helpers import move_targets, read_folder_tags
+from fourier.packs.ratings import drop_set, find_rateable, keep_pins, load_store, misfiled_map, scorecard
+from helpers import empty_library, log_store, move_targets
 
 LIB = "/lib/SampleLibrary/Northwind/Pack One"
 ENTRIES = {"KICKS": [("round", "Tone_Kick_01.wav", f"{LIB}/Tone Kick 01.wav"),
@@ -37,8 +33,9 @@ def _master(root, stamp="2000-01-01T00:00:00Z"):
 
 @pytest.fixture
 def env(tmp_path, monkeypatch):
-    store = tmp_path / "fhome" / "ratings.json"
-    monkeypatch.setenv("FOURIER_HOME", str(store.parent))      # the store: <home>/ratings.json
+    store = tmp_path / "fhome" / "answers" / "ratings.json"
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "fhome"))
+    empty_library(tmp_path / "fhome")
     return _master(tmp_path / "master"), str(store)
 
 
@@ -67,13 +64,11 @@ def test_rate_stores_what_a_build_reads(env):
     R = load_store(store)["ratings"]
     k = R[f"{LIB}/Tone Kick 01.wav"]
     assert (k["verdict"], k["category"], k["family"], k["out"], k["master"], k["source"]) == \
-        ("keep", "KICKS", "round", "KICKS/round/Tone_Kick_01.wav", MANUAL_STAMP, "cli")
+        ("keep", "KICKS", "round", "KICKS/round/Tone_Kick_01.wav", "manual", "cli")
     assert keep_pins(store) == {f"{LIB}/Tone Kick 01.wav": "KICKS", f"{LIB}/Tone Snare 01.wav": "CLAPS"}
     assert drop_set(store) == {f"{LIB}/Tone Kick 02.wav"}
     assert misfiled_map(store) == {f"{LIB}/Tone Snare 01.wav": "SNARES"}
     assert move_targets(store) == {f"{LIB}/Tone Snare 01.wav": "CLAPS"}
-    # a harvest of the same master (no Live tags in it) keeps every one of them
-    harvest(str(m), store, log=lambda *a: None)
     assert len(load_store(store)["ratings"]) == 3
     sc = scorecard(str(m), store)
     assert sc["totals"]["rated"] == 3 and sc["categories"]["KICKS"]["keep"] == 1
@@ -89,7 +84,7 @@ def test_rate_refuses_what_it_cannot_store(env):
     assert r.exit_code == 2 and "NOWHERE" in r.output
     r = _cli("rate", "nothing like it", "keep", "--from", str(m))
     assert r.exit_code == 1 and "no file in the master" in r.output, r.output
-    assert not os.path.exists(store)
+    assert load_store(store)["ratings"] == {}
 
 
 def test_rate_asks_which_file_when_a_name_matches_several(env, monkeypatch):
@@ -113,7 +108,7 @@ def test_import_a_csv(env, tmp_path):
                    "Tone Kick 02,meh,\n"                    # not a rating: skipped
                    ",,\n")
     r = _cli("import", str(csv), "--from", str(m), "--dry-run")
-    assert r.exit_code == 1 and "would rate 2 files" in r.output and "3 rows skipped" in r.output
+    assert r.exit_code == 1 and "would rate 2 files" in r.output and "3 rows skipped" in r.output, r.output
     assert "line 4" in r.output and "matches 2 files" in r.output and "line 5" in r.output
     assert not os.path.exists(store)
     r = _cli("import", str(csv), "--from", str(m))
@@ -128,31 +123,6 @@ def test_import_a_csv(env, tmp_path):
     assert r.exit_code == 2 and "header row" in r.output
 
 
-def test_with_live_the_tags_follow_a_rating_given_here(env):
-    """A master Live has tagged: a rating given on the command line rewrites the file's tag,
-    so the next harvest (every build runs one) doesn't bring the old verdict back."""
-    m, store = env
-    info = m / "KICKS" / "round" / "Ableton Folder Info"
-    info.mkdir()
-    (info / LIVE_USER_XMP).write_text(
-        '<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">'
-        '<rdf:Description rdf:about="" xmlns:ablFR="https://ns.ableton.com/xmp/fs-resources/1.0/">'
-        '<ablFR:items><rdf:Bag><rdf:li rdf:parseType="Resource"><ablFR:filePath>Tone_Kick_01.wav</ablFR:filePath>'
-        '<ablFR:keywords><rdf:Bag><rdf:li>Fourier|Keep</rdf:li></rdf:Bag></ablFR:keywords></rdf:li>'
-        '</rdf:Bag></ablFR:items></rdf:Description></rdf:RDF></x:xmpmeta>')
-    assert _cli("rate", "Tone Kick 01", "drop", "--from", str(m)).exit_code == 0
-    assert read_folder_tags(str(m))["KICKS/round/Tone_Kick_01.wav"] == ["Fourier|Drop"]
-    harvest(str(m), store, log=lambda *a: None)
-    assert load_store(store)["ratings"][f"{LIB}/Tone Kick 01.wav"]["verdict"] == "drop"
-
-
-def test_review_help_says_which_subcommands_need_live():
-    out = CliRunner().invoke(main, ["review", "--help"], terminal_width=100).output
-    assert "Without Live: rate, import, queue, score, misfiles." in out
-    assert "Needs Live:   ratings" in out
-    assert "(needs Live)" in CliRunner().invoke(main, ["review", "--help"]).output
-
-
 def test_clear_removes_a_rating_given_here_or_one_whose_file_is_gone(env):
     m, store = env
     assert _cli("rate", "Tone Kick 01", "keep", "--from", str(m)).exit_code == 0
@@ -160,101 +130,11 @@ def test_clear_removes_a_rating_given_here_or_one_whose_file_is_gone(env):
     assert r.exit_code == 0 and "Keep rating cleared" in r.output, r.output
     assert f"{LIB}/Tone Kick 01.wav" not in load_store(store)["ratings"]
     # a stored rating whose file left the master (moved or deleted in the library)
-    doc = json.loads(open(store).read())
-    doc["ratings"][f"{LIB}/Old Pack/Tone Kick 77.wav"] = dict(verdict="drop", category="KICKS",
-                                                             master="manual", source="cli")
-    open(store, "w").write(json.dumps(doc))
+    log_store({"ratings": {f"{LIB}/Old Pack/Tone Kick 77.wav": dict(verdict="drop", category="KICKS", master="manual", source="cli")}})
     r = _cli("rate", "Tone Kick 77", "clear", "--from", str(m))
     assert r.exit_code == 0 and "Drop rating cleared" in r.output
     r = _cli("rate", "nothing like it", "clear", "--from", str(m))
     assert r.exit_code == 1 and "no stored rating matches" in r.output
-
-
-def _tag(folder, name, *words, colors=()):
-    info = folder / "Ableton Folder Info"
-    info.mkdir(exist_ok=True)
-    (info / LIVE_USER_XMP).write_text(_render_xmp({name: {"keywords": list(words), "colors": list(colors)}}, "Live"))
-
-
-def test_clear_removes_a_rating_live_gave_with_its_tag_on_every_copy(env):
-    m, store = env
-    _tag(m / "KICKS" / "round", "Tone_Kick_02.wav", "Fourier|Keep", "Mine|Dusty")
-    (m / "SLICE" / "round").mkdir(parents=True)
-    _tag(m / "SLICE" / "round", "Tone_Kick_02.wav", "Fourier|Keep")
-    harvest(str(m), store, log=lambda *a: None)
-    r = _cli("rate", "Tone Kick 02", "clear", "--from", str(m))
-    assert r.exit_code == 0 and "Keep rating cleared" in r.output and "still shows" not in r.output, r.output
-    assert read_folder_tags(str(m)) == {"KICKS/round/Tone_Kick_02.wav": ["Mine|Dusty"]}
-    harvest(str(m), store, log=lambda *a: None)
-    assert load_store(store)["ratings"] == {}
-
-
-def test_clear_says_when_a_favorite_would_bring_the_rating_back(env):
-    m, store = env
-    _tag(m / "KICKS" / "round", "Tone_Kick_01.wav", colors=["1"])
-    harvest(str(m), store, log=lambda *a: None)
-    r = _cli("rate", "Tone Kick 01", "clear", "--from", str(m))
-    assert r.exit_code == 0 and "still shows it as a Favorite" in " ".join(r.output.split()), r.output
-
-
-def test_ratings_given_here_outlive_their_tags_and_stay_as_given(env):
-    """Two harvests, the second with every sidecar gone: the first used to stamp the ratings as Live's own,
-    and the second then cleared them."""
-    m, store = env
-    _tag(m / "SNARES" / "tight", "Tone_Snare_01.wav", "Mine|Dusty")
-    _cli("rate", "Tone Kick 01", "keep", "--from", str(m))
-    _cli("rate", "Tone Snare 01", "misfiled", "--to", "claps", "--set", "--from", str(m))
-    before = load_store(store)["ratings"]
-    assert sum("Fourier|" in str(t) for t in read_folder_tags(str(m)).values()) == 2 == len(before)
-    harvest(str(m), store, log=lambda *a: None)
-    assert load_store(store)["ratings"] == before
-    for p in m.rglob(LIVE_USER_XMP):
-        p.unlink()
-    harvest(str(m), store, log=lambda *a: None)
-    assert load_store(store)["ratings"] == before
-
-
-def test_an_older_tag_on_another_copy_doesnt_replace_a_rating_given_here(env):
-    m, store = env
-    (m / "SLICE" / "round").mkdir(parents=True)
-    _tag(m / "SLICE" / "round", "Tone_Kick_02.wav", "Fourier|Keep")
-    assert _cli("rate", "Tone Kick 02", "drop", "--from", str(m)).exit_code == 0
-    harvest(str(m), store, log=lambda *a: None)
-    got = load_store(store)["ratings"][f"{LIB}/Tone Kick 02.wav"]
-    assert (got["verdict"], got["master"]) == ("drop", MANUAL_STAMP)
-
-
-def test_a_different_tag_in_live_still_changes_a_rating_given_here(env):
-    m, store = env
-    _cli("rate", "Tone Kick 01", "keep", "--from", str(m))
-    _tag(m / "KICKS" / "round", "Tone_Kick_01.wav", "Fourier|Drop")
-    harvest(str(m), store, log=lambda *a: None)
-    got = load_store(store)["ratings"][f"{LIB}/Tone Kick 01.wav"]
-    assert (got["verdict"], got["source"]) == ("drop", "tag")
-
-
-def _sidecars(root):
-    return sorted(str(p.relative_to(root)) for p in root.rglob(LIVE_USER_XMP))
-
-
-def test_a_build_writes_no_live_sidecars_without_live(env, tmp_path, monkeypatch):
-    """A build puts the stored ratings back into its master as Live sidecars only when Live
-    is in use: a provider of the build, or sidecars already in the master it replaces."""
-    from fourier.cli import build as B
-    from fourier.packs import ratings as RT
-    m, store = env
-    assert _cli("rate", "Tone Kick 01", "keep", "--from", str(m)).exit_code == 0
-    monkeypatch.setattr(B, "_run_verify", lambda *a, **k: True)
-    monkeypatch.setattr(B, "_print_scorecard", lambda *a, **k: None)
-    live = _master(tmp_path / "live")
-    assert B._post_build_ratings(str(m)) is True
-    assert _sidecars(m) == []
-    # someone rates the master in Live's browser: its sidecars say so, and the next build writes
-    (live / "KICKS" / "round" / "Ableton Folder Info").mkdir()
-    (live / "KICKS" / "round" / "Ableton Folder Info" / LIVE_USER_XMP).write_text("")
-    assert RT.writes_sidecars(str(m), str(live))
-    B._post_build_ratings(str(m), str(live))
-    assert _sidecars(m) == [f"KICKS/round/Ableton Folder Info/{LIVE_USER_XMP}"]
 
 
 @pytest.mark.parametrize("bom, newline", [

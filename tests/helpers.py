@@ -2,7 +2,10 @@
 imports it when called, so importing this module imports no curation code."""
 from __future__ import annotations
 
+import json
+import os
 import struct
+from pathlib import Path
 
 
 # --- WAV chunks (fourier.ingest.chunks reads them) ------------------------------------------
@@ -50,11 +53,65 @@ def medoids(idxs, want, rec, P):
 
 # --- ratings ----------------------------------------------------------------------------------
 
-def read_folder_tags(master_dir):
-    """{path relative to master: [keyword, ...]} for every file Live tagged."""
+def empty_library(home) -> None:
+    """A library database with no samples in this home: an answer is only taken where there is one."""
+    from sqlalchemy import create_engine
+    from fourier.db import migrations
+    from fourier.db.models import Base
+    os.makedirs(home, exist_ok=True)
+    engine = create_engine(f"sqlite:///{home}/library.db")
+    migrations.check(engine, home)
+    Base.metadata.create_all(engine)
+    migrations.migrate(engine)
+    engine.dispose()
+
+
+def save_store(store, path=None) -> None:
+    """These ratings in a file of their own, or as the ones $FOURIER_HOME has worked out from its answer log."""
+    from fourier.packs import answers
+    if path is None and not answers.on():
+        answers.add("kinds", {}, {"right": {}, "names": {}})
+    with open(path or answers.store_path(), "w") as f:
+        json.dump(store, f)
+
+
+def log_store(store) -> None:
+    """These ratings as answers in $FOURIER_HOME's log, for what works them out again, and worked out already."""
+    from fourier.packs import answers
+    save_store({"taught": {}, "held": {}, **store})
+    for path in {p for k in answers.SECTIONS for p in store.get(k, {})}:
+        try:
+            with open(path, "rb") as f:
+                data = f.read()
+            on = {"sound": answers.sha(data), "size": len(data), "path": path}
+        except OSError:
+            on = {"sound": answers.GONE + path, "size": 0, "path": path}
+        answers.add("import", on, {k: store[k][path] for k in answers.SECTIONS if path in store.get(k, {})})
+
+
+LIVE_USER_XMP = "dc66a3fa-0fe1-5352-91cf-3ec237e9ee90.xmp"       # the sidecar Live gives a folder you tag
+
+
+def read_folder_items(master_dir, own=None) -> dict:
+    """{path relative to master: {"keywords": [...], "colors": [...]}} for every file Live tagged or colored. own: a dict that
+    takes each folder's own, by its path."""
     from fourier.packs import ratings
-    return {rel: it["keywords"] for rel, it in ratings.read_folder_items(master_dir).items()
-            if it["keywords"]}
+    out: dict = {}
+    for x in sorted(Path(master_dir).rglob("Ableton Folder Info/*.xmp")):
+        for name, it in ratings._parse_sidecar(str(x))[0].items():
+            if name == ratings.OWN:
+                if own is not None:
+                    own[os.path.relpath(x.parent.parent, master_dir)] = it
+            else:
+                o = out.setdefault(os.path.relpath(x.parent.parent / name, master_dir), {"keywords": [], "colors": []})
+                o["keywords"] += it["keywords"]
+                o["colors"] += it["colors"]
+    return out
+
+
+def read_folder_tags(master_dir) -> dict:
+    """{path relative to master: [keyword, ...]} for every file Live tagged."""
+    return {rel: it["keywords"] for rel, it in read_folder_items(master_dir).items() if it["keywords"]}
 
 
 def move_targets(store_path=None):
