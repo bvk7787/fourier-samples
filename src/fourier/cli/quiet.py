@@ -199,6 +199,9 @@ class Quiet:
         if at is not None:
             out.append(log[at][len("ratings: "):])
             out += [ln for ln in log[at + 1:at + 12] if ln.startswith("  ")][:11]
+        # (cli/_app.answers_in: the answers it can't use, then how many)
+        out += [ln for ln in log if ln.startswith(("waiting: ", "missing: ", "the file has changed since you rated it"))][:10]
+        out += [ln for ln in log if re.match(r"[\d,]+ answers unused", ln)][:1]
         ver = next((ln for ln in reversed(log) if ln.startswith("verify: ")), None)
         warns = [ln for ln in log if ln.startswith("WARN ")]
         if ver:

@@ -1,8 +1,8 @@
 """The previous build: what a category had last time.
 
 Its families and sources (_previous_families, _previous_sources, followed through moved
-paths), the sticky names a family keeps (_apply_sticky_names, STICKY_SHARE), and the why log's
-account of each file it had (_why_prev).
+paths), its folders, levels and settings, which of its categories and rules this build looks at
+afresh (_repicked, _swept), and the why log's account of each file it had (_why_prev).
 """
 from __future__ import annotations
 
@@ -11,20 +11,18 @@ import re
 import unicodedata
 from collections import defaultdict
 
-import numpy as np
 from sqlalchemy import select, text
 
 from ...db.models import Sample
-from ..curate_config import STEM_MAX, FAMILY_NAME_MAX, NOTE_LEAD_CATS, GENRE_SUPPORT_MIN
-from ...places import library_rel
+from ..curate_config import STEM_MAX
 from ...devices.exporter import canonical_stem
 from .. import manifests, state
 
-from .families import _GENRE_RX, _backed, genre_evidence
-
-
 _PREV_FAMS: dict = {}
-STICKY_SHARE = 0.5
+# Rules that say there are better sounds, or enough of a kind. They turn new files away, and touch a pick of the
+# last build only when a sweep names them (_swept)
+SHARES = frozenset({"static", "less_sure", "another_drum", "one_drum", "shakers_full", "pack_most", "part_full", "override_capped",
+                    "choir_capped", "dir_capped", "pack_capped", "instr_capped", "vendor_capped", "routed_capped"})
 
 
 def _repicked() -> frozenset:
@@ -35,6 +33,16 @@ def _repicked() -> frozenset:
     if wrong := sorted(got - set(CATEGORIES)):
         raise ValueError(f"FOURIER_REPICK: no category {', '.join(wrong)}")
     return got
+
+
+def _swept(category) -> frozenset:
+    """The SHARES rules this build applies to a category's old picks too: FOURIER_SWEEP, like SYNTH:static, with
+    commas between. What you rated 4 or 3 or agreed to keep stays."""
+    from ..curate_config import CATEGORIES
+    asked = [x.strip().partition(":") for x in os.environ.get("FOURIER_SWEEP", "").split(",") if x.strip()]
+    if wrong := ["".join(x) for x in asked if x[0].upper() not in CATEGORIES or x[2] not in SHARES]:
+        raise ValueError(f"FOURIER_SWEEP: no such category and rule: {', '.join(wrong)}")
+    return frozenset(rule for cat, _, rule in asked if cat.upper() == category)
 
 
 def _liked() -> set:
@@ -53,11 +61,11 @@ def _previous_families(category):
         doc = None if os.environ.get("FOURIER_NO_STICKY") else state.previous_build()
         _PREV_FAMS["doc"] = doc
         _PREV_FAMS["moves"] = _moved_paths() if doc else {}
-    doc = _PREV_FAMS["doc"] or {}
     now = _PREV_FAMS.get("moves") or {}
     out = defaultdict(set)
-    for e in ((doc.get("categories") or {}).get(category) or {}).get("entries", []):
-        out[e["family"]].add(now.get(e["src"], e["src"]))
+    for e in _previous(category).get("entries", []):
+        if not e.get("rider"):           # (a kit's rider sat on top of the budget: it holds no place)
+            out[e["family"]].add(now.get(e["src"], e["src"]))
     if out and category in _repicked():
         if "liked" not in _PREV_FAMS:
             _PREV_FAMS["liked"] = _liked()
@@ -66,21 +74,38 @@ def _previous_families(category):
     return out
 
 
-def _stood(category) -> set:
-    """The sources that won their place in the latest archived build with a teaching 2 or 1 against them."""
+def _previous_picks(category) -> set:
+    """The sources of a category's picks in the latest archived build (_previous_families)."""
+    return set().union(*_previous_families(category).values())
+
+
+def _previous_folders(category) -> dict:
+    """{source: (its folder, its band)} of a category's picks in the latest archived build."""
     _previous_families(category)                     # loads the archived build once
     now = _PREV_FAMS.get("moves") or {}
-    was = (((_PREV_FAMS["doc"] or {}).get("categories") or {}).get(category) or {}).get("entries", [])
-    return {now.get(e["src"], e["src"]) for e in was if (e.get("lean") or 0) < 0}
+    return {now.get(e["src"], e["src"]): (e["family"], e.get("band")) for e in _previous(category).get("entries", ()) if not e.get("rider")}
 
 
-def _previous_ratings(category) -> dict:
-    """The category in the latest archived build: its `ratings` and `pool`, the hashes of the
-    ratings it followed and of the files they chose among, if it did, and a scaled `budget`."""
+def _previous(category) -> dict:
+    """A category as the latest archived build's manifest has it."""
+    return ((_PREV_FAMS.get("doc") or {}).get("categories") or {}).get(category) or {}
+
+
+def _previous_places() -> dict:
+    """{source: its category} of every pick in the latest archived build."""
+    _previous_families(None)                         # loads the archived build once
+    return {src: c for c in sorted((_PREV_FAMS.get("doc") or {}).get("categories") or {}) for src in _previous_folders(c)}
+
+
+def _previous_setting(name, default):
+    """What a curate_config setting was in the latest archived build."""
+    return ((_PREV_FAMS.get("doc") or {}).get("overrides") or {}).get(f"curate_config.{name}", default)
+
+
+def _previous_start(category) -> str | None:
+    """When the latest archived build began this category."""
     _previous_families(category)                     # loads the archived build once
-    if category in _repicked():
-        return {}
-    return ((_PREV_FAMS["doc"] or {}).get("categories") or {}).get(category) or {}
+    return _previous(category).get("began") or (_PREV_FAMS.get("doc") or {}).get("generated")
 
 
 def _moved_paths() -> dict:
@@ -182,17 +207,15 @@ def _previous_outnames(category):
     """{source path: file name} for a category in the latest archived build (stable picks),
     by where each source is now (_previous_families)."""
     _previous_families(category)                     # loads the archived build once
-    doc = _PREV_FAMS.get("doc") or {}
     now = _PREV_FAMS.get("moves") or {}
     return {now.get(e["src"], e["src"]): os.path.basename(e["out"])
-            for e in ((doc.get("categories") or {}).get(category) or {}).get("entries", [])}
+            for e in _previous(category).get("entries", [])}
 
 
 def _previous_levels(category) -> dict:
     """{folder: the loudness (dB) the latest archived build brought its files to}; a category picked afresh has none."""
     _previous_families(category)                     # loads the archived build once
-    was = ((_PREV_FAMS["doc"] or {}).get("categories") or {}).get(category) or {}
-    return {} if category in _repicked() else dict(was.get("levels") or {})
+    return {} if category in _repicked() else dict(_previous(category).get("levels") or {})
 
 
 def _own_names(stem, limit):
@@ -239,89 +262,6 @@ def _choose_outname(stem, taken, prev_name=None, limit=None):
     while out.lower() in taken:
         out, k = f"{kth(k)}.wav", k + 1
     return out
-
-
-def _name_still_true(name, c, rels, texts, category):
-    """May a folder keep an older name: every envelope word still holds (TRAIT_GATES), every
-    genre / machine / instrument word is backed by its files, no excluded word, short enough."""
-    from ..naming import TRAIT_GATES, trait_ok
-    from ..curate_config import NAME_EXCLUDE_WORDS
-    if len(name) > FAMILY_NAME_MAX:
-        return False
-    toks = name.lower().split("-")
-    joined = " ".join(toks)
-    for w in TRAIT_GATES:
-        if w in name.lower() and w in (joined.replace(" ", "-") if "-" in w else toks) and not trait_ok(w, c):
-            return False
-    if set(toks) & NAME_EXCLUDE_WORDS.get(category, set()):
-        return False
-    from ..naming import NOUN_DROP
-    if set(toks) & NOUN_DROP.get(category, set()):
-        return False                   # an older name still carrying the category noun
-    for w, (word_rx, path_rx) in _GENRE_RX.items():
-        if w != c.get("band") and word_rx.search(joined) and np.mean([bool(path_rx.search(r)) for r in rels]) < GENRE_SUPPORT_MIN:
-            return False
-    return _backed(joined, texts, category, c.get("band"))
-
-
-_LEAD_RE = re.compile(r"^(?:(?:[a-z]+-)?(?:\d{3}(?:-\d{3})?bpm|freetempo)(?:-tops)?|classic-breaks(?:-\d{3}(?:-\d{3})?bpm)?|[a-z]+-[a-g]s?\d(?=-|$))")
-
-
-def _name_lead(name):
-    """A folder name's lead: role and tempo ("live-120-135bpm", "125-130bpm-tops"), band
-    and note ("mallet-c5"), else its first word ("ride", "closed")."""
-    m = _LEAD_RE.match(name or "")
-    return m.group(0) if m else (name or "").split("-")[0]
-
-
-def _same_lead(a, b, cfg) -> bool:
-    """Whether two names lead alike: the same band, tempo or note. In SNARES only the rims are named
-    for their band, so a snare folder's first word is a trait like any other."""
-    if cfg.get("band") == "snare":
-        return (_name_lead(a) == "rim") == (_name_lead(b) == "rim")
-    return _name_lead(a) == _name_lead(b)
-
-
-def _apply_sticky_names(clusters, category, rec, cfg):
-    """Keep a folder's name from the previous build when at least STICKY_SHARE of its files
-    came from that folder, the lead (tempo / band / note) is unchanged and the name is
-    still true (_name_still_true) and unique: names stay put across rebuilds (dropping one
-    folder can change the traits of many of the others)."""
-    from ..naming import name_collides, twin_names
-    prev = _previous_families(category)
-    if not prev:
-        return 0
-    led = bool(cfg.get("band") or cfg.get("tempo_bands") or category in NOTE_LEAD_CATS
-               or cfg.get("kind") == "instrument")
-    cand = []
-    for j, c in enumerate(clusters):
-        srcs = {rec[i]["path"] for i in (c.get("_pick") or c["idxs"])}
-        for fam, old in prev.items():
-            sh = len(srcs & old) / max(1, len(srcs))
-            if sh >= STICKY_SHARE and fam != c["name"]:
-                cand.append((sh, j, fam))
-    n = 0
-    taken_old = set()
-    for sh, j, fam in sorted(cand, key=lambda t: (-t[0], t[1], t[2])):
-        c = clusters[j]
-        if c.get("sticky") or fam in taken_old:
-            continue
-        if led and not _same_lead(fam, c["name"], cfg):
-            continue                   # a different band, tempo or note: the name would lie
-        others = [clusters[k]["name"].lower() for k in range(len(clusters)) if k != j]
-        if name_collides(fam, others) or any(twin_names(fam, o) for o in others):
-            continue                   # (a kept name one word off a sibling's reads as it)
-        pk = c.get("_pick") or c["idxs"]
-        paths = [library_rel(rec[i]["path"] or "") for i in pk]
-        rels = [genre_evidence(category, r_, rec[i].get("bpm_fold") or rec[i].get("bpm"), rec[i].get("band"))
-                for r_, i in zip(paths, pk)]
-        texts = [r_ + " | " + " ".join(rec[i].get("ab") or []) for r_, i in zip(paths, pk)]
-        if not _name_still_true(fam, c, rels, texts, category):
-            continue
-        c["name"], c["sticky"] = fam, True
-        taken_old.add(fam)
-        n += 1
-    return n
 
 
 def _sample_ids(srcs) -> dict:

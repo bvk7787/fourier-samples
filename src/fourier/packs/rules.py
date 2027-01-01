@@ -33,6 +33,19 @@ def has_any_tag(ableton_tags, tagset):
     return any(t in tagset for t in ableton_tags)
 
 
+def renamed_category(category, path, verdict):
+    """Where a rating in a retired category now points. MALLETS was folded into ACOUSTIC
+    (acoustic tuned percussion) and SYNTH (synth mallets): a Keep on a synth or
+    drum-machine pack's patch (an FM "Marimba") follows it to SYNTH."""
+    from .curate_config import ORCH_PACK_EXCLUDE, RENAMED_CATEGORIES
+    new = RENAMED_CATEGORIES[category]
+    if category in ("MALLETS", "BELLS") and verdict == "keep":
+        pack = pack_of(None, path or "")
+        if ORCH_PACK_EXCLUDE.search(pack if pack != "?" else ""):
+            return "SYNTH"
+    return new
+
+
 def pack_of(rel_path: str | None, path: str) -> str:
     """The pack a file came from: its first folder, or its second under an umbrella folder
     (UMBRELLA_VENDORS, INSTRUMENT_ROOTS), minus the vendor's suffix (PACK_SUFFIX_RE)."""

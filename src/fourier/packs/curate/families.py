@@ -54,7 +54,6 @@ NEAR_DUP_COS = 0.985      # CLAP cosine above which two samples are treated as n
 LEAN_WEIGHT = 0.10        # medoid nudge by a rating that only teaches (ratings.leans): it settles near-ties
 CHANCE_WEIGHT = 0.30      # medoid nudge toward the files you'd likely rate 3 or 4 (curate/taste.py)
 SHORTLIST = 1.5           # with chances, a folder picks among this many of its likeliest unrated files a place
-STAY_ON_LIST = 2.0        # ...and the previous build's keep their places while they're among this many, if you've rated since
 SAME_CHANCE = 0.02        # a chance this close to the last one on the list is as good
 
 
@@ -341,7 +340,7 @@ def _cap_siblings(idxs, rec, cap=SIBLING_CAP, key=None, spread=None, why=None):
     identity.patch_key, a set or one named patch's takes; the build passes identity.cap_key),
     spread across the set's register (lowest, highest, then between) within `spread` (MIDI
     notes, SET_SPREAD_RANGE in a tonal category: notes outside it only when the set has no
-    more inside), loudest velocity layer first (_prefer_loud_layers). A Keep always stays;
+    more inside), loudest velocity layer first (_prefer_loud_layers). A Keep always stays, and so does a pick you like (_held);
     files that belong to no set are untouched. `why`, a dict, gets each file left out:
     {sample id: [cap, names the set keeps in the folder]} (the why log's sibling_capped)."""
     key = key or _id.patch_key
@@ -350,8 +349,8 @@ def _cap_siblings(idxs, rec, cap=SIBLING_CAP, key=None, spread=None, why=None):
         k = key(rec[i]["path"])
         (sets[k] if k else keep).append(i)
     for g in sets.values():
-        pins = [i for i in g if rec[i].get("pin")]
-        rest = sorted((i for i in g if not rec[i].get("pin")),
+        pins = [i for i in g if rec[i].get("pin") or _held(rec[i])]
+        rest = sorted((i for i in g if i not in pins),
                       key=lambda i: (rec[i]["tune"] is None, rec[i]["tune"] or 0, rec[i]["path"]))
         room = max(0, cap - len(pins))
         far = [i for i in rest if _outside_spread(rec[i], spread)] if spread else []
@@ -362,19 +361,15 @@ def _cap_siblings(idxs, rec, cap=SIBLING_CAP, key=None, spread=None, why=None):
                 rest = []
         if 0 < room < len(rest) and len({_rating_rank(rec[i]) for i in rest}) > 1:
             def pick_some(ids, n):
-                some: list = []
-                for was in ([i for i in ids if _held(rec[i])], [i for i in ids if rec[i].get("incumbent")]):
-                    was = [i for i in was if i not in set(some)]
-                    some += _spread_pick(was, rec, min(n - len(some), len(was)))
+                was = [i for i in ids if rec[i].get("incumbent")]
+                some = _spread_pick(was, rec, min(n, len(was)))
                 return some + _spread_pick([i for i in ids if i not in set(some)], rec, n - len(some))
             keep += pins + _by_rating(rest, room, rec, pick_some)
             continue
         # the previous build's picks of the set first (stable picks), then as below
         inc = [i for i in rest if rec[i].get("incumbent")]
         if inc and 0 < room < len(rest):
-            mine = [i for i in inc if _held(rec[i])]            # (the ones you rated 4 or 3 yourself before those)
-            ipick = _spread_pick(mine, rec, min(room, len(mine)))
-            ipick += _spread_pick([i for i in inc if i not in set(ipick)], rec, min(room, len(inc)) - len(ipick))
+            ipick = _spread_pick(inc, rec, min(room, len(inc)))
             left = room - len(ipick)
             rest2 = [i for i in rest if i not in set(ipick)]
             keep += pins + ipick + (_cap_siblings_fill(rest2, rec, left) if left > 0 else [])
@@ -631,32 +626,6 @@ def _spread_keep(P, want, inc=None, cost=None, must=None):
     return kept + out
 
 
-def _allocs_for_incumbents(allocs, clusters, rec, sizes, floor, ceil, keep_bands=()):
-    """Move folder slots toward the previous build's files: a folder holding more
-    incumbents than its allocation gets up to that many (within `ceil` and its pool), paid
-    for by newcomer slots of folders in the same band (never below their incumbents or
-    `floor`), so the category and each band keep their totals (budgets, band shares). The ones you
-    rated 4 or 3 yourself first, at the cost of the others."""
-    allocs = list(allocs)
-    mine = [sum(1 for i in c["idxs"] if _held(rec[i]) and rec[i]["clip"] == 0) for c in clusters]
-    inc = [sum(1 for i in c["idxs"] if rec[i].get("incumbent") and rec[i]["clip"] == 0) for c in clusters]
-    groups = defaultdict(list)
-    for j, c in enumerate(clusters):
-        if c.get("band") not in keep_bands:
-            groups[c.get("band")].append(j)
-    for js, had in ((js, had) for had in (mine, inc) for js in groups.values()):
-        for j in sorted(js, key=lambda j: (-(had[j] - allocs[j]), j)):
-            want = min(had[j], ceil, sizes[j])
-            while allocs[j] < want:
-                donors = [d for d in js if d != j and allocs[d] > max(had[d], floor)]
-                if not donors:
-                    break
-                d = max(donors, key=lambda d: (allocs[d] - max(inc[d], floor), allocs[d] - max(had[d], floor), -d))
-                allocs[d] -= 1
-                allocs[j] += 1
-    return allocs
-
-
 def _medoid_cost(i, centre, rec, P):
     return (float(np.linalg.norm(P[i] - centre)) - 0.03 * (rec[i]["sup"] - 1)
             - QUAL_WEIGHT * rec[i]["qual"] - FAVOR_WEIGHT * rec[i]["fav"]
@@ -664,16 +633,14 @@ def _medoid_cost(i, centre, rec, P):
 
 
 def _shortlist(ids, want, rec):
-    """The unrated files of ids a folder chooses `want` from: the likeliest SHORTLIST a place, and
-    the previous build's among the likeliest STAY_ON_LIST (all of them when it followed the same
-    ratings: `settled`) and those you rated 4 or 3 yourself (`_held`), with those as likely as the last one. All of ids where there are no
+    """The unrated files of ids a folder chooses `want` from: the previous build's picks, the likeliest
+    SHORTLIST a place and those as likely as the last of them. All of ids where there are no
     chances (curate/taste.py), or when they're rated: a rating isn't a guess."""
     if any(rec[i].get("chance") is None or rec[i].get("level") for i in ids):
         return ids
     chance = sorted((rec[i]["chance"] for i in ids), reverse=True)
-    new, old = (chance[min(len(ids), max(1, int(np.ceil(k * want)))) - 1] - SAME_CHANCE
-                for k in (SHORTLIST, STAY_ON_LIST))
-    return [i for i in ids if rec[i].get("settled") or _held(rec[i]) or rec[i]["chance"] >= (old if rec[i].get("incumbent") else new)]
+    least = chance[min(len(ids), max(1, int(np.ceil(SHORTLIST * want)))) - 1] - SAME_CHANCE
+    return [i for i in ids if _stays(rec[i]) or rec[i]["chance"] >= least]
 
 
 def _stable_pick(idxs, want, rec, P, stable=True):

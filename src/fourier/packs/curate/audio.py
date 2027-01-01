@@ -17,7 +17,7 @@ from ..curate_config import (
     EDGE_FADE_MS, LIMIT_MS, ONESHOT_TAIL_RMS)
 from ..limits import NAME_TEMPO_TOL_MS, PEAK_CEILING_DB   # (verify's too)
 
-from ..tempo import LOOP_QUIET_DB, _beats_in, _sounding_span, _whole_beats
+from ..tempo import BAR_TOL_BEATS, LOOP_QUIET_DB, _beats_in, _quiet_ends, _sounding_span, _whole_beats
 
 
 TRIM_FLOOR_DB = -50.0     # silence floor (dBFS below peak) for edge trimming
@@ -306,6 +306,29 @@ def _gridded(path, bpm, m0):
     return _beats_in(lo, hi, bpm, SLICE_BAR_ERR)
 
 
+def _fits(path, dur, bpm):
+    """True if a loop is whole beats at bpm, its silent ends aside (_sounding_span)."""
+    return _beats_in(*_sounding_span(dur, str(path)), bpm, BAR_TOL_BEATS, NAME_TEMPO_TOL_MS)
+
+
+def _silence_pad(path, src, *tempos):
+    """Keeps the end of an exported loop silent when a tempo it's filed at needs that end left out
+    (_sounding_span). Taking out a DC offset, or turning up faint dither, lifts it over LOOP_PAD_DBFS:
+    the loop would then be that much too long. Every other loop stays as it is."""
+    import soundfile as sf
+    info, was = sf.info(str(path)), sf.info(str(src))
+    n = round(_quiet_ends(str(src))[1] * was.samplerate)
+    if not n or (info.frames, info.samplerate) != (was.frames, was.samplerate) or not any(
+            t and not _whole_beats(info.duration, t, NAME_TEMPO_TOL_MS) and _fits(src, was.duration, t)
+            and not _fits(path, info.duration, t) for t in tempos):
+        return
+    y, sr = sf.read(str(path), always_2d=True)
+    y[-n:] = 0.0
+    tmp = Path(str(path) + ".tmp.wav")          # (never in place: it may be a hardlink into the audio cache)
+    sf.write(str(tmp), y, sr, subtype=info.subtype)
+    os.replace(tmp, path)
+
+
 def _rotate_and_slice(path, bpm, src, phrase=False):
     """Rotate an off-grid drum loop onto its grid (_grid_offset; not loops more than
     SLICE_BAR_ERR beats off whole beats, and of fills, rolls and swung loops only a quiet
@@ -331,17 +354,20 @@ def _rotate_and_slice(path, bpm, src, phrase=False):
             off = (_silent_lead(np.asarray(y), sr) if phrase
                    else _grid_offset(np.asarray(y, dtype="float64"), sr, bpm, head_only=feel))
             sh = int(round(off * sr))
-            if off > 0 and not _whole_beats(len(y) / sr, bpm, NAME_TEMPO_TOL_MS) \
-                    and _whole_beats((len(y) - sh) / sr, bpm, NAME_TEMPO_TOL_MS):
-                # whole beats without its lead-in only: rotated, the loop would stay that
-                # much long; cut, it is whole beats from its downbeat
+            # (a silent pad at its end is no longer its end once a lead-in that isn't silence follows it)
+            pad = _quiet_ends(str(path))[1] if off > 0 and np.any(y[:sh]) else 0.0
+            whole = _whole_beats(len(y) / sr, bpm, NAME_TEMPO_TOL_MS)
+            if off > 0 and not whole and _beats_in((len(y) - sh) / sr - pad, (len(y) - sh) / sr, bpm,
+                                                   BAR_TOL_BEATS, NAME_TEMPO_TOL_MS):
+                # whole beats without its lead-in only (and the pad): rotated, the loop would stay
+                # that much long; cut, it is whole beats from its downbeat
                 y2 = _edge_fades(np.asarray(y[sh:], dtype="float64"), sr, loop=True)
                 tmp = Path(str(path) + ".tmp.wav")
                 sf.write(str(tmp), y2, sr, subtype=info.subtype if info.subtype.startswith("PCM") else "PCM_24")
                 os.replace(tmp, path)
                 out["trim_ms"] = round(off * 1000, 1)
                 m0 = {} if phrase else _slice_fields(path, bpm)
-            elif off:
+            elif off and (whole or not pad):     # (rotated, a loop that needs its pad left out would lose it)
                 from ..curate_config import ROTATE_SEAM_MS
                 y2 = np.roll(y, -sh, axis=0)
                 # the file's old start/end join now sits inside the loop: dip through zero

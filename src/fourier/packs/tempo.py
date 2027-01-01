@@ -8,11 +8,9 @@ from __future__ import annotations
 
 import os
 import re
-from functools import lru_cache
-
-import numpy as np
 
 from .curate_config import BPM_NAME_RE, BPM_KEY_NAME_RE
+from .loopread import LOOP_QUIET_DB as LOOP_QUIET_DB, length_tempo, look   # (curate/audio.py reads the level here)
 from .limits import NAME_TEMPO_TOL_MS   # (verify's too)
 from ..places import library_rel
 
@@ -80,9 +78,7 @@ NAMED_BAR_COUNTS = (1, 2, 4, 6, 8, 12, 16, 32)
 # silence at the end (under LOOP_PAD_DBFS: zeros or 16-bit dither) free to hold the bar line
 # (_quiet_ends). A quiet decay isn't a pad: a break's last hit dies away inside its bar, so
 # a 1%-long break still takes its length's tempo.
-LOOP_QUIET_DB = -60.0
 EDGE_MS = 1.0                   # ...and levelling a loop can move its first sound this much
-LOOP_PAD_DBFS = -90.0
 # A loop that is mostly silence (an ending take, a fill that stops after a bar, a 4-bar loop
 # whose last bar is empty, one note and then nothing) plays that silence on a sampler, and
 # its slices are empty. Its silent share: the time before its first and after
@@ -91,7 +87,6 @@ LOOP_PAD_DBFS = -90.0
 # it is left out (_silent_share; `fourier why`: mostly_silent). A sparse groove's rests (an
 # offbeat hat's eighth before the first hit, a half-time break's space) stay well under it.
 LOOP_SILENT_SHARE_MAX = 0.45
-LOOP_SILENT_DB = -40.0
 
 
 def _beats_off(dur, bpm):
@@ -125,22 +120,6 @@ def _beats_in(lo, hi, bpm, tol_beats, ms=None, bars=False):
     return False
 
 
-@lru_cache(maxsize=4096)
-def _quiet_ends_of(path, _stamp):
-    try:
-        import soundfile as sf
-        y, sr = sf.read(path, dtype="float32", always_2d=True)
-    except Exception:
-        return 0.0, 0.0
-    a = np.abs(y).max(axis=1)
-    pk = float(a.max()) if len(a) else 0.0
-    if pk <= 0:
-        return 0.0, 0.0
-    on = np.nonzero(a > pk * 10 ** (LOOP_QUIET_DB / 20.0))[0]
-    snd = np.nonzero(a > 10 ** (LOOP_PAD_DBFS / 20.0))[0]
-    return float(on[0]) / sr, float(len(a) - 1 - snd[-1]) / sr
-
-
 def _quiet_ends(path):
     """(seconds of silence before the first sound, seconds of digital silence after the last
     sample above it) of an audio file (LOOP_QUIET_DB, LOOP_PAD_DBFS); (0, 0) when it can't be
@@ -152,43 +131,7 @@ def _quiet_ends(path):
         return 0.0, 0.0
     if platforms.cloud_only(path):
         return 0.0, 0.0
-    return _quiet_ends_of(str(path), (st.st_size, st.st_mtime_ns))
-
-
-@lru_cache(maxsize=65536)
-def _silent_share_of(path, _stamp):
-    try:
-        import soundfile as sf
-        y, sr = sf.read(path, dtype="float32", always_2d=True)
-    except Exception:
-        return 0.0
-    return silent_share_audio(y, sr)
-
-
-def silent_share_audio(y, sr):
-    """_silent_share of audio already read (frames x channels)."""
-    y = np.asarray(y, dtype="float32")
-    if y.ndim == 1:
-        y = y[:, None]
-    a = np.abs(y).max(axis=1)
-    pk = float(a.max()) if len(a) else 0.0
-    if pk <= 0:
-        return 1.0
-    on = np.nonzero(a >= pk * 10 ** (LOOP_SILENT_DB / 20.0))[0]
-    ends = int(on[0]) + (len(a) - 1 - int(on[-1]))
-    fl = max(1, int(sr * 0.02))
-    n = len(a) // fl
-    gap = 0
-    if n >= 3:
-        pw = np.square(y[:n * fl].astype("float64")).mean(axis=1).reshape(n, fl).mean(axis=1)
-        db = 10.0 * np.log10(pw / pk ** 2 + 1e-30)
-        loud = np.nonzero(db >= LOOP_SILENT_DB + 10.0)[0]
-        if len(loud) >= 2:
-            q = np.concatenate(([0], (db[loud[0]:loud[-1] + 1] < LOOP_SILENT_DB - 10.0).astype(int), [0]))
-            d = np.diff(q)
-            runs = np.nonzero(d == -1)[0] - np.nonzero(d == 1)[0]
-            gap = int(runs.max()) * fl if len(runs) else 0
-    return min(1.0, (ends + gap) / len(a))
+    return tuple(look(path, st)[0])
 
 
 def _silent_share(path):
@@ -202,7 +145,7 @@ def _silent_share(path):
         return 0.0
     if platforms.cloud_only(path):
         return 0.0
-    return _silent_share_of(str(path), (st.st_size, st.st_mtime_ns))
+    return look(path, st)[1]
 
 
 def _mostly_silent(r, cfg):
@@ -247,60 +190,6 @@ def _name_tempo_fits(dur, bpm, explicit, path=None, pad=True, heard=()):
                for x, ms in ((dur, 0.0), (hi, 0.0 if hi == dur else EDGE_MS)))
 
 
-# A drum loop no name, folder, REX2 file or analyzer gives a tempo is often one or two bars, too short
-# for an analyzer. Its length alone says nothing (one, two, four or eight bars of any length fit some
-# tempo), so its hits have to agree: they sit on the 16ths of the bars its length makes. Over 259 loops
-# whose name or folder states the tempo, 0.55 keeps about 95% of them whole and 1% of them cut short.
-# Few hits line up by luck far more often, so they have to sit closer: n random ones pass
-# LENGTH_LUCK / n (squared) about 1 time in 50.
-LENGTH_BARS = (1, 2, 4, 8)
-LENGTH_TEMPO = (90.0, 180.0)    # one of those counts lands in this octave, whatever the length
-LENGTH_GRID_MIN = 0.55          # how closely its hits sit on the grid: 1 on it, 0 anywhere
-LENGTH_LUCK = 4.6
-LENGTH_HITS_MIN = 6
-
-
-def _hits(y, sr):
-    """(times in seconds, strengths) of the hits in mono audio: peaks of its spectral flux."""
-    hop, win = max(1, int(sr * 0.005)), int(sr * 0.02)
-    n = (len(y) - win) // hop
-    if n < 8:
-        return np.zeros(0), np.zeros(0)
-    frames = np.lib.stride_tricks.sliding_window_view(y, win)[::hop][:n] * np.hanning(win)
-    spec = np.abs(np.fft.rfft(frames, 1024 if win <= 1024 else win, axis=1))
-    loud = np.log1p(100 * spec / (spec.max() + 1e-9))
-    flux = np.maximum(np.diff(loud, axis=0, prepend=np.zeros((1, loud.shape[1]))), 0).sum(1)
-    top = flux.max()
-    at = [i for i in range(n) if flux[i] > 0.12 * top and flux[i] >= flux[max(0, i - 6):i + 7].max()]
-    return np.array(at) * hop / sr, flux[at]
-
-
-def _on_grid(times, strengths, dur, steps) -> float:
-    """How closely hits sit on `steps` even steps of a loop, 0 to 1."""
-    turns = np.exp(2j * np.pi * times * steps / dur)
-    return float(abs((strengths * turns).sum()) / strengths.sum())
-
-
-@lru_cache(maxsize=4096)
-def _length_tempo_of(path, _stamp):
-    try:
-        import soundfile as sf
-        info = sf.info(path)
-        dur = info.frames / info.samplerate
-        bars = next((n for n in LENGTH_BARS if dur and LENGTH_TEMPO[0] <= 240.0 * n / dur < LENGTH_TEMPO[1]), None)
-        if bars is None:
-            return None
-        y, sr = sf.read(path, dtype="float32", always_2d=True)
-    except Exception:
-        return None
-    times, strengths = _hits(y.mean(1), sr)
-    if len(times) < LENGTH_HITS_MIN:
-        return None
-    need = max(LENGTH_GRID_MIN, (LENGTH_LUCK / len(times)) ** 0.5)
-    fit = max(_on_grid(times, strengths, dur, k * bars) for k in (16, 8))
-    return round(240.0 * bars / dur, 2) if fit >= need else None
-
-
 def _length_tempo(path):
     """The tempo a drum loop's length gives it, when its hits agree that it is whole bars
     (LENGTH_GRID_MIN), else None. None too when it can't be read here or is a cloud drive's
@@ -312,7 +201,7 @@ def _length_tempo(path):
         return None
     if platforms.cloud_only(path):
         return None
-    return _length_tempo_of(str(path), (st.st_size, st.st_mtime_ns))
+    return length_tempo(path, st)
 
 
 def _fold_keeps_beats(dur, bpm, folded):

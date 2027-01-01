@@ -32,7 +32,7 @@ SCORES = np.dtype([("id", "i8"), ("category", "U16"), ("score", "f8")])
 
 def _log() -> Path:
     """The log your answers are in: the listening apps' own, until this home has the one log of every answer."""
-    return Path(answers.log_path() if os.path.exists(answers.log_path()) else answers.app_log_path())
+    return Path(answers.log_path() if answers.on() else answers.app_log_path())
 
 
 def _lines(path: Path) -> list[bytes]:

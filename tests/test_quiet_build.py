@@ -42,6 +42,8 @@ def test_the_detail_goes_to_the_log_and_the_summary_reads_it(tmp_path, monkeypat
     q.start(str(m), 2)
     print("Homes: 12 samples routed")                    # what a build says
     print("1 category left empty: the library has too few samples for them (WAVES).")
+    print("waiting: Acme/Qzv.wav: rate it again")
+    print("1 answers unused; 3 new ones taken in")
     print("ratings: 1 rated file(s) changed since you rated them (other audio, or edited, at the "
           "same path). Each rating was kept; listen again:")
     print("  /l/Acme/Qzv Kick.wav (keep)")
@@ -59,6 +61,7 @@ def test_the_detail_goes_to_the_log_and_the_summary_reads_it(tmp_path, monkeypat
     assert out[1].split() == ["KICKS", "5", "SNARES", "3"]
     assert "plus KITS (1 files), drawn from the categories" in out[2]
     assert "1 category left empty: the library has too few samples for them (WAVES)." in out
+    assert out.index("1 answers unused; 3 new ones taken in") == out.index("waiting: Acme/Qzv.wav: rate it again") + 1
     rated = out.index(next(ln for ln in out if ln.startswith("1 rated file(s) changed")))
     assert out[rated + 1] == "  /l/Acme/Qzv Kick.wav (keep)"
     assert "verify: PASS -- 100 pass, 7 warn, 0 fail" in out

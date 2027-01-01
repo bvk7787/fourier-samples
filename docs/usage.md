@@ -382,7 +382,7 @@ Rate a file from 4 to 1 and every later build follows:
 A **Misfiled** moves to the category you name. A 3 or a 2 only orders the sounds that would share a
 folder: it doesn't pass a quality check or change a category. Once you've rated about 60 drum
 loops, some liked and some not, the tempos, packs and makers you like get more of the room. Every way of rating writes
-`~/.fourier/ratings.json`.
+`~/.fourier/ratings.json`, or the answer log below in a home that has one.
 
 From the command line:
 
@@ -399,7 +399,7 @@ fourier review unpin                                      # the ratings you alre
 fourier review hold grooves.txt                           # keep these picks when new packs arrive, unrated
 fourier review queue                                     # the files whose rating teaches most, in <master>/_REVIEW
 fourier review score                                     # a build against your ratings
-fourier review log                                       # your answers in one log, beside ratings.json
+fourier review log                                       # take in new answers, and say which can't be used
 ```
 
 A rating covers its file's byte copies and editions (a `.wav` and its `.aif`, a pack shipped
@@ -416,13 +416,17 @@ making it a Favorite in Live later wins. Taking a tag off in Live leaves the rat
 "<name>" clear` removes both.
 
 `~/.fourier/answers/log.jsonl` is one record of every answer: ratings, misfiles, holds and undos, one line
-each, only ever added to. `ratings.json` can be worked out from it. `fourier review log` takes in what the
-listening apps have written since the last time, names each new answer, and compares every field with
-`ratings.json`. Builds don't read the log yet.
+each, only ever added to. In a home that has it, it's the only record: a build and every command that reads
+your ratings first take in what the listening apps have written, work the ratings out from the log
+(`answers/ratings.json`) and name any answer they can't use. `review rate`, `import`, `hold` and `unpin` add
+lines. Live's tags no longer count there, and the old `ratings.json` isn't read. `fourier review log` does the
+same by itself and names each new answer.
 
 - Your latest answer to a sound counts, whichever list or category it came from. The order of the lines
-  decides, and a time is only information. Identical files are one sound: when one goes, its answers stay with
-  the other.
+  decides, and a time is only information. Each file keeps the answers you gave it. When a file goes and an
+  identical one is still there, its answers pass to that one.
+- A sound you called misfiled stays out of that category whatever you say of it elsewhere later, until an
+  answer puts it back there.
 - An answer counts for the audio you heard. If the file was renamed before the answer came in, the answer
   follows it; if other audio has taken its place, the answer waits and the command asks you to rate it again.
 - Damage never stops an answer from being saved. The command names a damaged line and its sound, and lines
@@ -503,6 +507,8 @@ own master, renders and releases. Use it as `fourier --config ~/house.toml build
 - `FOURIER_REPICK=KICKS,HATS`: fresh picks in these categories only. The sounds you rated 4 or 3 there, or agreed
   to keep (`fourier review hold`), hold
   their places while they pass every rule, and the new picks spread around them.
+- `FOURIER_SWEEP=SYNTH:static,PADS:vendor_capped`: apply these rules to the picks you have, too. A rule that only says
+  there are better sounds, or enough of a kind, otherwise just turns new files away.
 - `FOURIER_NO_AUDIO_CACHE=1`, `FOURIER_NO_RENDER_CACHE=1`: build or render without the caches.
 - `FOURIER_RENDER_CACHE`, `FOURIER_STAGING_DIR`: the render cache and the release staging folder.
 - `FOURIER_MANUALS_DIR`: the manual PDFs the device-citation tests check quotes against.
