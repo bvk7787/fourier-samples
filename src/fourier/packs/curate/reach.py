@@ -133,12 +133,12 @@ def _low_since(category, store_path=None):
     """Which of the pool's sounds you've rated 2 or 1 since the latest archived build, reaching as _levels: True or
     None. What counts is what that build knew: an answer the log took in after it is new, whenever you gave it. A build
     or a rating from before the log goes by time. None with no such build or nothing new."""
-    from ..ratings import _when, load_store
+    from ..ratings import _by_sound, _when
     from .sticky import _previous, _previous_start
     start = _when(dict(rated_at=_previous_start(category)))
     if not start:
         return None
-    store, knew = load_store(store_path), _previous(category).get("knew")
+    store, knew = _by_sound(store_path), _previous(category).get("knew")
     low = {s: r for s, r in store.get("taught", {}).items() if r["stars"] < 3 and s not in store["ratings"]}
     low.update({s: r for s, r in store["ratings"].items() if r.get("verdict") in ("fine", "drop")})
     return _reaching({s: True for s, r in low.items() if (r["n"] > knew if knew and "n" in r else _when(r) > start)})

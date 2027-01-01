@@ -91,6 +91,12 @@ def _previous(category) -> dict:
     return ((_PREV_FAMS.get("doc") or {}).get("categories") or {}).get(category) or {}
 
 
+def _previous_places() -> dict:
+    """{source: its category} of every pick in the latest archived build."""
+    _previous_families(None)                         # loads the archived build once
+    return {src: c for c in sorted((_PREV_FAMS.get("doc") or {}).get("categories") or {}) for src in _previous_folders(c)}
+
+
 def _previous_setting(name, default):
     """What a curate_config setting was in the latest archived build."""
     return ((_PREV_FAMS.get("doc") or {}).get("overrides") or {}).get(f"curate_config.{name}", default)

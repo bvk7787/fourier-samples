@@ -340,6 +340,13 @@ its near copy, plays its C or fills its set, and in a category where you like ev
 new in one category takes a pick out of another, with one exception: where a new Keep would play exactly what it does. A
 Keep whose band has filled its folders, in a category with all 12, takes the place of an unrated pick of that band.
 
+**Files with exactly the same samples are one sound** (`same_sound.py`), whatever their names, folders or headers. An answer on
+any of them counts as if you had given it on the pick: the last rating stands, a 1 takes the sound out, and after a
+Misfiled no copy comes back in that category. An answer that only teaches doesn't undo a rating in `ratings.json`; in the
+answer log a later 3 or 2 does, as on a file of its own. Stars never move a pick, even when you gave them on a copy in another category.
+Only a Misfiled that names a category moves it; one out of a category the pick isn't in speaks of that copy alone. With no
+pick, a 4 brings in the file you rated. verify reads your ratings the same way.
+
 A category keeps its number of files. It grows when its budget does, or when the last build ran out of files to fill it
 (`filled` in the manifest) and the library has more now. An empty place goes to a pick that lost its own on the way, then to a new file. A new file joins the folder of the
 picks around it. A pick changes folder only when its band or tempo no longer fits the folder, and a new file

@@ -573,6 +573,8 @@ class _Gate:
     rec: Any = None             # the admitted candidates (_mkrec dicts)
     seen_hash: Any = None       # byte hashes admitted (_Seen)
     seen_ck: Any = None         # content keys admitted (pack, stem, duration)
+    same: Any = None            # a file of a sound you rated -> every file with exactly its audio, and
+    seen_same: Any = None       # ...{path: id} of those admitted
     fm: Any = None              # nameable vendors' packs in the pool (may name a folder)
     held: Any = None            # loops only the CLAP gate kept out, for the floor
     agreed: Any = None          # paths you agreed to keep and haven't rated low since (_agreed_here)
@@ -710,7 +712,7 @@ def _gate_setup(g: _Gate) -> None:
         pia_anti = Tpa.mean(0); pia_anti /= np.linalg.norm(pia_anti) + 1e-9
         g.pia_anchor, g.pia_anti = pia_anchor, pia_anti
 
-    from ..ratings import agreed, keep_pins, keepers, misfiled_map
+    from ..ratings import agreed, keep_pins, keepers, misfiled_map, one_sounds
     pins = g.pins = keep_pins()
     g.agreed = agreed() & keepers()
     # a rating reaches its file's byte copies and editions (and a set-wide one its set); a
@@ -721,6 +723,7 @@ def _gate_setup(g: _Gate) -> None:
     g.prev_here = _previous_picks(category) if category else set()
     g.liked_here = g.prev_here & keepers()
     g.rec, g.seen_hash, g.seen_ck, g.fm, g.unpicked = [], _Seen(), set(), set(), []
+    g.same, g.seen_same = one_sounds(), {}
     g.held = []                  # (score margin, row, pack, rel): gated by CLAP alone (the floor)
     g.phrases_on = PHRASES_CATEGORY in CATEGORIES
     # Keeps pinned here go first, so an unpinned byte-identical or content twin can't
@@ -1003,7 +1006,7 @@ def _kit_file_too_long(g: _Gate, r, rel, pack, cap, rest) -> None:
     p = copy.copy(g)
     p.stats, p.why, p.gate_scores, p.lift_cap = dict(g.stats), None, {}, True
     p.rec, p.held, p.kit_long, p.unpicked = [], list(g.held or ()), [], []
-    p.seen_hash, p.seen_ck, p.fm = _Seen(g.seen_hash), set(g.seen_ck), set(g.fm)
+    p.seen_hash, p.seen_ck, p.fm, p.seen_same = _Seen(g.seen_hash), set(g.seen_ck), set(g.fm), dict(g.seen_same or {})
     if rest(p, r, rel, pack):
         return
     d = _mkrec(r, pack, rel, g.category, g.support, g.id2row)
@@ -1301,12 +1304,19 @@ def _copy_of_seen(g: _Gate, r, pack) -> bool:
     if r.file_hash and r.file_hash in seen_hash and not kept:
         _twin(r, seen_hash, stats, g.out)
         return True
+    same = [g.seen_same[p] for p in (g.same or {}).get(r.path, ()) if p in g.seen_same]
+    if same and not kept:               # (the last build's pick went before it: _gate_setup)
+        stats["twins"] += 1
+        g.out(r, "twins", same[0])
+        return True
     ck = _content_key(pack, r.filename, r.duration_s)
     if ck in seen_ck and not kept:
         stats["twins"] += 1
         g.out(r, "twins")
         return True
     seen_ck.add(ck)
+    if g.same and r.path in g.same:
+        g.seen_same[r.path] = r.id
     if r.file_hash:
         seen_hash.add(r.file_hash, r.id)
     if is_nameable_vendor(r.rel_path, r.path):

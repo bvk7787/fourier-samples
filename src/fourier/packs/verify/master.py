@@ -43,8 +43,9 @@ class Master:
         self.entries = [(c, e) for c, cd in (self.man.get("categories") or {}).items()
                         for e in cd.get("entries", [])]
         self.sets = [(s, e) for s, sd in (self.man.get("sets") or {}).items() for e in sd.get("entries", [])]
-        self.pins = ratings.keep_pins(store_path)
-        self.pending = ratings.pending_keeps(self.man.get("generated"), store_path)
+        picked = {e["src"] for _c, e in self.entries}
+        self.pins = ratings.keep_pins(store_path, picked)
+        self.pending = ratings.pending_keeps(self.man.get("generated"), store_path, picked)
         self.drops = ratings.drop_set(store_path)
         self.misfiled = ratings.misfiled_map(store_path)
         self.session = session
@@ -179,8 +180,8 @@ def check_sets(m: Master):
 
 
 def check_ratings(m: Master):
-    """No Drop (or, by the database, a byte copy of one) and no Misfiled file in the category
-    it was rated out of; every Keep in the category it was rated in."""
+    """No Drop (or a file with its audio: same_sound.py) and no Misfiled file in the category
+    it was rated out of; every Keep in the category it was rated in, itself or as the pick with its audio."""
     dropped = {(m.rows or {}).get(p, (None,))[0] for p in m.drops} - {None}
     leak = [f"{c}/{e['out']}" for c, e in m.entries if e["src"] in m.drops
             or (not m.kept(c, e) and (m.rows or {}).get(e["src"], (None,))[0] in dropped)]

@@ -20,6 +20,7 @@ from ..naming import note_name as _note_name
 
 from .. import curate      # build_taxonomy, looked up when called (tests and scripts replace it)
 from . import prompts
+from .. import same_sound
 from .prompts import (
     _WORKER, _worker_init, index_stale, load_index, prepare_prompts, text_prompts, unit_rows)
 from .notes import _c_played, _folder_number_roots, _name_root_midi, _retune_conflicts
@@ -150,6 +151,7 @@ def build_all_parallel(db_path, categories, out_dir, jobs, opts, log=print, prog
     from concurrent.futures import as_completed
     from ...db.session import session_scope, shared_with_workers
     from ...platforms import process_pool
+    from ..ratings import keep_pins
 
     prepare_prompts(log)                # the workers then find every prompt in the cache
     with session_scope() as session:
@@ -158,6 +160,7 @@ def build_all_parallel(db_path, categories, out_dir, jobs, opts, log=print, prog
             from ...analysis.clap_features import build_index
             log(f"CLAP index stale ({idx_n} vs {db_n}); rebuilding once before fan-out...")
             build_index(session)
+            same_sound._KNOWN.clear()            # (found with the old index)
         ids, emb = load_index()
         emb_n = unit_rows(emb)          # (written beside the index here, for the workers)
         id2row = {int(i): r for r, i in enumerate(ids)}
@@ -170,8 +173,9 @@ def build_all_parallel(db_path, categories, out_dir, jobs, opts, log=print, prog
 
     # a resumed build (packs/progress.py) keeps the categories it already finished
     results = [(c, *done[c]) for c in categories if done and c in done]
+    keep_pins()                                      # (finds the files that are one sound, once for all the workers)
     with shared_with_workers(db_path), \
-            process_pool(jobs, _worker_init, (db_path, homes, support, votes, opts, texts)) as ex:
+            process_pool(jobs, _worker_init, (db_path, homes, support, votes, opts, texts, same_sound._KNOWN)) as ex:
         # biggest budgets first, so a long category doesn't start last (results are sorted below)
         order = sorted((c for c in categories if not (done and c in done)),
                        key=lambda c: (-BUDGETS.get(c, 0), c))

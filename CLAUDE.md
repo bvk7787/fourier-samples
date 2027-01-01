@@ -88,6 +88,7 @@ step in `homes.py` (`_STEP_OF`) that records itself with `say`, under its own id
 | `packs/render.py` | The master as a device-ready image. |
 | `packs/review.py` | The queue of sounds worth rating. |
 | `packs/rules.py` | What names, folders and tags say. |
+| `packs/same_sound.py` | Files with exactly the same audio are one sound. |
 | `packs/samples_ii.py` | The Samples II's kits, from a recipe, never the master. |
 | `packs/scale.py` | The master's size for the library's. |
 | `packs/set_export.py` | Frozen sets as folders of WAVs. |

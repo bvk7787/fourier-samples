@@ -9,7 +9,7 @@ change the CLI or the config).
 
 ### Breaking changes
 
-- **Your picks stay put.** A build after the first keeps every sound, folder and name until you ask for a change. A new 4 gets a place, and at most one sound you haven't rated leaves for it. A new 3 teaches and takes only an open place. A 2 leaves when another sound can take its place, a 1 leaves, and a sound you rated 3 or 4 never leaves to make room. One new rating of a drum loop used to move many others. New packs only fill empty places. Rules that say there are better sounds turn new files away, and `FOURIER_SWEEP` applies one to the picks you have. [Curation](docs/curation.md#34-budgets-and-allocation)
+- **Your picks stay put.** A build after the first keeps every sound, folder and name until you ask for a change. A new 4 gets a place, and at most one sound you haven't rated leaves for it. A new 3 teaches and takes only an open place. A 2 leaves when another sound can take its place, a 1 leaves, and a sound you rated 3 or 4 never leaves to make room. One new rating of a drum loop used to move many others. New packs only fill empty places. Rules that say there are better sounds turn new files away, and `FOURIER_SWEEP` applies one to the picks you have. Files with exactly the same audio are one sound: your last rating of any of them counts for all, and the one already picked stays. [Curation](docs/curation.md#34-budgets-and-allocation)
 
 ### Removed
 
