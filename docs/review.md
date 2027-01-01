@@ -78,7 +78,7 @@ report are in the pull request for anyone to read.
 The synthetic golden (`tests/golden/synthetic_build.py --check`) runs in CI on 280 generated
 samples. It catches a change in picks, but it can't show how a rule plays on a real library.
 
-`tests/test_decisions.py` covers the rules themselves: which category each of 8,285 invented sounds
+`tests/test_decisions.py` covers the rules themselves: which category each of its invented sounds
 goes to and why. A failure lists what moved, in groups. The reviewer checks that the pull request
 gives a reason for each group, and quotes the counts from the private run on real sounds: what it
 fixed and what it broke among the ones the maintainer has judged.

@@ -85,8 +85,8 @@ database, builds them with a stand-in CLAP (no model, no download) and compares 
 by field with `tests/golden/synthetic-<os>.json`. A change meant to alter picks regenerates it
 with `--update` and says in the pull request what moved and why.
 
-**The sorting test.** `tests/test_decisions.py` runs the real routing and selection on 8,285 invented
-sounds and compares where each one goes, and why, with `tests/data/decisions/expected.tsv`. A rule
+**The sorting test.** `tests/test_decisions.py` runs the real routing and selection on thousands of
+invented sounds and compares where each one goes, and why, with `tests/data/decisions/expected.tsv`. A rule
 change regenerates it with `python tests/test_decisions.py --update`; the file's diff is the record,
 and the pull request gives a reason for each group that moved.
 

@@ -172,7 +172,7 @@ python tests/golden/synthetic_build.py /tmp/syn --check  # 280 generated files v
 ```
 
 A change meant to alter picks regenerates the golden with `--update` and says what moved;
-`tests/test_decisions.py --update` does the same for where 8,285 invented sounds go, and why. On the
+`tests/test_decisions.py --update` does the same for where its invented sounds go, and why. On the
 maintainer's library, `scripts/golden_harness.py --reference <releases/vN>` rebuilds a release
 from frozen copies and compares it exactly. The suite never reads the machine it runs on (`conftest.py`).
 
