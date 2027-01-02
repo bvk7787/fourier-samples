@@ -59,7 +59,7 @@ def picked(names, category="SYNTH", **said):
     """The name _one_a_patch keeps; tune: {name: the note the file plays}."""
     tune, had, liked = said.get("tune", {}), said.get("had"), said.get("liked")
     rec = [dict(id=i, row=i, path=f"/l/Acme/Qzv/{n}.wav", ab=[], dur=1.0, tune=tune.get(n), incumbent=n in (had, *said.get("also", ())), lean=int(n == liked or n in said.get("also", ())), heard=n == liked or n in said.get("also", ())) for i, n in enumerate(names)]
-    g = SimpleNamespace(category=category, rec=rec, drops=(), cfg={}, emb_n=np.eye(len(rec), 8, dtype=np.float32))
+    g = SimpleNamespace(category=category, rec=rec, reach=None, cfg={}, emb_n=np.eye(len(rec), 8, dtype=np.float32))
     sounds = {d["id"]: SimpleNamespace(rel=d["path"][3:], heard=lambda: None) for d in rec}
     out: dict = {}
     listen._PATCH_IS, keep = {}, listen._PATCH_IS
@@ -177,7 +177,7 @@ def test_one_and_each_and_versions_hold_for_every_name(monkeypatch):
 
 
 def test_the_copy_you_rated_stays_over_the_ones_its_rating_reaches():
-    rec = [dict(id=1, path="/no/a.wav", lean=1), dict(id=2, path="/no/b.wav", lean=1, heard=True), dict(id=3, path="/no/c.wav", level="good")]
+    rec = [dict(id=1, path="/no/a.wav", lean=1), dict(id=2, path="/no/b.wav", lean=1, heard=True), dict(id=3, path="/no/c.wav", level=3)]
     assert copies._copy_keepers([0, 1], rec) == {1} and copies._copy_keepers([0, 1, 2], rec) == {2}
 
 
@@ -207,5 +207,5 @@ def test_a_barred_drums_twin_keeps_its_own_home(monkeypatch):
 
 
 def test_of_a_3_and_the_edition_it_reaches_the_3_stays():
-    rec = [dict(id=1, path="/no/a.wav", level="good", heard=True), dict(id=2, path="/no/b.wav", level="good")]
+    rec = [dict(id=1, path="/no/a.wav", level=3, heard=True), dict(id=2, path="/no/b.wav", level=3)]
     assert copies._copy_keepers([0, 1], rec) == {0} and copies._copy_keepers([0, 1], rec[::-1]) == {1}

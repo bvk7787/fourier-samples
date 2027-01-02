@@ -69,7 +69,7 @@ def test_one_per_c_keeps_layers_of_the_kept_note_and_keeps():
     rec = [_rec("Qxvwz Chord C3 v1.wav"), _rec("Qxvwz Chord C3 v2.wav"),
            _rec("Qxvwz Chord B2 v2.wav", pin=True), _rec("Qxvwz Chord D3 v2.wav")]
     groups, n = notes._one_per_retune_target([[0, 1, 2, 3]], rec)
-    # a Keep (B2, +1) is the set's note on C3: the other notes there go, layers and all
+    # a 4 (B2, +1) is the set's note on C3: the other notes there go, layers and all
     assert n == 3 and groups == [[2]]
     rec[2]["pin"] = False
     groups, n = notes._one_per_retune_target([[0, 1, 2, 3]], rec)

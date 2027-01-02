@@ -82,7 +82,7 @@ def _row(i, vendor, fname):
 
 def _run_select(monkeypatch, rows, category, homes, keeps, misfiled, emb):
     import fourier.packs.ratings as ratings
-    monkeypatch.setattr(ratings, "keep_pins", lambda *a, **k: dict(keeps))
+    monkeypatch.setattr(ratings, "pinned", lambda *a, **k: dict(keeps))
     monkeypatch.setattr(ratings, "misfiled_map", lambda *a, **k: dict(misfiled))
     # the real _misfiled_index looks sample ids up in the DB; skip only that glue
     # (vec_of -> None means the name alone decides sibling-ness)
@@ -108,10 +108,10 @@ def _emb(n, dim=16, seed=0):
     return e / np.linalg.norm(e, axis=1, keepdims=True)
 
 
-# Guards against: an explicit Keep is dropped because a multisample SIBLING was rated Misfiled
+# Guards against: an explicit 4 is dropped because a multisample SIBLING was rated Misfiled
 def test_sibling_misfile_does_not_drop_explicit_keep(monkeypatch):
     rows = _pool()
-    a = _row(100, "V0", "Warm Pad C3.wav")      # rated Keep in PADS
+    a = _row(100, "V0", "Warm Pad C3.wav")      # rated 4 in PADS
     b = _row(101, "V0", "Warm Pad D3.wav")      # sibling rated Misfiled in PADS
     rows += [a, b]
     homes = {r.id: "PADS" for r in rows}
@@ -119,7 +119,7 @@ def test_sibling_misfile_does_not_drop_explicit_keep(monkeypatch):
                       keeps={a.path: "PADS"}, misfiled={b.path: "PADS"},
                       emb=_emb(len(rows)))
     assert b.path not in got          # the misfile itself is honored
-    assert a.path in got              # ...but the human Keep must survive (it is lost now)
+    assert a.path in got              # ...but the 4 must survive (it is lost now)
 
 
 # Guards against: _MisfiledIndex keeps one category per file; a set flagged Misfiled in two
@@ -208,7 +208,7 @@ def test_chain_guard_drops_sample_chains_but_not_keeps(monkeypatch):
     got = _run_select(monkeypatch, rows, "SNARES", homes, keeps={kept.path: "SNARES"},
                       misfiled={}, emb=_emb(len(rows)))
     assert ladder.path not in got
-    assert kept.path in got          # a human Keep wins over the detector
+    assert kept.path in got          # a 4 wins over the detector
     assert echo.path in got          # a decaying echo is one sound
 
 
@@ -216,7 +216,7 @@ def test_chain_guard_drops_sample_chains_but_not_keeps(monkeypatch):
 # ROUTED_MAX_SHARE of the pool (so one large chord pack can't take over STABS).
 def test_routed_rows_are_capped(monkeypatch):
     import fourier.packs.ratings as ratings
-    monkeypatch.setattr(ratings, "keep_pins", lambda *a, **k: {})
+    monkeypatch.setattr(ratings, "pinned", lambda *a, **k: {})
     monkeypatch.setattr(ratings, "misfiled_map", lambda *a, **k: {})
     monkeypatch.setattr(gate, "_misfiled_index", lambda m, e, i, pid=None: _MisfiledIndex(m))
     rows = _pool(n_vendors=5, per=4)                              # 20 native
@@ -236,7 +236,7 @@ def test_routed_rows_are_capped(monkeypatch):
     assert n_routed < 30 and len(got - {r.id for r in routed}) == 20
 
 
-# Waves live only in WAVES; length caps; bpm-named phrases; a Keep wins.
+# Waves live only in WAVES; length caps; bpm-named phrases; a 4 wins.
 def test_waves_caps_and_bpm_guards(monkeypatch):
     rows = _pool()
     wave = _row(100, "Vendor B", "Table_31.wav"); wave.duration_s = 0.046

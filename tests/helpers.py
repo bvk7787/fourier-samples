@@ -66,6 +66,11 @@ def empty_library(home) -> None:
     engine.dispose()
 
 
+def says(answer) -> dict:
+    """What a stored rating holds for an answer: 4 to 1, or "misfiled"."""
+    return {"misfiled": True} if answer == "misfiled" else {"stars": int(answer)}
+
+
 def save_store(store, path=None) -> None:
     """These ratings in a file of their own, or as the ones $FOURIER_HOME has worked out from its answer log."""
     from fourier.packs import answers
@@ -115,14 +120,14 @@ def read_folder_tags(master_dir) -> dict:
 
 
 def move_targets(store_path=None):
-    """{source path: target category} for every Move-<CAT> rating."""
+    """{source path: target category} for every Misfiled that names one."""
     from fourier.packs import ratings
     try:
         R = ratings.load_store(store_path)["ratings"]
     except (OSError, ValueError):
         return {}
     return {src: r["target"] for src, r in R.items()
-            if r.get("verdict") == "misfiled" and r.get("target")}
+            if r.get("target")}
 
 
 # --- renders and locks ------------------------------------------------------------------------

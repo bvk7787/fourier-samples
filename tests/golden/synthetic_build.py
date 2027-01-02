@@ -139,7 +139,7 @@ def check_why(out: Path, rules=None) -> int:
     """`fourier why` for every sample the database holds, placed or left out, against what the
     build made, each read on its own: where the manifest put it, the home compute_homes gives
     it (run again here) and each category's why log. A file in a category that takes files by
-    home is there by that home, or by the Keep or name override the log says took it in; one
+    home is there by that home, or by the 4 or name override the log says took it in; one
     left out of its home says the reason that home's log gives. With `rules`, the routing rules
     why names must be exactly those."""
     from fourier.db.session import session_scope

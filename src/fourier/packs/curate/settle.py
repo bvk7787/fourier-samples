@@ -25,8 +25,8 @@ from .sticky import _previous, _previous_folders, _previous_picks, _previous_set
 
 
 def put_back(b) -> None:
-    """Puts back each pick of the last build that still qualifies, in place of a new file that's no Keep or in an
-    empty place. One you like (notes._held) always comes back: where Keeps took every place, one you haven't rated
+    """Puts back each pick of the last build that still qualifies, in place of a new file that's no 4 or in an
+    empty place. One you like (notes._held) always comes back: where 4s took every place, one you haven't rated
     goes for it. Another doesn't if it repeats a pick that stays. A category holds as many files as last time, and
     more only as its budget grew, the last build ran out of files to fill it, or you like them all."""
     if not b.prev_srcs or b.category in _repicked():
@@ -132,8 +132,8 @@ def _lost_later(b, new, elsewhere=None) -> list:
 
 
 def _over_full(b, at) -> dict:
-    """{an unrated pick that leaves: its band}, where Keeps bring a band more files than its folders hold and the category
-    has all the folders it may (limits.FOLDER_MAX): a Keep takes a place in its own band."""
+    """{an unrated pick that leaves: its band}, where 4s bring a band more files than its folders hold and the category
+    has all the folders it may (limits.FOLDER_MAX): a 4 takes a place in its own band."""
     if b.cfg.get("kind") == "loop":
         return {}
     bands, folders, out = defaultdict(list), dict(_previous_folders(b.category).values()), {}

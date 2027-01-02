@@ -291,7 +291,7 @@ Set Scenes/Bank 1/1/B1acme_roll.wav                          a bank channel, set
 - **The Pool** is curated for the 4 GB stick the module ships with: the profile's
   `paths.pool_categories` keep the drums, kits, breaks, stabs, pads, synths, keys, vox, FX and
   blips (waves, subs, phrases, acoustic and birds stay on the other devices), and `paths.pool_family_max` keeps 24 files a family folder, breaks aside, the ones
-  rated Keep first, then each pack in turn. Files are mono, 16-bit, 44.1 kHz, folded the way every mono render
+  rated 4 first, then each pack in turn. Files are mono, 16-bit, 44.1 kHz, folded the way every mono render
   folds (a phase-inverted file keeps one channel). The Squid holds about 11 s a channel: a loop
   over 11 s keeps the most whole bars that fit, down to a power of two (7 bars keep 4, so it
   still lines up with a 16-step pattern), anything else is cut at 11 s, both with a short
@@ -433,10 +433,10 @@ Rate a file from 4 to 1 and every later build follows:
 
 | Rating | Meaning | What builds do |
 |--------|---------|----------------|
-| **4** (keep) | I'd reach for this | always include it |
-| **3** (good) | happy to have it | take it ahead of similar unrated sounds |
-| **2** (fine) | nothing special | take it only where there's room |
-| **1** (drop) | wrong or broken | leave it out |
+| **4** | I'd reach for this | always include it |
+| **3** | happy to have it | take it ahead of similar unrated sounds |
+| **2** | nothing special | take it only where there's room |
+| **1** | wrong or broken | leave it out |
 
 A **Misfiled** moves to the category you name. A 3 or a 2 only orders the sounds that would share a
 folder: it doesn't pass a quality check or change a category. Once you've rated about 60 drum

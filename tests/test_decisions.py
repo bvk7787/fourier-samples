@@ -349,6 +349,10 @@ def _rated_loops(L):
               said=None if big else dict(stars=(3, 3, 2, 1)[i // 8 % 4], category="DRUMLOOPS", rated_at="2026-01-01T00:00:00+00:00"))
 
 
+# what each answer in the sounds' names is in the ratings
+SAYS = {"keep": dict(stars=4), "good": dict(stars=3), "fine": dict(stars=2), "drop": dict(stars=1), "misfiled": dict(misfiled=True), "held": {}}
+
+
 def _house(L):
     """What overlay.yaml's library rules and the ratings act on. Each rated sound has one that sounds like it, rated a 3 too beside a 3 or a 4."""
     for kind, k in KINDS.items():
@@ -360,20 +364,20 @@ def _house(L):
                   bytes_of=f"{PACKS[0]}/{k[FOLDER]}/Copy {k[0][0]} 0.wav" if pack == "Mirror" else None)
         L.add(f"{PACKS[0]}/Sounds/{name} qzvword.wav", kind)
         # each answer: given long ago; given since the last build, which held the sound; and long ago, and held all the same
-        for when, (verdict, target) in itertools.product(range(3), (("keep", None), ("good", None), ("fine", None), ("drop", None), ("misfiled", None), ("misfiled", "FX"),
+        for when, (answer, target) in itertools.product(range(3), (("keep", None), ("good", None), ("fine", None), ("drop", None), ("misfiled", None), ("misfiled", "FX"),
                                                                     ("held", None), (3, None), (2, None))):
-            if when == 2 and verdict not in ("good", "fine", 3, 2):
+            if when == 2 and answer not in ("good", "fine", 3, 2):
                 continue
-            a = f"{'House Never/One' if when and target else PACKS[(h(verdict, kind) + when) % 8]}/{k[FOLDER]}/Said {verdict}{' elsewhere' * bool(target)} {k[0][0]} {when}.wav"
-            said = dict(category=k[HOME], rated_at=f"2026-0{1 + when % 2}-01T00:00:00+00:00", **(dict(stars=verdict) if verdict in (2, 3) else dict(verdict=verdict, source="cli")), **({"target": target} if target else {}))
-            L.add(a, kind, blur=0.7, said="held" if verdict == "held" else said, was=k[HOME] if when else None)
+            a = f"{'House Never/One' if when and target else PACKS[(h(answer, kind) + when) % 8]}/{k[FOLDER]}/Said {answer}{' elsewhere' * bool(target)} {k[0][0]} {when}.wav"
+            said = dict(category=k[HOME], rated_at=f"2026-0{1 + when % 2}-01T00:00:00+00:00", **(dict(stars=answer) if answer in (2, 3) else dict(SAYS[answer], source="cli")), **({"target": target} if target else {}))
+            L.add(a, kind, blur=0.7, said="held" if answer == "held" else said, was=k[HOME] if when else None)
             if when < 2:        # (and one that sounds like it, or is the same file)
-                L.add(a.replace("Said", "Beside"), kind, blur=0.7, like=a, take=a if when else None, bytes_of=a if when else None, said=dict(said, verdict="good") if verdict in ("keep", "good") else None)
+                L.add(a.replace("Said", "Beside"), kind, blur=0.7, like=a, take=a if when else None, bytes_of=a if when else None, said=dict(said, taught=3) if answer in ("keep", "good") else None)
 
 
 def _twins(L):
     """One name and length in two folders of a pack, by what he said of the two."""
-    rated = {v: dict(verdict=v, rated_at="2026-01-01T00:00:00+00:00", source="cli") for v in ("keep", "good", "fine", "drop", "misfiled")}
+    rated = {v: dict(SAYS[v], rated_at="2026-01-01T00:00:00+00:00", source="cli") for v in ("keep", "good", "fine", "drop", "misfiled")}
     for (kind, k), (a, b) in itertools.product(KINDS.items(), (("keep", "keep"), ("keep", "misfiled"), ("held", "keep"), ("held", None), (None, "good"))):
         for said, side in ((a, "A"), (b, "B")) if k[HOME] else ():
             L.add(f"{PACKS[3]}/{k[FOLDER]} {side}/{a} {b} {k[0][0]}.wav", kind, secs=float(k[SECS]), blur=0.7, was=k[HOME] if said == "held" else None,
@@ -534,7 +538,9 @@ def decide(sounds, emb, embed, ratings, previous, measured, same_recording, give
 def invented():
     L = library()
     said = {f"{LIB}/{r}": dict(x, hash=L.sounds[r]["file_hash"]) for r, x in L.said.items() if x != "held"}
-    ratings = dict(version=1, ratings={r: x for r, x in said.items() if "verdict" in x}, taught={r: x for r, x in said.items() if "stars" in x},
+    # (source: it was rated. Without one, or with `taught` beside it, it teaches)
+    ratings = dict(version=1, ratings={r: x for r, x in said.items() if "source" in x},
+                   taught={r: dict(x, stars=x.get("taught") or x["stars"]) for r, x in said.items() if "taught" in x or "source" not in x},
                    held={f"{LIB}/{r}": dict(since="2026-01-01T00:00:00+00:00") for r, x in L.said.items() if x == "held"})
     previous = dict(manifest_version=2, generated="2026-01-15T00:00:00Z", categories={
         c: dict(entries=[dict(src=f"{LIB}/{r}", family="one", out=f"one/{n}.wav") for n, r in enumerate(rels)]) for c, rels in L.last.items()})

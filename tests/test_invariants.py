@@ -80,13 +80,13 @@ def test_a_note_left_for_its_set_mate_left_for_one_the_master_holds(tmp_path):
     assert got.level == FAIL and "Qzv Pad A2.wav" in got.detail
 
 
-# --- A26, A27: 120 files a folder, Keeps included; 12 folders a category, loops aside -----------------
+# --- A26, A27: 120 files a folder, 4s included; 12 folders a category, loops aside -----------------
 
 @pytest.mark.acceptance("A26", "A27")
 def test_a_folder_over_120_files_fails_keeps_and_all(tmp_path):
     files = [dict(cat="KICKS", fam="kick-punchy", fn=f"Qzv_Kick_{i:03d}.wav", y=_tone(0.05 + i / 1e4, 60),
                   src=f"Acme/Kicks/Qzv Kick {i:03d}.wav") for i in range(121)]
-    keeps = {f"{LIB}/{f['src']}": {"category": "KICKS", "verdict": "keep"} for f in files}
+    keeps = {f"{LIB}/{f['src']}": {"category": "KICKS", "stars": 4} for f in files}
     m = _master(tmp_path / "a", files, keeps)
     assert _level(list(check_limits(m)), "no folder over 120 files") == FAIL
     m = _master(tmp_path / "b", files[:120])
@@ -173,9 +173,9 @@ def test_a_loop_20_ms_off_whole_beats_fails(tmp_path):
     assert _level(list(check_audio(_master(tmp_path / "b", [_loop(2.02)]))), check) == FAIL
     # three beats at 180 aren't whole beats at the 90 its folder files it at
     assert _level(list(check_audio(_master(tmp_path / "c", [_loop(1.0, "090bpm", 180.0, 90.0)]))), check) == FAIL
-    # an ACID chunk's tempo is as stated, and a Keep stays as it is
+    # an ACID chunk's tempo is as stated, and a 4 stays as it is
     assert _level(list(check_audio(_master(tmp_path / "d", [dict(_loop(2.02), bpm_src="acid")]))), check) == PASS
-    keep = {f"{LIB}/Acme/Loops/Qzv_Groove.wav": {"category": "DRUMLOOPS", "verdict": "keep"}}
+    keep = {f"{LIB}/Acme/Loops/Qzv_Groove.wav": {"category": "DRUMLOOPS", "stars": 4}}
     assert _level(list(check_audio(_master(tmp_path / "e", [_loop(2.02)], keep))), check) == PASS
 
 
@@ -192,7 +192,7 @@ def test_a_drum_loop_without_a_tempo_fails_unless_kept(tmp_path):
     check = "every drum loop and phrase has a tempo"
     loop = dict(_loop(2.0, "freetempo-clean"), bpm=None, bpm_fold=None)
     assert _level(list(check_records(_master(tmp_path / "a", [loop]))), check) == FAIL
-    keep = {f"{LIB}/Acme/Loops/Qzv_Groove.wav": {"category": "DRUMLOOPS", "verdict": "keep"}}
+    keep = {f"{LIB}/Acme/Loops/Qzv_Groove.wav": {"category": "DRUMLOOPS", "stars": 4}}
     assert _level(list(check_records(_master(tmp_path / "b", [loop], keep))), check) == PASS
 
 
@@ -228,7 +228,7 @@ def test_length_caps_hold_unless_kept(tmp_path):
     files = [dict(cat="KICKS", fam="k", fn="Qzv_Kick_Long.wav", y=_tone(4.2, 60), src="Acme/Kicks/Qzv Kick Long.wav")]
     check = "length caps hold"
     assert _level(list(check_audio(_master(tmp_path / "a", files))), check) == FAIL
-    keep = {f"{LIB}/Acme/Kicks/Qzv Kick Long.wav": {"category": "KICKS", "verdict": "keep"}}
+    keep = {f"{LIB}/Acme/Kicks/Qzv Kick Long.wav": {"category": "KICKS", "stars": 4}}
     assert _level(list(check_audio(_master(tmp_path / "b", files, keep))), check) == PASS
 
 

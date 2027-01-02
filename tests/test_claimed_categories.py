@@ -93,7 +93,7 @@ def test_a_claimed_file_of_any_length_joins_and_no_instrument_takes_it(hums):
     assert _pool("HUMS", _file("Hum Kalimba C3.wav", 30.0), "HUMS")[0] == [1] and _pool("ACOUSTIC", _file("Hum Kalimba C3.wav", 30.0), "HUMS")[0] == []
 
 
-def test_a_keep_can_name_a_long_file_only_where_it_is_cut(hums, tmp_path):
+def test_a_4_can_name_a_long_file_only_where_it_is_cut(hums, tmp_path):
     t = dict(src="/l/Acme/Hum.wav", short="Acme/Hum.wav", duration_s=300.0)
     assert library_ratings.never_in(t, "HUMS") is None and "300 s long" in library_ratings.never_in(t, "PADS")
     sf.write(tmp_path / "long.wav", np.zeros(8000 * 61), 8000)
@@ -101,7 +101,7 @@ def test_a_keep_can_name_a_long_file_only_where_it_is_cut(hums, tmp_path):
     long, short = (dict(src=str(tmp_path / f"{n}.wav"), category="HUMS") for n in ("long", "short"))
     with pytest.raises(ValueError, match="61 s long"):
         library_ratings.aim(long, "misfiled", "PADS")
-    assert library_ratings.aim(short, "misfiled", "PADS") == (short, "PADS") and library_ratings.aim(long, "keep", None) == (long, None)
+    assert library_ratings.aim(short, "misfiled", "PADS") == (short, "PADS") and library_ratings.aim(long, "4", None) == (long, None)
 
 
 def test_the_packs_it_named_are_not_cut_down(hums, monkeypatch):
@@ -118,11 +118,11 @@ def test_the_packs_it_named_are_not_cut_down(hums, monkeypatch):
 def test_an_added_category_takes_one_file_a_patch_without_the_ear():
     names = ["Hum Zorbl C2", "Hum Zorbl C3", "Hum Zorbl G3", "Hum Vqx C5", "Hum Vqx F2"]
     rec = [dict(id=i, row=i, path=f"/l/Acme/Qzv/{n}.wav", ab=[], dur=5.0) for i, n in enumerate(names)]
-    g = SimpleNamespace(category="HUMS", ear=None, rec=list(rec), floor=0, stats={}, why={}, drops=(), cfg=HUMS)
+    g = SimpleNamespace(category="HUMS", ear=None, rec=list(rec), floor=0, stats={}, why={}, reach=None, cfg=HUMS)
     listen.listen(g)
     assert {names[d["id"]] for d in g.rec} == {"Hum Zorbl C3", "Hum Vqx F2"} and set(g.why) == {"same_patch"}
     assert patches.note("Hum Vqx F2.wav") == 53
-    g = SimpleNamespace(category="HUMS", ear=None, rec=list(rec), floor=0, stats={}, why={}, drops=(), cfg={})
+    g = SimpleNamespace(category="HUMS", ear=None, rec=list(rec), floor=0, stats={}, why={}, reach=None, cfg={})
     listen.listen(g)
     assert len(g.rec) == 5                      # a category that asks for nothing keeps them all
 
@@ -133,7 +133,7 @@ PARTS = [dict(match="reed", keys=[60, 72]), dict(match="brass", most=2)]
 def _parted(names, cfg=HUMS, **said):
     rec = [dict(id=i, row=i, path=f"/l/Acme/Qzv/{n}.wav", ab=[], dur=5.0, **said.get(f"r{i}", {})) for i, n in enumerate(names)]
     E = np.eye(512, dtype="float32")[:len(rec)]
-    g = SimpleNamespace(category="HUMS", ear=None, rec=rec, floor=0, stats={}, why={}, drops=(), emb_n=E, cfg=dict(cfg, parts=PARTS))
+    g = SimpleNamespace(category="HUMS", ear=None, rec=rec, floor=0, stats={}, why={}, reach=None, emb_n=E, cfg=dict(cfg, parts=PARTS))
     listen.listen(g)
     return {names[d["id"]] for d in g.rec}, g.why
 

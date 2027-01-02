@@ -1017,7 +1017,7 @@ def test_the_pool_is_curated(tmp_path, monkeypatch):
     master = _master(tmp_path / "master")
     d.pool_family_max = {"default": 1, "DRUMLOOPS": None}       # the test master's families are small
     keep = json.loads((master / "manifest.json").read_text())["categories"]["SYNTH"]["entries"][-1]
-    monkeypatch.setattr(R, "_keep_sources", lambda: {keep["src"]})     # rated Keep: the last one
+    monkeypatch.setattr(R, "_fours", lambda: {keep["src"]})     # rated 4: the last one
     lines: list[str] = []
     R.render_master_to_device(master, d, tmp_path / "out", log=lines.append)
     out = tmp_path / "out"
@@ -1029,12 +1029,12 @@ def test_the_pool_is_curated(tmp_path, monkeypatch):
         assert n >= 1 and (n == 1 or fam.parent.name == "08_DRUMLOOPS"), fam
     assert len(list((pool / "08_DRUMLOOPS").rglob("*.wav"))) > 2     # breaks keep every loop
     assert [p.name for p in pool.glob("*_SYNTH/*/*.wav")] == [Path(keep["out"]).name.lower()]
-    said = lambda: [x for x in lines if "past paths.pool_family_max" in x or "no sounds rated Keep" in x]
+    said = lambda: [x for x in lines if "past paths.pool_family_max" in x or "no sounds rated 4" in x]
     assert len(said()) == 1, lines
     lines.clear()
-    monkeypatch.setattr(R, "_keep_sources", set)            # another home, say: the cap says it had no ratings
+    monkeypatch.setattr(R, "_fours", set)            # another home, say: the cap says it had no ratings
     R.render_master_to_device(master, d, tmp_path / "out2", log=lines.append)
-    assert len(said()) == 2 and "no sounds rated Keep" in said()[1], lines
+    assert len(said()) == 2 and "no sounds rated 4" in said()[1], lines
     assert not list(out.rglob("qzv_line_c.wav"))           # PHRASES: not on the Squid at all
     from fourier.packs.verify import FAIL
     from fourier.packs.verify.device import check_render
@@ -1044,7 +1044,7 @@ def test_the_pool_is_curated(tmp_path, monkeypatch):
 
 
 def test_a_capped_pool_folder_keeps_locked_then_keep_rated_then_each_pack_in_turn():
-    """pool_capped: a family past its cap keeps its locked files, then the ones rated Keep,
+    """pool_capped: a family past its cap keeps its locked files, then the ones rated 4,
     then its packs' files in turn in the master's order, so a short folder reaches every pack;
     breaks with no cap keep all."""
     from fourier.packs.device_lock import MasterFile

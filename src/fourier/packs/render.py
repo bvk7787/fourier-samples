@@ -785,7 +785,7 @@ def family_max(device, category: str) -> int | None:
 
 def pool_capped(master_dir, files, device, rated=frozenset(), locked=frozenset()) -> set[str]:
     """The keys of files past their family's cap (family_max) in the browsable folder, which
-    the render leaves out. A family keeps its locked files, then the ones rated Keep (rated:
+    the render leaves out. A family keeps its locked files, then the ones rated 4 (rated:
     sources), then its packs' files in turn (the first of each pack, then the second...), in
     the master's order, so a capped folder reaches every pack it holds."""
     if not getattr(device, "pool_family_max", None):
@@ -823,7 +823,7 @@ def pool_capped(master_dir, files, device, rated=frozenset(), locked=frozenset()
     return out
 
 
-def _keep_sources() -> set[str]:
+def _fours() -> set[str]:
     """The sources rated 4, which a capped Pool folder keeps first."""
     from .ratings import liked_most
     return liked_most()
@@ -1039,7 +1039,7 @@ def _render_into(master, device, base, stage, max_mb, log, lock, release):
     total = 0; nfiles = 0; skipped = 0; failed = 0
     per_cat: dict[str, int] = {}
     written: set[str] = set()
-    rated = _keep_sources() if device.pool_family_max else set()
+    rated = _fours() if device.pool_family_max else set()
     capped = pool_capped(master, files, device, rated,
                          {j[0] for j in jobs if j[4]})     # past paths.pool_family_max
     jobs = [j for j in jobs if j[0] not in capped]
@@ -1124,7 +1124,7 @@ def _render_into(master, device, base, stage, max_mb, log, lock, release):
         log(f"  {len(capped):,} files left out of the Pool: past paths.pool_family_max, the most files "
             f"a family folder holds")
         if not rated:
-            log("  no sounds rated Keep, so ratings didn't choose which stay")
+            log("  no sounds rated 4, so ratings didn't choose which stay")
     if lock:
         log(f"  lock: {len(a.kept)} locked paths kept, {len(a.new)} new, {len(a.retired)} retired "
             f"(kept on the card), {len(a.changed)} with changed audio ({kept_orig} rendered from "

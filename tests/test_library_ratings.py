@@ -11,7 +11,7 @@ from fourier.packs import answers
 from fourier.packs import library_ratings as LR
 from fourier.packs import why as W
 from fourier.packs import why_log
-from fourier.packs.ratings import drop_set, keep_pins, load_store, scorecard
+from fourier.packs.ratings import ones, pinned, load_store, scorecard
 from helpers import log_store
 from test_ratings_without_live import LIB, _cli, _master
 
@@ -82,7 +82,7 @@ def test_a_query_finds_library_files_as_it_finds_the_masters(lib):
 
 
 @pytest.mark.acceptance("A28")
-def test_a_keep_on_a_file_outside_the_master_is_a_pin_for_the_next_build(lib):
+def test_a_4_on_a_file_outside_the_master_is_a_pin_for_the_next_build(lib):
     m, store = lib
     r = _cli("rate", "Zorbl Loop 07", "4")
     assert r.exit_code == 0 and "the next build puts it in DRUMLOOPS" in r.output, r.output
@@ -94,18 +94,18 @@ def test_a_keep_on_a_file_outside_the_master_is_a_pin_for_the_next_build(lib):
     assert r.exit_code == 0 and "every build leaves it out" in r.output, r.output
     a, b, q = (f"{ROOT}/{p}" for p in ("Acme/Breaks/Zorbl Loop 07.wav", "Acme/Breaks/Zorbl Loop 08.wav",
                                        "Qzv/Again/Qzv Loop.wav"))
-    assert keep_pins(store) == {a: "DRUMLOOPS", b: "PHRASES"} and drop_set(store) == {q}
+    assert pinned(store) == {a: "DRUMLOOPS", b: "PHRASES"} and set(ones(store)) == {q}
     got = load_store(store)["ratings"][a]
     assert (got["out"], got["family"], got["master"]) == (None, None, "manual")
     # nothing is lost: this master was built before the ratings
-    assert scorecard(str(m), store)["totals"]["keeps_lost"] == 0
+    assert scorecard(str(m), store)["totals"]["fours_lost"] == 0
     assert "puts it in DRUMLOOPS" in W._pending(got, []) and W._pending(got, ["DRUMLOOPS"]) is None
     assert _cli("rate", "Zorbl Loop 07", "undo").exit_code == 0
-    assert keep_pins(store) == {b: "PHRASES"}
+    assert pinned(store) == {b: "PHRASES"}
 
 
 @pytest.mark.acceptance("A28")
-def test_a_keep_no_build_could_follow_is_refused(lib):
+def test_a_4_no_build_could_follow_is_refused(lib):
     m, store = lib
     for args, why in ((("Hall Zorbl", "4", "--to", "FX"), "impulse response"),
                       (("Zorbl Field", "4"), "over the 60 s limit"),
@@ -123,14 +123,14 @@ def test_a_keep_no_build_could_follow_is_refused(lib):
 
 
 def test_byte_copies_hold_one_rating(lib):
-    """Rating a copy of a rated file changes that file's rating: two Keeps on the same bytes, or
-    a Keep and a Drop, would ask a build for what it can't do."""
+    """Rating a copy of a rated file changes that file's rating: two 4s on the same bytes, or
+    a 4 and a 1, would ask a build for what it can't do."""
     m, store = lib
     assert _cli("rate", "One/Again.wav", "4").exit_code == 0
     assert _cli("rate", "Two/Encore.wav", "4").exit_code == 0
-    assert keep_pins(store) == {f"{ROOT}/One/Again.wav": "FX"}
+    assert pinned(store) == {f"{ROOT}/One/Again.wav": "FX"}
     assert _cli("rate", "Encore", "1").exit_code == 0
-    assert keep_pins(store) == {} and drop_set(store) == {f"{ROOT}/One/Again.wav"}
+    assert pinned(store) == {} and set(ones(store)) == {f"{ROOT}/One/Again.wav"}
 
 
 def test_a_whole_library_path_is_that_file(lib, monkeypatch):
@@ -140,36 +140,36 @@ def test_a_whole_library_path_is_that_file(lib, monkeypatch):
     monkeypatch.setattr(R, "rateable", lambda d: [dict(t, short="Big/Kit/round/Tone Kick 02.wav")
                                                   if t["path"].endswith("Tone_Kick_02.wav") else t for t in real(d)])
     r = _cli("rate", "Kit/round/Tone Kick 02.wav", "1")
-    assert r.exit_code == 0 and drop_set(store) == {f"{ROOT}/Kit/round/Tone Kick 02.wav"}, r.output
+    assert r.exit_code == 0 and set(ones(store)) == {f"{ROOT}/Kit/round/Tone Kick 02.wav"}, r.output
     # ... also when a byte copy of it carries the rating
     monkeypatch.setattr(R, "rateable", lambda d: [dict(t, short="Big/Two/Encore.wav")
                                                   if t["path"].endswith("Tone_Kick_02.wav") else t for t in real(d)])
     assert _cli("rate", "One/Again.wav", "4").exit_code == 0
     assert _cli("rate", "Two/Encore.wav", "1").exit_code == 0
-    assert f"{ROOT}/One/Again.wav" in drop_set(store) and f"{LIB}/Tone Kick 02.wav" not in drop_set(store)
+    assert f"{ROOT}/One/Again.wav" in ones(store) and f"{LIB}/Tone Kick 02.wav" not in ones(store)
 
 
 def test_the_same_rating_again_isnt_news(lib):
-    """A Keep a build lost, rated again, is still owed to verify; a Drop keeps the slot it left."""
-    from fourier.packs.ratings import pending_keeps
+    """A 4 a build lost, rated again, is still owed to verify; a 1 keeps the slot it left."""
+    from fourier.packs.ratings import pending_pins
     m, store = lib
     stamp = "2000-01-01T00:00:00Z"
     a, q = f"{ROOT}/Acme/Breaks/Zorbl Loop 07.wav", f"{ROOT}/Qzv/Again/Qzv Loop.wav"
     assert _cli("rate", "Zorbl Loop 07", "4").exit_code == 0
-    assert pending_keeps(stamp, store) == {a}
-    log_store({"ratings": {q: {"verdict": "drop", "category": "DRUMLOOPS", "out": "DRUMLOOPS/f/Qzv.wav"}}})
+    assert pending_pins(stamp, store) == {a}
+    log_store({"ratings": {q: {"stars": 1, "category": "DRUMLOOPS", "out": "DRUMLOOPS/f/Qzv.wav"}}})
     answers.add("rate", {"sound": answers.GONE + a, "size": 0, "path": a}, {"stars": 4, "category": "DRUMLOOPS"},
                 stored={"ratings": {"rated_in": "1999-01-01T00:00:00Z"}})
     assert _cli("rate", "Zorbl Loop 07", "4").exit_code == 0
     assert _cli("rate", "Qzv Loop", "1").exit_code == 0
-    assert pending_keeps(stamp, store) == set()
+    assert pending_pins(stamp, store) == set()
     assert load_store(store)["ratings"][q]["category"] == "DRUMLOOPS"
-    # a Keep somewhere else is news
+    # a 4 somewhere else is news
     assert _cli("rate", "Zorbl Loop 07", "4", "--to", "FX").exit_code == 0
-    assert pending_keeps(stamp, store) == {a}
+    assert pending_pins(stamp, store) == {a}
 
 
-def test_never_in_refuses_what_the_gate_leaves_out_despite_a_keep(monkeypatch):
+def test_never_in_refuses_what_the_gate_leaves_out_despite_a_4(monkeypatch):
     """The refusals mirror curate.gate._out_as_file: each leaves a pinned row out there too."""
     from types import SimpleNamespace as NS
 
@@ -190,16 +190,16 @@ def test_never_in_refuses_what_the_gate_leaves_out_despite_a_keep(monkeypatch):
         assert bool(LR.never_in(dict(src=path, short=rel, duration_s=dur), "DRUMLOOPS")) is out, rel
 
 
-def test_a_drop_no_build_ever_filed_is_read_everywhere(lib):
-    """Its category is None, as is any Drop's on a file outside the master (it left no slot, so
+def test_a_1_no_build_ever_filed_is_read_everywhere(lib):
+    """Its category is None, as is any 1's on a file outside the master (it left no slot, so
     its set's other notes stay free): the store, the scorecard and the reach take it."""
     from fourier.packs.curate.reach import _rating_reach
     m, store = lib
     assert _cli("rate", "Zorbl Loop 08", "1").exit_code == 0
     src = f"{ROOT}/Acme/Breaks/Zorbl Loop 08.wav"
-    assert load_store(store)["ratings"][src]["category"] is None and drop_set(store) == {src}
+    assert load_store(store)["ratings"][src]["category"] is None and set(ones(store)) == {src}
     assert scorecard(str(m), store)["totals"]["rated"] == 0
-    assert src in _rating_reach().drops
+    assert src in _rating_reach().ones
     assert _cli("rate", "Zorbl Loop 07", "1").exit_code == 0         # (it has a home)
     assert load_store(store)["ratings"][f"{ROOT}/Acme/Breaks/Zorbl Loop 07.wav"]["category"] is None
 

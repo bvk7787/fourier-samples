@@ -198,7 +198,7 @@ def previous_build(doc) -> dict | None:
 # a joiner's reasons, and a file that only moved between categories
 JOINED_WORDS = {"refill": "refills (picked from the pool in a freed slot)",
                 "moved_in": "moved in from another category",
-                "rated_in": "rated Keep here, or moved here by a rating"}
+                "rated_in": "rated 4 here, or moved here by a rating"}
 MOVED_OUT = "moved_out"
 
 
@@ -211,8 +211,8 @@ def change_rows(old: dict, new: dict, master_dir, pins=None) -> list[dict]:
     category (MOVED_OUT when its old one recorded no reason). A file the library only moved
     is neither."""
     if pins is None:
-        from .ratings import keep_pins
-        pins = keep_pins()
+        from .ratings import pinned
+        pins = pinned()
     fo, fn = _families(old), _families(new)
     where_old = {s: c for c, fams in fo.items() for ss in fams.values() for s in ss}
     where_new = {s: c for c, fams in fn.items() for ss in fams.values() for s in ss}

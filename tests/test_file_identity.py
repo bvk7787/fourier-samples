@@ -104,7 +104,7 @@ def test_files_that_start_alike_are_two_files(lib, tmp_path):
 
 
 def test_a_rating_covers_only_its_own_files_bytes(lib, tmp_path):
-    """A Drop reaches the same recording's byte copy (Reach._same, by hash), never a file
+    """A 1 reaches the same recording's byte copy (Reach._same, by hash), never a file
     that only starts like it."""
     from fourier.packs.identity import Reach
     _start_alike(lib)
@@ -112,7 +112,7 @@ def test_a_rating_covers_only_its_own_files_bytes(lib, tmp_path):
     with S.session_scope() as s:
         rows = {r.path: r for r in s.query(Sample).all()}
     a = str(lib / "Acme" / "Claps" / "Qzv Clap A.wav")
-    reach = Reach(drops={a}, facts={a: (rows[a].file_hash, rows[a].duration_s)})
+    reach = Reach({a: None}, facts={a: (rows[a].file_hash, rows[a].duration_s)})
     b, copy = str(lib / "Acme" / "Claps" / "Qzv Clap B.wav"), str(lib / "Acme" / "Copies" / "Qzv Clap A.wav")
     assert reach.dropped(b, rows[b].file_hash, rows[b].duration_s) is None
     assert reach.dropped(copy, rows[copy].file_hash, rows[copy].duration_s) == a
@@ -515,7 +515,7 @@ def _known(lib, tmp_path, monkeypatch):
     _from_before()
     quick = _facts(tmp_path)[paths["Rated"].name]["quick"]
     save_store({"version": 1,
-                "ratings": {str(paths["Rated"]): {"verdict": "keep", "category": "CLAPS", "hash": quick}},
+                "ratings": {str(paths["Rated"]): {"stars": 4, "category": "CLAPS", "hash": quick}},
                 "taught": {str(paths["Taught"]): {"stars": 3, "category": "CLAPS"},
                            "/gone/Qzv Lost.wav": {"stars": 2, "category": "CLAPS"}},
                 "held": {str(paths["Held"]): {"since": "2026-01-01"}}})

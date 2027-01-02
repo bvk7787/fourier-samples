@@ -154,8 +154,8 @@ def test_a_category_picked_afresh_keeps_only_what_you_rated_4_or_3(monkeypatch):
     from fourier.packs.curate import sticky
     said = {"/l/a.wav": 1, "/l/b.wav": -1}
     monkeypatch.setattr(R, "leans", lambda s=None: said)
-    monkeypatch.setattr(R, "keep_pins", lambda s=None: {"/l/c.wav": "KICKS"})
-    monkeypatch.setattr(R, "levels", lambda s=None: {"/l/d.wav": "good", "/l/e.wav": "fine"})
+    monkeypatch.setattr(R, "pinned", lambda s=None: {"/l/c.wav": "KICKS"})
+    monkeypatch.setattr(R, "levels", lambda s=None: {"/l/d.wav": 3, "/l/e.wav": 2})
     entries = [dict(family="x" if n < "d" else "y", src=f"/l/{n}.wav") for n in "abcdef"]
     doc = {"categories": {"KICKS": {"entries": entries}, "HATS": {"entries": entries}}}
 
@@ -278,7 +278,7 @@ def test_a_raised_budget_is_the_drums_only():
 def test_a_hit_rated_3_goes_before_one_you_would_rate_4():
     rec, emb = sounds([(40, "Acme", {}), (80, "Northwind", {}), (40, "Qzv", {})])
     for d in rec[:120]:
-        d.update(incumbent=True, lean=int(d["id"] >= 40), level="good" if d["id"] < 40 else None)
+        d.update(incumbent=True, lean=int(d["id"] >= 40), level=3 if d["id"] < 40 else None)
     V.spread("KICKS", rec, emb, draw, 60)
     got = {d["id"] for d in taken(rec, 60)}
     assert set(range(40)) <= got and all(40 <= i < 120 for i in got - set(range(40)))

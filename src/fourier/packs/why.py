@@ -1,9 +1,9 @@
 """`fourier why <file>`: where a sample landed and which rule put it there.
 
-PRECEDENCE is the order the rules apply in: a Keep, a Drop and a name override first
+PRECEDENCE is the order the rules apply in: a 4, a 1 and a name override first
 (curate.gate._select_records, in each category), then routing (curate.homes.route_rows runs
 ROUTE_STEPS in order), whose first rule to decide a file's home wins. Each build records how
-routing homed every sample (packs/why_log.py: route_of), and which Keep or override took a
+routing homed every sample (packs/why_log.py: route_of), and which 4 or override took a
 file into a category; `explain` reads those records for one sample and reports the rule that decided,
 the rules before it that changed its candidates, the classifier votes, and where the
 current master holds the file. It runs no rule itself. A file with a home but no place in
@@ -18,8 +18,8 @@ from ..places import library_rel
 
 # What each rule does and where it applies, by rule id. PRECEDENCE puts them in order.
 _RULES = {
-    "drop": ("rated Drop: out of every category", "selection"),
-    "pin": ("rated Keep in X, or Move-X: in X, whatever the rules below say", "selection"),
+    "rated_1": ("rated 1: out of every category", "selection"),
+    "pin": ("rated 4 in X, or Misfiled for X: in X, whatever the rules below say", "selection"),
     "override": ("a NAME_OVERRIDES word (kalimba, cowbell, ...): that category, whatever the rules below "
                  "say", "selection"),
     "not_analyzed": ("no CLAP embedding yet: no home until it's analyzed", "homes"),
@@ -79,11 +79,11 @@ ROUTE_STEPS = ("not_analyzed", "mirror", "claimed", "inst_pack", "ir_preview", "
                "drum_folder", "perc_source", "keys_named", "stabs_named", "stab", "folder_named", "never_in",
                "misfiled", "votes")
 
-# Every place a rule acts, in order: a Drop, a Keep and a name override first, in each
+# Every place a rule acts, in order: a 1, a 4 and a name override first, in each
 # category's selection; then routing's rules (its read steps left out), the votes step's CLAP
 # tie-break, and twins and what you said is filed right once every row is routed; then the selection rules that read a home.
 # `fourier why --rules` prints this list and `fourier why` numbers each step by it.
-ACTS = (("drop", "pin", "override") + tuple(s for s in ROUTE_STEPS if s not in (READ_ROW, READ_VOTES))
+ACTS = (("rated_1", "pin", "override") + tuple(s for s in ROUTE_STEPS if s not in (READ_ROW, READ_VOTES))
         + ("clap", "twin", "filed", "pack_home", "scope"))
 # what each act of a rule that acts twice does there (the --rules table says it)
 _ACT_NOTES = {
@@ -203,7 +203,7 @@ def _said(rule, detail, name_of=str) -> str:
     if rule == "override":
         return f"NAME_OVERRIDES rule {detail}"
     if rule == "pin":
-        return "a Keep (or Move) rating took it in"
+        return "a 4 (or a Misfiled for it) took it in"
     took = {"family": "Live's tags name another family", "noise": "its name has the noise words of",
             "fx_drum_leak": "a drum by Sononym, FX only by Live's catch-all tag",
             "fx_folder": "an FX folder's sound the classifier hears as FX only",
@@ -298,17 +298,18 @@ def explain_row(r, route=None, manifest=None, store_path=None, live=True, why_do
 
 
 def _pending(rating, placed) -> str | None:
-    """What a rating the master doesn't reflect yet (given since its build) will do: a Keep on a
-    file it doesn't hold, a Drop on one it holds, a Misfiled in a category it holds the file in,
-    a Move to one it doesn't."""
-    v, cat, to = (rating or {}).get("verdict"), (rating or {}).get("category"), (rating or {}).get("target")
-    if v == "keep" and cat not in placed and (rating or {}).get("out", "") is None:     # rated outside it
-        return f"You've rated Keep since this build: the next `fourier build` puts it in {cat}."
-    if v == "drop" and placed:
-        return "You've rated Drop since this build: the next `fourier build` leaves it out."
-    if v == "misfiled" and to and placed and to not in placed:
-        return f"You've rated Move-{to} since this build: the next `fourier build` puts it in {to}."
-    if v == "misfiled" and not to and cat in placed:
+    """What a rating the master doesn't reflect yet (given since its build) will do: a 4 on a
+    file it doesn't hold, a 1 on one it holds, a Misfiled in a category it holds the file in,
+    or for one it doesn't."""
+    r = rating or {}
+    stars, cat, to = r.get("stars"), r.get("category"), r.get("target")
+    if stars == 4 and cat not in placed and r.get("out", "") is None:     # rated outside it
+        return f"You've rated it 4 since this build: the next `fourier build` puts it in {cat}."
+    if stars == 1 and placed:
+        return "You've rated it 1 since this build: the next `fourier build` leaves it out."
+    if to and placed and to not in placed:
+        return f"You've moved it to {to} since this build: the next `fourier build` puts it in {to}."
+    if "misfiled" in r and not to and cat in placed:
         return (f"You've rated Misfiled in {cat} since this build: the next `fourier build` takes it "
                 f"out of {cat}.")
     return None
@@ -356,8 +357,8 @@ def _credit(live, son_cats, ab_cats):
 
 # each rule in plain words, for the one-line answer `fourier why` starts with
 PLAIN = {
-    "drop": "you rated it Drop",
-    "pin": "you rated it Keep there (or moved it there)",
+    "rated_1": "you rated it 1",
+    "pin": "you rated it 4 there (or moved it there)",
     "override": "its name has a word that always goes there",
     "not_analyzed": "it isn't analyzed yet (no CLAP embedding)",
     "mirror": "it's a copy of a file in another folder, and the original counts",
@@ -404,10 +405,8 @@ def _plain_reason(why: str) -> str:
 
 def _rating_said(r) -> str:
     """A stored rating and, for a 3 or a 2, what it does in every build."""
-    from .ratings import rating_label
-    does = {"good": ", so it goes ahead of similar unrated sounds",
-            "fine": ", so it comes in only where there's room"}.get(r.get("verdict"), "")
-    return rating_label(r) + does
+    does = {3: ", so it goes ahead of similar unrated sounds", 2: ", so it comes in only where there's room"}
+    return f"{r.get('stars') or 'misfiled'}{does.get(r.get('stars'), '')}"
 
 
 def headline(w: Why) -> str:
@@ -418,15 +417,15 @@ def headline(w: Why) -> str:
         where = f"{c}/{fam}" if fam else c
         rule = w.decided[0] if w.decided else None
         reason = PLAIN.get(rule)  # type: ignore[arg-type]
-        if w.rating and w.rating.get("verdict") in ("keep", "Keep") and rule != "pin":
-            reason = reason or "you rated it Keep"
+        if w.rating and w.rating.get("stars") == 4 and rule != "pin":
+            reason = reason or "you rated it 4"
         more = f" (and {len(w.in_master) - 1} more place{'s' if len(w.in_master) > 2 else ''})" \
             if len(w.in_master) > 1 else ""
         return f"In {where}{more}" + (f": {reason}." if reason else ".")
     if w.twin:
         return f"Not in the master: it's a byte-identical copy of {w.twin[0]}, which the master holds."
-    if (w.rating or {}).get("verdict") == "drop":
-        return "Not in the master: you rated it Drop."
+    if (w.rating or {}).get("stars") == 1:
+        return "Not in the master: you rated it 1."
     rule = w.route[0] if w.route else None
     if rule in ("mirror", "ir_preview", "not_analyzed"):
         return f"Not in the master: {PLAIN[rule]}."
@@ -504,14 +503,14 @@ def format_why(w: Why) -> list[str]:
         out.append(f"  {cat}: {g}")
     if w.twin and not w.in_master:
         out.append(f"  a byte-identical copy of {w.twin[0]}, which the master holds ({w.twin[1]})")
-    # a reason already given above (a Drop rating, a mirror copy, an impulse response or
+    # a reason already given above (a 1, a mirror copy, an impulse response or
     # preview, a byte-identical copy, no home): no list of possible ones after it
-    specific = w.twin or (w.rating or {}).get("verdict") == "drop" or (w.route and (
+    specific = w.twin or (w.rating or {}).get("stars") == 1 or (w.route and (
         w.route[0] in ("mirror", "ir_preview", "not_analyzed") or w.home is None))
     if not w.in_master and not w.left_out and not specific and w.route is not None:
         if w.recorded:
             out.append(f"  (home {w.home}, not among the candidates the last build's gates saw: a "
-                       f"duplicate copy, clipped, too long, or rated Drop)")
+                       f"duplicate copy, clipped, too long, or rated 1)")
         else:
             out.append(f"  (home {w.home} but not in the master: the next `fourier build` records why)")
     return out

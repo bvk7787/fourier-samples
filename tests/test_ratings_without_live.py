@@ -6,7 +6,7 @@ from click.testing import CliRunner
 
 from fourier.cli import main
 from fourier.packs import answers as A
-from fourier.packs.ratings import agreed, drop_set, filed, find_rateable, keep_pins, load_store, misfiled_map, scorecard
+from fourier.packs.ratings import agreed, ones, filed, find_rateable, pinned, load_store, misfiled_map, scorecard
 from helpers import empty_library, log_store, move_targets, teach
 
 LIB = "/lib/SampleLibrary/Northwind/Pack One"
@@ -63,15 +63,15 @@ def test_rate_stores_what_a_build_reads(env):
     assert _cli("rate", "KICKS/round/Tone_Kick_02.wav", "1").exit_code == 0
     R = load_store(store)["ratings"]
     k = R[f"{LIB}/Tone Kick 01.wav"]
-    assert (k["verdict"], k["category"], k["family"], k["out"], k["master"], k["source"]) == \
-        ("keep", "KICKS", "round", "KICKS/round/Tone_Kick_01.wav", "manual", "cli")
-    assert keep_pins(store) == {f"{LIB}/Tone Kick 01.wav": "KICKS", f"{LIB}/Tone Snare 01.wav": "CLAPS"}
-    assert drop_set(store) == {f"{LIB}/Tone Kick 02.wav"}
+    assert (k["stars"], k["category"], k["family"], k["out"], k["master"], k["source"]) == \
+        (4, "KICKS", "round", "KICKS/round/Tone_Kick_01.wav", "manual", "cli")
+    assert pinned(store) == {f"{LIB}/Tone Kick 01.wav": "KICKS", f"{LIB}/Tone Snare 01.wav": "CLAPS"}
+    assert set(ones(store)) == {f"{LIB}/Tone Kick 02.wav"}
     assert misfiled_map(store) == {f"{LIB}/Tone Snare 01.wav": "SNARES"}
     assert move_targets(store) == {f"{LIB}/Tone Snare 01.wav": "CLAPS"}
     assert len(load_store(store)["ratings"]) == 3
     sc = scorecard(str(m), store)
-    assert sc["totals"]["rated"] == 3 and sc["categories"]["KICKS"]["keep"] == 1
+    assert sc["totals"]["rated"] == 3 and sc["categories"]["KICKS"]["4"] == 1
     # no Live sidecar was written into the master
     assert not list(m.rglob("Ableton Folder Info"))
 
@@ -109,7 +109,7 @@ def test_every_kind_of_answer_is_a_line_and_undo_takes_the_last_one_back(env):
         if args[0] == "hold":
             assert agreed() == {kick}
     acts = ["rate", "hold", "rate", "misfiled", "right", "rate"]
-    assert [x["act"] for x in A.check()][1:] == acts and drop_set() == {kick}
+    assert [x["act"] for x in A.check()][1:] == acts and set(ones()) == {kick}
     plain = lambda entries: {k: {f: x for f, x in e.items() if f != "back"} for k, e in entries.items()}      # noqa: E731
     for before, says in zip(reversed(was), ("took back the 1 of", "took back filed right of", "took back the move from KICKS to CLAPS of", "took back the 4 of",
                                             "took back the hold of", "took back the 3 of")):
@@ -129,7 +129,7 @@ def test_undo_says_what_counts_now(env):
     out = _cli("rate", "Tone Kick 01", "undo").output
     assert "Now: moved from KICKS to CLAPS." in out and "Run it again to take back the move from KICKS to CLAPS." in out
     r = _cli("rate", "Tone Kick", "undo")                       # (two sounds, one of them answered)
-    assert r.exit_code == 2 and "matches 2 sounds" in r.output and filed() == {} and keep_pins()
+    assert r.exit_code == 2 and "matches 2 sounds" in r.output and filed() == {} and pinned()
 
 
 def test_a_move_to_where_it_is_is_refused(env):
@@ -140,7 +140,7 @@ def test_a_move_to_where_it_is_is_refused(env):
 def test_undo_takes_back_an_answer_whose_file_is_gone(env):
     _m, store = env
     old = f"{LIB}/Old Pack/Tone Kick 77.wav"
-    log_store({"ratings": {old: dict(verdict="drop", category="KICKS", master="manual", source="cli")}, "held": {old: {"since": "2026-01-01"}}})
+    log_store({"ratings": {old: dict(stars=1, category="KICKS", master="manual", source="cli")}, "held": {old: {"since": "2026-01-01"}}})
     r = _cli("rate", "Tone Kick 77", "undo")
     assert r.exit_code == 0 and "took back all that was said before the log (1 in KICKS, held). Was: 1 in KICKS, held. Now: nothing of yours." in r.output and not load_store(store)["ratings"], r.output
     assert _cli("rate", "nothing like it", "undo").exit_code == 1
@@ -151,11 +151,11 @@ def test_undo_goes_back_to_the_answer_others_followed_from(env):
     kick = f"{LIB}/Tone Kick 01.wav"
     assert _cli("rate", "Tone Kick 01", "3").exit_code == 0
     said = A.check()[-1]
-    A.add("pin", said["on"], {"verdict": "keep", "category": "KICKS"}, **{"from": [said["id"]]})
+    A.add("pin", said["on"], {"stars": 4, "category": "KICKS"}, **{"from": [said["id"]]})
     A.catch_up()
-    assert keep_pins(store) == {kick: "KICKS"}
+    assert pinned(store) == {kick: "KICKS"}
     r = _cli("rate", "Tone Kick 01", "undo")
-    assert "took back the 3 of" in r.output and "Was: 4 in KICKS. Now" in r.output and "nothing of yours" in r.output and not keep_pins(store)
+    assert "took back the 3 of" in r.output and "Was: 4 in KICKS. Now" in r.output and "nothing of yours" in r.output and not pinned(store)
 
 
 def test_a_hold_that_goes_with_an_answer_is_taken_back_alone(env):
@@ -166,16 +166,16 @@ def test_a_hold_that_goes_with_an_answer_is_taken_back_alone(env):
     A.add("hold", said["on"], {}, **{"from": [said["id"]]})
     A.catch_up()
     out = _cli("rate", "Tone Kick 01", "undo").output
-    assert "Was: 4 in KICKS, held. Now: 4 in KICKS." in out and "Run it again to take back the 4." in out and keep_pins(store)
+    assert "Was: 4 in KICKS, held. Now: 4 in KICKS." in out and "Run it again to take back the 4." in out and pinned(store)
     assert "Now: nothing of yours." in _cli("rate", "Tone Kick 01", "undo").output
 
 
 def test_an_old_4_that_only_teaches_is_told_from_one_that_keeps(env):
     kick = f"{LIB}/Tone Kick 01.wav"
     teach([(kick, 4, "KICKS")])
-    A.add("pin", A.check()[-1]["on"], {"verdict": "keep", "category": "KICKS"})
+    A.add("pin", A.check()[-1]["on"], {"stars": 4, "category": "KICKS"})
     A.catch_up()
-    assert "took back the Keep" in (out := _cli("rate", "Tone Kick 01", "undo").output)
+    assert "took back the 4" in (out := _cli("rate", "Tone Kick 01", "undo").output)
     assert "Was: 4 in KICKS. Now: 4 in KICKS (which only teaches)." in out
 
 

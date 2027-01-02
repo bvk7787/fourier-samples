@@ -29,25 +29,25 @@ def test_a_listening_app_says_it_and_can_take_it_back(h):  # noqa: F811
     h.app(("2", "a", "", {"undoes": "1"}))
     A.take_in()
     s = h.store()
-    assert not s["right"] and s["ratings"][a]["verdict"] == "misfiled"
+    assert not s["right"] and "misfiled" in s["ratings"][a]
 
 
 def test_the_latest_filing_wins(h):  # noqa: F811
     a = h.wav("a", 1)
     h.say("misfiled", a, {"category": "FX", "target": "PADS"})
     h.say("right", a, {"category": "PADS"})                     # (where the move put it: the move still gives it its place)
-    assert h.store()["ratings"][a]["target"] == "PADS" and ratings.filed() == {a: "PADS"} and ratings.keep_pins() == {a: "PADS"}
+    assert h.store()["ratings"][a]["target"] == "PADS" and ratings.filed() == {a: "PADS"} and ratings.pinned() == {a: "PADS"}
     h.say("right", a, {"category": "FX"})
     assert not h.store()["ratings"] and ratings.filed() == {a: "FX"}
     h.say("rate", a, {"stars": 4, "category": "PADS"})          # (stars never move it)
     h.store()
-    assert ratings.keep_pins() == {a: "FX"} and ratings.filed() == {a: "FX"}
+    assert ratings.pinned() == {a: "FX"} and ratings.filed() == {a: "FX"}
     h.say("misfiled", a, {"category": "SUB"})                   # (nor does a word about somewhere else)
     h.store()
     assert ratings.filed() == {a: "FX"}
     h.say("misfiled", a, {"category": "SUB", "target": "VOX"})
     h.store()
-    assert not ratings.filed() and ratings.keep_pins() == {a: "VOX"}
+    assert not ratings.filed() and ratings.pinned() == {a: "VOX"}
 
 
 @pytest.mark.parametrize("on", ["pick", "copy"])
@@ -57,30 +57,30 @@ def test_an_answer_on_a_copy_is_one_on_the_pick(lib, on):  # noqa: F811
     assert ratings.filed() == dict.fromkeys(one, "SNARES")
     assert lib.pool().keys() == {"pick", "other"} and lib.pool("PERC").keys() == {"other"}
     _log(lib, ["right", "misfiled>PERC"], [on, "third"], [None] * 2)
-    assert not ratings.filed() and set(ratings.keep_pins().values()) == {"PERC"}
+    assert not ratings.filed() and set(ratings.pinned().values()) == {"PERC"}
     _log(lib, ["misfiled>PERC", "right"], ["third", on], [None] * 2)
-    assert ratings.filed().keys() == one and not ratings.keep_pins() and "pick" in lib.pool()
-    _log(lib, ["right", "drop"], [on, "third"], [None, "PERC"])
+    assert ratings.filed().keys() == one and not ratings.pinned() and "pick" in lib.pool()
+    _log(lib, ["right", "1"], [on, "third"], [None, "PERC"])
     assert lib.pool().keys() == {"other"}                       # (filed right, and then not wanted)
 
 
 def test_what_stands_is_what_a_build_reads_whichever_copies_the_answers_are_on(lib):  # noqa: F811
     files = [lib.paths[k] for k in ("pick", "copy", "third")]
-    for acts, on, says in ((["keep", "fine"], ["pick", "copy"], "2"), (["fine", "keep"], ["pick", "copy"], "4 in SNARES"),
-                           (["right", "misfiled>PERC"], ["pick", "copy"], "moved from SNARES to PERC"), (["good", "right"], ["copy", "pick"], "3, filed right in SNARES")):
+    for acts, on, says in ((["4", "2"], ["pick", "copy"], "2"), (["2", "4"], ["pick", "copy"], "4 in SNARES"),
+                           (["right", "misfiled>PERC"], ["pick", "copy"], "moved from SNARES to PERC"), (["3", "right"], ["copy", "pick"], "3, filed right in SNARES")):
         _log(lib, acts, on, [None] * 2)
         assert ratings.standing(files) == says
 
 
 def test_the_latest_filing_wins_whichever_copies_the_answers_are_on(lib):  # noqa: F811
     rng = np.random.default_rng(5)
-    kinds = ["keep", "good", "fine", "drop", "misfiled", "misfiled>PERC", "right", "right"]
+    kinds = ["4", "3", "2", "1", "misfiled", "misfiled>PERC", "right", "right"]
     for _ in range(400):
         said = [kinds[i] for i in rng.integers(len(kinds), size=rng.integers(1, 7))]
         on = [("pick", "copy", "third")[i] for i in rng.integers(3, size=len(said))]
         _log(lib, said, on, [("SNARES", "FX", "PERC")[i] for i in rng.integers(3, size=len(said))])
         last = next((a for a in reversed(said) if a in ("right", "misfiled", "misfiled>PERC")), None)
-        pins, files = set(ratings.keep_pins().values()), {lib.paths[k] for k in ("pick", "copy", "third")}
+        pins, files = set(ratings.pinned().values()), {lib.paths[k] for k in ("pick", "copy", "third")}
         if last == "right":
             assert ratings.filed() == dict.fromkeys(files, "SNARES") and pins <= {"SNARES"}, (said, on)
             assert not files & {lib.paths[k] for k in lib.pool("PERC")}, (said, on)
@@ -237,10 +237,10 @@ def test_a_star_and_a_filing_stand_side_by_side(h):  # noqa: F811
     h.app(("1", "a", "right", {}), ("2", "a", "3", {}), ("3", "a", "4", {"undoes": "2"}), ("4", "a", "right", {"undoes": "1", "shown": "SNARES"}))
     A.take_in()
     s = h.store()
-    assert ratings.filed() == {a: "SNARES"} and s["ratings"][a]["verdict"] == "keep" and ratings.keep_pins() == {a: "SNARES"}
+    assert ratings.filed() == {a: "SNARES"} and s["ratings"][a]["stars"] == 4 and ratings.pinned() == {a: "SNARES"}
     h.app(("5", "a", "", {"undoes": "4"}))                      # (undo names the filing alone, and the star stays)
     A.take_in()
-    assert not h.store()["right"] and ratings.keep_pins() == {a: "HATS"}
+    assert not h.store()["right"] and ratings.pinned() == {a: "HATS"}
 
 
 def test_a_sound_asked_again_is_never_a_filing_and_a_filing_answers_no_star(h):  # noqa: F811

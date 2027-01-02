@@ -161,7 +161,7 @@ def _prune_near_dups(rec, emb_n, thr, keep=0, partners=None, apart=None):
 
 
 def _prune_near_dups_in(rec, emb_n, thr, keep, partners, apart):
-    # (a pick of the last build you like is only another such pick's copy, not a new Keep's)
+    # (a pick of the last build you like is only another such pick's copy, not a new 4's)
     order = sorted(range(len(rec)), key=lambda i: (_claim(rec[i]), not _held(rec[i]), _rating_rank(rec[i]),
                                                    rec[i].get("even") is None, _tie(rec[i]), -rec[i]["qual"], rec[i]["id"]))
     keep_idx, dropped = [], []
@@ -368,12 +368,12 @@ def _copy_measure(path):
 
 
 def _copy_keepers(group, rec):
-    """Which of one recording's picks in a category (indices into rec) stay: every Keep (two
-    Keeps stay, as rated) and every pick of the previous build that you like, else one: by its claim
+    """Which of one recording's picks in a category (indices into rec) stay: every 4 (two
+    4s stay, as rated) and every pick of the previous build that you like, else one: by its claim
     (_claim), then the one you rated best, then the longest sound (a shorter cut loses; within 5%, one
     edition's padding), then the deeper bit depth, then a kit's pin, the previous build's
     file, the higher quality, the lower id."""
-    liked = {i for i in group if _held(rec[i]) or rec[i].get("heard") and (rec[i].get("level") == "good" or _tie(rec[i]) < 0)}
+    liked = {i for i in group if _held(rec[i]) or rec[i].get("heard") and (rec[i].get("level") == 3 or _tie(rec[i]) < 0)}
     keeps = {i for i in group if rec[i].get("pin") is True or i in liked and _stays(rec[i])}
     if keeps:
         return keeps
@@ -518,11 +518,11 @@ def _settle_keepers(why, note_ids, rec, picked, stats):
 
 
 def _both_liked(a, b) -> bool:
-    """For _prune_near_dups and even._Spread: two sounds you like (a Keep, a 3, a 4 or a 3 that only teaches, or one you agreed to
+    """For _prune_near_dups and even._Spread: two sounds you like (a 4, a 3, a 4 or a 3 that only teaches, or one you agreed to
     keep) are copies only when they're one recording, however alike they sound."""
     def liked(d):
-        return not (_tie(d) > 0 or d.get("level") == "fine") and bool(
-            d.get("pin") is True or d.get("level") == "good" or d.get("agreed") or d.get("heard") and _tie(d) < 0)
+        return not (_tie(d) > 0 or d.get("level") == 2) and bool(
+            d.get("pin") is True or d.get("level") == 3 or d.get("agreed") or d.get("heard") and _tie(d) < 0)
     return liked(a) and liked(b) and _same_recording(a["path"], b["path"]) is False
 
 
@@ -577,7 +577,7 @@ def _cross_copy_pairs(members, vecs, cos=None):
 
 
 def _copy_winner(group, pins=None, liked=frozenset(), sits=frozenset()):
-    """Which (category, source) of one recording's copies stays: a Keep where it was rated,
+    """Which (category, source) of one recording's copies stays: a 4 where it was rated,
     else a pick of the previous build (sits), else one in the category that claims it (an added one), else the file you rated 4 or 3 or agreed to keep (liked), else the one its own name gives it (_named_home: keys-named -> PIANO, stab- or
     chord-named -> STABS, acoustic -> ACOUSTIC), else the earliest category in play order."""
     from ..curate_config import CATEGORIES, CATEGORY_ORDER
@@ -597,8 +597,8 @@ def _copy_winner(group, pins=None, liked=frozenset(), sits=frozenset()):
 def _cross_copies(results, skip=(), pins=None):
     """({category: {source dropped: (category kept, source kept)}}, the vectors read): one
     recording that two categories picked under two names stays in one (_cross_copy_pairs,
-    _copy_winner), and in any other where that file is rated Keep or is the previous build's pick. (Such a pick goes only
-    when the Keep plays exactly what it does: that sound you want there.) skip: (category, source) pairs already on their way out."""
+    _copy_winner), and in any other where that file is rated 4 or is the previous build's pick. (Such a pick goes only
+    when the 4 plays exactly what it does: that sound you want there.) skip: (category, source) pairs already on their way out."""
     from ..ratings import keepers
     liked = keepers()
     members = sorted({(c, e["src"]) for c, _s, es in results for e in es or []

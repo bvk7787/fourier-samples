@@ -137,7 +137,7 @@ def check_audio(m: Master):
     yield judged("one-shots start and end quietly (faded, no click)",
                  [(w, "start") for w in bad["start"]] + [(w, "end") for w in bad["end"]])
     yield judged(f"no near-silent one-shots (RMS under {limits.QUIET_RMS_DB:g} dBFS)", bad["quiet"])
-    yield judged(f"length caps hold ({limits.MAX_SECONDS:g} s; the category's cap, Keeps aside)", bad["long"])
+    yield judged(f"length caps hold ({limits.MAX_SECONDS:g} s; the category's cap, 4s aside)", bad["long"])
     yield judged("loops start and end quietly (no click at the loop point)", bad["seam"])
     yield judged(f"WAVES as long as their sources, sample for sample, {limits.WAVE_MIN_SAMPLES} samples to "
                  f"{limits.WAVE_MAX_DUR:g} s", bad["waves"])

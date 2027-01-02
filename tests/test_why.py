@@ -103,7 +103,7 @@ def test_routing_runs_route_steps_and_precedence_follows_them():
     assert [rule for rule in W.RULE_IDS if rule in rules] == list(dict.fromkeys(rules))
     assert W.ROUTE_STEPS.index(W.READ_ROW) < W.ROUTE_STEPS.index("acoustic")
     assert W.ROUTE_STEPS.index(W.READ_VOTES) < W.ROUTE_STEPS.index("unvoted")
-    assert W.RULE_IDS[:3] == ["drop", "pin", "override"]
+    assert W.RULE_IDS[:3] == ["rated_1", "pin", "override"]
     assert W.RULE_IDS[-5:] == ["clap", "twin", "filed", "pack_home", "scope"]
 
 
@@ -197,7 +197,7 @@ def test_routing_records_its_rules_in_route_steps_order(monkeypatch):
 def test_keep_pin_beats_name(tmp_path):
     p = "/lib/SampleLibrary/V/P/Snare 04.wav"
     store = str(tmp_path / "r.json")
-    save_store({"version": 1, "ratings": {p: {"verdict": "keep", "category": "PERC"}}}, store)
+    save_store({"version": 1, "ratings": {p: {"stars": 4, "category": "PERC"}}}, store)
     man = {"categories": {"PERC": {"entries": [{"src": p, "out": "perc-x/Snare 04.wav"}]}}}
     from fourier.packs.curate.category import left_out_doc
     doc = left_out_doc("PERC", "built", 6, 6, {"total": 6}, {why_log.ADMITTED: {1: ["pin", None]}})
@@ -346,11 +346,11 @@ def test_drop_and_move_ratings(tmp_path, monkeypatch):
     monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "home"))       # the build reads its home's ratings
     (tmp_path / "home").mkdir()
     store = str(tmp_path / "home" / "answers" / "ratings.json")
-    save_store({"version": 1, "ratings": {p: {"verdict": "drop", "category": "SNARES"}}})
+    save_store({"version": 1, "ratings": {p: {"stars": 1, "category": "SNARES"}}})
     r = _row(p, cats='["Perc Snares"]')
     w = W.explain_row(r, route_one(r, monkeypatch), manifest={"categories": {}}, store_path=store)
-    assert W.headline(w) == "Not in the master: you rated it Drop."
-    save_store({"version": 1, "ratings": {p: {"verdict": "misfiled", "category": "SNARES", "target": "PERC"}}}, store)
+    assert W.headline(w) == "Not in the master: you rated it 1."
+    save_store({"version": 1, "ratings": {p: {"misfiled": True, "category": "SNARES", "target": "PERC"}}}, store)
     route = route_one(r, monkeypatch)
     assert route[:2] == ("misfiled", None)         # never SNARES, and no other vote: no home
     doc = left_out_doc("PERC", "built", 6, 6, {"total": 6}, {why_log.ADMITTED: {1: ["pin", None]}})
@@ -365,13 +365,13 @@ def test_drop_and_move_ratings(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("rating, said", [
-    ({"verdict": "drop", "category": "CLAPS"},
-     "You've rated Drop since this build: the next `fourier build` leaves it out."),
-    ({"verdict": "misfiled", "category": "CLAPS"},
+    ({"stars": 1, "category": "CLAPS"},
+     "You've rated it 1 since this build: the next `fourier build` leaves it out."),
+    ({"misfiled": True, "category": "CLAPS"},
      "You've rated Misfiled in CLAPS since this build: the next `fourier build` takes it out of CLAPS."),
-    ({"verdict": "misfiled", "category": "CLAPS", "target": "PERC"},
-     "You've rated Move-PERC since this build: the next `fourier build` puts it in PERC."),
-    ({"verdict": "keep", "category": "CLAPS"}, None),
+    ({"misfiled": True, "category": "CLAPS", "target": "PERC"},
+     "You've moved it to PERC since this build: the next `fourier build` puts it in PERC."),
+    ({"stars": 4, "category": "CLAPS"}, None),
 ])
 def test_a_rating_given_after_the_build_says_what_it_will_do(tmp_path, rating, said):
     """A file the master holds, rated after the build: why says what the rating will do, next to

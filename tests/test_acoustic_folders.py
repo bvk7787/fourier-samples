@@ -78,8 +78,8 @@ def _row(i, rel, **kw):
 @pytest.fixture
 def no_ratings(monkeypatch):
     from fourier.packs import ratings as R
-    monkeypatch.setattr(R, "drop_set", lambda *a, **k: set())
-    monkeypatch.setattr(R, "drop_categories", lambda *a, **k: {})
+    monkeypatch.setattr(R, "ones", lambda *a, **k: set())
+    monkeypatch.setattr(R, "ones", lambda *a, **k: {})
     monkeypatch.setattr(R, "rating_scopes", lambda *a, **k: {})
     monkeypatch.setattr(R, "misfiled_map", lambda *a, **k: {})
     reach._REACH.clear()

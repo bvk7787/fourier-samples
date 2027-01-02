@@ -64,7 +64,7 @@ sf.write(root / "KICKS" / "k" / "a.wav", (0.5 * np.sin(2 * np.pi * 60 * t) * np.
 (root / "manifest.json").write_text(json.dumps({"categories": {"KICKS": {"entries": [
     {"family": "k", "out": "k/a.wav", "src": "/lib/SampleLibrary/Acme/a.wav", "retune": 0.0}]}}}))
 store = Path(sys.argv[1]) / "ratings.json"
-store.write_text(json.dumps({"version": 1, "ratings": {"/lib/SampleLibrary/Acme/b.wav": {"category": "BELLS", "verdict": "keep"}}}))
+store.write_text(json.dumps({"version": 1, "ratings": {"/lib/SampleLibrary/Acme/b.wav": {"category": "BELLS", "stars": 4}}}))
 verify_master(root, store_path=str(store), log=lambda *a: None)
 (Path(sys.argv[1]) / "render").mkdir()
 verify_render(root, Path(sys.argv[1]) / "render", DeviceLoader().load("m8_tracker"), log=lambda *a: None)

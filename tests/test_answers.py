@@ -22,7 +22,7 @@ from fourier.cli import main
 from fourier.packs import answers as A
 from fourier.packs import ratings as R
 from fourier.packs.state import Unreadable
-from helpers import teach
+from helpers import save_store, teach
 
 KINDS = {"right": {"HATS": ["hat"], "SNARES": ["snare", "rim"], "BLIPS": []}, "names": {"GARAGE": "DRUMLOOPS"}}
 FOUR = {"stars": 4, "category": "HATS"}
@@ -111,13 +111,13 @@ def test_rate_then_undo_leaves_the_store_as_it_was(h):
     one = h.say("rate", a, {"stars": 1, "category": "HATS"})
     four = h.say("rate", b, FOUR)
     s = h.store()
-    assert s["ratings"][a]["verdict"] == "drop" and a not in s["taught"]
-    assert s["ratings"][b]["verdict"] == "keep" and s["taught"][b]["stars"] == 4
+    assert s["ratings"][a]["stars"] == 1 and a not in s["taught"]
+    assert s["ratings"][b]["stars"] == 4 and s["taught"][b]["stars"] == 4
     h.say("undo", undoes=one["id"])
     again = h.say("undo", undoes=four["id"])
     assert bare(h.store()) == bare(before)
     h.say("undo", undoes=again["id"])                               # an undo can be undone
-    assert h.store()["ratings"][b]["verdict"] == "keep"
+    assert h.store()["ratings"][b]["stars"] == 4
 
 
 def test_a_line_that_follows_from_an_answer_goes_with_it(h):
@@ -125,7 +125,7 @@ def test_a_line_that_follows_from_an_answer_goes_with_it(h):
     r = h.say("rate", a, {**FOUR, "does": "teach"})
     h.say("pin", a, {"verdict": "keep", "category": "HATS"}, **{"from": [r["id"]]})
     h.say("hold", a)
-    assert h.store()["ratings"][a]["verdict"] == "keep"
+    assert h.store()["ratings"][a]["stars"] == 4
     h.say("undo", undoes=r["id"])
     s = h.store()
     assert not s["ratings"] and not s["taught"] and a in s["held"]      # a hold was asked for by itself
@@ -152,8 +152,8 @@ def test_a_rating_has_its_bookkeeping(h):
     h.store()
     assert all(e["rated_at"] and len(e["hash"]) == 16 for k in ("ratings", "taught") for e in h.store()[k].values())
     made = str(h.home / "answers/ratings.json")
-    assert R.keep_pins(made) == {a: "HATS", c: "FX"} and R.rating_scopes(made) == {b: "set", c: "set"}
-    assert R.pending_keeps("2026-01-01T00:00:00Z", made) == {a}         # verify doesn't call a new Keep lost
+    assert R.pinned(made) == {a: "HATS", c: "FX"} and R.rating_scopes(made) == {b: "set", c: "set"}
+    assert R.pending_pins("2026-01-01T00:00:00Z", made) == {a}         # verify doesn't call a new 4 lost
 
 
 def test_what_the_stars_meant_stays(h, monkeypatch):
@@ -181,15 +181,41 @@ def test_an_answer_follows_its_file_and_never_a_decoy(h):
     assert list(s["ratings"]) == [str(h.lib / "B/renamed.wav")] and told["moved"] == [a]
 
 
-def test_a_keep_whose_file_changed_stays_and_is_named(h):
+def test_lines_in_the_words_from_before_stars_still_count(h):
+    """Keep, Good, Fine and Drop are 4, 3, 2 and 1, in a `pin` line and in what a store held before the log."""
+    paths = [h.wav(f"old/{i}.wav", i) for i in range(10)]
+    words = ("keep", "good", "fine", "drop", "misfiled")
+    for p, word in zip(paths[:3], words):
+        h.say("pin", p, {"verdict": word, "category": "KICKS"})
+    for p, word in zip(paths[3:8], words):
+        h.say("import", p, {"ratings": {"verdict": word, "category": "MALLETS", "source": "csv"}})
+    h.say("rate", paths[8], {"stars": 4, "category": "KICKS"})
+    h.say("rate", paths[9], {"stars": 4, "category": "KICKS", "does": "teach"})
+    R_ = h.store()["ratings"]
+    assert [R_.get(p, {}).get("stars") for p in paths] == [4, 3, 2, 4, 3, 2, 1, None, 4, None] and R_[paths[7]]["misfiled"]
+    assert not any("verdict" in e for e in R_.values()) and {R_[p]["category"] for p in paths[3:8]} == {"ACOUSTIC"}
+    assert R.pinned() == {paths[0]: "KICKS", paths[3]: "ACOUSTIC", paths[8]: "KICKS"} and R.levels() == {
+        paths[1]: 3, paths[2]: 2, paths[4]: 3, paths[5]: 2} and R.ones() == {paths[6]: "ACOUSTIC"} and R.liked_most() == {*R.pinned(), paths[9]}
+    assert R.in_words(A.check()[1]) == "the 4" and R.in_words(A.check()[7]) == "all that was said before the log (1 in ACOUSTIC)"
+
+
+def test_a_file_an_older_fourier_worked_out_reads_the_same(h):
+    """It has words for stars. What only reads it, like a backup, needs no other command first."""
+    words = ("keep", "good", "fine", "drop", "misfiled")
+    save_store({"ratings": {w: {"verdict": w, "category": "KICKS"} for w in words}})
+    assert [e.get("stars") for e in R.load_store()["ratings"].values()] == [4, 3, 2, 1, None]
+    assert R.pinned() == {"keep": "KICKS"} and R.levels() == {"good": 3, "fine": 2} and set(R.ones()) == {"drop"} and set(R.misfiled_map()) == {"misfiled"}
+
+
+def test_a_4_whose_file_changed_stays_and_is_named(h):
     a = h.wav("a", 1)
     h.say("rate", a, FOUR)
     with open(a, "ab") as f:
         f.write(b"LIST tag")
     s, told = A.work_out(A.Files())
-    assert s["ratings"][a]["verdict"] == "keep" and told["changed"] == [a]
+    assert s["ratings"][a]["stars"] == 4 and told["changed"] == [a]
     h.say("rate", a, {"stars": 1, "category": "HATS"})              # you listen again: that's the answer
-    assert h.store()["ratings"][a]["verdict"] == "drop"
+    assert h.store()["ratings"][a]["stars"] == 1
 
 
 def test_copies_keep_their_own_answers_and_a_files_own_beats_a_missing_copys(h):
@@ -197,10 +223,10 @@ def test_copies_keep_their_own_answers_and_a_files_own_beats_a_missing_copys(h):
     h.say("import", c, {"ratings": {"verdict": "keep", "category": "TOMS"}})
     h.say("import", a, {"ratings": {"verdict": "drop", "category": "PERC"}})
     s, told = A.work_out(A.Files())
-    assert s["ratings"][a]["verdict"] == "drop" and s["ratings"][c]["verdict"] == "keep"
+    assert s["ratings"][a]["stars"] == 1 and s["ratings"][c]["stars"] == 4
     os.remove(a)
     s, told = A.work_out(A.Files())
-    assert {p: e["verdict"] for p, e in s["ratings"].items()} == {c: "keep"}
+    assert {p: e["stars"] for p, e in s["ratings"].items()} == {c: 4}
     h.wav("A/x.wav", 1)
     h.say("rate", a, {"stars": 2, "category": "PERC"})              # (what one says of the other is for whoever reads the ratings)
     s = h.store()
@@ -256,7 +282,7 @@ def test_new_rows_are_taken_in_and_named(h):
     assert [(a["id"], act) for a, act in told["taken"]] == [("1", "rate"), ("2", "misfiled"), ("3", "rate"), ("4", "rate"), ("5", "rate"), ("6", "rate")]
     s = h.store()
     assert s["taught"][ps[0]]["stars"] == 2 and ps[0] not in s["ratings"]       # one sound in two lists: the later counts
-    assert s["ratings"][ps[1]]["verdict"] == "misfiled" and s["ratings"][ps[2]]["verdict"] == "drop"
+    assert "misfiled" in s["ratings"][ps[1]] and s["ratings"][ps[2]]["stars"] == 1
     assert (s["taught"][ps[3]]["category"], s["taught"][ps[3]]["notes"]) == ("DRUMLOOPS", "slow")
     assert s["taught"][ps[4]]["stars"] == 3                         # BIRDS has no list of kinds: nothing is wrong there
     rows = {r["id"]: r for r in A.check()}
@@ -329,7 +355,7 @@ def test_an_undo_and_a_changed_mind(h):
     assert s["taught"][a]["stars"] == 3 and not s["ratings"] and b not in s["taught"]
     h.app(("5", "a", "4", {"undoes": "2"}))                         # U in the map: back to the 4
     A.take_in()
-    assert h.store()["ratings"][a]["verdict"] == "keep"
+    assert h.store()["ratings"][a]["stars"] == 4
 
 
 def test_rows_that_cant_be_read_or_changed_are_named(h):
@@ -350,7 +376,7 @@ def test_the_two_logs_written_at_once_lose_nothing(h):
         h.app((str(i), f"p{i}", "1", {}))
         h.say("rate", ps[i + 3], {"stars": 1, "category": "HATS"})
     A.take_in()
-    assert sum(e["verdict"] == "drop" for e in h.store()["ratings"].values()) == 6
+    assert sum(e["stars"] == 1 for e in h.store()["ratings"].values()) == 6
 
 
 # ---- random histories, against a reference that reads the answers in true order ----
@@ -369,7 +395,7 @@ def _truth(events, sound):
             if e["stars"] > 1:
                 out["taught"] = (e["stars"], c)
             if e["stars"] in (1, 4):
-                out["ratings"] = ({1: "drop", 4: "keep"}[e["stars"]], c)
+                out["ratings"] = (e["stars"], c)
         elif act == "misfiled":
             out.pop("taught", None)
             if out.get("right") == c:
@@ -379,7 +405,7 @@ def _truth(events, sound):
             if kind == ("misfiled", c):
                 del out["ratings"]
             out["right"] = c
-        elif act == "bar" and kind[0] == "keep":
+        elif act == "bar" and kind[0] == 4:
             del out["ratings"]
         elif act == "clear":
             out = {}
@@ -393,7 +419,7 @@ def _truth(events, sound):
 def _seen(rows, sound):
     s = A.replay(rows)[0].get(sound, {})
     out = {"taught": (s["taught"]["stars"], s["taught"]["category"])} if "taught" in s else {}
-    out.update({"ratings": (s["ratings"]["verdict"], s["ratings"]["category"])} if "ratings" in s else {})
+    out.update({"ratings": (s["ratings"].get("stars", "misfiled"), s["ratings"]["category"])} if "ratings" in s else {})
     out.update({"right": s["right"]["category"]} if "right" in s else {})
     out.update({k: True for k in ("held", "barred") if k in s})
     return out
@@ -500,7 +526,7 @@ def test_damage_never_stops_an_answer_from_being_saved(h):
     copy = h.tmp / "copy.jsonl"
     copy.write_bytes(whole)
     assert A.restore(str(copy)) == (1, 0, [])
-    assert h.store()["ratings"][a]["verdict"] == "keep" and len(h.store()["taught"]) + sum(e["verdict"] == "drop" for e in h.store()["ratings"].values()) == 6
+    assert h.store()["ratings"][a]["stars"] == 4 and len(h.store()["taught"]) + sum(e["stars"] == 1 for e in h.store()["ratings"].values()) == 6
 
 
 def test_lines_lost_from_the_end_are_noticed_even_with_the_whole_home_restored(h):
@@ -600,10 +626,10 @@ def test_the_later_answer_counts_when_a_copy_goes(h):
     a, b = h.wav("A/x", 1), h.wav("B/y", 1)
     h.say("rate", b, FOUR)
     h.say("misfiled", a, {"category": "HATS"})
-    assert {p: e["verdict"] for p, e in h.store()["ratings"].items()} == {a: "misfiled", b: "keep"}
+    assert {p: e.get("stars") for p, e in h.store()["ratings"].items()} == {a: None, b: 4}
     os.remove(a)
     s = h.store()
-    assert {p: e["verdict"] for p, e in s["ratings"].items()} == {b: "misfiled"} and not s["taught"]
+    assert list(s["ratings"]) == [b] and "misfiled" in s["ratings"][b] and not s["taught"]
 
 
 def test_a_changed_keep_stays_beside_a_filed_right_until_you_rate_it(h):
@@ -613,10 +639,10 @@ def test_a_changed_keep_stays_beside_a_filed_right_until_you_rate_it(h):
         f.write(b"tag")
     h.say("right", a, {"category": "HATS"})
     s, told = A.work_out(A.Files())
-    assert s["ratings"][a]["verdict"] == "keep" and s["right"][a] and told["changed"] == [a]
+    assert s["ratings"][a]["stars"] == 4 and s["right"][a] and told["changed"] == [a]
     h.say("rate", a, {"stars": 1, "category": "HATS"})
     s, told = A.work_out(A.Files())
-    assert s["ratings"][a]["verdict"] == "drop" and not told["changed"]         # (it isn't asked again)
+    assert s["ratings"][a]["stars"] == 1 and not told["changed"]         # (it isn't asked again)
 
 
 @pytest.mark.parametrize("when", [1, 2, 3])
@@ -651,7 +677,7 @@ def test_a_file_replaced_before_its_answer_comes_in_doesnt_get_it(h):
     assert not s["ratings"] and list(s["taught"]) == [b]                        # the answer behind it isn't held up
     assert A.take_in()["waiting"]                                               # said until it's settled
     h.app(("3", "a", "1", {"undoes": "1"}))                                     # you listen again
-    assert not A.take_in()["waiting"] and h.store()["ratings"][a]["verdict"] == "drop"
+    assert not A.take_in()["waiting"] and h.store()["ratings"][a]["stars"] == 1
 
 
 def test_a_file_known_by_its_first_8_kb_that_changed_since_waits(h):
@@ -694,7 +720,7 @@ def test_a_damaged_row_of_the_apps_is_named_and_holds_nothing_up(h):
         told = A.take_in()
         assert [(r["path"], why.split(":")[0]) for r, why in told["waiting"]] == [("a", "line 1 of the listening apps' log can't be read")]
         assert len(told["unread"]) == 1 and told["unread"][0].startswith("line 2 of")
-        assert h.store()["ratings"][b]["verdict"] == "drop"
+        assert h.store()["ratings"][b]["stars"] == 1
     h.app(("4", "a", "3", {}))                                                  # (a later rating settles it, an earlier one doesn't)
     assert not A.take_in()["waiting"] and h.store()["taught"][a]["stars"] == 3
 
@@ -735,15 +761,15 @@ def test_threads_of_one_app_lose_nothing(h):
 
 @pytest.mark.parametrize("first, then, says", [
     (("4", "HATS", None), ("1", "SNARES", "kick"), "misfiled"), (("1", "HATS", None), ("4", "HATS", "kick"), "misfiled"),
-    (("4", "HATS", "kick"), ("1", "SNARES", None), "drop"), (("1", "HATS", "kick"), ("4", "SNARES", None), "keep"),
+    (("4", "HATS", "kick"), ("1", "SNARES", None), 1), (("1", "HATS", "kick"), ("4", "SNARES", None), 4),
     (("4", "HATS", None), ("3", "SNARES", None), None), (("1", "HATS", None), ("2", "SNARES", None), None),
-    (("3", "HATS", "kick"), ("3", "HATS", None), None), (("3", "HATS", "kick"), ("3", "SNARES", None), "misfiled"), (("4", "HATS", None), ("1", "SNARES", None), "drop")])
+    (("3", "HATS", "kick"), ("3", "HATS", None), None), (("3", "HATS", "kick"), ("3", "SNARES", None), "misfiled"), (("4", "HATS", None), ("1", "SNARES", None), 1)])
 def test_the_latest_answer_counts_whichever_list_or_category(h, first, then, says):
     a = h.wav("a", 1)
     h.app(*[(str(i), "a", stars, {"list": str(i), "shown": shown, "kind": kind}) for i, (stars, shown, kind) in enumerate((first, then))])
     A.take_in()
     s = h.store()
-    assert (s["ratings"].get(a) or {}).get("verdict") == says
+    assert (e := s["ratings"].get(a)) is says or e.get("stars", "misfiled") == says
     assert (s["taught"].get(a) or {}).get("category") in ((then[1],) if then[0] != "1" and not then[2] else (None,))
 
 
@@ -854,15 +880,15 @@ def test_ratings_given_to_fourier_are_lines_after_the_apps_own(h):
     R.set_ratings(str(h.tmp / "master"), [(_t(a), "4", None, "round"), (_t(b), "misfiled", "FX"), (_t(c), "3", None), (_t(d), "1", None)])
     assert [r["act"] for r in A.check()] == ["kinds", "rate", "rate", "misfiled", "rate", "rate"]       # his 1 came first, so the 4 counts
     s = R.load_store()
-    assert R.keep_pins() == {a: "HATS", b: "FX"} and s["ratings"][a]["notes"] == "round" and s["ratings"][a]["source"] == "cli"
+    assert R.pinned() == {a: "HATS", b: "FX"} and s["ratings"][a]["notes"] == "round" and s["ratings"][a]["source"] == "cli"
     assert c not in s["ratings"] and R.leans()[c] == 1                                      # a 3 teaches, as from the apps
-    assert R.drop_categories() == {d: "HATS"}
-    assert R.pending_keeps("2026-01-01T00:00:00Z") == {a}
+    assert R.ones() == {d: "HATS"}
+    assert R.pending_pins("2026-01-01T00:00:00Z") == {a}
     assert R.hold([c, d], "agreed") == 2 and A.take_back([d])[0]["act"] == "hold" and R.agreed() == {c}
-    assert teach([(d, 4, "HATS", "warm")]) == 1 and d not in R.drop_categories() and R.stars_by_source()[d] == (4, "HATS")
+    assert teach([(d, 4, "HATS", "warm")]) == 1 and d not in R.ones() and R.stars_by_source()[d] == (4, "HATS")
     R.say_of(b, "right", "HATS", "it is one")
-    assert R.filed() == {b: "HATS"} and R.keep_pins() == {a: "HATS"} and not R.misfiled_map()
-    assert A.take_back([a])[0]["is"]["stars"] == 4 and A.check()[-1]["undoes"] and R.drop_categories() == {a: "HATS"}      # his 1 counts again
+    assert R.filed() == {b: "HATS"} and R.pinned() == {a: "HATS"} and not R.misfiled_map()
+    assert A.take_back([a])[0]["is"]["stars"] == 4 and A.check()[-1]["undoes"] and R.ones() == {a: "HATS"}      # his 1 counts again
     assert A.take_back([a])[0]["id"] == "1" and a not in R.stars_by_source() and A.take_back([a])[0] is None                 # (an app's answer too)
     h.app(("2", "a", "", {"undoes": "1"}))                                                                             # and the app can say so as well
     A.catch_up()
@@ -944,8 +970,8 @@ def test_damaged_or_missing_ratings_stop_every_reader(h):
     a = h.wav("a", 1)
     h.say("rate", a, FOUR)
     h.store()
-    readers = (R.keep_pins, R.drop_set, R.levels, R.leans, R.stars_by_source, R.rating_scopes, R.misfiled_map, R.auto_misfiled_srcs,
-               R.agreed, R.moved_out, lambda: R.pending_keeps("x"))
+    readers = (R.pinned, R.ones, R.levels, R.leans, R.stars_by_source, R.rating_scopes, R.misfiled_map, R.auto_misfiled_srcs,
+               R.agreed, R.moved_out, lambda: R.pending_pins("x"))
     whole = open(A.store_path()).read()
     for text in (whole[:40], '{"held": null}', None):
         if text is None:
@@ -962,7 +988,7 @@ def test_a_command_takes_new_answers_in_and_stops_on_a_damaged_log(h):
     h.app(("1", "a", "4", {}))
     run = lambda *a: CliRunner().invoke(main, [*a], terminal_width=200)
     r = run("review", "log")
-    assert r.exit_code == 0 and list(R.keep_pins()) == [str(h.lib / "a")], r.output
+    assert r.exit_code == 0 and list(R.pinned()) == [str(h.lib / "a")], r.output
     put(log_bytes().replace(b'"stars":4', b'"stars":1'))
     for cmd in (("verify", "--quick"), ("publish", "--dry-run"), ("why", "a")):
         r = run(*cmd)
@@ -978,7 +1004,7 @@ def test_a_row_with_ids_that_arent_text_holds_nothing_up(h):
 
 def test_a_retired_category_is_the_one_it_became(h):
     a = h.wav("a", 1)
-    e = {"verdict": "misfiled", "category": "BELLS", "rated_at": "2026-01-01T00:00:00+00:00"}
+    e = {"misfiled": True, "category": "BELLS", "rated_at": "2026-01-01T00:00:00+00:00"}
     h.say("import", a, {"ratings": e})
     h.store()
     assert R.misfiled_map() == {a: "ACOUSTIC"}
@@ -993,7 +1019,7 @@ def test_a_file_that_is_gone_doesnt_refuse_the_rest(h):
     for p in paths[1:]:
         os.remove(p)
     R.set_ratings(str(h.tmp / "master"), [(_t(p), "4", None) for p in paths])
-    assert set(R.keep_pins()) == set(paths)
+    assert set(R.pinned()) == set(paths)
     h.wav("f3", 3)                                              # (more than MISSING_MOST: they were never there, so nothing is away)
     said = A.unused(*A.catch_up())
     assert len(said) == 8 and sum("rate that one" in x for x in said) == 7 and "listen again" in said[-1] and "f3" in said[-1]
@@ -1029,7 +1055,7 @@ def test_an_answer_by_a_files_old_name_counts_or_is_named(h, row):
     h.scan("y/a")
     R.set_ratings(str(h.tmp / "master"), [(_t(a), "1", None)])
     names = A.unused(*A.catch_up())
-    assert (R.drop_set() == {str(h.lib / "y/a")} and not names) if row else (len(names) == 1 and "x/a" in names[0] and "rate that one" in names[0]), names
+    assert (set(R.ones()) == {str(h.lib / "y/a")} and not names) if row else (len(names) == 1 and "x/a" in names[0] and "rate that one" in names[0]), names
     if not row:
         r = CliRunner().invoke(main, ["review", "log"], terminal_width=300)
         assert r.exit_code == 1 and "1 answers unused" in r.output
@@ -1064,7 +1090,7 @@ def test_a_rating_of_what_a_changed_file_held_is_named_when_it_doesnt_count(h):
     b = h.wav("b", 2)
     h.say("rate", b, {"stars": 3, "category": "HATS"})
     assert h.told()["changed"] == []
-    R.set_ratings(str(h.tmp / "master"), [(_t(a), "drop", None)])
+    R.set_ratings(str(h.tmp / "master"), [(_t(a), "1", None)])
     assert h.store()["taught"][b]["stars"] == 3 and h.told()["changed"] == [a]
     h.say("rate", b, {"stars": 3, "category": "HATS"})
     assert h.told()["changed"] == []
@@ -1113,7 +1139,7 @@ def test_a_build_sees_which_answers_are_new_since_the_last_one(h):
     def seen():
         A.catch_up()
         s = R.load_store()
-        return {(os.path.basename(p), e.get("stars") or e["verdict"]): e.get("back") or e["n"] for k in ("ratings", "taught") for p, e in s[k].items()}
+        return {(os.path.basename(p), e["stars"]): e.get("back") or e["n"] for k in ("ratings", "taught") for p, e in s[k].items()}
     h.app(("1", "a", "2", {}), ("2", "b", "3", {}))
     first = seen()
     assert first == {("a", 2): 2, ("b", 3): 3}
@@ -1124,7 +1150,7 @@ def test_a_build_sees_which_answers_are_new_since_the_last_one(h):
     now = seen()
     assert now == {("a", 2): 5, ("b", 3): 3, ("c", 3): 6}       # the 2 is back, and new to that build. So is one that came in late
     A.add("undo", undoes="4-undo")                              # and the drop is back
-    assert seen() == {("a", "drop"): 7, ("b", 3): 3, ("c", 3): 6}
+    assert seen() == {("a", 1): 7, ("b", 3): 3, ("c", 3): 6}
     h.say("hold", b)
     A.add("undo", undoes=h.say("release", b)["id"])
     s = h.store()
@@ -1136,12 +1162,12 @@ def test_a_rating_without_a_category_counts_where_its_sound_belongs(h, monkeypat
     from fourier.packs.curate import taste
     two, one = h.wav("a", 1), h.wav("b", 2)
     when = "2026-09-01T00:00:00+00:00"
-    said = {"taught": {two: {"stars": 2, "category": None, "rated_at": when}}, "ratings": {one: {"verdict": "drop", "category": None, "rated_at": when}}}
+    said = {"taught": {two: {"stars": 2, "category": None, "rated_at": when}}, "ratings": {one: {"stars": 1, "category": None, "rated_at": when}}}
     for section, entries in said.items():
         for path, e in entries.items():
             h.say("import", path, {section: e})
     h.store()
-    assert R.leans() == {two: -1} and R.drop_set() == {one} and R.stars_by_source() == {two: (2, None), one: (1, None)}
+    assert R.leans() == {two: -1} and set(R.ones()) == {one} and R.stars_by_source() == {two: (2, None), one: (1, None)}
     rows = {1: SimpleNamespace(id=1, path=two, rel_path="a", file_hash="x"), 2: SimpleNamespace(id=2, path=one, rel_path="b", file_hash="y")}
     monkeypatch.setattr(taste, "MIN_RATED", 1)
     monkeypatch.setattr(taste, "_fetch_rows_by_id", lambda session, ids: [rows[i] for i in ids])

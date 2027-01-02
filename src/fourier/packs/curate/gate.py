@@ -1,7 +1,7 @@
 """Selection: which candidates a category accepts.
 
 _select_records runs every candidate through the gate's steps in order (_Gate: the file, its
-rating or reservation, a Keep or override, its home or a guard, scope, instrument, CLAP, demo,
+rating or reservation, a 4 or override, its home or a guard, scope, instrument, CLAP, demo,
 silence), makes its record (_mkrec), then settles the pool (_settle_pool), listens to it
 (listen.py), caps it (_cap_pool) and readmits what the floor needs (_readmit_gated). The guards it applies are in guards.py.
 """
@@ -354,7 +354,7 @@ def _program_kit_files(rec, category, rows=()):
 
 
 def _restore_pins(rec, pinned):
-    """Re-add pinned records that a cap or dedup pass removed (a Keep is a human call)."""
+    """Re-add pinned records that a cap or dedup pass removed (a 4 is a human call)."""
     have = {d["id"] for d in rec}
     return rec + [d for d in pinned if d["id"] not in have]
 
@@ -526,7 +526,7 @@ class _Gate:
     ratings (set once by _gate_setup), and the pool so far (rec, the copies seen, the loops
     held for the floor, stats)."""
     # the inputs (_select_records' arguments, passed in this order)
-    rows: list                  # the candidate rows (Keeps here first, once _gate_setup sorts them)
+    rows: list                  # the candidate rows (4s here first, once _gate_setup sorts them)
     cfg: dict                   # CATEGORIES[category]
     emb_n: Any                  # unit CLAP embeddings, one row per indexed sample
     id2row: dict                # sample id -> its row in emb_n
@@ -559,10 +559,9 @@ class _Gate:
     clsrc: bool = False         # CLAP may place a file with the instrument (clap_source)
     pia_anchor: Any = None      # ...the instrument prompts' unit mean
     pia_anti: Any = None        # ...and its clap_anti prompts'
-    pins: Any = None            # path -> the category a Keep pins it to
+    pins: Any = None            # path -> the category a 4 pins it to
     reach: Any = None           # where each rating reaches (identity.Reach)
-    drops: Any = None           # paths rated Drop
-    misfiled: Any = None        # rated and detected Misfiled verdicts (_misfiled_index)
+    misfiled: Any = None        # rated and detected Misfileds (_misfiled_index)
     filed: Any = None           # path -> the category you said it's filed right in
     prev_here: Any = None       # the previous build's files in this category
     liked_here: Any = frozenset()       # ...the ones you rated 4 or 3 or agreed to keep
@@ -581,7 +580,7 @@ class _Gate:
     agreed: Any = None          # paths you agreed to keep and haven't rated low since (_agreed_here)
     unpicked: Any = None        # the files on your list of those not to pick (NEVER_PICK): path, fhash, dur
     # set by _settle_pool
-    pinned: Any = None          # the pool's Keeps, restored after the caps
+    pinned: Any = None          # the pool's 4s, restored after the caps
     kit_files: Any = None       # MPC program kit files in the pool (_program_kit_files)
     kit_keys: Any = None        # (path keys, hashes) of the rows' program kit files
     kit_long: Any = None        # program kit files the length cap alone left out (records)
@@ -628,7 +627,7 @@ def _select_records(rows, cfg, emb_n, id2row, homes=None, support=None, category
     would leave it below (TooFewSamples), the best-scoring gated loops are readmitted up to
     it (_readmit_gated). `why`, a dict, gets the reason each of this
     category's candidates was left out: {reason: {sample id: detail}}, and under
-    why_log.ADMITTED the Keep or name override that took one in. `gate`, a dict, gets
+    why_log.ADMITTED the 4 or name override that took one in. `gate`, a dict, gets
     each CLAP-gated candidate's scores: {sample id: [score, anti score(, 1 if readmitted)]}.
     `prev`: the previous build's sources here (paths as they are now); a row that only
     routing or the category's own scope keeps out (homed_elsewhere, not_instrument, ...) is
@@ -645,7 +644,7 @@ def _select_records(rows, cfg, emb_n, id2row, homes=None, support=None, category
     for r in g.rows:
         if _out_as_file(g, r) or _out_by_rating_or_reservation(g, r):
             continue
-        if _homed_by_keep_or_override(g, r):
+        if _homed_by_rating_or_override(g, r):
             continue
         if _out_by_home_or_guard(g, r):
             continue
@@ -679,7 +678,7 @@ def _select_records(rows, cfg, emb_n, id2row, homes=None, support=None, category
             rec.append(d)
     if cfg.get("band_whole"):
         settle_bands(rec, cfg["band_whole"])
-    if why is not None:            # a restored Keep isn't out
+    if why is not None:            # a restored 4 isn't out
         for d in g.pinned:
             for reason, got in why.items():
                 if reason != why_log.ADMITTED:
@@ -689,7 +688,7 @@ def _select_records(rows, cfg, emb_n, id2row, homes=None, support=None, category
 
 def _gate_setup(g: _Gate) -> None:
     """Sets the category's gates (note window, loop and chain guards, the CLAP anchors), reads
-    the ratings, and puts this category's Keeps first."""
+    the ratings, and puts this category's 4s first."""
     cfg, category, rows = g.cfg, g.category, g.rows
     g.noise = re.compile(cfg["noise"], re.I)
     g.stats = dict(twins=0, gated_out=0, total=0, near_dup=0, note_gated=0, loop_gated=0,
@@ -726,13 +725,12 @@ def _gate_setup(g: _Gate) -> None:
         pia_anti = Tpa.mean(0); pia_anti /= np.linalg.norm(pia_anti) + 1e-9
         g.pia_anchor, g.pia_anti = pia_anchor, pia_anti
 
-    from ..ratings import agreed, filed, keep_pins, keepers, misfiled_map, one_sounds
-    pins = g.pins = keep_pins()
+    from ..ratings import agreed, filed, pinned, keepers, misfiled_map, one_sounds
+    pins = g.pins = pinned()
     g.agreed = agreed() & keepers()
     # a rating reaches its file's byte copies and editions (and a set-wide one its set); a
     # dropped note's slot never refills from its own set (identity.Reach)
     g.reach = _rating_reach()
-    g.drops = g.reach.drops
     g.misfiled = _misfiled_index(misfiled_map(), g.emb_n, g.id2row)
     g.misfiled.filed = g.filed = filed()
     g.prev_here = _previous_picks(category) if category else set()
@@ -741,7 +739,7 @@ def _gate_setup(g: _Gate) -> None:
     g.same, g.seen_same = one_sounds(), {}
     g.held = []                  # (score margin, row, pack, rel): gated by CLAP alone (the floor)
     g.phrases_on = PHRASES_CATEGORY in CATEGORIES
-    # Keeps pinned here go first, so an unpinned byte-identical or content twin can't
+    # 4s pinned here go first, so an unpinned byte-identical or content twin can't
     # claim the dedup slot and knock the pinned file out (stable: order otherwise kept); then the
     # previous build's picks, so a new pack's copy of one is the copy
     if category:
@@ -807,7 +805,7 @@ def _out_as_file(g: _Gate, r) -> bool:
         _out(r, "long_wavetable", [round(float(r.duration_s), 2), WAVE_MAX_DUR])
         return True                      # a wavetable for a wavetable synth: never a sample to play
     # hygiene: drop clipped samples and corrupt multi-minute files (said in the why log of
-    # the category the file is homed in, and of one the previous build had it in). A Keep
+    # the category the file is homed in, and of one the previous build had it in). A 4
     # in this category wins over the clipping flag: you listened to it there (a file
     # clipped and then normalized, which the flat-top rule now flags, may sound as meant). A
     # drum loop is often driven into clipping on purpose: that alone never leaves one out
@@ -833,20 +831,20 @@ def _kept_out(g: _Gate, r, category) -> bool:
 
 
 def _out_by_rating_or_reservation(g: _Gate, r) -> bool:
-    """Leaves out a rated Drop (or its copy, or its set's refill), a file rated Misfiled here, a
+    """Leaves out a 1 (or its copy, or its set's refill), a file rated Misfiled here, a
     file whose name reserves it to another category, and a phrase outside PHRASES (or a
     non-phrase in it)."""
     category, pins, stats, misfiled, reach = g.category, g.pins, g.stats, g.misfiled, g.reach
     _out, _out_prev = g.out, g.out_prev
-    if r.path in g.drops:
+    if r.path in g.reach.ones:
         stats["dropped"] = stats.get("dropped", 0) + 1
         _out(r, "rated_drop")
-        return True                      # rated Drop: out of every category
+        return True                      # a 1: out of every category
     _dsrc = reach.dropped(r.path, r.file_hash, r.duration_s) if pins.get(r.path) != category else None
     if _dsrc:
         stats["dropped"] = stats.get("dropped", 0) + 1
         _out(r, "rated_drop", os.path.basename(_dsrc))
-        return True                      # a copy or edition of a Drop, or in a set-wide Drop's set
+        return True                      # a copy or edition of a 1, or in a set-wide 1's set
     if g.prev_here and r.path not in g.prev_here and pins.get(r.path) != category:
         _dsrc = reach.refill_of(r.path, category)
         if _dsrc:
@@ -858,7 +856,7 @@ def _out_by_rating_or_reservation(g: _Gate, r) -> bool:
         _out_prev(r, "homed_elsewhere", _at)
         return True                      # you said it's filed right in another category
     # rated Misfiled here (itself or a sibling, by you or the detector): never back in
-    # this folder. An explicit Keep on the file itself wins over a sibling's verdict.
+    # this folder. A 4 on the file itself wins over a sibling's rating.
     if category and pins.get(r.path) != category \
             and category in misfiled.categories(r.path, file_hash=r.file_hash, dur=r.duration_s):
         stats["misfiled_out"] = stats.get("misfiled_out", 0) + 1
@@ -877,7 +875,7 @@ def _out_by_rating_or_reservation(g: _Gate, r) -> bool:
         stats["never_here"] = stats.get("never_here", 0) + 1
         _out(r, "never_here")
         return True                      # your own rule keeps it out of this category
-    # phrases live in PHRASES only, and PHRASES holds phrases only (a Keep wins; a phrase
+    # phrases live in PHRASES only, and PHRASES holds phrases only (a 4 wins; a phrase
     # rated Misfiled in PHRASES may go back to a one-shot home)
     if category and g.phrases_on and pins.get(r.path) != category and not g.is_right(r):
         _ph = _is_phrase(r) and not _kept_out(g, r, PHRASES_CATEGORY)
@@ -892,8 +890,8 @@ def _out_by_rating_or_reservation(g: _Gate, r) -> bool:
     return False
 
 
-def _homed_by_keep_or_override(g: _Gate, r) -> bool:
-    """A rated Keep or a name override decides the row's home: elsewhere it is out; here it
+def _homed_by_rating_or_override(g: _Gate, r) -> bool:
+    """A 4 or a name override decides the row's home: elsewhere it is out; here it
     passes only the wave, length, silence, many-onset and copy checks, and joins the pool."""
     cfg, category, stats = g.cfg, g.category, g.stats
     _out, _out_prev = g.out, g.out_prev
@@ -902,7 +900,7 @@ def _homed_by_keep_or_override(g: _Gate, r) -> bool:
         _ovi = _ov = None                # (a claim beats a name override)
     if g.filed.get(r.path, _ov) != _ov:
         _ovi = _ov = None                # (and so does what you said is filed right)
-    # a rated Keep pins the file to the category it was rated in (wins over overrides)
+    # a 4 pins the file to the category it was rated in (wins over overrides)
     _pin = g.pins.get(r.path)
     _home = _pin or _ov
     if _home is not None and _home != category:
@@ -913,7 +911,7 @@ def _homed_by_keep_or_override(g: _Gate, r) -> bool:
     rel = r.rel_path or (r.path or "")
     pack = pack_of(r.rel_path, r.path)
     # a name override still can't put a wave outside WAVES (a "gamelan" wavetable
-    # frame); only a Keep or your saying it's filed right there overrides that
+    # frame); only a 4 or your saying it's filed right there overrides that
     if not _pin and not g.is_right(r) and _not_here_as_wave(r, rel, category, g.wave_hashes):
         stats["wave_out"] = stats.get("wave_out", 0) + 1
         _out(r, "wave_out")
@@ -1072,7 +1070,7 @@ def _out_of_scope(g: _Gate, r, rel, pack) -> bool:
         stats["loop_folder"] = stats.get("loop_folder", 0) + 1
         _out(r, "loop_folder")
         return True
-    # length cap and bpm-named phrases (a Keep above still wins over both)
+    # length cap and bpm-named phrases (a 4 above still wins over both)
     _cap = DUR_CAP.get(category)
     if _cap and r.duration_s and r.duration_s > _cap and not g.lift_cap:
         stats["too_long"] = stats.get("too_long", 0) + 1
@@ -1308,7 +1306,7 @@ def _out_as_silent(g: _Gate, r) -> bool:
 
 
 def _not_to_pick(g: _Gate, r) -> bool:
-    """Whether r is on your list of files never to pick (NEVER_PICK) and has no Keep."""
+    """Whether r is on your list of files never to pick (NEVER_PICK) and has no 4."""
     return r.path not in (g.pins or {}) and bool(NEVER_PICK.search(r.rel_path or library_rel(r.path or "")))
 
 
@@ -1316,7 +1314,7 @@ def _copy_of_seen(g: _Gate, r, pack) -> bool:
     """A file you listed as never to pick is out here, where every file on its way into the pool passes. A
     byte copy or content twin of a row already in the pool is out; otherwise the row's
     hash and content key are marked seen (and its pack, if a nameable vendor's). A file rated
-    Keep here is never out as a copy, nor is a pick of the last build you like: two on one recording both stay."""
+    4 here is never out as a copy, nor is a pick of the last build you like: two on one recording both stay."""
     stats, seen_hash, seen_ck = g.stats, g.seen_hash, g.seen_ck
     if _not_to_pick(g, r):              # (past every gate: it would have joined the pool here)
         stats["never_pick"] = stats.get("never_pick", 0) + 1
@@ -1349,7 +1347,7 @@ def _copy_of_seen(g: _Gate, r, pack) -> bool:
 
 
 def _settle_pool(g: _Gate) -> None:
-    """Readmits held loops up to the floor, then marks the Keeps, the kit pins and the
+    """Readmits held loops up to the floor, then marks the 4s, the kit pins and the
     previous build's files (which win the spread caps and near-dup ties)."""
     category, stats, rec = g.category, g.stats, g.rec
     if g.held and len(rec) < g.floor:

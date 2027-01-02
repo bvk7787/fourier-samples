@@ -53,7 +53,7 @@ def _cross_one_note(results, skip=(), pins=None, roots=None, prev=None):
     set and C (_retune_conflicts) across categories. Each retuned category keeps one per set
     and C among its own picks (_one_note_per_c_picked), but categories are built apart, so two
     can pick two notes of one set onto one C (a SUB F#1 +6 and a SYNTH D#2 -3, both C2). The
-    note _retune_conflicts keeps stays (a Keep where it was rated, else the smallest shift in
+    note _retune_conflicts keeps stays (a 4 where it was rated, else the smallest shift in
     whole semitones, then the category's previous build's pick, then the exact shift); the
     other leaves its category, which isn't refilled (as with the copies). Only true sets
     (identity.set_key, numbers that track the pitch), only notes retuned by a name's note or a
@@ -153,7 +153,7 @@ def build_all_parallel(db_path, categories, out_dir, jobs, opts, log=print, prog
     from concurrent.futures import as_completed
     from ...db.session import session_scope, shared_with_workers
     from ...platforms import process_pool
-    from ..ratings import keep_pins
+    from ..ratings import pinned
 
     prepare_prompts(log)                # the workers then find every prompt in the cache
     with session_scope() as session:
@@ -175,7 +175,7 @@ def build_all_parallel(db_path, categories, out_dir, jobs, opts, log=print, prog
 
     # a resumed build (packs/progress.py) keeps the categories it already finished
     results = [(c, *done[c]) for c in categories if done and c in done]
-    keep_pins()                                      # (finds the files that are one sound, once for all the workers)
+    pinned()                                         # (finds the files that are one sound, once for all the workers)
     with shared_with_workers(db_path), \
             process_pool(jobs, _worker_init, (db_path, homes, support, votes, opts, texts, same_sound._KNOWN)) as ex:
         # biggest budgets first, so a long category doesn't start last (results are sorted below)
@@ -225,7 +225,7 @@ def _dup_winner(src, cats, pins=None):
     PIANO and STABS want)."""
     from ..curate_config import CATEGORY_ORDER
     if pins and pins.get(src) in cats:
-        return pins[src]                  # a Keep stays where it was rated
+        return pins[src]                  # a 4 stays where it was rated
     cats = [c for c in cats if src in _previous_picks(c)] or cats       # (and a pick where the last build had it)
     named = _named_home(src, cats)
     if named:
@@ -239,8 +239,8 @@ def _dedupe_across(out_dir, results, log=None):
     one category only (_cross_copies) and one note of a set on each C across categories
     (_cross_one_note): drop the other exported copies, their manifest entries and their
     families' counts, and record each in its category's why log. Returns files dropped."""
-    from ..ratings import keep_pins
-    pins = keep_pins()
+    from ..ratings import pinned
+    pins = pinned()
     where = defaultdict(list)
     for category, summary, entries in results:
         for e in entries or []:

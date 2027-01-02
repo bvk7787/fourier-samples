@@ -33,7 +33,7 @@ def test_tiny_cycles_in_a_wavetable_packs_kit_are_waves():
     assert not rules.is_wave("Acme/Drum Kits/Kit 01/Click 01.wav", 0.006)    # no wave folder above
 
 
-def test_long_wavetable_out_of_selection_even_as_a_keep(monkeypatch):
+def test_long_wavetable_out_of_selection_even_as_a_4(monkeypatch):
     from tests.regressions.test_curate_regressions import _emb, _pool, _row, _run_select
     rows = _pool()
     wt = _row(100, "Acme", "Qzv Table 01.wav")

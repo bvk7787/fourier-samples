@@ -98,7 +98,7 @@ def _retune_conflicts(groups, rec, roots=None):
     for ids in by.values():
         if len({n for _, n in ids}) < 2:
             continue
-        # a Keep's, else the previous build's pick (of two, the one you rated 4 or 3), else the smallest shift; a pick you
+        # a 4's, else the previous build's pick (of two, the one you rated 4 or 3), else the smallest shift; a pick you
         # like stays beside any of them
         best = min(ids, key=lambda t: (not rec[t[0]].get("pin"), _claim(rec[t[0]]), not _held(rec[t[0]]),
                                        round(abs(rec[t[0]]["retune"]), 3),
@@ -132,7 +132,7 @@ def _why_one_note(lost, rec, why):
 def _one_per_retune_target(groups, rec, why=None, roots=None):
     """Notes of one multisample set (identity.set_key) that export retunes onto the same C
     (F#2, A#2, C3, D#3 and E3 all play C3) are one sound: across a category's folders keep
-    one note per set and C: a Keep's (Keeps always stay), else the one with the smallest
+    one note per set and C: a 4's (4s always stay), else the one with the smallest
     shift in whole semitones, then the previous build's pick, then the exact shift and the
     set's pitch order. The kept note's other layers stay. Only notes the names state count
     (a measured root counts when the name states a note the root parser doesn't read,
@@ -208,7 +208,7 @@ def _one_note_per_c_checked(clusters, rec, why=None, ids=None, roots=None):
 def _rating_rank(r) -> int:
     """0 for a file you rated 3, 2 for one you rated 2 (unless it kept its place with that), 1 for the rest: what every step that has
     more files than places sorts by, ahead of the previous build's files."""
-    return 0 if r.get("level") == "good" else 2 if r.get("low") or r.get("level") == "fine" and not _stays(r) else 1
+    return 0 if r.get("level") == 3 else 2 if r.get("low") or r.get("level") == 2 and not _stays(r) else 1
 
 
 def _tie(r) -> int:
@@ -221,8 +221,8 @@ def _tie(r) -> int:
 def _held(r) -> bool:
     """A pick of the previous build that you rated 4 or 3 yourself, or agreed to keep (ratings.hold) and haven't
     rated low since: it isn't pinned (a rule can still take it out), but it never leaves to make room."""
-    return bool(r.get("incumbent") and (r.get("level") == "good" or r.get("heard") and _tie(r) < 0
-                                        or r.get("agreed") and _tie(r) <= 0 and r.get("level") != "fine"))
+    return bool(r.get("incumbent") and (r.get("level") == 3 or r.get("heard") and _tie(r) < 0
+                                        or r.get("agreed") and _tie(r) <= 0 and r.get("level") != 2))
 
 
 def _stays(r) -> bool:
@@ -232,7 +232,7 @@ def _stays(r) -> bool:
 
 
 def _claim(r) -> int:
-    """Which of two files that can't both stay goes first: 0 a Keep, 1 a pick of the last build that stays,
+    """Which of two files that can't both stay goes first: 0 a 4, 1 a pick of the last build that stays,
     2 any other. (Of the ratings only a 4 asks for a place: a 3 teaches.)"""
     return 0 if r.get("pin") is True else 1 if _stays(r) else 2
 
@@ -240,7 +240,7 @@ def _claim(r) -> int:
 def _one_per_round_robin(groups, rec):
     """Round robins of one note and velocity (identity.rr_key: names that differ only by their
     "rrN") are one sound on a sampler that plays one: across a category's folders keep one,
-    a Keep's (Keeps always stay), else one rated 3, the previous build's pick, then the lowest
+    a 4's (4s always stay), else one rated 3, the previous build's pick, then the lowest
     round robin. Returns (groups, how many left out)."""
     by = defaultdict(list)
     for g in groups:

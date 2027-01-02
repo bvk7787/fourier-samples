@@ -263,7 +263,7 @@ def test_a_loop_you_agreed_to_keep_needs_no_clap_score(monkeypatch):
                              scores={"Zorbl 2": 0.1}, **{"Zorbl 2": dict(harmonicity=0.9)})
     paths = [r.path for r in rows]
     monkeypatch.setattr(ratings, "agreed", lambda s=None: set(paths[1:5]))
-    monkeypatch.setattr(ratings, "levels", lambda s=None: {paths[3]: "fine"})
+    monkeypatch.setattr(ratings, "levels", lambda s=None: {paths[3]: 2})
     why, gate = {}, {}
     homes = {i: "DRUMLOOPS" for i in range(1, 7)}
 

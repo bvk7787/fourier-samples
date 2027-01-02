@@ -167,7 +167,7 @@ def test_the_last_builds_picks_give_up_only_the_places_acoustic_kits_are_owed(mo
     last = {d["id"] for d in taken(rec)}
     loved = taken(rec)[-1]["id"]                      # the least useful of them, but you rated it 3
     again = [dict({k: v for k, v in d.items() if k != "even"}, incumbent=d["id"] in last) for d in rec]
-    again[loved]["level"] = "good"
+    again[loved]["level"] = 3
     monkeypatch.setitem(even.KIT_ACOUSTIC_SHARE, "KICKS", 0.2)
     even.spread("KICKS", again, emb, draw, 40)
     now = {d["id"] for d in taken(again)}
@@ -247,9 +247,9 @@ def _perc(shaken_folders, folders, kept=()):
         g = d["id"] // 50
         d["path"] = f"/l/{d['vendor']}/Qzv/{names[g]} {g}/{names[g]} {d['id']}.wav"
         if d["id"] in kept:
-            d["level"] = "good"
+            d["level"] = 3
     ear = SimpleNamespace(drum=lambda row: {"perc": 0.95}, tone=lambda row: {})
-    g = SimpleNamespace(category="PERC", ear=ear, rec=list(rec), floor=0, stats={}, why={}, emb_n=emb, places=200, cfg={}, drops=())
+    g = SimpleNamespace(category="PERC", ear=ear, rec=list(rec), floor=0, stats={}, why={}, emb_n=emb, places=200, cfg={}, reach=None)
     listen.listen(g)
     groups = [[i for i, d in enumerate(g.rec) if d["id"] // 50 == k] for k in range(folders)]
     groups = [x for x in groups if x]

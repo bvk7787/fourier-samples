@@ -33,13 +33,13 @@ def has_any_tag(ableton_tags, tagset):
     return any(t in tagset for t in ableton_tags)
 
 
-def renamed_category(category, path, verdict):
+def renamed_category(category, path, pins):
     """Where a rating in a retired category now points. MALLETS was folded into ACOUSTIC
-    (acoustic tuned percussion) and SYNTH (synth mallets): a Keep on a synth or
+    (acoustic tuned percussion) and SYNTH (synth mallets): a 4 (pins) on a synth or
     drum-machine pack's patch (an FM "Marimba") follows it to SYNTH."""
     from .curate_config import ORCH_PACK_EXCLUDE, RENAMED_CATEGORIES
     new = RENAMED_CATEGORIES[category]
-    if category in ("MALLETS", "BELLS") and verdict == "keep":
+    if category in ("MALLETS", "BELLS") and pins:
         pack = pack_of(None, path or "")
         if ORCH_PACK_EXCLUDE.search(pack if pack != "?" else ""):
             return "SYNTH"

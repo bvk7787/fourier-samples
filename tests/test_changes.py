@@ -73,7 +73,7 @@ def test_a_liked_a_held_and_a_decided_sound_come_in_and_the_pick_most_like_each_
 
 def test_a_move_you_asked_for_is_misfiled_on_both_sides():
     src = f"{LIB}V/m.wav"
-    said = _said(ratings={src: dict(verdict="misfiled", category="FX", target="SUB", rated_at="2000-01-05T00:00")})
+    said = _said(ratings={src: dict(misfiled=True, category="FX", target="SUB", rated_at="2000-01-05T00:00")})
     r, got = _rec(_m(FX={"f": ["m", "n"]}, SUB={"s": ["s1"]}), _m(FX={"f": ["n"]}, SUB={"s": ["s1", "m"]}), said)
     assert [(x["category"], x["change"], x["reason"]) for x in r["rows"]] == [("FX", "out", "misfiled"), ("SUB", "in", "misfiled")] and not r["back"]
 

@@ -5,7 +5,8 @@ who wrote it (by) and a checksum (sum), and says:
 
   on    the sound: {"sound": sha256 of the library file, "size", "path": as the database spells it}
   act   rate {"stars", "category", "does", "notes"?, "scope"?}   misfiled {"category", "target"?, "notes"?, "scope"?}
-        right {"category", "notes"?}: it's filed right       pin {"verdict", "category"}       hold, release, bar, unbar, clear
+        right {"category", "notes"?}: it's filed right       hold, release, bar, unbar, clear
+        pin {"verdict", "category"}: a 4 (or 3) from before the log, in the words of then (STARS)
         again {"stars", "category", "kind"?, "notes"?}: the same sound, asked a second time without saying so. It measures how
               steady your ratings are and counts for nothing else
         undo (undoes: a line's id)                 gone: you deleted the file       now {"sound", "size", "path"}: where Fourier found the file last, moved or changed
@@ -49,7 +50,7 @@ from .state import Unreadable
 ACTS = frozenset("rate misfiled right pin hold release bar unbar clear undo gone now import kinds list again".split())
 GIVEN = frozenset("rate misfiled right pin hold release clear import".split())      # those you gave of a sound
 DOES = {4: "pin", 3: "teach", 2: "teach", 1: "drop"}        # what a new answer does, unless its line says otherwise
-WORD = {4: "keep", 3: "good", 2: "fine", 1: "drop"}
+STARS = {"keep": 4, "good": 3, "fine": 2, "drop": 1}        # what ratings were called before they were stars (today)
 SECTIONS = ("ratings", "taught", "held", "auto_misfiled")      # the store's, of those a line can import
 JUDGED = {"ratings", "taught", "right", "barred", "moved_out"}      # what an answer says of a sound: these go together
 GONE = "gone:"                      # starts the "sound" of a file nobody could read when it was rated
@@ -360,7 +361,7 @@ def replay(rows, find=lambda sound, size, path: (path, "there")) -> tuple:
     def entries(lines, dead):
         me: dict = {}
         for r in sorted((r for r in lines if r["id"] not in dead and r["act"] != "undo"), key=order):
-            _apply(me, {**r, "is": _renamed(r["act"], r["is"], r["on"]["path"])})
+            _apply(me, {**r, "is": today(r["act"], r["is"], r["on"]["path"])})
         return me
     dead, on = undone(rows), {r["id"]: place[key(r)][0] for r in said}
     lines: dict = defaultdict(list)             # each file's own, and the undos of them
@@ -384,14 +385,17 @@ def replay(rows, find=lambda sound, size, path: (path, "there")) -> tuple:
     return files, {key(r): (*place[key(r)], r["act"] == "gone") for r in said if r["id"] not in dead}
 
 
-def _renamed(act, is_, path) -> dict:
-    """What a line says, with today's name for each category that has been renamed or folded since (as ratings.load_store)."""
+def today(act, is_, path) -> dict:
+    """What a line says, in today's words: stars for the old verdicts (STARS), and today's name for each category that has been
+    renamed or folded since. ratings.load_store reads an older store by it too."""
     if act == "import":
-        return {k: _renamed(e.get("verdict"), e, path) for k, e in is_.items()}
-    pins = act in ("keep", "pin") or is_.get("does") == "pin"
-    new = {k: renamed_category(is_[k], path, "keep" if pins or k == "target" else None) for k in ("category", "target", "other")
+        return {k: today("pin" if e.get("verdict") == "keep" else "", e, path) for k, e in is_.items()}
+    pins = act == "pin" or is_.get("does") == "pin"
+    new = {k: renamed_category(is_[k], path, pins or k == "target") for k in ("category", "target", "other")
            if is_.get(k) in RENAMED_CATEGORIES}
-    return {**is_, **new} if new else is_
+    if "verdict" in is_:
+        new.update({"misfiled": True} if is_["verdict"] == "misfiled" else {"stars": STARS[is_["verdict"]]})
+    return {**{k: v for k, v in is_.items() if k != "verdict"}, **new}
 
 
 def _apply(me, r) -> None:
@@ -429,18 +433,18 @@ def _apply(me, r) -> None:
             for section in JUDGED:
                 me.pop(section, None)
         me.update({s: {**e, "n": r["n"], "hash": r["on"]["sound"][:16]} for s, e in is_.items() if s in SECTIONS})     # (older ones have Live's too)
-        if (is_.get("ratings") or {}).get("verdict") == "misfiled":
+        if (is_.get("ratings") or {}).get("misfiled"):
             moved(out=is_["ratings"]["category"])
     elif act in ("rate", "pin"):
         does = is_["does"] if act == "rate" else "pin"
         # (what only teaches doesn't say it belongs in the category it was misfiled in, so that stays)
-        drop("ratings", lambda e: does != "teach" or here(e) or e["verdict"] != "misfiled")
+        drop("ratings", lambda e: does != "teach" or here(e) or "misfiled" not in e)
         if act == "rate":
             drop("taught")
             if does != "drop":
                 me["taught"] = entry("taught", stars=is_["stars"])
         if does != "teach":
-            me["ratings"] = rating(verdict=is_.get("verdict") or WORD[is_["stars"]])
+            me["ratings"] = rating(stars=is_["stars"])
         if does == "pin":
             drop("barred")
         moved(back=cat)
@@ -448,10 +452,10 @@ def _apply(me, r) -> None:
         drop("ratings")
         drop("taught")
         drop("right", lambda e: here(e) or is_.get("target"))
-        me["ratings"] = rating(verdict="misfiled", **({"target": is_["target"]} if is_.get("target") else {}))
+        me["ratings"] = rating(misfiled=True, **({"target": is_["target"]} if is_.get("target") else {}))
         moved(out=cat, back=is_.get("target"))
     elif act == "right":
-        drop("ratings", lambda e: e["verdict"] == "misfiled" and (here(e) or e.get("target") not in (None, cat)))
+        drop("ratings", lambda e: "misfiled" in e and (here(e) or e.get("target") not in (None, cat)))
         drop("right")
         me["right"] = entry("right")
         moved(back=cat)
@@ -459,7 +463,7 @@ def _apply(me, r) -> None:
         me["held"] = {"since": when, **stored.get("held", {}), "n": r["n"], "hash": r["on"]["sound"][:16],
                       **({"notes": is_["notes"]} if is_.get("notes") else {})}
     elif act == "bar":
-        drop("ratings", lambda e: e["verdict"] not in ("drop", "misfiled"))
+        drop("ratings", lambda e: e.get("stars") in (4, 3, 2))
         me["barred"] = {"n": r["n"], "hash": r["on"]["sound"][:16]}
     elif act in ("release", "unbar"):
         drop({"release": "held", "unbar": "barred"}[act])

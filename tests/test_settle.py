@@ -14,7 +14,7 @@ from test_cloud_only import _cloud, _kicks
 
 class Kicks:
     """Builds of KICKS over 300 made-up files. The gate is stubbed: `said` is what you've rated
-    ("keep", "good", "fine" or "drop"), `gone` the files no longer there or barred by a rule."""
+    (4, 3, 2 or 1), `gone` the files no longer there or barred by a rule."""
 
     def __init__(self, mp, tmp_path):
         self.paths, _ = _kicks(mp, tmp_path, n=300)
@@ -27,10 +27,10 @@ class Kicks:
         def marked(*a, **k):
             rec, fm, stats = pool(*a, **k)
             was, say = set().union(set(), *sticky._previous_families("KICKS").values()), self.said.get
-            return [dict(r, incumbent=r["path"] in was, pin=say(r["path"]) == "keep", low=say(r["path"]) == "fine",
-                         level=say(r["path"]) if say(r["path"]) in ("good", "fine") and not self.teach else None,
-                         lean={"good": 1, "fine": -1}.get(say(r["path"])) if self.teach else None, heard=say(r["path"]) is not None)
-                    for r in rec if r["path"] not in self.gone and say(r["path"]) != "drop"], fm, stats
+            return [dict(r, incumbent=r["path"] in was, pin=say(r["path"]) == 4, low=say(r["path"]) == 2,
+                         level=say(r["path"]) if say(r["path"]) in (3, 2) and not self.teach else None,
+                         lean={3: 1, 2: -1}.get(say(r["path"])) if self.teach else None, heard=say(r["path"]) is not None)
+                    for r in rec if r["path"] not in self.gone and say(r["path"]) != 1], fm, stats
         mp.setattr(category, "_select_records", marked)
 
     def build(self, prev=(), budget=90, moves=None, filled=90, was=None, overrides=None):
@@ -74,11 +74,11 @@ def test_a_rebuild_with_nothing_new_changes_nothing(kicks):
 def test_ratings_change_only_what_you_rated_and_the_places_they_need(kicks):
     first = kicks.build()
     picks, others = sorted(folders(first)), sorted(set(kicks.paths) - set(folders(first)))
-    kicks.said = {**dict.fromkeys(picks[:3], "drop"), **dict.fromkeys(picks[3:5], "fine"), **dict.fromkeys(others[:9], "keep")}
+    kicks.said = {**dict.fromkeys(picks[:3], 1), **dict.fromkeys(picks[3:5], 2), **dict.fromkeys(others[:9], 4)}
     second = kicks.build(first)
     left, came = change(first, second)
     assert set(picks[:5]) <= left and set(others[:9]) <= came and len(left) == len(came) == 9       # four more give a 4 their places
-    kicks.said = {k: v for k, v in kicks.said.items() if v == "drop"}
+    kicks.said = {k: v for k, v in kicks.said.items() if v == 1}
     assert change(second, kicks.build(second)) == (set(), set())
 
 
@@ -96,7 +96,7 @@ def test_one_new_file_comes_in_for_one_that_left(kicks):
 def test_a_new_3_takes_an_open_place_and_nobody_elses(kicks):
     first = kicks.build()
     others = sorted(set(kicks.paths) - set(folders(first)))
-    kicks.said = dict.fromkeys(others[:10], "good")
+    kicks.said = dict.fromkeys(others[:10], 3)
     assert change(first, kicks.build(first)) == (set(), set())
     kicks.gone = set(sorted(folders(first))[:3])
     left, came = change(first, kicks.build(first))
@@ -110,7 +110,7 @@ def test_a_4_never_takes_the_place_of_a_3(kicks, n):
     others = sorted(set(kicks.paths) - set(folders(first)))
     for folder in sorted(set(folders(first).values())):
         threes = {s for s, f in folders(first).items() if f == folder}
-        kicks.said = {**dict.fromkeys(threes, "good"), **dict.fromkeys(others[:n], "keep")}
+        kicks.said = {**dict.fromkeys(threes, 3), **dict.fromkeys(others[:n], 4)}
         left, came = change(first, kicks.build(first))
         assert came == set(others[:n]) and len(left) == n and not left & threes
 
@@ -119,7 +119,7 @@ def test_a_4_never_takes_the_place_of_a_3(kicks, n):
 def test_a_category_of_nothing_but_3s_grows_for_a_4(kicks):
     first = kicks.build()
     others = sorted(set(kicks.paths) - set(folders(first)))
-    kicks.said = {**dict.fromkeys(folders(first), "good"), **dict.fromkeys(others[:2], "keep")}
+    kicks.said = {**dict.fromkeys(folders(first), 3), **dict.fromkeys(others[:2], 4)}
     second = kicks.build(first)
     assert change(first, second) == (set(), set(others[:2]))
     assert change(second, kicks.build(second)) == (set(), set())
@@ -170,7 +170,7 @@ def test_a_build_from_before_filled_was_saved_says_how_full_it_was(kicks):
 def test_a_2_stays_when_nothing_can_take_its_place(kicks):
     first = kicks.build()
     low = sorted(folders(first))[0]
-    kicks.said, kicks.gone = {low: "fine"}, set(kicks.paths) - set(folders(first))
+    kicks.said, kicks.gone = {low: 2}, set(kicks.paths) - set(folders(first))
     assert change(first, kicks.build(first)) == (set(), set())
     kicks.gone = set(sorted(kicks.gone)[60:])     # some that can
     left, came = change(first, kicks.build(first))
@@ -180,7 +180,7 @@ def test_a_2_stays_when_nothing_can_take_its_place(kicks):
 def test_a_2_goes_last_whichever_kind_of_rating_and_wherever_its_place_is(kicks):
     first = kicks.build()
     low = set(sorted(folders(first))[:4])
-    kicks.teach, kicks.said = True, dict.fromkeys(low, "fine")          # (a 2 that only teaches, as the listening apps give)
+    kicks.teach, kicks.said = True, dict.fromkeys(low, 2)          # (a 2 that only teaches, as the listening apps give)
     left, came = change(first, kicks.build(first))
     assert left == low and len(came) == 4
     kicks.gone = set(kicks.paths) - set(folders(first)) - came | set(sorted(came)[:3])
@@ -239,20 +239,20 @@ def test_a_copy_that_came_back_corrects_the_why_log(monkeypatch):
     assert sorted(b.clusters[0]["_pick"]) == [0, 3] and b.why == {"copy": {}, "over_budget": {}} and b.stats == {"copy": 0}
 
 
-def test_a_pick_stays_over_a_better_copy_and_one_you_like_stays_beside_a_keep(monkeypatch):
+def test_a_pick_stays_over_a_better_copy_and_one_you_like_stays_beside_a_4(monkeypatch):
     monkeypatch.setattr(copies, "_copy_measure", lambda p: (9.0 if "long" in p else 1.0, 16))
     pick, long = dict(id=1, path="/l/a.wav", incumbent=True), dict(id=2, path="/l/long.wav")
     assert copies._copy_keepers([0, 1], [pick, long]) == {0}
     assert copies._copy_keepers([0, 1], [dict(pick, incumbent=False), long]) == {1}
-    assert copies._copy_keepers([0, 1], [pick, dict(long, level="good", heard=True)]) == {0}         # (a 3 asks for no place)
+    assert copies._copy_keepers([0, 1], [pick, dict(long, level=3, heard=True)]) == {0}         # (a 3 asks for no place)
     assert copies._copy_keepers([0, 1], [pick, dict(long, pin=True)]) == {1}
-    assert copies._copy_keepers([0, 1], [dict(pick, level="good", heard=True), dict(long, pin=True)]) == {0, 1}
+    assert copies._copy_keepers([0, 1], [dict(pick, level=3, heard=True), dict(long, pin=True)]) == {0, 1}
 
 
 def test_only_what_you_rated_since_the_last_build_is_news(monkeypatch, tmp_path):
-    rated = lambda v, day: dict(verdict=v, category="KICKS", rated_at=f"2026-01-{day}T10:00:00+00:00")       # noqa: E731
+    rated = lambda v, day: dict(stars=v, category="KICKS", rated_at=f"2026-01-{day}T10:00:00+00:00")       # noqa: E731
     store = str(tmp_path / "ratings.json")
-    save_store({"ratings": {"/l/old.wav": rated("fine", "01"), "/l/new.wav": rated("good", "03"), "/l/low.wav": rated("fine", "03"),
+    save_store({"ratings": {"/l/old.wav": rated(2, "01"), "/l/new.wav": rated(3, "03"), "/l/low.wav": rated(2, "03"),
                                     "/l/kind.wav": rated("misfiled", "03")},
                         "taught": {"/l/taught.wav": dict(stars=2, category="KICKS", rated_at="2026-01-03T10:00:00+00:00")}}, store)
     doc = {"generated": "2026-01-04T00:00:00Z", "categories": {"KICKS": {"began": "2026-01-02T00:00:00Z", "entries": []}}}
@@ -266,7 +266,7 @@ def test_only_what_you_rated_since_the_last_build_is_news(monkeypatch, tmp_path)
 
 def test_an_answer_the_last_build_didnt_know_is_news_whenever_you_gave_it(monkeypatch, tmp_path):
     """The answer log numbers its lines, and one can come in after a build with an earlier time on it."""
-    fine = lambda n, day: dict(verdict="fine", category="KICKS", n=n, rated_at=f"2026-01-{day}T10:00:00+00:00")       # noqa: E731
+    fine = lambda n, day: dict(stars=2, category="KICKS", n=n, rated_at=f"2026-01-{day}T10:00:00+00:00")       # noqa: E731
     store = str(tmp_path / "ratings.json")
     save_store({"ratings": {"/l/known.wav": fine(7, "03"), "/l/late.wav": fine(8, "01")}}, store)
     doc = {"categories": {"KICKS": {"began": "2026-01-02T00:00:00Z", "knew": 7, "entries": []}}}
@@ -278,7 +278,7 @@ def test_an_answer_the_last_build_didnt_know_is_news_whenever_you_gave_it(monkey
 
 
 def test_a_2_since_the_last_build_has_to_win_its_place_again():
-    assert notes._stays(dict(incumbent=True, lean=-1)) and not notes._stays(dict(incumbent=True, lean=-1, low=True)) and not notes._stays(dict(level="good"))
+    assert notes._stays(dict(incumbent=True, lean=-1)) and not notes._stays(dict(incumbent=True, lean=-1, low=True)) and not notes._stays(dict(level=3))
 
 
 def test_a_share_rule_touches_an_old_pick_only_in_a_sweep(monkeypatch):
@@ -308,9 +308,9 @@ def test_a_repicked_category_is_refoldered(kicks, monkeypatch):
 
 
 def test_a_pick_you_like_is_never_the_copy_the_note_or_the_take_that_goes():
-    """Beside a new Keep it repeats, a pick you rated 3 stays: in the pool, on its C and as a round robin."""
+    """Beside a new 4 it repeats, a pick you rated 3 stays: in the pool, on its C and as a round robin."""
     v = np.ones((2, 4), dtype=np.float32) / 2
-    three = dict(id=1, row=0, path="/l/Zorbl C2.wav", qual=0.5, incumbent=True, level="good")
+    three = dict(id=1, row=0, path="/l/Zorbl C2.wav", qual=0.5, incumbent=True, level=3)
     keep = dict(id=2, row=1, path="/l/Zorbl D2.wav", qual=0.5, pin=True)
     assert len(copies._prune_near_dups([three, keep], v, 0.9)[0]) == 2
     assert [d["id"] for d in copies._prune_near_dups([dict(three, level=None), keep], v, 0.9)[0]] == [2]
@@ -319,7 +319,7 @@ def test_a_pick_you_like_is_never_the_copy_the_note_or_the_take_that_goes():
     assert notes._one_per_round_robin([[0, 1]], [dict(takes[0], level=None), takes[1]])[1] == 1
 
 
-def test_a_pick_you_like_is_no_twin_of_a_keep(monkeypatch):
+def test_a_pick_you_like_is_no_twin_of_a_4(monkeypatch):
     from fourier.packs.curate import gate
     g = gate._Gate(*[None] * 5, "SNARES", *[None] * 10)
     g.pins, g.stats, g.seen_hash, g.seen_ck, g.fm, g.unpicked = {"/l/b/Zorbl.wav": "SNARES"}, dict(twins=0), gate._Seen(), set(), set(), []
@@ -362,8 +362,8 @@ def test_a_4_whose_bands_folders_are_full_takes_a_place_there(monkeypatch):
         for _ in range(4 if f == 0 else 2):
             was[f"/l/{len(rec):02}.wav"] = (f"folder-{f}", f"band{f}")
             rec.append(dict(id=len(rec), row=len(rec), path=f"/l/{len(rec):02}.wav", band=f"band{f}", clip=0, incumbent=True))
-    rec[0]["level"] = "good"
-    keep, lost = len(rec), len(rec) - 1                         # (the steps before gave the Keep the last pick's place)
+    rec[0]["level"] = 3
+    keep, lost = len(rec), len(rec) - 1                         # (the steps before gave the 4 the last pick's place)
     rec.append(dict(id=keep, row=keep, path="/l/keep.wav", band="band0", clip=0, pin=True))
     monkeypatch.setattr(settle, "_previous_folders", lambda c: was)
     monkeypatch.setattr(settle, "_copies_within", lambda *a, **k: [])
