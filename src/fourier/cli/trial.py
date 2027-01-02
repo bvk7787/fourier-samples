@@ -31,6 +31,7 @@ from typing import NoReturn
 import click
 
 from .. import demo, places
+from ..guards import REVIEW_DIR
 from ..paths import fourier_home
 from ..places import library_rel
 from ._app import config_args, console, main, read_only_config, stop_note
@@ -84,8 +85,7 @@ def trial(ctx, words, sets, overlay, jobs, no_scan):
     _whole(master)
     doc, overlay_was = _config(ctx)
     new = _with(doc, sets)
-    if overlay and not overlay_was:
-        _stop("your config names no overlay for --overlay to stand in for. Put an overlay line in it first")
+    _has_files(sets, overlay, _config_path(ctx), overlay_was)
     overlay_now = overlay or overlay_was
     without = _without(ctx, doc, sets, overlay_now)
     stop_note(f"Nothing of yours changed. The unfinished trial is in {at}.")
@@ -230,6 +230,8 @@ def _files(home: Path, master: Path) -> dict:
     found = {}
     for top in (*(home / n for n in STATE), master):
         for p in [top] if top.is_file() else [Path(d, n) for d, _dirs, names in os.walk(top, followlinks=True) for n in names]:
+            if top == master and p.relative_to(top).parts[0].startswith(REVIEW_DIR):        # (`fourier review queue` makes it)
+                continue
             st = p.stat()
             # (Live puts an .asd beside a sound it has looked at, and reading the database leaves an empty -wal)
             if p.name != ".DS_Store" and p.suffix.lower() != ".asd" and (st.st_size or p.name != "library.db-wal"):
@@ -312,6 +314,14 @@ def _copy_home(src: Path, dst: Path) -> None:
 
 
 # ---- the settings --------------------------------------------------------------------------------------------------
+def _has_files(sets, overlay, config, overlay_was) -> None:
+    """Stops when there's no file for an accept to put these settings in."""
+    if sets and not config:
+        _stop("--set goes in your fourier.toml, and there is none yet. Write one first: the README shows it")
+    if overlay and not overlay_was:
+        _stop("--overlay stands in for your overlay, and your config names none. Put an overlay line in your fourier.toml first")
+
+
 def _config_path(ctx) -> str | None:
     from ..layers import find_config
     path = find_config(config_args(ctx))
@@ -470,11 +480,39 @@ def _heard(store, same, build) -> tuple:
     return Said({**one, "held": {f: e for p, e in (store.get("held") or {}).items() for f in same.get(p, [p])}}), wrong
 
 
-def _lost(old, new, store, same, reasons) -> list:
-    """The likes that left a category, a line each: what you rated 4 or 3, moved there or hold. reasons: {(category, path in the library): evidence}."""
+def _ratings(rows) -> tuple[dict, dict, dict]:
+    """What these lines of an answer log say of the library as this process's home knows it: (the ratings, same_sound's copies of the
+    sounds in them, {a path you rated or a build had: where that file is now}). The trial's home may have seen a file move that yours hasn't."""
+    from ..db import session
+    from ..packs import answers, same_sound
+    files = answers.Files()
+    try:
+        store = answers.make(rows, files)[0]
+        at = answers.replay([r for r in rows if r["act"] != "again"], files.find)[1]
+    finally:
+        files.close()
+    try:
+        same = same_sound.copies({p for k in ("ratings", "taught", "held", "moved_out") for p in store.get(k) or {}})
+    finally:
+        session.get_engine().dispose()
+    return store, same, {path: file for (_sound, path), (file, *_how) in at.items() if file != path}
+
+
+def _followed(old, new, moved) -> dict:
+    """The old build with each pick's file where it is now: as the answer log follows it, or as the new build has the same audio under another path."""
+    was, now = ({e["src"]: e.get("out_md5") for m in d["categories"].values() for e in m["entries"]} for d in (old, new))
+    came = {md5: src for src, md5 in now.items() if md5 and src not in was}
+    to = {**{src: came[md5] for src, md5 in was.items() if src not in now and md5 in came}, **moved}
+    return {"categories": {c: {"entries": [{**e, "src": to.get(e["src"], e["src"]), "had": e["src"]} for e in m["entries"]]} for c, m in old["categories"].items()}}
+
+
+def _lost(old, new, store, same, moved, reasons) -> list:
+    """The likes that left a category, a line each: what you rated 4 or 3, moved there or hold (_ratings). reasons: {(category, path in the
+    library): evidence}."""
+    old = _followed(old, new, moved)
     (said, wrong), now, out = _heard(store, same, old), _where(new, same), []
     for c, m in old["categories"].items():
-        for src in (e["src"] for e in m["entries"]):
+        for src, had in ((e["src"], e["had"]) for e in m["entries"]):
             stars, r, at = said.stars(src), said.ratings.get(src) or {}, now.get(src, set())
             if c in at or c in wrong[src] and at or r.get("target") in at or stars and stars[0] <= 2:
                 continue
@@ -482,7 +520,7 @@ def _lost(old, new, store, same, reasons) -> list:
                 else "you hold it" if src in said.held and not r else None
             if likes:
                 rel = library_rel(src)
-                why = f"now in {', '.join(sorted(at))}" if at else reasons.get((c, rel), "no reason recorded")
+                why = f"now in {', '.join(sorted(at))}" if at else reasons.get((c, library_rel(had)), "no reason recorded")
                 out.append(f"{c}: {rel}: " + (why if why.startswith("you ") else f"{likes}; {why}"))
     return sorted(out)
 
@@ -556,14 +594,12 @@ def _listed(title, lines, none, most=None) -> list:
 
 def _report(name, at: Path, base, effects) -> tuple[str, str, list]:
     """(the report for the terminal, the whole one, the likes lost from your master). In the trial's home (_in_home)."""
-    from ..packs import answers, same_sound
+    from ..packs import answers
     from ..packs.builddiff import archived
-    from ..packs.ratings import load_store
     from ..packs.releases import manifest_counts
     new, old = _manifest(at / "master"), _manifest(at / "before.json")
     unused = answers.unused(*answers.catch_up()) if answers.on() else []
-    store = load_store()
-    same = same_sound.copies({p for k in ("ratings", "taught", "held", "moved_out") for p in store.get(k) or {}})
+    store, same, moved = _ratings(answers.check() if answers.on() else [])
     missing, waiting = _unused(new, store, same, lambda src: _why(at, src))
     unused += missing
     against = [("your master", old, at / "before.json", at / "changes.tsv")]
@@ -583,7 +619,7 @@ def _report(name, at: Path, base, effects) -> tuple[str, str, list]:
     for n, (what, was, path, tsv) in enumerate(against):
         rows, page = _compared(at, path, tsv)
         reasons = {(r["category"], r["path"]): r["evidence"] for r in rows if r["change"] == "out"}
-        lost = _lost(was, new, store, same, reasons)
+        lost = _lost(was, new, store, same, moved, reasons)
         lost_now = lost_now if n else lost
         none = "None. Every sound you rated 4 or 3, moved or hold is where it was."
         for out, most in ((short, 20), (whole, None)):

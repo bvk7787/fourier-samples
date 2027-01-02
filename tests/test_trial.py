@@ -38,7 +38,7 @@ def heard(monkeypatch):
         same = dict.fromkeys([LIB + n for n in copies], {LIB + n for n in copies})
         monkeypatch.setattr(same_sound, "copies", lambda paths: {p: fs for p, fs in same.items() if fs & set(paths)})
         monkeypatch.setattr(sticky, "_previous_places", dict)
-        return (lambda old, new, reasons=(): T._lost(old, new, store, same, dict(reasons))), (lambda new: T._unused(new, store, same, lambda src: "too long"))
+        return (lambda old, new, reasons=(), moved=(): T._lost(old, new, store, same, {LIB + a: LIB + b for a, b in dict(moved).items()}, dict(reasons))), (lambda new: T._unused(new, store, same, lambda src: "too long"))
     return make
 
 
@@ -57,6 +57,17 @@ def test_a_like_that_changed_category_is_lost_unless_you_moved_it(heard):
     assert lost(_build(TOMS=["b"]), _build()) == ["TOMS: b: you moved it to TOMS (2026-01-01); no reason recorded"]
     lost, _ = heard([("a", "keep", "TOMS", 2)], moved_out=[("a", "KICKS")])      # (you moved it, and rated it since)
     assert lost(_build(KICKS=["a"]), _build(TOMS=["a"])) == []
+
+
+def test_a_like_is_followed_to_where_its_file_is_now(heard):
+    lost, _ = heard([("new/a", "keep", "KICKS", 1)], copies=["new/a", "b"])
+    old = _build(KICKS=["a"])
+    assert lost(old, _build(KICKS=["new/a"]), moved={"a": "new/a"}) == [] and lost(old, _build(KICKS=["b"]), moved={"a": "new/a"}) == []
+    assert lost(old, _build(KICKS=[]), {("KICKS", "a"): "gone"}, {"a": "new/a"}) == ["KICKS: new/a: you rated it 4 (2026-01-01); gone"]
+    lost, _ = heard([("a", "keep", "KICKS", 1)])                                # (the build has seen it move, and the log hasn't)
+    came = _build(KICKS=["new/a"])
+    came["categories"]["KICKS"]["entries"][0]["out_md5"] = "a"
+    assert lost(old, came) == []
 
 
 def test_files_with_the_same_audio_are_one_sound_and_the_last_answer_counts(heard):

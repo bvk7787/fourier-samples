@@ -16,6 +16,7 @@ from fourier import homelock, journal
 from fourier.cli import accept as A
 from fourier.cli import main
 from fourier.cli import trial as T
+from fourier.guards import REVIEW_INDEX
 from fourier.packs import answers, why_log
 
 pytestmark = pytest.mark.filterwarnings("ignore:This process .* is multi-threaded:DeprecationWarning")       # (_fourier forks)
@@ -49,7 +50,7 @@ def _database(p: Path, lib: Path, rows, mark) -> None:
     S.init_db(p)
     with S.session_scope() as s:
         for n in rows:
-            s.add(Sample(path=str(lib / n), rel_path=n, filename=n, file_size_bytes=1, file_hash=n, quick_hash=n, modified_at=0, duration_s=1.0))
+            s.add(Sample(path=str(lib / n), rel_path=n, filename=os.path.basename(n), file_size_bytes=len(os.path.basename(n)), file_hash=n, quick_hash=n, modified_at=0, duration_s=1.0))
     S._engine.dispose()
     S._engine = S._SessionLocal = None
     db = sqlite3.connect(p)
@@ -64,7 +65,7 @@ def _rate(name, stars) -> None:
     try:
         answers.add("rate", files.subject(name), {"stars": stars, "category": "KICKS"})
     finally:
-        files._db.close()
+        files.close()
 
 
 @pytest.fixture
@@ -121,9 +122,18 @@ def made(tmp_path, monkeypatch):
     return tmp_path
 
 
+def _rebase(made) -> None:
+    """The trial as if it had started from the home as it is now."""
+    home, at = made / "home", made / "home-trials/t"
+    base = json.loads((at / "base.json").read_text())
+    base["files"] = T._files(home, made / "M")
+    base["sha256"] |= {str(p): T._sha(p) for p in (home / "library.db", home / "library.db-wal") if p.exists()}
+    _put(at / "base.json", json.dumps(base))
+
+
 def _killed_scan(made) -> None:
     """A process that died leaves what it committed in library.db-wal only. The trial starts from both files."""
-    home, at = made / "home", made / "home-trials/t"
+    home = made / "home"
     pid = os.fork()
     if not pid:
         db = sqlite3.connect(home / "library.db")
@@ -132,10 +142,7 @@ def _killed_scan(made) -> None:
         db.commit()
         os._exit(0)
     os.waitpid(pid, 0)
-    base = json.loads((at / "base.json").read_text())
-    base["files"] = T._files(home, made / "M")
-    base["sha256"] |= {str(home / n): T._sha(home / n) for n in ("library.db", "library.db-wal")}
-    _put(at / "base.json", json.dumps(base))
+    _rebase(made)
 
 
 def _look(top: Path, times=True) -> dict:
@@ -212,9 +219,18 @@ def test_accept_puts_every_part_in_place_and_undo_brings_every_byte_back(made):
     assert str(made / "home/builds/2.changes.csv") in after["M/CHANGELOG.md"][0].decode()
     assert before["home/answers/log.jsonl"] == _look(made)["home/answers/log.jsonl"]
     assert "is back" in _ok("trial", "undo") and _look(made) == before and not any((made / "home/accepts").iterdir())
-    assert _fourier("trial", "undo")[0] == 1                        # one undo
+    assert "there's no accept to undo" in _fourier("trial", "undo")[1]       # one undo
     _ok("trial", "accept", "t")                                     # and the trial can be accepted again
     assert _look(made, times=False) == after
+    _refused(made, "trial", "accept", "t", why="is in place already")
+
+
+def test_settings_without_a_file_to_go_in_are_refused(made):
+    at = made / "home-trials/t/base.json"
+    base = json.loads(at.read_text())
+    for gone, why in (("overlay", "your config names none"), ("config", "there is none yet")):
+        _put(at, json.dumps({**base, gone: None}))
+        _refused(made, "trial", "accept", "t", why=why)
 
 
 @pytest.mark.acceptance("A43")
@@ -340,16 +356,25 @@ def test_listening_in_live_stops_neither_an_accept_nor_an_undo(made):
     _put(made / "M/KICKS/f/same.wav.asd", "Live's")
     _ok("trial", "accept", "t")
     _put(made / "M/KICKS/f/new.wav.asd", "Live's")
+    _put(made / "M/_REVIEW" / REVIEW_INDEX, '{"items": {}}')                       # (`fourier review queue`)
     _put(made / "home/models/sealed.npz", "a model")                # (nor does sealing a model: no build reads one)
+    _put(made / "M/_REVIEW/notes.txt", "mine")
+    _refused(made, "trial", "undo", why="Move it out of the master")
+    (made / "M/_REVIEW/notes.txt").unlink()
     _ok("trial", "undo")
     assert (made / "home/models/sealed.npz").exists() and not (made / "M/KICKS/f/new.wav").exists()
 
 
 def test_answers_given_after_the_trial_are_kept_by_accept_and_undo(made):
     _rate("both.wav", 2)
+    files = answers.Files()
+    on = files.subject("same.wav")
+    files.close()
+    answers._append([answers._line("now", on, on, by="fourier")])    # (a line of Fourier's own is no answer)
     assert "Your next build uses the 1 answer given since" in _ok("trial", "accept", "t")
     _rate("new.wav", 4)
-    _ok("trial", "undo")
+    said = _ok("trial", "undo")
+    assert "only the trial had them" in said and "- KICKS: new.wav: you rated it 4" in said
     stars = {r["on"]["path"].split("/")[-1]: r["is"]["stars"] for r in answers.check() if r["act"] == "rate"}
     assert stars == {"same.wav": 3, "both.wav": 2, "new.wav": 4}
 
@@ -357,6 +382,50 @@ def test_answers_given_after_the_trial_are_kept_by_accept_and_undo(made):
 def test_a_trial_that_loses_a_like_is_refused_by_the_answers_as_they_are_now(made):
     _rate("old.wav", 3)
     _refused(made, "trial", "accept", "t", why="it loses 1 sound you rated 4 or 3")
+
+
+def test_a_like_given_while_the_copies_are_made_counts(made, monkeypatch):
+    staged, was = A._staged, _look(made)
+
+    def slowly(*a):
+        _rate("old.wav", 3)
+        return staged(*a)
+    monkeypatch.setattr(A, "_staged", slowly)
+    code, said, _n = _fourier("trial", "accept", "t")
+    assert code == 1 and "it loses 1 sound" in said and "Run the trial again under another name" in said
+    now = _look(made)
+    assert now.pop("home/answers/log.jsonl") != was.pop("home/answers/log.jsonl") and now == was
+
+
+def test_a_like_given_as_it_goes_in_is_named(made, monkeypatch):
+    finish = A._finish
+
+    def then():
+        _rate("old.wav", 3)
+        finish()
+    monkeypatch.setattr(A, "_finish", then)
+    said = _ok("trial", "accept", "t")
+    assert "is in place" in said and "this version doesn't have them" in said and "- KICKS: old.wav: you rated it 3" in said
+
+
+@pytest.mark.parametrize("has_it", [True, False])
+def test_a_liked_sound_whose_file_moved_is_still_that_sound(made, has_it):
+    """Moved in the library, and only the trial's database has seen it: the trial keeps it, or it loses a like."""
+    (made / "lib/sub").mkdir()
+    os.rename(made / "lib/same.wav", made / "lib/sub/same.wav")
+    at = made / "home-trials/t"
+    db = sqlite3.connect(at / "home/library.db")
+    db.execute("UPDATE samples SET path = ?, rel_path = 'sub/same.wav' WHERE filename = 'same.wav'", (str(made / "lib/sub/same.wav"),))
+    db.commit()
+    db.close()
+    m = json.loads((at / "master/manifest.json").read_text())
+    kicks = m["categories"]["KICKS"]
+    kicks["entries"] = [{**e, "src": e["src"].replace("/lib/same", "/lib/sub/same"), "out_md5": "another"} for e in kicks["entries"] if has_it or "same" not in e["src"]]
+    _put(at / "master/manifest.json", json.dumps(m))
+    if has_it:
+        assert "is in place" in _ok("trial", "accept", "t")
+    else:
+        _refused(made, "trial", "accept", "t", why="- KICKS: sub/same.wav: you rated it 3")
 
 
 def test_what_changed_after_an_accept_stops_its_undo(made):

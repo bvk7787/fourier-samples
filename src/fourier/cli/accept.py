@@ -30,12 +30,12 @@ from typing import NoReturn
 
 from .. import journal, places
 from ..digest import md5_file
-from ..guards import LIVE_INFO, UnsafePath, check_master_contents, rmtree_own
+from ..guards import LIVE_INFO, UnsafePath, check_master_contents, rmtree_own, unknown_master_files
 from ..paths import fourier_home
 from ._app import hold_home
-from .trial import MARK, _clone, _files, _in_home, _lost, _manifest, _mark, _n, _save, _say, _sha, _stop, _toml, _with
+from .trial import MARK, _clone, _files, _has_files, _in_home, _lost, _manifest, _mark, _n, _ratings, _save, _say, _sha, _stop, _toml, _with
 
-NEEDS = "accept needs the answer log, so that no answer is lost: this home has none yet"
+NEEDS = "accept needs the answer log, so that no answer is lost, and this home has none yet. Rate one sound first"
 
 
 def accept(ctx, name) -> None:
@@ -46,18 +46,21 @@ def accept(ctx, name) -> None:
     hold_home(ctx, outputs=(str(master),))
     at = Path(os.path.realpath(home) + "-trials") / name
     if not (at / "report.md").exists() or not (at / MARK).exists() or (at / MARK).read_text() != _mark(name):
-        _stop(f"there's no finished trial {name}")
+        _stop(f"there's no finished trial {name}. `fourier trial {name}` makes one")
+    if (p := journal.read()) and (p["kind"], p["stage"]) == ("accept", "done") and _ours(home / "accepts" / p["id"]) and _opened(p)[1]["trial"] == name:
+        _stop(f"the trial {name} is in place already. `fourier trial undo` goes back")
     if not answers.on():
         _stop(NEEDS)
     base = json.loads((at / "base.json").read_text())
     if (base["home"], base["master"]) != (str(home), str(master)):
-        _stop(f"the trial {name} is of another home or master, {base['home']} and {base['master']}")
+        _stop(f"the trial {name} is of another home or master, {base['home']} and {base['master']}. Run one here, under another name")
+    _has_files(base["set"], base["overlay_from"], base["config"], base["overlay"])
     if link := next((p for p in [home / "accepts", *master.rglob("*")] if p.is_symlink()), None):
         _stop(f"{link} is a link, and an accept would write through it. Move it out")
-    now = _unchanged(home, master, base["files"], base["sha256"], at / "before.json", "the trial started, so this would lose that. Try it again under another name")
+    now = _unchanged(home, master, base["files"], base["sha256"], at / "before.json", "the trial started, and accepting it would lose that", "Run the trial again under another name")
+    _only_ours(master)
     if pending_swap(str(master)):
         _stop(f"the last build was cut off as it was put in place at {master}. `fourier build` finishes it")
-    answers.catch_up()
     _keeps_likes(at)
     _say(f"Copying what changes to {home / 'accepts'}...")
     d = home / "accepts" / f"{time.strftime('%Y%m%dT%H%M%S')}-{os.getpid()}"
@@ -65,16 +68,20 @@ def accept(ctx, name) -> None:
     (d / "journal.json").write_text(json.dumps({"home": str(home)}))        # (our mark, first of all: _drop)
     try:
         doc = _staged(home, master, at, base, d, name)
-        with _database_alone(home / "library.db"):
-            _still(now, home, master)
-            os.sync()
-            journal.write({"v": journal.VERSION, "id": d.name, "kind": "accept", "stage": "going"})
-            _put_files(doc, d, "new")
+        os.sync()
+        begun = False
+        while not begun:                        # (an answer given since the likes were last checked: once more)
+            heard = _keeps_likes(at)
+            with _database_alone(home / "library.db"):
+                _still(now, home, master)
+                if begun := heard == _answers_so_far(home):
+                    journal.write({"v": journal.VERSION, "id": d.name, "kind": "accept", "stage": "going"})
+                    _put_files(doc, d, "new")
     except (OSError, subprocess.CalledProcessError) as e:
         if journal.going():
             _not_finished("accept", e)
         _drop(d)
-        _stop(f"the copies couldn't be made ({str(e)[:300]}). Nothing was changed")
+        _stop(f"the copies couldn't be made ({str(e)[:300]}). Nothing was changed. Put that right, then try again")
     except BaseException:
         if not journal.going():
             _drop(d)
@@ -83,9 +90,13 @@ def accept(ctx, name) -> None:
     for old in (home / "accepts").glob("*"):                # (one undo is kept)
         if old != d:
             _drop(old)
-    given = answers.scan()[2] - 1 - base["answers"].get("answers/log.jsonl", {"lines": 0})["lines"]
-    _say(f"The trial {name} is in place at {master}. `fourier trial undo` goes back."
-         + (f" Your next build uses the {_n(given, 'answer')} given since it started." if given > 0 else ""))
+    _say(f"The trial {name} is in place at {master}. `fourier trial undo` goes back.")
+    answers.catch_up()
+    knew = {r["id"] for r in answers.scan(str(at / "home/answers/log.jsonl"))[0]}
+    if given := sum(r["id"] not in knew and r["act"] not in ("now", "kinds", "list") for r in answers.check()):
+        _say(f"Your next build uses the {_n(given, 'answer')} given since it started.")
+    if lost := _likes_lost(at):                 # (a like given after the last check, as this began)
+        _say("You rated these just now, and this version doesn't have them. The next build places a 4:\n" + _list(lost))
 
 
 def _staged(home: Path, master: Path, at: Path, base, d: Path, name) -> dict:
@@ -110,21 +121,24 @@ def _staged(home: Path, master: Path, at: Path, base, d: Path, name) -> dict:
 
 def undo(ctx) -> None:
     """Puts back what the last accept replaced, or what one that was cut off has replaced so far."""
+    from ..db.session import read_only
+    from ..packs import answers
     p = journal.read()
     if not p or p["kind"] == "undo" and p["stage"] == "done":
-        _stop("there's no accept to undo")
+        _stop("there's no accept to undo: `fourier trial accept NAME` puts a trial in place")
     d, doc = _opened(p)
     hold_home(ctx, outputs=(doc["master"],))
     if journal.read() != p:
         _stop("another command has just changed this. Run it again")
     if p["stage"] == "done":
         _unchanged(Path(doc["home"]), Path(doc["master"]), doc["after"], {f["live"]: f["new"] for f in doc["files"] if f["new"] and "/clap_index." not in f["live"]}, d / "new.json",
-                   "the accept, so going back would lose that")
+                   "the accept, and going back would lose that", f"Your last version's files are in {d / 'old'}, if you need one")
+        _only_ours(Path(doc["master"]))
     now = _files(Path(doc["home"]), Path(doc["master"]))
     if p["kind"] == "accept":
         broken = [f["live"] for i, f in enumerate(doc["files"]) if f["old"] and (not (d / "old" / str(i)).exists() or _sha(d / "old" / str(i)) != f["old"])]
         if broken or _sizes(d / "old/master") != doc["kept"]:
-            _stop(f"the copy of your last version in {d / 'old'} isn't whole ({(broken or ['its master'])[0]}), so it can't be put back")
+            _stop(f"the copy of your last version in {d / 'old'} isn't whole ({(broken or ['its master'])[0]}), so it can't be put back. Put that file right from a backup, then try again")
         if p["stage"] == "done":
             _carry_live_tags(Path(doc["master"]), d / "old/master", doc["after"])
         with _database_alone(Path(doc["home"]) / "library.db"):
@@ -132,8 +146,14 @@ def undo(ctx) -> None:
             os.sync()
             journal.write({**p, "kind": "undo", "stage": "going"})
             _put_files(doc, d, "old")
+    theirs = _manifest(d / "new.json") if p["stage"] == "done" else None
     _finish()
     _say(f"Your last version is back at {doc['master']}. The trial {doc['trial']} can be accepted again.")
+    if theirs and answers.on():
+        answers.catch_up()
+        read_only()                             # (so the database stays the file that came back)
+        if lost := _lost(theirs, _manifest(Path(doc["master"])), *_ratings(answers.check()), {}):
+            _say("You rated these, and only the trial had them. The next build places a 4:\n" + _list(lost))
 
 
 def finish(ctx) -> None:
@@ -155,7 +175,7 @@ def _not_finished(kind, e) -> NoReturn:
 def _opened(p) -> tuple[Path, dict]:
     d = fourier_home() / "accepts" / p["id"]
     if not _ours(d):
-        _stop(f"{d}, which holds the {p['kind']}'s copies, isn't there or isn't this home's")
+        _stop(f"{d}, which holds the {p['kind']}'s copies, isn't there or isn't this home's. Put it back from a backup, then try again")
     return d, json.loads((d / "journal.json").read_text())
 
 
@@ -280,7 +300,7 @@ def _sizes(top: Path) -> dict:
     return {str(p.relative_to(top)): [(st := p.stat()).st_size, st.st_mtime_ns] for p in sorted(top.rglob("*")) if p.is_file() and LIVE_INFO not in p.parts}
 
 
-def _unchanged(home: Path, master: Path, was: dict, sums: dict, manifest: Path, since) -> dict:
+def _unchanged(home: Path, master: Path, was: dict, sums: dict, manifest: Path, since, then) -> dict:
     """Stops when a state file, a setting or a sound isn't what it was: was has their sizes and times, sums the checksums of all but the
     sounds, which the manifest has. A new time alone is no change. Live's sidecars are carried over instead."""
     now = _files(home, master)
@@ -293,8 +313,14 @@ def _unchanged(home: Path, master: Path, was: dict, sums: dict, manifest: Path, 
     changed = [p for p in now.keys() | was.keys() if now.get(p) != was.get(p) and LIVE_INFO not in p and not same(p)]
     changed += [p for p in sums.keys() - was.keys() if not os.path.exists(p) or _sha(p) != sums[p]]       # (your settings)
     if changed:
-        _stop(f"{min(changed)} has changed since {since}. Nothing was changed")
+        _stop(f"{min(changed)} has changed since {since}. Nothing was changed. {then}")
     return now
+
+
+def _only_ours(master: Path) -> None:
+    """Stops when the master holds a file of yours: the step that replaces it would stop on that half way."""
+    if yours := unknown_master_files(master):
+        _stop(f"{master / yours[0]} isn't Fourier's, and this would delete it. Nothing was changed. Move it out of the master, then try again")
 
 
 def _still(was: dict, home: Path, master: Path) -> None:
@@ -304,18 +330,32 @@ def _still(was: dict, home: Path, master: Path) -> None:
         _stop(f"{min(changed)} changed while it was being copied. Nothing was changed: try again")
 
 
-def _keeps_likes(at: Path) -> None:
-    """Stops a trial that loses a like, by your answers as they are now."""
-    from ..db import session
-    from ..packs import same_sound
-    from ..packs.ratings import load_store
-    store = load_store()
+def _answers_so_far(home: Path) -> list:
+    """How long the answer log and the apps' own are: both only ever grow."""
+    return [p.stat().st_size if p.exists() else 0 for p in (home / "annotations/log.jsonl", home / "answers/log.jsonl")]
+
+
+def _keeps_likes(at: Path) -> list:
+    """Stops a trial that loses a like, by your answers as they are now. Returns how far those went (_answers_so_far)."""
+    from ..packs import answers
+    apps = _answers_so_far(fourier_home())[0]
+    answers.catch_up()
+    heard = [apps, _answers_so_far(fourier_home())[1]]
+    if lost := _likes_lost(at):
+        _stop(f"it loses {_n(len(lost), 'sound')} you rated 4 or 3, moved or hold, and those never leave. Nothing was changed. Run the trial again "
+              f"under another name, and it starts from your answers as they are now:\n{_list(lost)}")
+    return heard
+
+
+def _likes_lost(at: Path) -> list:
+    from ..packs import answers
+    rows = answers.check()                      # (your log, read against the library as the trial knows it)
     with _in_home(at):
-        same = same_sound.copies({p for k in ("ratings", "taught", "held", "moved_out") for p in store.get(k) or {}})
-        lost = _lost(_manifest(at / "before.json"), _manifest(at / "master"), store, same, {})
-        session.get_engine().dispose()
-    if lost:
-        _stop(f"it loses {_n(len(lost), 'sound')} you rated 4 or 3, moved or hold, and those never leave:\n" + "\n".join(f"- {x}" for x in lost[:10]))
+        return _lost(_manifest(at / "before.json"), _manifest(at / "master"), *_ratings(rows), {})
+
+
+def _list(lines) -> str:
+    return "\n".join([*(f"- {x}" for x in lines[:10]), *([f"- and {len(lines) - 10:,} more"] if len(lines) > 10 else [])])
 
 
 def _carry_live_tags(master: Path, into: Path, was: dict) -> None:
