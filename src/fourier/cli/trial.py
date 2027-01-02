@@ -514,7 +514,7 @@ def _followed(old, new, moved) -> dict:
 
 def _lost(old, new, store, same, moved, reasons) -> list:
     """The likes that left a category, a line each: what you rated 4 or 3, moved there or hold (_ratings). reasons: {(category, path in the
-    library): evidence}."""
+    library): evidence}, or None where nobody asks why."""
     old = _followed(old, new, moved)
     (said, wrong), now, out = _heard(store, same, old), _where(new, same), []
     for c, m in old["categories"].items():
@@ -526,8 +526,8 @@ def _lost(old, new, store, same, moved, reasons) -> list:
                 else "you hold it" if src in said.held and not r else None
             if likes:
                 rel = library_rel(src)
-                why = f"now in {', '.join(sorted(at))}" if at else reasons.get((c, library_rel(had)), "no reason recorded")
-                out.append(f"{c}: {rel}: " + (why if why.startswith("you ") else f"{likes}; {why}"))
+                why = f"now in {', '.join(sorted(at))}" if at else reasons.get((c, library_rel(had)), "no reason recorded") if reasons is not None else ""
+                out.append(f"{c}: {rel}: " + (why if why.startswith("you ") else f"{likes}; {why}" if why else likes))
     return sorted(out)
 
 

@@ -139,23 +139,27 @@ def undo(ctx) -> None:
         broken = [f["live"] for i, f in enumerate(doc["files"]) if f["old"] and (not (d / "old" / str(i)).exists() or _sha(d / "old" / str(i)) != f["old"])]
         if broken or _sizes(d / "old/master") != doc["kept"]:
             _stop(f"the copy of your last version in {d / 'old'} isn't whole ({(broken or ['its master'])[0]}), so it can't be put back. Put that file right from a backup, then try again")
-        if p["stage"] == "done":
-            _carry_live_tags(Path(doc["master"]), d / "old/master", doc["after"])
+        back = {**p, "kind": "undo", "stage": "going"}
         try:
-            with _database_alone(Path(doc["home"]) / "library.db"):
-                _still(now, Path(doc["home"]), Path(doc["master"]))
-                os.sync()
-                journal.write({**p, "kind": "undo", "stage": "going"})
-                _put_files(doc, d, "old")
+            if p["stage"] == "going":           # (the database may be half of a pair now: nothing may open it)
+                journal.write(back)
+            else:
+                _carry_live_tags(Path(doc["master"]), d / "old/master", doc["after"])
+                with _database_alone(Path(doc["home"]) / "library.db"):
+                    _still(now, Path(doc["home"]), Path(doc["master"]))
+                    os.sync()
+                    journal.write(back)
+                    _put_files(doc, d, "old")
         except (OSError, subprocess.CalledProcessError) as e:
             _not_finished("undo", e)
     theirs = _manifest(d / "new.json") if p["stage"] == "done" else None
     _finish()
     _say(f"Your last version is back at {doc['master']}. The trial {doc['trial']} can be accepted again.")
-    if theirs and answers.on():
+    if answers.on():
         answers.catch_up()
+    if theirs and answers.on():
         read_only()                             # (so the database stays the file that came back)
-        if lost := _lost(theirs, _manifest(Path(doc["master"])), *_ratings(answers.check()), {}):
+        if lost := _lost(theirs, _manifest(Path(doc["master"])), *_ratings(answers.check()), None):
             _say("You rated these, and only the trial had them. The next build places a 4:\n" + _list(lost))
 
 
@@ -367,7 +371,7 @@ def _likes_lost(at: Path) -> list:
     from ..packs import answers
     rows = answers.check()                      # (your log, read against the library as the trial knows it)
     with _in_home(at):
-        return _lost(_manifest(at / "before.json"), _manifest(at / "master"), *_ratings(rows), {})
+        return _lost(_manifest(at / "before.json"), _manifest(at / "master"), *_ratings(rows), None)
 
 
 def _list(lines) -> str:
