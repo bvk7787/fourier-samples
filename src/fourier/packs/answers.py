@@ -757,7 +757,8 @@ def take_in(files=None, past=None, rows=None) -> dict:
         kinds = next((r["is"] for r in reversed(log) if r["act"] == "kinds"), None)
         if not kinds:
             raise Stop(["the log has no `kinds` line to read the apps' rows by"])
-        if any(a["id"] not in have and a["id"] + "-undo" not in have for a in apps):
+        # (a row that neither rates nor takes back, the map's "not sure", says nothing to Fourier)
+        if any((a.get("rating") or a.get("undoes")) and a["id"] not in have and a["id"] + "-undo" not in have for a in apps):
             _library_away()
         new: list = []
         for k, a in enumerate(apps):

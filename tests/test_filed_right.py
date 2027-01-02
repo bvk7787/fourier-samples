@@ -248,6 +248,21 @@ def test_a_sound_asked_again_is_never_a_filing_and_a_filing_answers_no_star(h): 
     assert not A.take_in()["waiting"]
 
 
+def test_not_sure_is_skipped_and_never_asks_for_the_library(h, monkeypatch):  # noqa: F811
+    h.wav("a", 1)
+    h.say("hold", str(h.lib / "a"))
+
+    def away():
+        raise A.Stop(["the library is away"])
+    monkeypatch.setattr(A, "_library_away", away)
+    h.app(("1", "a", None, {}), ("2", "a", "", {"why": "filing"}))
+    told = A.take_in()
+    assert not told["taken"] and not told["waiting"] and not told["unread"] and len(A.check()) == 2
+    h.app(("3", "a", "right", {}))                              # (an answer still does)
+    with pytest.raises(A.Stop, match="away"):
+        A.take_in()
+
+
 def test_why_it_moved_is_its_filing():
     from fourier.packs import changes
     from test_changes import LIB, _m
