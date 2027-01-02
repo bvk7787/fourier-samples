@@ -1,4 +1,4 @@
-"""A config with a mistake in it, a CSV of ratings, and `render --new-only`."""
+"""A config with a mistake in it, and `render --new-only`."""
 from __future__ import annotations
 
 import pytest

@@ -606,7 +606,7 @@ def make(rows, files):
 
 
 def guesses() -> dict | None:
-    """What keep_guesses kept, or None before it did."""
+    """The detector's guesses (keep_guesses), or None: there's no file of them."""
     data = _read(guesses_path())
     try:
         if not data:
@@ -683,24 +683,35 @@ def record(said) -> None:
     work_out(files)
 
 
-def take_back(paths) -> dict | None:
-    """Undo the last answer given to any of these files, an app's or a command's, and work the ratings out. Returns its line,
-    or None when there's none left. What followed from an answer goes with it, so that answer is the one undone."""
-    files = Files()
-    take_in(files)
+def _last(rows, files, paths) -> dict | None:
+    """The last answer to any of these files that still counts. A line that came with an answer (a pin, say, in the same
+    answer: from) stands for it. A hold never does: it's a thing of its own."""
+    at, dead, line = replay(rows, files.find)[1], undone(rows), {r["id"]: r for r in rows}
+    said = [r for r in rows if r["act"] in GIVEN and r["id"] not in dead and at[r["on"]["sound"], r["on"]["path"]][0] in paths
+            and (r["act"] != "import" or r["is"].keys() & {"ratings", "taught", "held"})]
+    last = said[-1] if said else None
+    while last and last["act"] != "hold" and last.get("from"):
+        last = line[last["from"][-1]]
+    return last
+
+
+def take_back(paths) -> tuple:
+    """Undo the last answer given to any of these files, an app's or a command's, and work the ratings out: one thing you said, with
+    the lines that came with it. An answer it took the place of counts again. Returns its line (None: there's none), the one that is last
+    now, and why a later answer stays ("")."""
+    files, rel = Files(), places.library_rel
+    waits = {rel(a["path"]) for a, _why in take_in(files)["waiting"]}
     with _locked():
         rows = check()
-        at, dead, line = replay(rows, files.find)[1], undone(rows), {r["id"]: r for r in rows}
-        said = [r for r in rows if r["act"] in GIVEN and r["id"] not in dead and at[r["on"]["sound"], r["on"]["path"]][0] in paths
-                and (r["act"] != "import" or r["is"].keys() & {"ratings", "taught", "held"})]
-        if not said:
-            return None
-        last = said[-1]
-        while last.get("from"):
-            last = line[last["from"][-1]]
-        _append([_line("undo", {}, {}, undoes=last["id"])])
+        if not (last := _last(rows, files, paths)):
+            return None, None, ""
+        alive = {r["id"] for r in rows} - undone(rows)
+        # (an app's correction took the earlier answer back with a line of its own)
+        new = _append([_line("undo", {}, {}, undoes=i) for i in (last["id"], last["id"] + "-undo") if i in alive])
+        after = _last(rows + new, files, paths)
+        again = any(r["act"] == "again" and r["n"] > last["n"] and r["id"] in alive and r["on"]["path"] in paths for r in rows)
     work_out(files)
-    return last
+    return last, after, ("is still waiting" if waits & {rel(p) for p in paths} else "was to a sound asked again, which changes no rating" if again else "")
 
 
 def unused(took, told) -> list:

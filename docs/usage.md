@@ -438,8 +438,10 @@ A name that fits several sounds lists them and writes nothing. An answer covers 
 (a `.wav` and its `.aif`, a pack shipped twice) and follows the file by content through a renamed folder. A 1 covers
 one note of a multisample set. A file the master doesn't hold can be rated 4 to 1 too, once it's scanned
 (`fourier tools scan`): a 4 joins the next build in the category the last one filed it under, or the one `--to` names,
-and a 1 stays out. `undo` takes back an app's answer as well, though the app goes on
-showing it. What you said before it counts again.
+and a 1 stays out. One `undo` takes back one thing you said, a hold
+apart from a rating. It takes back an app's answer as well, though the app goes on
+showing it. What you said before it counts again, also when an app's correction took its place. It says what counted
+and what counts now, as a build reads it. A blind repeat changes no rating, so `undo` leaves it.
 
 `~/.fourier/answers/log.jsonl` is one record of every answer: ratings, misfiles, holds and undos, one line
 each, only ever added to. It starts with the first answer you give by `fourier review`, and a listening app's answers

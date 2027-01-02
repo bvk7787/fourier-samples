@@ -630,38 +630,57 @@ def pending_keeps(generated, store_path=None, picked=None):
 
 
 def answered(master_dir, query) -> list:
-    """The sounds you've answered that a query names, as [{"files", "short"}]: one in the master (find_rateable), or one named
-    by its own path, whose file may be gone. Files with exactly the same audio are one sound, whichever you answered."""
-    store = load_store()
+    """The sounds a query names, as [{"files", "short", "said"}], said: whether you've answered for it. A sound is named as for
+    a rating (library_ratings.lookup), or by the path you answered it under, whose file may be gone. Files with exactly the
+    same audio are one sound, whichever you answered."""
+    from .library_ratings import Library, lookup
+    from .same_sound import copies
+    store, q = load_store(), (query or "").strip()
     said = {src for sect in ("ratings", "taught", "held", "right") for src in store.get(sect, {})}
-    same = {p: files for src, files in one_sounds().items() for p in files}
-    q = (query or "").strip()
-    nq = _norm(q)
-    whole = {src for src in said if q in (src, _short_src(src)) or src == os.path.abspath(os.path.expanduser(q))}
-    hits = whole or {t["src"] for t in find_rateable(master_dir, q)} | {src for src in said if nq and nq in _norm(src)}
+    hits = {src for src in said if q in (src, _short_src(src)) or src == os.path.abspath(os.path.expanduser(q))}
+    if q and not hits:
+        targets = rateable(master_dir)
+        with Library(master_dir, targets) as lib:
+            found = lookup(lib, q, targets)
+            whole = lib.exact or any(q in (t["path"], t["src"], *t["also"]) for t in found)
+        hits = {t["src"] for t in found} | ({src for src in said if _norm(q) in _norm(src)} if not whole else set())
+    same = copies(said)
     sounds = {tuple(sorted({src, *same.get(src, ())})) for src in hits}
-    return [{"files": files, "short": _short_src(min(said & {*files}))} for files in sorted(sounds) if said & {*files}]
+    return [{"files": f, "short": _short_src(min(said & {*f} or f)), "said": bool(said & {*f})} for f in sorted(sounds)]
 
 
 def in_words(line) -> str:
     """A line of the answer log, as you'd say it."""
-    act, is_, cat = line["act"], line["is"], line["is"].get("category")
-    what = {"rate": f"the {is_.get('stars')}", "right": "filed right", "import": "what was said before the log", "pin": "the Keep",
-            "misfiled": "misfiled" + (f" to {is_['target']}" if is_.get("target") else "")}.get(act, f"the {act}")
-    return what + (f" in {cat}" if cat else "") + f" of {(line.get('heard') or line['t'])[:10]}"
+    act, is_ = line["act"], line["is"]
+    if act == "import":                         # (all a store held for the sound goes at once)
+        r, t = is_.get("ratings"), is_.get("taught")
+        held = [_rated(r) if r else "", _rated(t) if t and not (r and r["verdict"] in SCALE) else "", "held" if is_.get("held") else ""]
+        return f"all that was said before the log ({', '.join(x for x in held if x)})"
+    if act == "misfiled":
+        return f"the move from {is_['category']} to {is_['target']}" if is_.get("target") else f"the misfiled in {is_['category']}"
+    return {"rate": f"the {is_.get('stars')}", "right": "filed right", "pin": "the Keep"}.get(act, f"the {act}")
+
+
+def _rated(e) -> str:
+    """A stored rating in words: "4 in KICKS", "moved from KICKS to CLAPS", "misfiled in KICKS"."""
+    if e.get("target"):
+        return f"moved from {e['category']} to {e['target']}"
+    return str(e.get("stars") or SCALE.get(e["verdict"], e["verdict"])) + (f" in {e['category']}" if e.get("category") else "")
 
 
 def standing(files) -> str:
-    """What you've said of a sound that counts now."""
-    store, words = load_store(), []
-    at = lambda sect: max((e for src, e in store.get(sect, {}).items() if src in files), key=lambda e: e["n"], default=None)    # noqa: E731
-    r, t = at("ratings"), at("taught")
+    """What you've said of a sound that counts now, as a build reads it."""
+    store, words = _by_sound(), []
+    at = lambda sect: next((store[sect][f] for f in files if f in store.get(sect, {})), None)     # noqa: E731
+    r, t, right, out = (at(sect) for sect in ("ratings", "taught", "right", "moved_out"))
     if r:
-        words.append((str(SCALE.get(r["verdict"], r["verdict"]))) + (f" to {r['target']}" if r.get("target") else "") + f" in {r['category']}")
+        words.append(_rated(r))
     if t and not (r and r["verdict"] in SCALE):
-        words.append(f"{t['stars']} in {t['category']}")
-    if r := at("right"):
-        words.append(f"filed right in {r['category']}")
+        words.append(_rated({**t, "category": None} if right else t))
+    if right:
+        words.append(f"filed right in {right['category']}")
+    if shut := [c for c in (out or {}).get("categories", ()) if not (r and r["verdict"] == "misfiled" and r["category"] == c)]:
+        words.append(f"kept out of {', '.join(shut)}")
     return ", ".join([*words, *(["held"] if at("held") else [])]) or "nothing of yours"
 
 
@@ -852,6 +871,8 @@ def set_ratings(master_dir, rated):
             tgt = _category_named(move_to)
             if tgt is None:
                 raise ValueError(f"no category {move_to!r}")
+            if tgt == t["category"]:
+                raise ValueError(f"it's in {tgt} already: say where it belongs, or right")
         old = R.get(t["src"]) or {}
         r = R[t["src"]] = dict(verdict=v, category=t["category"], family=t.get("family"),
                                out=os.path.join(t["category"], t["out"]) if t["out"] else None, master="manual",
@@ -862,7 +883,7 @@ def set_ratings(master_dir, rated):
             r.update({k: old[k] for k in ("rated_in", "out") if k in old and old.get("category") == t["category"]})
             if v == "drop":
                 r["category"] = old.get("category")
-        is_ = {"category": r["category"], **({"target": tgt} if tgt and tgt != t["category"] else {}),
+        is_ = {"category": r["category"], **({"target": tgt} if tgt else {}),
                **({"notes": note} if (note := ((notes[0] if notes else None) or "").strip()) else {})}      # (an older note goes on by itself)
         book = {"ratings": {k: r.get(k) for k in ("family", "out", "master", "source", "via", "rated_in", "rated_at")}}
         said.append(("misfiled", t["src"], is_, book) if v == "misfiled" else ("rate", t["src"], {**is_, "stars": SCALE[v]}, book))
@@ -915,12 +936,12 @@ def keepers(store_path=None) -> set:
     return liked_sources(store_path) | (agreed(store_path) - low)
 
 
-def hold(sources, note=None, release=False) -> int:
-    """Agree to keep these sources while they're picked, or with release no longer. Returns how many changed."""
+def hold(sources, note=None) -> int:
+    """Agree to keep these sources while they're picked. Returns how many weren't held yet."""
     from .answers import record
     held = latest()["held"]
-    some = [s for s in dict.fromkeys(sources) if (s in held) == release]
-    record([("release" if release else "hold", src, {"notes": note} if note else {}, None) for src in some])
+    some = [s for s in dict.fromkeys(sources) if s not in held]
+    record([("hold", src, {"notes": note} if note else {}, None) for src in some])
     return len(some)
 
 

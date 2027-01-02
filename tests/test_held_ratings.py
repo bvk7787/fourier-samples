@@ -147,7 +147,7 @@ def test_a_pick_you_agreed_to_is_held_until_you_rate_it_low():
 
 
 def test_agreed_picks_live_beside_the_ratings_and_teach_nothing(tmp_path, monkeypatch):
-    from fourier.packs import ratings
+    from fourier.packs import answers, ratings
     monkeypatch.setenv("FOURIER_HOME", str(tmp_path))
     empty_library(tmp_path)
     teach([("/l/a.wav", 4, "KICKS")])
@@ -157,5 +157,6 @@ def test_agreed_picks_live_beside_the_ratings_and_teach_nothing(tmp_path, monkey
     assert ratings.keepers() == {"/l/a.wav", "/l/b.wav"}
     teach([("/l/b.wav", 2, "KICKS")])
     assert ratings.keepers() == {"/l/a.wav"}                       # a low rating since wins
-    assert ratings.hold(["/l/a.wav", "/l/c.wav"], release=True) == 1 and ratings.agreed() == {"/l/b.wav"}
+    answers.record([("release", "/l/a.wav", {}, None)])            # (no command gives one now; the log can hold it)
+    assert ratings.agreed() == {"/l/b.wav"}
 

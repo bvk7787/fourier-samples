@@ -858,16 +858,36 @@ def test_ratings_given_to_fourier_are_lines_after_the_apps_own(h):
     assert c not in s["ratings"] and R.leans()[c] == 1                                      # a 3 teaches, as from the apps
     assert R.drop_categories() == {d: "HATS"}
     assert R.pending_keeps("2026-01-01T00:00:00Z") == {a}
-    assert R.hold([c, d], "agreed") == 2 and R.hold([d], release=True) == 1 and R.agreed() == {c}
+    assert R.hold([c, d], "agreed") == 2 and A.take_back([d])[0]["act"] == "hold" and R.agreed() == {c}
     assert teach([(d, 4, "HATS", "warm")]) == 1 and d not in R.drop_categories() and R.stars_by_source()[d] == (4, "HATS")
     R.say_of(b, "right", "HATS", "it is one")
     assert R.filed() == {b: "HATS"} and R.keep_pins() == {a: "HATS"} and not R.misfiled_map()
-    assert A.take_back([a])["is"]["stars"] == 4 and A.check()[-1]["undoes"] and R.drop_categories() == {a: "HATS"}      # his 1 counts again
-    assert A.take_back([a])["id"] == "1" and a not in R.stars_by_source() and A.take_back([a]) is None                 # (an app's answer too)
+    assert A.take_back([a])[0]["is"]["stars"] == 4 and A.check()[-1]["undoes"] and R.drop_categories() == {a: "HATS"}      # his 1 counts again
+    assert A.take_back([a])[0]["id"] == "1" and a not in R.stars_by_source() and A.take_back([a])[0] is None                 # (an app's answer too)
     h.app(("2", "a", "", {"undoes": "1"}))                                                                             # and the app can say so as well
     A.catch_up()
     assert a not in R.stars_by_source() and R.agreed() == {c}
     assert old.read_text() == "Your ratings moved"
+
+
+def test_undo_after_an_apps_correction_brings_the_earlier_answer_back(h):
+    a = h.wav("a", 1)
+    h.app(("1", "a", "3", {}), ("2", "a", "4", {"undoes": "1"}), ("3", "a", "1", {"undoes": "2"}))
+    A.catch_up()
+    for now in ("4 in HATS", "3 in HATS", "nothing of yours"):
+        A.take_back([a])
+        assert R.standing([a]) == now
+    assert A.take_back([a]) == (None, None, "")
+
+
+def test_undo_leaves_a_repeat_and_an_answer_that_waits_and_says_so(h):
+    a, b = h.wav("a", 1), h.wav("b", 2)
+    h.app(("1", "a", "3", {}), ("2", "a", "1", {"why": "again"}), ("3", "b", "3", {}), ("4", "b", "1", {"hash": "feedfeedfeedfeed", "shown": None}))
+    A.catch_up()
+    last, _next, stays = A.take_back([a])
+    assert last["id"] == "1" and "asked again" in stays
+    last, _next, stays = A.take_back([b])
+    assert last["id"] == "3" and "waiting" in stays
 
 
 def test_an_answer_to_a_file_that_has_gone_can_still_be_taken_back(h):
@@ -876,7 +896,7 @@ def test_an_answer_to_a_file_that_has_gone_can_still_be_taken_back(h):
     h.say("hold", a)
     h.store()
     os.remove(a)
-    assert [A.take_back([a])["act"] for _ in range(2)] == ["hold", "rate"]
+    assert [A.take_back([a])[0]["act"] for _ in range(2)] == ["hold", "rate"]
     assert not R.load_store()["ratings"] and not R.agreed()
 
 

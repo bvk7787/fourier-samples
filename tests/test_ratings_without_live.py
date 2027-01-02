@@ -111,28 +111,38 @@ def test_every_kind_of_answer_is_a_line_and_undo_takes_the_last_one_back(env):
     acts = ["rate", "hold", "rate", "misfiled", "right", "rate"]
     assert [x["act"] for x in A.check()][1:] == acts and drop_set() == {kick}
     plain = lambda entries: {k: {f: x for f, x in e.items() if f != "back"} for k, e in entries.items()}      # noqa: E731
-    for before, says in zip(reversed(was), ("took back the 1 in KICKS", "took back filed right", "took back misfiled to CLAPS", "took back the 4",
-                                            "took back the hold", "took back the 3")):
+    for before, says in zip(reversed(was), ("took back the 1 of", "took back filed right of", "took back the move from KICKS to CLAPS of", "took back the 4 of",
+                                            "took back the hold of", "took back the 3 of")):
         r = _cli("rate", "Tone Kick 01", "undo")
         assert r.exit_code == 0 and says in r.output and plain(now()) == plain(before), (says, r.output)
     assert "Now: nothing of yours" in r.output
     assert [x["act"] for x in A.check()][1:] == acts + ["undo"] * 6                     # (the log is only added to)
     r = _cli("rate", "Tone Kick 01", "undo")
-    assert r.exit_code == 1 and "no answer of yours matches" in r.output
+    assert r.exit_code == 1 and "no answer of yours to take back" in r.output
 
 
 def test_undo_says_what_counts_now(env):
     for args in (("misfiled", "--to", "CLAPS"), ("hold",), ("4",)):
         assert _cli("rate", "Tone Kick 01", *args).exit_code == 0
-    assert "Now: misfiled to CLAPS in KICKS, held" in _cli("rate", "Tone Kick 01", "undo").output
+    out = _cli("rate", "Tone Kick 01", "undo").output
+    assert "Was: 4 in KICKS, held. Now: moved from KICKS to CLAPS, held." in out and "Run it again" not in out
+    out = _cli("rate", "Tone Kick 01", "undo").output
+    assert "Now: moved from KICKS to CLAPS." in out and "Run it again to take back the move from KICKS to CLAPS." in out
+    r = _cli("rate", "Tone Kick", "undo")                       # (two sounds, one of them answered)
+    assert r.exit_code == 2 and "matches 2 sounds" in r.output and filed() == {} and keep_pins()
+
+
+def test_a_move_to_where_it_is_is_refused(env):
+    r = _cli("rate", "Tone Kick 01", "misfiled", "--to", "kicks")
+    assert r.exit_code == 2 and "it's in KICKS already" in r.output
 
 
 def test_undo_takes_back_an_answer_whose_file_is_gone(env):
     _m, store = env
     old = f"{LIB}/Old Pack/Tone Kick 77.wav"
-    log_store({"ratings": {old: dict(verdict="drop", category="KICKS", master="manual", source="cli")}})
+    log_store({"ratings": {old: dict(verdict="drop", category="KICKS", master="manual", source="cli")}, "held": {old: {"since": "2026-01-01"}}})
     r = _cli("rate", "Tone Kick 77", "undo")
-    assert r.exit_code == 0 and "what was said before the log" in r.output and not load_store(store)["ratings"], r.output
+    assert r.exit_code == 0 and "took back all that was said before the log (1 in KICKS, held). Was: 1 in KICKS, held. Now: nothing of yours." in r.output and not load_store(store)["ratings"], r.output
     assert _cli("rate", "nothing like it", "undo").exit_code == 1
 
 
@@ -145,7 +155,19 @@ def test_undo_goes_back_to_the_answer_others_followed_from(env):
     A.catch_up()
     assert keep_pins(store) == {kick: "KICKS"}
     r = _cli("rate", "Tone Kick 01", "undo")
-    assert "took back the 3 in KICKS" in r.output and "nothing of yours" in r.output and not keep_pins(store)
+    assert "took back the 3 of" in r.output and "Was: 4 in KICKS. Now" in r.output and "nothing of yours" in r.output and not keep_pins(store)
+
+
+def test_a_hold_that_goes_with_an_answer_is_taken_back_alone(env):
+    """One undo, one thing said: an old hold that followed from a 4 leaves the 4."""
+    _m, store = env
+    assert _cli("rate", "Tone Kick 01", "4").exit_code == 0
+    said = A.check()[-1]
+    A.add("hold", said["on"], {}, **{"from": [said["id"]]})
+    A.catch_up()
+    out = _cli("rate", "Tone Kick 01", "undo").output
+    assert "Was: 4 in KICKS, held. Now: 4 in KICKS." in out and "Run it again to take back the 4." in out and keep_pins(store)
+    assert "Now: nothing of yours." in _cli("rate", "Tone Kick 01", "undo").output
 
 
 @pytest.mark.parametrize("args", [("right", "--to", "CLAPS"), ("hold", "--to", "CLAPS"), ("3", "--to", "CLAPS"), ("undo", "--note", "x"), ("keep",), ("5",)])

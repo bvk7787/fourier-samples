@@ -47,7 +47,7 @@ def rate(query, answer, move_to, note):
       undo      take back the last answer to it, and say what counts now
 
     NAME is what `fourier why` takes: a library path, a master path (KICKS/family/file.wav) or a piece of either. The
-    master's files come first, then any scanned file, which takes 4 to 1. When it matches several sounds they're
+    master's files come first, then any scanned file, which takes 4 to 1 and undo. When it matches several sounds they're
     listed and nothing is written. An answer covers every copy and edition of the sound.
 
     \b
@@ -106,13 +106,22 @@ def _one(query, hits, none):
 
 
 def _undo(query, master) -> None:
-    """Take back the last answer to a sound you've answered, in the master or not, its file there or gone."""
+    """Take back the last answer to a sound, in the master or not, its file there or gone."""
     from ..packs import answers, ratings as R
-    t = _one(query, R.answered(master, query), "no answer of yours matches {}")
-    back = answers.take_back(t["files"])
+    try:
+        t = _one(query, R.answered(master, query), "no answer of yours, and no scanned file, matches {}")
+    except ValueError as e:
+        _stop(e)
+    was = R.standing(t["files"])
+    back, last, stays = answers.take_back(t["files"]) if t["said"] else (None, None, "")
     if not back:
-        _stop(f"{t['short']}: it has no answer to take back")
-    say_plain(f"{t['short']}: took back {R.in_words(back)}. Now: {R.standing(t['files'])}", soft_wrap=True)
+        _stop(f"{t['short']}: no answer of yours to take back")
+    when = "" if back["act"] == "import" else f" of {(back.get('heard') or back['t'])[:10]}"
+    say_plain(f"{t['short']}: took back {R.in_words(back)}{when}. Was: {was}. Now: {R.standing(t['files'])}.", soft_wrap=True)
+    if back["act"] == "hold" and last and last["act"] != "hold":
+        say_plain(f"Run it again to take back {R.in_words(last)}.", soft_wrap=True)
+    if stays:
+        say_plain(f"A later answer to it {stays}. It's still there.", soft_wrap=True)
 
 
 @review.command("log", short_help="Take in new answers, and say which can't be used.")

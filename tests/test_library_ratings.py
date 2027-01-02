@@ -204,6 +204,15 @@ def test_a_drop_no_build_ever_filed_is_read_everywhere(lib):
     assert load_store(store)["ratings"][f"{ROOT}/Acme/Breaks/Zorbl Loop 07.wav"]["category"] is None
 
 
+def test_undo_says_it_plainly_for_a_sound_outside_the_master(lib):
+    for stars in ("3", "2"):
+        assert _cli("rate", "Zorbl Loop 08", stars).exit_code == 0
+    assert "Was: 2. Now: 3." in _cli("rate", "Zorbl Loop 08", "undo").output
+    r = _cli("rate", "Zorbl Loop", "undo")                          # (answered or not, a name that fits several is listed)
+    assert r.exit_code == 2 and "matches 2 sounds" in r.output
+    assert "no answer of yours to take back" in _cli("rate", "Zorbl Loop 07", "undo").output
+
+
 def test_a_database_that_cant_be_read_is_one_line(lib, monkeypatch):
     m, _ = lib
 
