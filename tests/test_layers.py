@@ -130,6 +130,7 @@ def test_cli_resolves_once_and_workers_see_it(tmp_path):
     r = _cli(["config", "show"], tmp_path)
     assert r.returncode == 0, r.stderr + r.stdout
     assert "SLOW_LOOP_SHARE" in r.stdout and "overlay:mine" in r.stdout
+    assert "packs: 1 row" in r.stdout and "Zorbl, names: each" in r.stdout
     assert "WAVE_PATH_WORDS" in r.stdout and "your fourier.toml" in r.stdout
     assert not (tmp_path / "home" / "run").exists()      # config only reads: nothing left behind
     r = _cli(["devices", "list"], tmp_path)

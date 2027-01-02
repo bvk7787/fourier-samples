@@ -2119,7 +2119,7 @@ Fenk/One/Leads/Said 3 Lead 0.wav	-	votes>SYNTH	static
 Fenk/One/Leads/Said drop Lead 1.wav	-	votes>SYNTH	PIANO:rated_drop rated_drop
 Fenk/One/Leads/Said fine Lead 0.wav	-	votes>SYNTH	static
 Fenk/One/Leads/Said misfiled Lead 1.wav	-	misfiled>None	
-Fenk/One/Leads/Sits fine Lead.wav	SYNTH	votes>SYNTH	SYNTH:lost_its_place
+Fenk/One/Leads/Sits fine Lead.wav	SYNTH	votes>SYNTH	
 Fenk/One/Lofi Drum Loops/Mirel Beat 069.wav	-	votes>DRUMLOOPS	nondrum_gated
 Fenk/One/Lofi Drum Loops/Oskit Drum Loop 172bpm 085.wav	-	votes>DRUMLOOPS clap	nondrum_gated
 Fenk/One/Lofi/Drovo 29.wav	DRUMLOOPS/full/80	votes>DRUMLOOPS	
@@ -2623,21 +2623,21 @@ House Emulator/One/Stabs/Drovo Stab.wav	STABS	stab>STABS
 House Emulator/One/Toms/Vqx Tom.wav	TOMS	drum_name>TOMS	
 House Emulator/One/Vocals/Zorbl Vox.wav	VOX	votes>VOX	
 House Emulator/One/Winds/Zorbl Flute.wav	-	votes>SYNTH	sounds_like
-House Few/One/Bass/Drovo Bass.wav	-	votes>SUB	pack_most
+House Few/One/Bass/Drovo Bass.wav	SUB	votes>SUB	
 House Few/One/Blips/Tulo Blip.wav	BLIPS	votes>BLIPS	
 House Few/One/Claps/Zorbl Clap.wav	-	drum_name>CLAPS	sounds_like
 House Few/One/Cymbals/Drovo Crash.wav	-	drum_name>CYMBALS	less_sure
 House Few/One/Hats/Fenk Hat.wav	HATS/closed	drum_name>HATS	
-House Few/One/Kicks/Oskit Kick.wav	-	drum_name>KICKS	pack_most
-House Few/One/Leads/Mirel Lead.wav	-	votes>SYNTH	pack_most
-House Few/One/Pads/Mirel Pad.wav	-	votes>PADS	pack_most
+House Few/One/Kicks/Oskit Kick.wav	KICKS	drum_name>KICKS	
+House Few/One/Leads/Mirel Lead.wav	SYNTH	votes>SYNTH	
+House Few/One/Pads/Mirel Pad.wav	PADS	votes>PADS	
 House Few/One/Percussion/Yarn Conga.wav	PERC	drum_name>PERC	
-House Few/One/Piano/Oskit Piano.wav	-	keys>None	PIANO:pack_most
-House Few/One/Risers/Zorbl Riser.wav	-	votes>FX	pack_most
+House Few/One/Piano/Oskit Piano.wav	PIANO/note	keys>None	
+House Few/One/Risers/Zorbl Riser.wav	FX/riser	votes>FX	
 House Few/One/Snares/Yarn Snare.wav	SNARES/snare	drum_name>SNARES	
-House Few/One/Stabs/Drovo Stab.wav	-	stab>STABS	pack_most
-House Few/One/Toms/Vqx Tom.wav	-	drum_name>TOMS	pack_most
-House Few/One/Vocals/Zorbl Vox.wav	-	votes>VOX	pack_most
+House Few/One/Stabs/Drovo Stab.wav	STABS	stab>STABS	
+House Few/One/Toms/Vqx Tom.wav	TOMS	drum_name>TOMS	
+House Few/One/Vocals/Zorbl Vox.wav	VOX	votes>VOX	
 House Few/One/Winds/Zorbl Flute.wav	ACOUSTIC/wind	acoustic>ACOUSTIC	
 House Instruments/One/Bass/Drovo Bass.wav	-	inst_pack>None	PIANO:sounds_like
 House Instruments/One/Blips/Tulo Blip.wav	-	inst_pack>None	PIANO:sounds_like
@@ -2991,7 +2991,7 @@ Northwind/One/Leads/Drovo 91.wav	-	votes>HATS	sounds_like
 Northwind/One/Leads/Drovo Arp Lead C3 11.wav	SYNTH	votes>SYNTH	
 Northwind/One/Leads/Lead Yarn heard 189.wav	-	votes>SYNTH	static
 Northwind/One/Leads/Qzv heard 046.wav	-	votes>SYNTH	sounds_like
-Northwind/One/Leads/Said 2 Lead 1.wav	SYNTH	votes>SYNTH	SYNTH:lost_its_place
+Northwind/One/Leads/Said 2 Lead 1.wav	SYNTH	votes>SYNTH	
 Northwind/One/Leads/Said good Lead 1.wav	SYNTH	votes>SYNTH	
 Northwind/One/Leads/Said held Lead 0.wav	-	votes>SYNTH	sounds_like
 Northwind/One/Leads/Said keep Lead 0.wav	SYNTH	votes>SYNTH	
@@ -4870,7 +4870,7 @@ Plim/One/Piano Drum/Vqx 20.wav	-	votes>SYNTH family	sounds_like
 Plim/One/Piano/Beside fine Piano 0.wav	PIANO/note	keys>None	
 Plim/One/Piano/Beside good Piano 1.wav	-	keys>None	PIANO:twins
 Plim/One/Piano/Beside keep Piano 1.wav	-	keys>None	PIANO:twins
-Plim/One/Piano/Edge Piano 1010ms.wav	-	keys>None	PIANO:pack_capped
+Plim/One/Piano/Edge Piano 1010ms.wav	PIANO/note	keys>None	
 Plim/One/Piano/Edge Piano 1190ms.wav	PIANO/note	keys>None	
 Plim/One/Piano/Edge Piano 1210ms.wav	PIANO/note	keys>None	
 Plim/One/Piano/Edge Piano 1490ms.wav	-	keys>None	PIANO:pack_capped

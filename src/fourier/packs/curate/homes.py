@@ -37,7 +37,7 @@ from ..rules import (
     is_wind_named, perc_sourced, orch_path, plucked_label, is_keys, is_chord, is_stab,
     stab_named, is_named_stab, scratch_named, drum_named_in, drum_name_wins,
     drum_folder_wins, fx_folder_veto, fx_transition_shaped, keys_candidates, is_ir,
-    is_preview, is_loop_row, claimed_by, barred_from)
+    is_preview, is_loop_row, claimed_by, barred_from, pack_home)
 
 from .. import packtable, why_log
 from ..why import READ_ROW, READ_VOTES, ROUTE_STEPS
@@ -512,7 +512,7 @@ def _claimed(t: _Route, row: _Row) -> bool:
     r = row.r
     c = claimed_by(r.rel_path or library_rel(r.path or ""), as_list(r.ableton_tags), r.duration_s) if t.claims else None
     if not c or t.kept_out(r, c) \
-            or packtable.says(r.rel_path or library_rel(r.path or ""), "in") not in (None, c) or is_ir(r.rel_path, r.path) or is_preview(r.rel_path, r.path) \
+            or is_ir(r.rel_path, r.path) or is_preview(r.rel_path, r.path) \
             or (t.phrases_on and _is_phrase(r)):
         return False
     t.homes[r.id] = c
@@ -1071,7 +1071,7 @@ def _is_phrase(r):
     if PHRASE_NOT_RE.search(_phrase_near_text(rel, fn)):
         return False
     if (is_ir(rel) or is_preview(rel) or DEMO_PATH.search(rel)
-            or WAVE_PATH_RE.search(os.path.dirname(rel)) or packtable.says(rel, "in")):
+            or WAVE_PATH_RE.search(os.path.dirname(rel)) or pack_home(rel, getattr(r, "ableton_tags", None) and as_list(r.ableton_tags), dur)):
         return False
     ab = as_list(getattr(r, "ableton_tags", None))
     fams = {_AB_FAMILY[t] for t in ab if t in _AB_FAMILY}

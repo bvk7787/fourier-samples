@@ -1363,7 +1363,7 @@ def _file_entry(b: _Category, c, r, src, outp) -> dict:
         **({"pitch_conflict": r["pitch_conflict"]} if r.get("pitch_conflict") else {}),
         **({"no_one_pitch": True} if r.get("no_one_pitch") else {}),       # (verify counts these)
         # a mirror-folder file here has no twin elsewhere (its twins were left out)
-        **({"mirror_only": True} if packtable.is_a(library_rel(src), "copies") else {}),
+        **({"mirror_only": True} if packtable.top_is(library_rel(src), "copies") else {}),
         # an MPC program kit's hit (its program, role and takes), a rider on top of the
         # folder's picks (_seat_kit_files), and a riding take's hit
         **({"program": r["program"], "program_role": r.get("program_role"),

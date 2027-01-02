@@ -42,7 +42,7 @@ def test_the_ones_you_rated_go_last_when_a_folder_has_fewer_places():
 
 
 def test_a_picked_loop_stays_on_its_folders_shortlist_and_in_its_pack():
-    rec = [dict(id=i, path=f"/l/Acme/Qzv/{i}.wav", row=i, chance=0.9 - i / 100, bpm=170, clip=0, sup=1, qual=1.0, fav=0) for i in range(40)]
+    rec = [dict(id=i, path=f"/l/Acme/Qzv/{i}.wav", row=i, chance=0.9 - i / 100, bpm=170, clip=0, sup=1, qual=1.0) for i in range(40)]
     rec[39].update(LIKED, chance=0.1)
     rec[38].update(incumbent=True, chance=0.1)
     got = families._shortlist(list(range(40)), 4, rec)

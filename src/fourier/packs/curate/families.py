@@ -49,7 +49,6 @@ def _family_kmin(budget, ceil, kmin, kmax, n=None, floor=MIN_PER_FAMILY,
 
 # --- Selection / export tuning (deterministic; per-category overridable via cfg) ---
 QUAL_WEIGHT = 0.06        # medoid nudge toward higher measured quality (breaks near-ties)
-FAVOR_WEIGHT = 0.10       # medoid nudge toward favored sources (packtable, "favored")
 NEAR_DUP_COS = 0.985      # CLAP cosine above which two samples are treated as near-identical
 LEAN_WEIGHT = 0.10        # medoid nudge by a rating that only teaches (ratings.leans): it settles near-ties
 CHANCE_WEIGHT = 0.30      # medoid nudge toward the files you'd likely rate 3 or 4 (curate/taste.py)
@@ -184,7 +183,7 @@ def _allocate_banded(sizes, keys, shares, budget, floor, ceil, prefer=None):
 
 def _instrument_label(pack):
     """A folder label for an instrument pack: the first instrument word its name holds
-    (the keyboards, then the orchestral sections), else the pack name."""
+    (the keyboards, then the orchestral sections: everyday names of instruments), else the pack name."""
     p = pack.lower()
     for key, lab in (("grand piano", "grand-piano"), ("upright piano", "upright-piano"),
                      ("electric keyboard", "electric-keys"),
@@ -626,7 +625,7 @@ def _spread_keep(P, want, inc=None, cost=None, must=None):
 
 def _medoid_cost(i, centre, rec, P):
     return (float(np.linalg.norm(P[i] - centre)) - 0.03 * (rec[i]["sup"] - 1)
-            - QUAL_WEIGHT * rec[i]["qual"] - FAVOR_WEIGHT * rec[i]["fav"]
+            - QUAL_WEIGHT * rec[i]["qual"]
             - CHANCE_WEIGHT * rec[i].get("chance", 0.0) + LEAN_WEIGHT * _tie(rec[i]))
 
 
@@ -642,8 +641,8 @@ def _shortlist(ids, want, rec):
 
 
 def _stable_pick(idxs, want, rec, P, stable=True):
-    """`want` files of idxs by _spread_keep, nudged toward corroborated, higher-quality and
-    favored sources; the previous build's files ("incumbent") first when `stable`. The files you
+    """`want` files of idxs by _spread_keep, nudged toward corroborated and
+    higher-quality ones; the previous build's files ("incumbent") first when `stable`. The files you
     rated 3 come before those, and the ones you rated 2 only fill what the others leave
     (_by_rating). Where your ratings give chances, the unrated ones come off a _shortlist."""
     pool = [i for i in idxs if rec[i]["clip"] == 0] or list(idxs)

@@ -66,6 +66,14 @@ def _not_missing(session, q):
         MissingFile.sample_id == Sample.id, MissingFile.path == Sample.path).exists())
 
 
+def table_misfits(session) -> list:
+    """What's wrong with the packs table beside the library's files, a line each (packtable.misfits)."""
+    if not packtable.PACKS:
+        return []
+    return packtable.misfits(rel or library_rel(path or "") for rel, path in
+                             session.execute(_not_missing(session, select(Sample.rel_path, Sample.path))))
+
+
 def _mirror_dups(session):
     """Paths under a mirror folder (packtable: one of copies) whose bytes also
     live outside the mirrors: copies, left out of curation. Cached per session."""
@@ -78,7 +86,7 @@ def _mirror_dups(session):
         mir, outside = [], set()
         for rel, pth, h in rows:
             rel = rel or library_rel(pth or "")
-            if packtable.is_a(rel, "copies"):
+            if packtable.top_is(rel, "copies"):
                 mir.append((pth, h))
             else:
                 outside.add(h)

@@ -1151,7 +1151,7 @@ def test_voices_move_at_most_three_semitones():
 
 
 def _pick_rec(n, inc=()):
-    return [dict(clip=0, sup=1, qual=0.0, fav=0, incumbent=(i in inc)) for i in range(n)]
+    return [dict(clip=0, sup=1, qual=0.0, incumbent=(i in inc)) for i in range(n)]
 
 
 def test_stable_pick_keeps_incumbents_through_a_pool_change():

@@ -23,9 +23,8 @@ from collections import defaultdict
 
 from ...places import library_rel
 from ...taxonomy import KEYS_APART
-from .. import packtable, patches
-from ..scale import live_budgets
-from ..curate_config import BUDGETS, CATEGORIES, FOLDER_MIN_FILES, ORGAN_NAME_RE, UNUSUAL_SHARE
+from .. import patches
+from ..curate_config import BUDGETS, FOLDER_MIN_FILES, ORGAN_NAME_RE, UNUSUAL_SHARE
 from . import even, motion
 from .ear import DRUM_KINDS
 from .folders import is_shaker, NOT_FROM, STAB_MAX_S, folder_kind, named_fx
@@ -236,7 +235,6 @@ def listen(g) -> None:
     patch or the surest drum hits. Never below the category's minimum (g.floor)."""
     category = g.category
     if not g.ear if category in LISTENS else _patch_key(g) is None:
-        _leave_out(g, _past_most(g, {d["id"] for d in g.rec if d.get("pin") or d.get("level") == 3}, set()))
         return
     sounds = {d["id"]: _Sound(d, g.ear or _NoEar()) for d in g.rec}
     safe = {d["id"] for d in g.rec if d.get("pin") or d.get("level") == 3}
@@ -250,7 +248,6 @@ def listen(g) -> None:
             _one_a_patch(g, sounds, safe, out)
         if category in MOVING:
             _moving_first(g, sounds, safe, out)
-    out.update(_past_most(g, safe, out))
     if category in DRUMS and getattr(g, "places", None):
         chosen = even.spread(category, [d for d in g.rec if d["id"] not in out], g.emb_n, lambda d: draw(sounds[d["id"]].rel),
                              g.places, [d for d in g.rec if d.get("tier", 0) < len(DRUM_TIERS)])
@@ -267,15 +264,11 @@ def listen(g) -> None:
     left = [d for d in g.rec if d["id"] not in out]
     short = g.floor - len(left)
     if short > 0:                                   # the best of what it turned away come back
-        room = _pack_room(g, left)
         for d in sorted((d for d in g.rec if d["id"] in out),
                         key=lambda d: (out[d["id"]][0] == "another_drum", not d.get("incumbent"), _tie(d), draw(sounds[d["id"]].rel))):
-            of = [k for k, (row, _n) in enumerate(room) if _of(row, d)]
-            if short and all(room[k][1] > 0 for k in of):
+            if short:
                 short -= 1
                 del out[d["id"]]
-                for k in of:
-                    room[k][1] -= 1
     _leave_out(g, out)
 
 
@@ -294,57 +287,6 @@ def _leave_out(g, out) -> None:
             if g.why is not None:
                 g.why.setdefault(reason, {})[d["id"]] = detail
     g.rec = [d for d in g.rec if d["id"] not in out]
-
-
-def _shares(category) -> list:
-    """[(row, files)]: what each pack with a `most` (packtable) may give this category: the number its row sets for
-    it, else its share by budget of what those leave, the places rounding leaves going to the largest
-    remainders, so that the shares add up."""
-    budgets = {**{c: _BUDGET for c in CATEGORIES}, **live_budgets()}
-    out = []
-    for row in packtable.having("most"):
-        files, said = row["most"], {c: n for c, n in (row.get("of") or {}).items() if c in budgets}       # (one that is off gives nothing)
-        if category in said:
-            out.append((row, said[category]))
-            continue
-        files -= sum(said.values())
-        others = {c: b for c, b in budgets.items() if c not in said}
-        every = sum(others.values()) or 1
-        due = {c: files * b / every for c, b in others.items()}
-        spare = files - sum(int(x) for x in due.values())
-        first = sorted(due, key=lambda c: (int(due[c]) - due[c], c))[:spare]
-        out.append((row, int(due.get(category, 0)) + (category in first)))
-    return out
-
-
-def _of(row, d) -> bool:
-    """Whether a candidate is of this row's pack."""
-    return any(x is row for x in packtable.rows(library_rel(d["path"])))
-
-
-def _pack_room(g, left) -> list:
-    """[[row, files it may still give here]] of the packs with a `most`."""
-    return [[row, most - sum(_of(row, d) for d in left)] for row, most in _shares(g.category)]
-
-
-def _past_most(g, safe, out) -> dict:
-    """{sample id: (reason, the most)} of the files past what their pack may give here: this
-    category's share of it by budget. The surest stay first, then the previous build's picks, spread by sound."""
-    past: dict = {}
-    from .gate import _spread_cap
-    for row, most in _shares(g.category):
-        ds = [d for d in g.rec if d["id"] not in out and d["id"] not in past and _of(row, d)]
-        free = [d for d in ds if d["id"] not in safe]
-        room = max(0, most - (len(ds) - len(free)))
-        by = defaultdict(list)
-        for d in sorted(free, key=lambda d: draw(library_rel(d["path"]))):
-            by[d.get("tier", 0), not d.get("incumbent")].append(d)
-        for _tier, some in sorted(by.items(), key=lambda x: x[0]):
-            kept = {some[p]["id"] for p in _spread_cap(some, g.emb_n, room, ties=True)} if 0 < room < len(some) \
-                else {d["id"] for d in some} if room else set()
-            room -= len(kept)
-            past.update({d["id"]: ("pack_most", most) for d in some if d["id"] not in kept})
-    return past
 
 
 def _patch_key(g) -> int | None:

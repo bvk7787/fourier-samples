@@ -152,7 +152,7 @@ def test_three_same_named_files_in_one_family_all_exported(monkeypatch, tmp_path
         sf.write(str(p), 0.1 * rng.standard_normal(64), 44100, subtype="PCM_16")   # three recordings
         rec.append(dict(id=i, row=i, path=str(p), pack=vendor, clip=0, br=0.5, atk=10.0,
                         dec=300.0, sub=0.1, noi=0.3, har=0.7, cr=4.0, tune=None,
-                        bpm=None, bpm_src=None, bpm_fold=None, sup=1, qual=1.0, fav=0,
+                        bpm=None, bpm_src=None, bpm_fold=None, sup=1, qual=1.0,
                         ab=[], vendor=vendor))
 
     monkeypatch.setattr(curate_category, "index_stale", lambda s: (False, n, n))

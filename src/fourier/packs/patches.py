@@ -109,7 +109,8 @@ def keyed(path, got) -> bool:
 
 def _ruled(path) -> str | None:
     """What the packs table says of the numbers and chords in a pack's names, or None."""
-    return next((row["names"] for row in packtable.rows(path) if row.get("names") not in (None, "versions")), None)
+    got = packtable.says(path, "names")
+    return None if got == "versions" else got
 
 
 def own_sounds(path) -> bool:
@@ -120,7 +121,7 @@ def own_sounds(path) -> bool:
 def one_version(path) -> bool:
     """Whether the packs table says a pack's raw and processed versions of a hit are one sound, however far
     the processing moved it."""
-    return any(row.get("names") == "versions" for row in packtable.rows(path))
+    return packtable.says(path, "names") == "versions"
 
 
 def _by_rule(path, kind, tagged) -> str:

@@ -19,7 +19,7 @@ def sounds(groups, seed=0):
         for i in range(n):
             v = centre + rng.normal(size=32) * 0.35
             vec.append(v / np.linalg.norm(v))
-            rec.append(dict(id=len(rec), row=len(rec), path=f"/l/{vendor}/Qzv {g}/k{i}.wav", vendor=vendor, clip=0, sup=1, qual=0.0, fav=0, **extra))
+            rec.append(dict(id=len(rec), row=len(rec), path=f"/l/{vendor}/Qzv {g}/k{i}.wav", vendor=vendor, clip=0, sup=1, qual=0.0, **extra))
     return rec, np.array(vec, dtype=np.float32)
 
 

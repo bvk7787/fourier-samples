@@ -68,15 +68,15 @@ VENDOR_MAX_SHARE = 0.40
 # evenly like the rest (curate/even.py): a category of only the surest hits has no odd ones.
 UNUSUAL_SHARE = _setting("UNUSUAL_SHARE", {},
     "The share of a drum category's files set aside for hits it is less sure of, {category: share}.")
-# The most of PERC's places for shakers and tambourines, which an even spread alone would give a quarter
-# of it (curate/even.py).
-SHAKEN_SHARE = 0.15
+# An even spread alone gives shakers and tambourines as much room as they have sounds (curate/even.py).
+SHAKEN_SHARE = _setting("SHAKEN_SHARE", 1.0,
+    "The most of PERC's files that may be shakers and tambourines (0 to 1). 1 is no limit.")
 # The least share of a drum category's places for hits from the acoustic kit packs (the packs table),
 # which a drum machine's many files would crowd out (curate/even.py).
 KIT_ACOUSTIC_SHARE = _setting("KIT_ACOUSTIC_SHARE", {},
     "The least share of a drum category's files from the acoustic kit packs, {category: share}.")
 # The least share of the drum loops, the classic breaks aside, for the ones under SLOW_LOOP_BPM, whatever
-# room your ratings give their tempos (curate/taste.py): ratings of breaks say little about a dub groove.
+# room your ratings give their tempos (curate/taste.py).
 SLOW_LOOP_BPM = 110
 SLOW_LOOP_SHARE = _setting("SLOW_LOOP_SHARE", 0.0,
     "The least share of the drum loops, the classic breaks aside, for loops under 110 BPM (0 to 1).")
@@ -164,7 +164,7 @@ if [*CLASSIC_BREAK_TEMPOS] != sorted({t for t in CLASSIC_BREAK_TEMPOS if isinsta
     raise _ConfigError(f"CLASSIC_BREAK_TEMPOS: {[*CLASSIC_BREAK_TEMPOS]}: expected tempos in BPM, slowest first")
 # ...and the loops of a style that isn't a break (garage, say), by folder: each style gets a band and one
 # folder of its own the same way, away from breaks of the same tempo.
-LOOP_STYLES = tuple(dict.fromkeys(row["style"] for row in _packtable.having("style")))
+LOOP_STYLES = tuple(dict.fromkeys(row["style"] for row in _packtable.PACKS if row.get("style")))
 TEMPO_BAND_MIN = 40      # candidates, so a band's folder isn't a sliver
 # Tops (hat / percussion loops) are usually a small pool next to the full breaks, so the
 # break bands would leave their folders near empty. They get wide bands that
@@ -533,8 +533,8 @@ WIND_RESERVE_NOT_TAGS = ("Lead", "Pad")
 # Ableton's Bell / Chime tags can say so (hand drums, triangles, metal struck objects).
 # A SYNTH candidate from a drum or percussion folder, or from an acoustic-percussion or
 # found-object pack, homes in PERC unless its name says synth.
-PERC_SOURCE_RE = _re.compile(    # (the packs table says which packs)
-    r"/(?:percs?|percussion|misc percussion|drums?|drums & percs|individual hits|[^/]*kit samples|found sounds|foley|metal)/", _re.I)
+# (Words any library's folders use; Maschine keeps a kit's hits in "<name> Kit Samples". The packs table says which packs.)
+PERC_SOURCE_RE = _re.compile(r"/(?:percs?|(?:misc )?percussion|drums?|[^/]*kit samples|foley|metal)/", _re.I)
 PERC_SOURCE_NOT_RE = _re.compile(r"synth", _re.I)
 # An orchestra library may file its instruments under section folders with
 # abbreviated file names that Ableton guesses at (Piano, Ride), which would scatter them
@@ -801,7 +801,7 @@ for _t, _c in ABLETON_TAG_CATEGORY.items():
 BUDGETS = _setting("BUDGETS", {
     "DRUMLOOPS": 1140, "PHRASES": 720, "KICKS": 660, "SNARES": 600, "HATS": 600, "PERC": 600,
     "SUB": 630, "TOMS": 340, "CLAPS": 360, "CYMBALS": 300, "FX": 660,
-    # (scratches are FX's "scratch" band; FX's types have fixed shares, FX_BAND_SHARE)
+    # (scratches are FX's "scratch" band; FX_BAND_SHARE divides it)
     "SYNTH": 800, "PADS": 720, "STABS": 390, "BLIPS": 270, "VOX": 488,
     # (PIANO holds the organs too)
     "PIANO": 200, "WAVES": 350, "ACOUSTIC": 150,
@@ -1344,16 +1344,16 @@ PREVIEW_PATH_RE = _re.compile(
     r"ableton folder info/previews/|(?:^|/)\[?previews?\]?/"
     r"|\.(?:adg|adv|agr|alc|als|xpm|xpj)\.(?:wav|aif|aiff|mp3|flac|ogg)$", _re.I)
 
-# What never belongs in a category, for this library or this taste
+# What never belongs in a category, for one library
 NEVER_IN = _setting("NEVER_IN", {},
     "What a category never takes, {category: regex}, read on the library path with Live's tags "
     "after it in brackets, or * for every category. A 4 there still wins.")
 if _unknown := sorted(set(NEVER_IN) - {*CATEGORIES, "*"}):
     raise _ConfigError(f"NEVER_IN: no category {', '.join(map(str, _unknown))}")
-if _unknown := sorted({str(c) for _row in _packtable.PACKS for c in (*_packtable.listed(_row.get("in")), *_packtable.listed(_row.get("never")),
-                                                                     *(_row.get("of") or ()))} - {*CATEGORIES, "all"}):
+if _unknown := sorted({str(c) for _row in _packtable.PACKS for c in (*_packtable.listed(_row.get("in")), *_packtable.listed(_row.get("never")))}
+                     - {*CATEGORIES, "all"}):
     raise _ConfigError(f"packs: no category {', '.join(_unknown)}")
-# ...and how much of a category each of its bands gets, for this taste: {category: {band: share}}, any numbers (files
+# ...and how much of a category each of its bands gets, for one library: {category: {band: share}}, any numbers (files
 # read well). Every band the category has shares by them; one you leave out keeps its own part of the budget.
 BAND_SHARES = _setting("BAND_SHARES", {},
     "How a category's places divide over its bands, {category: {band: share}}: FX's types, PHRASES' roles.")

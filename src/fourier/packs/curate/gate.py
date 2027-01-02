@@ -30,14 +30,13 @@ from ...places import library_rel
 from ...metadata import resolve as _resolve   # which source each value the build uses came from
 from .. import packtable, patches, why_log
 from .. import vendors as _vendors
-from ..naming import MELODIC_CATS
 from ..rules import (
     has_any_tag, pack_of, as_list, canonical_of, is_wave,
     is_long_wavetable, is_fx_transition, wave_source, hat_seconds, acoustic_tagged,
     is_synth_tagged, is_organ_named, is_wind_named, orch_path, acoustic_reserved, is_chord,
     is_stab, stab_named, scratch_named, drum_named_in, drum_name_wins, drum_folder_wins,
     barred_from, key_noise_named, never_here, not_drum_loop, style_excluded, fx_folder_veto, fx_transition_shaped,
-    is_ir, is_preview, is_loop_row, longest)
+    is_ir, is_preview, is_loop_row, longest, pack_home)
 # the seconds of a file the librosa analysis reads (its onset rate is theirs)
 from ...analysis.librosa_features import _MAX_DURATION_S as ANALYSIS_SECONDS
 
@@ -393,12 +392,11 @@ def _mkrec(r, pack, rel, category, support, id2row):
         own_root=getattr(r, "own_root_midi", None),      # pYIN's root (Fourier's own analysis)
         dc=_g(r.dc_offset_ratio, 0.), rms=r.rms_mean, flat=_g(r.spectral_flatness_mean, .5),
         bpm=_bpm, bpm_src=_bsrc, bpm_fold=_fold,
-        is_ab=packtable.is_a(rel, "instruments"),
+        is_ab=packtable.top_is(rel, "instruments"),
         vendor=_vendors.vendor_of(rel),
         sup=(support.get((r.id, category), 1) if support else 1),
         ab=as_list(r.ableton_tags),
         labels=sorted(canonical_of(r)),
-        fav=int((category in MELODIC_CATS or category == "PHRASES") and packtable.is_a(rel, "favored")),
         row=id2row[r.id],
     )
     if category in RETUNE_CATS:
@@ -506,7 +504,7 @@ def _readmit_gated(rec, held, floor, category, support, id2row, seen_hash, seen_
         seen_ck.add(ck)
         if r.file_hash:
             seen_hash.add(r.file_hash, r.id)
-        if packtable.is_a(r.rel_path or library_rel(r.path or ""), "named"):
+        if packtable.top_is(r.rel_path or library_rel(r.path or ""), "named"):
             fm.add(pack)
         rec.append(_mkrec(r, pack, rel, category, support, id2row))
         stats[reason] -= 1
@@ -1044,7 +1042,7 @@ def _out_of_scope(g: _Gate, r, rel, pack) -> bool:
     cfg, category, stats = g.cfg, g.category, g.stats
     _out, _out_prev = g.out, g.out_prev
     _right = g.is_right(r)
-    _in = packtable.says(rel, "in")
+    _in = pack_home(rel, as_list(r.ableton_tags), r.duration_s)
     if _in not in (None, category) and not _right:
         stats["pack_homed"] = stats.get("pack_homed", 0) + 1
         _out(r, "pack_homed", _in)
@@ -1323,7 +1321,7 @@ def _copy_of_seen(g: _Gate, r, pack) -> bool:
         g.seen_same[r.path] = r.id
     if r.file_hash:
         seen_hash.add(r.file_hash, r.id)
-    if packtable.is_a(r.rel_path or library_rel(r.path or ""), "named"):
+    if packtable.top_is(r.rel_path or library_rel(r.path or ""), "named"):
         g.fm.add(pack)
     return False
 

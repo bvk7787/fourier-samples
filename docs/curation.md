@@ -221,7 +221,7 @@ it holds, and it picks them in order. A category with no more hits than places t
 the same way, where the surest already fill the pool. (TOMS takes those as they come: its mark is 0.5.)
 `KIT_ACOUSTIC_SHARE`, another library rule, keeps a least share for the acoustic kit packs, which drum
 machines' many files would crowd out. Shakers and
-tambourines take at most 15% of PERC (`SHAKEN_SHARE`). A
+tambourines take as many of PERC's places as the spread gives them, or at most `SHAKEN_SHARE`, a library rule. A
 library-scaled build spreads nothing.
 
 `NEAR_COPY_COS`, a library rule too, takes **one of a machine's near copies**: `{KICKS: 0.95}` turns away a
@@ -230,11 +230,6 @@ of two (`machines.py`). An 808 and a 606 that sound alike are two choices. 4s, h
 previous build's picks that hold their places stay, so `FOURIER_REPICK` is what clears a category that has
 them already. A category with few other hits can end up under its budget. `NEAR_COPY_MACHINES_EXTRA` names more
 machines, or your packs' other names for the ones the code knows.
-
-`most`, in your packs table, sets the most files a pack may give, all categories together. Each category's share of that goes by its budget, the surest hits first. Set some yourself where a pack has
-nothing for one and plenty for another (`of: {DRUMLOOPS: 0, SNARES: 30}`), and the rest share
-what's left. 4s always stay, and take the pack's places first. Files an MPC program adds on top don't count. It's for a big
-pack you haven't rated yet.
 
 A pack your table calls `driven` has clipping for its sound, like 8-bit samples. It never counts against it.
 
@@ -312,8 +307,7 @@ down (3.5).
 
 `_allocate_budget` spreads the budget over folders by cluster size (a drum category's by the evenly
 spread hits in each: "Listening"). Each folder picks the file
-nearest each sub-cluster's center, nudged by votes, quality (`QUAL_WEIGHT`) and, in the note
-categories, VOX and PHRASES, packs your table calls `favored`, with pins first.
+nearest each sub-cluster's center, nudged by votes and quality (`QUAL_WEIGHT`), with pins first.
 
 **A build starts from the last one** (`settle.py`, and `notes._stays`). A pick stays, in its folder and under its name,
 until you ask for a change:
@@ -536,7 +530,7 @@ add_categories:
 Four `engine` settings are for sounds no label finds:
 
 - `claims: {match: <regex>, unless: <regex>, min_s: 20, max_s: 60}` gives a `oneshot` category the files it
-  matches and their byte copies, ahead of the votes and of a name override, and only those: leave out
+  matches (or that your packs table puts `in` it) and their byte copies, ahead of the votes and of a name override, and only those: leave out
   `labels`. No other category takes them, PIANO and ACOUSTIC included, even when this one ends up with too few
   files to build; turned off, it claims nothing. The regexes read the library path, then Live's tags in
   brackets ("Acme/Hums/Qzv 01.wav [Pad]"), as `NEVER_IN`'s do. Phrases, previews, impulse responses, and
@@ -561,28 +555,28 @@ What a pack is can't always be heard, or read from its names. A private overlay 
 ```yaml
 packs:
   - {folder: Acme/Zorbl Grand, is: piano, why: one grand note by note, agreed: 2000-01-01}
-  - {folder: Acme/Plim Console, is: [synth, driven], most: 150, of: {DRUMLOOPS: 0}}
+  - {folder: Acme/Plim Console, is: [synth, driven]}
   - {folder: Acme/Qzv Loops, never: [PHRASES], names: each}
 ```
 
 A row speaks for every file under its folder, a path from the library's top, in any case. With `word` it speaks only for
-the files whose name has that word. Where two rows disagree the deeper folder wins; what only one of them says holds.
-`why` and `agreed` are notes for you: the reason, and the day you said yes.
+the files whose name has that word. The deeper folder's row wins, field by field, and a row with a `word` wins over its folder's own, so a row that
+bars one more category lists the wider row's too. A folder has one row (and one for each `word`). A build stops when a row can't be
+read or speaks for no file, and names it. `fourier config show` lists the rows. `why` and `agreed` are notes for you: the reason, and the day you said yes.
 
 | Field | What it says |
 |---|---|
 | `is` | what the pack is, one word or a list (below) |
-| `in` | the one category its files go to |
+| `in` | the one category its files go to. An added category that claims files still turns down what its `unless` and lengths do |
 | `never` | the categories they never go to, or `all` |
 | `names` | what its numbers mean: `one`, `each`, `chords` or `versions` (3.2, "Melodic sounds") |
-| `most`, `of` | the most files it may give, and how many of those a category gets |
 | `style` | a style of drum loop with a folder of its own ("Drum-loop bands") |
 
 `is` takes: `piano` or `orchestra` (sampled note by note: its own category, and a spread of its notes), `instrument` (the
 spread alone), `strings`, `brass` or `woodwinds` (that section's folder, a folder an instrument), `struck` (ACOUSTIC's mallet
 band), `synth` (never ACOUSTIC's, whatever its patches are named for), `percussion` (PERC's where the votes say SYNTH),
 `acoustic kit`, `classic breaks`, `driven`, `copies` (of files that are elsewhere too), `maker` (a folder of packs, each one
-a pack of its own), `instruments` (a maker of instruments, which PIANO and ACOUSTIC look through), `named` (its name may lead a folder's) and `favored`.
+a pack of its own), `instruments` (a maker of instruments, which PIANO and ACOUSTIC look through), and `named` (its name may lead a folder's).
 
 The table is for facts about a folder. Where one sound belongs is an answer (`fourier review rate NAME misfiled --to PERC`), and words that
 mean the same in any pack are `NEVER_IN`'s.

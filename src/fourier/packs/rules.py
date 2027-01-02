@@ -396,8 +396,8 @@ def orch_path(rel_path):
     """(section, instrument) for a file under a folder the packs table calls an orchestra's strings, brass or
     woodwinds, in its instrument's own folder there, e.g. ("brass", "trombone"); None elsewhere."""
     rel = library_rel(rel_path or "")
-    for row in packtable.rows(rel):
-        section = next((s for s in ("strings", "brass", "woodwinds") if s in packtable.listed(row.get("is"))), None)
+    for row in [row for row in packtable.rows(rel) if row.get("is")][:1]:
+        section = next((s for s in ("strings", "brass", "woodwinds") if s in packtable.listed(row["is"])), None)
         instrument, _, name = rel[len(row["folder"].strip("/ ")) + 1:].partition("/")
         if section and name:
             inst = ORCH_PATH_INSTRUMENT_RE.search(instrument)
@@ -755,17 +755,25 @@ def longest(category) -> float:
 
 
 def claimed_by(rel, ab_tags=(), dur=None):
-    """The added category that claims a file (its engine's `claims`), or None. `match` and `unless`
-    are regexes read as NEVER_IN's are, `min_s` and `max_s` its length in seconds."""
+    """The added category that claims a file (its engine's `claims`), or None. `match` (or the packs table's `in`) and
+    `unless` are regexes read as NEVER_IN's are, `min_s` and `max_s` its length in seconds."""
     from .curate_config import CATEGORIES
+    home, never = packtable.says(rel, "in"), packtable.never(rel)
     for category, cfg in CATEGORIES.items():
         c = cfg.get("claims")
-        if not c or (c.get("min_s") and (dur or 0) < c["min_s"]) or (c.get("max_s") and (dur or 0) > c["max_s"]):
+        if not c or category in never or home not in (None, category) or (c.get("min_s") and (dur or 0) < c["min_s"]) or (c.get("max_s") and (dur or 0) > c["max_s"]):
             continue
         said = f"{rel} [{', '.join(ab_tags or ())}]"
-        if re.search(c["match"], said, re.I) and not (c.get("unless") and re.search(c["unless"], said, re.I)):
+        if (home == category or re.search(c["match"], said, re.I)) and not (c.get("unless") and re.search(c["unless"], said, re.I)):
             return category
     return None
+
+
+def pack_home(rel, ab_tags=(), dur=None):
+    """The one category the packs table sends a file to, or None: an added category only has the files it claims."""
+    from .curate_config import CATEGORIES
+    home = packtable.says(rel, "in")
+    return home if not home or not CATEGORIES.get(home, {}).get("claims") or claimed_by(rel, ab_tags, dur) == home else None
 
 
 def is_loop_row(r):

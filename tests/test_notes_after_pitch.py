@@ -60,7 +60,7 @@ def _pads(monkeypatch, tmp_path, pitches):
         rt, src = notes._retune_shift("PADS", name, son)
         rec.append(dict(id=i, row=i, path=str(p), pack="Acme", clip=0, br=0.5, atk=10.0,
                         dec=300.0, sub=0.1, noi=0.3, har=0.7, cr=4.0, tune=son, bpm=None,
-                        bpm_src=None, bpm_fold=None, sup=1, qual=1.0, fav=0, ab=[], vendor="Acme",
+                        bpm_src=None, bpm_fold=None, sup=1, qual=1.0, ab=[], vendor="Acme",
                         retune=rt, root_src=src, name_pc=notes._name_root_pc(name)))
     monkeypatch.setattr(notes, "_detect_pitch", lambda path: heard.get(str(path)))
     monkeypatch.setattr(category, "index_stale", lambda s: (False, n, n))

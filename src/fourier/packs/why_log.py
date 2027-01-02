@@ -84,7 +84,6 @@ FILTER_WORDS = {
     "a_loop": "loops and phrases",
     "folder_says": "in a folder that names another kind of sound",
     "same_patch": "other keys or takes of a patch {cat} has",
-    "pack_most": "past the most files its pack may give {cat}",
     "part_full": "past the most {cat} takes of their kind",
     "patch_dropped": "other keys of a patch you rated 1",
     "static": "sounds that sit still, past {cat}'s room for them",
@@ -438,8 +437,6 @@ def describe(reason: str, detail, doc: dict, name_of=lambda sid: str(sid), place
         return f"another key, take or setting of the patch {name_of(detail)} speaks for in {cat}"
     if reason == "part_full":
         return f"{cat} takes {detail} of its kind at most (`parts`), and has them"
-    if reason == "pack_most":
-        return f"its pack may give {cat} {detail} files at most (your packs table), and others of it came first"
     if reason == "patch_dropped":
         return "another key of a patch you rated 1"
     if reason == "static":

@@ -283,3 +283,21 @@ def test_a_hold_on_a_copy_holds_the_pick(lib):
     save_store({"ratings": {}, "held": {lib.paths["copy"]: {"since": DAY.format(2)}}})
     assert ratings.agreed() == {lib.paths[k] for k in ("pick", "copy", "third")}
     assert lib.paths["pick"] in ratings.keepers() and lib.paths["near"] not in ratings.keepers()
+
+
+def test_a_build_stops_on_a_row_for_no_file_and_doctor_names_it(lib, monkeypatch, capsys):  # noqa: F811
+    from fourier.cli import build, doctor
+    from fourier.db.session import session_scope
+    from helpers import packs
+    top = NAMES["pick"].split("/")[0]
+    packs(monkeypatch, {"folder": top, "is": "driven"})
+    build._check_packs("/m")
+    packs(monkeypatch, {"folder": top, "is": "driven"}, {"folder": "Vqz", "is": "driven"})
+    with pytest.raises(SystemExit) as e:
+        build._check_packs("/m")
+    said = " ".join(capsys.readouterr().out.split())
+    assert e.value.code == 2 and "packs: Vqz: no file of the library is in it" in said and "nothing in /m changed" in said
+    monkeypatch.setattr("fourier.places.library", lambda: (("/l",), ()))
+    monkeypatch.setattr("fourier.places.library_roots", lambda: [])
+    with session_scope() as s:
+        assert ("FAIL", "packs table", "packs: Vqz: no file of the library is in it") in [(str(a), b, c) for a, b, c in doctor.check_library(s)]

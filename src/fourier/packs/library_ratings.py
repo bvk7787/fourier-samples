@@ -67,8 +67,8 @@ class Library:
                 out.setdefault(there["src"], there)
                 continue
             rated = next((x for x in [r, *same] if x.path in self._rated), None)
-            if rated or packtable.is_a(_rel(r), "copies"):
-                r = rated or next((x for x in same if not packtable.is_a(_rel(x), "copies")), r)
+            if rated or packtable.top_is(_rel(r), "copies"):
+                r = rated or next((x for x in same if not packtable.top_is(_rel(x), "copies")), r)
             out.setdefault(r.file_hash or r.path, dict(
                 src=r.path, category=self._home(r.id), family=None, out=None, path=_rel(r), also=[],
                 short=_rel(r), library=True, duration_s=r.duration_s,

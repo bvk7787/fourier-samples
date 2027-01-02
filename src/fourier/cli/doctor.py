@@ -185,6 +185,8 @@ def check_library(session, demo=None) -> list[tuple]:
     out.append((OK if v == LATEST else WARN, "database schema",
                 f"version {v}" + ("" if v == LATEST else f"; this code knows {LATEST}: update fourier"
                                   if v > LATEST else f"; {LATEST} is current")))
+    from ..packs.curate.fetch import table_misfits
+    out += [(FAIL, "packs table", line) for line in table_misfits(session)]       # (a build stops on it)
     from ..metadata.rows import library_unscanned, outside_library
     n = session.execute(text("SELECT COUNT(*) FROM samples")).scalar() or 0
     other = len(outside_library(session)) if n else 0

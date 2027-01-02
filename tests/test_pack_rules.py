@@ -1,4 +1,4 @@
-"""Rules for a pack that's new to you: the most files it may give, folders no category takes, and a break's own
+"""Rules for a pack that's new to you: what its folders are, folders no category takes, and a break's own
 slice points kept to the device. Every pack and file here is invented."""
 import os
 import subprocess
@@ -14,72 +14,48 @@ from fourier.devices.convert import add_cue_markers
 from fourier.packs import packtable as T
 from fourier.packs import render, rules
 from fourier.packs.curate import audio
-from fourier.packs.curate import listen as L
 
-from .test_listen import SURE, gate, reasons
 from helpers import packs
-
-
-def kicks(n, pack):
-    return [(f"/l/{pack}/Qzv{i:02}.wav", ("drum", "kick", SURE), {}) for i in range(n)]
-
-
-def paths(g):
-    return [d["path"] for d in g.rec]
-
-
-@pytest.fixture
-def most(monkeypatch):
-    monkeypatch.setattr(L, "library_rel", lambda p: p[3:])
-    monkeypatch.setattr(L, "CATEGORIES", {"KICKS": {}, "SNARES": {}, "PHRASES": {}, "SUB": {}})
-    monkeypatch.setattr(L, "live_budgets", lambda: {"KICKS": 100, "SNARES": 300, "PHRASES": 100, "SUB": 100})
-    packs(monkeypatch, {"folder": "Vqx", "most": 18})
-
-
-def test_a_pack_gives_its_share_of_the_most_it_may(most):
-    g = gate("KICKS", kicks(8, "Vqx") + kicks(5, "Acme"), budget=100)
-    L.listen(g)
-    got = paths(g)
-    assert sum("/Vqx/" in p for p in got) == 3 and sum("/Acme/" in p for p in got) == 5         # (a quarter of the budget)
-    assert set(reasons(g).values()) == {"pack_most"} and set(g.why["pack_most"].values()) == {3}
-
-
-def test_the_previous_builds_picks_and_your_keeps_come_first(most):
-    files = kicks(8, "Vqx")
-    for i in (5, 7):
-        files[i][2]["incumbent"] = True
-    files[6][2]["pin"] = True
-    g = gate("KICKS", files, budget=100)
-    L.listen(g)
-    assert {p[-6:-4] for p in paths(g)} == {"05", "06", "07"}
-
-
-def test_a_category_nothing_listens_to_counts_too(most):
-    g = SimpleNamespace(category="PHRASES", cfg={"budget": 100}, rec=[dict(id=i, row=i, path=f"/l/Vqx/{i}.wav") for i in range(6)],
-                        emb_n=np.eye(6, dtype="float32"), stats={}, why={}, ear=None, floor=5)
-    L.listen(g)
-    assert len(g.rec) == 3 and g.stats["pack_most"] == 3             # (the category's minimum doesn't bring them back)
 
 
 @pytest.mark.parametrize("row, says", [
     ("Vqx", "each row names its folder"), ({"is": "piano"}, "each row names its folder"), ({"folder": "/"}, "each row names its folder"),
-    ({"folder": "Vqx", "home": "SUB"}, "'home' isn't one of"), ({"folder": "Vqx", "is": "grand"}, "is 'grand': one of piano"),
+    ({"folder": "Vqx", "home": "SUB"}, "'home' isn't one of"), ({"folder": "Vqx", "is": "grand"}, "is 'grand': one of"),
+    ({"folder": "Vqx", "is": {"piano": 1}}, "a word or a list of them"), ({"folder": "Vqx", "is": ["piano", "synth"]}, "it can't be piano and synth"),
+    ({"folder": "Vqx", "in": ["SUB"]}, "each one word or name"), ({"folder": "Vqx", "word": 5}, "each one word or name"), ({"folder": "Vqx", "word": ""}, "each one word or name"),
+    ({"folder": "Vqx", "in": "SUB", "never": ["SUB"]}, "it can't be in SUB and never there"), ({"folder": "Vqx", "in": "all"}, "in is one category"),
     ({"folder": "Vqx", "names": "two"}, "one of one, each, chords, versions"),
-    ({"folder": "Vqx", "most": -1}, "most is a number of files"), ({"folder": "Vqx", "most": "5"}, "most is a number of files"),
-    ({"folder": "Vqx", "most": 5, "of": {"KICKS": 4, "SUB": 2}}, "most is a number of files"),
     ({"folder": "Vqx", "style": "tops"}, "not classic, full or tops"), ({"folder": "Vqx", "style": "UK Garage"}, "one word")])
 def test_a_row_that_cant_be_read_stops_at_the_config(tmp_path, row, says):
     r = _config(tmp_path, [row], "import fourier.packs.curate_config")
-    assert r.returncode and "packs: " in r.stderr and says in r.stderr
+    assert r.returncode and "packs: " in r.stderr and says in r.stderr, r.stderr
 
 
-def test_the_table_speaks_for_a_folder_and_the_deeper_one_wins(monkeypatch):
-    packs(monkeypatch, {"folder": "Vqx", "names": "one", "never": ["SUB"]}, {"folder": "vqx/Plim/", "names": "each", "is": ["driven", "maker"]},
-          {"folder": "Vqx/Hums", "word": "hum", "in": "PADS"})
+def test_a_folder_has_one_row():
+    with pytest.raises(settings.ConfigError, match="vqx/plim/: it has two rows"):
+        T.check([{"folder": "Vqx/Plim", "in": "SUB"}, {"folder": "vqx/plim/", "never": ["FX"]}])
+    T.check([{"folder": "Vqx"}, {"folder": "Vqx", "word": "hum"}, {"folder": "Vqx", "word": "buzz"}])
+
+
+def test_the_deeper_row_wins_field_by_field(monkeypatch):
+    packs(monkeypatch, {"folder": "Vqx", "names": "one", "never": ["SUB"], "is": ["maker", "driven"]}, {"folder": "vqx/Plim/", "names": "each", "is": "synth"},
+          {"folder": "Vqx/Hums", "in": "SUB", "names": "chords"}, {"folder": "Vqx/Hums", "word": "hum", "in": "PADS"})
     assert T.says("VQX/plim/a.wav", "names") == "each" and T.says("Vqx/a.wav", "names") == "one" and T.says("Vqx2/a.wav", "names") is None
-    assert T.never("Vqx/Plim/a.wav") == {"SUB"} and T.never("") == set()                     # (what only the one above says still holds)
-    assert T.is_a("Vqx/Plim/Deep/a.wav", "driven") and not T.is_a("Vqx/Plim.wav", "driven") and T.folders("maker") == ["vqx/Plim"]
-    assert T.says("Vqx/Hums/Low Hum 2.wav", "in") == "PADS" and T.says("Vqx/Hums/Humble.wav", "in") is None      # a whole word of the name
+    assert T.never("Vqx/Plim/a.wav") == {"SUB"} and T.never("") == set()                     # (the deeper one says nothing of it)
+    assert T.is_a("Vqx/Plim/Deep/a.wav", "synth") and not T.is_a("Vqx/Plim/a.wav", "driven") and T.is_a("Vqx/a.wav", "driven")
+    assert T.top_is("Vqx/Plim/a.wav", "maker") and T.folders("synth") == ["vqx/Plim"] and not T.is_a("Vqx/Plim.wav", "synth")
+    assert T.says("Vqx/Hums/Low Hum 2.wav", "in") == "PADS" and T.says("Vqx/Hums/Humble.wav", "in") == "SUB"      # a whole word of the name
+    assert T.says("Vqx/Hums/Low Hum 2.wav", "names") == "chords" and T.never("Vqx/Hums/Humble.wav") == set()     # (in beats a wider never)
+
+
+def test_a_row_for_no_file_and_two_words_that_clash_are_named(monkeypatch):
+    packs(monkeypatch, {"folder": "Vqx", "is": "driven"}, {"folder": "Vqz", "is": "driven"}, {"folder": "Vqx", "word": "hum", "in": "PADS"},
+          {"folder": "Vqx", "word": "buzz", "in": "SUB"}, {"folder": "Vqx", "word": "zap", "in": "FX"})
+    got = T.misfits(["Vqx/Hum 1.wav", "Vqx/Buzz 1.wav", "Vqx/Buzz Hum 1.wav"])
+    assert len(got) == 3 and got[0] == "packs: Vqz: no file of the library is in it" and got[1].endswith("with the word 'zap'")
+    assert "its words 'hum' and 'buzz' say different things of Vqx/Buzz Hum 1.wav" in got[2]
+    packs(monkeypatch)
+    assert T.misfits(["Vqx/Hum 1.wav"]) == []
 
 
 def test_a_pack_that_is_in_no_category(monkeypatch):
@@ -132,29 +108,6 @@ def test_the_device_file_keeps_them(tmp_path):
     assert plan["markers"] == [round(t * 44100) for t in (0.0, 0.3, 0.7)]
     d.max_duration_s = 11
     assert len(render.loop_plan(d, "DRUMLOOPS", {"bpm": 120.0}, p)["markers"]) == 8      # without its own, the beat grid
-
-
-def test_the_minimum_brings_none_back_past_the_most(most, monkeypatch):
-    from fourier.packs.curate import motion
-    monkeypatch.setattr(motion, "moving", lambda paths, cat: set(paths))
-    of = lambda pack, kind, n: [(f"/l/{pack}/Qzv{kind}{i}.wav", ("drum" if kind == "kick" else "tone", kind, SURE), {}) for i in range(n)]    # noqa: E731
-    g = gate("SUB", of("Vqx", "bass", 6) + of("Vqx", "kick", 5) + of("Acme", "kick", 5), floor=6, budget=100)
-    L.listen(g)
-    got = paths(g)
-    assert len(got) == 6 and sum("/Vqx/" in p for p in got) == 3
-
-
-def test_the_shares_add_up(monkeypatch):
-    budgets = {c: b for c, b in zip("ABCDEFG", (825, 750, 360, 755, 300, 340, 90))}
-    monkeypatch.setattr(L, "live_budgets", lambda: budgets)
-    monkeypatch.setattr(L, "CATEGORIES", {**budgets, "ZORBL": {}})      # ZORBL sets no budget
-    for files in (0, 5, 10, 150):
-        packs(monkeypatch, {"folder": "Vqx", "most": files})
-        assert sum(L._shares(c)[0][1] for c in (*budgets, "ZORBL")) == files
-    assert L._shares("ZORBL")[0][1] == 8
-    packs(monkeypatch, {"folder": "Vqx", "most": 150, "of": {"A": 0, "B": 60}})
-    got = {c: L._shares(c)[0][1] for c in (*budgets, "ZORBL")}
-    assert got["A"] == 0 and got["B"] == 60 and sum(got.values()) == 150 and got["D"] > got["C"]
 
 
 # --- a style's own folder ---------------------------------------------------------------------------------

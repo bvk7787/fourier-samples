@@ -295,7 +295,7 @@ def test_the_master_export_folds_more_than_two_channels(tmp_path, monkeypatch):
         sf.write(str(p), y, 44100, subtype="PCM_24")
         rec.append(dict(id=i, row=i, path=str(p), pack=f"Acme{i}", clip=0, br=0.5, atk=10.0,
                         dec=300.0, sub=0.1, noi=0.3, har=0.7, cr=4.0, tune=None, bpm=None,
-                        bpm_src=None, bpm_fold=None, sup=1, qual=1.0, fav=0, ab=[], vendor=f"Acme{i}"))
+                        bpm_src=None, bpm_fold=None, sup=1, qual=1.0, ab=[], vendor=f"Acme{i}"))
     monkeypatch.setattr(category, "index_stale", lambda s: (False, n, n))
     monkeypatch.setattr(category, "load_index", lambda: (np.arange(n), emb))
     monkeypatch.setattr(category, "_fetch_rows", lambda *a, **k: [])

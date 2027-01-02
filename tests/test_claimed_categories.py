@@ -279,3 +279,11 @@ def test_a_build_with_a_claiming_category_passes_verify(tmp_path):
     assert len(got["src"]["HUMS"]) >= 30 and all("/Hums/" in p for p in got["src"]["HUMS"])      # claimed files have no cap of routed ones
     assert not any("/Hums/" in p for c, v in got["src"].items() if c != "HUMS" for p in v)
     assert any(a > 60 for a, _b in got["long"]) and all(b <= 5.01 for _a, b in got["long"])
+
+
+def test_a_row_puts_a_pack_in_a_category_that_claims(hums, monkeypatch):
+    """What the category turns down goes by the other rules, and a row can keep a pack out of it."""
+    packs(monkeypatch, {"folder": "Vqx", "in": "HUMS"}, {"folder": "Acme/Qzv", "never": ["HUMS"]})
+    assert rules.claimed_by("Vqx/Zorbl 1.wav", (), 30) == rules.pack_home("Vqx/Zorbl 1.wav", (), 30) == "HUMS"
+    assert rules.claimed_by("Vqx/Zorbl 1.wav", (), 5) is None and rules.pack_home("Vqx/Zorbl 1.wav", (), 5) is None
+    assert rules.claimed_by("Acme/Qzv/Hum 1.wav", (), 30) is None and rules.claimed_by("Acme/Hum 1.wav", (), 30) == "HUMS"

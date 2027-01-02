@@ -117,7 +117,7 @@ def _kicks(monkeypatch, tmp_path, n=8):
         paths.append(str(p))
         rec.append(dict(id=i, row=i, path=str(p), pack=f"V{i}", clip=0, br=0.5, atk=10.0,
                         dec=300.0, sub=0.1, noi=0.3, har=0.7, cr=4.0, tune=None, bpm=None,
-                        bpm_src=None, bpm_fold=None, sup=1, qual=1.0, fav=0, ab=[], vendor=f"V{i}"))
+                        bpm_src=None, bpm_fold=None, sup=1, qual=1.0, ab=[], vendor=f"V{i}"))
     monkeypatch.setattr(category, "index_stale", lambda s: (False, n, n))
     monkeypatch.setattr(category, "load_index", lambda: (np.arange(n), emb))
     monkeypatch.setattr(category, "_fetch_rows", lambda *a, **k: [])

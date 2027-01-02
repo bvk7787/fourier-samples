@@ -581,9 +581,9 @@ def _without_mirror_twins(m):
     curated, the original carries the rating."""
     from . import packtable
     from ..places import library_rel as rel
-    outside = {os.path.basename(k).lower() for k in m if not packtable.is_a(rel(k), "copies")}
+    outside = {os.path.basename(k).lower() for k in m if not packtable.top_is(rel(k), "copies")}
     return {k: v for k, v in m.items()
-            if not (packtable.is_a(rel(k), "copies") and os.path.basename(k).lower() in outside)}
+            if not (packtable.top_is(rel(k), "copies") and os.path.basename(k).lower() in outside)}
 
 
 def pinned(store_path=None, picked=None):

@@ -140,6 +140,7 @@ def _build(ctx, category, out_dir, do_all, rebuild_index,
     answers.there()                  # before a scan that can take a while
     _check_library(b, do_all)
     _scan_library(b, no_scan)
+    _check_packs(out_dir)
     _start_build(b)
     answers_in(always=True)
     _warn_gone_pins()
@@ -498,6 +499,19 @@ def _check_library_roots(out_dir) -> None:
             f"there. Plug it in and build again, or delete the link and then "
             f"`fourier tools db-stats --missing --prune`. Build stopped: nothing in {out_dir} changed.")
         raise SystemExit(1)
+
+
+def _check_packs(out_dir) -> None:
+    """Stop (exit 2) when a row of the packs table speaks for no file (a typing mistake, or a folder renamed since), or two rows
+    say different things of one: what a pack is would be lost without a word."""
+    from ..packs.curate.fetch import table_misfits
+    with session_scope() as s:
+        bad = table_misfits(s)
+    for line in bad:
+        say_plain(line, style="red")
+    if bad:
+        say_plain(f"Build stopped: nothing in {out_dir} changed.", style="red")
+        raise SystemExit(2)
 
 
 def _check_master_library(out_dir) -> None:

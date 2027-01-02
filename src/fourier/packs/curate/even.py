@@ -37,8 +37,7 @@ _BATCH = 64
 
 
 def _nudge(d) -> float:
-    """What a pick's gain is raised by, as families._medoid_cost lowers its cost (a favored pack never
-    counts in a drum category)."""
+    """What a pick's gain is raised by, as families._medoid_cost lowers its cost."""
     return 0.03 * ((d.get("sup") or 1) - 1) + QUAL_WEIGHT * (d.get("qual") or 0.0) - LEAN_WEIGHT * _tie(d)
 
 

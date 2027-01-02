@@ -146,7 +146,11 @@ def config_show(ctx, show_all):
         keys = sorted(SETTABLE)
     else:
         # by default only what your own files set directly (advanced: and [advanced])
-        keys = sorted(k for k in r.values if _yours(r.sources.get(k, "")))
+        keys = sorted(k for k in r.values if k != layers.PACKS and _yours(r.sources.get(k, "")))
+        if rows := r.values.get(layers.PACKS):
+            say(f"packs: {len(rows)} row{'' if len(rows) == 1 else 's'} ({_source_words(r.sources.get(layers.PACKS, ''))})")
+            for row in rows:
+                say("  " + ", ".join(f"{k}: {_plain(v)}" if k != "folder" else str(v) for k, v in row.items()))
         if not keys:
             say("library rules: none set in your files (--all lists every one)")
             return

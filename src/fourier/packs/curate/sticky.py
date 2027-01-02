@@ -22,7 +22,7 @@ from .. import manifests, state
 _PREV_FAMS: dict = {}
 # Rules that say there are better sounds, or enough of a kind. They turn new files away, and touch a pick of the
 # last build only when a sweep names them (_swept)
-SHARES = frozenset({"static", "less_sure", "another_drum", "one_drum", "shakers_full", "pack_most", "part_full", "override_capped",
+SHARES = frozenset({"static", "less_sure", "another_drum", "one_drum", "shakers_full", "part_full", "override_capped",
                     "choir_capped", "dir_capped", "pack_capped", "instr_capped", "vendor_capped", "routed_capped"})
 
 
