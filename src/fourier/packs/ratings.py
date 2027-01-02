@@ -756,6 +756,13 @@ def filed(store_path=None) -> dict:
     return {src: c for src, c in at.items() if c in CATEGORIES}
 
 
+def filed_bands() -> dict:
+    """{source path: band} of every drum loop you filed as full, tops or a fill, with every file that is the same sound."""
+    if not any(e.get("band") for e in load_store()["right"].values()):
+        return {}
+    return {src: e["band"] for src, e in _by_sound()["right"].items() if e.get("band")}
+
+
 def _auto_misfiled(store):
     """{source: category} of the automatic misfile detections a human hasn't rated 4, 1 or
     Misfiled, or said are filed right (a 3 or a 2 says nothing about the folder; one whose
@@ -873,14 +880,14 @@ def set_ratings(master_dir, rated):
     return len(rated)
 
 
-def say_of(src, act, category, note=None) -> None:
-    """Add that a sound is filed right in this category, or that you agreed to keep it (hold)."""
+def say_of(src, act, category, note=None, band=None) -> None:
+    """Add that a sound is filed right in this category (a drum loop, in this band of it), or that you agreed to keep it (hold)."""
     from .answers import record
     if act == "hold":
         hold([src], note)
         return
     latest()
-    record([(act, src, {"category": category, **({"notes": note} if note else {})}, None)])
+    record([(act, src, {"category": category, **({"band": band} if band else {}), **({"notes": note} if note else {})}, None)])
 
 
 def _by_line(entries):

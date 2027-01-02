@@ -75,7 +75,7 @@ def test_a_category_nothing_listens_to_counts_too(most):
     ({"folder": "Vqx", "names": "two"}, "one of one, each, chords, versions"),
     ({"folder": "Vqx", "most": -1}, "most is a number of files"), ({"folder": "Vqx", "most": "5"}, "most is a number of files"), ({"folder": "Vqx", "of": {"SUB": 1}}, "most is a number of files"),
     ({"folder": "Vqx", "most": 5, "of": {"KICKS": 4, "SUB": 2}}, "most is a number of files"), ({"folder": "Vqx", "most": 5, "of": {"SUB": 2}, "never": "SUB"}, "most is a number of files"),
-    ({"folder": "Vqx", "most": 5, "of": [1]}, "most is a number of files"), ({"folder": "Vqx", "style": "tops"}, "not classic, full or tops"), ({"folder": "Vqx", "style": "UK Garage"}, "one word")])
+    ({"folder": "Vqx", "most": 5, "of": [1]}, "most is a number of files"), ({"folder": "Vqx", "style": "tops"}, "not classic, full, tops or fills"), ({"folder": "Vqx", "style": "UK Garage"}, "one word")])
 def test_a_row_that_cant_be_read_stops_at_the_config(tmp_path, row, says):
     r = _config(tmp_path, [row], "import fourier.packs.curate_config")
     assert r.returncode and "packs: " in r.stderr and says in r.stderr, r.stderr

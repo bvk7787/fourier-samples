@@ -87,8 +87,8 @@ def check(rows) -> None:
             stop("most is a number of files, and of divides it over categories it may go to")
         if row.get("names") not in (None, *NAMES):
             stop(f"names {row['names']!r}: one of {', '.join(NAMES)}")
-        if (style := row.get("style")) is not None and (not re.fullmatch(r"[a-z]{2,12}", style) or style in ("classic", "full", "tops")):
-            stop(f"style {style!r}: one word of 2 to 12 small letters, and not classic, full or tops")
+        if (style := row.get("style")) is not None and (not re.fullmatch(r"[a-z]{2,12}", style) or style in ("classic", "full", "tops", "fills")):
+            stop(f"style {style!r}: one word of 2 to 12 small letters, and not classic, full, tops or fills")
         if (key := (folder.strip("/ ").lower(), (row.get("word") or "").lower())) in seen:
             stop("it has two rows: make them one")
         seen.add(key)

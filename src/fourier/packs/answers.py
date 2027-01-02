@@ -6,7 +6,7 @@ who wrote it (by) and a checksum (sum), and says:
   on    the sound: {"sound": sha256 of the library file, "size", "path": as the database spells it}
   act   rate {"stars", "category", "does", "notes"?, "scope"?}   misfiled {"category", "target"?, "notes"?, "scope"?}
         misfiled {"category", "stars", "kind"} says two things: a score, and that the sound is another kind than the category's (today)
-        right {"category", "notes"?}: it's filed right       hold, release, clear
+        right {"category", "band"?, "notes"?}: it's filed right (and a drum loop's band: full, tops or fills)       hold, release, clear
         bar, unbar: from before today's stars, and count for nothing now
         pin {"verdict", "category"}: a 4 (or 3) from before the log, in the words of then (STARS)
         again {"stars", "category", "kind"?, "notes"?}: the same sound, asked a second time without saying so. It measures how
@@ -456,8 +456,9 @@ def _apply(me, r) -> None:
         moved(out=cat, back=to)
     elif act == "right":
         drop("misfiled", lambda e: here(e) or e.get("target") not in (None, cat))
+        band = is_.get("band") or (me["right"].get("band") if "right" in me and here(me["right"]) else None)
         drop("right")
-        me["right"] = entry("right")
+        me["right"] = entry("right", **({"band": band} if band else {}))
         moved(back=cat)
     elif act == "hold":
         me["held"] = {"since": when, **stored.get("held", {}), "n": r["n"], "hash": r["on"]["sound"][:16],

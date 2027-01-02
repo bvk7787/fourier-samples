@@ -132,7 +132,7 @@ BAND_ORDER["loop"] = (*BAND_ORDER["loop"], *LOOP_STYLES)
 
 
 def _band_of(btype, filename, duration=None, sample_rate=None, son_labels=(), ab_tags=(),
-             chroma=None, harmonicity=None, min_chroma=1.6, pack=None, rel=None):
+             chroma=None, harmonicity=None, min_chroma=1.6, pack=None, rel=None, low=None):
     """Band label for a sample under a category's band rule (None if it has none)."""
     if btype == "wave":
         return wave_band(duration, sample_rate, filename)
@@ -150,7 +150,7 @@ def _band_of(btype, filename, duration=None, sample_rate=None, son_labels=(), ab
     if btype == "fx":
         return fx_band(son_labels, ab_tags, filename, rel)
     if btype == "loop":
-        return loop_band(filename, ab_tags, rel)
+        return loop_band(filename, ab_tags, rel, low)
     if btype == "acoustic":
         return acoustic_band(filename, ab_tags, pack, rel)
     if btype == "phrase":
@@ -185,7 +185,7 @@ def _band_phrase_ok(btype, band, phrase):
         return phrase in FX_SCRATCH_PHRASES
     if btype == "fx" and band in FX_BAND_PHRASES:
         return phrase in FX_BAND_PHRASES[band]
-    if btype == "loop":                     # tops named only by tops phrases, breaks never
+    if btype == "loop":                     # tops named only by tops phrases, breaks never, fills by none
         return band in ("full", "tops") and (phrase in TOPS_PHRASES) == (band == "tops")
     if btype == "phrase" and band in PHRASE_ROLE_PHRASES:   # a bassline folder isn't "string swell"
         return phrase in PHRASE_ROLE_PHRASES[band]
