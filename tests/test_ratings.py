@@ -59,4 +59,4 @@ def test_renamed_categories_map_on_load(tmp_path):
         "/b.wav": {"category": "ORCHESTRAL", "misfiled": True}}}))
     assert pinned(str(p)) == {"/a.wav": "ACOUSTIC"}
     st = load_store(str(p))
-    assert st["ratings"]["/b.wav"]["category"] == "ACOUSTIC"
+    assert st["misfiled"]["/b.wav"]["category"] == "ACOUSTIC"

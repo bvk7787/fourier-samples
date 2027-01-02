@@ -83,7 +83,7 @@ def save_store(store, path=None) -> None:
 def log_store(store) -> None:
     """These ratings as answers in $FOURIER_HOME's log, for what works them out again, and worked out already."""
     from fourier.packs import answers
-    save_store({"taught": {}, "held": {}, **store})
+    save_store({"held": {}, **store})
     for path in {p for k in answers.SECTIONS for p in store.get(k, {})}:
         try:
             with open(path, "rb") as f:
@@ -123,7 +123,7 @@ def move_targets(store_path=None):
     """{source path: target category} for every Misfiled that names one."""
     from fourier.packs import ratings
     try:
-        R = ratings.load_store(store_path)["ratings"]
+        R = ratings.load_store(store_path)["misfiled"]
     except (OSError, ValueError):
         return {}
     return {src: r["target"] for src, r in R.items()
@@ -168,11 +168,11 @@ def publish_at(monkeypatch, folder):
     return folder / "releases"
 
 
-def teach(heard) -> int:
-    """Ratings that only teach, whatever the stars: heard is [(source path, 4 to 1, category[, notes])]."""
+def rate(heard) -> int:
+    """Answers in the log: heard is [(source path, 4 to 1, category[, notes])]."""
     from fourier.packs.answers import record
     from fourier.packs.ratings import latest
     latest()
-    record([("rate", src, {"stars": stars, "category": cat, "does": "teach", **({"notes": notes[0]} if notes else {})}, None)
+    record([("rate", src, {"stars": stars, "category": cat, **({"notes": notes[0]} if notes else {})}, None)
             for src, stars, cat, *notes in heard])
     return len(heard)

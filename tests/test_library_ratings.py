@@ -99,7 +99,7 @@ def test_a_4_on_a_file_outside_the_master_is_a_pin_for_the_next_build(lib):
     assert (got["out"], got["family"], got["master"]) == (None, None, "manual")
     # nothing is lost: this master was built before the ratings
     assert scorecard(str(m), store)["totals"]["fours_lost"] == 0
-    assert "puts it in DRUMLOOPS" in W._pending(got, []) and W._pending(got, ["DRUMLOOPS"]) is None
+    assert "puts it in DRUMLOOPS" in W._pending(got, None, []) and W._pending(got, None, ["DRUMLOOPS"]) is None
     assert _cli("rate", "Zorbl Loop 07", "undo").exit_code == 0
     assert pinned(store) == {b: "PHRASES"}
 

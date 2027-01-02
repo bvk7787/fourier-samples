@@ -26,7 +26,6 @@ def home(tmp_path, monkeypatch):
     monkeypatch.delenv("FOURIER_NO_STICKY", raising=False)
     monkeypatch.setattr(sticky, "_PREV_FAMS", {})
     monkeypatch.setattr(reach, "_REACH", {})
-    monkeypatch.setattr(reach, "_MATES", {})
     monkeypatch.setattr(sess, "_PATH", None)
     old = sess._engine, sess._SessionLocal
     sess._engine = sess._SessionLocal = None
@@ -164,12 +163,11 @@ def test_a_database_locked_part_way_is_said_once_and_named(home, monkeypatch, jo
 @pytest.mark.acceptance("A8")
 @pytest.mark.parametrize("read", [
     lambda: reach._rating_reach(misfiled={SRC: "KICKS"}, ones={}, scopes={}, auto=()),
-    lambda: reach._reaching({SRC: 3}), lambda: reach._folder_mates({SRC}), sticky._moved_paths,
+    lambda: reach._reaching({SRC: 3}), sticky._moved_paths,
     lambda: parallel._entry_roots([SRC])])
 def test_a_locked_database_stops_the_build(home, read):
     read()
     reach._REACH.clear()
-    reach._MATES.clear()
     with sess._engine.connect() as c:                       # (or each read waits 5 seconds for the lock)
         c.exec_driver_sql("PRAGMA journal_mode=DELETE")
     sess._engine.dispose()

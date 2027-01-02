@@ -167,7 +167,7 @@ def test_the_last_builds_picks_give_up_only_the_places_acoustic_kits_are_owed(mo
     last = {d["id"] for d in taken(rec)}
     loved = taken(rec)[-1]["id"]                      # the least useful of them, but you rated it 3
     again = [dict({k: v for k, v in d.items() if k != "even"}, incumbent=d["id"] in last) for d in rec]
-    again[loved]["level"] = 3
+    again[loved].update(lean=1, heard=True)
     monkeypatch.setitem(even.KIT_ACOUSTIC_SHARE, "KICKS", 0.2)
     even.spread("KICKS", again, emb, draw, 40)
     now = {d["id"] for d in taken(again)}
@@ -247,7 +247,7 @@ def _perc(shaken_folders, folders, kept=()):
         g = d["id"] // 50
         d["path"] = f"/l/{d['vendor']}/Qzv/{names[g]} {g}/{names[g]} {d['id']}.wav"
         if d["id"] in kept:
-            d["level"] = 3
+            d["pin"] = True
     ear = SimpleNamespace(drum=lambda row: {"perc": 0.95}, tone=lambda row: {})
     g = SimpleNamespace(category="PERC", ear=ear, rec=list(rec), floor=0, stats={}, why={}, emb_n=emb, places=200, cfg={}, reach=None)
     listen.listen(g)
@@ -266,7 +266,7 @@ def test_shakers_never_pass_their_share_of_percussion(shaken_folders, folders):
     assert "share" in __import__("fourier.packs.why_log", fromlist=["x"]).describe("shakers_full", None, {"category": "PERC"}) and g.why["shakers_full"]
 
 
-def test_shakers_you_rated_stay_and_count_towards_the_share():
+def test_shakers_you_rated_4_stay_and_count_towards_the_share():
     rec, picked, _ = _perc(8, 24, kept=set(range(0, 400, 10)))
     assert set(range(0, 400, 10)) <= picked and sum(i < 400 for i in picked) == 40
 

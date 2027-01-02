@@ -61,68 +61,68 @@ def _find(paths) -> dict:
 
 def one_sound(store, picked=None) -> dict:
     """These ratings (ratings.load_store) with every answer on a file of a sound counting as if you had given it on the
-    sound's pick: the last rating stands, and what only teaches stands beside it (or in its place, as in the answer log). Stars never move a pick: they rate it
-    where it sits. A Misfiled that names a category moves it. One out of another category than the pick's says that file
-    doesn't belong there, and nothing of the pick.
+    sound's pick: the last stars stand, and so does the last word on where it belongs. Stars never move a pick: they rate it where it sits. A 4 is on the pick (or its own
+    file where there's none), and a 3, a 2 or a 1 on every file of the sound. A Misfiled that names a category moves the
+    pick, and the stars go with it. One out of another category than the pick's says that file doesn't belong there, and nothing of the pick.
 
     The picks are the latest archived build's, or these (picked: the files of a master, for verify); one that build didn't
-    have is where its last stars put it. "misfiled" holds the Misfileds a file keeps beside its rating, {file: category}.
-    A category the sound was moved out of (moved_out, which only the answer log has) is closed to all its files, until a
-    later answer puts one back there.
+    have is where its last stars put it, on a file outside the mirror folders if one holds the sound. A category the sound was moved out
+    of (moved_out, which only the answer log has) is closed to all its files, until a later move or filing puts one back there.
 
     "right" is where you said the sound is filed right, on all its files, until a later answer moves it or shuts that
     category. Its stars count there. "held" is on all its files too."""
+    from ..places import library_rel
     from .curate.sticky import _previous_places
-    from .ratings import _when
-    R, T, M, F = (dict(store.get(k) or {}) for k in ("ratings", "taught", "moved_out", "right"))
-    H = dict(store.get("held") or {})
-    out, done = {}, set()
-    for path in sorted(same := copies({*R, *T, *M, *F, *H})):
+    from .curate_config import MIRROR_ROOT_RE
+    from .ratings import _by_line
+    mirror = lambda p: bool(MIRROR_ROOT_RE.search(library_rel(p)))         # noqa: E731
+    R, X, M, F, H = (dict(store.get(k) or {}) for k in ("ratings", "misfiled", "moved_out", "right", "held"))
+    done: set = set()
+    for path in sorted(same := copies({*R, *X, *M, *F, *H})):
         if path in done:
             continue
         files = sorted(same[path])
         done.update(files)
         H.update(dict.fromkeys(files, next(H[p] for p in files if p in H)) if any(p in H for p in files) else {})
-        said, taught, gone, right = ({p: X.pop(p) for p in files if p in X} for X in (R, T, M, F))
+        said, wrong, gone, right = ({p: S.pop(p) for p in files if p in S} for S in (R, X, M, F))
         stays = max(right.values(), key=lambda e: e["n"], default=None)
-        moves = lambda e, to: "misfiled" in e and e.get("target") not in (None, to)     # noqa: E731
         if stays:
             at_home = stays["category"]
-            if any(e["n"] > stays["n"] and moves(e, None) for e in said.values()) \
+            if any(e["n"] > stays["n"] and e.get("target") for e in wrong.values()) \
                     or any(g["n"] > stays["n"] and at_home in g["categories"] for g in gone.values()):
                 stays = None
-            else:                       # (what moved it before, or shut that category, no longer counts, nor what that replaced)
-                over = max((e["n"] for e in said.values() if moves(e, at_home) or "misfiled" in e and e["category"] == at_home), default=0)
-                said, taught = ({p: e for p, e in X.items() if e["n"] > over} for X in (said, taught))
+            else:                       # (what moved it before, or shut that category, no longer counts)
+                over = max((e["n"] for e in wrong.values() if e.get("target") not in (None, at_home) or e["category"] == at_home), default=0)
+                wrong = {p: e for p, e in wrong.items() if e["n"] > over}
                 F.update(dict.fromkeys(files, stays))
-        # (the later line of the answer log, or the later time where some of them aren't in it)
-        lines = all(e.get("n") for e in (*said.values(), *taught.values()))
-        at = lambda e: e["n"] if lines else _when(e)     # noqa: E731, B023
-        if taught:
-            T.update(dict.fromkeys(files, max(taught.items(), key=lambda t: (at(t[1]), t[0]))[1]))
-        sits = _previous_places()
-        order = sorted(said, key=lambda p: (at(said[p]), p))
-        wrong = {p: said[p]["category"] for p in said if "misfiled" in said[p] and not said[p].get("target")}
-        stars = [said[p]["category"] for p in order if "misfiled" not in said[p]]
-        pick = min((p for p in files if p in (sits if picked is None else picked)), key=lambda p: (sits.get(p) not in stars[-1:], p), default=None)
-        home = stays["category"] if stays else sits.get(pick) or (stars[-1] if stars else wrong.get(order[-1]) if order else None)
+        at = _by_line([*said.values(), *wrong.values()])
+        last = lambda S: max(S, key=lambda p: (at(S[p]), p), default=None)     # noqa: E731, B023
+        rated, sits = last(said), _previous_places()
+        stars = said[rated]["category"] if rated else None
+        pick = min((p for p in files if p in (sits if picked is None else picked)), key=lambda p: (sits.get(p) != stars, p), default=None)
+        home = stays["category"] if stays else sits.get(pick) or stars or (wrong[last(wrong)]["category"] if wrong else None)
         if gone:
-            into = [(e.get("target") if "misfiled" in e else home, e.get("n") or 0) for e in (*said.values(), *taught.values())]
+            into = [(e.get("target"), e.get("n") or 0) for e in wrong.values()]
             into += [(stays["category"], stays["n"])] if stays else []
             if shut := {c for g in gone.values() for c in g["categories"] if not any(c == to and n > g["n"] for to, n in into)}:
                 M.update(dict.fromkeys(files, {"categories": sorted(shut), "hash": None}))
-        order = [p for p in order if wrong.get(p, home) == home]
-        out.update({p: c for p, c in wrong.items() if c != home})
-        if not order:
-            continue
-        last = said[order[-1]]
-        # (in the log a later 3 or 2 replaces a rating of the same file, though it only teaches: answers.py)
-        if lines and taught and max(e["n"] for e in taught.values()) > last["n"] and ("misfiled" not in last or last["category"] == home):
-            continue
-        if order[-1] in wrong:
-            out.update(dict.fromkeys(files, home))
-        if "misfiled" not in last:
-            last = {**last, "category": home}
-        R.update(dict.fromkeys(files if last.get("stars") in (3, 2, 1) else [pick or order[-1]], last))
-    R.update({p: {**R[p], "category": e["category"]} for p, e in F.items() if p in R and "misfiled" not in R[p]})
-    return {**store, "ratings": R, "taught": T, "moved_out": M, "right": F, "held": H, "misfiled": out}
+        seat = lambda p: p if not mirror(p) else next((q for q in files if not mirror(q)), p)        # noqa: E731, B023
+        # (a file's own, out of another category than the pick's, says nothing of the pick)
+        X.update({p: e for p, e in wrong.items() if not e.get("target") and e["category"] != home})
+        moved = last({p: e for p, e in wrong.items() if p not in X})
+        if moved:
+            e = {k: v for k, v in wrong[moved].items() if k != "target"}
+            if (to := last({p: w for p, w in wrong.items() if w.get("target")})) and any(
+                    w["category"] == wrong[to]["target"] and at(w) > at(wrong[to]) for w in wrong.values()):
+                to = None               # (you moved it there, and it's no such sound either)
+            if e["category"] == home:
+                X.update(dict.fromkeys(files, e))
+            # (no such sound where it sits: the stars count where you gave them, if that's another category)
+            home = wrong[to]["target"] if to else stars if stars != e["category"] else None
+            if to:
+                X[pick or seat(moved)] = {**e, "target": home}
+        if rated:
+            e = {**said[rated], "category": home}
+            R.update(dict.fromkeys([pick or seat(rated)] if e["stars"] == 4 else files, e))
+    R.update({p: {**R[p], "category": e["category"]} for p, e in F.items() if p in R})
+    return {**store, "ratings": R, "misfiled": X, "moved_out": M, "right": F, "held": H}

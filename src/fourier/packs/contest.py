@@ -284,7 +284,7 @@ def ratings() -> tuple[Answers, list[str]]:
     heard = _Heard([], said)
     by = {p: last[got[0]] for p in said if (got := heard.files.hashed(p)) and got[0] in last}
     with _limit_threads():
-        paths = heard.first(sorted(by, key=lambda p: -by[p]["n"]), len(by))[::-1]
+        paths = heard.first(sorted(by, key=lambda p: (-by[p]["n"], by[p]["on"]["path"] != p)), len(by))[::-1]
     heard.files.save()
     return Answers(np.array([heard.vectors[p][1] for p in paths], float), np.array([said[p][0] for p in paths], float),
                    np.array([said[p][1] for p in paths]), np.array([pack_key(p) for p in paths]),

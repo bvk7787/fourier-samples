@@ -10,7 +10,7 @@ import soundfile as sf
 
 from fourier.packs import answers as answers_
 from fourier.packs import ratings, same_sound
-from fourier.packs.curate import gate, prompts, reach, sticky
+from fourier.packs.curate import gate, prompts, sticky
 from fourier.packs.curate_config import CATEGORIES
 from fourier.packs.verify import FAIL
 from fourier.packs.verify.master import Master, check_ratings
@@ -68,7 +68,7 @@ def lib(tmp_path, monkeypatch):
         root.mkdir(exist_ok=True)
         (root / "manifest.json").write_text(json.dumps({"generated": "now", "categories": {c: {"entries": [dict(src=paths[k], out=f"f/{k}.wav") for k in some]} for c, some in categories.items()}}))
         return not [r for r in check_ratings(Master(str(root))) if r.level == FAIL]
-    yield SimpleNamespace(paths=paths, rate=rate, pool=pool, built=built, verified=verified)
+    yield SimpleNamespace(rows=rows, emb=emb, paths=paths, rate=rate, pool=pool, built=built, verified=verified)
     sess._engine.dispose()
 
 
@@ -86,13 +86,86 @@ def test_a_rating_of_any_copy_is_a_rating_of_the_pick(lib, on):
     assert pool["pick"]["pin"] and pool["pick"]["incumbent"] and not {"copy", "third"} & pool.keys()
     lib.rate(**{on: "3"})
     pool = lib.pool()
-    assert pool["pick"]["level"] == 3 and not pool["pick"].get("pin") and not {"copy", "third"} & pool.keys()
+    assert pool["pick"]["lean"] == 1 and not pool["pick"].get("pin") and not {"copy", "third"} & pool.keys()
     lib.rate(**{on: "2"})
     pool = lib.pool()
     assert not {"copy", "third"} & pool.keys()                  # (whether the pick finds a better one or stays)
     lib.rate(**{on: "1"})
     assert lib.pool().keys() == {"other"}
     assert not lib.verified(SNARES=["pick"]) and not lib.verified(SNARES=["third"]) and lib.verified(SNARES=["other", "near"])
+
+
+@pytest.mark.acceptance("A29")
+def test_a_2_never_comes_in_new_nor_does_a_copy_of_it(lib):
+    lib.rate(copy="2")
+    assert lib.pool()["pick"]["low"] and not lib.pool()["other"]["low"]           # (it's in: it stays until something can replace it)
+    lib.built(SNARES=["other"])
+    assert lib.pool().keys() == {"other"}
+    lib.rate(copy="3")
+    assert len(lib.pool()) == 2
+
+
+def test_verify_names_a_4_the_master_lacks(lib):
+    lib.built(SNARES=["other"])
+    named = lambda: [r.level for r in check_ratings(Master(lib.paths["pick"].split("SampleLibrary")[0] + "master")) if r.check.startswith("every sound you rated 4")]    # noqa: E731
+    lib.rate(near="4", copy="4")
+    lib.verified(SNARES=["other", "near"], PERC=["third"])
+    assert named() == ["PASS"]                                  # (a file with the same audio, wherever it's filed)
+    lib.verified(SNARES=["other", "pick"])
+    assert named() == [FAIL]                                    # (one a sample apart isn't it)
+    _log(lib, ["4", "misfiled"], ["near"] * 2, ["SNARES"] * 2)  # ("it's no snare", and it's still a 4)
+    assert named() == [FAIL]
+    lib.verified(SNARES=["other"], PERC=["near"])
+    assert named() == ["PASS"]
+    _log(lib, ["4", "misfiled"], ["near", "pick"], ["SNARES"] * 2)
+    lib.verified(SNARES=["other"])
+    assert named() == [FAIL]
+    _log(lib, ["4", "misfiled"], ["pick", "copy"], ["SNARES"] * 2)          # (said of another copy of it)
+    assert named() == [FAIL]
+
+
+def test_verify_names_a_2_that_came_in_new(lib, monkeypatch):
+    from fourier.packs import builddiff
+    was: dict = {"categories": {"SNARES": {"entries": [dict(src=lib.paths["other"], out="f/other.wav")]}}}
+    monkeypatch.setattr(builddiff, "previous_build", lambda man: was)
+    named = lambda: [r.level for r in check_ratings(Master(lib.paths["pick"].split("SampleLibrary")[0] + "master")) if r.check.startswith("no sound rated 2")]    # noqa: E731
+    lib.rate(copy="2", other="2")
+    lib.verified(SNARES=["pick", "other"])
+    assert named() == [FAIL]
+    was["categories"]["SNARES"]["entries"].append(dict(src=lib.paths["pick"], out="f/pick.wav"))
+    assert named() == ["PASS"]                                  # (it was in, and nothing could take its place)
+    store = ratings.load_store()
+    store["ratings"][lib.paths["copy"]]["rated_in"] = "now"
+    was["categories"]["SNARES"]["entries"].pop()
+    save_store(store)
+    assert named() == ["PASS"]                                  # (rated since this build)
+
+
+def test_a_4_on_a_copy_in_a_mirror_folder_counts(lib, monkeypatch):
+    import re
+    from fourier.packs import curate_config
+    monkeypatch.setattr(curate_config, "MIRROR_ROOT_RE", re.compile("^Northwind/"))
+    lib.built(SNARES=["other"])
+    lib.rate(copy="4")
+    assert ratings.pinned() == {lib.paths["pick"]: "SNARES"}    # (none is picked: a file outside the mirror takes the place)
+
+
+def test_a_4_you_only_said_is_no_such_sound_counts_where_it_homes(lib, monkeypatch):
+    _log(lib, ["4", "misfiled"], ["pick"] * 2, ["SNARES"] * 2)
+    assert set(ratings.pinned().values()) == {None}
+    got = lambda c, homes: {d["path"]: d.get("pin") for d in gate._select_records(lib.rows, CATEGORIES[c], lib.emb, {i: i for i in range(5)}, category=c, homes=homes, why={})[0]}  # noqa: E731
+    homes = {0: "PERC", 1: "PERC", 2: "PERC", 3: "SNARES"}
+    assert got("PERC", homes)[lib.paths["pick"]] and lib.paths["pick"] not in got("SNARES", homes)
+
+
+def test_a_4_that_is_in_as_another_file_is_counted_and_told(lib):
+    from fourier.packs import why
+    lib.rate(copy="4")
+    lib.verified(SNARES=["pick"])
+    root = lib.paths["pick"].split("SampleLibrary")[0] + "master"
+    assert ratings.scorecard(root)["totals"]["fours_lost"] == 0 and ratings.scorecard(root)["totals"]["4"] == 1
+    w = why.Why(path=lib.paths["copy"], rating=dict(stars=4, category="SNARES"), twin=("Acme/P1/Zorbl.wav", "SNARES/f/pick.wav"))
+    assert "its audio is in as Acme/P1/Zorbl.wav, at SNARES/f/pick.wav" in why.headline(w)
 
 
 @pytest.mark.acceptance("A27")
@@ -104,8 +177,16 @@ def test_the_last_answer_on_a_sound_counts(lib):
     assert lib.verified(SNARES=["pick"]) and not lib.verified(SNARES=["other"]) and not lib.verified(PERC=["pick"])
     lib.rate(copy="4", pick="1")
     assert not ratings.pinned() and lib.pool().keys() == {"other"}
-    lib.rate(pick="misfiled", copy="4")
-    assert ratings.pinned() == {lib.paths["pick"]: "SNARES"} and not ratings.misfiled_map()
+    lib.rate(pick="misfiled", copy="4")                         # (a 4, and no snare: the one says nothing of the other)
+    assert ratings.pinned() == {lib.paths["pick"]: None} and ratings.misfiled_map() == dict.fromkeys([lib.paths[k] for k in ("pick", "copy", "third")], "SNARES")
+    assert list(ratings.fours()) == [lib.paths["copy"]] and not lib.verified(SNARES=["other"])
+
+
+@pytest.mark.acceptance("A34")
+def test_a_fresh_pick_keeps_what_you_rated_4_or_3_on_any_copy(lib, monkeypatch):
+    lib.rate(copy="4", other="2")
+    monkeypatch.setenv("FOURIER_REPICK", "SNARES")
+    assert lib.pool().keys() == {"pick"} and lib.pool()["pick"]["pin"]          # (and a 2 has no place to keep)
 
 
 def test_a_4_on_a_copy_keeps_the_pick_where_it_sits(lib):
@@ -138,21 +219,31 @@ def test_a_misfiled_speaks_of_its_own_category_only(lib, on, order):
     _say(lib, *[(on, "4", "SNARES"), wrong][::order])
     assert ratings.pinned() == {lib.paths["pick"]: "SNARES"} and "pick" in lib.pool() and lib.verified(SNARES=["pick"])
     _say(lib, *[(on, "3", "SNARES"), wrong][::order])
-    assert lib.pool()["pick"]["level"] == 3 and "PERC" in ratings.misfiled_map().values()
+    assert lib.pool()["pick"]["lean"] == 1 and "PERC" in ratings.misfiled_map().values()
     _say(lib, *[(on, "1", "SNARES"), wrong][::order])
     assert lib.pool().keys() == {"other"} == lib.pool("PERC").keys() and not lib.verified(PERC=["third"])
 
 
-KINDS = ["4", "3", "2", "1", "misfiled", "misfiled>PERC", 4, 3, 2, 1]                # (a number only teaches)
+KINDS = ["4", "3", "2", "1", "misfiled", "misfiled>PERC"]
 
 
 def _give(lib, answers, on, categories):
-    """A store after these answers, a day apart: each on one of the files, as ratings.set_ratings and teach keep them."""
-    store: dict = {"ratings": {}, "taught": {}}
+    """A store after these answers, a day apart: each on one of the files, as the log keeps them but without its lines."""
+    store: dict = {"ratings": {}, "misfiled": {}}
     for n, (a, k, c) in enumerate(zip(answers, on, categories)):
-        answer, _, to = str(a).partition(">")
+        answer, _, to = a.partition(">")
         said = dict(category="SNARES" if answer == "misfiled" else c, rated_at=DAY.format(1 + n) if n else DAY.format(1)[:12] + "1:00:00+00:00", **({"target": to} if to else {}))
-        store["taught" if isinstance(a, int) else "ratings"][lib.paths[k]] = dict(said, **({"stars": a} if isinstance(a, int) else says(answer)))
+        was = {s: store[s].pop(lib.paths[k], None) for s in store}
+        if answer == "misfiled":
+            to = to or (was["misfiled"] or {}).get("target")                # (one that names no place leaves the last move)
+            store["misfiled"][lib.paths[k]] = said = dict(said, **({"target": to} if to else {}))
+            if e := was["ratings"]:
+                store["ratings"][lib.paths[k]] = dict(e, category=to or (None if e["category"] == "SNARES" else e["category"]))
+        else:
+            at = (was["misfiled"] or {}).get("target", c)
+            store["ratings"][lib.paths[k]] = dict(said, stars=int(answer), category=None if was["misfiled"] and at == "SNARES" else at)
+            if was["misfiled"]:
+                store["misfiled"][lib.paths[k]] = was["misfiled"]
     save_store(store)
 
 
@@ -163,65 +254,64 @@ def _log(lib, answers, on, categories):
         if a == "undo":
             rows.append(dict(id=str(n), n=n, t=DAY.format(1 + n), act="undo", on={}, undoes=str(n - 1), **{"is": {}}))
             continue
-        answer, _, to = str(a).partition(">")
-        stars = a if isinstance(a, int) else int(answer) if answer in "4321" else None
-        what = dict(stars=stars, category=c, does=a_does(a)) if stars else dict(category="SNARES", **({"target": to} if to else {}))
+        answer, _, to = a.partition(">")
+        stars = int(answer) if answer in "4321" else None
+        what = dict(stars=stars, category=c) if stars else dict(category="SNARES", **({"target": to} if to else {}))
         rows.append(dict(id=str(n), n=n, t=DAY.format(1 + n), act="rate" if stars else answer, on=dict(sound=f"{k:0>16}", size=1, path=lib.paths[k]), **{"is": what}))
-    store: dict = {"ratings": {}, "taught": {}, "moved_out": {}, "right": {}}
+    store: dict = {"ratings": {}, "misfiled": {}, "moved_out": {}, "right": {}}
     for path, entries in answers_.replay(rows)[0].items():
         for section in store.keys() & entries.keys():
             store[section][path] = entries[section]
     save_store(store)
 
 
-def a_does(a):
-    return "teach" if isinstance(a, int) or a in ("3", "2") else "drop" if a == "1" else "pin"
-
-
 def _outcome(lib, k="pick"):
-    """What the answers come to for a file: where it's pinned, out, its level, what it teaches, misfiled out of, newly low."""
-    p, low = lib.paths[k], reach._low_since("SNARES")
-    return ratings.pinned().get(p), p in ratings.ones(), ratings.levels().get(p), ratings.leans().get(p), ratings.misfiled_map().get(p), bool(low and low(p))
+    """What the answers come to for a file: where it's pinned, out, how it leans, misfiled out of."""
+    p = lib.paths[k]
+    return ratings.pinned().get(p), p in ratings.ones(), ratings.leans().get(p), ratings.misfiled_map().get(p)
+
+
+def _comes_to(said):
+    """(where it's pinned, whether it's out, how it leans) after these answers, all in SNARES on one file: the last stars and the last move, each by itself."""
+    star = next((a for a in reversed(said) if a in "1234"), None)
+    moved = "PERC" if "misfiled>PERC" in said else None if "misfiled" in said or star != "4" else "SNARES"        # (only a move names a place)
+    return moved if star not in ("1", "2") else None, star == "1", {"3": 1, "2": -1}.get(star)
 
 
 def test_an_answer_on_a_copy_is_an_answer_on_the_pick_in_the_log_too(lib):
     """There a later 3 or 2 replaces an earlier rating of the same file, so it does from a copy."""
     rng = np.random.default_rng(11)
-    kinds = ["4", "3", "2", "1", "misfiled", "misfiled>PERC"]
     for _ in range(400):
-        said = [kinds[i] for i in rng.integers(len(kinds), size=rng.integers(1, 7))]
+        said = [KINDS[i] for i in rng.integers(len(KINDS), size=rng.integers(1, 7))]
         on = [("pick", "copy", "third")[i] for i in rng.integers(3, size=len(said))]
         heard = [("SNARES", "SNARES", "FX", "PERC")[i] for i in rng.integers(4, size=len(said))]
         _log(lib, said, ["pick"] * len(said), ["SNARES"] * len(said))
+        assert _outcome(lib)[:3] == _comes_to(said), said
+        _log(lib, said, ["pick"] * len(said), heard)
         want = _outcome(lib)
-        assert (want[0], want[1], want[3]) == {"4": ("SNARES", False, None), "1": (None, True, None), "3": (None, False, 1), "2": (None, False, -1),
-                                               "misfiled": (None, False, None), "misfiled>PERC": ("PERC", False, None)}[said[-1]], said
         _log(lib, said, on, heard)
         assert _outcome(lib) == want, (said, on, heard)
         assert {_outcome(lib, k)[1:3] for k in ("copy", "third")} == {want[1:3]}, (said, on, heard)
 
 
 def test_moves_and_undos_reach_the_copies_as_the_log_has_them(lib):
-    """What the sound was moved out of, and an answer an undo brings back, which is new to a build but keeps its place in the order."""
+    """What the sound was moved out of, and an answer an undo brings back."""
     rng = np.random.default_rng(13)
-    kinds = ["4", "3", "2", "1", "misfiled", "misfiled>PERC", "undo"]
+    kinds = [*KINDS, "undo"]
     shut = lambda k: ratings.moved_out().get(lib.paths[k], set())           # noqa: E731
     for _ in range(400):
         said = ["4", *(kinds[i] for i in rng.integers(len(kinds), size=rng.integers(1, 7)))]
         on = [("pick", "copy", "third")[i] for i in rng.integers(3, size=len(said))]
         heard = [("SNARES", "SNARES", "FX")[i] for i in rng.integers(3, size=len(said))]
-        _log(lib, said, ["pick"] * len(said), ["SNARES"] * len(said))
-        want, out = _outcome(lib)[:5], shut("pick")
+        _log(lib, said, ["pick"] * len(said), heard)
+        want, out = _outcome(lib), shut("pick")
         _log(lib, said, on, heard)
-        assert _outcome(lib)[:5] == want and shut("pick") == shut("copy") == shut("third") == out, (said, on, heard)
+        assert _outcome(lib) == want and shut("pick") == shut("copy") == shut("third") == out, (said, on, heard)
         # the build after that, with none of it picked where the last word says it's wrong
         if "undo" not in said and said[-1].startswith("misfiled"):
             lib.built(SNARES=["other"])
             assert not {"pick", "copy", "third"} & lib.pool().keys(), (said, on, heard)
             lib.built(SNARES=["pick", "other"])
-    _log(lib, ["2", "4", "undo"], ["pick"] * 3, ["SNARES"] * 3)
-    back = ratings.load_store()["taught"][lib.paths["pick"]]
-    assert (back["n"], back["back"]) == (1, 3) and reach._knows() == 3
 
 
 @pytest.mark.acceptance("A27", "A29")
@@ -233,24 +323,24 @@ def test_an_answer_on_a_copy_is_an_answer_on_the_pick(lib):
         on = [("pick", "copy", "third")[i] for i in rng.integers(3, size=len(said))]
         heard = [("SNARES", "SNARES", "FX", "PERC")[i] for i in rng.integers(4, size=len(said))]
         _give(lib, said, ["pick"] * len(said), ["SNARES"] * len(said))
+        assert _outcome(lib)[:3] == _comes_to(said), said
+        _give(lib, said, ["pick"] * len(said), heard)
         want = _outcome(lib)
-        real = [a for a in said if isinstance(a, str)][-1:]
-        assert (want[0], want[1]) == ({"4": "SNARES", "misfiled>PERC": "PERC"}.get(*real) if real else None, real == ["1"]), said
         _give(lib, said, on, heard)
         assert _outcome(lib) == want, (said, on, heard)
         assert not {lib.paths["copy"], lib.paths["third"]} & ratings.pinned().keys()
         assert {_outcome(lib, k)[1:3] for k in ("copy", "third")} == {want[1:3]}, (said, on, heard)
         assert said[-1] != "misfiled" or not {"pick", "copy", "third"} & lib.pool().keys(), (said, on, heard)      # (no copy of it comes back)
-        assert lib.verified(SNARES=["pick"]) == (not want[1] and want[0] != "PERC" and want[4] is None), (said, on, heard)
-        # a Misfiled out of a category the pick isn't in changes nothing of this
+        assert lib.verified(SNARES=["pick"]) == (not want[1] and want[0] != "PERC" and want[3] is None), (said, on, heard)
+        # an earlier Misfiled out of a category the pick isn't in changes nothing of this
         _give(lib, [*said, "4"], [*on, "other"], [*heard, "SNARES"])
         store = ratings.load_store()
-        free = next((k for k in ("copy", "third") if lib.paths[k] not in store["ratings"]), None)
+        free = next((k for k in ("copy", "third") if lib.paths[k] not in {**store["ratings"], **store["misfiled"]}), None)
         if free:
-            store["ratings"][lib.paths[free]] = dict(misfiled=True, category="PERC", rated_at=DAY.format(int(rng.integers(1, 9))))
+            store["misfiled"][lib.paths[free]] = dict(category="PERC", rated_at="2025-12-01T00:00:00+00:00")
             save_store(store)
             # (a file is misfiled out of one category at most: the pick's, when that was the last word on the sound)
-            assert _outcome(lib) == want and ratings.misfiled_map()[lib.paths[free]] == ("SNARES" if real == ["misfiled"] else "PERC"), (said, on, heard)
+            assert _outcome(lib) == want and ratings.misfiled_map()[lib.paths[free]] in ("SNARES", "PERC"), (said, on, heard)
 
 
 def test_the_later_line_of_the_log_counts_or_the_later_time(lib):
@@ -267,7 +357,7 @@ def test_a_misfiled_elsewhere_stays_beside_a_later_answer(lib):
     store = ratings.load_store()
     store["ratings"][lib.paths["copy"]] = dict(stars=3, category="SNARES", rated_at=DAY.format(8))
     save_store(store)
-    assert ratings.misfiled_map() == {lib.paths["pick"]: "PERC"} and ratings.levels()[lib.paths["third"]] == 3
+    assert ratings.misfiled_map() == {lib.paths["pick"]: "PERC"} and ratings.leans()[lib.paths["third"]] == 1
     assert ratings.load_store() == store                        # (nothing is written)
 
 

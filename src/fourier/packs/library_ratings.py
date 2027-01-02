@@ -81,7 +81,8 @@ class Library:
             self._scope = session_scope()
             self.session = self._scope.__enter__()
             from .ratings import load_store, rateable
-            self._rated = set(load_store()["ratings"])
+            store = load_store()
+            self._rated = {*store["ratings"], *store["misfiled"]}
             targets = rateable(self.master_dir) if self._targets is None else self._targets
             self._held, self._filled = {t["src"]: t for t in targets}, {t["category"] for t in targets}
         return self.session is not None
@@ -162,7 +163,6 @@ def aim(target, rating, move_to):
     if rating == "misfiled":
         raise ValueError("it isn't in the master, so it isn't misfiled: rate it 4 --to CATEGORY, or 1")
     if rating != "4":
-        # (no category: it left no slot in one, so its set's other notes aren't refills of it)
         return dict(target, category=None), move_to
     cat = _category_named(move_to) if move_to else target.get("category")
     if move_to and cat is None:

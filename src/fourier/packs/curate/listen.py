@@ -12,7 +12,7 @@ A drum hit and a melodic sound are chosen differently on purpose:
 
 A folder that names one kind of sound (Bass, Chords, Percussion) is believed over the file's name,
 Live's tag and the ear ("Keys/Guitar 04" is a keyboard's guitar patch); a vague one (FX, One Shots,
-Kits) has no say. Your 4s and 3s always pass, and every file turned away gets its reason.
+Kits) has no say. Your 4s always pass, and every file turned away gets its reason.
 """
 from __future__ import annotations
 
@@ -47,7 +47,6 @@ _CHORDS = re.compile(r"(?<![sv]i)chords?|(?<![a-z])chrds?(?![a-z])", re.I)
 KEYS_REACH = 12             # semitones from a key an added category's `parts` ask for
 MOVING = ("SUB", "SYNTH")   # the ones that move come first
 PATCHES = {"SUB": 36, "SYNTH": 60, "STABS": 60, "PADS": 60, "PIANO": 60, "ACOUSTIC": 60}    # the key to take a patch at
-PATCH_RATED = ("SUB", "SYNTH", "PIANO", "ACOUSTIC")     # a 1 here is the patch's, whatever key you heard it at
 HIT_MAX_S = 0.6             # an FX file shorter than this is a hit
 SLACK = 0.1                 # how far past a mark a pick of the previous build may be, so that it stays when the
                             # library grows and what the ear learned shifts a little
@@ -236,10 +235,10 @@ def listen(g) -> None:
     patch or the surest drum hits. Never below the category's minimum (g.floor)."""
     category = g.category
     if not g.ear if category in LISTENS else _patch_key(g) is None:
-        _leave_out(g, _past_most(g, {d["id"] for d in g.rec if d.get("pin") or d.get("level") == 3}, set()))
+        _leave_out(g, _past_most(g, {d["id"] for d in g.rec if d.get("pin")}, set()))
         return
     sounds = {d["id"]: _Sound(d, g.ear or _NoEar()) for d in g.rec}
-    safe = {d["id"] for d in g.rec if d.get("pin") or d.get("level") == 3}
+    safe = {d["id"] for d in g.rec if d.get("pin")}
     out: dict = {}              # sample id -> (reason, detail)
     if category in DRUMS:
         _surest(g, sounds, safe, out)
@@ -420,11 +419,9 @@ def _right_kind(g, sounds, safe, out) -> None:
 
 def _one_a_patch(g, sounds, safe, out) -> None:
     category, middle = g.category, _patch_key(g)
-    dropped = {library_rel(p) for p in (g.reach.ones if g.reach else ())} if category in PATCH_RATED else set()
     rels = {sid: s.rel for sid, s in sounds.items()}
-    of = patches.table(set(rels.values()) | dropped, runs=category in RUNS,
+    of = patches.table(set(rels.values()), runs=category in RUNS,
                        organs=_ORGAN if category == "PIANO" else None)
-    bad = {of[r][0] for r in dropped if not of[r][0].endswith(patches.RUN)}
     groups = defaultdict(list)
     for d in g.rec:
         groups[of[rels[d["id"]]][0]].append(d)
@@ -440,14 +437,11 @@ def _one_a_patch(g, sounds, safe, out) -> None:
         key = key_of(d)
         off = 99 if key is None else abs(key - middle) + (0 if key % 12 == 0 else 3)    # a C where there is one
         far = key is None or abs(key - middle) > KEY_FAR
-        return _claim(d), d["id"] not in safe, d.get("level") == 2, far, off, _tie(d), draw(rels[d["id"]])
+        return _claim(d), d["id"] not in safe, far, off, _tie(d), draw(rels[d["id"]])
     for patch, ds in sorted(groups.items()):
         ds = [d for d in ds if d["id"] not in out]
         kept = [d for d in ds if d["id"] in safe or _held(d)]
         if not ds:
-            continue
-        if patch in bad and not kept:
-            out.update({d["id"]: ("patch_dropped", None) for d in ds})
             continue
         whole = _PATCH_IS.get(category)
         if whole and not kept and not whole([sounds[d["id"]] for d in ds]):
@@ -508,7 +502,7 @@ def _part_of(parts, rel) -> int | None:
 
 
 def _parts_full(g, parts, of_part, rels, safe, out) -> None:
-    """Leaves each part (`most`) the files that spread over its sounds, the ones you keep or rated 3 first."""
+    """Leaves each part (`most`) the files that spread over its sounds, the ones you keep first."""
     if not any("most" in p for p in parts):
         return
     from .gate import _spread_cap

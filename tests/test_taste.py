@@ -111,8 +111,8 @@ def test_a_likelier_file_is_picked_among_its_equals():
     P = np.zeros((20, 3))
     recs = [_rec(i, chance=0.9 if i == 13 else 0.1) for i in range(20)]
     assert families._stable_pick(list(range(20)), 1, recs, P) == [13]
-    recs = [dict(r, level=3 if r["id"] == 2 else None) for r in recs]
-    assert families._stable_pick(list(range(20)), 1, recs, P) == [2]      # a rating comes before a guess
+    recs = [dict(r, chance=0.5, lean=1 if r["id"] == 2 else None) for r in recs]
+    assert families._stable_pick(list(range(20)), 1, recs, P) == [2]      # as likely: your 3
 
 
 def test_a_folder_picks_from_a_shortlist_of_the_likeliest():
@@ -132,8 +132,6 @@ def test_an_unlikely_file_of_the_last_build_keeps_its_place():
     assert {9, 15} <= set(got) and max(set(got) - {9, 15}) < 9        # a new one has to be among the likeliest
     recs = [dict(r, incumbent=r["id"] in got) for r in recs]
     assert set(families._stable_pick(ids, 5, recs, P)) == set(got)          # and a rebuild moves nothing
-    rated = [dict(r, level=3 if r["id"] == 19 else None) for r in recs]
-    assert 19 in families._stable_pick(ids, 5, rated, P)                    # a rating isn't a guess
 
 
 def test_the_store_gives_the_four_ratings_only(tmp_path):
@@ -156,9 +154,9 @@ def test_no_pack_crowds_out_the_rest_but_what_you_rated_stays():
     rng = np.random.default_rng(1)
     emb = rng.normal(size=(240, 8)).astype("float32")
 
-    def pool(prev=(), keeps=(3, 9), good=(5, 6)):
+    def pool(prev=(), keeps=(3, 5, 6, 9)):
         return [_rec(i, pack="Big" if i < 200 else "Small", incumbent=i in prev, pin=i in keeps,
-                     zone=("full", int(i % 4 == 0)), level=3 if i in good else None) for i in range(240)]
+                     zone=("full", int(i % 4 == 0))) for i in range(240)]
 
     def left(**k):
         out = taste.seat_packs(pool(**k), emb, 50)
@@ -169,7 +167,6 @@ def test_no_pack_crowds_out_the_rest_but_what_you_rated_stays():
     assert len(big) == 50 and {3, 5, 6, 9} <= big and abs(ranges(big)[0] - 12) <= 2
     assert left(prev=big) == big
     assert set(range(100, 150)) <= left(prev=range(100, 150)) # the last build's picks all stay, whatever the limit
-    assert set(range(40)) <= left(good=range(40))             # every 3 before any unrated file
     assert left(keeps=range(60)) == set(range(60))            # 4s can pass the limit, and use it up
     assert taste.seat_packs(pool(), emb, 200) == {}
 
@@ -256,7 +253,7 @@ class _Library:
         self.known = [_rec(i, vendor="V", pack=f"P{pk[i]}", bpm=170. if fast[i] else 100.) for i in ids]
         self.stars = [4 if rng.random() < appeal[pk[i]] else 2 for i in ids]
         for i, stars in zip(ids, self.stars):
-            self.rec[i].update(dict(pin=True) if stars == 4 else dict(level=2))
+            self.rec[i].update(dict(pin=True) if stars == 4 else dict(lean=-1, low=True))
         _cloud(mp, [])
         mp.setattr("fourier.packs.curate.copies.CATEGORY_COPY_COS", 1.0)
         mp.setattr(category, "index_stale", lambda s: (False, n, n))
@@ -264,10 +261,9 @@ class _Library:
         mp.setattr(category, "_fetch_rows", lambda *a, **k: self.rows)
         mp.setattr(prompts, "embed_text", lambda t: np.random.default_rng(len(t)).standard_normal(16).astype("float32"))
 
-        def pool(*a, **k):      # the first `pairs` files are near-copies in twos: the last build's stands for its pair
+        def pool(*a, **k):      # the first `pairs` files are near-copies in twos: the last build's stands for its pair. No 2 comes in new
             was = set().union(set(), *sticky._previous_families("DRUMLOOPS").values())
-            gone = lambda r: (r["id"] < pairs and not r.get("pin") and not r.get("level") and r["path"] not in was
-                              and paths[r["id"] ^ 1] in was)
+            gone = lambda r: r["path"] not in was and (r.get("low") or r["id"] < pairs and not r.get("pin") and paths[r["id"] ^ 1] in was)
             return [dict(r) for r in self.rec if not gone(r)], set(), dict(twins=0, gated_out=0)
         mp.setattr(category, "_select_records", pool)
 
@@ -315,7 +311,7 @@ def test_a_rebuild_moves_no_loop_you_didnt_rate(monkeypatch, tmp_path, seed, big
     again = lib.build(first)
     assert _srcs(again) == _srcs(first) == _srcs(lib.build(again))
     assert _srcs(lib.build(again, stars=[2] * 20 + lib.stars[20:])) == _srcs(again)
-    new = [dict(r, id=r["id"] + 5000, path=r["path"].replace("/V/", "/New/"), pin=None, level=None) for r in lib.rec[-300:]]
+    new = [dict(r, id=r["id"] + 5000, path=r["path"].replace("/V/", "/New/"), pin=None, lean=None, low=None) for r in lib.rec[-300:]]
     lib.rec += new                                                      # (a new pack that sounds just like it)
     assert _srcs(lib.build(again)) == _srcs(again)
 
@@ -340,27 +336,28 @@ def test_a_scaled_rebuild_keeps_its_budget(monkeypatch, tmp_path, seed):
 
 
 @pytest.mark.parametrize("seed", [0, 1])
-def test_loops_rated_2_fill_only_what_the_others_cant(monkeypatch, tmp_path, seed):
+def test_loops_rated_2_keep_only_the_places_the_others_cant_fill(monkeypatch, tmp_path, seed):
     lib = _Library(monkeypatch, tmp_path, seed, n=500, heard=200, pairs=0)
-    twos = {r["path"] for r in lib.rec if r.get("level") == 2}
+    twos = {r["path"] for r in lib.rec if r.get("low")}
     others = len(lib.rec) - len(twos)
     monkeypatch.setattr(taste, "INSTRUMENT_PACK_MAX_SHARE", 1.0)
     got = _srcs(lib.build(budget=others - 60))
     assert len(got) == others - 60 and not got & twos
-    full = lib.build(budget=others + 5)
-    assert len(_srcs(full)) == others + 5 and len(_srcs(full) & twos) == 5
-    assert _srcs(lib.build(full, budget=others + 5)) == _srcs(full)         # (rated before that build, which took them all the same)
+    first = lib.build(budget=others + 5)
+    assert len(_srcs(first)) == others and not _srcs(first) & twos              # room or not, none comes in new
+    first["entries"] += [dict(src=p, family="f0") for p in sorted(twos)[:5]]
+    full = lib.build(first, budget=others + 5)
+    assert _srcs(full) == _srcs(first) == _srcs(lib.build(full, budget=others + 5))         # nothing can take their places
+    assert not _srcs(lib.build(first, budget=others - 60)) & twos
 
 
 def test_one_2_doesnt_stop_a_pack_giving_its_likeliest():
     emb = np.random.default_rng(0).normal(size=(200, 8)).astype("float32")
-    recs = [_rec(i, chance=0.9 if i % 2 else 0.2, level=2 if i == 1 else None) for i in range(200)]
+    recs = [_rec(i, chance=0.9 if i % 2 else 0.2, low=i == 1) for i in range(200)]
     kept = set(range(200)) - set(taste.seat_packs(recs, emb, 40))
     assert len(kept) == 40 and all(i % 2 for i in kept) and 1 not in kept
     recs = [_rec(i, chance=0.9 if i % 2 else 0.2, incumbent=i < 50) for i in range(200)]
     assert set(range(50)) <= set(range(200)) - set(taste.seat_packs(recs, emb, 40))      # the last build's all stay
-    recs = [_rec(i, pack="A" if i < 100 else "B", level=2 if 100 <= i < 190 else None) for i in range(200)]
-    assert taste.pack_limit(taste.pack_supply(recs), 100) == 90         # B's 2s don't hold A's others back
 
 
 def test_a_range_with_more_places_than_its_folders_hold_hands_them_on(monkeypatch, tmp_path):
@@ -483,7 +480,7 @@ def test_classic_breaks_split_by_tempo_keep_every_loop(monkeypatch, tmp_path, ra
     for i in range(200):
         t = 95. if i < 20 else 120. if i < 50 else 131. + i % 40
         lib.rec[i].update(band="classic", bpm=t, bpm_fold=t)
-        lib.rec[i].pop("level", None)               # (one you rated 2 comes in where there's room)
+        lib.rec[i].pop("low", None)                 # (one you rated 2 doesn't come in)
     got = lib.build(stars=None if rated else [], budget=900)
     mine = [[lib.rec[lib.paths.index(e["src"])]["bpm"] for e in got["entries"] if e["family"] == f and lib.paths.index(e["src"]) < 200]
             for f in sorted({e["family"] for e in got["entries"]})]
