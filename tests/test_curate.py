@@ -272,7 +272,7 @@ def test_a_loop_you_agreed_to_keep_needs_no_clap_score(monkeypatch):
             rows, CATEGORIES["DRUMLOOPS"], E, id2row, homes=homes, support={}, category="DRUMLOOPS", why=why, gate=gate, floor=floor)[0]}
     assert got(homes) == {"Break 1", "Zorbl 1", "Zorbl 4"}
     assert set(why["gated_out"]) == {4, 6} and set(why["too_harmonic"]) == {3}
-    assert why_log.gate_result({"gate": {str(i): g for i, g in gate.items()}, "gate_min": 0.3}, 2).endswith("but you agreed to keep it)")
+    assert why_log.gate_result({"gate": {str(i): g for i, g in gate.items()}, "gate_min": 0.3}, 2).endswith("but you agreed to keep it or said it's filed right)")
     assert "Zorbl 2" not in got(homes, floor=6)                      # (two checks refused it: the floor takes back one's)
     assert got({**homes, 2: "HATS"}) == {"Break 1", "Zorbl 4"}
 

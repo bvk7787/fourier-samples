@@ -181,7 +181,14 @@ def update_build_manifest(out_dir, category, summary, file_entries):
     if summary.get("scale"):
         doc["scale"] = summary["scale"]
     manifests.write(mpath, doc)
+    _with_manifest(out_dir, doc)
+
+
+def _with_manifest(out_dir, doc):
+    """What goes beside a build's manifest once it's written."""
+    from ..review import save_second_opinions
     why_log.stamp_routes(out_dir, doc["generated"])   # the routes are this build's
+    save_second_opinions(out_dir, doc)
 
 
 def merge_manifest(out_dir, results):
@@ -216,7 +223,7 @@ def merge_manifest(out_dir, results):
     else:
         doc.pop("scale", None)
     manifests.write(mpath, doc)
-    why_log.stamp_routes(out_dir, doc["generated"])   # the routes are this build's
+    _with_manifest(out_dir, doc)
 
 
 def _scale_doc(scale) -> dict:

@@ -143,7 +143,7 @@ def load_store(path=None):
         try:
             with open(path) as f:
                 store = json.load(f)
-            for sect in ("ratings", "auto_misfiled", "taught", "held", "moved_out"):
+            for sect in ("ratings", "auto_misfiled", "taught", "held", "moved_out", "right"):
                 if not isinstance(store.get(sect, {}), dict):
                     raise ValueError(f"its {sect} aren't a list of sounds")
         except (OSError, ValueError, AttributeError) as e:
@@ -156,7 +156,7 @@ def load_store(path=None):
     # ...): a Keep or a Misfiled keeps pointing at the same folder under its new name
     from .curate_config import RENAMED_CATEGORIES
     from .rules import renamed_category
-    for sect in ("ratings", "auto_misfiled", "taught"):
+    for sect in ("ratings", "auto_misfiled", "taught", "right"):
         for path, r in store.get(sect, {}).items():
             if not isinstance(r, dict):
                 continue
@@ -186,10 +186,10 @@ def latest() -> dict:
 
 
 def one_sounds(store_path=None) -> dict:
-    """{file: every library file with exactly its audio} of the sounds you've rated that have more than one."""
+    """{file: every library file with exactly its audio} of the sounds you've rated or said are filed right that have more than one."""
     from .same_sound import copies
     store = load_store(store_path)
-    return copies({*store["ratings"], *store.get("taught", {})})
+    return copies({*store["ratings"], *store.get("taught", {}), *store.get("right", {})})
 
 
 def _by_sound(store_path=None, picked=None) -> dict:
@@ -774,13 +774,22 @@ def moved_out(store_path=None) -> dict:
     return out
 
 
+def filed(store_path=None) -> dict:
+    """{source path: category} of every sound you said is filed right, with every file that is the same sound: no build
+    puts it in another category. It can still leave it out."""
+    from .curate_config import CATEGORIES
+    if not load_store(store_path).get("right"):
+        return {}
+    return {src: e["category"] for src, e in _by_sound(store_path)["right"].items() if e["category"] in CATEGORIES}
+
+
 def _auto_misfiled(store):
     """{source: category} of the automatic misfile detections a human hasn't rated Keep, Drop or
-    Misfiled (a 3 or a 2 says nothing about the folder; one whose
+    Misfiled, or said are filed right (a 3 or a 2 says nothing about the folder; one whose
     other category is its own says nothing and is skipped)."""
     R = store["ratings"]
     return {src: a["category"] for src, a in store.get("auto_misfiled", {}).items()
-            if (R.get(src) or {}).get("verdict") not in SAYS_WHERE and a.get("category")
+            if (R.get(src) or {}).get("verdict") not in SAYS_WHERE and src not in (store.get("right") or {}) and a.get("category")
             and a.get("other") != a.get("category")}
 
 

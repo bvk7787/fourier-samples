@@ -68,17 +68,31 @@ def one_sound(store, picked=None) -> dict:
     The picks are the latest archived build's, or these (picked: the files of a master, for verify); one that build didn't
     have is where its last stars put it. "misfiled" holds the Misfileds a file keeps beside its rating, {file: category}.
     A category the sound was moved out of (moved_out, which only the answer log has) is closed to all its files, until a
-    later answer puts one back there."""
+    later answer puts one back there.
+
+    "right" is where you said the sound is filed right, on all its files, until a later answer moves it or shuts that
+    category. Its stars count there."""
     from .curate.sticky import _previous_places
     from .ratings import _when
-    R, T, M = (dict(store.get(k) or {}) for k in ("ratings", "taught", "moved_out"))
+    R, T, M, F = (dict(store.get(k) or {}) for k in ("ratings", "taught", "moved_out", "right"))
     out, done = {}, set()
-    for path in sorted(same := copies({*R, *T, *M})):
+    for path in sorted(same := copies({*R, *T, *M, *F})):
         if path in done:
             continue
         files = sorted(same[path])
         done.update(files)
-        said, taught, gone = ({p: X.pop(p) for p in files if p in X} for X in (R, T, M))
+        said, taught, gone, right = ({p: X.pop(p) for p in files if p in X} for X in (R, T, M, F))
+        stays = max(right.values(), key=lambda e: e["n"], default=None)
+        moves = lambda e, to: e["verdict"] == "misfiled" and e.get("target") not in (None, to)     # noqa: E731
+        if stays:
+            at_home = stays["category"]
+            if any(e["n"] > stays["n"] and moves(e, None) for e in said.values()) \
+                    or any(g["n"] > stays["n"] and at_home in g["categories"] for g in gone.values()):
+                stays = None
+            else:                       # (what moved it before, or shut that category, no longer counts, nor what that replaced)
+                over = max((e["n"] for e in said.values() if moves(e, at_home) or e["verdict"] == "misfiled" and e["category"] == at_home), default=0)
+                said, taught = ({p: e for p, e in X.items() if e["n"] > over} for X in (said, taught))
+                F.update(dict.fromkeys(files, stays))
         # (the later line of the answer log, or the later time where some of them aren't in it)
         lines = all(e.get("n") for e in (*said.values(), *taught.values()))
         at = lambda e: e["n"] if lines else _when(e)     # noqa: E731, B023
@@ -89,9 +103,10 @@ def one_sound(store, picked=None) -> dict:
         wrong = {p: said[p]["category"] for p in said if said[p]["verdict"] == "misfiled" and not said[p].get("target")}
         stars = [said[p]["category"] for p in order if said[p]["verdict"] != "misfiled"]
         pick = min((p for p in files if p in (sits if picked is None else picked)), key=lambda p: (sits.get(p) not in stars[-1:], p), default=None)
-        home = sits.get(pick) or (stars[-1] if stars else wrong.get(order[-1]) if order else None)
+        home = stays["category"] if stays else sits.get(pick) or (stars[-1] if stars else wrong.get(order[-1]) if order else None)
         if gone:
             into = [(e.get("target") if e.get("verdict") == "misfiled" else home, e.get("n") or 0) for e in (*said.values(), *taught.values())]
+            into += [(stays["category"], stays["n"])] if stays else []
             if shut := {c for g in gone.values() for c in g["categories"] if not any(c == to and n > g["n"] for to, n in into)}:
                 M.update(dict.fromkeys(files, {"categories": sorted(shut), "hash": None}))
         order = [p for p in order if wrong.get(p, home) == home]
@@ -107,4 +122,5 @@ def one_sound(store, picked=None) -> dict:
         if last["verdict"] != "misfiled":
             last = {**last, "category": home}
         R.update(dict.fromkeys(files if last["verdict"] in ("good", "fine", "drop") else [pick or order[-1]], last))
-    return {**store, "ratings": R, "taught": T, "moved_out": M, "misfiled": out}
+    R.update({p: {**R[p], "category": e["category"]} for p, e in F.items() if p in R and R[p]["verdict"] != "misfiled"})
+    return {**store, "ratings": R, "taught": T, "moved_out": M, "right": F, "misfiled": out}

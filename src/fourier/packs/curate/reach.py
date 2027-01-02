@@ -27,10 +27,11 @@ class _MisfiledIndex:
     its multisample set, a set-wide rating's patch). categories(path, file_hash=, dur=)
     returns every category the file, a copy or edition of it, or its set was rated Misfiled
     in (a scattered set can be misfiled in two folders at once); category() returns one of
-    them, else None. moved_out: the ones it left by a rating a later one replaced (ratings.moved_out)."""
+    them, else None. moved_out: the ones it left by a rating a later one replaced (ratings.moved_out).
+    filed: where you said sounds are filed right (selection sets it from ratings.filed): every other category is closed to them."""
 
     def __init__(self, misfiled, reach=None, moved_out=None):
-        self.exact, self.moved_out = dict(misfiled), moved_out or {}
+        self.exact, self.moved_out, self.filed = dict(misfiled), moved_out or {}, {}
         self.reach = reach if reach is not None else _id.Reach(misfiled=self.exact)
 
     def rated_by(self, path, category, file_hash=None, dur=None):
@@ -53,6 +54,8 @@ class _MisfiledIndex:
         return ("@auto:" if names[0][0] else "") + names[0][1]
 
     def categories(self, path, vec=None, file_hash=None, dur=None):
+        if path in self.filed:
+            return CATEGORIES.keys() - {self.filed[path]}
         out = self.reach.misfiled(path, file_hash, dur) | self.moved_out.get(path, set()) | self.moved_out.get(file_hash, set())
         c = self.exact.get(path)
         if c is not None:

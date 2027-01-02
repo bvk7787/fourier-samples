@@ -25,6 +25,7 @@ change the CLI or the config).
 
 ### Added
 
+- **A sound you say is filed right never moves to another category.** A listening app can send it as an answer. When a rule would have put the sound elsewhere, the build saves which rule, which category and by how much, for you to look at when you like. [Curation](docs/curation.md#7-ratings)
 - **`fourier trial accept NAME` and `fourier trial undo`.** Accept puts a trial's master, database, history and settings in place in one step that is never left half done, and undo brings the last version back byte for byte. Answers you gave meanwhile are kept both ways. A trial that loses a like, or that started from files that have changed since, is refused. [Usage](docs/usage.md#trying-a-change-first)
 - **`fourier trial NAME`** builds in a copy of your home, with any settings you want to try, and reports what would change from your master and your last release: every sound with its reason, likes that were lost, answers that weren't used and settings that did nothing. Your own files are only read. [Usage](docs/usage.md#trying-a-change-first)
 - **A folder keeps its loudness from build to build.** One sound coming or going used to shift the folder's median and change its neighbors' audio. The manifest now holds each folder's level. [Curation](docs/curation.md)

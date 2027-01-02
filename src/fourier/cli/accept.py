@@ -32,7 +32,7 @@ from .. import journal, places
 from ..digest import md5_file
 from ..guards import LIVE_INFO, UnsafePath, check_master_contents, rmtree_own, unknown_master_files
 from ._app import hold_home
-from .trial import MARK, WORDS, _clone, _files, _has_files, _home, _in_home, _lost, _manifest, _mark, _n, _ratings, _save, _say, _sha, _stop, _toml, _with
+from .trial import MARK, WORDS, _clone, _files, _has_files, _home, _in_home, _lost, _manifest, _mark, _n, _not_filed, _ratings, _save, _say, _sha, _stop, _toml, _with
 
 NEEDS = "accept needs the answer log, so that no answer is lost, and this home has none yet. Rate one sound first"
 
@@ -90,8 +90,12 @@ def accept(ctx, name) -> None:
     knew = {r["id"] for r in answers.scan(str(at / "home/answers/log.jsonl"))[0]}
     if given := sum(r["id"] not in knew and r["act"] not in ("now", "kinds", "list") for r in answers.check()):
         _say(f"Your next build uses the {_n(given, 'answer')} given since it started.")
-    if lost := _likes_lost(at):                 # (a like given after the last check, as this began)
-        _say("You rated these just now, and this version doesn't have them. The next build places a 4:\n" + _list(lost))
+    lost, wrong = _by_your_answers(at)          # (what you said after the last check, as this began)
+    if lost:
+        _say("You answered these just now, and this version doesn't have them where you want them. The next build places a 4:\n" + _list(lost))
+    if wrong:
+        _say("This version doesn't have these where you filed them. `fourier trial undo` goes back, and a new trial starts from your "
+             "answers as they are now:\n" + _list(wrong))
 
 
 def _staged(home: Path, master: Path, at: Path, base, d: Path, name) -> dict:
@@ -349,16 +353,19 @@ def _keeps_likes(at: Path) -> None:
     """Stops a trial that loses a like, by your answers as they are now."""
     from ..packs import answers
     answers.catch_up()
-    if lost := _likes_lost(at):
+    if lost := _by_your_answers(at)[0]:
         _stop(f"it loses {_n(len(lost), 'sound')} you rated 4 or 3, moved or hold, and those never leave. Nothing was changed. Run the trial again "
               f"under another name, and it starts from your answers as they are now:\n{_list(lost)}")
 
 
-def _likes_lost(at: Path) -> list:
+def _by_your_answers(at: Path) -> tuple[list, list]:
+    """(the likes a trial loses, the sounds it doesn't have where you filed them)."""
     from ..packs import answers
     rows = answers.check()                      # (your log, read against the library as the trial knows it)
     with _in_home(at):
-        return _lost(_manifest(at / "before.json"), _manifest(at / "master"), *_ratings(rows), None)
+        store, same, moved = _ratings(rows)
+        old, new = _manifest(at / "before.json"), _manifest(at / "master")
+        return _lost(old, new, store, same, moved, None), _not_filed(old, new, store, same, moved)
 
 
 def _list(lines) -> str:

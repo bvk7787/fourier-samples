@@ -563,6 +563,7 @@ class _Gate:
     reach: Any = None           # where each rating reaches (identity.Reach)
     drops: Any = None           # paths rated Drop
     misfiled: Any = None        # rated and detected Misfiled verdicts (_misfiled_index)
+    filed: Any = None           # path -> the category you said it's filed right in
     prev_here: Any = None       # the previous build's files in this category
     liked_here: Any = frozenset()       # ...the ones you rated 4 or 3 or agreed to keep
     phrases_on: bool = False    # PHRASES is a category
@@ -585,6 +586,11 @@ class _Gate:
     kit_keys: Any = None        # (path keys, hashes) of the rows' program kit files
     kit_long: Any = None        # program kit files the length cap alone left out (records)
     lift_cap: bool = False      # a probe of one (_kit_file_too_long): the length cap is lifted
+
+    def is_right(self, r) -> bool:
+        """Whether you said r is filed right here. No check of what kind of sound it is can refuse it then; one of its quality,
+        length or notes still can."""
+        return bool(self.filed) and self.category is not None and self.filed.get(r.path) == self.category
 
     def out(self, r, reason, detail=None):
         if self.why is not None:
@@ -712,7 +718,7 @@ def _gate_setup(g: _Gate) -> None:
         pia_anti = Tpa.mean(0); pia_anti /= np.linalg.norm(pia_anti) + 1e-9
         g.pia_anchor, g.pia_anti = pia_anchor, pia_anti
 
-    from ..ratings import agreed, keep_pins, keepers, misfiled_map, one_sounds
+    from ..ratings import agreed, filed, keep_pins, keepers, misfiled_map, one_sounds
     pins = g.pins = keep_pins()
     g.agreed = agreed() & keepers()
     # a rating reaches its file's byte copies and editions (and a set-wide one its set); a
@@ -720,6 +726,7 @@ def _gate_setup(g: _Gate) -> None:
     g.reach = _rating_reach()
     g.drops = g.reach.drops
     g.misfiled = _misfiled_index(misfiled_map(), g.emb_n, g.id2row)
+    g.misfiled.filed = g.filed = filed()
     g.prev_here = _previous_picks(category) if category else set()
     g.liked_here = g.prev_here & keepers()
     g.rec, g.seen_hash, g.seen_ck, g.fm, g.unpicked = [], _Seen(), set(), set(), []
@@ -755,7 +762,7 @@ def _out_as_file(g: _Gate, r) -> bool:
     cfg, category, pins, stats, prev = g.cfg, g.category, g.pins, g.stats, g.prev
     _out, _out_prev = g.out, g.out_prev
     if r.id not in g.id2row or not r.path or (g.noise.search(r.filename or "")
-                                              and pins.get(r.path) != category):
+                                              and pins.get(r.path) != category and not g.is_right(r)):
         if r.id not in g.id2row:
             _out_prev(r, "not_analyzed")
         elif not g.use_home or g.homes.get(r.id) == category:
@@ -838,6 +845,10 @@ def _out_by_rating_or_reservation(g: _Gate, r) -> bool:
             stats["drop_set_refills"] = stats.get("drop_set_refills", 0) + 1
             _out(r, "drop_set_refill", os.path.basename(_dsrc))
             return True                  # would refill a dropped note's slot from its own set
+    _at = g.filed.get(r.path)
+    if category and _at not in (None, category):
+        _out_prev(r, "homed_elsewhere", _at)
+        return True                      # you said it's filed right in another category
     # rated Misfiled here (itself or a sibling, by you or the detector): never back in
     # this folder. An explicit Keep on the file itself wins over a sibling's verdict.
     if category and pins.get(r.path) != category \
@@ -846,21 +857,21 @@ def _out_by_rating_or_reservation(g: _Gate, r) -> bool:
         _out(r, "rated_misfiled", misfiled.rated_by(r.path, category, r.file_hash, r.duration_s))
         return True
     _rv = name_reserved(r.filename or "")
-    if category and _rv and _rv != category and pins.get(r.path) != category:
+    if category and _rv and _rv != category and pins.get(r.path) != category and not g.is_right(r):
         _out_prev(r, "homed_elsewhere", _rv)
         return True                      # reserved to another category by name
     _cl = g.homes.get(r.id) if g.homes else None
     if category and _cl != category and CATEGORIES.get(_cl, {}).get("claims") and pins.get(r.path) != category:
         _out_prev(r, "homed_elsewhere", _cl)
         return True                      # an added category claims it (an instrument reads every file)
-    if category and pins.get(r.path) != category and never_here(category, r.rel_path or library_rel(r.path),
-                                                                as_list(getattr(r, "ableton_tags", None))):
+    if category and pins.get(r.path) != category and not g.is_right(r) and never_here(
+            category, r.rel_path or library_rel(r.path), as_list(getattr(r, "ableton_tags", None))):
         stats["never_here"] = stats.get("never_here", 0) + 1
         _out(r, "never_here")
         return True                      # your own rule keeps it out of this category
     # phrases live in PHRASES only, and PHRASES holds phrases only (a Keep wins; a phrase
     # rated Misfiled in PHRASES may go back to a one-shot home)
-    if category and g.phrases_on and pins.get(r.path) != category:
+    if category and g.phrases_on and pins.get(r.path) != category and not g.is_right(r):
         _ph = _is_phrase(r) and not _kept_out(g, r, PHRASES_CATEGORY)
         if _ph != (category == PHRASES_CATEGORY):
             stats["phrase_out" if _ph else "not_phrase"] = \
@@ -881,6 +892,8 @@ def _homed_by_keep_or_override(g: _Gate, r) -> bool:
     _ovi, _ov = _row_override(r)
     if cfg.get("claims") and g.homes and g.homes.get(r.id) == category:
         _ovi = _ov = None                # (a claim beats a name override)
+    if g.filed.get(r.path, _ov) != _ov:
+        _ovi = _ov = None                # (and so does what you said is filed right)
     # a rated Keep pins the file to the category it was rated in (wins over overrides)
     _pin = g.pins.get(r.path)
     _home = _pin or _ov
@@ -892,8 +905,8 @@ def _homed_by_keep_or_override(g: _Gate, r) -> bool:
     rel = r.rel_path or (r.path or "")
     pack = pack_of(r.rel_path, r.path)
     # a name override still can't put a wave outside WAVES (a "gamelan" wavetable
-    # frame); only a Keep overrides that
-    if not _pin and _not_here_as_wave(r, rel, category, g.wave_hashes):
+    # frame); only a Keep or your saying it's filed right there overrides that
+    if not _pin and not g.is_right(r) and _not_here_as_wave(r, rel, category, g.wave_hashes):
         stats["wave_out"] = stats.get("wave_out", 0) + 1
         _out(r, "wave_out")
         return True
@@ -960,7 +973,7 @@ def _out_by_home_or_guard(g: _Gate, r) -> bool:
             return True
     # mislabeled-loop guard: a loop that leaked into a percussion hit folder.
     # Real loops are Sononym Loop class and route to DRUMLOOPS, so never reach here.
-    if guard_mode:
+    if guard_mode and not g.is_right(r):
         oc = round((r.onset_rate_hz or 0.0) * (r.duration_s or 0.0))
         if _is_mislabeled_loop(guard_mode, as_list(r.ableton_tags), oc,
                                _resolve.tempo_reliable(r).value):
@@ -983,7 +996,7 @@ def _out_by_home_or_guard(g: _Gate, r) -> bool:
     # drum-loop categories: require Ableton drum evidence (drops bassline/lead/
     # vocal/FX loops that Sononym only calls a generic "Loop"), and never a bass, music
     # or FX loop Live tags "Drum Loop" (not_drum_loop)
-    if cfg.get("drum_tag_required") and (not_drum_loop(r.rel_path or library_rel(r.path or ""))
+    if cfg.get("drum_tag_required") and not g.is_right(r) and (not_drum_loop(r.rel_path or library_rel(r.path or ""))
                                          or not _has_drum_tag(as_list(r.ableton_tags))):
         stats["nondrum_gated"] += 1
         _out(r, "nondrum_gated")
@@ -1031,12 +1044,13 @@ def _out_of_scope(g: _Gate, r, rel, pack) -> bool:
     transition."""
     cfg, category, stats = g.cfg, g.category, g.stats
     _out, _out_prev = g.out, g.out_prev
-    if PACK_HOME.get(pack, category) != category:
+    _right = g.is_right(r)
+    if PACK_HOME.get(pack, category) != category and not _right:
         stats["pack_homed"] = stats.get("pack_homed", 0) + 1
         _out(r, "pack_homed", PACK_HOME.get(pack))
         return True
     # waves live only in WAVES (and everything in WAVES must be a wave)
-    if _not_here_as_wave(r, rel, category, g.wave_hashes):
+    if not _right and _not_here_as_wave(r, rel, category, g.wave_hashes):
         if category != WAVES_CATEGORY:
             stats["wave_out"] = stats.get("wave_out", 0) + 1
             _out(r, "wave_out")
@@ -1057,7 +1071,7 @@ def _out_of_scope(g: _Gate, r, rel, pack) -> bool:
         _out(r, "too_long", _cap)
         _kit_file_too_long(g, r, rel, pack, _cap, _out_after_home)
         return True
-    if category in BPM_NAME_GUARD and _bpm_named(r.filename, r.duration_s):
+    if category in BPM_NAME_GUARD and not _right and _bpm_named(r.filename, r.duration_s):
         stats["bpm_named"] = stats.get("bpm_named", 0) + 1
         _out(r, "bpm_named")
         return True
@@ -1067,11 +1081,11 @@ def _out_of_scope(g: _Gate, r, rel, pack) -> bool:
         stats["key_noise"] = stats.get("key_noise", 0) + 1
         _out(r, "key_noise")
         return True
-    if cfg.get("stab_names") and not stab_named(r.filename) and folder_kind(rel) != "chord":
+    if cfg.get("stab_names") and not _right and not stab_named(r.filename) and folder_kind(rel) != "chord":
         stats["not_stab_named"] = stats.get("not_stab_named", 0) + 1
         _out(r, "not_stab_named")
         return True
-    if cfg.get("scratch_names") and not scratch_named(r.filename, rel):
+    if cfg.get("scratch_names") and not _right and not scratch_named(r.filename, rel):
         stats["not_scratch_named"] = stats.get("not_scratch_named", 0) + 1
         _out(r, "not_scratch_named")
         return True
@@ -1162,6 +1176,8 @@ def _out_of_instrument(g: _Gate, r, rel, pack) -> bool:
             stats["too_long"] = stats.get("too_long", 0) + 1
             _out(r, "too_long", cfg["dur_max"])
             return True
+        if g.is_right(r):               # (the rest ask whether it's this instrument)
+            return False
         _abt = as_list(r.ableton_tags)
         if cfg.get("pack_exclude") and cfg["pack_exclude"].search(pack):
             _out_prev(r, "not_instrument", "pack")
@@ -1202,16 +1218,16 @@ def _out_of_instrument(g: _Gate, r, rel, pack) -> bool:
         elif not in_pack:
             _out_prev(r, "not_instrument", "pack")
             return True
-    elif INST_ROUTED_PACKS.search(pack) and not (cfg.get("claims") and g.homes and g.homes.get(r.id) == category):
+    elif INST_ROUTED_PACKS.search(pack) and not g.is_right(r) and not (cfg.get("claims") and g.homes and g.homes.get(r.id) == category):
         _out_prev(r, "homed_elsewhere", "an instrument category")
         return True
     return False
 
 
 def _agreed_here(g: _Gate, r) -> bool:
-    """A sound you agreed to keep (`review hold`) that this category is home to: CLAP's score is a
+    """A sound you agreed to keep (`review hold`) that this category is home to, or said is filed right here: CLAP's score is a
     guess at what it is, so it can't refuse it. Every other rule still can."""
-    return r.path in (g.agreed or ()) and (g.homes is None or g.homes.get(r.id) == g.category)
+    return g.is_right(r) or r.path in (g.agreed or ()) and (g.homes is None or g.homes.get(r.id) == g.category)
 
 
 def _out_by_clap(g: _Gate, r, rel, pack) -> bool:
@@ -1220,7 +1236,7 @@ def _out_by_clap(g: _Gate, r, rel, pack) -> bool:
     only the gate keeps out are held for the floor (_readmit_gated)."""
     cfg, stats, gate, floor = g.cfg, g.stats, g.gate_scores, g.floor
     _out = g.out
-    if g.excl:
+    if g.excl and not g.is_right(r):
         _v = g.emb_n[g.id2row[r.id]]
         if float(_v @ g.ex_anchor) > float(_v @ g.ex_anti) and float(_v @ g.ex_anchor) >= cfg.get("exclude_min", 0.30):
             stats["excluded"] = stats.get("excluded", 0) + 1
@@ -1236,7 +1252,7 @@ def _out_by_clap(g: _Gate, r, rel, pack) -> bool:
         sb = float(v @ g.break_anchor); sa = float(v @ g.anti_anchor)
         if gate is not None:
             gate[r.id] = [round(sb, 4), round(sa, 4)]
-        _af = _after_gate(r, cfg)
+        _af = _after_gate(r, {**cfg, "har_max": None} if g.is_right(r) else cfg)       # (some real drum loops read as tonal)
         heard = sb > sa and sb >= cfg.get("break_min", 0.30)
         if not heard and _agreed_here(g, r):
             if gate is not None:
