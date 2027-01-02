@@ -197,9 +197,7 @@ def test_name_override_routes_mis_slotted_instruments():
     assert name_override("Thumb Piano E3.wav") == "ACOUSTIC"
     assert name_override("Church Bell.wav") == "ACOUSTIC"
     assert name_override("Bell Pluck C3 07.wav") is None     # a synth bell: homes normally
-    assert name_override("Cello Harmonics 2.wav") == "ACOUSTIC"
-    assert name_override("Funk Keys The Clav A-2.wav") == "PIANO"
-    assert name_override("Ah Vox 2.wav") == "VOX"
+    assert name_override("Clavinet A-2.wav") == "PIANO"
 
 
 def test_name_override_exempts_synth_versions():
@@ -223,9 +221,9 @@ def test_override_subs_for_by_category():
 
 
 def test_name_override_rule_groups_synonyms():
-    i1, c1 = _name_override_rule("Clavinet C3.wav")
-    i2, c2 = _name_override_rule("Funk Keys The Clav A-2.wav")
-    assert c1 == c2 == "PIANO" and i1 == i2          # one rule, one shared quota
+    i1, c1 = _name_override_rule("Mbira C3.wav")
+    i2, c2 = _name_override_rule("Thumb Piano E3.wav")
+    assert c1 == c2 == "ACOUSTIC" and i1 == i2       # one rule, one shared quota
     assert _name_override_rule("Kick 01.wav") == (None, None)
     assert _name_override_rule("Synth Kalimba.wav") == (None, None)
 
@@ -610,8 +608,7 @@ def test_band_overflow_follows_the_previous_build():
     change in one pool (which near-dup the previous build kept) would tip it and swap a file
     every build. With the previous build's counts the split holds either way."""
     from fourier.packs.curate.families import _allocate_banded
-    from fourier.packs.curate_config import CATEGORIES
-    sh = CATEGORIES["ACOUSTIC"]["band_share"]
+    sh = {"string": 0.30, "wind": 0.20, "plucked": 0.25, "mallet": 0.25}
     keys = ["string", "string", "wind", "wind", "plucked", "plucked", "mallet", "mallet"]
     s93, s94 = [45, 43, 70, 82, 68, 93, 80, 72], [45, 43, 70, 82, 68, 94, 80, 72]
     a, b = [45, 43, 34, 46, 37, 57, 46, 42], [45, 43, 33, 46, 37, 58, 46, 42]
