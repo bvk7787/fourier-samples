@@ -36,6 +36,7 @@ from ...devices.exporter import FOLD_VERSION, fold_sides, fold_to_stereo
 from .. import identity as _id   # what counts as the same sound (four tiers)
 from .. import manifests
 from .. import why_log
+from ..review import save_second_opinions
 from ..naming import CATEGORY_NOUN, rank_traits as _rank_traits, naming_dims, name_families
 from ..rules import (
     as_list, canonical_of, mallet_label, stab_named, scratch_named, drum_named_in,
@@ -182,6 +183,7 @@ def update_build_manifest(out_dir, category, summary, file_entries):
         doc["scale"] = summary["scale"]
     manifests.write(mpath, doc)
     why_log.stamp_routes(out_dir, doc["generated"])   # the routes are this build's
+    save_second_opinions(out_dir, doc)
 
 
 def merge_manifest(out_dir, results):
@@ -217,6 +219,7 @@ def merge_manifest(out_dir, results):
         doc.pop("scale", None)
     manifests.write(mpath, doc)
     why_log.stamp_routes(out_dir, doc["generated"])   # the routes are this build's
+    save_second_opinions(out_dir, doc)
 
 
 def _scale_doc(scale) -> dict:

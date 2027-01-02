@@ -297,6 +297,31 @@ def _unify_twin_homes(homes, hash_of, routes=None, second_best=frozenset()):
     return moved
 
 
+def _stay_filed(homes, rows, routes=None):
+    """Home every sound you said is filed right in its category (ratings.filed), whatever the rules made of it. Where they
+    disagree its route is rule "filed", with the rule that wanted another category and which: [rule, category]."""
+    from ..ratings import filed
+    from .gate import _row_override
+    said = filed()
+    mine = [r for r in rows if r.path in said]
+    was = {r.id: why_log.route_of({str(r.id): (routes or {}).get(r.id)}, r.id) for r in mine}
+    for r in mine:
+        at = homes[r.id] = said[r.path]
+        got = was[r.id]
+        if got is None:
+            continue
+        rule, wants, src, *votes, steps = got
+        if rule == "twin" and was.get(src):             # (the rule that homed the copy it follows)
+            rule, _w, _d, *votes, steps = was[src]
+        if rule == "votes":                             # (what took the category out of the vote, if a rule did)
+            rule = next((s for s, d in reversed(steps) if isinstance(d, list) and at in d), rule)
+        name = _row_override(r)[1]
+        if name and got[0] != "claimed":                # (selection's: it beats routing)
+            rule, wants = "override", name
+        if routes is not None and wants != at:
+            routes[r.id] = ["filed", at, [rule, wants] if wants else None, *votes, steps]
+
+
 # ---------------------------------------------------------------------------
 # Two-classifier home resolution: union candidacy, agreement-weighted, CLAP tie-break
 # ---------------------------------------------------------------------------
@@ -333,7 +358,7 @@ def route_rows(rows, emb_n, id2row, mirrors=frozenset(), log=print, routes=None)
     Each row gets a fresh _Row and passes the steps of packs/why.py's ROUTE_STEPS in order
     (_STEPS): two read the row and its votes, the rest are rules, and the first rule that
     decides its home, or leaves it without one, ends its route. Then byte-identical copies take
-    one home (_unify_twin_homes)."""
+    one home (_unify_twin_homes), and a sound you said is filed right goes back where it is (_stay_filed)."""
     t = _route_setup(emb_n, id2row, mirrors, routes, {r.path: r.id for r in rows})
     for r in rows:
         t.say.row(r.id)
@@ -345,6 +370,7 @@ def route_rows(rows, emb_n, id2row, mirrors=frozenset(), log=print, routes=None)
     # same audio can't land in two categories (in-category hash dedup then keeps one)
     n_unified = _unify_twin_homes(t.homes, {r.id: r.file_hash for r in rows}, routes, t.second_best)
     log(f"Homes: {n_unified:,} duplicate copies moved to their twin's home")
+    _stay_filed(t.homes, rows, routes)
     if t.phrases_on:
         log(f"Homes: {t.n_phrases:,} musical phrases routed to {PHRASES_CATEGORY}")
     log(f"Homes: {t.n_chord_stabs:,} chord- or stab-named one-shots routed to STABS")

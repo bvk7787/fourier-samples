@@ -142,9 +142,10 @@ earlier ones changed its candidates (`_routes.json` beside the why log), and `fo
 32. **votes**: Sononym and Live's tags vote; most votes wins.
 33. **clap**: a tie in votes goes to the category whose CLAP anchor is closest.
 34. **twin**: byte-identical copies share one home (PHRASES if either is a phrase).
-35. **pack_home**: a pack sent to one category (`PACK_HOME`) is out
+35. **filed**: a sound you said is filed right stays in that category, whatever the rules above say.
+36. **pack_home**: a pack sent to one category (`PACK_HOME`) is out
     of every other.
-36. **scope**: PIANO, ACOUSTIC and WAVES (and a CLAP-gated category) take files by their own
+37. **scope**: PIANO, ACOUSTIC and WAVES (and a CLAP-gated category) take files by their own
     rules (3.2), whatever their home.
 
 ### 3.2 Selection gates
@@ -156,7 +157,7 @@ earlier ones changed its candidates (`_routes.json` beside the why log), and `fo
    loops).
 2. A soft velocity layer: peak under -19 dBFS while a sibling peaks 6 dB louder.
 3. Impulse responses, previews, long wavetables, clipped sources (DRUMLOOPS takes them), files over 60 s (an added category with `cut_to` takes any length), and Drops.
-4. Rated Misfiled here, name-reserved elsewhere, kept out by your overlay's `NEVER_IN`, or a phrase
+4. Rated Misfiled here, filed right elsewhere, name-reserved elsewhere, kept out by your overlay's `NEVER_IN`, or a phrase
    outside PHRASES (and vice versa).
 5. **Keep, Move or name override**: taken, skipping the gates below. An override is still held
    to WAVES, the length cap and the silence rule.
@@ -626,12 +627,21 @@ without the digital silence at its end keeps that end silent, whatever the expor
 | Misfiled | never back in that category, with its copies, editions and set; it re-homes to its next candidate |
 | Move-`<CAT>` | Misfiled where rated, pinned in `<CAT>` |
 | `--set` | the rating covers the whole set |
+| Filed right | no build puts it in another category; its own may still leave it out |
 
 A file outside the master is rated through `packs/library_ratings.py`: a byte copy of a file the
 master holds, or of a rated one, rates that file. Two Keeps on one recording (two editions, or two
 names) both stay. Verify lets a Keep given since the build wait for the next one, and a Keep on an impulse response, a preview, a long wavetable, a file
 over a minute (unless the category cuts its files), one the category's style leaves out or one for a category the master leaves empty is
 refused, since no build would follow it.
+
+**Filed right** is an answer a listening app can send (`"rating": "right"`, for the category in `shown`). The latest
+filing wins: a later Misfiled there, or one that names a category, ends it, and it ends an earlier move. Stars never move the
+sound. Routing still works out where the rules would put it. When that's another category, the build saves the disagreement
+without a word, in `_second_opinions.json` beside the master's why logs (`~/.fourier/why/<master key>/`,
+`why_log.read(master, "_second_opinions")`). It has one entry a sound, strongest first: `sound`, `out` (its place in the master, or
+null), `filed`, `wants`, `rule` (an id from 3.1, or `detector` for a guess `review misfiles` stored) and `margin`, which
+is how much closer CLAP hears it to the other category's sounds than to its own's (under 0: closer to its own).
 
 Drop beats Misfiled beats Keep, and a Keep on the file itself beats a sibling's Misfiled. Every rating is
 a line in the [answer log](usage.md#listening-and-rating). Live rates nothing: a build leaves old `Fourier|` keywords behind. Your own

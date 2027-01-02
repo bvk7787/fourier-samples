@@ -5,7 +5,7 @@ who wrote it (by) and a checksum (sum), and says:
 
   on    the sound: {"sound": sha256 of the library file, "size", "path": as the database spells it}
   act   rate {"stars", "category", "does", "notes"?, "scope"?}   misfiled {"category", "target"?, "notes"?, "scope"?}
-        right {"category"}: it's filed right       pin {"verdict", "category"}       hold, release, bar, unbar, clear
+        right {"category", "notes"?}: it's filed right       pin {"verdict", "category"}       hold, release, bar, unbar, clear
         again {"stars", "category", "kind"?, "notes"?}: the same sound, asked a second time without saying so. It measures how
               steady your ratings are and counts for nothing else
         undo (undoes: a line's id)                 gone: you deleted the file       now {"sound", "size", "path"}: where Fourier found the file last, moved or changed
@@ -445,11 +445,11 @@ def _apply(me, r) -> None:
     elif act == "misfiled":
         drop("ratings")
         drop("taught")
-        drop("right", here)
+        drop("right", lambda e: here(e) or is_.get("target"))
         me["ratings"] = rating(verdict="misfiled", **({"target": is_["target"]} if is_.get("target") else {}))
         moved(out=cat, back=is_.get("target"))
     elif act == "right":
-        drop("ratings", lambda e: here(e) and e["verdict"] == "misfiled")
+        drop("ratings", lambda e: e["verdict"] == "misfiled" and (here(e) or e.get("target") not in (None, cat)))
         drop("right")
         me["right"] = entry("right")
         moved(back=cat)
@@ -569,7 +569,7 @@ class Files:
 
 # ---- the ratings, worked out ---------------------------------------------------------------------------------
 def make(rows, files):
-    """(the store, {"changed", "missing", "moved", "gone", "lost": paths}). lost: rated under a name nothing is found by. The store has the sections ratings.py reads, and right and
+    """(the store, {"changed", "missing", "moved", "gone", "lost": paths}). lost: rated under a name nothing is found by. The store has the sections ratings.py reads, and
     barred, which no build reads yet. A sound whose bytes changed keeps its answers until you rate it again, and so does one that's missing."""
     rows = [r for r in rows if r["act"] != "again"]
     now, at = replay(rows, files.find)
@@ -703,15 +703,17 @@ def app_rows() -> tuple:
 
 def meaning(row, kinds):
     """(act, is_) of an app's row by today's rules: a sound that's really another kind is misfiled where you heard it;
-    any other rating counts in the category it was asked as. One asked again (why) stays apart. kinds: the log's `kinds` line."""
+    any other rating counts in the category it was asked as, and "right" says it's filed right there. One asked again (why) stays apart.
+    kinds: the log's `kinds` line."""
     asked = row.get("shown")
     if not asked:
         raise ValueError("it doesn't say which category it was asked as")
-    if row["rating"] not in ("1", "2", "3", "4"):
+    if row["rating"] not in ("1", "2", "3", "4", "right"):
         raise ValueError(f"{row['rating']!r} isn't a rating")
-    is_ = {"category": kinds["names"].get(asked, asked), "stars": int(row["rating"])}
-    if row.get("note"):
-        is_["notes"] = row["note"]
+    is_ = {"category": kinds["names"].get(asked, asked), **({"notes": row["note"]} if row.get("note") else {})}
+    if row["rating"] == "right":
+        return "right", is_
+    is_["stars"] = int(row["rating"])
     kind, right = row.get("kind"), kinds["right"].get(asked)
     if kind:
         is_["kind"] = kind

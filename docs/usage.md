@@ -441,6 +441,8 @@ same by itself and names each new answer.
   identical one is still there, its answers pass to that one.
 - A sound you called misfiled stays out of that category whatever you say of it elsewhere later, until an
   answer puts it back there.
+- A sound you said is filed right (a listening app's answer) never moves to another category, until you say
+  otherwise. It isn't promised a place. [Curation](curation.md#7-ratings) says where a build saves the rules that disagree.
 - An answer counts for the audio you heard. If the file was renamed before the answer came in, the answer
   follows it; if other audio has taken its place, the answer waits and the command asks you to rate it again.
 - Damage never stops an answer from being saved. The command names a damaged line and its sound, and lines

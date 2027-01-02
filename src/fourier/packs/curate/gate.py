@@ -563,6 +563,7 @@ class _Gate:
     reach: Any = None           # where each rating reaches (identity.Reach)
     drops: Any = None           # paths rated Drop
     misfiled: Any = None        # rated and detected Misfiled verdicts (_misfiled_index)
+    filed: Any = None           # path -> the category you said it's filed right in
     prev_here: Any = None       # the previous build's files in this category
     liked_here: Any = frozenset()       # ...the ones you rated 4 or 3 or agreed to keep
     phrases_on: bool = False    # PHRASES is a category
@@ -712,14 +713,15 @@ def _gate_setup(g: _Gate) -> None:
         pia_anti = Tpa.mean(0); pia_anti /= np.linalg.norm(pia_anti) + 1e-9
         g.pia_anchor, g.pia_anti = pia_anchor, pia_anti
 
-    from ..ratings import agreed, keep_pins, keepers, misfiled_map, one_sounds
+    from ..ratings import agreed, filed, keep_pins, keepers, misfiled_map, one_sounds
     pins = g.pins = keep_pins()
     g.agreed = agreed() & keepers()
     # a rating reaches its file's byte copies and editions (and a set-wide one its set); a
     # dropped note's slot never refills from its own set (identity.Reach)
     g.reach = _rating_reach()
     g.drops = g.reach.drops
-    g.misfiled = _misfiled_index(misfiled_map(), g.emb_n, g.id2row)
+    g.filed = filed()
+    g.misfiled = _misfiled_index(misfiled_map(), g.emb_n, g.id2row, filed=g.filed)
     g.prev_here = _previous_picks(category) if category else set()
     g.liked_here = g.prev_here & keepers()
     g.rec, g.seen_hash, g.seen_ck, g.fm, g.unpicked = [], _Seen(), set(), set(), []
@@ -838,6 +840,10 @@ def _out_by_rating_or_reservation(g: _Gate, r) -> bool:
             stats["drop_set_refills"] = stats.get("drop_set_refills", 0) + 1
             _out(r, "drop_set_refill", os.path.basename(_dsrc))
             return True                  # would refill a dropped note's slot from its own set
+    _at = g.filed.get(r.path)
+    if category and _at not in (None, category):
+        _out_prev(r, "homed_elsewhere", _at)
+        return True                      # you said it's filed right in another category
     # rated Misfiled here (itself or a sibling, by you or the detector): never back in
     # this folder. An explicit Keep on the file itself wins over a sibling's verdict.
     if category and pins.get(r.path) != category \
@@ -846,15 +852,15 @@ def _out_by_rating_or_reservation(g: _Gate, r) -> bool:
         _out(r, "rated_misfiled", misfiled.rated_by(r.path, category, r.file_hash, r.duration_s))
         return True
     _rv = name_reserved(r.filename or "")
-    if category and _rv and _rv != category and pins.get(r.path) != category:
+    if category and _rv and category not in (_rv, _at, pins.get(r.path)):
         _out_prev(r, "homed_elsewhere", _rv)
         return True                      # reserved to another category by name
     _cl = g.homes.get(r.id) if g.homes else None
     if category and _cl != category and CATEGORIES.get(_cl, {}).get("claims") and pins.get(r.path) != category:
         _out_prev(r, "homed_elsewhere", _cl)
         return True                      # an added category claims it (an instrument reads every file)
-    if category and pins.get(r.path) != category and never_here(category, r.rel_path or library_rel(r.path),
-                                                                as_list(getattr(r, "ableton_tags", None))):
+    if category and category not in (_at, pins.get(r.path)) and never_here(category, r.rel_path or library_rel(r.path),
+                                                                     as_list(getattr(r, "ableton_tags", None))):
         stats["never_here"] = stats.get("never_here", 0) + 1
         _out(r, "never_here")
         return True                      # your own rule keeps it out of this category
@@ -881,6 +887,8 @@ def _homed_by_keep_or_override(g: _Gate, r) -> bool:
     _ovi, _ov = _row_override(r)
     if cfg.get("claims") and g.homes and g.homes.get(r.id) == category:
         _ovi = _ov = None                # (a claim beats a name override)
+    if g.filed.get(r.path, _ov) != _ov:
+        _ovi = _ov = None                # (and so does what you said is filed right)
     # a rated Keep pins the file to the category it was rated in (wins over overrides)
     _pin = g.pins.get(r.path)
     _home = _pin or _ov

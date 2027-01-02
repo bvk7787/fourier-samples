@@ -104,7 +104,7 @@ def test_routing_runs_route_steps_and_precedence_follows_them():
     assert W.ROUTE_STEPS.index(W.READ_ROW) < W.ROUTE_STEPS.index("acoustic")
     assert W.ROUTE_STEPS.index(W.READ_VOTES) < W.ROUTE_STEPS.index("unvoted")
     assert W.RULE_IDS[:3] == ["drop", "pin", "override"]
-    assert W.RULE_IDS[-4:] == ["clap", "twin", "pack_home", "scope"]
+    assert W.RULE_IDS[-5:] == ["clap", "twin", "filed", "pack_home", "scope"]
 
 
 def test_why_numbers_a_drum_route_in_order(tmp_path):

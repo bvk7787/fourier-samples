@@ -166,8 +166,8 @@ def _log(lib, answers, on, categories):
         verdict, _, to = str(a).partition(">")
         stars = a if isinstance(a, int) else ratings.SCALE.get(verdict)
         what = dict(stars=stars, category=c, does=a_does(a)) if stars else dict(category="SNARES", **({"target": to} if to else {}))
-        rows.append(dict(id=str(n), n=n, t=DAY.format(1 + n), act="rate" if stars else "misfiled", on=dict(sound=f"{k:0>16}", size=1, path=lib.paths[k]), **{"is": what}))
-    store: dict = {"ratings": {}, "taught": {}, "moved_out": {}}
+        rows.append(dict(id=str(n), n=n, t=DAY.format(1 + n), act="rate" if stars else verdict, on=dict(sound=f"{k:0>16}", size=1, path=lib.paths[k]), **{"is": what}))
+    store: dict = {"ratings": {}, "taught": {}, "moved_out": {}, "right": {}}
     for path, entries in answers_.replay(rows)[0].items():
         for section in store.keys() & entries.keys():
             store[section][path] = entries[section]

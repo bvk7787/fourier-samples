@@ -61,6 +61,7 @@ _RULES = {
     "votes": ("Sononym and Live's tags (else path words) vote; most votes wins", "homes"),
     "clap": ("a tie in votes: the category whose CLAP anchor is closest", "homes"),
     "twin": ("a byte-identical copy: its twin's home (PHRASES if either is a phrase)", "homes"),
+    "filed": ("you said it's filed right in X: X, whatever the rules say", "homes + selection"),
     "pack_home": ("a pack with a fixed home (PACK_HOME, set by a library overlay): out of every other "
                   "category", "selection"),
     "scope": ("PIANO, ACOUSTIC, WAVES and a CLAP-gated category take files by their own rules (instrument, "
@@ -80,10 +81,10 @@ ROUTE_STEPS = ("not_analyzed", "mirror", "claimed", "inst_pack", "ir_preview", "
 
 # Every place a rule acts, in order: a Drop, a Keep and a name override first, in each
 # category's selection; then routing's rules (its read steps left out), the votes step's CLAP
-# tie-break, and twins once every row is routed; then the selection rules that read a home.
+# tie-break, and twins and what you said is filed right once every row is routed; then the selection rules that read a home.
 # `fourier why --rules` prints this list and `fourier why` numbers each step by it.
 ACTS = (("drop", "pin", "override") + tuple(s for s in ROUTE_STEPS if s not in (READ_ROW, READ_VOTES))
-        + ("clap", "twin", "pack_home", "scope"))
+        + ("clap", "twin", "filed", "pack_home", "scope"))
 # what each act of a rule that acts twice does there (the --rules table says it)
 _ACT_NOTES = {
     ("drum_name", 1): "first act: takes a file a classifier also files with that drum from the "
@@ -160,7 +161,7 @@ def _rated_when(r: dict) -> str:
 
 
 # rules whose line says no home after it (the home is in "decided by")
-_NO_HOME_SAID = {"phrase", "organ", "not_analyzed", "mirror", "unvoted", "votes", "pin"}
+_NO_HOME_SAID = {"phrase", "organ", "not_analyzed", "mirror", "unvoted", "votes", "pin", "filed"}
 
 
 def _cats(detail) -> str:
@@ -195,6 +196,8 @@ def _said(rule, detail, name_of=str) -> str:
         return f"tied in votes: {_cats(detail)}; CLAP's closest anchor wins"
     if rule == "twin":
         return f"a byte-identical copy of {name_of(detail)}: its home"
+    if rule == "filed":
+        return "you said it's filed right" + (f" ({detail[0]} would have it in {detail[1]})" if detail else "")
     if rule == "reserved":
         return f"NAME_RESERVED: {_cats(detail)} only"
     if rule == "override":
@@ -383,6 +386,7 @@ PLAIN = {
     "votes": "its name, folders and sound point there",
     "clap": "its sound is closest there",
     "twin": "it's a byte-identical copy of another file, and goes where that one does",
+    "filed": "you said it's filed right there",
     "pack_home": "its pack always goes there (your overlay or the sources setting)",
     "scope": "that category picks its files by its own rules",
 }

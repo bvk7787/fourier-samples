@@ -49,9 +49,8 @@ def review_index(master_dir):
     return None
 
 
-def detect_misfiles(entries, vecs):
-    """Entries that sound closer to another category's CLAP centroid than to their own:
-    [{entry, category, other, margin, detail}], largest margin (other - own) first."""
+def _centroids(entries, vecs) -> dict:
+    """{category: the unit mean of its entries' CLAP vectors}."""
     by_cat = defaultdict(list)
     for e in entries:
         by_cat[e["category"]].append(e)
@@ -61,7 +60,13 @@ def detect_misfiles(entries, vecs):
         if V:
             m = np.mean(V, axis=0)
             cents[c] = m / (np.linalg.norm(m) + 1e-9)
-    out = []
+    return cents
+
+
+def detect_misfiles(entries, vecs):
+    """Entries that sound closer to another category's CLAP centroid than to their own:
+    [{entry, category, other, margin, detail}], largest margin (other - own) first."""
+    cents, out = _centroids(entries, vecs), []
     if len(cents) < 2:
         return out
     for e in entries:
@@ -78,12 +83,49 @@ def detect_misfiles(entries, vecs):
     return out
 
 
+SECOND_OPINIONS = "_second_opinions"       # its name beside the why logs: why_log.read(master, SECOND_OPINIONS)
+
+
+def save_second_opinions(out_dir, man) -> None:
+    """Save, beside the why logs of the build whose manifest this is, each sound you said is filed right that a rule would
+    have put in another category: {"generated", "sounds": [{sound, out, filed, wants, rule, margin}]}, one a sound (its
+    file in the master, if it has one), largest margin first. rule: one of why.py's, or "detector" (auto_misfile's stored
+    guess). margin: how much closer the sound is to the other category than to its own, as detect_misfiles measures
+    it (under 0: it's closer to its own), or None."""
+    from . import why_log
+    from .curate.sticky import _sample_ids
+    from .ratings import filed, load_store, one_sounds
+    at = filed()
+    if not at and why_log.read(out_dir, SECOND_OPINIONS) is None:
+        return
+    _man, entries = _manifest_entries(out_dir, man)
+    out = {e["src"]: f"{e['category']}/{e['out']}" for e in entries}
+    guessed, routes, found = load_store()["auto_misfiled"], why_log.Routes(why_log.folder(out_dir) / why_log.ROUTES), []
+    for p, sid in _sample_ids(at).items():
+        route = why_log.route_of(routes, sid)
+        if route and route[0] == "filed" and route[2]:
+            found.append((p, *route[2]))
+        if (g := guessed.get(p)) and g.get("category") == at[p] and g.get("other") not in (None, at[p]):
+            found.append((p, "detector", g["other"]))
+    vecs = _load_vectors([*out, *(p for p, _r, _w in found)]) if found else {}
+    cents, same = _centroids(entries, vecs), one_sounds()
+
+    def margin(p, wants):
+        return round(float(vecs[p] @ cents[wants] - vecs[p] @ cents[at[p]]), 3) if p in vecs and {wants, at[p]} <= cents.keys() else None
+    said = [dict(sound=p, out=out.get(p), filed=at[p], wants=wants, rule=rule, margin=margin(p, wants)) for p, rule, wants in found]
+    strongest = lambda d: (d["margin"] is None, -(d["margin"] or 0), d["sound"])     # noqa: E731
+    one: dict = {}
+    for d in sorted(said, key=lambda d: (d["out"] is None, *strongest(d))):
+        one.setdefault(min(same.get(d["sound"], [d["sound"]])), d)
+    why_log.write(out_dir, SECOND_OPINIONS, {"generated": man["generated"], "sounds": sorted(one.values(), key=strongest)})
+
+
 AUTO_MISFILE_MARGIN = 0.4   # a conservative margin
 
 
-def _manifest_entries(master_dir):
+def _manifest_entries(master_dir, man=None):
     from . import manifests
-    man = manifests.read(os.path.join(master_dir, "manifest.json"))
+    man = man or manifests.read(os.path.join(master_dir, "manifest.json"))
     entries = [dict(src=e["src"], category=cat, family=e.get("family"), out=e["out"],
                     support=e.get("support"), son_cats=e.get("son_cats"), ab_cats=e.get("ab_cats"))
                for cat, cd in man.get("categories", {}).items() for e in cd.get("entries", [])]
