@@ -170,7 +170,7 @@ TEMPO_BAND_MIN = 40      # candidates, so a band's folder isn't a sliver
 # break bands would leave their folders near empty. They get wide bands that
 # match how they're played: under 120 (hip-hop, downtempo), 120-124 house, 125-129
 # techno, 130-149 faster techno / trap, 150+ jungle and dnb.
-TOPS_TEMPO_BANDS = (60, 90, 120, 125, 130, 150, 201)
+TOPS_TEMPO_BANDS = (60, 90, 120, 125, 130, 150, 201)      # (fills too)
 INSTR_PHRASES = _tax.prompts("ACOUSTIC")
 INSTR_DIMS = [("br", ("dark", "bright")), ("noi", ("clean", "airy")), ("har", ("noisy", "tonal"))]  # (was "percussive": it measured noise)
 
@@ -428,7 +428,7 @@ PHRASE_DIMS = [("br", ("dark", "bright")), ("noi", ("clean", "gritty")), ("atk",
 #   chord PIANO: note / chord
 #   hat   HATS: closed / open (name first, then its sounding length)
 #   fx    FX: the source library's own FX types
-#   loop  DRUMLOOPS: full kits / tops (hat and percussion loops, for layering)
+#   loop  DRUMLOOPS: full kits / tops (hat and percussion loops, for layering) / fills
 # (judged on attack + decay, rules.hat_seconds: a short hat in a long file is closed)
 HAT_OPEN_MIN_S = 0.35
 # "+OH" is a recording's overhead-mic tag ("Closed Hat +OH 3"), not an open hat; "Clsd",
@@ -467,8 +467,19 @@ FX_BAND_PHRASES = {
     "synth": ["alarm siren", "sci-fi beam", "laser zap", "digital error beep", "robot bleep",
               "arcade game sound", "ring modulated tone", "modem chirp", "synth drop", "police siren"],
 }
+LOOPS_APART = ("tops", "fills")     # their folders lead with the word, so they sit together after the full loops: "tops-120-125bpm"
 LOOP_TOPS_RE = _re.compile(r"(?<![a-z])tops?(?![a-z])|hi-?hats?|(?<![a-z])hats?(?![a-z])|shaker"
                            r"|perc(ussion)?[ _-]*loop|conga|bongo|tambourine|(?<![a-z])ride(?![a-z])", _re.I)
+# ...and the ones in a folder of tops or fills, or named "no kick", whatever else the name says
+LOOP_TOPS_DIR_RE = _re.compile(r"(?<![a-z])tops?(?![a-z])", _re.I)
+LOOP_NO_KICK_RE = _re.compile(r"(?<![a-z])no[ _-]?kicks?(?![a-z])", _re.I)
+LOOP_FILL_RE = _re.compile(r"fills?(?![a-z])", _re.I)
+LOOP_FILL_DIR_RE = _re.compile(r"[\W\d_]*(?:drum[\W_]*)?fills?[\W\d_]*", _re.I)      # (all of it: "Hits & Fills" says nothing)
+# The sound comes first: the share of a loop's energy from 40 to 120 Hz (loopread.low_share), where a kick is.
+# Under LOOP_LOW_TOPS it's a top whatever its name says, and over LOOP_LOW_FULL it never is (a break named for its
+# ride). Between them the name decides: old breaks are thin, and a top may have a tom. Set on loops whose
+# makers call them full or top, and checked on other packs: 57% of the tops fall under the first, and 1% of the full ones.
+LOOP_LOW_TOPS, LOOP_LOW_FULL = 0.01, 0.20
 LOOP_FULL_RE = _re.compile(r"break|full|(?<![a-z])beat|drum ?loop|kit", _re.I)
 LOOP_KIT_TAGS = ("Kick", "Snare Hit")
 
@@ -645,7 +656,7 @@ CATEGORIES = _tax.with_taxonomy({   # kind and labels: config/taxonomy.yaml
                    # a loop with no whole-bar tempo can't sync to a sequencer, and a
                    # "freetempo" folder would be a catch-all
                    require_tempo=True, path_exclude=DRUMLOOP_STYLE_EXCLUDE,
-                   band_tempo={"tops": TOPS_TEMPO_BANDS, "classic": (0, *CLASSIC_BREAK_TEMPOS, 1000), **dict.fromkeys(LOOP_STYLES, (0, 1000))}, folder_max=32,
+                   band_tempo={"tops": TOPS_TEMPO_BANDS, "fills": TOPS_TEMPO_BANDS, "classic": (0, *CLASSIC_BREAK_TEMPOS, 1000), **dict.fromkeys(LOOP_STYLES, (0, 1000))}, folder_max=32,
                    no_fold=NO_FOLD_RE, keep_all_bands=("classic", *LOOP_STYLES),
                    tempo_folder_files=110,),   # a 5-BPM band is one folder unless it will hold 110+ files  # drum loops (breaks + electronic)
     # musical loops (basslines, chord progressions, riffs, string swells): see PHRASES above.

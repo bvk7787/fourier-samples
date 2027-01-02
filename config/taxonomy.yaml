@@ -30,7 +30,7 @@ bands:
   hat: [closed, open]
   cymbal: [ride, crash, cymbal]
   fx: [impact, whoosh, riser, downlifter, sweep, noise, ambience, foley, synth, scratch, misc]
-  loop: [classic, full, tops]
+  loop: [classic, full, tops, fills]
   acoustic: [string, wind, plucked, mallet]
 # PHRASES' roles (acid lines, basslines, chords, leads, live playing)
 phrase_roles: [acid, bass, chords, lead, live]

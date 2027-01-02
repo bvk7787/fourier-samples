@@ -199,10 +199,11 @@ def test_a_moved_library_folder_keeps_its_picks(kicks):
     assert change(first, kicks.build(was, moves={e["src"]: e["src"][4:] for e in was})) == (set(), set())
 
 
-def loops(monkeypatch, tempos, was, new_folders, bands=None, most=120):
-    """old_folders over loops of these tempos: {folder: the loops in it}. was: {folder: its loops in the last build}."""
+def loops(monkeypatch, tempos, was, new_folders, bands=None, most=120, were=None):
+    """old_folders over loops of these tempos: {folder: the loops in it}. was: {folder: its loops in the last build}.
+    were: {such a folder: its band then}."""
     rec = [dict(path=f"/l/{i}.wav", row=i, band=(bands or {}).get(i, "full"), bpm=t) for i, t in enumerate(tempos)]
-    monkeypatch.setattr(settle, "_previous_folders", lambda c: {f"/l/{i}.wav": (f, "full") for f, some in was.items() for i in some})
+    monkeypatch.setattr(settle, "_previous_folders", lambda c: {f"/l/{i}.wav": (f, (were or {}).get(f, "full")) for f, some in was.items() for i in some})
     b = SimpleNamespace(rec=rec, category="DRUMLOOPS", ceil=most, emb_n=np.eye(len(rec), dtype=np.float32),
                         clusters=[dict(name=f, idxs=list(some), _pick=list(some)) for f, some in new_folders.items()])
     settle.old_folders(b)

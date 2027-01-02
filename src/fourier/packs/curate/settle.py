@@ -17,7 +17,7 @@ from itertools import zip_longest
 import numpy as np
 
 from .. import naming, why_log
-from ..curate_config import CATEGORIES, FAMILY_NAME_MAX, FOLDER_MAX, MONO_CATS, QUIET_RMS_DB, SLOW_LOOP_SHARE
+from ..curate_config import CATEGORIES, FAMILY_NAME_MAX, FOLDER_MAX, LOOPS_APART, MONO_CATS, QUIET_RMS_DB, SLOW_LOOP_SHARE
 from .audio import _export_policy, _process_audio, _rms_db
 from .copies import CROSS_COPY_COS, _copies_within, _copy_vectors, _same_recording, _tempo_apart
 from .notes import _held, _stays, _tie
@@ -200,7 +200,7 @@ def tempo_fits(folder, bpm) -> bool:
 
 def old_folders(b) -> None:
     """Puts every pick of the last build back in its folder, under that folder's name (shortened when names may
-    no longer be that long), unless its band or its tempo now rules the folder out. A new one joins the folder most of the picks around it came from, else the
+    no longer be that long), unless its band or its tempo now rules the folder out, or it's one of tops whose name doesn't start with the word. A new one joins the folder most of the picks around it came from, else the
     one that sounds most like it; with none that can take it, it gets a folder of its own."""
     was = {} if b.category in _repicked() else _previous_folders(b.category)
     rec, picks = b.rec, defaultdict(list)
@@ -208,7 +208,7 @@ def old_folders(b) -> None:
     old: dict = {}                      # pick -> its folder in the last build
     for i in sorted(i for c in b.clusters for i in c["_pick"]):
         folder, band = was.get(rec[i]["path"], (None, None))
-        if folder and band == rec[i].get("band") and tempo_fits(folder, bpm(i)):
+        if folder and band == rec[i].get("band") and tempo_fits(folder, bpm(i)) and (band not in LOOPS_APART or folder.startswith(f"{band}-")):
             old[i] = folder
             picks[folder].append(i)
     if not old:

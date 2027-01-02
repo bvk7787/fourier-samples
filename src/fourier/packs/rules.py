@@ -19,7 +19,8 @@ from .curate_config import (
     FX_TRANSITION_NAME_RE, FX_TRANSITION_NOT_RE, GENERIC_ACOUSTIC_TAGS, HAT_CLOSED_RE,
     HAT_OPEN_MIN_S, HAT_OPEN_RE, IR_PATH_RE, KEYBOARD_NAME_RE, KEYS_CHORD_HOME,
     KEYS_CHORD_MAX_DUR, KEYS_CHORD_NAME_RE, KEYS_CLAP_MARGIN, KEYS_EXCLUDE,
-    KEYS_MIN_HARMONICITY, KEYS_PHRASE_NAME_RE, LOOP_FULL_RE, LOOP_KIT_TAGS, LOOP_TOPS_RE,
+    KEYS_MIN_HARMONICITY, KEYS_PHRASE_NAME_RE, LOOP_FILL_DIR_RE, LOOP_FILL_RE, LOOP_FULL_RE,
+    LOOP_KIT_TAGS, LOOP_LOW_FULL, LOOP_LOW_TOPS, LOOP_NO_KICK_RE, LOOP_TOPS_DIR_RE, LOOP_TOPS_RE,
     MALLET_INSTRUMENTS, MALLET_NAME_RE, NEVER_IN, ORCH_PATH_INSTRUMENT_RE,
     ORGAN_NAME_RE, PERC_SOURCE_NOT_RE, PERC_SOURCE_RE, PHRASES_CATEGORY,
     PLUCKED_NAME_RE, PREVIEW_PATH_RE, SCRATCH_NAME_EXCLUDE, SCRATCH_NAME_RE,
@@ -293,16 +294,28 @@ def acoustic_tagged(ab_tags, name, rel, tags=None):
     return bool(hit) and bool(ACOUSTIC_NAME_RE.search(name or "") or packtable.is_a(rel, "orchestra", "struck"))
 
 
-def loop_band(filename, ab_tags, rel=None):
-    """A style's name for a pack of its loops (packtable), 'classic' for the classic breaks (CLASSIC_BREAK_RE, or their pack), 'tops' for hat / percussion loops
-    (layer them over a break), else 'full'."""
+def loop_band(filename, ab_tags, rel=None, low=None):
+    """A style's name for a pack of its loops (packtable), 'classic' for the classic breaks (CLASSIC_BREAK_RE, or their pack), 'fills' for
+    a loop named a fill, 'tops' for hat / percussion loops (layer them over a break), else 'full'. low: the share of its energy
+    where a kick is, or None when it can't be read. It decides between tops and full where it's clear (LOOP_LOW_TOPS)."""
     stem = os.path.splitext(filename or "")[0]
     style = packtable.says(rel, "style")
     if style and not (LOOP_TOPS_RE.search(stem) and not LOOP_FULL_RE.search(stem)):
         return style                        # (one named for its hats or percussion is a top all the same)
     if CLASSIC_BREAK_RE.search(stem) or packtable.is_a(rel, "classic breaks"):
         return "classic"
-    if LOOP_TOPS_RE.search(stem) and not LOOP_FULL_RE.search(stem):
+    folder = os.path.basename(os.path.dirname(rel or ""))
+    said = _said_band(stem, ab_tags, folder)
+    if said != "tops" and (LOOP_FILL_RE.search(stem) or LOOP_FILL_DIR_RE.fullmatch(folder)):
+        return "fills"
+    if low is not None and not LOOP_LOW_TOPS <= low <= LOOP_LOW_FULL:
+        return "tops" if low < LOOP_LOW_TOPS else "full"
+    return said
+
+
+def _said_band(stem, ab_tags, folder):
+    """'tops' or 'full', by a loop's name, its folder and Ableton's tags."""
+    if LOOP_NO_KICK_RE.search(stem) or LOOP_TOPS_DIR_RE.search(folder) or LOOP_TOPS_RE.search(stem) and not LOOP_FULL_RE.search(stem):
         return "tops"
     if LOOP_FULL_RE.search(stem):
         return "full"

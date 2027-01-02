@@ -148,6 +148,17 @@ def _silent_share(path):
     return look(path, st)[1]
 
 
+def _low_share(path):
+    """The share of a loop's energy where a kick is (loopread.low_share). None when it can't be read here or is a cloud
+    drive's placeholder (never downloaded for this)."""
+    from .. import platforms
+    try:
+        st = os.stat(path)
+    except (OSError, TypeError, ValueError):
+        return None
+    return None if platforms.cloud_only(path) else look(path, st)[2]
+
+
 def _mostly_silent(r, cfg):
     """[silent share, LOOP_SILENT_SHARE_MAX] for a loop category's candidate that is more
     silence than LOOP_SILENT_SHARE_MAX allows (_silent_share), else None."""

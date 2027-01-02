@@ -1,4 +1,4 @@
-"""What a build reads from a loop's audio: the silence at its ends, its silent share, the tempo its length gives and
+"""What a build reads from a loop's audio: the silence at its ends, its silent share, its low end, the tempo its length gives and
 its onsets. Reading them is most of a build's work, so each answer is kept in ~/.fourier/cache/loopread.sqlite.
 
 An answer is keyed by the file as it stands (or, for onsets, by the audio itself), by the library versions and by this
@@ -24,6 +24,7 @@ _DB: dict = {}                              # {(process, store): its connection,
 LOOP_QUIET_DB = -60.0       # a lead-in is under this, from the peak
 LOOP_PAD_DBFS = -90.0       # a pad at the end is under this: zeros or 16-bit dither
 LOOP_SILENT_DB = -40.0      # a loop's silent share is counted from this, from the peak
+LOW_HZ = (40.0, 120.0)      # a kick's body; under it is rumble
 ONSET_MIN_RISE_DB = 3.0     # an onset's envelope rises at least this much within 2 ms
 
 # A drum loop no name, folder, REX2 file or analyzer gives a tempo is often one or two bars, too short
@@ -111,10 +112,10 @@ def _sum(a) -> str:
 
 
 def look(path, st):
-    """((lead, tail) silence in seconds, silent share) of a loop, st its os.stat: all nothing when it can't be
+    """((lead, tail) silence in seconds, silent share, low share) of a loop, st its os.stat: all nothing when it can't be
     read, and asked again by the next build. ctime is in the key: an edit or a swap that puts size and mtime back
     still moves it."""
-    return _ask("ends", str(path), (st.st_size, st.st_mtime_ns, st.st_ctime_ns, st.st_ino)) or ((0.0, 0.0), 0.0)
+    return _ask("ends", str(path), (st.st_size, st.st_mtime_ns, st.st_ctime_ns, st.st_ino)) or ((0.0, 0.0), 0.0, None)
 
 
 def length_tempo(path, st):
@@ -133,7 +134,7 @@ def _ask(what, path, stamp):
 def _silence(path):
     import soundfile as sf
     y, sr = sf.read(path, dtype="float32", always_2d=True)
-    return _ends(y, sr), silent_share_audio(y, sr)
+    return _ends(y, sr), silent_share_audio(y, sr), low_share(y, sr)
 
 
 def _ends(y, sr):
@@ -151,6 +152,15 @@ def _peak(a) -> float:
     in it that isn't a number."""
     pk = float(a.max()) if len(a) else 0.0
     return pk if 10 ** (LOOP_PAD_DBFS / 20.0) < pk < np.inf else 0.0
+
+
+def low_share(y, sr):
+    """The share of a loop's energy (frames x channels) at LOW_HZ, of all of it above, or None for one with no sound."""
+    if not _peak(np.abs(y).max(axis=1)):
+        return None
+    power = (np.abs(np.fft.rfft(y - y.mean(axis=0), axis=0)) ** 2).sum(axis=1)
+    lo, hi = (int(np.ceil(f * len(y) / sr)) for f in LOW_HZ)
+    return float(power[lo:hi].sum() / power[lo:].sum())
 
 
 def silent_share_audio(y, sr):

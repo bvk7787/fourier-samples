@@ -41,7 +41,7 @@ names. The kits render as `00_KITS`.
 | 05 | CYMBALS | oneshot | bands ride / crash / cymbal |
 | 06 | TOMS | oneshot | toms |
 | 07 | PERC | oneshot | hand and metal percussion |
-| 08 | DRUMLOOPS | loop | breaks and drum loops; bands classic / full / tops |
+| 08 | DRUMLOOPS | loop | breaks and drum loops; bands classic / full / tops / fills |
 | 09 | PHRASES | loop | musical loops: basslines, chords, leads, live instruments |
 | 10 | SUB | oneshot | bass one-shots |
 | 11 | SYNTH | oneshot | leads, synth keys, synth bells and mallets |
@@ -421,10 +421,11 @@ turn it off (`LIBRARY_SCALE`).
 - **Length**: 1 s to `DRUMLOOP_DUR_MAX` (16 s), with a whole-bar tempo.
 - **Silence**: a loop more than 45% silence (`LOOP_SILENT_SHARE_MAX`) is left out, in PHRASES too.
 - **Tempo bands** (`TEMPO_BANDS`): 5 BPM wide from 85 to 180 BPM, coarse outside
-  that, and wider for tops (`TOPS_TEMPO_BANDS`). A band under 40 candidates (`TEMPO_BAND_MIN`)
+  that, and wider for tops and fills (`TOPS_TEMPO_BANDS`). A band under 40 candidates (`TEMPO_BAND_MIN`)
   merges into its smaller neighbor, and a band gets one folder per 110 files.
 - **Folder names** lead with the tempo (`124bpm-...`), or a range (`090-095bpm-...`) when files
-  differ by more than 2 BPM.
+  differ by more than 2 BPM. Tops and fills say so first (`tops-120-125bpm-...`, `fills-085-180bpm`), so a
+  device lists them together, by tempo, after the full loops.
 
 #### Drum-loop tempo
 
@@ -458,7 +459,25 @@ packs your table calls `classic breaks`) in one folder over every tempo, all kep
 band is a label for what the user calls classic, and says nothing about a loop's origin or
 license. `CLASSIC_BREAK_TEMPOS`, a library
 rule, splits it by tempo: `[110, 130]` makes `classic-breaks-090-110bpm`, `classic-breaks-110-130bpm` and
-`classic-breaks-130-175bpm`. `tops` holds hat, shaker, perc, conga and ride loops; `full` everything else.
+`classic-breaks-130-175bpm`.
+
+`tops` holds the loops with no kick or low end, to play over another: hats, shakers, percussion. `full` holds
+everything else. Two things decide, the sound first:
+
+| Energy from 40 to 120 Hz, of all above 40 | The loop is |
+|---|---|
+| under 1% (`LOOP_LOW_TOPS`) | a top, whatever its name says |
+| 1 to 20% | what its name says ("top", "no kick", hat, shaker, perc, conga, ride), or a folder of tops it's in, else Live's tags |
+| over 20% (`LOOP_LOW_FULL`) | full: a break named for its ride or shaker, or a top with low toms |
+
+The numbers were set on loops whose makers call them full or top, and checked on other makers' packs. The sound alone
+finds 57% of the tops there and calls 1% of the full ones tops. With the names it finds 86%, and the rest have a low
+end. An old break with a thin kick is mostly between 1 and 20%, which is why the first line is so low.
+
+`fills` holds the loops named a fill, or in a folder of fills. Measuring them didn't work: hits that get denser, halves
+that differ and a short length found 13% of the named fills at 2% false alarms. One that's also called a top is a top.
+
+What you say wins over all of it: `fourier review rate NAME right --band tops` (or `full`, `fills`).
 
 `style: garage`, in your packs table, gives a style a band and folder the same way: it puts that
 pack's drum loops in `garage-beats` whatever their tempo and keeps all of them, away from breaks of the same tempo.

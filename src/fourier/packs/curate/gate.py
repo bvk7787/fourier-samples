@@ -41,7 +41,7 @@ from ..rules import (
 from ...analysis.librosa_features import _MAX_DURATION_S as ANALYSIS_SECONDS
 
 from . import prompts
-from ..tempo import _bpm_named, _fold_keeps_beats, _fold_tempo, _mostly_silent, _stated_in_name
+from ..tempo import _bpm_named, _fold_keeps_beats, _fold_tempo, _low_share, _mostly_silent, _stated_in_name
 from .notes import _held, _name_root_pc, _pack_key2, _rating_rank, _retune_shift, _sibling_key, _stays, _tie
 from .audio import _export_policy, _process_audio
 from .fetch import _name_override_rule, _phrase_named
@@ -415,7 +415,8 @@ def _mkrec(r, pack, rel, category, support, id2row):
         d["band"] = _band_of(_cfg["band"], r.filename, _bd, getattr(r, "sample_rate", None),
                              as_list(getattr(r, "categories", None)), as_list(r.ableton_tags),
                              getattr(r, "chroma_concentration", None), getattr(r, "harmonicity", None),
-                             _cfg.get("min_chroma", 1.6), pack=pack, rel=rel)
+                             _cfg.get("min_chroma", 1.6), pack=pack, rel=rel,
+                             low=_low_share(r.path) if _cfg["band"] == "loop" else None)
         if _cfg["band"] == "keys":      # the band it takes when its own is too small for a folder
             d["band_else"] = _band_of("chord", r.filename, chroma=getattr(r, "chroma_concentration", None),
                                       harmonicity=getattr(r, "harmonicity", None),
@@ -675,6 +676,11 @@ def _select_records(rows, cfg, emb_n, id2row, homes=None, support=None, category
         if d["id"] not in held:
             d["spare"] = d["id"] in spare           # (False: it's only there to be near, and can't come in)
             rec.append(d)
+    if cfg.get("band") == "loop" and g.filed:       # (where you filed a loop wins over its sound and its name)
+        from ..ratings import filed_bands
+        bands = filed_bands()
+        for d in rec:
+            d["band"] = bands.get(d["path"], d["band"])
     if cfg.get("band_whole"):
         settle_bands(rec, cfg["band_whole"])
     if why is not None:            # a restored 4 isn't out

@@ -449,6 +449,7 @@ fourier review rate "Kick 01" 4                          # a name, a library pat
 fourier review rate "Loop 07" 3 --note "ghost notes, a bit bright"
 fourier review rate "Snare Tight 03" misfiled --to CLAPS
 fourier review rate "Snare Tight 04" right               # it's filed right: no build moves it to another category
+fourier review rate "Loop 07" right --band tops          # and this drum loop is a top (or full, or fills)
 fourier review rate "Loop 09" hold                       # keep it while it's picked, without a rating
 fourier review rate "Acme/Breaks/Loop 07.wav" 4 --to DRUMLOOPS     # a file the master doesn't hold
 fourier review rate "Kick 01" undo                       # take back the last answer to it, and say what counts now

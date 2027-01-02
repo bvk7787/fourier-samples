@@ -23,7 +23,7 @@ from collections import defaultdict
 
 import numpy as np
 
-from .curate_config import CLASSIC_BREAK_TEMPOS, INSTRUMENT_NAMED_WORDS, INSTRUMENT_WORDS, LOOP_STYLES
+from .curate_config import CLASSIC_BREAK_TEMPOS, INSTRUMENT_NAMED_WORDS, INSTRUMENT_WORDS, LOOP_STYLES, LOOPS_APART
 from .curate_config import taxonomy_view as _tax   # config/taxonomy.yaml + an overlay's added categories
 
 NAME_CAP = 5            # max units in a name (lead, each body word, each whole trait)
@@ -417,7 +417,9 @@ def _body_and_lead(c, category, cfg, phrase, noun):
     bt, band = c.get("band_type"), c.get("band")
     if (bt in ("fx", "cymbal") or band in ("rim", "electric", "organ", "clav")) and not phrase and body == [noun]:
         body = []                       # "foley-bright", "ride-dark": the band word says it
-    tops = ["tops"] if (bt == "loop" and band == "tops") else []
+    apart = [band] if bt == "loop" and band in LOOPS_APART else []
+    if band == "fills" and apart:
+        body = []                       # the lead says it
     if bt == "phrase":
         # role first, then tempo: bass-120-130bpm-acid-bassline sorts basslines together,
         # slowest first
@@ -430,11 +432,11 @@ def _body_and_lead(c, category, cfg, phrase, noun):
     elif bt == "loop" and band in LOOP_STYLES:
         lead, body = [band], ["beats"]          # the same for a style's: "garage-beats"
     elif kind == "loop" and c.get("bpm"):
-        lead = [tempo_lead(c)] + tops          # zero-padded so folders sort by tempo
+        lead = apart + [tempo_lead(c)]         # zero-padded so folders sort by tempo
     elif kind == "loop" and c.get("free_tempo"):
-        lead = ["freetempo"] + tops            # no confirmable tempo: say so, don't guess
-    elif tops:
-        lead = tops
+        lead = apart + ["freetempo"]           # no confirmable tempo: say so, don't guess
+    elif apart:
+        lead = apart
     elif bt in ("wave", "hat", "fx", "cymbal"):
         lead = [band or BAND_DEFAULT[bt]]           # cycle|table, closed|open, impact|sweep|...
     elif bt == "acoustic":

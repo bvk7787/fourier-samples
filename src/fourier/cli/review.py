@@ -32,8 +32,10 @@ AFTER_LIBRARY = {**AFTER, "4": "the next build puts it in {cat}", "1": "every bu
 @click.argument("answer", type=click.Choice([*AFTER, "undo"], case_sensitive=False))
 @click.option("--to", "move_to", default=None, metavar="CATEGORY",
               help="With misfiled: the category it belongs in. With 4 on a file outside the master: the one to put it in")
+@click.option("--band", type=click.Choice(["full", "tops", "fills"]), default=None,
+              help="With right, for a drum loop: whether it's a full one, a top (no kick or low end) or a fill")
 @click.option("--note", default=None, help="A few words to keep with the answer")
-def rate(query, answer, move_to, note):
+def rate(query, answer, move_to, band, note):
     """Write down one answer about one sound.
 
     \b
@@ -54,6 +56,7 @@ def rate(query, answer, move_to, note):
       fourier review rate "Loop 07" 3 --note "ghost notes, a bit bright"
       fourier review rate "Snare Tight 03" misfiled --to CLAPS
       fourier review rate "Acme/Breaks/Loop 07.wav" 4 --to DRUMLOOPS
+      fourier review rate "Loop 07" right --band tops
     """
     import os
 
@@ -61,6 +64,8 @@ def rate(query, answer, move_to, note):
     from ..packs.library_ratings import Library, aim, lookup
     if move_to and answer not in ("misfiled", "4") or note and answer == "undo":
         _stop(f"{'--to' if move_to else '--note'} doesn't go with {answer}", 2)
+    if band and answer != "right":
+        _stop(f"--band doesn't go with {answer}", 2)
     answers_in()
     master = R.live_master_dir()
     if not master or not os.path.exists(os.path.join(master, "manifest.json")):
@@ -78,7 +83,9 @@ def rate(query, answer, move_to, note):
         if answer in ("right", "hold"):
             if t.get("library"):
                 raise ValueError("it isn't in the master: a 4 brings it in")
-            R.say_of(t["src"], answer, t["category"], note)
+            if band and t["category"] != "DRUMLOOPS":
+                raise ValueError("only a drum loop has a band")
+            R.say_of(t["src"], answer, t["category"], note, band)
         else:
             t, move_to = aim(t, answer, move_to)
             R.set_ratings(master, [(t, answer, move_to, note)])

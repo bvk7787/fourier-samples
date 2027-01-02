@@ -59,7 +59,7 @@ def _loop(path, lead=0.0):
 def _kept(p):
     """What the build is told of a loop, as a new process would ask."""
     L._ask.cache_clear()
-    return tempo._quiet_ends(str(p)), tempo._silent_share(str(p)), tempo._length_tempo(str(p))
+    return tempo._quiet_ends(str(p)), tempo._silent_share(str(p)), tempo._low_share(str(p)), tempo._length_tempo(str(p))
 
 
 def _read(p):

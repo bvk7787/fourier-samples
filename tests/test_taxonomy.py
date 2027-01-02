@@ -81,6 +81,7 @@ def test_band_of_dispatch():
     assert curate_homes._band_of("hat", "OH.wav") == "open"
     assert curate_homes._band_of("fx", "x.wav", son_labels=["XFX Cracks & Rustle"]) == "foley"
     assert curate_homes._band_of("loop", "Perc Loop.wav") == "tops"
+    assert curate_homes._band_of("loop", "Perc Loop.wav", low=0.5) == "full"
     assert curate_homes._band_of("wave", "SAW.wav", duration=2048 / 44100, sample_rate=44100) == "cycle"
     assert curate_homes._band_of(None, "x.wav") is None
     for bt, bands in curate_homes.BAND_ORDER.items():
@@ -133,14 +134,15 @@ def test_hat_and_fx_folders_lead_with_their_band():
     assert names[0].startswith("impact-boom") and names[1].startswith("ambience-ocean")
 
 
-def test_tops_loops_keep_tempo_first():
+def test_tops_and_fills_lead_with_the_word():
     cl = [_cl(bpm=124.0, bpm_range=[122, 126], band="tops", band_type="loop"),
           _cl(bpm=124.0, bpm_range=[122, 126], band="full", band_type="loop"),
-          _cl(free_tempo=True, band="tops", band_type="loop")]
-    names = _names("DRUMLOOPS", cl, [[0, 2.0], [2.0, 0], [0, 0]], ["amen break", "shaker groove"])
-    assert re.match(r"^\d{3}(-\d{3})?bpm-tops", names[0])
+          _cl(free_tempo=True, band="tops", band_type="loop"),
+          _cl(bpm=124.0, bpm_range=[122, 126], band="fills", band_type="loop")]
+    names = _names("DRUMLOOPS", cl, [[0, 2.0], [2.0, 0], [0, 0], [0, 0]], ["amen break", "shaker groove"])
+    assert re.match(r"^tops-\d{3}(-\d{3})?bpm", names[0]) and re.match(r"^fills-\d{3}-\d{3}bpm(-[a-z]+)?$", names[3])
     assert "tops" not in names[1].split("-")
-    assert names[2].startswith("freetempo-tops")
+    assert names[2].startswith("tops-freetempo")
 
 
 # --- verify -----------------------------------------------------------------------------------
