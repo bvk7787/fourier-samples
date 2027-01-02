@@ -21,14 +21,14 @@ CARD = "# taste/stars.1\nLicence: MIT\n"
 
 
 class Home:
-    """60 picks and 60 benched sounds in each category, two from a pack. Sound i's score is a number the model made up."""
+    """60 picks and 60 benched sounds in each category, two from a pack; some packs are on both sides. Sound i's score is a number the model made up."""
 
     def __init__(self, tmp):
         self.master, self.lib, self.rng = tmp / "master", tmp / "SampleLibrary", np.random.default_rng(1)
         self.path, self.vec, self.cat = {}, {}, {}
         man, self.scores, self.benched = {"generated": "g1", "categories": {}}, [], {}
         for c in CATS:
-            picks, benched = ([self.wav(c, f"{side} {i:02}", i // 2) for i in range(60)] for side in ("pick", "benched"))
+            picks, benched = ([self.wav(c, f"{side} {i:02}", first + i // 2) for i in range(60)] for side, first in (("pick", 0), ("benched", 15)))
             man["categories"][c] = {"entries": [{"src": self.path[i], "family": "f"} for i in picks]}
             self.benched[c] = benched
             self.scores += [(i, c, float(self.rng.normal())) for i in picks] + [(i, c, 1 + float(self.rng.normal())) for i in benched]
@@ -100,10 +100,10 @@ def test_a_contest_to_its_end(h):
         assert pools[c]["in"] == sorted((h.path[i] for i in h.benched[c]), key=lambda p: -score[p])[:24]
         assert pools[c]["out"] == sorted((e["src"] for e in h.man["categories"][c]["entries"]), key=score.get)[:24]
     seen, packs, turns = [], Counter(), Counter()
-    for k in (1, 2):
+    for k in (1, 2, 3, 4):
         name, paths = draw("stars")
         sounds = block(name)
-        assert name == f"stars-{k}" and paths == [(x["path"], x["category"]) for x in sounds] and len(paths) == 27
+        assert name == f"stars-{k}" and paths == [(x["path"], x["category"]) for x in sounds] and len(paths) == 30
         for side in ("in", "out"):
             mine = [x for x in sounds if x["side"] == side]
             assert len({contest.pack_key(x["path"]) for x in mine}) == 12 and all(x["path"] in pools[x["category"]][side] for x in mine)
@@ -111,18 +111,19 @@ def test_a_contest_to_its_end(h):
         turns.update(x["category"] for x in sounds if x["side"] == "in")
         packs.update({contest.pack_key(x["path"]) for x in sounds if x["side"] != "random"})
         extra = [x for x in sounds if x["side"] == "random"]
-        assert len(extra) == 3 and all("/benched " in x["path"] and x["path"] not in pools[x["category"]]["in"] for x in extra)
+        assert len(extra) == 6 and all("/benched " in x["path"] and x["path"] not in pools[x["category"]]["in"] for x in extra)
         seen += [x["path"] for x in sounds]
-    assert len(set(seen)) == 54 and max(packs.values()) <= 2 and set(turns.values()) == {8}
-    with pytest.raises(ValueError, match="48 sounds of the last ones wait"):
+    assert len(set(seen)) == 120 and max(packs.values()) <= 3 and set(turns.values()) == {16}
+    with pytest.raises(ValueError, match="96 sounds of the last ones wait"):
         draw("stars")
-    h.answer("stars-1", {"in": 3, "out": 3, "random": 1})
-    assert report("stars")[:3] == ("", 24, 24)
-    h.answer("stars-2", {"in": 4, "out": 3, "random": 2})
+    for k, stars in ((1, 3), (2, 4), (3, 4)):
+        h.answer(f"stars-{k}", {"in": stars, "out": 3, "random": 1})
+    assert report("stars")[:3] == ("", 72, 24)              # (ahead by enough, but it's too early to say)
+    h.answer("stars-4", {"in": 3, "out": 3, "random": 2})
     got = report("stars")
-    assert (got.says, got.answers, got.waiting, got.lead, got.lows) == ("win", 48, 0, 0.5, [0, 0])
-    assert got.stars == [3.5, 3, 1.5] and got.extras == 6 and got.without > 0
-    assert sum(n for n, _lead in got.categories.values()) == 24
+    assert (got.says, got.answers, got.waiting, got.lead, got.lows) == ("win", 96, 0, 0.5, [0, 0])
+    assert got.stars == [3.5, 3, 1.25] and got.extras == 24 and got.without > 0
+    assert sum(n for n, _lead in got.categories.values()) == 48
     with pytest.raises(ValueError, match="no block to draw: win"):
         draw("stars")
 
@@ -130,11 +131,11 @@ def test_a_contest_to_its_end(h):
 def test_the_first_verdict_stands(h, tmp_path):
     h.ready()
     start("stars", "taste/stars.1", CATS)
-    for _ in range(2):
+    for _ in range(4):
         h.answer(draw("stars")[0], {"in": 3, "out": 3, "random": 3})
     lost = report("stars")
     assert lost.says == "lose"
-    for k in (1, 2):                                        # rated again, or an answer taken back
+    for k in (1, 2, 3, 4):                                  # rated again, or an answer taken back
         h.answer(f"stars-{k}", {"in": 4, "out": 1, "random": 3})
     answers.add("undo", undoes=answers.check()[-1]["id"])
     assert report("stars") == lost and [r["act"] for r in models.registry()][-1] == "verdict"
@@ -164,7 +165,7 @@ def test_a_finished_block_counts_as_it_stood(h):
     answers.add("undo", undoes=back["id"])
     h.answer("stars-1", {"in": 4, "out": 1, "random": 4})
     answers.add("misfiled", subject(y["path"]), {"category": y["category"]}, list="stars-1")
-    assert report("stars")[:7] == (*stood[:6], [*stood.stars[:2], 4]) and report("stars").extras == 3
+    assert report("stars")[:7] == (*stood[:6], [*stood.stars[:2], 4]) and report("stars").extras == 6
 
 
 def test_contests_with_names_alike(h):
@@ -245,7 +246,7 @@ def test_no_block_holds_a_rated_sound_or_a_copy_of_one(h, monkeypatch):
         bad.add(h.path[i])
     draw("stars")
     asked = {x["path"] for x in block("stars-1")}
-    assert len(asked) == 27 and not asked & bad
+    assert len(asked) == 30 and not asked & bad
     pools = json.loads(models.read("contests/stars", "contest.json"))["pools"]
     assert not {p for c in CATS for p in pools[c]["in"]} & {h.path[rated[j]] for j in early}
 
@@ -261,19 +262,19 @@ def test_a_rated_byte_copy_counts_without_an_embedding(h):
     assert len(pool) == 24 and h.path[first] not in pool
 
 
-def test_eight_blocks_and_no_pack_in_more_than_two(h, monkeypatch):
-    monkeypatch.setattr(contest, "ROUND", 0.4)
+def test_twelve_blocks_and_no_pack_in_more_than_three(h, monkeypatch):
+    monkeypatch.setattr(contest, "ROUND", 0.45)
     h.ready()
     start("stars", "taste/stars.1", CATS)
     blocks = []
-    for k in range(8):
+    for k in range(12):
         name, _paths = draw("stars")
-        n = iter(range(27))
+        n = iter(range(30))
         h.answer(name, lambda x: 3 + (next(n) % 12 < (6 if x["side"] == "in" else 5)))       # ahead, by too little
         blocks.append([x for x in block(name) if x["side"] != "random"])
-        assert report("stars").says == ("" if k < 7 else "lose") and report("stars").answers == 24 * (k + 1)
-    assert max(Counter(p for b in blocks for p in {contest.pack_key(x["path"]) for x in b}).values()) == 2
-    assert len({x["sound"] for b in blocks for x in b}) == 192
+        assert report("stars").says == ("" if k < 11 else "lose") and report("stars").answers == 24 * (k + 1)
+    assert max(Counter(p for b in blocks for p in {contest.pack_key(x["path"]) for x in b}).values()) == 3
+    assert len({x["sound"] for b in blocks for x in b}) == 288
     with pytest.raises(ValueError, match="no block to draw: lose"):
         draw("stars")
 
@@ -363,20 +364,21 @@ def _from(stars, biggest=()):
 
 
 def test_the_rule():
-    four, three = _from([4] * 96), _from([3] * 96)
-    assert decide(four[:12], three[:12]) == ""                          # never before 48 answers
-    assert decide(four[:24], three[:24]) == "win" and decide(three[:24], three[:24]) == "lose"
-    assert decide(_from([4] * 23 + [1]), three[:24]) == ""              # ahead, with more 1s and 2s
-    a, b = _from([4, 3] * 48), _from([4, 3, 3] * 32)                    # ahead, never by enough
-    assert [decide(a[:n], b[:n]) for n in (24, 48, 72, 84, 96)] == ["", "", "", "", "lose"]
-    assert decide(three[:24] + four[:12], three[:36]) == "lose"         # a loss at a check is final
+    four, three = _from([4] * 144), _from([3] * 144)
+    assert decide(four[:36], three[:36]) == ""                          # never before 96 answers
+    assert decide(four[:48], three[:48]) == "win" and decide(three[:48], three[:48]) == "lose"
+    assert decide(_from([4] * 47 + [1]), three[:48]) == ""              # ahead, with more 1s and 2s
+    a, b = _from([4, 3, 3] * 48), _from([4, 3, 3, 3] * 36)              # ahead, never by enough
+    assert [decide(a[:n], b[:n]) for n in (36, 48, 72, 132, 144)] == ["", "", "", "", "lose"]
+    assert decide(three[:48] + four[:12], three[:60]) == "lose"         # a loss at a check is final
+    assert "from 96 answers on" in contest.RULE and "no win by 288" in contest.RULE and "6 random" in contest.RULE
 
 
 def test_a_win_doesnt_rest_on_one_vendor():
-    half = range(12)                                                    # the first 12 are the biggest vendor's
-    assert decide(_from([4] * 12 + [3] * 12, half), _from([3] * 24)) == ""
-    assert decide(_from([4] * 24, half), _from([3] * 24, half)) == "win"
-    assert decide(_from([4] * 24, range(24)), _from([3] * 24)) == ""    # nothing but that vendor coming in
+    half = range(24)                                                    # the first 24 are the biggest vendor's
+    assert decide(_from([4] * 24 + [3] * 24, half), _from([3] * 48)) == ""
+    assert decide(_from([4] * 48, half), _from([3] * 48, half)) == "win"
+    assert decide(_from([4] * 48, range(48)), _from([3] * 48)) == ""    # nothing but that vendor coming in
 
 
 OUT, IN, EVEN = (.07, .18, .50, .25), (.01, .05, .19, .75), (.25, .25, .25, .25)
@@ -384,14 +386,14 @@ OUT, IN, EVEN = (.07, .18, .50, .25), (.01, .05, .19, .75), (.25, .25, .25, .25)
 
 def _wins(mix, pack, vendor_gain=0.0, n=20_000):
     """The share of invented contests won, checked after every block. pack: how much of a sound's worth is its pack's, with every pack in
-    two blocks, the most a draw allows. The biggest vendor has half of what comes in and a third of what goes, as in a real contest.
+    three blocks, the most a draw allows. The biggest vendor has half of what comes in and a third of what goes, as in a real contest.
     vendor_gain: how much better its incoming sounds are, before they're turned into stars."""
     rng = np.random.default_rng(4)
     marks = np.array([-np.inf, *np.quantile(rng.normal(size=1_000_000), np.cumsum(mix)[:3])])
 
     def side(share, gain):
-        luck, big = (np.repeat(x, 2, axis=2).reshape(n, 96) for x in (rng.normal(size=(n, 4, 1, 12)), rng.random((n, 4, 1, 12)) < share))
-        worth = pack * luck + np.sqrt(1 - pack ** 2) * rng.normal(size=(n, 96)) + gain * big
+        luck, big = (np.repeat(x, 3, axis=2).reshape(n, 144) for x in (rng.normal(size=(n, 4, 1, 12)), rng.random((n, 4, 1, 12)) < share))
+        worth = pack * luck + np.sqrt(1 - pack ** 2) * rng.normal(size=(n, 144)) + gain * big
         return np.stack([np.searchsorted(marks, worth), big], axis=2)
     return sum(decide(a, b) == "win" for a, b in zip(side(.5, vendor_gain), side(.33, 0))) / n
 

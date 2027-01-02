@@ -19,7 +19,7 @@ a blind test on new ratings, not a say in the picks.
 That test is a contest between the master as it stands and what a sealed model (packs/models.py) would
 change in it. In each category, the best-scored sounds the build left out only for want of room or for
 their vendor's or pack's share meet the worst-scored picks you haven't rated. `start` fixes the model,
-the categories and the sounds that may be asked about. `draw` makes a blind list, a block of 24 and 3
+the categories and the sounds that may be asked about. `draw` makes a blind list, a block of 24 and 6
 random benched sounds. `report` reads your answers and applies a rule that was fixed before the first
 of them (RULE, `decide`). A win changes no pick.
 """
@@ -48,17 +48,18 @@ DRAWS = 300                 # times the packs are drawn again for a range
 
 BENCHED = "over_budget", "vendor_capped", "pack_capped"     # left out for room or a share, past every other check
 ROUND = 0.04                # the share of a category a round changes: a contest's sounds are drawn from twice that
-SIDE, EXTRA = 12, 3         # a block's sounds from each side, and its random benched ones, which don't count
-CHECK, MOST = 24, 96        # sounds a side at the first check, and at the last
+SIDE, EXTRA = 12, 6         # a block's sounds from each side, and its random benched ones, which don't count
+CHECK, MOST = 48, 144       # sounds a side at the first check, and at the last
+PACK_BLOCKS = 3             # blocks a pack may be in
 AHEAD = 2.5                 # standard errors a win must lead by, with and without the biggest vendor. Tuned on invented contests: equal
                             # sides win under 5% of the time, and so does a side where only that vendor's sounds are better
 SAME = 0.99                 # rank correlation from which two models' scores are one model's
-RULE = """\
-- Win: from 48 answers on, checked after each block of 24, the sounds that would come in are 2.5 standard errors ahead in stars, with
-  no more 1s and 2s, and are still 2.5 ahead with the vendor that gives most of them left out of both sides. A wrong kind counts as a 1.
-- Lose: not ahead at a check, or no win by 192.
-- Only your own answers count, as they stood when the last of a block's 24 was answered. The first verdict is sealed and stands.
-- Each block also has 3 random benched sounds. They don't count, but the report shows them: if they do as well as the sounds that would
+RULE = f"""\
+- Win: from {2 * CHECK} answers on, checked after each block of {2 * SIDE}, the sounds that would come in are {AHEAD} standard errors ahead in stars, with
+  no more 1s and 2s, and are still {AHEAD} ahead with the vendor that gives most of them left out of both sides. A wrong kind counts as a 1.
+- Lose: not ahead at a check, or no win by {2 * MOST}.
+- Only your own answers count, as they stood when the last of a block's {2 * SIDE} was answered. The first verdict is sealed and stands.
+- Each block also has {EXTRA} random benched sounds. They don't count, but the report shows them: if they do as well as the sounds that would
   come in, benched sounds are simply good, and the model added nothing.
 - The same scores never get a second contest, whatever they're called. A new model's needs your yes.
 """
@@ -356,7 +357,7 @@ def _blocks(contest) -> list[tuple[dict, list[dict]]]:
 
 def draw(contest: str) -> tuple[str, list[tuple[str, str]]]:
     """Seal the next block and return its list: (the id to queue it under, [(library file, category)] in the order to hear them).
-    Two blocks can wait at once. After that, a block is drawn only when the ones before it leave the contest open."""
+    The blocks up to the first check can wait at once. After that, a block is drawn only when the ones before it leave the contest open."""
     so_far, rows = _blocks(contest), _log()
     if len(so_far) * SIDE >= CHECK and ((r := report(contest)).says or r.waiting):
         raise ValueError(f"no block to draw: {r.says or f'{r.waiting} sounds of the last ones wait for your answer'}")
@@ -377,7 +378,7 @@ def draw(contest: str) -> tuple[str, list[tuple[str, str]]]:
     def take(c, side):
         for p in left[c][side]:
             k = pack_key(p)
-            if k not in here[side] and in_blocks[k] < 2 and (sound := heard.new(p)):
+            if k not in here[side] and in_blocks[k] < PACK_BLOCKS and (sound := heard.new(p)):
                 return {"path": p, "sound": sound, "category": c, "side": side}
         return None
     with _limit_threads():
