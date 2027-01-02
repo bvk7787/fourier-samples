@@ -5,6 +5,7 @@ widens either to the set or patch. Invented names only."""
 import pytest
 
 from fourier.packs.curate import reach as curate_reach
+from fourier.packs import answers
 from fourier.packs import identity as I
 from fourier.packs import ratings as R
 from helpers import empty_library
@@ -63,36 +64,18 @@ def test_a_misfiled_covers_its_set_editions_and_with_set_its_patch():
     assert curate_reach._MisfiledIndex({TAKES[0]: "BLIPS"}, reach).category(TAKES[1]) == "BLIPS"
 
 
-# --- the store and the CSV --------------------------------------------------------------------------
+# --- the store --------------------------------------------------------------------------
 
-def _target(src, cat="ACOUSTIC"):
-    return dict(src=src, category=cat, family="fam", out="fam/x.wav", path=f"{cat}/fam/x.wav")
-
-
-def test_set_ratings_stores_a_scope(tmp_path, monkeypatch):
+def test_a_rating_given_for_a_whole_set_still_is(tmp_path, monkeypatch):
+    """No command gives one any more; the log's older lines can."""
     monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "home"))
     empty_library(tmp_path / "home")
-    (tmp_path / "manifest.json").write_text('{"generated": "t", "categories": {}}')
-    R.set_ratings(str(tmp_path), [(_target(NOTES[0]), "drop", None, "set"), (_target(WAV, "PHRASES"), "drop", None)])
+    R.latest()
+    answers.record([("rate", NOTES[0], {"stars": 1, "category": "ACOUSTIC", "scope": "set"}, None), ("rate", WAV, {"stars": 1, "category": "PHRASES"}, None)])
     assert R.rating_scopes() == {NOTES[0]: "set"}
     assert R.drop_categories() == {NOTES[0]: "ACOUSTIC", WAV: "PHRASES"}
     assert R.drop_set() == {NOTES[0], WAV}
-    with pytest.raises(ValueError, match="Keep is for one file"):
-        R.set_ratings(str(tmp_path), [(_target(LEAD[0]), "keep", None, "set")])
-    with pytest.raises(ValueError, match="scope"):
-        R.set_ratings(str(tmp_path), [(_target(LEAD[0]), "drop", None, "most")])
 
-
-def test_the_ratings_csv_takes_an_optional_scope(tmp_path, monkeypatch):
-    targets = [_target(NOTES[0]), _target(WAV, "PHRASES"), _target(LEAD[0], "SUB")]
-    monkeypatch.setattr(R, "rateable", lambda m: targets)
-    monkeypatch.setattr(R, "find_rateable", lambda m, q, t=None: [x for x in targets if q in x["src"]])
-    csv = tmp_path / "r.csv"
-    csv.write_text("path,rating,category,scope\nvqxP_C1,drop,,set\nQzv_Brk,drop,,\n"
-                   "Env Lead 059,keep,,set\nEnv Lead 059,drop,,most\n")
-    rated, skipped = R.read_ratings_csv(str(csv), str(tmp_path))
-    assert [(t["src"], v, s) for t, v, _m, s, _n in rated] == [(NOTES[0], "drop", "set"), (WAV, "drop", None)]
-    assert [line for line, _q, _w in skipped] == [4, 5]
 
 
 # --- from the database --------------------------------------------------------------------------------
@@ -183,14 +166,6 @@ def test_rating_reach_reads_the_hashes_of_the_rated_files_editions(tmp_path):
     finally:
         curate_reach._REACH.clear()
         sess._engine = sess._SessionLocal = None
-
-
-def test_review_rate_set_flag(tmp_path):
-    from click.testing import CliRunner
-
-    from fourier.cli import main
-    r = CliRunner().invoke(main, ["review", "rate", "x", "keep", "--set", "--from", str(tmp_path)])
-    assert r.exit_code == 2 and "--set goes with drop or misfiled" in r.output
 
 
 FOLDERS = ("a%b", "a%b/c", "a%bc", "a%b0", "aXb", "A%B", "z")

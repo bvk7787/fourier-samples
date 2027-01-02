@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 FIELD = {
     "after": "BLIPS", "kind": "gated", "labels": ["fx.nature"], "noun": "field", "roles": ["no_sets"],
-    "family": "fx", "prompts": ["rain on a roof", "street noise", "room tone"],
+    "prompts": ["rain on a roof", "street noise", "room tone"],
     "anti": ["synth pad", "drum hit"],
     "engine": {"dims": [["br", ["dark", "bright"]]], "noise": "(?!x)x", "break_min": 0.3,
                "dur_max": 30.0, "no_vendor_cap": True, "trim_lead_db": -30.0, "keep_all_bands": ["x"]},
@@ -95,14 +95,14 @@ _PROBE = r"""
 import json, sys
 sys.path.insert(0, sys.argv[1])
 from fourier import settings
-from fourier.packs import curate, curate_config as cc, naming, review
+from fourier.packs import curate, curate_config as cc, naming
 settings.load_all_and_check()
 print(json.dumps(dict(
     order=cc.CATEGORY_ORDER, names=list(cc.CATEGORIES), dir=cc.category_dir("FIELD"), vox=cc.category_dir("VOX"),
     field=settings.encode(cc.CATEGORIES["FIELD"]), fx_min=cc.CATEGORIES["FX"].get("exclude_min"),
     budget=cc.BUDGETS["FIELD"], mb=cc.AVG_FILE_MB["FIELD"], ceil=cc.ONESHOT_RMS_CEIL_DB["FIELD"],
     words=cc.INSTRUMENT_WORDS.get("rain"), noun=naming.CATEGORY_NOUN["FIELD"],
-    drop=sorted(naming.NOUN_DROP["FIELD"]), family=review.FAMILY["FIELD"],
+    drop=sorted(naming.NOUN_DROP["FIELD"]),
     skip="FIELD" in cc.SET_TOGETHER_SKIP, kit="FIELD" in curate.KIT_CATS,
 )))
 """
@@ -119,7 +119,7 @@ def test_the_curation_modules_take_it(tmp_path):
     assert got["order"][-1] == "FIELD" and got["dir"] == "20_FIELD" and got["vox"] == "19_VOX"
     assert got["names"][got["names"].index("BLIPS") + 1] == "FIELD"
     assert (got["budget"], got["mb"], got["ceil"], got["words"]) == (40, 2.0, -18.0, "rain|drizzle")
-    assert (got["noun"], got["drop"], got["family"], got["skip"], got["kit"]) == ("field", ["field"], "fx", True, False)
+    assert (got["noun"], got["drop"], got["skip"], got["kit"]) == ("field", ["field"], True, False)
     assert got["fx_min"] == 0.25
     field = dict(got["field"]["$dict"])
     assert field["kind"] == "gated" and field["phrases"] == FIELD["prompts"] and field["trim_lead_db"] == -30.0

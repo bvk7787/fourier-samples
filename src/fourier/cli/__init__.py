@@ -10,7 +10,7 @@ All commands print structured, human-readable output. `fourier --help` lists the
   Releases           fourier publish | releases
   Look inside        fourier why | verify | diff
   Settings           fourier config show|explain | devices list|show
-  Listen and rate    fourier review rate|import|queue|score|misfiles|ratings
+  Listen and rate    fourier review rate|log
   Advanced           fourier tools scan|analyze|audit|db-stats|squid-check
 """
 

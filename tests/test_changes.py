@@ -159,20 +159,19 @@ def test_the_command_reads_two_builds_and_exits_1_when_it_fails(tmp_path, monkey
     from click.testing import CliRunner
 
     from fourier.cli import main
-    from fourier.packs import ratings
-    from helpers import empty_library
+    from helpers import empty_library, teach
     monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "home"))
     empty_library(tmp_path / "home")
     for n, doc in (("old", _m(FX={"f": [f"a{i}" for i in range(6)]})), ("new", _m(FX={"f": [f"b{i}" for i in range(6)]}))):
         (tmp_path / n).mkdir()
         (tmp_path / n / "manifest.json").write_text(json.dumps(doc))
     monkeypatch.setattr(C, "_time", lambda t: 0)       # (rated before the build)
-    ratings.teach([(f"{LIB}V/a{i}.wav", 2, "FX") for i in range(6)])
+    teach([(f"{LIB}V/a{i}.wav", 2, "FX") for i in range(6)])
     (tmp_path / "d.tsv").write_text("2000-01-06\tout\tFX\tV/a0.wav\tagreed\n")
     run = lambda *a: CliRunner().invoke(main, ["--db", str(tmp_path / "l.db"), "diff", str(tmp_path / "old"), str(tmp_path / "new"), *a])     # noqa: E731
     out = run("--record", "--decisions", str(tmp_path / "d.tsv"), "--out", str(tmp_path / "r.tsv"))
     assert out.exit_code == 0 and "you rated it 2" in out.output and len((tmp_path / "r.tsv").read_text().splitlines()) == 13
-    ratings.teach([(f"{LIB}V/a{i}.wav", 4, "FX") for i in range(6)])
+    teach([(f"{LIB}V/a{i}.wav", 4, "FX") for i in range(6)])
     assert run("--record").exit_code == 1 and "| FX | 6 | 6 | 0 | 6 |" in run("--summary").output
     (tmp_path / "d.tsv").write_text("yesterday\tFX\tx\ty\n")
     assert "expected a date" in " ".join(run("--record", "--decisions", str(tmp_path / "d.tsv")).output.split()) and run("--out", "x").exit_code == 2

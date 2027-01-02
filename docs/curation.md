@@ -26,7 +26,6 @@ files at once, and a sync client can leave conflict copies.
 | `manifest.json` | what the build read (`config_hash`, `code_hash`, `clap_model`, ...) and every entry's source, `out_md5`, band, tempo and DSP fields (`packs/manifests.py`) |
 | `loops.csv`, `phrases.csv` | every drum loop (tempo, bars, swing, and `slice_clean`, the share of its equal 16th slices, at most 64, that start on a hit or hold none) and phrase (tempo, the key its pack states) |
 | `CHANGELOG.md` | what changed since the previous archived build, with counts per reason |
-| `_REVIEW/` | the review queue (hard links; never published or rendered) |
 
 ### 1.1 Categories, in play order
 
@@ -377,7 +376,7 @@ fewer, nothing here acts.
 - A folder picks its unrated loops, spread by sound, from its likeliest 1.5 a place (`SHORTLIST`) and
   any as likely as the last of them.
 - All of this is for the loops a build picks anew: the last build's loops stay. The sound check (CLAP's score)
-  can't refuse one you rated 4 or 3 or agreed to keep with `fourier review hold`, so a break it hears wrong can stay.
+  can't refuse one you rated 4 or 3 or agreed to keep (`hold`), so a break it hears wrong can stay.
 - Two sounds you like, rated 4 or 3 or agreed to, never knock each other out as near twins, in any category.
   They have to be one recording, or two editions of it, and even then a pick you like stays beside a new Keep.
 - No pack gives more than 20% of the budget (`INSTRUMENT_PACK_MAX_SHARE`), so one you like can't crowd
@@ -387,7 +386,7 @@ fewer, nothing here acts.
 The build says so in a line or two. Nothing is stored or shared: each build learns from your own
 ratings. Every gate still applies.
 
-Ratings given with `review import --teach`, and all of them after `review unpin`, only teach. Drum loops learn
+A 3 and a 2 only teach. Drum loops learn
 from them as above, and in every category they settle ties (`ratings.leans`): between files the build
 has no other reason to choose from (the same tier of sureness, near-copies, a near-tie for a folder's place
 or for a pack's share of the loops, `LEAN_WEIGHT`), it takes a 4 or a 3 and passes over a 2. Nothing is pinned.
@@ -514,7 +513,6 @@ add_categories:
     rms_ceiling_db: -18.0        # ONESHOT_RMS_CEIL_DB
     folder_words: [field]        # NOUN_DROP
     name_words: {rain: rain|drizzle}   # INSTRUMENT_WORDS: words its folder names may carry
-    family: fx                   # the review queue's mix (drum, tonal, vocal, fx)
 ```
 
 Four `engine` settings are for sounds no label finds:
@@ -626,7 +624,6 @@ without the digital silence at its end keeps that end silent, whatever the expor
 | Drop | out of every category, with its byte copies and editions |
 | Misfiled | never back in that category, with its copies, editions and set; it re-homes to its next candidate |
 | Move-`<CAT>` | Misfiled where rated, pinned in `<CAT>` |
-| `--set` | the rating covers the whole set |
 | Filed right | no build puts it in another category, and no check of what kind of sound it is keeps it out of its own; its quality, length, notes or the room there still can |
 
 A file outside the master is rated through `packs/library_ratings.py`: a byte copy of a file the
@@ -635,13 +632,13 @@ names) both stay. Verify lets a Keep given since the build wait for the next one
 over a minute (unless the category cuts its files), one the category's style leaves out or one for a category the master leaves empty is
 refused, since no build would follow it.
 
-**Filed right** is an answer a listening app can send (`"rating": "right"`, for the category in `shown`). The latest
+**Filed right** is `right` in `fourier review rate`, and an answer a listening app can send (`"rating": "right"`, for the category in `shown`). The latest
 filing wins: a later Misfiled there, or one that names a category, ends it, and it ends an earlier move. Stars never move the
 sound, and a filing takes the place of no star. A row's `undoes` takes back the answer it names, whatever it was, so a star must never
 name a filing there, nor a filing a star. Routing still works out where the rules would put it. When that's another category, the build saves the disagreement
 without a word, in `_second_opinions.json` beside the master's why logs (`~/.fourier/why/<master key>/`,
 `why_log.read(master, "_second_opinions")`). It has one entry a sound, strongest first: `sound`, `out` (its place in the master, or
-null), `filed`, `wants`, `rule` (an id from 3.1, or `detector` for a guess `review misfiles` stored) and `margin`, which
+null), `filed`, `wants`, `rule` (an id from 3.1, or `detector` for a guess of the misfile detector, below) and `margin`, which
 is how much closer CLAP hears it to the other category's sounds than to its own's (under 0: closer to its own).
 
 Drop beats Misfiled beats Keep, and a Keep on the file itself beats a sibling's Misfiled. Every rating is
@@ -653,8 +650,8 @@ the build keeps the folder.
 A one-category build touches only that category's folders and the sets. A sidecar with a field
 Fourier doesn't read goes back whole only when every file it names is the same file at the same
 path; otherwise the build names it and keeps a copy in `~/.fourier/live-tags-kept`.
-`fourier review misfiles` marks files whose CLAP vector sits more than 0.4 closer to another
-category (`AUTO_MISFILE_MARGIN`); they act as Misfiled until you rate them.
+Older versions had a detector that marked files CLAP heard as much closer to another category. Its stored guesses
+(`answers/guesses.json`) act as Misfiled until you answer for the sound. Nothing adds to them now.
 
 ## 8. Renders and locks
 

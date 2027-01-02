@@ -87,7 +87,7 @@ step in `homes.py` (`_STEP_OF`) that records itself with `say`, under its own id
 | `packs/ratings.py` | Your ratings and each build's scorecard. |
 | `packs/releases.py` | What a release holds, and the plan against one. |
 | `packs/render.py` | The master as a device-ready image. |
-| `packs/review.py` | The queue of sounds worth rating. |
+| `packs/review.py` | Second opinions: what rules say of sounds you filed. |
 | `packs/rules.py` | What names, folders and tags say. |
 | `packs/same_sound.py` | Files with exactly the same audio are one sound. |
 | `packs/samples_ii.py` | The Samples II's kits, from a recipe, never the master. |
@@ -127,7 +127,7 @@ step in `homes.py` (`_STEP_OF`) that records itself with `say`, under its own id
   overlay < `fourier.toml`, and any other name stops with one line. A setting that goes
   leaves no message of its own behind.
   There are no presets, and no `--set` config override but `trial`'s, which goes in the trial's own
-  config (`review rate --set` is unrelated).
+  config.
 - **An accept is whole or not there.** `cli/accept.py` changes the home, the settings and the master in one journaled step, and
   `journal.py`'s one file says whether it's going. `cli/_app._settle` finishes a cut-off one before any command reads the
   settings, and `db/session.init_db` stops a script that skips that. Nothing may replace the answer log, and nothing is deleted
@@ -189,7 +189,7 @@ fourier doctor                           # what a build needs, and what's ready
 fourier build [--dry-run | --resume]     # scan, analyze, build into <master>.next, verify, swap
 fourier trial <name> [--set NAME=VALUE]  # the same build on a copy of the home, and what it would change
 fourier why "<name>"                     # where a sample landed, or why it was left out
-fourier review rate "<name>" 4|3|2|1|misfiled [--to CATEGORY]
+fourier review rate "<name>" 4|3|2|1|misfiled|right|hold|undo [--to CATEGORY]   # an answer given in chat
 fourier publish --notes "..."            # releases/vN
 fourier render <device> --release vN     # a device folder; locks its paths
 fourier sync <device> <volume>           # an SD-card device

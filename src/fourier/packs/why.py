@@ -149,7 +149,7 @@ _TEMPO_FROM = {"sononym": "Sononym's analysis", "fourier:audio": "Fourier's own 
 
 # where a stored rating came from (its "source"), in words
 _RATED_BY = {"tag": "a Live tag", "favorite": "a Live Favorite", "cli": "fourier review rate",
-             "csv": "fourier review import"}
+             "csv": "an imported list"}
 
 
 def _rated_when(r: dict) -> str:

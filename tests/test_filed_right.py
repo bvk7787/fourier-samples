@@ -64,6 +64,14 @@ def test_an_answer_on_a_copy_is_one_on_the_pick(lib, on):  # noqa: F811
     assert lib.pool().keys() == {"other"}                       # (filed right, and then not wanted)
 
 
+def test_what_stands_is_what_a_build_reads_whichever_copies_the_answers_are_on(lib):  # noqa: F811
+    files = [lib.paths[k] for k in ("pick", "copy", "third")]
+    for acts, on, says in ((["keep", "fine"], ["pick", "copy"], "2"), (["fine", "keep"], ["pick", "copy"], "4 in SNARES"),
+                           (["right", "misfiled>PERC"], ["pick", "copy"], "moved from SNARES to PERC"), (["good", "right"], ["copy", "pick"], "3, filed right in SNARES")):
+        _log(lib, acts, on, [None] * 2)
+        assert ratings.standing(files) == says
+
+
 def test_the_latest_filing_wins_whichever_copies_the_answers_are_on(lib):  # noqa: F811
     rng = np.random.default_rng(5)
     kinds = ["keep", "good", "fine", "drop", "misfiled", "misfiled>PERC", "right", "right"]

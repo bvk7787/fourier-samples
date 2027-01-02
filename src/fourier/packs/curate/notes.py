@@ -264,10 +264,7 @@ def _one_per_round_robin(groups, rec):
 # Multisample siblings
 # ---------------------------------------------------------------------------
 # Notes / velocity layers / numbered takes of one pack's patch (_sibling_key: a pack and a
-# name once note, velocity and number tokens are removed): the soft-layer rule and the review
-# queue's siblings, which must also sound at least loosely alike (SIBLING_COS: real siblings
-# span a wide range of CLAP similarity, so the name carries the decision and CLAP only stops
-# an unrelated sound). What a rating, the set cap and one note per C count as one sound is
+# name once note, velocity and number tokens are removed): the soft-layer rule. What a rating, the set cap and one note per C count as one sound is
 # packs/identity.py's.
 _SIB_NOTE = re.compile(r"^[a-g](?:#|b|s)?-?\d$")
 # a note with a sampler's hex code after it, ending the name ("Pad_f#34b00ff")
@@ -279,7 +276,6 @@ conga bongo snap drum drums beat break glitch zap blip click impact riser sweep 
 atmos ambience foley noise sample samples sound sounds loop loops bass pads lead leads synth stab stabs
 chord chords pluck keys piano organ bell bells voice vocal choir string strings brass horn tone note
 oneshot shot wave cycle table pulse square sine tri triangle arp hits""".split())
-SIBLING_COS = 0.75
 
 
 def _gather_sets(clusters, rec, ceil, min_left=None, set_cap=None, key=None):

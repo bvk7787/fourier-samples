@@ -458,13 +458,13 @@ def test_a_first_run_with_sononym_without_live(box):
     # a rating takes effect at the next build: a Drop leaves, a Misfiled moves
     kick = next(src for src, (c, _, _) in sorted(before.items()) if c == "KICKS")
     snare = next(src for src, (c, _, _) in sorted(before.items()) if c == "SNARES")
-    b.run("review", "rate", str(b.master / "KICKS" / before[kick][1]), "drop")
+    b.run("review", "rate", str(b.master / "KICKS" / before[kick][1]), "1")
     b.run("review", "rate", str(b.master / "SNARES" / before[snare][1]), "misfiled", "--to", "CLAPS")
     b.run("build", "--all", "--no-scan")
     after = picks()
     assert kick not in after and after[snare][0] == "CLAPS", (after.get(kick), after.get(snare))
     # a sound the last build left out (that Drop) can be rated too: a Keep brings it in
-    out = _flat(b.run("review", "rate", kick, "keep"))
+    out = _flat(b.run("review", "rate", kick, "4"))
     assert "the next build puts it in KICKS" in out, out
     assert "the next `fourier build` puts it in KICKS" in _flat(b.run("why", kick))
     b.run("build", "--all", "--no-scan")
@@ -689,7 +689,7 @@ def test_every_keep_stays_even_on_files_a_build_takes_for_copies(tmp_path):
     three = {str(one), *(str(one.parent / d / one.name) for d in ("24bit", "Live Room"))}
     assert len(held() & three) == 1                 # (the same pack, name and length: one stays)
     for f in sorted(three):
-        b.run("review", "rate", f, "keep", *(() if f in held() else ("--to", "DRUMLOOPS")))
+        b.run("review", "rate", f, "4", *(() if f in held() else ("--to", "DRUMLOOPS")))
     b.run("verify")                                 # the Keeps the master doesn't hold yet wait
     b.run("build", "--all", "--no-scan")
     assert three <= held()

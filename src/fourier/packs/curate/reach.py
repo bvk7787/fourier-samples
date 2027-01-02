@@ -72,7 +72,7 @@ class _MisfiledIndex:
 
 def _misfiled_index(misfiled, emb_n=None, id2row=None, pid=None):
     """A _MisfiledIndex over these Misfiled ratings, reaching as _rating_reach does (the
-    set tier replaced the CLAP check, SIBLING_COS, that emb_n and id2row served)."""
+    set tier replaced the CLAP check that emb_n and id2row served)."""
     from ..ratings import moved_out
     return _MisfiledIndex(misfiled, _rating_reach(misfiled=misfiled) if misfiled else None, moved_out())
 

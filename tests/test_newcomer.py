@@ -1,4 +1,4 @@
-"""A config with a mistake in it, a CSV of ratings, and `render --new-only`."""
+"""A config with a mistake in it, and `render --new-only`."""
 from __future__ import annotations
 
 import pytest
@@ -35,18 +35,6 @@ def _master(tmp_path):
                                "src": str(tmp_path / "lib" / "Acme" / "Kick 01.wav")}]}}}))
     (m / "loops.csv").write_text("folder,file,bpm,bars\n120-125bpm,Loop_01.wav,122.0,4.0\n")
     return m
-
-
-def test_a_csv_of_master_paths_imports(tmp_path, monkeypatch):
-    """`review import` reads rows that name files by their path in the master."""
-    from fourier.packs.ratings import read_ratings_csv
-    monkeypatch.setenv("FOURIER_LIBRARY", str(tmp_path / "lib"))
-    m = _master(tmp_path)
-    csv = tmp_path / "ratings.csv"
-    csv.write_text("path,rating,category\nKICKS/punchy/Kick_01.wav,misfiled,PERC\n"
-                   "DRUMLOOPS/120-125bpm/Loop_01.wav,keep,\n")
-    rated, skipped = read_ratings_csv(str(csv), str(m))
-    assert not skipped and len(rated) == 2
 
 
 def test_new_only_copies_what_the_release_added(tmp_path, monkeypatch):

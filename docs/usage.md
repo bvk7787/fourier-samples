@@ -21,7 +21,7 @@ is always current.
 | | `diff` | Shows what changed between two builds |
 | Settings | `config` | `show` what's in effect, `explain NAME` what a setting does |
 | | `devices` | The device profiles: `list` and `show ID` |
-| Listen and rate | `review` | `rate`, `import`, `queue`, `score`, `misfiles`, `hold`, `unpin`, `log` |
+| Listen and rate | `review` | `rate`, `log` |
 | Advanced | `tools` | `scan` and `analyze` (the steps a build runs), `audit` (what the master leaves out), `db-stats`, `squid-check` (what a Squid Salmple would load) |
 
 ## Words used here
@@ -421,37 +421,34 @@ A **Misfiled** moves to the category you name. A 3 or a 2 only orders the sounds
 folder: it doesn't pass a quality check or change a category. Once you've rated about 60 drum
 loops, some liked and some not, the tempos, packs and makers you like get more of the room.
 
-From the command line:
+You answer in a listening app. An answer you give an agent in chat goes in with one command:
 
 ```bash
 fourier review rate "Kick 01" 4                          # a name, a library path or KICKS/family/file.wav
 fourier review rate "Loop 07" 3 --note "ghost notes, a bit bright"
 fourier review rate "Snare Tight 03" misfiled --to CLAPS
-fourier review rate "Pad C3" drop --set                  # every note of the instrument
-fourier review rate "Acme/Breaks/Loop 07.wav" keep --to DRUMLOOPS     # a file the master doesn't hold
-fourier review rate "Kick 01" clear
-fourier review import ratings.csv                        # columns: path (or name), rating, category, scope, notes
-fourier review import heard.csv --teach                   # builds learn your taste from them, and none is kept in or left out
-fourier review unpin                                      # the ratings you already gave only teach too
-fourier review hold grooves.txt                           # keep these picks when new packs arrive, unrated
-fourier review queue                                     # the files whose rating teaches most, in <master>/_REVIEW
-fourier review score                                     # a build against your ratings
+fourier review rate "Snare Tight 04" right               # it's filed right: no build moves it to another category
+fourier review rate "Loop 09" hold                       # keep it while it's picked, without a rating
+fourier review rate "Acme/Breaks/Loop 07.wav" 4 --to DRUMLOOPS     # a file the master doesn't hold
+fourier review rate "Kick 01" undo                       # take back the last answer to it, and say what counts now
 fourier review log                                       # take in new answers, and say which can't be used
 ```
 
-A rating covers its file's byte copies and editions (a `.wav` and its `.aif`, a pack shipped
-twice) and follows the file by content through a renamed folder. A drop covers one note of a
-multisample set unless `--set`. A file the master doesn't hold can be rated too, once it's scanned
-(`fourier tools scan`): a Keep joins the next build in the category the last one filed it under, or
-the one `--to` (in a CSV, `category`) names, and a Drop stays out. `review import` reads UTF-8 CSV
-(Excel's "CSV UTF-8") and lists the rows it couldn't match.
+A name that fits several sounds lists them and writes nothing. An answer covers the file's byte copies and editions
+(a `.wav` and its `.aif`, a pack shipped twice) and follows the file by content through a renamed folder. A 1 covers
+one note of a multisample set. A file the master doesn't hold can be rated 4 to 1 too, once it's scanned
+(`fourier tools scan`): a 4 joins the next build in the category the last one filed it under, or the one `--to` names,
+and a 1 stays out. One `undo` takes back one thing you said, a hold
+apart from a rating. It takes back an app's answer as well, though the app goes on
+showing it. What you said before it counts again, also when an app's correction took its place. It says what counted
+and what counts now, as a build reads it. A blind repeat changes no rating, so `undo` leaves it.
 
 `~/.fourier/answers/log.jsonl` is one record of every answer: ratings, misfiles, holds and undos, one line
 each, only ever added to. It starts with the first answer you give by `fourier review`, and a listening app's answers
 wait until then. It's the only record: a build and every command that reads
 your ratings first take in what the listening apps have written, work the ratings out from the log
-(`answers/ratings.json`) and name any answer they can't use. `review rate`, `import`, `hold` and `unpin` add
-lines. Nothing in Ableton Live rates a sound. A home with ratings and no log stops and says so. `fourier review log` does the
+(`answers/ratings.json`) and name any answer they can't use. `review rate` adds a line.
+Nothing in Ableton Live rates a sound. A home with ratings and no log stops and says so. `fourier review log` does the
 same by itself and names each new answer.
 
 - Your latest answer to a sound counts, whichever list or category it came from. The order of the lines
@@ -459,7 +456,7 @@ same by itself and names each new answer.
   identical one is still there, its answers pass to that one.
 - A sound you called misfiled stays out of that category whatever you say of it elsewhere later, until an
   answer puts it back there.
-- A sound you said is filed right (a listening app's answer) never moves to another category, until you say
+- A sound you said is filed right (`right`, or the listening app's answer) never moves to another category, until you say
   otherwise. It isn't promised a place. [Curation](curation.md#7-ratings) says where a build saves the rules that disagree.
 - An answer counts for the audio you heard. If the file was renamed before the answer came in, the answer
   follows it; if other audio has taken its place, the answer waits and the command asks you to rate it again.
@@ -539,7 +536,7 @@ own master, renders and releases. Use it as `fourier --config ~/house.toml build
   (`squid_templates.yaml`) and Samples II recipe, separated like `PATH`; `none` reads none.
 - `FOURIER_NO_STICKY=1`: fresh picks, without the last build's.
 - `FOURIER_REPICK=KICKS,HATS`: fresh picks in these categories only. The sounds you rated 4 or 3 there, or agreed
-  to keep (`fourier review hold`), hold
+  to keep (`hold`), hold
   their places while they pass every rule, and the new picks spread around them.
 - `FOURIER_SWEEP=SYNTH:static,PADS:vendor_capped`: apply these rules to the picks you have, too. A rule that only says
   there are better sounds, or enough of a kind, otherwise just turns new files away.

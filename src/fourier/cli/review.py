@@ -1,283 +1,127 @@
-"""fourier review rate, import, queue, score and misfiles: the listening loop."""
+"""fourier review rate and log: an answer of yours given in chat, and the log that holds them all."""
 from __future__ import annotations
-
-import sys
 
 import click
 
-from ._app import answers_in, console, main, say_plain
-from .build import _print_scorecard
+from ._app import answers_in, main, say_plain
 
 
-@main.group("review", short_help="The listening loop: rate files, import ratings, queue and score.")
+@main.group("review", short_help="Write down an answer about a sound, and read the answer log.")
 def review():
-    """The listening loop: rate files from 4 to 1 or Misfiled, and the next build follows the
-    ratings: a 4 (Keep) stays, a 3 goes ahead of similar unrated sounds, a 2 comes in only where
-    there's room, a 1 (Drop) goes, and a Misfiled moves. Any scanned file of the library can be
-    rated 4 to 1, in the master or not.
-
-    Every rating is a line in the answer log ($FOURIER_HOME/answers/log.jsonl), the listening apps' included.
-
-    \b
-      fourier review rate "Kick 01" keep
-      fourier review rate "Snare Tight 03" misfiled --to CLAPS
-      fourier review import ratings.csv   # columns: path (or name), rating, category, scope
-      fourier review queue                # the next files to listen to, in <master>/_REVIEW
-      fourier review score                # a build against the ratings
-      fourier review misfiles --dry-run
-    """
-
-
-def _master_or_stop(master_dir):
-    import os as _os
-    from ..packs.ratings import live_master_dir
-    master_dir = master_dir or live_master_dir()
-    if not master_dir or not _os.path.exists(_os.path.join(master_dir, "manifest.json")):
-        console.print(f"no master with a manifest{' at ' + master_dir if master_dir else ''}: "
-                      f"run `fourier build` first, or give --from", style="red",
-                      markup=False, highlight=False)
-        raise SystemExit(1)
-    answers_in()
-    return master_dir
-
-
-def _interactive() -> bool:
-    try:
-        return sys.stdin.isatty()
-    except (AttributeError, ValueError):
-        return False
-
-
-# (what a rating on a file outside the master does at the next build)
-_ORDER = {"good": "builds take it ahead of similar unrated sounds",
-          "fine": "builds take it only where there's room"}
-AFTER_LIBRARY = {"keep": "the next build puts it in {cat}", "drop": "every build leaves it out", **_ORDER}
-AFTER = {**_ORDER, "keep": "the next build keeps it in {cat}",
-         "drop": "the next build leaves it out",
-         "misfiled": "the next build moves it out of {cat}"}
-
-
-@review.command("rate", short_help="Rate one file 4 to 1 or Misfiled.")
-@click.argument("query")
-@click.argument("verdict", type=click.Choice(
-    ["4", "3", "2", "1", "keep", "good", "fine", "drop", "misfiled", "clear"], case_sensitive=False))
-@click.option("--to", "move_to", default=None, metavar="CATEGORY",
-              help="With misfiled: the category it belongs in (the next build puts it there). With "
-                   "keep on a file outside the master: the category to put it in")
-@click.option("--set", "whole_set", is_flag=True, default=False,
-              help="With drop or misfiled: the rating covers the file's whole set (every note of "
-                   "the instrument or patch), not one note")
-@click.option("--note", "note", default=None, help="A few words to store with the rating")
-@click.option("--from", "master_dir", default=None,
-              help="Master the file is in (default: your master)")
-def rate(query, verdict, move_to, whole_set, note, master_dir):
-    """Rate one file: 4 or keep (it stays), 3 or good (it goes ahead of similar unrated
-    sounds), 2 or fine (used only where there's room), 1 or drop (the next build leaves it out), or
-    misfiled (the next build moves it to another category; --to names which); clear removes
-    a rating (also one whose file is gone from the master or the library). A rating covers every
-    edition of the file's recording (a .wav and its .aif, a copy in another pack); a drop covers
-    one note of a multisample set unless --set, and a misfiled its multisample set (--set: the patch's takes too). QUERY is what `fourier why`
-    takes: a source path, a master path (KICKS/family/file.wav) or a piece of a file name or
-    library path. When it matches several files, you pick one.
-
-    The master's files come first. When none matches, any scanned file of the library does: a
-    keep brings it into the next build, in the category the last build filed it under or the
-    one --to names, and a drop keeps it out.
+    """Every answer of yours is a line in the answer log ($FOURIER_HOME/answers/log.jsonl), and the next build follows it.
+    You give them in the listening apps. `rate` is for an agent you told one in chat.
 
     \b
       fourier review rate "Kick 01" 4
-      fourier review rate "Loop 07" 3 --note "ghost notes, a bit bright"
-      fourier review rate KICKS/punchy/Kick_01.wav drop
-      fourier review rate "Pad C3" drop --set
       fourier review rate "Snare Tight 03" misfiled --to CLAPS
-      fourier review rate "Acme/Breaks/Loop 07.wav" keep --to DRUMLOOPS
-      fourier review rate "Kick 01" clear
+      fourier review rate "Kick 01" undo
+      fourier review log
     """
+
+
+# what the next build does with an answer: for a file of the master, and for one outside it
+AFTER = {"4": "the next build keeps it in {cat}", "3": "builds take it ahead of similar unrated sounds",
+         "2": "builds take it only where there's room", "1": "the next build leaves it out",
+         "misfiled": "the next build moves it {to}", "right": "no build moves it out of {cat}",
+         "hold": "it stays while the rules allow it, and teaches nothing"}
+AFTER_LIBRARY = {**AFTER, "4": "the next build puts it in {cat}", "1": "every build leaves it out"}
+
+
+@review.command("rate", short_help="Write down one answer: 4 to 1, misfiled, right, hold or undo.")
+@click.argument("query", metavar="NAME")
+@click.argument("answer", type=click.Choice([*AFTER, "undo"], case_sensitive=False))
+@click.option("--to", "move_to", default=None, metavar="CATEGORY",
+              help="With misfiled: the category it belongs in. With 4 on a file outside the master: the one to put it in")
+@click.option("--note", default=None, help="A few words to keep with the answer")
+def rate(query, answer, move_to, note):
+    """Write down one answer about one sound.
+
+    \b
+      4         it stays, or comes in
+      3         it goes ahead of similar unrated sounds
+      2         it's used only where there's room
+      1         the next build leaves it out
+      misfiled  it isn't what its folder says; --to says what it is
+      right     it's filed right: no build moves it to another category
+      hold      keep it while it's picked, without a rating
+      undo      take back the last answer to it, and say what counts now
+
+    NAME is what `fourier why` takes: a library path, a master path (KICKS/family/file.wav) or a piece of either. The
+    master's files come first, then any scanned file, which takes 4 to 1 and undo. When it matches several sounds they're
+    listed and nothing is written. An answer covers every copy and edition of the sound.
+
+    \b
+      fourier review rate "Loop 07" 3 --note "ghost notes, a bit bright"
+      fourier review rate "Snare Tight 03" misfiled --to CLAPS
+      fourier review rate "Acme/Breaks/Loop 07.wav" 4 --to DRUMLOOPS
+    """
+    import os
+
+    from ..packs import ratings as R
     from ..packs.library_ratings import Library, aim, lookup
-    from ..packs.ratings import rateable, rating_label, set_ratings, verdict_named
-    say = lambda m: console.print(m, markup=False, highlight=False)
-    verdict = verdict_named(verdict)
-    if whole_set and verdict not in ("drop", "misfiled"):
-        say(f"--set goes with drop or misfiled, not {verdict}")
-        raise SystemExit(2)
-    master_dir = _master_or_stop(master_dir)
-    if verdict == "clear":
-        if move_to:
-            say("--to goes with misfiled, not clear")
-            raise SystemExit(2)
-        if note:
-            say("--note goes with a rating, not clear")
-            raise SystemExit(2)
-        _clear(query, master_dir, say)
-        return
-    targets = rateable(master_dir)
+    if move_to and answer not in ("misfiled", "4") or note and answer == "undo":
+        _stop(f"{'--to' if move_to else '--note'} doesn't go with {answer}", 2)
+    answers_in()
+    master = R.live_master_dir()
+    if not master or not os.path.exists(os.path.join(master, "manifest.json")):
+        _stop(f"no master with a manifest{f' at {master}' if master else ''}: run `fourier build` first")
+    if answer == "undo":
+        return _undo(query, master)
+    targets = R.rateable(master)
     try:
-        with Library(master_dir, targets) as lib:
+        with Library(master, targets) as lib:
             hits = lookup(lib, query, targets)
     except ValueError as e:
-        say(str(e))
-        raise SystemExit(1) from None
+        _stop(e)
+    t = _one(query, hits, "no file in the master or the scanned library matches {} (`fourier tools scan` brings in new files)")
+    try:
+        if answer in ("right", "hold"):
+            if t.get("library"):
+                raise ValueError("it isn't in the master: a 4 brings it in")
+            R.say_of(t["src"], answer, t["category"], note)
+        else:
+            t, move_to = aim(t, R.verdict_named(answer), move_to)
+            R.set_ratings(master, [(t, answer, move_to, note)])
+    except ValueError as e:
+        _stop(f"{t['path']}: {e}", 2)
+    to = f"to {R._category_named(move_to)}" if move_to else f"out of {t['category']}"
+    what = (AFTER_LIBRARY if t.get("library") else AFTER)[answer].format(cat=t["category"], to=to)
+    say_plain(f"{t['path']}: {answer} ({what})", soft_wrap=True)
+
+
+def _stop(why, code=1):
+    say_plain(str(why), soft_wrap=True)
+    raise SystemExit(code)
+
+
+def _one(query, hits, none):
+    """The one sound a name means, or a stop that lists them."""
     if not hits:
-        say(f"no file in the master or the scanned library matches {query!r} (`fourier tools scan` "
-            f"brings in new files)")
-        raise SystemExit(1)
+        _stop(none.format(repr(query)))
     if len(hits) > 1:
-        say(f"{query!r} matches {len(hits)} files:")
-        for i, t in enumerate(hits[:30], 1):
-            say(f"  {i:3d}  {t['path']}" + (f"   ({t['short']})" if t["short"] != t["path"] else ""))
-        if len(hits) > 30:
-            say(f"  ... and {len(hits) - 30} more")
-        if not _interactive():
-            say("Give more of the name, or the whole path: a library path or the master path "
-                "(CATEGORY/family/file.wav).")
-            raise SystemExit(2)
-        pick = click.prompt("Which one (number)", type=click.IntRange(1, min(len(hits), 30)))
-        hits = [hits[pick - 1]]
+        _stop("\n".join([f"{query!r} matches {len(hits)} sounds:", *(f"  {t['short']}" for t in hits[:30]),
+                         *([f"  ... and {len(hits) - 30} more"] if len(hits) > 30 else []),
+                         "Give more of the name, or the whole path."]), 2)
+    return hits[0]
+
+
+def _undo(query, master) -> None:
+    """Take back the last answer to a sound, in the master or not, its file there or gone."""
+    from ..packs import answers, ratings as R
     try:
-        t, move_to = aim(hits[0], verdict, move_to)
+        t = _one(query, R.answered(master, query), "no answer of yours, and no scanned file, matches {}")
     except ValueError as e:
-        say(f"{hits[0]['path']}: {e}")
-        raise SystemExit(2) from None
-    try:
-        set_ratings(master_dir, [(t, verdict, move_to, "set" if whole_set else None, note)])
-    except ValueError as e:
-        say(str(e))
-        raise SystemExit(2) from None
-    what = (AFTER_LIBRARY if t.get("library") else AFTER)[verdict].format(cat=t["category"])
-    if verdict == "misfiled" and move_to:
-        from ..packs.ratings import _category_named
-        what = f"the next build moves it to {_category_named(move_to)}"
-    word = f"rated {rating_label({'verdict': verdict})}" if verdict in _ORDER else verdict.capitalize()
-    say(f"{t['path']}: {word}{' (the whole set)' if whole_set else ''} ({what})")
-
-
-def _clear(query, master_dir, say) -> None:
-    """`review rate QUERY clear`: remove the stored rating of the one file QUERY names (in the
-    master, or a stored rating whose file is gone from it)."""
-    from ..packs.ratings import _short_src, clear_ratings, find_rateable, given, load_store, stored_matching
-    R = given(load_store())
-    found = {t["src"]: R[t["src"]] for t in find_rateable(master_dir, query) if t["src"] in R}
-    for src, r in stored_matching(query):
-        found.setdefault(src, r)
-    if not found:
-        say(f"no stored rating matches {query!r} (`fourier review score` lists the rated files)")
-        raise SystemExit(1)
-    srcs = sorted(found)
-    if len(srcs) > 1:
-        say(f"{query!r} matches {len(srcs)} rated files:")
-        for i, src in enumerate(srcs[:30], 1):
-            say(f"  {i:3d}  {_short_src(src)}  ({found[src]['verdict']})")
-        if not _interactive():
-            say("Give more of the name, or the file's path.")
-            raise SystemExit(2)
-        pick = click.prompt("Which one (number)", type=click.IntRange(1, min(len(srcs), 30)))
-        srcs = [srcs[pick - 1]]
-    src = srcs[0]
-    r = found[src]
-    clear_ratings({src})
-    say(f"{_short_src(src)}: {r['verdict'].capitalize()} rating cleared")
-
-
-@review.command("import", short_help="Import ratings from a CSV file.")
-@click.argument("csv_path", type=click.Path(exists=True, dir_okay=False))
-@click.option("--from", "master_dir", default=None,
-              help="Master the files are in (default: your master)")
-@click.option("--teach", "teaching", is_flag=True, default=False,
-              help="Only teach builds your taste with them: none is kept in or left out")
-@click.option("--dry-run", is_flag=True, default=False, help="Match the rows and report, store nothing")
-def import_ratings(csv_path, master_dir, teaching, dry_run):
-    """Import ratings from a CSV file with a header row: `path` (or `name`: anything `review
-    rate` takes), `rating` (4 to 1, or keep, good, fine, drop, misfiled), an optional `notes`
-    (stored with the rating), an optional `category` (for misfiled: the
-    category it belongs in; for a keep on a file outside the master: the one to put it in) and
-    an optional `scope` (drop or misfiled: `set` for the file's whole set, as `review rate
-    --set`; else `file`). Rows that match no file, or several, are listed and skipped (exit 1);
-    the rest are stored as `review rate` stores them. Rows that rate one file differently stop
-    the import, naming their lines (exit 2). The file is UTF-8 (Excel's "CSV UTF-8").
-
-    With --teach, builds learn what you like from the rows (4 to 1; `category` is the one you
-    heard the sound in) and break ties by them: a 4 isn't kept in, nor a 1 left out.
-
-    \b
-      path,rating,category,scope,notes
-      KICKS/punchy/Kick_01.wav,4,,,
-      Loop 07,3,,,"ghost notes, a bit bright"
-      Snare Tight 03,misfiled,CLAPS,,
-      Pad C3,drop,,set,
-      Acme/Breaks/Loop 07.wav,keep,DRUMLOOPS,,
-    """
-    from ..packs.ratings import SCALE, VERDICTS, _category_named, read_ratings_csv, set_ratings, teach
-    say = lambda m: console.print(m, markup=False, highlight=False, soft_wrap=True)
-    master_dir = _master_or_stop(master_dir)
-    try:
-        rated, skipped = read_ratings_csv(csv_path, master_dir, teaching)
-    except (ValueError, OSError) as e:
-        say(str(e))
-        raise SystemExit(2) from None
-    for line, q, why in skipped:
-        say(f"  line {line}: {q!r}: {why}")
-    if teaching:
-        if not dry_run and rated:
-            teach([(t["src"], SCALE[v], _category_named(to) if to else t["category"], notes) for t, v, to, _s, notes in rated])
-        say(f"{'would teach' if dry_run else 'taught'} with {len(rated)} files; {len(skipped)} rows skipped")
-        if skipped:
-            raise SystemExit(1)
-        return
-    if not dry_run and rated:
-        set_ratings(master_dir, rated, source="csv")
-    counts = {v: sum(1 for _t, x, *_m in rated if x == v) for v in VERDICTS}
-    said = ", ".join(f"{n} {v}" for v, n in counts.items() if n or v not in ("good", "fine"))
-    say(f"{'would rate' if dry_run else 'rated'} {len(rated)} files ({said}); {len(skipped)} rows skipped")
-    if skipped:
-        raise SystemExit(1)
-
-@review.command("unpin", short_help="Turn your ratings into ones that only teach.")
-@click.option("--dry-run", is_flag=True, default=False, help="Count them, change nothing")
-def unpin(dry_run):
-    """Turn every stored 4, 3 and 2 into a rating that only teaches, as `review import --teach` stores
-    them: builds learn your taste and break ties by them, and nothing is pinned. A Misfiled that named
-    a category no longer moves the sound there, but still keeps it out of the one you heard it in. A
-    Drop still leaves its sound out."""
-    from ..packs.ratings import only_teach
-    say = lambda m: console.print(m, markup=False, highlight=False, soft_wrap=True)
-    answers_in()
-    n = only_teach(dry_run=dry_run)
-    say(f"{'would only teach' if dry_run else 'only teach now'}: {n['keep']} rated 4, {n['good']} rated 3, {n['fine']} rated 2; "
-        f"{n['moves']} moves to a named category {'would go' if dry_run else 'gone'}")
-
-
-@review.command("hold", short_help="Keep picks you agreed to without rating them.")
-@click.argument("list_file", type=click.Path(exists=True, dir_okay=False))
-@click.option("--note", default=None, help="Why, kept beside each one")
-@click.option("--release", is_flag=True, default=False, help="Stop holding them")
-def hold(list_file, note, release):
-    """Hold the sounds named in LIST_FILE (library paths, one a line): while they're picked they are as hard to
-    lose to new packs as one you rated 4 or 3, and they teach nothing. A loop category's sound
-    check (CLAP) can't refuse one either. A rating of 2 or 1 still wins, and so does any other rule.
-
-    \b
-      fourier review hold grooves.txt --note "agreed 2026-01-02"
-      fourier review hold grooves.txt --release
-    """
-    from ..packs import ratings
-    from ..packs.library_ratings import Library
-    from ..places import library_rel
-    answers_in()
-    with open(list_file, encoding="utf-8-sig") as f:
-        said = [line.rstrip("\r\n") for line in f if line.strip()]
-    # (a file that has gone since can be let go too, by the path it's stored under)
-    stored = {k: s for s in ratings.load_store().get("held") or {} for k in (s, library_rel(s))} if release else {}
-    found, lost = [], []
-    with Library(None, targets=[]) as lib:
-        for p in said:
-            src = stored.get(p) or lib.source(p)
-            found.append(src) if src else lost.append(p)
-    if lost:
-        what = "Not held, and not a file" if release else "Not a file"
-        console.print(f"[red]{what} of the analyzed library, so nothing changed:[/red] {', '.join(lost[:5])}", highlight=False)
-        raise SystemExit(1)
-    n = ratings.hold(found, note, release=release)
-    console.print(f"{'released' if release else 'held'}: {n} of {len(said)}", highlight=False)
+        _stop(e)
+    was = R.standing(t["files"])
+    back, last, stays = answers.take_back(t["files"]) if t["said"] else (None, None, "")
+    if not back:
+        _stop(f"{t['short']}: no answer of yours to take back")
+    when = "" if back["act"] == "import" else f" of {(back.get('heard') or back['t'])[:10]}"
+    say_plain(f"{t['short']}: took back {R.in_words(back)}{when}. Was: {was}. Now: {R.standing(t['files'])}.", soft_wrap=True)
+    if back["act"] == "hold" and last and last["act"] != "hold":
+        say_plain(f"Run it again to take back {R.in_words(last)}.", soft_wrap=True)
+    if stays:
+        say_plain(f"A later answer to it {stays}. It's still there.", soft_wrap=True)
 
 
 @review.command("log", short_help="Take in new answers, and say which can't be used.")
@@ -317,47 +161,3 @@ def log(copy, deleted):
     say(f"{len(took['waiting']) + len(took['unread']) + len(told['lost']):,} answers unused; {len(took['taken']):,} new ones taken in")
     if took["waiting"] or told["lost"] or copy and (lost or names):
         raise SystemExit(1)
-
-
-@review.command("score", short_help="Score a build against the ratings.")
-@click.option("--from", "master_dir", default=None,
-              help="Built master to score (default: your master); e.g. a temp build before swapping it in")
-def score(master_dir):
-    """Score a built master against your ratings."""
-    master_dir = _master_or_stop(master_dir)
-    _print_scorecard(master_dir, always=True)
-
-
-@review.command("queue", short_help="Queue the files whose rating teaches the most.")
-@click.option("--n", "n", default=40, show_default=True, type=int, help="Files in the queue")
-@click.option("--from", "master_dir", default=None,
-              help="Master (default: your master)")
-def queue(n, master_dir):
-    """Build a review queue in <master>/_REVIEW: the samples whose rating teaches Fourier Samples most.
-
-    It picks suspected misfiles, shaky placements, neighbors of your Drops, and random spot
-    checks. Rate them with `review rate` (a queue file's name works as its QUERY)."""
-    from ..packs.review import build_queue
-    master_dir = _master_or_stop(master_dir)
-    say = lambda m: console.print(m, markup=False, highlight=False)
-    build_queue(master_dir, n=n, log=say)
-
-
-@review.command("misfiles", short_help="Mark the misfile detector's confident calls.")
-@click.option("--margin", default=None, type=float,
-              help="Min margin (other-folder minus own-folder similarity); default 0.4")
-@click.option("--from", "master_dir", default=None, help="Master (default: your master)")
-@click.option("--dry-run", is_flag=True, default=False, help="List detections, store nothing")
-@click.option("--clear", is_flag=True, default=False, help="Remove all automatic detections")
-def misfiles(margin, master_dir, dry_run, clear):
-    """Treat the misfile detector's most confident calls as Misfiled (next build re-homes them).
-
-    Stored apart from your ratings; any rating you give a file wins."""
-    from ..packs.ratings import live_master_dir
-    from ..packs.review import AUTO_MISFILE_MARGIN, auto_misfile
-    say = lambda m: console.print(m, markup=False, highlight=False)
-    if not clear:
-        master_dir = _master_or_stop(master_dir)
-    auto_misfile(master_dir or live_master_dir(),
-                 margin=AUTO_MISFILE_MARGIN if margin is None else margin,
-                 dry_run=dry_run, clear=clear, log=say)
