@@ -678,7 +678,7 @@ def _stage(name: str) -> None:
 
 
 def _warn_gone_pins() -> None:
-    """Say which 4s point at files that are gone (moved or deleted): the build
+    """Say which sounds you gave a place have no file any more (moved or deleted): the build
     can't place them and passes over them, as verify does."""
     try:
         from ..packs.ratings import missing_pins
@@ -689,8 +689,8 @@ def _warn_gone_pins() -> None:
     if not gone:
         return
     names = ", ".join(_os_basename(p) for p, _c in gone[:5]) + (", ..." if len(gone) > 5 else "")
-    console.print(f"{len(gone)} sound{'' if len(gone) == 1 else 's'} you gave a place {'is' if len(gone) == 1 else 'are'} "
-                  f"in files that are gone (moved or deleted): {names}. The build passes over them; "
+    console.print(f"{len(gone)} sound{'' if len(gone) == 1 else 's'} you gave a place {'has' if len(gone) == 1 else 'have'} "
+                  f"no file any more (moved or deleted): {names}. The build passes over them; "
                   f"`fourier review rate <name> undo` takes a rating back.", style="yellow",
                   markup=False, highlight=False, soft_wrap=True)
 

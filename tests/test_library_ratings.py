@@ -191,7 +191,7 @@ def test_never_in_refuses_what_the_gate_leaves_out_despite_a_4(monkeypatch):
 
 
 def test_a_1_no_build_ever_filed_is_read_everywhere(lib):
-    """Its category is None, as is any Drop's on a file outside the master (it left no slot, so
+    """Its category is None, as is any 1's on a file outside the master (it left no slot, so
     its set's other notes stay free): the store, the scorecard and the reach take it."""
     from fourier.packs.curate.reach import _rating_reach
     m, store = lib

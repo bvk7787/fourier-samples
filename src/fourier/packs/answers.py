@@ -50,7 +50,7 @@ from .state import Unreadable
 ACTS = frozenset("rate misfiled right pin hold release bar unbar clear undo gone now import kinds list again".split())
 GIVEN = frozenset("rate misfiled right pin hold release clear import".split())      # those you gave of a sound
 DOES = {4: "pin", 3: "teach", 2: "teach", 1: "drop"}        # what a new answer does, unless its line says otherwise
-STARS = {"keep": 4, "good": 3, "fine": 2, "drop": 1}        # what ratings were called before they were stars: `today` alone reads it
+STARS = {"keep": 4, "good": 3, "fine": 2, "drop": 1}        # what ratings were called before they were stars (today)
 SECTIONS = ("ratings", "taught", "held", "auto_misfiled")      # the store's, of those a line can import
 JUDGED = {"ratings", "taught", "right", "barred", "moved_out"}      # what an answer says of a sound: these go together
 GONE = "gone:"                      # starts the "sound" of a file nobody could read when it was rated
@@ -387,7 +387,7 @@ def replay(rows, find=lambda sound, size, path: (path, "there")) -> tuple:
 
 def today(act, is_, path) -> dict:
     """What a line says, in today's words: stars for the old verdicts (STARS), and today's name for each category that has been
-    renamed or folded since (as ratings.load_store)."""
+    renamed or folded since. ratings.load_store reads an older store by it too."""
     if act == "import":
         return {k: today("pin" if e.get("verdict") == "keep" else "", e, path) for k, e in is_.items()}
     pins = act == "pin" or is_.get("does") == "pin"

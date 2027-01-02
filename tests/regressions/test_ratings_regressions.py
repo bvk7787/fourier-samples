@@ -81,7 +81,7 @@ def _run_select(tmp_path, monkeypatch, rows, store_data, category="KICKS"):
 
 
 # ---------------------------------------------------------------------------
-# Guards against: an auto-misfile call on an UNRATED sibling evicts a human Keep
+# Guards against: an auto-misfile call on an UNRATED sibling evicts a 4
 # ---------------------------------------------------------------------------
 def test_auto_misfile_on_sibling_does_not_evict_human_keep(tmp_path, monkeypatch):
     base = "/lib/SampleLibrary/V/Toy Piano/"
@@ -97,7 +97,7 @@ def test_auto_misfile_on_sibling_does_not_evict_human_keep(tmp_path, monkeypatch
 
 
 # ---------------------------------------------------------------------------
-# Guards against: a pinned Keep is lost when an earlier, unpinned byte-identical twin wins dedup
+# Guards against: a 4 is lost when an earlier, unpinned byte-identical twin wins dedup
 # ---------------------------------------------------------------------------
 def test_pinned_keep_survives_hash_twin_dedup(tmp_path, monkeypatch):
     twin = "/lib/SampleLibrary/V/PackA/Kick Big.wav"

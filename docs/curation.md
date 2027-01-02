@@ -100,7 +100,7 @@ earlier ones changed its candidates (`_routes.json` beside the why log), and `fo
 <name>` reads that record and numbers each step by this list: it never runs the rules itself.
 `fourier why --rules` prints this list.
 
-1. **drop**: rated 1, out of every category.
+1. **rated_1**: rated 1, out of every category.
 2. **pin**: rated 4 in a category, or Misfiled for it, goes there whatever follows.
 3. **override**: a `NAME_OVERRIDES` word (kalimba, cowbell) sends a file to its category.
 4. **not_analyzed**: no CLAP embedding yet, so no home until it's analyzed.
@@ -665,7 +665,7 @@ without a word, in `_second_opinions.json` beside the master's why logs (`~/.fou
 null), `filed`, `wants`, `rule` (an id from 3.1, or `detector` for a guess of the misfile detector, below) and `margin`, which
 is how much closer CLAP hears it to the other category's sounds than to its own's (under 0: closer to its own).
 
-A 1 beats Misfiled beats a 4, and a 4 on the file itself beats a sibling's Misfiled. Every rating is
+A 1 beats a Misfiled, which beats a 4, and a 4 on the file itself beats a sibling's Misfiled. Every rating is
 a line in the [answer log](usage.md#listening-and-rating). Live rates nothing: a build leaves old `Fourier|` keywords behind. Your own
 keywords in Live, colors and the Live tags you hid follow each file to its new folder or name, matched
 by its source (a file the build leaves out takes them with it). A folder's own color, keywords
@@ -778,7 +778,7 @@ and measures the audio itself:
 - at most 120 files a folder (4s too) and 12 folders a category (the loop categories' tempo
   ranges aside), and names and folders within the lengths the build recorded;
 - KITS copies of curated files, every kit with a kick, a snare and both hats;
-- no 1 and no Misfiled file where it was rated out, every 4 where it was rated;
+- no 1 and no Misfiled file where it was rated out, every 4 where it was rated, every move where you said;
 - every copy or note the why logs left out left for one the master holds;
 - no peak over -1 dBFS, no DC, no file that cancels in mono (the drums at the drum limits), no
   click at a one-shot's edges or a loop's seam, no near-silent one-shot, every file within its

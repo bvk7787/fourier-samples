@@ -141,27 +141,10 @@ def load_store(path=None):
         raise Unreadable(f"{path} isn't there. `fourier review log` works it out from your answers.")
     store.setdefault("ratings", {})
     store.setdefault("auto_misfiled", {})
-    if any("verdict" in r for r in store["ratings"].values()):
-        raise Unreadable(f"{path} was worked out by an older Fourier. `fourier review log` works it out again.")
-    # categories renamed or folded since a rating was stored (BELLS / MALLETS -> ACOUSTIC,
-    # ...): a 4 or a Misfiled keeps pointing at the same folder under its new name
-    from .curate_config import RENAMED_CATEGORIES
-    from .rules import renamed_category
-    for sect in ("ratings", "auto_misfiled", "taught", "right"):
-        for path, r in store.get(sect, {}).items():
-            if not isinstance(r, dict):
-                continue
-            new = None
-            if r.get("category") in RENAMED_CATEGORIES:
-                new = renamed_category(r["category"], path, sect == "ratings" and r.get("stars") == 4)
-                r["category"] = new
-            for k in ("other", "target"):
-                if r.get(k) in RENAMED_CATEGORIES:
-                    r[k] = renamed_category(r[k], path, k == "target")
-            if isinstance(r.get("out"), str):
-                head, _, rest = r["out"].partition("/")
-                if head in RENAMED_CATEGORIES:
-                    r["out"] = f"{new or RENAMED_CATEGORIES[head]}/{rest}"
+    # (a file an older Fourier worked out has words for stars, or a category by its old name)
+    for sect in store.keys() & {"ratings", "auto_misfiled", "taught", "right"}:
+        four = lambda r: sect == "ratings" and (r.get("stars") == 4 or r.get("verdict") == "keep")     # noqa: E731, B023
+        store[sect] = {p: answers.today("pin" if four(r) else "", r, p) if isinstance(r, dict) else r for p, r in store[sect].items()}
     return store
 
 
@@ -242,7 +225,7 @@ def scorecard(master_dir, store_path=None):
             if stars == 4 and (r.get("out", "") is not None or _rated_before(r, stamp)):
                 row(r["category"])["fours_lost"] += 1
             continue
-        if not stars and now_cat != r["category"]:
+        if "misfiled" in r and now_cat != r["category"]:
             row(r["category"])["misfiled_moved"] += 1      # a rebuild re-homed it
             continue
         x = row(now_cat)
@@ -648,7 +631,7 @@ def in_words(line) -> str:
     act, is_ = line["act"], today(line["act"], line["is"], line["on"].get("path"))
     if act == "import":                         # (all a store held for the sound goes at once)
         r, t = is_.get("ratings"), is_.get("taught")
-        held = [_rated(r) if r else "", _rated(t, teaches=True) if t and not (r and "stars" in r) else "", "held" if is_.get("held") else ""]
+        held = [_rated(r) if r else "", _rated(t, teaches=True) if t and (not r or "misfiled" in r) else "", "held" if is_.get("held") else ""]
         return f"all that was said before the log ({', '.join(x for x in held if x)})"
     if act == "misfiled":
         return f"the move from {is_['category']} to {is_['target']}" if is_.get("target") else f"the misfiled in {is_['category']}"
@@ -670,7 +653,7 @@ def standing(files) -> str:
     r, t, right, out = (at(sect) for sect in ("ratings", "taught", "right", "moved_out"))
     if r:
         words.append(_rated(r))
-    if t and not (r and "stars" in r):
+    if t and (not r or "misfiled" in r):
         words.append(_rated({**t, "category": None} if right else t, teaches=True))
     if right:
         words.append(f"filed right in {right['category']}")
@@ -720,14 +703,14 @@ def stars_by_source(store_path=None) -> dict:
     store = load_store(store_path)
     said = {src: (int(t["stars"]), t.get("category")) for src, t in store.get("taught", {}).items()
             if src not in store["ratings"]}
-    said.update({src: (r["stars"], r.get("category")) for src, r in store["ratings"].items() if "stars" in r})
+    said.update({src: (r["stars"], r.get("category")) for src, r in store["ratings"].items() if "misfiled" not in r})
     return _without_mirror_twins(said)
 
 
 def rating_scopes(store_path=None):
     """{source path: "set"} for the 1s and Misfileds given for the file's whole set."""
     R = load_store(store_path)["ratings"]
-    return {src: "set" for src, r in R.items() if r.get("scope") == "set" and r.get("stars") in (1, None)}
+    return {src: "set" for src, r in R.items() if r.get("scope") == "set" and ("misfiled" in r or r["stars"] == 1)}
 
 
 def misfiled_map(store_path=None):
@@ -853,7 +836,7 @@ def set_ratings(master_dir, rated):
         says = {"misfiled": True} if rating == "misfiled" else {"stars": int(rating)}
         tgt = None
         if move_to:
-            if "stars" in says:
+            if rating != "misfiled":
                 raise ValueError("it's in the master: a category goes with misfiled")
             tgt = _category_named(move_to)
             if tgt is None:
@@ -864,7 +847,7 @@ def set_ratings(master_dir, rated):
         r = R[t["src"]] = dict(says, category=t["category"], family=t.get("family"),
                                out=os.path.join(t["category"], t["out"]) if t["out"] else None, master="manual",
                                rated_at=now, source="cli", via=None, rated_in=stamp)
-        if says.items() <= old.items() and not t["out"]:
+        if all(old.get(k) == v for k, v in says.items()) and not t["out"]:
             # (the same rating again on a file outside the master isn't news: a 4 a build lost
             # stays lost to verify, and a 1 keeps the slot it left)
             r.update({k: old[k] for k in ("rated_in", "out") if k in old and old.get("category") == t["category"]})
@@ -873,7 +856,7 @@ def set_ratings(master_dir, rated):
         is_ = {"category": r["category"], **({"target": tgt} if tgt else {}),
                **({"notes": note} if (note := ((notes[0] if notes else None) or "").strip()) else {})}      # (an older note goes on by itself)
         book = {"ratings": {k: r.get(k) for k in ("family", "out", "master", "source", "via", "rated_in", "rated_at")}}
-        said.append(("rate", t["src"], {**is_, **says}, book) if "stars" in says else ("misfiled", t["src"], is_, book))
+        said.append(("misfiled", t["src"], is_, book) if rating == "misfiled" else ("rate", t["src"], {**is_, **says}, book))
     record(said)
     return len(rated)
 

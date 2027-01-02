@@ -525,7 +525,7 @@ def _select_pool(b: _Category) -> None:
         + (f", {stats['nondrum_gated']} non-drum loops dropped" if stats.get('nondrum_gated') else "")
         + (f", {stats['phrase_out']} phrases left to {PHRASES_CATEGORY}" if stats.get('phrase_out') else "")
         + (f", {stats['not_phrase']} non-phrases dropped" if stats.get('not_phrase') else "")
-        + (f", {stats['pinned']} pinned 4s" if stats.get('pinned') else "")
+        + (f", {stats['pinned']} placed by your ratings" if stats.get('pinned') else "")
         + (f", {stats['mirror_copies']} mirror copies" if stats.get('mirror_copies') else "")
         + (f", {stats['style_excluded']} off-style loops" if stats.get('style_excluded') else "")
         + (f", {stats['soft_layers']} soft layers" if stats.get('soft_layers') else "")

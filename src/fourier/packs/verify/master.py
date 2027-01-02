@@ -182,7 +182,7 @@ def check_sets(m: Master):
 
 def check_ratings(m: Master):
     """No 1 (or a file with its audio: same_sound.py) and no Misfiled file in the category
-    it was rated out of; every 4 in the category it was rated in, itself or as the pick with its audio."""
+    it was rated out of; every 4 in the category it was rated in, and every move in the one it names, itself or as the pick with its audio."""
     dropped = {(m.rows or {}).get(p, (None,))[0] for p in m.ones} - {None}
     leak = [f"{c}/{e['out']}" for c, e in m.entries if e["src"] in m.ones
             or (not m.kept(c, e) and (m.rows or {}).get(e["src"], (None,))[0] in dropped)]
@@ -199,10 +199,10 @@ def check_ratings(m: Master):
         from ..ratings import missing_pins
         gone = dict(missing_pins(m.session, pins=lost))
     if m.pins:
-        yield judged(f"every 4 in its category ({len(m.pins) - len(waiting)} sounds)",
+        yield judged(f"every sound you gave a place is in its category ({len(m.pins) - len(waiting)})",
                      [(os.path.basename(p), c) for p, c in sorted(lost.items()) if p not in gone])
     if gone:
-        yield Result(WARN, "4s whose source is gone (moved or deleted; `fourier review rate <name> undo` "
+        yield Result(WARN, "sounds you gave a place whose source is gone (moved or deleted; `fourier review rate <name> undo` "
                            "removes the rating)", "; ".join(os.path.basename(p) for p in sorted(gone)))
 
 

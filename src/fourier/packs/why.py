@@ -18,7 +18,7 @@ from ..places import library_rel
 
 # What each rule does and where it applies, by rule id. PRECEDENCE puts them in order.
 _RULES = {
-    "drop": ("rated 1: out of every category", "selection"),
+    "rated_1": ("rated 1: out of every category", "selection"),
     "pin": ("rated 4 in X, or Misfiled for X: in X, whatever the rules below say", "selection"),
     "override": ("a NAME_OVERRIDES word (kalimba, cowbell, ...): that category, whatever the rules below "
                  "say", "selection"),
@@ -83,7 +83,7 @@ ROUTE_STEPS = ("not_analyzed", "mirror", "claimed", "inst_pack", "ir_preview", "
 # category's selection; then routing's rules (its read steps left out), the votes step's CLAP
 # tie-break, and twins and what you said is filed right once every row is routed; then the selection rules that read a home.
 # `fourier why --rules` prints this list and `fourier why` numbers each step by it.
-ACTS = (("drop", "pin", "override") + tuple(s for s in ROUTE_STEPS if s not in (READ_ROW, READ_VOTES))
+ACTS = (("rated_1", "pin", "override") + tuple(s for s in ROUTE_STEPS if s not in (READ_ROW, READ_VOTES))
         + ("clap", "twin", "filed", "pack_home", "scope"))
 # what each act of a rule that acts twice does there (the --rules table says it)
 _ACT_NOTES = {
@@ -308,7 +308,7 @@ def _pending(rating, placed) -> str | None:
     if stars == 1 and placed:
         return "You've rated it 1 since this build: the next `fourier build` leaves it out."
     if to and placed and to not in placed:
-        return f"You've rated Move-{to} since this build: the next `fourier build` puts it in {to}."
+        return f"You've moved it to {to} since this build: the next `fourier build` puts it in {to}."
     if "misfiled" in r and not to and cat in placed:
         return (f"You've rated Misfiled in {cat} since this build: the next `fourier build` takes it "
                 f"out of {cat}.")
@@ -357,7 +357,7 @@ def _credit(live, son_cats, ab_cats):
 
 # each rule in plain words, for the one-line answer `fourier why` starts with
 PLAIN = {
-    "drop": "you rated it 1",
+    "rated_1": "you rated it 1",
     "pin": "you rated it 4 there (or moved it there)",
     "override": "its name has a word that always goes there",
     "not_analyzed": "it isn't analyzed yet (no CLAP embedding)",

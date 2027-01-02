@@ -199,14 +199,12 @@ def test_lines_in_the_words_from_before_stars_still_count(h):
     assert R.in_words(A.check()[1]) == "the 4" and R.in_words(A.check()[7]) == "all that was said before the log (1 in ACOUSTIC)"
 
 
-def test_ratings_an_older_fourier_worked_out_are_never_read_as_none(h):
-    a = h.wav("a.wav", 1)
-    h.say("rate", a, {"stars": 4, "category": "KICKS"})
-    save_store({"ratings": {a: {"verdict": "keep", "category": "KICKS"}}})
-    with pytest.raises(Unreadable, match="older Fourier"):
-        R.load_store()
-    A.catch_up()
-    assert R.pinned() == {a: "KICKS"}
+def test_a_file_an_older_fourier_worked_out_reads_the_same(h):
+    """It has words for stars. What only reads it, like a backup, needs no other command first."""
+    words = ("keep", "good", "fine", "drop", "misfiled")
+    save_store({"ratings": {w: {"verdict": w, "category": "KICKS"} for w in words}})
+    assert [e.get("stars") for e in R.load_store()["ratings"].values()] == [4, 3, 2, 1, None]
+    assert R.pinned() == {"keep": "KICKS"} and R.levels() == {"good": 3, "fine": 2} and set(R.ones()) == {"drop"} and set(R.misfiled_map()) == {"misfiled"}
 
 
 def test_a_4_whose_file_changed_stays_and_is_named(h):

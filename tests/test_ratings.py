@@ -55,9 +55,8 @@ def test_renamed_categories_map_on_load(tmp_path):
     from fourier.packs.ratings import pinned, load_store
     p = tmp_path / "r.json"
     p.write_text(json.dumps({"version": 1, "ratings": {
-        "/a.wav": {"category": "BELLS", "stars": 4, "out": "BELLS/x/a.wav"},
+        "/a.wav": {"category": "BELLS", "stars": 4},
         "/b.wav": {"category": "ORCHESTRAL", "misfiled": True}}}))
     assert pinned(str(p)) == {"/a.wav": "ACOUSTIC"}
     st = load_store(str(p))
     assert st["ratings"]["/b.wav"]["category"] == "ACOUSTIC"
-    assert st["ratings"]["/a.wav"]["out"] == "ACOUSTIC/x/a.wav"

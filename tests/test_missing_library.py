@@ -200,8 +200,8 @@ def test_a_4_whose_file_is_gone_warns_and_can_be_taken_back(built, monkeypatch):
     log_store({"ratings": {gone: dict(stars=4, category="KICKS", family="kick", out="KICKS/kick/Old_Kick_99.wav",
                                       master="manual", rated_at="2026-01-01T00:00:00+00:00", source="cli")}})
     out = _run(b, "build", "--all", "--no-scan")
-    i = out.find("at files that are gone")
-    assert "1 Keep rating points at files that are gone (moved or deleted): Old Kick 99.wav" in out, \
+    i = out.find("no file any more")
+    assert "1 sound you gave a place has no file any more (moved or deleted): Old Kick 99.wav" in out, \
         out[max(0, i - 200):i + 300]
     assert "New master in place" in out
     out = _run(b, "review", "rate", "Old Kick 99", "undo")

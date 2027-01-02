@@ -810,7 +810,7 @@ PACK_HOME = _setting("PACK_HOME", {},
 # Categories renamed after ratings were stored against them. The ratings
 # store maps old names on load.
 # MALLETS was folded into ACOUSTIC (acoustic tuned percussion) and SYNTH (FM / synth
-# mallets); ratings.load_store sends a synth-pack 4 to SYNTH.
+# mallets); rules.renamed_category sends a synth-pack 4 to SYNTH.
 RENAMED_CATEGORIES = _tax.renamed()
 
 # Where packs sit in the library. A pack is the first folder under the library root,

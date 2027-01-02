@@ -113,5 +113,5 @@ def test_why_gives_a_known_reason_alone(box):
     name = next(Path(s).stem for s, (c, _, _) in sorted(_entries(b).items()) if c == "CLAPS")
     b.run("review", "rate", name, "1")
     out = _flat(b.run("why", "--detail", name))
-    assert "rated 1" in out
+    assert "rating: 1 in CLAPS" in out
     assert "not among the candidates the last build's gates saw" not in out, out

@@ -120,7 +120,7 @@ def read_folder_tags(master_dir) -> dict:
 
 
 def move_targets(store_path=None):
-    """{source path: target category} for every Move-<CAT> rating."""
+    """{source path: target category} for every Misfiled that names one."""
     from fourier.packs import ratings
     try:
         R = ratings.load_store(store_path)["ratings"]

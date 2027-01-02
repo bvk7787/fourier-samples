@@ -68,7 +68,7 @@ def test_a_clipped_file_is_said_in_its_homes_why_log_on_a_first_build(ratings):
 def test_a_4_wins_over_the_clipping_flag(ratings, monkeypatch):
     """A file rated 4 in this category stays though the quality step flags it clipped
     (clipped and then normalized, which the flat-top rule flags, can sound as meant): verify's
-    "every 4 in its category" holds. A clipped file kept elsewhere is still left out here,
+    "every sound you gave a place is in its category" holds. A clipped file kept elsewhere is still left out here,
     and one over 60 s is left out whatever its rating."""
     from fourier.packs import ratings as R
     rows = [_row(1, "Kick 01.wav", is_clipped=1), _row(2, "Kick 02.wav", is_clipped=1),

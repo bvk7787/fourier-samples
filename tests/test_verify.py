@@ -80,7 +80,7 @@ def test_lost_keep_and_misfile_back_fail(tmp_path):
          f"{LIB}/V3/Pack/p1.wav": {"category": "PADS", "misfiled": True}}
     ok, fails = _fails(tmp_path, _clean(), r)
     assert "no Misfiled file in the category it was rated out of" in fails
-    assert any(f.startswith("every 4") for f in fails)
+    assert any(f.startswith("every sound you gave a place") for f in fails)
     # a 4 in the category a Misfiled names wins there, as in the build
     r[f"{LIB}/V3/Pack/p1.wav"] = {"category": "VOX", "misfiled": True, "target": "PADS"}
     assert "no Misfiled file in the category it was rated out of" not in _fails(tmp_path / "k", _clean(), r)[1]
@@ -91,7 +91,7 @@ def test_a_4_whose_source_is_gone_warns_and_passes(tmp_path):
     build does, rather than failing every build until the rating is cleared."""
     ok, res = _results(tmp_path, _clean(), {f"{LIB}/Gone/x.wav": {"category": "KICKS", "stars": 4}})
     assert ok, [r.check for r in res if r.level == FAIL]
-    warn = [r for r in res if r.check.startswith("4s whose source is gone")]
+    warn = [r for r in res if r.check.startswith("sounds you gave a place whose source is gone")]
     assert warn and warn[0].level == WARN and "x.wav" in warn[0].detail
 
 

@@ -119,7 +119,7 @@ def test_sibling_misfile_does_not_drop_explicit_keep(monkeypatch):
                       keeps={a.path: "PADS"}, misfiled={b.path: "PADS"},
                       emb=_emb(len(rows)))
     assert b.path not in got          # the misfile itself is honored
-    assert a.path in got              # ...but the human Keep must survive (it is lost now)
+    assert a.path in got              # ...but the 4 must survive (it is lost now)
 
 
 # Guards against: _MisfiledIndex keeps one category per file; a set flagged Misfiled in two
@@ -208,7 +208,7 @@ def test_chain_guard_drops_sample_chains_but_not_keeps(monkeypatch):
     got = _run_select(monkeypatch, rows, "SNARES", homes, keeps={kept.path: "SNARES"},
                       misfiled={}, emb=_emb(len(rows)))
     assert ladder.path not in got
-    assert kept.path in got          # a human Keep wins over the detector
+    assert kept.path in got          # a 4 wins over the detector
     assert echo.path in got          # a decaying echo is one sound
 
 

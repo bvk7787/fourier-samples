@@ -103,7 +103,7 @@ def test_routing_runs_route_steps_and_precedence_follows_them():
     assert [rule for rule in W.RULE_IDS if rule in rules] == list(dict.fromkeys(rules))
     assert W.ROUTE_STEPS.index(W.READ_ROW) < W.ROUTE_STEPS.index("acoustic")
     assert W.ROUTE_STEPS.index(W.READ_VOTES) < W.ROUTE_STEPS.index("unvoted")
-    assert W.RULE_IDS[:3] == ["drop", "pin", "override"]
+    assert W.RULE_IDS[:3] == ["rated_1", "pin", "override"]
     assert W.RULE_IDS[-5:] == ["clap", "twin", "filed", "pack_home", "scope"]
 
 
@@ -370,7 +370,7 @@ def test_drop_and_move_ratings(tmp_path, monkeypatch):
     ({"misfiled": True, "category": "CLAPS"},
      "You've rated Misfiled in CLAPS since this build: the next `fourier build` takes it out of CLAPS."),
     ({"misfiled": True, "category": "CLAPS", "target": "PERC"},
-     "You've rated Move-PERC since this build: the next `fourier build` puts it in PERC."),
+     "You've moved it to PERC since this build: the next `fourier build` puts it in PERC."),
     ({"stars": 4, "category": "CLAPS"}, None),
 ])
 def test_a_rating_given_after_the_build_says_what_it_will_do(tmp_path, rating, said):

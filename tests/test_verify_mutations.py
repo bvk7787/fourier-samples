@@ -118,7 +118,7 @@ def test_a_4_missing_from_the_master(copy):
     raw, e = copy.entry("SNARES")
     copy.rate({e["src"]: {"category": "SNARES", "stars": 4}})
     copy.remove("SNARES", raw)
-    assert any(f.startswith("every 4 in its category") for f in copy.fails())
+    assert any(f.startswith("every sound you gave a place is in its category") for f in copy.fails())
 
 
 @pytest.mark.acceptance("A28")
@@ -130,7 +130,7 @@ def test_a_4_given_since_the_build_waits_for_the_next_one(copy):
     copy.rate({src: keep})
     assert not copy.fails()
     copy.rate({src: dict(keep, rated_in="1999-01-01T00:00:00Z")})      # a build since then missed it
-    assert any(f.startswith("every 4 in its category") for f in copy.fails())
+    assert any(f.startswith("every sound you gave a place is in its category") for f in copy.fails())
 
 
 # --- the why logs ----------------------------------------------------------------------------------

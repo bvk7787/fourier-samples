@@ -103,7 +103,7 @@ def one_sound(store, picked=None) -> dict:
         sits = _previous_places()
         order = sorted(said, key=lambda p: (at(said[p]), p))
         wrong = {p: said[p]["category"] for p in said if "misfiled" in said[p] and not said[p].get("target")}
-        stars = [said[p]["category"] for p in order if "stars" in said[p]]
+        stars = [said[p]["category"] for p in order if "misfiled" not in said[p]]
         pick = min((p for p in files if p in (sits if picked is None else picked)), key=lambda p: (sits.get(p) not in stars[-1:], p), default=None)
         home = stays["category"] if stays else sits.get(pick) or (stars[-1] if stars else wrong.get(order[-1]) if order else None)
         if gone:
@@ -117,12 +117,12 @@ def one_sound(store, picked=None) -> dict:
             continue
         last = said[order[-1]]
         # (in the log a later 3 or 2 replaces a rating of the same file, though it only teaches: answers.py)
-        if lines and taught and max(e["n"] for e in taught.values()) > last["n"] and ("stars" in last or last["category"] == home):
+        if lines and taught and max(e["n"] for e in taught.values()) > last["n"] and ("misfiled" not in last or last["category"] == home):
             continue
         if order[-1] in wrong:
             out.update(dict.fromkeys(files, home))
-        if "stars" in last:
+        if "misfiled" not in last:
             last = {**last, "category": home}
         R.update(dict.fromkeys(files if last.get("stars") in (3, 2, 1) else [pick or order[-1]], last))
-    R.update({p: {**R[p], "category": e["category"]} for p, e in F.items() if "stars" in R.get(p, ())})
+    R.update({p: {**R[p], "category": e["category"]} for p, e in F.items() if p in R and "misfiled" not in R[p]})
     return {**store, "ratings": R, "taught": T, "moved_out": M, "right": F, "held": H, "misfiled": out}
