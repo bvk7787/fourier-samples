@@ -5,6 +5,7 @@ who wrote it (by) and a checksum (sum), and says:
 
   on    the sound: {"sound": sha256 of the library file, "size", "path": as the database spells it}
   act   rate {"stars", "category", "does", "notes"?, "scope"?}   misfiled {"category", "target"?, "notes"?, "scope"?}
+        misfiled {"category", "stars", "kind"} says two things: a score, and that the sound is another kind than the category's (today)
         right {"category", "notes"?}: it's filed right       hold, release, clear
         bar, unbar: from before today's stars, and count for nothing now
         pin {"verdict", "category"}: a 4 (or 3) from before the log, in the words of then (STARS)
@@ -45,7 +46,7 @@ from .. import places
 from ..ingest.importer import QUICK_BYTES
 from ..paths import answers_mark, home_path, sqlite_uri
 from . import manifests
-from .curate_config import RENAMED_CATEGORIES
+from .curate_config import CATEGORIES, RENAMED_CATEGORIES
 from .rules import renamed_category
 from .state import Unreadable
 
@@ -331,8 +332,8 @@ def replay(rows, find=lambda sound, size, path: (path, "there")) -> tuple:
     """What the log says: ({file: {section: entry}}, {(sound, path): (file, how, whether you deleted it)}). find: Files.find.
 
     Each file has the answers given to it, and the later one wins, whichever list or category it came
-    from. (A 3 or a 2 leaves one thing said before it: that the sound is misfiled in another category.) moved_out keeps every
-    category you said it doesn't belong in, whatever you said of it elsewhere since, until an answer puts it back there. When
+    from. Stars and where the sound belongs (misfiled, moved, filed right) are two things, and neither takes the other's place. moved_out keeps every
+    category you said it doesn't belong in, whatever you said of it since, until a move or a filing puts it back there. When
     a file moves or goes, its answers are those of the file that holds its bytes now, in the order they were given. A file
     that changed keeps the answers to its old bytes, but they count as older than any to what it holds now. So does what a
     store held for a copy that has gone, beside what it held for the file itself.
@@ -360,25 +361,36 @@ def replay(rows, find=lambda sound, size, path: (path, "there")) -> tuple:
         return how in ("there", "moved"), 2 if r["act"] != "import" else how == "there", r["n"]
 
     dead, files = undone(rows), defaultdict[str, dict](dict)
+    right = next((r["is"]["right"] for r in reversed(rows) if r["act"] == "kinds"), {})
     for r in sorted((r for r in said if r["id"] not in dead), key=order):
-        _apply(files[place[key(r)][0]], {**r, "is": today(r["act"], r["is"], r["on"]["path"])})
+        _apply(files[place[key(r)][0]], {**r, "is": today(r["act"], r["is"], r["on"]["path"], right)})
     return dict(files), {key(r): (*place[key(r)], r["act"] == "gone") for r in said if r["id"] not in dead}
 
 
-def today(act, is_, path) -> dict:
+def _place(kind, right) -> str | None:
+    """The category a kind of sound belongs in, or None: the one whose kinds (right, the `kinds` line's) start with it, and name fewest others."""
+    some = [(right[c].index(kind), len(right[c]), c) for c in CATEGORIES if kind in right.get(c, ())]
+    return min(some, key=lambda x: x[:2])[2] if some else None
+
+
+def today(act, is_, path, right=None) -> dict:
     """What a line says, in today's words: stars for the old verdicts (STARS), and today's name for each category that has been
     renamed or folded since. ratings.load_store reads an older store by it too: one that kept a file's stars in two places
-    (`ratings` and `taught`), or its misfiled among them."""
+    (`ratings` and `taught`), or its misfiled among them. right: the `kinds` line's {category: kinds}. Stars given with a kind that
+    isn't the category's get their `place` by it: the category that kind belongs in."""
     if act == "import":
         new = {k: today("", e, path) for k, e in is_.items() if k != "barred"}
         taught, r = new.pop("taught", None), new.get("ratings")
         if r and r.pop("misfiled", None):
             new["misfiled"] = new.pop("ratings")
-        if taught:
-            new["ratings"] = {**{k: v for k, v in taught.items() if k == "notes"}, **new.get("ratings", taught)}
+        if taught:                  # (the later stars, and a note on either)
+            two = sorted((taught, new.get("ratings", taught)), key=lambda e: _secs(e.get("rated_at") or "1970-01-01T00:00:00+00:00"))
+            new["ratings"] = {**{k: v for e in two for k, v in e.items() if k == "notes"}, **two[-1]}
         return new
     stars = {"stars": STARS[is_["verdict"]]} if is_.get("verdict") in STARS else {"misfiled": True} if "verdict" in is_ else {}
     is_ = {**{k: v for k, v in is_.items() if k != "verdict"}, **stars}
+    if act == "misfiled" and "stars" in is_:
+        is_["place"] = _place(is_.get("kind"), right or {})
     return {**is_, **{k: renamed_category(is_[k], path, is_.get("stars") == 4 or k == "target") for k in ("category", "target", "other")
                       if is_.get(k) in RENAMED_CATEGORIES}}
 
@@ -406,7 +418,7 @@ def _apply(me, r) -> None:
     def entry(section, **said):
         # (the note of an answer goes on to the one that replaces it, unless that has one, or says "" for none)
         notes = is_["notes"] if "notes" in is_ else max(noted, key=lambda e: e["n"], default={}).get("notes")
-        out = {**said, "category": cat, "rated_at": when, **stored.get(section, stored.get("taught", {})), "n": r["n"], "hash": r["on"]["sound"][:16]}
+        out = {"category": cat, **said, "rated_at": when, **stored.get(section, stored.get("taught", {})), "n": r["n"], "hash": r["on"]["sound"][:16]}
         return {**out, "notes": notes} if notes else out
 
     def rating(**said):                         # with the bookkeeping ratings.set_ratings stores
@@ -422,15 +434,26 @@ def _apply(me, r) -> None:
             moved(out=is_["misfiled"]["category"])
     elif act in ("rate", "pin"):
         drop("ratings")
-        drop("misfiled", lambda e: is_["stars"] in (4, 1) or here(e))       # (a 3 or a 2 doesn't say where it goes instead)
-        me["ratings"] = rating(stars=is_["stars"])
-        moved(back=cat)
+        # (stars say whether a sound is in, and never where: what you moved goes there, and is out of where you called it misfiled)
+        at = me.get("misfiled", {}).get("target", cat)
+        me["ratings"] = rating(stars=is_["stars"], category=None if at in me.get("moved_out", {}).get("categories", ()) else at)
     elif act == "misfiled":
-        drop("ratings")
+        # (this says where the sound belongs, and the stars say whether it's in: a move takes them along)
+        star, was = is_.get("stars"), me.get("misfiled", {}).get("target")
+        target = is_.get("target") or (was if was != cat and not is_.get("place") else None)     # (one that names no place leaves the last move)
+        to = target or is_.get("place")
         drop("misfiled")
-        drop("right", lambda e: here(e) or is_.get("target"))
-        me["misfiled"] = rating(**({"target": is_["target"]} if is_.get("target") else {}))
-        moved(out=cat, back=is_.get("target"))
+        drop("right", lambda e: here(e) or to)
+        if star:
+            drop("ratings")
+        me["misfiled"] = rating(**({"target": target} if target else {}))
+        if star:
+            me["ratings"] = rating(stars=star, category=to)
+        elif "ratings" in me and (to or here(me["ratings"])):
+            me["ratings"] = {**me["ratings"], "category": to}
+        if is_.get("place"):
+            me["right"] = entry("right", category=to)
+        moved(out=cat, back=to)
     elif act == "right":
         drop("misfiled", lambda e: here(e) or e.get("target") not in (None, cat))
         drop("right")

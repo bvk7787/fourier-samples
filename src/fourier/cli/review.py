@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import click
 
+from ..packs.ratings import EFFECT
 from ._app import answers_in, main, say_plain
 
 
@@ -20,8 +21,7 @@ def review():
 
 
 # what the next build does with an answer: for a file of the master, and for one outside it
-AFTER = {"4": "the next build keeps it in {cat}", "3": "it stays if it's in, and wins when two sounds are close",
-         "2": "it never comes in new, and leaves when something good can replace it", "1": "the next build leaves it out",
+AFTER = {"4": "the next build keeps it in {cat}", "3": EFFECT[3], "2": EFFECT[2], "1": "the next build leaves it out",
          "misfiled": "the next build moves it {to}", "right": "no build moves it out of {cat}",
          "hold": "it stays while the rules allow it, and isn't a rating"}
 AFTER_LIBRARY = {**AFTER, "4": "the next build puts it in {cat}", "1": "every build leaves it out"}

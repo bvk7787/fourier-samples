@@ -1,8 +1,8 @@
 """A build after the first starts from the last one: a pick stays, in its folder, until you ask for a change.
 
 You ask by rating a sound (a 4 brings it in; a 2, a 1 or a Misfiled takes it out), by raising
-SLOW_LOOP_SHARE, or with FOURIER_REPICK or FOURIER_SWEEP. A 3 asks for nobody's place. Only a 2 or
-a 1 newer than the last build counts: an older one has had its say.
+SLOW_LOOP_SHARE, or with FOURIER_REPICK or FOURIER_SWEEP. A 3 asks for nobody's place. A 2
+has to win its place again at every build, however long ago you gave it.
 
 By the time a category's picks are made, the steps before have weighed the whole library again, and a new
 file can have pushed out an old pick on the way. put_back undoes each such swap; old_folders then puts
@@ -29,16 +29,17 @@ def put_back(b) -> None:
     empty place. One you like (notes._held) always comes back: where 4s took every place, one you haven't rated
     goes for it. Another doesn't if it repeats a pick that stays. A category holds as many files as last time, and
     more only as its budget grew, the last build ran out of files to fill it, or you like them all."""
-    if not b.prev_srcs or b.category in _repicked():
-        b.filled = min(b.budget, sum(len(c["_pick"]) for c in b.clusters))
+    afresh, had = b.category in _repicked(), sum(len(c["_pick"]) for c in b.clusters)
+    if not b.prev_srcs:
+        b.filled = min(b.budget, had)
         return
-    places = len(b.prev_srcs) + b.budget - _filled(b)
+    places = had if afresh else len(b.prev_srcs) + b.budget - _filled(b)        # (afresh, only the ones you like are here to come back)
     rec, at = b.rec, {i: c for c in b.clusters for i in c["_pick"]}
     home = {i: c for c in b.clusters for i in c["idxs"]}
     new = {i for i in at if not rec[i].get("incumbent") and not rec[i].get("pin")}
-    slow = _slow_loops_due(b, at, new)
+    slow = set() if afresh else _slow_loops_due(b, at, new)
     new -= slow
-    # (where there's no room for all of them: the ones you like, then the likeliest; one rated 2 since, only where a place is left)
+    # (where there's no room for all of them: the ones you like, then the likeliest; one rated 2, only where a place is left)
     out = sorted((i for i in home if i not in at and rec[i].get("incumbent") and rec[i]["clip"] == 0),
                  key=lambda i: (not _held(rec[i]), not _stays(rec[i]), -rec[i].get("chance", 0.0), rec[i]["path"]))
     # (where a copy in another category left a place empty, it stays empty)
@@ -87,7 +88,7 @@ def put_back(b) -> None:
     left = [i for i in out if i not in at and _stays(rec[i]) and not repeats[i] & at.keys() and rec[i].get("band") not in full.values()]
     for k, i in zip_longest(full, left[:len(full)]):
         trade({k}, i)
-    b.filled = b.budget - max(0, places - len(at))
+    b.filled = min(b.budget, had) if afresh else b.budget - max(0, places - len(at))
     _correct_why(b, {rec[i]["id"] for i in back}, {rec[i]["id"] for i in gone})
     if back:
         b.log(f"{b.category}: {len(back)} of the last build's picks put back")

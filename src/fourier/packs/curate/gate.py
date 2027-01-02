@@ -46,7 +46,7 @@ from ..tempo import _bpm_named, _fold_keeps_beats, _fold_tempo, _mostly_silent, 
 from .notes import _held, _name_root_pc, _pack_key2, _rating_rank, _retune_shift, _sibling_key, _stays, _tie
 from .audio import _export_policy, _process_audio
 from .fetch import _name_override_rule, _phrase_named
-from .reach import _leans, _misfiled_index, _patch_leans, _rating_reach
+from .reach import _leans, _misfiled_index, _rating_reach
 from .guards import (
     _chain_guard_mode, _folder_note_rms, _is_mislabeled_loop, _is_sample_chain, _loop_guard_mode,
     _note_window, _quiet_release, _window_note)
@@ -563,6 +563,7 @@ class _Gate:
     reach: Any = None           # where each rating reaches (identity.Reach)
     misfiled: Any = None        # rated and detected Misfileds (_misfiled_index)
     lean: Any = None            # how the 3s and 2s reach a file (_leans)
+    rated: Any = None           # the files with a 4, a 3 or a 2 of their own, which another file's stars don't reach
     filed: Any = None           # path -> the category you said it's filed right in
     prev_here: Any = None       # the previous build's files in this category
     liked_here: Any = frozenset()       # ...the ones you rated 4 or 3 or agreed to keep
@@ -579,7 +580,6 @@ class _Gate:
     fm: Any = None              # nameable vendors' packs in the pool (may name a folder)
     held: Any = None            # loops only the CLAP gate kept out, for the floor
     agreed: Any = None          # paths you agreed to keep and haven't rated low since (_agreed_here)
-    unpicked: Any = None        # the files on your list of those not to pick (NEVER_PICK): path, fhash, dur
     # set by _settle_pool
     pinned: Any = None          # the pool's 4s, restored after the caps
     kit_files: Any = None       # MPC program kit files in the pool (_program_kit_files)
@@ -726,18 +726,20 @@ def _gate_setup(g: _Gate) -> None:
         pia_anti = Tpa.mean(0); pia_anti /= np.linalg.norm(pia_anti) + 1e-9
         g.pia_anchor, g.pia_anti = pia_anchor, pia_anti
 
-    from ..ratings import agreed, filed, pinned, keepers, misfiled_map, one_sounds
+    from ..ratings import agreed, filed, leans, pinned, keepers, misfiled_map, one_sounds
     pins = g.pins = pinned()
+    # (a 4 you only said is no such kind of sound counts where it homes)
+    pins.update({r.path: category for r in rows if r.path in pins and pins[r.path] is None and (g.homes or {}).get(r.id) == category})
+    g.rated = {*pins, *leans()}
     g.agreed = agreed() & keepers()
-    # a rating reaches its file's byte copies and editions (and a set-wide one its set); a
-    # dropped note's slot never refills from its own set (identity.Reach)
+    # stars reach their file's copies, a Misfiled its editions and set too (identity.Reach)
     g.reach = _rating_reach()
     g.lean = _leans()
     g.misfiled = _misfiled_index(misfiled_map(), g.emb_n, g.id2row)
     g.misfiled.filed = g.filed = filed()
     g.prev_here = _previous_picks(category) if category else set()
     g.liked_here = g.prev_here & keepers()
-    g.rec, g.seen_hash, g.seen_ck, g.fm, g.unpicked = [], _Seen(), set(), set(), []
+    g.rec, g.seen_hash, g.seen_ck, g.fm = [], _Seen(), set(), set()
     g.same, g.seen_same = one_sounds(), {}
     g.held = []                  # (score margin, row, pack, rel): gated by CLAP alone (the floor)
     g.phrases_on = PHRASES_CATEGORY in CATEGORIES
@@ -833,7 +835,7 @@ def _kept_out(g: _Gate, r, category) -> bool:
 
 
 def _out_by_rating_or_reservation(g: _Gate, r) -> bool:
-    """Leaves out a 1 (or its copy, or its set's refill), a file rated Misfiled here, a
+    """Leaves out a 1 (or its copy), a file rated Misfiled here, a
     file whose name reserves it to another category, and a phrase outside PHRASES (or a
     non-phrase in it)."""
     category, pins, stats, misfiled, reach = g.category, g.pins, g.stats, g.misfiled, g.reach
@@ -842,17 +844,11 @@ def _out_by_rating_or_reservation(g: _Gate, r) -> bool:
         stats["dropped"] = stats.get("dropped", 0) + 1
         _out(r, "rated_drop")
         return True                      # a 1: out of every category
-    _dsrc = reach.dropped(r.path, r.file_hash, r.duration_s) if pins.get(r.path) != category else None
+    _dsrc = reach.dropped(r.path, r.file_hash, r.duration_s) if r.path not in g.rated else None
     if _dsrc:
         stats["dropped"] = stats.get("dropped", 0) + 1
         _out(r, "rated_drop", os.path.basename(_dsrc))
-        return True                      # a copy or edition of a 1, or in a set-wide 1's set
-    if g.prev_here and r.path not in g.prev_here and pins.get(r.path) != category:
-        _dsrc = reach.refill_of(r.path, category)
-        if _dsrc:
-            stats["drop_set_refills"] = stats.get("drop_set_refills", 0) + 1
-            _out(r, "drop_set_refill", os.path.basename(_dsrc))
-            return True                  # would refill a dropped note's slot from its own set
+        return True                      # a copy of a 1, or in a set-wide 1's set
     _at = g.filed.get(r.path)
     if category and _at not in (None, category):
         _out_prev(r, "homed_elsewhere", _at)
@@ -1026,7 +1022,7 @@ def _kit_file_too_long(g: _Gate, r, rel, pack, cap, rest) -> None:
         return
     p = copy.copy(g)
     p.stats, p.why, p.gate_scores, p.lift_cap = dict(g.stats), None, {}, True
-    p.rec, p.held, p.kit_long, p.unpicked = [], list(g.held or ()), [], []
+    p.rec, p.held, p.kit_long = [], list(g.held or ()), []
     p.seen_hash, p.seen_ck, p.fm, p.seen_same = _Seen(g.seen_hash), set(g.seen_ck), set(g.fm), dict(g.seen_same or {})
     if rest(p, r, rel, pack):
         return
@@ -1313,7 +1309,7 @@ def _not_to_pick(g: _Gate, r) -> bool:
 
 
 def _low_and_new(g: _Gate, r) -> bool:
-    """Whether you rated r 2 (or a file it's a copy or edition of) and the last build didn't have it: it never comes in new."""
+    """Whether you rated r 2 (or a file it's a copy of) and the last build didn't have it: it never comes in new."""
     return bool(g.lean) and r.path not in (g.pins or {}) and r.path not in g.prev_here and g.lean(r.path, r.file_hash, r.duration_s) == -1
 
 
@@ -1325,8 +1321,6 @@ def _copy_of_seen(g: _Gate, r, pack) -> bool:
     stats, seen_hash, seen_ck = g.stats, g.seen_hash, g.seen_ck
     if _not_to_pick(g, r):              # (past every gate: it would have joined the pool here)
         stats["never_pick"] = stats.get("never_pick", 0) + 1
-        if r.file_hash not in seen_hash and _content_key(pack, r.filename, r.duration_s) not in seen_ck:
-            g.unpicked.append(dict(path=r.path, fhash=r.file_hash, dur=r.duration_s))
         g.out(r, "never_pick")
         return True
     if _low_and_new(g, r):
@@ -1380,17 +1374,11 @@ def _settle_pool(g: _Gate) -> None:
     heard, kept = leans(), agreed()
     for d in rec:
         d["lean"] = lean(d["path"], d.get("fhash"), d.get("dur")) if lean else None
-        d["heard"] = d["path"] in heard             # (rated itself: a rating reaches a file's editions too)
+        d["heard"] = d["path"] in heard             # (rated itself: stars reach its copies too)
         d["agreed"] = d["path"] in kept
         d["incumbent"] = d["path"] in _prev_fam
-        d["low"] = d["lean"] == -1                  # (not by another key of its patch, below)
+        d["low"] = d["lean"] == -1
         d["prev_family"] = _prev_fam.get(d["path"])
-    for d in g.unpicked or ():        # (a file on your list of those not to pick still says what you like)
-        d["lean"] = lean(d["path"], d["fhash"], d["dur"]) if lean else None
-    of_patch = _patch_leans(rec + (g.unpicked or []), category)
-    for d in rec:
-        # (a sound you hold is marked down by a rating of its own, not by one of another key of its patch)
-        d["lean"] = d["lean"] or (None if d["agreed"] else of_patch.get(d["path"]))
 
 
 def _cap_pool(g: _Gate) -> None:

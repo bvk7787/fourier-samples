@@ -125,7 +125,7 @@ def test_undo_says_what_counts_now(env):
     for args in (("misfiled", "--to", "CLAPS"), ("hold",), ("4",)):
         assert _cli("rate", "Tone Kick 01", *args).exit_code == 0
     out = _cli("rate", "Tone Kick 01", "undo").output
-    assert "Was: 4 in KICKS, held. Now: moved from KICKS to CLAPS, held." in out and "Run it again" not in out
+    assert "Was: 4 in CLAPS, moved from KICKS to CLAPS, held. Now: moved from KICKS to CLAPS, held." in out and "Run it again" not in out
     out = _cli("rate", "Tone Kick 01", "undo").output
     assert "Now: moved from KICKS to CLAPS." in out and "Run it again to take back the move from KICKS to CLAPS." in out
     r = _cli("rate", "Tone Kick", "undo")                       # (two sounds, one of them answered)

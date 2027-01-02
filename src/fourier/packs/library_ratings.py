@@ -163,7 +163,6 @@ def aim(target, rating, move_to):
     if rating == "misfiled":
         raise ValueError("it isn't in the master, so it isn't misfiled: rate it 4 --to CATEGORY, or 1")
     if rating != "4":
-        # (no category: it left no slot in one, so its set's other notes aren't refills of it)
         return dict(target, category=None), move_to
     cat = _category_named(move_to) if move_to else target.get("category")
     if move_to and cat is None:

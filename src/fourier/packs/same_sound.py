@@ -61,18 +61,21 @@ def _find(paths) -> dict:
 
 def one_sound(store, picked=None) -> dict:
     """These ratings (ratings.load_store) with every answer on a file of a sound counting as if you had given it on the
-    sound's pick: the last stars stand. They never move a pick: they rate it where it sits. A 4 is on the pick (or its own
+    sound's pick: the last stars stand, and so does the last word on where it belongs. Stars never move a pick: they rate it where it sits. A 4 is on the pick (or its own
     file where there's none), and a 3, a 2 or a 1 on every file of the sound. A Misfiled that names a category moves the
-    pick, and keeps a 3 or a 2 beside it. One out of another category than the pick's says that file doesn't belong there, and nothing of the pick.
+    pick, and the stars go with it. One out of another category than the pick's says that file doesn't belong there, and nothing of the pick.
 
     The picks are the latest archived build's, or these (picked: the files of a master, for verify); one that build didn't
-    have is where its last stars put it. A category the sound was moved out of (moved_out, which only the answer log has) is
-    closed to all its files, until a later answer puts one back there.
+    have is where its last stars put it, on a file outside the mirror folders if one holds the sound. A category the sound was moved out
+    of (moved_out, which only the answer log has) is closed to all its files, until a later move or filing puts one back there.
 
     "right" is where you said the sound is filed right, on all its files, until a later answer moves it or shuts that
     category. Its stars count there. "held" is on all its files too."""
+    from ..places import library_rel
     from .curate.sticky import _previous_places
+    from .curate_config import MIRROR_ROOT_RE
     from .ratings import _by_line
+    mirror = lambda p: bool(MIRROR_ROOT_RE.search(library_rel(p)))         # noqa: E731
     R, X, M, F, H = (dict(store.get(k) or {}) for k in ("ratings", "misfiled", "moved_out", "right", "held"))
     done: set = set()
     for path in sorted(same := copies({*R, *X, *M, *F, *H})):
@@ -88,9 +91,9 @@ def one_sound(store, picked=None) -> dict:
             if any(e["n"] > stays["n"] and e.get("target") for e in wrong.values()) \
                     or any(g["n"] > stays["n"] and at_home in g["categories"] for g in gone.values()):
                 stays = None
-            else:                       # (what moved it before, or shut that category, no longer counts, nor what that replaced)
+            else:                       # (what moved it before, or shut that category, no longer counts)
                 over = max((e["n"] for e in wrong.values() if e.get("target") not in (None, at_home) or e["category"] == at_home), default=0)
-                said, wrong = ({p: e for p, e in S.items() if e["n"] > over} for S in (said, wrong))
+                wrong = {p: e for p, e in wrong.items() if e["n"] > over}
                 F.update(dict.fromkeys(files, stays))
         at = _by_line([*said.values(), *wrong.values()])
         last = lambda S: max(S, key=lambda p: (at(S[p]), p), default=None)     # noqa: E731, B023
@@ -99,23 +102,27 @@ def one_sound(store, picked=None) -> dict:
         pick = min((p for p in files if p in (sits if picked is None else picked)), key=lambda p: (sits.get(p) != stars, p), default=None)
         home = stays["category"] if stays else sits.get(pick) or stars or (wrong[last(wrong)]["category"] if wrong else None)
         if gone:
-            into = [(home, e.get("n") or 0) for e in said.values()] + [(e.get("target"), e.get("n") or 0) for e in wrong.values()]
+            into = [(e.get("target"), e.get("n") or 0) for e in wrong.values()]
             into += [(stays["category"], stays["n"])] if stays else []
             if shut := {c for g in gone.values() for c in g["categories"] if not any(c == to and n > g["n"] for to, n in into)}:
                 M.update(dict.fromkeys(files, {"categories": sorted(shut), "hash": None}))
+        seat = lambda p: p if not mirror(p) else next((q for q in files if not mirror(q)), p)        # noqa: E731, B023
         # (a file's own, out of another category than the pick's, says nothing of the pick)
         X.update({p: e for p, e in wrong.items() if not e.get("target") and e["category"] != home})
         moved = last({p: e for p, e in wrong.items() if p not in X})
-        if moved and rated:             # (the later answer stands, but a 3 or a 2 in another category doesn't say the sound isn't moved)
-            since = [e["stars"] for e in said.values() if at(e) >= at(wrong[moved])]
-            if not since:
-                rated = None
-            elif {4, 1} & {*since} or wrong[moved]["category"] == home:
-                moved = None
         if moved:
-            X.update({pick or moved: wrong[moved]} if wrong[moved].get("target") else dict.fromkeys(files, wrong[moved]))
+            e = {k: v for k, v in wrong[moved].items() if k != "target"}
+            if (to := last({p: w for p, w in wrong.items() if w.get("target")})) and any(
+                    w["category"] == wrong[to]["target"] and at(w) > at(wrong[to]) for w in wrong.values()):
+                to = None               # (you moved it there, and it's no such sound either)
+            if e["category"] == home:
+                X.update(dict.fromkeys(files, e))
+            # (no such sound where it sits: the stars count where you gave them, if that's another category)
+            home = wrong[to]["target"] if to else stars if stars != e["category"] else None
+            if to:
+                X[pick or seat(moved)] = {**e, "target": home}
         if rated:
             e = {**said[rated], "category": home}
-            R.update(dict.fromkeys([pick or rated] if e["stars"] == 4 else files, e))
+            R.update(dict.fromkeys([pick or seat(rated)] if e["stars"] == 4 else files, e))
     R.update({p: {**R[p], "category": e["category"]} for p, e in F.items() if p in R})
     return {**store, "ratings": R, "misfiled": X, "moved_out": M, "right": F, "held": H}

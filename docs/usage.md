@@ -438,7 +438,7 @@ Rate a file from 4 to 1 and every later build follows:
 | **2** | nothing special | it never comes in new, and leaves when something good can replace it |
 | **1** | wrong or broken | it's out |
 
-The number is all that counts: a 4 is a 4 wherever you gave it. A **Misfiled** moves to the category you name. A 3
+The number is all that counts: a 4 is a 4 wherever you gave it. A **Misfiled** moves to the category you name, with its stars. A 3
 doesn't pass a quality check or change a category. Once you've rated about 60 drum
 loops, some liked and some not, the tempos, packs and makers you like get more of the room.
 
@@ -455,8 +455,8 @@ fourier review rate "Kick 01" undo                       # take back the last an
 fourier review log                                       # take in new answers, and say which can't be used
 ```
 
-A name that fits several sounds lists them and writes nothing. An answer covers the file's byte copies and editions
-(a `.wav` and its `.aif`, a pack shipped twice) and follows the file by content through a renamed folder. A 1 covers
+A name that fits several sounds lists them and writes nothing. An answer covers the file's exact copies and the same recording in another format
+(a `.wav` and its `.aif`, a pack shipped twice), not another version of it, and follows the file by content through a renamed folder. A 1 covers
 one note of a multisample set. A file the master doesn't hold can be rated 4 to 1 too, once it's scanned
 (`fourier tools scan`): a 4 joins the next build in the category the last one filed it under, or the one `--to` names,
 and a 1 stays out. One `undo` takes back one thing you said, a hold

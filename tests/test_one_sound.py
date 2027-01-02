@@ -169,7 +169,6 @@ def test_one_and_each_and_versions_hold_for_every_name(monkeypatch):
     monkeypatch.setattr(patches, "_NAMING", [(re.compile(rx, re.I), k) for rx, k in (("Vqx/One", "one"), ("Vqx/Each", "each"), ("Dirty", "versions"))])
     for names in (("Zorbl C3", "Zorbl C4", "Zorbl D3"), ("Zorbl C3 01", "Zorbl D3 02")):
         assert {p for p, _ in of(*names, folder="Vqx/One")} == {"Vqx/One :: zorbl"}
-    assert patches.keyed("Vqx/One/Zorbl 01.wav", (None, None)) and not patches.keyed("Vqx/Plim/Zorbl 01.wav", (None, None))
     assert len({p for p, _ in of("Qzv-60-127", "Qzv-61-127", folder="Vqx/Each")}) == 2
     a, b = "/lib/SampleLibrary/Vqx/Zorbl/Plim 87.wav", "/lib/SampleLibrary/Vqx/Zorbl/Plim 87 Dirty.wav"
     far = np.eye(2, dtype="float32")

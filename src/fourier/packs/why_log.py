@@ -87,7 +87,6 @@ FILTER_WORDS = {
     "same_patch": "other keys or takes of a patch {cat} has",
     "pack_most": "past the most files its pack may give {cat} (PACK_MOST)",
     "part_full": "past the most {cat} takes of their kind",
-    "patch_dropped": "other keys of a patch you rated 1",
     "static": "sounds that sit still, past {cat}'s room for them",
     "sibling_capped": "over a multisample set's cap in a folder",
     "kit_unseated": "MPC program kit files with no folder in {cat} to ride in (or a full one)",
@@ -444,8 +443,6 @@ def describe(reason: str, detail, doc: dict, name_of=lambda sid: str(sid), place
         return f"{cat} takes {detail} of its kind at most (`parts`), and has them"
     if reason == "pack_most":
         return f"its pack may give {cat} {detail} files at most (PACK_MOST), and others of it came first"
-    if reason == "patch_dropped":
-        return "another key of a patch you rated 1"
     if reason == "static":
         return f"it sits still (its level and brightness hardly move), and {cat} takes the ones that move first"
     if reason == "long_wavetable":
@@ -462,7 +459,8 @@ def describe(reason: str, detail, doc: dict, name_of=lambda sid: str(sid), place
     if reason == "rated_drop":
         return "you rated it 1: out of every category"
     if reason == "rated_low":
-        return "you rated it (or a copy or edition of it) 2: it never comes in new, and leaves when something good can replace it"
+        from .ratings import EFFECT
+        return f"you rated it (or a copy of it) 2: {EFFECT[2]}"
     if reason == "rated_misfiled":
         if detail == "@auto":
             return f"Fourier's misfile detector flagged it: out of {cat} (no rating of yours)"

@@ -645,8 +645,7 @@ def _shortlist(ids, want, rec):
 
 def _stable_pick(idxs, want, rec, P, stable=True):
     """`want` files of idxs by _spread_keep, nudged toward corroborated, higher-quality and
-    favored sources; the previous build's files ("incumbent") first when `stable`. The files you
-    rated 3 come before those, and the ones you rated 2 only fill what the others leave
+    favored sources; the previous build's files ("incumbent") first when `stable`. The ones you rated 2 only keep what the others leave
     (_by_rating). Where your ratings give chances, the unrated ones come off a _shortlist."""
     pool = [i for i in idxs if rec[i]["clip"] == 0] or list(idxs)
     if want <= 0:

@@ -232,7 +232,12 @@ def test_a_file_an_older_fourier_worked_out_reads_the_same(h):
         assert R.pinned() == {"keep": "KICKS", "wrong": "TOMS"} and R.leans() == {"good": 1, "fine": -1} and set(R.ones()) == {"drop"} and R.misfiled_map() == {"wrong": "KICKS"}
     assert [e.get("notes") for e in got["ratings"].values()] == ["warm", None, "warm", "warm"]      # (a note on either entry is the sound's)
     save_store({"ratings": {"a": {"misfiled": True, **wrong}}, "taught": {"a": {"stars": 2, "category": "FX"}}})       # (both stood)
-    assert R.leans() == {"a": -1} and R.pinned() == {"a": "TOMS"}
+    assert R.leans() == {"a": -1} and not R.pinned() and R.filed() == {"a": "TOMS"}       # (a 2, where you moved it)
+    for first, then, stars in ((4, 2, 2), (2, 4, 4), (1, 3, 3)):                              # the later stars, in whichever part
+        e = lambda n, day: {"stars": n, "category": "KICKS", "rated_at": f"2026-01-0{day}T00:00:00+00:00"}         # noqa: E731
+        for a, b in ((e(first, 1), e(then, 2)), (e(then, 2), e(first, 1))):
+            save_store({"ratings": {"a": a}, "taught": {"a": b}})
+            assert R.load_store()["ratings"]["a"]["stars"] == stars
 
 
 def test_a_4_whose_file_changed_stays_and_is_named(h):
@@ -334,7 +339,7 @@ def test_a_sound_asked_again_is_kept_and_changes_nothing(h):
     os.rename(h.lib / "a", h.lib / "a2")                            # a rated file that moved is still followed by its rating
     h.scan("a2")
     s = h.store()
-    assert list(s["ratings"]) == [str(h.lib / "a2"), b] and list(s["misfiled"]) == [c]
+    assert list(s["ratings"]) == [str(h.lib / "a2"), b, c] and list(s["misfiled"]) == [c]
 
 
 def test_a_contest_learns_nothing_from_a_sound_asked_again(h, monkeypatch):
@@ -414,24 +419,25 @@ def _truth(events, sound):
 
     def last(act):
         return max((i for i, e in enumerate(E) if e["act"] == act), default=-1)
-    out = {}
+    out, shut = {}, set()
     for e in E:
         act, c = e["act"], e["category"]
         if act == "rate":
-            if e["stars"] in (1, 4) or out.get("misfiled") == c:
-                out.pop("misfiled", None)
-            out["ratings"] = (e["stars"], c)
+            out["ratings"] = (e["stars"], None if c in shut else c)
         elif act == "misfiled":
-            out.pop("ratings", None)
+            if out.get("ratings", ("", ""))[1] == c:
+                out["ratings"] = (out["ratings"][0], None)              # (the stars stay, and that they're this kind doesn't)
             if out.get("right") == c:
                 del out["right"]
             out["misfiled"] = c
+            shut.add(c)
         elif act == "right":
             if out.get("misfiled") == c:
                 del out["misfiled"]
             out["right"] = c
+            shut.discard(c)
         elif act == "clear":
-            out = {}
+            out, shut = {}, set()
     if last("hold") > last("release"):
         out["held"] = True
     return out
@@ -647,7 +653,7 @@ def test_the_later_answer_counts_when_a_copy_goes(h):
     assert list(h.store()["ratings"]) == [b] and list(h.store()["misfiled"]) == [a]
     os.remove(a)
     s = h.store()
-    assert list(s["misfiled"]) == [b] and not s["ratings"]
+    assert list(s["misfiled"]) == [b] and (s["ratings"][b]["stars"], s["ratings"][b]["category"]) == (4, None)
 
 
 def test_a_changed_keep_stays_beside_a_filed_right_until_you_rate_it(h):
@@ -778,17 +784,55 @@ def test_threads_of_one_app_lose_nothing(h):
 
 
 @pytest.mark.parametrize("first, then, says", [
-    (("4", "HATS", None), ("1", "SNARES", "kick"), "misfiled"), (("1", "HATS", None), ("4", "HATS", "kick"), "misfiled"),
-    (("4", "HATS", "kick"), ("1", "SNARES", None), 1), (("1", "HATS", "kick"), ("4", "SNARES", None), 4),
+    (("4", "HATS", None), ("1", "SNARES", "kick"), "then"), (("1", "HATS", None), ("4", "HATS", "kick"), "then"),
+    (("4", "HATS", "kick"), ("1", "SNARES", None), "first"), (("1", "HATS", "kick"), ("4", "SNARES", None), "first"),
     (("4", "HATS", None), ("3", "SNARES", None), 3), (("1", "HATS", None), ("2", "SNARES", None), 2),
-    (("3", "HATS", "kick"), ("3", "HATS", None), 3), (("3", "HATS", "kick"), ("3", "SNARES", None), "both"), (("4", "HATS", None), ("1", "SNARES", None), 1)])
+    (("3", "HATS", "kick"), ("3", "HATS", None), "first"), (("3", "HATS", "kick"), ("3", "SNARES", None), "first"), (("4", "HATS", None), ("1", "SNARES", None), 1)])
 def test_the_latest_answer_counts_whichever_list_or_category(h, first, then, says):
     a = h.wav("a", 1)
     h.app(*[(str(i), "a", stars, {"list": str(i), "shown": shown, "kind": kind}) for i, (stars, shown, kind) in enumerate((first, then))])
     A.take_in()
     s = h.store()
-    assert (s["ratings"].get(a) or {}).get("stars") == {"both": 3, "misfiled": None}.get(says, says)
-    assert (s["misfiled"].get(a) or {}).get("category") == (None if isinstance(says, int) else (then if says == "misfiled" else first)[1])
+    assert s["ratings"][a]["stars"] == int(then[0])                          # (says: the answer whose Misfiled stands, or none does)
+    assert (s["misfiled"].get(a) or {}).get("category") == (None if isinstance(says, int) else dict(first=first, then=then)[says][1])
+
+
+@pytest.mark.acceptance("A33")
+@pytest.mark.parametrize("stars", ["4", "3", "2", "1"])
+@pytest.mark.parametrize("kind, place", [("snare", "SNARES"), ("rim", "SNARES"), ("something else", None)])
+def test_stars_given_with_another_kind_are_a_score_and_a_place(h, stars, kind, place):
+    """The score counts where the kind belongs, and the sound is out of the category you heard it in. A kind no category has names no place."""
+    a = h.wav("a", 1)
+    h.app(("1", "a", stars, {"shown": "HATS", "kind": kind, "note": "woody"}))
+    A.take_in()
+    s = h.store()
+    assert (s["ratings"][a]["stars"], s["ratings"][a]["category"], s["ratings"][a]["notes"]) == (int(stars), place, "woody")
+    assert R.misfiled_map() == {a: "HATS"} and R.moved_out()[a] == {"HATS"} and R.filed() == ({a: place} if place else {})
+    assert R.pinned() == ({a: place} if stars == "4" else {}) and (set(R.ones()), R.leans().get(a)) == ({a} if stars == "1" else set(), {"3": 1, "2": -1}.get(stars))
+    assert list(R.fours()) == ([a] if stars == "4" else []) and R.stars_by_source() == {a: (int(stars), place)}
+    h.say("misfiled", a, {"category": "SNARES", "target": "FX"})        # (where it goes: the last word wins, and the score stays)
+    h.store()
+    assert R.pinned() == ({a: "FX"} if stars in "43" else {}) and R.stars_by_source()[a] == (int(stars), "FX")
+    h.app(("2", "a", None, {"undoes": "1"}))
+    A.take_in()
+    assert not h.store()["ratings"]
+
+
+@pytest.mark.acceptance("A33")
+def test_a_sound_you_moved_and_rated_2_is_a_2_there(h):
+    """The move says where, and the stars say whether, in either order."""
+    a = h.wav("a", 1)
+    h.say("misfiled", a, {"category": "HATS", "target": "SNARES"})
+    h.store()
+    assert R.pinned() == {a: "SNARES"}
+    two = h.say("rate", a, {"stars": 2, "category": "SNARES"})
+    h.store()
+    assert not R.pinned() and R.filed() == {a: "SNARES"} and R.leans() == {a: -1} and R.misfiled_map() == {a: "HATS"}
+    h.say("undo", undoes=two["id"])
+    h.say("rate", a, {"stars": 2, "category": "SNARES"})
+    h.say("misfiled", a, {"category": "SNARES", "target": "FX"})
+    h.store()
+    assert not R.pinned() and R.filed() == {a: "FX"} and R.leans() == {a: -1}
 
 
 def test_a_restore_names_every_answer_it_cant_bring_back(h):
@@ -959,16 +1003,18 @@ def test_the_detectors_guesses_have_a_file_of_their_own(h):
 
 @pytest.mark.parametrize("later", [[("rate", 4)], [("rate", 4), ("rate", 3)], [("rate", 1), ("rate", 3)], [("misfiled", None), ("rate", 2)]])
 def test_a_sound_you_moved_stays_out_whatever_you_say_of_it_elsewhere(h, later):
-    from fourier.packs.curate.reach import _misfiled_index
     a = h.wav("a", 1)
     h.say("misfiled", a, {"category": "SNARES"})
     for act, stars in later:
         h.say(act, a, {"category": "HATS", **({"stars": stars} if stars else {})})
     copy = h.wav("copy", 1)
     h.store()
-    out = lambda p, hash=None: "SNARES" in _misfiled_index(R.misfiled_map()).categories(p, file_hash=hash)
+    out = lambda p, hash=None: any("SNARES" in R.moved_out().get(k, ()) for k in (p, hash))        # noqa: E731
     assert out(a) and out(copy, A.sha(open(a, "rb").read())[:16]) and not out(h.wav("else", 9))
-    h.say("rate", a, {"category": "SNARES", "stars": 3})                                   # an answer there takes it back
+    h.say("rate", a, {"category": "SNARES", "stars": 4})                                   # (stars say nothing of where it belongs)
+    h.store()
+    assert out(a) and out(copy, A.sha(open(a, "rb").read())[:16]) and "SNARES" not in R.pinned().values()
+    h.say("right", a, {"category": "SNARES"})                                              # this does
     h.store()
     assert not out(a) and not out(copy)
 
@@ -1028,7 +1074,7 @@ def test_a_retired_category_is_the_one_it_became(h):
     assert R.misfiled_map() == {a: "ACOUSTIC"}
     R.set_ratings(str(h.tmp / "master"), [(_t(a), "4", None)])
     assert R.moved_out().get(a) == {"ACOUSTIC"}
-    R.set_ratings(str(h.tmp / "master"), [(_t(a, "ACOUSTIC"), "3", None)])
+    R.say_of(a, "right", "ACOUSTIC")
     assert R.misfiled_map() == {} == R.moved_out()
 
 

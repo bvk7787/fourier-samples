@@ -229,10 +229,9 @@ def test_a_file_on_the_list_isnt_picked_and_keeps_its_home_and_its_say(monkeypat
     monkeypatch.setattr(ratings, "pinned", lambda s=None: {"/l/Vqx/Plim/1.wav": "KICKS"})
     assert picked({}) == {"/l/Vqx/Plim/1.wav", "/l/Vqx/Plim/3.wav"}                       # (a 4 still wins)
     assert not rules.barred_from(names[0])                                              # routing doesn't read the list: its home stays
-    # a 4 in another category is what keeps it out of this one, and a listed copy still says what you like
+    # a 4 in another category is what keeps it out of this one
     monkeypatch.setattr(ratings, "pinned", lambda s=None: {"/l/Vqx/Plim/1.wav": "SNARES"})
-    why, asked = {}, []
-    monkeypatch.setattr(gate, "_patch_leans", lambda rec, category: asked.extend(d["path"] for d in rec) or {})
+    why = {}
     gate._select_records(rows, CATEGORIES["KICKS"], emb, {0: 0, 1: 1, 2: 2}, category="KICKS", support={}, why=why,
                          homes={0: "SNARES", 1: "KICKS", 2: "KICKS"})
-    assert set(why["never_pick"]) == {1} and "/l/Vqx/Plim/2.wav" in asked
+    assert set(why["never_pick"]) == {1}

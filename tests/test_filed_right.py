@@ -85,7 +85,8 @@ def test_the_latest_filing_wins_whichever_copies_the_answers_are_on(lib):  # noq
             assert ratings.filed() == dict.fromkeys(files, "SNARES") and pins <= {"SNARES"}, (said, on)
             assert not files & {lib.paths[k] for k in lib.pool("PERC")}, (said, on)
         elif last == "misfiled>PERC" and said[-1] == last:
-            assert not ratings.filed() and pins == {"PERC"}, (said, on)
+            low = next((a for a in reversed(said) if a in "1234"), "4") in "12"         # (then it's filed there, with no place of its own)
+            assert set(ratings.filed().values()) == ({"PERC"} if low else set()) and pins == (set() if low else {"PERC"}), (said, on)
 
 
 def test_the_rules_keep_their_say_and_lose_the_sound(monkeypatch):

@@ -509,17 +509,16 @@ def _known(lib, tmp_path, monkeypatch):
     from helpers import save_store
     monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "home"))
     (tmp_path / "home").mkdir()
-    names = ("Rated", "Taught", "Held", "Barred", "Picked", "Other")
+    names = ("Rated", "Misfiled", "Held", "Never", "Picked", "Other")
     paths = {n: _hit(lib / "Acme" / "Hits" / f"Qzv {n}.wav", 300.0 + 40 * i, lead=0.0) for i, n in enumerate(names)}
     _scan(tmp_path, lib)
     _from_before()
     quick = _facts(tmp_path)[paths["Rated"].name]["quick"]
     save_store({"version": 1,
-                "ratings": {str(paths["Rated"]): {"stars": 4, "category": "CLAPS", "hash": quick}},
-                "taught": {str(paths["Taught"]): {"stars": 3, "category": "CLAPS"},
-                           "/gone/Qzv Lost.wav": {"stars": 2, "category": "CLAPS"}},
+                "ratings": {str(paths["Rated"]): {"stars": 4, "category": "CLAPS", "hash": quick}, "/gone/Qzv Lost.wav": {"stars": 2, "category": "CLAPS"}},
+                "misfiled": {str(paths["Misfiled"]): {"category": "CLAPS"}},
                 "held": {str(paths["Held"]): {"since": "2026-01-01"}}})
-    monkeypatch.setattr(curate_config, "NEVER_PICK", re.compile(r"^Acme/Hits/Qzv Barred\.wav$"))
+    monkeypatch.setattr(curate_config, "NEVER_PICK", re.compile(r"^Acme/Hits/Qzv Never\.wav$"))
     master = Path(places.master_dir())
     master.mkdir(parents=True)
     (master / "manifest.json").write_text(json.dumps({"categories": {"CLAPS": {"entries": [
@@ -528,7 +527,7 @@ def _known(lib, tmp_path, monkeypatch):
 
 
 def test_files_that_matter_are_read_in_full_by_the_next_scan(lib, tmp_path, monkeypatch):
-    """Rated, taught, held, barred and picked files get their full hash though nothing else starts
+    """Rated, misfiled, held, never-picked and picked files get their full hash though nothing else starts
     like them; the first 8 KB's hash stays, the analysis stays, and the scan after reads nothing."""
     paths = _known(lib, tmp_path, monkeypatch)
     before = _facts(tmp_path)

@@ -114,7 +114,7 @@ class Why:
     tempo: tuple | None = None                       # a loop's (bpm or None, source, measured, bars, beats)
     differ: list = field(default_factory=list)       # [(what, "174 (Sononym) / 87 (Fourier's own analysis)")]
     sources: dict = field(default_factory=dict)      # {what: source} the last build took (why log)
-    twin: tuple | None = None                        # (its byte-identical copy, where the master holds it)
+    twin: tuple | None = None                        # (a file with exactly its audio, where the master holds it)
     route: tuple | None = None                       # what routing recorded (why_log.route_of), or None
     home: str | None = None                          # the home routing gave it, or None
     routes: bool = True                              # the master's build recorded its routes
@@ -232,7 +232,7 @@ def explain_row(r, route=None, manifest=None, store_path=None, live=True, why_do
     (why_log.route_of), or None. live: Live's tags are in use (metadata/providers.live), which
     names the tag votes. why_docs: category -> the last build's why log (why_log). readings:
     the sample's readings by source (metadata/resolve.readings), whose disagreements are shown.
-    twin_of: row -> (name, place) of a byte-identical copy the master holds, or None.
+    twin_of: row -> (name, place) of a file with exactly its audio that the master holds, or None.
     routes: the master's build recorded routes (else a missing route is said as NO_ROUTES)."""
     from .curate_config import CATEGORIES
     from .ratings import load_store
@@ -287,6 +287,7 @@ def explain_row(r, route=None, manifest=None, store_path=None, live=True, why_do
         _left_out(w, r.id, [w.home] if w.home else sorted(set(cand) | own), why_docs, name_of, place_of)
     if not w.in_master and twin_of is not None and not any("byte-identical" in t for _c, t in w.left_out):
         w.twin = twin_of(r)
+        w.pending = None if w.twin else w.pending           # (a 4 whose audio is in as another file waits for nothing)
     elif why_docs is not None:
         from .why_log import gate_result, readmitted_result
         for cat, _o in w.in_master:
@@ -406,8 +407,8 @@ def _plain_reason(why: str) -> str:
 
 def _does(r) -> str:
     """What these stars do in every build."""
-    return {4: "it's in and stays", 3: "it stays if it's in, and wins when two sounds are close",
-            2: "it never comes in new, and leaves when something good can replace it", 1: "it's out"}[r["stars"]]
+    from .ratings import EFFECT
+    return EFFECT[r["stars"]]
 
 
 def headline(w: Why) -> str:
@@ -424,7 +425,7 @@ def headline(w: Why) -> str:
             if len(w.in_master) > 1 else ""
         return f"In {where}{more}" + (f": {reason}." if reason else ".")
     if w.twin:
-        return f"Not in the master: it's a byte-identical copy of {w.twin[0]}, which the master holds."
+        return f"Not in the master: its audio is in as {w.twin[0]}, at {w.twin[1]}."
     if (w.rating or {}).get("stars") == 1:
         return "Not in the master: you rated it 1."
     rule = w.route[0] if w.route else None
@@ -509,7 +510,7 @@ def format_why(w: Why) -> list[str]:
     for cat, g in w.gate:
         out.append(f"  {cat}: {g}")
     if w.twin and not w.in_master:
-        out.append(f"  a byte-identical copy of {w.twin[0]}, which the master holds ({w.twin[1]})")
+        out.append(f"  exactly the same audio as {w.twin[0]}, which the master holds ({w.twin[1]})")
     # a reason already given above (a 1, a mirror copy, an impulse response or
     # preview, a byte-identical copy, no home): no list of possible ones after it
     specific = w.twin or (w.rating or {}).get("stars") == 1 or (w.route and (
@@ -571,12 +572,14 @@ def explain(session, query, master_dir=None, store_path=None, limit=5):
         if not h or not placed:
             return None
         from sqlalchemy import text
+
+        from .same_sound import copies
         for sid, rel, path in session.execute(text(
                 "SELECT id, rel_path, path FROM samples WHERE file_hash = :h AND id != :i ORDER BY id"),
                 {"h": h, "i": int(r.id)}):
             if path in placed:
                 return library_rel(rel or path), placed[path]
-        return None
+        return next(((library_rel(p), placed[p]) for p in sorted(copies({r.path}).get(r.path, ())) if p in placed), None)
     try:
         from ..metadata.resolve import readings
         rd = {x.sample_id: x for x in readings(session, [r.id for r in rows])}

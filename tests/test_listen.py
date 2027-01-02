@@ -166,14 +166,6 @@ def test_the_previous_builds_key_of_a_patch_stays():
     assert names(g) == ["Zorbl Stab E3.wav"]
 
 
-def test_a_1_takes_the_patchs_other_keys(monkeypatch):
-    monkeypatch.setattr(motion, "moving", lambda paths, cat: set(paths))
-    files = [("Acme/Qzv/Glim Bass C2.wav", ("tone", "bass", SURE), {}), ("Acme/Qzv/Other Bass C2.wav", ("tone", "bass", SURE), {})]
-    g = gate("SUB", files, drops=["Acme/Qzv/Glim Bass D2.wav"])
-    L.listen(g)
-    assert names(g) == ["Other Bass C2.wav"] and g.why == {"patch_dropped": {0: None}}
-
-
 def test_basses_that_move_come_before_still_ones(monkeypatch):
     files = [(f"Acme/Qzv/Bass n{chr(97 + i)}x.wav", ("tone", "bass", SURE), {}) for i in range(12)]
     monkeypatch.setattr(motion, "moving", lambda paths, cat: set(sorted(paths)[:3]))
@@ -207,7 +199,7 @@ def test_a_vendor_or_pack_name_is_no_folder(monkeypatch):
 
 @pytest.mark.parametrize("reason,detail", [("sounds_like", "clap"), ("never_pick", None), ("less_sure", None), ("shakers_full", None), ("part_full", 10), ("pack_most", 10), ("one_drum", 3), ("folder_says", "bass"), ("same_patch", 3),
                                            ("a_loop", None), ("another_drum", None),
-                                           ("patch_dropped", None), ("static", None), ("never_here", None)])
+                                           ("static", None), ("never_here", None)])
 @pytest.mark.acceptance("A32")
 def test_every_reason_reads_as_a_sentence(reason, detail):
     assert reason in why_log.FILTER_WORDS
@@ -389,28 +381,6 @@ def test_the_treble_left_in_a_kick_and_a_file_that_stops_mid_sound(tmp_path, mon
     assert motion.with_another_drum([p["plain"], p["hat"], p["short"]]) == {p["hat"]}
 
 
-def test_the_folder_of_a_rated_file_is_read_once_and_alone(tmp_path, monkeypatch):
-    from fourier.db import session as S
-    from fourier.db.models import Sample
-    from fourier.packs.curate import reach
-    old = (S._engine, S._SessionLocal)
-    S._engine = S._SessionLocal = None
-    try:
-        S.init_db(tmp_path / "t.db")
-        paths = [f"/l/Acme/{f}/Blip {i}.wav" for f in ("Qzv_1", "Qzv_1/Sub", "QzvX1") for i in range(3)]
-        with S.session_scope() as s:
-            for i, p in enumerate(paths):
-                s.add(Sample(id=i + 1, path=p, rel_path=p[3:], filename=os.path.basename(p), duration_s=1.0))
-        assert reach._folder_mates({"/l/Acme/Qzv_1/Blip 1.wav"}) == set(paths[:3])
-        monkeypatch.setattr(reach, "_under_folder", lambda f: pytest.fail("read twice"))
-        assert reach._folder_mates({"/l/Acme/Qzv_1/Blip 2.wav"}) == set(paths[:3])
-    finally:
-        if S._engine is not None:
-            S._engine.dispose()
-        S._engine, S._SessionLocal = old
-        reach._MATES.clear()
-
-
 @pytest.mark.parametrize("attack", [0.002, 0.05, 0.1, 0.2, 0.5])
 def test_a_soft_attack_is_one_hit_and_gated_notes_are_many(tmp_path, attack):
     sr = 44100
@@ -465,36 +435,6 @@ def test_the_record_says_whether_sononym_calls_it_a_loop_first(classes, tags, fi
     r = SimpleNamespace(**{**{f: None for f in CANDIDATE_FIELDS}, **dict(id=1, filename="Zorbl 27.wav", rel_path="Acme/Qzv/Zorbl 27.wav",
                                                                          duration_s=2.0, classes=classes, ableton_tags=tags)})
     assert _mkrec(r, "Acme/Qzv", r.rel_path, "SYNTH", None, {1: 0}).get("loop_first") == first
-
-
-def test_a_2_counts_against_its_whole_patch(tmp_path, monkeypatch):
-    from fourier.packs import ratings as R
-    from fourier.packs.curate import reach
-    from fourier.packs.curate.reach import _patch_leans
-    monkeypatch.setattr(R, "leans", lambda s=None: {f"Acme/Qzv/{n}.wav": v for n, v in said.items()})
-    monkeypatch.setattr(R, "pinned", lambda s=None: {})
-
-    def against(category, *names):
-        rec = [dict(path=f"Acme/Qzv/{x}.wav", **own.get(x, {})) for x in names]
-        return [n for n in names if f"Acme/Qzv/{n}.wav" in _patch_leans(rec, category)]
-    own: dict = {}
-    said = {"60 Zorbl Lead C3": -1}
-    assert against("SYNTH", "60 Zorbl Lead C3_0001", "72 Zorbl Lead C4", "60 Glim Lead C3") == ["60 Zorbl Lead C3_0001", "72 Zorbl Lead C4"]
-    said["48 Zorbl Lead C2"] = 1                    # you also liked a key of it: no say
-    assert against("SYNTH", "60 Zorbl Lead C3_0001") == []
-    said = {"Warm Stab Cmaj": -1, "Kit C 04": -1, "Plonk 1": -1}
-    assert against("STABS", "Warm Stab Fmaj", "Kit C 05", "Plonk 2") == ["Warm Stab Fmaj"]      # numbers are other sounds
-    said = {"BD Zorbl C1": -1}
-    assert against("KICKS", "BD Zorbl D1") == [] and against("SUB", "BD Zorbl D1") == ["BD Zorbl D1"]
-    said = {"Zorbl Lead C3": -1}
-    own = {"Zorbl Lead C4": dict(lean=-1)}     # one with a rating of its own keeps it
-    assert against("SYNTH", "Zorbl Lead C4", "Zorbl Lead D4") == ["Zorbl Lead D4"]
-    own = {"Zorbl Lead C4": dict(lean=1)}     # a copy of it is rated 3: you like a key of this patch
-    assert against("SYNTH", "Zorbl Lead C4", "Zorbl Lead D4") == []
-    own, said = {}, {"Blip 24": -1}                 # part of a numbered series looks like keys, the whole folder doesn't
-    assert against("WAVES", "Blip 21", "Blip 33") == []
-    monkeypatch.setattr(reach, "_folder_mates", lambda paths: {f"Acme/Qzv/Blip {i:02d}.wav" for i in range(1, 41)})
-    assert against("BLIPS", "Blip 21", "Blip 33") == []
 
 
 def test_an_earlier_pick_just_past_a_mark_stays_and_a_new_one_doesnt():

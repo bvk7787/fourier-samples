@@ -47,6 +47,7 @@ class Master:
         self.pins = ratings.pinned(store_path, picked)
         self.pending = ratings.pending_pins(self.man.get("generated"), store_path, picked)
         self.fours = ratings.fours(store_path)
+        self.twos = ratings.twos(self.man.get("generated"), store_path)
         self.ones = ratings.ones(store_path)
         self.misfiled = ratings.misfiled_map(store_path)
         self.moved_out = ratings.moved_out(store_path)
@@ -184,7 +185,7 @@ def check_sets(m: Master):
 def check_ratings(m: Master):
     """No 1 (or a file with its audio: same_sound.py) and no Misfiled file in the category
     it was rated out of; every 4 in the category it was rated in, and every move in the one it names, itself or as the pick with its audio.
-    The 4s are counted from the ratings themselves too, so none is missed by what a build makes of them."""
+    The 4s are counted from the ratings themselves too, so none is missed by what a build makes of them, or by having no category."""
     dropped = {(m.rows or {}).get(p, (None,))[0] for p in m.ones} - {None}
     leak = [f"{c}/{e['out']}" for c, e in m.entries if e["src"] in m.ones
             or (not m.kept(c, e) and (m.rows or {}).get(e["src"], (None,))[0] in dropped)]
@@ -192,7 +193,7 @@ def check_ratings(m: Master):
     yield judged("no Misfiled file in the category it was rated out of",
                  [f"{c}/{e['out']}" for c, e in m.entries if (m.misfiled.get(e["src"]) == c or c in m.moved_out.get(e["src"], ())) and not m.kept(c, e)])
     held = {(e["src"], c) for c, e in m.entries}
-    lost = {p: c for p, c in m.pins.items() if (p, c) not in held}
+    lost = {p: c for p, c in m.pins.items() if c and (p, c) not in held}
     # (a 4 given since this build on a sound it left out waits for the next one)
     waiting = m.pending & set(lost)
     lost = {p: c for p, c in lost.items() if p not in waiting}
@@ -203,10 +204,14 @@ def check_ratings(m: Master):
     if m.pins:
         yield judged(f"every sound you gave a place is in its category ({len(m.pins) - len(waiting)})",
                      [(os.path.basename(p), c) for p, c in sorted(lost.items()) if p not in gone])
+    from ..builddiff import previous_build
     srcs = {e["src"] for _c, e in m.entries}
     missing = [p for p, files in m.fours.items() if not srcs & {p, *files} and not m.pending & {p, *files} and os.path.exists(p)]
     if m.fours:
         yield judged(f"every sound you rated 4 is in the master ({len(m.fours)})", [os.path.basename(p) for p in sorted(missing)])
+    if m.twos and (prev := previous_build(m.man)):
+        was = {e.get(k) for cd in prev["categories"].values() for e in cd.get("entries", ()) for k in ("src", "out_md5")} - {None}
+        yield judged("no sound rated 2 came in new", [f"{c}/{e['out']}" for c, e in m.entries if e["src"] in m.twos and not {e["src"], e.get("out_md5")} & was])
     if gone:
         yield Result(WARN, "sounds you gave a place whose source is gone (moved or deleted; `fourier review rate <name> undo` "
                            "removes the rating)", "; ".join(os.path.basename(p) for p in sorted(gone)))

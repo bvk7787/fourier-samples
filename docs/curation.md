@@ -262,10 +262,7 @@ pack you haven't rated yet.
   they are. `PATCH_NAMING`, a library rule, says what a pack's names mean where they
   don't follow the rest: `[regex on the path, kind]`, with `one` (a closing number is a take of one sound), `each`
   (every file is its own sound), `chords` (another kind of chord is another sound) or `versions` (a hit and
-  its processed versions are one sound, however far apart they sound). A 1 takes its whole patch out of SUB, SYNTH, PIANO and ACOUSTIC.
-  A 2 counts against its whole patch in every melodic category, FX and BLIPS
-  (`reach._patch_leans`), unless you also liked a file of it, and a file with a rating of its own keeps
-  that. In drums, loops and waves a number is another sound.
+  its processed versions are one sound, however far apart they sound).
 - **Basses and synths that move come first** (`motion.py`): 3 dB of level or 0.3 octaves of brightness
   between a file's first and last moments. Still ones fill the pool up to 1.6 budgets (`STILL_POOL`). The last build's
   picks stay whether they move or not.
@@ -364,7 +361,7 @@ new in one category takes a pick out of another, with one exception: where a new
 
 **Files with exactly the same samples are one sound** (`same_sound.py`), whatever their names, folders or headers. An answer on
 any of them counts as if you had given it on the pick: the last rating stands, a 1 takes the sound out, and after a
-Misfiled no copy comes back in that category. A later rating of a copy in another category opens it again. Stars never move a pick, even when you gave them on a copy in another category.
+Misfiled no copy comes back in that category until you move or file one there. Stars never move a pick, even when you gave them on a copy in another category.
 Only a Misfiled that names a category moves it; one out of a category the pick isn't in speaks of that copy alone. With no
 pick, a 4 brings in the file you rated. verify reads your ratings the same way.
 
@@ -376,7 +373,7 @@ gets a folder of its own only when no old one can take it.
 **A 3 wins a close call, and a 2 never comes in new.** Where a build has no other reason to choose between two files
 (the same tier of sureness, near-copies, a near-tie for a folder's place or for a pack's share of the loops, `LEAN_WEIGHT`),
 it takes a 3. A 2 that isn't in stays out, whatever room there is (`gate._low_and_new`). Like a 1, either covers
-its file's byte copies and editions (`reach._leans`). Every gate still applies to both.
+its file's copies and the same recording in another format, and nothing else (`reach._leans`). Every gate still applies to both.
 
 **Room follows your ratings** (`taste.py`), for the drum loops. Once 60 of them are rated
 (`MIN_RATED`), at least 15 of those 4 or 3 and 15 of them 2 or 1, builds learn from the ratings; with
@@ -637,15 +634,23 @@ without the digital silence at its end keeps that end silent, whatever the expor
 | Rating | Effect on the next build |
 |---|---|
 | 4 | in, and stays: pinned in the rated category, restored after caps, picked first; on a file outside the master, in its home or the category named |
-| 1 | out of every category, with its byte copies and editions |
+| 1 | out of every category, with its copies and the same recording in another format |
 | Misfiled | never back in that category, with its copies, editions and set; it re-homes to its next candidate |
 | Misfiled, for a category | also pinned in that category |
 | 3 | stays if it's in, and wins when two sounds are close ([3.4](#34-budgets-and-allocation)) |
-| 2 | never comes in new, with its byte copies and editions, and leaves when something good can replace it |
+| 2 | never comes in new, nor does a copy of it, and leaves when something good can replace it |
 | Filed right | no build puts it in another category, and no check of what kind of sound it is keeps it out of its own; its quality, length, notes or the room there still can |
 
 The stars alone say what happens, whoever wrote the answer, whenever and where: each sound has one entry, its last stars and the
 category you gave them in. An answer log or a ratings file from an older version reads the same way.
+Stars cover the sound you rated: its exact copies, and the same recording in another format. Another version of it, like one with
+"Dirty" at the end of its name, is a sound of its own, and so is another key of its patch or another note of its set.
+
+**Where a sound belongs is another thing than how you like it.** A move, a misfiled or filed right says where, the stars say in or out, and
+the last of each stands. Neither takes the other's place: stars you give a sound you moved count where you moved it, and a sound you moved
+and rated 2 is a 2 there, with no place of its own. Stars given with another kind of sound say both at once: a 4 and "a snare" on a hat is a
+4 in SNARES, and out of HATS. The category is the one whose kinds start with it (the log's `kinds` line). A kind no category has takes the
+sound out of the one you heard it in, and the stars count wherever it homes.
 
 A file outside the master is rated through `packs/library_ratings.py`: a byte copy of a file the
 master holds, or of a rated one, rates that file. Two 4s on one recording (two editions, or two
@@ -776,7 +781,8 @@ and measures the audio itself:
   ranges aside), and names and folders within the lengths the build recorded;
 - KITS copies of curated files, every kit with a kick, a snare and both hats;
 - no 1 and no Misfiled file where it was rated out, every 4 where it was rated, every move where you said, and every sound rated 4 in the master,
-  itself or as a file with the same audio (one given since the build waits for the next);
+  itself or as a file with the same audio, whatever else you said of it (one given since the build waits for the next), and no
+  sound rated 2 that the build before didn't have;
 - every copy or note the why logs left out left for one the master holds;
 - no peak over -1 dBFS, no DC, no file that cancels in mono (the drums at the drum limits), no
   click at a one-shot's edges or a loop's seam, no near-silent one-shot, every file within its

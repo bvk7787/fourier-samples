@@ -180,6 +180,19 @@ def test_a_2_stays_when_nothing_can_take_its_place(kicks):
     assert change(second, kicks.build(second)) == (set(), set())
 
 
+@pytest.mark.parametrize("budget", [90, 60])
+def test_a_fresh_pick_keeps_every_3(kicks, monkeypatch, budget):
+    """A folder of them too, where the new folders would share the places out."""
+    first = kicks.build()
+    big = Counter(folders(first).values()).most_common(1)[0][0]
+    threes = {s for s, f in folders(first).items() if f == big}
+    kicks.said = dict.fromkeys(threes, 3)
+    monkeypatch.setattr(sticky, "_liked", lambda: threes)
+    monkeypatch.setenv("FOURIER_REPICK", "KICKS")
+    second = kicks.build(first, budget)
+    assert threes <= set(folders(second)) and len(second) == budget
+
+
 def test_a_moved_library_folder_keeps_its_picks(kicks):
     first = kicks.build()
     was = [dict(e, src="/old" + e["src"]) for e in first]

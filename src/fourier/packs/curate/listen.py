@@ -47,7 +47,6 @@ _CHORDS = re.compile(r"(?<![sv]i)chords?|(?<![a-z])chrds?(?![a-z])", re.I)
 KEYS_REACH = 12             # semitones from a key an added category's `parts` ask for
 MOVING = ("SUB", "SYNTH")   # the ones that move come first
 PATCHES = {"SUB": 36, "SYNTH": 60, "STABS": 60, "PADS": 60, "PIANO": 60, "ACOUSTIC": 60}    # the key to take a patch at
-PATCH_RATED = ("SUB", "SYNTH", "PIANO", "ACOUSTIC")     # a 1 here is the patch's, whatever key you heard it at
 HIT_MAX_S = 0.6             # an FX file shorter than this is a hit
 SLACK = 0.1                 # how far past a mark a pick of the previous build may be, so that it stays when the
                             # library grows and what the ear learned shifts a little
@@ -420,11 +419,9 @@ def _right_kind(g, sounds, safe, out) -> None:
 
 def _one_a_patch(g, sounds, safe, out) -> None:
     category, middle = g.category, _patch_key(g)
-    dropped = {library_rel(p) for p in (g.reach.ones if g.reach else ())} if category in PATCH_RATED else set()
     rels = {sid: s.rel for sid, s in sounds.items()}
-    of = patches.table(set(rels.values()) | dropped, runs=category in RUNS,
+    of = patches.table(set(rels.values()), runs=category in RUNS,
                        organs=_ORGAN if category == "PIANO" else None)
-    bad = {of[r][0] for r in dropped if not of[r][0].endswith(patches.RUN)}
     groups = defaultdict(list)
     for d in g.rec:
         groups[of[rels[d["id"]]][0]].append(d)
@@ -445,9 +442,6 @@ def _one_a_patch(g, sounds, safe, out) -> None:
         ds = [d for d in ds if d["id"] not in out]
         kept = [d for d in ds if d["id"] in safe or _held(d)]
         if not ds:
-            continue
-        if patch in bad and not kept:
-            out.update({d["id"]: ("patch_dropped", None) for d in ds})
             continue
         whole = _PATCH_IS.get(category)
         if whole and not kept and not whole([sounds[d["id"]] for d in ds]):

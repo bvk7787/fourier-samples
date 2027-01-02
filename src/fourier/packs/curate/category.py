@@ -863,8 +863,8 @@ def _open(b: _Category, idxs) -> list:
 
 def _places_by_range(b: _Category) -> list:
     """Each folder's places when room follows your ratings: the tempo ranges divide their shares
-    (_share_room) among their folders, and hand on what those can't hold. New loops rated 2
-    get only the places the others leave empty."""
+    (_share_room) among their folders, and hand on what those can't hold. A loop rated 2
+    gets only a place the others leave empty."""
     rec, ceil, total = b.rec, b.ceil, sum(b.shares.values())
     all_ = [_open(b, c["idxs"]) for c in b.clusters]
     some = [[i for i in x if not _rating_rank(rec[i])] for x in all_]

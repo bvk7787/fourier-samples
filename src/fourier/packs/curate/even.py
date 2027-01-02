@@ -170,7 +170,7 @@ def _bands(category, recs, budget) -> list:
 def spread(category, recs, emb_n, order, budget, sounds=None) -> bool:
     """Marks the records a category should take, d["even"] their order, where there are more than it
     has places for (budget), and says whether it did. order: a fixed draw of a record. sounds: the
-    records to spread them over, else the same ones. Ones you rated 3 and the previous build's come
+    records to spread them over, else the same ones. The previous build's come
     first, then the surest (d["tier"], listen.py), each spread evenly."""
     sure = [d for d in recs if not d.get("unusual") and not d.get("clip")]
     if len(sure) <= budget:
