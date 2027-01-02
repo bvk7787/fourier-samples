@@ -66,11 +66,11 @@ class Home:
     def rate(self, i, stars, **more):
         return answers.add("rate", answers.Files().subject(self.path[i]), {"stars": stars, "category": self.cat[i]}, **more)
 
-    def answer(self, name, stars, by="you"):
-        """Answer a whole list. stars: {side: stars} or a function of the sound."""
+    def answer(self, name, stars, by="you", only=("in", "out", "random")):
+        """Answer a list, or only some sides of it. stars: {side: stars} or a function of the sound."""
         with answers._locked():
             answers._append([answers._line("rate", answers.Files().subject(x["path"]), {"stars": stars(x) if callable(stars) else stars[x["side"]], "category": x["category"], "does": "teach"}, list=name, by=by)
-                             for x in sorted(block(name), key=lambda x: x["side"])])
+                             for x in sorted(block(name), key=lambda x: x["side"]) if x["side"] in only])
 
 
 def block(name):
@@ -114,11 +114,11 @@ def test_a_contest_to_its_end(h):
         assert len(extra) == 6 and all("/benched " in x["path"] and x["path"] not in pools[x["category"]]["in"] for x in extra)
         seen += [x["path"] for x in sounds]
     assert len(set(seen)) == 120 and max(packs.values()) <= 3 and set(turns.values()) == {16}
-    with pytest.raises(ValueError, match="96 sounds of the last ones wait"):
+    with pytest.raises(ValueError, match="120 sounds of the last ones wait"):
         draw("stars")
     for k, stars in ((1, 3), (2, 4), (3, 4)):
         h.answer(f"stars-{k}", {"in": stars, "out": 3, "random": 1})
-    assert report("stars")[:3] == ("", 72, 24)              # (ahead by enough, but it's too early to say)
+    assert report("stars")[:3] == ("", 72, 30)              # (ahead by enough, but it's too early to say)
     h.answer("stars-4", {"in": 3, "out": 3, "random": 2})
     got = report("stars")
     assert (got.says, got.answers, got.waiting, got.lead, got.lows) == ("win", 96, 0, 0.5, [0, 0])
@@ -159,13 +159,13 @@ def test_a_finished_block_counts_as_it_stood(h):
     for z in block("stars-1"):                              # (the random ones last, as they may be)
         if z["side"] != "random" and z is not x and z["sound"] != x["sound"]:
             answers.add("rate", subject(z["path"]), {"stars": 3, "category": z["category"]}, list="stars-1")
-    stood = report("stars")
-    assert (stood.answers, stood.lead, stood.lows, stood.extras) == (24, pytest.approx(-1 / 12), [1, 0], 0)
+    assert report("stars")[:3] == ("", 0, 6)                # the random ones are still to hear
     answers.add("undo", undoes=answers.check()[-1]["id"])
     answers.add("undo", undoes=back["id"])
     h.answer("stars-1", {"in": 4, "out": 1, "random": 4})
     answers.add("misfiled", subject(y["path"]), {"category": y["category"]}, list="stars-1")
-    assert report("stars")[:7] == (*stood[:6], [*stood.stars[:2], 4]) and report("stars").extras == 6
+    got = report("stars")
+    assert (got.answers, got.lead, got.lows, got.stars[2], got.extras) == (24, pytest.approx(-1 / 12), [1, 0], 4, 6)
 
 
 def test_contests_with_names_alike(h):
@@ -182,7 +182,7 @@ def test_only_your_own_answers_count(h):
     start("stars", "taste/stars.1", CATS)
     draw("stars")
     h.answer("stars-1", {"in": 4, "out": 1, "random": 3}, by="agent")
-    assert report("stars")[:3] == ("", 0, 24)
+    assert report("stars")[:3] == ("", 0, 30)
     h.answer("stars-1", {"in": 3, "out": 3, "random": 3})
     h.answer("stars-1", {"in": 4, "out": 1, "random": 3}, by="agent")
     assert report("stars")[:4] == ("", 24, 0, 0)
@@ -279,6 +279,42 @@ def test_twelve_blocks_and_no_pack_in_more_than_three(h, monkeypatch):
         draw("stars")
 
 
+def test_no_verdict_before_the_random_sounds_are_heard(h):
+    h.ready()
+    start("stars", "taste/stars.1", CATS)
+    for _ in range(4):
+        h.answer(draw("stars")[0], {"in": 4, "out": 3, "random": 3}, only=("in", "out"))
+    assert report("stars")[:3] == ("", 0, 24)
+    with pytest.raises(ValueError, match="wait for your answer"):
+        draw("stars")
+    for k in (1, 2, 3, 4):
+        h.answer(f"stars-{k}", {"random": 2}, only=("random",))
+    assert report("stars").says == "win" and report("stars").stars[2] == 2 and report("stars").extras == 24
+
+
+def test_a_contest_whose_sounds_run_out_is_lost(h, monkeypatch):
+    """He rates most of its sounds elsewhere while it runs. Sounds that can't be read for now are no reason to lose."""
+    h.ready()
+    start("stars", "taste/stars.1", CATS)
+    n = iter(range(10_000))
+    for _ in range(4):
+        h.answer(draw("stars")[0], lambda x: 3 + (next(n) % 30 % 12 < (6 if x["side"] == "in" else 5)))
+    with monkeypatch.context() as m:
+        m.setattr(contest, "_copy_vectors", lambda paths: {})
+        with pytest.raises(Unreadable, match="144 of its sounds can't be read"):
+            draw("stars")
+    assert report("stars")[:3] == ("", 96, 0)
+    asked = {x["path"] for k in (1, 2, 3, 4) for x in block(f"stars-{k}")}
+    for i in [i for c in CATS for i in h.benched[c] if h.path[i] not in asked][5:]:
+        h.rate(i, 3, list="another")
+    with pytest.raises(ValueError, match="no block to draw: lose. The sounds left"):
+        draw("stars")
+    lost = report("stars")
+    assert lost[:3] == ("lose", 96, 0) and lost.lead > 0 and lost.extras == 24
+    with pytest.raises(ValueError, match="no block to draw: lose"):
+        draw("stars")
+
+
 def test_what_comes_in_is_no_copy_of_a_pick(h):
     score = {i: s for i, _c, s in h.scores}
     best = max((i for i in h.path if h.cat[i] == "HATS" and i not in h.benched["HATS"]), key=score.get)     # (one that won't go)
@@ -371,7 +407,7 @@ def test_the_rule():
     a, b = _from([4, 3, 3] * 48), _from([4, 3, 3, 3] * 36)              # ahead, never by enough
     assert [decide(a[:n], b[:n]) for n in (36, 48, 72, 132, 144)] == ["", "", "", "", "lose"]
     assert decide(three[:48] + four[:12], three[:60]) == "lose"         # a loss at a check is final
-    assert "from 96 answers on" in contest.RULE and "no win by 288" in contest.RULE and "6 random" in contest.RULE
+    assert "from 96 answers on" in contest.RULE and "no win by 288" in contest.RULE and "the sounds run out" in contest.RULE and "6 random" in contest.RULE
 
 
 def test_a_win_doesnt_rest_on_one_vendor():
