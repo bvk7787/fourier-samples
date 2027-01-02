@@ -75,7 +75,7 @@ def test_synthetic_build_matches_the_golden(tmp_path):
 
 @pytest.mark.slow
 def test_the_synthetic_library_scaled_builds_every_category(tmp_path):
-    """The scaled path end to end (synthetic_build.py --scale): the style's own budgets (about
+    """The scaled path end to end (synthetic_build.py --scale): the full budgets (about
     11,600 files) scaled to the 280-file library, so every category keeps what it has in one
     or two folders (a folder per tempo range for the loops), kits are made, and
     verify passes against the recorded budgets. The golden above builds with LIBRARY_SCALE off."""

@@ -495,13 +495,14 @@ and `fourier config explain <name>` says what one does (`--detail`: its default,
 where that's set). Any other
 rule name stops with one line naming it, and any other key is ignored with a warning.
 
-### The style
+### Your taste
 
-Fourier builds one style: breaks, jungle, drum and bass and acid first, house and techno after.
-Drum loops get the biggest budget, in 5-BPM folders from 85 to 180 BPM, then synths and basses.
-Trap, dubstep and future bass folders stay out of the drum loops. Melodic one-shots are tuned to
-C. Loops get up to 3 dB of limiting. Kicks, subs and near-mono files are made mono. Names are
-tidied, and every build makes `00_KITS`. None of that is a setting.
+Which sounds you like comes from your ratings. How much you want of each kind goes in a private overlay
+(below): `BUDGETS` and `BAND_SHARES`, and `DRUMLOOP_STYLES_OUT` for styles the drum loops leave out.
+
+The rest is how Fourier works, and no setting. Drum loops sit in 5-BPM folders from 85 to 180 BPM, and basses
+and synths that move come before ones that sit still. Melodic one-shots are tuned to C. Loops get up to 3 dB of limiting. Kicks, subs and near-mono files are made mono. Names are
+tidied, and every build makes `00_KITS`.
 
 ### Your packs
 

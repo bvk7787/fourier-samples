@@ -41,7 +41,8 @@ So Fourier went back to serving one setup well and saying so.
   trainer. Without Live, words in names stand in for its tags, and ratings work through
   `fourier review rate`.
 - **One style.** The six presets went. The code's defaults are the breakbeat and acid style the
-  maintainer plays, and `tempo` and `categories` adjust it.
+  maintainer plays, and `tempo` and `categories` adjust it. (In January 2027 the amounts
+  went back to an overlay: how much of each kind, and which styles the loops leave out.)
 - **Six settings.** `devices`, `categories`, `tempo`, `size`, `vendors` and `sources`, plus
   library rules in a private overlay for rules that name particular packs. Hundreds of other
   values are constants again: changing one is a commit with a test. `--set` went.

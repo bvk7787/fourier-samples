@@ -54,7 +54,7 @@ def test_drum_name_decides(tmp_path, monkeypatch):
 
 def test_the_votes_line_says_each_category_and_its_votes(tmp_path):
     w = W.explain_row(_row("/lib/SampleLibrary/V/P/Kick 1.wav"), KICK, store_path=str(tmp_path / "n.json"))
-    assert "    32. votes          KICKS 1" in W.format_why(w)
+    assert "    31. votes          KICKS 1" in W.format_why(w)
 
 
 def test_routes_are_read_a_file_at_a_time_and_only_for_the_build_that_made_the_master(tmp_path, monkeypatch):
@@ -143,14 +143,13 @@ def _route_positions(route):
 
 def test_routing_records_its_rules_in_route_steps_order(monkeypatch):
     """Every route route_rows records says its rules in ROUTE_STEPS' order, over rows of many
-    shapes: drum hits an acoustic or organ name would take, keys, transitions, scratches, stabs,
-    named reservations and Misfiled ratings."""
+    shapes: drum hits an acoustic or organ name would take, keys, transitions, scratches, stabs
+    and Misfiled ratings."""
     import random
     from fourier.demo import fake_embed_text
     from fourier.packs import ratings, rules
     from fourier.packs.curate import homes, prompts
     monkeypatch.setattr(prompts, "embed_text", fake_embed_text)
-    monkeypatch.setattr(rules, "NAME_RESERVED", [(("zorblword",), "SYNTH"), (("qzvkick",), "KICKS")])
     monkeypatch.setattr(rules, "NEVER_IN", {"PADS": r"[02468]\.wav"})         # a library's own rule: some pads are no PADS
     rng = random.Random(7)
     names = ["Kick", "Snare", "Tom", "Hat", "Violin", "Organ", "Piano", "Flute", "Riser", "Sweep",

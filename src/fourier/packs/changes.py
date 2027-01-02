@@ -100,8 +100,8 @@ class Said:
             return ("duplicate", f"{where_new[src]} had it too") if why == "dup_source" and where_new[src] in self.where_old.get(src, ()) else None
         if got and got[0] <= 2:
             return "disliked", f"you rated it {got[0]} ({got[2]})"
-        if why in ("never_pick", "rated_drop"):
-            return "disliked", ("a copy of one you rated 1" if why == "rated_drop" else "on your list of files not to pick (NEVER_PICK)")
+        if why == "rated_drop":
+            return "disliked", "a copy of one you rated 1"
         if why == "rated_misfiled" and left[1]:         # (a name, or "@auto" when a detection said so)
             return "misfiled", "a check of its sound found it the wrong kind here" if str(left[1]).startswith("@auto") \
                 else f"the same recording or patch as {left[1]}, which you called the wrong kind here"

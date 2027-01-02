@@ -50,10 +50,7 @@ def test_a_category_claims_by_path_tags_and_length(hums, monkeypatch):
     assert route_one(_hum(), monkeypatch)[1] != "HUMS"
 
 
-def test_a_reservation_beats_a_claim(hums, monkeypatch):
-    monkeypatch.setattr(rules, "NAME_RESERVED", [(("zorbl",), "SYNTH")])
-    assert route_one(_hum(), monkeypatch)[1] != "HUMS"
-    monkeypatch.setattr(rules, "NAME_RESERVED", [])
+def test_a_packs_home_beats_a_claim(hums, monkeypatch):
     monkeypatch.setitem(homes.PACK_HOME, "Acme", "PIANO")
     assert route_one(_hum(), monkeypatch)[1] != "HUMS"
     monkeypatch.delitem(homes.PACK_HOME, "Acme")

@@ -125,13 +125,6 @@ def test_a_patch_naming_that_cant_work_stops_at_the_config(value, says):
     assert settings._coerce("curate_config.PATCH_NAMING", [["zorbl", "one"]], []) == [["zorbl", "one"]]
 
 
-def test_a_name_reserved_for_a_category_goes_there_whatever_the_votes_say(monkeypatch):
-    r = why_row("/lib/SampleLibrary/Acme/Zorbl FM/Qzvword 04.wav", tags='["Pad"]')
-    assert route_one(r, monkeypatch)[1] == "PADS"
-    monkeypatch.setattr(rules, "NAME_RESERVED", [(("qzvword",), "SYNTH")])
-    assert route_one(r, monkeypatch)[1] == "SYNTH"
-
-
 # --- what a review of this found ----------------------------------------------------------------------
 
 def test_a_rule_that_bars_a_file_from_a_category_counts_at_the_gate_too(monkeypatch):
@@ -147,14 +140,6 @@ def test_a_barred_file_doesnt_take_its_twin_along():
     got = {1: "PADS", 2: "SYNTH"}
     homes._unify_twin_homes(got, {1: "h", 2: "h"}, second_best={1})
     assert got == {1: "SYNTH", 2: "SYNTH"}
-
-
-def test_a_reserved_name_needs_no_vote(monkeypatch):
-    monkeypatch.setattr(rules, "NAME_RESERVED", [(("qzvword",), "SYNTH")])
-    r = why_row("/lib/SampleLibrary/Acme/Zorbl FM/Qzvword 04.wav")
-    assert route_one(r, monkeypatch)[:2] == ("reserved", "SYNTH")
-    monkeypatch.setattr(rules, "NEVER_IN", {"SYNTH": "Zorbl FM/"})
-    assert route_one(r, monkeypatch)[:2] == ("reserved", None)
 
 
 def test_a_random_tag_is_no_note():
@@ -186,14 +171,6 @@ def test_a_harpsichord_is_no_chord_and_an_unknown_key_is_not_far():
     tune = {n: 40.0 + 4 * i for i, n in enumerate(names)}
     assert picked(names, tune=tune) == [names[5]]
     assert picked(["Zorbl E3", "Zorbl"], had="Zorbl") == ["Zorbl"]
-
-
-def test_a_reserved_name_with_a_drums_word_in_it_passes_the_gates_name_checks(monkeypatch):
-    from fourier.packs.curate import gate
-    monkeypatch.setattr(rules, "NAME_RESERVED", [(("qzvword",), "PERC")])
-    g = SimpleNamespace(misfiled=SimpleNamespace(categories=lambda *a, **k: set()))
-    r = why_row("/lib/SampleLibrary/Acme/Zorbl/Qzvword Kick 04.wav")
-    assert gate._kept_out(g, r, "KICKS") and not gate._kept_out(g, r, "PERC")
 
 
 def test_a_barred_drums_twin_keeps_its_own_home(monkeypatch):

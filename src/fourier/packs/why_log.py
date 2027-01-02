@@ -74,7 +74,6 @@ FILTER_WORDS = {
     "dup_source": "picked by another category too, which kept them",
     "over_budget": "over the budget",
     "never_here": "kept out of {cat} by your overlay (NEVER_IN)",
-    "never_pick": "on your list of files not to pick (NEVER_PICK)",
     "sounds_like": "sound like something other than {cat}",
     "shakers_full": "shakers and tambourines past their share",
     "round": "gave their places to better sounds in an improvement round",
@@ -417,8 +416,6 @@ def describe(reason: str, detail, doc: dict, name_of=lambda sid: str(sid), place
                 f"(one note per C across categories)")
     if reason == "round":
         return f"{name_of(detail[1])} took its place in an improvement round: {detail[0]}"
-    if reason == "never_pick":
-        return "it's on your library's own list of files not to pick (NEVER_PICK)"
     if reason == "never_here":
         return f"your library's own rule keeps it out of {cat} (NEVER_IN)"
     if reason == "sounds_like":

@@ -45,7 +45,7 @@ _LIBRARY_RULES = """
     ACOUSTIC_MALLET_PACKS CLASSIC_BREAK_PATH_RE CLASSIC_BREAK_PROMPTS CLASSIC_BREAK_RE
     DRUM_MACHINES_EXTRA FX_PROMPTS_EXTRA GENRE_WORDS_EXTRA INSTRUMENT_LABELS_EXTRA
     INSTRUMENT_PACKS INSTRUMENT_ROOTS INST_ROUTED_PACKS MACHINE_ALIASES MIRROR_ROOT_RE
-    NAMEABLE_EXTRA NAMEABLE_VENDORS NAME_BOILERPLATE NAME_RESERVED NEVER_IN
+    NAMEABLE_EXTRA NAMEABLE_VENDORS NAME_BOILERPLATE NEVER_IN
     ORCH_PACKS ORCH_PACK_EXCLUDE ORCH_PATH_RE ORCH_ROOTS PACK_SUFFIX_RE PERC_SOURCE_RE PIANO_PACKS
     SYNTH_EMULATION_PACKS UMBRELLA_VENDORS VOX_CHOIR_EXTRA WAVE_PATH_WORDS
 """
@@ -59,7 +59,6 @@ SETTABLE: dict[str, str] = {
     "curate_config.NEAR_COPY_COS": "library",
     "curate_config.NEAR_COPY_MACHINES_EXTRA": "library",
     "curate_config.DRIVEN_RE": "library",
-    "curate_config.NEVER_PICK": "library",
     "curate_config.BAND_SHARES": "library",
     "curate_config.LOOP_STYLES": "library",
     "curate_config.CLASSIC_BREAK_TEMPOS": "library",
@@ -67,6 +66,7 @@ SETTABLE: dict[str, str] = {
     "curate_config.PACK_MOST": "library",
     "curate_config.PATCH_NAMING": "library",
     "curate_config.SLOW_LOOP_SHARE": "library",
+    "curate_config.DRUMLOOP_STYLES_OUT": "library",
     "curate_config.UNUSUAL_SHARE": "library",
     "curate_config.BUDGETS": "library",
     "curate_config.LIBRARY_SCALE": "library",

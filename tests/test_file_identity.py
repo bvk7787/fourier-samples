@@ -497,19 +497,17 @@ def test_an_open_takes_no_write_lock(tmp_path):
         e.dispose()
 
 
-# --- the files you rated, hold, bar or have picked: read in full before anything starts like them ----
+# --- the files you rated, hold or have picked: read in full before anything starts like them ----
 
 def _known(lib, tmp_path, monkeypatch):
-    """A library scanned before schema 3, no two files alike at the start: five files that matter,
+    """A library scanned before schema 3, no two files alike at the start: four files that matter,
     each for its own reason, and one that doesn't."""
     import json
-    import re
 
-    from fourier.packs import curate_config
     from helpers import save_store
     monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "home"))
     (tmp_path / "home").mkdir()
-    names = ("Rated", "Taught", "Held", "Barred", "Picked", "Other")
+    names = ("Rated", "Taught", "Held", "Picked", "Other")
     paths = {n: _hit(lib / "Acme" / "Hits" / f"Qzv {n}.wav", 300.0 + 40 * i, lead=0.0) for i, n in enumerate(names)}
     _scan(tmp_path, lib)
     _from_before()
@@ -519,7 +517,6 @@ def _known(lib, tmp_path, monkeypatch):
                 "taught": {str(paths["Taught"]): {"stars": 3, "category": "CLAPS"},
                            "/gone/Qzv Lost.wav": {"stars": 2, "category": "CLAPS"}},
                 "held": {str(paths["Held"]): {"since": "2026-01-01"}}})
-    monkeypatch.setattr(curate_config, "NEVER_PICK", re.compile(r"^Acme/Hits/Qzv Barred\.wav$"))
     master = Path(places.master_dir())
     master.mkdir(parents=True)
     (master / "manifest.json").write_text(json.dumps({"categories": {"CLAPS": {"entries": [
@@ -528,7 +525,7 @@ def _known(lib, tmp_path, monkeypatch):
 
 
 def test_files_that_matter_are_read_in_full_by_the_next_scan(lib, tmp_path, monkeypatch):
-    """Rated, taught, held, barred and picked files get their full hash though nothing else starts
+    """Rated, taught, held and picked files get their full hash though nothing else starts
     like them; the first 8 KB's hash stays, the analysis stays, and the scan after reads nothing."""
     paths = _known(lib, tmp_path, monkeypatch)
     before = _facts(tmp_path)
@@ -536,7 +533,7 @@ def test_files_that_matter_are_read_in_full_by_the_next_scan(lib, tmp_path, monk
         _analyzed(f["id"])
     got = _scan(tmp_path, lib)
     after = _facts(tmp_path)
-    assert got.get("read_in_full") == 5 and not got.get("changed")
+    assert got.get("read_in_full") == 4 and not got.get("changed")
     for n, p in paths.items():
         b, a = before[p.name], after[p.name]
         assert a["quick"] == b["quick"] == b["hash"]
@@ -550,5 +547,5 @@ def test_a_scan_goes_on_past_a_store_it_cant_read(lib, tmp_path, monkeypatch, ca
     others name read in full."""
     _known(lib, tmp_path, monkeypatch)
     (tmp_path / "home" / "answers" / "ratings.json").write_text("{")
-    assert _scan(tmp_path, lib).get("read_in_full") == 2        # the barred and the picked
+    assert _scan(tmp_path, lib).get("read_in_full") == 1        # the picked
     assert "ratings.json, can't be read" in caplog.text

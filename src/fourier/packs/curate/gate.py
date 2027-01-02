@@ -23,7 +23,7 @@ from ..curate_config import (
     KEYBOARD_BANDS, KEYBOARD_NAME_RE, ROUTED_MAX_SHARE, CATEGORIES, INSTRUMENT_PACKS, INSTRUMENT_CAP,
     LOOP_DIR_ONESHOT_CATS, LOOP_DIR_ONESHOT_MAX_S, SCRATCH_HOME, DRUM_NAME_FROM,
     SOFT_LAYER_PEAK_DB, SOFT_LAYER_GAP_DB, FX_TRANSITION_FROM, KEY_NOISE_CATS, DEMO_PATH,
-    DRIVEN_RE, NEVER_PICK, INST_ROUTED_PACKS, SAMPLE_CHAIN_PATH_RE, VENDOR_MAX_SHARE, BUDGETS,
+    DRIVEN_RE, INST_ROUTED_PACKS, SAMPLE_CHAIN_PATH_RE, VENDOR_MAX_SHARE, BUDGETS,
     FAVORED_SOURCES, OVERRIDE_MAX_SHARE, INSTRUMENT_PACK_MAX_SHARE, ORCH_PACK_EXCLUDE)
 from ..limits import DUR_CAP_SLACK_S   # (verify's too)
 from ...places import library_rel
@@ -37,7 +37,7 @@ from ..rules import (
     is_synth_tagged, is_organ_named, is_wind_named, orch_path, acoustic_reserved, is_chord,
     is_stab, stab_named, scratch_named, drum_named_in, drum_name_wins, drum_folder_wins,
     barred_from, key_noise_named, never_here, not_drum_loop, style_excluded, fx_folder_veto, fx_transition_shaped,
-    is_ir, is_preview, name_reserved, is_loop_row, longest)
+    is_ir, is_preview, is_loop_row, longest)
 # the seconds of a file the librosa analysis reads (its onset rate is theirs)
 from ...analysis.librosa_features import _MAX_DURATION_S as ANALYSIS_SECONDS
 
@@ -578,7 +578,6 @@ class _Gate:
     fm: Any = None              # nameable vendors' packs in the pool (may name a folder)
     held: Any = None            # loops only the CLAP gate kept out, for the floor
     agreed: Any = None          # paths you agreed to keep and haven't rated low since (_agreed_here)
-    unpicked: Any = None        # the files on your list of those not to pick (NEVER_PICK): path, fhash, dur
     # set by _settle_pool
     pinned: Any = None          # the pool's 4s, restored after the caps
     kit_files: Any = None       # MPC program kit files in the pool (_program_kit_files)
@@ -735,7 +734,7 @@ def _gate_setup(g: _Gate) -> None:
     g.misfiled.filed = g.filed = filed()
     g.prev_here = _previous_picks(category) if category else set()
     g.liked_here = g.prev_here & keepers()
-    g.rec, g.seen_hash, g.seen_ck, g.fm, g.unpicked = [], _Seen(), set(), set(), []
+    g.rec, g.seen_hash, g.seen_ck, g.fm = [], _Seen(), set(), set()
     g.same, g.seen_same = one_sounds(), {}
     g.held = []                  # (score margin, row, pack, rel): gated by CLAP alone (the floor)
     g.phrases_on = PHRASES_CATEGORY in CATEGORIES
@@ -823,17 +822,15 @@ def _out_as_file(g: _Gate, r) -> bool:
 
 
 def _kept_out(g: _Gate, r, category) -> bool:
-    """Whether r can't live in category, whatever its name says: rated Misfiled there, barred by a rule
-    (NEVER_IN), or its name reserved to another. Routing asks the same (homes._Route.kept_out)."""
-    return name_reserved(r.filename or "") not in (None, category) \
-        or category in g.misfiled.categories(r.path, file_hash=r.file_hash, dur=r.duration_s) \
+    """Whether r can't live in category, whatever its name says: rated Misfiled there, or barred by a rule
+    (NEVER_IN). Routing asks the same (homes._Route.kept_out)."""
+    return category in g.misfiled.categories(r.path, file_hash=r.file_hash, dur=r.duration_s) \
         or category in barred_from(r.rel_path or library_rel(r.path), as_list(getattr(r, "ableton_tags", None)))
 
 
 def _out_by_rating_or_reservation(g: _Gate, r) -> bool:
-    """Leaves out a 1 (or its copy, or its set's refill), a file rated Misfiled here, a
-    file whose name reserves it to another category, and a phrase outside PHRASES (or a
-    non-phrase in it)."""
+    """Leaves out a 1 (or its copy, or its set's refill), a file rated Misfiled here, and a
+    phrase outside PHRASES (or a non-phrase in it)."""
     category, pins, stats, misfiled, reach = g.category, g.pins, g.stats, g.misfiled, g.reach
     _out, _out_prev = g.out, g.out_prev
     if r.path in g.reach.ones:
@@ -862,10 +859,6 @@ def _out_by_rating_or_reservation(g: _Gate, r) -> bool:
         stats["misfiled_out"] = stats.get("misfiled_out", 0) + 1
         _out(r, "rated_misfiled", misfiled.rated_by(r.path, category, r.file_hash, r.duration_s))
         return True
-    _rv = name_reserved(r.filename or "")
-    if category and _rv and _rv != category and pins.get(r.path) != category and not g.is_right(r):
-        _out_prev(r, "homed_elsewhere", _rv)
-        return True                      # reserved to another category by name
     _cl = g.homes.get(r.id) if g.homes else None
     if category and _cl != category and CATEGORIES.get(_cl, {}).get("claims") and pins.get(r.path) != category:
         _out_prev(r, "homed_elsewhere", _cl)
@@ -1024,7 +1017,7 @@ def _kit_file_too_long(g: _Gate, r, rel, pack, cap, rest) -> None:
         return
     p = copy.copy(g)
     p.stats, p.why, p.gate_scores, p.lift_cap = dict(g.stats), None, {}, True
-    p.rec, p.held, p.kit_long, p.unpicked = [], list(g.held or ()), [], []
+    p.rec, p.held, p.kit_long = [], list(g.held or ()), []
     p.seen_hash, p.seen_ck, p.fm, p.seen_same = _Seen(g.seen_hash), set(g.seen_ck), set(g.fm), dict(g.seen_same or {})
     if rest(p, r, rel, pack):
         return
@@ -1305,23 +1298,11 @@ def _out_as_silent(g: _Gate, r) -> bool:
     return False
 
 
-def _not_to_pick(g: _Gate, r) -> bool:
-    """Whether r is on your list of files never to pick (NEVER_PICK) and has no 4."""
-    return r.path not in (g.pins or {}) and bool(NEVER_PICK.search(r.rel_path or library_rel(r.path or "")))
-
-
 def _copy_of_seen(g: _Gate, r, pack) -> bool:
-    """A file you listed as never to pick is out here, where every file on its way into the pool passes. A
-    byte copy or content twin of a row already in the pool is out; otherwise the row's
+    """A byte copy or content twin of a row already in the pool is out; otherwise the row's
     hash and content key are marked seen (and its pack, if a nameable vendor's). A file rated
     4 here is never out as a copy, nor is a pick of the last build you like: two on one recording both stay."""
     stats, seen_hash, seen_ck = g.stats, g.seen_hash, g.seen_ck
-    if _not_to_pick(g, r):              # (past every gate: it would have joined the pool here)
-        stats["never_pick"] = stats.get("never_pick", 0) + 1
-        if r.file_hash not in seen_hash and _content_key(pack, r.filename, r.duration_s) not in seen_ck:
-            g.unpicked.append(dict(path=r.path, fhash=r.file_hash, dur=r.duration_s))
-        g.out(r, "never_pick")
-        return True
     kept = g.category is not None and (g.pins or {}).get(r.path) == g.category or r.path in g.liked_here
     if r.file_hash and r.file_hash in seen_hash and not kept:
         _twin(r, seen_hash, stats, g.out)
@@ -1351,7 +1332,7 @@ def _settle_pool(g: _Gate) -> None:
     previous build's files (which win the spread caps and near-dup ties)."""
     category, stats, rec = g.category, g.stats, g.rec
     if g.held and len(rec) < g.floor:
-        _readmit_gated(rec, [h for h in g.held if not _not_to_pick(g, h[1])], g.floor, category, g.support, g.id2row, g.seen_hash, g.seen_ck, g.fm,
+        _readmit_gated(rec, g.held, g.floor, category, g.support, g.id2row, g.seen_hash, g.seen_ck, g.fm,
                        stats, g.why, g.gate_scores)
     if category in KIT_CATS:
         stats["kit_pins"] = _kit_source_pins(rec, category)
@@ -1375,10 +1356,7 @@ def _settle_pool(g: _Gate) -> None:
         d["incumbent"] = d["path"] in _prev_fam
         d["low"] = bool(low and low(d["path"], d.get("fhash"), d.get("dur")))
         d["prev_family"] = _prev_fam.get(d["path"])
-    for d in g.unpicked or ():        # (a file on your list of those not to pick still says what you like)
-        d.update(lean=lean(d["path"], d["fhash"], d["dur"]) if lean else None,
-                 level=level(d["path"], d["fhash"], d["dur"]) if level else None)
-    of_patch = _patch_leans(rec + (g.unpicked or []), category)
+    of_patch = _patch_leans(rec, category)
     for d in rec:
         # (a sound you hold is marked down by a rating of its own, not by one of another key of its patch)
         d["lean"] = d["lean"] or (None if d["agreed"] else of_patch.get(d["path"]))

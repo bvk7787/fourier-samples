@@ -38,7 +38,7 @@ from ..rules import (
     is_wind_named, perc_sourced, orch_path, plucked_label, is_keys, is_chord, is_stab,
     stab_named, is_named_stab, scratch_named, drum_named_in, drum_name_wins,
     drum_folder_wins, fx_folder_veto, fx_transition_shaped, keys_candidates, is_ir,
-    is_preview, name_reserved, is_loop_row, claimed_by, barred_from)
+    is_preview, is_loop_row, claimed_by, barred_from)
 
 from .. import why_log
 from ..why import READ_ROW, READ_VOTES, ROUTE_STEPS
@@ -511,7 +511,7 @@ def _claimed(t: _Route, row: _Row) -> bool:
     ahead of every vote and of the instrument packs; never an impulse response, a preview or a phrase."""
     r = row.r
     c = claimed_by(r.rel_path or library_rel(r.path or ""), as_list(r.ableton_tags), r.duration_s) if t.claims else None
-    if not c or t.kept_out(r, c) or name_reserved(r.filename) not in (None, c) \
+    if not c or t.kept_out(r, c) \
             or PACK_HOME.get(pack_of(r.rel_path, r.path), c) != c or is_ir(r.rel_path, r.path) or is_preview(r.rel_path, r.path) \
             or (t.phrases_on and _is_phrase(r)):
         return False
@@ -552,8 +552,7 @@ def _phrase(t: _Route, row: _Row) -> bool:
     """A musical phrase homes in PHRASES ahead of every one-shot vote (and of the acoustic
     reservation: a guitar riff is a phrase), unless it was rated Misfiled there."""
     r = row.r
-    if t.phrases_on and _is_phrase(r) and not t.kept_out(r, PHRASES_CATEGORY) \
-            and name_reserved(r.filename) in (None, PHRASES_CATEGORY):
+    if t.phrases_on and _is_phrase(r) and not t.kept_out(r, PHRASES_CATEGORY):
         t.homes[r.id] = PHRASES_CATEGORY
         t.support[(r.id, PHRASES_CATEGORY)] = 2
         t.votes[r.id] = dict(son_labels=as_list(r.categories), ab_tags=as_list(r.ableton_tags),
@@ -562,22 +561,6 @@ def _phrase(t: _Route, row: _Row) -> bool:
         t.say("phrase", PHRASES_CATEGORY)
         return True
     return False
-
-
-def _reserved(t: _Route, row: _Row) -> bool:
-    """A NAME_RESERVED word: that category's, whatever the votes say (selection keeps it out of every
-    other); no home when it was rated Misfiled there or a rule bars it."""
-    rv = name_reserved(os.path.basename(row.r.path or ""))
-    if not rv:
-        return False
-    if t.kept_out(row.r, rv):
-        t.say("reserved", None, rv)
-        return True
-    t.homes[row.r.id] = rv
-    t.support[(row.r.id, rv)] = 1
-    t.votes[row.r.id] = dict(son_labels=as_list(row.r.categories), ab_tags=as_list(row.r.ableton_tags), son_cats=[], ab_cats=[rv])
-    t.say("reserved", rv, rv)
-    return True
 
 
 def _read_row(t: _Route, row: _Row) -> bool:
@@ -912,7 +895,7 @@ def _votes(t: _Route, row: _Row) -> bool:
 # twice). _STEPS puts them in that order.
 _STEP_OF: dict[str, tuple[Callable[[_Route, _Row], bool], ...]] = {
     "not_analyzed": (_not_analyzed,), "mirror": (_mirror,), "claimed": (_claimed,), "inst_pack": (_inst_pack,),
-    "ir_preview": (_ir_preview,), "phrase": (_phrase,), "reserved": (_reserved,), READ_ROW: (_read_row,),
+    "ir_preview": (_ir_preview,), "phrase": (_phrase,), READ_ROW: (_read_row,),
     "acoustic": (_acoustic,), "organ": (_organ,), "drum_name": (_drum_name_claim, _drum_name),
     "drum_folder": (_drum_folder_claim, _drum_folder), READ_VOTES: (_read_votes,),
     "unvoted": (_unvoted,), "family": (_family,), "noise": (_noise,),
@@ -961,12 +944,9 @@ class _Say:
         self.routes[self.sid] = got
 
     def veto(self, rule, before, after, detail=None):
-        """after, with a step for rule when it took candidates out (a name reservation that
-        leaves its category decides, unless a later rule changes that)."""
+        """after, with a step for rule when it took candidates out."""
         if self.routes is not None and after != before:
             self.steps.append([rule, detail if detail is not None else sorted(before - after)])
-            if rule == "reserved":
-                self.forced = (rule, after)
         return after
 
     def force(self, rule, cats, owns=None):

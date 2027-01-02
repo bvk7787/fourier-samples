@@ -217,7 +217,7 @@ def test_name_override_leaves_normal_files_alone():
 
 def test_override_subs_for_by_category():
     assert set(_override_subs_for("ACOUSTIC")) >= {"music box", "kalimba", "thumb piano"}
-    assert _override_subs_for("VOX") == ["ah vox"]
+    assert _override_subs_for("PIANO") == ["clavinet"]
     assert _override_subs_for("KICKS") == []
     assert _override_subs_for(None) == []
 

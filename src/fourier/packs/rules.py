@@ -19,7 +19,7 @@ from .curate_config import (
     HAT_OPEN_MIN_S, HAT_OPEN_RE, IR_PATH_RE, KEYBOARD_NAME_RE, KEYS_CHORD_HOME,
     KEYS_CHORD_MAX_DUR, KEYS_CHORD_NAME_RE, KEYS_CLAP_MARGIN, KEYS_EXCLUDE,
     KEYS_MIN_HARMONICITY, KEYS_PHRASE_NAME_RE, LOOP_FULL_RE, LOOP_KIT_TAGS, LOOP_TOPS_RE,
-    LOOP_STYLES, MALLET_INSTRUMENTS, MALLET_NAME_RE, NAME_RESERVED, NEVER_IN, ORCH_PACKS, ORCH_PATH_INSTRUMENT_RE,
+    LOOP_STYLES, MALLET_INSTRUMENTS, MALLET_NAME_RE, NEVER_IN, ORCH_PACKS, ORCH_PATH_INSTRUMENT_RE,
     ORCH_PATH_RE, ORGAN_NAME_RE, PERC_SOURCE_NOT_RE, PERC_SOURCE_RE, PHRASES_CATEGORY,
     PLUCKED_NAME_RE, PREVIEW_PATH_RE, SCRATCH_NAME_EXCLUDE, SCRATCH_NAME_RE,
     STAB_CHORD_NAME_RE, STAB_MOVE_EXCLUDE, STAB_NAME_EXCLUDE, STAB_NAME_RE, STRING_NAME_RE, KEYBOARD_BANDS,
@@ -736,15 +736,6 @@ def is_preview(rel_path, path=None):
     """A preset or kit preview render (PREVIEW_PATH_RE)."""
     rel = rel_path or library_rel(path or "")
     return bool(PREVIEW_PATH_RE.search(rel))
-
-
-def name_reserved(name):
-    """Category a filename is reserved to (NAME_RESERVED), else None."""
-    nl = (name or "").lower()
-    for subs, cat in NAME_RESERVED:
-        if any(s in nl for s in subs):
-            return cat
-    return None
 
 
 def never_here(category, rel, ab_tags=()):

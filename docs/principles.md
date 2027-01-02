@@ -14,7 +14,7 @@ lists the checks that prove it.
 3. **Every change can be explained.** Builds are deterministic and stable: a change moves only
    the files it touches. `fourier why` answers for any file, and each build's changelog says
    what left or joined, and why.
-4. **Your ratings beat Fourier's taste.** A 4 stays, a 1 goes, a
+4. **The design has opinions; which sounds are good is yours to say.** That comes from your ratings. A 4 stays, a 1 goes, a
    Misfiled moves, and a 3 or a 2 orders similar sounds. Only
    hard limits override a rating: a file over a minute (unless the category cuts its files), damaged audio, or what a device can't
    play.
@@ -23,7 +23,8 @@ lists the checks that prove it.
 6. **Device facts come from the manuals.** Every value in a device profile cites a page, or
    says it's a convention or unverified.
 7. **No one's library in the code.** No real pack or vendor names in the code, tests or docs,
-   and no audio or trained weights shipped. Rules for particular packs go in your own overlay.
+   and no audio or trained weights shipped. What a pack holds, and how much you want of each kind, goes in your own overlay. Where one sound
+   belongs is an answer in your log, never a rule.
 8. **Built for one setup.** Sononym is required; Live is optional, and ratings work without
    it. macOS and Linux; no Windows. A GPU and a big library help; neither is needed.
 9. **Local and plain.** No telemetry; the network is used only to install CLAP and download its

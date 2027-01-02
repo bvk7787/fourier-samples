@@ -1500,7 +1500,7 @@ def _dry_run(cats):
     scaled = p.get("scale", 1) < 1
     if not n and not files:
         console.print("Can't size the master before the first scan: no audio files found in the "
-                      "library folders yet (the budgets below are the style's).", highlight=False)
+                      "library folders yet (the budgets below are the full ones).", highlight=False)
     t = Table(title="fourier build --dry-run", box=box.SIMPLE)
     cols: tuple[tuple[str, JustifyMethod], ...] = (
         ("Category", "left"), ("Budget", "right"), ("MB", "right"), ("Home samples", "right"),
@@ -1510,7 +1510,7 @@ def _dry_run(cats):
     for r in p["rows"]:
         h = r["homes"]
         if scaled:
-            short = f"of the style's {r['style_budget']:,}" + ("" if r["budget"] else "; left empty")
+            short = f"of the full {r['style_budget']:,}" + ("" if r["budget"] else "; left empty")
         else:
             short = "may run short" if h is not None and h < r["budget"] else ""
         t.add_row(r["category"], f"{r['budget']:,}", f"{r['mb']:,.0f}", "-" if h is None else f"{h:,}", short)
@@ -1524,7 +1524,7 @@ def _dry_run(cats):
         size = (f"{p['total_mb']:,.0f} MB" if p["total_mb"] < 1000 else f"{p['total_mb'] / 1000:,.1f} GB")
         console.print(f"Budgets, scaled to this library: {p['files']:,} files, about {size} with the kits "
                       f"(+{p['sets_share']:.0%}); "
-                      f"the style's own add up to {sum(r['style_budget'] for r in p['rows']):,}.",
+                      f"the full ones add up to {sum(r['style_budget'] for r in p['rows']):,}.",
                       highlight=False)
     else:
         console.print(f"Budgets: {p['files']:,} files, about {p['total_mb'] / 1000:,.1f} GB with the kits "
@@ -1537,7 +1537,7 @@ def _dry_run(cats):
                       f"minimum; a category's filters take more out).", highlight=False)
     if scaled:
         console.print("Each category's budget follows its pool: all of a small one, about one in "
-                      f"{LIBRARY_PER_MASTER} of a large one (or its scaled share of the style's budget, "
+                      f"{LIBRARY_PER_MASTER} of a large one (or its scaled share of the full budget, "
                       "if more).", highlight=False)
     else:
         console.print("A category short of its budget stays short.", highlight=False)

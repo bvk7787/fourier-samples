@@ -878,7 +878,7 @@ def test_ratings_given_to_fourier_are_lines_after_the_apps_own(h):
     old.write_text("Your ratings moved")
     h.app(("1", "a", "1", {}))
     R.set_ratings(str(h.tmp / "master"), [(_t(a), "4", None, "round"), (_t(b), "misfiled", "FX"), (_t(c), "3", None), (_t(d), "1", None)])
-    assert [r["act"] for r in A.check()] == ["kinds", "rate", "rate", "misfiled", "rate", "rate"]       # his 1 came first, so the 4 counts
+    assert [r["act"] for r in A.check()] == ["kinds", "rate", "rate", "misfiled", "rate", "rate"]       # the 1 came first, so the 4 counts
     s = R.load_store()
     assert R.pinned() == {a: "HATS", b: "FX"} and s["ratings"][a]["notes"] == "round" and s["ratings"][a]["source"] == "cli"
     assert c not in s["ratings"] and R.leans()[c] == 1                                      # a 3 teaches, as from the apps
@@ -888,7 +888,7 @@ def test_ratings_given_to_fourier_are_lines_after_the_apps_own(h):
     assert teach([(d, 4, "HATS", "warm")]) == 1 and d not in R.ones() and R.stars_by_source()[d] == (4, "HATS")
     R.say_of(b, "right", "HATS", "it is one")
     assert R.filed() == {b: "HATS"} and R.pinned() == {a: "HATS"} and not R.misfiled_map()
-    assert A.take_back([a])[0]["is"]["stars"] == 4 and A.check()[-1]["undoes"] and R.ones() == {a: "HATS"}      # his 1 counts again
+    assert A.take_back([a])[0]["is"]["stars"] == 4 and A.check()[-1]["undoes"] and R.ones() == {a: "HATS"}      # the 1 counts again
     assert A.take_back([a])[0]["id"] == "1" and a not in R.stars_by_source() and A.take_back([a])[0] is None                 # (an app's answer too)
     h.app(("2", "a", "", {"undoes": "1"}))                                                                             # and the app can say so as well
     A.catch_up()

@@ -15,7 +15,7 @@ from sqlalchemy import func, select, text
 from ...db.models import Sample
 from ..curate_config import (
     INSTRUMENT_ROOTS, WAVE_MAX_DUR, WAVE_MIN_SAMPLES, PHRASE_LOOP_DIR_RE, MIRROR_ROOT_RE,
-    NAME_OVERRIDES, NAME_OVERRIDE_SKIP, NAME_OVERRIDE_VETO)
+    NAME_OVERRIDES, NAME_OVERRIDE_SKIP)
 from ...places import library_rel
 from ...metadata.providers import live   # Live's tags are in use, or NAME_TAGS stand in
 from ...metadata.rows import CANDIDATE_FIELDS, fetch, like_any, sample_select
@@ -274,7 +274,7 @@ def _fetch_rows_raw(session, cfg, category=None):
                 subs = ["guitar", "zither", "lyre", "harp", "banjo", "sitar", "koto", "mandolin",
                         "ukulele", "cigar", "bouzouki", "oud", "balalaika", "dulcimer", "lute",
                         # tuned percussion
-                        "xylo", "marimba", "arimba", "vibraphone", "vibes", "glock", "kalimba",
+                        "xylo", "marimba", "vibraphone", "vibes", "glock", "kalimba",
                         "thumb piano", "mbira", "music box", "toy piano", "steel drum", "steel pan",
                         "steelpan", "celest", "gamelan", "chime", "tubular", "church bell",
                         "hand bell", "handbell", "singing bowl", "tibetan", "bell tree", "handpan",
@@ -355,7 +355,7 @@ def _name_override_rule(name):
     if not name:
         return None, None
     nl = name.lower()
-    if any(sk in nl for sk in _NAME_OVERRIDE_SKIP) or NAME_OVERRIDE_VETO.search(nl):
+    if any(sk in nl for sk in _NAME_OVERRIDE_SKIP):
         return None, None
     for i, (subs, cat) in enumerate(_NAME_OVERRIDES):
         if any(s in nl for s in subs):

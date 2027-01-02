@@ -638,7 +638,7 @@ def test_a_small_library_gets_a_master_its_size(tmp_path):
     assert "OK master size: Your library has 48 audio files: the master will hold up to about" in out
     out = _flat(b.run("build", "--all"))
     assert "Your library has 48 usable samples: the master will hold up to about" in out
-    assert "KICKS: budget 6 (the style's" in out and "minimum 2, 1 folder" in out
+    assert "KICKS: budget 6 (the full" in out and "minimum 2, 1 folder" in out
     assert "readmitted" not in out and "PHRASES: none found; need 2" in out
     assert "4/4 Verify" in out and "New master in place at" in out
     man = manifests.read(b.master / "manifest.json")
@@ -646,7 +646,7 @@ def test_a_small_library_gets_a_master_its_size(tmp_path):
     where = {e["src"].split("SampleLibrary/")[-1]: cat for cat, cd in man["categories"].items()
              for e in cd.get("entries") or ()}
     per = {c: sum(1 for x in where.values() if x == c) for c in set(where.values())}
-    # what the style's minimum of 6 left empty builds now: FX's five risers, PADS' two pads
+    # what the full minimum of 6 left empty builds now: FX's five risers, PADS' two pads
     assert per["FX"] == 5 and per["PADS"] == 2, per
     assert set(per) == {"KICKS", "SNARES", "HATS", "CLAPS", "SUB", "FX", "PADS", "DRUMLOOPS"}, per
     # the loops that pass every gate, and no gated one: the minimum is met without the floor

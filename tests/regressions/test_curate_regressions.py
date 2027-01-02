@@ -54,7 +54,7 @@ def test_folded_filename_tempo_is_not_banded_as_unknown():
 
 
 # ---------------------------------------------------------------------------
-# Guards against: NAME_OVERRIDES substring "the clav" hijacks claves (percussion) into PIANO
+# Guards against: a NAME_OVERRIDES substring that takes claves (percussion) into PIANO
 # ---------------------------------------------------------------------------
 @pytest.mark.parametrize("name", ["The Clave 01.wav", "Hit The Clave.wav"])
 def test_clave_is_not_forced_to_piano(name):
