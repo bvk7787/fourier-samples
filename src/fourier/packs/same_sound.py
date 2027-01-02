@@ -71,16 +71,18 @@ def one_sound(store, picked=None) -> dict:
     later answer puts one back there.
 
     "right" is where you said the sound is filed right, on all its files, until a later answer moves it or shuts that
-    category. Its stars count there."""
+    category. Its stars count there. "held" is on all its files too."""
     from .curate.sticky import _previous_places
     from .ratings import _when
     R, T, M, F = (dict(store.get(k) or {}) for k in ("ratings", "taught", "moved_out", "right"))
+    H = dict(store.get("held") or {})
     out, done = {}, set()
-    for path in sorted(same := copies({*R, *T, *M, *F})):
+    for path in sorted(same := copies({*R, *T, *M, *F, *H})):
         if path in done:
             continue
         files = sorted(same[path])
         done.update(files)
+        H.update(dict.fromkeys(files, next(H[p] for p in files if p in H)) if any(p in H for p in files) else {})
         said, taught, gone, right = ({p: X.pop(p) for p in files if p in X} for X in (R, T, M, F))
         stays = max(right.values(), key=lambda e: e["n"], default=None)
         moves = lambda e, to: e["verdict"] == "misfiled" and e.get("target") not in (None, to)     # noqa: E731
@@ -123,4 +125,4 @@ def one_sound(store, picked=None) -> dict:
             last = {**last, "category": home}
         R.update(dict.fromkeys(files if last["verdict"] in ("good", "fine", "drop") else [pick or order[-1]], last))
     R.update({p: {**R[p], "category": e["category"]} for p, e in F.items() if p in R and R[p]["verdict"] != "misfiled"})
-    return {**store, "ratings": R, "taught": T, "moved_out": M, "right": F, "misfiled": out}
+    return {**store, "ratings": R, "taught": T, "moved_out": M, "right": F, "held": H, "misfiled": out}

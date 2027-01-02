@@ -497,8 +497,8 @@ def _select_pool(b: _Category) -> None:
                                      ear=b.ear, places=None if b.f is not None else b.budget)
     # a program kit's files the pool left out wait until its picks are made (_seat_kit_files)
     b.riders = [d for d in rec if d.get("rider")]
-    b.spare = [d for d in rec if d.get("spare")]
-    rec = [d for d in rec if not d.get("rider") and not d.get("spare")] if b.riders or b.spare else rec
+    b.spare = [d for d in rec if "spare" in d]
+    rec = [d for d in rec if not d.get("rider") and "spare" not in d] if b.riders or b.spare else rec
     b.rec, b.fm, b.stats = rec, fm, stats
     n = b.n = len(rec)
     # each CLAP-gated candidate's scores, for `fourier why` (a gated category only)

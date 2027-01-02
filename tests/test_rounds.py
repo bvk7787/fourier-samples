@@ -2,18 +2,19 @@
 from __future__ import annotations
 
 
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 
+from fourier.packs import why_log
+from fourier.packs.curate import rounds
 from test_settle import Kicks, change, folders
 
 
 @pytest.fixture
 def kicks(monkeypatch, tmp_path):
     k = Kicks(monkeypatch, tmp_path)
-    (tmp_path / "trial/home").mkdir(parents=True)
-    (tmp_path / "trial/trial.json").write_text("{}")
-    monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "trial/home"))
 
     def swap(prev, percent=10, **kw):
         monkeypatch.setenv("FOURIER_ROUND", str(percent))
@@ -36,7 +37,7 @@ def _cover(kicks, entries) -> float:
 @pytest.mark.acceptance("A44")
 def test_a_round_swaps_at_most_its_share_and_covers_more(kicks):
     first = kicks.build()
-    for percent, most in ((4, 3), (10, 9)):
+    for percent, most in ((4, 3), (10, 8)):                                 # (one is left for what a later step may drop)
         new = kicks.round(first, percent)
         left, came = change(first, new)
         assert 0 < len(left) == len(came) <= most and _cover(kicks, new) > _cover(kicks, first)
@@ -97,13 +98,6 @@ def test_it_stops_when_a_swap_isnt_worth_it(kicks):
     assert 0 < n < 12
 
 
-def test_only_a_trial_may_ask(kicks, tmp_path):
-    first = kicks.build()
-    (tmp_path / "trial/trial.json").unlink()
-    with pytest.raises(ValueError, match="fourier trial NAME --round"):
-        kicks.round(first)
-
-
 def _mark(monkeypatch, **marks):
     """Marks the candidates, by path, once the last build's picks are back: {field: value(path)}. A chance makes taste count."""
     from fourier.packs.curate import category
@@ -134,17 +128,98 @@ def test_what_the_vendor_cap_left_out_may_come_in_but_only_in_a_round(kicks, mon
     first = kicks.build()
     pool, others = category._select_records, sorted(set(kicks.paths) - set(folders(first)))
 
-    unsure = False
+    may = True
 
     def capped(*a, **k):
         rec, *more = pool(*a, **k)
-        return [dict(r, spare=r["path"] in others, unsure=unsure) for r in rec], *more
+        return [r | ({"spare": may} if r["path"] in others else {}) for r in rec], *more
     monkeypatch.setattr(category, "_select_records", capped)
     assert change(first, kicks.build(first)) == (set(), set())
     left, came = change(first, kicks.round(first))
     assert left and came <= set(others)
-    unsure = True                               # (one the ear isn't sure of is only there to be near)
+    may = False                                 # (one the ear isn't sure of is only there to be near)
     assert change(first, kicks.round(first)) == (set(), set())
-    unsure = False
+    may = True
     monkeypatch.setattr("fourier.packs.curate.rounds.VENDOR_MAX_SHARE", 0.0)        # (every vendor has its share)
     assert change(first, kicks.round(first)) == (set(), set())
+
+
+def test_a_loop_with_no_chance_never_comes_in(kicks, monkeypatch):
+    """What the vendor cap left out was never given one (taste.read_ratings reads the pool)."""
+    from fourier.packs.curate import category
+    first = kicks.build()
+    others = sorted(set(kicks.paths) - set(folders(first)))
+    pool, put_back = category._select_records, category.put_back
+
+    def capped(*a, **k):
+        rec, *more = pool(*a, **k)
+        return [r | ({"spare": True} if r["path"] in others[:150] else {}) for r in rec], *more
+
+    def taste(b):
+        put_back(b)
+        for r in b.rec:
+            r["chance"] = 0.5
+        b.taste = True
+    monkeypatch.setattr(category, "_select_records", capped)
+    monkeypatch.setattr(category, "put_back", taste)
+    _, came = change(first, kicks.round(first))
+    assert came and came <= set(others[150:])
+
+
+@pytest.mark.parametrize("sounds, says", [
+    # the sounds as (x, y), by what they are: the one that came, the one that left, the pick that stays, and others
+    ([(1, 0), (0, 1), (.2, .98), (.99, .14), (.98, .2)],
+     "2 sounds in your library had no pick much like them, and now do. The one leaving is much like stays, which stays"),
+    ([(1, 0), (0, 1), (.2, .98)], "no pick was much like the newcomer. The one leaving is much like stays, which stays"),
+    ([(.8, .6), (0, 1), (.6, .8), (1, 0), (-.6, .8)],
+     "no sound gets its first pick much like it, but 1 sound has one more like it than before. No pick is much like the one leaving; "
+     "the nearest is stays, which stays"),
+    ([(.25, .97), (-1, 0), (0, 1)],
+     "the only sound the newcomer covers better than before is itself. No pick is much like the one leaving; the nearest is stays, which stays"),
+    ([(1, 0), (-1, 0), (0, 1), (-.99, .14)],
+     "no pick was much like the newcomer. No pick is much like the one leaving; the nearest is stays, which stays, and 1 sound has no pick "
+     "much like it any more")])
+def test_a_reason_says_what_the_swap_did_for_your_set(sounds, says, monkeypatch):
+    monkeypatch.setattr(rounds, "CLOSE", 0.95)
+    X = np.array(sounds, dtype="float32")
+    X /= np.linalg.norm(X, axis=1, keepdims=True)
+    cover = rounds._Cover(X, np.ones(len(X)), np.array([1, 2]), np.array([0]), np.ones(len(X)))
+    cover.swap(0, 0)
+    rec = [{"path": f"/x/{n}.wav", "incumbent": n != "came"} for n in ("came", "left", "stays", "a", "b")]
+    b = SimpleNamespace(rec=rec, taste=False)
+    assert rounds._reason(b, cover, 0, 1) == says
+    b.taste, rec[0]["level"], rec[1]["chance"] = True, "good", 0.41
+    assert rounds._reason(b, cover, 0, 1) == says + ". How you'd like them: the newcomer rated 3 or 4, the one leaving 41% likely"
+
+
+def test_a_hit_of_a_kit_never_leaves(kicks, monkeypatch):
+    first = kicks.build()
+    left, _ = change(first, kicks.round(first))
+    monkeypatch.setattr(rounds, "_in_kits", lambda: left)
+    again, _ = change(first, kicks.round(first))
+    assert again and not again & left
+
+
+def test_a_place_whose_newcomer_was_dropped_later_goes_back(kicks, monkeypatch, tmp_path):
+    """Two categories can bring in one recording in the same round, and only one of them gets it."""
+    first = kicks.build()
+    second = kicks.round(first)
+    left, came = change(first, second)
+    last, out = tmp_path / "last", tmp_path / "last.next"
+    (tmp_path / "m1").rename(last)
+    (tmp_path / "m2").rename(out)
+    number = {p: i for i, p in enumerate(kicks.paths)}
+    doc = why_log.read(tmp_path / "m2", "KICKS")
+    gone = sorted(came)[0]
+    back = next(kicks.paths[int(s)] for s, (_said, new) in doc["out"]["round"].items() if new == number[gone])
+    why_log.write(out, "KICKS", {**doc, "prev": {p: number[p] for p in folders(first)}})
+    monkeypatch.setattr(rounds, "_round_share", lambda: 10)
+    monkeypatch.setattr(rounds, "_sample_ids", lambda srcs: {s: number[s] for s in srcs})
+    monkeypatch.setattr(rounds, "_previous", lambda c: {"entries": first})
+    monkeypatch.setattr(rounds, "_previous_sources", lambda c: {})
+    entries, summary = [e for e in second if e["src"] != gone], {"files": len(second) - 1}
+    rounds.give_back(out, [("KICKS", summary, entries)])
+    was = {e["src"]: e for e in first}[back]
+    assert summary["files"] == len(entries) == len(first) and was in entries and back in left
+    assert (out / "KICKS" / was["out"]).read_bytes() == (last / "KICKS" / was["out"]).read_bytes()
+    assert str(number[back]) not in why_log.read(out, "KICKS")["out"]["round"]

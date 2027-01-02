@@ -55,7 +55,7 @@ YOURS = ("FOURIER_HOME", "FOURIER_CONFIG", "FOURIER_RESOLVED_CONFIG", "FOURIER_C
 @click.option("--set", "sets", multiple=True, metavar="NAME=VALUE", help="A library rule to try, in place of your value for it (repeatable)")
 @click.option("--overlay", type=click.Path(exists=True, dir_okay=False), help="An edited copy of your overlay to try")
 @click.option("--round", "share", is_flag=False, flag_value=4, type=click.IntRange(1, ROUND_MOST), metavar="[PERCENT]",
-              help=f"An improvement round: swap up to this much of each category for better sounds (4, or up to {ROUND_MOST})")
+              help=f"An improvement round: swap up to this much of each category for better sounds (4, or up to {ROUND_MOST}). Put it after the name")
 @click.option("--jobs", "-j", default=1, show_default=True, help="As for `fourier build`")
 @click.option("--no-scan", is_flag=True, help="As for `fourier build`: from the database as it is")
 @click.pass_context
@@ -115,9 +115,8 @@ def trial(ctx, words, sets, overlay, share, jobs, no_scan):
     _say(f"Building it, which takes as long as any build. It's writing {at / 'build.log'}")
     if tail := _failed(at, build, **({"FOURIER_ROUND": str(share)} if share else {})):
         _stop(f"its build failed, and nothing of yours changed. {at / 'build.log'} ends:\n{tail}")
-    if share and (over := _past_most(_manifest(at / "before.json"), _manifest(at / "master"))):
-        _stop(f"more than {ROUND_MOST}% of {over} would change, the most a round may with your answers counted in, so there's nothing to "
-              "accept. Nothing of yours changed. Run `fourier build` to take your answers in first, then ask for the round again")
+    if share and (over := _past_most(_manifest(at / "before.json"), _manifest(at / "master"), _swapped(at))):
+        _stop("\n".join([f"a round may change at most {ROUND_MOST}% of a category, and this one would change more:", *over, "Nothing of yours changed."]))
     effects = dict.fromkeys(without, "did nothing: your settings come out the same without it.")
     for n, (what, values) in enumerate(without.items(), 1):
         if values is None:
@@ -444,10 +443,25 @@ def _apart(a, b) -> dict:
             for k in sorted(x.keys() | y.keys()) if x.get(k) != y.get(k)}
 
 
-def _past_most(old, new) -> str:
-    """The categories a round changed more of than it may (ROUND_MOST)."""
-    gone = Counter(c for (c, src), way in _apart(old, new).items() if way == "out" and os.path.isabs(src))
-    return ", ".join(f"{c} ({n} of {len(old['categories'][c]['entries'])})" for c, n in gone.items() if 100 * n > ROUND_MOST * len(old["categories"][c]["entries"]))
+def _swapped(at: Path) -> dict:
+    """{category: the old build's picks an improvement round swapped out of it}, by the trial's why log."""
+    from ..packs import why_log
+    with _in_home(at):
+        docs = {c: why_log.read(at / "master", c) or {} for c in _manifest(at / "master")["categories"]}
+    return {c: {src for src, i in (d.get("prev") or {}).items() if str(i) in (d.get("out") or {}).get("round", {})} for c, d in docs.items()}
+
+
+def _past_most(old, new, swapped) -> list:
+    """The categories more sounds left than a round may change (ROUND_MOST), a line each, and whose doing it was."""
+    lines = []
+    for c, m in _followed(old, new, {})["categories"].items():
+        now = {e["src"] for e in (new["categories"].get(c) or {}).get("entries", ())}
+        gone, n = {e["had"] for e in m["entries"] if e["src"] not in now}, len(m["entries"])
+        if 100 * len(gone) > ROUND_MOST * n:
+            by = len(gone & swapped.get(c, set()))
+            lines.append(f"- {c}: {len(gone)} of {n} leave, {by} of them for the round. " + (
+                "Ask for a smaller one" if by else "The rest is what your next build does anyway: run it first, then ask for the round"))
+    return lines
 
 
 def _sounds(apart, new, old) -> str:
@@ -547,11 +561,11 @@ def _lost(old, new, store, same, moved, reasons) -> list:
     return sorted(out)
 
 
-def _not_filed(old, new, store, same, moved) -> list:
+def _not_filed(old, new, store, same, moved, swapped) -> list:
     """The sounds the new build has in another category than the one you said is right, or has no more, a line each. That loses no
-    like: a filing promises no place."""
+    like: a filing promises no place, and one an improvement round swapped out (swapped) has its reason there."""
     (said, _wrong), now = _heard(store, same, new), _where(new, same)
-    left = {e["src"] for m in _followed(old, new, moved)["categories"].values() for e in m["entries"]} - now.keys()
+    left = {e["src"] for m in _followed(old, new, moved)["categories"].values() for e in m["entries"] if e["had"] not in swapped} - now.keys()
     return sorted(f"{library_rel(src)}: you said it's filed right in {f['category']}, and "
                   + (f"it's in {', '.join(sorted(now[src]))}" if src in now else "it's out")
                   for src in left | {e["src"] for m in new["categories"].values() for e in m["entries"]}
@@ -608,10 +622,12 @@ def _changes(old, new, rows) -> list:
     count = lambda d, c: len((d.get(c) or {}).get("entries", ()))
     lines = [f"| {c} | {count(a, c):,} | {count(b, c):,} | " + " | ".join(f"{n[c, w]:,}" if n[c, w] else "" for w in ("in", "out", "folder", "audio")) + " |"
              for c in sorted({c for c, _way in n})]
+    kits = [{e["out"].split("/")[0] for e in ((d.get("sets") or {}).get("KITS") or {}).get("entries", ())} for d in (old, new)]
+    gone = [f"{_n(len(some), 'kit')} {word}: {', '.join(sorted(some))}." for some, word in ((kits[0] - kits[1], "gone"), (kits[1] - kits[0], "new")) if some]
     said = {"put back": "for no reason of its own", "side effect": "for no reason of its own"}
     why = Counter((r["change"], "by the trial's settings" if r["evidence"].startswith("the trial's ") else said.get(r["reason"], r["reason"]))
                   for r in rows if r["change"] in ("in", "out"))
-    return ["| Category | Before | Trial | In | Out | Other folder or name | Other audio |", "|---|---|---|---|---|---|---|", *lines, "",
+    return ["| Category | Before | Trial | In | Out | Other folder or name | Other audio |", "|---|---|---|---|---|---|---|", *lines, "", *gone,
             *(f"{words}: " + ", ".join(f"{n:,} {r}" for (ch, r), n in why.most_common() if ch == change) + "."
               for change, words in (("in", "In"), ("out", "Out")) if any(ch == change for ch, _r in why))]
 
@@ -634,7 +650,7 @@ def _report(name, at: Path, base, effects) -> tuple[str, str, list]:
     unused = answers.unused(*answers.catch_up()) if answers.on() else []
     store, same, moved = _ratings(answers.check() if answers.on() else [])
     missing, waiting = _unused(new, store, same, lambda src: _why(at, src))
-    unused += missing + _not_filed(old, new, store, same, moved)
+    unused += missing + _not_filed(old, new, store, same, moved, set().union(*_swapped(at).values()))
     against = [("your master", old, at / "before.json", at / "changes.tsv")]
     release = Path(base["release"]) if base["release"] else None
     if release and _apart(last := _manifest(release), old):

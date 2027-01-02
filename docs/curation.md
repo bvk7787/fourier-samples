@@ -344,10 +344,16 @@ least, as long as its folder keeps its minimum and, for a loop, holds the newcom
 - It stops when the best swap left adds less than half of what the category's middle pick adds (`LINE`). In ten simulated
   rounds with new packs, that line saved a fifth of the swaps and covered as much as taking every gain, and far fewer swaps undid an earlier
   round's.
-- A 2 counts for nothing, so it is the first to go. A 4, a 3, a hold and a program kit's hit never go, and a 2 or a 1 never comes in.
+- A 2 counts for nothing, so it is the first to go. A 4, a 3, a hold and a program kit's file never go, nor does
+  an unrated hit of the last build's kits, and a 2 or a 1 never comes in. Being filed right protects nothing here.
 - In `DRUMLOOPS` both sides count by their chance of a 3 or 4, and a loop never takes the place of a likelier one.
-- At most the share asked for changes, and at most 10% with what your answers changed (`limits.ROUND_MOST`). `fourier trial`
-  refuses a build past that.
+- At most the share asked for changes, and at most 10% with what your answers changed (`limits.ROUND_MOST`), less one in a hundred
+  for what later steps drop. `fourier trial` refuses a build past 10%. A category of under 25 files has no swap in its 4%.
+- What counts is how much nearer the sounds get, so a newcomer may be the nearest pick to fewer of them than the one that left:
+  it reaches sounds nothing else was near, where the other's have another pick nearly as near.
+- Its reason is counted once the round is done. Two sounds are much like each other at a CLAP cosine of 0.85 or more (`CLOSE`).
+- Where a later step drops a newcomer after all (two categories brought in one recording), the pick that left comes back
+  with its file from the last master (`give_back`), so no place ends empty.
 - A candidate a later step would drop (a copy, a note its set already plays, near-silent) is passed over. Every other rule has already
   had its say: only what this build could pick comes in, and a vendor at its share only swaps its own files.
 
@@ -747,7 +753,7 @@ A sound stays from build to build unless changing it has a clear benefit. `fouri
 | Filed right | it moved to, or away for, the category you said is right, with the date |
 | Decided | your own list, `--decisions`: a date, what (`in`, `out`, `rename`, `larger`, `smaller`), a category, a path or folder, and why, tab-separated |
 | Fills a gap | farther from every pick of the old build than 95% of them are from each other (`GAP_SHARE`) |
-| Improvement round | how many sounds the newcomer is the nearest pick to, against the one that left, and for a drum loop each one's chance |
+| Improvement round | how many sounds had no pick much like them and now have one, the pick most like the one that left, and for a drum loop how likely you are to like each |
 
 A sound that comes in for one of these takes the place of one that left for one, or of the pick most like it. What is
 left over is a side effect: it is listed under "Put back" with what came in instead. A folder's name goes

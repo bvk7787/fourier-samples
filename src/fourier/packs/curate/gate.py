@@ -675,7 +675,7 @@ def _select_records(rows, cfg, emb_n, id2row, homes=None, support=None, category
     spare = {d["id"] for d in g.spare}
     for d in {d["id"]: d for d in (*g.spare, *g.heard)}.values():
         if d["id"] not in held:
-            d["spare"], d["unsure"] = True, d["id"] not in spare
+            d["spare"] = d["id"] in spare           # (False: it's only there to be near, and can't come in)
             rec.append(d)
     if cfg.get("band_whole"):
         settle_bands(rec, cfg["band_whole"])

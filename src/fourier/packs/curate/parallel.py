@@ -27,6 +27,7 @@ from .notes import _c_played, _folder_number_roots, _name_root_midi, _retune_con
 from .ear import hear
 from .homes import compute_homes
 from .copies import _cross_copies, _named_home
+from .rounds import give_back
 from .sticky import _previous_picks, _sample_ids
 from .category import TooFewSamples, merge_manifest
 
@@ -303,6 +304,7 @@ def _dedupe_across(out_dir, results, log=None):
             fp.write_text(json.dumps(fams, indent=2))
         except (OSError, ValueError):
             pass
+    give_back(out_dir, results)
     return n
 
 

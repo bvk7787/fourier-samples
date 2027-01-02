@@ -124,14 +124,17 @@ fourier trial january --round
 
 Picks stay put, so after new packs a better sound seldom gets in by itself. A round is a trial that also swaps up to 4% of
 each category: in comes the sound that brings your library nearest to a pick, out goes the one of its kind that is missed
-least. `--round 8` swaps up to 8%, and 10 is the most, with what your answers change counted in. It stops earlier when a swap
-isn't worth it, so a round often makes fewer.
+least. `--round 8` swaps up to 8%. 10 is the most, with what your answers change counted in, and a round stops just short of it.
+Expect the first rounds to use their whole share; later ones stop sooner, when no swap is worth it.
 
 - What you rated 4 or 3, moved or hold never leaves. What you rated 2 goes first, once something good can take its place.
 - In drum loops, where its guess of your taste is proven, a loop never makes room for one you're less likely to like.
-- The report lists every swap with its reason. Nothing changes until `fourier trial accept january`.
+- A sound you said is filed right may leave like any unrated one: that says where it belongs, and a rating says you like it.
+- The report lists every swap with what it does for your set: how many of your sounds had no pick much like them and now have
+  one, and which pick is most like the one that left. Nothing changes until `fourier trial accept january`.
 
-Kits are made from the picks, so a round changes some of their files too. The best time to ask is after adding packs.
+A hit that's in a kit stays unless you rated it 2. Kits are made again from the new picks, though, so some of their files can change, and the
+report names a kit that goes. The best time to ask is after adding packs.
 
 ## Releases: keeping your projects working
 

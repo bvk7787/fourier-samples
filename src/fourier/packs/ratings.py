@@ -186,10 +186,10 @@ def latest() -> dict:
 
 
 def one_sounds(store_path=None) -> dict:
-    """{file: every library file with exactly its audio} of the sounds you've rated or said are filed right that have more than one."""
+    """{file: every library file with exactly its audio} of the sounds you've rated, hold or said are filed right that have more than one."""
     from .same_sound import copies
     store = load_store(store_path)
-    return copies({*store["ratings"], *store.get("taught", {}), *store.get("right", {})})
+    return copies({*store["ratings"], *store.get("taught", {}), *store.get("right", {}), *store.get("held", {})})
 
 
 def _by_sound(store_path=None, picked=None) -> dict:
@@ -925,9 +925,9 @@ def liked_sources(store_path=None) -> set:
 
 
 def agreed(store_path=None) -> set:
-    """The sources you agreed to keep without rating them (hold): a pick among them is as hard to lose as
+    """The sources you agreed to keep without rating them (hold), with every file that is the same sound: a pick among them is as hard to lose as
     one you rated 4 or 3 (curate.notes._held), and says nothing of your taste."""
-    return set(_without_mirror_twins(load_store(store_path).get("held") or {}))
+    return set(_without_mirror_twins(_by_sound(store_path)["held"]))
 
 
 def keepers(store_path=None) -> set:
