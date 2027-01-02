@@ -77,7 +77,7 @@ def made(tmp_path, monkeypatch):
     config, overlay = tmp_path / "fourier.toml", tmp_path / "rules.yaml"
     _put(config, f'# mine\nlibrary = ["{lib}"]\noverlay = "rules.yaml"\n[output]\nmaster = "{master}"\n\n[advanced]   # rules\nSLOW_LOOP_SHARE = 0.1  # a note\n'
                  'PACK_MOST = [\n  ["a", 9]]\n')
-    _put(overlay, "advanced:\n  NEVER_PICK: a\n")
+    _put(overlay, "advanced:\n  CLASSIC_BREAK_RE: a\n")
     for k in ("FOURIER_LIBRARY", "FOURIER_LOCK_DIR"):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setenv("FOURIER_HOME", str(home))
@@ -97,9 +97,9 @@ def made(tmp_path, monkeypatch):
     answers.catch_up()
     # the trial, as `fourier trial` leaves it
     monkeypatch.setattr(T, "_last_release", lambda: None)
-    sets = ["SLOW_LOOP_SHARE=0.3", "NEVER_PICK=b"]
+    sets = ["SLOW_LOOP_SHARE=0.3", "CLASSIC_BREAK_RE=b"]
     edited = tmp_path / "edited.yaml"
-    _put(edited, "advanced:\n  NEVER_PICK: c\n")
+    _put(edited, "advanced:\n  CLASSIC_BREAK_RE: c\n")
     base = T._base(master, str(config), str(overlay), sets, str(edited))
     at.mkdir(parents=True)
     T._copy_home(home, at / "home")
@@ -231,7 +231,7 @@ def test_accept_puts_every_part_in_place_and_undo_brings_every_byte_back(made):
     db.close()
     assert after["rules.yaml"][0] == (made / "edited.yaml").read_bytes()
     text = after["fourier.toml"][0].decode()
-    assert text.startswith("# mine\nlibrary") and "[advanced]   # rules\nNEVER_PICK = \"b\"\nSLOW_LOOP_SHARE = 0.3\nPACK_MOST = [\n" in text and "home-trials" not in text
+    assert text.startswith("# mine\nlibrary") and "[advanced]   # rules\nCLASSIC_BREAK_RE = \"b\"\nSLOW_LOOP_SHARE = 0.3\nPACK_MOST = [\n" in text and "home-trials" not in text
     assert str(made / "home/builds/2.changes.csv") in after["M/CHANGELOG.md"][0].decode()
     assert before["home/answers/log.jsonl"] == _look(made)["home/answers/log.jsonl"]
     assert "is back" in _ok("trial", "undo") and _look(made) == before and not any((made / "home/accepts").iterdir())
@@ -629,12 +629,12 @@ def test_a_damaged_copy_isnt_put_back(made):
 def test_settings_that_cant_be_edited_in_place_stop_it(made, tmp_path, capsys):
     p = tmp_path / "c.toml"
     p.write_text("library = ['x']\n")
-    assert A._edited(p, ["NEVER_PICK=a b"]) == "library = ['x']\n\n[advanced]\nNEVER_PICK = \"a b\"\n"
+    assert A._edited(p, ["CLASSIC_BREAK_RE=a b"]) == "library = ['x']\n\n[advanced]\nCLASSIC_BREAK_RE = \"a b\"\n"
     p.write_text('[advanced]\nPACK_MOST = [\n  ["a", 1],\n  ["b = c", 2]]\nX = 1\n')
     assert A._edited(p, ["PACK_MOST=[]"]) == "[advanced]\nPACK_MOST = []\nX = 1\n"
-    p.write_text("advanced = {NEVER_PICK = 'x'}\n")
+    p.write_text("advanced = {CLASSIC_BREAK_RE = 'x'}\n")
     with pytest.raises(SystemExit):
-        A._edited(p, ["NEVER_PICK=a"])
+        A._edited(p, ["CLASSIC_BREAK_RE=a"])
     assert "can't be put in" in capsys.readouterr().out
 
 
@@ -691,12 +691,12 @@ def test_an_accepted_trial_is_what_the_next_build_finds_and_undo_goes_back(tmp_p
     (demo / "home/answers").mkdir()
     run("-c", "from fourier.packs import answers as A; A._append([A._line('kinds', {}, {'right': {}, 'names': {}})]); A.catch_up()")
     first, before = picks(), look()
-    fourier("trial", "one", "--set", "NEVER_PICK=Single Cycle")
+    fourier("trial", "one", "--set", "NEVER_IN={'*' = 'Single Cycle'}")
     gone = os.path.basename(first["SNARES"][1][0])
     fourier("review", "rate", gone, "1")
     assert "uses the 1 answer given since" in fourier("trial", "accept", "one")
     accepted = picks()
-    assert not accepted.get("WAVES") and accepted["KICKS"] == first["KICKS"] and 'NEVER_PICK = "Single Cycle"' in (demo / "demo.toml").read_text()
+    assert not accepted.get("WAVES") and accepted["KICKS"] == first["KICKS"] and '"*" = "Single Cycle"' in (demo / "demo.toml").read_text()
     fourier("trial", "undo")
     assert look() == before
     fourier("trial", "accept", "one")

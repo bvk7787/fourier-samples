@@ -57,7 +57,6 @@ _RULES = {
                      "the votes give: the one it names", "homes"),
     "never_in": ("your library's own rule keeps it out of X (NEVER_IN): its next-best category", "homes + selection"),
     "misfiled": ("rated Misfiled in X (or auto-detected): never X", "homes + selection"),
-    "reserved": ("a NAME_RESERVED word: that category only", "homes + selection"),
     "votes": ("Sononym and Live's tags (else path words) vote; most votes wins", "homes"),
     "clap": ("a tie in votes: the category whose CLAP anchor is closest", "homes"),
     "twin": ("a byte-identical copy: its twin's home (PHRASES if either is a phrase)", "homes"),
@@ -73,7 +72,7 @@ _RULES = {
 # The drum rules act twice: they take a drum-named file from the acoustic or organ rule, and
 # after the vetoes they name its drum. The last step, votes, breaks a tie by CLAP.
 READ_ROW, READ_VOTES = "read_row", "read_votes"
-ROUTE_STEPS = ("not_analyzed", "mirror", "claimed", "inst_pack", "ir_preview", "phrase", "reserved", READ_ROW, "acoustic",
+ROUTE_STEPS = ("not_analyzed", "mirror", "claimed", "inst_pack", "ir_preview", "phrase", READ_ROW, "acoustic",
                "organ", "drum_name", "drum_folder", READ_VOTES, "unvoted", "family", "noise",
                "fx_drum_leak", "fx_folder", "keys", "scratch", "fx_transition", "drum_name",
                "drum_folder", "perc_source", "keys_named", "stabs_named", "stab", "folder_named", "never_in",
@@ -199,8 +198,6 @@ def _said(rule, detail, name_of=str) -> str:
         return f"a byte-identical copy of {name_of(detail)}: its home"
     if rule == "filed":
         return "you said it's filed right" + (f" ({detail[0]} would have it in {detail[1]})" if detail else "")
-    if rule == "reserved":
-        return f"NAME_RESERVED: {_cats(detail)} only"
     if rule == "override":
         return f"NAME_OVERRIDES rule {detail}"
     if rule == "pin":
@@ -385,7 +382,6 @@ PLAIN = {
     "stab": "it's named as a stab or chord",
     "never_in": "your library's own rule keeps it out of another category",
     "misfiled": "you rated it misfiled in another category",
-    "reserved": "its name has a word kept for that category",
     "votes": "its name, folders and sound point there",
     "clap": "its sound is closest there",
     "twin": "it's a byte-identical copy of another file, and goes where that one does",

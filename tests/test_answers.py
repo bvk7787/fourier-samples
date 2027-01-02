@@ -940,7 +940,7 @@ def test_ratings_given_to_fourier_are_lines_after_the_apps_own(h):
     old.write_text("Your ratings moved")
     h.app(("1", "a", "1", {}))
     R.set_ratings(str(h.tmp / "master"), [(_t(a), "4", None, "round"), (_t(b), "misfiled", "FX"), (_t(c), "3", None), (_t(d), "1", None)])
-    assert [r["act"] for r in A.check()] == ["kinds", "rate", "rate", "misfiled", "rate", "rate"]       # his 1 came first, so the 4 counts
+    assert [r["act"] for r in A.check()] == ["kinds", "rate", "rate", "misfiled", "rate", "rate"]       # the 1 came first, so the 4 counts
     s = R.load_store()
     assert R.pinned() == {a: "HATS", b: "FX"} and s["ratings"][a]["notes"] == "round" and s["ratings"][a]["source"] == "cli"
     assert R.leans() == {c: 1}

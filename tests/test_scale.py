@@ -1,11 +1,11 @@
 """Library scale (packs/scale.py, curate_config.LIBRARY_SCALE): the master's size follows the
-analyzed library, and a library large enough for the style's budgets builds exactly as before."""
+analyzed library, and a library large enough for the full budgets builds exactly as before."""
 import pytest
 
 from fourier.packs import curate_config as cc
 from fourier.packs import scale as S
 
-TOTAL = sum(cc.BUDGETS.values())          # breaks-acid's budgets (the code's defaults)
+TOTAL = sum(cc.BUDGETS.values())          # the code's defaults
 SIZES = (40, 400, 4_000, 40_000, 250_000)
 
 
@@ -22,17 +22,17 @@ def _est(n):
 def test_the_factor_follows_the_library_and_saturates_at_one():
     fs = [S.factor(n) for n in SIZES]
     assert fs == sorted(fs) and all(0 < f < 1 for f in fs[:-1])
-    assert fs[-1] == 1.0                                  # 250,000 samples: the style's budgets
+    assert fs[-1] == 1.0                                  # 250,000 samples: the full budgets
     assert S.factor(cc.LIBRARY_PER_MASTER * TOTAL) == 1.0 and S.factor(cc.LIBRARY_PER_MASTER * TOTAL - 1) < 1
     assert S.factor(0) == S.factor(None) == 1.0           # nothing analyzed: nothing to scale by
     assert S.factor(40) == pytest.approx(40 / (cc.LIBRARY_PER_MASTER * TOTAL))
 
 
 def test_a_large_library_is_far_from_scaling():
-    """A library of a few hundred thousand samples is well over the threshold (the style's
+    """A library of a few hundred thousand samples is well over the threshold (the full
     budgets x LIBRARY_PER_MASTER), so its builds can't move when it shrinks a little."""
     threshold = cc.LIBRARY_PER_MASTER * TOTAL
-    assert 80_000 < threshold < 100_000
+    assert 70_000 < threshold < 100_000
     for n in (200_000, 250_000):
         assert n / threshold > 2 and S.factor(n) == 1.0
     # a budget at f = 1 is the budget itself, whatever the pool
@@ -42,7 +42,7 @@ def test_a_large_library_is_far_from_scaling():
 def test_scale_off_keeps_the_budgets(monkeypatch):
     monkeypatch.setattr(cc, "LIBRARY_SCALE", False)
     assert S.factor(40) == 1.0
-    assert S.describe(40, TOTAL).startswith(f"The style's budgets: about {TOTAL:,} files (LIBRARY_SCALE is off)")
+    assert S.describe(40, TOTAL).startswith(f"The full budgets: about {TOTAL:,} files (LIBRARY_SCALE is off)")
 
 
 @pytest.mark.parametrize("n", SIZES)
@@ -93,7 +93,7 @@ def test_keep_and_the_scaled_budget():
     assert S.category_budget(825, f, 6) == 6 and S.category_budget(1900, f, 30) == 25
     # a 40,000-sample library: the scaled budget or one in LIBRARY_PER_MASTER of a large pool
     f = S.factor(40_000)
-    assert S.category_budget(825, f, 3_000) == S.keep(3_000) < 825
+    assert S.category_budget(700, f, 3_000) == S.keep(3_000) < 700
     assert S.category_budget(1900, f, 1_500) == round(1900 * f)
 
 
@@ -126,7 +126,7 @@ def test_estimate_with_home_counts():
 def test_describe():
     line = S.describe(41, 30, 9, S.factor(41))
     assert line.startswith("Your library has 41 usable samples: the master will hold up to about 30 files in up to 9 categories")
-    assert S.describe(250_000, TOTAL).startswith(f"The style's budgets: about {TOTAL:,} files")
+    assert S.describe(250_000, TOTAL).startswith(f"The full budgets: about {TOTAL:,} files")
 
 
 def test_dry_run_plan_scales_with_the_library():

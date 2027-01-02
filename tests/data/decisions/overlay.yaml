@@ -9,6 +9,4 @@ advanced:
   ORCH_PATH_RE: "^/House Orchestra/One/(Brass)/([^/]+)/"
   ORCH_ROOTS: ["House Orchestra/One/Brass/"]
   NEVER_IN: {HATS: "^House Never/", FX: "^House Never/", PADS: "^House Never/"}
-  NEVER_PICK: "^House Barred/"
-  NAME_RESERVED: [[[qzvword], BLIPS]]
   PACK_MOST: [["^House Few/", 12]]

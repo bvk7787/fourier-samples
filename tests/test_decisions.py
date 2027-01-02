@@ -329,7 +329,7 @@ def _loops(L):
                                                     ("Chord Loop", "Music Loops", "chord", "=", "Synth Keys", "melodic synth loop")):
             L.add(f"{PACKS[i % 8]}/{folder}/Limit {name} {i}.wav", kind, son=son, cls=["Loop"], tags=[tag], secs=secs, heard=heard, blur=0.2,
                   **dict(dict(tempo_bpm=float(bpm), bpm=float(bpm), bpm_reliable=1, harmonicity=0.2 if son is None else 0.8, n_events=16, onset_rate_hz=5.0), **facts))
-    for i, said in itertools.product(range(4), ("held", None)):                 # CLAP can't refuse a loop he agreed to keep
+    for i, said in itertools.product(range(4), ("held", None)):                 # CLAP can't refuse a loop you agreed to keep
         L.add(f"{PACKS[i]}/Drum Loops/Said {said} Break {i} 120bpm.wav", "kick", son=None, cls=["Loop"], tags=["Drum Loop"], secs=8.0,
               heard="melodic synth loop", said=said, tempo_bpm=120.0, bpm=120.0, bpm_reliable=1, harmonicity=0.2, n_events=16, onset_rate_hz=5.0)
     for i in range(4):
@@ -359,10 +359,9 @@ def _house(L):
         if not k[HOME]:
             continue
         name = f"{pick(JUNK, 'hr', kind)} {k[0][0]}"
-        for pack in ("Drums", "Instruments", "Mirror", "Never", "Few", "Orchestra", "Claimed", "Barred", "Emulator"):
+        for pack in ("Drums", "Instruments", "Mirror", "Never", "Few", "Orchestra", "Claimed", "Emulator"):
             L.add(f"House {pack}/One/{'Brass/Trombones/' * (pack == 'Orchestra')}{k[FOLDER]}/{name}.wav", kind,
                   bytes_of=f"{PACKS[0]}/{k[FOLDER]}/Copy {k[0][0]} 0.wav" if pack == "Mirror" else None)
-        L.add(f"{PACKS[0]}/Sounds/{name} qzvword.wav", kind)
         # each answer: given long ago; given since the last build, which held the sound; and long ago, and held all the same
         for when, (answer, target) in itertools.product(range(3), (("keep", None), ("good", None), ("fine", None), ("drop", None), ("misfiled", None), ("misfiled", "FX"),
                                                                     ("held", None))):
@@ -382,7 +381,7 @@ def _twins(L):
         for said, side in ((a, "A"), (b, "B")) if k[HOME] else ():
             L.add(f"{PACKS[3]}/{k[FOLDER]} {side}/{a} {b} {k[0][0]}.wav", kind, secs=float(k[SECS]), blur=0.7, was=k[HOME] if said == "held" else None,
                   said=dict(rated[said], category=k[HOME]) if said in rated else said)
-    # one file in two packs: the last build holds one, he rated the other
+    # one file in two packs: the last build holds one, you rated the other
     for (kind, k), v in itertools.product(KINDS.items(), rated):
         if k[HOME]:
             a = f"{PACKS[h(v, kind) % 8]}/{k[FOLDER]}/Sits {v} {k[0][0]}.wav"
@@ -491,7 +490,7 @@ def decide(sounds, emb, embed, ratings, previous, measured, same_recording, give
         import sklearn.cluster
         from fourier.packs.curate import ear as E, taste
         sklearn.cluster.KMeans = Spread
-        taste.model_test = lambda *a: (0.0, 0)      # (what he likes by sound: the model sits out)
+        taste.model_test = lambda *a: (0.0, 0)      # (what you like by sound: the model sits out)
         drums, tones = sorted(E.DRUMS), sorted(E.TONES)
         heard = E.Ear(given_ear(0, drums), drums, given_ear(1, tones), tones)
         C.hear = lambda *a, **k: heard

@@ -14,7 +14,7 @@ hardest and even_out, which a recipe asks for when a pack has one hit a strength
              the module repeats one shuffled order, and an even count locks to a 4- or 8-hit bar
   shorten    a kick, snare or closed hat that rings past its limit, by a smooth decay
 
-The numbers are the maintainer's, set by ear against kits he kept and kits he turned down.
+The numbers are starting points, set by listening to acoustic kits: a recipe has no setting for them.
 Nothing here reads the master or takes part in curation.
 """
 from __future__ import annotations

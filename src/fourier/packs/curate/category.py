@@ -617,7 +617,7 @@ def _cluster_families(b: _Category) -> None:
     else:
         from ..scale import family_count, tempo_band_min
         kmax = kmin = fmax = family_count(budget, len(rec), kmax)
-        b.log(f"{category}: budget {budget} (the style's {b.style_budget} at library scale "
+        b.log(f"{category}: budget {budget} (the full {b.style_budget} at library scale "
               f"{_f:.2g}), minimum {floor}, {kmax} folder{'s' if kmax != 1 else ''}")
     b.fmax = fmax
     if cfg.get("band") == "fx":

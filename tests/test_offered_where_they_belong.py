@@ -258,15 +258,25 @@ def _perc(shaken_folders, folders, kept=()):
     return rec, picked, g
 
 
+@pytest.fixture
+def shakers(monkeypatch):
+    monkeypatch.setattr(even, "SHAKEN_SHARE", 0.15)
+
+
+def test_shakers_have_no_limit_until_a_library_sets_one():
+    _rec, picked, g = _perc(8, 24)
+    assert sum(i < 400 for i in picked) > 45 and not (g.why or {}).get("shakers_full")
+
+
 @pytest.mark.parametrize("shaken_folders, folders", [(4, 24), (8, 24), (14, 20)])
-def test_shakers_never_pass_their_share_of_percussion(shaken_folders, folders):
+def test_shakers_never_pass_their_share_of_percussion(shakers, shaken_folders, folders):
     rec, picked, g = _perc(shaken_folders, folders)
     n = sum(rec[i]["id"] // 50 < shaken_folders for i in picked)
     assert 20 < n <= 30 and len(picked) > 100, (n, len(picked))
     assert "share" in __import__("fourier.packs.why_log", fromlist=["x"]).describe("shakers_full", None, {"category": "PERC"}) and g.why["shakers_full"]
 
 
-def test_shakers_you_rated_4_stay_and_count_towards_the_share():
+def test_shakers_you_rated_4_stay_and_count_towards_the_share(shakers):
     rec, picked, _ = _perc(8, 24, kept=set(range(0, 400, 10)))
     assert set(range(0, 400, 10)) <= picked and sum(i < 400 for i in picked) == 40
 

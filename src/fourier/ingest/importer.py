@@ -176,13 +176,12 @@ _QUICK_ONLY = (f"file_hash IS NOT NULL AND file_hash = quick_hash "
 
 def known_files(session: Session) -> set:
     """The paths of the files whose full hash matters most: every file in the ratings store
-    (rated, misfiled, held, filed right, a suspected misfile), every pick in
-    the master, and every file NEVER_PICK names whose row has only its quick hash. A store or a
+    (rated, misfiled, held, filed right, a suspected misfile), and every pick in
+    the master. A store or a
     master that isn't there yet adds none; one that can't be read is named in the log and adds
     none (the build stops on it itself)."""
     from .. import places
     from ..packs import manifests
-    from ..packs.curate_config import NEVER_PICK
     from ..packs.ratings import load_store
     out: set = set()
     try:
@@ -198,8 +197,6 @@ def known_files(session: Session) -> set:
                     for e in c.get("entries") or () if e.get("src")}
         except (OSError, ValueError, AttributeError, TypeError) as e:
             log.warning(f"{man} can't be read ({e}): this scan doesn't read its picks in full")
-    out |= {path for path, rel in session.execute(text(f"SELECT path, rel_path FROM samples WHERE {_QUICK_ONLY}"))
-            if NEVER_PICK.search(rel or places.library_rel(path or ""))}
     return out
 
 

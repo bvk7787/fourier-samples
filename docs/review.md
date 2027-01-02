@@ -75,6 +75,8 @@ report are in the pull request for anyone to read.
 
 ## Curation changes: the harness
 
+No one's taste in sounds is a rule here, and no sample, pack or maker is named: that belongs in ratings, in the answer log or in an overlay.
+
 The synthetic golden (`tests/golden/synthetic_build.py --check`) runs in CI on 280 generated
 samples. It catches a change in picks, but it can't show how a rule plays on a real library.
 

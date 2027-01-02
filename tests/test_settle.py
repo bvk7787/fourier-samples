@@ -296,12 +296,11 @@ def test_a_pick_you_like_is_never_the_copy_the_note_or_the_take_that_goes():
     assert notes._one_per_round_robin([[0, 1]], [dict(takes[0], lean=None), takes[1]])[1] == 1
 
 
-def test_a_pick_you_like_is_no_twin_of_a_4(monkeypatch):
+def test_a_pick_you_like_is_no_twin_of_a_4():
     from fourier.packs.curate import gate
     g = gate._Gate(*[None] * 5, "SNARES", *[None] * 10)
-    g.pins, g.stats, g.seen_hash, g.seen_ck, g.fm, g.unpicked = {"/l/b/Zorbl.wav": "SNARES"}, dict(twins=0), gate._Seen(), set(), set(), []
+    g.pins, g.stats, g.seen_hash, g.seen_ck, g.fm = {"/l/b/Zorbl.wav": "SNARES"}, dict(twins=0), gate._Seen(), set(), set()
     row = lambda i, d: SimpleNamespace(id=i, path=f"/l/{d}/Zorbl.wav", rel_path=f"Acme/P/{d}/Zorbl.wav", filename="Zorbl.wav", file_hash=f"h{i}", duration_s=1.0)       # noqa: E731
-    monkeypatch.setattr(gate, "_not_to_pick", lambda g, r: False)
     g.liked_here = {"/l/a/Zorbl.wav"}
     assert [gate._copy_of_seen(g, row(i, d), "P") for i, d in enumerate("bac")] == [False, False, True]
 

@@ -8,6 +8,8 @@ Every change keeps [docs/principles.md](docs/principles.md) and is checked again
 [docs/acceptance.md](docs/acceptance.md). [CONTRIBUTING.md](CONTRIBUTING.md), "How a change is
 made", is the process, and [docs/review.md](docs/review.md) is how it's reviewed.
 
+**No one's taste in sounds is a rule in this repo, and no sample, pack or maker is named.** That belongs in ratings, the answer log or an overlay.
+
 ## Pull requests
 
 - **Merge without waiting.** Once the review its tier needs is done ([docs/review.md](docs/review.md)), and

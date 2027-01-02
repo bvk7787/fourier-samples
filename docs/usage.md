@@ -495,13 +495,14 @@ and `fourier config explain <name>` says what one does (`--detail`: its default,
 where that's set). Any other
 rule name stops with one line naming it, and any other key is ignored with a warning.
 
-### The style
+### Your taste
 
-Fourier builds one style: breaks, jungle, drum and bass and acid first, house and techno after.
-Drum loops get the biggest budget, in 5-BPM folders from 85 to 180 BPM, then synths and basses.
-Trap, dubstep and future bass folders stay out of the drum loops. Melodic one-shots are tuned to
-C. Loops get up to 3 dB of limiting. Kicks, subs and near-mono files are made mono. Names are
-tidied, and every build makes `00_KITS`. None of that is a setting.
+Which sounds you like comes from your ratings. How much you want of each kind goes in a private overlay
+(below): `BUDGETS`, `BAND_SHARES` and `SHAKEN_SHARE` (shakers in PERC), and `DRUMLOOP_STYLES_OUT` for styles the drum loops leave out.
+
+The rest is how Fourier works, and no setting. Drum loops sit in 5-BPM folders from 85 to 180 BPM, and basses
+and synths that move come before ones that sit still. Melodic one-shots are tuned to C. Loops get up to 3 dB of limiting. Kicks, subs and near-mono files are made mono. Names are
+tidied, and every build makes `00_KITS`.
 
 ### Your packs
 
@@ -610,7 +611,7 @@ doctor`'s output, or open an issue with the build log.
 | A sample is in the wrong place | `fourier why "<part of its name>"` says which rule put it there. Rate it Misfiled and the next build moves it. |
 | My loops are in the wrong tempo folder | A loop's tempo comes from its name or a folder that states one, then Sononym, then Fourier's own reading, folded by octaves to between 90 and 180 BPM. Put the tempo in the file's or folder's name (`86bpm`) and it's filed there. |
 | My 8-bar loops are missing | Drum loops are at most 16 s (8 bars at 120 BPM). |
-| My lo-fi or trap loops are missing | Drums under a chord read as tonal ("too harmonic"), and trap, dubstep and future bass folders stay out of the drum loops by design. |
+| My lo-fi or trap loops are missing | Drums under a chord read as tonal ("too harmonic"), and an overlay may leave a style out (`DRUMLOOP_STYLES_OUT`). |
 | My bass is called C but was an F | Tonal one-shots are tuned to C and renamed for the note they now play. |
 | Some files are in no category | `fourier why "<file>"` names the gate, the budget or the copy that kept it out. |
 | A file is "too quiet" | It's near-silent once trimmed, or a soft velocity layer of a louder take. |

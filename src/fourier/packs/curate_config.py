@@ -76,9 +76,9 @@ VENDOR_MAX_SHARE = 0.40
 # evenly like the rest (curate/even.py): a category of only the surest hits has no odd ones.
 UNUSUAL_SHARE = _setting("UNUSUAL_SHARE", {},
     "The share of a drum category's files set aside for hits it is less sure of, {category: share}.")
-# The most of PERC's places for shakers and tambourines, which an even spread alone would give a quarter
-# of it (curate/even.py).
-SHAKEN_SHARE = 0.15
+# An even spread alone gives shakers and tambourines as much room as they have sounds (curate/even.py).
+SHAKEN_SHARE = _setting("SHAKEN_SHARE", 1.0,
+    "The most of PERC's files that may be shakers and tambourines (0 to 1). 1 is no limit.")
 # The least share of a drum category's places for hits from the acoustic kit packs (sets.KIT_ACOUSTIC_PACKS),
 # which a drum machine's many files would crowd out (curate/even.py).
 KIT_ACOUSTIC_SHARE = _setting("KIT_ACOUSTIC_SHARE", {},
@@ -90,7 +90,7 @@ KIT_ACOUSTIC_SHARE = _setting("KIT_ACOUSTIC_SHARE", {},
 PATCH_NAMING = _setting("PATCH_NAMING", [],
     "What the numbers and chords in a pack's names are, [(regex on the path, one | each | chords | versions)].")
 # The least share of the drum loops, the classic breaks aside, for the ones under SLOW_LOOP_BPM, whatever
-# room your ratings give their tempos (curate/taste.py): ratings of breaks say little about a dub groove.
+# room your ratings give their tempos (curate/taste.py).
 SLOW_LOOP_BPM = 110
 SLOW_LOOP_SHARE = _setting("SLOW_LOOP_SHARE", 0.0,
     "The least share of the drum loops, the classic breaks aside, for loops under 110 BPM (0 to 1).")
@@ -147,7 +147,7 @@ ACOUSTIC_NAME_RE = _re.compile(
 # plucked string, a one-shot so named is ACOUSTIC's. A plain "bell" doesn't count ("FM
 # Bell", "Bell Lead" are synth patches); a named bell does (church, hand, tubular).
 MALLET_NAME_RE = _re.compile(
-    r"xylo|marimba|(?<![a-z])arimba|vibraphone|(?<![a-z])vibes(?![a-z])|glock|kalimba|thumb ?piano"
+    r"xylo|marimba|vibraphone|(?<![a-z])vibes(?![a-z])|glock|kalimba|thumb ?piano"
     r"|mbira|music ?box|toy ?piano|steel ?(?:drum|pan)|celest|gamelan|chimes?(?![a-z])|tubular"
     r"|church ?bell|hand ?bell|singing ?bowl|tibetan|bell ?tree|handpan|hang ?drum", _re.I)
 # Synth and drum-machine packs (emulations included) whose patches carry instrument names
@@ -283,13 +283,12 @@ BREAK_ANTI_PHRASES = _tax.anti("DRUMLOOPS")
 TOPS_PHRASES = ["hi-hat loop", "shaker loop", "ride cymbal loop", "conga and bongo loop",
                 "tambourine loop", "percussion top loop", "909 hi-hat loop", "open hat groove"]
 
-# FX types by share of the FX budget: transitions first. A band
+# FX types share the FX budget evenly (BAND_SHARES, a library rule, weights them). A band
 # whose pool runs short spills to the others (curate.families._allocate_banded).
-FX_BAND_SHARE = {"riser": 0.15, "downlifter": 0.06, "sweep": 0.08, "impact": 0.19, "noise": 0.14,
-                 "synth": 0.14, "foley": 0.10, "ambience": 0.05, "whoosh": 0.05, "scratch": 0.04}
+FX_BAND_SHARE = dict.fromkeys(("riser", "downlifter", "sweep", "impact", "noise", "synth", "foley", "ambience", "whoosh",
+                               "scratch"), 0.1)
 # Risers and downlifters by name get their own FX bands, split from the sweeps, so each
-# transition has a folder of its own (a riser is the transition a set reaches for most).
-# Riser 0.15, downlifter 0.06, sweep 0.08 (FX_BAND_SHARE). A name saying both, or neither,
+# transition has a folder of its own. A name saying both, or neither,
 # leaves the library's FX type.
 FX_RISE_NAME_RE = _re.compile(
     r"(?<![a-z])(?:up ?lift(?:er)?s?|risers?|rise|rising|fx ?up|build ?ups?|sweep ?up|up ?sweep)(?![a-z])", _re.I)
@@ -450,7 +449,7 @@ PHRASE_ACID_RE = _re.compile("|".join([
     r"303", r"(?<![A-Za-z])(?i:acid)", r"(?<=[a-z])Acid",
     *(f"(?i:{a})" for a in MACHINE_ALIASES.get("303", ())), r"(?<![A-Za-z])(?i:tb-?3)"]))
 PHRASE_ROLES = _tax.phrase_roles()
-PHRASE_ROLE_SHARE = {"acid": 0.10, "bass": 0.15, "chords": 0.30, "lead": 0.25, "live": 0.20}
+PHRASE_ROLE_SHARE = dict.fromkeys(PHRASE_ROLES, 1 / len(PHRASE_ROLES))      # (BAND_SHARES weights them)
 # CLAP vocabulary per role: the union anchors the gate (musical phrase vs drum break), and
 # a folder is named only from its own role's phrases (the role word already leads)
 PHRASE_ROLE_PHRASES = {
@@ -555,7 +554,7 @@ ORCH_ABLETON_TAGS = ["Violin", "Viola", "Cello", "Double Bass", "Upright Bass", 
 # (rules.mallet_label), so a folder is named for what it holds. First match wins.
 MALLET_INSTRUMENTS: list = [          # (pattern, name), compiled below
     (r"toy ?piano", "toy-piano"), (r"music ?box", "music-box"), (r"xylo", "xylophone"),
-    (r"marimba|(?<![a-z])arimba", "marimba"), (r"vibraphone|(?<![a-z])vibes?(?![a-z])|(?<![a-z])vibra(?![a-z])", "vibraphone"),
+    (r"marimba", "marimba"), (r"vibraphone|(?<![a-z])vibes?(?![a-z])|(?<![a-z])vibra(?![a-z])", "vibraphone"),
     (r"glock", "glockenspiel"), (r"kalimba|thumb ?piano|mbira", "kalimba"),
     (r"steel ?(drum|pan)", "steel-drum"), (r"celest", "celesta"), (r"gamelan", "gamelan"),
     (r"singing ?bowl|tibetan", "singing-bowl"), (r"handpan|hang ?drum", "handpan"),
@@ -617,12 +616,13 @@ ORCH_PATH_INSTRUMENT_RE = _re.compile(
 STRING_NAME_RE = _re.compile(r"violin|viola|cello|contrabass|double ?bass|upright ?bass|acoustic ?bass"
                              r"|string|pizz|bowed|(?<![a-z])arco(?![a-z])|erhu", _re.I)
 
-# Loops from styles Fourier isn't for, by path word (dubstep, trap and future bass loops
-# would crowd the 140-150 BPM breaks and tops), and folders that hold no drum loops ("FX
-# Loops", "Impact FX", "Synth Bass", spaced, "_" or "-").
-DRUMLOOP_STYLE_EXCLUDE = _re.compile(
-    r"(?<![a-z])(?:dubstep|brostep|trap|future[ _-]?bass|fx[ _-]?loops?|impact[ _-]?fx|synth[ _-]?bass"
-    r"|brass[ _-]?stab)(?![a-z])", _re.I)
+# Loops of styles a library leaves out, by path word (a library rule), and folders that hold no
+# drum loops ("FX Loops", "Impact FX", "Synth Bass", spaced, "_" or "-").
+DRUMLOOP_STYLES_OUT = _setting("DRUMLOOP_STYLES_OUT", [],
+    "Styles whose loops DRUMLOOPS leaves out, by the words in their path (regexes).")
+DRUMLOOP_STYLE_EXCLUDE = _re.compile("".join([
+    r"(?<![a-z])(?:", *(f"{s}|" for s in DRUMLOOP_STYLES_OUT),
+    r"fx[ _-]?loops?|impact[ _-]?fx|synth[ _-]?bass|brass[ _-]?stab)(?![a-z])"]), _re.I)
 # A style word doesn't hold out a loop whose own name, folder or the folder above says drums
 # (DRUMLOOP_STYLE_SPARE_RE: "Vqx Trap/Drum Loops/Kick Snare 3", "Dubstep Drum Loops Qzv/..._hats";
 # "Full" in a drum folder is the full kit) unless they or one of the words the exclusion
@@ -693,8 +693,7 @@ CATEGORIES = _tax.with_taxonomy({   # kind and labels: config/taxonomy.yaml
     "FX":     dict(phrases=FX_PHRASES + [p for ps in FX_BAND_PHRASES.values() for p in ps
                                          if p not in FX_PHRASES],
                    band="fx", kmax=40,
-                   # fixed type shares, weighted to transitions for breaks / dnb / techno
-                   # (foley and synth blips usually outnumber risers and impacts in a pool);
+                   # fixed type shares (foley and synth blips usually outnumber risers and impacts in a pool);
                    # scratches (SCRATCHES folded in) are named files only
                    band_share=FX_BAND_SHARE,
                    # drum hits that leak in from the FX classifiers (a clap, a ride, an open hat)
@@ -747,10 +746,9 @@ CATEGORIES = _tax.with_taxonomy({   # kind and labels: config/taxonomy.yaml
                    near_dup_cos=1.0, kmin=6, kmax=16, kdiv=60),
     "ACOUSTIC": dict(pack_re=ORCH_PACKS, phrases=INSTR_PHRASES, dims=INSTR_DIMS,
                    name_any=PLUCKED_NAME_RE, band="acoustic",
-                   # fixed band shares, weighted to what jungle / dnb / house use (strings,
-                   # then winds) over pool size (so no band takes the category because its
-                   # pool is large); every band gets at least two folders
-                   band_share={"string": 0.30, "wind": 0.20, "plucked": 0.25, "mallet": 0.25},
+                   # even band shares (so no band takes the category because its pool is
+                   # large); every band gets at least two folders
+                   band_share={"string": 0.25, "wind": 0.25, "plucked": 0.25, "mallet": 0.25},
                    band_min_folders=2,
                    noise=r"(?!x)x", max_onsets=2.5, dur_max=30.0, ableton_any=ACOUSTIC_ABLETON_TAGS,
                    pack_exclude=ORCH_PACK_EXCLUDE, name_exclude=ACOUSTIC_NAME_EXCLUDE,
@@ -891,15 +889,15 @@ for _t, _c in ABLETON_TAG_CATEGORY.items():
 # Per-category file BUDGET: total curated files aimed for, distributed across a
 # category's families by cluster size (per folder: floor FOLDER_MIN_FILES, or
 # curate.families.MIN_PER_FAMILY for tempo-banded categories; ceiling limits.MAX_PER_FAMILY, 120), so fewer
-# families => fuller folders and the total tracks the budget. They're weighted toward
-# breakbeat and acid material: drum loops get the biggest budget, then SYNTH and SUB.
+# families => fuller folders and the total tracks the budget. They go by how
+# much a large library usually has to choose from, and weigh no style: that's a library rule's to say.
 # Folders are few and full (FOLDER_MAX 12, up to 120 files a folder): fewer folders to
 # read on the device, more to choose from inside each.
 BUDGETS = _setting("BUDGETS", {
-    "DRUMLOOPS": 1900, "PHRASES": 600, "KICKS": 825, "SNARES": 750, "HATS": 750, "PERC": 600,
-    "SUB": 900, "TOMS": 340, "CLAPS": 360, "CYMBALS": 300, "FX": 660,
-    # (scratches are FX's "scratch" band; FX's types have fixed shares, FX_BAND_SHARE)
-    "SYNTH": 1000, "PADS": 600, "STABS": 325, "BLIPS": 225, "VOX": 375,
+    "DRUMLOOPS": 1140, "PHRASES": 720, "KICKS": 660, "SNARES": 600, "HATS": 600, "PERC": 600,
+    "SUB": 630, "TOMS": 340, "CLAPS": 360, "CYMBALS": 300, "FX": 660,
+    # (scratches are FX's "scratch" band; FX_BAND_SHARE divides it)
+    "SYNTH": 800, "PADS": 720, "STABS": 390, "BLIPS": 270, "VOX": 488,
     # (PIANO holds the organs too)
     "PIANO": 200, "WAVES": 350, "ACOUSTIC": 150,
 },
@@ -965,13 +963,13 @@ def category_dir(category: str) -> str:
 # A few instruments the two analyzers reliably mis-slot: Ableton tags a music
 # box / kalimba / thumb piano as an orchestral mallet tag so they route to
 # ACOUSTIC's mallet band when they are really tine sounds; a church bell and a
-# clavinet land by name in the wrong keys folder; an "ah vox" solo vowel lands
-# in ACOUSTIC instead of VOX. A filename containing one of these substrings is
+# clavinet land by name in the wrong keys folder. A filename containing one of these substrings is
 # forced to the paired category and kept out of every other one. A "Synth <x>"
 # is exempt (NAME_OVERRIDE_SKIP) so synth versions keep their synth home.
 # Case-insensitive substring match on the filename.
 # Each rule is (substrings, category); substrings naming the same instrument are
-# grouped into one rule so they share one quota (clavinet + "the clav").
+# grouped into one rule so they share one quota. Only instruments: one sound in the wrong place is an answer
+# (`fourier review rate`), not a rule.
 NAME_OVERRIDES = [
     # tuned percussion is ACOUSTIC's (its mallet band; MALLETS was folded in),
     # cowbells and agogos PERC's. A synth-pack patch or a "Synth ..."-tagged file keeps
@@ -989,15 +987,11 @@ NAME_OVERRIDES = [
     (("gamelan",), "ACOUSTIC"),
     (("toy piano",), "ACOUSTIC"),
     (("cowbell", "agogo"), "PERC"),
-    (("cello harmonics",), "ACOUSTIC"),
-    (("clavinet", "the clav"), "PIANO"),
-    (("ah vox",), "VOX"),
+    (("clavinet",), "PIANO"),
 ]
 NAME_OVERRIDE_SKIP = ("synth",)
-# Words that veto every override despite a substring hit: "The Clave" (percussion) contains
-# "the clav". Matching stays substring-based on purpose: compound names like "SoftKalimba",
+# Matching stays substring-based on purpose: compound names like "SoftKalimba",
 # "kalimba_C#" and "Clavinette" are real hits that word boundaries would lose.
-NAME_OVERRIDE_VETO = _re.compile(r"(?<![a-z])claves?(?![a-z])")
 
 # Folders per category (dozens in one category is a lot to scroll on a small device).
 # Clustering asks for at most FOLDER_MAX families (a category's kmax is capped by it) and each folder may hold up to limits.MAX_PER_FAMILY (120) files, so the
@@ -1452,27 +1446,15 @@ PREVIEW_PATH_RE = _re.compile(
     r"ableton folder info/previews/|(?:^|/)\[?previews?\]?/"
     r"|\.(?:adg|adv|agr|alc|als|xpm|xpj)\.(?:wav|aif|aiff|mp3|flac|ogg)$", _re.I)
 
-# Name-reserved sounds: a filename containing one of these substrings may only appear in
-# the paired category: routing sends it there and every other category rejects it, but unlike
-# NAME_OVERRIDES it is not force-pulled in, so the category's own gate still decides.
-NAME_RESERVED = _setting("NAME_RESERVED", [],
-    "File-name words that may appear only in one category, [((word, ...), category)]; its "
-    "gate still decides.")
-# ...and the reverse: what never belongs in a category, for this library or this taste
+# What never belongs in a category, for one library
 NEVER_IN = _setting("NEVER_IN", {},
     "What a category never takes, {category: regex}, read on the library path with Live's tags "
     "after it in brackets, or * for every category. A 4 there still wins.")
-# ...and files no category picks, such as every copy of a recording you didn't like. Unlike NEVER_IN's "*" it only
-# acts when files are picked: they keep the category routing gives them, so your ratings of them teach as before.
-NEVER_PICK = _setting("NEVER_PICK", _re.compile(_NEVER, _re.I),
-    "Files never picked (a regex on the library path), which still count wherever your ratings do. A 4 there still wins.")
-if NEVER_PICK.search(""):       # (an empty regex, or a stray "|" in a long one)
-    raise _ConfigError("NEVER_PICK: it matches every file")
 if _unknown := sorted(set(NEVER_IN) - {*CATEGORIES, "*"}):
     raise _ConfigError(f"NEVER_IN: no category {', '.join(map(str, _unknown))}")
 if _unknown := sorted({str(c) for _rule in PACK_MOST for _own in _rule[2:] for c in _own} - set(CATEGORIES)):
     raise _ConfigError(f"PACK_MOST: no category {', '.join(_unknown)}")
-# ...and how much of a category each of its bands gets, for this taste: {category: {band: share}}, any numbers (files
+# ...and how much of a category each of its bands gets, for one library: {category: {band: share}}, any numbers (files
 # read well). Every band the category has shares by them; one you leave out keeps its own part of the budget.
 BAND_SHARES = _setting("BAND_SHARES", {},
     "How a category's places divide over its bands, {category: {band: share}}: FX's types, PHRASES' roles.")

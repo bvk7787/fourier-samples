@@ -54,14 +54,6 @@ def test_folded_filename_tempo_is_not_banded_as_unknown():
 
 
 # ---------------------------------------------------------------------------
-# Guards against: NAME_OVERRIDES substring "the clav" hijacks claves (percussion) into PIANO
-# ---------------------------------------------------------------------------
-@pytest.mark.parametrize("name", ["The Clave 01.wav", "Hit The Clave.wav"])
-def test_clave_is_not_forced_to_piano(name):
-    assert name_override(name) is None
-
-
-# ---------------------------------------------------------------------------
 # _select_records harness (ratings + misfiled index faked; no DB)
 # ---------------------------------------------------------------------------
 _ROW_DEFAULTS = dict(
@@ -186,11 +178,9 @@ def test_three_same_named_files_in_one_family_all_exported(monkeypatch, tmp_path
 
 
 @pytest.mark.parametrize("name,cat", [("SoftKalimba.wav", "ACOUSTIC"), ("kalimba_C#.wav", "ACOUSTIC"),
-                                      ("Clavinette Soft.wav", "PIANO"),
-                                      ("The Clav 01.wav", "PIANO")])
+                                      ("Clavinette Soft.wav", "PIANO")])
 def test_override_keeps_compound_name_hits(name, cat):
-    """The clave veto must not cost real hits: word-boundary matching would lose compound
-    names, so matching stays substring-based."""
+    """Word-boundary matching would lose compound names, so matching stays substring-based."""
     assert name_override(name) == cat
 
 

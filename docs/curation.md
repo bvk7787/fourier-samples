@@ -109,42 +109,40 @@ earlier ones changed its candidates (`_routes.json` beside the why log), and `fo
 7. **inst_pack**: an instrument-routed pack (`INST_ROUTED_PACKS`) goes to its instrument category.
 8. **ir_preview**: impulse responses, previews and long wavetables are left out.
 9. **phrase**: a producer-marked musical phrase in whole bars goes to PHRASES.
-10. **reserved**: a `NAME_RESERVED` word sends a file to one category, and every other refuses it.
-11. **acoustic**: an acoustic instrument by tag, name or orchestra folder goes to ACOUSTIC,
+10. **acoustic**: an acoustic instrument by tag, name or orchestra folder goes to ACOUSTIC,
    unless a classifier agrees with a drum name or a drum-hit folder.
-12. **organ**: a named organ one-shot goes to PIANO, with the same exception.
-13. **drum_name**, first act: a file named as exactly one kind of drum (`DRUM_NAME_RULES`) that
+11. **organ**: a named organ one-shot goes to PIANO, with the same exception.
+12. **drum_name**, first act: a file named as exactly one kind of drum (`DRUM_NAME_RULES`) that
     a classifier also files with that drum isn't taken by the acoustic or organ rule.
-14. **drum_folder**, first act: the same for an unnamed hit in a drum-hit folder.
-15. **unvoted**: no classifier votes for a category that takes files by home: no home.
-16. **family**: Live's tag family (drum, tonal, vocal, fx) vetoes a candidate of another family.
-17. **noise**: a category's `noise` filename filter vetoes it.
-18. The **fx_drum_leak** rule: a drum by Sononym whose only FX evidence is Live's "Sound FX" isn't an FX sound.
-19. An FX folder's sound the classifier hears as FX only isn't a pad (**fx_folder**).
-20. **keys**: keys (by name, or CLAP's piano anchor) never go to SYNTH, SUB, FX or STABS; a keys
+13. **drum_folder**, first act: the same for an unnamed hit in a drum-hit folder.
+14. **unvoted**: no classifier votes for a category that takes files by home: no home.
+15. **family**: Live's tag family (drum, tonal, vocal, fx) vetoes a candidate of another family.
+16. **noise**: a category's `noise` filename filter vetoes it.
+17. The **fx_drum_leak** rule: a drum by Sononym whose only FX evidence is Live's "Sound FX" isn't an FX sound.
+18. An FX folder's sound the classifier hears as FX only isn't a pad (**fx_folder**).
+19. **keys**: keys (by name, or CLAP's piano anchor) never go to SYNTH, SUB, FX or STABS; a keys
     chord one-shot may go to STABS.
-21. **scratch**: FX takes a named scratch.
-22. **fx_transition**: FX takes a named riser, downlifter or sweep.
-23. **drum_name**, second act: named as exactly one kind of drum goes to that drum.
-24. **drum_folder**, second act: an unnamed hit in a drum-hit folder that a classifier files with
+20. **scratch**: FX takes a named scratch.
+21. **fx_transition**: FX takes a named riser, downlifter or sweep.
+22. **drum_name**, second act: named as exactly one kind of drum goes to that drum.
+23. **drum_folder**, second act: an unnamed hit in a drum-hit folder that a classifier files with
     a drum goes to that drum, when drum_name didn't take it.
-25. **perc_source**: PERC takes a SYNTH candidate from a percussion folder or pack.
-26. **keys_named**: a file named as keys is no drum.
-27. **stabs_named**: STABS holds sounds named, or in a folder named, as chords or stabs.
-28. **stab**: a short stab- or chord-named one-shot goes to STABS.
-29. **folder_named**: a one-shot in a folder that names one kind of sound (Bass, Chords, Percussion,
+24. **perc_source**: PERC takes a SYNTH candidate from a percussion folder or pack.
+25. **keys_named**: a file named as keys is no drum.
+26. **stabs_named**: STABS holds sounds named, or in a folder named, as chords or stabs.
+27. **stab**: a short stab- or chord-named one-shot goes to STABS.
+28. **folder_named**: a one-shot in a folder that names one kind of sound (Bass, Chords, Percussion,
     Vocals) goes to that category when the folder rules out the one the votes give (`folders.py`).
-30. **never_in**: never a category your overlay's `NEVER_IN` keeps it out of; the next best one gets it. A regex
-    under `"*"` keeps a file out of all of them. `NEVER_PICK`, one regex, only keeps files from being picked: they
-    keep their home, so your ratings of them still teach.
-31. **misfiled**: never the category it was rated Misfiled in.
-32. **votes**: Sononym and Live's tags vote; most votes wins.
-33. **clap**: a tie in votes goes to the category whose CLAP anchor is closest.
-34. **twin**: byte-identical copies share one home (PHRASES if either is a phrase).
-35. **filed**: a sound you said is filed right stays in that category, whatever the rules above say.
-36. **pack_home**: a pack sent to one category (`PACK_HOME`) is out
+29. **never_in**: never a category your overlay's `NEVER_IN` keeps it out of; the next best one gets it. A regex
+    under `"*"` keeps a file out of all of them.
+30. **misfiled**: never the category it was rated Misfiled in.
+31. **votes**: Sononym and Live's tags vote; most votes wins.
+32. **clap**: a tie in votes goes to the category whose CLAP anchor is closest.
+33. **twin**: byte-identical copies share one home (PHRASES if either is a phrase).
+34. **filed**: a sound you said is filed right stays in that category, whatever the rules above say.
+35. **pack_home**: a pack sent to one category (`PACK_HOME`) is out
     of every other.
-37. **scope**: PIANO, ACOUSTIC and WAVES (and a CLAP-gated category) take files by their own
+36. **scope**: PIANO, ACOUSTIC and WAVES (and a CLAP-gated category) take files by their own
     rules (3.2), whatever their home.
 
 ### 3.2 Selection gates
@@ -152,11 +150,11 @@ earlier ones changed its candidates (`_routes.json` beside the why log), and `fo
 `_select_records` checks each candidate in this order; the first gate it fails drops it.
 
 1. The category's `noise` filter, mirror copies and `path_exclude` (for DRUMLOOPS,
-   `DRUMLOOP_STYLE_EXCLUDE`: dubstep, trap and future bass folders, and folders with no drum
-   loops).
+   `DRUMLOOP_STYLE_EXCLUDE`: folders with no drum loops, and the styles your overlay's
+   `DRUMLOOP_STYLES_OUT` names).
 2. A soft velocity layer: peak under -19 dBFS while a sibling peaks 6 dB louder.
 3. Impulse responses, previews, long wavetables, clipped sources (DRUMLOOPS takes them), files over 60 s (an added category with `cut_to` takes any length), and 1s.
-4. Rated Misfiled here, filed right elsewhere, name-reserved elsewhere, kept out by your overlay's `NEVER_IN`, or a phrase
+4. Rated Misfiled here, filed right elsewhere, kept out by your overlay's `NEVER_IN`, or a phrase
    outside PHRASES (and vice versa).
 5. **A 4, a Misfiled for this category, or a name override**: taken, skipping the gates below. An override is still held
    to WAVES, the length cap and the silence rule.
@@ -175,8 +173,7 @@ earlier ones changed its candidates (`_routes.json` beside the why log), and `fo
 15. CLAP gate (DRUMLOOPS, PHRASES, and any category with `anti` prompts): closer to its prompts
     than its anti-prompts and at least `break_min`, in its duration window, harmonicity at most
     `har_max`, a tempo in range.
-16. A file on your overlay's `NEVER_PICK` is out, unless it has a 4.
-17. Dedup by byte hash, then by pack, name stem and duration.
+16. Dedup by byte hash, then by pack, name stem and duration.
 
 When gate 15 would leave a category under its folder minimum, the best loops that failed only
 it come back (`_readmit_gated`). Then the pool is listened to (below), and the pool caps follow, each
@@ -225,7 +222,7 @@ it holds, and it picks them in order. A category with no more hits than places t
 the same way, where the surest already fill the pool. (TOMS takes those as they come: its mark is 0.5.)
 `KIT_ACOUSTIC_SHARE`, another library rule, keeps a least share for the acoustic kit packs, which drum
 machines' many files would crowd out. Shakers and
-tambourines take at most 15% of PERC (`SHAKEN_SHARE`). A
+tambourines take as many of PERC's places as the spread gives them, or at most `SHAKEN_SHARE`, a library rule. A
 library-scaled build spreads nothing.
 
 `NEAR_COPY_COS`, a library rule too, takes **one of a machine's near copies**: `{KICKS: 0.95}` turns away a
@@ -294,7 +291,7 @@ A category gets at most `FOLDER_MAX` (12) folders (DRUMLOOPS 32) of 15 to 120 fi
 (`FOLDER_TARGET_FILES`). 120 stays under both devices' 128-file browsing limit.
 
 - **Bands** cluster alone and get folders by `band_share`. `BAND_SHARES`, a library rule, changes the parts:
-  `{PHRASES: {acid: 50, bass: 100, chords: 140, lead: 150, live: 40}}`. Name two or more; the
+  `{PHRASES: {bass: 30, lead: 10}}`. Name two or more; the
   ones you leave out keep theirs. A band always keeps a small folder, whatever its number. SNARES' `rim` and PIANO's `electric`,
   `organ` and `clav` need 15 files, or they join the rest (`band_whole`).
 - **Merges and splits**: a folder under 15 files merges into its nearest same-band folder; one
@@ -307,9 +304,9 @@ A category gets at most `FOLDER_MAX` (12) folders (DRUMLOOPS 32) of 15 to 120 fi
 
 ### 3.4 Budgets and allocation
 
-`BUDGETS`: KICKS 825, SNARES 750, CLAPS 360, HATS 750, CYMBALS 300, TOMS 340, PERC 600,
-DRUMLOOPS 1900, PHRASES 600, SUB 900, SYNTH 1000, STABS 325, PADS 600, PIANO 200, ACOUSTIC 150,
-WAVES 350, FX 660, BLIPS 225, VOX 375. A small library scales them
+`BUDGETS`, a library rule: KICKS 660, SNARES 600, CLAPS 360, HATS 600, CYMBALS 300, TOMS 340, PERC 600,
+DRUMLOOPS 1140, PHRASES 720, SUB 630, SYNTH 800, STABS 390, PADS 720, PIANO 200, ACOUSTIC 150,
+WAVES 350, FX 660, BLIPS 270, VOX 488. They go by how much a large library has to choose from, not by style. A small library scales them
 down (3.5).
 
 `_allocate_budget` spreads the budget over folders by cluster size (a drum category's by the evenly
@@ -389,7 +386,7 @@ fewer, nothing here acts.
   (`ROOM_POWER`: many unlikely loops don't add up to a range you like), in place of their size
   (`_share_ranges`). What a range's
   folders can't hold goes to folders with room elsewhere (`_hand_on`). `SLOW_LOOP_SHARE`, a library
-  rule, keeps a least share for the loops under 110 BPM: ratings of breaks say little about a dub groove. It
+  rule, keeps a least share for the loops under 110 BPM: ratings of one tempo say little about another. It
   counts by tempo range, and a library-scaled build or one with too few ratings doesn't use it.
 - A folder picks its unrated loops, spread by sound, from its likeliest 1.5 a place (`SHORTLIST`) and
   any as likely as the last of them.
@@ -473,15 +470,15 @@ One named for its hats or percussion stays with the tops, and one you rated 2 ne
 
 A phrase (`_is_phrase`) is a loop its producer marked (a tempo in the name, or a loop folder),
 1-20 s, in whole bars, with no drum, FX or vocal word or tag. Its gate is CLAP only. Roles
-(`_phrase_role`) take shares of the budget (`PHRASE_ROLE_SHARE`): `acid` 10% (303, TB-3 and an
-overlay's `MACHINE_ALIASES`), `bass` 15%, `chords` 30%, `lead` 25%, `live` 20%. Tempo bands are
+(`_phrase_role`) take equal shares of the budget (`PHRASE_ROLE_SHARE`), or what `BAND_SHARES` says: `acid` (303, TB-3 and an
+overlay's `MACHINE_ALIASES`), `bass`, `chords`, `lead` and `live`. Tempo bands are
 60-90, 90-120, 120-140 and 140-201 (`PHRASE_TEMPO_BANDS`), and folders read role then tempo
 (`chords-120-135bpm-deep-house-chords`).
 
 ### FX
 
-Ten bands by share (`FX_BAND_SHARE`): riser 15%, downlifter 6%, sweep 8%, impact 19%, noise
-14%, synth 14%, foley 10%, ambience 5%, whoosh 5%, scratch 4%. Scratch, riser and downlifter
+Ten bands with equal shares (`FX_BAND_SHARE`), or what `BAND_SHARES` says: riser, downlifter, sweep, impact, noise,
+synth, foley, ambience, whoosh and scratch. Scratch, riser and downlifter
 come from names, the rest from Sononym's label, then Live's tag; a pitched sound with no FX label
 is `synth`, and anything left goes to the nearest band by CLAP. A short band spills its share.
 
@@ -500,7 +497,7 @@ is `synth`, and anything left goes to the nearest band by CLAP. A short band spi
 `DUR_CAP` in seconds: KICKS 4, SNARES 3, CLAPS 3, HATS 4, TOMS 5, PERC 4, CYMBALS 12, SUB 8,
 SYNTH 10, STABS 4, PADS 20, VOX 20, BLIPS 3, FX 30; PIANO and ACOUSTIC use `dur_max` 30.
 `NAME_OVERRIDES` sends kalimba, marimba, vibraphone, steel drum and similar to ACOUSTIC, cowbell
-and agogo to PERC, clavinet to PIANO, and "ah vox" to VOX.
+and agogo to PERC, and clavinet to PIANO.
 
 ### Adding a category
 
@@ -535,7 +532,7 @@ Four `engine` settings are for sounds no label finds:
   `labels`. No other category takes them, PIANO and ACOUSTIC included, even when this one ends up with too few
   files to build; turned off, it claims nothing. The regexes read the library path, then Live's tags in
   brackets ("Acme/Hums/Qzv 01.wav [Pad]"), as `NEVER_IN`'s do. Phrases, previews, impulse responses, and
-  files `NAME_RESERVED` or `PACK_HOME` sends elsewhere are never claimed.
+  files `PACK_HOME` sends elsewhere are never claimed.
 - `cut_to: 30` takes files of any length and exports at most that many seconds: the stretch whose level moves
   least, faded in and out (`audio.read_steadiest`). The original is never touched.
 - `patch_key: 60` takes one file a patch, the one nearest that key, a C first.
@@ -752,7 +749,7 @@ A sound stays from build to build unless changing it has a clear benefit. `fouri
 | Reason | Evidence |
 |---|---|
 | Liked, held | your rating and its date, or the date you held it |
-| Disliked | a 2 or a 1 with its date, or `NEVER_PICK` |
+| Disliked | a 2 or a 1 with its date |
 | Misfiled, broken, duplicate, source gone | your Misfiled rating, or what the new build's why log says. A duplicate's other copy has to be in both builds |
 | Filed right | it moved to, or away for, the category you said is right, with the date |
 | Decided | your own list, `--decisions`: a date, what (`in`, `out`, `rename`, `larger`, `smaller`), a category, a path or folder, and why, tab-separated |

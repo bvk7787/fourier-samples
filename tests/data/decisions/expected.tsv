@@ -169,14 +169,14 @@ Acme/One/Blips/Edge Blip 1490ms.wav	-	votes>BLIPS	too_long
 Acme/One/Blips/Edge Blip 1510ms.wav	-	votes>BLIPS	too_long
 Acme/One/Blips/Edge Blip 1989ms.wav	-	votes>BLIPS	too_long
 Acme/One/Blips/Edge Blip 2010ms.wav	-	votes>BLIPS	too_long
-Acme/One/Blips/Edge Blip 290ms.wav	-	votes>BLIPS	vendor_capped
+Acme/One/Blips/Edge Blip 290ms.wav	BLIPS	votes>BLIPS	
 Acme/One/Blips/Edge Blip 2990ms.wav	-	votes>BLIPS	too_long
 Acme/One/Blips/Edge Blip 3010ms.wav	-	votes>BLIPS	too_long
 Acme/One/Blips/Edge Blip 310ms.wav	-	votes>BLIPS	too_long
 Acme/One/Blips/Edge Blip 390ms.wav	-	votes>BLIPS	too_long
 Acme/One/Blips/Edge Blip 409ms.wav	-	votes>BLIPS	too_long
 Acme/One/Blips/Edge Blip 40ms.wav	BLIPS	votes>BLIPS	
-Acme/One/Blips/Edge Blip 45ms.wav	-	votes>BLIPS	vendor_capped
+Acme/One/Blips/Edge Blip 45ms.wav	BLIPS	votes>BLIPS	
 Acme/One/Blips/Edge Blip 490ms.wav	-	votes>BLIPS	too_long
 Acme/One/Blips/Edge Blip 509ms.wav	-	votes>BLIPS	too_long
 Acme/One/Blips/Edge Blip 50ms.wav	-	votes>BLIPS	vendor_capped
@@ -198,7 +198,7 @@ Acme/One/Blips/Edge Blip hits 110.wav	BLIPS	votes>BLIPS
 Acme/One/Blips/Edge Blip hits 601.wav	BLIPS	votes>BLIPS	PIANO:many_onsets
 Acme/One/Blips/Edge Blip hits 610.wav	-	votes>BLIPS	PIANO:many_onsets vendor_capped
 Acme/One/Blips/Edge Blip hits 701.wav	BLIPS	votes>BLIPS	PIANO:many_onsets
-Acme/One/Blips/Edge Blip hits 710.wav	-	votes>BLIPS	PIANO:many_onsets vendor_capped
+Acme/One/Blips/Edge Blip hits 710.wav	BLIPS	votes>BLIPS	PIANO:many_onsets
 Acme/One/Blips/Edge Blip hot.wav	-	votes>BLIPS	PIANO:hygiene hygiene
 Acme/One/Blips/Edge Blip pitch 100.wav	BLIPS	votes>BLIPS	
 Acme/One/Blips/Edge Blip pitch 101.wav	BLIPS	votes>BLIPS	PIANO:note_gated
@@ -208,7 +208,7 @@ Acme/One/Blips/Edge Blip pitch 20.wav	BLIPS	votes>BLIPS	PIANO:note_gated
 Acme/One/Blips/Edge Blip pitch 21.wav	BLIPS	votes>BLIPS	
 Acme/One/Blips/Edge Blip pitch 23.wav	-	votes>BLIPS	vendor_capped
 Acme/One/Blips/Edge Blip pitch 24.wav	-	votes>BLIPS	vendor_capped
-Acme/One/Blips/Edge Blip pitch 35.wav	-	votes>BLIPS	vendor_capped
+Acme/One/Blips/Edge Blip pitch 35.wav	BLIPS	votes>BLIPS	
 Acme/One/Blips/Edge Blip pitch 36.wav	BLIPS	votes>BLIPS	
 Acme/One/Blips/Edge Blip pitch 64.wav	-	votes>BLIPS	vendor_capped
 Acme/One/Blips/Edge Blip pitch 65.wav	BLIPS	votes>BLIPS	
@@ -218,7 +218,7 @@ Acme/One/Blips/Edge Blip pitch 96.wav	BLIPS	votes>BLIPS
 Acme/One/Blips/Edge Blip pitch 97.wav	BLIPS	votes>BLIPS	
 Acme/One/Blips/Edge Blip pitch unsure.wav	BLIPS	votes>BLIPS	
 Acme/One/Blips/Edge Blip tone 153.wav	BLIPS	votes>BLIPS	PIANO:not_one_pitch
-Acme/One/Blips/Edge Blip tone 156.wav	-	votes>BLIPS	vendor_capped
+Acme/One/Blips/Edge Blip tone 156.wav	BLIPS	votes>BLIPS	
 Acme/One/Blips/Edge Blip tone 159.wav	-	votes>BLIPS	vendor_capped
 Acme/One/Blips/Edge Blip tone 173.wav	BLIPS	votes>BLIPS	
 Acme/One/Blips/Edge Blip tone 176.wav	-	votes>BLIPS	vendor_capped
@@ -238,7 +238,7 @@ Acme/One/Blips/Takes/Blip a.wav	BLIPS	votes>BLIPS
 Acme/One/Blips/Takes/Blip b.wav	BLIPS	votes>BLIPS	
 Acme/One/Blips/Takes/Blip c.wav	BLIPS	votes>BLIPS	
 Acme/One/Blips/Takes/Blip release loud.wav	BLIPS	votes>BLIPS	
-Acme/One/Blips/Takes/Blip release.wav	-	votes>BLIPS	PIANO:key_noise vendor_capped
+Acme/One/Blips/Takes/Blip release.wav	BLIPS	votes>BLIPS	PIANO:key_noise
 Acme/One/Blips/Zorbl Kalimba C3 053.wav	ACOUSTIC/mallet	acoustic>ACOUSTIC	
 Acme/One/Bongo/Oskit 22.wav	-	folder_named>PERC	sounds_like
 Acme/One/Brass Chords/Zorbl 22.wav	-	folder_named>STABS family	sounds_like
@@ -352,7 +352,7 @@ Acme/One/Dubstep Drum Loops/Plim Beat 016.wav	-	votes>DRUMLOOPS clap	gated_out
 Acme/One/Dubstep Drum Loops/Plim Break 080.wav	-	votes>DRUMLOOPS	no_tempo
 Acme/One/Dubstep Drum Loops/Plim Groove 162bpm 088.wav	-	votes>DRUMLOOPS	gated_out
 Acme/One/Dubstep Drum Loops/Vqx Groove 040.wav	DRUMLOOPS/full/140	votes>DRUMLOOPS clap	
-Acme/One/Dubstep/Tulo 24.wav	-	votes>DRUMLOOPS	style_excluded
+Acme/One/Dubstep/Tulo 24.wav	DRUMLOOPS/full/160	votes>DRUMLOOPS	
 Acme/One/Extras/Rated drop bass.wav	-	votes>SUB	PIANO:rated_drop rated_drop
 Acme/One/Extras/Rated drop blip.wav	-	votes>BLIPS	PIANO:rated_drop rated_drop
 Acme/One/Extras/Rated fine lead.wav	-	votes>SYNTH	rated_low
@@ -421,7 +421,7 @@ Acme/One/Loops/Plim A Minor 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS
 Acme/One/Loops/Plim Drum 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
 Acme/One/Loops/Plim Organ 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	PIANO:chain_gated
 Acme/One/Loops/Plim Reggae 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
-Acme/One/Loops/Tulo Dubstep 120bpm.wav	-	votes>DRUMLOOPS	style_excluded
+Acme/One/Loops/Tulo Dubstep 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
 Acme/One/Loops/Yarn Flute 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	ACOUSTIC:chain_gated
 Acme/One/Loops/Yarn Noise 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
 Acme/One/Loops/Zorbl Amen 120bpm.wav	DRUMLOOPS/classic/120	votes>DRUMLOOPS	
@@ -539,7 +539,7 @@ Acme/One/One Shots/Tulo Piano 00.wav	PIANO/note	keys>None
 Acme/One/One Shots/Tulo Shout 3.wav	-	keys>None	PIANO:sounds_like
 Acme/One/One Shots/Tulo The Clave 3.wav	-	keys>None	PIANO:sounds_like
 Acme/One/One Shots/Vocal_Explosion_89.wav	VOX	votes>VOX clap	
-Acme/One/One Shots/Vqx Bleep C3 10.wav	-	votes>BLIPS	vendor_capped
+Acme/One/One Shots/Vqx Bleep C3 10.wav	BLIPS	votes>BLIPS	
 Acme/One/One Shots/Vqx Clap 00.wav	CLAPS	drum_name>CLAPS	
 Acme/One/One Shots/Vqx Hang Drum 3.wav	-	acoustic>ACOUSTIC	never_offered
 Acme/One/One Shots/Vqx Rave Hit 3.wav	-	stab>STABS	sounds_like
@@ -644,15 +644,11 @@ Acme/One/Sounds/Conga Baby Scratch 93.wav	-	scratch>FX family	sounds_like
 Acme/One/Sounds/Conga Flute 424.wav	-	drum_name>PERC	ACOUSTIC:named_elsewhere PIANO:named_elsewhere sounds_like
 Acme/One/Sounds/Conga Kick 616.wav	BLIPS	votes>BLIPS	
 Acme/One/Sounds/Cowbell Handclap 12.wav	-	votes>PERC	less_sure
-Acme/One/Sounds/Drovo Bass qzvword.wav	-	reserved>BLIPS	sounds_like
-Acme/One/Sounds/Drovo Crash qzvword.wav	BLIPS	reserved>BLIPS	
-Acme/One/Sounds/Drovo Stab qzvword.wav	-	reserved>BLIPS	vendor_capped
 Acme/One/Sounds/Drovo heard 024.wav	BLIPS	votes>BLIPS clap	
 Acme/One/Sounds/Drovo heard 089.wav	-	votes>VOX	sounds_like
 Acme/One/Sounds/Drum 49.wav	-	votes>SYNTH	sounds_like
 Acme/One/Sounds/Farfisa Scratch 524.wav	-	organ>PIANO	not_one_pitch
 Acme/One/Sounds/Farfisa Shout 800.wav	-	organ>PIANO	not_one_pitch
-Acme/One/Sounds/Fenk Hat qzvword.wav	BLIPS	reserved>BLIPS	
 Acme/One/Sounds/Finger Snap Sax 81.wav	-	drum_name>CLAPS	ACOUSTIC:named_elsewhere sounds_like
 Acme/One/Sounds/Flute Mirel heard 117.wav	ACOUSTIC/wind	acoustic>ACOUSTIC	
 Acme/One/Sounds/Flute Orch Hit 896.wav	-	stab>STABS	sounds_like
@@ -667,7 +663,7 @@ Acme/One/Sounds/Hat 54.wav	-	drum_name>HATS	sounds_like
 Acme/One/Sounds/Key Release 73.wav	-	votes>SYNTH	ACOUSTIC:key_noise PIANO:key_noise key_noise
 Acme/One/Sounds/Kik Pad 96.wav	-	drum_name>KICKS	less_sure
 Acme/One/Sounds/Kik Shout 200.wav	-	drum_name>KICKS	sounds_like
-Acme/One/Sounds/Laser Zap Min7 Chord 90.wav	-	drum_name>BLIPS family	vendor_capped
+Acme/One/Sounds/Laser Zap Min7 Chord 90.wav	BLIPS	drum_name>BLIPS family	
 Acme/One/Sounds/Lead Drovo heard 136.wav	SYNTH	votes>SYNTH	
 Acme/One/Sounds/Lead Fenk heard 159.wav	-	votes>SYNTH	sounds_like
 Acme/One/Sounds/Lead Oskit heard 135.wav	SYNTH	votes>SYNTH	
@@ -678,9 +674,7 @@ Acme/One/Sounds/Maraca 50.wav	-	drum_name>PERC	sounds_like
 Acme/One/Sounds/Metal 29.wav	-	votes>SYNTH	sounds_like
 Acme/One/Sounds/Min7 Chord Baby Scratch 936.wav	STABS	stab>STABS scratch	
 Acme/One/Sounds/Mirel Guiro Am 023.wav	-	votes>SNARES clap	sounds_like
-Acme/One/Sounds/Mirel Lead qzvword.wav	BLIPS	reserved>BLIPS	
-Acme/One/Sounds/Mirel Pad qzvword.wav	-	reserved>BLIPS	too_long
-Acme/One/Sounds/Mirel heard 016.wav	-	votes>BLIPS clap	vendor_capped
+Acme/One/Sounds/Mirel heard 016.wav	BLIPS	votes>BLIPS clap	
 Acme/One/Sounds/Mirel heard 046.wav	FX/sweep	votes>FX	
 Acme/One/Sounds/OH Pad 12.wav	HATS/open	drum_name>HATS	
 Acme/One/Sounds/Oohs Handclap 27.wav	-	drum_name>CLAPS family	sounds_like
@@ -690,8 +684,6 @@ Acme/One/Sounds/Organ Hit 74.wav	-	stab>STABS	sounds_like
 Acme/One/Sounds/Organ Tulo heard 149.wav	-	organ>PIANO	sounds_like
 Acme/One/Sounds/Organ Yarn heard 189.wav	PIANO/note	organ>PIANO	
 Acme/One/Sounds/Organ Zorbl heard 135.wav	PIANO/note	organ>PIANO	
-Acme/One/Sounds/Oskit Kick qzvword.wav	-	reserved>BLIPS	vendor_capped
-Acme/One/Sounds/Oskit Piano qzvword.wav	BLIPS	reserved>BLIPS	
 Acme/One/Sounds/Oskit heard 049.wav	-	votes>BLIPS clap	vendor_capped
 Acme/One/Sounds/Pad Choir 36.wav	-	votes>PADS	sounds_like
 Acme/One/Sounds/Pad Mirel heard 159.wav	PADS	votes>PADS	
@@ -726,7 +718,6 @@ Acme/One/Sounds/Sung 36.wav	-	votes>SYNTH	sounds_like
 Acme/One/Sounds/Sweeper 41.wav	-	votes>SYNTH	sounds_like
 Acme/One/Sounds/Sweeper Other 97.wav	-	votes>SYNTH	sounds_like
 Acme/One/Sounds/The Clave 65.wav	-	drum_name>PERC	sounds_like
-Acme/One/Sounds/Tulo Blip qzvword.wav	BLIPS	reserved>BLIPS	
 Acme/One/Sounds/Tulo Vqx 064.wav	FX/noise	votes>FX family	
 Acme/One/Sounds/Tulo heard 017.wav	-	votes>SYNTH	PIANO:sounds_like sounds_like
 Acme/One/Sounds/Tulo heard 024.wav	SYNTH	votes>SYNTH	
@@ -738,18 +729,11 @@ Acme/One/Sounds/Vocal Rimshot 94.wav	VOX	votes>VOX clap
 Acme/One/Sounds/Vocoder 21.wav	-	votes>SYNTH	sounds_like
 Acme/One/Sounds/Vox Bell 51.wav	-	votes>SYNTH family	sounds_like
 Acme/One/Sounds/Vox SD 272.wav	-	drum_name>SNARES	sounds_like
-Acme/One/Sounds/Vqx Tom qzvword.wav	-	reserved>BLIPS	vendor_capped
 Acme/One/Sounds/Vqx heard 059.wav	SYNTH	votes>SYNTH stabs_named	
 Acme/One/Sounds/Whoosh 19.wav	-	votes>SYNTH	sounds_like
-Acme/One/Sounds/Yarn Conga qzvword.wav	BLIPS	reserved>BLIPS	
-Acme/One/Sounds/Yarn Snare qzvword.wav	BLIPS	reserved>BLIPS	
 Acme/One/Sounds/Yarn heard 046.wav	BLIPS	votes>BLIPS clap	
 Acme/One/Sounds/Zap 65.wav	-	drum_name>BLIPS	vendor_capped
 Acme/One/Sounds/Zither 62.wav	ACOUSTIC/plucked	acoustic>ACOUSTIC	
-Acme/One/Sounds/Zorbl Clap qzvword.wav	BLIPS	reserved>BLIPS	
-Acme/One/Sounds/Zorbl Flute qzvword.wav	BLIPS	reserved>BLIPS	
-Acme/One/Sounds/Zorbl Riser qzvword.wav	-	reserved>BLIPS	too_long
-Acme/One/Sounds/Zorbl Vox qzvword.wav	-	reserved>BLIPS	vendor_capped
 Acme/One/Spoken/Plim 20.wav	SYNTH	votes>SYNTH clap	
 Acme/One/Stable/Other Zorbl 40.wav	-	votes>SUB clap	sounds_like
 Acme/One/Stabs/Beside misfiled Stab 0.wav	STABS	stab>STABS	
@@ -980,7 +964,7 @@ Acme/Two/Sounds/Vqx Zither.wav	-	votes>SYNTH	static
 Acme/Two/Sounds/Yarn Arco.wav	-	votes>SYNTH	static
 Acme/Two/Sounds/Yarn Bell Tree.wav	ACOUSTIC/mallet	acoustic>ACOUSTIC	
 Acme/Two/Sounds/Yarn Bowed.wav	-	votes>SYNTH clap	sounds_like
-Acme/Two/Sounds/Yarn Cello Harmonics.wav	ACOUSTIC/string	votes>SYNTH	homed_elsewhere
+Acme/Two/Sounds/Yarn Cello Harmonics.wav	-	votes>SYNTH	static
 Acme/Two/Sounds/Yarn Chimes.wav	ACOUSTIC/mallet	acoustic>ACOUSTIC	
 Acme/Two/Sounds/Yarn Contrabass.wav	-	votes>SYNTH clap	sounds_like
 Acme/Two/Sounds/Yarn Marimba.wav	ACOUSTIC/mallet	acoustic>ACOUSTIC	
@@ -2179,7 +2163,7 @@ Fenk/One/One Shots/Vqx Orch 3.wav	-	votes>SYNTH	PIANO:sounds_like sounds_like
 Fenk/One/One Shots/Vqx Organic 3.wav	-	votes>SYNTH	PIANO:sounds_like sounds_like
 Fenk/One/One Shots/Vqx Progression 3.wav	-	votes>SYNTH	PIANO:sounds_like sounds_like
 Fenk/One/One Shots/Vqx Woodwind 3.wav	ACOUSTIC/wind	acoustic>ACOUSTIC	
-Fenk/One/One Shots/Yarn Cello Harmonics 3.wav	ACOUSTIC/string	keys>None	
+Fenk/One/One Shots/Yarn Cello Harmonics 3.wav	-	keys>None	PIANO:sounds_like
 Fenk/One/One Shots/Yarn House 3.wav	-	votes>SYNTH	sounds_like
 Fenk/One/One Shots/Yarn Impact 3.wav	-	votes>SYNTH	PIANO:sounds_like sounds_like
 Fenk/One/One Shots/Yarn Vibraslap 3.wav	-	votes>SYNTH	PIANO:sounds_like sounds_like
@@ -2519,22 +2503,6 @@ Fenk/One/Winds/Tulo Clarinet 05.wav	ACOUSTIC/wind	acoustic>ACOUSTIC
 Fenk/One/Winds/Tulo heard 049.wav	-	acoustic>ACOUSTIC	sounds_like
 Fenk/One/Woodwind/Vqx 25.wav	-	votes>SUB clap	static
 Fenk/One/Zaps/Yarn Bass 141.wav	-	votes>SYNTH family	sounds_like
-House Barred/One/Bass/Drovo Bass.wav	-	votes>SUB	never_pick
-House Barred/One/Blips/Tulo Blip.wav	-	votes>BLIPS	never_pick
-House Barred/One/Claps/Zorbl Clap.wav	-	drum_name>CLAPS	never_pick
-House Barred/One/Cymbals/Drovo Crash.wav	-	drum_name>CYMBALS	never_pick
-House Barred/One/Hats/Fenk Hat.wav	-	drum_name>HATS	never_pick
-House Barred/One/Kicks/Oskit Kick.wav	-	drum_name>KICKS	never_pick
-House Barred/One/Leads/Mirel Lead.wav	-	votes>SYNTH	never_pick
-House Barred/One/Pads/Mirel Pad.wav	-	votes>PADS	never_pick
-House Barred/One/Percussion/Yarn Conga.wav	-	drum_name>PERC	never_pick
-House Barred/One/Piano/Oskit Piano.wav	-	keys>None	PIANO:never_pick
-House Barred/One/Risers/Zorbl Riser.wav	-	votes>FX	never_pick
-House Barred/One/Snares/Yarn Snare.wav	-	drum_name>SNARES	never_pick
-House Barred/One/Stabs/Drovo Stab.wav	-	stab>STABS	never_pick
-House Barred/One/Toms/Vqx Tom.wav	-	drum_name>TOMS	never_pick
-House Barred/One/Vocals/Zorbl Vox.wav	-	votes>VOX	never_pick
-House Barred/One/Winds/Zorbl Flute.wav	-	acoustic>ACOUSTIC	never_pick
 House Claimed/One/Bass/Drovo Bass.wav	ZORBLS	claimed>ZORBLS	
 House Claimed/One/Blips/Tulo Blip.wav	ZORBLS	claimed>ZORBLS	
 House Claimed/One/Claps/Zorbl Clap.wav	ZORBLS	claimed>ZORBLS	
@@ -2725,7 +2693,7 @@ Northwind/One/Blips/Said fine Blip 2.wav	BLIPS	votes>BLIPS
 Northwind/One/Blips/Said good Blip 1.wav	BLIPS	votes>BLIPS	
 Northwind/One/Blips/Vqx Bleep 01.wav	BLIPS	votes>BLIPS	
 Northwind/One/Brass Vocal/Drovo 73.wav	-	folder_named>VOX family	sounds_like
-Northwind/One/Brostep/Fenk 25.wav	-	votes>DRUMLOOPS	style_excluded
+Northwind/One/Brostep/Fenk 25.wav	DRUMLOOPS/full/160	votes>DRUMLOOPS	
 Northwind/One/C Maj/Tulo 81.wav	DRUMLOOPS/full/160	votes>DRUMLOOPS	
 Northwind/One/Cabasas/Vqx 73.wav	-	votes>SUB clap	static
 Northwind/One/Choir/Yarn 37.wav	-	folder_named>VOX	sounds_like
@@ -2962,7 +2930,7 @@ Northwind/One/Loops/Chords/Yarn Acid Line 009.wav	-	votes>SUB clap	chain_gated
 Northwind/One/Loops/Chords/Zorbl Acid Line 118bpm 049.wav	PHRASES/acid/118	phrase>PHRASES	
 Northwind/One/Loops/Chords/Zorbl Chord Loop 025.wav	-	votes>SYNTH clap	chain_gated
 Northwind/One/Loops/Fenk Bass 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
-Northwind/One/Loops/Fenk Brostep 120bpm.wav	-	votes>DRUMLOOPS	style_excluded
+Northwind/One/Loops/Fenk Brostep 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
 Northwind/One/Loops/Fenk Kit 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
 Northwind/One/Loops/Fenk Phrase 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
 Northwind/One/Loops/Fenk Tops 120bpm.wav	DRUMLOOPS/tops/120	votes>DRUMLOOPS	
@@ -3247,7 +3215,7 @@ Northwind/One/Sounds/Kick 58.wav	-	drum_name>KICKS	sounds_like
 Northwind/One/Sounds/Leader Other 97.wav	-	votes>SYNTH	sounds_like
 Northwind/One/Sounds/Lick 84.wav	-	votes>SYNTH	sounds_like
 Northwind/One/Sounds/Maj7 12.wav	STABS	stab>STABS	
-Northwind/One/Sounds/Maraca Conga 45.wav	-	drum_name>PERC	shakers_full
+Northwind/One/Sounds/Maraca Conga 45.wav	PERC	drum_name>PERC	
 Northwind/One/Sounds/Marimba 58.wav	ACOUSTIC/mallet	acoustic>ACOUSTIC	
 Northwind/One/Sounds/Melodica 95.wav	ACOUSTIC/wind	acoustic>ACOUSTIC	
 Northwind/One/Sounds/Min7 Chord Choir 15.wav	-	votes>VOX family	choir_capped
@@ -3466,7 +3434,7 @@ Northwind/Two/Drums/AccordionOskit.wav	ACOUSTIC/wind	acoustic>ACOUSTIC
 Northwind/Two/Drums/AcousticBassMirel.wav	-	votes>FX family	sounds_like
 Northwind/Two/Drums/AirHornPlim.wav	-	votes>FX family	ACOUSTIC:drum_folder sounds_like
 Northwind/Two/Drums/ArcoYarn.wav	-	votes>FX family	sounds_like
-Northwind/Two/Drums/ArimbaMirel.wav	-	votes>FX drum_folder family	ACOUSTIC:drum_folder sounds_like
+Northwind/Two/Drums/ArimbaMirel.wav	-	votes>FX family	sounds_like
 Northwind/Two/Drums/BalalaikaDrovo.wav	ACOUSTIC/plucked	acoustic>ACOUSTIC	
 Northwind/Two/Drums/BanjoOskit.wav	ACOUSTIC/plucked	acoustic>ACOUSTIC	
 Northwind/Two/Drums/BassoonTulo.wav	ACOUSTIC/wind	acoustic>ACOUSTIC	
@@ -4102,7 +4070,7 @@ Oskit/One/Rims/Vqx Vocal 120bpm 007.wav	-	votes>DRUMLOOPS clap	ACOUSTIC:bpm_name
 Oskit/One/Rimshot/Yarn 80.wav	-	folder_named>SNARES	sounds_like
 Oskit/One/Riser/Drovo 71.wav	-	votes>DRUMLOOPS	nondrum_gated
 Oskit/One/Risers/Beside good Riser 0.wav	FX/riser	votes>FX	
-Oskit/One/Risers/Plim Tambourine F#2 027.wav	-	drum_name>PERC	shakers_full
+Oskit/One/Risers/Plim Tambourine F#2 027.wav	PERC	drum_name>PERC	
 Oskit/One/Risers/Plim heard 016.wav	FX/sweep	votes>FX	
 Oskit/One/Risers/Plim heard 059.wav	FX/sweep	votes>FX	
 Oskit/One/Risers/Qzv Build Up C3 17.wav	FX/riser	votes>FX	
@@ -4964,7 +4932,7 @@ Plim/One/Sounds/Riser Plim heard 159.wav	FX/riser	votes>FX
 Plim/One/Sounds/Riser Tulo heard 124.wav	FX/riser	votes>FX	
 Plim/One/Sounds/Sax Min7 Chord 628.wav	STABS	stab>STABS	
 Plim/One/Sounds/Scribble 44.wav	FX/scratch	scratch>FX	
-Plim/One/Sounds/Shaker Noise 36.wav	-	drum_name>PERC	shakers_full
+Plim/One/Sounds/Shaker Noise 36.wav	PERC	drum_name>PERC	
 Plim/One/Sounds/Shout Guitar 584.wav	-	acoustic>ACOUSTIC	sounds_like
 Plim/One/Sounds/Shout Shaker 72.wav	VOX	votes>VOX	
 Plim/One/Sounds/Side Stick Organ 93.wav	-	drum_name>SNARES	PIANO:named_elsewhere less_sure
@@ -5192,7 +5160,7 @@ Qzv Works/One/Drums/DrovoToyPiano.wav	-	acoustic>ACOUSTIC	never_offered
 Qzv Works/One/Drums/FenkGlitch.wav	-	fx_drum_leak>None family	
 Qzv Works/One/Drums/FenkGrowl.wav	-	fx_drum_leak>None family	
 Qzv Works/One/Drums/FenkThumbPiano.wav	-	acoustic>ACOUSTIC	never_offered
-Qzv Works/One/Drums/MirelArimba.wav	-	fx_drum_leak>None family	ACOUSTIC:drum_folder
+Qzv Works/One/Drums/MirelArimba.wav	-	fx_drum_leak>None family	
 Qzv Works/One/Drums/MirelContra.wav	-	votes>FX family	sounds_like
 Qzv Works/One/Drums/MirelHorns.wav	-	fx_drum_leak>None family	ACOUSTIC:drum_folder
 Qzv Works/One/Drums/MirelOrgan.wav	-	votes>FX family	PIANO:drum_folder sounds_like
@@ -5452,7 +5420,7 @@ Qzv Works/One/One Shots/Hiss_Foley Door_47.wav	FX/foley	votes>FX family
 Qzv Works/One/One Shots/Laser Zap_High Tom_95.wav	-	fx_drum_leak>None family	
 Qzv Works/One/One Shots/Laser Zap_Noise_29.wav	BLIPS	drum_name>BLIPS family	
 Qzv Works/One/One Shots/Mirel Acid Bass 03.wav	-	votes>SUB	static
-Qzv Works/One/One Shots/Mirel Arimba 3.wav	ACOUSTIC/mallet	acoustic>ACOUSTIC	PIANO:sounds_like
+Qzv Works/One/One Shots/Mirel Arimba 3.wav	-	keys>None	PIANO:sounds_like
 Qzv Works/One/One Shots/Mirel Contra 3.wav	-	keys>None	PIANO:sounds_like
 Qzv Works/One/One Shots/Mirel Horns 3.wav	ACOUSTIC/wind	acoustic>ACOUSTIC	
 Qzv Works/One/One Shots/Mirel OH C3 13.wav	HATS/open	drum_name>HATS	
@@ -5734,7 +5702,7 @@ Qzv Works/One/Snares/Sits drop Snare.wav	-	drum_name>SNARES	rated_drop
 Qzv Works/One/Sounds/808 23.wav	-	votes>SYNTH	sounds_like
 Qzv Works/One/Sounds/Agogo Snap 45.wav	-	votes>PERC clap	less_sure
 Qzv Works/One/Sounds/Agogo Snare 48.wav	-	votes>PERC	less_sure
-Qzv Works/One/Sounds/Arimba 35.wav	-	acoustic>ACOUSTIC	sounds_like
+Qzv Works/One/Sounds/Arimba 35.wav	-	votes>SYNTH	sounds_like
 Qzv Works/One/Sounds/BD Piano 903.wav	-	keys>None	PIANO:sounds_like
 Qzv Works/One/Sounds/BD Timbale 831.wav	-	votes>SUB	sounds_like
 Qzv Works/One/Sounds/Baby Scratch Bass Drum 871.wav	FX/scratch	scratch>FX	
@@ -6249,7 +6217,7 @@ Zorbl/One/Loops/Oskit Jungle 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS
 Zorbl/One/Loops/Oskit Lead 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
 Zorbl/One/Loops/Plim Full 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
 Zorbl/One/Loops/Qzv Music 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
-Zorbl/One/Loops/Vqx Trap 120bpm.wav	-	votes>DRUMLOOPS	style_excluded
+Zorbl/One/Loops/Vqx Trap 120bpm.wav	DRUMLOOPS/full/120	votes>DRUMLOOPS	
 Zorbl/One/Loops/Zorbl Hat 120bpm.wav	DRUMLOOPS/tops/120	votes>DRUMLOOPS	
 Zorbl/One/Lyre/Vqx 94.wav	-	votes>SUB clap	sounds_like
 Zorbl/One/Mallets/Oskit 10.wav	-	votes>CLAPS	sounds_like
@@ -6277,7 +6245,7 @@ Zorbl/One/Omni/Drovo 61.wav	-	votes>SUB clap	static
 Zorbl/One/One Shots/BD_Hammond_77.wav	KICKS	drum_name>KICKS family noise	PIANO:named_elsewhere
 Zorbl/One/One Shots/Chord_Piano_65.wav	-	keys>None family	PIANO:sounds_like
 Zorbl/One/One Shots/Clap_Warm Pad_71.wav	CLAPS	drum_name>CLAPS family	
-Zorbl/One/One Shots/Drovo Ah Vox 3.wav	VOX	votes>SYNTH	homed_elsewhere
+Zorbl/One/One Shots/Drovo Ah Vox 3.wav	-	votes>SYNTH	PIANO:sounds_like sounds_like
 Zorbl/One/One Shots/Drovo Bouzouki 3.wav	ACOUSTIC/plucked	acoustic>ACOUSTIC	PIANO:sounds_like
 Zorbl/One/One Shots/Drovo Chord Tom 3.wav	-	drum_name>TOMS	sounds_like
 Zorbl/One/One Shots/Drovo Fx Up 3.wav	FX/riser	fx_transition>FX	PIANO:sounds_like
@@ -6434,7 +6402,7 @@ Zorbl/One/Snares/Set/Longname Snare G2.wav	SNARES/snare	drum_name>SNARES
 Zorbl/One/Song/Tulo 28.wav	-	votes>SYNTH clap	sounds_like
 Zorbl/One/Sounds/Acapella 51.wav	SYNTH	votes>SYNTH	
 Zorbl/One/Sounds/Adlib 52.wav	-	votes>SYNTH	sounds_like
-Zorbl/One/Sounds/Ah Vox 88.wav	VOX	votes>SYNTH	homed_elsewhere
+Zorbl/One/Sounds/Ah Vox 88.wav	-	votes>SYNTH	sounds_like
 Zorbl/One/Sounds/Arp 29.wav	-	votes>SYNTH	sounds_like
 Zorbl/One/Sounds/Baby Scratch Kick 72.wav	-	drum_name>KICKS	sounds_like
 Zorbl/One/Sounds/Bass Bass Drum 93.wav	-	drum_name>KICKS family	PIANO:named_elsewhere sounds_like
@@ -6644,7 +6612,7 @@ Zorbl/One/Tops/Limit Tops 10.wav	DRUMLOOPS/tops/178	votes>DRUMLOOPS clap
 Zorbl/One/Tops/Limit Tops 18.wav	DRUMLOOPS/tops/120	votes>DRUMLOOPS clap	
 Zorbl/One/Tops/Limit Tops 2.wav	DRUMLOOPS/tops/120	votes>DRUMLOOPS clap	
 Zorbl/One/Trap Drum Loops 162 BPM/Yarn Groove 074.wav	-	votes>DRUMLOOPS	too_harmonic
-Zorbl/One/Trap/Vqx 26.wav	-	votes>DRUMLOOPS	style_excluded
+Zorbl/One/Trap/Vqx 26.wav	DRUMLOOPS/full/160	votes>DRUMLOOPS	
 Zorbl/One/Tri/Drovo 87.wav	-	votes>SYNTH clap	sounds_like
 Zorbl/One/Tuned/Drovo Kalimba 10.wav	ACOUSTIC/mallet	acoustic>ACOUSTIC	
 Zorbl/One/Tuned/Fenk Clavinet 02.wav	PIANO/clav	keys>None	

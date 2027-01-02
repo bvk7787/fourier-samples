@@ -28,8 +28,8 @@ def _rec(old, new, said=None, why=None, vectors=None):
 def test_a_low_one_leaves_and_one_sound_takes_its_place():
     r, got = _rec(_m(KICKS={"a": ["k1", "k2"]}), _m(KICKS={"a": ["k1", "k3"]}), _said({"k2": (2, "KICKS")}))
     assert got == {("out", "k2"): ("disliked", "k3"), ("in", "k3"): ("takes the place", "k2")} and not r["back"]
-    # a copy of one you rated low says so by the list that bars it
-    _, got = _rec(_m(KICKS={"a": ["k1", "k2"]}), _m(KICKS={"a": ["k1", "k3"]}), why={"k2": ("never_pick", None)})
+    # a copy of one you rated 1 says so
+    _, got = _rec(_m(KICKS={"a": ["k1", "k2"]}), _m(KICKS={"a": ["k1", "k3"]}), why={"k2": ("rated_drop", None)})
     assert got["out", "k2"][0] == "disliked"
 
 

@@ -293,7 +293,7 @@ def test_no_verdict_before_the_random_sounds_are_heard(h):
 
 
 def test_a_contest_whose_sounds_run_out_is_lost(h, monkeypatch):
-    """He rates most of its sounds elsewhere while it runs. Sounds that can't be read for now are no reason to lose."""
+    """Most of its sounds are rated elsewhere while it runs. Sounds that can't be read for now are no reason to lose."""
     h.ready()
     start("stars", "taste/stars.1", CATS)
     n = iter(range(10_000))

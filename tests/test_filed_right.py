@@ -93,11 +93,11 @@ def test_the_rules_keep_their_say_and_lose_the_sound(monkeypatch):
     row = _row(LEAD, cats='["Tone Leads & MidHiKeys"]', tags='["Pad"]')
     monkeypatch.setattr(ratings, "filed", lambda: {LEAD: "SYNTH"})
     assert route_one(row, monkeypatch)[1] == "SYNTH"
-    monkeypatch.setattr(rules, "NAME_RESERVED", [(("qzv 04",), "PADS")])
+    monkeypatch.setattr(rules, "NEVER_IN", {"SYNTH": "qzv 04"})
     got = route_one(row, monkeypatch)
-    assert got[:3] == ("filed", "SYNTH", ["reserved", "PADS"])
-    assert why._said(got[0], got[2]) == "you said it's filed right (reserved would have it in PADS)"
-    monkeypatch.setattr(rules, "NAME_RESERVED", [])
+    assert got[:3] == ("filed", "SYNTH", ["votes", "PADS"])
+    assert why._said(got[0], got[2]) == "you said it's filed right (votes would have it in PADS)"
+    monkeypatch.setattr(rules, "NEVER_IN", {})
     monkeypatch.setattr(ratings, "filed", lambda: {LEAD: "SUB"})
     assert route_one(row, monkeypatch)[:2] == ("filed", "SUB")          # (where no rule ever offered it)
     gong = _row("/lib/SampleLibrary/Acme/Zorbl FM/Kalimba 04.wav", cats='["Tone Leads & MidHiKeys"]')
@@ -107,21 +107,19 @@ def test_the_rules_keep_their_say_and_lose_the_sound(monkeypatch):
 
 def test_a_byte_copy_stays_with_it(monkeypatch):
     monkeypatch.setattr(prompts, "embed_text", lambda t: np.ones(512, dtype="float32"))
-    rows = [_row(LEAD.replace("04", n), cats='["Tone Leads & MidHiKeys"]') for n in ("04", "05")]
+    rows = [_row(LEAD.replace("04", n), cats='["Tone Leads & MidHiKeys"]', tags='["Pad"]') for n in ("04", "05")]
     rows[1].id = 2
-    monkeypatch.setattr(rules, "NAME_RESERVED", [(("qzv 04",), "PADS")])
+    monkeypatch.setattr(rules, "NEVER_IN", {"SYNTH": "qzv 0[45]"})
     monkeypatch.setattr(ratings, "filed", lambda: dict.fromkeys([r.path for r in rows], "SYNTH"))
     routes: dict = {}
     got, *_ = homes.route_rows(rows, np.ones((2, 512), "float32") / np.sqrt(512), {1: 0, 2: 1}, log=lambda *a: None, routes=routes)
-    assert got == {1: "SYNTH", 2: "SYNTH"} and [r[:3] for r in routes.values()] == [["filed", "SYNTH", [rule, "PADS"]] for rule in ("reserved", "twin")]
+    assert got == {1: "SYNTH", 2: "SYNTH"} and [r[:3] for r in routes.values()] == [["filed", "SYNTH", [rule, "PADS"]] for rule in ("votes", "votes")]
 
 
 LOOP = dict(classes='["Loop"]', duration_s=7.742, ableton_tags='["Drum Loop"]', bpm=124.0)
 # what its own category would refuse it for: (category, its path, its columns, the category's settings, a library rule, the reason)
 KIND = {
     "noise word": ("PADS", "Acme/Zorbl/Qzv 1.wav", {}, {"noise": "qzv"}, {}, "noise_named"),
-    "reserved name": ("PADS", "Acme/Zorbl/Qzv 1.wav", {}, {}, {"rules.NAME_RESERVED": [(("qzv",), "SUB")]}, None),
-    "reserved name, a phrase": ("PHRASES", "Acme/Music Loops/Loop_124_C_Qzv.wav", LOOP | dict(ableton_tags=None), {}, {"rules.NAME_RESERVED": [(("qzv",), "SUB")]}, None),
     "never in": ("PADS", "Acme/Zorbl/Qzv 1.wav", {}, {}, {"rules.NEVER_IN": {"PADS": "Zorbl"}}, "never_here"),
     "never in, a phrase": ("PHRASES", "Acme/Music Loops/Loop_124_C_Qzv.wav", LOOP | dict(ableton_tags=None), {}, {"rules.NEVER_IN": {"PHRASES": "Qzv"}}, "never_here"),
     "no phrase": ("PHRASES", "Acme/Zorbl/Qzv 1.wav", LOOP | dict(ableton_tags=None), {}, {}, None),
@@ -191,12 +189,9 @@ def test_the_ear_cant_call_it_something_else():
 
 
 def test_no_rule_of_selection_takes_it_or_refuses_it_for_its_name(lib, monkeypatch):  # noqa: F811
-    monkeypatch.setattr(rules, "NAME_RESERVED", [(("zorbl", "qwix", "quabble"), "PERC")])
-    assert not lib.pool() and "pick" in lib.pool("PERC")
-    _log(lib, ["right"], ["pick"], [None])
-    assert lib.pool().keys() == {"pick"} and "pick" not in lib.pool("PERC")
-    monkeypatch.setattr(rules, "NAME_RESERVED", [])
     monkeypatch.setattr(rules, "NEVER_IN", {"SNARES": re.escape("Acme/P1/")})
+    assert "pick" not in lib.pool()
+    _log(lib, ["right"], ["pick"], [None])
     assert "pick" in lib.pool()
 
 

@@ -115,7 +115,7 @@ def describe(samples: int, files: float, categories: int | None = None, f: float
         cats = f" in up to {categories} categor{'y' if categories == 1 else 'ies'}" if categories is not None else ""
         return (f"Your library has {samples:,} usable samples: the master will hold up to about "
                 f"{round(files):,} files{cats}, fewer once near-duplicates and the categories' "
-                f"gates are taken out (it grows with the library up to the style's budgets, "
+                f"gates are taken out (it grows with the library up to the full budgets, "
                 f"reached at {LIBRARY_PER_MASTER} usable samples a file)")
     why = 'LIBRARY_SCALE is off' if not LIBRARY_SCALE else f"{samples:,} usable samples, enough for them"
-    return f"The style's budgets: about {round(files):,} files ({why})"
+    return f"The full budgets: about {round(files):,} files ({why})"

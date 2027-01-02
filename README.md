@@ -20,9 +20,9 @@ bank sets). Once a release is on a device its paths stay put, so your projects k
 ## Who it's for
 
 Fourier is built for one setup and has strong opinions about it: a large library analyzed by
-Sononym, a Digitakt 2, an M8 and a Squid Salmple, on a Mac or Linux. It builds one style.
-Breaks, jungle, drum and bass and acid come first, house and techno after, so drum loops get the
-biggest share, filed in 5-BPM folders from 85 to 180 BPM. `devices` says what you build for, a private file holds rules about your own packs, and everything else is a constant.
+Sononym, a Digitakt 2, an M8 and a Squid Salmple, on a Mac or Linux. How it sorts, names
+and lays out folders is its own opinion and no setting. Which sounds you like isn't in the code: that comes from your
+ratings, and a private file says how much of each category you want and what your packs are. `devices` says what you build for.
 
 If your setup is close to that, it fits. If it isn't, fork it. Fourier doesn't browse or tag a
 library (Sononym does that), edit samples or find new ones, and it ships no audio.
