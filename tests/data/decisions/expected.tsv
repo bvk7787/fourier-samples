@@ -3300,7 +3300,7 @@ Northwind/One/Sounds/Kick 58.wav	-	drum_name>KICKS	sounds_like
 Northwind/One/Sounds/Leader Other 97.wav	-	votes>SYNTH	sounds_like
 Northwind/One/Sounds/Lick 84.wav	-	votes>SYNTH	sounds_like
 Northwind/One/Sounds/Maj7 12.wav	STABS	stab>STABS	
-Northwind/One/Sounds/Maraca Conga 45.wav	-	drum_name>PERC	shakers_full
+Northwind/One/Sounds/Maraca Conga 45.wav	PERC	drum_name>PERC	
 Northwind/One/Sounds/Marimba 58.wav	ACOUSTIC/mallet	acoustic>ACOUSTIC	
 Northwind/One/Sounds/Melodica 95.wav	ACOUSTIC/wind	acoustic>ACOUSTIC	
 Northwind/One/Sounds/Min7 Chord Choir 15.wav	-	votes>VOX family	choir_capped
@@ -4173,7 +4173,7 @@ Oskit/One/Rims/Vqx Vocal 120bpm 007.wav	-	votes>DRUMLOOPS clap	ACOUSTIC:bpm_name
 Oskit/One/Rimshot/Yarn 80.wav	-	folder_named>SNARES	sounds_like
 Oskit/One/Riser/Drovo 71.wav	-	votes>DRUMLOOPS	nondrum_gated
 Oskit/One/Risers/Beside good Riser 0.wav	FX/riser	votes>FX	
-Oskit/One/Risers/Plim Tambourine F#2 027.wav	-	drum_name>PERC	shakers_full
+Oskit/One/Risers/Plim Tambourine F#2 027.wav	PERC	drum_name>PERC	
 Oskit/One/Risers/Plim heard 016.wav	FX/sweep	votes>FX	
 Oskit/One/Risers/Plim heard 059.wav	FX/sweep	votes>FX	
 Oskit/One/Risers/Qzv Build Up C3 17.wav	FX/riser	votes>FX	
@@ -5056,7 +5056,7 @@ Plim/One/Sounds/Riser Plim heard 159.wav	FX/riser	votes>FX
 Plim/One/Sounds/Riser Tulo heard 124.wav	FX/riser	votes>FX	
 Plim/One/Sounds/Sax Min7 Chord 628.wav	STABS	stab>STABS	
 Plim/One/Sounds/Scribble 44.wav	FX/scratch	scratch>FX	
-Plim/One/Sounds/Shaker Noise 36.wav	-	drum_name>PERC	shakers_full
+Plim/One/Sounds/Shaker Noise 36.wav	PERC	drum_name>PERC	
 Plim/One/Sounds/Shout Guitar 584.wav	-	acoustic>ACOUSTIC	sounds_like
 Plim/One/Sounds/Shout Shaker 72.wav	VOX	votes>VOX	
 Plim/One/Sounds/Side Stick Organ 93.wav	-	drum_name>SNARES	PIANO:named_elsewhere less_sure

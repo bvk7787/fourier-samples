@@ -364,7 +364,7 @@ def _surest(g, sounds, safe, out) -> None:
     for d in g.rec:
         s = sounds[d["id"]]
         p = sum(s.drum.get(k, 0.0) for k in kinds)
-        if g.category == "PERC" and is_shaker(s.name, s.rel):
+        if g.category == "PERC" and even.SHAKEN_SHARE < 1 and is_shaker(s.name, s.rel):
             d["shaken"] = True                      # (they get a share of it at most: even.py)
         if g.category == "SNARES":                  # the ear tells a rim shot from a snare, whatever it's called
             d["band"] = "rim" if s.drum.get("rim", 0.0) > s.drum.get("snare", 0.0) else "snare"
