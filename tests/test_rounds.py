@@ -5,6 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from fourier.packs.curate import rounds
 from test_settle import Kicks, change, folders
 
 
@@ -57,6 +58,26 @@ def test_what_you_like_never_leaves_and_what_you_dislike_goes_first(kicks):
     kicks.summary.pop("knew", None)
     left, new = change(first, kicks.round(first, 4))
     assert set(two) <= left and not new & came
+
+
+def test_a_kit_file_is_passed_over_on_both_sides(kicks, monkeypatch):
+    """It's in the master with a seat or without one, so a swap would change how many files there are."""
+    first = kicks.build()
+    left, came = change(first, kicks.round(first))
+    _mark(monkeypatch, kit_take=lambda p: p if p in left | came else None)
+    monkeypatch.setattr("fourier.packs.curate.category._seat_kit_files", lambda b: None)
+    again, others = change(first, kicks.round(first))
+    assert again and not again & left and not others & came
+
+
+def test_a_note_of_a_set_another_category_plays_stays_out(kicks, monkeypatch):
+    first = kicks.build()
+    _, came = change(first, kicks.round(first))
+    monkeypatch.setattr(rounds, "RETUNE_CATS", {"KICKS"})
+    monkeypatch.setattr(rounds, "_elsewhere", lambda b: (["a set"], np.zeros((1, 16))))
+    monkeypatch.setattr(rounds._id, "set_key", lambda p: "set" if p == "a set" or p in came else None)
+    _, others = change(first, kicks.round(first))
+    assert others and not others & came
 
 
 def test_answers_count_in_the_ceiling(kicks):

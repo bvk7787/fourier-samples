@@ -16,8 +16,9 @@ from collections import Counter
 
 import numpy as np
 
+from .. import identity as _id
 from .. import why_log
-from ..curate_config import VENDOR_MAX_SHARE
+from ..curate_config import RETUNE_CATS, VENDOR_MAX_SHARE
 from ..limits import ROUND_MOST
 from .even import FOLDER_SEEN, VENDORS_MIN
 from .notes import _held, _retune_conflicts, _tie
@@ -85,7 +86,11 @@ def improve(b) -> None:
     answered = len(b.prev_srcs) - sum(bool(rec[i].get("incumbent")) for i in at)
     room = min(len(b.prev_srcs) * _round_share() // 100, len(b.prev_srcs) * ROUND_MOST // 100 - answered)
     left_out = {s for reason, got in b.why.items() if reason not in (why_log.ADMITTED, "vendor_capped") for s in got}
-    new = np.array(sorted(i for i in home if i not in at and rec[i]["id"] not in left_out and not rec[i].get("unsure") and not _disliked(rec[i])), dtype=int)
+    # (nor a note of a set another category plays: two on one C, and that category's stays: parallel._cross_one_note)
+    elsewhere = _elsewhere(b)
+    played = {_id.set_key(p) for p in elsewhere[0]} - {None} if b.category in RETUNE_CATS else set()
+    new = np.array(sorted(i for i in home if i not in at and rec[i]["id"] not in left_out and not rec[i].get("unsure") and not _kit(rec[i])
+                          and not _disliked(rec[i]) and not (played and _id.set_key(rec[i]["path"]) in played)), dtype=int)
     if room <= 0 or not len(new):
         return
     near = Counter(os.path.dirname(r["path"]) for r in rec)
@@ -93,9 +98,9 @@ def improve(b) -> None:
                    np.array(sorted(at)), new,
                    np.array([0.0 if _disliked(r) else 1.0 if _liked(r) or not b.taste else r["chance"] for r in rec]))
     was = _previous_folders(b.category)
-    folder = {i: was.get(rec[i]["path"], ("",))[0] for i in at if rec[i].get("incumbent") and not _liked(rec[i]) and not rec[i].get("program")}
+    folder = {i: was.get(rec[i]["path"], ("",))[0] for i in at if rec[i].get("incumbent") and not _liked(rec[i]) and not _kit(rec[i])}
     size = Counter(was.get(rec[i]["path"], ("",))[0] for i in at)
-    passed, elsewhere, why = set(), _elsewhere(b), b.why.setdefault("round", {})
+    passed, why = set(), b.why.setdefault("round", {})
     while len(why) < room and (found := _next(b, cover, at, folder, size, passed, elsewhere)):
         q, k = found
         i, j = int(new[q]), int(cover.seats[k])
@@ -151,3 +156,8 @@ def _disliked(r) -> bool:
 
 def _liked(r) -> bool:
     return bool(r.get("pin")) or _held(r) or _tie(r) < 0 or r.get("level") == "good"
+
+
+def _kit(r) -> bool:
+    """A file of an MPC program kit, which is in the master whether it has a seat or not (category._seat_kit_files)."""
+    return bool(r.get("program") or r.get("kit_take"))
