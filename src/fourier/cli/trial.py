@@ -92,10 +92,10 @@ def trial(ctx, words, sets, overlay, jobs, no_scan):
     _say(f"Copying your home and master to {at}...")
     try:
         base = _base(master, _config_path(ctx), overlay_was, sets, overlay)
-        _copy_home(fourier_home(), at / "home")
+        _copy_home(_home(), at / "home")
         _clone(master, at / "master")
     except (OSError, subprocess.CalledProcessError) as e:
-        _stop(_cant_copy(e, at, (fourier_home(), master)))
+        _stop(_cant_copy(e, at, (_home(), master)))
     _write_config(at, new, overlay_now)
     if wrote := changed_since(base):
         _stop(f"{', '.join(wrote[:3])} changed while it was being copied. Run this again when nothing else is writing.")
@@ -135,6 +135,11 @@ def trial(ctx, words, sets, overlay, jobs, no_scan):
     raise SystemExit(1 if lost else 0)
 
 
+def _home() -> Path:
+    """The home under its one real path, however $FOURIER_HOME spells it: what a trial and an accept write down."""
+    return Path(os.path.realpath(fourier_home()))
+
+
 def _say(text) -> None:
     console.print(text, markup=False, highlight=False, soft_wrap=True)
 
@@ -162,7 +167,7 @@ def _folder(ctx, name) -> Path:
     from ..guards import rmtree_own
     if not re.fullmatch(r"\w[\w.-]*", name) or name in WORDS:
         _stop(f"{name!r} can't be a trial's name: letters, digits, dots and dashes, and not {', '.join(WORDS)}")
-    home = Path(os.path.realpath(fourier_home()))
+    home = _home()
     at = home.with_name(home.name + "-trials") / name
     mark = _mark(name)
     for p in (at.parent, at):
@@ -194,7 +199,7 @@ def _folder(ctx, name) -> Path:
 
 
 def _mark(name) -> str:
-    return json.dumps({"trial": name, "of": os.path.realpath(fourier_home())})
+    return json.dumps({"trial": name, "of": str(_home())})
 
 
 def _cant_copy(e, at: Path, tops) -> str:
@@ -220,7 +225,7 @@ def _whole(master) -> None:
     from .releases import need_master
     need_master(str(master))
     if busy := homelock.holder():
-        _stop(homelock.describe(fourier_home(), busy))
+        _stop(homelock.describe(_home(), busy))
     if pending_swap(str(master)):
         _stop(f"the last build was cut off as it was put in place at {master}. `fourier build` finishes it")
 
@@ -243,10 +248,10 @@ def _base(master: Path, config, overlay_was, sets, overlay) -> dict:
     from ..packs.releases import manifest_counts
     release = _last_release()
     made = _manifest(master)
-    return {"v": 1, "made": datetime.now().astimezone().isoformat(timespec="seconds"), "home": str(fourier_home()), "master": str(master),
+    return {"v": 1, "made": datetime.now().astimezone().isoformat(timespec="seconds"), "home": str(_home()), "master": str(master),
             "config": config, "overlay": overlay_was, "set": list(sets), "overlay_from": overlay and os.path.abspath(overlay),
             "version": made.get("generated"), "sounds": manifest_counts(made)["files"], "release": release and str(release),
-            "files": _files(fourier_home(), master)}
+            "files": _files(_home(), master)}
 
 
 def _checksums(base, at: Path) -> None:
@@ -295,6 +300,7 @@ def _clone(src, dst) -> None:
     """A file or folder with its times, links followed: an APFS clone on macOS, a copy elsewhere."""
     if sys.platform == "darwin":
         subprocess.run(["cp", "-cpRL", str(src), str(dst)], check=True)
+        subprocess.run(["chflags", "-R", "nouchg", str(dst)], check=True)      # (a file locked in Finder is not in the copy)
     elif os.path.isdir(src):
         shutil.copytree(src, dst)
     else:

@@ -132,16 +132,32 @@ def _rebase(made) -> None:
 
 
 def _killed_scan(made) -> None:
-    """A process that died leaves what it committed in library.db-wal only. The trial starts from both files."""
+    """A process that died leaves what it committed in library.db-wal, and may have moved half of it into the database: without its
+    -wal that database is damaged. The trial starts from both files."""
     home = made / "home"
     pid = os.fork()
     if not pid:
         db = sqlite3.connect(home / "library.db")
+        db.execute("CREATE TABLE big (a INTEGER PRIMARY KEY, b TEXT)")
+        db.execute("CREATE INDEX bi ON big (b)")
+        db.executemany("INSERT INTO big (b) VALUES (?)", [(str(i * 7919 % 10007) * 9,) for i in range(2000)])
+        db.commit()
+        db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
         db.execute("PRAGMA wal_autocheckpoint=0")
+        db.execute("DELETE FROM big WHERE a % 3 = 0")
+        db.executemany("INSERT INTO big (b) VALUES (?)", [(str(i * 31) * 9,) for i in range(2000)])
         db.execute("INSERT INTO mark VALUES ('only in the -wal')")
         db.commit()
         os._exit(0)
     os.waitpid(pid, 0)
+    wal = (home / "library.db-wal").read_bytes()
+    size, last = int.from_bytes(wal[8:12], "big"), {}
+    for at in range(32, len(wal) - size - 23, size + 24):
+        last[int.from_bytes(wal[at:at + 4], "big")] = wal[at + 24:at + 24 + size]
+    with open(home / "library.db", "r+b") as f:
+        for n in sorted(last)[:len(last) // 2]:
+            f.seek((n - 1) * size)
+            f.write(last[n])
     _rebase(made)
 
 
@@ -349,6 +365,7 @@ def test_what_a_killed_scan_saved_only_beside_the_database_comes_back(made):
     assert pair() == before
     db = sqlite3.connect(home / "library.db")
     assert [v for v, in db.execute("SELECT v FROM mark")] == ["old", "only in the -wal"]
+    assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
     db.close()
 
 
@@ -475,6 +492,60 @@ def test_a_command_that_read_the_settings_before_an_accept_stops(made, capsys):
     homelock.release()
     assert "had read the settings before" in " ".join(capsys.readouterr().out.split())
     _ok("trial", "undo")                        # (a command of its own isn't held to what another one saw)
+
+
+def test_finders_file_in_the_copies_and_one_that_cant_be_removed_stop_nothing(made, monkeypatch):
+    before = _look(made)
+    _ok("trial", "accept", "t")
+    _put(next((made / "home/accepts").glob("*/old/master")) / ".DS_Store")
+    rmtree = A.rmtree_own
+
+    def locked(p):
+        raise PermissionError(1, "Operation not permitted", str(p))
+    monkeypatch.setattr(A, "rmtree_own", locked)
+    assert "delete that folder when you can" in _ok("trial", "undo")
+    monkeypatch.setattr(A, "rmtree_own", rmtree)
+    now = _look(made)
+    now.pop("M/.DS_Store", None)
+    assert now == before
+    _ok("trial", "accept", "t")
+
+
+def test_an_undo_that_fails_half_way_says_so_and_the_next_command_finishes_it(made, monkeypatch):
+    before = _look(made)
+    _ok("trial", "accept", "t")
+    clone, n = A._clone, []
+
+    def full(src, dst):
+        n.append(dst)
+        if len(n) == 3:
+            raise OSError(28, "No space left on device")
+        clone(src, dst)
+    monkeypatch.setattr(A, "_clone", full)
+    code, said, _n = _fourier("trial", "undo")
+    assert code == 1 and "the undo isn't finished" in said and "of two versions now" in said and "the next `fourier` command finishes it" in said
+    monkeypatch.setattr(A, "_clone", clone)
+    _ok("trial", "finish")
+    assert _look(made) == before
+
+
+def test_the_home_spelled_another_way_finds_a_cut_off_accept(made, tmp_path, monkeypatch):
+    _ok("trial", "accept", "t")
+    new = _look(made, times=False)
+    writes = _fourier("trial", "undo")[2]
+    (tmp_path / "link").symlink_to(made / "home")
+    for n in range(writes, 0, -1):
+        _fourier("trial", "accept", "t", die=n)
+        if journal.going():
+            break
+        if _look(made, times=False) == new:
+            _ok("trial", "undo")
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "link"))
+    _ok("trial", "finish")
+    assert _look(made, times=False) == new
+    monkeypatch.setenv("FOURIER_HOME", str(made / "M/../home"))
+    _ok("trial", "undo")
+    _ok("trial", "accept", "t")
 
 
 def test_a_damaged_copy_isnt_put_back(made):

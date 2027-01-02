@@ -177,7 +177,11 @@ def _check_home() -> None:
 def _settle() -> None:
     """Finishes an accept or undo that was cut off, before anything reads the settings, in a process of its own, so that this one
     meets only the finished home."""
+    from .. import homelock
     if doc := journal.going():
+        if homelock.holder():
+            notes.print(f"The {doc['kind']} of a trial is being finished right now. Run this again in a moment.", style="yellow")
+            raise SystemExit(1)
         # (on stderr, its own process's lines too: this command's output may be JSON)
         notes.print(f"The {doc['kind']} of a trial was cut off: finishing it first.", style="yellow", markup=False, highlight=False)
         env = {k: v for k, v in os.environ.items() if k != "FOURIER_RESOLVED_CONFIG"}

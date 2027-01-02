@@ -31,9 +31,8 @@ from typing import NoReturn
 from .. import journal, places
 from ..digest import md5_file
 from ..guards import LIVE_INFO, UnsafePath, check_master_contents, rmtree_own, unknown_master_files
-from ..paths import fourier_home
 from ._app import hold_home
-from .trial import MARK, _clone, _files, _has_files, _in_home, _lost, _manifest, _mark, _n, _ratings, _save, _say, _sha, _stop, _toml, _with
+from .trial import MARK, _clone, _files, _has_files, _home, _in_home, _lost, _manifest, _mark, _n, _ratings, _save, _say, _sha, _stop, _toml, _with
 
 NEEDS = "accept needs the answer log, so that no answer is lost, and this home has none yet. Rate one sound first"
 
@@ -42,9 +41,9 @@ def accept(ctx, name) -> None:
     """Puts a finished trial in place."""
     from ..packs import answers
     from .build import pending_swap
-    home, master = fourier_home(), Path(places.master_dir())
+    home, master = _home(), Path(places.master_dir())
     hold_home(ctx, outputs=(str(master),))
-    at = Path(os.path.realpath(home) + "-trials") / name
+    at = Path(str(home) + "-trials") / name
     if not (at / "report.md").exists() or not (at / MARK).exists() or (at / MARK).read_text() != _mark(name):
         _stop(f"there's no finished trial {name}. `fourier trial {name}` makes one")
     if (p := journal.read()) and (p["kind"], p["stage"]) == ("accept", "done") and _ours(home / "accepts" / p["id"]) and _opened(p)[1]["trial"] == name:
@@ -52,8 +51,9 @@ def accept(ctx, name) -> None:
     if not answers.on():
         _stop(NEEDS)
     base = json.loads((at / "base.json").read_text())
-    if (base["home"], base["master"]) != (str(home), str(master)):
+    if not _same(base["home"], home) or not _same(base["master"], master):
         _stop(f"the trial {name} is of another home or master, {base['home']} and {base['master']}. Run one here, under another name")
+    home, master = Path(base["home"]), Path(base["master"])                 # (as the trial spelled them, on a disk that ignores case)
     _has_files(base["set"], base["overlay_from"], base["config"], base["overlay"])
     if link := next((p for p in [home / "accepts", *master.rglob("*")] if p.is_symlink()), None):
         _stop(f"{link} is a link, and an accept would write through it. Move it out")
@@ -89,7 +89,7 @@ def accept(ctx, name) -> None:
     _finish()
     for old in (home / "accepts").glob("*"):                # (one undo is kept)
         if old != d:
-            _drop(old)
+            _clean(lambda old=old: _drop(old), old)
     _say(f"The trial {name} is in place at {master}. `fourier trial undo` goes back.")
     answers.catch_up()
     knew = {r["id"] for r in answers.scan(str(at / "home/answers/log.jsonl"))[0]}
@@ -141,11 +141,14 @@ def undo(ctx) -> None:
             _stop(f"the copy of your last version in {d / 'old'} isn't whole ({(broken or ['its master'])[0]}), so it can't be put back. Put that file right from a backup, then try again")
         if p["stage"] == "done":
             _carry_live_tags(Path(doc["master"]), d / "old/master", doc["after"])
-        with _database_alone(Path(doc["home"]) / "library.db"):
-            _still(now, Path(doc["home"]), Path(doc["master"]))
-            os.sync()
-            journal.write({**p, "kind": "undo", "stage": "going"})
-            _put_files(doc, d, "old")
+        try:
+            with _database_alone(Path(doc["home"]) / "library.db"):
+                _still(now, Path(doc["home"]), Path(doc["master"]))
+                os.sync()
+                journal.write({**p, "kind": "undo", "stage": "going"})
+                _put_files(doc, d, "old")
+        except (OSError, subprocess.CalledProcessError) as e:
+            _not_finished("undo", e)
     theirs = _manifest(d / "new.json") if p["stage"] == "done" else None
     _finish()
     _say(f"Your last version is back at {doc['master']}. The trial {doc['trial']} can be accepted again.")
@@ -169,20 +172,25 @@ def finish(ctx) -> None:
 
 
 def _not_finished(kind, e) -> NoReturn:
-    _stop(f"the {kind} isn't finished: {e}. Put that right, then run `fourier trial finish`" + (", or `fourier trial undo` to go back" if kind == "accept" else ""))
+    _stop(f"the {kind} isn't finished ({e}), so your files are of two versions now. Put that right, and the next `fourier` command finishes it"
+          + (", or `fourier trial undo` goes back" if kind == "accept" else ""))
 
 
 def _opened(p) -> tuple[Path, dict]:
-    d = fourier_home() / "accepts" / p["id"]
+    d = _home() / "accepts" / p["id"]
     if not _ours(d):
         _stop(f"{d}, which holds the {p['kind']}'s copies, isn't there or isn't this home's. Put it back from a backup, then try again")
     return d, json.loads((d / "journal.json").read_text())
 
 
+def _same(a, b) -> bool:
+    return os.path.exists(a) and os.path.exists(b) and os.path.samefile(a, b)
+
+
 def _ours(d: Path) -> bool:
     """Whether an accept of this home made this folder: its journal says so."""
     try:
-        return not d.is_symlink() and not d.parent.is_symlink() and json.loads((d / "journal.json").read_text())["home"] == str(fourier_home())
+        return not d.is_symlink() and not d.parent.is_symlink() and _same(json.loads((d / "journal.json").read_text())["home"], _home())
     except (OSError, ValueError, KeyError, TypeError):
         return False
 
@@ -219,7 +227,15 @@ def _finish() -> None:
         _save(d / "journal.json", json.dumps(doc))
     os.sync()
     journal.write({**p, "stage": "done"})
-    rmtree_own(d / "new") if side == "new" else _drop(d)
+    _clean(lambda: rmtree_own(d / "new") if side == "new" else _drop(d), d)
+
+
+def _clean(remove, d: Path) -> None:
+    """Removes copies nobody needs any more. What's done stays done when that fails."""
+    try:
+        remove()
+    except OSError as e:
+        _say(f"Some copies in {d} couldn't be removed ({e}). Nothing needs them: delete that folder when you can.")
 
 
 def _put_files(doc, d: Path, side) -> None:
@@ -296,8 +312,8 @@ def _parses(text) -> bool:
 
 
 def _sizes(top: Path) -> dict:
-    """The size and time of every file in a master's copy, Live's sidecars aside (_carry_live_tags may add to those)."""
-    return {str(p.relative_to(top)): [(st := p.stat()).st_size, st.st_mtime_ns] for p in sorted(top.rglob("*")) if p.is_file() and LIVE_INFO not in p.parts}
+    """The size and time of every file in a master's copy, Live's sidecars (_carry_live_tags may add to those) and Finder's files aside."""
+    return {str(p.relative_to(top)): [(st := p.stat()).st_size, st.st_mtime_ns] for p in sorted(top.rglob("*")) if p.is_file() and p.name != ".DS_Store" and LIVE_INFO not in p.parts}
 
 
 def _unchanged(home: Path, master: Path, was: dict, sums: dict, manifest: Path, since, then) -> dict:
@@ -338,9 +354,9 @@ def _answers_so_far(home: Path) -> list:
 def _keeps_likes(at: Path) -> list:
     """Stops a trial that loses a like, by your answers as they are now. Returns how far those went (_answers_so_far)."""
     from ..packs import answers
-    apps = _answers_so_far(fourier_home())[0]
+    apps = _answers_so_far(_home())[0]
     answers.catch_up()
-    heard = [apps, _answers_so_far(fourier_home())[1]]
+    heard = [apps, _answers_so_far(_home())[1]]
     if lost := _likes_lost(at):
         _stop(f"it loses {_n(len(lost), 'sound')} you rated 4 or 3, moved or hold, and those never leave. Nothing was changed. Run the trial again "
               f"under another name, and it starts from your answers as they are now:\n{_list(lost)}")
