@@ -118,11 +118,7 @@ def lookup(k, out: Path):
         os.chmod(wav, CACHE_MODE)       # an entry an older version cached
         os.link(wav, out)
     except OSError:                     # a copy: writable, as an unlinked file is
-        try:
-            shutil.copy2(wav, out)
-        except OSError:                 # (pruned this moment by another process, or unreadable: processed again)
-            Path(out).unlink(missing_ok=True)
-            return None
+        shutil.copy2(wav, out)
         os.chmod(out, 0o644)
     _touch(wav)
     return "hit"
@@ -133,8 +129,8 @@ def store(k, out: Path | None):
     if not k or not enabled():
         return
     p = _path(k)
+    p.parent.mkdir(parents=True, exist_ok=True)
     try:
-        p.parent.mkdir(parents=True, exist_ok=True)
         if out is None:
             (p.parent / (k + ".quiet")).touch()
             return

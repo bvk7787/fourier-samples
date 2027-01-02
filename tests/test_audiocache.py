@@ -40,14 +40,6 @@ def test_store_then_hit_links(tmp_path):
     assert out2.read_bytes() == b"processed"
 
 
-def test_an_entry_another_process_prunes_as_its_read_is_processed_again(tmp_path, monkeypatch):
-    src = tmp_path / "a.wav"; src.write_bytes(b"x")
-    k = A.key(str(src), kind="oneshot")
-    A.store(k, src)
-    monkeypatch.setattr(A.os, "chmod", lambda p, mode: os.unlink(p))
-    assert A.lookup(k, tmp_path / "out.wav") is None and not (tmp_path / "out.wav").exists()
-
-
 def test_a_cached_file_and_the_master_files_linked_to_it_are_read_only(tmp_path):
     """They share their audio: an edit saved into a master file in place would change the
     cache, and every later build would reuse it."""

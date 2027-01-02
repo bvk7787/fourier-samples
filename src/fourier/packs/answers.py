@@ -480,7 +480,7 @@ class Files:
         self.cache = str(home_path("cache", "answers", "hashes.json"))
         try:
             self.known: dict = dict(json.loads(_read(self.cache) or b"{}"))
-        except (ValueError, TypeError, Stop):   # (it's made again)
+        except (ValueError, TypeError):         # (it's made again)
             self.known = {}
         db = home_path("library.db")
         if not db.exists():
@@ -503,12 +503,7 @@ class Files:
         self._db.close()
 
     def save(self) -> None:
-        mine = f"{self.cache}.{os.getpid()}"    # (a trial, a build and a rating can save at once)
-        try:
-            _write(mine, _dump(self.known).encode())
-            os.replace(mine, self.cache)
-        except OSError:
-            pass                                # (hashed again next time)
+        _write(self.cache, _dump(self.known).encode())
 
     def library_path(self, path) -> str:
         """The library file a path means, whole or from inside the library, spelled as in the database. ValueError for any
