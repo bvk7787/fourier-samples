@@ -29,7 +29,7 @@ from ..curate_config import BUDGETS, CATEGORIES, FOLDER_MIN_FILES, ORGAN_NAME_RE
 from . import even, motion
 from .ear import DRUM_KINDS
 from .folders import is_shaker, NOT_FROM, STAB_MAX_S, folder_kind, named_fx
-from .notes import _claim, _held, _stays, _tie
+from .notes import _claim, _held, _stays, _stays_by_stars, _tie
 from .sticky import SHARES, _round_share, _swept
 
 # the drum kinds a category holds, and the ear's surest and next-surest marks for it (toms: being
@@ -235,10 +235,10 @@ def listen(g) -> None:
     patch or the surest drum hits. Never below the category's minimum (g.floor)."""
     category = g.category
     if not g.ear if category in LISTENS else _patch_key(g) is None:
-        _leave_out(g, _past_most(g, {d["id"] for d in g.rec if d.get("pin")}, set()))
+        _leave_out(g, _past_most(g, {d["id"] for d in g.rec if _stays_by_stars(d)}, set()))
         return
     sounds = {d["id"]: _Sound(d, g.ear or _NoEar()) for d in g.rec}
-    safe = {d["id"] for d in g.rec if d.get("pin")}
+    safe = {d["id"] for d in g.rec if _stays_by_stars(d)}
     out: dict = {}              # sample id -> (reason, detail)
     if category in DRUMS:
         _surest(g, sounds, safe, out)
@@ -372,7 +372,7 @@ def _surest(g, sounds, safe, out) -> None:
             continue
         # (a pick of the previous build stays while it's likelier than not)
         tier = 0 if d["id"] in safe or (s.slack and p >= tiers[-1] - s.slack) else next((i for i, t in enumerate(tiers) if p >= t), len(tiers))
-        if s.slack and not tier and p < tiers[0] and UNUSUAL_SHARE.get(g.category) and not d.get("pin"):
+        if s.slack and not tier and p < tiers[0] and UNUSUAL_SHARE.get(g.category) and d["id"] not in safe:
             d["unusual"] = True     # (it holds one of their places: even.py)
         if d["path"] in mixed:      # (after every other, and a pick of the previous build too)
             tier, d["last"] = len(tiers) + 1, True

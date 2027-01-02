@@ -56,7 +56,9 @@ AHEAD = 2.5                 # standard errors a win must lead by, with and witho
 SAME = 0.99                 # rank correlation from which two models' scores are one model's
 RULE = f"""\
 - Win: from {2 * CHECK} answers on, checked after each block of {2 * SIDE}, the sounds that would come in are {AHEAD} standard errors ahead in stars, with
-  no more 1s and 2s, and are still {AHEAD} ahead with the vendor that gives most of them left out of both sides. A wrong kind counts as a 1.
+  no more 1s and 2s, and are still {AHEAD} ahead with the vendor that gives most of them left out of both sides, and {AHEAD} ahead with the wrong kinds left out of both.
+- Your stars count as you gave them, also on a sound you called the wrong kind. One you gave none counts as answered and adds no stars. The
+  report counts the wrong kinds on each side.
 - Lose: not ahead at a check, no win by {2 * MOST}, or the sounds run out before a win.
 - Only your own answers count, as they stood when the last of a block's {2 * SIDE} was answered. A list is read once
   all its sounds are answered, the random ones too. The first verdict is sealed and stands.
@@ -213,14 +215,15 @@ def _ahead(x, y) -> bool:
 
 
 def decide(ins, outs) -> str:
-    """win, lose or "" (not yet), by RULE. ins, outs: (stars, whether it's from the biggest vendor) of the sounds that would come in
-    and of the picks that would go, in the order they were asked."""
-    a, b = (np.array(side, float).reshape(-1, 2) for side in (ins, outs))
+    """win, lose or "" (not yet), by RULE. ins, outs: (stars or nan, whether it's from the biggest vendor, whether you called it the
+    wrong kind) of the sounds that would come in and of the picks that would go, in the order they were asked."""
+    a, b = (np.array(side, float).reshape(-1, 3) for side in (ins, outs))
     for n in range(CHECK, min(len(a), len(b), MOST) + 1, SIDE):
-        x, y = a[:n], b[:n]
-        if x[:, 0].mean() <= y[:, 0].mean():
+        x, y = (side[:n][~np.isnan(side[:n, 0])] for side in (a, b))
+        if x[:, 0].sum() * len(y) <= y[:, 0].sum() * len(x):        # (the averages; a side with no stars is never ahead)
             return "lose"
-        if _ahead(x[:, 0], y[:, 0]) and (x[:, 0] < 3).sum() <= (y[:, 0] < 3).sum() and _ahead(x[x[:, 1] == 0, 0], y[y[:, 1] == 0, 0]):
+        if (x[:, 0] < 3).sum() <= (y[:, 0] < 3).sum() and _ahead(x[:, 0], y[:, 0]) \
+                and all(_ahead(x[x[:, k] == 0, 0], y[y[:, k] == 0, 0]) for k in (1, 2)):
             return "win"
     return "lose" if min(len(a), len(b)) >= MOST else ""
 
@@ -421,21 +424,26 @@ class Report(NamedTuple):
     lead: float             # stars, what would come in less what would go
     without: float          # the same without the biggest vendor
     lows: list[int]         # 1s and 2s: coming in, going
+    wrong: list[int]        # those you called the wrong kind, whatever their stars: coming in, going
     stars: list[float]      # the average of what would come in, of what would go, and of the random benched sounds,
     extras: int             # of which you've answered this many
     categories: dict[str, list[float]]      # pairs heard, and the lead
 
 
-def _answers(rows, name, sounds) -> dict[str, int]:
-    """{sound: your stars on this block's list}, as they stood when the last of its 24 was answered, whatever you said or took back since.
+def _answers(rows, name, sounds) -> dict[str, tuple[float, bool]]:
+    """{sound: (your stars on this block's list or nan, whether you called it the wrong kind there)}, as they stood when the last of its 24 was answered, whatever you said or took back since.
     The random sounds', which count for nothing, as they stand now."""
     random_ones = {x["sound"] for x in sounds if x["side"] == "random"}
     asked = {x["sound"] for x in sounds} - random_ones
 
     def stand(rows):
         dead = answers.undone(rows)
-        return {r["on"]["sound"]: r["is"]["stars"] if r["act"] == "rate" else 1 for r in rows
-                if r.get("list") == name and r["act"] in ("rate", "misfiled") and r["by"] == "you" and r["id"] not in dead}
+        out: dict[str, tuple[float, bool]] = {}
+        for r in rows:
+            if r.get("list") == name and r["act"] in ("rate", "misfiled") and r["by"] == "you" and r["id"] not in dead:
+                stars, wrong = out.get(r["on"]["sound"], (float("nan"), False))
+                out[r["on"]["sound"]] = r["is"].get("stars", stars), wrong or r["act"] == "misfiled"
+        return out
     now = stand(rows)
     for i, r in enumerate(rows):
         if (r.get("list") == name or r["act"] == "undo") and asked <= (then := stand(rows[:i + 1])).keys():
@@ -450,7 +458,7 @@ def report(contest: str, over: bool = False) -> Report:
     if any(r["id"] == verdict for r in models.registry()):
         return Report(**json.loads(models.read(verdict, "report.json")))
     rows, biggest = _log(), json.loads(models.read(f"contests/{contest}", "contest.json"))["biggest"]
-    heard: dict = {"in": [], "out": [], "random": []}      # (stars, from the biggest vendor, category)
+    heard: dict = {"in": [], "out": [], "random": []}      # (stars, from the biggest vendor, the wrong kind, category)
     waiting, says = 0, ""
     for row, sounds in blocks:
         asked = {x["sound"]: x for x in sounds}
@@ -462,19 +470,21 @@ def report(contest: str, over: bool = False) -> Report:
             waiting += left
             continue
         for h, x in asked.items():
-            heard[x["side"]].append((said[h], vendor_of(places.library_rel(x["path"])) == biggest, x["category"]))
-        says = decide(*([h[:2] for h in heard[side]] for side in ("in", "out")))
+            stars, wrong = said[h]
+            heard[x["side"]].append((stars, vendor_of(places.library_rel(x["path"])) == biggest, wrong, x["category"]))
+        says = decide(*([h[:3] for h in heard[side]] for side in ("in", "out")))
     says = says or ("lose" if over else "")
 
     def average(side, keep=lambda h: True):
-        got = [h[0] for h in heard[side] if keep(h)]
+        got = [h[0] for h in heard[side] if keep(h) and not np.isnan(h[0])]
         return float(np.mean(got)) if got else 0.0
 
     def lead(keep=lambda h: True):
         return average("in", keep) - average("out", keep)
     got = Report(says, len(heard["in"]) + len(heard["out"]), waiting, lead(), lead(lambda h: not h[1]),
-                 [sum(h[0] < 3 for h in heard[side]) for side in ("in", "out")], [average(side) for side in heard], len(heard["random"]),
-                 {c: [n, lead(lambda h, c=c: h[2] == c)] for c, n in sorted(Counter(h[2] for h in heard["in"]).items())})
+                 [sum(h[0] < 3 for h in heard[side]) for side in ("in", "out")],
+                 [sum(h[2] for h in heard[side]) for side in ("in", "out")], [average(side) for side in heard], len(heard["random"]),
+                 {c: [n, lead(lambda h, c=c: h[3] == c)] for c, n in sorted(Counter(h[3] for h in heard["in"]).items())})
     if says:
         models.seal("verdict", verdict, {"report.json": json.dumps(got._asdict()).encode()}, contest=contest)
     return got

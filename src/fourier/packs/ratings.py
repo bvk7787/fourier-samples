@@ -118,7 +118,7 @@ def _category_named(word):
 # ---------------------------------------------------------------------------
 def load_store(path=None):
     """The ratings, or none before the first. A file that can't be read is Unreadable, and so are ratings without the answer log
-    they came from. path: a store of its own.
+    they came from. Ones another version of Fourier worked out are worked out again. path: a store of its own.
 
     `ratings` has one entry for each sound you rated: its `stars` and the category you rated it in. What they do follows from the
     number alone: a 4 is in and stays, a 3 that's in stays and wins a close call, a 2 never comes in new and leaves when something
@@ -128,6 +128,7 @@ def load_store(path=None):
     if path is None:
         answers.there()
     path = path or default_store()
+    own = path == default_store() and answers.on()
     store: dict = {"version": 1}
     if os.path.exists(path):
         try:
@@ -138,8 +139,10 @@ def load_store(path=None):
                     raise ValueError(f"its {sect} aren't a list of sounds")
         except (OSError, ValueError, AttributeError) as e:
             raise ratings_unreadable(path, e) from e
-    elif path == default_store() and answers.on():
+    elif own:
         raise Unreadable(f"{path} isn't there. `fourier review log` works it out from your answers.")
+    if own and store.get("made_by") != answers.made_by():
+        store = answers.work_out_again()
     # (a file an older Fourier worked out has words for stars, a category by its old name, or a sound's stars in two places)
     store.pop("barred", None)
     old = {s: store.pop(s, {}) for s in ("ratings", "taught", "misfiled", "auto_misfiled", "right")}
@@ -699,9 +702,8 @@ def missing_pins(session=None, store_path=None, pins=None) -> list:
 
 def ones(store_path=None) -> dict:
     """{source path: the category it was rated in} for every file rated 1. Curation leaves them out of every category (a 1 is
-    about the sound, not its folder), with every edition and byte copy of them (and of
-    those editions), and a rating given with `--set` with its set (curate.reach._rating_reach,
-    identity.Reach); a plain 1 never covers its siblings."""
+    about the sound, not its folder), with every byte copy of them and the same recording in another format, and a rating
+    given with `--set` with its set (curate.reach._rating_reach, identity.Reach); a plain 1 never covers its siblings."""
     R = _by_sound(store_path)["ratings"]
     return {src: r.get("category") for src, r in R.items() if r["stars"] == 1}
 

@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import contextlib
 import fcntl
+import functools
 import hashlib
 import json
 import os
@@ -632,6 +633,22 @@ def _library_away() -> None:
         raise Stop(names)
 
 
+@functools.cache
+def made_by() -> str:
+    """Which version of this file worked the ratings out: it says what a line means, so another version's ratings may not be this one's."""
+    with open(__file__, "rb") as f:
+        return sha(f.read())[:16]
+
+
+def work_out_again() -> dict:
+    """The store, worked out from the log as it is (work_out)."""
+    files = Files()
+    try:
+        return work_out(files)[0]
+    finally:
+        files.close()
+
+
 def work_out(files=None, deleted=False):
     """The store worked out from the log, saved beside it (store_path), and what to tell (make). Stop when
     the log is damaged or shorter than it was, the library is away, or more than MISSING_MOST rated files are gone, unless
@@ -641,6 +658,7 @@ def work_out(files=None, deleted=False):
         rows = check()
         _library_away()
         out, told = make(rows, files)
+        out["made_by"] = made_by()
         on = {(r["on"]["sound"], r["on"]["path"]): r["on"] for r in rows if "path" in r["on"]}
         seen = {(r["on"]["sound"], r["on"]["path"]): r["is"] for r in rows if r["act"] == "now"}
         if new := [_line("now", on[k], is_, by="fourier") for k, is_ in told["now"] if seen.get(k) != is_]:

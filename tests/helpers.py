@@ -77,7 +77,7 @@ def save_store(store, path=None) -> None:
     if path is None and not answers.on():
         answers.add("kinds", {}, {"right": {}, "names": {}})
     with open(path or answers.store_path(), "w") as f:
-        json.dump(store, f)
+        json.dump(store if path else {"made_by": answers.made_by(), **store}, f)        # (another version's are worked out again)
 
 
 def log_store(store) -> None:

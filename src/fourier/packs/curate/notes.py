@@ -206,7 +206,7 @@ def _one_note_per_c_checked(clusters, rec, why=None, ids=None, roots=None):
 
 
 def _rating_rank(r) -> int:
-    """1 for a file you rated 2 (or a copy or edition of it), 0 for the rest: what every step that has more files than
+    """1 for a file you rated 2 (or a copy of it), 0 for the rest: what every step that has more files than
     places sorts by, ahead of the previous build's files."""
     return int(bool(r.get("low")))
 
@@ -221,6 +221,11 @@ def _held(r) -> bool:
     """A pick of the previous build that you rated 4 or 3 yourself, or agreed to keep (ratings.hold) and haven't
     rated low since: it isn't pinned (a rule can still take it out), but it never leaves to make room."""
     return bool(r.get("incumbent") and (r.get("heard") and _tie(r) < 0 or r.get("agreed") and _tie(r) <= 0))
+
+
+def _stays_by_stars(r) -> bool:
+    """A 4 of this category, or a pick of the previous build that you rated 3 yourself: nothing the ear hears takes it out (listen.py)."""
+    return bool(r.get("pin") or r.get("incumbent") and r.get("heard") and _tie(r) < 0)
 
 
 def _stays(r) -> bool:
