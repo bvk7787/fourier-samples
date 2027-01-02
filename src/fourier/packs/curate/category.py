@@ -64,7 +64,6 @@ from .families import (
     _phrase_inst_label, _phrase_support, _share_ranges, _split_capped_groups, _stable_pick, _tempo_band_groups,
     genre_evidence)
 from .copies import _drop_copies, _settle_keepers
-from .reach import _knows
 from .taste import pack_limit, pack_supply, rated_records, read_ratings, seat_packs
 from .sticky import (
     _choose_outname, _naming_order, _previous_families, _previous_levels, _previous_outnames, _previous_picks,
@@ -176,7 +175,7 @@ def update_build_manifest(out_dir, category, summary, file_entries):
         source_samples=summary["source_samples"],
         note_gated=summary.get("note_gated", 0), loop_gated=summary.get("loop_gated", 0),
         chain_gated=summary.get("chain_gated", 0),
-        **{k: summary[k] for k in ("began", "knew", "budget", "filled", "levels") if k in summary},
+        **{k: summary[k] for k in ("budget", "filled", "levels") if k in summary},
         entries=file_entries,
     )
     if summary.get("scale"):
@@ -214,7 +213,7 @@ def merge_manifest(out_dir, results):
             source_samples=summary["source_samples"],
             note_gated=summary.get("note_gated", 0), loop_gated=summary.get("loop_gated", 0),
             chain_gated=summary.get("chain_gated", 0),
-            **{k: summary[k] for k in ("began", "knew", "budget", "filled", "levels") if k in summary},
+            **{k: summary[k] for k in ("budget", "filled", "levels") if k in summary},
             entries=entries,
         )
     # a library-scaled build records its scale (the minimum and folder sizes)
@@ -289,8 +288,6 @@ class _Category:
     scale: Any                  # {"factor": f, "samples": n} for a library-scaled build, or None
     log: Any
     t0: float                   # perf_counter at the start, for the summary's seconds
-    began: str = ""             # ...and the time, and the last answer the log had by then, for the
-    knew: int | None = None     # next build (reach._low_since)
     # set by _set_budget
     cfg: Any = None             # CATEGORIES[category]
     budget: Any = None          # files to pick (scaled to the pool by _select_pool)
@@ -391,7 +388,7 @@ def build_taxonomy(session, category, out_dir, rebuild_index=False, homes=None, 
 
     The steps below run in order, each on the state the ones before it left in a _Category."""
     import time as _time
-    b = _Category(session, category, out_dir, loudness, scale, log, _time.perf_counter(), _now_iso(), _knows())
+    b = _Category(session, category, out_dir, loudness, scale, log, _time.perf_counter())
     _set_budget(b, budget_override)
     _load_clap(b, rebuild_index, homes, support, votes)
     _select_pool(b)
@@ -870,7 +867,7 @@ def _places_by_range(b: _Category) -> list:
     get only the places the others leave empty."""
     rec, ceil, total = b.rec, b.ceil, sum(b.shares.values())
     all_ = [_open(b, c["idxs"]) for c in b.clusters]
-    some = [[i for i in x if _rating_rank(rec[i]) < 2] for x in all_]
+    some = [[i for i in x if not _rating_rank(rec[i])] for x in all_]
     count = lambda xs, key: [sum(bool(rec[i].get(key)) for i in x) for x in xs]
     weigh = lambda xs: [sum(rec[i]["weight"] for i in x) for x in xs]
     held, pins, out = count(some, "incumbent"), count(some, "pin"), [0] * len(some)
@@ -1388,7 +1385,7 @@ def _finish_category(b: _Category, return_entries):
                    style_excluded=stats.get("style_excluded", 0), soft_layers=stats.get("soft_layers", 0),
                    out=str(kroot), seconds=round(_time.perf_counter() - b.t0, 1),
                    cache_hits=b.cache_hits)
-    summary.update(began=b.began, filled=b.filled, **({"knew": b.knew} if b.knew else {}))
+    summary.update(filled=b.filled)
     if b.n_cloud:
         summary["cloud_downloaded"] = b.n_cloud
     if b.f is not None:          # a scaled category's budget and folders, recorded

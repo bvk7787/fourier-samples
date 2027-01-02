@@ -37,7 +37,7 @@ class FakeEar(E.Ear):
 
 def gate(category, files, floor=0, drops=(), budget=None):
     """A gate at the listening step. files: [(path, (what, kind, p), extra record keys)]."""
-    rec = [{**dict(id=i, path=p, row=i, ab=[], dur=1.0, level=None, incumbent=False), **extra}
+    rec = [{**dict(id=i, path=p, row=i, ab=[], dur=1.0, lean=None, incumbent=False), **extra}
            for i, (p, _said, extra) in enumerate(files)]
     return SimpleNamespace(category=category, cfg={"budget": budget} if budget else {}, rec=rec, stats={}, why={},
                            emb_n=np.eye(len(files), dtype=np.float32), places=budget or 825, floor=floor, reach=SimpleNamespace(ones=set(drops)), ear=FakeEar({i: s for i, (_p, s, _x) in enumerate(files)}))
@@ -92,13 +92,13 @@ def test_the_surest_hits_come_first_and_doubtful_ones_only_fill():
 
 
 @pytest.mark.acceptance("A32")
-def test_a_rating_of_3_or_a_4_passes_whatever_the_ear_hears():
-    g = gate("KICKS", [("Acme/Qzv/a.wav", ("drum", "clap", SURE), dict(level=3)),
+def test_a_4_passes_whatever_the_ear_hears_and_a_3_is_measured_like_any():
+    g = gate("KICKS", [("Acme/Qzv/a.wav", ("drum", "clap", SURE), dict(lean=1, heard=True)),
                        ("Acme/Qzv/b.wav", ("drum", "clap", SURE), dict(pin=True)),
                        ("Acme/Qzv/c.wav", ("drum", "clap", SURE), {}),
                        *[(f"Acme/Qzv/k{i}.wav", ("drum", "kick", SURE), {}) for i in range(4)]], budget=1)
     L.listen(g)
-    assert "a.wav" in names(g) and "b.wav" in names(g) and "c.wav" not in names(g)
+    assert "b.wav" in names(g) and not {"a.wav", "c.wav"} & {*names(g)}
 
 
 def test_rim_shots_are_told_from_snares_by_ear_and_need_enough_for_a_folder():
@@ -300,7 +300,7 @@ def test_a_loop_or_a_phrase_is_no_synth(monkeypatch, name, tags, first, goes_on,
     g = gate("SYNTH", [file])
     L.listen(g)
     assert bool(g.rec) is ok and (ok or g.why == {"a_loop": {0: None}})
-    g = gate("SYNTH", [(file[0], file[1], {**file[2], "level": 3})])       # a 3 always passes
+    g = gate("SYNTH", [(file[0], file[1], {**file[2], "pin": True})])       # a 4 always passes
     L.listen(g)
     assert g.rec
 
@@ -329,7 +329,7 @@ def test_a_kick_with_another_drum_in_it_comes_last(monkeypatch):
     g = gate("KICKS", files, budget=9)              # too few: it fills
     L.listen(g)
     assert len(g.rec) == 5
-    files[0][2]["level"] = 3                   # a 3 always passes, and isn't measured
+    files[0][2]["pin"] = True                  # a 4 always passes, and isn't measured
     g = gate("KICKS", files, budget=1)
     L.listen(g)
     assert "k0.wav" in names(g) and "Acme/Qzv/k0.wav" not in asked[-1]
@@ -473,7 +473,6 @@ def test_a_2_counts_against_its_whole_patch(tmp_path, monkeypatch):
     from fourier.packs.curate.reach import _patch_leans
     monkeypatch.setattr(R, "leans", lambda s=None: {f"Acme/Qzv/{n}.wav": v for n, v in said.items()})
     monkeypatch.setattr(R, "pinned", lambda s=None: {})
-    monkeypatch.setattr(R, "levels", lambda s=None: {})
 
     def against(category, *names):
         rec = [dict(path=f"Acme/Qzv/{x}.wav", **own.get(x, {})) for x in names]
@@ -488,9 +487,9 @@ def test_a_2_counts_against_its_whole_patch(tmp_path, monkeypatch):
     said = {"BD Zorbl C1": -1}
     assert against("KICKS", "BD Zorbl D1") == [] and against("SUB", "BD Zorbl D1") == ["BD Zorbl D1"]
     said = {"Zorbl Lead C3": -1}
-    own = {"Zorbl Lead C4": dict(level=2)}     # one with a rating of its own keeps it
+    own = {"Zorbl Lead C4": dict(lean=-1)}     # one with a rating of its own keeps it
     assert against("SYNTH", "Zorbl Lead C4", "Zorbl Lead D4") == ["Zorbl Lead D4"]
-    own = {"Zorbl Lead C4": dict(level=3)}     # a copy of it is rated 3: you like a key of this patch
+    own = {"Zorbl Lead C4": dict(lean=1)}     # a copy of it is rated 3: you like a key of this patch
     assert against("SYNTH", "Zorbl Lead C4", "Zorbl Lead D4") == []
     own, said = {}, {"Blip 24": -1}                 # part of a numbered series looks like keys, the whole folder doesn't
     assert against("WAVES", "Blip 21", "Blip 33") == []
@@ -555,10 +554,10 @@ def test_the_vendor_caps_draw_stays_put_when_files_come_and_go():
     assert len(first) == len(later) == 40 and len(first & later) >= 37
 
 
-# --- ratings that only teach settle ties -------------------------------------------
+# --- a 3 and a 2 settle ties -------------------------------------------
 
 @pytest.mark.acceptance("A33")
-def test_a_teaching_rating_settles_a_tie_and_nothing_else():
+def test_a_3_or_a_2_settles_a_tie_and_nothing_else():
     rows = [(f"Acme/Qzv/k{i}.wav", ("drum", "kick", 0.75), dict(lean={3: 1, 5: -1}.get(i))) for i in range(9)]
     g = gate("KICKS", rows, budget=2)                              # equally sure: 6 of the 9 fit
     L.listen(g)
@@ -566,7 +565,7 @@ def test_a_teaching_rating_settles_a_tie_and_nothing_else():
     g = gate("KICKS", [*[(f"Acme/Qzv/k{i}.wav", ("drum", "kick", 0.95), {}) for i in range(6)],
                        ("Acme/Qzv/liked.wav", ("drum", "kick", 0.75), dict(lean=1))], budget=2)
     L.listen(g)
-    assert "liked.wav" not in names(g)                             # a 4 the ear is less sure of isn't pinned
+    assert "liked.wav" not in names(g)                             # a 3 the ear is less sure of isn't pinned
 
 
 @pytest.mark.acceptance("A33")
@@ -588,8 +587,6 @@ def test_an_earlier_pick_rated_two_has_to_win_its_place_again():
     assert F._stable_pick(range(3), 1, rec, P) == [0]
     rec[0].update(lean=-1, low=True)
     assert F._stable_pick(range(3), 1, rec, P) == [1]
-    rec[0]["low"] = False                                          # rated before the last build, which took it all the same
-    assert F._stable_pick(range(3), 1, rec, P) == [0]
 
 
 @pytest.mark.acceptance("A33")

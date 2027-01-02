@@ -88,8 +88,7 @@ def test_a_crowd_past_the_budget_leaves_a_folder_no_copy_to_fill_with(monkeypatc
     rec = [dict(id=i, row=i, path=f"/l/Acme/Drum {g}/k{i}.wav" if g < 30 else f"/l/Vqx/Plim/k{i}.wav", vendor="Acme", clip=0, sup=1, qual=0.0) for i, g in enumerate(who)]
     rated = [d for d in rec if d["path"].startswith("/l/Acme/Drum 29/")][:3]
     for d in rated:
-        d["level"] = 3
-    monkeypatch.setattr(V, "_rating_rank", lambda d: 0 if d.get("level") == 3 else 1)
+        d["pin"] = True
     V.spread("KICKS", rec, E, draw, 60)
     left = [d for d in rec if d.get("again") is None and d["path"].startswith("/l/Acme/")]
     by = {}

@@ -7,8 +7,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from fourier.packs.curate import category, copies, notes, reach, settle, sticky
-from helpers import save_store
+from fourier.packs.curate import category, copies, notes, settle, sticky
 from test_cloud_only import _cloud, _kicks
 
 
@@ -19,7 +18,7 @@ class Kicks:
     def __init__(self, mp, tmp_path):
         self.paths, _ = _kicks(mp, tmp_path, n=300)
         _cloud(mp, [])
-        self.tmp, self.said, self.gone, self.n, self.teach = tmp_path, {}, set(), 0, False
+        self.tmp, self.said, self.gone, self.n = tmp_path, {}, set(), 0
         mp.setattr("fourier.packs.curate.copies.CATEGORY_COPY_COS", 1.0)         # (_kicks' files hold one sound)
         mp.setattr(category, "hear", lambda *a, **k: None)
         pool = category._select_records
@@ -28,8 +27,7 @@ class Kicks:
             rec, fm, stats = pool(*a, **k)
             was, say = set().union(set(), *sticky._previous_families("KICKS").values()), self.said.get
             return [dict(r, incumbent=r["path"] in was, pin=say(r["path"]) == 4, low=say(r["path"]) == 2,
-                         level=say(r["path"]) if say(r["path"]) in (3, 2) and not self.teach else None,
-                         lean={3: 1, 2: -1}.get(say(r["path"])) if self.teach else None, heard=say(r["path"]) is not None)
+                         lean={3: 1, 2: -1}.get(say(r["path"])), heard=say(r["path"]) is not None)
                     for r in rec if r["path"] not in self.gone and say(r["path"]) != 1], fm, stats
         mp.setattr(category, "_select_records", marked)
 
@@ -100,7 +98,7 @@ def test_a_new_3_takes_an_open_place_and_nobody_elses(kicks):
     assert change(first, kicks.build(first)) == (set(), set())
     kicks.gone = set(sorted(folders(first))[:3])
     left, came = change(first, kicks.build(first))
-    assert left == kicks.gone and len(came) == 3 and came <= set(others[:10])
+    assert left == kicks.gone and len(came) == 3
 
 
 @pytest.mark.acceptance("A29")
@@ -175,17 +173,8 @@ def test_a_2_stays_when_nothing_can_take_its_place(kicks):
     kicks.gone = set(sorted(kicks.gone)[60:])     # some that can
     left, came = change(first, kicks.build(first))
     assert left == {low} and len(came) == 1
-
-
-def test_a_2_goes_last_whichever_kind_of_rating_and_wherever_its_place_is(kicks):
-    first = kicks.build()
-    low = set(sorted(folders(first))[:4])
-    kicks.teach, kicks.said = True, dict.fromkeys(low, 2)          # (a 2 that only teaches, as the listening apps give)
-    left, came = change(first, kicks.build(first))
-    assert left == low and len(came) == 4
-    kicks.gone = set(kicks.paths) - set(folders(first)) - came | set(sorted(came)[:3])
-    left, came = change(first, kicks.build(first))
-    assert len(left) == len(came) == 1 and left <= low
+    second = kicks.build(first)
+    assert change(second, kicks.build(second)) == (set(), set())
 
 
 def test_a_moved_library_folder_keeps_its_picks(kicks):
@@ -244,41 +233,13 @@ def test_a_pick_stays_over_a_better_copy_and_one_you_like_stays_beside_a_4(monke
     pick, long = dict(id=1, path="/l/a.wav", incumbent=True), dict(id=2, path="/l/long.wav")
     assert copies._copy_keepers([0, 1], [pick, long]) == {0}
     assert copies._copy_keepers([0, 1], [dict(pick, incumbent=False), long]) == {1}
-    assert copies._copy_keepers([0, 1], [pick, dict(long, level=3, heard=True)]) == {0}         # (a 3 asks for no place)
+    assert copies._copy_keepers([0, 1], [pick, dict(long, lean=1, heard=True)]) == {0}         # (a 3 asks for no place)
     assert copies._copy_keepers([0, 1], [pick, dict(long, pin=True)]) == {1}
-    assert copies._copy_keepers([0, 1], [dict(pick, level=3, heard=True), dict(long, pin=True)]) == {0, 1}
+    assert copies._copy_keepers([0, 1], [dict(pick, lean=1, heard=True), dict(long, pin=True)]) == {0, 1}
 
 
-def test_only_what_you_rated_since_the_last_build_is_news(monkeypatch, tmp_path):
-    rated = lambda v, day: dict(stars=v, category="KICKS", rated_at=f"2026-01-{day}T10:00:00+00:00")       # noqa: E731
-    store = str(tmp_path / "ratings.json")
-    save_store({"ratings": {"/l/old.wav": rated(2, "01"), "/l/new.wav": rated(3, "03"), "/l/low.wav": rated(2, "03"),
-                                    "/l/kind.wav": rated("misfiled", "03")},
-                        "taught": {"/l/taught.wav": dict(stars=2, category="KICKS", rated_at="2026-01-03T10:00:00+00:00")}}, store)
-    doc = {"generated": "2026-01-04T00:00:00Z", "categories": {"KICKS": {"began": "2026-01-02T00:00:00Z", "entries": []}}}
-    monkeypatch.setitem(sticky._PREV_FAMS, "doc", doc)
-    low = reach._low_since("KICKS", store)
-    assert [low(f"/l/{n}.wav") for n in ("old", "new", "low", "kind", "taught")] == [None, None, True, None, True]
-    assert reach._low_since("SNARES", store) is None             # (no start of its own: the build's end)
-    monkeypatch.setitem(sticky._PREV_FAMS, "doc", None)
-    assert reach._low_since("KICKS", store) is None
-
-
-def test_an_answer_the_last_build_didnt_know_is_news_whenever_you_gave_it(monkeypatch, tmp_path):
-    """The answer log numbers its lines, and one can come in after a build with an earlier time on it."""
-    fine = lambda n, day: dict(stars=2, category="KICKS", n=n, rated_at=f"2026-01-{day}T10:00:00+00:00")       # noqa: E731
-    store = str(tmp_path / "ratings.json")
-    save_store({"ratings": {"/l/known.wav": fine(7, "03"), "/l/late.wav": fine(8, "01")}}, store)
-    doc = {"categories": {"KICKS": {"began": "2026-01-02T00:00:00Z", "knew": 7, "entries": []}}}
-    monkeypatch.setitem(sticky._PREV_FAMS, "doc", doc)
-    low = reach._low_since("KICKS", store)
-    assert low("/l/late.wav") and not low("/l/known.wav") and reach._knows(store) == 8
-    save_store({"ratings": {"/l/a.wav": {k: v for k, v in fine(0, "03").items() if k != "n"}}}, store)
-    assert reach._low_since("KICKS", store)("/l/a.wav") and reach._knows(store) is None         # (a store without a log: by its time)
-
-
-def test_a_2_since_the_last_build_has_to_win_its_place_again():
-    assert notes._stays(dict(incumbent=True, lean=-1)) and not notes._stays(dict(incumbent=True, lean=-1, low=True)) and not notes._stays(dict(level=3))
+def test_a_2_has_to_win_its_place_again_each_time():
+    assert notes._stays(dict(incumbent=True, lean=-1)) and not notes._stays(dict(incumbent=True, lean=-1, low=True)) and not notes._stays(dict(lean=1))
 
 
 def test_a_share_rule_touches_an_old_pick_only_in_a_sweep(monkeypatch):
@@ -310,13 +271,13 @@ def test_a_repicked_category_is_refoldered(kicks, monkeypatch):
 def test_a_pick_you_like_is_never_the_copy_the_note_or_the_take_that_goes():
     """Beside a new 4 it repeats, a pick you rated 3 stays: in the pool, on its C and as a round robin."""
     v = np.ones((2, 4), dtype=np.float32) / 2
-    three = dict(id=1, row=0, path="/l/Zorbl C2.wav", qual=0.5, incumbent=True, level=3)
+    three = dict(id=1, row=0, path="/l/Zorbl C2.wav", qual=0.5, incumbent=True, lean=1, heard=True)
     keep = dict(id=2, row=1, path="/l/Zorbl D2.wav", qual=0.5, pin=True)
     assert len(copies._prune_near_dups([three, keep], v, 0.9)[0]) == 2
-    assert [d["id"] for d in copies._prune_near_dups([dict(three, level=None), keep], v, 0.9)[0]] == [2]
+    assert [d["id"] for d in copies._prune_near_dups([dict(three, lean=None), keep], v, 0.9)[0]] == [2]
     takes = [dict(three, path="/l/Zorbl C2 rr1.wav"), dict(keep, path="/l/Zorbl C2 rr2.wav")]
     assert notes._one_per_round_robin([[0, 1]], takes) == ([[0, 1]], 0)
-    assert notes._one_per_round_robin([[0, 1]], [dict(takes[0], level=None), takes[1]])[1] == 1
+    assert notes._one_per_round_robin([[0, 1]], [dict(takes[0], lean=None), takes[1]])[1] == 1
 
 
 def test_a_pick_you_like_is_no_twin_of_a_4(monkeypatch):
@@ -362,7 +323,7 @@ def test_a_4_whose_bands_folders_are_full_takes_a_place_there(monkeypatch):
         for _ in range(4 if f == 0 else 2):
             was[f"/l/{len(rec):02}.wav"] = (f"folder-{f}", f"band{f}")
             rec.append(dict(id=len(rec), row=len(rec), path=f"/l/{len(rec):02}.wav", band=f"band{f}", clip=0, incumbent=True))
-    rec[0]["level"] = 3
+    rec[0].update(lean=1, heard=True)
     keep, lost = len(rec), len(rec) - 1                         # (the steps before gave the 4 the last pick's place)
     rec.append(dict(id=keep, row=keep, path="/l/keep.wav", band="band0", clip=0, pin=True))
     monkeypatch.setattr(settle, "_previous_folders", lambda c: was)

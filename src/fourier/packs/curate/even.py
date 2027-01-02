@@ -43,8 +43,8 @@ def _nudge(d) -> float:
 
 
 def _own(d) -> bool:
-    """A file you keep or rated 3, which no share holds back."""
-    return bool(d.get("pin")) or not _rating_rank(d)
+    """A file you keep, which no share holds back."""
+    return bool(d.get("pin"))
 
 
 class _Spread:
@@ -116,7 +116,7 @@ class _Spread:
 
     def _again(self, d) -> bool:
         """Whether a pick is this record's drum over again: almost the same sound, from the same machine or
-        pack (machines.one_drum). d["again"] keeps which. Never one you keep or rated 3."""
+        pack (machines.one_drum). d["again"] keeps which. Never one you keep."""
         return bool(self.alike and self.picks) and not _own(d) and self._said_again(d, self._like(d), self.picks)
 
     def _said_again(self, d, like, others) -> bool:
@@ -202,12 +202,12 @@ def spread(category, recs, emb_n, order, budget, sounds=None) -> bool:
             # (an unusual one the last build took holds one of their places)
             room = max(0, int(round(aside * want)) - sum(bool(d.get("unusual")) for d in stay))
             # (the ones that hold their places aren't counted against a vendor: a rebuild keeps them all)
-            # (nor do they fill the places the acoustic kits are owed, except the ones you rated 3
-            # or like and the kits' own: a kit that gave its place to another would do so at every build)
+            # (nor do they fill the places the acoustic kits are owed, except the ones you
+            # like and the kits' own: a kit that gave its place to another would do so at every build)
             owed = max(0, int(round(kits * want)) - sum(kit(d) for d in s.picks + stay)) if kits else 0
             owed = min(owed, sum(kit(d) for d in plain if not d.get("pin") and not holds(d)))
             # (then what you'd rate 4 or 3 or agreed to keep, before the others: they are what a category over its budget gives up)
-            for first in (lambda d: not _rating_rank(d), lambda d: _held(d) or _tie(d) < 0, lambda d: owed and kit(d)):
+            for first in (lambda d: _held(d) or _tie(d) < 0, lambda d: owed and kit(d)):
                 held = {id(d) for d in s.picks}
                 s.take([d for d in stay if first(d) and id(d) not in held], want - len(s.picks), capped=False)
             held = {id(d) for d in s.picks}

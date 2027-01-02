@@ -1,7 +1,7 @@
 """A build after the first starts from the last one: a pick stays, in its folder, until you ask for a change.
 
 You ask by rating a sound (a 4 brings it in; a 2, a 1 or a Misfiled takes it out), by raising
-SLOW_LOOP_SHARE, or with FOURIER_REPICK or FOURIER_SWEEP. A 3 teaches: it asks for nobody's place. Only a 2 or
+SLOW_LOOP_SHARE, or with FOURIER_REPICK or FOURIER_SWEEP. A 3 asks for nobody's place. Only a 2 or
 a 1 newer than the last build counts: an older one has had its say.
 
 By the time a category's picks are made, the steps before have weighed the whole library again, and a new
@@ -20,7 +20,7 @@ from .. import naming, why_log
 from ..curate_config import CATEGORIES, FAMILY_NAME_MAX, FOLDER_MAX, MONO_CATS, QUIET_RMS_DB, SLOW_LOOP_SHARE
 from .audio import _export_policy, _process_audio, _rms_db
 from .copies import CROSS_COPY_COS, _copies_within, _copy_vectors, _same_recording, _tempo_apart
-from .notes import _held, _rating_rank, _stays, _tie
+from .notes import _held, _stays, _tie
 from .sticky import _previous, _previous_folders, _previous_picks, _previous_setting, _repicked
 
 
@@ -42,7 +42,7 @@ def put_back(b) -> None:
     out = sorted((i for i in home if i not in at and rec[i].get("incumbent") and rec[i]["clip"] == 0),
                  key=lambda i: (not _held(rec[i]), not _stays(rec[i]), -rec[i].get("chance", 0.0), rec[i]["path"]))
     # (where a copy in another category left a place empty, it stays empty)
-    liked = lambda k: not _rating_rank(rec[k]) or _tie(rec[k]) < 0       # noqa: E731
+    liked = lambda k: _tie(rec[k]) < 0       # noqa: E731
     gone = set(sorted(new, key=lambda k: (liked(k), rec[k].get("chance", 0.0), -(rec[k].get("even") or 0), rec[k]["path"]))[:max(0, len(at) - places)])
     for k in gone:
         at.pop(k)["_pick"].remove(k)

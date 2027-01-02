@@ -433,13 +433,13 @@ Rate a file from 4 to 1 and every later build follows:
 
 | Rating | Meaning | What builds do |
 |--------|---------|----------------|
-| **4** | I'd reach for this | always include it |
-| **3** | happy to have it | take it ahead of similar unrated sounds |
-| **2** | nothing special | take it only where there's room |
-| **1** | wrong or broken | leave it out |
+| **4** | I'd reach for this | it's in, and stays |
+| **3** | happy to have it | it stays if it's in, and wins when two sounds are close |
+| **2** | nothing special | it never comes in new, and leaves when something good can replace it |
+| **1** | wrong or broken | it's out |
 
-A **Misfiled** moves to the category you name. A 3 or a 2 only orders the sounds that would share a
-folder: it doesn't pass a quality check or change a category. Once you've rated about 60 drum
+The number is all that counts: a 4 is a 4 wherever you gave it. A **Misfiled** moves to the category you name. A 3
+doesn't pass a quality check or change a category. Once you've rated about 60 drum
 loops, some liked and some not, the tempos, packs and makers you like get more of the room.
 
 You answer in a listening app. An answer you give an agent in chat goes in with one command:

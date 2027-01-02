@@ -7,7 +7,7 @@ from click.testing import CliRunner
 from fourier.cli import main
 from fourier.packs import answers as A
 from fourier.packs.ratings import agreed, ones, filed, find_rateable, pinned, load_store, misfiled_map, scorecard
-from helpers import empty_library, log_store, move_targets, teach
+from helpers import empty_library, log_store, move_targets, rate
 
 LIB = "/lib/SampleLibrary/Northwind/Pack One"
 ENTRIES = {"KICKS": [("round", "Tone_Kick_01.wav", f"{LIB}/Tone Kick 01.wav"),
@@ -69,7 +69,7 @@ def test_rate_stores_what_a_build_reads(env):
     assert set(ones(store)) == {f"{LIB}/Tone Kick 02.wav"}
     assert misfiled_map(store) == {f"{LIB}/Tone Snare 01.wav": "SNARES"}
     assert move_targets(store) == {f"{LIB}/Tone Snare 01.wav": "CLAPS"}
-    assert len(load_store(store)["ratings"]) == 3
+    assert [len(load_store(store)[k]) for k in ("ratings", "misfiled")] == [2, 1]
     sc = scorecard(str(m), store)
     assert sc["totals"]["rated"] == 3 and sc["categories"]["KICKS"]["4"] == 1
     # no Live sidecar was written into the master
@@ -170,13 +170,13 @@ def test_a_hold_that_goes_with_an_answer_is_taken_back_alone(env):
     assert "Now: nothing of yours." in _cli("rate", "Tone Kick 01", "undo").output
 
 
-def test_an_old_4_that_only_teaches_is_told_from_one_that_keeps(env):
+def test_an_undo_says_what_was_and_what_counts_now(env):
     kick = f"{LIB}/Tone Kick 01.wav"
-    teach([(kick, 4, "KICKS")])
+    rate([(kick, 4, "KICKS")])
     A.add("pin", A.check()[-1]["on"], {"stars": 4, "category": "KICKS"})
     A.catch_up()
     assert "took back the 4" in (out := _cli("rate", "Tone Kick 01", "undo").output)
-    assert "Was: 4 in KICKS. Now: 4 in KICKS (which only teaches)." in out
+    assert "Was: 4 in KICKS. Now: 4 in KICKS." in out
 
 
 @pytest.mark.parametrize("args", [("right", "--to", "CLAPS"), ("hold", "--to", "CLAPS"), ("3", "--to", "CLAPS"), ("undo", "--note", "x"), ("keep",), ("5",)])

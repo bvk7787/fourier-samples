@@ -8,7 +8,7 @@ import pytest
 from fourier.packs import identity, patches
 from fourier.packs.curate import families, motion, notes, taste
 from fourier.packs.curate import listen as L
-from helpers import empty_library, teach
+from helpers import empty_library, rate
 
 from .test_listen import SURE, gate, names
 
@@ -104,7 +104,7 @@ def test_a_sets_places_go_to_the_rated_notes_before_the_others():
     assert {rec[i]["path"][-6] for i in families._cap_siblings(range(5), rec, 3)} == set("DEF")
     keep = dict(path="/l/Acme/Qzv/Zorbl B3.wav", tune=71, name_pc=None, pin=True)                      # (nor for a new 4)
     assert {([*rec, keep])[i]["path"][-6] for i in families._cap_siblings(range(6), [*rec, keep], 3)} == set("DEFB")
-    rec.append(dict(path="/l/Acme/Qzv/Zorbl A3.wav", tune=69, name_pc=None, level=2))             # (and with a 2 in the set)
+    rec.append(dict(path="/l/Acme/Qzv/Zorbl A3.wav", tune=69, name_pc=None, lean=-1))             # (and with a 2 in the set)
     assert {rec[i]["path"][-6] for i in families._cap_siblings(range(6), rec, 3)} == set("DEF")
 
 
@@ -123,10 +123,10 @@ def test_two_takes_you_like_both_stay_however_alike(tmp_path):
         rec = [dict(dict(id=i, row=i, path=p, qual=1.0, incumbent=True, agreed=True), **(how if i == 1 else {})) for i, p in enumerate(paths)]
         return [r["id"] for r in copies._prune_near_dups(rec, emb, 0.99, apart=copies._both_liked)[0]]
     assert left() == [0, 1]                                 # (c is a's recording)
-    for how in (dict(heard=True, lean=1), dict(level=3), dict(pin=True)):
+    for how in (dict(heard=True, lean=1), dict(pin=True)):
         assert left(agreed=False, **how) == [0, 1]
     assert left(agreed=False) == [0] and left(agreed=False, lean=1) == [0]            # (a lean alone is another file's rating: the one you agreed to stays)
-    assert left(level=2) == [0] and left(lean=-1) == [0]
+    assert left(lean=-1) == [0]
 
 
 def test_a_rated_sound_wins_over_its_copy_and_its_sets_other_note():
@@ -142,7 +142,7 @@ def test_a_rated_sound_wins_over_its_copy_and_its_sets_other_note():
 def test_a_pick_you_agreed_to_is_held_until_you_rate_it_low():
     was = dict(incumbent=True, agreed=True)
     assert notes._held(was) and notes._held({**was, "heard": True, "lean": 1})
-    for other in (dict(incumbent=False), dict(agreed=False), dict(lean=-1), dict(level=2)):
+    for other in (dict(incumbent=False), dict(agreed=False), dict(lean=-1)):
         assert not notes._held({**was, **other})
 
 
@@ -150,12 +150,12 @@ def test_agreed_picks_live_beside_the_ratings_and_teach_nothing(tmp_path, monkey
     from fourier.packs import answers, ratings
     monkeypatch.setenv("FOURIER_HOME", str(tmp_path))
     empty_library(tmp_path)
-    teach([("/l/a.wav", 4, "KICKS")])
+    rate([("/l/a.wav", 4, "KICKS")])
     assert ratings.hold(["/l/a.wav", "/l/b.wav", "/l/b.wav"], "agreed") == 2 and ratings.hold(["/l/b.wav"]) == 0
     assert ratings.agreed() == {"/l/a.wav", "/l/b.wav"}
-    assert ratings.leans() == {"/l/a.wav": 1} and ratings.liked_sources() == {"/l/a.wav"} and set(ratings.stars_by_source()) == {"/l/a.wav"}
+    assert ratings.pinned() == {"/l/a.wav": "KICKS"} and not ratings.leans() and set(ratings.stars_by_source()) == {"/l/a.wav"}
     assert ratings.keepers() == {"/l/a.wav", "/l/b.wav"}
-    teach([("/l/b.wav", 2, "KICKS")])
+    rate([("/l/b.wav", 2, "KICKS")])
     assert ratings.keepers() == {"/l/a.wav"}                       # a low rating since wins
     answers.record([("release", "/l/a.wav", {}, None)])            # (no command gives one now; the log can hold it)
     assert ratings.agreed() == {"/l/b.wav"}

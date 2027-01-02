@@ -55,15 +55,15 @@ class Said:
 
     def __init__(self, store: dict, decisions: dict | None = None, made: str | None = None):
         early = lambda v, key: not made or not v.get(key) or _time(v[key]) <= _time(made)     # noqa: E731
-        self.ratings, self.taught, self.held, self.filed = (
+        self.ratings, self.misfiled, self.held, self.filed = (
             {s: v for s, v in (store.get(k) or {}).items() if early(v, key)}
-            for k, key in (("ratings", "rated_at"), ("taught", "rated_at"), ("held", "since"), ("right", "rated_at")))
+            for k, key in (("ratings", "rated_at"), ("misfiled", "rated_at"), ("held", "since"), ("right", "rated_at")))
         self.decisions = decisions or {}
         self.where_old = dict[str, list[str]]()        # the categories the old build had it in (record)
 
     def stars(self, src):
         """(4 to 1, the category or None, the day), or None for one you haven't rated 1 to 4."""
-        r = next((r for r in (self.ratings.get(src), self.taught.get(src)) if r and "stars" in r), None)
+        r = self.ratings.get(src)
         return (r["stars"], r.get("category"), (r.get("rated_at") or "")[:10]) if r else None
 
     def decision(self, what, category, path=""):
@@ -73,7 +73,7 @@ class Said:
     def why_in(self, category, src):
         if said := self.decision("in", category, library_rel(src)):
             return "decided", said
-        r = self.ratings.get(src) or {}
+        r = self.misfiled.get(src) or {}
         if r.get("target") == category:
             return "misfiled", f"you moved it here from {r.get('category')} ({(r.get('rated_at') or '')[:10]})"
         if (f := self.filed.get(src)) and f["category"] == category not in self.where_old.get(src, [category]):
@@ -90,8 +90,8 @@ class Said:
         """A cause of its own, or None. left: the why log's (reason, detail), or None; kept: the sound the detail names, or None."""
         if said := self.decision("out", category, library_rel(src)):
             return "decided", said
-        r, why, got = self.ratings.get(src) or {}, left[0] if left else None, self.stars(src)
-        if "misfiled" in r and r.get("category") == category:
+        r, why, got = self.misfiled.get(src) or {}, left[0] if left else None, self.stars(src)
+        if r.get("category") == category:
             return "misfiled", f"you called it the wrong kind here ({(r.get('rated_at') or '')[:10]})" + (f", for {r['target']}" if r.get("target") else "")
         if (f := self.filed.get(src)) and f["category"] != category:
             return "filed right", f"you said it's filed right in {f['category']} ({f['rated_at'][:10]})"
@@ -100,8 +100,9 @@ class Said:
             return ("duplicate", f"{where_new[src]} had it too") if why == "dup_source" and where_new[src] in self.where_old.get(src, ()) else None
         if got and got[0] <= 2:
             return "disliked", f"you rated it {got[0]} ({got[2]})"
-        if why in ("never_pick", "rated_drop"):
-            return "disliked", ("a copy of one you rated 1" if why == "rated_drop" else "on your list of files not to pick (NEVER_PICK)")
+        if words := {"never_pick": "on your list of files not to pick (NEVER_PICK)", "rated_drop": "a copy of one you rated 1",
+                     "rated_low": "a copy of one you rated 2"}.get(why):
+            return "disliked", words
         if why == "rated_misfiled" and left[1]:         # (a name, or "@auto" when a detection said so)
             return "misfiled", "a check of its sound found it the wrong kind here" if str(left[1]).startswith("@auto") \
                 else f"the same recording or patch as {left[1]}, which you called the wrong kind here"

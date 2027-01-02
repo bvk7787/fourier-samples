@@ -488,7 +488,7 @@ def test_an_automatic_misfile_covers_its_file_not_its_set():
     r = I.Reach(misfiled={a: "ACOUSTIC"}, file_only={a})
     assert r.misfiled(b) == set() and r.misfiled(a) == {"ACOUSTIC"}               # a detection: its file
     from fourier.packs import ratings as R
-    store = {"ratings": {}, "auto_misfiled": {a: {"category": "ACOUSTIC", "other": "ACOUSTIC"},
+    store = {"ratings": {}, "misfiled": {}, "right": {}, "auto_misfiled": {a: {"category": "ACOUSTIC", "other": "ACOUSTIC"},
                                               b: {"category": "FX", "other": "SUB"}}}
     assert R._auto_misfiled(store) == {b: "FX"}                                  # (one that says nothing: skipped)
 

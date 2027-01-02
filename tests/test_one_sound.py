@@ -177,7 +177,7 @@ def test_one_and_each_and_versions_hold_for_every_name(monkeypatch):
 
 
 def test_the_copy_you_rated_stays_over_the_ones_its_rating_reaches():
-    rec = [dict(id=1, path="/no/a.wav", lean=1), dict(id=2, path="/no/b.wav", lean=1, heard=True), dict(id=3, path="/no/c.wav", level=3)]
+    rec = [dict(id=1, path="/no/a.wav", lean=1), dict(id=2, path="/no/b.wav", lean=1, heard=True), dict(id=3, path="/no/c.wav", pin=True)]
     assert copies._copy_keepers([0, 1], rec) == {1} and copies._copy_keepers([0, 1, 2], rec) == {2}
 
 
@@ -207,5 +207,5 @@ def test_a_barred_drums_twin_keeps_its_own_home(monkeypatch):
 
 
 def test_of_a_3_and_the_edition_it_reaches_the_3_stays():
-    rec = [dict(id=1, path="/no/a.wav", level=3, heard=True), dict(id=2, path="/no/b.wav", level=3)]
+    rec = [dict(id=1, path="/no/a.wav", lean=1, heard=True), dict(id=2, path="/no/b.wav", lean=1)]
     assert copies._copy_keepers([0, 1], rec) == {0} and copies._copy_keepers([0, 1], rec[::-1]) == {1}

@@ -46,6 +46,7 @@ class Master:
         picked = {e["src"] for _c, e in self.entries}
         self.pins = ratings.pinned(store_path, picked)
         self.pending = ratings.pending_pins(self.man.get("generated"), store_path, picked)
+        self.fours = ratings.fours(store_path)
         self.ones = ratings.ones(store_path)
         self.misfiled = ratings.misfiled_map(store_path)
         self.moved_out = ratings.moved_out(store_path)
@@ -182,7 +183,8 @@ def check_sets(m: Master):
 
 def check_ratings(m: Master):
     """No 1 (or a file with its audio: same_sound.py) and no Misfiled file in the category
-    it was rated out of; every 4 in the category it was rated in, and every move in the one it names, itself or as the pick with its audio."""
+    it was rated out of; every 4 in the category it was rated in, and every move in the one it names, itself or as the pick with its audio.
+    The 4s are counted from the ratings themselves too, so none is missed by what a build makes of them."""
     dropped = {(m.rows or {}).get(p, (None,))[0] for p in m.ones} - {None}
     leak = [f"{c}/{e['out']}" for c, e in m.entries if e["src"] in m.ones
             or (not m.kept(c, e) and (m.rows or {}).get(e["src"], (None,))[0] in dropped)]
@@ -201,6 +203,10 @@ def check_ratings(m: Master):
     if m.pins:
         yield judged(f"every sound you gave a place is in its category ({len(m.pins) - len(waiting)})",
                      [(os.path.basename(p), c) for p, c in sorted(lost.items()) if p not in gone])
+    srcs = {e["src"] for _c, e in m.entries}
+    missing = [p for p, files in m.fours.items() if not srcs & {p, *files} and not m.pending & {p, *files} and os.path.exists(p)]
+    if m.fours:
+        yield judged(f"every sound you rated 4 is in the master ({len(m.fours)})", [os.path.basename(p) for p in sorted(missing)])
     if gone:
         yield Result(WARN, "sounds you gave a place whose source is gone (moved or deleted; `fourier review rate <name> undo` "
                            "removes the rating)", "; ".join(os.path.basename(p) for p in sorted(gone)))

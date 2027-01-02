@@ -206,14 +206,13 @@ def _one_note_per_c_checked(clusters, rec, why=None, ids=None, roots=None):
 
 
 def _rating_rank(r) -> int:
-    """0 for a file you rated 3, 2 for one you rated 2 (unless it kept its place with that), 1 for the rest: what every step that has
-    more files than places sorts by, ahead of the previous build's files."""
-    return 0 if r.get("level") == 3 else 2 if r.get("low") or r.get("level") == 2 and not _stays(r) else 1
+    """1 for a file you rated 2 (or a copy or edition of it), 0 for the rest: what every step that has more files than
+    places sorts by, ahead of the previous build's files."""
+    return int(bool(r.get("low")))
 
 
 def _tie(r) -> int:
-    """-1 for a file you'd rate 4 or 3, 1 for a 2 or a 1, 0 for the rest, from the ratings that only
-    teach (ratings.leans): what settles picks that are otherwise equal. The one thing it outranks is an
+    """-1 for a file you'd rate 3, 1 for a 2, 0 for the rest (ratings.leans): what settles picks that are otherwise equal. The one thing it outranks is an
     unrated pick of the previous build, where a drum category has more of those than places (even.py)."""
     return -(r.get("lean") or 0)
 
@@ -221,26 +220,24 @@ def _tie(r) -> int:
 def _held(r) -> bool:
     """A pick of the previous build that you rated 4 or 3 yourself, or agreed to keep (ratings.hold) and haven't
     rated low since: it isn't pinned (a rule can still take it out), but it never leaves to make room."""
-    return bool(r.get("incumbent") and (r.get("level") == 3 or r.get("heard") and _tie(r) < 0
-                                        or r.get("agreed") and _tie(r) <= 0 and r.get("level") != 2))
+    return bool(r.get("incumbent") and (r.get("heard") and _tie(r) < 0 or r.get("agreed") and _tie(r) <= 0))
 
 
 def _stays(r) -> bool:
-    """A pick of the previous build that keeps its place. One you've rated 2 or 1 since (`low`,
-    reach._low_since) has to win it again; one that won it with that rating keeps it."""
+    """A pick of the previous build that keeps its place. One you rated 2 (`low`) has to win it again each time."""
     return bool(r.get("incumbent")) and not r.get("low")
 
 
 def _claim(r) -> int:
     """Which of two files that can't both stay goes first: 0 a 4, 1 a pick of the last build that stays,
-    2 any other. (Of the ratings only a 4 asks for a place: a 3 teaches.)"""
+    2 any other. (Of the ratings only a 4 asks for a place.)"""
     return 0 if r.get("pin") is True else 1 if _stays(r) else 2
 
 
 def _one_per_round_robin(groups, rec):
     """Round robins of one note and velocity (identity.rr_key: names that differ only by their
     "rrN") are one sound on a sampler that plays one: across a category's folders keep one,
-    a 4's (4s always stay), else one rated 3, the previous build's pick, then the lowest
+    a 4's (4s always stay), else the previous build's pick, then one rated 3, then the lowest
     round robin. Returns (groups, how many left out)."""
     by = defaultdict(list)
     for g in groups:

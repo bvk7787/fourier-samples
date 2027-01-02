@@ -257,13 +257,13 @@ def test_the_clap_gate_floor_changes_nothing_above_the_minimum(monkeypatch):
 
 
 def test_a_loop_you_agreed_to_keep_needs_no_clap_score(monkeypatch):
-    """CLAP's score can't refuse one at its home; another rule, another home or a low rating since still does."""
+    """CLAP's score can't refuse one at its home; another rule, another home or a 2 still does."""
     from fourier.packs import ratings, why_log
     rows, E, id2row = _loops(["Break 1", "Zorbl 1", "Zorbl 2", "Zorbl 3", "Zorbl 4", "Zorbl 5"], monkeypatch,
                              scores={"Zorbl 2": 0.1}, **{"Zorbl 2": dict(harmonicity=0.9)})
     paths = [r.path for r in rows]
     monkeypatch.setattr(ratings, "agreed", lambda s=None: set(paths[1:5]))
-    monkeypatch.setattr(ratings, "levels", lambda s=None: {paths[3]: 2})
+    monkeypatch.setattr(ratings, "leans", lambda s=None: {paths[3]: -1})
     why, gate = {}, {}
     homes = {i: "DRUMLOOPS" for i in range(1, 7)}
 

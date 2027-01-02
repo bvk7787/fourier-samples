@@ -81,7 +81,8 @@ class Library:
             self._scope = session_scope()
             self.session = self._scope.__enter__()
             from .ratings import load_store, rateable
-            self._rated = set(load_store()["ratings"])
+            store = load_store()
+            self._rated = {*store["ratings"], *store["misfiled"]}
             targets = rateable(self.master_dir) if self._targets is None else self._targets
             self._held, self._filled = {t["src"]: t for t in targets}, {t["category"] for t in targets}
         return self.session is not None

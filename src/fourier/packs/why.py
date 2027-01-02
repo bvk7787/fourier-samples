@@ -105,7 +105,8 @@ class Why:
     matched: list = field(default_factory=list)     # [(rule id, detail)]: the steps routing took, in order
     decided: tuple | None = None                     # (rule id, category or None)
     votes: dict = field(default_factory=dict)       # {provider: [categories]}, e.g. {"sononym": [...], "ableton": [...]}
-    rating: dict | None = None
+    rating: dict | None = None                       # your stars for it, as stored
+    misfiled: dict | None = None                     # your Misfiled for it, as stored
     in_master: list = field(default_factory=list)   # [(category, out)]
     left_out: list = field(default_factory=list)    # [(category, why the last build left it out)]
     gate: list = field(default_factory=list)        # [(category, its CLAP gate result)] for a file in the master
@@ -237,8 +238,8 @@ def explain_row(r, route=None, manifest=None, store_path=None, live=True, why_do
     from .ratings import load_store
     from .rules import is_loop_row
     w = Why(path=r.path, route=route, routes=routes)
-    R = load_store(store_path)["ratings"]
-    w.rating = R.get(r.path)
+    store = load_store(store_path)
+    w.rating, w.misfiled = store["ratings"].get(r.path), store["misfiled"].get(r.path)
     if is_loop_row(r):
         from ..metadata.resolve import loop_tempo
         got, _chain = loop_tempo(r, by_length=bool(route) and route[1] == "DRUMLOOPS")
@@ -280,7 +281,7 @@ def explain_row(r, route=None, manifest=None, store_path=None, live=True, why_do
                 w.decided = ("scope", placed)
         elif route:
             w.decided = (route[0], placed)
-    w.pending = _pending(w.rating, [c for c, _o in w.in_master if c in CATEGORIES])
+    w.pending = _pending(w.rating, w.misfiled, [c for c, _o in w.in_master if c in CATEGORIES])
     if not w.in_master and why_docs is not None:
         own = {c for c, cfg in CATEGORIES.items() if cfg.get("kind") not in ("oneshot", "loop")}
         _left_out(w, r.id, [w.home] if w.home else sorted(set(cand) | own), why_docs, name_of, place_of)
@@ -297,19 +298,19 @@ def explain_row(r, route=None, manifest=None, store_path=None, live=True, why_do
     return w
 
 
-def _pending(rating, placed) -> str | None:
+def _pending(rating, misfiled, placed) -> str | None:
     """What a rating the master doesn't reflect yet (given since its build) will do: a 4 on a
     file it doesn't hold, a 1 on one it holds, a Misfiled in a category it holds the file in,
     or for one it doesn't."""
-    r = rating or {}
-    stars, cat, to = r.get("stars"), r.get("category"), r.get("target")
+    r, wrong = rating or {}, misfiled or {}
+    stars, cat, to = r.get("stars"), r.get("category"), wrong.get("target")
     if stars == 4 and cat not in placed and r.get("out", "") is None:     # rated outside it
         return f"You've rated it 4 since this build: the next `fourier build` puts it in {cat}."
     if stars == 1 and placed:
         return "You've rated it 1 since this build: the next `fourier build` leaves it out."
     if to and placed and to not in placed:
         return f"You've moved it to {to} since this build: the next `fourier build` puts it in {to}."
-    if "misfiled" in r and not to and cat in placed:
+    if wrong and not to and (cat := wrong["category"]) in placed:
         return (f"You've rated Misfiled in {cat} since this build: the next `fourier build` takes it "
                 f"out of {cat}.")
     return None
@@ -403,10 +404,10 @@ def _plain_reason(why: str) -> str:
     return why
 
 
-def _rating_said(r) -> str:
-    """A stored rating and, for a 3 or a 2, what it does in every build."""
-    does = {3: ", so it goes ahead of similar unrated sounds", 2: ", so it comes in only where there's room"}
-    return f"{r.get('stars') or 'misfiled'}{does.get(r.get('stars'), '')}"
+def _does(r) -> str:
+    """What these stars do in every build."""
+    return {4: "it's in and stays", 3: "it stays if it's in, and wins when two sounds are close",
+            2: "it never comes in new, and leaves when something good can replace it", 1: "it's out"}[r["stars"]]
 
 
 def headline(w: Why) -> str:
@@ -444,9 +445,13 @@ def format_short(w: Why) -> list[str]:
         out.append(f"  ({_unrouted(w)})")
     if w.rating:
         r = w.rating
-        out.append(f"  your rating: {_rating_said(r)}" + (f" (to {r['target']})" if r.get("target") else ""))
+        out.append(f"  your rating: {r['stars']}, so {_does(r)}")
         if r.get("notes"):
             out.append(f"  your note: {r['notes']}")
+    if w.misfiled:
+        out.append(f"  you called it misfiled in {w.misfiled['category']}" + (f", for {to}" if (to := w.misfiled.get("target")) else ""))
+        if w.misfiled.get("notes"):
+            out.append(f"  your note: {w.misfiled['notes']}")
     if w.pending:
         out.append(f"  {w.pending}")
     if w.tempo and w.tempo[0] is not None:
@@ -465,8 +470,10 @@ def format_why(w: Why) -> list[str]:
         out.append("  not in the master")
     if w.rating:
         r = w.rating
-        out.append(f"  rating: {_rating_said(r)}" + (f" in {r['category']}" if r.get("category") else "")
-                   + (f" -> {r['target']}" if r.get("target") else "") + _rated_when(r))
+        out.append(f"  rating: {r['stars']}" + (f" in {r['category']}" if r.get("category") else "") + f"{_rated_when(r)}: {_does(r)}")
+    if w.misfiled:
+        r = w.misfiled
+        out.append(f"  misfiled in {r['category']}" + (f" -> {r['target']}" if r.get("target") else "") + _rated_when(r))
     if w.pending:
         out.append(f"  {w.pending}")
     if w.tempo:
