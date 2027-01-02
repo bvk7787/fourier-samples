@@ -232,6 +232,11 @@ previous build's picks that hold their places stay, so `FOURIER_REPICK` is what 
 them already. A category with few other hits can end up under its budget. `NEAR_COPY_MACHINES_EXTRA` names more
 machines, or your packs' other names for the ones the code knows.
 
+`most`, in your packs table, sets the most files a pack may give, all categories together. Each category's share of that goes by its budget, the
+surest hits first. Set some yourself where a pack has nothing for one and plenty for another (`of: {DRUMLOOPS: 0, SNARES: 30}`), and the
+rest share what's left. Your 4s and 3s always stay, and take the pack's places first. Files an MPC program adds on top don't count. It's for a big
+pack you haven't rated yet.
+
 A pack your table calls `driven` has clipping for its sound, like 8-bit samples. It never counts against it.
 
 **Melodic sounds**: good ones differ from each other, so nothing ranks them by how typical they sound.
@@ -561,6 +566,7 @@ read or speaks for no file, and names it. `fourier config show` lists the rows. 
 | `in` | the one category its files go to. An added category that claims files still turns down what its `unless` and lengths do |
 | `never` | the categories they never go to, or `all`. Only a place you gave a sound yourself beats it (7) |
 | `names` | what its numbers mean: `one`, `each`, `chords` or `versions` (3.2, "Melodic sounds") |
+| `most`, `of` | the most files it may give, and how many of those a category gets |
 | `style` | a style of drum loop with a folder of its own ("Drum-loop bands") |
 
 `is` takes: `piano` or `orchestra` (sampled note by note: its own category, and a spread of its notes), `instrument` (the

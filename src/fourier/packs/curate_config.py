@@ -1350,7 +1350,7 @@ NEVER_IN = _setting("NEVER_IN", {},
     "after it in brackets, or * for every category. A 4 given there still wins over these words.")
 if _unknown := sorted(set(NEVER_IN) - {*CATEGORIES, "*"}):
     raise _ConfigError(f"NEVER_IN: no category {', '.join(map(str, _unknown))}")
-if _unknown := sorted({str(c) for _row in _packtable.PACKS for c in (*_packtable.listed(_row.get("in")), *_packtable.listed(_row.get("never")))}
+if _unknown := sorted({str(c) for _row in _packtable.PACKS for c in (*_packtable.listed(_row.get("in")), *_packtable.listed(_row.get("never")), *(_row.get("of") or ()))}
                      - {*CATEGORIES, "all"}):
     raise _ConfigError(f"packs: no category {', '.join(_unknown)}")
 # ...and how much of a category each of its bands gets, for one library: {category: {band: share}}, any numbers (files

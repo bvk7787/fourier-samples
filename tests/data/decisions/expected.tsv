@@ -2551,21 +2551,21 @@ House Emulator/One/Stabs/Drovo Stab.wav	STABS	stab>STABS
 House Emulator/One/Toms/Vqx Tom.wav	TOMS	drum_name>TOMS	
 House Emulator/One/Vocals/Zorbl Vox.wav	VOX	votes>VOX	
 House Emulator/One/Winds/Zorbl Flute.wav	-	votes>SYNTH	sounds_like
-House Few/One/Bass/Drovo Bass.wav	SUB	votes>SUB	
+House Few/One/Bass/Drovo Bass.wav	-	votes>SUB	pack_most
 House Few/One/Blips/Tulo Blip.wav	BLIPS	votes>BLIPS	
 House Few/One/Claps/Zorbl Clap.wav	-	drum_name>CLAPS	sounds_like
 House Few/One/Cymbals/Drovo Crash.wav	CYMBALS/crash	drum_name>CYMBALS	
 House Few/One/Hats/Fenk Hat.wav	HATS/closed	drum_name>HATS	
-House Few/One/Kicks/Oskit Kick.wav	KICKS	drum_name>KICKS	
-House Few/One/Leads/Mirel Lead.wav	SYNTH	votes>SYNTH	
-House Few/One/Pads/Mirel Pad.wav	PADS	votes>PADS	
+House Few/One/Kicks/Oskit Kick.wav	-	drum_name>KICKS	pack_most
+House Few/One/Leads/Mirel Lead.wav	-	votes>SYNTH	pack_most
+House Few/One/Pads/Mirel Pad.wav	-	votes>PADS	pack_most
 House Few/One/Percussion/Yarn Conga.wav	PERC	drum_name>PERC	
-House Few/One/Piano/Oskit Piano.wav	PIANO/note	keys>None	
-House Few/One/Risers/Zorbl Riser.wav	FX/riser	votes>FX	
+House Few/One/Piano/Oskit Piano.wav	-	keys>None	PIANO:pack_most
+House Few/One/Risers/Zorbl Riser.wav	-	votes>FX	pack_most
 House Few/One/Snares/Yarn Snare.wav	SNARES/snare	drum_name>SNARES	
-House Few/One/Stabs/Drovo Stab.wav	STABS	stab>STABS	
-House Few/One/Toms/Vqx Tom.wav	TOMS	drum_name>TOMS	
-House Few/One/Vocals/Zorbl Vox.wav	VOX	votes>VOX	
+House Few/One/Stabs/Drovo Stab.wav	-	stab>STABS	pack_most
+House Few/One/Toms/Vqx Tom.wav	-	drum_name>TOMS	pack_most
+House Few/One/Vocals/Zorbl Vox.wav	-	votes>VOX	pack_most
 House Few/One/Winds/Zorbl Flute.wav	ACOUSTIC/wind	acoustic>ACOUSTIC	
 House Instruments/One/Bass/Drovo Bass.wav	-	inst_pack>None	PIANO:sounds_like
 House Instruments/One/Blips/Tulo Blip.wav	-	inst_pack>None	PIANO:sounds_like
@@ -6267,7 +6267,7 @@ Zorbl/One/One Shots/Finger Snap_Cello_83.wav	CLAPS	drum_name>CLAPS family
 Zorbl/One/One Shots/Flute_Upright Piano_68.wav	-	acoustic>ACOUSTIC	not_instrument
 Zorbl/One/One Shots/Foley Door_Laser Zap_26.wav	BLIPS	drum_name>BLIPS family	PIANO:named_elsewhere
 Zorbl/One/One Shots/Hammond_Arp Lead_11.wav	PIANO/note	organ>PIANO	
-Zorbl/One/One Shots/High Tom_Harp_59.wav	TOMS	drum_name>TOMS family	ACOUSTIC:named_elsewhere PIANO:named_elsewhere
+Zorbl/One/One Shots/High Tom_Harp_59.wav	-	drum_name>TOMS family	ACOUSTIC:named_elsewhere PIANO:named_elsewhere vendor_capped
 Zorbl/One/One Shots/Mirel Double 3.wav	-	votes>SYNTH	PIANO:sounds_like sounds_like
 Zorbl/One/One Shots/Mirel Full Mix 3.wav	-	keys>None	PIANO:sounds_like
 Zorbl/One/One Shots/Mirel Key Off 3.wav	-	keys>None	PIANO:key_noise

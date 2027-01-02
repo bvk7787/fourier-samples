@@ -16,6 +16,7 @@ ones whose name has that word. It says any of:
   names   what the numbers and chords in its names are: one (a closing number is a take of one sound), each (every
           file is a sound of its own), chords (another kind of chord is another sound), versions (a hit and its
           processed versions are one sound)
+  most    the most files it may give, all categories together, and `of: {CATEGORY: files}` for some of them
   style   a style of drum loop with a folder of its own, at any tempo, and every loop kept (garage)
 
 `why` and `agreed` are for people. The deeper folder's row wins, field by field, and a row with a `word` over its folder's
@@ -45,7 +46,7 @@ IS = {
 }
 APART = {"piano", "orchestra", "synth"}         # a pack is one of these at most
 NAMES = ("one", "each", "chords", "versions")
-FIELDS = {"folder", "word", "is", "in", "never", "names", "style", "why", "agreed"}
+FIELDS = {"folder", "word", "is", "in", "never", "names", "most", "of", "style", "why", "agreed"}
 
 PACKS = for_module("packtable")("PACKS", [],
     "What your packs are, one row a folder (an overlay's packs table; docs/curation.md, \"Your packs\").")
@@ -80,6 +81,10 @@ def check(rows) -> None:
             stop("in is one category")
         if row.get("in") and {row["in"], "all"} & set(never):
             stop(f"it can't be in {row['in']} and never there")
+        most, of = row.get("most"), row.get("of") or {}
+        if (most is None and of) or not isinstance(of, dict) or any(isinstance(n, bool) or not isinstance(n, int) or n < 0 for n in (most or 0, *of.values())) \
+                or sum(of.values()) > (most or 0) or {*of} & {*never}:
+            stop("most is a number of files, and of divides it over categories it may go to")
         if row.get("names") not in (None, *NAMES):
             stop(f"names {row['names']!r}: one of {', '.join(NAMES)}")
         if (style := row.get("style")) is not None and (not re.fullmatch(r"[a-z]{2,12}", style) or style in ("classic", "full", "tops")):

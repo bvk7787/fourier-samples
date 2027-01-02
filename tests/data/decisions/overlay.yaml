@@ -7,4 +7,5 @@ packs:
   - {folder: House Mirror, is: copies}
   - {folder: House Emulator, is: synth}
   - {folder: House Orchestra/One/Brass, is: brass}
+  - {folder: House Few, most: 12}
   - {folder: House Never, never: [HATS, FX, PADS]}
