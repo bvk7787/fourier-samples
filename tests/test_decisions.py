@@ -467,7 +467,7 @@ def decide(sounds, emb, embed, ratings, previous, measured, same_recording, give
     home = Path(os.environ["FOURIER_HOME"])
     from fourier.packs import answers
     answers.add("kinds", {}, {"right": {}, "names": {}})
-    Path(R.default_store()).write_text(json.dumps(ratings))
+    Path(R.default_store()).write_text(json.dumps({"made_by": answers.made_by(), **ratings}))
     (home / "builds").mkdir()
     (home / "builds" / "20260115T000000Z.json").write_text(json.dumps(previous))
     ids = {rel: n for n, rel in enumerate(sounds, 1)}
