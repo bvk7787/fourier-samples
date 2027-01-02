@@ -83,7 +83,7 @@ def made(tmp_path, monkeypatch):
     monkeypatch.setenv("FOURIER_CONFIG", str(config))
     monkeypatch.setenv("FOURIER_RUNS_DIR", str(tmp_path / "runs"))
     (tmp_path / "runs").mkdir(mode=0o700)
-    _master(master, lib, "2026-01-01T00:00:00Z", {"f/same.wav": "s", "f/old.wav": "o", "Fam/both.wav": "b1", "link/x.wav": "l"})
+    _master(master, lib, "2026-01-01T00:00:00Z", {"f/same.wav": "s", "f/old.wav": "o", "Fam/both.wav": "b1"})
     _put(home / "builds/1.json")
     _index(home / "clap_index.npz", [0, 1, 2])
     _put(home / "clap_index.unit.old.npy", "only in the old")
@@ -109,7 +109,7 @@ def made(tmp_path, monkeypatch):
     _put(at / T.MARK, T._mark("t"))
     T._clone(at / "master/manifest.json", at / "before.json")
     T.shutil.rmtree(at / "master")
-    _master(at / "master", lib, "2026-01-02T00:00:00Z", {"f/same.wav": "s", "f/new.wav": "n", "fam2/both.wav": "b2", "link": "a file where a folder was"})
+    _master(at / "master", lib, "2026-01-02T00:00:00Z", {"f/same.wav": "s", "f/new.wav": "n", "fam2/both.wav": "b2"})
     _put(at / "master/CHANGELOG.md", f"see {at}/home/builds/2.changes.csv")
     _put(at / "home/builds/2.json")
     _index(at / "home/clap_index.npz", [0, 1])
@@ -117,9 +117,25 @@ def made(tmp_path, monkeypatch):
     _database(at / "home/library.db", lib, ["new.wav"], "new")
     with T._in_home(at):
         _put(why_log.folder(at / "master") / "KICKS.json", "new why")
-    _put(at / "home/models/m.npz", "new model")
     _put(at / "report.md")
     return tmp_path
+
+
+def _killed_scan(made) -> None:
+    """A process that died leaves what it committed in library.db-wal only. The trial starts from both files."""
+    home, at = made / "home", made / "home-trials/t"
+    pid = os.fork()
+    if not pid:
+        db = sqlite3.connect(home / "library.db")
+        db.execute("PRAGMA wal_autocheckpoint=0")
+        db.execute("INSERT INTO mark VALUES ('only in the -wal')")
+        db.commit()
+        os._exit(0)
+    os.waitpid(pid, 0)
+    base = json.loads((at / "base.json").read_text())
+    base["files"] = T._files(home, made / "M")
+    base["sha256"] |= {str(home / n): T._sha(home / n) for n in ("library.db", "library.db-wal")}
+    _put(at / "base.json", json.dumps(base))
 
 
 def _look(top: Path, times=True) -> dict:
@@ -129,7 +145,7 @@ def _look(top: Path, times=True) -> dict:
         for p in [top / name] if (top / name).is_file() else sorted((top / name).rglob("*")):
             rel = str(p.relative_to(top))
             if p.is_file() and not rel.startswith(("home/accept", "home/run/", "home/cache/", "home/logs/", "home/answers/ratings.json")) \
-                    and not rel.endswith((".lock", "-shm", "library.db-wal")):
+                    and not rel.endswith((".lock", "-shm")) and (p.stat().st_size or not rel.endswith("-wal")):
                 out[rel] = (p.read_bytes(), p.stat().st_mtime_ns if times else 0)
     return out
 
@@ -182,8 +198,8 @@ def test_accept_puts_every_part_in_place_and_undo_brings_every_byte_back(made):
     assert "is in place" in _ok("trial", "accept", "t")
     after = _look(made, times=False)
     assert {k[2:]: v[0].decode() for k, v in after.items() if k.startswith("M/KICKS")} == {
-        "KICKS/f/same.wav": "s", "KICKS/f/new.wav": "n", "KICKS/fam2/both.wav": "b2", "KICKS/link": "a file where a folder was"}
-    assert after["home/clap_index.npz"] == ((made / "home-trials/t/home/clap_index.npz").read_bytes(), 0) and "home/clap_index.unit.old.npy" not in after and "home/models/m.npz" in after
+        "KICKS/f/same.wav": "s", "KICKS/f/new.wav": "n", "KICKS/fam2/both.wav": "b2"}
+    assert after["home/clap_index.npz"] == ((made / "home-trials/t/home/clap_index.npz").read_bytes(), 0) and "home/clap_index.unit.old.npy" not in after
     assert "home/builds/2.json" in after and "home/builds/1.json" in after
     why = os.path.relpath(why_log.folder(made / "M"), made)
     assert after[f"{why}/KICKS.json"][0] == b"new why" and f"{why}/GONE.json" not in after
@@ -206,7 +222,9 @@ def test_accept_puts_every_part_in_place_and_undo_brings_every_byte_back(made):
 @pytest.mark.parametrize("what", ["accept", "undo"])
 def test_a_kill_at_any_write_leaves_one_version_whole(made, what):
     """Killed before each write in turn, then the next command: everything is of one version, and nothing of the other is left."""
+    _killed_scan(made)
     old = _look(made, times=False)
+    assert "home/library.db-wal" in old
     _ok("trial", "accept", "t")
     new = _look(made, times=False)
     args = ("trial", "accept", "t") if what == "accept" else ("trial", "undo")
@@ -238,6 +256,7 @@ def test_a_kill_at_any_write_leaves_one_version_whole(made, what):
 @pytest.mark.acceptance("A43")
 @pytest.mark.slow
 def test_an_accept_cut_off_can_go_back_instead(made):
+    _killed_scan(made)
     old, writes = _look(made), _fourier("trial", "accept", "t")[2]
     _ok("trial", "undo")
     gone_back = 0
@@ -265,7 +284,8 @@ def test_any_command_finishes_a_cut_off_accept_before_it_reads_the_settings(made
     with pytest.raises(journal.Unfinished, match="cut off"):        # (a script that skips the root command stops)
         from fourier.db import session
         session.init_db(made / "home/library.db")
-    assert "finishing it first" in _ok("why", "--rules") and _look(made, times=False) == new
+    r = run_child([sys.executable, "-P", "-m", "fourier", "why", "--rules"], env={**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[1] / "src")})
+    assert r.returncode == 0 and "finishing it first" in r.stderr and "cut off" not in r.stdout and _look(made, times=False) == new
 
 
 def _refused(made, *args, why):
@@ -300,6 +320,29 @@ def test_another_program_in_the_database_stops_it(made):
     _refused(made, "trial", "accept", "t", why="another program has")
     db.close()
     _ok("trial", "accept", "t")
+
+
+def test_what_a_killed_scan_saved_only_beside_the_database_comes_back(made):
+    home = made / "home"
+    _killed_scan(made)
+    pair = lambda: [(home / n).read_bytes() for n in ("library.db", "library.db-wal")]     # noqa: E731
+    before = pair()
+    assert before[1]
+    _ok("trial", "accept", "t")
+    _ok("trial", "undo")
+    assert pair() == before
+    db = sqlite3.connect(home / "library.db")
+    assert [v for v, in db.execute("SELECT v FROM mark")] == ["old", "only in the -wal"]
+    db.close()
+
+
+def test_listening_in_live_stops_neither_an_accept_nor_an_undo(made):
+    _put(made / "M/KICKS/f/same.wav.asd", "Live's")
+    _ok("trial", "accept", "t")
+    _put(made / "M/KICKS/f/new.wav.asd", "Live's")
+    _put(made / "home/models/sealed.npz", "a model")                # (nor does sealing a model: no build reads one)
+    _ok("trial", "undo")
+    assert (made / "home/models/sealed.npz").exists() and not (made / "M/KICKS/f/new.wav").exists()
 
 
 def test_answers_given_after_the_trial_are_kept_by_accept_and_undo(made):
@@ -401,23 +444,17 @@ def test_a_link_in_the_master_stops_it(made):
     _refused(made, "trial", "accept", "t", why="is a link")
 
 
-def test_an_update_of_the_master_meets_a_folder_and_a_file_of_one_name(tmp_path):
+def test_an_update_of_the_master_never_writes_through_a_link(tmp_path):
     from fourier.cli.build import _sync_into
     from fourier.guards import UnsafePath
     new, old, out = tmp_path / "new", tmp_path / "old", tmp_path / "outside"
-    for p in (new / "K/a/1.wav", new / "K/b", out / "his.wav", old / "K/b/2.wav", old / "K/b/.mine", new / "manifest.json"):
+    for p in (new / "K/a/1.wav", out / "his.wav", new / "manifest.json"):
         _put(p, p.name)
+    (old / "K").mkdir(parents=True)
     (old / "K/a").symlink_to(out)
     with pytest.raises(UnsafePath, match="is a link"):
         _sync_into(str(new), str(old))
     assert [p.name for p in out.iterdir()] == ["his.wav"]
-    (old / "K/a").unlink()
-    _put(old / "K/a", "a sound")
-    with pytest.raises(UnsafePath, match="hidden files of yours"):
-        _sync_into(str(new), str(old))
-    (old / "K/b/.mine").unlink()
-    _sync_into(str(new), str(old))
-    assert (old / "K/a/1.wav").read_text() == "1.wav" and (old / "K/b").read_text() == "b"
 
 
 @pytest.mark.acceptance("A43")

@@ -35,9 +35,9 @@ from ..paths import fourier_home
 from ..places import library_rel
 from ._app import config_args, console, main, read_only_config, stop_note
 
-NOT_COPIED = {"fourier.lock", "logs", "run", "staging", "cards", "sets", "cache/render", "accepts", "accept.json"}      # no build reads these
+NOT_COPIED = {"fourier.lock", "logs", "run", "staging", "cards", "sets", "models", "cache/render", "accepts", "accept.json"}      # no build reads these
 # what an accept would replace, or a build starts from. (Not the answer log: it's only ever added to, so you may rate meanwhile)
-STATE = {"library.db", "library.db-wal", "clap_index.npz", "builds", "why", "models"}
+STATE = {"library.db", "library.db-wal", "clap_index.npz", "builds", "why"}
 WORDS = ("accept", "undo", "finish")       # (finish: what a command runs when it finds an accept cut off)
 MARK = "trial.json"         # the first thing in a trial's folder: its name and the home it's of. Nothing without it is ever emptied
 MADE = {MARK, "fourier.lock", "home", "master", "master.next", "master.prev", "renders", "publish", "start", "without", "base.json", "before.json",
@@ -84,6 +84,8 @@ def trial(ctx, words, sets, overlay, jobs, no_scan):
     _whole(master)
     doc, overlay_was = _config(ctx)
     new = _with(doc, sets)
+    if overlay and not overlay_was:
+        _stop("your config names no overlay for --overlay to stand in for. Put an overlay line in it first")
     overlay_now = overlay or overlay_was
     without = _without(ctx, doc, sets, overlay_now)
     stop_note(f"Nothing of yours changed. The unfinished trial is in {at}.")
@@ -229,7 +231,8 @@ def _files(home: Path, master: Path) -> dict:
     for top in (*(home / n for n in STATE), master):
         for p in [top] if top.is_file() else [Path(d, n) for d, _dirs, names in os.walk(top, followlinks=True) for n in names]:
             st = p.stat()
-            if p.name != ".DS_Store" and (st.st_size or p.name != "library.db-wal"):     # (reading the database leaves an empty one)
+            # (Live puts an .asd beside a sound it has looked at, and reading the database leaves an empty -wal)
+            if p.name != ".DS_Store" and p.suffix.lower() != ".asd" and (st.st_size or p.name != "library.db-wal"):
                 found[str(p)] = [st.st_size, st.st_mtime_ns]
     return found
 

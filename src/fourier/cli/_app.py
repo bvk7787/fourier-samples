@@ -178,11 +178,12 @@ def _settle() -> None:
     """Finishes an accept or undo that was cut off, before anything reads the settings, in a process of its own, so that this one
     meets only the finished home."""
     if doc := journal.going():
-        say_plain(f"The {doc['kind']} of a trial was cut off: finishing it first.", style="yellow")
+        # (on stderr, its own process's lines too: this command's output may be JSON)
+        notes.print(f"The {doc['kind']} of a trial was cut off: finishing it first.", style="yellow", markup=False, highlight=False)
         env = {k: v for k, v in os.environ.items() if k != "FOURIER_RESOLVED_CONFIG"}
         src = str(Path(__file__).resolve().parents[2])
         env["PYTHONPATH"] = os.pathsep.join(filter(None, [src, env.get("PYTHONPATH")]))
-        if subprocess.run([sys.executable, "-P", "-m", "fourier", "trial", "finish"], env=env, check=False).returncode:
+        if subprocess.run([sys.executable, "-P", "-m", "fourier", "trial", "finish"], env=env, stdout=sys.stderr, check=False).returncode:
             raise SystemExit(1)
     journal.seen()
 

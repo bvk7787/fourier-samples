@@ -11,7 +11,8 @@ An accept changes files all over the home, your settings and the master, and a c
 Cut off before 3, nothing has changed. After it, the next command does 4 and 5 again (finish), and `undo` puts old/ in place
 the same way instead. An undo of a finished accept is that too: one is kept, until the next accept.
 
-The answer logs are never in it. Nothing here replaces them, so you can rate at any time, and the ratings are worked out again at the end.
+The answer logs are never in it. Nothing here replaces them, so you can rate at any time, and the next command that reads your ratings works
+them out again, as always.
 """
 from __future__ import annotations
 
@@ -53,11 +54,9 @@ def accept(ctx, name) -> None:
         _stop(f"the trial {name} is of another home or master, {base['home']} and {base['master']}")
     if link := next((p for p in [home / "accepts", *master.rglob("*")] if p.is_symlink()), None):
         _stop(f"{link} is a link, and an accept would write through it. Move it out")
-    _unchanged(home, master, base["files"], base["sha256"], at / "before.json", "the trial started, so this would lose that. Try it again under another name")
+    now = _unchanged(home, master, base["files"], base["sha256"], at / "before.json", "the trial started, so this would lose that. Try it again under another name")
     if pending_swap(str(master)):
         _stop(f"the last build was cut off as it was put in place at {master}. `fourier build` finishes it")
-    check_master_contents(master)
-    now = _files(home, master)
     answers.catch_up()
     _keeps_likes(at)
     _say(f"Copying what changes to {home / 'accepts'}...")
@@ -121,7 +120,6 @@ def undo(ctx) -> None:
     if p["stage"] == "done":
         _unchanged(Path(doc["home"]), Path(doc["master"]), doc["after"], {f["live"]: f["new"] for f in doc["files"] if f["new"] and "/clap_index." not in f["live"]}, d / "new.json",
                    "the accept, so going back would lose that")
-        check_master_contents(doc["master"])
     now = _files(Path(doc["home"]), Path(doc["master"]))
     if p["kind"] == "accept":
         broken = [f["live"] for i, f in enumerate(doc["files"]) if f["old"] and (not (d / "old" / str(i)).exists() or _sha(d / "old" / str(i)) != f["old"])]
@@ -183,14 +181,13 @@ def _drop(d: Path) -> None:
 
 def _finish() -> None:
     """Steps 4 and 5, from wherever they stopped."""
-    from ..packs import answers
     from .build import _sync_into
     p = journal.read()
     assert p
     d, doc = _opened(p)
     side, master = "new" if p["kind"] == "accept" else "old", doc["master"]
     try:
-        _put_files(doc, d, side)
+        _put_files(doc, d, side)                # (again, after _database_alone: as it lets go, SQLite may remove the -wal beside the database)
         check_master_contents(master, also=(d / "old/master", d / "new/master"))
         _sync_into(str(d / side / "master"), master)
     except (OSError, UnsafePath, subprocess.CalledProcessError) as e:
@@ -203,10 +200,6 @@ def _finish() -> None:
     os.sync()
     journal.write({**p, "stage": "done"})
     rmtree_own(d / "new") if side == "new" else _drop(d)
-    try:
-        answers.catch_up()
-    except answers.Stop as e:                   # (it's in place; the next command says this too)
-        _say(f"Your ratings couldn't be worked out again: {e}")
 
 
 def _put_files(doc, d: Path, side) -> None:
@@ -234,19 +227,15 @@ def _changes(home: Path, master: Path, at: Path, base, d: Path) -> dict:
         db.execute("PRAGMA wal_checkpoint(TRUNCATE)")       # (all of it in one file)
     finally:
         db.close()
-    out: dict = {home / "library.db": new / "library.db"}
+    # (the -wal too: what a killed scan had saved may be only there, and undo brings back the pair)
+    out: dict = {home / n: new / n for n in ("library.db", "library.db-wal")}
     for top in (home, new):
         out.update({home / p.name: new / p.name for p in top.glob("clap_index.*")})
     with _in_home(at):
         theirs = why_log.folder(at / "master")
-    for sub, of in ((why_log.folder(master).relative_to(home), theirs), (Path("models"), new / "models")):
-        for top in (home / sub, of):
-            out.update({home / sub / p.relative_to(top): of / p.relative_to(top) for p in top.rglob("*") if p.is_file()})
+    for top in (ours := why_log.folder(master), theirs):
+        out.update({ours / p.relative_to(top): theirs / p.relative_to(top) for p in top.rglob("*") if p.is_file()})
     out.update({home / "builds" / p.name: p for p in (new / "builds").iterdir() if not (home / "builds" / p.name).exists()})
-    for p in (new / "cache/ear").glob("*"):     # (kept by what they're made from: one more harms nothing)
-        if not (home / "cache/ear" / p.name).exists():
-            (home / "cache/ear").mkdir(parents=True, exist_ok=True)
-            _clone(p, home / "cache/ear" / p.name)
     if base["overlay_from"]:
         out[Path(base["overlay"])] = at / "overlay.yaml"
     if base["set"]:
@@ -291,7 +280,7 @@ def _sizes(top: Path) -> dict:
     return {str(p.relative_to(top)): [(st := p.stat()).st_size, st.st_mtime_ns] for p in sorted(top.rglob("*")) if p.is_file() and LIVE_INFO not in p.parts}
 
 
-def _unchanged(home: Path, master: Path, was: dict, sums: dict, manifest: Path, since) -> None:
+def _unchanged(home: Path, master: Path, was: dict, sums: dict, manifest: Path, since) -> dict:
     """Stops when a state file, a setting or a sound isn't what it was: was has their sizes and times, sums the checksums of all but the
     sounds, which the manifest has. A new time alone is no change. Live's sidecars are carried over instead."""
     now = _files(home, master)
@@ -305,6 +294,7 @@ def _unchanged(home: Path, master: Path, was: dict, sums: dict, manifest: Path, 
     changed += [p for p in sums.keys() - was.keys() if not os.path.exists(p) or _sha(p) != sums[p]]       # (your settings)
     if changed:
         _stop(f"{min(changed)} has changed since {since}. Nothing was changed")
+    return now
 
 
 def _still(was: dict, home: Path, master: Path) -> None:
