@@ -493,6 +493,9 @@ class Files:
                 k = self.known[path] = [st.st_size, st.st_mtime_ns, hashlib.file_digest(f, "sha256").hexdigest()]
         return k[2], k[0]
 
+    def close(self) -> None:
+        self._db.close()
+
     def save(self) -> None:
         _write(self.cache, _dump(self.known).encode())
 
@@ -655,7 +658,10 @@ def work_out(files=None, deleted=False):
 def catch_up(deleted=False) -> tuple:
     """Take in the apps' new rows and work the ratings out: (take_in's answer, what work_out has to tell)."""
     files = Files()
-    return take_in(files), work_out(files, deleted)[1]
+    try:
+        return take_in(files), work_out(files, deleted)[1]
+    finally:
+        files.close()                           # (an accept needs the database to itself right after)
 
 
 def record(said) -> None:

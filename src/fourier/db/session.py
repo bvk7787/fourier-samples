@@ -186,6 +186,8 @@ def init_db(db_path: Path | str | None = None) -> Engine:
     """Initialize the database, creating tables if needed (read_only(): open it as it is)."""
     global _engine, _SessionLocal
 
+    from .. import journal
+    journal.check()                     # (a script that imports this skips the root command, which finishes a cut-off accept)
     global _RO_ENGINE
     if _READ_ONLY is not None and Path(db_path or default_db_path()) == _READ_ONLY:
         _engine = _RO_ENGINE = _open(_READ_ONLY)

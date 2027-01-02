@@ -102,6 +102,8 @@ def freeze(home: Path, work: Path, ref: dict, ref_path: Path, lock_dir: Path | N
     """Clone the build's inputs into <work>/home and return it."""
     fh = work / "home"
     fh.mkdir(parents=True)
+    if '"going"' in ((home / "accept.json").read_text() if (home / "accept.json").exists() else ""):
+        raise FileNotFoundError(f"an accept in {home} was cut off: run any fourier command there first")
     db = db_file(home)
     if not db.exists():
         raise FileNotFoundError(f"no library DB in {home}")

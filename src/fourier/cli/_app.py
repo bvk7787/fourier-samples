@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import traceback
@@ -12,6 +13,8 @@ from pathlib import Path
 
 import click
 from rich.console import Console
+
+from .. import journal
 
 console = Console()
 notes = Console(stderr=True)    # notes beside a command's own output, which may be JSON
@@ -171,6 +174,24 @@ def _check_home() -> None:
                 highlight=False, soft_wrap=True)
 
 
+def _settle() -> None:
+    """Finishes an accept or undo that was cut off, before anything reads the settings, in a process of its own, so that this one
+    meets only the finished home."""
+    from .. import homelock
+    if doc := journal.going():
+        if homelock.holder():
+            notes.print(f"The {doc['kind']} of a trial is being finished right now. Run this again in a moment.", style="yellow")
+            raise SystemExit(1)
+        # (on stderr, its own process's lines too: this command's output may be JSON)
+        notes.print(f"The {doc['kind']} of a trial was cut off: finishing it first.", style="yellow", markup=False, highlight=False)
+        env = {k: v for k, v in os.environ.items() if k != "FOURIER_RESOLVED_CONFIG"}
+        src = str(Path(__file__).resolve().parents[2])
+        env["PYTHONPATH"] = os.pathsep.join(filter(None, [src, env.get("PYTHONPATH")]))
+        if subprocess.run([sys.executable, "-P", "-m", "fourier", "trial", "finish"], env=env, stdout=sys.stderr, check=False).returncode:
+            raise SystemExit(1)
+    journal.seen()
+
+
 def hold_home(ctx=None, outputs=(), reads=()) -> None:
     """For a command that writes the home or what it feeds (build, scan, analyze, render,
     sync, publish): hold the home's lock until the command ends (fourier/homelock.py), or stop
@@ -199,6 +220,10 @@ def hold_home(ctx=None, outputs=(), reads=()) -> None:
         raise SystemExit(1) from None
     if ctx is not None:
         ctx.find_root().call_on_close(homelock.release)
+    if journal.moved_on():
+        console.print(f"{command} stopped: a trial was accepted or undone just now, and this command had read the settings before. "
+                      f"Run it again.", style="red", markup=False, highlight=False, soft_wrap=True)
+        raise SystemExit(1)
 
 
 def answers_in(always=False) -> None:
@@ -306,12 +331,13 @@ def user_errors() -> tuple:
     from ..packs.frozen import FrozenError
     from ..packs.samples_ii import RecipeError
     from ..packs.squid import TemplateError
+    from ..journal import Unfinished
     from ..packs.state import Unreadable
     from ..places import PlacesError
     from ..settings import ConfigError
     from ..taxonomy import TaxonomyError
     return (ClapModelMissing, ConfigError, DeviceProfileError, DuckDBHomeError, FrozenError, LockClash, OlderHomeError,
-            PlacesError, RecipeError, TaxonomyError, TemplateError, Unreadable)
+            PlacesError, RecipeError, TaxonomyError, TemplateError, Unfinished, Unreadable)
 
 
 def _command(ctx, e: BaseException) -> str:
@@ -464,6 +490,10 @@ def main(ctx, db, config_path, verbose):
                           f"config: --db and --config are ignored[/yellow]")
         return
     _check_home()
+    if (ctx.invoked_subcommand, *ctx.meta.get(ARGS_KEY, [])[:1]) in (("trial", "undo"), ("trial", "finish")):
+        journal.seen()
+        return                      # (they go by the journal: the settings may be half changed)
+    _settle()
     _resolve_config(ctx, config_path)
     ctx.obj["config_args"] = (config_path,)
     from ..db.session import db_exists, use_db

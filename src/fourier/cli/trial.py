@@ -26,34 +26,37 @@ from collections import Counter, defaultdict
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
+from typing import NoReturn
 
 import click
 
 from .. import demo, places
+from ..guards import REVIEW_DIR
 from ..paths import fourier_home
 from ..places import library_rel
 from ._app import config_args, console, main, read_only_config, stop_note
 
-NOT_COPIED = {"fourier.lock", "logs", "run", "staging", "cards", "sets", "cache/render"}      # no build reads these
+NOT_COPIED = {"fourier.lock", "logs", "run", "staging", "cards", "sets", "models", "cache/render", "accepts", "accept.json"}      # no build reads these
 # what an accept would replace, or a build starts from. (Not the answer log: it's only ever added to, so you may rate meanwhile)
-STATE = {"library.db", "library.db-wal", "clap_index.npz", "builds", "why", "models"}
+STATE = {"library.db", "library.db-wal", "clap_index.npz", "builds", "why"}
+WORDS = ("accept", "undo", "finish")       # (finish: what a command runs when it finds an accept cut off)
 MARK = "trial.json"         # the first thing in a trial's folder: its name and the home it's of. Nothing without it is ever emptied
 MADE = {MARK, "fourier.lock", "home", "master", "master.next", "master.prev", "renders", "publish", "start", "without", "base.json", "before.json",
         "fourier.toml", "overlay.yaml", "build.log", "decisions.tsv", "changes.tsv", "changes-release.tsv", "report.md", "base.json.tmp",
-        "report.md.tmp", demo.MARKER}
+        "report.md.tmp", MARK + ".tmp", ".DS_Store", demo.MARKER}
 # the variables that would lead a trial's build back to your own places
 YOURS = ("FOURIER_HOME", "FOURIER_CONFIG", "FOURIER_RESOLVED_CONFIG", "FOURIER_CURATED_DIR", "FOURIER_LOCK_DIR",
          "FOURIER_RENDER_CACHE", "FOURIER_STAGING_DIR")
 
 
 @main.command("trial", short_help="Try a build on a copy of your home, and see what it would change.")
-@click.argument("name")
+@click.argument("words", nargs=-1, required=True, metavar="NAME | accept NAME | undo")
 @click.option("--set", "sets", multiple=True, metavar="NAME=VALUE", help="A library rule to try, in place of your value for it (repeatable)")
 @click.option("--overlay", type=click.Path(exists=True, dir_okay=False), help="An edited copy of your overlay to try")
 @click.option("--jobs", "-j", default=1, show_default=True, help="As for `fourier build`")
 @click.option("--no-scan", is_flag=True, help="As for `fourier build`: from the database as it is")
 @click.pass_context
-def trial(ctx, name, sets, overlay, jobs, no_scan):
+def trial(ctx, words, sets, overlay, jobs, no_scan):
     """Build in a copy of your home and compare the result with your master and your last release: every change with its
     reason, likes that were lost, answers that weren't used, and settings that did nothing. To know that, each
     setting you change costs one more build, without it. Nothing of yours changes. Exits 1 when a like was lost.
@@ -61,7 +64,20 @@ def trial(ctx, name, sets, overlay, jobs, no_scan):
     \b
       fourier trial more-slow-loops --set SLOW_LOOP_SHARE=0.2
       fourier trial new-rules --overlay ~/edited-library.yaml
+      fourier trial accept more-slow-loops
+      fourier trial undo
+
+    `accept` puts a finished trial in place of your master, home and settings, and `undo` goes back. An accept stops when anything
+    the trial started from has changed, but for answers you gave since, which are all kept, or when it would lose a like.
     """
+    from . import accept
+    if words[0] in WORDS:
+        if len(words) != 1 + (words[0] == "accept") or sets or overlay:
+            raise click.UsageError("`accept NAME`, `undo` or `finish`, with no settings")
+        return getattr(accept, words[0])(ctx, *words[1:])
+    if len(words) > 1:
+        raise click.UsageError("one name, without spaces")
+    name = words[0]
     from ..settings import write_resolved
     read_only_config(ctx)
     at = _folder(ctx, name)
@@ -69,16 +85,17 @@ def trial(ctx, name, sets, overlay, jobs, no_scan):
     _whole(master)
     doc, overlay_was = _config(ctx)
     new = _with(doc, sets)
+    _has_files(sets, overlay, _config_path(ctx), overlay_was)
     overlay_now = overlay or overlay_was
     without = _without(ctx, doc, sets, overlay_now)
     stop_note(f"Nothing of yours changed. The unfinished trial is in {at}.")
     _say(f"Copying your home and master to {at}...")
     try:
         base = _base(master, _config_path(ctx), overlay_was, sets, overlay)
-        _copy_home(fourier_home(), at / "home")
+        _copy_home(_home(), at / "home")
         _clone(master, at / "master")
     except (OSError, subprocess.CalledProcessError) as e:
-        _stop(_cant_copy(e, at, (fourier_home(), master)))
+        _stop(_cant_copy(e, at, (_home(), master)))
     _write_config(at, new, overlay_now)
     if wrote := changed_since(base):
         _stop(f"{', '.join(wrote[:3])} changed while it was being copied. Run this again when nothing else is writing.")
@@ -118,11 +135,16 @@ def trial(ctx, name, sets, overlay, jobs, no_scan):
     raise SystemExit(1 if lost else 0)
 
 
+def _home() -> Path:
+    """The home under its one real path, however $FOURIER_HOME spells it: what a trial and an accept write down."""
+    return Path(os.path.realpath(fourier_home()))
+
+
 def _say(text) -> None:
     console.print(text, markup=False, highlight=False, soft_wrap=True)
 
 
-def _stop(text):
+def _stop(text) -> NoReturn:
     console.print(f"fourier trial stopped: {text}", style="red", markup=False, highlight=False, soft_wrap=True)
     raise SystemExit(1)
 
@@ -143,22 +165,22 @@ def _folder(ctx, name) -> Path:
     again. Anything else that's there stops the command untouched: it may be a home you copied by hand."""
     from .. import homelock
     from ..guards import rmtree_own
-    if not re.fullmatch(r"\w[\w.-]*", name) or name in ("accept", "undo"):
-        _stop(f"{name!r} can't be a trial's name: letters, digits, dots and dashes, and not accept or undo")
-    home = Path(os.path.realpath(fourier_home()))
+    if not re.fullmatch(r"\w[\w.-]*", name) or name in WORDS:
+        _stop(f"{name!r} can't be a trial's name: letters, digits, dots and dashes, and not {', '.join(WORDS)}")
+    home = _home()
     at = home.with_name(home.name + "-trials") / name
-    mark = json.dumps({"trial": name, "of": str(home)})
+    mark = _mark(name)
     for p in (at.parent, at):
         if p.is_symlink():
             _stop(f"{p} is a link, to {os.readlink(p)}, and a trial only works in a folder of its own. Nothing was touched")
     at.mkdir(parents=True, exist_ok=True)
     there = sorted(p.name for p in at.iterdir())
-    if there and not ((at / MARK).is_file() and (at / MARK).read_text() == mark):
+    if there and there != [MARK + ".tmp"] and not ((at / MARK).is_file() and (at / MARK).read_text() == mark):
         _stop(f"{at} is there already, with {', '.join(there[:5])} in it, and no trial of {home} made it. Nothing was touched: give this "
               f"one another name")
     if other := [n for n in there if n not in MADE]:
         _stop(f"{at} holds {other[0]}, which no trial made. Nothing was touched: move it out, or give this one another name")
-    (at / MARK).write_text(mark)
+    _save(at / MARK, mark)
     try:
         homelock.hold(f"fourier trial {name}", home=at)
     except homelock.HomeBusy:
@@ -174,6 +196,10 @@ def _folder(ctx, name) -> Path:
         elif p.name not in (MARK, homelock.LOCK_NAME):
             p.unlink()
     return at
+
+
+def _mark(name) -> str:
+    return json.dumps({"trial": name, "of": str(_home())})
 
 
 def _cant_copy(e, at: Path, tops) -> str:
@@ -199,7 +225,7 @@ def _whole(master) -> None:
     from .releases import need_master
     need_master(str(master))
     if busy := homelock.holder():
-        _stop(homelock.describe(fourier_home(), busy))
+        _stop(homelock.describe(_home(), busy))
     if pending_swap(str(master)):
         _stop(f"the last build was cut off as it was put in place at {master}. `fourier build` finishes it")
 
@@ -209,8 +235,11 @@ def _files(home: Path, master: Path) -> dict:
     found = {}
     for top in (*(home / n for n in STATE), master):
         for p in [top] if top.is_file() else [Path(d, n) for d, _dirs, names in os.walk(top, followlinks=True) for n in names]:
+            if top == master and p.relative_to(top).parts[0].startswith(REVIEW_DIR):        # (`fourier review queue` makes it)
+                continue
             st = p.stat()
-            if p.name != ".DS_Store" and (st.st_size or p.name != "library.db-wal"):     # (reading the database leaves an empty one)
+            # (Live puts an .asd beside a sound it has looked at, and reading the database leaves an empty -wal)
+            if p.name != ".DS_Store" and p.suffix.lower() != ".asd" and (st.st_size or p.name != "library.db-wal"):
                 found[str(p)] = [st.st_size, st.st_mtime_ns]
     return found
 
@@ -219,10 +248,10 @@ def _base(master: Path, config, overlay_was, sets, overlay) -> dict:
     from ..packs.releases import manifest_counts
     release = _last_release()
     made = _manifest(master)
-    return {"v": 1, "made": datetime.now().astimezone().isoformat(timespec="seconds"), "home": str(fourier_home()), "master": str(master),
+    return {"v": 1, "made": datetime.now().astimezone().isoformat(timespec="seconds"), "home": str(_home()), "master": str(master),
             "config": config, "overlay": overlay_was, "set": list(sets), "overlay_from": overlay and os.path.abspath(overlay),
             "version": made.get("generated"), "sounds": manifest_counts(made)["files"], "release": release and str(release),
-            "files": _files(fourier_home(), master)}
+            "files": _files(_home(), master)}
 
 
 def _checksums(base, at: Path) -> None:
@@ -271,6 +300,7 @@ def _clone(src, dst) -> None:
     """A file or folder with its times, links followed: an APFS clone on macOS, a copy elsewhere."""
     if sys.platform == "darwin":
         subprocess.run(["cp", "-cpRL", str(src), str(dst)], check=True)
+        subprocess.run(["chflags", "-R", "nouchg", str(dst)], check=True)      # (a file locked in Finder is not in the copy)
     elif os.path.isdir(src):
         shutil.copytree(src, dst)
     else:
@@ -290,6 +320,14 @@ def _copy_home(src: Path, dst: Path) -> None:
 
 
 # ---- the settings --------------------------------------------------------------------------------------------------
+def _has_files(sets, overlay, config, overlay_was) -> None:
+    """Stops when there's no file for an accept to put these settings in."""
+    if sets and not config:
+        _stop("--set goes in your fourier.toml, and there is none yet. Write one first: the README shows it")
+    if overlay and not overlay_was:
+        _stop("--overlay stands in for your overlay, and your config names none. Put an overlay line in your fourier.toml first")
+
+
 def _config_path(ctx) -> str | None:
     from ..layers import find_config
     path = find_config(config_args(ctx))
@@ -448,11 +486,39 @@ def _heard(store, same, build) -> tuple:
     return Said({**one, "held": {f: e for p, e in (store.get("held") or {}).items() for f in same.get(p, [p])}}), wrong
 
 
-def _lost(old, new, store, same, reasons) -> list:
-    """The likes that left a category, a line each: what you rated 4 or 3, moved there or hold. reasons: {(category, path in the library): evidence}."""
+def _ratings(rows) -> tuple[dict, dict, dict]:
+    """What these lines of an answer log say of the library as this process's home knows it: (the ratings, same_sound's copies of the
+    sounds in them, {a path you rated or a build had: where that file is now}). The trial's home may have seen a file move that yours hasn't."""
+    from ..db import session
+    from ..packs import answers, same_sound
+    files = answers.Files()
+    try:
+        store = answers.make(rows, files)[0]
+        at = answers.replay([r for r in rows if r["act"] != "again"], files.find)[1]
+    finally:
+        files.close()
+    try:
+        same = same_sound.copies({p for k in ("ratings", "taught", "held", "moved_out") for p in store.get(k) or {}})
+    finally:
+        session.get_engine().dispose()
+    return store, same, {path: file for (_sound, path), (file, *_how) in at.items() if file != path}
+
+
+def _followed(old, new, moved) -> dict:
+    """The old build with each pick's file where it is now: as the answer log follows it, or as the new build has the same audio under another path."""
+    was, now = ({e["src"]: e.get("out_md5") for m in d["categories"].values() for e in m["entries"]} for d in (old, new))
+    came = {md5: src for src, md5 in now.items() if md5 and src not in was}
+    to = {**{src: came[md5] for src, md5 in was.items() if src not in now and md5 in came}, **moved}
+    return {"categories": {c: {"entries": [{**e, "src": to.get(e["src"], e["src"]), "had": e["src"]} for e in m["entries"]]} for c, m in old["categories"].items()}}
+
+
+def _lost(old, new, store, same, moved, reasons) -> list:
+    """The likes that left a category, a line each: what you rated 4 or 3, moved there or hold (_ratings). reasons: {(category, path in the
+    library): evidence}, or None where nobody asks why."""
+    old = _followed(old, new, moved)
     (said, wrong), now, out = _heard(store, same, old), _where(new, same), []
     for c, m in old["categories"].items():
-        for src in (e["src"] for e in m["entries"]):
+        for src, had in ((e["src"], e["had"]) for e in m["entries"]):
             stars, r, at = said.stars(src), said.ratings.get(src) or {}, now.get(src, set())
             if c in at or c in wrong[src] and at or r.get("target") in at or stars and stars[0] <= 2:
                 continue
@@ -460,8 +526,8 @@ def _lost(old, new, store, same, reasons) -> list:
                 else "you hold it" if src in said.held and not r else None
             if likes:
                 rel = library_rel(src)
-                why = f"now in {', '.join(sorted(at))}" if at else reasons.get((c, rel), "no reason recorded")
-                out.append(f"{c}: {rel}: " + (why if why.startswith("you ") else f"{likes}; {why}"))
+                why = f"now in {', '.join(sorted(at))}" if at else reasons.get((c, library_rel(had)), "no reason recorded") if reasons is not None else ""
+                out.append(f"{c}: {rel}: " + (why if why.startswith("you ") else f"{likes}; {why}" if why else likes))
     return sorted(out)
 
 
@@ -534,14 +600,12 @@ def _listed(title, lines, none, most=None) -> list:
 
 def _report(name, at: Path, base, effects) -> tuple[str, str, list]:
     """(the report for the terminal, the whole one, the likes lost from your master). In the trial's home (_in_home)."""
-    from ..packs import answers, same_sound
+    from ..packs import answers
     from ..packs.builddiff import archived
-    from ..packs.ratings import load_store
     from ..packs.releases import manifest_counts
     new, old = _manifest(at / "master"), _manifest(at / "before.json")
     unused = answers.unused(*answers.catch_up()) if answers.on() else []
-    store = load_store()
-    same = same_sound.copies({p for k in ("ratings", "taught", "held", "moved_out") for p in store.get(k) or {}})
+    store, same, moved = _ratings(answers.check() if answers.on() else [])
     missing, waiting = _unused(new, store, same, lambda src: _why(at, src))
     unused += missing
     against = [("your master", old, at / "before.json", at / "changes.tsv")]
@@ -561,7 +625,7 @@ def _report(name, at: Path, base, effects) -> tuple[str, str, list]:
     for n, (what, was, path, tsv) in enumerate(against):
         rows, page = _compared(at, path, tsv)
         reasons = {(r["category"], r["path"]): r["evidence"] for r in rows if r["change"] == "out"}
-        lost = _lost(was, new, store, same, reasons)
+        lost = _lost(was, new, store, same, moved, reasons)
         lost_now = lost_now if n else lost
         none = "None. Every sound you rated 4 or 3, moved or hold is where it was."
         for out, most in ((short, 20), (whole, None)):
