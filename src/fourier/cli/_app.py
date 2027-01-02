@@ -222,9 +222,10 @@ def hold_home(ctx=None, outputs=(), reads=()) -> None:
 
 
 def answers_in(always=False) -> None:
-    """For a command that reads your ratings: work them out from the answer log, when this home has one, with the listening
+    """For a command that reads your ratings: work them out from the answer log, with the listening
     apps' new answers in it (packs/answers.py). Names each answer that isn't used; always: says so when all are."""
     from ..packs import answers
+    answers.there()
     if not answers.on():
         return
     took, told = answers.catch_up()

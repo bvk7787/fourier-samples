@@ -14,6 +14,7 @@ from fourier.packs.curate import gate, prompts, reach, sticky
 from fourier.packs.curate_config import CATEGORIES
 from fourier.packs.verify import FAIL
 from fourier.packs.verify.master import Master, check_ratings
+from helpers import save_store
 from test_curate import _row
 
 DAY = "2026-01-{:02d}T00:00:00+00:00"
@@ -55,7 +56,7 @@ def lib(tmp_path, monkeypatch):
     built(SNARES=["pick", "other"])
 
     def rate(category="SNARES", **said):
-        ratings.save_store({"ratings": {paths[k.rstrip("_")]: dict(verdict=v, category=category, rated_at=DAY.format(2 + n)) for n, (k, v) in enumerate(said.items())}})
+        save_store({"ratings": {paths[k.rstrip("_")]: dict(verdict=v, category=category, rated_at=DAY.format(2 + n)) for n, (k, v) in enumerate(said.items())}})
 
     def pool(category="SNARES"):
         why: dict = {}
@@ -116,7 +117,7 @@ def test_a_4_on_a_copy_keeps_the_pick_where_it_sits(lib):
     store = ratings.load_store()
     assert not lib.verified(PERC=["pick"])
     store["ratings"][lib.paths["copy"]].update(out=None, rated_in="now")
-    ratings.save_store(store)
+    save_store(store)
     assert lib.verified(PERC=["pick"])                          # ...and a 4 given since on a copy waits for the next build
     lib.rate(copy="keep")
     lib.built(SNARES=["other"])                                 # none is picked: the one you rated, where you rated it
@@ -125,7 +126,7 @@ def test_a_4_on_a_copy_keeps_the_pick_where_it_sits(lib):
 
 def _say(lib, *said):
     """Stores these answers, each a day later than the one before: (file, verdict, category[, target])."""
-    ratings.save_store({"ratings": {lib.paths[k]: dict(verdict=v, category=c, rated_at=DAY.format(2 + n), **({"target": to[0]} if to else {}))
+    save_store({"ratings": {lib.paths[k]: dict(verdict=v, category=c, rated_at=DAY.format(2 + n), **({"target": to[0]} if to else {}))
                                     for n, (k, v, c, *to) in enumerate(said)}})
 
 
@@ -152,7 +153,7 @@ def _give(lib, answers, on, categories):
         verdict, _, to = str(a).partition(">")
         said = dict(category="SNARES" if verdict == "misfiled" else c, rated_at=DAY.format(1 + n) if n else DAY.format(1)[:12] + "1:00:00+00:00", **({"target": to} if to else {}))
         store["taught" if isinstance(a, int) else "ratings"][lib.paths[k]] = dict(said, **({"stars": a} if isinstance(a, int) else {"verdict": verdict}))
-    ratings.save_store(store)
+    save_store(store)
 
 
 def _log(lib, answers, on, categories):
@@ -170,7 +171,7 @@ def _log(lib, answers, on, categories):
     for path, entries in answers_.replay(rows)[0].items():
         for section in store.keys() & entries.keys():
             store[section][path] = entries[section]
-    ratings.save_store(store)
+    save_store(store)
 
 
 def a_does(a):
@@ -247,7 +248,7 @@ def test_an_answer_on_a_copy_is_an_answer_on_the_pick(lib):
         free = next((k for k in ("copy", "third") if lib.paths[k] not in store["ratings"]), None)
         if free:
             store["ratings"][lib.paths[free]] = dict(verdict="misfiled", category="PERC", rated_at=DAY.format(int(rng.integers(1, 9))))
-            ratings.save_store(store)
+            save_store(store)
             # (a file is misfiled out of one category at most: the pick's, when that was the last word on the sound)
             assert _outcome(lib) == want and ratings.misfiled_map()[lib.paths[free]] == ("SNARES" if real == ["misfiled"] else "PERC"), (said, on, heard)
 
@@ -255,9 +256,9 @@ def test_an_answer_on_a_copy_is_an_answer_on_the_pick(lib):
 def test_the_later_line_of_the_log_counts_or_the_later_time(lib):
     two = lambda **n: {"ratings": {lib.paths["pick"]: dict(verdict="keep", category="SNARES", rated_at=DAY.format(5), n=3),       # noqa: E731
                                    lib.paths["copy"]: dict(dict(verdict="drop", category="SNARES", rated_at=DAY.format(4)), **n)}}
-    ratings.save_store(two(n=4))                                # (taken in late: the log's order)
+    save_store(two(n=4))                                # (taken in late: the log's order)
     assert not ratings.keep_pins() and lib.paths["pick"] in ratings.drop_set()
-    ratings.save_store(two())
+    save_store(two())
     assert ratings.keep_pins() and not ratings.drop_set()
 
 
@@ -265,7 +266,7 @@ def test_a_misfiled_elsewhere_stays_beside_a_later_answer(lib):
     lib.rate(category="PERC", pick="misfiled")
     store = ratings.load_store()
     store["ratings"][lib.paths["copy"]] = dict(verdict="good", category="SNARES", rated_at=DAY.format(8))
-    ratings.save_store(store)
+    save_store(store)
     assert ratings.misfiled_map() == {lib.paths["pick"]: "PERC"} and ratings.levels()[lib.paths["third"]] == "good"
     assert ratings.load_store() == store                        # (nothing is written)
 

@@ -104,25 +104,6 @@ def test_a_keep_can_name_a_long_file_only_where_it_is_cut(hums, tmp_path):
     assert library_ratings.aim(short, "misfiled", "PADS") == (short, "PADS") and library_ratings.aim(long, "keep", None) == (long, None)
 
 
-def test_a_move_tag_no_build_could_follow_only_takes_the_file_out(hums, tmp_path, monkeypatch):
-    from fourier.packs import ratings
-    sf.write(tmp_path / "long.wav", np.zeros(8000 * 61), 8000)
-    sf.write(tmp_path / "short.wav", np.zeros(8000 * 21), 8000)
-    m = tmp_path / "m"
-    m.mkdir()
-    es = [dict(src=str(tmp_path / f"{n}.wav"), out=f"dark/{n}.wav", family="dark") for n in ("long", "short")]
-    (m / "manifest.json").write_text(json.dumps(dict(generated="2026-01-01", categories=dict(HUMS=dict(entries=es)))))
-    items = {f"HUMS/dark/{n}.wav": dict(keywords=["Fourier|Move-PADS"], colors=[]) for n in ("long", "short")}
-    monkeypatch.setattr(ratings, "read_folder_items", lambda *a, **k: items)
-    said: list = []
-    for _ in range(2):
-        ratings.harvest(str(m), str(tmp_path / "r.json"), log=said.append)
-        R = ratings.load_store(str(tmp_path / "r.json"))["ratings"]
-        assert {p.rsplit("/", 1)[1]: (r["verdict"], r.get("target")) for p, r in R.items()} == {
-            "long.wav": ("misfiled", None), "short.wav": ("misfiled", "PADS")}
-    assert any("long.wav" in x and "61 s long" in x for x in said) and not any("short.wav" in x for x in said)
-
-
 def test_the_packs_it_named_are_not_cut_down(hums, monkeypatch):
     monkeypatch.setattr(gate, "INSTRUMENT_PACKS", re.compile("Qzv"))
     monkeypatch.setattr(gate, "INST_ROUTED_PACKS", re.compile("Qzv"))

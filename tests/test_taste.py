@@ -9,6 +9,7 @@ import pytest
 
 from fourier.packs import ratings as R
 from fourier.packs.curate import families, taste
+from helpers import save_store
 
 
 def _rec(i, vendor="Acme", pack="One", bpm=170.0, **k):
@@ -137,8 +138,8 @@ def test_an_unlikely_file_of_the_last_build_keeps_its_place():
 
 def test_the_store_gives_the_four_ratings_only(tmp_path):
     p = tmp_path / "ratings.json"
-    R.save_store({"ratings": {f"/l/{v}.wav": dict(verdict=v, category="KICKS")
-                              for v in ("keep", "good", "fine", "drop", "misfiled")}}, str(p))
+    save_store({"ratings": {f"/l/{v}.wav": dict(verdict=v, category="KICKS")
+                            for v in ("keep", "good", "fine", "drop", "misfiled")}}, str(p))
     assert R.stars_by_source(str(p)) == {"/l/keep.wav": (4, "KICKS"), "/l/good.wav": (3, "KICKS"),
                                          "/l/fine.wav": (2, "KICKS"), "/l/drop.wav": (1, "KICKS")}
 

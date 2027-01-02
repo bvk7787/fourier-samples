@@ -8,6 +8,7 @@ import pytest
 from fourier.packs import identity, patches
 from fourier.packs.curate import families, motion, notes, taste
 from fourier.packs.curate import listen as L
+from helpers import empty_library
 
 from .test_listen import SURE, gate, names
 
@@ -145,15 +146,16 @@ def test_a_pick_you_agreed_to_is_held_until_you_rate_it_low():
         assert not notes._held({**was, **other})
 
 
-def test_agreed_picks_live_beside_the_ratings_and_teach_nothing(tmp_path):
+def test_agreed_picks_live_beside_the_ratings_and_teach_nothing(tmp_path, monkeypatch):
     from fourier.packs import ratings
-    store = str(tmp_path / "ratings.json")
-    ratings.teach([("/l/a.wav", 4, "KICKS")], store)
-    assert ratings.hold(["/l/a.wav", "/l/b.wav", "/l/b.wav"], "agreed", store) == 2 and ratings.hold(["/l/b.wav"], None, store) == 0
-    assert ratings.agreed(store) == {"/l/a.wav", "/l/b.wav"}
-    assert ratings.leans(store) == {"/l/a.wav": 1} and ratings.liked_sources(store) == {"/l/a.wav"} and set(ratings.stars_by_source(store)) == {"/l/a.wav"}
-    assert ratings.keepers(store) == {"/l/a.wav", "/l/b.wav"}
-    ratings.teach([("/l/b.wav", 2, "KICKS")], store)
-    assert ratings.keepers(store) == {"/l/a.wav"}                       # a low rating since wins
-    assert ratings.hold(["/l/a.wav", "/l/c.wav"], None, store, release=True) == 1 and ratings.agreed(store) == {"/l/b.wav"}
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path))
+    empty_library(tmp_path)
+    ratings.teach([("/l/a.wav", 4, "KICKS")])
+    assert ratings.hold(["/l/a.wav", "/l/b.wav", "/l/b.wav"], "agreed") == 2 and ratings.hold(["/l/b.wav"]) == 0
+    assert ratings.agreed() == {"/l/a.wav", "/l/b.wav"}
+    assert ratings.leans() == {"/l/a.wav": 1} and ratings.liked_sources() == {"/l/a.wav"} and set(ratings.stars_by_source()) == {"/l/a.wav"}
+    assert ratings.keepers() == {"/l/a.wav", "/l/b.wav"}
+    ratings.teach([("/l/b.wav", 2, "KICKS")])
+    assert ratings.keepers() == {"/l/a.wav"}                       # a low rating since wins
+    assert ratings.hold(["/l/a.wav", "/l/c.wav"], release=True) == 1 and ratings.agreed() == {"/l/b.wav"}
 

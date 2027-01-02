@@ -176,7 +176,7 @@ _QUICK_ONLY = (f"file_hash IS NOT NULL AND file_hash = quick_hash "
 
 def known_files(session: Session) -> set:
     """The paths of the files whose full hash matters most: every file in the ratings store
-    (rated, taught, held, its old Live tag let go, a color, a suspected misfile), every pick in
+    (rated, taught, held, a suspected misfile), every pick in
     the master, and every file NEVER_PICK names whose row has only its quick hash. A store or a
     master that isn't there yet adds none; one that can't be read is named in the log and adds
     none (the build stops on it itself)."""
@@ -187,7 +187,7 @@ def known_files(session: Session) -> set:
     out: set = set()
     try:
         store = load_store()
-        for sect in ("ratings", "taught", "held", "unpinned", "colors", "auto_misfiled"):
+        for sect in ("ratings", "taught", "held", "auto_misfiled"):
             out |= set(store.get(sect) or {})
     except (OSError, ValueError, AttributeError, TypeError) as e:
         log.warning(f"this scan doesn't read the files you rated in full: {e}")

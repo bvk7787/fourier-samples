@@ -44,9 +44,6 @@ def test_the_detail_goes_to_the_log_and_the_summary_reads_it(tmp_path, monkeypat
     print("1 category left empty: the library has too few samples for them (WAVES).")
     print("waiting: Acme/Qzv.wav: rate it again")
     print("1 answers unused; 3 new ones taken in")
-    print("ratings: 1 rated file(s) changed since you rated them (other audio, or edited, at the "
-          "same path). Each rating was kept; listen again:")
-    print("  /l/Acme/Qzv Kick.wav (keep)")
     for i in range(7):
         print(f"WARN  check {i}  -- detail")
     print("verify: PASS -- 100 pass, 7 warn, 0 fail")
@@ -62,8 +59,6 @@ def test_the_detail_goes_to_the_log_and_the_summary_reads_it(tmp_path, monkeypat
     assert "plus KITS (1 files), drawn from the categories" in out[2]
     assert "1 category left empty: the library has too few samples for them (WAVES)." in out
     assert out.index("1 answers unused; 3 new ones taken in") == out.index("waiting: Acme/Qzv.wav: rate it again") + 1
-    rated = out.index(next(ln for ln in out if ln.startswith("1 rated file(s) changed")))
-    assert out[rated + 1] == "  /l/Acme/Qzv Kick.wav (keep)"
     assert "verify: PASS -- 100 pass, 7 warn, 0 fail" in out
     assert sum(1 for ln in out if ln.startswith("  WARN")) == Q.WARN_SHOWN
     assert any("2 more warnings in the log" in ln for ln in out)
@@ -135,5 +130,3 @@ def test_the_lines_the_summary_reads_are_still_printed():
     for marker in ("New master in place at ", " left empty: ", "verify: PASS", "verify: FAIL"):
         assert marker in src, marker
     assert 'log(f"{r.level}  {r.check}"' in Path(V.__file__).read_text()   # "WARN  <check>"
-    import fourier.packs.ratings as RT
-    assert Q.RATED_CHANGED in Path(RT.__file__).read_text()

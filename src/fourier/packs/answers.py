@@ -6,6 +6,8 @@ who wrote it (by) and a checksum (sum), and says:
   on    the sound: {"sound": sha256 of the library file, "size", "path": as the database spells it}
   act   rate {"stars", "category", "does", "notes"?, "scope"?}   misfiled {"category", "target"?, "notes"?, "scope"?}
         right {"category"}: it's filed right       pin {"verdict", "category"}       hold, release, bar, unbar, clear
+        again {"stars", "category", "kind"?, "notes"?}: the same sound, asked a second time without saying so. It measures how
+              steady your ratings are and counts for nothing else
         undo (undoes: a line's id)                 gone: you deleted the file       now {"sound", "size", "path"}: where Fourier found the file last, moved or changed
         import {slot: entry}: what a store held before the log
         kinds {"right", "names"}: how to read the listening apps' rows       list {"id", "draw"}: where a list came from
@@ -18,8 +20,8 @@ an old answer. The listening apps still write <home>/annotations/log.jsonl; take
 else writes an answer calls it first, so the later line is the later answer. The backup is a copy of the log in git:
 `fourier review log --restore` puts one back.
 
-Once the log is there (on), a build and every command that reads your ratings first takes in new rows and works the store
-out again (catch_up): <home>/answers/ratings.json, which packs/ratings.py then reads. Only record and the apps add to it.
+The first answer in a new home starts the log. A build and every command that reads your ratings first takes in new rows and works the store
+out again (catch_up): <home>/answers/ratings.json, which packs/ratings.py then reads.
 """
 from __future__ import annotations
 
@@ -38,16 +40,16 @@ from datetime import datetime
 
 from .. import places
 from ..ingest.importer import QUICK_BYTES
-from ..paths import home_path, sqlite_uri
+from ..paths import answers_mark, home_path, sqlite_uri
 from . import manifests
 from .curate_config import RENAMED_CATEGORIES
 from .rules import renamed_category
 from .state import Unreadable
 
-ACTS = frozenset("rate misfiled right pin hold release bar unbar clear undo gone now import kinds list".split())
+ACTS = frozenset("rate misfiled right pin hold release bar unbar clear undo gone now import kinds list again".split())
 DOES = {4: "pin", 3: "teach", 2: "teach", 1: "drop"}        # what a new answer does, unless its line says otherwise
 WORD = {4: "keep", 3: "good", 2: "fine", 1: "drop"}
-SECTIONS = ("ratings", "taught", "held", "colors", "auto_misfiled", "unpinned")      # today's store
+SECTIONS = ("ratings", "taught", "held", "auto_misfiled")      # the store's, of those a line can import
 JUDGED = {"ratings", "taught", "right", "barred", "moved_out"}      # what an answer says of a sound: these go together
 GONE = "gone:"                      # starts the "sound" of a file nobody could read when it was rated
 MISSING_MOST = 5                    # more rated files gone than this: the library is likely away
@@ -127,13 +129,20 @@ def guesses_path() -> str:
 
 
 def on() -> bool:
-    """Whether this home has the log. If so it's the only record of your ratings."""
+    """Whether this home has its log yet."""
     return os.path.exists(log_path())
 
 
-def lost(old_store) -> bool:
-    """Whether this home had a log, by its mark, and has none now: then no store at the old path says it has no ratings."""
-    return str(old_store) == str(home_path("ratings.json")) and not on() and _marked()["lines"] > 0
+def there() -> None:
+    """Stops in a home that has ratings, or had a log, and has no log now: nothing else says what you've rated."""
+    if on():
+        return
+    if _marked()["lines"]:
+        raise Unreadable(f"your answers, {log_path()}, are gone. Put a copy back with `fourier review log --restore`.")
+    for p in (str(home_path("ratings.json")), store_path()):
+        if os.path.exists(p):
+            raise Unreadable(f"{p} holds ratings, and the answer log, {log_path()}, isn't there. Ratings are read only from the log: put "
+                             "a copy of it back with `fourier review log --restore`. Nothing was changed.")
 
 
 def app_log_path() -> str:
@@ -189,10 +198,8 @@ def _locked():
         yield
 
 
-# The mark: how long the log was after its last write, kept outside the home, so that losing or restoring the home doesn't
-# take it along.
 def mark_path() -> str:
-    return os.path.expanduser(f"~/.config/fourier/answers-{sha(os.path.realpath(home_path()).encode())[:8]}.json")
+    return str(answers_mark())
 
 
 def _set_mark(data: bytes) -> None:
@@ -318,7 +325,7 @@ def undone(rows) -> set:
 def replay(rows, find=lambda sound, size, path: (path, "there")) -> tuple:
     """What the log says: ({file: {section: entry}}, {(sound, path): (file, how, whether you deleted it)}). find: Files.find.
 
-    Each file has the answers given to it, as in ratings.json, and the later one wins, whichever list or category it came
+    Each file has the answers given to it, and the later one wins, whichever list or category it came
     from. (A 3 or a 2 leaves one thing said before it: that the sound is misfiled in another category.) moved_out keeps every
     category you said it doesn't belong in, whatever you said of it elsewhere since, until an answer puts it back there. When
     a file moves or goes, its answers are those of the file that holds its bytes now, in the order they were given. A file
@@ -419,7 +426,7 @@ def _apply(me, r) -> None:
         if JUDGED & is_.keys():
             for section in JUDGED:
                 me.pop(section, None)
-        me.update({s: {**e, "n": r["n"], "hash": r["on"]["sound"][:16]} for s, e in is_.items()})
+        me.update({s: {**e, "n": r["n"], "hash": r["on"]["sound"][:16]} for s, e in is_.items() if s in SECTIONS})     # (older ones have Live's too)
         if (is_.get("ratings") or {}).get("verdict") == "misfiled":
             moved(out=is_["ratings"]["category"])
     elif act in ("rate", "pin"):
@@ -564,6 +571,7 @@ class Files:
 def make(rows, files):
     """(the store, {"changed", "missing", "moved", "gone", "lost": paths}). lost: rated under a name nothing is found by. The store has the sections ratings.py reads, and right and
     barred, which no build reads yet. A sound whose bytes changed keeps its answers until you rate it again, and so does one that's missing."""
+    rows = [r for r in rows if r["act"] != "again"]
     now, at = replay(rows, files.find)
     told: dict = {k: [] for k in ("changed", "missing", "moved", "gone", "lost", "now")}
     dead = undone(rows)
@@ -695,7 +703,7 @@ def app_rows() -> tuple:
 
 def meaning(row, kinds):
     """(act, is_) of an app's row by today's rules: a sound that's really another kind is misfiled where you heard it;
-    any other rating counts in the category it was asked as. kinds: the log's `kinds` line."""
+    any other rating counts in the category it was asked as. One asked again (why) stays apart. kinds: the log's `kinds` line."""
     asked = row.get("shown")
     if not asked:
         raise ValueError("it doesn't say which category it was asked as")
@@ -707,8 +715,10 @@ def meaning(row, kinds):
     kind, right = row.get("kind"), kinds["right"].get(asked)
     if kind:
         is_["kind"] = kind
-        if right is not None and kind not in right:
-            return "misfiled", is_
+    if row.get("why") == "again":
+        return "again", is_
+    if kind and right is not None and kind not in right:
+        return "misfiled", is_
     return "rate", {**is_, "does": DOES[is_["stars"]]}
 
 
@@ -750,7 +760,7 @@ def take_in(files=None, past=None, rows=None) -> dict:
                     both.append(_line(act, files.heard(a), is_, id=a["id"], heard=a["t"], row=a, list=a.get("list"),
                                       why=a.get("why"), **more))
                 except ValueError as e:
-                    if a["id"] not in taken_back:
+                    if a["id"] not in taken_back and a.get("why") != "again":      # (one that rates nothing needs nobody)
                         waiting.append((k, a, str(e)))
             if both:
                 new += both
@@ -759,6 +769,6 @@ def take_in(files=None, past=None, rows=None) -> dict:
         if new:
             _append(new)
         files.save()
-    last = {a["path"]: k for k, a in enumerate(apps) if a.get("rating") and a["id"] in have}
+    last = {a["path"]: k for k, a in enumerate(apps) if a.get("rating") and a["id"] in have and a.get("why") != "again"}
     told["waiting"] = [(a, why) for k, a, why in waiting if last.get(a["path"], -1) < k]
     return told

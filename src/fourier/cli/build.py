@@ -136,12 +136,13 @@ def _build(ctx, category, out_dir, do_all, rebuild_index,
     b = _Build(ctx, out_dir, cats, rebuild_index, jobs, resume)
     from ._app import stop_note
     stop_note(f"Nothing in {out_dir} changed.")      # until curation says more
-    from ..packs.ratings import not_after_going_back
-    not_after_going_back()
+    from ..packs import answers
+    answers.there()                  # before a scan that can take a while
     _check_library(b, do_all)
     _scan_library(b, no_scan)
     _start_build(b)
-    _harvest_ratings(b)
+    answers_in(always=True)
+    _warn_gone_keeps()
     if do_all:
         # a whole build goes into <out>.next and replaces the master only when every
         # category built and verify passes; the old master is kept as <out>.prev
@@ -253,40 +254,6 @@ def _start_build(b: _Build) -> None:
                       "on GitHub shows one).", style="dim", markup=False, highlight=False, soft_wrap=True)
 
 
-def _harvest_ratings(b: _Build) -> None:
-    """Works the ratings out from the answer log. Without one, harvests Live's ratings from the
-    masters a rebuild replaces (a failed harvest stops the build) and rekeys ratings to files the
-    library moved. Then it warns of keeps that are gone."""
-    from ..packs import answers
-    from ..packs.ratings import harvest, live_master_dir, rekey_by_hash
-    if answers.on():
-        answers_in(always=True)
-        _warn_gone_keeps()
-        return
-    out_dir = b.out_dir
-    # harvest Ableton "Fourier|..." ratings BEFORE a rebuild replaces the folders holding
-    # them (Live keeps the tags in XMP sidecars inside the master): the master being
-    # rebuilt, and the live master if that's a different folder. A failed harvest stops
-    # the build, since continuing would throw the unharvested ratings away.
-    targets = []
-    for d in (out_dir, live_master_dir()):
-        if d and os.path.exists(os.path.join(d, "manifest.json")) \
-                and os.path.realpath(d) not in {os.path.realpath(t) for t in targets}:
-            targets.append(d)
-    for d in targets:
-        try:
-            harvest(d, log=lambda m: console.print(m, markup=False, highlight=False))
-        except Exception as e:
-            say_plain(f"ratings harvest failed for {d}: {e}", style="red")
-            console.print("Not rebuilding: the rebuild would discard ratings that weren't harvested.")
-            raise SystemExit(1)
-    # ratings follow files the library moved (matched by file hash). An error stops the build: it
-    # would go on without the Keeps of moved files
-    with session_scope() as session:
-        rekey_by_hash(session, log=lambda m: console.print(m, markup=False, highlight=False))
-    _warn_gone_keeps()
-
-
 def _curate_next(b: _Build) -> None:
     """A whole build's curation into <out>.next: every category (a worker pool with -j),
     keeping what an unfinished build made when --resume is given. Stops when it fails before
@@ -363,7 +330,7 @@ def _verify_next(b: _Build) -> None:
                   f"({', '.join(failed)}): the master at {out_dir} is unchanged.", style="red")
         _stop_partial(build_dir, out_dir)
     console.print(f"[green]Built {len(res)} categor{'y' if len(res) == 1 else 'ies'}.[/green]")
-    ok = _post_build_ratings(build_dir, out_dir)
+    ok = _post_build_ratings(build_dir)
     write_changelog(build_dir, log=say_plain)
     if not ok:
         say_plain(f"verify failed: the master at {out_dir} is unchanged; the new build "
@@ -372,32 +339,23 @@ def _verify_next(b: _Build) -> None:
 
 
 def _swap_next(b: _Build) -> None:
-    """Carries ratings and tags made in Live during the build into <out>.next, swaps it in for
+    """Carries the tags and colors you gave in Live into <out>.next, swaps it in for
     the master (the old one kept as <out>.prev), archives the build and prunes the audio cache."""
     from ._app import stop_note
     from ..packs.builddiff import archive_build
-    from ..packs import answers
-    from ..packs.ratings import harvest
+    from ..packs.ratings import let_go_live_tags, live_tags, restore_live_tags
     out_dir, build_dir = b.out_dir, b.build_dir
-    # ratings and tags made in Live while this build ran are in the old master's sidecars:
-    # harvest them and write them into the new one before it replaces the old
     if os.path.exists(os.path.join(out_dir, "manifest.json")):
         try:
-            from ..packs.ratings import apply_tags, live_tags, restore_live_tags, writes_sidecars
-            if not answers.on():
-                harvest(out_dir, log=lambda m: console.print(m, markup=False, highlight=False))
             # the swap replaces the master's sidecars: the user's own tags go into the new ones
             restore_live_tags(live_tags(out_dir, log=say_plain), build_dir, log=say_plain)
-            if writes_sidecars(build_dir, out_dir):
-                apply_tags(build_dir, log=lambda m: None)
         except Exception as e:
-            say_plain(f"ratings harvest before the swap failed: {e}", style="red")
+            say_plain(f"Live's tags couldn't be carried into the new build: {e}", style="red")
             say_plain(f"The new build stays in {build_dir}; the master is unchanged.")
             raise SystemExit(1)
     stop_note(None)                 # the swap says what a stop there leaves
     prev = _swap_in(build_dir, out_dir)
     stop_note(f"The new master is in place at {out_dir}.")
-    from ..packs.ratings import let_go_live_tags
     let_go_live_tags(out_dir)       # the tags a stopped build held are in the master now
     archive_build(out_dir)
     try:
@@ -1069,11 +1027,9 @@ def verify(master_dir, renders, keep, no_audio, no_db, quick, detail):
         raise SystemExit(1)
 
 
-def _post_build_ratings(master_dir, live_dir=None, kept=None):
+def _post_build_ratings(master_dir, kept=None):
     """After a build: rebuild the sets (KITS/), put back the Live tags kept before the
-    build replaced their folders (kept, ratings.live_tags), re-apply stored ratings as Live tags
-    when Live is in use (ratings.writes_sidecars: a provider, or sidecars already in the
-    master or in live_dir, the master this build replaces), print the scorecard, verify.
+    build replaced their folders (kept, ratings.live_tags), print the scorecard, verify.
     Returns verify's verdict (True when nothing FAILed, or when verify couldn't run)."""
     try:
         from ..packs.sets import build_sets
@@ -1081,18 +1037,12 @@ def _post_build_ratings(master_dir, live_dir=None, kept=None):
     except Exception as e:
         say_plain(f"sets skipped: {e}", style="yellow")
     try:
-        from ..packs import answers
-        from ..packs.ratings import apply_tags, let_go_live_tags, mark_clear, restore_live_tags, writes_sidecars
-        from ..packs.review import stamps
+        from ..packs.ratings import let_go_live_tags, restore_live_tags
         if kept is not None:
             restore_live_tags(kept, master_dir, log=say_plain)
             let_go_live_tags(master_dir)        # in place: the snapshot held meanwhile goes
-        if writes_sidecars(master_dir, live_dir):
-            apply_tags(master_dir, log=say_plain)
-        elif not answers.on():
-            mark_clear(stamps(master_dir))      # no sidecar in it, so no tag from before an unpin
     except Exception as e:
-        say_plain(f"ratings write-back skipped: {e}", style="yellow")
+        say_plain(f"Live's tags weren't put back: {e}", style="yellow")
     _print_scorecard(master_dir)
     _stage("Verify")
     try:
@@ -1506,7 +1456,7 @@ def _link_or_copy(src, dst):
 
 
 def _print_scorecard(master_dir, always=False):
-    """Score a built master against the Ableton ratings store; never blocks a build."""
+    """Score a built master against your ratings; never blocks a build."""
     try:
         from ..packs.ratings import format_scorecard, save_scorecard, scorecard
         if not master_dir or not os.path.exists(os.path.join(master_dir, "manifest.json")):

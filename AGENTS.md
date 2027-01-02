@@ -12,5 +12,5 @@ Helping someone *use* Fourier Samples (their library, a build, a device)? Read
 - Adding or changing a device profile: [docs/device-profiles.md](docs/device-profiles.md).
 - Contributing (the checks, CI, what a pull request needs):
   [CONTRIBUTING.md](CONTRIBUTING.md).
-- Ratings don't need Ableton Live: `fourier review rate` and `fourier review import` write the
-  same store Live's tag harvest writes (packs/ratings.py).
+- Ratings are lines in the answer log (packs/answers.py): `fourier review rate` and `fourier review
+  import` add to it.
