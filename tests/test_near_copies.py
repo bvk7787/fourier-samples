@@ -101,6 +101,7 @@ def test_a_crowd_past_the_budget_leaves_a_folder_no_copy_to_fill_with(monkeypatc
 
 def test_a_shaker_past_its_share_doesnt_take_its_copy_along(monkeypatch):
     monkeypatch.setitem(V.NEAR_COPY_COS, "PERC", 0.95)
+    monkeypatch.setattr(V, "SHAKEN_SHARE", 0.15)
     rec, emb = _pool([f"Acme/Drum {g}/Hit" for g in range(12)])
     for d in rec:
         d["shaken"] = d["id"] < 120 and d["id"] % 10 != 7

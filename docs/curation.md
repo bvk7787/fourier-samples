@@ -222,7 +222,7 @@ it holds, and it picks them in order. A category with no more hits than places t
 the same way, where the surest already fill the pool. (TOMS takes those as they come: its mark is 0.5.)
 `KIT_ACOUSTIC_SHARE`, another library rule, keeps a least share for the acoustic kit packs, which drum
 machines' many files would crowd out. Shakers and
-tambourines take at most 15% of PERC (`SHAKEN_SHARE`). A
+tambourines take as many of PERC's places as the spread gives them, or at most `SHAKEN_SHARE`, a library rule. A
 library-scaled build spreads nothing.
 
 `NEAR_COPY_COS`, a library rule too, takes **one of a machine's near copies**: `{KICKS: 0.95}` turns away a

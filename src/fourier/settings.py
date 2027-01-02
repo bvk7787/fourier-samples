@@ -68,6 +68,7 @@ SETTABLE: dict[str, str] = {
     "curate_config.SLOW_LOOP_SHARE": "library",
     "curate_config.DRUMLOOP_STYLES_OUT": "library",
     "curate_config.UNUSUAL_SHARE": "library",
+    "curate_config.SHAKEN_SHARE": "library",
     "curate_config.BUDGETS": "library",
     "curate_config.LIBRARY_SCALE": "library",
     "curate_config.STEM_MAX": "devices",
