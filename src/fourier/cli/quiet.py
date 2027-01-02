@@ -208,7 +208,7 @@ class Quiet:
         out += placed
         if placed:
             out.append("`fourier why <name>` says why a sound is there; `fourier review rate "
-                       "\"<name>\" keep|drop|misfiled` rates it.")
+                       "\"<name>\" 4|3|2|1|misfiled` rates it.")
         out.append(f"Everything the build said: {self.path}")
         return out
 

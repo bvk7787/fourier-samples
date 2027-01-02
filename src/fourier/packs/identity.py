@@ -489,8 +489,7 @@ def take_name(stem):
 class Reach:
     """What ratings cover beyond their own files. drops: the sources rated Drop; misfiled:
     {source: category}; drop_cats: {source: the category a Drop was rated in}; scopes:
-    {source: "set"} for a rating given with `--set` (`fourier review rate`, or a `scope` column
-    in `review import`), which widens it to the file's set or described patch (patch_key: "I
+    {source: "set"} for a rating given for the whole set (an older answer's `scope`), which widens it to the file's set or described patch (patch_key: "I
     don't want this instrument"). facts: {source: (file hash, seconds)} of the rated files;
     members: {path: set key} of the files in the rated files' folders, read with their roots
     (set_keys), so numbers that track the pitch count; a path missing from it is keyed by its
@@ -503,8 +502,8 @@ class Reach:
     - A Drop is note-level (never its set's other notes; `refill_of` keeps them from taking the
       dropped note's slot); a set-wide one covers the set or patch.
     - A Misfiled covers its multisample set (the set tier) in the rated category; a set-wide one,
-      its described patch's takes too. An automatic detection (file_only: `fourier review
-      misfiles`, not a rating) covers its recording and editions only."""
+      its described patch's takes too. An automatic detection (file_only: a
+      stored guess, not a rating) covers its recording and editions only."""
 
     def __init__(self, drops=(), misfiled=None, facts=None, members=None, drop_cats=None, scopes=None,
                  file_only=(), copies=None):

@@ -37,18 +37,6 @@ def _master(tmp_path):
     return m
 
 
-def test_a_csv_of_master_paths_imports(tmp_path, monkeypatch):
-    """`review import` reads rows that name files by their path in the master."""
-    from fourier.packs.ratings import read_ratings_csv
-    monkeypatch.setenv("FOURIER_LIBRARY", str(tmp_path / "lib"))
-    m = _master(tmp_path)
-    csv = tmp_path / "ratings.csv"
-    csv.write_text("path,rating,category\nKICKS/punchy/Kick_01.wav,misfiled,PERC\n"
-                   "DRUMLOOPS/120-125bpm/Loop_01.wav,keep,\n")
-    rated, skipped = read_ratings_csv(str(csv), str(m))
-    assert not skipped and len(rated) == 2
-
-
 def test_new_only_copies_what_the_release_added(tmp_path, monkeypatch):
     from types import SimpleNamespace
 

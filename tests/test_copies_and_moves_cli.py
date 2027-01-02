@@ -111,7 +111,7 @@ def test_read_only_commands_leave_nothing_in_the_home(box):
 def test_why_gives_a_known_reason_alone(box):
     b = box
     name = next(Path(s).stem for s, (c, _, _) in sorted(_entries(b).items()) if c == "CLAPS")
-    b.run("review", "rate", name, "drop")
+    b.run("review", "rate", name, "1")
     out = _flat(b.run("why", "--detail", name))
     assert "rated Drop" in out
     assert "not among the candidates the last build's gates saw" not in out, out

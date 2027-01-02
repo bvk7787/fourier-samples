@@ -12,7 +12,7 @@ from fourier.packs import ratings as R
 from fourier.packs import why as W
 from fourier.packs.curate import families
 from fourier.packs.curate import reach as curate_reach
-from helpers import log_store
+from helpers import log_store, teach
 from test_library_ratings import ROOT, lib  # noqa: F401 (a fixture)
 from test_ratings_without_live import LIB, _cli, env  # noqa: F401 (a fixture)
 
@@ -21,119 +21,52 @@ KICK, KICK2 = f"{LIB}/Tone Kick 01.wav", f"{LIB}/Tone Kick 02.wav"
 
 # --- giving them ------------------------------------------------------------------------------------
 
+def _said(store):
+    """What the store holds of the kick, whichever part."""
+    s = R.load_store(store)
+    return s["ratings"].get(KICK) or s["taught"].get(KICK)
+
+
 @pytest.mark.parametrize("said, verdict, word", [
-    ("4", "keep", "Keep (the next build keeps it in KICKS)"),
-    ("3", "good", "rated 3 (good) (builds take it ahead of similar unrated sounds)"),
-    ("good", "good", "rated 3 (good)"),
-    ("2", "fine", "rated 2 (fine) (builds take it only where there's room)"),
-    ("1", "drop", "Drop (the next build leaves it out)")])
-def test_rate_takes_the_numbers_and_their_names(env, said, verdict, word):  # noqa: F811
+    ("4", "keep", "4 (the next build keeps it in KICKS)"),
+    ("3", None, "3 (builds take it ahead of similar unrated sounds)"),
+    ("2", None, "2 (builds take it only where there's room)"),
+    ("1", "drop", "1 (the next build leaves it out)")])
+def test_rate_takes_the_numbers(env, said, verdict, word):  # noqa: F811
     m, store = env
-    r = _cli("rate", "Tone Kick 01", said, "--note", "short, dry", "--from", str(m))
+    r = _cli("rate", "Tone Kick 01", said, "--note", "short, dry")
     assert r.exit_code == 0 and word in " ".join(r.output.split())
-    got = R.given(R.load_store(store))[KICK]
-    assert (got["verdict"], got["notes"]) == (verdict, "short, dry")
+    got = _said(store)
+    assert (got.get("verdict"), got.get("stars", int(said)), got["notes"]) == (verdict, int(said), "short, dry")
 
 
 def test_a_note_stays_through_a_new_rating_until_another_replaces_it(env):  # noqa: F811
     m, store = env
-    note = lambda: R.given(R.load_store(store))[KICK].get("notes")
-    _cli("rate", "Tone Kick 01", "3", "--note", "short", "--from", str(m))
-    _cli("rate", "Tone Kick 01", "2", "--from", str(m))
+    note = lambda: _said(store).get("notes")
+    _cli("rate", "Tone Kick 01", "3", "--note", "short")
+    _cli("rate", "Tone Kick 01", "2")
     assert note() == "short"
-    _cli("rate", "Tone Kick 01", "2", "--note", "boxy", "--from", str(m))
+    _cli("rate", "Tone Kick 01", "2", "--note", "boxy")
     assert note() == "boxy"
-    assert _cli("rate", "Tone Kick 01", "clear", "--note", "x", "--from", str(m)).exit_code == 2
-    assert _cli("rate", "Tone Kick 01", "clear", "--from", str(m)).exit_code == 0
-    assert R.load_store(store)["ratings"] == {}
-
-
-def test_a_three_or_a_two_takes_no_category_and_no_set(env):  # noqa: F811
-    m, store = env
-    assert _cli("rate", "Tone Kick 01", "3", "--to", "CLAPS", "--from", str(m)).exit_code == 2
-    assert _cli("rate", "Tone Kick 01", "2", "--set", "--from", str(m)).exit_code == 2
-    assert _cli("rate", "Tone Kick 01", "5", "--from", str(m)).exit_code == 2
-    assert R.load_store(store)["ratings"] == {}
-
-
-def test_a_csv_of_numbers_and_notes_goes_in(lib, tmp_path):  # noqa: F811
-    m, store = lib
-    csv = tmp_path / "r.csv"
-    csv.write_text("path,rating,round,notes\n"
-                   "Acme/Breaks/Zorbl Loop 07.wav,4,b1,\"driving, ghost notes\"\n"
-                   "Acme/Breaks/Zorbl Loop 08.wav,3,b1,\n"          # no home: a 3 needs none
-                   "Tone Kick 01,2,b1,plain\n"
-                   "Qzv/Again/Qzv Loop.wav,1,b1,\n"
-                   "Tone Kick 02,0,b1,\n")
-    r = _cli("import", str(csv), "--from", str(m))
-    assert r.exit_code == 1 and "rating '0': one of 4, 3, 2, 1" in r.output
-    assert "rated 4 files (1 keep, 1 good, 1 fine, 1 drop, 0 misfiled); 1 rows skipped" in r.output
-    got = {k.removeprefix(f"{ROOT}/"): (v["verdict"], v.get("notes"))
-           for k, v in R.given(R.load_store(store)).items()}
-    assert got == {"Acme/Breaks/Zorbl Loop 07.wav": ("keep", "driving, ghost notes"),
-                   "Acme/Breaks/Zorbl Loop 08.wav": ("good", None),
-                   KICK.removeprefix(f"{ROOT}/"): ("fine", "plain"), "Qzv/Again/Qzv Loop.wav": ("drop", None)}
-    assert set(R.keep_pins(store)) == {f"{ROOT}/Acme/Breaks/Zorbl Loop 07.wav"}
-    assert R.drop_set(store) == {f"{ROOT}/Qzv/Again/Qzv Loop.wav"}
-    assert sorted(R.leans(store).values()) == [-1, 1]
-
-
-def test_teaching_ratings_are_learned_from_and_choose_nothing(lib, tmp_path):  # noqa: F811
-    m, store = lib
-    csv = tmp_path / "r.csv"
-    csv.write_text("path,rating,category\nAcme/Breaks/Zorbl Loop 07.wav,4,DRUMLOOPS\nTone Kick 01,1,\nTone Kick 02,misfiled,\n")
-    r = _cli("import", str(csv), "--teach", "--from", str(m))
-    assert r.exit_code == 1 and "taught with 2 files; 1 rows skipped" in r.output
-    assert R.stars_by_source(store) == {f"{ROOT}/Acme/Breaks/Zorbl Loop 07.wav": (4, "DRUMLOOPS"), KICK: (1, "KICKS")}
-    assert R.load_store(store)["ratings"] == {} and not R.keep_pins(store) and not R.drop_set(store) and not R.levels(store)
-    _cli("rate", "Tone Kick 01", "3", "--from", str(m))              # a rating of the same file wins
-    assert R.stars_by_source(store)[KICK] == (3, "KICKS") and R.leans(store)[KICK] == 1
-
-
-@pytest.mark.acceptance("A33")
-def test_unpin_leaves_nothing_pinned_and_keeps_what_a_one_and_a_misfiled_say(env):  # noqa: F811
-    m, store = env
-    _cli("rate", "Tone Kick 01", "4", "--from", str(m))
-    _cli("rate", "Tone Kick 02", "misfiled", "--to", "PERC", "--from", str(m))
-    assert KICK in R.keep_pins(store) and len(R.keep_pins(store)) == 2
-    assert "would only teach: 1 rated 4" in _cli("unpin", "--dry-run").output and len(R.keep_pins(store)) == 2
-    r = _cli("unpin")
-    assert r.exit_code == 0 and "1 moves to a named category gone" in " ".join(r.output.split())
-    assert R.keep_pins(store) == {} and list(R.misfiled_map(store).values()) == ["KICKS"]
-    assert R.leans(store) == {KICK: 1} and R.liked_most(store) == {KICK}
+    assert _cli("rate", "Tone Kick 01", "undo").exit_code == 0 and note() == "short"
 
 
 @pytest.mark.acceptance("A33")
 def test_teaching_again_replaces_the_stars_and_keeps_the_note(env):  # noqa: F811
     m, store = env
-    R.teach([(KICK, 4, "KICKS")])
-    R.teach([(KICK, 2, "KICKS", "dull")])
+    teach([(KICK, 4, "KICKS")])
+    teach([(KICK, 2, "KICKS", "dull")])
     assert R.keep_pins(store) == {} and R.leans(store) == {KICK: -1}
-    R.teach([(KICK, 3, "KICKS")])                              # its note stays until another replaces it
+    teach([(KICK, 3, "KICKS")])                              # its note stays until another replaces it
     assert R.load_store(store)["taught"][KICK]["notes"] == "dull"
-
-
-@pytest.mark.acceptance("A33")
-@pytest.mark.parametrize("taught_at, stars", [("2026-12-26T21:00:00-06:00", 2), ("2026-09-01T00:00:00+00:00", 4), (None, 4)])
-def test_unpin_keeps_the_later_of_two_ratings(env, taught_at, stars):  # noqa: F811
-    m, store = env
-    log_store({"ratings": {KICK: dict(verdict="keep", category="KICKS", rated_at="2026-12-27T02:59:59+00:00", notes="punchy")},     # (a second before the first case's)
-               "taught": {KICK: dict(stars=2, category="KICKS", **({"rated_at": taught_at} if taught_at else {}))}})
-    R.only_teach()
-    got = R.load_store(store)["taught"][KICK]
-    assert (got["stars"], got["notes"]) == (stars, "punchy")
-    assert R.keep_pins(store) == {}
-
-
-
 
 
 def test_a_three_leaves_a_detected_misfile_alone(env):  # noqa: F811
     m, store = env
     log_store({"auto_misfiled": {KICK: dict(category="KICKS", other="PERC")}})
-    _cli("rate", "Tone Kick 01", "3", "--from", str(m))
+    _cli("rate", "Tone Kick 01", "3")
     assert R.misfiled_map(store) == {KICK: "KICKS"}
-    _cli("rate", "Tone Kick 01", "4", "--from", str(m))
+    _cli("rate", "Tone Kick 01", "4")
     assert R.misfiled_map(store) == {}
 
 
@@ -244,8 +177,8 @@ def test_why_says_what_a_three_and_a_two_do():
 
 def test_score_counts_threes_as_liked_and_says_when_keeps_crowd_a_category(env):  # noqa: F811
     m, store = env
-    _cli("rate", "Tone Kick 01", "3", "--from", str(m))
-    _cli("rate", "Tone Kick 02", "2", "--from", str(m))
+    _cli("rate", "Tone Kick 01", "3")
+    _cli("rate", "Tone Kick 02", "2")
     sc = R.scorecard(str(m), store)
     assert (sc["totals"]["good"], sc["totals"]["fine"], sc["totals"]["keep_rate"]) == (1, 1, 0.5)
     assert "keep% = rated 4 or 3" in R.format_scorecard(sc)

@@ -1,4 +1,4 @@
-"""Rating a sound the master doesn't hold: `review rate` and `review import` find it in the
+"""Rating a sound the master doesn't hold: `review rate` finds it in the
 scanned library, and the next build follows."""
 from __future__ import annotations
 
@@ -36,6 +36,7 @@ def lib(tmp_path, monkeypatch):
     from fourier.db import session as sess
     from fourier.db.models import MissingFile, Sample
     monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "fhome"))
+    monkeypatch.setenv("FOURIER_CURATED_DIR", str(tmp_path / "master"))
     monkeypatch.setattr(LR, "MIRROR_ROOT_RE", re.compile(r"^Mirror/"))
     monkeypatch.setattr(sess, "_engine", None)
     monkeypatch.setattr(sess, "_SessionLocal", None)
@@ -83,13 +84,13 @@ def test_a_query_finds_library_files_as_it_finds_the_masters(lib):
 @pytest.mark.acceptance("A28")
 def test_a_keep_on_a_file_outside_the_master_is_a_pin_for_the_next_build(lib):
     m, store = lib
-    r = _cli("rate", "Zorbl Loop 07", "keep", "--from", str(m))
+    r = _cli("rate", "Zorbl Loop 07", "4")
     assert r.exit_code == 0 and "the next build puts it in DRUMLOOPS" in r.output, r.output
-    r = _cli("rate", "Zorbl Loop 08", "keep", "--from", str(m))
-    assert r.exit_code == 2 and "keep --to CATEGORY" in r.output
-    r = _cli("rate", "Zorbl Loop 08", "keep", "--to", "phrases", "--from", str(m))
+    r = _cli("rate", "Zorbl Loop 08", "4")
+    assert r.exit_code == 2 and "4 --to CATEGORY" in r.output
+    r = _cli("rate", "Zorbl Loop 08", "4", "--to", "phrases")
     assert r.exit_code == 0 and "the next build puts it in PHRASES" in r.output, r.output
-    r = _cli("rate", "Qzv Loop", "drop", "--from", str(m))
+    r = _cli("rate", "Qzv Loop", "1")
     assert r.exit_code == 0 and "every build leaves it out" in r.output, r.output
     a, b, q = (f"{ROOT}/{p}" for p in ("Acme/Breaks/Zorbl Loop 07.wav", "Acme/Breaks/Zorbl Loop 08.wav",
                                        "Qzv/Again/Qzv Loop.wav"))
@@ -99,23 +100,24 @@ def test_a_keep_on_a_file_outside_the_master_is_a_pin_for_the_next_build(lib):
     # nothing is lost: this master was built before the ratings
     assert scorecard(str(m), store)["totals"]["keeps_lost"] == 0
     assert "puts it in DRUMLOOPS" in W._pending(got, []) and W._pending(got, ["DRUMLOOPS"]) is None
-    assert _cli("rate", "Zorbl Loop 07", "clear", "--from", str(m)).exit_code == 0
+    assert _cli("rate", "Zorbl Loop 07", "undo").exit_code == 0
     assert keep_pins(store) == {b: "PHRASES"}
 
 
 @pytest.mark.acceptance("A28")
 def test_a_keep_no_build_could_follow_is_refused(lib):
     m, store = lib
-    for args, why in ((("Hall Zorbl", "keep", "--to", "FX"), "impulse response"),
-                      (("Zorbl Field", "keep"), "over the 60 s limit"),
+    for args, why in ((("Hall Zorbl", "4", "--to", "FX"), "impulse response"),
+                      (("Zorbl Field", "4"), "over the 60 s limit"),
                       (("Zorbl Loop 07", "misfiled", "--to", "PHRASES"), "isn't in the master"),
-                      (("Zorbl Loop 07", "keep", "--to", "NOWHERE"), "no category 'NOWHERE'"),
-                      (("Zorbl Loop 07", "keep", "--to", "WAVES"), "256 samples to 1 s"),
-                      (("Zorbl Loop 07", "keep", "--to", "TOMS"), "the master has no TOMS"),
-                      (("Zorbl Loop 07", "drop", "--to", "FX"), "goes with misfiled")):
-        r = _cli("rate", *args, "--from", str(m))
+                      (("Zorbl Loop 07", "right"), "a 4 brings it in"), (("Zorbl Loop 07", "hold"), "a 4 brings it in"),
+                      (("Zorbl Loop 07", "4", "--to", "NOWHERE"), "no category 'NOWHERE'"),
+                      (("Zorbl Loop 07", "4", "--to", "WAVES"), "256 samples to 1 s"),
+                      (("Zorbl Loop 07", "4", "--to", "TOMS"), "the master has no TOMS"),
+                      (("Zorbl Loop 07", "1", "--to", "FX"), "--to doesn't go with 1")):
+        r = _cli("rate", *args)
         assert r.exit_code == 2 and why in " ".join(r.output.split()), r.output
-    r = _cli("rate", "nothing like it", "keep", "--from", str(m))
+    r = _cli("rate", "nothing like it", "4")
     assert r.exit_code == 1 and "fourier tools scan" in " ".join(r.output.split())
     assert load_store(store)["ratings"] == {}
 
@@ -124,10 +126,10 @@ def test_byte_copies_hold_one_rating(lib):
     """Rating a copy of a rated file changes that file's rating: two Keeps on the same bytes, or
     a Keep and a Drop, would ask a build for what it can't do."""
     m, store = lib
-    assert _cli("rate", "One/Again.wav", "keep", "--from", str(m)).exit_code == 0
-    assert _cli("rate", "Two/Encore.wav", "keep", "--from", str(m)).exit_code == 0
+    assert _cli("rate", "One/Again.wav", "4").exit_code == 0
+    assert _cli("rate", "Two/Encore.wav", "4").exit_code == 0
     assert keep_pins(store) == {f"{ROOT}/One/Again.wav": "FX"}
-    assert _cli("rate", "Encore", "drop", "--from", str(m)).exit_code == 0
+    assert _cli("rate", "Encore", "1").exit_code == 0
     assert keep_pins(store) == {} and drop_set(store) == {f"{ROOT}/One/Again.wav"}
 
 
@@ -137,13 +139,13 @@ def test_a_whole_library_path_is_that_file(lib, monkeypatch):
     real = R.rateable
     monkeypatch.setattr(R, "rateable", lambda d: [dict(t, short="Big/Kit/round/Tone Kick 02.wav")
                                                   if t["path"].endswith("Tone_Kick_02.wav") else t for t in real(d)])
-    r = _cli("rate", "Kit/round/Tone Kick 02.wav", "drop", "--from", str(m))
+    r = _cli("rate", "Kit/round/Tone Kick 02.wav", "1")
     assert r.exit_code == 0 and drop_set(store) == {f"{ROOT}/Kit/round/Tone Kick 02.wav"}, r.output
     # ... also when a byte copy of it carries the rating
     monkeypatch.setattr(R, "rateable", lambda d: [dict(t, short="Big/Two/Encore.wav")
                                                   if t["path"].endswith("Tone_Kick_02.wav") else t for t in real(d)])
-    assert _cli("rate", "One/Again.wav", "keep", "--from", str(m)).exit_code == 0
-    assert _cli("rate", "Two/Encore.wav", "drop", "--from", str(m)).exit_code == 0
+    assert _cli("rate", "One/Again.wav", "4").exit_code == 0
+    assert _cli("rate", "Two/Encore.wav", "1").exit_code == 0
     assert f"{ROOT}/One/Again.wav" in drop_set(store) and f"{LIB}/Tone Kick 02.wav" not in drop_set(store)
 
 
@@ -153,17 +155,17 @@ def test_the_same_rating_again_isnt_news(lib):
     m, store = lib
     stamp = "2000-01-01T00:00:00Z"
     a, q = f"{ROOT}/Acme/Breaks/Zorbl Loop 07.wav", f"{ROOT}/Qzv/Again/Qzv Loop.wav"
-    assert _cli("rate", "Zorbl Loop 07", "keep", "--from", str(m)).exit_code == 0
+    assert _cli("rate", "Zorbl Loop 07", "4").exit_code == 0
     assert pending_keeps(stamp, store) == {a}
     log_store({"ratings": {q: {"verdict": "drop", "category": "DRUMLOOPS", "out": "DRUMLOOPS/f/Qzv.wav"}}})
     answers.add("rate", {"sound": answers.GONE + a, "size": 0, "path": a}, {"stars": 4, "category": "DRUMLOOPS"},
                 stored={"ratings": {"rated_in": "1999-01-01T00:00:00Z"}})
-    assert _cli("rate", "Zorbl Loop 07", "keep", "--from", str(m)).exit_code == 0
-    assert _cli("rate", "Qzv Loop", "drop", "--from", str(m)).exit_code == 0
+    assert _cli("rate", "Zorbl Loop 07", "4").exit_code == 0
+    assert _cli("rate", "Qzv Loop", "1").exit_code == 0
     assert pending_keeps(stamp, store) == set()
     assert load_store(store)["ratings"][q]["category"] == "DRUMLOOPS"
     # a Keep somewhere else is news
-    assert _cli("rate", "Zorbl Loop 07", "keep", "--to", "FX", "--from", str(m)).exit_code == 0
+    assert _cli("rate", "Zorbl Loop 07", "4", "--to", "FX").exit_code == 0
     assert pending_keeps(stamp, store) == {a}
 
 
@@ -188,41 +190,17 @@ def test_never_in_refuses_what_the_gate_leaves_out_despite_a_keep(monkeypatch):
         assert bool(LR.never_in(dict(src=path, short=rel, duration_s=dur), "DRUMLOOPS")) is out, rel
 
 
-def test_a_csv_rates_files_in_and_outside_the_master(lib, tmp_path):
-    m, store = lib
-    f = tmp_path / "r.csv"
-    f.write_text("path,rating,category\n"
-                 "Tone Snare 01,keep,\n"
-                 "Acme/Breaks/Zorbl Loop 07.wav,keep,\n"
-                 "Acme/Breaks/Zorbl Loop 08.wav,keep,DRUMLOOPS\n"
-                 "Qzv Loop,drop,\n"
-                 "Mirror/Qzv Loop.wav,drop,\n"                      # the same recording: counts once
-                 "Hall Zorbl,keep,FX\n"                             # refused, with its reason
-                 "Tone Kick 01,keep,CLAPS\n")                       # the master holds it
-    r = _cli("import", str(f), "--from", str(m))
-    flat = " ".join(r.output.split())
-    assert r.exit_code == 1 and "rated 4 files (3 keep, 1 drop, 0 misfiled); 2 rows skipped" in flat, r.output
-    assert "impulse response" in flat and "the master holds it" in flat
-    assert keep_pins(store) == {f"{LIB}/Tone Snare 01.wav": "SNARES",
-                                f"{ROOT}/Acme/Breaks/Zorbl Loop 07.wav": "DRUMLOOPS",
-                                f"{ROOT}/Acme/Breaks/Zorbl Loop 08.wav": "DRUMLOOPS"}
-    f.write_text("path,rating,category\nZorbl Loop 07,keep,\nZorbl Loop 07,keep,PHRASES\n")
-    r = _cli("import", str(f), "--from", str(m))
-    assert r.exit_code == 2 and "rate the same file differently" in " ".join(r.output.split())
-
-
 def test_a_drop_no_build_ever_filed_is_read_everywhere(lib):
     """Its category is None, as is any Drop's on a file outside the master (it left no slot, so
     its set's other notes stay free): the store, the scorecard and the reach take it."""
     from fourier.packs.curate.reach import _rating_reach
     m, store = lib
-    assert _cli("rate", "Zorbl Loop 08", "drop", "--from", str(m)).exit_code == 0
+    assert _cli("rate", "Zorbl Loop 08", "1").exit_code == 0
     src = f"{ROOT}/Acme/Breaks/Zorbl Loop 08.wav"
     assert load_store(store)["ratings"][src]["category"] is None and drop_set(store) == {src}
     assert scorecard(str(m), store)["totals"]["rated"] == 0
-    assert _cli("score", "--from", str(m)).exit_code == 0
     assert src in _rating_reach().drops
-    assert _cli("rate", "Zorbl Loop 07", "drop", "--from", str(m)).exit_code == 0         # (it has a home)
+    assert _cli("rate", "Zorbl Loop 07", "1").exit_code == 0         # (it has a home)
     assert load_store(store)["ratings"][f"{ROOT}/Acme/Breaks/Zorbl Loop 07.wav"]["category"] is None
 
 
@@ -232,25 +210,6 @@ def test_a_database_that_cant_be_read_is_one_line(lib, monkeypatch):
     def broken(self, q):
         raise RuntimeError("no such column: zorbl\nmore")
     monkeypatch.setattr(LR.Library, "_rows", broken)
-    r = _cli("rate", "Zorbl Loop 07", "keep", "--from", str(m))
+    r = _cli("rate", "Zorbl Loop 07", "4")
     assert r.exit_code == 1 and "can't be read (no such column: zorbl)" in " ".join(r.output.split())
     assert "Traceback" not in r.output and "more" not in r.output
-
-
-def test_hold_takes_a_whole_path_of_the_analyzed_library_only(lib, tmp_path):
-    """A list of picks agreed to: a path that names no analyzed file changes nothing, a mirror folder's copy is its
-    original, and one that has gone since can still be released."""
-    from fourier.packs import ratings
-    good, bad, gone = (tmp_path / f"{n}.txt" for n in ("good", "bad", "gone"))
-    good.write_text("\ufeffAcme/Breaks/Zorbl Loop 07.wav\n\nMirror/Qzv Loop.wav\nOne/Again.wav\n", encoding="utf-8")
-    bad.write_text("Acme/Breaks/Zorbl Loop 08.wav\nZorbl Loop\nAcme/Breaks\n")
-    r = _cli("hold", str(bad))
-    assert r.exit_code == 1 and "nothing changed" in " ".join(r.output.split()) and not ratings.agreed()
-    assert _cli("hold", str(good), "--note", "agreed").exit_code == 0
-    assert ratings.agreed() == {f"{ROOT}/Acme/Breaks/Zorbl Loop 07.wav", f"{ROOT}/Qzv/Again/Qzv Loop.wav", f"{ROOT}/One/Again.wav"}
-    ratings.hold([f"{ROOT}/Acme/Was/Here.wav"])
-    gone.write_text("Acme/Was/Here.wav\nOne/Again.wav\nNo/Such.wav\n")
-    assert _cli("hold", str(gone), "--release").exit_code == 1 and len(ratings.agreed()) == 4
-    gone.write_text("Acme/Was/Here.wav\n")
-    assert "1 of 1" in _cli("hold", str(gone), "--release").output
-    assert "3 of 3" in _cli("hold", str(good), "--release").output and not ratings.agreed()       # the same list lets them go

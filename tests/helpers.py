@@ -161,3 +161,13 @@ def publish_at(monkeypatch, folder):
     cfg.write_text(f'[output]\npublish = "{folder}"\n')
     monkeypatch.setenv("FOURIER_CONFIG", str(cfg))
     return folder / "releases"
+
+
+def teach(heard) -> int:
+    """Ratings that only teach, whatever the stars: heard is [(source path, 4 to 1, category[, notes])]."""
+    from fourier.packs.answers import record
+    from fourier.packs.ratings import latest
+    latest()
+    record([("rate", src, {"stars": stars, "category": cat, "does": "teach", **({"notes": notes[0]} if notes else {})}, None)
+            for src, stars, cat, *notes in heard])
+    return len(heard)

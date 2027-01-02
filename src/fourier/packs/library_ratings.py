@@ -1,4 +1,4 @@
-"""Rating a sound the master doesn't hold: `fourier review rate` and `import` look here when
+"""Rating a sound the master doesn't hold: `fourier review rate` looks here when
 the master's files don't match a query.
 
 A target is a dict like `ratings.rateable`'s, with no `out` (it has no place yet), its home
@@ -23,7 +23,7 @@ _COLS = select(Sample.id, Sample.path, Sample.rel_path, Sample.duration_s, Sampl
 
 
 class Library:
-    """The analyzed library as `review rate` and `import` search it, for one command: the
+    """The analyzed library as `review rate` searches it: the
     database and the last build's routes are read once. Used in a `with`."""
 
     def __init__(self, master_dir, targets=None):
@@ -75,19 +75,6 @@ class Library:
                 sample_rate=r.sample_rate, filled=self._filled))
         return list(out.values())
 
-    def source(self, path) -> str | None:
-        """The sample at one path, whole or under its library folder (a mirror folder's copy: its original);
-        None when there's none, or two libraries hold one."""
-        if not path or not self._open():
-            return None
-        rows, self.exact = self._rows(path, only=True), False
-        if len(rows) != 1:
-            return None
-        r = rows[0]
-        if MIRROR_ROOT_RE.search(_rel(r)):
-            r = next((x for x in self._copies({r.file_hash} - {None}).get(r.file_hash, ()) if not MIRROR_ROOT_RE.search(_rel(x))), r)
-        return r.path
-
     def _open(self) -> bool:
         from ..db.session import db_exists, session_scope
         if self.session is None and db_exists():
@@ -99,7 +86,7 @@ class Library:
             self._held, self._filled = {t["src"]: t for t in targets}, {t["category"] for t in targets}
         return self.session is not None
 
-    def _rows(self, q, only=False) -> list:
+    def _rows(self, q) -> list:
         from sqlalchemy import or_
 
         from .curate.fetch import _not_missing
@@ -107,7 +94,7 @@ class Library:
         absq = os.path.abspath(os.path.expanduser(q))
         got = self.session.execute(_not_missing(self.session, _COLS.where(or_(
             Sample.path.in_({q, absq}), Sample.rel_path == q)))).all()
-        if got or only:
+        if got:
             self.exact = bool(got)
             return got
         # LIKE takes more than the query does (a space, an underscore or a letter SQLite doesn't
@@ -174,7 +161,7 @@ def aim(target, verdict, move_to):
         return target, move_to
     v = (verdict or "").strip().lower()
     if v == "misfiled":
-        raise ValueError("it isn't in the master, so it isn't misfiled: rate it keep --to CATEGORY, or drop")
+        raise ValueError("it isn't in the master, so it isn't misfiled: rate it 4 --to CATEGORY, or 1")
     if v != "keep":
         # (no category: it left no slot in one, so its set's other notes aren't refills of it)
         return dict(target, category=None), move_to
@@ -183,7 +170,7 @@ def aim(target, verdict, move_to):
         raise ValueError(f"no category {move_to!r}")
     if cat is None:
         raise ValueError("the last build recorded no category for it: say where it goes with "
-                         "keep --to CATEGORY")
+                         "4 --to CATEGORY")
     if cat not in target["filled"]:
         raise ValueError(f"the master has no {cat} (off, or too few sounds): keep it in another category")
     why = never_in(target, cat)

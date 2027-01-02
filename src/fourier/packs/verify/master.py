@@ -202,7 +202,7 @@ def check_ratings(m: Master):
         yield judged(f"every Keep in its category ({len(m.pins) - len(waiting)} keeps)",
                      [(os.path.basename(p), c) for p, c in sorted(lost.items()) if p not in gone])
     if gone:
-        yield Result(WARN, "Keeps whose source is gone (moved or deleted; `fourier review rate <name> clear` "
+        yield Result(WARN, "Keeps whose source is gone (moved or deleted; `fourier review rate <name> undo` "
                            "removes the rating)", "; ".join(os.path.basename(p) for p in sorted(gone)))
 
 
