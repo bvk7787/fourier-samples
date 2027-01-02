@@ -462,7 +462,7 @@ def describe(reason: str, detail, doc: dict, name_of=lambda sid: str(sid), place
         return "you rated it Drop: out of every category"
     if reason == "rated_misfiled":
         if detail == "@auto":
-            return f"the misfile detection (`fourier review misfiles`) flagged it: out of {cat} (no rating of yours)"
+            return f"Fourier's misfile detector flagged it: out of {cat} (no rating of yours)"
         if isinstance(detail, str) and detail.startswith("@auto:"):
             return (f"the misfile detection flagged {detail[6:]}, a copy or edition of it: out of {cat} "
                     "(no rating of yours)")

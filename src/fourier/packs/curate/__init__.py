@@ -63,7 +63,7 @@ from __future__ import annotations
 # what the rest of Fourier imports from curation (noqa: re-exported)
 from .prompts import load_index  # noqa: F401
 from .notes import (  # noqa: F401
-    _detect_pitch, _pack_key2, _SIB_GENERIC, _sib_tokens, _sibling_key, _states_note, SIBLING_COS)
+    _detect_pitch, _pack_key2, _SIB_GENERIC, _sib_tokens, _sibling_key, _states_note)
 from .audio import _short_term_db  # noqa: F401
 from .fetch import _fetch_rows, _mirror_dups, _wave_hashes  # noqa: F401
 from .homes import _machine_label, compute_homes, KIT_CATS  # noqa: F401

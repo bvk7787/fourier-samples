@@ -168,8 +168,7 @@ class Taxonomy:
 # per-category values.
 ADDED_TAXONOMY_KEYS = ("kind", "labels", "noun", "roles", "prompts", "anti")
 ADDED_KEYS = ADDED_TAXONOMY_KEYS + ("after", "engine", "budget", "avg_file_mb", "rms_ceiling_db",
-                                    "folder_words", "name_words", "carve_from", "family")
-FAMILIES = ("drum", "tonal", "vocal", "fx")
+                                    "folder_words", "name_words", "carve_from")
 # engine settings whose code values are lists (the rest are tuples, as the code writes them)
 _ENGINE_LISTS = ("phrases", "anti", "dims", "clap_anti", "pool_labels", "ableton_exclude", "ableton_any")
 
@@ -269,8 +268,6 @@ def _check_added(doc: dict, added: dict) -> None:
                 raise TaxonomyError(f"{where}: carve_from {target!r} is not a category")
             if not e.get("anti"):
                 raise TaxonomyError(f"{where}: carve_from needs anti prompts")
-        if e.get("family") is not None and e["family"] not in FAMILIES:
-            raise TaxonomyError(f"{where}: family {e['family']!r} (one of {', '.join(FAMILIES)})")
         if not isinstance(e.get("engine") or {}, dict):
             raise TaxonomyError(f"{where}: engine is a table of engine settings")
         _check_engine(where, e)

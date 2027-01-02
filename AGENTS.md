@@ -12,5 +12,5 @@ Helping someone *use* Fourier Samples (their library, a build, a device)? Read
 - Adding or changing a device profile: [docs/device-profiles.md](docs/device-profiles.md).
 - Contributing (the checks, CI, what a pull request needs):
   [CONTRIBUTING.md](CONTRIBUTING.md).
-- Ratings are lines in the answer log (packs/answers.py): `fourier review rate` and `fourier review
-  import` add to it.
+- Ratings are lines in the answer log (packs/answers.py): `fourier review rate` adds the one
+  you're told in chat, and its `undo` takes one back.

@@ -31,7 +31,7 @@ def _needed(*paths):
     (["src/fourier/packs/curate/audio.py"], (True, True)),
     (["src/fourier/packs/curate/category.py"], (True, True)),       # these clear or replace files
     (["src/fourier/packs/curate/parallel.py"], (True, True)),       # in the master
-    (["src/fourier/packs/review.py"], (True, True)), (["src/fourier/packs/ratings.py"], (True, True)),
+    (["src/fourier/packs/review.py"], (True, False)), (["src/fourier/packs/ratings.py"], (True, True)),
     (["src/fourier/cli/build.py"], (True, True)), (["tests/test_safety.py"], (True, True)),
     (["tests/conftest.py"], (True, True)), (["uv.lock"], (True, True)),
     ([".github/workflows/ci.yml"], (True, True)), (["scripts/ci_changes.py"], (True, True)),

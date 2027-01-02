@@ -89,7 +89,9 @@ LIBRARY_SCALE = false
         json.dump(dict(first=first), open(sys.argv[3], "w"))
         sys.exit()
     picks = [e[0] for e in first["KICKS"]]
-    ratings.teach([(p, 2, "KICKS") for p in picks[:2]] + [(e[0], 2, "SNARES") for e in first["SNARES"]])
+    from fourier.packs import answers                               # (it reads the settings, which the build loads)
+    ratings.latest()
+    answers.record([("rate", p, {"stars": 2, "category": c}, None) for p, c in [(p, "KICKS") for p in picks[:2]] + [(e[0], "SNARES") for e in first["SNARES"]]])
     taught, settled = build(), build()
     json.dump(dict(first=first, why=why, taught=taught, settled=settled == taught),
               open(sys.argv[3], "w"))

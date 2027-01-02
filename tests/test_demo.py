@@ -191,7 +191,7 @@ def test_demo_builds_and_renders_inside_its_folder_only(tmp_path):
     marks = home / ".config" / "fourier"
     other = marks / "answers-00000000.json"
     other.write_text('{"bytes": 1, "lines": 1, "sha": ""}')
-    r = run_child([sys.executable, "-m", "fourier", "review", "rate", "Hot Start Kick", "drop"], cwd=cwd, env=env)
+    r = run_child([sys.executable, "-m", "fourier", "review", "rate", "Hot Start Kick", "1"], cwd=cwd, env=env)
     assert r.returncode == 0 and len(list(marks.glob("answers-*.json"))) == 2, r.stdout[-3000:] + r.stderr[-3000:]
     for k in ("FOURIER_HOME", "FOURIER_CONFIG"):
         del env[k]

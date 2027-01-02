@@ -127,10 +127,10 @@ def test_ratings_without_their_log_stop_every_command(home, monkeypatch, left):
         if left == "the old store":
             (home / "answers" / "ratings.json").rename(home / "ratings.json")
     says = "holds ratings, and the answer log" if "store" in left or "worked" in left else "are gone"
-    for args in (["build", "--all", "--no-scan", "--out", f"{home}-master"], ["review", "unpin"]):
+    for args in (["build", "--all", "--no-scan", "--out", f"{home}-master"], ["review", "rate", "x", "4"]):
         out = CliRunner().invoke(main, args, terminal_width=300)
         assert out.exit_code and says in " ".join(out.output.split()) and "--restore" in out.output, out.output
-    for does in (state.keeps, lambda: ratings.hold([SRC]), lambda: ratings.teach([(SRC, 1, "KICKS")])):
+    for does in (state.keeps, lambda: ratings.hold([SRC]), lambda: ratings.say_of(SRC, "right", "KICKS")):
         with pytest.raises(state.Unreadable, match=says):
             does()
     assert not os.path.exists(answers.log_path())

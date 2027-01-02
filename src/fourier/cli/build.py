@@ -691,7 +691,7 @@ def _warn_gone_keeps() -> None:
     names = ", ".join(_os_basename(p) for p, _c in gone[:5]) + (", ..." if len(gone) > 5 else "")
     console.print(f"{len(gone)} Keep rating{'' if len(gone) == 1 else 's'} point{'s' if len(gone) == 1 else ''} "
                   f"at files that are gone (moved or deleted): {names}. The build passes over them; "
-                  f"`fourier review rate <name> clear` removes a rating.", style="yellow",
+                  f"`fourier review rate <name> undo` takes a rating back.", style="yellow",
                   markup=False, highlight=False, soft_wrap=True)
 
 
@@ -1447,24 +1447,19 @@ def _link_or_copy(src, dst):
     return dst
 
 
-def _print_scorecard(master_dir, always=False):
+def _print_scorecard(master_dir):
     """Score a built master against your ratings; never blocks a build."""
     try:
         from ..packs.ratings import format_scorecard, save_scorecard, scorecard
         if not master_dir or not os.path.exists(os.path.join(master_dir, "manifest.json")):
-            if always:
-                say_plain(f"no manifest.json at {master_dir}", style="red")
             return
         sc = scorecard(master_dir)
         prev = save_scorecard(sc)
         t = sc["totals"]
-        if always or t["rated"] or t["keeps_lost"] or t["misfiled_moved"]:
+        if t["rated"] or t["keeps_lost"] or t["misfiled_moved"]:
             for line in format_scorecard(sc, prev):
                 console.print(line, markup=False, highlight=False)
     except Exception as e:
-        from ..packs.state import Unreadable
-        if always and isinstance(e, Unreadable):    # (`review score` is about nothing else)
-            raise
         say_plain(f"scorecard skipped: {e}", style="yellow")
 
 

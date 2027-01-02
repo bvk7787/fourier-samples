@@ -169,7 +169,7 @@ def test_a_renamed_folder_takes_its_keep_ratings_along(built):
     b = built
     _run(b, "build", "--all")                          # (the folder renamed above is back)
     src = next(p for p in _sources(b) if "/Vendor B/Drums/Kicks/" in p)
-    _run(b, "review", "rate", src, "keep")
+    _run(b, "review", "rate", src, "4")
     _run(b, "build", "--all", "--no-scan")             # a build records the rated file's hash
     old, new = b.lib / "Vendor B" / "Drums", b.lib / "Vendor B" / "Drum Hits"
     moved = src.replace("/Vendor B/Drums/", "/Vendor B/Drum Hits/")
@@ -193,7 +193,7 @@ def test_a_renamed_folder_takes_its_keep_ratings_along(built):
     assert src in _store(b) and moved not in _store(b)
 
 
-def test_a_keep_whose_file_is_gone_warns_and_can_be_cleared(built, monkeypatch):
+def test_a_keep_whose_file_is_gone_warns_and_can_be_taken_back(built, monkeypatch):
     b = built
     gone = str(b.lib / "Vendor A" / "Drums" / "Kicks" / "Old Kick 99.wav")
     monkeypatch.setenv("FOURIER_HOME", str(b.home))
@@ -204,8 +204,8 @@ def test_a_keep_whose_file_is_gone_warns_and_can_be_cleared(built, monkeypatch):
     assert "1 Keep rating points at files that are gone (moved or deleted): Old Kick 99.wav" in out, \
         out[max(0, i - 200):i + 300]
     assert "New master in place" in out
-    out = _run(b, "review", "rate", "Old Kick 99", "clear")
-    assert "Keep rating cleared" in out and gone not in _store(b)
+    out = _run(b, "review", "rate", "Old Kick 99", "undo")
+    assert "Now: nothing of yours" in out and gone not in _store(b)
 
 
 def test_an_unplugged_linked_pack_stops_doctor_and_the_build(built):

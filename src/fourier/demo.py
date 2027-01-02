@@ -404,7 +404,7 @@ def summary(r: dict) -> list[str]:
         "Try next. The first line points fourier at the demo in this shell:",
         f"  . {env}",
         f"  {'fourier why ' + json.dumps(r['example']):<28}  # where a sample landed, and the rule that put it there",
-        f"  {'fourier review rate ' + json.dumps(r['example']) + ' drop':<28}  # rate a file, then",
+        f"  {'fourier review rate ' + json.dumps(r['example']) + ' 1':<28}  # rate a file, then",
         f"  {'fourier build':<28}  # rebuild: the rating takes effect",
         "",
         "On your own library, in a new Terminal window:",
