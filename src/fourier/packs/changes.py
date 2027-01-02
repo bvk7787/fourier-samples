@@ -1,8 +1,8 @@
 """Why each sound came, left or moved between two finished builds, and whether it had to.
 
 A sound stays from build to build unless changing it has a clear benefit: you rated, held or
-decided it; it was misfiled, broken, gone or a copy; what comes in fills a real gap; or it beats
-the sound it replaces by BETTER_MARGIN where the score is proven (SCORED). A sound that left
+decided it; it was misfiled, broken, gone or a copy; what comes in fills a real gap; or you asked
+for an improvement round, and it's one of its swaps (curate/rounds.py). A sound that left
 without one is a side effect: "put back" names it and what sits in its place. The same goes for a folder's
 name. `fourier diff --record` prints it, and fails when a category has more than MAX_BACK to put back.
 
@@ -27,9 +27,6 @@ from .builddiff import MATCH_SHARE, _entries_by_src, _families, _library_moves
 # A newcomer fills a gap when it is farther from every pick of the last build than this share of those
 # picks are from each other (the category's own measure). Over past builds 0 to 3 newcomers a category did.
 GAP_SHARE = 0.95
-# Where a pick's score has been tested on ratings it hadn't seen, a better one must beat it by this much: of
-# pairs of loops this far apart, the higher was rated better or the same in 94%.
-SCORED, BETTER_MARGIN = {"DRUMLOOPS"}, 0.3
 MAX_BACK = 5            # the most a category may have to put back before a build fails
 COPIES = {"copy", "twins", "cross_copy"}
 BROKEN = {"mostly_silent", "hygiene", "too_quiet", "soft_layers", "chain_gated", "ir_preview"}
@@ -110,6 +107,8 @@ class Said:
                 else f"the same recording or patch as {left[1]}, which you called the wrong kind here"
         if why == "slow_share":
             return "decided", "you raised the slow loops' share (SLOW_LOOP_SHARE)"
+        if why == "round":
+            return "improvement round", left[1][0]
         if why == "missing":
             return "source gone", "no longer in the library"
         if why in COPIES and kept in where_new and kept in where_old:       # (another copy taking its place is a swap like any other)
@@ -203,6 +202,7 @@ def record(old: dict, new: dict, said: Said, left_why, vectors=None, src_of=lamb
         kept = {s: src_of(w[1]) if w else None for s, w in left.items()}
         cause = {s: w for s in out if (w := said.why_out(cat, s, left[s], kept[s], where_old, where_new))}
         good = {s: w for s in came if (w := said.why_in(cat, s))}
+        good |= {a: ("improvement round", left[b][1][0]) for b, a in kept.items() if left[b] and left[b][0] == "round" and a in came - set(good)}
         good |= {s: ("fills a gap", e) for s, e in _gaps(sorted(came - set(good)), eo, vec).items()}
         # what you rated 4 or 3, held or decided is never what something else takes the place of
         yours = {s for s in out if s not in cause and said.why_in(cat, s)}
@@ -212,13 +212,6 @@ def record(old: dict, new: dict, said: Said, left_why, vectors=None, src_of=lamb
         def swap(a, b, like, why):
             add("in", a, why, b)
             add("out", b, ("replaced", f"by {os.path.basename(a)}: {why[1]}" + (f"; {like} alike" if like is not None else "")), a)
-        if cat in SCORED:               # (a score only counts where both builds recorded one)
-            for a, b, like in _pairs(fill, free, alike, known):
-                x, y = en[a].get("chance"), eo[b].get("chance")
-                if x is not None and y is not None and x - y >= BETTER_MARGIN:
-                    swap(a, b, like, ("better match", f"a {x:.0%} chance you'd like it, against {y:.0%}"))
-                    free.discard(b)
-                    fill.discard(a)
         # what comes in with a reason takes the place of what left with one, then the room the category grew by,
         # and only then a pick without one
         first = _pairs(good, cause, alike, known)

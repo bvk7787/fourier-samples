@@ -5,6 +5,7 @@ build's tritone rule), and verify's own code imports nothing else of the build's
 from __future__ import annotations
 
 MAX_PER_FAMILY = 120        # files a folder, 4s included (under the Digitakt II's 128)
+ROUND_MOST = 10             # the most of a category, in percent, an improvement round may change, your answers counted in
 FOLDER_MAX = 12             # folders a category, apart from the tempo-ranged loop categories
 PEAK_CEILING_DB = -1.0      # no file peaks over this (dBFS)
 NAME_TEMPO_TOL_MS = 10.0    # a loop is whole beats at its tempo within this, over the whole loop

@@ -14,6 +14,7 @@ from collections import defaultdict
 from sqlalchemy import select, text
 
 from ...db.models import Sample
+from ...paths import fourier_home
 from ..curate_config import STEM_MAX
 from ...devices.exporter import canonical_stem
 from .. import manifests, state
@@ -43,6 +44,15 @@ def _swept(category) -> frozenset:
     if wrong := ["".join(x) for x in asked if x[0].upper() not in CATEGORIES or x[2] not in SHARES]:
         raise ValueError(f"FOURIER_SWEEP: no such category and rule: {', '.join(wrong)}")
     return frozenset(rule for cat, _, rule in asked if cat.upper() == category)
+
+
+def _round_share() -> int:
+    """The percent of each category an improvement round may swap in this build (FOURIER_ROUND), or 0. Only a trial's build may:
+    you see its swaps before anything of yours changes."""
+    share = int(os.environ.get("FOURIER_ROUND") or 0)
+    if share and not fourier_home().with_name("trial.json").exists():
+        raise ValueError("FOURIER_ROUND is for a trial's build: `fourier trial NAME --round` asks for an improvement round")
+    return share
 
 
 def _liked() -> set:
@@ -84,6 +94,14 @@ def _previous_folders(category) -> dict:
     _previous_families(category)                     # loads the archived build once
     now = _PREV_FAMS.get("moves") or {}
     return {now.get(e["src"], e["src"]): (e["family"], e.get("band")) for e in _previous(category).get("entries", ()) if not e.get("rider")}
+
+
+def _in_kits() -> set:
+    """The sources of the latest archived build's kits."""
+    _previous_families(None)                         # loads the archived build once
+    kits = ((_PREV_FAMS.get("doc") or {}).get("sets") or {}).get("KITS") or {}
+    now = _PREV_FAMS.get("moves") or {}
+    return {now.get(e.get("src"), e.get("src")) for e in kits.get("entries", ())}
 
 
 def _previous(category) -> dict:

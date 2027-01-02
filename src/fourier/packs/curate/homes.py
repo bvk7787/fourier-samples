@@ -393,7 +393,7 @@ class _Route:
     keys_anchors: tuple[np.ndarray, np.ndarray]     # (piano anchor, anti anchor)
     piano_min_chroma: float
     phrases_on: bool            # PHRASES is a category
-    misfiled: _MisfiledIndex    # rated and detected Misfiled verdicts
+    misfiled: _MisfiledIndex    # rated and detected Misfileds
     claims: bool = False        # an added category claims files (rules.claimed_by)
     # what routing returns (compute_homes) and counts for its log
     homes: dict[int, str] = field(default_factory=dict)

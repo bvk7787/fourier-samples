@@ -277,3 +277,9 @@ def test_a_sound_filed_out_of_a_category_stays_out_when_nothing_of_it_is_picked(
     assert lib.pool().keys() == {"other"}                       # the build after the answer
     lib.built(SNARES=["other"])
     assert lib.pool().keys() == {"other"}                       # and the one after that
+
+
+def test_a_hold_on_a_copy_holds_the_pick(lib):
+    save_store({"ratings": {}, "held": {lib.paths["copy"]: {"since": DAY.format(2)}}})
+    assert ratings.agreed() == {lib.paths[k] for k in ("pick", "copy", "third")}
+    assert lib.paths["pick"] in ratings.keepers() and lib.paths["near"] not in ratings.keepers()

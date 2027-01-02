@@ -44,7 +44,7 @@ def heard(monkeypatch):
         monkeypatch.setattr(same_sound, "copies", lambda paths: {p: fs for p, fs in same.items() if fs & set(paths)})
         monkeypatch.setattr(sticky, "_previous_places", dict)
         lost = (lambda old, new, reasons=(), moved=(): T._lost(old, new, store, same, {LIB + a: LIB + b for a, b in dict(moved).items()}, dict(reasons)))
-        lost.not_filed = lambda old, new: T._not_filed(old, new, store, same, {})
+        lost.not_filed = lambda old, new: T._not_filed(old, new, store, same, {}, set())
         return lost, (lambda new: T._unused(new, store, same, lambda src: "too long"))
     return make
 
@@ -311,3 +311,71 @@ def test_a_trial_reports_what_a_build_would_change_and_changes_nothing(tmp_path)
     assert T.changed_since(base) == [] and base["sha256"][str(demo / "home/library.db")] == T._sha(demo / "home/library.db")
     assert {p.name for p in at.iterdir()} <= T.MADE
     assert not (at / "without").exists() and not (at / "start").exists()
+
+
+def _alike(home, two):
+    """Makes two sounds of a home's CLAP index sound nearly the same: the demo's are all about as far apart, so no swap would be worth it."""
+    import sqlite3
+
+    import numpy as np
+    with sqlite3.connect(home / "library.db") as db:
+        a, b = (db.execute("SELECT id FROM samples WHERE path LIKE ?", ("%" + p,)).fetchone()[0] for p in two)
+    with np.load(home / "clap_index.npz") as f:
+        index = dict(f)
+    emb, row = index["embeddings"], {int(i): r for r, i in enumerate(index["ids"])}
+    emb[row[b]] = (emb[row[a]] + emb[row[b]]) / 2
+    for p in home.glob("clap_index.*"):
+        p.unlink()
+    np.savez(home / "clap_index.npz", **index)
+
+
+@pytest.mark.acceptance("A44")
+@pytest.mark.slow
+def test_a_round_is_a_trial_that_changes_nothing_of_yours(tmp_path):
+    demo = tmp_path / "demo"
+    env = {**{k: v for k, v in os.environ.items() if not k.startswith("FOURIER_") or k == "FOURIER_RUNS_DIR"}, "PYTHONPATH": str(ROOT / "src"), "COLUMNS": "200"}
+
+    def fourier(*args, code=0, **more):
+        r = run_child([sys.executable, "-m", "fourier", *args], env={**env, **more}, cwd=tmp_path)
+        assert r.returncode == code, r.stdout + r.stderr
+        return r.stdout + r.stderr
+    fourier("demo", "--dir", str(demo))
+    env.update(FOURIER_HOME=str(demo / "home"), FOURIER_CONFIG=str(demo / "demo.toml"))
+    (demo / "demo.toml").write_text((demo / "demo.toml").read_text().replace("DRUMLOOPS = 24", "DRUMLOOPS = 20"))
+    fourier("build", "--all", "--no-scan", FOURIER_NO_STICKY="1")
+    before = (demo / "master/manifest.json").read_bytes()
+    assert "goes by itself" in fourier("trial", "r", "--round", "--set", "SLOW_LOOP_SHARE=0.2", code=2)
+    assert "11 is not in the range" in fourier("trial", "r", "--round", "11", code=2)
+    _alike(demo / "home", [e["src"] for e in json.loads(before)["categories"]["DRUMLOOPS"]["entries"]][:2])
+    out = fourier("trial", "r", "--round", "10", "--no-scan")
+    assert "# Trial r, an improvement round of up to 10%" in out and "In: 1 improvement round.\nOut: 1 improvement round." in out
+    assert (demo / "master/manifest.json").read_bytes() == before
+    assert "Each swap of the round brings your sounds nearer to a pick" in (demo / "home-trials/r/report.md").read_text()
+    with (demo / "home-trials/r/changes.tsv").open() as f:
+        rows = list(T.csv.DictReader(f, delimiter="\t"))
+    assert {r["change"] for r in rows} == {"in", "out"} and all("he one leaving" in r["evidence"] and r["other"] for r in rows)
+
+
+def test_a_round_that_changes_too_much_is_refused_and_says_whose_doing_it_was():
+    old = _build(HATS=[f"h{i}" for i in range(50)], KICKS=[f"k{i}" for i in range(50)], TOMS=["t", "u"])
+    new = _build(HATS=[f"h{i}" for i in range(6, 56)], KICKS=[f"k{i}" for i in range(6, 56)], TOMS=["t", "v"])
+    new["categories"]["TOMS"]["entries"][1]["out_md5"] = "u"                # (its folder was renamed: it's the same sound)
+    assert T._past_most(old, new, {"HATS": {f"{LIB}h{i}" for i in range(4)}}) == [
+        "- HATS: 6 of 50 leave, 4 of them for the round. Ask for a smaller one",
+        "- KICKS: 6 of 50 leave, 0 of them for the round. The rest is what your next build does anyway: run it first, then ask for the round"]
+    assert T._past_most(old, old, {}) == []
+
+
+def test_a_sound_filed_right_that_a_round_swapped_out_is_no_answer_lost(heard):
+    store = {"ratings": {}, "taught": {}, "right": {LIB + n: {"category": "KICKS", "rated_at": "2026-01-02T00:00:00+00:00", "n": 1} for n in "ab"}}
+    heard()
+    lost = T._not_filed(_build(KICKS=["a", "b"]), _build(KICKS=["c"]), store, {}, {}, {LIB + "a"})
+    assert lost == ["b: you said it's filed right in KICKS, and it's out"]
+
+
+def test_the_report_names_the_kits_that_go():
+    old, new = _build(KICKS=["a"]), _build(KICKS=["b"])
+    for d, kits in ((old, ["one", "two"]), (new, ["two", "three"])):
+        d["sets"] = {"KITS": {"entries": [{"family": k, "out": f"{k}/x.wav", "src": k} for k in kits]}}
+    lines = T._changes(old, new, [])
+    assert "1 kit gone: one." in lines and "1 kit new: three." in lines

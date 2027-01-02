@@ -56,7 +56,7 @@ from .families import LEAN_WEIGHT, NEAR_DUP_COS, _by_rating, _spread_keep
 from .folders import folder_kind
 from .listen import _PHRASE, draw, listen, settle_bands, spoken
 from .copies import _both_liked, _content_key, _grooves_apart, _prune_near_dups, _recordings_apart
-from .sticky import _previous_families, _previous_picks, _swept
+from .sticky import _previous_families, _previous_picks, _round_share, _swept
 
 
 # the instrument categories (PIANO, ACOUSTIC) skip that prune, since a multisample's notes sit
@@ -561,7 +561,7 @@ class _Gate:
     pia_anti: Any = None        # ...and its clap_anti prompts'
     pins: Any = None            # path -> the category a 4 pins it to
     reach: Any = None           # where each rating reaches (identity.Reach)
-    misfiled: Any = None        # rated and detected Misfiled verdicts (_misfiled_index)
+    misfiled: Any = None        # rated and detected Misfileds (_misfiled_index)
     filed: Any = None           # path -> the category you said it's filed right in
     prev_here: Any = None       # the previous build's files in this category
     liked_here: Any = frozenset()       # ...the ones you rated 4 or 3 or agreed to keep
@@ -584,6 +584,8 @@ class _Gate:
     kit_files: Any = None       # MPC program kit files in the pool (_program_kit_files)
     kit_keys: Any = None        # (path keys, hashes) of the rows' program kit files
     kit_long: Any = None        # program kit files the length cap alone left out (records)
+    spare: Any = ()             # in an improvement round, what the vendor cap left out (rounds.py)
+    heard: Any = ()             # ...and every drum hit the ear gives the category, sure enough to pick or not
     lift_cap: bool = False      # a probe of one (_kit_file_too_long): the length cap is lifted
 
     def is_right(self, r) -> bool:
@@ -667,6 +669,12 @@ def _select_records(rows, cfg, emb_n, id2row, homes=None, support=None, category
     for d in g.kit_files or ():
         if d["id"] not in held:
             d["rider"] = True
+            rec.append(d)
+            held.add(d["id"])
+    spare = {d["id"] for d in g.spare}
+    for d in {d["id"]: d for d in (*g.spare, *g.heard)}.values():
+        if d["id"] not in held:
+            d["spare"] = d["id"] in spare           # (False: it's only there to be near, and can't come in)
             rec.append(d)
     if cfg.get("band_whole"):
         settle_bands(rec, cfg["band_whole"])
@@ -848,7 +856,7 @@ def _out_by_rating_or_reservation(g: _Gate, r) -> bool:
         _out_prev(r, "homed_elsewhere", _at)
         return True                      # you said it's filed right in another category
     # rated Misfiled here (itself or a sibling, by you or the detector): never back in
-    # this folder. An explicit 4 on the file itself wins over a sibling's verdict.
+    # this folder. A 4 on the file itself wins over a sibling's rating.
     if category and pins.get(r.path) != category \
             and category in misfiled.categories(r.path, file_hash=r.file_hash, dur=r.duration_s):
         stats["misfiled_out"] = stats.get("misfiled_out", 0) + 1
@@ -1421,8 +1429,11 @@ def _cap_pool(g: _Gate) -> None:
         stats["instr_capped"] = _before - len(rec)
         _b2 = len(rec)
         if not cfg.get("no_vendor_cap"):
-            rec = _gone(rec, _cap_vendor_share(rec, emb_n, VENDOR_MAX_SHARE, keep=floor),
-                        "vendor_capped", lambda d: d["vendor"])
+            all_, rec = rec, _gone(rec, _cap_vendor_share(rec, emb_n, VENDOR_MAX_SHARE, keep=floor),
+                                   "vendor_capped", lambda d: d["vendor"])
+            if _round_share():
+                took = {d["id"] for d in rec}
+                g.spare = [d for d in all_ if d["id"] not in took]
         stats["vendor_capped"] = _b2 - len(rec)
         _partners = {} if why is not None else None
         rec, pruned = _prune_near_dups(rec, emb_n, cfg.get("near_dup_cos", NEAR_DUP_COS), keep=floor,
