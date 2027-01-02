@@ -5,7 +5,6 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from fourier.packs.curate import rounds
 from test_settle import Kicks, change, folders
 
 
@@ -73,9 +72,8 @@ def test_a_kit_file_is_passed_over_on_both_sides(kicks, monkeypatch):
 def test_a_note_of_a_set_another_category_plays_stays_out(kicks, monkeypatch):
     first = kicks.build()
     _, came = change(first, kicks.round(first))
-    monkeypatch.setattr(rounds, "RETUNE_CATS", {"KICKS"})
-    monkeypatch.setattr(rounds, "_elsewhere", lambda b: (["a set"], np.zeros((1, 16))))
-    monkeypatch.setattr(rounds._id, "set_key", lambda p: "set" if p == "a set" or p in came else None)
+    lost = {p: ("TOMS" if p in came else "KICKS", "a note", "C2") for p in kicks.paths}
+    monkeypatch.setattr("fourier.packs.curate.parallel._cross_one_note", lambda results: {"KICKS": lost})
     _, others = change(first, kicks.round(first))
     assert others and not others & came
 

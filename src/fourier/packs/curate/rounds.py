@@ -16,14 +16,13 @@ from collections import Counter
 
 import numpy as np
 
-from .. import identity as _id
 from .. import why_log
-from ..curate_config import RETUNE_CATS, VENDOR_MAX_SHARE
+from ..curate_config import CATEGORIES, VENDOR_MAX_SHARE
 from ..limits import ROUND_MOST
 from .even import FOLDER_SEEN, VENDORS_MIN
 from .notes import _held, _retune_conflicts, _tie
 from .settle import _elsewhere, _lost_later, _repeats, tempo_fits
-from .sticky import _previous_folders, _round_share
+from .sticky import _previous, _previous_folders, _round_share
 
 # A swap is worth it when it adds more than half of what the category's middle pick adds. Over ten simulated rounds that made a
 # fifth fewer swaps than taking every gain and covered as much, and 9% of them, not 22%, threw out what an earlier round had
@@ -86,11 +85,9 @@ def improve(b) -> None:
     answered = len(b.prev_srcs) - sum(bool(rec[i].get("incumbent")) for i in at)
     room = min(len(b.prev_srcs) * _round_share() // 100, len(b.prev_srcs) * ROUND_MOST // 100 - answered)
     left_out = {s for reason, got in b.why.items() if reason not in (why_log.ADMITTED, "vendor_capped") for s in got}
-    # (nor a note of a set another category plays: two on one C, and that category's stays: parallel._cross_one_note)
-    elsewhere = _elsewhere(b)
-    played = {_id.set_key(p) for p in elsewhere[0]} - {None} if b.category in RETUNE_CATS else set()
-    new = np.array(sorted(i for i in home if i not in at and rec[i]["id"] not in left_out and not rec[i].get("unsure") and not _kit(rec[i])
-                          and not _disliked(rec[i]) and not (played and _id.set_key(rec[i]["path"]) in played)), dtype=int)
+    some = [i for i in home if i not in at and rec[i]["id"] not in left_out and not rec[i].get("unsure") and not _kit(rec[i]) and not _disliked(rec[i])]
+    taken = _taken_notes(b, [rec[i] for i in some])
+    new = np.array(sorted(i for i in some if rec[i]["path"] not in taken), dtype=int)
     if room <= 0 or not len(new):
         return
     near = Counter(os.path.dirname(r["path"]) for r in rec)
@@ -100,7 +97,7 @@ def improve(b) -> None:
     was = _previous_folders(b.category)
     folder = {i: was.get(rec[i]["path"], ("",))[0] for i in at if rec[i].get("incumbent") and not _liked(rec[i]) and not _kit(rec[i])}
     size = Counter(was.get(rec[i]["path"], ("",))[0] for i in at)
-    passed, why = set(), b.why.setdefault("round", {})
+    passed, elsewhere, why = set(), _elsewhere(b), b.why.setdefault("round", {})
     while len(why) < room and (found := _next(b, cover, at, folder, size, passed, elsewhere)):
         q, k = found
         i, j = int(new[q]), int(cover.seats[k])
@@ -148,6 +145,14 @@ def _next(b, cover, at, folder, size, passed, elsewhere):
             continue
         return q, k
     return None
+
+
+def _taken_notes(b, some) -> set:
+    """The files among these that would play a C another category's pick of their set plays already: that pick stays."""
+    from .parallel import _cross_one_note
+    mine = [dict(src=r["path"], retune=r.get("retune"), root_src=r.get("root_src"), root_midi=r.get("root_midi")) for r in some]
+    lost = _cross_one_note([(b.category, None, mine), *((c, None, _previous(c).get("entries")) for c in CATEGORIES if c != b.category)])
+    return {src for src, (category, *_note) in lost.get(b.category, {}).items() if category != b.category}
 
 
 def _disliked(r) -> bool:
