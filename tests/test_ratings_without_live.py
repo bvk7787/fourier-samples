@@ -7,7 +7,7 @@ from click.testing import CliRunner
 from fourier.cli import main
 from fourier.packs import answers as A
 from fourier.packs.ratings import agreed, drop_set, filed, find_rateable, keep_pins, load_store, misfiled_map, scorecard
-from helpers import empty_library, log_store, move_targets
+from helpers import empty_library, log_store, move_targets, teach
 
 LIB = "/lib/SampleLibrary/Northwind/Pack One"
 ENTRIES = {"KICKS": [("round", "Tone_Kick_01.wav", f"{LIB}/Tone Kick 01.wav"),
@@ -168,6 +168,15 @@ def test_a_hold_that_goes_with_an_answer_is_taken_back_alone(env):
     out = _cli("rate", "Tone Kick 01", "undo").output
     assert "Was: 4 in KICKS, held. Now: 4 in KICKS." in out and "Run it again to take back the 4." in out and keep_pins(store)
     assert "Now: nothing of yours." in _cli("rate", "Tone Kick 01", "undo").output
+
+
+def test_an_old_4_that_only_teaches_is_told_from_one_that_keeps(env):
+    kick = f"{LIB}/Tone Kick 01.wav"
+    teach([(kick, 4, "KICKS")])
+    A.add("pin", A.check()[-1]["on"], {"verdict": "keep", "category": "KICKS"})
+    A.catch_up()
+    assert "took back the Keep" in (out := _cli("rate", "Tone Kick 01", "undo").output)
+    assert "Was: 4 in KICKS. Now: 4 in KICKS (which only teaches)." in out
 
 
 @pytest.mark.parametrize("args", [("right", "--to", "CLAPS"), ("hold", "--to", "CLAPS"), ("3", "--to", "CLAPS"), ("undo", "--note", "x"), ("keep",), ("5",)])

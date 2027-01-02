@@ -665,7 +665,8 @@ def _rated(e) -> str:
     """A stored rating in words: "4 in KICKS", "moved from KICKS to CLAPS", "misfiled in KICKS"."""
     if e.get("target"):
         return f"moved from {e['category']} to {e['target']}"
-    return str(e.get("stars") or SCALE.get(e["verdict"], e["verdict"])) + (f" in {e['category']}" if e.get("category") else "")
+    return str(e.get("stars") or SCALE.get(e["verdict"], e["verdict"])) + (f" in {e['category']}" if e.get("category") else "") \
+        + (" (which only teaches)" if e.get("stars") in (4, 1) else "")         # (an older one: a 4 that isn't kept, a 1 that isn't left out)
 
 
 def standing(files) -> str:
