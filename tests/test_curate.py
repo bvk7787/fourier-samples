@@ -1,5 +1,4 @@
 """Unit tests for the taxonomy curation logic (fourier.packs.curate)."""
-import re
 from types import SimpleNamespace
 
 import numpy as np
@@ -13,6 +12,7 @@ from fourier.packs import naming
 from fourier.packs import rules
 from fourier.packs.curate_config import CATEGORIES
 from fourier.packs import manifests
+from helpers import packs
 
 
 @pytest.mark.usefixtures("umbrella_vendor")
@@ -22,25 +22,20 @@ def test_pack_of_umbrella_and_plain():
     assert rules.pack_of("Acme/Kit Pack 1 Acme/Kicks/Kick.wav", "x") == "Kit Pack 1"
     assert rules.pack_of("Vendor B/kick.wav", "x") == "Vendor B"
     assert rules.pack_of(None, "/lib/SampleLibrary/Acme/MPC60 Kit/Kick.wav") == "MPC60 Kit"
-    assert rules.is_nameable_vendor("Acme/909 Kit/Kick.wav", "x") is True
-    assert rules.is_nameable_vendor("Vendor B/Kick.wav", "x") is False
 
 
 def test_pack_of_without_umbrella_vendors():
-    # the code's defaults: no umbrella folder (no folder name is special), no vendor is nameable
+    # the code's default, an empty packs table: no folder name is special
     assert rules.pack_of("Acme/909 Kit/Kicks/Kick.wav", "x") == "Acme"
     assert rules.pack_of("Ableton/Kit Pack 1/Samples/Kick.wav", "x") == "Ableton"
-    assert rules.is_nameable_vendor("Acme/909 Kit/Kick.wav", "x") is False
 
 
 def test_instrument_roots_are_umbrellas_and_instrument_pools(monkeypatch):
-    """INSTRUMENT_ROOTS (a library overlay's): their packs sit one level down, and their files
+    """A folder of instruments (a library's packs table): their packs sit one level down, and their files
     are in the instrument categories' pools; empty, no folder is (the SQL is false)."""
-    import fourier.packs.curate_config as CC
     from fourier.packs.curate import fetch
     assert fetch._roots_sql() == "(1 = 0)" and fetch._roots_params() == {}
-    monkeypatch.setattr(CC, "INSTRUMENT_ROOTS", ("Collections",))
-    monkeypatch.setattr(fetch, "INSTRUMENT_ROOTS", ("Collections",))
+    packs(monkeypatch, {"folder": "Collections", "is": "instruments"})
     assert rules.pack_of("Collections/Grand Piano/Samples/C3.wav", "x") == "Grand Piano"
     assert fetch._roots_sql() == "(samples.rel_path LIKE :iroot0)"
     assert fetch._roots_params() == {"iroot0": "Collections/%"}
@@ -519,7 +514,7 @@ def test_near_duplicate_loops_at_different_tempos_both_stay():
 
 def test_a_favored_pack_is_favored_in_the_melodic_categories_only(monkeypatch):
     from fourier.packs.curate import gate
-    monkeypatch.setattr(gate, "FAVORED_SOURCES", re.compile("acme", re.I))
+    packs(monkeypatch, {"folder": "Acme", "is": "favored"})
     r = _row(id=1, filename="Qzv 881.wav", rel_path="Acme/Qzv/Qzv 881.wav", path="/l/Acme/Qzv/Qzv 881.wav")
     fav = {c: gate._mkrec(r, "Qzv", r.rel_path, c, None, {1: 0})["fav"] for c in ("SYNTH", "PADS", "PHRASES", "PIANO", "KICKS", "PERC", "DRUMLOOPS", "FX")}
     assert fav == dict(SYNTH=1, PADS=1, PHRASES=1, PIANO=1, KICKS=0, PERC=0, DRUMLOOPS=0, FX=0)

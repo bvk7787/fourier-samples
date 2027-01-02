@@ -76,7 +76,7 @@ def made(tmp_path, monkeypatch):
         _put(lib / n, n)
     config, overlay = tmp_path / "fourier.toml", tmp_path / "rules.yaml"
     _put(config, f'# mine\nlibrary = ["{lib}"]\noverlay = "rules.yaml"\n[output]\nmaster = "{master}"\n\n[advanced]   # rules\nSLOW_LOOP_SHARE = 0.1  # a note\n'
-                 'PACK_MOST = [\n  ["a", 9]]\n')
+                 'DRUM_MACHINES_EXTRA = [\n  ["a", 9]]\n')
     _put(overlay, "advanced:\n  CLASSIC_BREAK_RE: a\n")
     for k in ("FOURIER_LIBRARY", "FOURIER_LOCK_DIR"):
         monkeypatch.delenv(k, raising=False)
@@ -231,7 +231,7 @@ def test_accept_puts_every_part_in_place_and_undo_brings_every_byte_back(made):
     db.close()
     assert after["rules.yaml"][0] == (made / "edited.yaml").read_bytes()
     text = after["fourier.toml"][0].decode()
-    assert text.startswith("# mine\nlibrary") and "[advanced]   # rules\nCLASSIC_BREAK_RE = \"b\"\nSLOW_LOOP_SHARE = 0.3\nPACK_MOST = [\n" in text and "home-trials" not in text
+    assert text.startswith("# mine\nlibrary") and "[advanced]   # rules\nCLASSIC_BREAK_RE = \"b\"\nSLOW_LOOP_SHARE = 0.3\nDRUM_MACHINES_EXTRA = [\n" in text and "home-trials" not in text
     assert str(made / "home/builds/2.changes.csv") in after["M/CHANGELOG.md"][0].decode()
     assert before["home/answers/log.jsonl"] == _look(made)["home/answers/log.jsonl"]
     assert "is back" in _ok("trial", "undo") and _look(made) == before and not any((made / "home/accepts").iterdir())
@@ -630,8 +630,8 @@ def test_settings_that_cant_be_edited_in_place_stop_it(made, tmp_path, capsys):
     p = tmp_path / "c.toml"
     p.write_text("library = ['x']\n")
     assert A._edited(p, ["CLASSIC_BREAK_RE=a b"]) == "library = ['x']\n\n[advanced]\nCLASSIC_BREAK_RE = \"a b\"\n"
-    p.write_text('[advanced]\nPACK_MOST = [\n  ["a", 1],\n  ["b = c", 2]]\nX = 1\n')
-    assert A._edited(p, ["PACK_MOST=[]"]) == "[advanced]\nPACK_MOST = []\nX = 1\n"
+    p.write_text('[advanced]\nDRUM_MACHINES_EXTRA = [\n  ["a", 1],\n  ["b = c", 2]]\nX = 1\n')
+    assert A._edited(p, ["DRUM_MACHINES_EXTRA=[]"]) == "[advanced]\nDRUM_MACHINES_EXTRA = []\nX = 1\n"
     p.write_text("advanced = {CLASSIC_BREAK_RE = 'x'}\n")
     with pytest.raises(SystemExit):
         A._edited(p, ["CLASSIC_BREAK_RE=a"])

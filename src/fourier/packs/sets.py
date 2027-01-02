@@ -30,11 +30,8 @@ import numpy as np
 
 from ..digest import md5_file
 from ..metadata.names import KICK_WORD, tom_beside
-from ..settings import for_module as _for_module
-from . import manifests
+from . import manifests, packtable
 from .loopread import onsets as _onsets
-
-_setting = _for_module("sets")   # a setting: fourier/settings.py SETTABLE
 
 # a build always adds 00_KITS
 SLICE_STEP = 16            # slices per bar (16ths)
@@ -47,8 +44,6 @@ KIT_COUNT = 24             # kits kept: acoustic kits, then drum machines, then 
 # acoustic kits come first): every acoustic kit
 # pack that has the parts comes first (each gets its slots pinned into the build, see
 # curate.gate._kit_source_pins), then at most KIT_MACHINE_MAX drum machines, then pack kits.
-KIT_ACOUSTIC_PACKS = _setting("KIT_ACOUSTIC_PACKS", re.compile(r"(?!)", re.I),
-    "Acoustic drum-kit packs (a regex on the pack name), whose kits come first in 00_KITS.")
 KIT_ACOUSTIC_MAX = 10
 KIT_MACHINE_MAX = 10
 KIT_NAME_DROP = {"the", "sample", "samples", "pack", "kit", "kits", "by"}
@@ -164,6 +159,11 @@ def _write_kit_file(src, dst, role, gain=None):
     return g
 
 
+def acoustic_kit(pack) -> bool:
+    """Whether a pack (its two top folders) is one of recorded drum kits (packtable)."""
+    return packtable.is_a(f"{pack}/", "acoustic kit")
+
+
 def _role(cat, e):
     band = e.get("band")
     return {"KICKS": "kick", "SNARES": "snare", "CLAPS": "clap", "CYMBALS": "cymbal",
@@ -172,8 +172,9 @@ def _role(cat, e):
 
 
 def _slug(s):
-    from .curate_config import PACK_SUFFIX_RE
-    s = re.sub(r"\b(?:" + PACK_SUFFIX_RE.pattern + r")\b", "", s.lower(), flags=re.I)
+    s = s.lower()
+    for maker in packtable.folders("maker"):        # ("Deep Kit Acme" is "deep-kit")
+        s = re.sub(rf"\b{re.escape(maker.lower())}\b", "", s)
     return re.sub(r"[^a-z0-9]+", "-", s).strip("-")
 
 
@@ -305,7 +306,7 @@ def _program_hits(man):
             # (the program's pack: its hit may be a byte copy from another folder)
             r, pk = e.get("program_role"), program_pack(e.get("program") or "")
             if (r and e.get("program") and r == _role(cat, e)
-                    and KIT_ACOUSTIC_PACKS.search(pk)):
+                    and acoustic_kit(pk)):
                 by[(pk, e["program"])][r].append((cat, e))
     out: dict = {}
     for (pk, _prog), roles in sorted(by.items()):
@@ -357,7 +358,7 @@ def _kit_plan(man, root=None):
             pick += _spread_pick(slots[r], KIT_PER_ROLE.get(r, 1), quiet)
         kits.append((len(have), sum(len(v) for v in roles.values()), pack, mach, pick))
     kits.sort(key=lambda t: (-t[0], -t[1], t[2], t[3] or ""))
-    acoustic = [t for t in kits if not t[3] and KIT_ACOUSTIC_PACKS.search(t[2])][:KIT_ACOUSTIC_MAX]
+    acoustic = [t for t in kits if not t[3] and acoustic_kit(t[2])][:KIT_ACOUSTIC_MAX]
     machines, seen = [], set()
     for t in sorted(kits, key=lambda t: (-t[1], t[2])):   # each machine's biggest kit
         if t[3] and t[3] not in seen:

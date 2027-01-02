@@ -15,11 +15,12 @@ import numpy as np
 from sqlalchemy import select
 
 from ...db.models import Sample
-from ..curate_config import ORCH_PACKS, KEYBOARD_NAME_RE
+from .. import packtable
+from ..curate_config import KEYBOARD_NAME_RE
 from ...places import library_rel
 from .. import identity as _id   # what counts as the same sound (four tiers)
 from ..patches import one_version
-from ..rules import pack_of, acoustic_reserved, stab_named
+from ..rules import acoustic_reserved, stab_named
 
 from .prompts import load_index
 from .audio import TRIM_FLOOR_DB
@@ -636,7 +637,7 @@ def _named_home(src, cats):
     rel = library_rel(src or "")
     for c, ok in (("PIANO", bool(KEYBOARD_NAME_RE.search(fn))),
                   ("STABS", stab_named(fn)),
-                  ("ACOUSTIC", bool(ORCH_PACKS.search(pack_of(rel, src)) or acoustic_reserved(fn, (), rel)))):
+                  ("ACOUSTIC", packtable.is_a(rel, "orchestra", "struck") or acoustic_reserved(fn, (), rel))):
         if ok and c in cats:
             return c
     return None

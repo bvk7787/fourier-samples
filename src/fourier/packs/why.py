@@ -26,11 +26,11 @@ _RULES = {
     "mirror": ("a copy in a mirror folder (a pack reorganised into another folder): left out, the original "
                "counts", "homes"),
     "claimed": ("a file a category of your overlay claims (add_categories, `claims`): there", "homes + selection"),
-    "inst_pack": ("an instrument-routed pack (INST_ROUTED_PACKS): its instrument category only", "homes"),
+    "inst_pack": ("an instrument-routed pack (your packs table): its instrument category only", "homes"),
     "ir_preview": ("a reverb impulse response, a preset preview or a wavetable over WAVE_MAX_DUR "
                    "(for a wavetable synth): left out", "homes"),
     "phrase": ("a musical phrase (producer-marked, whole bars): PHRASES", "homes"),
-    "acoustic": ("an acoustic instrument by tag, name or orchestra folder (ORCH_PATH_RE): ACOUSTIC, "
+    "acoustic": ("an acoustic instrument by tag, name or orchestra folder (your packs table): ACOUSTIC, "
                  "unless a classifier agrees with a drum name or a drum-hit folder", "homes"),
     "organ": ("a named organ one-shot (not a stab): PIANO, unless a classifier agrees with a drum name or "
               "a drum-hit folder", "homes"),
@@ -55,13 +55,13 @@ _RULES = {
     "stab": ("named as a stab or chord, short: STABS", "homes"),
     "folder_named": ("in a folder that names one kind of sound (Bass, Chords, Vocals) and rules out the category "
                      "the votes give: the one it names", "homes"),
-    "never_in": ("your library's own rule keeps it out of X (NEVER_IN): its next-best category", "homes + selection"),
+    "never_in": ("your packs table or NEVER_IN keeps it out of X: its next-best category", "homes + selection"),
     "misfiled": ("rated Misfiled in X (or auto-detected): never X", "homes + selection"),
     "votes": ("Sononym and Live's tags (else path words) vote; most votes wins", "homes"),
     "clap": ("a tie in votes: the category whose CLAP anchor is closest", "homes"),
     "twin": ("a byte-identical copy: its twin's home (PHRASES if either is a phrase)", "homes"),
     "filed": ("you said it's filed right in X: X, whatever the rules say", "homes + selection"),
-    "pack_home": ("a pack with a fixed home (PACK_HOME, set by a library overlay): out of every other "
+    "pack_home": ("a pack with a fixed home (`in` in your packs table): out of every other "
                   "category", "selection"),
     "scope": ("PIANO, ACOUSTIC, WAVES and a CLAP-gated category take files by their own rules (instrument, "
               "waves, gate), not by home", "selection"),
@@ -206,7 +206,7 @@ def _said(rule, detail, name_of=str) -> str:
             "fx_folder": "an FX folder's sound the classifier hears as FX only",
             "keys": "keys (by name or CLAP's piano anchor)", "keys_named": "keys-named",
             "stabs_named": "not named as a stab", "misfiled": "rated Misfiled (or detected) in",
-            "never_in": "your library's own rule (NEVER_IN) bars"}
+            "never_in": "your packs table or NEVER_IN bars"}
     if rule in ("noise", "misfiled", "never_in"):
         return f"{took[rule]} {_cats(detail)}: kept out of it"
     if rule in took:

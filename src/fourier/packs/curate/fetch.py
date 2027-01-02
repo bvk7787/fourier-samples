@@ -14,12 +14,12 @@ from sqlalchemy import func, select, text
 
 from ...db.models import Sample
 from ..curate_config import (
-    INSTRUMENT_ROOTS, WAVE_MAX_DUR, WAVE_MIN_SAMPLES, PHRASE_LOOP_DIR_RE, MIRROR_ROOT_RE,
+    WAVE_MAX_DUR, WAVE_MIN_SAMPLES, PHRASE_LOOP_DIR_RE,
     NAME_OVERRIDES, NAME_OVERRIDE_SKIP)
 from ...places import library_rel
 from ...metadata.providers import live   # Live's tags are in use, or NAME_TAGS stand in
 from ...metadata.rows import CANDIDATE_FIELDS, fetch, like_any, sample_select
-from .. import state
+from .. import packtable, state
 from ..rules import as_list, labels_for, is_wave
 
 from ...metadata.names import _note_hits
@@ -67,7 +67,7 @@ def _not_missing(session, q):
 
 
 def _mirror_dups(session):
-    """Paths under a mirror folder (MIRROR_ROOT_RE: a top-level folder of copies) whose bytes also
+    """Paths under a mirror folder (packtable: one of copies) whose bytes also
     live outside the mirrors: copies, left out of curation. Cached per session."""
     if session is None:
         return set()
@@ -78,7 +78,7 @@ def _mirror_dups(session):
         mir, outside = [], set()
         for rel, pth, h in rows:
             rel = rel or library_rel(pth or "")
-            if MIRROR_ROOT_RE.search(rel):
+            if packtable.is_a(rel, "copies"):
                 mir.append((pth, h))
             else:
                 outside.add(h)
@@ -89,14 +89,14 @@ def _mirror_dups(session):
 
 def _roots_sql() -> str:
     """SQL: the sample sits under one of the instrument collections' top folders
-    (INSTRUMENT_ROOTS); false when there are none."""
-    if not INSTRUMENT_ROOTS:
+    (packtable); false when there are none."""
+    if not _roots_params():
         return "(1 = 0)"
-    return "(" + " OR ".join(f"samples.rel_path LIKE :iroot{i}" for i in range(len(INSTRUMENT_ROOTS))) + ")"
+    return "(" + " OR ".join(f"samples.rel_path LIKE :iroot{i}" for i in range(len(_roots_params()))) + ")"
 
 
 def _roots_params() -> dict:
-    return {f"iroot{i}": f"{root}/%" for i, root in enumerate(INSTRUMENT_ROOTS)}
+    return {f"iroot{i}": f"{root}/%" for i, root in enumerate(packtable.folders("instruments"))}
 
 
 def _row_select(session=None):
@@ -286,10 +286,10 @@ def _fetch_rows_raw(session, cfg, category=None):
                         "brass", "woodwind", "kazoo", "pan pipe", "panpipe"]
                 tc += " OR " + " OR ".join(f"lower(samples.filename) LIKE :n{i}" for i in range(len(subs)))
                 ap.update({f"n{i}": f"%{w}%" for i, w in enumerate(subs)})
-            # (and the orchestra folders, ORCH_ROOTS, reserved for ACOUSTIC by path)
-            from ..curate_config import ORCH_ROOTS
-            ap.update({f"orch{i}": f"{p}%" for i, p in enumerate(ORCH_ROOTS)})
-            orch = "".join(f"OR samples.rel_path LIKE :orch{i} " for i in range(len(ORCH_ROOTS)))
+            # (and the orchestra folders, reserved for ACOUSTIC by path)
+            roots = packtable.folders("strings", "brass", "woodwinds")
+            ap.update({f"orch{i}": f"{p}/%" for i, p in enumerate(roots)})
+            orch = "".join(f"OR samples.rel_path LIKE :orch{i} " for i in range(len(roots)))
             q = q.where(text("(" + _roots_sql() + " " + orch + "OR " + tc + ")").bindparams(
                 **_roots_params(), **ap))
         else:

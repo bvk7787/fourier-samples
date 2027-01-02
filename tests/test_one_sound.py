@@ -12,6 +12,7 @@ from fourier.packs.curate import copies, homes, listen
 from .test_curate import _row  # noqa: F401  (the fixtures' module)
 from .test_why import _row as why_row
 from .test_why import route_one
+from helpers import packs
 
 
 def of(*names, folder="Acme/Qzv", **k):
@@ -45,7 +46,7 @@ def test_identity_and_patches_share_one_velocity():
 def test_a_library_says_what_a_packs_numbers_are(monkeypatch):
     names = [f"Zorbl {i:02}" for i in range(1, 31)]
     assert len({p for p, _ in of(*names, runs=True)}) == 1                  # a long run: one source
-    monkeypatch.setattr(patches, "_NAMING", [(re.compile(rx, re.I), k) for rx, k in (("Vqx/Each", "each"), ("Vqx/One", "one"), ("Vqx/Chords", "chords"))])
+    packs(monkeypatch, *({"folder": f"Vqx/{k.title()}", "names": k} for k in ("each", "one", "chords")))
     assert len({p for p, _ in of(*names, folder="Vqx/Each", runs=True)}) == 30
     assert {p for p, _ in of("Zorbl 01", "Zorbl 16", "Zorbl V2 03", folder="Vqx/One")} == {"Vqx/One :: zorbl", "Vqx/One :: zorbl v2"}
     a, b, c, d = (p for p, _ in of("qzv_zorbl_Gmin_t1", "qzv_zorbl_Abdim17_t1", "qzv_zorbl_Bmin", "qzv_plim_Gmin", folder="Vqx/Chords"))
@@ -112,17 +113,9 @@ def test_a_library_says_a_packs_versions_are_one_hit(monkeypatch):
     srcs = [f"/lib/SampleLibrary/Vqx/Zorbl {p}/Plim 87{s}.wav" for p in ("Pure", "Purist") for s in ("", " Dirty")]
     far = np.eye(4, dtype="float32")                                        # the processing moved each a long way
     assert copies._copies_within(srcs, far) == []
-    monkeypatch.setattr(patches, "_NAMING", [(re.compile("^Vqx/Zorbl Purist/", re.I), "versions")])
+    packs(monkeypatch, {"folder": "Vqx/Zorbl Purist", "names": "versions"})
     assert copies._copies_within(srcs, far) == [(2, 3)]
     assert patches._ruled("Vqx/Zorbl Purist/Plim 87.wav") is None           # (its numbers are read as ever)
-
-
-@pytest.mark.parametrize("value, says", [([["zorbl(", "one"]], "bad regex"), ([["zorbl", "two"]], "one of one, each, chords, versions"), (["zorbl"], "expected [a regex")])
-def test_a_patch_naming_that_cant_work_stops_at_the_config(value, says):
-    from fourier import settings
-    with pytest.raises(settings.ConfigError, match=re.escape(says)):
-        settings._coerce("curate_config.PATCH_NAMING", value, [])
-    assert settings._coerce("curate_config.PATCH_NAMING", [["zorbl", "one"]], []) == [["zorbl", "one"]]
 
 
 # --- what a review of this found ----------------------------------------------------------------------
@@ -151,7 +144,7 @@ def test_a_dynamics_word_that_starts_a_name_is_the_names():
 
 
 def test_one_and_each_and_versions_hold_for_every_name(monkeypatch):
-    monkeypatch.setattr(patches, "_NAMING", [(re.compile(rx, re.I), k) for rx, k in (("Vqx/One", "one"), ("Vqx/Each", "each"), ("Dirty", "versions"))])
+    packs(monkeypatch, {"folder": "Vqx/One", "names": "one"}, {"folder": "Vqx/Each", "names": "each"}, {"folder": "Vqx/Zorbl", "word": "Dirty", "names": "versions"})
     for names in (("Zorbl C3", "Zorbl C4", "Zorbl D3"), ("Zorbl C3 01", "Zorbl D3 02")):
         assert {p for p, _ in of(*names, folder="Vqx/One")} == {"Vqx/One :: zorbl"}
     assert patches.keyed("Vqx/One/Zorbl 01.wav", (None, None)) and not patches.keyed("Vqx/Plim/Zorbl 01.wav", (None, None))

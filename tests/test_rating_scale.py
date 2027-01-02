@@ -111,8 +111,7 @@ def _capped(kind, recs, emb):
     if kind == "group":
         got = gate._cap_group_spread(recs, emb, lambda d: "g" if d["id"] < 40 else None, 12)
     elif kind == "pack":
-        import re
-        got = gate._cap_instrument_packs(recs, emb, re.compile("Orch"), 12)
+        got = gate._cap_instrument_packs(recs, emb, 12)
     elif kind == "vendor":
         got = gate._cap_vendor_share(recs, emb, 0.4)
     elif kind == "near-dup":

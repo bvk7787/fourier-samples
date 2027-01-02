@@ -9,8 +9,9 @@ import re
 
 from ..metadata.names import _NOTE_TOKEN, shape_scope
 from ..places import library_rel
+from . import packtable
 from .curate_config import (
-    ACOUSTIC_ABLETON_TAGS, ACOUSTIC_MALLET_PACKS, ACOUSTIC_BAND_TAGS, ACOUSTIC_NAME_RE, CLASSIC_BREAK_PATH_RE,
+    ACOUSTIC_ABLETON_TAGS, ACOUSTIC_BAND_TAGS, ACOUSTIC_NAME_RE,
     CLASSIC_BREAK_RE, CYMBAL_CRASH_RE, CYMBAL_RIDE_RE, DRUM_ABBR_NOT_FOLDER_RE, DRUM_NAME_RULES,
     DRUM_NAME_TONAL_RE, DRUMLOOP_BASS_NAME_RE, DRUMLOOP_KEY_NAME_RE, DRUMLOOP_MUSIC_DIR_RE, FX_AB_BANDS,
     FX_FOLDER_NOT, FX_FOLDER_RE,
@@ -19,8 +20,8 @@ from .curate_config import (
     HAT_OPEN_MIN_S, HAT_OPEN_RE, IR_PATH_RE, KEYBOARD_NAME_RE, KEYS_CHORD_HOME,
     KEYS_CHORD_MAX_DUR, KEYS_CHORD_NAME_RE, KEYS_CLAP_MARGIN, KEYS_EXCLUDE,
     KEYS_MIN_HARMONICITY, KEYS_PHRASE_NAME_RE, LOOP_FULL_RE, LOOP_KIT_TAGS, LOOP_TOPS_RE,
-    LOOP_STYLES, MALLET_INSTRUMENTS, MALLET_NAME_RE, NEVER_IN, ORCH_PACKS, ORCH_PATH_INSTRUMENT_RE,
-    ORCH_PATH_RE, ORGAN_NAME_RE, PERC_SOURCE_NOT_RE, PERC_SOURCE_RE, PHRASES_CATEGORY,
+    MALLET_INSTRUMENTS, MALLET_NAME_RE, NEVER_IN, ORCH_PATH_INSTRUMENT_RE,
+    ORGAN_NAME_RE, PERC_SOURCE_NOT_RE, PERC_SOURCE_RE, PHRASES_CATEGORY,
     PLUCKED_NAME_RE, PREVIEW_PATH_RE, SCRATCH_NAME_EXCLUDE, SCRATCH_NAME_RE,
     STAB_CHORD_NAME_RE, STAB_MOVE_EXCLUDE, STAB_NAME_EXCLUDE, STAB_NAME_RE, STRING_NAME_RE, KEYBOARD_BANDS,
     WAVE_KIT_CYCLE_MAX_S, WAVE_MAX_DUR, WAVE_NOT_PATH_RE, WAVE_PATH_RE, WAVE_SINGLE_MAX_SAMPLES,
@@ -37,31 +38,21 @@ def renamed_category(category, path, pins):
     """Where a rating in a retired category now points. MALLETS was folded into ACOUSTIC
     (acoustic tuned percussion) and SYNTH (synth mallets): a 4 (pins) on a synth or
     drum-machine pack's patch (an FM "Marimba") follows it to SYNTH."""
-    from .curate_config import ORCH_PACK_EXCLUDE, RENAMED_CATEGORIES
+    from .curate_config import RENAMED_CATEGORIES
     new = RENAMED_CATEGORIES[category]
-    if category in ("MALLETS", "BELLS") and pins:
-        pack = pack_of(None, path or "")
-        if ORCH_PACK_EXCLUDE.search(pack if pack != "?" else ""):
-            return "SYNTH"
+    if category in ("MALLETS", "BELLS") and pins and packtable.is_a(library_rel(path or ""), "synth"):
+        return "SYNTH"
     return new
 
 
 def pack_of(rel_path: str | None, path: str) -> str:
-    """The pack a file came from: its first folder, or its second under an umbrella folder
-    (UMBRELLA_VENDORS, INSTRUMENT_ROOTS), minus the vendor's suffix (PACK_SUFFIX_RE)."""
-    from .curate_config import INSTRUMENT_ROOTS, PACK_SUFFIX_RE, UMBRELLA_VENDORS
+    """The pack a file came from: its first folder, or its second under a maker's folder (packtable), less the
+    maker's own name ("Deep Kit Acme" under "Acme" is "Deep Kit")."""
     rel = rel_path or library_rel(path)
-    segs = [s for s in rel.split("/") if s]
-    umbrella = segs and (segs[0] in INSTRUMENT_ROOTS or segs[0] in UMBRELLA_VENDORS) and len(segs) > 1
-    src = segs[1] if umbrella else (segs[0] if segs else "?")
-    return re.sub(r"\s+(?:" + PACK_SUFFIX_RE.pattern + r")\b", "", src, flags=re.I).strip()
-
-
-def is_nameable_vendor(rel_path: str | None, path: str) -> bool:
-    """A file from an umbrella vendor whose packs may lead a folder name (NAMEABLE_VENDORS)."""
-    from .curate_config import NAMEABLE_VENDORS
-    rel = rel_path or library_rel(path)
-    return rel.split("/", 1)[0] in NAMEABLE_VENDORS
+    top, *rest = [s for s in rel.split("/") if s] or ["?"]
+    if not rest or not packtable.is_a(top + "/", "maker", "instruments"):
+        return top
+    return re.sub(rf"\s+{re.escape(top)}\b", "", rest[0], flags=re.I).strip() if packtable.is_a(top + "/", "maker") else rest[0].strip()
 
 
 def as_list(v):
@@ -292,24 +283,24 @@ def mallet_label(name, ab_tags=()):
     return None
 
 
-def acoustic_tagged(ab_tags, name, pack, tags=None):
+def acoustic_tagged(ab_tags, name, rel, tags=None):
     """Ableton places the file with an acoustic instrument: a specific tag (Cello, Harp,
     Acoustic Guitar, ...) or a catch-all one (Misc Plucked, ...) backed by the name or pack."""
     tags = ACOUSTIC_ABLETON_TAGS if tags is None else tags
     hit = [t for t in ab_tags or () if t in tags]
     if any(t not in GENERIC_ACOUSTIC_TAGS for t in hit):
         return True
-    return bool(hit) and bool(ACOUSTIC_NAME_RE.search(name or "") or ORCH_PACKS.search(pack or ""))
+    return bool(hit) and bool(ACOUSTIC_NAME_RE.search(name or "") or packtable.is_a(rel, "orchestra", "struck"))
 
 
 def loop_band(filename, ab_tags, rel=None):
-    """A LOOP_STYLES name for a style's own loops, 'classic' for the classic breaks (CLASSIC_BREAK_*), 'tops' for hat / percussion loops
+    """A style's name for a pack of its loops (packtable), 'classic' for the classic breaks (CLASSIC_BREAK_RE, or their pack), 'tops' for hat / percussion loops
     (layer them over a break), else 'full'."""
     stem = os.path.splitext(filename or "")[0]
-    for style, rx in LOOP_STYLES.items():
-        if rel and re.search(rx, rel, re.I) and not (LOOP_TOPS_RE.search(stem) and not LOOP_FULL_RE.search(stem)):
-            return style                    # (one named for its hats or percussion is a top all the same)
-    if CLASSIC_BREAK_RE.search(stem) or (rel and CLASSIC_BREAK_PATH_RE.search(os.path.dirname(rel))):
+    style = packtable.says(rel, "style")
+    if style and not (LOOP_TOPS_RE.search(stem) and not LOOP_FULL_RE.search(stem)):
+        return style                        # (one named for its hats or percussion is a top all the same)
+    if CLASSIC_BREAK_RE.search(stem) or packtable.is_a(rel, "classic breaks"):
         return "classic"
     if LOOP_TOPS_RE.search(stem) and not LOOP_FULL_RE.search(stem):
         return "tops"
@@ -327,7 +318,7 @@ def loop_band(filename, ab_tags, rel=None):
 def acoustic_band(filename, ab_tags=(), pack=None, rel=None):
     """ACOUSTIC's band: 'mallet' (tuned percussion, timpani, gong), 'plucked', 'wind'
     (woodwind, brass, reeds) or 'string' (bowed and orchestral strings). The name
-    decides first, then an orchestra instrument folder (ORCH_PATH_RE), then Ableton's
+    decides first, then an orchestra's instrument folder (orch_path), then Ableton's
     instrument tag, then the pack."""
     stem = os.path.splitext(filename or "")[0]
     tags = set(ab_tags or ())
@@ -345,7 +336,7 @@ def acoustic_band(filename, ab_tags=(), pack=None, rel=None):
     for band in ("mallet", "plucked", "wind", "string"):
         if tags & ACOUSTIC_BAND_TAGS[band]:
             return band
-    if ACOUSTIC_MALLET_PACKS.search(pack or ""):
+    if packtable.is_a(rel, "struck"):
         return "mallet"
     pk = (pack or "").lower()
     if "brass" in pk or "woodwind" in pk:
@@ -395,26 +386,29 @@ def is_wind_named(name, ab_tags=()):
 
 
 def perc_sourced(rel_path, name):
-    """A file from a drum / percussion folder or an acoustic-percussion pack (PERC_SOURCE_RE)
+    """A file from a drum / percussion folder or an acoustic-percussion pack (PERC_SOURCE_RE, packtable)
     whose name doesn't say synth: a SYNTH candidate so sourced is PERC's."""
-    rel = "/" + library_rel(rel_path or "")
-    return bool(PERC_SOURCE_RE.search(rel)) and not PERC_SOURCE_NOT_RE.search(os.path.basename(name or ""))
+    rel = library_rel(rel_path or "")
+    return (bool(PERC_SOURCE_RE.search("/" + rel)) or packtable.is_a(rel, "percussion")) and not PERC_SOURCE_NOT_RE.search(os.path.basename(name or ""))
 
 
 def orch_path(rel_path):
-    """(section, instrument) for a file under an orchestra library's Strings / Brass /
-    Woodwinds folders (ORCH_PATH_RE), e.g. ("brass", "trombone"); None elsewhere."""
-    m = ORCH_PATH_RE.search("/" + library_rel(rel_path or ""))
-    if not m:
-        return None
-    inst = ORCH_PATH_INSTRUMENT_RE.search(m.group(2))
-    return m.group(1).lower(), (inst.group(0).lower() if inst else None)
+    """(section, instrument) for a file under a folder the packs table calls an orchestra's strings, brass or
+    woodwinds, in its instrument's own folder there, e.g. ("brass", "trombone"); None elsewhere."""
+    rel = library_rel(rel_path or "")
+    for row in packtable.rows(rel):
+        section = next((s for s in ("strings", "brass", "woodwinds") if s in packtable.listed(row.get("is"))), None)
+        instrument, _, name = rel[len(row["folder"].strip("/ ")) + 1:].partition("/")
+        if section and name:
+            inst = ORCH_PATH_INSTRUMENT_RE.search(instrument)
+            return section, inst.group(0).lower() if inst else None
+    return None
 
 
 def acoustic_reserved(name, ab_tags=(), rel_path=None):
     """A one-shot that is ACOUSTIC's whatever else votes for it: a named plucked string or
     tuned percussion (is_acoustic_named), a named wind / brass instrument, or an
-    orchestral instrument by folder (ORCH_PATH_RE)."""
+    orchestral instrument by folder (orch_path)."""
     return (is_acoustic_named(name, ab_tags) or is_wind_named(name, ab_tags)
             or orch_path(rel_path) is not None)
 
@@ -520,7 +514,7 @@ def drum_name_wins(name, canon, ab_tags, rel=None):
     it with a drum (a DRUM_NAME_RULES category, by its canonical labels or Live's tags) and
     not with VOX, else None. Such a file is the drum rule's, ahead of the acoustic and organ
     reservations (a "Bell Kick 3", a "Brass Rim 2", an organ maker's drum machine "Snare"),
-    except in an orchestra library's section folders (ORCH_PATH_RE)."""
+    except in an orchestra library's section folders (orch_path)."""
     dn = drum_named_in(name, rel, canon, ab_tags)
     if not dn or orch_path(rel) is not None:
         return None
@@ -539,7 +533,7 @@ def drum_folder_wins(name, canon, ab_tags, rel=None):
     (drum_name_wins' case) nor an instrument (ACOUSTIC_NAME_RE, keys, organ), and not with
     VOX: a numbered "017" in a "Drum Hits" folder is a drum, whatever Live's "Timpani" says,
     ahead of the acoustic and organ reservations. None elsewhere, and in an orchestra
-    library's section folders (ORCH_PATH_RE)."""
+    library's section folders (orch_path)."""
     from .curate_config import ABLETON_TAGS_BY_CATEGORY, CATEGORIES, DRUM_HITS_FOLDER_RE
     folder = re.sub(r"[_-]+", " ", shape_scope(rel or "")[1]).strip()
     if not folder or not DRUM_HITS_FOLDER_RE.search(folder) or orch_path(rel) is not None:
@@ -739,19 +733,17 @@ def is_preview(rel_path, path=None):
 
 
 def never_here(category, rel, ab_tags=()):
-    """Whether NEVER_IN, a library's own rule, keeps a file out of this category: its regex reads
-    the library path, then Live's tags in brackets ("Acme/Horns/Qzv 01.wav [Brass Ensemble]"). A regex
-    under "*" is every category's."""
-    said = f"{rel} [{', '.join(ab_tags or ())}]"
-    return any(re.search(rx, said, re.I) for rx in (NEVER_IN.get(category), NEVER_IN.get("*")) if rx)
+    """Whether the packs table keeps a file's folder out of this category, or NEVER_IN its words: a regex that
+    reads the library path, then Live's tags in brackets ("Acme/Horns/Qzv 01.wav [Brass Ensemble]")."""
+    return category in barred_from(rel, ab_tags)
 
 
 def barred_from(rel, ab_tags=()) -> set:
-    """Every category NEVER_IN keeps a file out of."""
+    """Every category the packs table or NEVER_IN keeps a file out of."""
     from .curate_config import CATEGORIES
-    if "*" in NEVER_IN and never_here("*", rel, ab_tags):
-        return set(CATEGORIES)
-    return {c for c in NEVER_IN if never_here(c, rel, ab_tags)}
+    said = f"{rel} [{', '.join(ab_tags or ())}]"
+    out = packtable.never(rel) | {c for c, rx in NEVER_IN.items() if re.search(rx, said, re.I)}
+    return set(CATEGORIES) if out & {"all", "*"} else out
 
 
 def longest(category) -> float:

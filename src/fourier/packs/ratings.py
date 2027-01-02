@@ -577,14 +577,13 @@ def _put_sidecar(path, data: bytes):
 
 
 def _without_mirror_twins(m):
-    """Drop a rating on a mirror-folder copy (a top-level folder of copies, curate_config
-    MIRROR_ROOT_RE) when the same file name is rated outside the mirrors: the copy isn't
+    """Drop a rating on a mirror-folder copy (packtable, "copies") when the same file name is rated outside the mirrors: the copy isn't
     curated, the original carries the rating."""
-    from .curate_config import MIRROR_ROOT_RE
+    from . import packtable
     from ..places import library_rel as rel
-    outside = {os.path.basename(k).lower() for k in m if not MIRROR_ROOT_RE.search(rel(k))}
+    outside = {os.path.basename(k).lower() for k in m if not packtable.is_a(rel(k), "copies")}
     return {k: v for k, v in m.items()
-            if not (MIRROR_ROOT_RE.search(rel(k)) and os.path.basename(k).lower() in outside)}
+            if not (packtable.is_a(rel(k), "copies") and os.path.basename(k).lower() in outside)}
 
 
 def pinned(store_path=None, picked=None):

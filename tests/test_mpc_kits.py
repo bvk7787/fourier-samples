@@ -22,6 +22,7 @@ from fourier.packs.curate import gate
 from fourier.packs.curate_config import CATEGORIES
 
 from .test_squid_device import _master, _write
+from helpers import packs
 
 SR = 44100
 
@@ -173,7 +174,7 @@ def _rows(paths):
 
 @pytest.fixture
 def acoustic(monkeypatch):
-    monkeypatch.setattr(S, "KIT_ACOUSTIC_PACKS", re.compile(r"^Acme/(?:Zorbl|Plain) Kit"))
+    packs(monkeypatch, *({"folder": f"Acme/{p} Kit", "is": "acoustic kit"} for p in ("Zorbl", "Plain")))
 
 
 @pytest.mark.usefixtures("acoustic")

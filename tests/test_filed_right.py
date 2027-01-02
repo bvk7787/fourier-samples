@@ -14,6 +14,7 @@ from fourier.packs.curate import homes, prompts, sticky
 from test_answers import h  # noqa: F401  (a fixture)
 from test_same_sound import _log, lib  # noqa: F401  (a fixture)
 from test_why import _row, route_one
+from helpers import packs
 
 LEAD = "/lib/SampleLibrary/Acme/Zorbl FM/Qzv 04.wav"
 
@@ -125,7 +126,7 @@ KIND = {
     "a phrase elsewhere": ("SUB", "Acme/Bass Loops/Loop_124_C_Qzv.wav", LOOP | dict(ableton_tags=None, duration_s=3.871), {}, {}, None),
     "a loop": ("SNARES", "Acme/Zorbl/Qzv 1.wav", dict(ableton_tags='["Drum Loop"]', duration_s=1.0), {}, {}, "loop_gated"),
     "no drum loop": ("DRUMLOOPS", "Acme/Zorbl/Qzv 1.wav", LOOP | dict(ableton_tags='["Lead"]', harmonicity=0.2), {}, {}, "nondrum_gated"),
-    "the pack's home": ("PADS", "Acme/Zorbl/Qzv 1.wav", {}, {}, {"gate.PACK_HOME": {"Acme": "SUB"}}, "pack_homed"),
+    "the pack's home": ("PADS", "Acme/Zorbl/Qzv 1.wav", {}, {}, {"packs": {"folder": "Acme", "in": "SUB"}}, "pack_homed"),
     "a wave": ("SYNTH", "Acme/Wavetables/Qzv 1.wav", dict(duration_s=0.02), {}, {}, "wave_out"),
     "a wave named for it": ("ACOUSTIC", "Acme/Wavetables/Kalimba 1.wav", dict(duration_s=0.02), {}, {}, "wave_out"),
     "too tonal": ("DRUMLOOPS", "Acme/Zorbl/Qzv 1.wav", LOOP | dict(harmonicity=0.9), {"phrases": ["yes"], "anti": ["no"]}, {}, "too_harmonic"),
@@ -138,7 +139,7 @@ KIND = {
     "another instrument": ("ACOUSTIC", "Acme/Zorbl/Qzv 1.wav", dict(onset_rate_hz=0.2), {}, {}, None),
     "no keyboard": ("PIANO", "Acme/Zorbl/Qzv 1.wav", dict(onset_rate_hz=0.2, chroma_concentration=3.0), {}, {}, None),
     "a wind, not keys": ("PIANO", "Acme/Zorbl/Flute C3.wav", dict(onset_rate_hz=0.2, chroma_concentration=3.0), {}, {}, None),
-    "an instrument pack": ("PADS", "Acme/Zorbl/Qzv 1.wav", {}, {}, {"gate.INST_ROUTED_PACKS": re.compile("Acme")}, None),
+    "an instrument pack": ("PADS", "Acme/Zorbl/Qzv 1.wav", {}, {}, {"packs": {"folder": "Acme", "is": "piano"}}, None),
     "what it excludes": ("PADS", "Acme/Zorbl/Qzv 1.wav", {}, {"exclude_phrases": ["yes"], "exclude_anti": ["no"]}, {}, "excluded"),
     "CLAP": ("PADS", "Acme/Zorbl/Qzv 1.wav", {}, {"phrases": ["no"], "anti": ["yes"]}, {}, "gated_out"),
 }
@@ -151,9 +152,10 @@ def test_no_check_of_what_kind_it_is_keeps_it_out_of_its_own_category(monkeypatc
     from tests.regressions import test_curate_regressions as sel
     category, rel, columns, settings, library, reason = KIND[name]
     monkeypatch.setattr(prompts, "embed_text", lambda t: np.eye(8, dtype="float32")[1 if "no" in t.split() else 0])
-    for where, value in library.items():
-        module, attr = where.split(".")
-        monkeypatch.setattr({"rules": rules, "gate": gate}[module], attr, value)
+    if "packs" in library:
+        packs(monkeypatch, library["packs"])
+    else:
+        monkeypatch.setattr(rules, "NEVER_IN", library.get("rules.NEVER_IN", {}))
     r = sel._row(1, "Acme", "x.wav")
     vars(r).update({"rel_path": rel, "path": f"/lib/SampleLibrary/{rel}", "filename": rel.rpartition("/")[2], "categories": None, **columns})
     cfg, emb = {**CATEGORIES[category], **settings}, np.eye(8, dtype="float32")[:1]

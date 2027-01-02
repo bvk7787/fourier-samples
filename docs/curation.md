@@ -104,9 +104,9 @@ earlier ones changed its candidates (`_routes.json` beside the why log), and `fo
 2. **pin**: rated 4 in a category, or Misfiled for it, goes there whatever follows.
 3. **override**: a `NAME_OVERRIDES` word (kalimba, cowbell) sends a file to its category.
 4. **not_analyzed**: no CLAP embedding yet, so no home until it's analyzed.
-5. **mirror**: a copy in a mirror folder (`MIRROR_ROOT_RE`) is left out; the original counts.
+5. **mirror**: a copy in a folder your packs table calls copies is left out; the original counts.
 6. **claimed**: a file a category of your overlay claims (section 4, "Adding a category") goes there.
-7. **inst_pack**: an instrument-routed pack (`INST_ROUTED_PACKS`) goes to its instrument category.
+7. **inst_pack**: a pack of a piano or an orchestra (your packs table) goes to its instrument category.
 8. **ir_preview**: impulse responses, previews and long wavetables are left out.
 9. **phrase**: a producer-marked musical phrase in whole bars goes to PHRASES.
 10. **acoustic**: an acoustic instrument by tag, name or orchestra folder goes to ACOUSTIC,
@@ -140,8 +140,7 @@ earlier ones changed its candidates (`_routes.json` beside the why log), and `fo
 32. **clap**: a tie in votes goes to the category whose CLAP anchor is closest.
 33. **twin**: byte-identical copies share one home (PHRASES if either is a phrase).
 34. **filed**: a sound you said is filed right stays in that category, whatever the rules above say.
-35. **pack_home**: a pack sent to one category (`PACK_HOME`) is out
-    of every other.
+35. **pack_home**: a pack your packs table puts `in` one category is out of every other.
 36. **scope**: PIANO, ACOUSTIC and WAVES (and a CLAP-gated category) take files by their own
     rules (3.2), whatever their home.
 
@@ -232,13 +231,12 @@ previous build's picks that hold their places stay, so `FOURIER_REPICK` is what 
 them already. A category with few other hits can end up under its budget. `NEAR_COPY_MACHINES_EXTRA` names more
 machines, or your packs' other names for the ones the code knows.
 
-`PACK_MOST`, a library rule, sets the most files a pack may give, all categories together:
-`[[^Acme/Zorbl/, 150]]`. Each category's share of that goes by its budget, the surest hits first. Set some yourself where a pack has
-nothing for one and plenty for another: `[[^Acme/Zorbl/, 150, {DRUMLOOPS: 0, SNARES: 30}]]`, and the rest share
+`most`, in your packs table, sets the most files a pack may give, all categories together. Each category's share of that goes by its budget, the surest hits first. Set some yourself where a pack has
+nothing for one and plenty for another (`of: {DRUMLOOPS: 0, SNARES: 30}`), and the rest share
 what's left. 4s always stay, and take the pack's places first. Files an MPC program adds on top don't count. It's for a big
 pack you haven't rated yet.
 
-`DRIVEN_RE`, a library rule, names packs whose clipping is their sound, like 8-bit samples. It never counts against them.
+A pack your table calls `driven` has clipping for its sound, like 8-bit samples. It never counts against it.
 
 **Melodic sounds**: good ones differ from each other, so nothing ranks them by how typical they sound.
 
@@ -256,8 +254,8 @@ pack you haven't rated yet.
   nearest the middle (C1 in SUB, C3 elsewhere), a C first. In SUB and SYNTH a run of 24 or more numbered
   files is one patch and gives three. Where names state no key ("Zorbl 04") the notes the files play say it,
   when at least half of them are sure and none is a chord. The last build's picks all stay, however far from it
-  they are. `PATCH_NAMING`, a library rule, says what a pack's names mean where they
-  don't follow the rest: `[regex on the path, kind]`, with `one` (a closing number is a take of one sound), `each`
+  they are. `names`, in your packs table, says what a pack's names mean where they
+  don't follow the rest: `one` (a closing number is a take of one sound), `each`
   (every file is its own sound), `chords` (another kind of chord is another sound) or `versions` (a hit and
   its processed versions are one sound, however far apart they sound). A 1 takes its whole patch out of SUB, SYNTH, PIANO and ACOUSTIC.
   A 2 or a 1 that only teaches counts against its whole patch in every melodic category, FX and BLIPS
@@ -315,7 +313,7 @@ down (3.5).
 `_allocate_budget` spreads the budget over folders by cluster size (a drum category's by the evenly
 spread hits in each: "Listening"). Each folder picks the file
 nearest each sub-cluster's center, nudged by votes, quality (`QUAL_WEIGHT`) and, in the note
-categories, VOX and PHRASES, `FAVORED_SOURCES`, with pins first.
+categories, VOX and PHRASES, packs your table calls `favored`, with pins first.
 
 **A build starts from the last one** (`settle.py`, and `notes._stays`). A pick stays, in its folder and under its name,
 until you ask for a change:
@@ -465,14 +463,14 @@ also says jungle, dnb, break, rave, amen or hardcore (`FOLD_ANYWAY_RE`).
 
 #### Drum-loop bands
 
-`classic` holds loops named or foldered as classic breaks (`CLASSIC_BREAK_RE`,
-`CLASSIC_BREAK_PATH_RE`, extended by an overlay) in one folder over every tempo, all kept. The
+`classic` holds loops named or foldered as classic breaks (`CLASSIC_BREAK_RE`, and
+packs your table calls `classic breaks`) in one folder over every tempo, all kept. The
 band is a label for what the user calls classic, and says nothing about a loop's origin or
 license. `CLASSIC_BREAK_TEMPOS`, a library
 rule, splits it by tempo: `[110, 130]` makes `classic-breaks-090-110bpm`, `classic-breaks-110-130bpm` and
 `classic-breaks-130-175bpm`. `tops` holds hat, shaker, perc, conga and ride loops; `full` everything else.
 
-`LOOP_STYLES`, a library rule, gives a style a band and folder the same way: `{garage: ^Acme/Zorbl/}` puts that
+`style: garage`, in your packs table, gives a style a band and folder the same way: it puts that
 pack's drum loops in `garage-beats` whatever their tempo and keeps all of them, away from breaks of the same tempo.
 One named for its hats or percussion stays with the tops, and one you rated 2 only comes in where there's room.
 
@@ -500,7 +498,7 @@ is `synth`, and anything left goes to the nearest band by CLAP. A short band spi
 | CYMBALS | `ride`, `crash` or `cymbal` by name, then Sononym's label, then Live's tag |
 | STABS | only stab- or chord-named files (`STAB_NAME_RE`, `STAB_CHORD_NAME_RE`) and ones in a folder of them; vocal chords stay in VOX, keys chords in PIANO |
 | PIANO | keys notes, chord stabs and named organs; at most 2 onsets (a keyboard whose name gives its note is one) and 30 s; bands `note`, `chord`, `electric`, `organ` and `clav` |
-| ACOUSTIC | acoustic instruments by Live's tag, name, orchestra folder or `ORCH_PACKS`; at most 2.5 onsets, unless the name gives one note and it, the folder or the pack says the instrument; synth emulations out |
+| ACOUSTIC | acoustic instruments by Live's tag, name, orchestra folder or a pack of them; at most 2.5 onsets, unless the name gives one note and it, the folder or the pack says the instrument; synth emulations out |
 | WAVES | 256 samples to 1 s (`WAVE_MAX_DUR`) under a wavetable or single-cycle folder; never trimmed or pruned |
 | VOX | choirs and synth voices (`VOX_CHOIR_RE`) at most 25% of the budget |
 
@@ -542,7 +540,7 @@ Four `engine` settings are for sounds no label finds:
   `labels`. No other category takes them, PIANO and ACOUSTIC included, even when this one ends up with too few
   files to build; turned off, it claims nothing. The regexes read the library path, then Live's tags in
   brackets ("Acme/Hums/Qzv 01.wav [Pad]"), as `NEVER_IN`'s do. Phrases, previews, impulse responses, and
-  files `PACK_HOME` sends elsewhere are never claimed.
+  files of a pack that's `in` another category are never claimed.
 - `cut_to: 30` takes files of any length and exports at most that many seconds: the stretch whose level moves
   least, faded in and out (`audio.read_steadiest`). The original is never touched.
 - `patch_key: 60` takes one file a patch, the one nearest that key, a C first.
@@ -555,6 +553,39 @@ Four `engine` settings are for sounds no label finds:
 
 The name is in capitals and new. `kind` and `noun` are required; the rest work as in
 `config/taxonomy.yaml`, and `carve_from` needs `anti`. `fourier config show --all` lists it.
+
+### Your packs
+
+What a pack is can't always be heard, or read from its names. A private overlay says it in a table, one row a folder:
+
+```yaml
+packs:
+  - {folder: Acme/Zorbl Grand, is: piano, why: one grand note by note, agreed: 2000-01-01}
+  - {folder: Acme/Plim Console, is: [synth, driven], most: 150, of: {DRUMLOOPS: 0}}
+  - {folder: Acme/Qzv Loops, never: [PHRASES], names: each}
+```
+
+A row speaks for every file under its folder, a path from the library's top, in any case. With `word` it speaks only for
+the files whose name has that word. Where two rows disagree the deeper folder wins; what only one of them says holds.
+`why` and `agreed` are notes for you: the reason, and the day you said yes.
+
+| Field | What it says |
+|---|---|
+| `is` | what the pack is, one word or a list (below) |
+| `in` | the one category its files go to |
+| `never` | the categories they never go to, or `all` |
+| `names` | what its numbers mean: `one`, `each`, `chords` or `versions` (3.2, "Melodic sounds") |
+| `most`, `of` | the most files it may give, and how many of those a category gets |
+| `style` | a style of drum loop with a folder of its own ("Drum-loop bands") |
+
+`is` takes: `piano` or `orchestra` (sampled note by note: its own category, and a spread of its notes), `instrument` (the
+spread alone), `strings`, `brass` or `woodwinds` (that section's folder, a folder an instrument), `struck` (ACOUSTIC's mallet
+band), `synth` (never ACOUSTIC's, whatever its patches are named for), `percussion` (PERC's where the votes say SYNTH),
+`acoustic kit`, `classic breaks`, `driven`, `copies` (of files that are elsewhere too), `maker` (a folder of packs, each one
+a pack of its own), `instruments` (a maker of instruments, which PIANO and ACOUSTIC look through), `named` (its name may lead a folder's) and `favored`.
+
+The table is for facts about a folder. Where one sound belongs is an answer (`fourier review rate NAME misfiled --to PERC`), and words that
+mean the same in any pack are `NEVER_IN`'s.
 
 ## 5. Naming
 
@@ -695,7 +726,7 @@ lock changed since.
 Built after every build from the manifest (`sets.py`). Set files are hardlinks to the curated
 files, except leveled kit files.
 
-**Kits.** Up to 24 kits (`KIT_COUNT`, MPC program kits aside): acoustic kit packs first (`KIT_ACOUSTIC_PACKS`, at most
+**Kits.** Up to 24 kits (`KIT_COUNT`, MPC program kits aside): acoustic kit packs first (your packs table, at most
 10), then up to 10 drum machines (`KIT_MACHINE_MAX`), then the most complete packs. Slots
 (`KIT_ROLES`) are kick, snare, clap, closed hat, open hat, cymbal, two toms and two percs,
 picked by name; a kit needs kick, snare and both hats (`KIT_REQUIRED`) and 6 of the 8 roles.

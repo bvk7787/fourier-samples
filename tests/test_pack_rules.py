@@ -1,7 +1,6 @@
 """Rules for a pack that's new to you: the most files it may give, folders no category takes, and a break's own
 slice points kept to the device. Every pack and file here is invented."""
 import os
-import re
 import subprocess
 import sys
 from types import SimpleNamespace
@@ -12,11 +11,13 @@ import soundfile as sf
 
 from fourier import settings
 from fourier.devices.convert import add_cue_markers
+from fourier.packs import packtable as T
 from fourier.packs import render, rules
 from fourier.packs.curate import audio
 from fourier.packs.curate import listen as L
 
 from .test_listen import SURE, gate, reasons
+from helpers import packs
 
 
 def kicks(n, pack):
@@ -32,7 +33,7 @@ def most(monkeypatch):
     monkeypatch.setattr(L, "library_rel", lambda p: p[3:])
     monkeypatch.setattr(L, "CATEGORIES", {"KICKS": {}, "SNARES": {}, "PHRASES": {}, "SUB": {}})
     monkeypatch.setattr(L, "live_budgets", lambda: {"KICKS": 100, "SNARES": 300, "PHRASES": 100, "SUB": 100})
-    monkeypatch.setattr(L, "PACK_MOST", [("^Vqx/", 18)])
+    packs(monkeypatch, {"folder": "Vqx", "most": 18})
 
 
 def test_a_pack_gives_its_share_of_the_most_it_may(most):
@@ -60,12 +61,30 @@ def test_a_category_nothing_listens_to_counts_too(most):
     assert len(g.rec) == 3 and g.stats["pack_most"] == 3             # (the category's minimum doesn't bring them back)
 
 
-@pytest.mark.parametrize("value, says", [([["zorbl(", 5]], "bad regex"), ([["zorbl", -1]], "expected [a regex"), (["zorbl"], "expected [a regex"),
-                                         ([["zorbl", 5, {"KICKS": "2"}]], "expected [a regex"), ([["zorbl", 5, 3]], "expected [a regex"),
-                                         ([["zorbl", 5, {"KICKS": 4, "SUB": 2}]], "more than 5")])
-def test_a_most_that_cant_work_stops_at_the_config(value, says):
-    with pytest.raises(settings.ConfigError, match=re.escape(says)):
-        settings._coerce("curate_config.PACK_MOST", value, [])
+@pytest.mark.parametrize("row, says", [
+    ("Vqx", "each row names its folder"), ({"is": "piano"}, "each row names its folder"), ({"folder": "/"}, "each row names its folder"),
+    ({"folder": "Vqx", "home": "SUB"}, "'home' isn't one of"), ({"folder": "Vqx", "is": "grand"}, "is 'grand': one of piano"),
+    ({"folder": "Vqx", "names": "two"}, "one of one, each, chords, versions"),
+    ({"folder": "Vqx", "most": -1}, "most is a number of files"), ({"folder": "Vqx", "most": "5"}, "most is a number of files"),
+    ({"folder": "Vqx", "most": 5, "of": {"KICKS": 4, "SUB": 2}}, "most is a number of files"),
+    ({"folder": "Vqx", "style": "tops"}, "not classic, full or tops"), ({"folder": "Vqx", "style": "UK Garage"}, "one word")])
+def test_a_row_that_cant_be_read_stops_at_the_config(tmp_path, row, says):
+    r = _config(tmp_path, [row], "import fourier.packs.curate_config")
+    assert r.returncode and "packs: " in r.stderr and says in r.stderr
+
+
+def test_the_table_speaks_for_a_folder_and_the_deeper_one_wins(monkeypatch):
+    packs(monkeypatch, {"folder": "Vqx", "names": "one", "never": ["SUB"]}, {"folder": "vqx/Plim/", "names": "each", "is": ["driven", "maker"]},
+          {"folder": "Vqx/Hums", "word": "hum", "in": "PADS"})
+    assert T.says("VQX/plim/a.wav", "names") == "each" and T.says("Vqx/a.wav", "names") == "one" and T.says("Vqx2/a.wav", "names") is None
+    assert T.never("Vqx/Plim/a.wav") == {"SUB"} and T.never("") == set()                     # (what only the one above says still holds)
+    assert T.is_a("Vqx/Plim/Deep/a.wav", "driven") and not T.is_a("Vqx/Plim.wav", "driven") and T.folders("maker") == ["vqx/Plim"]
+    assert T.says("Vqx/Hums/Low Hum 2.wav", "in") == "PADS" and T.says("Vqx/Hums/Humble.wav", "in") is None      # a whole word of the name
+
+
+def test_a_pack_that_is_in_no_category(monkeypatch):
+    packs(monkeypatch, {"folder": "Vqx/Whole", "never": "all"}, {"folder": "Vqx/Plim", "never": ["SUB"]})
+    assert {"KICKS", "SUB", "DRUMLOOPS"} <= rules.barred_from("Vqx/Whole/1.wav") and rules.barred_from("Vqx/Plim/1.wav") == {"SUB"}
 
 
 def test_a_folder_under_the_star_is_in_no_category(monkeypatch):
@@ -78,7 +97,7 @@ def test_a_packs_own_clipping_doesnt_count(monkeypatch):
     from fourier.packs.curate import gate
     r = SimpleNamespace(is_clipped=True, rel_path="Vqx/Plim/1.wav", path="/l/Vqx/Plim/1.wav")
     assert gate._clipped(r, "KICKS") and not gate._clipped(r, "DRUMLOOPS")
-    monkeypatch.setattr(gate, "DRIVEN_RE", re.compile("^Vqx/"))
+    packs(monkeypatch, {"folder": "Vqx", "is": "driven"})
     assert not gate._clipped(r, "KICKS")
 
 
@@ -130,10 +149,10 @@ def test_the_shares_add_up(monkeypatch):
     monkeypatch.setattr(L, "live_budgets", lambda: budgets)
     monkeypatch.setattr(L, "CATEGORIES", {**budgets, "ZORBL": {}})      # ZORBL sets no budget
     for files in (0, 5, 10, 150):
-        monkeypatch.setattr(L, "PACK_MOST", [("^Vqx/", files)])
+        packs(monkeypatch, {"folder": "Vqx", "most": files})
         assert sum(L._shares(c)[0][1] for c in (*budgets, "ZORBL")) == files
     assert L._shares("ZORBL")[0][1] == 8
-    monkeypatch.setattr(L, "PACK_MOST", [("^Vqx/", 150, {"A": 0, "B": 60})])
+    packs(monkeypatch, {"folder": "Vqx", "most": 150, "of": {"A": 0, "B": 60}})
     got = {c: L._shares(c)[0][1] for c in (*budgets, "ZORBL")}
     assert got["A"] == 0 and got["B"] == 60 and sum(got.values()) == 150 and got["D"] > got["C"]
 
@@ -141,13 +160,13 @@ def test_the_shares_add_up(monkeypatch):
 # --- a style's own folder ---------------------------------------------------------------------------------
 
 def _config(tmp_path, value, code):
-    settings.write_resolved(tmp_path / "r.json", {"curate_config.LOOP_STYLES": value})
+    settings.write_resolved(tmp_path / "r.json", {"packtable.PACKS": value})
     return subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
                           env={**os.environ, settings.ENV: str(tmp_path / "r.json")})
 
 
 def test_a_styles_loops_get_a_folder_of_their_own_at_any_tempo(tmp_path):
-    r = _config(tmp_path, {"garage": "^Vqx/Zorbl "}, """
+    r = _config(tmp_path, [{"folder": "Vqx/Zorbl 1", "style": "garage"}], """
 from fourier.packs import naming, rules
 from fourier.packs.curate import families, homes
 from fourier.packs.curate_config import CATEGORIES
@@ -163,19 +182,9 @@ print("ok")
 
 
 def test_a_styles_hat_loop_is_a_top(monkeypatch):
-    monkeypatch.setattr(rules, "LOOP_STYLES", {"garage": "^Vqx/"})
+    packs(monkeypatch, {"folder": "Vqx", "style": "garage"})
     assert rules.loop_band("Hat Loop 130.wav", [], "Vqx/Hat Loop 130.wav") == "tops"
     assert rules.loop_band("Qzv 130.wav", ["Closed Hihat"], "Vqx/Qzv 130.wav") == "garage"
-
-
-@pytest.mark.parametrize("value, says", [({"tops": "x"}, "not classic, full or tops"), ({"UK Garage": "x"}, "one word"), ({"garage": "x("}, "bad regex")])
-def test_a_style_that_cant_work_stops_at_the_config(tmp_path, value, says):
-    if says == "bad regex":
-        with pytest.raises(settings.ConfigError, match=says):
-            settings._coerce("curate_config.LOOP_STYLES", value, {})
-    else:
-        r = _config(tmp_path, value, "import fourier.packs.curate_config")
-        assert r.returncode and "LOOP_STYLES" in r.stderr and says in r.stderr
 
 
 # --- how a category divides over its bands ------------------------------------------------------------------

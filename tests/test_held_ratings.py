@@ -1,6 +1,5 @@
 """Sounds you rated 4 or 3 keep their places when a library grows, and packs whose numbers say nothing.
 Every pack and file here is invented."""
-import re
 
 import numpy as np
 import pytest
@@ -8,7 +7,7 @@ import pytest
 from fourier.packs import identity, patches
 from fourier.packs.curate import families, motion, notes, taste
 from fourier.packs.curate import listen as L
-from helpers import empty_library, teach
+from helpers import empty_library, packs, teach
 
 from .test_listen import SURE, gate, names
 
@@ -60,7 +59,7 @@ def test_held_is_your_own_rating_of_a_previous_pick():
 
 @pytest.fixture
 def each(monkeypatch):
-    monkeypatch.setattr(patches, "_NAMING", [(re.compile(rx, re.I), k) for rx, k in (("Vqx/Pieces/", "each"), ("Vqx/Kit/", "one"))])
+    packs(monkeypatch, {"folder": "Vqx/Pieces", "names": "each"}, {"folder": "Vqx/Kit", "names": "one"})
     monkeypatch.setattr(patches, "library_rel", lambda p: p[3:])
 
 

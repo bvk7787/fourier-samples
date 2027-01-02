@@ -12,7 +12,7 @@ from fourier.packs import library_ratings as LR
 from fourier.packs import why as W
 from fourier.packs import why_log
 from fourier.packs.ratings import ones, pinned, load_store, scorecard
-from helpers import log_store
+from helpers import log_store, packs
 from test_ratings_without_live import LIB, _cli, _master
 
 ROOT = "/lib/SampleLibrary"
@@ -37,7 +37,7 @@ def lib(tmp_path, monkeypatch):
     from fourier.db.models import MissingFile, Sample
     monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "fhome"))
     monkeypatch.setenv("FOURIER_CURATED_DIR", str(tmp_path / "master"))
-    monkeypatch.setattr(LR, "MIRROR_ROOT_RE", re.compile(r"^Mirror/"))
+    packs(monkeypatch, {"folder": "Mirror", "is": "copies"})
     monkeypatch.setattr(sess, "_engine", None)
     monkeypatch.setattr(sess, "_SessionLocal", None)
     (tmp_path / "fhome").mkdir()

@@ -49,7 +49,7 @@ def _family_kmin(budget, ceil, kmin, kmax, n=None, floor=MIN_PER_FAMILY,
 
 # --- Selection / export tuning (deterministic; per-category overridable via cfg) ---
 QUAL_WEIGHT = 0.06        # medoid nudge toward higher measured quality (breaks near-ties)
-FAVOR_WEIGHT = 0.10       # medoid nudge toward favored sources (curate_config.FAVORED_SOURCES)
+FAVOR_WEIGHT = 0.10       # medoid nudge toward favored sources (packtable, "favored")
 NEAR_DUP_COS = 0.985      # CLAP cosine above which two samples are treated as near-identical
 LEAN_WEIGHT = 0.10        # medoid nudge by a rating that only teaches (ratings.leans): it settles near-ties
 CHANCE_WEIGHT = 0.30      # medoid nudge toward the files you'd likely rate 3 or 4 (curate/taste.py)
@@ -184,12 +184,10 @@ def _allocate_banded(sizes, keys, shares, budget, floor, ceil, prefer=None):
 
 def _instrument_label(pack):
     """A folder label for an instrument pack: the first instrument word its name holds
-    (the pianos, then a library overlay's own pack words, INSTRUMENT_LABELS_EXTRA, then the
-    orchestral sections), else the pack name."""
-    from ..curate_config import INSTRUMENT_LABELS_EXTRA
+    (the keyboards, then the orchestral sections), else the pack name."""
     p = pack.lower()
     for key, lab in (("grand piano", "grand-piano"), ("upright piano", "upright-piano"),
-                     *(tuple(x) for x in INSTRUMENT_LABELS_EXTRA),
+                     ("electric keyboard", "electric-keys"),
                      ("woodwind", "woodwinds"), ("string", "strings"), ("brass", "brass"),
                      ("mallet", "mallets")):
         if key in p:

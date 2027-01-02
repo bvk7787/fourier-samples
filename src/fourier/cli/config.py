@@ -101,7 +101,7 @@ def config_cmd(ctx):
 
     \b
       fourier config show              # what's in effect, and where each value came from
-      fourier config explain PIANO_PACKS   # what one setting does
+      fourier config explain NEVER_IN      # what one setting does
     """
     from ._app import config_error_stop
     config_error_stop(ctx)

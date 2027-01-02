@@ -15,7 +15,7 @@ from sqlalchemy import select
 
 from ..db.models import Sample
 from ..places import library_rel
-from .curate_config import MIRROR_ROOT_RE
+from . import packtable
 
 LIMIT = 200                 # matches kept for one query: a name with more isn't one sound
 _COLS = select(Sample.id, Sample.path, Sample.rel_path, Sample.duration_s, Sample.sample_rate,
@@ -67,8 +67,8 @@ class Library:
                 out.setdefault(there["src"], there)
                 continue
             rated = next((x for x in [r, *same] if x.path in self._rated), None)
-            if rated or MIRROR_ROOT_RE.search(_rel(r)):
-                r = rated or next((x for x in same if not MIRROR_ROOT_RE.search(_rel(x))), r)
+            if rated or packtable.is_a(_rel(r), "copies"):
+                r = rated or next((x for x in same if not packtable.is_a(_rel(x), "copies")), r)
             out.setdefault(r.file_hash or r.path, dict(
                 src=r.path, category=self._home(r.id), family=None, out=None, path=_rel(r), also=[],
                 short=_rel(r), library=True, duration_s=r.duration_s,

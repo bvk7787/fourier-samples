@@ -22,10 +22,10 @@ import numpy as np
 from ..curate_config import (
     NAME_PHRASES, NAME_EXCLUDE_WORDS, NAME_SUPPORT_FULL, FOLDER_MAX, SET_TOGETHER_SKIP, LEVEL_CATS,
     DRUM_LEVEL_CATS, DRUM_LEVEL_OVER_DB, RETUNE_CATS, MONO_CATS, DUR_CAP, PHRASES_CATEGORY,
-    KEYBOARD_NAME_RE, KEYS_EXCLUDE, CATEGORIES, NAMEABLE_EXTRA, NAME_SUPPORT_MIN,
+    KEYBOARD_NAME_RE, KEYS_EXCLUDE, CATEGORIES, NAME_SUPPORT_MIN,
     GENRE_SUPPORT_MIN, SLOW_LOOP_BPM, SLOW_LOOP_SHARE, INSTRUMENT_NAMED, INSTRUMENT_NAMED_AFTER,
     INSTRUMENT_NAMED_MIN, SIBLING_CAP_CATS, SIBLING_SETS_ONLY, SET_SPREAD_RANGE,
-    sibling_cap, SCRATCH_HOME, QUIET_RMS_DB, ONESHOT_RMS_CEIL_DB, FOLDER_MIN_FILES, MIRROR_ROOT_RE,
+    sibling_cap, SCRATCH_HOME, QUIET_RMS_DB, ONESHOT_RMS_CEIL_DB, FOLDER_MIN_FILES,
     MACHINE_SHARE, DRUM_MACHINE_CATS, SYNTH_MACHINE_CATS, CURATION_SEED, BUDGETS,
     TEMPO_BAND_MIN)
 from ..limits import MAX_PER_FAMILY   # (verify's too)
@@ -34,7 +34,7 @@ from ...places import library_rel
 from ...metadata import resolve as _resolve   # which source each value the build uses came from
 from ...devices.exporter import FOLD_VERSION, fold_sides, fold_to_stereo
 from .. import identity as _id   # what counts as the same sound (four tiers)
-from .. import manifests
+from .. import manifests, packtable
 from .. import why_log
 from ..naming import CATEGORY_NOUN, rank_traits as _rank_traits, naming_dims, name_families
 from ..rules import (
@@ -790,7 +790,7 @@ def _describe_folders(b: _Category) -> None:
         c["band"] = None
         cnt = Counter(rec[i]["pack"] for i in idxs); topp, tv2 = cnt.most_common(1)[0]
         c["share"] = tv2 / len(idxs)
-        c["source"] = topp if (c["share"] >= NAME_SHARE and (topp in fm or topp in NAMEABLE_EXTRA)) else None
+        c["source"] = topp if (c["share"] >= NAME_SHARE and topp in fm) else None
         if cfg["kind"] == "instrument" and not cfg.get("clap_source"):
             if cfg.get("ableton_any"):
                 # name each family by its dominant orchestral instrument (violin, cello,
@@ -1363,7 +1363,7 @@ def _file_entry(b: _Category, c, r, src, outp) -> dict:
         **({"pitch_conflict": r["pitch_conflict"]} if r.get("pitch_conflict") else {}),
         **({"no_one_pitch": True} if r.get("no_one_pitch") else {}),       # (verify counts these)
         # a mirror-folder file here has no twin elsewhere (its twins were left out)
-        **({"mirror_only": True} if MIRROR_ROOT_RE.search(library_rel(src)) else {}),
+        **({"mirror_only": True} if packtable.is_a(library_rel(src), "copies") else {}),
         # an MPC program kit's hit (its program, role and takes), a rider on top of the
         # folder's picks (_seat_kit_files), and a riding take's hit
         **({"program": r["program"], "program_role": r.get("program_role"),

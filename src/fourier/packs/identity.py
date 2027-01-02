@@ -198,7 +198,7 @@ def set_key(path):
     """(source folder, name) of a multisample set whose names state a note, a velocity or a
     round robin ("Qzv Pad C3 v2", "Qzv Pad E3 v1"); numbers, takes and a processing word aside.
     None for a name that states none of them (a series, or a set `number_sets` may find), and in a pack
-    whose every file is its own sound (PATCH_NAMING's "each")."""
+    whose every file is its own sound (the packs table's "each")."""
     if own_sounds(path):
         return None
     toks, note, vel = _parts(path)

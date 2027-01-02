@@ -23,9 +23,9 @@ from collections import defaultdict
 
 from ...places import library_rel
 from ...taxonomy import KEYS_APART
-from .. import patches
+from .. import packtable, patches
 from ..scale import live_budgets
-from ..curate_config import BUDGETS, CATEGORIES, FOLDER_MIN_FILES, ORGAN_NAME_RE, PACK_MOST, UNUSUAL_SHARE
+from ..curate_config import BUDGETS, CATEGORIES, FOLDER_MIN_FILES, ORGAN_NAME_RE, UNUSUAL_SHARE
 from . import even, motion
 from .ear import DRUM_KINDS
 from .folders import is_shaker, NOT_FROM, STAB_MAX_S, folder_kind, named_fx
@@ -270,7 +270,7 @@ def listen(g) -> None:
         room = _pack_room(g, left)
         for d in sorted((d for d in g.rec if d["id"] in out),
                         key=lambda d: (out[d["id"]][0] == "another_drum", not d.get("incumbent"), _tie(d), draw(sounds[d["id"]].rel))):
-            of = [k for k, (rx, _n) in enumerate(room) if rx.search(library_rel(d["path"]))]
+            of = [k for k, (row, _n) in enumerate(room) if _of(row, d)]
             if short and all(room[k][1] > 0 for k in of):
                 short -= 1
                 del out[d["id"]]
@@ -297,15 +297,15 @@ def _leave_out(g, out) -> None:
 
 
 def _shares(category) -> list:
-    """[(pack regex, files)]: what each pack of PACK_MOST may give this category: the number the rule sets for
+    """[(row, files)]: what each pack with a `most` (packtable) may give this category: the number its row sets for
     it, else its share by budget of what those leave, the places rounding leaves going to the largest
     remainders, so that the shares add up."""
     budgets = {**{c: _BUDGET for c in CATEGORIES}, **live_budgets()}
     out = []
-    for rx, files, *own in PACK_MOST:
-        said = {c: n for c, n in (own[0] if own else {}).items() if c in budgets}       # (one that is off gives nothing)
+    for row in packtable.having("most"):
+        files, said = row["most"], {c: n for c, n in (row.get("of") or {}).items() if c in budgets}       # (one that is off gives nothing)
         if category in said:
-            out.append((re.compile(rx, re.I), said[category]))
+            out.append((row, said[category]))
             continue
         files -= sum(said.values())
         others = {c: b for c, b in budgets.items() if c not in said}
@@ -313,25 +313,27 @@ def _shares(category) -> list:
         due = {c: files * b / every for c, b in others.items()}
         spare = files - sum(int(x) for x in due.values())
         first = sorted(due, key=lambda c: (int(due[c]) - due[c], c))[:spare]
-        out.append((re.compile(rx, re.I), int(due.get(category, 0)) + (category in first)))
+        out.append((row, int(due.get(category, 0)) + (category in first)))
     return out
 
 
+def _of(row, d) -> bool:
+    """Whether a candidate is of this row's pack."""
+    return any(x is row for x in packtable.rows(library_rel(d["path"])))
+
+
 def _pack_room(g, left) -> list:
-    """[[pack regex, files it may still give here]] of PACK_MOST's packs."""
-    held = [library_rel(d["path"]) for d in left] if PACK_MOST else []
-    return [[rx, most - sum(1 for p in held if rx.search(p))] for rx, most in (_shares(g.category) if PACK_MOST else ())]
+    """[[row, files it may still give here]] of the packs with a `most`."""
+    return [[row, most - sum(_of(row, d) for d in left)] for row, most in _shares(g.category)]
 
 
 def _past_most(g, safe, out) -> dict:
-    """{sample id: (reason, the most)} of the files past what their pack may give here (PACK_MOST): this
+    """{sample id: (reason, the most)} of the files past what their pack may give here: this
     category's share of it by budget. The surest stay first, then the previous build's picks, spread by sound."""
     past: dict = {}
-    if not PACK_MOST:
-        return past
     from .gate import _spread_cap
-    for rx, most in _shares(g.category):
-        ds = [d for d in g.rec if d["id"] not in out and d["id"] not in past and rx.search(library_rel(d["path"]))]
+    for row, most in _shares(g.category):
+        ds = [d for d in g.rec if d["id"] not in out and d["id"] not in past and _of(row, d)]
         free = [d for d in ds if d["id"] not in safe]
         room = max(0, most - (len(ds) - len(free)))
         by = defaultdict(list)

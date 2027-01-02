@@ -73,7 +73,7 @@ FILTER_WORDS = {
     "copy": "copies of a recording {cat} kept (another edition or a shorter cut)",
     "dup_source": "picked by another category too, which kept them",
     "over_budget": "over the budget",
-    "never_here": "kept out of {cat} by your overlay (NEVER_IN)",
+    "never_here": "kept out of {cat} by your overlay",
     "sounds_like": "sound like something other than {cat}",
     "shakers_full": "shakers and tambourines past their share",
     "round": "gave their places to better sounds in an improvement round",
@@ -84,7 +84,7 @@ FILTER_WORDS = {
     "a_loop": "loops and phrases",
     "folder_says": "in a folder that names another kind of sound",
     "same_patch": "other keys or takes of a patch {cat} has",
-    "pack_most": "past the most files its pack may give {cat} (PACK_MOST)",
+    "pack_most": "past the most files its pack may give {cat}",
     "part_full": "past the most {cat} takes of their kind",
     "patch_dropped": "other keys of a patch you rated 1",
     "static": "sounds that sit still, past {cat}'s room for them",
@@ -376,7 +376,7 @@ def describe(reason: str, detail, doc: dict, name_of=lambda sid: str(sid), place
         return (f"a key or pedal noise recorded beside an instrument's notes, not a note: out of "
                 f"{cat} (KEY_NOISE_NAME_RE)")
     if reason == "pack_homed" and detail:
-        return f"its pack's home is {detail} (PACK_HOME)"
+        return f"its pack's home is {detail} (your packs table)"
     if reason == "instr_capped" and detail:
         return f"over the cap for instrument pack {detail}"
     if reason == "many_onsets" and detail:
@@ -417,7 +417,7 @@ def describe(reason: str, detail, doc: dict, name_of=lambda sid: str(sid), place
     if reason == "round":
         return f"{name_of(detail[1])} took its place in an improvement round: {detail[0]}"
     if reason == "never_here":
-        return f"your library's own rule keeps it out of {cat} (NEVER_IN)"
+        return f"your packs table or NEVER_IN keeps it out of {cat}"
     if reason == "sounds_like":
         return (f"it sounds more like {'an' if str(detail)[:1] in 'aeiou' else 'a'} {detail} than what {cat} holds "
                 f"(heard by a model your clear file names taught)" if detail
@@ -439,7 +439,7 @@ def describe(reason: str, detail, doc: dict, name_of=lambda sid: str(sid), place
     if reason == "part_full":
         return f"{cat} takes {detail} of its kind at most (`parts`), and has them"
     if reason == "pack_most":
-        return f"its pack may give {cat} {detail} files at most (PACK_MOST), and others of it came first"
+        return f"its pack may give {cat} {detail} files at most (your packs table), and others of it came first"
     if reason == "patch_dropped":
         return "another key of a patch you rated 1"
     if reason == "static":

@@ -18,21 +18,21 @@ import numpy as np
 
 from ..curate_config import taxonomy_view as _tax   # config/taxonomy.yaml + an overlay's added categories
 from ..curate_config import (
-    PACK_HOME, INSTRUMENT_ROOTS, FX_FOLDER_NOT, VOX_CHOIR_RE, VOX_CHOIR_SHARE, RETUNE_CATS,
+    FX_FOLDER_NOT, VOX_CHOIR_RE, VOX_CHOIR_SHARE, RETUNE_CATS,
     MONO_CATS, FOLD_ANYWAY_RE, WAVE_MAX_DUR, DUR_CAP, BPM_NAME_GUARD, PHRASES_CATEGORY,
-    KEYBOARD_BANDS, KEYBOARD_NAME_RE, ROUTED_MAX_SHARE, CATEGORIES, INSTRUMENT_PACKS, INSTRUMENT_CAP,
+    KEYBOARD_BANDS, KEYBOARD_NAME_RE, ROUTED_MAX_SHARE, CATEGORIES, INSTRUMENT_CAP,
     LOOP_DIR_ONESHOT_CATS, LOOP_DIR_ONESHOT_MAX_S, SCRATCH_HOME, DRUM_NAME_FROM,
     SOFT_LAYER_PEAK_DB, SOFT_LAYER_GAP_DB, FX_TRANSITION_FROM, KEY_NOISE_CATS, DEMO_PATH,
-    DRIVEN_RE, INST_ROUTED_PACKS, SAMPLE_CHAIN_PATH_RE, VENDOR_MAX_SHARE, BUDGETS,
-    FAVORED_SOURCES, OVERRIDE_MAX_SHARE, INSTRUMENT_PACK_MAX_SHARE, ORCH_PACK_EXCLUDE)
+    SAMPLE_CHAIN_PATH_RE, VENDOR_MAX_SHARE, BUDGETS,
+    OVERRIDE_MAX_SHARE, INSTRUMENT_PACK_MAX_SHARE)
 from ..limits import DUR_CAP_SLACK_S   # (verify's too)
 from ...places import library_rel
 from ...metadata import resolve as _resolve   # which source each value the build uses came from
-from .. import patches, why_log
+from .. import packtable, patches, why_log
 from .. import vendors as _vendors
 from ..naming import MELODIC_CATS
 from ..rules import (
-    has_any_tag, pack_of, is_nameable_vendor, as_list, canonical_of, is_wave,
+    has_any_tag, pack_of, as_list, canonical_of, is_wave,
     is_long_wavetable, is_fx_transition, wave_source, hat_seconds, acoustic_tagged,
     is_synth_tagged, is_organ_named, is_wind_named, orch_path, acoustic_reserved, is_chord,
     is_stab, stab_named, scratch_named, drum_named_in, drum_name_wins, drum_folder_wins,
@@ -102,8 +102,8 @@ def _not_here_as_wave(r, rel, category, wave_hashes=None):
     return wave or bool(wave_hashes and r.file_hash and r.file_hash in wave_hashes)
 
 
-def _cap_instrument_packs(rec, emb_n, pattern=INSTRUMENT_PACKS, cap=INSTRUMENT_CAP):
-    """Cap acoustic/orchestral multisample libraries to `cap` CLAP-spread samples
+def _cap_instrument_packs(rec, emb_n, cap=INSTRUMENT_CAP):
+    """Cap packs of an instrument sampled note by note (packtable) to `cap` CLAP-spread samples
     per pack (KMeans medoids), so chromatic multisamples don't flood a category."""
     from collections import defaultdict
     by_pack = defaultdict(list)
@@ -111,7 +111,7 @@ def _cap_instrument_packs(rec, emb_n, pattern=INSTRUMENT_PACKS, cap=INSTRUMENT_C
         by_pack[r["pack"]].append(r)
     out = []
     for pack, recs in by_pack.items():
-        if pattern.search(pack) and len(recs) > cap:
+        if len(recs) > cap and packtable.is_a(library_rel(recs[0]["path"]), "piano", "orchestra", "instrument"):
             out.extend(recs[p] for p in sorted(_spread_cap(recs, emb_n, cap)))
         else:
             out.extend(recs)
@@ -207,7 +207,7 @@ def _row_override(r):
     patches named for an instrument: a synth / drum-machine pack's (an FM "Marimba"
     patch) or one Ableton tags as a synth voice ("Synth Mallets")."""
     if is_loop_row(r) or is_synth_tagged(as_list(getattr(r, "ableton_tags", None))) \
-            or ORCH_PACK_EXCLUDE.search(pack_of(getattr(r, "rel_path", None), getattr(r, "path", None) or "")):
+            or packtable.is_a(getattr(r, "rel_path", None) or library_rel(getattr(r, "path", None) or ""), "synth"):
         return None, None
     return _name_override_rule(r.filename or "")
 
@@ -238,13 +238,13 @@ def _exported_seconds(path, category):
 
 def _kit_source_pins(rec, category):
     """Pin one file a kit role (two toms, two percs) from each acoustic kit pack
-    (sets.KIT_ACOUSTIC_PACKS) into this category, so the kit can be built from the curated files.
+    (packtable) into this category, so the kit can be built from the curated files.
     Chosen as sets._kits chooses: files whose names say the role, spread by name."""
-    from ..sets import KIT_ACOUSTIC_PACKS, KIT_PER_ROLE, _role, _slot_candidates, _spread_pick
+    from ..sets import KIT_PER_ROLE, _role, _slot_candidates, _spread_pick, acoustic_kit
     by = defaultdict(list)
     for j, d in enumerate(rec):
         pk = _pack_key2(d["path"])
-        r = _role(category, d) if KIT_ACOUSTIC_PACKS.search(pk) else None
+        r = _role(category, d) if acoustic_kit(pk) else None
         if r:
             by[(pk, r)].append(j)
     n = 0
@@ -263,13 +263,13 @@ def _kit_source_pins(rec, category):
 
 def _program_kits(paths):
     """[(pack, mpc.ProgramKit)]: the program kit of each acoustic kit pack among these
-    library paths (sets.KIT_ACOUSTIC_PACKS), in pack order."""
+    library paths, in pack order."""
     from ..mpc import pack_folder, pack_kit
-    from ..sets import KIT_ACOUSTIC_PACKS
+    from ..sets import acoustic_kit
     packs: dict = {}
     for p in paths:
         pk = _pack_key2(p)
-        if pk not in packs and KIT_ACOUSTIC_PACKS.search(pk):
+        if pk not in packs and acoustic_kit(pk):
             packs[pk] = pack_folder(p)
     out = []
     for pk, folder in sorted(packs.items()):
@@ -393,12 +393,12 @@ def _mkrec(r, pack, rel, category, support, id2row):
         own_root=getattr(r, "own_root_midi", None),      # pYIN's root (Fourier's own analysis)
         dc=_g(r.dc_offset_ratio, 0.), rms=r.rms_mean, flat=_g(r.spectral_flatness_mean, .5),
         bpm=_bpm, bpm_src=_bsrc, bpm_fold=_fold,
-        is_ab=any(rel.startswith(f"{root}/") for root in INSTRUMENT_ROOTS),
+        is_ab=packtable.is_a(rel, "instruments"),
         vendor=_vendors.vendor_of(rel),
         sup=(support.get((r.id, category), 1) if support else 1),
         ab=as_list(r.ableton_tags),
         labels=sorted(canonical_of(r)),
-        fav=int((category in MELODIC_CATS or category == "PHRASES") and bool(FAVORED_SOURCES.search(r.path or ""))),
+        fav=int((category in MELODIC_CATS or category == "PHRASES") and packtable.is_a(rel, "favored")),
         row=id2row[r.id],
     )
     if category in RETUNE_CATS:
@@ -506,7 +506,7 @@ def _readmit_gated(rec, held, floor, category, support, id2row, seen_hash, seen_
         seen_ck.add(ck)
         if r.file_hash:
             seen_hash.add(r.file_hash, r.id)
-        if is_nameable_vendor(r.rel_path, r.path):
+        if packtable.is_a(r.rel_path or library_rel(r.path or ""), "named"):
             fm.add(pack)
         rec.append(_mkrec(r, pack, rel, category, support, id2row))
         stats[reason] -= 1
@@ -757,8 +757,8 @@ def _gate_setup(g: _Gate) -> None:
 
 
 def _clipped(r, category) -> bool:
-    """Whether clipping counts against a file: many breaks are driven on purpose, and some packs are (DRIVEN_RE)."""
-    return bool(r.is_clipped) and category != "DRUMLOOPS" and not DRIVEN_RE.search(r.rel_path or library_rel(r.path or ""))
+    """Whether clipping counts against a file: many breaks are driven on purpose, and some packs are (packtable)."""
+    return bool(r.is_clipped) and category != "DRUMLOOPS" and not packtable.is_a(r.rel_path or library_rel(r.path or ""), "driven")
 
 
 def _out_as_file(g: _Gate, r) -> bool:
@@ -1044,9 +1044,10 @@ def _out_of_scope(g: _Gate, r, rel, pack) -> bool:
     cfg, category, stats = g.cfg, g.category, g.stats
     _out, _out_prev = g.out, g.out_prev
     _right = g.is_right(r)
-    if PACK_HOME.get(pack, category) != category and not _right:
+    _in = packtable.says(rel, "in")
+    if _in not in (None, category) and not _right:
         stats["pack_homed"] = stats.get("pack_homed", 0) + 1
-        _out(r, "pack_homed", PACK_HOME.get(pack))
+        _out(r, "pack_homed", _in)
         return True
     # waves live only in WAVES (and everything in WAVES must be a wave)
     if not _right and _not_here_as_wave(r, rel, category, g.wave_hashes):
@@ -1133,7 +1134,7 @@ def _one_note(r, rel, category, pack) -> bool:
     if patches.note(rel) is None or _phrase_named(rel) or _PHRASE.search(name) or _PLAYED.search(name) or is_loop_row(r):
         return False
     if category == "ACOUSTIC":
-        return bool(CATEGORIES[category]["pack_re"].search(pack)) or acoustic_reserved(r.filename or "", as_list(r.ableton_tags), rel)
+        return packtable.is_a(rel, *CATEGORIES[category]["pack_is"]) or acoustic_reserved(r.filename or "", as_list(r.ableton_tags), rel)
     return bool(KEYBOARD_NAME_RE.search(name)) or any(rx.search(name) for _b, rx in KEYBOARD_BANDS)
 
 
@@ -1178,7 +1179,7 @@ def _out_of_instrument(g: _Gate, r, rel, pack) -> bool:
         if g.is_right(r):               # (the rest ask whether it's this instrument)
             return False
         _abt = as_list(r.ableton_tags)
-        if cfg.get("pack_exclude") and cfg["pack_exclude"].search(pack):
+        if packtable.is_a(rel, *cfg.get("pack_not", ())):
             _out_prev(r, "not_instrument", "pack")
             return True
         if cfg.get("name_exclude") and cfg["name_exclude"].search(r.filename or ""):
@@ -1187,7 +1188,7 @@ def _out_of_instrument(g: _Gate, r, rel, pack) -> bool:
         # a named wind / brass one-shot or an orchestra-folder file is ACOUSTIC's, as
         # compute_homes has it for the other categories (without Live's tags to say
         # otherwise, a horn patch could reach PIANO)
-        if category != "ACOUSTIC" and not _pin and not ORCH_PACK_EXCLUDE.search(pack) and (
+        if category != "ACOUSTIC" and not _pin and not packtable.is_a(rel, "synth") and (
                 is_wind_named(r.filename, _abt) or orch_path(r.rel_path) is not None):
             _out_prev(r, "homed_elsewhere", "ACOUSTIC")
             return True
@@ -1199,8 +1200,8 @@ def _out_of_instrument(g: _Gate, r, rel, pack) -> bool:
                      or (cfg.get("chord_band") and is_organ_named(r.filename)))):
             _out_prev(r, "not_instrument", "tags")
             return True
-        in_pack = bool(cfg["pack_re"].search(pack)) or (
-            bool(cfg.get("ableton_any")) and acoustic_tagged(_abt, r.filename, pack, cfg["ableton_any"])) or (
+        in_pack = packtable.is_a(rel, *cfg["pack_is"]) or (
+            bool(cfg.get("ableton_any")) and acoustic_tagged(_abt, r.filename, rel, cfg["ableton_any"])) or (
             bool(cfg.get("name_any")) and acoustic_reserved(r.filename or "", _abt, rel))
         if g.clsrc:
             # named as keys, from a keys pack, or placed with the instrument by CLAP
@@ -1217,7 +1218,7 @@ def _out_of_instrument(g: _Gate, r, rel, pack) -> bool:
         elif not in_pack:
             _out_prev(r, "not_instrument", "pack")
             return True
-    elif INST_ROUTED_PACKS.search(pack) and not g.is_right(r) and not (cfg.get("claims") and g.homes and g.homes.get(r.id) == category):
+    elif packtable.is_a(rel, "piano", "orchestra") and not g.is_right(r) and not (cfg.get("claims") and g.homes and g.homes.get(r.id) == category):
         _out_prev(r, "homed_elsewhere", "an instrument category")
         return True
     return False
@@ -1322,7 +1323,7 @@ def _copy_of_seen(g: _Gate, r, pack) -> bool:
         g.seen_same[r.path] = r.id
     if r.file_hash:
         seen_hash.add(r.file_hash, r.id)
-    if is_nameable_vendor(r.rel_path, r.path):
+    if packtable.is_a(r.rel_path or library_rel(r.path or ""), "named"):
         g.fm.add(pack)
     return False
 
