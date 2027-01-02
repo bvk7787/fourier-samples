@@ -131,7 +131,7 @@ isn't worth it, so a round often makes fewer.
 - In drum loops, where its guess of your taste is proven, a loop never makes room for one you're less likely to like.
 - The report lists every swap with its reason. Nothing changes until `fourier trial accept january`.
 
-Ask after adding packs. With nothing new there is little left to swap.
+Kits are made from the picks, so a round changes some of their files too. The best time to ask is after adding packs.
 
 ## Releases: keeping your projects working
 
