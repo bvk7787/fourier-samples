@@ -29,16 +29,16 @@ def test_a_listening_app_says_it_and_can_take_it_back(h):  # noqa: F811
     h.app(("2", "a", "", {"undoes": "1"}))
     A.take_in()
     s = h.store()
-    assert not s["right"] and "misfiled" in s["ratings"][a]
+    assert not s["right"] and a in s["misfiled"]
 
 
 def test_the_latest_filing_wins(h):  # noqa: F811
     a = h.wav("a", 1)
     h.say("misfiled", a, {"category": "FX", "target": "PADS"})
     h.say("right", a, {"category": "PADS"})                     # (where the move put it: the move still gives it its place)
-    assert h.store()["ratings"][a]["target"] == "PADS" and ratings.filed() == {a: "PADS"} and ratings.pinned() == {a: "PADS"}
+    assert h.store()["misfiled"][a]["target"] == "PADS" and ratings.filed() == {a: "PADS"} and ratings.pinned() == {a: "PADS"}
     h.say("right", a, {"category": "FX"})
-    assert not h.store()["ratings"] and ratings.filed() == {a: "FX"}
+    assert not h.store()["misfiled"] and ratings.filed() == {a: "FX"}
     h.say("rate", a, {"stars": 4, "category": "PADS"})          # (stars never move it)
     h.store()
     assert ratings.pinned() == {a: "FX"} and ratings.filed() == {a: "FX"}
@@ -66,7 +66,7 @@ def test_an_answer_on_a_copy_is_one_on_the_pick(lib, on):  # noqa: F811
 
 def test_what_stands_is_what_a_build_reads_whichever_copies_the_answers_are_on(lib):  # noqa: F811
     files = [lib.paths[k] for k in ("pick", "copy", "third")]
-    for acts, on, says in ((["4", "2"], ["pick", "copy"], "2"), (["2", "4"], ["pick", "copy"], "4 in SNARES"),
+    for acts, on, says in ((["4", "2"], ["pick", "copy"], "2 in SNARES"), (["2", "4"], ["pick", "copy"], "4 in SNARES"),
                            (["right", "misfiled>PERC"], ["pick", "copy"], "moved from SNARES to PERC"), (["3", "right"], ["copy", "pick"], "3, filed right in SNARES")):
         _log(lib, acts, on, [None] * 2)
         assert ratings.standing(files) == says
@@ -85,7 +85,8 @@ def test_the_latest_filing_wins_whichever_copies_the_answers_are_on(lib):  # noq
             assert ratings.filed() == dict.fromkeys(files, "SNARES") and pins <= {"SNARES"}, (said, on)
             assert not files & {lib.paths[k] for k in lib.pool("PERC")}, (said, on)
         elif last == "misfiled>PERC" and said[-1] == last:
-            assert not ratings.filed() and pins == {"PERC"}, (said, on)
+            low = next((a for a in reversed(said) if a in "1234"), "4") in "12"         # (then it's filed there, with no place of its own)
+            assert set(ratings.filed().values()) == ({"PERC"} if low else set()) and pins == (set() if low else {"PERC"}), (said, on)
 
 
 def test_the_rules_keep_their_say_and_lose_the_sound(monkeypatch):

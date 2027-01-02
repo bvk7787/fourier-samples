@@ -225,11 +225,11 @@ def _taken_notes(b, some) -> set:
 
 
 def _disliked(r) -> bool:
-    return _tie(r) > 0 or r.get("level") == 2
+    return _tie(r) > 0
 
 
 def _liked(r) -> bool:
-    return bool(r.get("pin")) or _held(r) or _tie(r) < 0 or r.get("level") == 3
+    return bool(r.get("pin")) or _held(r) or _tie(r) < 0
 
 
 def _kit(r) -> bool:

@@ -56,7 +56,7 @@ def _round_share() -> int:
 
 
 def _liked() -> set:
-    """The sources you rated 4 or 3, whether that pins them or only teaches, and the ones you agreed to keep."""
+    """The sources you rated 4 or 3, and the ones you agreed to keep."""
     from ..ratings import pinned, keepers
     return set(pinned()) | keepers()
 
@@ -91,7 +91,7 @@ def _previous_picks(category) -> set:
 
 def _previous_folders(category) -> dict:
     """{source: (its folder, its band)} of a category's picks in the latest archived build."""
-    _previous_families(category)                     # loads the archived build once
+    _previous_families(None)                         # loads the archived build once
     now = _PREV_FAMS.get("moves") or {}
     return {now.get(e["src"], e["src"]): (e["family"], e.get("band")) for e in _previous(category).get("entries", ()) if not e.get("rider")}
 
@@ -118,12 +118,6 @@ def _previous_places() -> dict:
 def _previous_setting(name, default):
     """What a curate_config setting was in the latest archived build."""
     return ((_PREV_FAMS.get("doc") or {}).get("overrides") or {}).get(f"curate_config.{name}", default)
-
-
-def _previous_start(category) -> str | None:
-    """When the latest archived build began this category."""
-    _previous_families(category)                     # loads the archived build once
-    return _previous(category).get("began") or (_PREV_FAMS.get("doc") or {}).get("generated")
 
 
 def _moved_paths() -> dict:

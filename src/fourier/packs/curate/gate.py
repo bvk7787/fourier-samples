@@ -46,7 +46,7 @@ from ..tempo import _bpm_named, _fold_keeps_beats, _fold_tempo, _mostly_silent, 
 from .notes import _held, _name_root_pc, _pack_key2, _rating_rank, _retune_shift, _sibling_key, _stays, _tie
 from .audio import _export_policy, _process_audio
 from .fetch import _name_override_rule, _phrase_named
-from .reach import _leans, _levels, _low_since, _misfiled_index, _patch_leans, _rating_reach
+from .reach import _leans, _misfiled_index, _rating_reach
 from .guards import (
     _chain_guard_mode, _folder_note_rms, _is_mislabeled_loop, _is_sample_chain, _loop_guard_mode,
     _note_window, _quiet_release, _window_note)
@@ -119,8 +119,8 @@ def _cap_instrument_packs(rec, emb_n, pattern=INSTRUMENT_PACKS, cap=INSTRUMENT_C
 
 
 def _spread_cap(recs, emb_n, cap, ties=False):
-    """Positions of `cap` CLAP-spread records: the ones rated 3 first and 2 last, each with the
-    previous build's files first. ties: a near-tie goes by the ratings that only teach (LEAN_WEIGHT)."""
+    """Positions of `cap` CLAP-spread records: the ones rated 2 last, each with the
+    previous build's files first. ties: a near-tie goes by the 3s and 2s (LEAN_WEIGHT)."""
     def pick(ids, n):
         P = np.stack([emb_n[recs[p]["row"]] for p in ids])
         cost = (lambda q, centre: float(np.linalg.norm(P[q] - centre)) + LEAN_WEIGHT * _tie(recs[ids[q]])) if ties else None
@@ -562,6 +562,8 @@ class _Gate:
     pins: Any = None            # path -> the category a 4 pins it to
     reach: Any = None           # where each rating reaches (identity.Reach)
     misfiled: Any = None        # rated and detected Misfileds (_misfiled_index)
+    lean: Any = None            # how the 3s and 2s reach a file (_leans)
+    rated: Any = None           # the files with a 4, a 3 or a 2 of their own, which another file's stars don't reach
     filed: Any = None           # path -> the category you said it's filed right in
     prev_here: Any = None       # the previous build's files in this category
     liked_here: Any = frozenset()       # ...the ones you rated 4 or 3 or agreed to keep
@@ -724,12 +726,15 @@ def _gate_setup(g: _Gate) -> None:
         pia_anti = Tpa.mean(0); pia_anti /= np.linalg.norm(pia_anti) + 1e-9
         g.pia_anchor, g.pia_anti = pia_anchor, pia_anti
 
-    from ..ratings import agreed, filed, pinned, keepers, misfiled_map, one_sounds
+    from ..ratings import agreed, filed, leans, pinned, keepers, misfiled_map, one_sounds
     pins = g.pins = pinned()
+    # (a 4 you only said is no such kind of sound counts where it homes)
+    pins.update({r.path: category for r in rows if r.path in pins and pins[r.path] is None and (g.homes or {}).get(r.id) == category})
+    g.rated = {*pins, *leans()}
     g.agreed = agreed() & keepers()
-    # a rating reaches its file's byte copies and editions (and a set-wide one its set); a
-    # dropped note's slot never refills from its own set (identity.Reach)
+    # stars reach their file's copies, a Misfiled its editions and set too (identity.Reach)
     g.reach = _rating_reach()
+    g.lean = _leans()
     g.misfiled = _misfiled_index(misfiled_map(), g.emb_n, g.id2row)
     g.misfiled.filed = g.filed = filed()
     g.prev_here = _previous_picks(category) if category else set()
@@ -829,7 +834,7 @@ def _kept_out(g: _Gate, r, category) -> bool:
 
 
 def _out_by_rating_or_reservation(g: _Gate, r) -> bool:
-    """Leaves out a 1 (or its copy, or its set's refill), a file rated Misfiled here, and a
+    """Leaves out a 1 (or its copy), a file rated Misfiled here, and a
     phrase outside PHRASES (or a non-phrase in it)."""
     category, pins, stats, misfiled, reach = g.category, g.pins, g.stats, g.misfiled, g.reach
     _out, _out_prev = g.out, g.out_prev
@@ -837,17 +842,11 @@ def _out_by_rating_or_reservation(g: _Gate, r) -> bool:
         stats["dropped"] = stats.get("dropped", 0) + 1
         _out(r, "rated_drop")
         return True                      # a 1: out of every category
-    _dsrc = reach.dropped(r.path, r.file_hash, r.duration_s) if pins.get(r.path) != category else None
+    _dsrc = reach.dropped(r.path, r.file_hash, r.duration_s) if r.path not in g.rated else None
     if _dsrc:
         stats["dropped"] = stats.get("dropped", 0) + 1
         _out(r, "rated_drop", os.path.basename(_dsrc))
-        return True                      # a copy or edition of a 1, or in a set-wide 1's set
-    if g.prev_here and r.path not in g.prev_here and pins.get(r.path) != category:
-        _dsrc = reach.refill_of(r.path, category)
-        if _dsrc:
-            stats["drop_set_refills"] = stats.get("drop_set_refills", 0) + 1
-            _out(r, "drop_set_refill", os.path.basename(_dsrc))
-            return True                  # would refill a dropped note's slot from its own set
+        return True                      # a copy of a 1, or in a set-wide 1's set
     _at = g.filed.get(r.path)
     if category and _at not in (None, category):
         _out_prev(r, "homed_elsewhere", _at)
@@ -1298,11 +1297,21 @@ def _out_as_silent(g: _Gate, r) -> bool:
     return False
 
 
+def _low_and_new(g: _Gate, r) -> bool:
+    """Whether you rated r 2 (or a file it's a copy of) and the last build didn't have it: it never comes in new."""
+    return bool(g.lean) and r.path not in (g.pins or {}) and r.path not in g.prev_here and g.lean(r.path, r.file_hash, r.duration_s) == -1
+
+
 def _copy_of_seen(g: _Gate, r, pack) -> bool:
-    """A byte copy or content twin of a row already in the pool is out; otherwise the row's
+    """A new one you rated 2 is out here, where every file on its way into the pool passes. A
+    byte copy or content twin of a row already in the pool is out; otherwise the row's
     hash and content key are marked seen (and its pack, if a nameable vendor's). A file rated
     4 here is never out as a copy, nor is a pick of the last build you like: two on one recording both stay."""
     stats, seen_hash, seen_ck = g.stats, g.seen_hash, g.seen_ck
+    if _low_and_new(g, r):
+        stats["low_new"] = stats.get("low_new", 0) + 1
+        g.out(r, "rated_low")
+        return True
     kept = g.category is not None and (g.pins or {}).get(r.path) == g.category or r.path in g.liked_here
     if r.file_hash and r.file_hash in seen_hash and not kept:
         _twin(r, seen_hash, stats, g.out)
@@ -1332,7 +1341,7 @@ def _settle_pool(g: _Gate) -> None:
     previous build's files (which win the spread caps and near-dup ties)."""
     category, stats, rec = g.category, g.stats, g.rec
     if g.held and len(rec) < g.floor:
-        _readmit_gated(rec, g.held, g.floor, category, g.support, g.id2row, g.seen_hash, g.seen_ck, g.fm,
+        _readmit_gated(rec, [h for h in g.held if not _low_and_new(g, h[1])], g.floor, category, g.support, g.id2row, g.seen_hash, g.seen_ck, g.fm,
                        stats, g.why, g.gate_scores)
     if category in KIT_CATS:
         stats["kit_pins"] = _kit_source_pins(rec, category)
@@ -1345,21 +1354,16 @@ def _settle_pool(g: _Gate) -> None:
     # the previous build's files win the spread caps and near-dup ties (_spread_keep)
     _prev = _previous_families(category) if category else {}
     _prev_fam = {src: fam for fam, srcs in _prev.items() for src in srcs}
-    from ..ratings import agreed, leans, liked_sources
-    level, lean, low = _levels(), _leans(), _low_since(category)
-    heard, kept = {*leans(), *liked_sources()}, agreed()
+    from ..ratings import agreed, leans
+    lean = g.lean
+    heard, kept = leans(), agreed()
     for d in rec:
         d["lean"] = lean(d["path"], d.get("fhash"), d.get("dur")) if lean else None
-        d["level"] = level(d["path"], d.get("fhash"), d.get("dur")) if level else None
-        d["heard"] = d["path"] in heard             # (rated itself: a rating reaches a file's editions too)
+        d["heard"] = d["path"] in heard             # (rated itself: stars reach its copies too)
         d["agreed"] = d["path"] in kept
         d["incumbent"] = d["path"] in _prev_fam
-        d["low"] = bool(low and low(d["path"], d.get("fhash"), d.get("dur")))
+        d["low"] = d["lean"] == -1
         d["prev_family"] = _prev_fam.get(d["path"])
-    of_patch = _patch_leans(rec, category)
-    for d in rec:
-        # (a sound you hold is marked down by a rating of its own, not by one of another key of its patch)
-        d["lean"] = d["lean"] or (None if d["agreed"] else of_patch.get(d["path"]))
 
 
 def _cap_pool(g: _Gate) -> None:

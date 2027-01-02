@@ -54,11 +54,10 @@ def test_what_you_like_never_leaves_and_what_you_dislike_goes_first(kicks):
     kicks.said = dict.fromkeys(left, 3)
     again, _ = change(first, kicks.round(first))
     assert again and not again & left
-    kicks.said, kicks.teach = dict.fromkeys(left, 3), True             # (a 3 heard elsewhere counts as much)
+    kicks.said = dict.fromkeys(left, 3)             # (a 3 heard elsewhere counts as much)
     assert not change(first, kicks.round(first))[0] & left
-    kicks.teach, two = False, sorted(set(folders(first)) - left)[:2]
+    two = sorted(set(folders(first)) - left)[:2]
     kicks.said = {**dict.fromkeys(two, 2), **dict.fromkeys(came, 1)}
-    kicks.summary.pop("knew", None)
     left, new = change(first, kicks.round(first, 4))
     assert set(two) <= left and not new & came
 
@@ -197,7 +196,7 @@ def test_a_reason_says_what_the_swap_did_for_your_set(sounds, says, monkeypatch)
     rec = [{"path": f"/x/{n}.wav", "incumbent": n != "came"} for n in ("came", "left", "stays", "a", "b")]
     b = SimpleNamespace(rec=rec, taste=False)
     assert rounds._reason(b, cover, 0, 1) == says
-    b.taste, rec[0]["level"], rec[1]["chance"] = True, 3, 0.41
+    b.taste, rec[0]["lean"], rec[1]["chance"] = True, 1, 0.41
     assert rounds._reason(b, cover, 0, 1) == says + ". How you'd like them: the newcomer rated 3 or 4, the one leaving 41% likely"
 
 

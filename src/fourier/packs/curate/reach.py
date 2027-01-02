@@ -1,6 +1,6 @@
 """Ratings reach: how far a 1 or a Misfiled rating reaches.
 
-A rating holds for its file, the file's editions and, with `--set`, its set (_rating_reach,
+Stars hold for their file's recording in any format, a Misfiled for its editions too and, with `--set`, its set (_rating_reach,
 _rated_facts); _MisfiledIndex answers which category a misfiled file belongs in.
 """
 from __future__ import annotations
@@ -19,7 +19,6 @@ from .. import state
 from ..curate_config import CATEGORIES
 from .notes import _number_root, _under_folder
 
-NUMBERED = {"KICKS", "SNARES", "CLAPS", "HATS", "CYMBALS", "TOMS", "PERC", "DRUMLOOPS"}
 
 
 class _MisfiledIndex:
@@ -109,91 +108,11 @@ def _rating_reach(misfiled=None, ones=None, scopes=None, auto=None):
     return _REACH[key]
 
 
-def _levels(store_path=None):
-    """How the sounds rated 3 and 2 reach the pool: level(path, file_hash, seconds) is 3, 2
-    or None, over the rated file's recording and editions as a 1 reaches them. None
-    when nothing is rated 3 or 2."""
-    from ..ratings import levels
-    return _reaching(levels(store_path))
-
-
 def _leans(store_path=None):
-    """How the ratings that only teach reach the pool, as _levels: 1 for a 4 or a 3, -1 for a 2 or a
-    1, else None."""
+    """How the sounds rated 3 and 2 reach the pool: lean(path, file_hash, seconds) is 1 for a 3, -1 for a 2, else None, over the
+    rated file's recording in any format, as a 1 reaches it. None when nothing is rated 3 or 2."""
     from ..ratings import leans
     return _reaching(leans(store_path))
-
-
-def _knows(store_path=None) -> int | None:
-    """The number of the last line of the answer log that these ratings hold (answers.py), or None without one."""
-    from ..ratings import load_store
-    store = load_store(store_path)
-    return max((r.get("back") or r["n"] for sect in ("ratings", "taught") for r in store.get(sect, {}).values() if "n" in r), default=None)
-
-
-def _low_since(category, store_path=None):
-    """Which of the pool's sounds you've rated 2 or 1 since the latest archived build, reaching as _levels: True or
-    None. What counts is what that build knew: an answer the log took in after it is new, whenever you gave it, and so
-    is one an undo brought back. A build or a rating from before the log goes by time. None with no such build or
-    nothing new."""
-    from ..ratings import _by_sound, _when
-    from .sticky import _previous, _previous_start
-    start = _when(dict(rated_at=_previous_start(category)))
-    if not start:
-        return None
-    store, knew = _by_sound(store_path), _previous(category).get("knew")
-    low = {s: r for s, r in store.get("taught", {}).items() if r["stars"] < 3 and s not in store["ratings"]}
-    low.update({s: r for s, r in store["ratings"].items() if r.get("stars") in (2, 1)})
-    return _reaching({s: True for s, r in low.items() if ((r.get("back") or r["n"]) > knew if knew and "n" in r else _when(r) > start)})
-
-
-def _patch_leans(rec, category, store_path=None) -> dict:
-    """{path: -1} of a category's candidates whose patch (packs/patches.py) you gave a 2 or a 1 that only
-    teaches, whichever key or take you heard. rec: the candidates, with what the ratings say of each
-    (lean, level). One with a rating of its own keeps it, a patch with a file you liked has no say, and
-    neither has a drum's, a loop's or a wave's name, where a number tells two sounds apart."""
-    from ...places import library_rel
-    from .. import patches
-    from ..ratings import leans, pinned, levels
-    if not category or category in NUMBERED or CATEGORIES.get(category, {}).get("kind") in ("loop", "waves"):
-        return {}
-    said = leans(store_path)
-    if -1 not in said.values():
-        return {}
-    liked = {s for s, n in said.items() if n > 0} | set(pinned(store_path)) \
-        | {s for s, n in levels(store_path).items() if n == 3} \
-        | {d["path"] for d in rec if (d.get("lean") or 0) > 0 or d.get("level") == 3}
-    low = {s for s, n in said.items() if n < 0}
-    rels = {p: library_rel(p) for p in {*(d["path"] for d in rec), *low, *liked, *_folder_mates(low)}}
-    of = patches.table(rels.values())
-
-    def patch(p):
-        return of[rels[p]][0] if patches.keyed(rels[p], of[rels[p]]) else None
-    no = {patch(p) for p in low} - {patch(p) for p in liked} - {None}
-    return {d["path"]: -1 for d in rec if not d.get("lean") and not d.get("level") and patch(d["path"]) in no}
-
-
-_MATES: dict = {}
-
-
-def _folder_mates(paths) -> set:
-    """Every library file in the folders of these: whether closing numbers are keys is read off the whole
-    series ("Blip 01" to "Blip 40"), not the part of it that is a candidate."""
-    from sqlalchemy import or_
-    from ...db.session import db_exists, db_path_in_use, session_scope
-    folders = tuple(sorted({os.path.dirname(p) for p in paths}))
-    if not db_exists():
-        return set()
-    key = (str(db_path_in_use()), folders)
-    if key not in _MATES:               # (every melodic category of a process asks the same)
-        want, out = set(folders), set()
-        with state.database(), session_scope() as s:
-            for i in range(0, len(folders), 200):
-                q = select(Sample.path).where(or_(*[_under_folder(f) for f in folders[i:i + 200]]))
-                out |= {p for p in s.execute(q).scalars() if os.path.dirname(p) in want}
-        _MATES.clear()
-        _MATES[key] = out
-    return _MATES[key]
 
 
 def _reaching(said):

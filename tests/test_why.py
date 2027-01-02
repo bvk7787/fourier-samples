@@ -360,7 +360,7 @@ def test_drop_and_move_ratings(tmp_path, monkeypatch):
     assert w.decided == ("pin", "PERC")
     assert {"pin", "misfiled"} <= {m[0] for m in w.matched}
     assert w.in_master == [("PERC", "perc/Snare 04.wav"), ("KITS", "kit-909/Snare 04.wav")]
-    assert "rating: misfiled in SNARES -> PERC" in "\n".join(W.format_why(w))
+    assert "misfiled in SNARES -> PERC" in "\n".join(W.format_why(w))
 
 
 @pytest.mark.parametrize("rating, said", [

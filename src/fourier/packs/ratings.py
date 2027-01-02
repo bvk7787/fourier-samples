@@ -120,8 +120,9 @@ def load_store(path=None):
     """The ratings, or none before the first. A file that can't be read is Unreadable, and so are ratings without the answer log
     they came from. path: a store of its own.
 
-    An entry of `ratings` and of `taught` has its `stars`: a 4 gets a place and never leaves, a 1 is left out, and 3 and 2 only
-    order similar sounds. What you called Misfiled has `misfiled` in their place, and a `target` where you said where it goes."""
+    `ratings` has one entry for each sound you rated: its `stars` and the category you rated it in. What they do follows from the
+    number alone: a 4 is in and stays, a 3 that's in stays and wins a close call, a 2 never comes in new and leaves when something
+    good can replace it, and a 1 is out. `misfiled` has what you called Misfiled: the category, and a `target` where you said where it goes."""
     from . import answers
     from .state import Unreadable, ratings_unreadable
     if path is None:
@@ -132,19 +133,20 @@ def load_store(path=None):
         try:
             with open(path) as f:
                 store = json.load(f)
-            for sect in ("ratings", "auto_misfiled", "taught", "held", "moved_out", "right"):
+            for sect in ("ratings", "misfiled", "auto_misfiled", "taught", "held", "moved_out", "right"):
                 if not isinstance(store.get(sect, {}), dict):
                     raise ValueError(f"its {sect} aren't a list of sounds")
         except (OSError, ValueError, AttributeError) as e:
             raise ratings_unreadable(path, e) from e
     elif path == default_store() and answers.on():
         raise Unreadable(f"{path} isn't there. `fourier review log` works it out from your answers.")
-    store.setdefault("ratings", {})
-    store.setdefault("auto_misfiled", {})
-    # (a file an older Fourier worked out has words for stars, or a category by its old name)
-    for sect in store.keys() & {"ratings", "auto_misfiled", "taught", "right"}:
-        four = lambda r: sect == "ratings" and (r.get("stars") == 4 or r.get("verdict") == "keep")     # noqa: E731, B023
-        store[sect] = {p: answers.today("pin" if four(r) else "", r, p) if isinstance(r, dict) else r for p, r in store[sect].items()}
+    # (a file an older Fourier worked out has words for stars, a category by its old name, or a sound's stars in two places)
+    store.pop("barred", None)
+    old = {s: store.pop(s, {}) for s in ("ratings", "taught", "misfiled", "auto_misfiled", "right")}
+    store.update({s: {} for s in old if s != "taught"})
+    for p in {p: None for x in old.values() for p in x}:
+        for s, r in answers.today("import", {s: x[p] for s, x in old.items() if p in x}, p).items():
+            store[s][p] = r
     return store
 
 
@@ -163,7 +165,7 @@ def one_sounds(store_path=None) -> dict:
     """{file: every library file with exactly its audio} of the sounds you've rated, hold or said are filed right that have more than one."""
     from .same_sound import copies
     store = load_store(store_path)
-    return copies({*store["ratings"], *store.get("taught", {}), *store.get("right", {}), *store.get("held", {})})
+    return copies({*store["ratings"], *store["right"], *store.get("held", {})})
 
 
 def _by_sound(store_path=None, picked=None) -> dict:
@@ -196,6 +198,14 @@ def _rated_before(r, stamp):
         return r.get("master") != stamp
 
 
+def _waits(r, stamp) -> bool:
+    """Whether this 4 was given since this build, on a sound it left out: the next one adds it."""
+    return r.get("out", "") is None and not _rated_before(r, stamp)
+
+
+# what each number does in every build: nothing else about an answer changes it
+EFFECT = {4: "it's in, and stays", 3: "it stays if it's in, and wins when two sounds are close",
+          2: "it never comes in new, and leaves when something good can replace it", 1: "it's out"}
 COUNTS = ("files", "rated", "4", "3", "2", "1", "misfiled", "ones_back", "fours_lost", "misfiled_moved")
 
 
@@ -208,37 +218,35 @@ def scorecard(master_dir, store_path=None):
     """Score a built master against the ratings store."""
     man = _manifest(master_dir)
     stamp = man.get("generated") or ""
-    store = load_store(store_path)
-    R = store["ratings"]
     present = {e["src"]: cat for cat, cd in man.get("categories", {}).items()
                for e in cd.get("entries", [])}
+    store = _by_sound(store_path, present)          # (a 4 whose audio is in as another file isn't lost)
     rows = {}
 
     def row(c):
         return rows.setdefault(c, dict.fromkeys(COUNTS, 0))
     for cat, cd in man.get("categories", {}).items():
         row(cat)["files"] = len(cd.get("entries", []))
-    for src, r in R.items():
-        stars, now_cat = r.get("stars"), present.get(src)
-        if now_cat is None:
-            # (a 4 given since this build on a sound it left out isn't lost: the next one adds it)
-            if stars == 4 and (r.get("out", "") is not None or _rated_before(r, stamp)):
-                row(r["category"])["fours_lost"] += 1
-            continue
-        if "misfiled" in r and now_cat != r["category"]:
+    for src, r in store["misfiled"].items():
+        if src in present and present[src] != r["category"]:
             row(r["category"])["misfiled_moved"] += 1      # a rebuild re-homed it
+        elif src in present:
+            x = row(present[src])
+            x["rated"] += src not in store["ratings"]
+            x["misfiled"] += 1
+    held: Counter = Counter()
+    for src, r in store["ratings"].items():
+        stars, now_cat = r["stars"], present.get(src)
+        if now_cat is None:
+            if stars == 4 and not _waits(r, stamp):
+                row(r["category"] or "no category")["fours_lost"] += 1
             continue
         x = row(now_cat)
         x["rated"] += 1
-        x[str(stars or "misfiled")] += 1
+        x[str(stars)] += 1
+        held[now_cat] += stars == 4
         if stars == 1 and _rated_before(r, stamp):
             x["ones_back"] += 1                            # rated 1 earlier, a rebuild still took it
-    held = Counter(cat for src, cat in present.items() if (R.get(src) or {}).get("stars") == 4)
-    for src, t in (store.get("taught") or {}).items():         # (these teach and break ties: ratings applied too)
-        if src in present and src not in R:
-            x = row(present[src])
-            x["rated"] += 1
-            x[str(t["stars"])] += 1
     for c, x in rows.items():
         x["held"] = held[c]
         x["liked"] = _liked(x)
@@ -576,33 +584,44 @@ def _put_sidecar(path, data: bytes):
     os.replace(tmp, path)
 
 
-def _without_mirror_twins(m):
-    """Drop a rating on a mirror-folder copy (a top-level folder of copies, curate_config
-    MIRROR_ROOT_RE) when the same file name is rated outside the mirrors: the copy isn't
-    curated, the original carries the rating."""
-    from .curate_config import MIRROR_ROOT_RE
-    from ..places import library_rel as rel
-    outside = {os.path.basename(k).lower() for k in m if not MIRROR_ROOT_RE.search(rel(k))}
-    return {k: v for k, v in m.items()
-            if not (MIRROR_ROOT_RE.search(rel(k)) and os.path.basename(k).lower() in outside)}
-
-
 def pinned(store_path=None, picked=None):
     """{source path: category} for every file rated 4. Curation
-    always selects these, in the category they were rated in. picked: same_sound.one_sound's."""
-    R = _by_sound(store_path, picked)["ratings"]
-    pins = {src: r["category"] for src, r in R.items() if r.get("stars") == 4}
-    # a Misfiled that names a category pins the file there (and stays Misfiled where it was rated)
-    pins.update({src: r["target"] for src, r in R.items() if r.get("target")})
-    return _without_mirror_twins(pins)
+    always selects these, in the category they were rated in (None: you said what it isn't, and not where it goes). picked: same_sound.one_sound's."""
+    store = _by_sound(store_path, picked)
+    pins = {src: r["category"] for src, r in store["ratings"].items() if r["stars"] == 4}
+    # a Misfiled that names a category pins the file there (and stays Misfiled where it was rated), unless you rated it 2 or 1
+    pins.update({src: r["target"] for src, r in store["misfiled"].items() if r.get("target") and not _low(store, src)})
+    return pins
+
+
+def _low(store, src) -> bool:
+    return (store["ratings"].get(src) or {}).get("stars", 4) < 3
 
 
 def pending_pins(generated, store_path=None, picked=None):
     """The sources rated 4 outside the master (library_ratings) since the build that made it
     (its manifest's `generated`): the next build adds them, and this master owes them nothing."""
     R = _by_sound(store_path, picked)["ratings"]
-    return {src for src, r in R.items() if r.get("stars") == 4 and r.get("out", "") is None
-            and generated and r.get("rated_in") == generated}
+    return {src for src, r in R.items() if r["stars"] == 4 and _waits(r, generated or "")}
+
+
+def _last_stars(store_path=None) -> dict:
+    """{source path: (its entry, every file with exactly its audio)} of each sound you rated, by the file you gave its last stars on."""
+    from .same_sound import copies
+    R = load_store(store_path)["ratings"]
+    same, last = copies(R), _by_line(R.values())
+    sounds = {src: same.get(src, {src}) for src in R}
+    return {src: (R[src], files) for src, files in sounds.items() if src == max(files & R.keys(), key=lambda p: (last(R[p]), p))}
+
+
+def twos(generated, store_path=None) -> set:
+    """Every file of the sounds you had rated 2 before this build (its manifest's `generated`)."""
+    return {p for r, files in _last_stars(store_path).values() if r["stars"] == 2 and _rated_before(r, generated or "") for p in files}
+
+
+def fours(store_path=None) -> dict:
+    """{source path: every file with exactly its audio} of every sound whose last stars are a 4."""
+    return {src: files for src, (r, files) in _last_stars(store_path).items() if r["stars"] == 4}
 
 
 def answered(master_dir, query) -> list:
@@ -612,7 +631,7 @@ def answered(master_dir, query) -> list:
     from .library_ratings import Library, lookup
     from .same_sound import copies
     store, q = load_store(), (query or "").strip()
-    said = {src for sect in ("ratings", "taught", "held", "right") for src in store.get(sect, {})}
+    said = {src for sect in ("ratings", "misfiled", "held", "right") for src in store.get(sect, {})}
     hits = {src for src in said if q in (src, _short_src(src)) or src == os.path.abspath(os.path.expanduser(q))}
     if q and not hits:
         targets = rateable(master_dir)
@@ -630,34 +649,32 @@ def in_words(line) -> str:
     from .answers import today
     act, is_ = line["act"], today(line["act"], line["is"], line["on"].get("path"))
     if act == "import":                         # (all a store held for the sound goes at once)
-        r, t = is_.get("ratings"), is_.get("taught")
-        held = [_rated(r) if r else "", _rated(t, teaches=True) if t and (not r or "misfiled" in r) else "", "held" if is_.get("held") else ""]
+        held = [*(_rated(is_[k]) for k in ("ratings", "misfiled") if k in is_), "held" if is_.get("held") else ""]
         return f"all that was said before the log ({', '.join(x for x in held if x)})"
     if act == "misfiled":
         return f"the move from {is_['category']} to {is_['target']}" if is_.get("target") else f"the misfiled in {is_['category']}"
     return {"rate": f"the {is_.get('stars')}", "right": "filed right", "pin": f"the {is_.get('stars')}"}.get(act, f"the {act}")
 
 
-def _rated(e, teaches=False) -> str:
+def _rated(e) -> str:
     """A stored rating in words: "4 in KICKS", "moved from KICKS to CLAPS", "misfiled in KICKS"."""
     if e.get("target"):
         return f"moved from {e['category']} to {e['target']}"
-    return str(e.get("stars") or "misfiled") + (f" in {e['category']}" if e.get("category") else "") \
-        + (" (which only teaches)" if teaches and e["stars"] in (4, 1) else "")         # (an older one: a 4 that isn't kept, a 1 that isn't left out)
+    return str(e.get("stars") or "misfiled") + (f" in {e['category']}" if e.get("category") else "")
 
 
 def standing(files) -> str:
     """What you've said of a sound that counts now, as a build reads it."""
     store, words = _by_sound(), []
     at = lambda sect: next((store[sect][f] for f in files if f in store.get(sect, {})), None)     # noqa: E731
-    r, t, right, out = (at(sect) for sect in ("ratings", "taught", "right", "moved_out"))
+    r, wrong, right, out = (at(sect) for sect in ("ratings", "misfiled", "right", "moved_out"))
     if r:
-        words.append(_rated(r))
-    if t and (not r or "misfiled" in r):
-        words.append(_rated({**t, "category": None} if right else t, teaches=True))
+        words.append(_rated({**r, "category": None} if right else r))
+    if wrong:
+        words.append(_rated(wrong))
     if right:
         words.append(f"filed right in {right['category']}")
-    if shut := [c for c in (out or {}).get("categories", ()) if not (r and "misfiled" in r and r["category"] == c)]:
+    if shut := [c for c in (out or {}).get("categories", ()) if not (wrong and wrong["category"] == c)]:
         words.append(f"kept out of {', '.join(shut)}")
     return ", ".join([*words, *(["held"] if at("held") else [])]) or "nothing of yours"
 
@@ -686,31 +703,19 @@ def ones(store_path=None) -> dict:
     those editions), and a rating given with `--set` with its set (curate.reach._rating_reach,
     identity.Reach); a plain 1 never covers its siblings."""
     R = _by_sound(store_path)["ratings"]
-    return _without_mirror_twins({src: r.get("category") for src, r in R.items() if r.get("stars") == 1})
-
-
-def levels(store_path=None):
-    """{source path: 3 or 2} for the sounds rated that: they never bring a file in or
-    keep it out, they only order similar ones (curate/families.py _stable_pick)."""
-    R = _by_sound(store_path)["ratings"]
-    return _without_mirror_twins({src: r["stars"] for src, r in R.items() if r.get("stars") in (3, 2)})
+    return {src: r.get("category") for src, r in R.items() if r["stars"] == 1}
 
 
 def stars_by_source(store_path=None) -> dict:
-    """{source path: (4 to 1, the category it was rated in or None)} for every file rated 4
-    to 1, and every one that only teaches (a rating of the same file wins): what
+    """{source path: (4 to 1, the category it was rated in or None)} for every sound you rated, by the file its last stars are on: what
     the builds learn from (curate/taste.py)."""
-    store = load_store(store_path)
-    said = {src: (int(t["stars"]), t.get("category")) for src, t in store.get("taught", {}).items()
-            if src not in store["ratings"]}
-    said.update({src: (r["stars"], r.get("category")) for src, r in store["ratings"].items() if "misfiled" not in r})
-    return _without_mirror_twins(said)
+    return {src: (r["stars"], r.get("category")) for src, (r, _files) in _last_stars(store_path).items()}
 
 
 def rating_scopes(store_path=None):
     """{source path: "set"} for the 1s and Misfileds given for the file's whole set."""
-    R = load_store(store_path)["ratings"]
-    return {src: "set" for src, r in R.items() if r.get("scope") == "set" and ("misfiled" in r or r["stars"] == 1)}
+    store = load_store(store_path)
+    return {src: "set" for S in (store["ratings"], store["misfiled"]) for src, r in S.items() if r.get("scope") == "set" and r.get("stars", 1) == 1}
 
 
 def misfiled_map(store_path=None):
@@ -718,11 +723,10 @@ def misfiled_map(store_path=None):
     high-confidence detections the human has not rated. Curation never puts the file
     back in that category; compute_homes re-homes it to its next-best candidate."""
     store = _by_sound(store_path)
-    R = store["ratings"]
-    m = {**store.get("misfiled", {}), **{src: r["category"] for src, r in R.items() if "misfiled" in r}}
+    m = {src: r["category"] for src, r in store["misfiled"].items()}
     # the detector's stored guesses apply unless a human rated the file
     m.update({src: c for src, c in _auto_misfiled(store).items() if src not in m})
-    return _without_mirror_twins(m)
+    return m
 
 
 def moved_out(store_path=None) -> dict:
@@ -736,22 +740,25 @@ def moved_out(store_path=None) -> dict:
 
 
 def filed(store_path=None) -> dict:
-    """{source path: category} of every sound you said is filed right, with every file that is the same sound: no build
-    puts it in another category. It can still leave it out."""
+    """{source path: category} of every sound you said is filed right, with every file that is the same sound, and of every one you
+    moved there and rated 2: no build puts it in another category. It can still leave it out."""
     from .curate_config import CATEGORIES
-    if not load_store(store_path).get("right"):
+    store = load_store(store_path)
+    if not store["right"] and not (any(e.get("target") for e in store["misfiled"].values()) and any(r["stars"] < 3 for r in store["ratings"].values())):
         return {}
-    return {src: e["category"] for src, e in _by_sound(store_path)["right"].items() if e["category"] in CATEGORIES}
+    store = _by_sound(store_path)
+    at = {**{src: e["target"] for src, e in store["misfiled"].items() if e.get("target") and _low(store, src)},
+          **{src: e["category"] for src, e in store["right"].items()}}
+    return {src: c for src, c in at.items() if c in CATEGORIES}
 
 
 def _auto_misfiled(store):
     """{source: category} of the automatic misfile detections a human hasn't rated 4, 1 or
     Misfiled, or said are filed right (a 3 or a 2 says nothing about the folder; one whose
     other category is its own says nothing and is skipped)."""
-    R = store["ratings"]
-    return {src: a["category"] for src, a in store.get("auto_misfiled", {}).items()
-            if (src not in R or R[src].get("stars") in (3, 2)) and src not in (store.get("right") or {}) and a.get("category")
-            and a.get("other") != a.get("category")}
+    said = {src for src, r in store["ratings"].items() if r["stars"] in (4, 1)} | {*store["misfiled"], *store["right"]}
+    return {src: a["category"] for src, a in store["auto_misfiled"].items()
+            if src not in said and a.get("category") and a.get("other") != a.get("category")}
 
 
 def auto_misfiled_srcs(store_path=None):
@@ -827,13 +834,14 @@ def set_ratings(master_dir, rated):
     filed it). move_to (misfiled only) is the category the file belongs in."""
     from .answers import record
     stamp = _manifest(master_dir).get("generated") or ""
-    R = latest()["ratings"]
+    store = latest()
     said: list = []
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
     for t, rating, move_to, *notes in rated:
         if rating not in ("4", "3", "2", "1", "misfiled"):
             raise ValueError(f"rating {rating!r}: 4 to 1, or misfiled")
-        says = {"misfiled": True} if rating == "misfiled" else {"stars": int(rating)}
+        R = store["misfiled" if rating == "misfiled" else "ratings"]
+        says = {} if rating == "misfiled" else {"stars": int(rating)}
         tgt = None
         if move_to:
             if rating != "misfiled":
@@ -847,7 +855,7 @@ def set_ratings(master_dir, rated):
         r = R[t["src"]] = dict(says, category=t["category"], family=t.get("family"),
                                out=os.path.join(t["category"], t["out"]) if t["out"] else None, master="manual",
                                rated_at=now, source="cli", via=None, rated_in=stamp)
-        if all(old.get(k) == v for k, v in says.items()) and not t["out"]:
+        if old and all(old.get(k) == v for k, v in says.items()) and not t["out"]:
             # (the same rating again on a file outside the master isn't news: a 4 a build lost
             # stays lost to verify, and a 1 keeps the slot it left)
             r.update({k: old[k] for k in ("rated_in", "out") if k in old and old.get("category") == t["category"]})
@@ -871,6 +879,11 @@ def say_of(src, act, category, note=None) -> None:
     record([(act, src, {"category": category, **({"notes": note} if note else {})}, None)])
 
 
+def _by_line(entries):
+    """What puts these answers in the order you gave them: the line of the answer log, or the time where some have none."""
+    return (lambda e: e["n"]) if all(e.get("n") for e in entries) else _when
+
+
 def _when(r) -> float:
     """When a rating was given (its rated_at), as a time to compare; 0 for one that doesn't say."""
     try:
@@ -881,29 +894,23 @@ def _when(r) -> float:
 
 
 def leans(store_path=None) -> dict:
-    """{source path: 1 for a 4 or a 3, -1 for a 2 or a 1} of the ratings that only teach: between picks
-    that are otherwise equal, a build takes the first and passes over the second."""
-    store = _by_sound(store_path)
-    return _without_mirror_twins({src: 1 if t["stars"] >= 3 else -1 for src, t in store.get("taught", {}).items()
-                                  if src not in store["ratings"]})
-
-
-def liked_sources(store_path=None) -> set:
-    """The sources you rated 4 or 3 yourself, whichever kind of rating (leans, levels)."""
-    return {s for s, n in leans(store_path).items() if n > 0} | {s for s, n in levels(store_path).items() if n == 3}
+    """{source path: 1 for a 3, -1 for a 2}: between picks that are otherwise equal, a build takes the first, and it brings in no
+    new one of the second."""
+    worth = {3: 1, 2: -1}
+    return {src: worth[r["stars"]] for src, r in _by_sound(store_path)["ratings"].items() if r["stars"] in worth}
 
 
 def agreed(store_path=None) -> set:
     """The sources you agreed to keep without rating them (hold), with every file that is the same sound: a pick among them is as hard to lose as
     one you rated 4 or 3 (curate.notes._held), and says nothing of your taste."""
-    return set(_without_mirror_twins(_by_sound(store_path)["held"]))
+    return set(_by_sound(store_path)["held"])
 
 
 def keepers(store_path=None) -> set:
-    """The sources that win over a copy of themselves, a set's other note or a newcomer: the ones you rated 4 or
-    3, and the ones you agreed to keep, unless you rated those 2 or 1."""
-    low = {s for s, n in leans(store_path).items() if n < 0} | {s for s, n in levels(store_path).items() if n == 2}
-    return liked_sources(store_path) | (agreed(store_path) - low)
+    """The sources that win over a copy of themselves, a set's other note or a newcomer: the ones you rated
+    3 (a 4 is pinned), and the ones you agreed to keep, unless you rated those 2."""
+    lean = leans(store_path)
+    return {s for s, n in lean.items() if n > 0} | {s for s in agreed(store_path) if lean.get(s) != -1}
 
 
 def hold(sources, note=None) -> int:
@@ -916,5 +923,5 @@ def hold(sources, note=None) -> int:
 
 
 def liked_most(store_path=None) -> set:
-    """The sources rated 4, whether that pins them (pinned) or only teaches."""
+    """The sources rated 4, whether the build pins that file or another with its audio (pinned)."""
     return set(pinned(store_path)) | {src for src, (n, _c) in stars_by_source(store_path).items() if n == 4}

@@ -257,13 +257,13 @@ def test_the_clap_gate_floor_changes_nothing_above_the_minimum(monkeypatch):
 
 
 def test_a_loop_you_agreed_to_keep_needs_no_clap_score(monkeypatch):
-    """CLAP's score can't refuse one at its home; another rule, another home or a low rating since still does."""
+    """CLAP's score can't refuse one at its home; another rule, another home or a 2 still does."""
     from fourier.packs import ratings, why_log
     rows, E, id2row = _loops(["Break 1", "Zorbl 1", "Zorbl 2", "Zorbl 3", "Zorbl 4", "Zorbl 5"], monkeypatch,
                              scores={"Zorbl 2": 0.1}, **{"Zorbl 2": dict(harmonicity=0.9)})
     paths = [r.path for r in rows]
     monkeypatch.setattr(ratings, "agreed", lambda s=None: set(paths[1:5]))
-    monkeypatch.setattr(ratings, "levels", lambda s=None: {paths[3]: 2})
+    monkeypatch.setattr(ratings, "leans", lambda s=None: {paths[3]: -1})
     why, gate = {}, {}
     homes = {i: "DRUMLOOPS" for i in range(1, 7)}
 
@@ -273,6 +273,7 @@ def test_a_loop_you_agreed_to_keep_needs_no_clap_score(monkeypatch):
     assert got(homes) == {"Break 1", "Zorbl 1", "Zorbl 4"}
     assert set(why["gated_out"]) == {4, 6} and set(why["too_harmonic"]) == {3}
     assert why_log.gate_result({"gate": {str(i): g for i, g in gate.items()}, "gate_min": 0.3}, 2).endswith("but you agreed to keep it or said it's filed right)")
+    assert "Zorbl 3" not in got(homes, floor=6)                      # (nor does the floor bring in a new one rated 2)
     assert "Zorbl 2" not in got(homes, floor=6)                      # (two checks refused it: the floor takes back one's)
     assert got({**homes, 2: "HATS"}) == {"Break 1", "Zorbl 4"}
 

@@ -14,8 +14,8 @@ lists the checks that prove it.
 3. **Every change can be explained.** Builds are deterministic and stable: a change moves only
    the files it touches. `fourier why` answers for any file, and each build's changelog says
    what left or joined, and why.
-4. **The design has opinions; which sounds are good is yours to say.** That comes from your ratings. A 4 stays, a 1 goes, a
-   Misfiled moves, and a 3 or a 2 orders similar sounds. Only
+4. **The design has opinions; which sounds are good is yours to say.** That comes from your ratings. A 4 is in and stays, a 3
+   wins a close call, a 2 never comes in new, a 1 is out, and a Misfiled moves. Only
    hard limits override a rating: a file over a minute (unless the category cuts its files), damaged audio, or what a device can't
    play.
 5. **One name everywhere.** A sample has the same file name on every device loaded from the
