@@ -19,7 +19,7 @@ a blind test on new ratings, not a say in the picks.
 That test is a contest between the master as it stands and what a sealed model (packs/models.py) would
 change in it. In each category, the best-scored sounds the build left out only for want of room or for
 their vendor's or pack's share meet the worst-scored picks you haven't rated. `start` fixes the model,
-the categories and the sounds that may be asked about. `draw` makes a blind list, a block of 24 and 3
+the categories and the sounds that may be asked about. `draw` makes a blind list, a block of 24 and 6
 random benched sounds. `report` reads your answers and applies a rule that was fixed before the first
 of them (RULE, `decide`). A win changes no pick.
 """
@@ -48,17 +48,19 @@ DRAWS = 300                 # times the packs are drawn again for a range
 
 BENCHED = "over_budget", "vendor_capped", "pack_capped"     # left out for room or a share, past every other check
 ROUND = 0.04                # the share of a category a round changes: a contest's sounds are drawn from twice that
-SIDE, EXTRA = 12, 3         # a block's sounds from each side, and its random benched ones, which don't count
-CHECK, MOST = 24, 96        # sounds a side at the first check, and at the last
+SIDE, EXTRA = 12, 6         # a block's sounds from each side, and its random benched ones, which don't count
+CHECK, MOST = 48, 144       # sounds a side at the first check, and at the last
+PACK_BLOCKS = 3             # blocks a pack may be in
 AHEAD = 2.5                 # standard errors a win must lead by, with and without the biggest vendor. Tuned on invented contests: equal
                             # sides win under 5% of the time, and so does a side where only that vendor's sounds are better
 SAME = 0.99                 # rank correlation from which two models' scores are one model's
-RULE = """\
-- Win: from 48 answers on, checked after each block of 24, the sounds that would come in are 2.5 standard errors ahead in stars, with
-  no more 1s and 2s, and are still 2.5 ahead with the vendor that gives most of them left out of both sides. A wrong kind counts as a 1.
-- Lose: not ahead at a check, or no win by 192.
-- Only your own answers count, as they stood when the last of a block's 24 was answered. The first verdict is sealed and stands.
-- Each block also has 3 random benched sounds. They don't count, but the report shows them: if they do as well as the sounds that would
+RULE = f"""\
+- Win: from {2 * CHECK} answers on, checked after each block of {2 * SIDE}, the sounds that would come in are {AHEAD} standard errors ahead in stars, with
+  no more 1s and 2s, and are still {AHEAD} ahead with the vendor that gives most of them left out of both sides. A wrong kind counts as a 1.
+- Lose: not ahead at a check, no win by {2 * MOST}, or the sounds run out before a win.
+- Only your own answers count, as they stood when the last of a block's {2 * SIDE} was answered. A list is read once
+  all its sounds are answered, the random ones too. The first verdict is sealed and stands.
+- Each block also has {EXTRA} random benched sounds. They don't count, but the report shows them: if they do as well as the sounds that would
   come in, benched sounds are simply good, and the model added nothing.
 - The same scores never get a second contest, whatever they're called. A new model's needs your yes.
 """
@@ -356,7 +358,8 @@ def _blocks(contest) -> list[tuple[dict, list[dict]]]:
 
 def draw(contest: str) -> tuple[str, list[tuple[str, str]]]:
     """Seal the next block and return its list: (the id to queue it under, [(library file, category)] in the order to hear them).
-    Two blocks can wait at once. After that, a block is drawn only when the ones before it leave the contest open."""
+    The blocks up to the first check can wait at once. After that, a block is drawn only when the ones before it leave the contest open.
+    If the sounds left don't fill one, the contest is lost."""
     so_far, rows = _blocks(contest), _log()
     if len(so_far) * SIDE >= CHECK and ((r := report(contest)).says or r.waiting):
         raise ValueError(f"no block to draw: {r.says or f'{r.waiting} sounds of the last ones wait for your answer'}")
@@ -377,14 +380,18 @@ def draw(contest: str) -> tuple[str, list[tuple[str, str]]]:
     def take(c, side):
         for p in left[c][side]:
             k = pack_key(p)
-            if k not in here[side] and in_blocks[k] < 2 and (sound := heard.new(p)):
+            if k not in here[side] and in_blocks[k] < PACK_BLOCKS and (sound := heard.new(p)):
                 return {"path": p, "sound": sound, "category": c, "side": side}
         return None
     with _limit_threads():
         order = rng.sample(sorted(left), len(left))
         while len(block) < 2 * SIDE:
             if not order:
-                raise ValueError(f"{contest}: the sounds left to ask about don't fill a block")
+                pool = [p for c in doc["pools"].values() for side in c.values() for p in side]
+                if gone := [p for p in pool if p not in heard.vectors or not heard.files.hashed(p)]:     # (no reason to lose)
+                    raise Unreadable(f"{contest}: {len(gone)} of its sounds can't be read or aren't in the CLAP index")
+                report(contest, over=True)
+                raise ValueError("no block to draw: lose. The sounds left to ask about don't fill one")
             c = min(order, key=turns.__getitem__)
             pair = [x for side in ("in", "out") if (x := take(c, side))]
             if len(pair) < 2:
@@ -410,7 +417,7 @@ class Report(NamedTuple):
     """Where a contest stands."""
     says: str               # win, lose or "" (not yet)
     answers: int            # those the rule has read: whole blocks, in the order drawn
-    waiting: int            # sounds of the blocks after them you haven't answered
+    waiting: int            # sounds of the blocks after them you haven't answered, the random ones too
     lead: float             # stars, what would come in less what would go
     without: float          # the same without the biggest vendor
     lows: list[int]         # 1s and 2s: coming in, going
@@ -433,11 +440,12 @@ def _answers(rows, name, sounds) -> dict[str, int]:
     for i, r in enumerate(rows):
         if (r.get("list") == name or r["act"] == "undo") and asked <= (then := stand(rows[:i + 1])).keys():
             return {h: then[h] for h in asked} | {h: now[h] for h in random_ones & now.keys()}
-    return {h: now[h] for h in asked & now.keys()}
+    return {h: now[h] for h in (asked | random_ones) & now.keys()}
 
 
-def report(contest: str) -> Report:
-    """Read your answers to a contest's lists, or its verdict once there is one. An answer counts on the list that asked, given after it was sealed."""
+def report(contest: str, over: bool = False) -> Report:
+    """Read your answers to a contest's lists, or its verdict once there is one. An answer counts on the list that asked, given after it was sealed.
+    over: no sounds are left for another block, so no win is a loss."""
     blocks, verdict = _blocks(contest), f"verdicts/{contest}"
     if any(r["id"] == verdict for r in models.registry()):
         return Report(**json.loads(models.read(verdict, "report.json")))
@@ -449,14 +457,14 @@ def report(contest: str) -> Report:
         if early := [r["n"] for r in rows if r["on"].get("sound") in asked and r["n"] <= row["lines"]]:
             raise Unreadable(f"{row['id']}: line {early[0]} of your answers is about one of its sounds, from before it was sealed")
         said = _answers(rows, row["id"].split("/")[1], sounds)
-        left = sum(h not in said and x["side"] != "random" for h, x in asked.items())
+        left = sum(h not in said for h in asked)
         if says or waiting or left:
             waiting += left
             continue
         for h, x in asked.items():
-            if h in said:
-                heard[x["side"]].append((said[h], vendor_of(places.library_rel(x["path"])) == biggest, x["category"]))
+            heard[x["side"]].append((said[h], vendor_of(places.library_rel(x["path"])) == biggest, x["category"]))
         says = decide(*([h[:2] for h in heard[side]] for side in ("in", "out")))
+    says = says or ("lose" if over else "")
 
     def average(side, keep=lambda h: True):
         got = [h[0] for h in heard[side] if keep(h)]
