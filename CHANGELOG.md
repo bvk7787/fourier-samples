@@ -31,6 +31,7 @@ change the CLI or the config).
 
 ### Added
 
+- **What each category is, in words.** [docs/categories.md](docs/categories.md) says what belongs in each, where the close calls go, and where the build disagrees. A skill for agents, `skills/category-review`, checks a build against it and proposes what to ask about. It changes nothing.
 - **A sound you say is filed right never moves to another category.** A listening app can send it as an answer. When a rule would have put the sound elsewhere, the build saves which rule, which category and by how much, for you to look at when you like. [Curation](docs/curation.md#7-ratings)
 - **Improvement rounds.** `fourier trial NAME --round` swaps up to 4% of each category (up to 10 if you ask) for sounds that cover your library better, and reports each swap with its reason. What you rated 4 or 3, moved or hold stays, and it stops when no swap is worth it. Nothing changes until you accept the trial. [Usage](docs/usage.md#an-improvement-round)
 - **`fourier trial accept NAME` and `fourier trial undo`.** Accept puts a trial's master, database, history and settings in place in one step that is never left half done, and undo brings the last version back byte for byte. Answers you gave meanwhile are kept both ways. A trial that loses a like, or that started from files that have changed since, is refused. [Usage](docs/usage.md#trying-a-change-first)
