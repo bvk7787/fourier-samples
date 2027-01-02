@@ -494,10 +494,6 @@ def _ratings(rows) -> tuple[dict, dict, dict]:
     files = answers.Files()
     try:
         store = answers.make(rows, files)[0]
-        # (a filing the build of this home hadn't heard is new to it)
-        knew = {r["id"] for r in answers.scan()[0]}
-        late = {r["n"] for r in rows if r["act"] == "right" and r["id"] not in knew}
-        store["right"] = {p: {**e, "late": e["n"] in late} for p, e in store["right"].items()}
         at = answers.replay([r for r in rows if r["act"] != "again"], files.find)[1]
     finally:
         files.close()
@@ -517,8 +513,7 @@ def _followed(old, new, moved) -> dict:
 
 
 def _lost(old, new, store, same, moved, reasons) -> list:
-    """The likes that left a category, a line each: what you rated 4 or 3, moved there or hold, and what you said is
-    filed right there and is in another category, or is out of a build that hadn't heard it (_ratings). reasons: {(category, path in the
+    """The likes that left a category, a line each: what you rated 4 or 3, moved there or hold (_ratings). reasons: {(category, path in the
     library): evidence}, or None where nobody asks why."""
     old = _followed(old, new, moved)
     (said, wrong), now, out = _heard(store, same, old), _where(new, same), []
@@ -526,10 +521,9 @@ def _lost(old, new, store, same, moved, reasons) -> list:
         for src, had in ((e["src"], e["had"]) for e in m["entries"]):
             stars, r, at = said.stars(src), said.ratings.get(src) or {}, now.get(src, set())
             filed = said.filed.get(src) or {}
-            right = filed.get("category") == c and (at or filed.get("late")) and not (stars and stars[0] == 1)
-            if c in at or not right and (c in wrong[src] and at or {r.get("target"), filed.get("category")} & at or stars and stars[0] <= 2):
+            if c in at or c in wrong[src] and at or {r.get("target"), filed.get("category")} & at or stars and stars[0] <= 2:
                 continue
-            likes = f"you said it's filed right there ({filed['rated_at'][:10]})" if right else f"you rated it {stars[0]} ({stars[2]})" if stars else f"you moved it to {r['target']} ({r['rated_at'][:10]})" if r.get("target") \
+            likes = f"you rated it {stars[0]} ({stars[2]})" if stars else f"you moved it to {r['target']} ({r['rated_at'][:10]})" if r.get("target") \
                 else "you hold it" if src in said.held and not r else None
             if likes:
                 rel = library_rel(src)
@@ -538,12 +532,15 @@ def _lost(old, new, store, same, moved, reasons) -> list:
     return sorted(out)
 
 
-def _not_filed(new, store, same) -> list:
-    """The sounds a build has in another category than the one you said is right, a line each."""
+def _not_filed(old, new, store, same, moved) -> list:
+    """The sounds the new build has in another category than the one you said is right, or has no more, a line each. That loses no
+    like: a filing promises no place."""
     (said, _wrong), now = _heard(store, same, new), _where(new, same)
-    return sorted({f"{library_rel(src)}: you said it's filed right in {f['category']}, and it's in {', '.join(sorted(now[src]))}"
-                   for m in new["categories"].values() for src in (e["src"] for e in m["entries"])
-                   if (f := said.filed.get(src)) and f["category"] not in now[src]})
+    left = {e["src"] for m in _followed(old, new, moved)["categories"].values() for e in m["entries"]} - now.keys()
+    return sorted(f"{library_rel(src)}: you said it's filed right in {f['category']}, and "
+                  + (f"it's in {', '.join(sorted(now[src]))}" if src in now else "it's out")
+                  for src in left | {e["src"] for m in new["categories"].values() for e in m["entries"]}
+                  if (f := said.filed.get(src)) and f["category"] not in now.get(src, ()) and (said.stars(src) or (4,))[0] > 1)
 
 
 def _unused(new, store, same, why) -> tuple[list, list]:
@@ -563,7 +560,7 @@ def _unused(new, store, same, why) -> tuple[list, list]:
                 out.append(f"{library_rel(src)}: you rated it 1, and it's still in {c}")
             elif stars == 2:
                 waiting.append(f"{library_rel(src)} ({c})")
-    return sorted(out + _not_filed(new, store, same)), sorted(waiting)
+    return sorted(out), sorted(waiting)
 
 
 def _why(at: Path, src) -> str:
@@ -622,7 +619,7 @@ def _report(name, at: Path, base, effects) -> tuple[str, str, list]:
     unused = answers.unused(*answers.catch_up()) if answers.on() else []
     store, same, moved = _ratings(answers.check() if answers.on() else [])
     missing, waiting = _unused(new, store, same, lambda src: _why(at, src))
-    unused += missing
+    unused += missing + _not_filed(old, new, store, same, moved)
     against = [("your master", old, at / "before.json", at / "changes.tsv")]
     release = Path(base["release"]) if base["release"] else None
     if release and _apart(last := _manifest(release), old):
@@ -642,7 +639,7 @@ def _report(name, at: Path, base, effects) -> tuple[str, str, list]:
         reasons = {(r["category"], r["path"]): r["evidence"] for r in rows if r["change"] == "out"}
         lost = _lost(was, new, store, same, moved, reasons)
         lost_now = lost_now if n else lost
-        none = "None. Every sound you rated 4 or 3, moved, filed or hold is where it was or where you said."
+        none = "None. Every sound you rated 4 or 3, moved or hold is where it was or where you said."
         for out, most in ((short, 20), (whole, None)):
             out += _listed(f"Likes lost from {what}", lost, none, most)
             if not n:

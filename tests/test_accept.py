@@ -456,15 +456,21 @@ def _file_right(name, category):
         files.close()
 
 
-def test_a_trial_that_moved_what_you_filed_since_is_refused(made):
+@pytest.mark.parametrize("stars", [None, 2])
+def test_a_filing_given_since_stops_nothing_and_is_named(made, stars):
+    if stars:
+        _rate("old.wav", stars)
     _file_right("old.wav", "KICKS")
-    _refused(made, "trial", "accept", "t", why="old.wav: you said it's filed right there")
-
-
-def test_a_filing_the_trial_hadnt_heard_is_named(made):
     _file_right("same.wav", "TOMS")
     said = _ok("trial", "accept", "t")
-    assert "You filed these since it started" in said and "same.wav: you said it's filed right in TOMS, and it's in KICKS" in said
+    assert "This version doesn't have these where you filed them" in said
+    assert "old.wav: you said it's filed right in KICKS, and it's out" in said and "same.wav: you said it's filed right in TOMS, and it's in KICKS" in said
+
+
+def test_a_like_you_filed_since_is_still_a_like(made):
+    _rate("old.wav", 3)
+    _file_right("old.wav", "KICKS")
+    _refused(made, "trial", "accept", "t", why="it loses 1 sound you rated 4 or 3")
 
 
 def test_a_like_given_while_the_copies_are_made_counts(made, monkeypatch):
@@ -488,7 +494,7 @@ def test_a_like_given_as_it_goes_in_is_named(made, monkeypatch):
         finish()
     monkeypatch.setattr(A, "_finish", then)
     said = _ok("trial", "accept", "t")
-    assert "is in place" in said and "this version doesn't have them" in said and "- KICKS: old.wav: you rated it 3" in said
+    assert "is in place" in said and "this version doesn't have them where you want them" in said and "- KICKS: old.wav: you rated it 3" in said
 
 
 @pytest.mark.parametrize("has_it", [True, False])

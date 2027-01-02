@@ -90,7 +90,7 @@ are only read. On a Mac (APFS) the copies take no space until something in them 
 - `--set NAME=VALUE` tries a library rule in place of your value for it, and can be given more than once.
   `--overlay FILE` tries an edited copy of your overlay. With neither, the trial shows what your next build would do with your new samples and answers.
 - **The report** compares the trial with your master, and with your last release if that's another version. It lists:
-  - the sounds you rated 4 or 3, moved, filed or hold that left. The command exits 1 when your master loses one.
+  - the sounds you rated 4 or 3, moved or hold that left. The command exits 1 when your master loses one.
   - the answers that weren't used, and why.
   - what each setting did. That takes one more build for each, without it.
   - what changed in each category and in the kits. `report.md` in the trial's folder has every sound with its reason.
@@ -107,7 +107,8 @@ comments: only the lines of the settings you tried change. It stops, and changes
 
 - anything the trial started from has changed since, a build or a scan for example. Answers you gave since don't count: they're
   all kept, and your next build uses them.
-- the trial would lose a sound you rated 4 or 3, moved, filed or hold, by your answers as they are now.
+- the trial would lose a sound you rated 4 or 3, moved or hold, by your answers as they are now. One you only said is filed right
+  is named and stops nothing.
 - another program has the database open.
 
 **Undo** brings your last version back byte for byte, as long as nothing but your answers has changed since the accept. One

@@ -35,14 +35,16 @@ def heard(monkeypatch):
         store = {"ratings": {LIB + n: {"verdict": v, "category": c, "rated_at": when(d), **({"target": to[0]} if to else {})} for n, v, c, d, *to in ratings},
                  "taught": {LIB + n: {"stars": k, "category": c, "rated_at": when(d)} for n, k, c, d in taught},
                  "held": {LIB + n: {"since": when(1)} for n in held}, "moved_out": {LIB + n: {"categories": [c], "n": 1} for n, c in moved_out},
-                 "right": {LIB + n: {"category": c, "rated_at": when(3), "n": 9, "late": late} for n, c, late in right}}
+                 "right": {LIB + n: {"category": c, "rated_at": when(3), "n": 3} for n, c in right}}
         if right:                       # (only the answer log has filings, and there every answer has its line's number)
             for e in (*store["ratings"].values(), *store["taught"].values()):
                 e["n"] = int(e["rated_at"][8:10])
         same = dict.fromkeys([LIB + n for n in copies], {LIB + n for n in copies})
         monkeypatch.setattr(same_sound, "copies", lambda paths: {p: fs for p, fs in same.items() if fs & set(paths)})
         monkeypatch.setattr(sticky, "_previous_places", dict)
-        return (lambda old, new, reasons=(), moved=(): T._lost(old, new, store, same, {LIB + a: LIB + b for a, b in dict(moved).items()}, dict(reasons))), (lambda new: T._unused(new, store, same, lambda src: "too long"))
+        lost = (lambda old, new, reasons=(), moved=(): T._lost(old, new, store, same, {LIB + a: LIB + b for a, b in dict(moved).items()}, dict(reasons)))
+        lost.not_filed = lambda old, new: T._not_filed(old, new, store, same, {})
+        return lost, (lambda new: T._unused(new, store, same, lambda src: "too long"))
     return make
 
 
@@ -64,18 +66,15 @@ def test_a_like_that_changed_category_is_lost_unless_you_moved_it(heard):
 
 
 @pytest.mark.parametrize("on", ["a", "copy"])
-def test_a_sound_you_filed_belongs_where_you_said(heard, on):
-    lost, unused = heard([("a", "keep", "KICKS", 1)], copies=["a", "copy"], right=[(on, "TOMS", False)])
-    assert lost(_build(KICKS=["a"]), _build(TOMS=["a"])) == [] and unused(_build(TOMS=["a"])) == ([], [])
+def test_a_sound_you_filed_is_no_lost_like_and_is_named_where_it_isnt(heard, on):
+    lost, _ = heard([("a", "keep", "KICKS", 1)], copies=["a", "copy"], right=[(on, "TOMS")])
+    assert lost(_build(KICKS=["a"]), _build(TOMS=["a"])) == []
     assert lost(_build(KICKS=["a"]), _build(FX=["a"])) == ["KICKS: a: you rated it 4 (2026-01-01); now in FX"]
-    assert "a: you said it's filed right in TOMS, and it's in KICKS" in unused(_build(KICKS=["a"]))[0]
-    for late in (False, True):
-        lost, _ = heard([("b", "fine", "KICKS", 1)], copies=["a", "copy"], right=[(on, "KICKS", late), ("b", "KICKS", late)])
-        moved = "KICKS: {}: you said it's filed right there (2026-01-03); now in TOMS"
-        assert lost(_build(KICKS=["a", "b"]), _build(TOMS=["a", "b"])) == [moved.format("a"), moved.format("b")]
-        assert len(lost(_build(KICKS=["a"]), _build())) == late     # (no place is promised, but this build hadn't heard it)
-    lost, _ = heard([("a", "drop", "KICKS", 4)], right=[("a", "KICKS", True)])
-    assert lost(_build(KICKS=["a"]), _build()) == []
+    lost, _ = heard([("b", "fine", "KICKS", 1), ("low", "drop", "KICKS", 4)], copies=["a", "copy"], right=[(on, "KICKS"), ("b", "KICKS"), ("low", "KICKS")])
+    old, says = _build(KICKS=["a", "b", "low"]), "{}: you said it's filed right in KICKS, and it's {}"
+    for new, how in ((_build(TOMS=["a", "b"]), "in TOMS"), (_build(), "out")):
+        assert lost(old, new) == [] and lost.not_filed(old, new) == [says.format("a", how), says.format("b", how)]
+    assert lost.not_filed(old, _build(KICKS=["copy", "b"])) == []
 
 
 def test_a_like_is_followed_to_where_its_file_is_now(heard):

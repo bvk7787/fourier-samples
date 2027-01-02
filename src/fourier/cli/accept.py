@@ -90,10 +90,12 @@ def accept(ctx, name) -> None:
     knew = {r["id"] for r in answers.scan(str(at / "home/answers/log.jsonl"))[0]}
     if given := sum(r["id"] not in knew and r["act"] not in ("now", "kinds", "list") for r in answers.check()):
         _say(f"Your next build uses the {_n(given, 'answer')} given since it started.")
-    if lost := _likes_lost(at):                 # (a like given after the last check, as this began)
-        _say("You rated these just now, and this version doesn't have them. The next build places a 4:\n" + _list(lost))
-    if wrong := _by_your_answers(at, lambda store, same, _moved: _not_filed(_manifest(at / "master"), store, same)):
-        _say("You filed these since it started, and your next build moves them:\n" + _list(wrong))
+    lost, wrong = _by_your_answers(at)          # (what you said after the last check, as this began)
+    if lost:
+        _say("You answered these just now, and this version doesn't have them where you want them. The next build places a 4:\n" + _list(lost))
+    if wrong:
+        _say("This version doesn't have these where you filed them. `fourier trial undo` goes back, and a new trial starts from your "
+             "answers as they are now:\n" + _list(wrong))
 
 
 def _staged(home: Path, master: Path, at: Path, base, d: Path, name) -> dict:
@@ -351,20 +353,19 @@ def _keeps_likes(at: Path) -> None:
     """Stops a trial that loses a like, by your answers as they are now."""
     from ..packs import answers
     answers.catch_up()
-    if lost := _likes_lost(at):
-        _stop(f"it loses {_n(len(lost), 'sound')} you rated 4 or 3, moved, filed or hold, and those never leave. Nothing was changed. Run the trial again "
+    if lost := _by_your_answers(at)[0]:
+        _stop(f"it loses {_n(len(lost), 'sound')} you rated 4 or 3, moved or hold, and those never leave. Nothing was changed. Run the trial again "
               f"under another name, and it starts from your answers as they are now:\n{_list(lost)}")
 
 
-def _likes_lost(at: Path) -> list:
-    return _by_your_answers(at, lambda store, same, moved: _lost(_manifest(at / "before.json"), _manifest(at / "master"), store, same, moved, None))
-
-
-def _by_your_answers(at: Path, ask):
+def _by_your_answers(at: Path) -> tuple[list, list]:
+    """(the likes a trial loses, the sounds it doesn't have where you filed them)."""
     from ..packs import answers
     rows = answers.check()                      # (your log, read against the library as the trial knows it)
     with _in_home(at):
-        return ask(*_ratings(rows))
+        store, same, moved = _ratings(rows)
+        old, new = _manifest(at / "before.json"), _manifest(at / "master")
+        return _lost(old, new, store, same, moved, None), _not_filed(old, new, store, same, moved)
 
 
 def _list(lines) -> str:
