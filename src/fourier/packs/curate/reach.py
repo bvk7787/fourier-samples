@@ -28,10 +28,10 @@ class _MisfiledIndex:
     returns every category the file, a copy or edition of it, or its set was rated Misfiled
     in (a scattered set can be misfiled in two folders at once); category() returns one of
     them, else None. moved_out: the ones it left by a rating a later one replaced (ratings.moved_out).
-    filed: the sounds you said are filed right (ratings.filed), which every other category is closed to."""
+    filed: where you said sounds are filed right (selection sets it from ratings.filed): every other category is closed to them."""
 
-    def __init__(self, misfiled, reach=None, moved_out=None, filed=None):
-        self.exact, self.moved_out, self.filed = dict(misfiled), moved_out or {}, filed or {}
+    def __init__(self, misfiled, reach=None, moved_out=None):
+        self.exact, self.moved_out, self.filed = dict(misfiled), moved_out or {}, {}
         self.reach = reach if reach is not None else _id.Reach(misfiled=self.exact)
 
     def rated_by(self, path, category, file_hash=None, dur=None):
@@ -70,11 +70,11 @@ class _MisfiledIndex:
         return min(cats) if cats else None
 
 
-def _misfiled_index(misfiled, emb_n=None, id2row=None, pid=None, filed=None):
+def _misfiled_index(misfiled, emb_n=None, id2row=None, pid=None):
     """A _MisfiledIndex over these Misfiled ratings, reaching as _rating_reach does (the
     set tier replaced the CLAP check, SIBLING_COS, that emb_n and id2row served)."""
     from ..ratings import moved_out
-    return _MisfiledIndex(misfiled, _rating_reach(misfiled=misfiled) if misfiled else None, moved_out(), filed)
+    return _MisfiledIndex(misfiled, _rating_reach(misfiled=misfiled) if misfiled else None, moved_out())
 
 
 _REACH: dict = {}

@@ -720,8 +720,8 @@ def _gate_setup(g: _Gate) -> None:
     # dropped note's slot never refills from its own set (identity.Reach)
     g.reach = _rating_reach()
     g.drops = g.reach.drops
-    g.filed = filed()
-    g.misfiled = _misfiled_index(misfiled_map(), g.emb_n, g.id2row, filed=g.filed)
+    g.misfiled = _misfiled_index(misfiled_map(), g.emb_n, g.id2row)
+    g.misfiled.filed = g.filed = filed()
     g.prev_here = _previous_picks(category) if category else set()
     g.liked_here = g.prev_here & keepers()
     g.rec, g.seen_hash, g.seen_ck, g.fm, g.unpicked = [], _Seen(), set(), set(), []
