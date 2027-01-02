@@ -4,11 +4,12 @@
       trial.json      the mark of a trial's folder: nothing without it is ever emptied
       base.json       what the trial started from: the settings and the size, time and checksum of each file (_base)
       fourier.toml    your config with the trial's settings and its own [output]; overlay.yaml, a copy of yours
-      home/ master/   clones of yours; the build runs in these
+      home/ master/   clones of yours, but for home/cache, a link to your own; the build runs in these
       build.log       what that build printed
       report.md       the report, with every change and its reason; changes.tsv has the same rows
 
-Your home, master, library, locks and releases are only read. On APFS the clones take no space until something in them
+Your master, library, locks, releases and home are only read. Your home's cache alone fills, as in any build: it holds what was worked
+out about the library's files, which the next trial or build then doesn't work out again. On APFS the clones take no space until something in them
 changes; elsewhere they're copies.
 """
 from __future__ import annotations
@@ -23,7 +24,7 @@ import subprocess
 import sys
 import tomllib
 from collections import Counter, defaultdict
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from datetime import datetime
 from pathlib import Path
 from typing import NoReturn
@@ -37,7 +38,7 @@ from ..paths import fourier_home
 from ..places import library_rel
 from ._app import config_args, console, main, read_only_config, stop_note
 
-NOT_COPIED = {"fourier.lock", "logs", "run", "staging", "cards", "sets", "models", "cache/render", "accepts", "accept.json"}      # no build reads these
+NOT_COPIED = {"fourier.lock", "logs", "run", "staging", "cards", "sets", "models", "accepts", "accept.json"}      # no build reads these
 # what an accept would replace, or a build starts from. (Not the answer log: it's only ever added to, so you may rate meanwhile)
 STATE = {"library.db", "library.db-wal", "clap_index.npz", "builds", "why"}
 WORDS = ("accept", "undo", "finish")       # (finish: what a command runs when it finds an accept cut off)
@@ -123,7 +124,8 @@ def trial(ctx, words, sets, overlay, share, jobs, no_scan):
             continue
         _say(f"Building it again without {what} ({n} of {len(without)})...")
         other = at / "without"
-        _clone(at / "start", other)
+        _copy_home(at / "start/home", other / "home")
+        _clone(at / "start/master", other / "master")
         _write_config(other, new, overlay_now)
         write_resolved(other / "resolved.json", values)
         if tail := _failed(other, build, FOURIER_RESOLVED_CONFIG=str(other / "resolved.json")):
@@ -318,13 +320,14 @@ def _clone(src, dst) -> None:
 def _copy_home(src: Path, dst: Path) -> None:
     dst.mkdir(parents=True)
     for p in sorted(src.iterdir()):
-        if p.name == "cache":
-            (dst / "cache").mkdir()
-            for c in sorted(p.iterdir()):
-                if f"cache/{c.name}" not in NOT_COPIED:
-                    _clone(c, dst / "cache" / c.name)
-        elif p.name not in NOT_COPIED:
+        if p.name not in {*NOT_COPIED, "cache"}:
             _clone(p, dst / p.name)
+    # Your cache itself, not a copy: what a trial works out is there for the next one, also when this one is killed. Several processes
+    # of a build already write it at once, and do without it when they can't
+    cache = Path(os.path.realpath(src / "cache"))
+    with suppress(OSError):
+        cache.mkdir(exist_ok=True)
+    (dst / "cache").symlink_to(cache)
 
 
 # ---- the settings --------------------------------------------------------------------------------------------------
