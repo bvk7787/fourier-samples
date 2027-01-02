@@ -586,9 +586,13 @@ def _put_sidecar(path, data: bytes):
 
 def pinned(store_path=None, picked=None):
     """{source path: category} for every file rated 4. Curation
-    always selects these, in the category they were rated in (None: you said what it isn't, and not where it goes). picked: same_sound.one_sound's."""
+    always selects these, in the category they were rated in, or where routing homes them (None) when you said what it isn't and not
+    where it goes, or a row of the packs table keeps its folder out of there: that category is only where you heard it. picked: same_sound.one_sound's."""
+    from . import packtable
+    from ..places import library_rel
     store = _by_sound(store_path, picked)
-    pins = {src: r["category"] for src, r in store["ratings"].items() if r["stars"] == 4}
+    pins = {src: None if {r["category"], "all"} & packtable.never(library_rel(src)) else r["category"]
+            for src, r in store["ratings"].items() if r["stars"] == 4}
     # a Misfiled that names a category pins the file there (and stays Misfiled where it was rated), unless you rated it 2 or 1
     pins.update({src: r["target"] for src, r in store["misfiled"].items() if r.get("target") and not _low(store, src)})
     return pins

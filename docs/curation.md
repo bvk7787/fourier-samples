@@ -101,7 +101,8 @@ earlier ones changed its candidates (`_routes.json` beside the why log), and `fo
 `fourier why --rules` prints this list.
 
 1. **rated_1**: rated 1, out of every category.
-2. **pin**: rated 4 in a category, or Misfiled for it, goes there whatever follows.
+2. **pin**: rated 4 in a category, or Misfiled for it, goes there whatever follows. A row of your packs table beats the
+    category of a 4, and the steps below home it.
 3. **override**: a `NAME_OVERRIDES` word (kalimba, cowbell) sends a file to its category.
 4. **not_analyzed**: no CLAP embedding yet, so no home until it's analyzed.
 5. **mirror**: a copy in a folder your packs table calls copies is left out; the original counts.
@@ -558,7 +559,7 @@ read or speaks for no file, and names it. `fourier config show` lists the rows. 
 |---|---|
 | `is` | what the pack is, one word or a list (below) |
 | `in` | the one category its files go to. An added category that claims files still turns down what its `unless` and lengths do |
-| `never` | the categories they never go to, or `all` |
+| `never` | the categories they never go to, or `all`. Only a place you gave a sound yourself beats it (7) |
 | `names` | what its numbers mean: `one`, `each`, `chords` or `versions` (3.2, "Melodic sounds") |
 | `style` | a style of drum loop with a folder of its own ("Drum-loop bands") |
 
@@ -679,6 +680,10 @@ master holds, or of a rated one, rates that file. Two 4s on one recording (two e
 names) both stay. Verify lets a 4 given since the build wait for the next one, and a 4 on an impulse response, a preview, a long wavetable, a file
 over a minute (unless the category cuts its files), one the category's style leaves out or one for a category the master leaves empty is
 refused, since no build would follow it.
+
+**Who says where a sound goes**, the first that speaks: what you said of its place (filed right, a move, misfiled for a category); the
+`never` of a packs row; the category you heard it in when you rated it 4; the rules. So a 4 in a category a row bars stays in and
+goes where the rules home it. When no category takes it, verify names it and the build stops.
 
 **Filed right** is `right` in `fourier review rate`, and an answer a listening app can send (`"rating": "right"`, for the category in `shown`). The latest
 filing wins: a later Misfiled there, or one that names a category, ends it, and it ends an earlier move. Stars never move the

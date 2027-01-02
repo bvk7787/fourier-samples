@@ -1347,7 +1347,7 @@ PREVIEW_PATH_RE = _re.compile(
 # What never belongs in a category, for one library
 NEVER_IN = _setting("NEVER_IN", {},
     "What a category never takes, {category: regex}, read on the library path with Live's tags "
-    "after it in brackets, or * for every category. A 4 there still wins.")
+    "after it in brackets, or * for every category. A 4 given there still wins over these words.")
 if _unknown := sorted(set(NEVER_IN) - {*CATEGORIES, "*"}):
     raise _ConfigError(f"NEVER_IN: no category {', '.join(map(str, _unknown))}")
 if _unknown := sorted({str(c) for _row in _packtable.PACKS for c in (*_packtable.listed(_row.get("in")), *_packtable.listed(_row.get("never")))}

@@ -389,3 +389,46 @@ def test_a_build_stops_on_a_row_for_no_file_and_doctor_names_it(lib, monkeypatch
     monkeypatch.setattr("fourier.places.library_roots", lambda: [])
     with session_scope() as s:
         assert ("FAIL", "packs table", "packs: Vqz: no file of the library is in it") in [(str(a), b, c) for a, b, c in doctor.check_library(s)]
+
+
+# --- who says where a sound belongs: you, then a row of the packs table, then the category its 4 was heard in, then the rules ------
+
+def _homed(lib, category, home):
+    """What a category picks when the rules home "near" there."""
+    why: dict = {}
+    rec, *_ = gate._select_records(lib.rows_all, CATEGORIES[category], lib.emb, {i: i for i in range(5)}, category=category, why=why, homes={4: home})
+    return {d["path"]: d for d in rec}.get(lib.paths["near"])
+
+
+@pytest.fixture
+def barred(lib, monkeypatch):  # noqa: F811
+    lib.rows_all = [*lib.rows, _row(id=4, path=lib.paths["near"], rel_path=NAMES["near"], filename="Quabbleish.wav", duration_s=0.0907, file_hash="h4")]
+    packs(monkeypatch, {"folder": "Acme/P3", "never": ["SNARES"]})
+    return lib
+
+
+def test_what_you_said_of_a_sounds_place_beats_a_row(barred):
+    near = barred.paths["near"]
+    _log(barred, ["4", "right"], ["near"] * 2, ["SNARES"] * 2)
+    assert ratings.filed() == {near: "SNARES"} and _homed(barred, "SNARES", "SNARES")["pin"] and not _homed(barred, "KICKS", "SNARES")
+    _log(barred, ["4", "misfiled>SNARES"], ["near"] * 2, ["KICKS"] * 2)
+    assert ratings.pinned() == {near: "SNARES"} and _homed(barred, "SNARES", "KICKS")["pin"] and not _homed(barred, "KICKS", "KICKS")
+
+
+def test_a_row_beats_the_category_a_4_was_heard_in_and_the_4_stays_in(barred):
+    barred.rate(near="4", pick="4")
+    assert ratings.pinned() == {barred.paths["near"]: None, barred.paths["pick"]: "SNARES"}
+    assert not _homed(barred, "SNARES", "KICKS") and _homed(barred, "KICKS", "KICKS")["pin"]
+    assert barred.verified(SNARES=["pick"], KICKS=["near"])
+
+
+def test_the_category_a_4_was_heard_in_beats_the_rules_where_no_row_speaks(barred, monkeypatch):
+    packs(monkeypatch, {"folder": "Acme/P3", "never": ["FX"]})
+    barred.rate(near="4")
+    assert _homed(barred, "SNARES", "KICKS")["pin"] and not _homed(barred, "KICKS", "KICKS")
+
+
+def test_the_rules_home_what_nobody_spoke_of_and_a_4_no_category_takes_is_named(barred):
+    assert not _homed(barred, "SNARES", "KICKS") and not _homed(barred, "KICKS", "KICKS").get("pin")
+    barred.rate(near="4")
+    assert not _homed(barred, "SNARES", None) and not barred.verified(SNARES=["pick"])       # (verify: every sound you rated 4 is in the master)
