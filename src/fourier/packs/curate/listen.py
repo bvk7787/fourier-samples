@@ -30,7 +30,7 @@ from . import even, motion
 from .ear import DRUM_KINDS
 from .folders import is_shaker, NOT_FROM, STAB_MAX_S, folder_kind, named_fx
 from .notes import _claim, _held, _stays, _tie
-from .sticky import SHARES, _swept
+from .sticky import SHARES, _round_share, _swept
 
 # the drum kinds a category holds, and the ear's surest and next-surest marks for it (toms: being
 # surer said nothing about how good a tom is)
@@ -254,6 +254,8 @@ def listen(g) -> None:
     if category in DRUMS and getattr(g, "places", None):
         chosen = even.spread(category, [d for d in g.rec if d["id"] not in out], g.emb_n, lambda d: draw(sounds[d["id"]].rel),
                              g.places, [d for d in g.rec if d.get("tier", 0) < len(DRUM_TIERS)])
+        if _round_share():
+            g.heard = [d for d in g.rec if d.get("tier", 0) < len(DRUM_TIERS)]
         for d in g.rec:
             if chosen and d.get("even") is None and d["id"] not in safe:
                 if d.get("unusual"):

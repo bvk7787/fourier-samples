@@ -32,7 +32,7 @@ from .. import journal, places
 from ..digest import md5_file
 from ..guards import LIVE_INFO, UnsafePath, check_master_contents, rmtree_own, unknown_master_files
 from ._app import hold_home
-from .trial import MARK, WORDS, _clone, _files, _has_files, _home, _in_home, _lost, _manifest, _mark, _n, _not_filed, _ratings, _save, _say, _sha, _stop, _toml, _with
+from .trial import MARK, WORDS, _clone, _files, _has_files, _home, _in_home, _lost, _manifest, _mark, _n, _not_filed, _ratings, _save, _say, _sha, _stop, _swapped, _toml, _with
 
 NEEDS = "accept needs the answer log, so that no answer is lost, and this home has none yet. Rate one sound first"
 
@@ -365,7 +365,7 @@ def _by_your_answers(at: Path) -> tuple[list, list]:
     with _in_home(at):
         store, same, moved = _ratings(rows)
         old, new = _manifest(at / "before.json"), _manifest(at / "master")
-        return _lost(old, new, store, same, moved, None), _not_filed(old, new, store, same, moved)
+        return _lost(old, new, store, same, moved, None), _not_filed(old, new, store, same, moved, set().union(*_swapped(at).values()))
 
 
 def _list(lines) -> str:

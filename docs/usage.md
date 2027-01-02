@@ -94,6 +94,7 @@ are only read. On a Mac (APFS) the copies take no space until something in them 
   - the answers that weren't used, and why.
   - what each setting did. That takes one more build for each, without it.
   - what changed in each category and in the kits. `report.md` in the trial's folder has every sound with its reason.
+- `--round` asks for an improvement round ([below](#an-improvement-round)).
 - The trial takes in what you rated in the map so far, in its own copy of the log.
 - `base.json` there records what the trial started from. A name is used once: delete the folder when you're done with it.
 
@@ -114,6 +115,26 @@ comments: only the lines of the settings you tried change. It stops, and changes
 **Undo** brings your last version back byte for byte, as long as nothing but your answers has changed since the accept. One
 version is kept, in `~/.fourier/accepts`, until the next accept. If an accept or undo is cut off, the next `fourier` command
 finishes it before it does anything else, and `fourier trial undo` goes back instead.
+
+### An improvement round
+
+```bash
+fourier trial january --round
+```
+
+Picks stay put, so after new packs a better sound seldom gets in by itself. A round is a trial that also swaps up to 4% of
+each category: in comes the sound that brings your library nearest to a pick, out goes the one of its kind that is missed
+least. `--round 8` swaps up to 8%. 10 is the most, with what your answers change counted in, and a round stops just short of it.
+Expect the first rounds to use their whole share; later ones stop sooner, when no swap is worth it.
+
+- What you rated 4 or 3, moved or hold never leaves. What you rated 2 goes first, once something good can take its place.
+- In drum loops, where its guess of your taste is proven, a loop never makes room for one you're less likely to like.
+- A sound you said is filed right may leave like any unrated one: that says where it belongs, and a rating says you like it.
+- The report lists every swap with what it does for your set: how many of your sounds had no pick much like them and now have
+  one, and which pick, if any, stands in for the one that left. Nothing changes until `fourier trial accept january`.
+
+A hit that's in a kit stays unless you rated it 2. Kits are made again from the new picks, though, so some of their files can change, and the
+report names a kit that goes. The best time to ask is after adding packs.
 
 ## Releases: keeping your projects working
 
@@ -544,7 +565,7 @@ own master, renders and releases. Use it as `fourier --config ~/house.toml build
 - `FOURIER_RENDER_CACHE`, `FOURIER_STAGING_DIR`: the render cache and the release staging folder.
 - `FOURIER_MANUALS_DIR`: the manual PDFs the device-citation tests check quotes against.
 
-Fourier sets `FOURIER_RESOLVED_CONFIG`, `FOURIER_NOT_SCANNED` (a trial's) and `FOURIER_VERBOSE` (`fourier -v`) for its own worker
+Fourier sets `FOURIER_RESOLVED_CONFIG`, `FOURIER_NOT_SCANNED` and `FOURIER_ROUND` (a trial's) and `FOURIER_VERBOSE` (`fourier -v`) for its own worker
 processes.
 
 **A cloud-synced library** works best kept downloaded. Otherwise doctor counts the
