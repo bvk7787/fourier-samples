@@ -19,6 +19,7 @@ from .. import why_log
 from ...digest import md5_file
 from ..curate_config import CATEGORIES, VENDOR_MAX_SHARE
 from ..limits import ROUND_MOST
+from .copies import _tempo_apart
 from .even import FOLDER_SEEN, VENDORS_MIN
 from .notes import _held, _retune_conflicts, _tie
 from .settle import _elsewhere, _lost_later, _repeats, tempo_fits
@@ -182,25 +183,26 @@ def give_back(out_dir, results) -> None:
 def _reason(b, cover, i, j) -> str:
     """What bringing in i for j did for the category, the whole round done: the sounds that had no pick much like them (CLOSE) and
     have one in i, and what still covers for j."""
-    rec, near, sounds = b.rec, cover.seats[cover.first], np.arange(len(cover.X))
-    gained = (cover.was < CLOSE) & (cover.best >= CLOSE) & (near == i) & (sounds != i)
-    nearer = (cover.best > cover.was) & (near == i) & (sounds != i)
-    lost = (cover.was >= CLOSE) & (cover.best < CLOSE) & (cover.had == j) & (sounds != j)
-    n, more, less = int(gained.sum()), int(nearer.sum()), int(lost.sum())
+    rec, near, close, had = b.rec, cover.seats[cover.first], cover.best >= CLOSE, cover.was >= CLOSE
+    others = np.arange(len(near)) != i
+    n, more = int((~had & close & (near == i) & others).sum()), int(((cover.best > cover.was) & (near == i)).sum())
+    lost = int((had & ~close & (cover.had == j) & (np.arange(len(near)) != j)).sum())
     if n:
-        said = f"{_sounds(n)} in your library had no pick much like {'it' if n == 1 else 'them'}, and now {'does' if n == 1 else 'do'}"
-    elif cover.was[i] < CLOSE:
+        said = f"{_sounds(n)} in your library had no pick much like " + ("it, and now does" if n == 1 else "them, and now do")
+    elif not had[i]:
         said = "no pick was much like the newcomer"
-    elif more:
-        said = f"no sound gets its first pick much like it, but {_sounds(more)} {'has' if more == 1 else 'have'} one more like {'it' if more == 1 else 'them'} than before"
     else:
-        said = "the only sound the newcomer covers better than before is itself"
-    alike = cover.X[cover.seats] @ cover.X[j]
-    k = int(cover.seats[alike.argmax()])
-    name = f"{os.path.splitext(os.path.basename(rec[k]['path']))[0]}, which {'stays' if rec[k].get('incumbent') else 'comes in'}"
-    said += f". The one leaving is much like {name}" if alike.max() >= CLOSE else f". No pick is much like the one leaving; the nearest is {name}"
-    if less:
-        said += f", and {_sounds(less)} {'has' if less == 1 else 'have'} no pick much like {'it' if less == 1 else 'them'} any more"
+        said = f"no other sound gets its first close pick, but {_sounds(more)} got nearer to one"
+    # (what stands in for j is of its band, and a loop near its tempo)
+    some = [int(k) for k in cover.seats if rec[k].get("band") == rec[j].get("band") and not _tempo_apart(rec[k], rec[j])]
+    k = max(some, key=lambda k: float(cover.X[k] @ cover.X[j]), default=None)
+    if k is not None and cover.X[k] @ cover.X[j] >= CLOSE:
+        name = os.path.splitext(os.path.basename(rec[k]["path"]))[0]
+        said += f". The one leaving is much like {name}, which {'stays' if rec[k].get('incumbent') else 'comes in'}"
+    else:
+        said += ". Nothing stands in for the one leaving"
+    if lost:
+        said += f". {_sounds(lost)} lost their close pick"
     if b.taste:
         said += f". How you'd like them: the newcomer {_chance(rec[i])}, the one leaving {_chance(rec[j])}"
     return said

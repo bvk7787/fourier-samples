@@ -351,7 +351,8 @@ least, as long as its folder keeps its minimum and, for a loop, holds the newcom
   for what later steps drop. `fourier trial` refuses a build past 10%. A category of under 25 files has no swap in its 4%.
 - What counts is how much nearer the sounds get, so a newcomer may be the nearest pick to fewer of them than the one that left:
   it reaches sounds nothing else was near, where the other's have another pick nearly as near.
-- Its reason is counted once the round is done. Two sounds are much like each other at a CLAP cosine of 0.85 or more (`CLOSE`).
+- Its reason is counted once the round is done. Two sounds are much like each other at a CLAP cosine of 0.85 or more
+  (`CLOSE`). What stands in for the one that left is of its band and, for a loop, near its tempo, or nothing does.
 - Where a later step drops a newcomer after all (two categories brought in one recording), the pick that left comes back
   with its file from the last master (`give_back`), so no place ends empty.
 - A candidate a later step would drop (a copy, a note its set already plays, near-silent) is passed over. Every other rule has already

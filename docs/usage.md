@@ -131,7 +131,7 @@ Expect the first rounds to use their whole share; later ones stop sooner, when n
 - In drum loops, where its guess of your taste is proven, a loop never makes room for one you're less likely to like.
 - A sound you said is filed right may leave like any unrated one: that says where it belongs, and a rating says you like it.
 - The report lists every swap with what it does for your set: how many of your sounds had no pick much like them and now have
-  one, and which pick is most like the one that left. Nothing changes until `fourier trial accept january`.
+  one, and which pick, if any, stands in for the one that left. Nothing changes until `fourier trial accept january`.
 
 A hit that's in a kit stays unless you rated it 2. Kits are made again from the new picks, though, so some of their files can change, and the
 report names a kit that goes. The best time to ask is after adding packs.

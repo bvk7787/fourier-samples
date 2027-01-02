@@ -15,6 +15,9 @@ from test_settle import Kicks, change, folders
 @pytest.fixture
 def kicks(monkeypatch, tmp_path):
     k = Kicks(monkeypatch, tmp_path)
+    (tmp_path / "trial/home").mkdir(parents=True)
+    (tmp_path / "trial/trial.json").write_text("{}")
+    monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "trial/home"))
 
     def swap(prev, percent=10, **kw):
         monkeypatch.setenv("FOURIER_ROUND", str(percent))
@@ -98,6 +101,14 @@ def test_it_stops_when_a_swap_isnt_worth_it(kicks):
     assert 0 < n < 12
 
 
+@pytest.mark.acceptance("A44")
+def test_only_a_trial_may_ask(kicks, tmp_path):
+    first = kicks.build()
+    (tmp_path / "trial/trial.json").unlink()
+    with pytest.raises(ValueError, match="fourier trial NAME --round"):
+        kicks.round(first)
+
+
 def _mark(monkeypatch, **marks):
     """Marks the candidates, by path, once the last build's picks are back: {field: value(path)}. A chance makes taste count."""
     from fourier.packs.curate import category
@@ -172,13 +183,11 @@ def test_a_loop_with_no_chance_never_comes_in(kicks, monkeypatch):
      "2 sounds in your library had no pick much like them, and now do. The one leaving is much like stays, which stays"),
     ([(1, 0), (0, 1), (.2, .98)], "no pick was much like the newcomer. The one leaving is much like stays, which stays"),
     ([(.8, .6), (0, 1), (.6, .8), (1, 0), (-.6, .8)],
-     "no sound gets its first pick much like it, but 1 sound has one more like it than before. No pick is much like the one leaving; "
-     "the nearest is stays, which stays"),
+     "no other sound gets its first close pick, but 2 sounds got nearer to one. Nothing stands in for the one leaving"),
     ([(.25, .97), (-1, 0), (0, 1)],
-     "the only sound the newcomer covers better than before is itself. No pick is much like the one leaving; the nearest is stays, which stays"),
+     "no other sound gets its first close pick, but 1 sound got nearer to one. Nothing stands in for the one leaving"),
     ([(1, 0), (-1, 0), (0, 1), (-.99, .14)],
-     "no pick was much like the newcomer. No pick is much like the one leaving; the nearest is stays, which stays, and 1 sound has no pick "
-     "much like it any more")])
+     "no pick was much like the newcomer. Nothing stands in for the one leaving. 1 sound lost their close pick")])
 def test_a_reason_says_what_the_swap_did_for_your_set(sounds, says, monkeypatch):
     monkeypatch.setattr(rounds, "CLOSE", 0.95)
     X = np.array(sounds, dtype="float32")
@@ -223,3 +232,17 @@ def test_a_place_whose_newcomer_was_dropped_later_goes_back(kicks, monkeypatch, 
     assert summary["files"] == len(entries) == len(first) and was in entries and back in left
     assert (out / "KICKS" / was["out"]).read_bytes() == (last / "KICKS" / was["out"]).read_bytes()
     assert str(number[back]) not in why_log.read(out, "KICKS")["out"]["round"]
+
+
+def test_what_stands_in_is_of_the_same_kind_and_near_the_same_tempo():
+    X = np.array([(1, 0), (0, 1), (.02, 1), (.3, .95)], dtype="float32")
+    X /= np.linalg.norm(X, axis=1, keepdims=True)
+
+    def says(**nearest):
+        cover = rounds._Cover(X, np.ones(4), np.array([1, 2, 3]), np.array([0]), np.ones(4))
+        cover.swap(0, 0)
+        rec = [{"path": f"/x/{n}.wav", "incumbent": True, "band": "break", "bpm": 128} for n in ("came", "left", "nearest", "next")]
+        rec[2].update(nearest)
+        return rounds._reason(SimpleNamespace(rec=rec, taste=False), cover, 0, 1)
+    assert "much like nearest, which stays" in says()
+    assert "much like next, which stays" in says(bpm=174) and "much like next, which stays" in says(band="top")

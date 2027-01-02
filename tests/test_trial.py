@@ -349,6 +349,7 @@ def test_a_round_is_a_trial_that_changes_nothing_of_yours(tmp_path):
     out = fourier("trial", "r", "--round", "10", "--no-scan")
     assert "# Trial r, an improvement round of up to 10%" in out and "In: 1 improvement round.\nOut: 1 improvement round." in out
     assert (demo / "master/manifest.json").read_bytes() == before
+    assert "Each swap of the round brings your sounds nearer to a pick" in (demo / "home-trials/r/report.md").read_text()
     with (demo / "home-trials/r/changes.tsv").open() as f:
         rows = list(T.csv.DictReader(f, delimiter="\t"))
     assert {r["change"] for r in rows} == {"in", "out"} and all("he one leaving" in r["evidence"] and r["other"] for r in rows)

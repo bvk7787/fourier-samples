@@ -679,6 +679,9 @@ def _report(name, at: Path, base, effects) -> tuple[str, str, list]:
                 if effects:
                     out += ["", "## Settings", "", *(f"- `{s}` {did}" for s, did in effects.items())]
             out += ["", f"## Changes from {what}", "", *_changes(was, new, rows)]
+        if any(r["reason"] == "improvement round" for r in rows):
+            whole += ["", "Each swap of the round brings your sounds nearer to a pick, all added up, by more than is lost when the other leaves. "
+                          "A close pick is one that sounds much like it."]
         whole += ["", re.sub(r"(?m)^#", "##", page).rstrip()]
         whole += _listed("Kit files that changed", [f"{src}: {way}" for (_c, src), way in _apart(was, new).items() if not os.path.isabs(src)], "None.")
     whole += _listed("Rated 2 and still in", waiting, "None.")
