@@ -24,7 +24,7 @@ import sqlite3
 import subprocess
 import time
 import tomllib
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import NoReturn
 
@@ -32,7 +32,7 @@ from .. import journal, places
 from ..digest import md5_file
 from ..guards import LIVE_INFO, UnsafePath, check_master_contents, rmtree_own, unknown_master_files
 from ._app import hold_home
-from .trial import MARK, _clone, _files, _has_files, _home, _in_home, _lost, _manifest, _mark, _n, _ratings, _save, _say, _sha, _stop, _toml, _with
+from .trial import MARK, WORDS, _clone, _files, _has_files, _home, _in_home, _lost, _manifest, _mark, _n, _ratings, _save, _say, _sha, _stop, _toml, _with
 
 NEEDS = "accept needs the answer log, so that no answer is lost, and this home has none yet. Rate one sound first"
 
@@ -45,9 +45,7 @@ def accept(ctx, name) -> None:
     hold_home(ctx, outputs=(str(master),))
     at = Path(str(home) + "-trials") / name
     if not (at / "report.md").exists() or not (at / MARK).exists() or (at / MARK).read_text() != _mark(name):
-        _stop(f"there's no finished trial {name}. `fourier trial {name}` makes one")
-    if (p := journal.read()) and (p["kind"], p["stage"]) == ("accept", "done") and _ours(home / "accepts" / p["id"]) and _opened(p)[1]["trial"] == name:
-        _stop(f"the trial {name} is in place already. `fourier trial undo` goes back")
+        _stop(f"there's no finished trial {name}" + ("" if name in WORDS else f". `fourier trial {name}` makes one"))
     if not answers.on():
         _stop(NEEDS)
     base = json.loads((at / "base.json").read_text())
@@ -69,14 +67,11 @@ def accept(ctx, name) -> None:
     try:
         doc = _staged(home, master, at, base, d, name)
         os.sync()
-        begun = False
-        while not begun:                        # (an answer given since the likes were last checked: once more)
-            heard = _keeps_likes(at)
-            with _database_alone(home / "library.db"):
-                _still(now, home, master)
-                if begun := heard == _answers_so_far(home):
-                    journal.write({"v": journal.VERSION, "id": d.name, "kind": "accept", "stage": "going"})
-                    _put_files(doc, d, "new")
+        _keeps_likes(at)                        # (an answer given while the copies were made)
+        with _database_alone(home / "library.db"):
+            _still(now, home, master)
+            journal.write({"v": journal.VERSION, "id": d.name, "kind": "accept", "stage": "going"})
+            _put_files(doc, d, "new")
     except (OSError, subprocess.CalledProcessError) as e:
         if journal.going():
             _not_finished("accept", e)
@@ -350,21 +345,13 @@ def _still(was: dict, home: Path, master: Path) -> None:
         _stop(f"{min(changed)} changed while it was being copied. Nothing was changed: try again")
 
 
-def _answers_so_far(home: Path) -> list:
-    """How long the answer log and the apps' own are: both only ever grow."""
-    return [p.stat().st_size if p.exists() else 0 for p in (home / "annotations/log.jsonl", home / "answers/log.jsonl")]
-
-
-def _keeps_likes(at: Path) -> list:
-    """Stops a trial that loses a like, by your answers as they are now. Returns how far those went (_answers_so_far)."""
+def _keeps_likes(at: Path) -> None:
+    """Stops a trial that loses a like, by your answers as they are now."""
     from ..packs import answers
-    apps = _answers_so_far(_home())[0]
     answers.catch_up()
-    heard = [apps, _answers_so_far(_home())[1]]
     if lost := _likes_lost(at):
         _stop(f"it loses {_n(len(lost), 'sound')} you rated 4 or 3, moved or hold, and those never leave. Nothing was changed. Run the trial again "
               f"under another name, and it starts from your answers as they are now:\n{_list(lost)}")
-    return heard
 
 
 def _likes_lost(at: Path) -> list:
@@ -399,12 +386,30 @@ def _database_alone(db: Path):
     (Nothing in this block may open and close the file: that would drop SQLite's lock.)"""
     con = sqlite3.connect(db, timeout=2, isolation_level=None)
     try:
-        con.execute("PRAGMA locking_mode=EXCLUSIVE")
-        con.execute("BEGIN EXCLUSIVE")
-    except sqlite3.OperationalError as e:
-        con.close()
-        _stop(f"another program has {db} open ({e}). Close it, then try again. Nothing was changed")
-    try:
+        try:
+            con.execute("SELECT 1 FROM sqlite_master").fetchall()       # (one that starts out exclusive can't be let go: _let_go)
+            con.execute("PRAGMA locking_mode=EXCLUSIVE")
+            con.execute("BEGIN EXCLUSIVE")
+        except sqlite3.OperationalError as e:
+            _stop(f"another program has {db} open ({e}). Close it, then try again. Nothing was changed")
         yield
+    except BaseException:
+        if not journal.going():
+            _let_go(con, db)
+        raise
     finally:
         con.close()
+
+
+def _let_go(con, db: Path) -> None:
+    """Lets go of a database that stays. The last to close one writes its -wal into it, unless it can only read: so a reader closes after con.
+    (Python 3.12 has a switch for this, SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE.)"""
+    with suppress(sqlite3.Error):
+        if con.in_transaction:
+            con.execute("ROLLBACK")
+        con.execute("PRAGMA locking_mode=NORMAL")
+        con.execute("SELECT 1 FROM sqlite_master").fetchall()
+        reader = sqlite3.connect(f"{db.as_uri()}?mode=ro", uri=True)
+        reader.execute("SELECT 1 FROM sqlite_master").fetchall()
+        con.close()
+        reader.close()

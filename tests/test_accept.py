@@ -238,7 +238,9 @@ def test_accept_puts_every_part_in_place_and_undo_brings_every_byte_back(made):
     assert "there's no accept to undo" in _fourier("trial", "undo")[1]       # one undo
     _ok("trial", "accept", "t")                                     # and the trial can be accepted again
     assert _look(made, times=False) == after
-    _refused(made, "trial", "accept", "t", why="is in place already")
+    _refused(made, "trial", "accept", "t", why="Run the trial again under another name")
+    for word in T.WORDS:                                            # (`fourier trial undo` makes no trial)
+        assert _fourier("trial", "accept", word)[1].endswith(f"there's no finished trial {word}")
 
 
 def test_settings_without_a_file_to_go_in_are_refused(made):
@@ -367,6 +369,51 @@ def test_what_a_killed_scan_saved_only_beside_the_database_comes_back(made):
     assert [v for v, in db.execute("SELECT v FROM mark")] == ["old", "only in the -wal"]
     assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
     db.close()
+
+
+@pytest.mark.parametrize("command", ["accept", "undo"])
+def test_one_that_stops_with_the_database_held_changes_no_byte_of_it(made, monkeypatch, command):
+    """(SQLite's last connection would write the -wal into library.db as it closes, and the trial would be refused for good.)"""
+    _killed_scan(made)
+    if command == "undo":
+        _ok("trial", "accept", "t")
+        pid = os.fork()
+        if not pid:
+            db = sqlite3.connect(made / "home/library.db")
+            db.execute("PRAGMA wal_autocheckpoint=0")
+            db.execute("INSERT INTO mark VALUES ('later')")
+            db.commit()
+            os._exit(0)
+        os.waitpid(pid, 0)
+        doc = json.loads((d := next((made / "home/accepts").iterdir()) / "journal.json").read_text())
+        doc["after"] = T._files(made / "home", made / "M")
+        for f in doc["files"]:
+            if "/library.db" in f["live"]:
+                f["new"] = T._sha(f["live"])
+        _put(d, json.dumps(doc))
+    was, write = _look(made), journal.write
+    assert was["home/library.db-wal"][0]
+
+    def full(doc):
+        raise OSError(28, "No space left on device")
+    monkeypatch.setattr(journal, "write", full)
+    assert _fourier("trial", command, *["t"][:command == "accept"])[0] == 1
+    assert _look(made) == was
+    monkeypatch.setattr(journal, "write", write)
+    _ok("trial", command, *["t"][:command == "accept"])
+
+
+@pytest.mark.parametrize("wal", [False, True])
+def test_an_answer_just_before_the_lock_stops_nothing(made, monkeypatch, wal):
+    if wal:
+        _killed_scan(made)
+    alone = A._database_alone
+
+    def then(db):
+        _rate("both.wav", 2)
+        return alone(db)
+    monkeypatch.setattr(A, "_database_alone", then)
+    assert "Your next build uses the 1 answer" in _ok("trial", "accept", "t")
 
 
 def test_listening_in_live_stops_neither_an_accept_nor_an_undo(made):
