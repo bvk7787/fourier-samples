@@ -98,7 +98,7 @@ FILTER_WORDS = {
     "fx_folder": "FX-folder sounds (never {cat})",
     "homed_elsewhere": "routed to another category",
     "rated_drop": "rated 1",
-    "rated_low": "rated 2, and not in the build before",
+    "rated_low": "rated 2",
     "rated_misfiled": "rated Misfiled here (the file or its set)",
     "not_instrument": "not this instrument",
     "not_phrase": "not musical phrases",
@@ -462,7 +462,7 @@ def describe(reason: str, detail, doc: dict, name_of=lambda sid: str(sid), place
     if reason == "rated_drop":
         return "you rated it 1: out of every category"
     if reason == "rated_low":
-        return "you rated it (or a copy or edition of it) 2: it never comes in new"
+        return "you rated it (or a copy or edition of it) 2: it never comes in new, and leaves when something good can replace it"
     if reason == "rated_misfiled":
         if detail == "@auto":
             return f"Fourier's misfile detector flagged it: out of {cat} (no rating of yours)"

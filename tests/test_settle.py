@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from fourier.packs import why_log
 from fourier.packs.curate import category, copies, notes, settle, sticky
 from test_cloud_only import _cloud, _kicks
 
@@ -174,6 +175,8 @@ def test_a_2_stays_when_nothing_can_take_its_place(kicks):
     left, came = change(first, kicks.build(first))
     assert left == {low} and len(came) == 1
     second = kicks.build(first)
+    i = next(r["id"] for r in category._select_records()[0] if r["path"] == low)
+    assert why_log.reason_for(why_log.read(str(kicks.tmp / f"m{kicks.n}"), "KICKS"), i) == ("rated_low", None)
     assert change(second, kicks.build(second)) == (set(), set())
 
 

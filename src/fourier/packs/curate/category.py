@@ -1403,6 +1403,8 @@ def _finish_category(b: _Category, return_entries):
     _said = {i for k, got in _why.items() if k != why_log.ADMITTED for i in got}
     _why["over_budget"] = {r["id"]: None for r in rec if r["path"] not in _picked and r["id"] not in _quiet_ids
                            and r["id"] not in _said}
+    if _low := {r["id"] for r in rec if r.get("low")} & _why["over_budget"].keys():         # (one of the last build's that gave up its place)
+        _why.setdefault("rated_low", {}).update({i: _why["over_budget"].pop(i) for i in _low})
     if _quiet_ids:
         _why["too_quiet"] = {i: QUIET_RMS_DB for i in sorted(_quiet_ids)}
     _prev_ids = _why_prev(b.session, category, b.prev_all, b.rows, _why, b.homes, _picked)
