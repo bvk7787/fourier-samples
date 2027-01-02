@@ -29,6 +29,8 @@ files at once, and a sync client can leave conflict copies.
 
 ### 1.1 Categories, in play order
 
+[categories.md](categories.md) says in words what belongs in each, and where the close calls go.
+
 Renders number the category folders in this order (`CATEGORY_ORDER`); the master keeps plain
 names. The kits render as `00_KITS`.
 
