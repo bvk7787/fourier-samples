@@ -10,7 +10,6 @@ import click
 import pytest
 
 from childproc import run_child
-from helpers import says
 from fourier import homelock
 from fourier.cli import main
 from fourier.cli import trial as T
@@ -27,18 +26,18 @@ def _build(**cats):
 @pytest.fixture
 def heard(monkeypatch):
     """heard(answers...) -> (the likes lost from one build to another, the answers a build doesn't show). Answers: (name, 4 to 1 or "misfiled", category,
-    day[, target]) and (name, stars, category, day). copies: names with the same audio. moved_out: (name, category)."""
+    day[, target]). copies: names with the same audio. moved_out: (name, category)."""
     from fourier.packs import same_sound
     from fourier.packs.curate import sticky
 
-    def make(ratings=(), taught=(), held=(), copies=(), moved_out=(), right=()):
+    def make(ratings=(), held=(), copies=(), moved_out=(), right=()):
         when = lambda d: f"2026-01-{d:02}T00:00:00+00:00"
-        store = {"ratings": {LIB + n: {**says(v), "category": c, "rated_at": when(d), **({"target": to[0]} if to else {})} for n, v, c, d, *to in ratings},
-                 "taught": {LIB + n: {"stars": k, "category": c, "rated_at": when(d)} for n, k, c, d in taught},
+        store = {"ratings": {LIB + n: {"stars": v, "category": c, "rated_at": when(d)} for n, v, c, d, *_to in ratings if v != "misfiled"},
+                 "misfiled": {LIB + n: {"category": c, "rated_at": when(d), **({"target": to[0]} if to else {})} for n, v, c, d, *to in ratings if v == "misfiled"},
                  "held": {LIB + n: {"since": when(1)} for n in held}, "moved_out": {LIB + n: {"categories": [c], "n": 1} for n, c in moved_out},
                  "right": {LIB + n: {"category": c, "rated_at": when(3), "n": 3} for n, c in right}}
         if right:                       # (only the answer log has filings, and there every answer has its line's number)
-            for e in (*store["ratings"].values(), *store["taught"].values()):
+            for e in (*store["ratings"].values(), *store["misfiled"].values()):
                 e["n"] = int(e["rated_at"][8:10])
         same = dict.fromkeys([LIB + n for n in copies], {LIB + n for n in copies})
         monkeypatch.setattr(same_sound, "copies", lambda paths: {p: fs for p, fs in same.items() if fs & set(paths)})
@@ -50,8 +49,8 @@ def heard(monkeypatch):
 
 
 def test_a_3_a_4_and_a_hold_are_never_lost_without_being_named(heard):
-    lost, _ = heard([("a", 4, "KICKS", 1), ("b", 2, "KICKS", 1), ("c", 1, "KICKS", 1), ("d", 3, "KICKS", 1)],
-                    [("e", 3, "KICKS", 1), ("f", 1, "KICKS", 1), ("g", 4, "KICKS", 1), ("i", 2, "KICKS", 1), ("j", 3, "TOMS", 1)], held=["h", "i"])
+    lost, _ = heard([("a", 4, "KICKS", 1), ("b", 2, "KICKS", 1), ("c", 1, "KICKS", 1), ("d", 3, "KICKS", 1),
+                     ("e", 3, "KICKS", 1), ("f", 1, "KICKS", 1), ("g", 4, "KICKS", 1), ("i", 2, "KICKS", 1), ("j", 3, "TOMS", 1)], held=["h", "i"])
     old = _build(KICKS=["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "unrated"])
     assert [x.split(":")[1].strip() for x in lost(old, _build(KICKS=[]))] == list("adeghj")
     assert lost(old, old) == []
@@ -100,8 +99,7 @@ def test_files_with_the_same_audio_are_one_sound_and_the_last_answer_counts(hear
 def test_an_answer_the_build_doesnt_show_is_named(heard, tmp_path, monkeypatch):
     monkeypatch.setattr(T.os.path, "lexists", lambda p: not p.endswith("gone"))
     _, unused = heard([("in", 4, "KICKS", 1), ("out", 4, "KICKS", 1), ("gone", 4, "KICKS", 1), ("low", 1, "KICKS", 1),
-                       ("two", 2, "KICKS", 1), ("wrong", "misfiled", "KICKS", 1), ("moved", "misfiled", "KICKS", 1, "TOMS")],
-                      [("taught", 4, "KICKS", 1)], moved_out=[("in", "TOMS")])
+                       ("two", 2, "KICKS", 1), ("wrong", "misfiled", "KICKS", 1), ("moved", "misfiled", "KICKS", 1, "TOMS")], moved_out=[("in", "TOMS")])
     assert unused(_build(KICKS=["in", "low", "two", "wrong"], TOMS=["in"])) == (
         ["gone: you rated it 4, and it isn't in: its file is gone",
          "in: you called it misfiled, and it's still in TOMS",
@@ -367,7 +365,7 @@ def test_a_round_that_changes_too_much_is_refused_and_says_whose_doing_it_was():
 
 
 def test_a_sound_filed_right_that_a_round_swapped_out_is_no_answer_lost(heard):
-    store = {"ratings": {}, "taught": {}, "right": {LIB + n: {"category": "KICKS", "rated_at": "2026-01-02T00:00:00+00:00", "n": 1} for n in "ab"}}
+    store = {"ratings": {}, "misfiled": {}, "right": {LIB + n: {"category": "KICKS", "rated_at": "2026-01-02T00:00:00+00:00", "n": 1} for n in "ab"}}
     heard()
     lost = T._not_filed(_build(KICKS=["a", "b"]), _build(KICKS=["c"]), store, {}, {}, {LIB + "a"})
     assert lost == ["b: you said it's filed right in KICKS, and it's out"]

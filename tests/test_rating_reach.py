@@ -24,7 +24,16 @@ NOTES = [p(f"Acme/Str/vqxP_{n}_v2.wav") for n in ("C1", "E1", "G1")]
 TAKES = [p(f"Acme/Fx/Drop/Qzv Drop Zap {v}.wav") for v in ("A 01", "B 03", "C 05")]
 
 
-def test_a_1_reaches_its_editions_and_byte_copies():
+def test_stars_reach_the_same_recording_and_no_other_version_of_it():
+    hit, dirty = p("Acme/Hits/Qzv Zap 37.wav"), p("Acme/Hits/Qzv Zap 37 Dirty.wav")
+    for rated, other in ((hit, dirty), (dirty, hit)):
+        reach = I.Reach({rated: None}, {rated: "HATS"}, facts={rated: ("h1", 1.0)}, copies={"h2": [rated]})
+        assert I.editions(rated, other, 1.0, 1.0) and not I.same_recording(rated, other, 1.0, 1.0)
+        assert reach.dropped(other, "h2", 1.0) is None and reach.misfiled(other, "h2", 1.0) == {"HATS"}        # (what kind it is holds for both)
+        assert reach.dropped(rated[:-3] + "aif", None, 1.0) == rated == reach.dropped(p("Vqx/Copy.wav"), "h1", 1.0)
+
+
+def test_a_1_reaches_its_other_format_and_byte_copies():
     reach = I.Reach(dict.fromkeys((WAV, NOTES[0])), facts={WAV: ("h1", 4.0)})
     assert reach.dropped(AIF, None, 4.0) == WAV                         # the .aif edition
     assert reach.dropped(AIF, None, 2.0) is None                        # another length: another loop
@@ -41,18 +50,6 @@ def test_a_set_wide_1_covers_the_set_or_patch():
     assert reach.dropped(p("Acme/Str B/vqxP_E1_v2.wav")) is None        # another source folder
     assert I.Reach({p("Acme/Kit/Kick 01.wav"): None}, scopes={p("Acme/Kit/Kick 01.wav"): "set"}).dropped(
         p("Acme/Kit/Kick 02.wav")) is None                              # a series is never a set
-
-
-def test_a_dropped_notes_slot_never_refills_from_its_set():
-    reach = I.Reach({NOTES[0]: "ACOUSTIC"})
-    assert reach.refill_of(NOTES[1], "ACOUSTIC") == NOTES[0]
-    assert reach.refill_of(NOTES[1], "PIANO") is None                   # rated in another category
-    assert reach.refill_of(p("Acme/Str/Qzv Other C1.wav"), "ACOUSTIC") is None
-    # numbers that track the pitch are a set (members: read with their roots)
-    members = {x: ("acme/ms", "qzv env lead") for x in LEAD}
-    reach = I.Reach({LEAD[0]: "SUB"}, members=members)
-    assert reach.refill_of(LEAD[2], "SUB") == LEAD[0] and reach.dropped(LEAD[2]) is None
-    assert I.Reach({LEAD[0]: "SUB"}).refill_of(LEAD[2], "SUB") is None
 
 
 def test_a_misfiled_covers_its_set_editions_and_with_set_its_patch():
@@ -99,7 +96,6 @@ def test_rating_reach_reads_hashes_lengths_and_numbered_sets(tmp_path):
         curate_reach._REACH.clear()
         reach = curate_reach._rating_reach(misfiled={}, ones={LEAD[0]: "SUB", WAV: "DRUMLOOPS"}, scopes={})
         assert reach.facts[WAV] == ("h1", 4.0)
-        assert reach.refill_of(LEAD[1], "SUB") == LEAD[0]               # 059/061/062 rooted 59/61/62
         assert reach.dropped(p("Vqx/Other/Copy Of Brk.wav"), "h1", 4.0) == WAV
     finally:
         curate_reach._REACH.clear()
@@ -115,13 +111,10 @@ COPY = p("Acme/Qzv Essentials/Drums/FX/BD Qzv Vrrb 07.wav")
 COPY_ED = p("Acme/Qzv Essentials 16bit/Drums/FX/BD Qzv Vrrb 07.wav")
 
 
-def test_a_rating_reaches_byte_copies_of_its_editions_only_one_step():
+def test_a_misfiled_reaches_byte_copies_of_its_editions_only_one_step():
     reach = I.Reach({RATED: None}, facts={RATED: ("hR", 0.6)}, copies={"hE": [RATED], "hX": [p("Acme/Other.wav")]})
     assert reach.dropped(EDITION, "hE", 0.6) == RATED                   # the edition (by name and bytes)
-    assert reach.dropped(COPY, "hE", 0.6) == RATED                      # its bytes under another name
-    assert reach.dropped(COPY_ED, "hD", 0.6) is None                    # the copy's own edition: not
-    assert reach.dropped(COPY, "hX", 0.6) is None                       # an unrated source's hash
-    assert I.Reach({RATED: None}).dropped(COPY, "hE", 0.6) is None            # no copies read: names only
+    assert reach.dropped(COPY, "hE", 0.6) is None                       # stars: its name and bytes are another sound's
     idx = curate_reach._MisfiledIndex({RATED: "KICKS"}, I.Reach(misfiled={RATED: "KICKS"}, copies={"hE": [RATED]}))
     assert idx.categories(COPY, file_hash="hE") == {"KICKS"}
     assert idx.rated_by(COPY, "KICKS", "hE", 0.6) == "Qzv Boom Thud Lo.wav"
@@ -155,8 +148,7 @@ def test_rating_reach_reads_the_hashes_of_the_rated_files_editions(tmp_path):
         curate_reach._REACH.clear()
         assert curate_reach._rated_facts([RATED])[2] == {"hE": [RATED]}            # another length: no edition
         reach = curate_reach._rating_reach(misfiled={}, ones={RATED: "STABS"}, scopes={})
-        assert reach.dropped(COPY, "hE", 0.6) == RATED
-        assert reach.dropped(COPY_ED, "hD", 0.6) is None
+        assert reach.dropped(EDITION, "hE", 0.6) == RATED and reach.dropped(COPY_ED, "hD", 0.6) is None
         assert reach.dropped(p("Northwind/Hits/Qzv Hit 9.wav"), "hH", 0.6) is None
         assert reach.dropped(p("Vqx/Short Copy.wav"), "hS", 0.3) is None
         curate_reach._REACH.clear()

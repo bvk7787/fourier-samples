@@ -147,7 +147,6 @@ def test_one_and_each_and_versions_hold_for_every_name(monkeypatch):
     packs(monkeypatch, {"folder": "Vqx/One", "names": "one"}, {"folder": "Vqx/Each", "names": "each"}, {"folder": "Vqx/Zorbl", "word": "Dirty", "names": "versions"})
     for names in (("Zorbl C3", "Zorbl C4", "Zorbl D3"), ("Zorbl C3 01", "Zorbl D3 02")):
         assert {p for p, _ in of(*names, folder="Vqx/One")} == {"Vqx/One :: zorbl"}
-    assert patches.keyed("Vqx/One/Zorbl 01.wav", (None, None)) and not patches.keyed("Vqx/Plim/Zorbl 01.wav", (None, None))
     assert len({p for p, _ in of("Qzv-60-127", "Qzv-61-127", folder="Vqx/Each")}) == 2
     a, b = "/lib/SampleLibrary/Vqx/Zorbl/Plim 87.wav", "/lib/SampleLibrary/Vqx/Zorbl/Plim 87 Dirty.wav"
     far = np.eye(2, dtype="float32")
@@ -155,7 +154,7 @@ def test_one_and_each_and_versions_hold_for_every_name(monkeypatch):
 
 
 def test_the_copy_you_rated_stays_over_the_ones_its_rating_reaches():
-    rec = [dict(id=1, path="/no/a.wav", lean=1), dict(id=2, path="/no/b.wav", lean=1, heard=True), dict(id=3, path="/no/c.wav", level=3)]
+    rec = [dict(id=1, path="/no/a.wav", lean=1), dict(id=2, path="/no/b.wav", lean=1, heard=True), dict(id=3, path="/no/c.wav", pin=True)]
     assert copies._copy_keepers([0, 1], rec) == {1} and copies._copy_keepers([0, 1, 2], rec) == {2}
 
 
@@ -177,5 +176,5 @@ def test_a_barred_drums_twin_keeps_its_own_home(monkeypatch):
 
 
 def test_of_a_3_and_the_edition_it_reaches_the_3_stays():
-    rec = [dict(id=1, path="/no/a.wav", level=3, heard=True), dict(id=2, path="/no/b.wav", level=3)]
+    rec = [dict(id=1, path="/no/a.wav", lean=1, heard=True), dict(id=2, path="/no/b.wav", lean=1)]
     assert copies._copy_keepers([0, 1], rec) == {0} and copies._copy_keepers([0, 1], rec[::-1]) == {1}

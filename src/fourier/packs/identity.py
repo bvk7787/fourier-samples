@@ -174,6 +174,11 @@ def editions(a, b, dur_a=None, dur_b=None):
     return len([t for t in ta if not t.isdigit()]) >= 2
 
 
+def same_recording(a, b, dur_a=None, dur_b=None):
+    """True for two editions that differ only in their format (`editions`): not another version, with a processing word of its own."""
+    return editions(a, b, dur_a, dur_b) and _edition_tokens(a)[1] == _edition_tokens(b)[1]
+
+
 def edition_pairs(paths, durs=None):
     """[(i, j)] index pairs (i < j) of paths that are editions of one recording (`editions`);
     durs: their lengths in seconds (None where unknown)."""
@@ -496,11 +501,10 @@ class Reach:
     name (set_key). copies: {file hash: [rated sources]}, the hashes of the library's editions
     of the rated files (curate.reach._rated_facts).
 
-    - A rating covers its file's recording (the same bytes) and every edition of it, and the
-      byte copies of those editions under any name (the same recording; an edition of such a
-      copy by its own name is not).
-    - A 1 is note-level (never its set's other notes; `refill_of` keeps them from taking the
-      dropped note's slot); a set-wide one covers the set or patch.
+    - Stars cover the sound you rated: its bytes under any name, and the same recording in another format
+      (`same_recording`), never another version of it. A Misfiled says what kind of sound it is, so it covers
+      every edition too, and the byte copies of those editions under any name (an edition of such a copy by its own name is not).
+    - A 1 is note-level (never its set's other notes); a set-wide one covers the set or patch.
     - A Misfiled covers its multisample set (the set tier) in the rated category; a set-wide one,
       its described patch's takes too. An automatic detection (file_only: a
       stored guess, not a rating) covers its recording and editions only."""
@@ -523,11 +527,6 @@ class Reach:
                 self.by_ed[k].append(src)
         for h, srcs in sorted((copies or {}).items()):
             self.hashes[h] += [s for s in sorted(set(srcs)) if s in rated and s not in self.hashes[h]]
-        self.one_sets: dict = {}
-        for src, cat in sorted(self.ones.items()):
-            k = self.set_of(src)
-            if k is not None:
-                self.one_sets.setdefault((k, cat), src)
         self.scoped: dict = defaultdict(list)
         self.misf_scoped: dict = defaultdict(set)
         self.misf_sets: dict = defaultdict(set)
@@ -557,11 +556,12 @@ class Reach:
         return out
 
     def dropped(self, path, file_hash=None, dur=None):
-        """The 1 that covers this file (its own, its recording's, an edition's, or a
+        """The 1 that covers this file (its own, its recording's in this or another format, or a
         set-wide one of its set or patch), else None."""
-        got = self._same(path, file_hash, dur, self.ones)
-        if got:
-            return got[0]
+        for s in self._same(path, file_hash, dur, self.ones):
+            had, long = self.facts.get(s, (None, None))
+            if s == path or file_hash and had == file_hash or same_recording(path, s, dur, long):
+                return s
         k = patch_key(path) if self.scoped else None
         return self.scoped[k][0] if k is not None and k in self.scoped else None
 
@@ -575,9 +575,3 @@ class Reach:
         if self.misf_scoped:
             cats |= self.misf_scoped.get(patch_key(path), set())
         return cats
-
-    def refill_of(self, path, category):
-        """The dropped note of path's multisample set rated in this category, else None: a
-        dropped note's slot never refills from its own set."""
-        k = self.set_of(path)
-        return None if k is None else self.one_sets.get((k, category))

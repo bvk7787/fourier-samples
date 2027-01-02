@@ -15,8 +15,8 @@ def _m(**cats):
 
 
 def _said(rated=None, held=(), decisions=None, **more):
-    return C.Said(dict(taught={f"{LIB}V/{s}.wav": dict(stars=n, category=c, rated_at="2000-01-02T00:00") for s, (n, c) in (rated or {}).items()},
-                       held={f"{LIB}V/{s}.wav": {"since": "2000-01-03T00:00"} for s in held}, ratings=more.get("ratings", {})), decisions)
+    return C.Said(dict(ratings={f"{LIB}V/{s}.wav": dict(stars=n, category=c, rated_at="2000-01-02T00:00") for s, (n, c) in (rated or {}).items()},
+                       held={f"{LIB}V/{s}.wav": {"since": "2000-01-03T00:00"} for s in held}, misfiled=more.get("misfiled", {})), decisions)
 
 
 def _rec(old, new, said=None, why=None, vectors=None):
@@ -73,7 +73,7 @@ def test_a_liked_a_held_and_a_decided_sound_come_in_and_the_pick_most_like_each_
 
 def test_a_move_you_asked_for_is_misfiled_on_both_sides():
     src = f"{LIB}V/m.wav"
-    said = _said(ratings={src: dict(misfiled=True, category="FX", target="SUB", rated_at="2000-01-05T00:00")})
+    said = _said(misfiled={src: dict(category="FX", target="SUB", rated_at="2000-01-05T00:00")})
     r, got = _rec(_m(FX={"f": ["m", "n"]}, SUB={"s": ["s1"]}), _m(FX={"f": ["n"]}, SUB={"s": ["s1", "m"]}), said)
     assert [(x["category"], x["change"], x["reason"]) for x in r["rows"]] == [("FX", "out", "misfiled"), ("SUB", "in", "misfiled")] and not r["back"]
 
@@ -124,7 +124,7 @@ def test_a_sound_that_only_moved_is_put_back_unless_you_said_where_it_goes():
 
 
 def test_what_you_said_after_the_build_is_no_reason_for_it():
-    store = dict(taught={f"{LIB}V/a.wav": dict(stars=2, category="FX", rated_at="2000-02-01T00:00:00+00:00")})
+    store = dict(ratings={f"{LIB}V/a.wav": dict(stars=2, category="FX", rated_at="2000-02-01T00:00:00+00:00")})
     for made, reason in (("2000-01-25T10:00:00Z", "put back"), ("2000-02-02T10:00:00Z", "disliked")):
         r = C.record(_m(FX={"f": ["a"]}), _m(FX={"f": ["b"]}), C.Said(store, None, made), lambda *a: None)
         assert next(x["reason"] for x in r["rows"] if x["change"] == "out") == reason
@@ -163,19 +163,19 @@ def test_the_command_reads_two_builds_and_exits_1_when_it_fails(tmp_path, monkey
     from click.testing import CliRunner
 
     from fourier.cli import main
-    from helpers import empty_library, teach
+    from helpers import empty_library, rate
     monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "home"))
     empty_library(tmp_path / "home")
     for n, doc in (("old", _m(FX={"f": [f"a{i}" for i in range(6)]})), ("new", _m(FX={"f": [f"b{i}" for i in range(6)]}))):
         (tmp_path / n).mkdir()
         (tmp_path / n / "manifest.json").write_text(json.dumps(doc))
     monkeypatch.setattr(C, "_time", lambda t: 0)       # (rated before the build)
-    teach([(f"{LIB}V/a{i}.wav", 2, "FX") for i in range(6)])
+    rate([(f"{LIB}V/a{i}.wav", 2, "FX") for i in range(6)])
     (tmp_path / "d.tsv").write_text("2000-01-06\tout\tFX\tV/a0.wav\tagreed\n")
     run = lambda *a: CliRunner().invoke(main, ["--db", str(tmp_path / "l.db"), "diff", str(tmp_path / "old"), str(tmp_path / "new"), *a])     # noqa: E731
     out = run("--record", "--decisions", str(tmp_path / "d.tsv"), "--out", str(tmp_path / "r.tsv"))
     assert out.exit_code == 0 and "you rated it 2" in out.output and len((tmp_path / "r.tsv").read_text().splitlines()) == 13
-    teach([(f"{LIB}V/a{i}.wav", 4, "FX") for i in range(6)])
+    rate([(f"{LIB}V/a{i}.wav", 4, "FX") for i in range(6)])
     assert run("--record").exit_code == 1 and "| FX | 6 | 6 | 0 | 6 |" in run("--summary").output
     (tmp_path / "d.tsv").write_text("yesterday\tFX\tx\ty\n")
     assert "expected a date" in " ".join(run("--record", "--decisions", str(tmp_path / "d.tsv")).output.split()) and run("--out", "x").exit_code == 2

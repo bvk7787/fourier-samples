@@ -101,12 +101,6 @@ def _name(path, tagged) -> str:
 _NAMED_CHORD = re.compile(r"(?<![A-Za-z#])[A-G](?:#|b)?(?:maj|min|major|minor|m|sus|dim|aug|add)[0-9]{0,2}(?![A-Za-z])")
 
 
-def keyed(path, got) -> bool:
-    """Whether a name states the key or the chord it was played at, so that the others of its patch are
-    the same sound (got: its entry in table()). A lone letter doesn't ("Kit C 04"). A rule may say so too."""
-    return _ruled(path) == "one" or got[1] is not None or bool(_NAMED_CHORD.search(stem(path)))
-
-
 def _ruled(path) -> str | None:
     """What the packs table says of the numbers and chords in a pack's names, or None."""
     got = packtable.says(path, "names")

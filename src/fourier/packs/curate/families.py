@@ -50,7 +50,7 @@ def _family_kmin(budget, ceil, kmin, kmax, n=None, floor=MIN_PER_FAMILY,
 # --- Selection / export tuning (deterministic; per-category overridable via cfg) ---
 QUAL_WEIGHT = 0.06        # medoid nudge toward higher measured quality (breaks near-ties)
 NEAR_DUP_COS = 0.985      # CLAP cosine above which two samples are treated as near-identical
-LEAN_WEIGHT = 0.10        # medoid nudge by a rating that only teaches (ratings.leans): it settles near-ties
+LEAN_WEIGHT = 0.10        # medoid nudge by a 3 or a 2 (ratings.leans): it settles near-ties
 CHANCE_WEIGHT = 0.30      # medoid nudge toward the files you'd likely rate 3 or 4 (curate/taste.py)
 SHORTLIST = 1.5           # with chances, a folder picks among this many of its likeliest unrated files a place
 SAME_CHANCE = 0.02        # a chance this close to the last one on the list is as good
@@ -632,8 +632,8 @@ def _medoid_cost(i, centre, rec, P):
 def _shortlist(ids, want, rec):
     """The unrated files of ids a folder chooses `want` from: the previous build's picks, the likeliest
     SHORTLIST a place and those as likely as the last of them. All of ids where there are no
-    chances (curate/taste.py), or when they're rated: a rating isn't a guess."""
-    if any(rec[i].get("chance") is None or rec[i].get("level") for i in ids):
+    chances (curate/taste.py)."""
+    if any(rec[i].get("chance") is None for i in ids):
         return ids
     chance = sorted((rec[i]["chance"] for i in ids), reverse=True)
     least = chance[min(len(ids), max(1, int(np.ceil(SHORTLIST * want)))) - 1] - SAME_CHANCE
@@ -642,8 +642,7 @@ def _shortlist(ids, want, rec):
 
 def _stable_pick(idxs, want, rec, P, stable=True):
     """`want` files of idxs by _spread_keep, nudged toward corroborated and
-    higher-quality ones; the previous build's files ("incumbent") first when `stable`. The files you
-    rated 3 come before those, and the ones you rated 2 only fill what the others leave
+    higher-quality ones; the previous build's files ("incumbent") first when `stable`. The ones you rated 2 only keep what the others leave
     (_by_rating). Where your ratings give chances, the unrated ones come off a _shortlist."""
     pool = [i for i in idxs if rec[i]["clip"] == 0] or list(idxs)
     if want <= 0:

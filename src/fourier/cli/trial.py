@@ -510,8 +510,8 @@ def _heard(store, same, build) -> tuple:
     from ..packs.same_sound import one_sound
     one = one_sound(store, {e["src"] for m in build["categories"].values() for e in m["entries"]})
     wrong = defaultdict(set, {p: set(e["categories"]) for p, e in one["moved_out"].items()})
-    for p, c in (*one["misfiled"].items(), *((p, r["category"]) for p, r in one["ratings"].items() if "misfiled" in r)):
-        wrong[p].add(c)
+    for p, r in one["misfiled"].items():
+        wrong[p].add(r["category"])
     return Said({**one, "held": {f: e for p, e in (store.get("held") or {}).items() for f in same.get(p, [p])}}), wrong
 
 
@@ -527,7 +527,7 @@ def _ratings(rows) -> tuple[dict, dict, dict]:
     finally:
         files.close()
     try:
-        same = same_sound.copies({p for k in ("ratings", "taught", "held", "moved_out", "right") for p in store.get(k) or {}})
+        same = same_sound.copies({p for k in ("ratings", "misfiled", "held", "moved_out", "right") for p in store.get(k) or {}})
     finally:
         session.get_engine().dispose()
     return store, same, {path: file for (_sound, path), (file, *_how) in at.items() if file != path}
@@ -548,7 +548,7 @@ def _lost(old, new, store, same, moved, reasons) -> list:
     (said, wrong), now, out = _heard(store, same, old), _where(new, same), []
     for c, m in old["categories"].items():
         for src, had in ((e["src"], e["had"]) for e in m["entries"]):
-            stars, r, at = said.stars(src), said.ratings.get(src) or {}, now.get(src, set())
+            stars, r, at = said.stars(src), said.misfiled.get(src) or {}, now.get(src, set())
             filed = said.filed.get(src) or {}
             if c in at or c in wrong[src] and at or {r.get("target"), filed.get("category")} & at or stars and stars[0] <= 2:
                 continue
@@ -575,9 +575,9 @@ def _not_filed(old, new, store, same, moved, swapped) -> list:
 def _unused(new, store, same, why) -> tuple[list, list]:
     """(the answers the build doesn't show, the sounds rated 2 that are still in), a line each. why(path): why the build left it out."""
     (said, wrong), now, out, waiting = _heard(store, same, new), _where(new, same), [], []
-    for src, r in said.ratings.items():
-        to, at = r.get("target"), now.get(src, set())
-        if to and to not in at or r.get("stars") == 4 and not at:        # (a 4 that only teaches asks for no place)
+    for src in {**said.ratings, **said.misfiled}:
+        to, at = (said.misfiled.get(src) or {}).get("target"), now.get(src, set())
+        if to and to not in at or (said.stars(src) or (0,))[0] == 4 and not at:
             gone = why(src) if os.path.lexists(src) else "its file is gone"
             out.append(f"{library_rel(src)}: {'you moved it' if to else 'you rated it 4'}, and it isn't in{f' {to}' if to else ''}: {gone}")
     for c, m in new["categories"].items():

@@ -85,7 +85,6 @@ FILTER_WORDS = {
     "folder_says": "in a folder that names another kind of sound",
     "same_patch": "other keys or takes of a patch {cat} has",
     "part_full": "past the most {cat} takes of their kind",
-    "patch_dropped": "other keys of a patch you rated 1",
     "static": "sounds that sit still, past {cat}'s room for them",
     "sibling_capped": "over a multisample set's cap in a folder",
     "kit_unseated": "MPC program kit files with no folder in {cat} to ride in (or a full one)",
@@ -96,6 +95,7 @@ FILTER_WORDS = {
     "fx_folder": "FX-folder sounds (never {cat})",
     "homed_elsewhere": "routed to another category",
     "rated_drop": "rated 1",
+    "rated_low": "rated 2",
     "rated_misfiled": "rated Misfiled here (the file or its set)",
     "not_instrument": "not this instrument",
     "not_phrase": "not musical phrases",
@@ -437,8 +437,6 @@ def describe(reason: str, detail, doc: dict, name_of=lambda sid: str(sid), place
         return f"another key, take or setting of the patch {name_of(detail)} speaks for in {cat}"
     if reason == "part_full":
         return f"{cat} takes {detail} of its kind at most (`parts`), and has them"
-    if reason == "patch_dropped":
-        return "another key of a patch you rated 1"
     if reason == "static":
         return f"it sits still (its level and brightness hardly move), and {cat} takes the ones that move first"
     if reason == "long_wavetable":
@@ -454,6 +452,9 @@ def describe(reason: str, detail, doc: dict, name_of=lambda sid: str(sid), place
             f" (`fourier why` on it says which rule); {cat} no longer takes it"
     if reason == "rated_drop":
         return "you rated it 1: out of every category"
+    if reason == "rated_low":
+        from .ratings import EFFECT
+        return f"you rated it (or a copy of it) 2: {EFFECT[2]}"
     if reason == "rated_misfiled":
         if detail == "@auto":
             return f"Fourier's misfile detector flagged it: out of {cat} (no rating of yours)"

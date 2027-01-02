@@ -374,7 +374,7 @@ def _copy_keepers(group, rec):
     (_claim), then the one you rated best, then the longest sound (a shorter cut loses; within 5%, one
     edition's padding), then the deeper bit depth, then a kit's pin, the previous build's
     file, the higher quality, the lower id."""
-    liked = {i for i in group if _held(rec[i]) or rec[i].get("heard") and (rec[i].get("level") == 3 or _tie(rec[i]) < 0)}
+    liked = {i for i in group if _held(rec[i]) or rec[i].get("heard") and _tie(rec[i]) < 0}
     keeps = {i for i in group if rec[i].get("pin") is True or i in liked and _stays(rec[i])}
     if keeps:
         return keeps
@@ -519,11 +519,9 @@ def _settle_keepers(why, note_ids, rec, picked, stats):
 
 
 def _both_liked(a, b) -> bool:
-    """For _prune_near_dups and even._Spread: two sounds you like (a 4, a 3, a 4 or a 3 that only teaches, or one you agreed to
-    keep) are copies only when they're one recording, however alike they sound."""
+    """For _prune_near_dups and even._Spread: two sounds you like (a 4, a 3, or one you agreed to keep) are copies only when they're one recording, however alike they sound."""
     def liked(d):
-        return not (_tie(d) > 0 or d.get("level") == 2) and bool(
-            d.get("pin") is True or d.get("level") == 3 or d.get("agreed") or d.get("heard") and _tie(d) < 0)
+        return _tie(d) <= 0 and bool(d.get("pin") is True or d.get("agreed") or d.get("heard") and _tie(d) < 0)
     return liked(a) and liked(b) and _same_recording(a["path"], b["path"]) is False
 
 

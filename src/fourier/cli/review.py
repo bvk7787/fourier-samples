@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import click
 
+from ..packs.ratings import EFFECT
 from ._app import answers_in, main, say_plain
 
 
@@ -20,10 +21,9 @@ def review():
 
 
 # what the next build does with an answer: for a file of the master, and for one outside it
-AFTER = {"4": "the next build keeps it in {cat}", "3": "builds take it ahead of similar unrated sounds",
-         "2": "builds take it only where there's room", "1": "the next build leaves it out",
+AFTER = {"4": "the next build keeps it in {cat}", "3": EFFECT[3], "2": EFFECT[2], "1": "the next build leaves it out",
          "misfiled": "the next build moves it {to}", "right": "no build moves it out of {cat}",
-         "hold": "it stays while the rules allow it, and teaches nothing"}
+         "hold": "it stays while the rules allow it, and isn't a rating"}
 AFTER_LIBRARY = {**AFTER, "4": "the next build puts it in {cat}", "1": "every build leaves it out"}
 
 
@@ -38,9 +38,9 @@ def rate(query, answer, move_to, note):
 
     \b
       4         it stays, or comes in
-      3         it goes ahead of similar unrated sounds
-      2         it's used only where there's room
-      1         the next build leaves it out
+      3         it stays if it's in, and wins when two sounds are close
+      2         it never comes in new, and leaves when something good can replace it
+      1         it's out
       misfiled  it isn't what its folder says; --to says what it is
       right     it's filed right: no build moves it to another category
       hold      keep it while it's picked, without a rating

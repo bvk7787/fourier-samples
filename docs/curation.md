@@ -207,7 +207,7 @@ both, or with names that say too little, builds without this step. What they hea
 passes; 0.7, 0.5 and the rest only fill a pool that holds under three budgets (`DRUM_POOL`). A tom needs
 0.5. In SNARES the ear says what is a rim shot. Shakers, tambourines and cowbells are no hats.
 A kick with another drum in it (treble still over -45 dB of its low end 50 to 400 ms in, `TREBLE_DB`)
-fills the pool after every other kick, doubtful ones included; a 3, a 4, a kit's own kick or a pick of
+fills the pool after every other kick, doubtful ones included; a 4, a kit's own kick or a pick of
 the last build is exempt.
 
 The surest hits are far more than a category holds, and crowded: a drum machine sampled 500 ways is 500
@@ -226,7 +226,7 @@ library-scaled build spreads nothing.
 
 `NEAR_COPY_COS`, a library rule too, takes **one of a machine's near copies**: `{KICKS: 0.95}` turns away a
 new kick that sounds that close to a pick when both are of one drum machine, or of one pack that doesn't say they are
-of two (`machines.py`). An 808 and a 606 that sound alike are two choices. 4s, hits you rated 3 and the
+of two (`machines.py`). An 808 and a 606 that sound alike are two choices. 4s and the
 previous build's picks that hold their places stay, so `FOURIER_REPICK` is what clears a category that has
 them already. A category with few other hits can end up under its budget. `NEAR_COPY_MACHINES_EXTRA` names more
 machines, or your packs' other names for the ones the code knows.
@@ -252,15 +252,12 @@ A pack your table calls `driven` has clipping for its sound, like 8-bit samples.
   they are. `names`, in your packs table, says what a pack's names mean where they
   don't follow the rest: `one` (a closing number is a take of one sound), `each`
   (every file is its own sound), `chords` (another kind of chord is another sound) or `versions` (a hit and
-  its processed versions are one sound, however far apart they sound). A 1 takes its whole patch out of SUB, SYNTH, PIANO and ACOUSTIC.
-  A 2 or a 1 that only teaches counts against its whole patch in every melodic category, FX and BLIPS
-  (`reach._patch_leans`), unless you also liked a file of it, and a file with a rating of its own keeps
-  that. In drums, loops and waves a number is another sound.
+  its processed versions are one sound, however far apart they sound).
 - **Basses and synths that move come first** (`motion.py`): 3 dB of level or 0.3 octaves of brightness
   between a file's first and last moments. Still ones fill the pool up to 1.6 budgets (`STILL_POOL`). The last build's
   picks stay whether they move or not.
 
-4s and 3s always pass. A pick of the previous build may be 0.1 past a mark (`SLACK`), so picks don't
+4s always pass. A pick of the previous build may be 0.1 past a mark (`SLACK`), so picks don't
 flicker as the library grows. A category never goes below its minimum. `fourier why` gives each file's
 reason.
 
@@ -312,10 +309,9 @@ nearest each sub-cluster's center, nudged by votes and quality (`QUAL_WEIGHT`), 
 **A build starts from the last one** (`settle.py`, and `notes._stays`). A pick stays, in its folder and under its name,
 until you ask for a change:
 
-- A new rating. A 4 gets a place, and at most one pick you haven't rated leaves for it. A 3 teaches: it takes a place
-  only where one is open, ahead of unrated sounds. A 2 leaves if another sound can take its place and stays if none can (nor when its replacement would come out near-silent, or repeats a pick of another category), a 1 or a Misfiled
-  leaves. A 2 or a 1 counts as new when the last build didn't know it (`reach._low_since`: the answer log's line number,
-  or its time where there's no log). Older ones have had their say, and still teach.
+- A new rating. A 4 gets a place, and at most one pick you haven't rated leaves for it. A 3 asks for nobody's place:
+  it stays if it's in, and wins a close call. A 2 leaves at the first build where another sound can take its place, and stays if none can (nor when its replacement would come out near-silent, or repeats a pick of another category). A 1 or a Misfiled
+  leaves.
 - A rule that calls a pick wrong for its category (not its kind, a copy, broken), or a source that's gone.
   Rules that only say there are better sounds or enough of a kind (`sticky.SHARES`) turn new files away and
   leave the picks. `FOURIER_SWEEP=SYNTH:static` applies the ones you name to the picks too.
@@ -354,8 +350,7 @@ new in one category takes a pick out of another, with one exception: where a new
 
 **Files with exactly the same samples are one sound** (`same_sound.py`), whatever their names, folders or headers. An answer on
 any of them counts as if you had given it on the pick: the last rating stands, a 1 takes the sound out, and after a
-Misfiled no copy comes back in that category. A later rating of a copy in another category opens it again. A later 3 or 2
-replaces an earlier rating, as on a file of its own. Stars never move a pick, even when you gave them on a copy in another category.
+Misfiled no copy comes back in that category until you move or file one there. Stars never move a pick, even when you gave them on a copy in another category.
 Only a Misfiled that names a category moves it; one out of a category the pick isn't in speaks of that copy alone. With no
 pick, a 4 brings in the file you rated. verify reads your ratings the same way.
 
@@ -364,10 +359,10 @@ A category keeps its number of files. It grows when its budget does, or when the
 picks around it. A pick changes folder only when its band or tempo no longer fits the folder, and a new file
 gets a folder of its own only when no old one can take it.
 
-Among new files, sounds rated 3 are picked before the others, and ones rated 2 only when the rest
-of the folder leaves places (`_stable_pick`); where room follows your ratings (below), only when the
-rest of the category does. Like a 1, either covers its file's byte copies
-and editions (`reach._levels`). Every gate still applies to both.
+**A 3 wins a close call, and a 2 never comes in new.** Where a build has no other reason to choose between two files
+(the same tier of sureness, near-copies, a near-tie for a folder's place or for a pack's share of the loops, `LEAN_WEIGHT`),
+it takes a 3. A 2 that isn't in stays out, whatever room there is (`gate._low_and_new`). Like a 1, either covers
+its file's copies and the same recording in another format, and nothing else (`reach._leans`). Every gate still applies to both.
 
 **Room follows your ratings** (`taste.py`), for the drum loops. Once 60 of them are rated
 (`MIN_RATED`), at least 15 of those 4 or 3 and 15 of them 2 or 1, builds learn from the ratings; with
@@ -397,11 +392,6 @@ fewer, nothing here acts.
 
 The build says so in a line or two. Nothing is stored or shared: each build learns from your own
 ratings. Every gate still applies.
-
-A 3 and a 2 only teach. Drum loops learn
-from them as above, and in every category they settle ties (`ratings.leans`): between files the build
-has no other reason to choose from (the same tier of sureness, near-copies, a near-tie for a folder's place
-or for a pack's share of the loops, `LEAN_WEIGHT`), it takes a 4 or a 3 and passes over a 2. Nothing is pinned.
 
 ### 3.5 Library scale
 
@@ -466,7 +456,7 @@ rule, splits it by tempo: `[110, 130]` makes `classic-breaks-090-110bpm`, `class
 
 `style: garage`, in your packs table, gives a style a band and folder the same way: it puts that
 pack's drum loops in `garage-beats` whatever their tempo and keeps all of them, away from breaks of the same tempo.
-One named for its hats or percussion stays with the tops, and one you rated 2 only comes in where there's room.
+One named for its hats or percussion stays with the tops, and one you rated 2 never comes in new.
 
 ### PHRASES
 
@@ -542,7 +532,7 @@ Four `engine` settings are for sounds no label finds:
   the first part whose `match` (a regex on the path) fits one of its files. `keys: [60, 72]` takes a file of the
   patch at each of those keys. A file counts for the key it is nearest to, within an octave of it, and the ones
   taken are 7 semitones or more apart. `most: 10` keeps
-  that many files, spread over the part's sounds; ones you keep or rated 3 always stay, and a category short of its
+  that many files, spread over the part's sounds; ones you rated 4 always stay, and a category short of its
   minimum takes some back.
 
 The name is in capitals and new. `kind` and `noun` are required; the rest work as in
@@ -665,12 +655,24 @@ without the digital silence at its end keeps that end silent, whatever the expor
 
 | Rating | Effect on the next build |
 |---|---|
-| 4 | pinned in the rated category, restored after caps, picked first; on a file outside the master, in its home or the category named |
-| 1 | out of every category, with its byte copies and editions |
+| 4 | in, and stays: pinned in the rated category, restored after caps, picked first; on a file outside the master, in its home or the category named |
+| 1 | out of every category, with its copies and the same recording in another format |
 | Misfiled | never back in that category, with its copies, editions and set; it re-homes to its next candidate |
 | Misfiled, for a category | also pinned in that category |
-| 3 or 2 | orders similar sounds: picked before the unrated ones, or after them ([3.4](#34-budgets-and-allocation)) |
+| 3 | stays if it's in, and wins when two sounds are close ([3.4](#34-budgets-and-allocation)) |
+| 2 | never comes in new, nor does a copy of it, and leaves when something good can replace it |
 | Filed right | no build puts it in another category, and no check of what kind of sound it is keeps it out of its own; its quality, length, notes or the room there still can |
+
+The stars alone say what happens, whoever wrote the answer, whenever and where: each sound has one entry, its last stars and the
+category you gave them in. An answer log or a ratings file from an older version reads the same way.
+Stars cover the sound you rated: its exact copies, and the same recording in another format. Another version of it, like one with
+"Dirty" at the end of its name, is a sound of its own, and so is another key of its patch or another note of its set.
+
+**Where a sound belongs is another thing than how you like it.** A move, a misfiled or filed right says where, the stars say in or out, and
+the last of each stands. Neither takes the other's place: stars you give a sound you moved count where you moved it, and a sound you moved
+and rated 2 is a 2 there, with no place of its own. Stars given with another kind of sound say both at once: a 4 and "a snare" on a hat is a
+4 in SNARES, and out of HATS. The category is the one whose kinds start with it (the log's `kinds` line). A kind no category has takes the
+sound out of the one you heard it in, and the stars count wherever it homes.
 
 A file outside the master is rated through `packs/library_ratings.py`: a byte copy of a file the
 master holds, or of a rated one, rates that file. Two 4s on one recording (two editions, or two
@@ -800,7 +802,9 @@ and measures the audio itself:
 - at most 120 files a folder (4s too) and 12 folders a category (the loop categories' tempo
   ranges aside), and names and folders within the lengths the build recorded;
 - KITS copies of curated files, every kit with a kick, a snare and both hats;
-- no 1 and no Misfiled file where it was rated out, every 4 where it was rated, every move where you said;
+- no 1 and no Misfiled file where it was rated out, every 4 where it was rated, every move where you said, and every sound rated 4 in the master,
+  itself or as a file with the same audio, whatever else you said of it (one given since the build waits for the next), and no
+  sound rated 2 that the build before didn't have;
 - every copy or note the why logs left out left for one the master holds;
 - no peak over -1 dBFS, no DC, no file that cancels in mono (the drums at the drum limits), no
   click at a one-shot's edges or a loop's seam, no near-silent one-shot, every file within its
