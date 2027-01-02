@@ -40,7 +40,7 @@ def gate(category, files, floor=0, drops=(), budget=None):
     rec = [{**dict(id=i, path=p, row=i, ab=[], dur=1.0, level=None, incumbent=False), **extra}
            for i, (p, _said, extra) in enumerate(files)]
     return SimpleNamespace(category=category, cfg={"budget": budget} if budget else {}, rec=rec, stats={}, why={},
-                           emb_n=np.eye(len(files), dtype=np.float32), places=budget or 825, floor=floor, drops=set(drops), ear=FakeEar({i: s for i, (_p, s, _x) in enumerate(files)}))
+                           emb_n=np.eye(len(files), dtype=np.float32), places=budget or 825, floor=floor, reach=SimpleNamespace(ones=set(drops)), ear=FakeEar({i: s for i, (_p, s, _x) in enumerate(files)}))
 
 
 def names(g):
@@ -92,8 +92,8 @@ def test_the_surest_hits_come_first_and_doubtful_ones_only_fill():
 
 
 @pytest.mark.acceptance("A32")
-def test_a_rating_of_3_or_a_keep_passes_whatever_the_ear_hears():
-    g = gate("KICKS", [("Acme/Qzv/a.wav", ("drum", "clap", SURE), dict(level="good")),
+def test_a_rating_of_3_or_a_4_passes_whatever_the_ear_hears():
+    g = gate("KICKS", [("Acme/Qzv/a.wav", ("drum", "clap", SURE), dict(level=3)),
                        ("Acme/Qzv/b.wav", ("drum", "clap", SURE), dict(pin=True)),
                        ("Acme/Qzv/c.wav", ("drum", "clap", SURE), {}),
                        *[(f"Acme/Qzv/k{i}.wav", ("drum", "kick", SURE), {}) for i in range(4)]], budget=1)
@@ -166,7 +166,7 @@ def test_the_previous_builds_key_of_a_patch_stays():
     assert names(g) == ["Zorbl Stab E3.wav"]
 
 
-def test_a_drop_takes_the_patchs_other_keys(monkeypatch):
+def test_a_1_takes_the_patchs_other_keys(monkeypatch):
     monkeypatch.setattr(motion, "moving", lambda paths, cat: set(paths))
     files = [("Acme/Qzv/Glim Bass C2.wav", ("tone", "bass", SURE), {}), ("Acme/Qzv/Other Bass C2.wav", ("tone", "bass", SURE), {})]
     g = gate("SUB", files, drops=["Acme/Qzv/Glim Bass D2.wav"])
@@ -300,7 +300,7 @@ def test_a_loop_or_a_phrase_is_no_synth(monkeypatch, name, tags, first, goes_on,
     g = gate("SYNTH", [file])
     L.listen(g)
     assert bool(g.rec) is ok and (ok or g.why == {"a_loop": {0: None}})
-    g = gate("SYNTH", [(file[0], file[1], {**file[2], "level": "good"})])       # a 3 always passes
+    g = gate("SYNTH", [(file[0], file[1], {**file[2], "level": 3})])       # a 3 always passes
     L.listen(g)
     assert g.rec
 
@@ -329,7 +329,7 @@ def test_a_kick_with_another_drum_in_it_comes_last(monkeypatch):
     g = gate("KICKS", files, budget=9)              # too few: it fills
     L.listen(g)
     assert len(g.rec) == 5
-    files[0][2]["level"] = "good"                   # a 3 always passes, and isn't measured
+    files[0][2]["level"] = 3                   # a 3 always passes, and isn't measured
     g = gate("KICKS", files, budget=1)
     L.listen(g)
     assert "k0.wav" in names(g) and "Acme/Qzv/k0.wav" not in asked[-1]
@@ -472,7 +472,7 @@ def test_a_2_counts_against_its_whole_patch(tmp_path, monkeypatch):
     from fourier.packs.curate import reach
     from fourier.packs.curate.reach import _patch_leans
     monkeypatch.setattr(R, "leans", lambda s=None: {f"Acme/Qzv/{n}.wav": v for n, v in said.items()})
-    monkeypatch.setattr(R, "keep_pins", lambda s=None: {})
+    monkeypatch.setattr(R, "pinned", lambda s=None: {})
     monkeypatch.setattr(R, "levels", lambda s=None: {})
 
     def against(category, *names):
@@ -488,9 +488,9 @@ def test_a_2_counts_against_its_whole_patch(tmp_path, monkeypatch):
     said = {"BD Zorbl C1": -1}
     assert against("KICKS", "BD Zorbl D1") == [] and against("SUB", "BD Zorbl D1") == ["BD Zorbl D1"]
     said = {"Zorbl Lead C3": -1}
-    own = {"Zorbl Lead C4": dict(level="fine")}     # one with a rating of its own keeps it
+    own = {"Zorbl Lead C4": dict(level=2)}     # one with a rating of its own keeps it
     assert against("SYNTH", "Zorbl Lead C4", "Zorbl Lead D4") == ["Zorbl Lead D4"]
-    own = {"Zorbl Lead C4": dict(level="good")}     # a copy of it is rated 3: you like a key of this patch
+    own = {"Zorbl Lead C4": dict(level=3)}     # a copy of it is rated 3: you like a key of this patch
     assert against("SYNTH", "Zorbl Lead C4", "Zorbl Lead D4") == []
     own, said = {}, {"Blip 24": -1}                 # part of a numbered series looks like keys, the whole folder doesn't
     assert against("WAVES", "Blip 21", "Blip 33") == []

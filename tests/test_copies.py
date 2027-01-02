@@ -182,7 +182,7 @@ def test_one_recording_in_two_categories_stays_in_one(tmp_path, monkeypatch):
 def test_copy_winner_follows_keeps_then_names():
     a, b = ("STABS", "/l/SampleLibrary/Acme/Qxvwz Stb Qzv.wav"), ("SYNTH", "/l/SampleLibrary/Acme/Qxvwz Qzv.wav")
     assert copies._copy_winner([a, b]) == a                         # its name makes it a stab
-    assert copies._copy_winner([a, b], pins={b[1]: "SYNTH"}) == b   # a Keep stays where it was rated
+    assert copies._copy_winner([a, b], pins={b[1]: "SYNTH"}) == b   # a 4 stays where it was rated
     c, d = ("PERC", "/l/SampleLibrary/Acme/Qzv 1.wav"), ("FX", "/l/SampleLibrary/Northwind/Qzv 2.wav")
     from fourier.packs.curate_config import CATEGORY_ORDER
     first = min((c, d), key=lambda m: CATEGORY_ORDER.index(m[0]))
@@ -251,7 +251,7 @@ def test_copies_within_prefilter_gate_and_tempo(tmp_path, monkeypatch):
 @pytest.mark.acceptance("A20", "A27")
 def test_the_fuller_copy_stays(tmp_path):
     """Of one recording's copies the longer sound stays (a shorter cut loses), then the deeper
-    bit depth; a Keep beats both, and two Keeps both stay."""
+    bit depth; a 4 beats both, and two 4s both stay."""
     full = _note(tmp_path / "Qxvwz 7.wav", 196.0, 1, secs=1.5)
     short = _cut(tmp_path / "Qxvwz 7 c.wav", full, 0.4)
     deep = _note(tmp_path / "Qzv 3.wav", 196.0, 2, subtype="PCM_24")
@@ -260,7 +260,7 @@ def test_the_fuller_copy_stays(tmp_path):
     assert copies._copy_keepers([0, 1], rec) == {1}
     assert copies._copy_keepers([2, 3], rec) == {3}
     assert copies._copy_keepers([0, 1], [{**rec[0], "lean": 1}, rec[1]]) == {0}     # (the one you like goes first)
-    rec[0]["pin"] = True                                                 # a Keep on the short cut
+    rec[0]["pin"] = True                                                 # a 4 on the short cut
     assert copies._copy_keepers([0, 1], rec) == {0}
     rec[1]["pin"] = True
     assert copies._copy_keepers([0, 1], rec) == {0, 1}
@@ -296,4 +296,4 @@ def test_one_recording_kept_in_two_categories_stays_in_both(monkeypatch):
     monkeypatch.setattr(C, "_cross_copy_pairs", lambda members, vecs: [(0, 1), (1, 2)])
     keep = lambda pins: C._cross_copies(results, pins=pins)[0]
     assert keep({a: "DRUMLOOPS", b: "PHRASES"}) == {"FX": {c: ("DRUMLOOPS", a)}}
-    assert set(keep({b: "PHRASES"})) == {"DRUMLOOPS", "FX"}                      # one Keep: as before
+    assert set(keep({b: "PHRASES"})) == {"DRUMLOOPS", "FX"}                      # one 4: as before

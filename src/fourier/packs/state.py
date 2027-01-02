@@ -45,12 +45,12 @@ def previous_build() -> dict | None:
     return doc
 
 
-def keeps() -> dict:
-    """ratings.keep_pins(), which answers {} for ratings it can't read."""
-    from .ratings import default_store, keep_pins, load_store
+def pins() -> dict:
+    """ratings.pinned(), which answers {} for ratings it can't read."""
+    from .ratings import default_store, pinned, load_store
     try:
         load_store()
-        return keep_pins()
+        return pinned()
     except Unreadable:
         raise
     except (KeyError, TypeError, AttributeError) as e:
@@ -90,4 +90,4 @@ def check() -> None:
     said once and not by every category."""
     if not os.environ.get("FOURIER_NO_STICKY"):
         previous_build()
-    keeps()
+    pins()

@@ -226,11 +226,11 @@ def test_a_file_on_the_list_isnt_picked_and_keeps_its_home_and_its_say(monkeypat
                                                         homes=dict.fromkeys(range(3), "KICKS"), support={}, why=why)[0]}
     why = {}
     assert picked(why) == {"/l/Vqx/Plim/3.wav"} and set(why["never_pick"]) == {0, 1}
-    monkeypatch.setattr(ratings, "keep_pins", lambda s=None: {"/l/Vqx/Plim/1.wav": "KICKS"})
-    assert picked({}) == {"/l/Vqx/Plim/1.wav", "/l/Vqx/Plim/3.wav"}                       # (a Keep still wins)
+    monkeypatch.setattr(ratings, "pinned", lambda s=None: {"/l/Vqx/Plim/1.wav": "KICKS"})
+    assert picked({}) == {"/l/Vqx/Plim/1.wav", "/l/Vqx/Plim/3.wav"}                       # (a 4 still wins)
     assert not rules.barred_from(names[0])                                              # routing doesn't read the list: its home stays
-    # a Keep in another category is what keeps it out of this one, and a listed copy still says what you like
-    monkeypatch.setattr(ratings, "keep_pins", lambda s=None: {"/l/Vqx/Plim/1.wav": "SNARES"})
+    # a 4 in another category is what keeps it out of this one, and a listed copy still says what you like
+    monkeypatch.setattr(ratings, "pinned", lambda s=None: {"/l/Vqx/Plim/1.wav": "SNARES"})
     why, asked = {}, []
     monkeypatch.setattr(gate, "_patch_leans", lambda rec, category: asked.extend(d["path"] for d in rec) or {})
     gate._select_records(rows, CATEGORIES["KICKS"], emb, {0: 0, 1: 1, 2: 2}, category="KICKS", support={}, why=why,

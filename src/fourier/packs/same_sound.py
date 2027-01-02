@@ -83,14 +83,14 @@ def one_sound(store, picked=None) -> dict:
         done.update(files)
         said, taught, gone, right = ({p: X.pop(p) for p in files if p in X} for X in (R, T, M, F))
         stays = max(right.values(), key=lambda e: e["n"], default=None)
-        moves = lambda e, to: e["verdict"] == "misfiled" and e.get("target") not in (None, to)     # noqa: E731
+        moves = lambda e, to: "misfiled" in e and e.get("target") not in (None, to)     # noqa: E731
         if stays:
             at_home = stays["category"]
             if any(e["n"] > stays["n"] and moves(e, None) for e in said.values()) \
                     or any(g["n"] > stays["n"] and at_home in g["categories"] for g in gone.values()):
                 stays = None
             else:                       # (what moved it before, or shut that category, no longer counts, nor what that replaced)
-                over = max((e["n"] for e in said.values() if moves(e, at_home) or e["verdict"] == "misfiled" and e["category"] == at_home), default=0)
+                over = max((e["n"] for e in said.values() if moves(e, at_home) or "misfiled" in e and e["category"] == at_home), default=0)
                 said, taught = ({p: e for p, e in X.items() if e["n"] > over} for X in (said, taught))
                 F.update(dict.fromkeys(files, stays))
         # (the later line of the answer log, or the later time where some of them aren't in it)
@@ -100,12 +100,12 @@ def one_sound(store, picked=None) -> dict:
             T.update(dict.fromkeys(files, max(taught.items(), key=lambda t: (at(t[1]), t[0]))[1]))
         sits = _previous_places()
         order = sorted(said, key=lambda p: (at(said[p]), p))
-        wrong = {p: said[p]["category"] for p in said if said[p]["verdict"] == "misfiled" and not said[p].get("target")}
-        stars = [said[p]["category"] for p in order if said[p]["verdict"] != "misfiled"]
+        wrong = {p: said[p]["category"] for p in said if "misfiled" in said[p] and not said[p].get("target")}
+        stars = [said[p]["category"] for p in order if "stars" in said[p]]
         pick = min((p for p in files if p in (sits if picked is None else picked)), key=lambda p: (sits.get(p) not in stars[-1:], p), default=None)
         home = stays["category"] if stays else sits.get(pick) or (stars[-1] if stars else wrong.get(order[-1]) if order else None)
         if gone:
-            into = [(e.get("target") if e.get("verdict") == "misfiled" else home, e.get("n") or 0) for e in (*said.values(), *taught.values())]
+            into = [(e.get("target") if "misfiled" in e else home, e.get("n") or 0) for e in (*said.values(), *taught.values())]
             into += [(stays["category"], stays["n"])] if stays else []
             if shut := {c for g in gone.values() for c in g["categories"] if not any(c == to and n > g["n"] for to, n in into)}:
                 M.update(dict.fromkeys(files, {"categories": sorted(shut), "hash": None}))
@@ -115,12 +115,12 @@ def one_sound(store, picked=None) -> dict:
             continue
         last = said[order[-1]]
         # (in the log a later 3 or 2 replaces a rating of the same file, though it only teaches: answers.py)
-        if lines and taught and max(e["n"] for e in taught.values()) > last["n"] and (last["verdict"] != "misfiled" or last["category"] == home):
+        if lines and taught and max(e["n"] for e in taught.values()) > last["n"] and ("stars" in last or last["category"] == home):
             continue
         if order[-1] in wrong:
             out.update(dict.fromkeys(files, home))
-        if last["verdict"] != "misfiled":
+        if "stars" in last:
             last = {**last, "category": home}
-        R.update(dict.fromkeys(files if last["verdict"] in ("good", "fine", "drop") else [pick or order[-1]], last))
-    R.update({p: {**R[p], "category": e["category"]} for p, e in F.items() if p in R and R[p]["verdict"] != "misfiled"})
+        R.update(dict.fromkeys(files if last.get("stars") in (3, 2, 1) else [pick or order[-1]], last))
+    R.update({p: {**R[p], "category": e["category"]} for p, e in F.items() if "stars" in R.get(p, ())})
     return {**store, "ratings": R, "taught": T, "moved_out": M, "right": F, "misfiled": out}

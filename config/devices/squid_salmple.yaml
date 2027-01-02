@@ -42,7 +42,7 @@ paths:
     value: {default: 24, DRUMLOOPS: null}
     status: convention
     # a short Pool folder to audition on an 8-character screen: each family keeps 24, the ones
-    # rated Keep first, then its packs in turn. Breaks keep every loop:
+    # rated 4 first, then its packs in turn. Breaks keep every loop:
     # they're the Squid's job.
     # the Pool lists a folder alphabetically (v137) and where case puts a name is unknown, so
     # family folders and file names are lower case and list in the order Fourier expects

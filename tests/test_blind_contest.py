@@ -303,7 +303,7 @@ def test_replay_gets_one_answer_a_recording(h):
     h.ready()
     for i, stars in ((a, 1), (b, 2), (c, 3), (1, 2), (loop, 4), (cut, 1), (near, 4), (same, 3), (1, 4)):
         h.rate(i, stars, list=f"l{i}")
-    answers.add("pin", answers.Files().subject(h.path[cut]), {"verdict": "drop", "category": "HATS"}, list="later")
+    answers.add("pin", answers.Files().subject(h.path[cut]), {"stars": 1, "category": "HATS"}, list="later")
     answers.add("undo", undoes=h.rate(cut, 4, list="undone")["id"])
     got, hashes = contest.ratings()
     assert list(got.stars) == [1, 4, 3, 4] and list(got.list) == [f"l{i}" for i in (cut, near, same, 1)]

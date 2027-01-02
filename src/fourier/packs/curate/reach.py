@@ -1,4 +1,4 @@
-"""Ratings reach: how far a Drop or a Misfiled rating reaches.
+"""Ratings reach: how far a 1 or a Misfiled rating reaches.
 
 A rating holds for its file, the file's editions and, with `--set`, its set (_rating_reach,
 _rated_facts); _MisfiledIndex answers which category a misfiled file belongs in.
@@ -80,38 +80,38 @@ def _misfiled_index(misfiled, emb_n=None, id2row=None, pid=None):
 _REACH: dict = {}
 
 
-def _rating_reach(misfiled=None, drops=None, scopes=None, auto=None):
-    """identity.Reach over the stored ratings (or these: misfiled {source: category}, drops
+def _rating_reach(misfiled=None, ones=None, scopes=None, auto=None):
+    """identity.Reach over the stored ratings (or these: misfiled {source: category}, ones
     {source: the category rated in}, scopes {source: "set"}): each rated file's hash and
     length, and the multisample
     sets of its folder, read with their roots so numbers that track the pitch count
     (identity.set_keys), from the database; without one, by names. auto: the Misfiled
     sources that are automatic detections (ratings.auto_misfiled_srcs). Cached per process."""
-    from ..ratings import auto_misfiled_srcs, drop_categories, misfiled_map, rating_scopes
+    from ..ratings import auto_misfiled_srcs, misfiled_map, ones as _ones, rating_scopes
     misfiled = misfiled_map() if misfiled is None else dict(misfiled)
     auto = (auto_misfiled_srcs() if auto is None else set(auto)) & set(misfiled)
-    drops = drop_categories() if drops is None else dict(drops)
+    ones = _ones() if ones is None else dict(ones)
     scopes = rating_scopes() if scopes is None else dict(scopes)
-    rated = sorted(set(drops) | set(misfiled))
+    rated = sorted(set(ones) | set(misfiled))
     try:
         from ...db.session import db_exists, db_path_in_use
         where = str(db_path_in_use()) if db_exists() else None
     except Exception:
         where = None
-    key = (where, tuple(sorted(misfiled.items())), tuple(sorted(drops.items())), tuple(sorted(scopes)),
+    key = (where, tuple(sorted(misfiled.items())), tuple(sorted(ones.items())), tuple(sorted(scopes)),
            tuple(sorted(auto)))
     if key not in _REACH:
         with state.database():
             facts, members, copies = _rated_facts(rated) if where and rated else ({}, {}, {})
         _REACH.clear()
-        _REACH[key] = _id.Reach(set(drops), misfiled, facts, members, drop_cats=drops, scopes=scopes,
+        _REACH[key] = _id.Reach(ones, misfiled, facts, members, scopes=scopes,
                                 file_only=auto, copies=copies)
     return _REACH[key]
 
 
 def _levels(store_path=None):
-    """How the sounds rated 3 and 2 reach the pool: level(path, file_hash, seconds) is "good",
-    "fine" or None, over the rated file's recording and editions as a Drop reaches them. None
+    """How the sounds rated 3 and 2 reach the pool: level(path, file_hash, seconds) is 3, 2
+    or None, over the rated file's recording and editions as a 1 reaches them. None
     when nothing is rated 3 or 2."""
     from ..ratings import levels
     return _reaching(levels(store_path))
@@ -143,7 +143,7 @@ def _low_since(category, store_path=None):
         return None
     store, knew = _by_sound(store_path), _previous(category).get("knew")
     low = {s: r for s, r in store.get("taught", {}).items() if r["stars"] < 3 and s not in store["ratings"]}
-    low.update({s: r for s, r in store["ratings"].items() if r.get("verdict") in ("fine", "drop")})
+    low.update({s: r for s, r in store["ratings"].items() if r.get("stars") in (2, 1)})
     return _reaching({s: True for s, r in low.items() if ((r.get("back") or r["n"]) > knew if knew and "n" in r else _when(r) > start)})
 
 
@@ -154,15 +154,15 @@ def _patch_leans(rec, category, store_path=None) -> dict:
     neither has a drum's, a loop's or a wave's name, where a number tells two sounds apart."""
     from ...places import library_rel
     from .. import patches
-    from ..ratings import leans, keep_pins, levels
+    from ..ratings import leans, pinned, levels
     if not category or category in NUMBERED or CATEGORIES.get(category, {}).get("kind") in ("loop", "waves"):
         return {}
     said = leans(store_path)
     if -1 not in said.values():
         return {}
-    liked = {s for s, n in said.items() if n > 0} | set(keep_pins(store_path)) \
-        | {s for s, n in (levels(store_path) or {}).items() if n == "good"} \
-        | {d["path"] for d in rec if (d.get("lean") or 0) > 0 or d.get("level") == "good"}
+    liked = {s for s, n in said.items() if n > 0} | set(pinned(store_path)) \
+        | {s for s, n in levels(store_path).items() if n == 3} \
+        | {d["path"] for d in rec if (d.get("lean") or 0) > 0 or d.get("level") == 3}
     low = {s for s, n in said.items() if n < 0}
     rels = {p: library_rel(p) for p in {*(d["path"] for d in rec), *low, *liked, *_folder_mates(low)}}
     of = patches.table(rels.values())

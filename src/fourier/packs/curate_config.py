@@ -402,7 +402,7 @@ BPM_NAME_GUARD = {"KICKS", "SNARES", "CLAPS", "HATS", "TOMS", "PERC", "CYMBALS",
 #     genre names like "Drum & Bass" don't count, nor does a pack named for grooves). Vocal phrases stay VOX's, drum loops
 #     DRUMLOOPS', risers FX's; a chain of notes (a "Combined" multisample) is never one.
 # A phrase homes in PHRASES ahead of every one-shot vote and is kept out of every other
-# category (a Keep still wins), so one-shot folders hold one-shots only. Sample chains
+# category (a 4 still wins), so one-shot folders hold one-shots only. Sample chains
 # are not phrases: slicing them is work Fourier doesn't ask for.
 PHRASES_CATEGORY = _tax.home("phrases")
 PHRASE_LOOP_DIR_RE = _re.compile(
@@ -810,7 +810,7 @@ PACK_HOME = _setting("PACK_HOME", {},
 # Categories renamed after ratings were stored against them. The ratings
 # store maps old names on load.
 # MALLETS was folded into ACOUSTIC (acoustic tuned percussion) and SYNTH (FM / synth
-# mallets); ratings.load_store sends a synth-pack Keep to SYNTH.
+# mallets); ratings.load_store sends a synth-pack 4 to SYNTH.
 RENAMED_CATEGORIES = _tax.renamed()
 
 # Where packs sit in the library. A pack is the first folder under the library root,
@@ -1112,7 +1112,7 @@ if _unknown := sorted(set(INSTRUMENT_NAMED) - set(CATEGORIES)):
 # SIBLING_CAP files of one
 # multisample set, or of one named patch's numbered takes and variant letters
 # (identity.cap_key: one source folder, the name once note, velocity, round robin and take
-# tokens are removed), spread across its register. A Keep is always kept.
+# tokens are removed), spread across its register. A 4 is always kept.
 SIBLING_CAP = 3
 SIBLING_CAP_CATS = {"SUB", "SYNTH", "PADS", "STABS", "VOX", "BLIPS", "PIANO", "ACOUSTIC",
                                                  "FX", "KICKS", "SNARES", "CLAPS", "HATS", "TOMS", "PERC",
@@ -1438,7 +1438,7 @@ LOOP_DIR_ONESHOT_MAX_S = 4.0
 # Impulse responses are for loading into a convolution reverb, not for playing: an IR
 # collection holds many short files that read as hits to the classifiers. A file under a
 # folder named IRs / Impulse Responses / Impulses / Convolution Reverb is kept out of every
-# category, Keeps included. Filenames alone
+# category, 4s included. Filenames alone
 # don't decide it: an "...IR" suffix in a synth patch name and a drum hit named "Impulse"
 # are not IRs.
 IR_PATH_RE = _re.compile(r"(?:^|/)(?:irs?|impulse ?responses?|impulses|convolution reverb[^/]*)/", _re.I)
@@ -1447,7 +1447,7 @@ IR_PATH_RE = _re.compile(r"(?:^|/)(?:irs?|impulse ?responses?|impulses|convoluti
 # "Previews" folder, or a preset file's rendered audio named "<preset>.adg.wav" or
 # "<kit>.xpm.mp3"), not samples to play. DEMO_PATH exempts ACOUSTIC and
 # PIANO, and a plural "[Previews]" folder isn't its \bpreview\b, so previews get their own
-# rule. Blocked everywhere, Keeps included.
+# rule. Blocked everywhere, 4s included.
 PREVIEW_PATH_RE = _re.compile(
     r"ableton folder info/previews/|(?:^|/)\[?previews?\]?/"
     r"|\.(?:adg|adv|agr|alc|als|xpm|xpj)\.(?:wav|aif|aiff|mp3|flac|ogg)$", _re.I)
@@ -1461,11 +1461,11 @@ NAME_RESERVED = _setting("NAME_RESERVED", [],
 # ...and the reverse: what never belongs in a category, for this library or this taste
 NEVER_IN = _setting("NEVER_IN", {},
     "What a category never takes, {category: regex}, read on the library path with Live's tags "
-    "after it in brackets, or * for every category. A Keep there still wins.")
+    "after it in brackets, or * for every category. A 4 there still wins.")
 # ...and files no category picks, such as every copy of a recording you didn't like. Unlike NEVER_IN's "*" it only
 # acts when files are picked: they keep the category routing gives them, so your ratings of them teach as before.
 NEVER_PICK = _setting("NEVER_PICK", _re.compile(_NEVER, _re.I),
-    "Files never picked (a regex on the library path), which still count wherever your ratings do. A Keep there still wins.")
+    "Files never picked (a regex on the library path), which still count wherever your ratings do. A 4 there still wins.")
 if NEVER_PICK.search(""):       # (an empty regex, or a stray "|" in a long one)
     raise _ConfigError("NEVER_PICK: it matches every file")
 if _unknown := sorted(set(NEVER_IN) - {*CATEGORIES, "*"}):

@@ -80,7 +80,7 @@ def rate(query, answer, move_to, note):
                 raise ValueError("it isn't in the master: a 4 brings it in")
             R.say_of(t["src"], answer, t["category"], note)
         else:
-            t, move_to = aim(t, R.verdict_named(answer), move_to)
+            t, move_to = aim(t, answer, move_to)
             R.set_ratings(master, [(t, answer, move_to, note)])
     except ValueError as e:
         _stop(f"{t['path']}: {e}", 2)

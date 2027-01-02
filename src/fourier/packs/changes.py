@@ -66,12 +66,8 @@ class Said:
 
     def stars(self, src):
         """(4 to 1, the category or None, the day), or None for one you haven't rated 1 to 4."""
-        from .ratings import SCALE
-        r = self.ratings.get(src) or {}
-        if r.get("verdict") in SCALE:
-            return SCALE[r["verdict"]], r.get("category"), (r.get("rated_at") or "")[:10]
-        t = self.taught.get(src) or {}
-        return (int(t["stars"]), t.get("category"), (t.get("rated_at") or "")[:10]) if t.get("stars") else None
+        r = next((r for r in (self.ratings.get(src), self.taught.get(src)) if r and "stars" in r), None)
+        return (r["stars"], r.get("category"), (r.get("rated_at") or "")[:10]) if r else None
 
     def decision(self, what, category, path=""):
         got = self.decisions.get((what, category, path))
@@ -81,7 +77,7 @@ class Said:
         if said := self.decision("in", category, library_rel(src)):
             return "decided", said
         r = self.ratings.get(src) or {}
-        if r.get("verdict") == "misfiled" and r.get("target") == category:
+        if r.get("target") == category:
             return "misfiled", f"you moved it here from {r.get('category')} ({(r.get('rated_at') or '')[:10]})"
         if (f := self.filed.get(src)) and f["category"] == category not in self.where_old.get(src, [category]):
             return "filed right", f"you said it's filed right here ({f['rated_at'][:10]})"
@@ -98,7 +94,7 @@ class Said:
         if said := self.decision("out", category, library_rel(src)):
             return "decided", said
         r, why, got = self.ratings.get(src) or {}, left[0] if left else None, self.stars(src)
-        if r.get("verdict") == "misfiled" and r.get("category") == category:
+        if "misfiled" in r and r.get("category") == category:
             return "misfiled", f"you called it the wrong kind here ({(r.get('rated_at') or '')[:10]})" + (f", for {r['target']}" if r.get("target") else "")
         if (f := self.filed.get(src)) and f["category"] != category:
             return "filed right", f"you said it's filed right in {f['category']} ({f['rated_at'][:10]})"

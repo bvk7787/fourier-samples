@@ -10,6 +10,7 @@ import click
 import pytest
 
 from childproc import run_child
+from helpers import says
 from fourier import homelock
 from fourier.cli import main
 from fourier.cli import trial as T
@@ -25,14 +26,14 @@ def _build(**cats):
 
 @pytest.fixture
 def heard(monkeypatch):
-    """heard(answers...) -> (the likes lost from one build to another, the answers a build doesn't show). Answers: (name, verdict, category,
+    """heard(answers...) -> (the likes lost from one build to another, the answers a build doesn't show). Answers: (name, 4 to 1 or "misfiled", category,
     day[, target]) and (name, stars, category, day). copies: names with the same audio. moved_out: (name, category)."""
     from fourier.packs import same_sound
     from fourier.packs.curate import sticky
 
     def make(ratings=(), taught=(), held=(), copies=(), moved_out=(), right=()):
         when = lambda d: f"2026-01-{d:02}T00:00:00+00:00"
-        store = {"ratings": {LIB + n: {"verdict": v, "category": c, "rated_at": when(d), **({"target": to[0]} if to else {})} for n, v, c, d, *to in ratings},
+        store = {"ratings": {LIB + n: {**says(v), "category": c, "rated_at": when(d), **({"target": to[0]} if to else {})} for n, v, c, d, *to in ratings},
                  "taught": {LIB + n: {"stars": k, "category": c, "rated_at": when(d)} for n, k, c, d in taught},
                  "held": {LIB + n: {"since": when(1)} for n in held}, "moved_out": {LIB + n: {"categories": [c], "n": 1} for n, c in moved_out},
                  "right": {LIB + n: {"category": c, "rated_at": when(3), "n": 3} for n, c in right}}
@@ -49,7 +50,7 @@ def heard(monkeypatch):
 
 
 def test_a_3_a_4_and_a_hold_are_never_lost_without_being_named(heard):
-    lost, _ = heard([("a", "keep", "KICKS", 1), ("b", "fine", "KICKS", 1), ("c", "drop", "KICKS", 1), ("d", "good", "KICKS", 1)],
+    lost, _ = heard([("a", 4, "KICKS", 1), ("b", 2, "KICKS", 1), ("c", 1, "KICKS", 1), ("d", 3, "KICKS", 1)],
                     [("e", 3, "KICKS", 1), ("f", 1, "KICKS", 1), ("g", 4, "KICKS", 1), ("i", 2, "KICKS", 1), ("j", 3, "TOMS", 1)], held=["h", "i"])
     old = _build(KICKS=["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "unrated"])
     assert [x.split(":")[1].strip() for x in lost(old, _build(KICKS=[]))] == list("adeghj")
@@ -58,19 +59,19 @@ def test_a_3_a_4_and_a_hold_are_never_lost_without_being_named(heard):
 
 
 def test_a_like_that_changed_category_is_lost_unless_you_moved_it(heard):
-    lost, _ = heard([("a", "keep", "KICKS", 1), ("b", "misfiled", "KICKS", 1, "TOMS")])
+    lost, _ = heard([("a", 4, "KICKS", 1), ("b", "misfiled", "KICKS", 1, "TOMS")])
     assert lost(_build(KICKS=["a", "b"]), _build(TOMS=["a", "b"])) == ["KICKS: a: you rated it 4 (2026-01-01); now in TOMS"]
     assert lost(_build(TOMS=["b"]), _build()) == ["TOMS: b: you moved it to TOMS (2026-01-01); no reason recorded"]
-    lost, _ = heard([("a", "keep", "TOMS", 2)], moved_out=[("a", "KICKS")])      # (you moved it, and rated it since)
+    lost, _ = heard([("a", 4, "TOMS", 2)], moved_out=[("a", "KICKS")])      # (you moved it, and rated it since)
     assert lost(_build(KICKS=["a"]), _build(TOMS=["a"])) == []
 
 
 @pytest.mark.parametrize("on", ["a", "copy"])
 def test_a_sound_you_filed_is_no_lost_like_and_is_named_where_it_isnt(heard, on):
-    lost, _ = heard([("a", "keep", "KICKS", 1)], copies=["a", "copy"], right=[(on, "TOMS")])
+    lost, _ = heard([("a", 4, "KICKS", 1)], copies=["a", "copy"], right=[(on, "TOMS")])
     assert lost(_build(KICKS=["a"]), _build(TOMS=["a"])) == []
     assert lost(_build(KICKS=["a"]), _build(FX=["a"])) == ["KICKS: a: you rated it 4 (2026-01-01); now in FX"]
-    lost, _ = heard([("b", "fine", "KICKS", 1), ("low", "drop", "KICKS", 4)], copies=["a", "copy"], right=[(on, "KICKS"), ("b", "KICKS"), ("low", "KICKS")])
+    lost, _ = heard([("b", 2, "KICKS", 1), ("low", 1, "KICKS", 4)], copies=["a", "copy"], right=[(on, "KICKS"), ("b", "KICKS"), ("low", "KICKS")])
     old, says = _build(KICKS=["a", "b", "low"]), "{}: you said it's filed right in KICKS, and it's {}"
     for new, how in ((_build(TOMS=["a", "b"]), "in TOMS"), (_build(), "out")):
         assert lost(old, new) == [] and lost.not_filed(old, new) == [says.format("a", how), says.format("b", how)]
@@ -78,28 +79,28 @@ def test_a_sound_you_filed_is_no_lost_like_and_is_named_where_it_isnt(heard, on)
 
 
 def test_a_like_is_followed_to_where_its_file_is_now(heard):
-    lost, _ = heard([("new/a", "keep", "KICKS", 1)], copies=["new/a", "b"])
+    lost, _ = heard([("new/a", 4, "KICKS", 1)], copies=["new/a", "b"])
     old = _build(KICKS=["a"])
     assert lost(old, _build(KICKS=["new/a"]), moved={"a": "new/a"}) == [] and lost(old, _build(KICKS=["b"]), moved={"a": "new/a"}) == []
     assert lost(old, _build(KICKS=[]), {("KICKS", "a"): "gone"}, {"a": "new/a"}) == ["KICKS: new/a: you rated it 4 (2026-01-01); gone"]
-    lost, _ = heard([("a", "keep", "KICKS", 1)])                                # (the build has seen it move, and the log hasn't)
+    lost, _ = heard([("a", 4, "KICKS", 1)])                                # (the build has seen it move, and the log hasn't)
     came = _build(KICKS=["new/a"])
     came["categories"]["KICKS"]["entries"][0]["out_md5"] = "a"
     assert lost(old, came) == []
 
 
 def test_files_with_the_same_audio_are_one_sound_and_the_last_answer_counts(heard):
-    lost, _ = heard([("a", "keep", "KICKS", 1)], copies=["a", "b"])
+    lost, _ = heard([("a", 4, "KICKS", 1)], copies=["a", "b"])
     assert lost(_build(KICKS=["b"]), _build(KICKS=["a"])) == []                  # its copy sits in its place
     assert len(lost(_build(KICKS=["b"]), _build(KICKS=[]))) == 1
-    lost, unused = heard([("a", "keep", "KICKS", 1), ("b", "drop", "KICKS", 2)], copies=["a", "b"])
+    lost, unused = heard([("a", 4, "KICKS", 1), ("b", 1, "KICKS", 2)], copies=["a", "b"])
     assert lost(_build(KICKS=["a"]), _build(KICKS=[])) == [] and unused(_build(KICKS=[])) == ([], [])
 
 
 def test_an_answer_the_build_doesnt_show_is_named(heard, tmp_path, monkeypatch):
     monkeypatch.setattr(T.os.path, "lexists", lambda p: not p.endswith("gone"))
-    _, unused = heard([("in", "keep", "KICKS", 1), ("out", "keep", "KICKS", 1), ("gone", "keep", "KICKS", 1), ("low", "drop", "KICKS", 1),
-                       ("two", "fine", "KICKS", 1), ("wrong", "misfiled", "KICKS", 1), ("moved", "misfiled", "KICKS", 1, "TOMS")],
+    _, unused = heard([("in", 4, "KICKS", 1), ("out", 4, "KICKS", 1), ("gone", 4, "KICKS", 1), ("low", 1, "KICKS", 1),
+                       ("two", 2, "KICKS", 1), ("wrong", "misfiled", "KICKS", 1), ("moved", "misfiled", "KICKS", 1, "TOMS")],
                       [("taught", 4, "KICKS", 1)], moved_out=[("in", "TOMS")])
     assert unused(_build(KICKS=["in", "low", "two", "wrong"], TOMS=["in"])) == (
         ["gone: you rated it 4, and it isn't in: its file is gone",

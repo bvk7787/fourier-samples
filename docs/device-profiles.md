@@ -54,7 +54,7 @@ paths:
 | `sample_refs: copies` | the device copies samples into its memory: a release render locks no paths |
 | `paths.ascii_names` | when set, names are NFC-normalized. `true` also makes them plain ASCII (accents dropped, `ß` as `ss`, anything else `_`) |
 | `paths.pool_categories` | the master categories (and sets) the render keeps in the device's folder; unset, every one. |
-| `paths.pool_family_max` | the most files a family folder keeps in the device's folder: `{default: 24, DRUMLOOPS: null}` caps every family at 24, but for breaks. A family keeps its locked files, then the ones rated Keep, then its packs' files in turn. Unset, no cap. |
+| `paths.pool_family_max` | the most files a family folder keeps in the device's folder: `{default: 24, DRUMLOOPS: null}` caps every family at 24, but for breaks. A family keeps its locked files, then the ones rated 4, then its packs' files in turn. Unset, no cap. |
 | `paths.pool_prepare` | sounds fitted to the device as they're rendered, by category. `tuned`: only the ones the build tuned to C. `note`: none over `audio.max_duration_s`, a known note tuned to C (a loop keeps its speed). `clip`: the longest stretch that fits and is at least half sound, with short fades. `loop`: a steady stretch crossfaded to loop, a known note tuned to C; one that decays too far stays out. `table`: each library folder's single cycles as one wavetable of 64 at C, a marker each (`WAVES` only). The master stays as it is. For a mono, 16-bit, 44.1 kHz device |
 | `paths.lowercase_names` | `true` puts family folders and file names in lower case (category folders keep theirs), for a device that lists a folder in an order case could change |
 | `storage_mb` | warns when a render is bigger |

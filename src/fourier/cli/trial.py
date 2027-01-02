@@ -481,7 +481,7 @@ def _heard(store, same, build) -> tuple:
     from ..packs.same_sound import one_sound
     one = one_sound(store, {e["src"] for m in build["categories"].values() for e in m["entries"]})
     wrong = defaultdict(set, {p: set(e["categories"]) for p, e in one["moved_out"].items()})
-    for p, c in (*one["misfiled"].items(), *((p, r["category"]) for p, r in one["ratings"].items() if r["verdict"] == "misfiled")):
+    for p, c in (*one["misfiled"].items(), *((p, r["category"]) for p, r in one["ratings"].items() if "misfiled" in r)):
         wrong[p].add(c)
     return Said({**one, "held": {f: e for p, e in (store.get("held") or {}).items() for f in same.get(p, [p])}}), wrong
 
@@ -548,7 +548,7 @@ def _unused(new, store, same, why) -> tuple[list, list]:
     (said, wrong), now, out, waiting = _heard(store, same, new), _where(new, same), [], []
     for src, r in said.ratings.items():
         to, at = r.get("target"), now.get(src, set())
-        if to and to not in at or r["verdict"] == "keep" and not at:        # (a 4 that only teaches asks for no place)
+        if to and to not in at or r.get("stars") == 4 and not at:        # (a 4 that only teaches asks for no place)
             gone = why(src) if os.path.lexists(src) else "its file is gone"
             out.append(f"{library_rel(src)}: {'you moved it' if to else 'you rated it 4'}, and it isn't in{f' {to}' if to else ''}: {gone}")
     for c, m in new["categories"].items():

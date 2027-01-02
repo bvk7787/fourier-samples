@@ -225,7 +225,7 @@ def _fetch_rows_raw(session, cfg, category=None):
     kind = cfg["kind"]
     from ..curate_config import ABLETON_TAGS_BY_CATEGORY
     if cfg.get("claims"):
-        where.append("(1 = 0)")         # (it takes what routing gives it, and Keeps: category._select_pool)
+        where.append("(1 = 0)")         # (it takes what routing gives it, and 4s: category._select_pool)
     elif kind in ("oneshot", "loop"):
         son, sp = like_any("canonical", ["class.oneshot" if kind == "oneshot" else "class.loop"],
                            "cls", quoted=True, session=session)
@@ -312,10 +312,10 @@ def _fetch_rows_raw(session, cfg, category=None):
             if _rr.id not in _have:
                 rows.append(_rr)
                 _have.add(_rr.id)
-    # files rated Keep here, or Move-<this category> elsewhere (ratings.keep_pins), and those you said are filed right
+    # files rated 4 here, or Move-<this category> elsewhere (ratings.pinned), and those you said are filed right
     # here: whatever the classifier says (a build with other providers may not offer them)
     from ..ratings import filed
-    _mv = sorted({p for of in (state.keeps(), filed()) for p, t in of.items() if t == category})
+    _mv = sorted({p for of in (state.pins(), filed()) for p, t in of.items() if t == category})
     if _mv:
         _have = {r.id for r in rows}
         for i in range(0, len(_mv), 900):

@@ -47,8 +47,8 @@ def _swept(category) -> frozenset:
 
 def _liked() -> set:
     """The sources you rated 4 or 3, whether that pins them or only teaches, and the ones you agreed to keep."""
-    from ..ratings import keep_pins, keepers
-    return set(keep_pins()) | keepers()
+    from ..ratings import pinned, keepers
+    return set(pinned()) | keepers()
 
 
 def _previous_families(category):
@@ -173,7 +173,7 @@ def _why_prev(session, category, prev, rows, why, homes, picked=()):
     is now}): {source there: sample id or None}, for the changelog and `fourier verify`. Each
     one that wasn't among this category's candidates (`rows`) and that no step recorded gets
     the reason it wasn't: gone from the library or the database (missing), routed to another
-    category (homed_elsewhere: a home, or a Keep there) or no longer offered to this one
+    category (homed_elsewhere: a home, or a 4 there) or no longer offered to this one
     (not_candidate: its labels, tags or pack no longer say it is one)."""
     if not prev:
         return {}
@@ -188,8 +188,8 @@ def _why_prev(session, category, prev, rows, why, homes, picked=()):
     if not lost:
         return out
     gone = _missing_ids(session, [i for _p, i in lost if i is not None])
-    from ..ratings import keep_pins
-    pins = keep_pins()
+    from ..ratings import pinned
+    pins = pinned()
     for now, i in lost:
         if i is None or i in gone:
             if i is not None:

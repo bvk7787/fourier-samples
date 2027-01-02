@@ -40,11 +40,10 @@ def _emb(n):
 
 @pytest.fixture
 def ratings(monkeypatch):
-    """Drops and Misfiled ratings as the test sets them (vectors ignored: siblings count)."""
-    got = dict(drops=set(), misfiled={})
+    """1s and Misfiled ratings as the test sets them (vectors ignored: siblings count)."""
+    got = dict(ones=set(), misfiled={})
     from fourier.packs import ratings as R
-    monkeypatch.setattr(R, "drop_set", lambda *a, **k: got["drops"])
-    monkeypatch.setattr(R, "drop_categories", lambda *a, **k: {p: None for p in got["drops"]})
+    monkeypatch.setattr(R, "ones", lambda *a, **k: {p: None for p in got["ones"]})
     monkeypatch.setattr(R, "rating_scopes", lambda *a, **k: {})
     monkeypatch.setattr(R, "misfiled_map", lambda *a, **k: got["misfiled"])
     reach._REACH.clear()
@@ -66,16 +65,16 @@ def test_a_clipped_file_is_said_in_its_homes_why_log_on_a_first_build(ratings):
     assert why["hygiene"] == {2: "clipped"}
 
 
-def test_a_keep_wins_over_the_clipping_flag(ratings, monkeypatch):
-    """A file rated Keep in this category stays though the quality step flags it clipped
+def test_a_4_wins_over_the_clipping_flag(ratings, monkeypatch):
+    """A file rated 4 in this category stays though the quality step flags it clipped
     (clipped and then normalized, which the flat-top rule flags, can sound as meant): verify's
-    "every Keep in its category" holds. A clipped file kept elsewhere is still left out here,
+    "every 4 in its category" holds. A clipped file kept elsewhere is still left out here,
     and one over 60 s is left out whatever its rating."""
     from fourier.packs import ratings as R
     rows = [_row(1, "Kick 01.wav", is_clipped=1), _row(2, "Kick 02.wav", is_clipped=1),
             _row(3, "Kick 03.wav", is_clipped=1, duration_s=75.0)]
     pins = {rows[0].path: "KICKS", rows[1].path: "SNARES", rows[2].path: "KICKS"}
-    monkeypatch.setattr(R, "keep_pins", lambda *a, **k: pins)
+    monkeypatch.setattr(R, "pinned", lambda *a, **k: pins)
     homes = {1: "KICKS", 2: "KICKS", 3: "KICKS"}
     why = {}
     rec, _fm, st = gate._select_records(rows, CATEGORIES["KICKS"], _emb(3), {i + 1: i for i in range(3)},
@@ -87,13 +86,13 @@ def test_a_keep_wins_over_the_clipping_flag(ratings, monkeypatch):
 
 def test_ratings_wavetables_and_routing_each_write_their_reason(ratings):
     rows = [_row(1, "Kick 01.wav"),
-            _row(2, "Kick 02.wav"),                                       # rated Drop
+            _row(2, "Kick 02.wav"),                                       # rated 1
             _row(3, "Kick 03.wav"),                                       # rated Misfiled here
             _row(4, "Qxvwz Kick C2.wav"),                                 # its set's C1 rated Misfiled
             _row(5, "Wt 01.wav", folder="Acme/Wavetables", dur=2.0),      # a long wavetable
             _row(6, "Kick 06.wav"),                                       # routed to SNARES (previous pick)
             _row(7, "Kick 07.wav")]                                       # routed to SNARES (new)
-    ratings["drops"] = {rows[1].path}
+    ratings["ones"] = {rows[1].path}
     ratings["misfiled"] = {rows[2].path: "KICKS", "/l/Acme/Kicks/Qxvwz Kick C1.wav": "KICKS"}
     homes = {r.id: "KICKS" for r in rows} | {6: "SNARES", 7: "SNARES"}
     why = {}
@@ -107,7 +106,7 @@ def test_ratings_wavetables_and_routing_each_write_their_reason(ratings):
     # routing is recorded for the previous build's files (what a changelog explains) only
     assert why["homed_elsewhere"] == {6: "SNARES"}
     doc = {"category": "KICKS"}
-    assert why_log.describe("rated_drop", None, doc) == "you rated it Drop: out of every category"
+    assert why_log.describe("rated_drop", None, doc) == "you rated it 1: out of every category"
     assert "Qxvwz Kick C1.wav, of the same multisample set, Misfiled in KICKS" in \
         why_log.describe("rated_misfiled", "Qxvwz Kick C1.wav", doc)
     assert "2 s, over WAVE_MAX_DUR 1 s" in why_log.describe("long_wavetable", [2.0, 1.0], doc)
@@ -204,7 +203,7 @@ def test_a_build_logs_and_counts_the_set_cap_apart_from_the_budget(monkeypatch, 
 def test_previous_files_the_category_never_saw_get_a_reason(monkeypatch):
     monkeypatch.setattr(sticky, "_sample_ids", lambda srcs: {"/l/a.wav": 1, "/l/b.wav": 2, "/l/c.wav": 3})
     monkeypatch.setattr(sticky, "_missing_ids", lambda s, ids: {3})
-    monkeypatch.setattr("fourier.packs.ratings.keep_pins", lambda *a, **k: {})
+    monkeypatch.setattr("fourier.packs.ratings.pinned", lambda *a, **k: {})
     prev = {"/l/old/a.wav": "/l/a.wav", "/l/b.wav": "/l/b.wav", "/l/c.wav": "/l/c.wav",
             "/l/d.wav": "/l/d.wav", "/l/e.wav": "/l/e.wav", "/l/f.wav": "/l/f.wav"}
     rows = [SimpleNamespace(id=5, path="/l/e.wav"), SimpleNamespace(id=6, path="/l/f.wav")]
@@ -253,7 +252,7 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setenv("FOURIER_HOME", str(tmp_path / "home"))
     (tmp_path / "home").mkdir()
     pin = "/l/SampleLibrary/V/Pad 8.wav"
-    save_store({"ratings": {pin: {"verdict": "keep", "category": "PADS"}}})
+    save_store({"ratings": {pin: {"stars": 4, "category": "PADS"}}})
     return tmp_path
 
 

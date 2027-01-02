@@ -102,9 +102,9 @@ def test_a_folders_places_go_to_the_rated_picks_before_the_others():
 def test_a_sets_places_go_to_the_rated_notes_before_the_others():
     rec = [dict(path=f"/l/Acme/Qzv/Zorbl {n}3.wav", tune=t, name_pc=None, incumbent=True, **(dict(heard=True, lean=1) if n in "DEF" else {})) for n, t in zip("CDEFG", (60, 62, 64, 65, 67))]
     assert {rec[i]["path"][-6] for i in families._cap_siblings(range(5), rec, 3)} == set("DEF")
-    keep = dict(path="/l/Acme/Qzv/Zorbl B3.wav", tune=71, name_pc=None, pin=True)                      # (nor for a new Keep)
+    keep = dict(path="/l/Acme/Qzv/Zorbl B3.wav", tune=71, name_pc=None, pin=True)                      # (nor for a new 4)
     assert {([*rec, keep])[i]["path"][-6] for i in families._cap_siblings(range(6), [*rec, keep], 3)} == set("DEFB")
-    rec.append(dict(path="/l/Acme/Qzv/Zorbl A3.wav", tune=69, name_pc=None, level="fine"))             # (and with a 2 in the set)
+    rec.append(dict(path="/l/Acme/Qzv/Zorbl A3.wav", tune=69, name_pc=None, level=2))             # (and with a 2 in the set)
     assert {rec[i]["path"][-6] for i in families._cap_siblings(range(6), rec, 3)} == set("DEF")
 
 
@@ -123,10 +123,10 @@ def test_two_takes_you_like_both_stay_however_alike(tmp_path):
         rec = [dict(dict(id=i, row=i, path=p, qual=1.0, incumbent=True, agreed=True), **(how if i == 1 else {})) for i, p in enumerate(paths)]
         return [r["id"] for r in copies._prune_near_dups(rec, emb, 0.99, apart=copies._both_liked)[0]]
     assert left() == [0, 1]                                 # (c is a's recording)
-    for how in (dict(heard=True, lean=1), dict(level="good"), dict(pin=True)):
+    for how in (dict(heard=True, lean=1), dict(level=3), dict(pin=True)):
         assert left(agreed=False, **how) == [0, 1]
     assert left(agreed=False) == [0] and left(agreed=False, lean=1) == [0]            # (a lean alone is another file's rating: the one you agreed to stays)
-    assert left(level="fine") == [0] and left(lean=-1) == [0]
+    assert left(level=2) == [0] and left(lean=-1) == [0]
 
 
 def test_a_rated_sound_wins_over_its_copy_and_its_sets_other_note():
@@ -142,7 +142,7 @@ def test_a_rated_sound_wins_over_its_copy_and_its_sets_other_note():
 def test_a_pick_you_agreed_to_is_held_until_you_rate_it_low():
     was = dict(incumbent=True, agreed=True)
     assert notes._held(was) and notes._held({**was, "heard": True, "lean": 1})
-    for other in (dict(incumbent=False), dict(agreed=False), dict(lean=-1), dict(level="fine")):
+    for other in (dict(incumbent=False), dict(agreed=False), dict(lean=-1), dict(level=2)):
         assert not notes._held({**was, **other})
 
 

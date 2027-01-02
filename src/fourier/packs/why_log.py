@@ -86,7 +86,7 @@ FILTER_WORDS = {
     "same_patch": "other keys or takes of a patch {cat} has",
     "pack_most": "past the most files its pack may give {cat} (PACK_MOST)",
     "part_full": "past the most {cat} takes of their kind",
-    "patch_dropped": "other keys of a patch you rated Drop",
+    "patch_dropped": "other keys of a patch you rated 1",
     "static": "sounds that sit still, past {cat}'s room for them",
     "sibling_capped": "over a multisample set's cap in a folder",
     "kit_unseated": "MPC program kit files with no folder in {cat} to ride in (or a full one)",
@@ -96,7 +96,7 @@ FILTER_WORDS = {
     "long_wavetable": "wavetables for a wavetable synth",
     "fx_folder": "FX-folder sounds (never {cat})",
     "homed_elsewhere": "routed to another category",
-    "rated_drop": "rated Drop",
+    "rated_drop": "rated 1",
     "rated_misfiled": "rated Misfiled here (the file or its set)",
     "not_instrument": "not this instrument",
     "not_phrase": "not musical phrases",
@@ -112,8 +112,8 @@ FILTER_WORDS = {
 # the why dict's key (curate.gate._readmit_gated) for candidates the floor readmitted past a check
 # after the CLAP gate: {sample id: [reason, detail]}; a doc's "readmitted"
 READMITTED = "_readmitted"
-# ...and for candidates a Keep or a name override took into the category whatever their home
-# (curate.gate._homed_by_keep_or_override): {sample id: ["pin", None] or ["override", rule]};
+# ...and for candidates a 4 or a name override took into the category whatever their home
+# (curate.gate._homed_by_rating_or_override): {sample id: ["pin", None] or ["override", rule]};
 # a doc's "admitted"
 ADMITTED = "_admitted"
 # ...and for program kit files that ride cut to the category's length cap (they'd be too long:
@@ -231,7 +231,7 @@ def route_of(routes, sample_id) -> tuple | None:
 
 
 def admitted_by(doc: dict, sample_id) -> tuple | None:
-    """("pin", None) or ("override", rule) when a Keep or a name override took this sample into
+    """("pin", None) or ("override", rule) when a 4 or a name override took this sample into
     doc's category, else None."""
     got = (doc.get("admitted") or {}).get(str(sample_id))
     return tuple(got) if got else None
@@ -441,7 +441,7 @@ def describe(reason: str, detail, doc: dict, name_of=lambda sid: str(sid), place
     if reason == "pack_most":
         return f"its pack may give {cat} {detail} files at most (PACK_MOST), and others of it came first"
     if reason == "patch_dropped":
-        return "another key of a patch you rated Drop"
+        return "another key of a patch you rated 1"
     if reason == "static":
         return f"it sits still (its level and brightness hardly move), and {cat} takes the ones that move first"
     if reason == "long_wavetable":
@@ -456,7 +456,7 @@ def describe(reason: str, detail, doc: dict, name_of=lambda sid: str(sid), place
         return (f"routed to {detail}" if detail else "routed to no category") + \
             f" (`fourier why` on it says which rule); {cat} no longer takes it"
     if reason == "rated_drop":
-        return "you rated it Drop: out of every category"
+        return "you rated it 1: out of every category"
     if reason == "rated_misfiled":
         if detail == "@auto":
             return f"Fourier's misfile detector flagged it: out of {cat} (no rating of yours)"

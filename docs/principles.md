@@ -14,7 +14,7 @@ lists the checks that prove it.
 3. **Every change can be explained.** Builds are deterministic and stable: a change moves only
    the files it touches. `fourier why` answers for any file, and each build's changelog says
    what left or joined, and why.
-4. **Your ratings beat Fourier's taste.** A 4 (Keep) stays, a 1 (Drop) goes, a
+4. **Your ratings beat Fourier's taste.** A 4 stays, a 1 goes, a
    Misfiled moves, and a 3 or a 2 orders similar sounds. Only
    hard limits override a rating: a file over a minute (unless the category cuts its files), damaged audio, or what a device can't
    play.

@@ -139,7 +139,7 @@ def stars_above(X, stars, categories, packs, Xnew, new_categories):
 
 def pack_supply(rec):
     """{pack: its files that aren't rated 2}: those only fill what the others leave."""
-    return Counter(_vendors.pack_key(r["path"]) for r in rec if r.get("level") != "fine")
+    return Counter(_vendors.pack_key(r["path"]) for r in rec if r.get("level") != 2)
 
 
 def pack_limit(counts, budget):
@@ -153,7 +153,7 @@ def pack_limit(counts, budget):
 
 
 def seat_packs(rec, emb_n, limit, whole=()):
-    """{id: pack} of the pool's files left out so that no pack gives more than `limit`: its Keeps
+    """{id: pack} of the pool's files left out so that no pack gives more than `limit`: its 4s
     and the files of a band kept `whole` always stay (they can pass the limit), then its 3s, then
     the rest (its 2s last), each tempo range (`zone`) giving up the same share: its
     likeliest stay, spread by sound. The previous build's picks all stay, and can pass the limit too."""
@@ -172,17 +172,17 @@ def seat_packs(rec, emb_n, limit, whole=()):
             continue
         rest = [r for r in rs if not r.get("pin") and _zone(r)[0] not in whole]
         room = max(0, limit - (len(rs) - len(rest)))
-        good = [r for r in rest if r.get("level") == "good"]
+        good = [r for r in rest if r.get("level") == 3]
         leave_out(good, room, pack)
         room = max(0, room - len(good))
         zones = defaultdict(list)
         for r in rest:
-            if r.get("level") != "good":
+            if r.get("level") != 3:
                 zones[_zone(r)].append(r)
         keys = sorted(zones, key=str)
         for z, n in zip(keys, _allocate_budget([len(zones[z]) for z in keys], room, 0, limit)):
-            two = [r for r in zones[z] if r.get("level") == "fine"]
-            new = [r for r in zones[z] if r.get("level") != "fine"]
+            two = [r for r in zones[z] if r.get("level") == 2]
+            new = [r for r in zones[z] if r.get("level") != 2]
             leave_out(new, n, pack)
             leave_out(two, max(0, n - len(new)), pack)
     return out

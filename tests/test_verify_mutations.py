@@ -100,37 +100,37 @@ def test_the_built_master_passes(copy):
 # --- ratings -------------------------------------------------------------------------------------
 
 @pytest.mark.acceptance("A14")
-def test_a_drop_in_the_master(copy):
+def test_a_1_in_the_master(copy):
     _raw, e = copy.entry("KICKS")
-    copy.rate({e["src"]: {"category": "KICKS", "verdict": "drop"}})
-    assert "no Drop in the master" in copy.fails()
+    copy.rate({e["src"]: {"category": "KICKS", "stars": 1}})
+    assert "no sound rated 1 in the master" in copy.fails()
 
 
 @pytest.mark.acceptance("A14")
 def test_a_misfiled_file_still_in_its_old_category(copy):
     _raw, e = copy.entry("PADS")
-    copy.rate({e["src"]: {"category": "PADS", "verdict": "misfiled"}})
+    copy.rate({e["src"]: {"category": "PADS", "misfiled": True}})
     assert "no Misfiled file in the category it was rated out of" in copy.fails()
 
 
 @pytest.mark.acceptance("A27")
-def test_a_keep_missing_from_the_master(copy):
+def test_a_4_missing_from_the_master(copy):
     raw, e = copy.entry("SNARES")
-    copy.rate({e["src"]: {"category": "SNARES", "verdict": "keep"}})
+    copy.rate({e["src"]: {"category": "SNARES", "stars": 4}})
     copy.remove("SNARES", raw)
-    assert any(f.startswith("every Keep in its category") for f in copy.fails())
+    assert any(f.startswith("every 4 in its category") for f in copy.fails())
 
 
 @pytest.mark.acceptance("A28")
-def test_a_keep_given_since_the_build_waits_for_the_next_one(copy):
+def test_a_4_given_since_the_build_waits_for_the_next_one(copy):
     from sqlalchemy import text
     held = {e["src"] for cd in copy.man["categories"].values() for e in cd["entries"]}
     src = next(p for (p,) in copy.session.execute(text("SELECT path FROM samples ORDER BY id")) if p not in held)
-    keep = {"category": "KICKS", "verdict": "keep", "out": None, "rated_in": copy.man["generated"]}
+    keep = {"category": "KICKS", "stars": 4, "out": None, "rated_in": copy.man["generated"]}
     copy.rate({src: keep})
     assert not copy.fails()
     copy.rate({src: dict(keep, rated_in="1999-01-01T00:00:00Z")})      # a build since then missed it
-    assert any(f.startswith("every Keep in its category") for f in copy.fails())
+    assert any(f.startswith("every 4 in its category") for f in copy.fails())
 
 
 # --- the why logs ----------------------------------------------------------------------------------
@@ -195,11 +195,11 @@ def test_a_folder_over_120_files(copy):
     raw, e = copy.entry("PERC")
     folder = copy.root / "PERC" / raw["family"]
     have = sum(1 for p in folder.iterdir() if p.suffix == ".wav")
-    for i in range(121 - have):            # the extra files in the manifest too, every one a Keep
+    for i in range(121 - have):            # the extra files in the manifest too, every one a 4
         shutil.copy(copy.root / "PERC" / raw["out"], folder / f"Extra_{i:03d}.wav")
         copy.raw["categories"]["PERC"]["entries"].append(dict(raw, out=f"{raw['family']}/Extra_{i:03d}.wav"))
     copy.save()
-    copy.rate({e["src"]: {"category": "PERC", "verdict": "keep"}})
+    copy.rate({e["src"]: {"category": "PERC", "stars": 4}})
     fails = copy.fails()
     assert "no folder over 120 files" in fails and "manifest matches disk" not in fails
 

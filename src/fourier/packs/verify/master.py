@@ -44,15 +44,15 @@ class Master:
                         for e in cd.get("entries", [])]
         self.sets = [(s, e) for s, sd in (self.man.get("sets") or {}).items() for e in sd.get("entries", [])]
         picked = {e["src"] for _c, e in self.entries}
-        self.pins = ratings.keep_pins(store_path, picked)
-        self.pending = ratings.pending_keeps(self.man.get("generated"), store_path, picked)
-        self.drops = ratings.drop_set(store_path)
+        self.pins = ratings.pinned(store_path, picked)
+        self.pending = ratings.pending_pins(self.man.get("generated"), store_path, picked)
+        self.ones = ratings.ones(store_path)
         self.misfiled = ratings.misfiled_map(store_path)
         self.moved_out = ratings.moved_out(store_path)
         self.session = session
         self.loops = loop_categories()
         # {source path: (file hash, frames)} from the database, or None without one
-        self.rows = _rows(session, {e["src"] for _c, e in self.entries} | self.drops) if session else None
+        self.rows = _rows(session, {e["src"] for _c, e in self.entries} | self.ones.keys()) if session else None
 
     def sample_paths(self, ids) -> dict | None:
         """{sample id: source path} from the database, or None without one."""
@@ -98,7 +98,7 @@ def check_files(m: Master):
 
 def check_copies(m: Master):
     """One category a source, and no two files with the same audio (or byte copies of one
-    source, by the database's hashes), unless both are rated Keep."""
+    source, by the database's hashes), unless both are rated 4."""
     cats = defaultdict(set)
     for c, e in m.entries:
         cats[e["src"]].add(c)
@@ -126,7 +126,7 @@ def check_copies(m: Master):
 
 
 def check_limits(m: Master):
-    """At most MAX_PER_FAMILY files a folder (Keeps too) and FOLDER_MAX folders a category,
+    """At most MAX_PER_FAMILY files a folder (4s too) and FOLDER_MAX folders a category,
     apart from the loop categories' tempo ranges; no two folders differing only by case
     (they merge on the cards and on a Mac)."""
     big, many, case, too_long = [], [], [], []
@@ -181,28 +181,28 @@ def check_sets(m: Master):
 
 
 def check_ratings(m: Master):
-    """No Drop (or a file with its audio: same_sound.py) and no Misfiled file in the category
-    it was rated out of; every Keep in the category it was rated in, itself or as the pick with its audio."""
-    dropped = {(m.rows or {}).get(p, (None,))[0] for p in m.drops} - {None}
-    leak = [f"{c}/{e['out']}" for c, e in m.entries if e["src"] in m.drops
+    """No 1 (or a file with its audio: same_sound.py) and no Misfiled file in the category
+    it was rated out of; every 4 in the category it was rated in, itself or as the pick with its audio."""
+    dropped = {(m.rows or {}).get(p, (None,))[0] for p in m.ones} - {None}
+    leak = [f"{c}/{e['out']}" for c, e in m.entries if e["src"] in m.ones
             or (not m.kept(c, e) and (m.rows or {}).get(e["src"], (None,))[0] in dropped)]
-    yield judged("no Drop in the master", leak)
+    yield judged("no sound rated 1 in the master", leak)
     yield judged("no Misfiled file in the category it was rated out of",
                  [f"{c}/{e['out']}" for c, e in m.entries if (m.misfiled.get(e["src"]) == c or c in m.moved_out.get(e["src"], ())) and not m.kept(c, e)])
     held = {(e["src"], c) for c, e in m.entries}
     lost = {p: c for p, c in m.pins.items() if (p, c) not in held}
-    # (a Keep given since this build on a sound it left out waits for the next one)
+    # (a 4 given since this build on a sound it left out waits for the next one)
     waiting = m.pending & set(lost)
     lost = {p: c for p, c in lost.items() if p not in waiting}
     gone = {}
     if lost:
-        from ..ratings import missing_keeps
-        gone = dict(missing_keeps(m.session, pins=lost))
+        from ..ratings import missing_pins
+        gone = dict(missing_pins(m.session, pins=lost))
     if m.pins:
-        yield judged(f"every Keep in its category ({len(m.pins) - len(waiting)} keeps)",
+        yield judged(f"every 4 in its category ({len(m.pins) - len(waiting)} sounds)",
                      [(os.path.basename(p), c) for p, c in sorted(lost.items()) if p not in gone])
     if gone:
-        yield Result(WARN, "Keeps whose source is gone (moved or deleted; `fourier review rate <name> undo` "
+        yield Result(WARN, "4s whose source is gone (moved or deleted; `fourier review rate <name> undo` "
                            "removes the rating)", "; ".join(os.path.basename(p) for p in sorted(gone)))
 
 
@@ -271,7 +271,7 @@ def check_records(m: Master):
     the audio, onto C."""
     yield judged("every file went through export processing (no verbatim fallbacks)",
                  [f"{c}/{e['out']}" for c, e in m.entries if e.get("dsp_fallback")])
-    yield judged("every drum loop and phrase has a tempo (Keeps aside)",
+    yield judged("every drum loop and phrase has a tempo (4s aside)",
                  [f"{c}/{e['out']}" for c, e in m.entries if c in m.loops and not e.get("bpm") and not m.kept(c, e)])
     band = []
     for c, e in m.entries:

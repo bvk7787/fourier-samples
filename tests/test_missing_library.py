@@ -164,7 +164,7 @@ def _store(b):
 
 def test_a_renamed_folder_takes_its_keep_ratings_along(built):
     """Sononym rescans a renamed folder and `tools scan --prune` drops the old rows: the same
-    content at a new path. Its ratings follow it (by its hash), so the Keep stays a Keep of
+    content at a new path. Its ratings follow it (by its hash), so the 4 stays a 4 of
     the file where it is now."""
     b = built
     _run(b, "build", "--all")                          # (the folder renamed above is back)
@@ -189,15 +189,15 @@ def test_a_renamed_folder_takes_its_keep_ratings_along(built):
         os.rename(new, old)
         _rescan(b)
         _run(b, "tools", "scan", "--prune")
-        _run(b, "build", "--all")                        # the Keep follows it back
+        _run(b, "build", "--all")                        # the 4 follows it back
     assert src in _store(b) and moved not in _store(b)
 
 
-def test_a_keep_whose_file_is_gone_warns_and_can_be_taken_back(built, monkeypatch):
+def test_a_4_whose_file_is_gone_warns_and_can_be_taken_back(built, monkeypatch):
     b = built
     gone = str(b.lib / "Vendor A" / "Drums" / "Kicks" / "Old Kick 99.wav")
     monkeypatch.setenv("FOURIER_HOME", str(b.home))
-    log_store({"ratings": {gone: dict(verdict="keep", category="KICKS", family="kick", out="KICKS/kick/Old_Kick_99.wav",
+    log_store({"ratings": {gone: dict(stars=4, category="KICKS", family="kick", out="KICKS/kick/Old_Kick_99.wav",
                                       master="manual", rated_at="2026-01-01T00:00:00+00:00", source="cli")}})
     out = _run(b, "build", "--all", "--no-scan")
     i = out.find("at files that are gone")

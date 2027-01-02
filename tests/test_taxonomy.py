@@ -281,7 +281,7 @@ def test_impulse_responses_are_blocked(monkeypatch, tmp_path):
                 "Vendor A/Sampler Kit/WAV/Synths/FX/Space/Space FX E3.wav",
                 "Pack/Irish Whistle/C4.wav"):
         assert not rules.is_ir(rel), rel
-    # out of selection even as a Keep
+    # out of selection even as a 4
     from tests.regressions.test_curate_regressions import _emb, _pool, _row, _run_select
     rows = _pool()
     ir = _row(100, "Vendor A", "Small Room 01.aif")
@@ -368,7 +368,7 @@ def test_a_wave_twin_outside_a_wave_folder_stays_out(monkeypatch):
     rows = _pool()
     twin = _row(100, "Vendor D", "Wave_31.wav"); twin.duration_s = 0.046; twin.file_hash = "hw"
     rows.append(twin)
-    monkeypatch.setattr(ratings, "keep_pins", lambda *a, **k: {})
+    monkeypatch.setattr(ratings, "pinned", lambda *a, **k: {})
     monkeypatch.setattr(ratings, "misfiled_map", lambda *a, **k: {})
     from tests.regressions.test_curate_regressions import _MisfiledIndex
     monkeypatch.setattr(gate, "_misfiled_index", lambda m, e, i, pid=None: _MisfiledIndex(m))
@@ -529,7 +529,7 @@ def test_phrases_stay_out_of_one_shots_and_in_phrases(monkeypatch):
     kept.rel_path = "V2/House/Music Loops/Loop_125_D_keys_riff.wav"; kept.path = f"{LIB}/{kept.rel_path}"
     kept.classes, kept.duration_s = '["Loop"]', 7.68
     rows += [ph, kept]
-    # a phrase is guarded out of a one-shot category even when homed there; a Keep wins
+    # a phrase is guarded out of a one-shot category even when homed there; a 4 wins
     got = _run_select(monkeypatch, rows, "SUB", {r.id: "SUB" for r in rows}, keeps={kept.path: "SUB"},
                       misfiled={}, emb=_emb(len(rows)))
     assert ph.path not in got and kept.path in got and len(got) == len(rows) - 1
@@ -588,7 +588,7 @@ def test_sibling_cap_keeps_low_mid_high_and_keeps():
            for n, t in (("C2", 36), ("C3", 48), ("C4", 60), ("C5", 72), ("C6", 84))]
     rec.append(dict(path="/lib/SampleLibrary/V/P/Kick.wav", tune=None, pin=False))   # no set: untouched
     assert families._cap_siblings(list(range(6)), rec, cap=3) == [0, 2, 4, 5]
-    rec[3]["pin"] = True                                                          # a Keep stays
+    rec[3]["pin"] = True                                                          # a 4 stays
     assert families._cap_siblings(list(range(6)), rec, cap=3) == [0, 3, 4, 5]
 
 
@@ -635,7 +635,7 @@ def test_stabs_holds_named_stabs_only(monkeypatch, tmp_path):
     assert rules.is_named_stab("Bass Chords 01.wav", 0.5, 1)
     assert rules.is_named_stab("Synth Stab 3.wav", 0.5, 1) and not rules.is_named_stab("Synth Stab 3.wav", 6.0, 1)
     assert CATEGORIES["STABS"]["stab_names"]
-    # selection drops an unnamed file Sononym calls a stab; a Keep stays
+    # selection drops an unnamed file Sononym calls a stab; a 4 stays
     from tests.regressions.test_curate_regressions import _emb, _pool, _row, _run_select
     rows = _pool()
     for r in rows:

@@ -234,7 +234,7 @@ def test_a_stereo_sounds_two_channels_are_editions():
     assert copies._copies_within(srcs, W, durs=[7.3, 8.9, 8.0]) == [(0, 1)]
     assert copies._copies_within(srcs, np.eye(3, dtype="float32"), durs=[7.3, 8.9, 8.0]) == []   # CLAP apart
     # a rating on one channel covers the other
-    assert I.Reach(drops={left}, facts={left: (None, 7.3)}).dropped(right, dur=8.9) == left
+    assert I.Reach({left: None}, facts={left: (None, 7.3)}).dropped(right, dur=8.9) == left
 
 
 def test_l_and_r_that_arent_channels():
@@ -391,7 +391,7 @@ def test_one_round_robin_a_note_and_velocity():
     assert curate_notes._one_per_round_robin([[0, 1], [2, 3, 4]], rec) == ([[0], [2, 3, 4]], 1)
     rec[1]["incumbent"] = True                            # the previous build's twin stays
     assert curate_notes._one_per_round_robin([[0, 1, 2, 3, 4]], rec) == ([[1, 2, 3, 4]], 1)
-    rec[0]["pin"] = True                                  # and a Keep always does
+    rec[0]["pin"] = True                                  # and a 4 always does
     assert curate_notes._one_per_round_robin([[0, 1, 2, 3, 4]], rec) == ([[0, 2, 3, 4]], 1)
     assert I.rr_number(rec[1]["path"]) == 2 and I.rr_key(rec[4]["path"]) is None
 

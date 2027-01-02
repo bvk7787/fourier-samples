@@ -9,7 +9,7 @@ CLI (the sandbox, stand-in Sononym and stand-in CLAP of tests/test_first_run.py)
   nothing else);
 - `tools analyze --status` shows each step's coverage of the samples it covers, and
   `db-stats --disagreements` compares Sononym's readings with Fourier's own;
-- doctor and `build --dry-run` leave nothing in the home; `why` on a file rated Drop says
+- doctor and `build --dry-run` leave nothing in the home; `why` on a file rated 1 says
   that and no list of possible reasons."""
 from __future__ import annotations
 
@@ -63,7 +63,7 @@ def test_a_byte_identical_copy_is_named_and_counted(box):
     out = _flat(b.run("why", "--detail", other.split("SampleLibrary/")[1]))
     kept = held[0].split("SampleLibrary/")[1]
     assert f"a byte-identical copy of {kept}, which the master holds (KICKS/" in out, out
-    assert "a duplicate copy, clipped, too long, or rated Drop" not in out
+    assert "a duplicate copy, clipped, too long, or rated 1" not in out
 
 
 def test_a_renamed_library_folder_moves_files_and_the_master_keeps_them(box):
@@ -113,5 +113,5 @@ def test_why_gives_a_known_reason_alone(box):
     name = next(Path(s).stem for s, (c, _, _) in sorted(_entries(b).items()) if c == "CLAPS")
     b.run("review", "rate", name, "1")
     out = _flat(b.run("why", "--detail", name))
-    assert "rated Drop" in out
+    assert "rated 1" in out
     assert "not among the candidates the last build's gates saw" not in out, out

@@ -56,7 +56,7 @@ names. The kits render as `00_KITS`.
 
 Categories an overlay adds are numbered from 20 in the order it adds them, so adding or removing
 one never renumbers another's device folder. No category takes reverb impulse responses, preset
-and kit previews, or wavetables longer than `WAVE_MAX_DUR` (1 s), Keeps included.
+and kit previews, or wavetables longer than `WAVE_MAX_DUR` (1 s), 4s included.
 `RENAMED_CATEGORIES` maps the old names BELLS, ORCHESTRAL, MALLETS and SCRATCHES to their homes,
 so ratings given under them still land.
 
@@ -91,7 +91,7 @@ steps in order) and `audio.py` (6).
 
 ### 3.1 Homes and routing precedence
 
-A Keep, a Drop and a name override act first, in each category's selection. Then routing
+A 4, a 1 and a name override act first, in each category's selection. Then routing
 (`compute_homes`) gives each sample one home, or none, and its first rule to decide wins.
 `route_rows` runs its steps in the order of `ROUTE_STEPS` (`packs/why.py`): two read the row
 and its votes, and the rest are the rules below, in this order. The drum rules act twice, so
@@ -100,8 +100,8 @@ earlier ones changed its candidates (`_routes.json` beside the why log), and `fo
 <name>` reads that record and numbers each step by this list: it never runs the rules itself.
 `fourier why --rules` prints this list.
 
-1. **drop**: rated Drop, out of every category.
-2. **pin**: rated Keep in a category, or Move-`<CAT>`, goes there whatever follows.
+1. **drop**: rated 1, out of every category.
+2. **pin**: rated 4 in a category, or Misfiled for it, goes there whatever follows.
 3. **override**: a `NAME_OVERRIDES` word (kalimba, cowbell) sends a file to its category.
 4. **not_analyzed**: no CLAP embedding yet, so no home until it's analyzed.
 5. **mirror**: a copy in a mirror folder (`MIRROR_ROOT_RE`) is left out; the original counts.
@@ -155,10 +155,10 @@ earlier ones changed its candidates (`_routes.json` beside the why log), and `fo
    `DRUMLOOP_STYLE_EXCLUDE`: dubstep, trap and future bass folders, and folders with no drum
    loops).
 2. A soft velocity layer: peak under -19 dBFS while a sibling peaks 6 dB louder.
-3. Impulse responses, previews, long wavetables, clipped sources (DRUMLOOPS takes them), files over 60 s (an added category with `cut_to` takes any length), and Drops.
+3. Impulse responses, previews, long wavetables, clipped sources (DRUMLOOPS takes them), files over 60 s (an added category with `cut_to` takes any length), and 1s.
 4. Rated Misfiled here, filed right elsewhere, name-reserved elsewhere, kept out by your overlay's `NEVER_IN`, or a phrase
    outside PHRASES (and vice versa).
-5. **Keep, Move or name override**: taken, skipping the gates below. An override is still held
+5. **A 4, a Misfiled for this category, or a name override**: taken, skipping the gates below. An override is still held
    to WAVES, the length cap and the silence rule.
 6. Home filter: the sample's home must be this category.
 7. Pitch window (`NOTE_WINDOW`): SUB C0-E4, SYNTH and STABS C1-C7, PADS C1-A6, VOX C2-C7, PIANO
@@ -175,7 +175,7 @@ earlier ones changed its candidates (`_routes.json` beside the why log), and `fo
 15. CLAP gate (DRUMLOOPS, PHRASES, and any category with `anti` prompts): closer to its prompts
     than its anti-prompts and at least `break_min`, in its duration window, harmonicity at most
     `har_max`, a tempo in range.
-16. A file on your overlay's `NEVER_PICK` is out, unless it has a Keep.
+16. A file on your overlay's `NEVER_PICK` is out, unless it has a 4.
 17. Dedup by byte hash, then by pack, name stem and duration.
 
 When gate 15 would leave a category under its folder minimum, the best loops that failed only
@@ -211,13 +211,13 @@ both, or with names that say too little, builds without this step. What they hea
 passes; 0.7, 0.5 and the rest only fill a pool that holds under three budgets (`DRUM_POOL`). A tom needs
 0.5. In SNARES the ear says what is a rim shot. Shakers, tambourines and cowbells are no hats.
 A kick with another drum in it (treble still over -45 dB of its low end 50 to 400 ms in, `TREBLE_DB`)
-fills the pool after every other kick, doubtful ones included; a 3, a Keep, a kit's own kick or a pick of
+fills the pool after every other kick, doubtful ones included; a 3, a 4, a kit's own kick or a pick of
 the last build is exempt.
 
 The surest hits are far more than a category holds, and crowded: a drum machine sampled 500 ways is 500
 of them. So the picks are **spread evenly** (`even.py`): each is the hit that brings the most sounds
 closer to a pick, the sounds being every hit at 0.5 or more with at most 40 counted from one source
-folder (`FOLDER_SEEN`). Keeps come first, then the previous build's (what you'd
+folder (`FOLDER_SEEN`). 4s come first, then the previous build's (what you'd
 rate 4 or 3 ahead of the rest, so a category over its budget gives up the others first), then tier by tier, no vendor taken
 past its share. The vendor cap keeps these ahead of its draw, a folder gets places by how many of them
 it holds, and it picks them in order. A category with no more hits than places takes them all.
@@ -230,7 +230,7 @@ library-scaled build spreads nothing.
 
 `NEAR_COPY_COS`, a library rule too, takes **one of a machine's near copies**: `{KICKS: 0.95}` turns away a
 new kick that sounds that close to a pick when both are of one drum machine, or of one pack that doesn't say they are
-of two (`machines.py`). An 808 and a 606 that sound alike are two choices. Keeps, hits you rated 3 and the
+of two (`machines.py`). An 808 and a 606 that sound alike are two choices. 4s, hits you rated 3 and the
 previous build's picks that hold their places stay, so `FOURIER_REPICK` is what clears a category that has
 them already. A category with few other hits can end up under its budget. `NEAR_COPY_MACHINES_EXTRA` names more
 machines, or your packs' other names for the ones the code knows.
@@ -238,7 +238,7 @@ machines, or your packs' other names for the ones the code knows.
 `PACK_MOST`, a library rule, sets the most files a pack may give, all categories together:
 `[[^Acme/Zorbl/, 150]]`. Each category's share of that goes by its budget, the surest hits first. Set some yourself where a pack has
 nothing for one and plenty for another: `[[^Acme/Zorbl/, 150, {DRUMLOOPS: 0, SNARES: 30}]]`, and the rest share
-what's left. Keeps always stay, and take the pack's places first. Files an MPC program adds on top don't count. It's for a big
+what's left. 4s always stay, and take the pack's places first. Files an MPC program adds on top don't count. It's for a big
 pack you haven't rated yet.
 
 `DRIVEN_RE`, a library rule, names packs whose clipping is their sound, like 8-bit samples. It never counts against them.
@@ -255,14 +255,14 @@ pack you haven't rated yet.
   is believed over the file's name, its tag and the ear. Vendor and pack names don't count, and vague
   folders (FX, One Shots, Kits) have no say.
 - **One file a patch** (`packs/patches.py`) in SUB, SYNTH, STABS, PADS, PIANO and ACOUSTIC: a synth
-  sampled at 60 keys is one sound. The file is your Keep or 3, else the previous build's, else the key
+  sampled at 60 keys is one sound. The file is your 4 or 3, else the previous build's, else the key
   nearest the middle (C1 in SUB, C3 elsewhere), a C first. In SUB and SYNTH a run of 24 or more numbered
   files is one patch and gives three. Where names state no key ("Zorbl 04") the notes the files play say it,
   when at least half of them are sure and none is a chord. The last build's picks all stay, however far from it
   they are. `PATCH_NAMING`, a library rule, says what a pack's names mean where they
   don't follow the rest: `[regex on the path, kind]`, with `one` (a closing number is a take of one sound), `each`
   (every file is its own sound), `chords` (another kind of chord is another sound) or `versions` (a hit and
-  its processed versions are one sound, however far apart they sound). A Drop takes its whole patch out of SUB, SYNTH, PIANO and ACOUSTIC.
+  its processed versions are one sound, however far apart they sound). A 1 takes its whole patch out of SUB, SYNTH, PIANO and ACOUSTIC.
   A 2 or a 1 that only teaches counts against its whole patch in every melodic category, FX and BLIPS
   (`reach._patch_leans`), unless you also liked a file of it, and a file with a rating of its own keeps
   that. In drums, loops and waves a number is another sound.
@@ -270,7 +270,7 @@ pack you haven't rated yet.
   between a file's first and last moments. Still ones fill the pool up to 1.6 budgets (`STILL_POOL`). The last build's
   picks stay whether they move or not.
 
-Keeps and 3s always pass. A pick of the previous build may be 0.1 past a mark (`SLACK`), so picks don't
+4s and 3s always pass. A pick of the previous build may be 0.1 past a mark (`SLACK`), so picks don't
 flicker as the library grows. A category never goes below its minimum. `fourier why` gives each file's
 reason.
 
@@ -288,7 +288,7 @@ The CLAP prune skips WAVES, never pairs loops more than `SAME_TEMPO_BPM` (2 BPM)
 PIANO and ACOUSTIC removes only true copies, since a multisample's notes sit above 0.985. After
 the picks, one recording picked twice stays once, as the last build's pick (`_drop_copies`), across categories too
 (`_cross_copies`, `_dup_winner`: where the last build had it, else the earlier category in play order unless a
-Keep or its name says otherwise). Copies that leave aren't refilled.
+4 or its name says otherwise). Copies that leave aren't refilled.
 
 ### 3.3 Families, bands and folder shaping
 
@@ -335,10 +335,10 @@ until you ask for a change:
 - A raised `SLOW_LOOP_SHARE`. The build swaps in as many slow loops as it takes, once, and the ones that left say so
   in `fourier why` and `fourier diff --record`.
 
-**A pick you rated 4 or 3, or agreed to keep, never leaves to make room** (`notes._held`). It stays beside a new Keep that is
-its near copy, plays its C or fills its set, and in a category where you like every pick, a new Keep adds a file. Nothing
-new in one category takes a pick out of another, with one exception: where a new Keep would play exactly what it does. A
-Keep whose band has filled its folders, in a category with all 12, takes the place of an unrated pick of that band.
+**A pick you rated 4 or 3, or agreed to keep, never leaves to make room** (`notes._held`). It stays beside a new 4 that is
+its near copy, plays its C or fills its set, and in a category where you like every pick, a new 4 adds a file. Nothing
+new in one category takes a pick out of another, with one exception: where a new 4 would play exactly what it does. A
+4 whose band has filled its folders, in a category with all 12, takes the place of an unrated pick of that band.
 
 **Files with exactly the same samples are one sound** (`same_sound.py`), whatever their names, folders or headers. An answer on
 any of them counts as if you had given it on the pick: the last rating stands, a 1 takes the sound out, and after a
@@ -354,7 +354,7 @@ gets a folder of its own only when no old one can take it.
 
 Among new files, sounds rated 3 are picked before the others, and ones rated 2 only when the rest
 of the folder leaves places (`_stable_pick`); where room follows your ratings (below), only when the
-rest of the category does. Like a Drop, either covers its file's byte copies
+rest of the category does. Like a 1, either covers its file's byte copies
 and editions (`reach._levels`). Every gate still applies to both.
 
 **Room follows your ratings** (`taste.py`), for the drum loops. Once 60 of them are rated
@@ -378,10 +378,10 @@ fewer, nothing here acts.
 - All of this is for the loops a build picks anew: the last build's loops stay. The sound check (CLAP's score)
   can't refuse one you rated 4 or 3 or agreed to keep (`hold`), so a break it hears wrong can stay.
 - Two sounds you like, rated 4 or 3 or agreed to, never knock each other out as near twins, in any category.
-  They have to be one recording, or two editions of it, and even then a pick you like stays beside a new Keep.
+  They have to be one recording, or two editions of it, and even then a pick you like stays beside a new 4.
 - No pack gives more than 20% of the budget (`INSTRUMENT_PACK_MAX_SHARE`), so one you like can't crowd
   out the rest. It gives its likeliest. The limit rises where the other packs can't fill the budget, and
-  Keeps and the classic breaks can pass it. `fourier why` says `over the per-pack share`.
+  4s and the classic breaks can pass it. `fourier why` says `over the per-pack share`.
 
 The build says so in a line or two. Nothing is stored or shared: each build learns from your own
 ratings. Every gate still applies.
@@ -582,7 +582,7 @@ Then:
 
 | Stage | Rule |
 |---|---|
-| Too quiet | a one-shot under -38 dBFS RMS after normalizing is skipped (`QUIET_RMS_DB`; Keeps exempt) |
+| Too quiet | a one-shot under -38 dBFS RMS after normalizing is skipped (`QUIET_RMS_DB`; 4s exempt) |
 | RMS ceiling | a one-shot's RMS is capped, gain down only (`ONESHOT_RMS_CEIL_DB`: KICKS -6 to CYMBALS -16 dBFS) |
 | Format | integer PCM depth kept; float sources become 24-bit; more than two channels fold to stereo |
 | Fallback | a file whose processing throws is copied verbatim as `dsp_fallback`, which fails verify |
@@ -620,15 +620,16 @@ without the digital silence at its end keeps that end silent, whatever the expor
 
 | Rating | Effect on the next build |
 |---|---|
-| Keep | pinned in the rated category, restored after caps, picked first; on a file outside the master, in its home or the category named |
-| Drop | out of every category, with its byte copies and editions |
+| 4 | pinned in the rated category, restored after caps, picked first; on a file outside the master, in its home or the category named |
+| 1 | out of every category, with its byte copies and editions |
 | Misfiled | never back in that category, with its copies, editions and set; it re-homes to its next candidate |
-| Move-`<CAT>` | Misfiled where rated, pinned in `<CAT>` |
+| Misfiled, for a category | also pinned in that category |
+| 3 or 2 | orders similar sounds: picked before the unrated ones, or after them ([3.4](#34-budgets-and-allocation)) |
 | Filed right | no build puts it in another category, and no check of what kind of sound it is keeps it out of its own; its quality, length, notes or the room there still can |
 
 A file outside the master is rated through `packs/library_ratings.py`: a byte copy of a file the
-master holds, or of a rated one, rates that file. Two Keeps on one recording (two editions, or two
-names) both stay. Verify lets a Keep given since the build wait for the next one, and a Keep on an impulse response, a preview, a long wavetable, a file
+master holds, or of a rated one, rates that file. Two 4s on one recording (two editions, or two
+names) both stay. Verify lets a 4 given since the build wait for the next one, and a 4 on an impulse response, a preview, a long wavetable, a file
 over a minute (unless the category cuts its files), one the category's style leaves out or one for a category the master leaves empty is
 refused, since no build would follow it.
 
@@ -641,7 +642,7 @@ without a word, in `_second_opinions.json` beside the master's why logs (`~/.fou
 null), `filed`, `wants`, `rule` (an id from 3.1, or `detector` for a guess of the misfile detector, below) and `margin`, which
 is how much closer CLAP hears it to the other category's sounds than to its own's (under 0: closer to its own).
 
-Drop beats Misfiled beats Keep, and a Keep on the file itself beats a sibling's Misfiled. Every rating is
+A 1 beats Misfiled beats a 4, and a 4 on the file itself beats a sibling's Misfiled. Every rating is
 a line in the [answer log](usage.md#listening-and-rating). Live rates nothing: a build leaves old `Fourier|` keywords behind. Your own
 keywords in Live, colors and the Live tags you hid follow each file to its new folder or name, matched
 by its source (a file the build leaves out takes them with it). A folder's own color, keywords
@@ -751,14 +752,14 @@ and measures the audio itself:
 
 - the manifest against the disk and every `out_md5`, one category a source, no two files alike
   (two files in one category with the same audio only warn: two packs' copies of one cycle);
-- at most 120 files a folder (Keeps too) and 12 folders a category (the loop categories' tempo
+- at most 120 files a folder (4s too) and 12 folders a category (the loop categories' tempo
   ranges aside), and names and folders within the lengths the build recorded;
 - KITS copies of curated files, every kit with a kick, a snare and both hats;
-- no Drop and no Misfiled file where it was rated out, every Keep where it was rated;
+- no 1 and no Misfiled file where it was rated out, every 4 where it was rated;
 - every copy or note the why logs left out left for one the master holds;
 - no peak over -1 dBFS, no DC, no file that cancels in mono (the drums at the drum limits), no
   click at a one-shot's edges or a loop's seam, no near-silent one-shot, every file within its
-  category's length cap (Keeps aside) and 60 s, WAVES as long as their sources and 256 samples
+  category's length cap (4s aside) and 60 s, WAVES as long as their sources and 256 samples
   to 1 s;
 - loops whole beats at their tempo and their folder's, inside the folder's range;
 - tuning within its cap, and each tuned one-shot's pitch re-detected (YIN): one tuned by its

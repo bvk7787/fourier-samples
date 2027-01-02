@@ -1,4 +1,4 @@
-"""The 1 to 4 scale: 4 is a Keep and 1 a Drop; a 3 goes ahead of similar unrated sounds and a 2
+"""The 1 to 4 scale: 4 is a 4 and 1 a 1; a 3 goes ahead of similar unrated sounds and a 2
 comes in only where there's room. Invented names only."""
 from __future__ import annotations
 
@@ -27,17 +27,17 @@ def _said(store):
     return s["ratings"].get(KICK) or s["taught"].get(KICK)
 
 
-@pytest.mark.parametrize("said, verdict, word", [
-    ("4", "keep", "4 (the next build keeps it in KICKS)"),
+@pytest.mark.parametrize("said, rated, word", [
+    ("4", 4, "4 (the next build keeps it in KICKS)"),
     ("3", None, "3 (builds take it ahead of similar unrated sounds)"),
     ("2", None, "2 (builds take it only where there's room)"),
-    ("1", "drop", "1 (the next build leaves it out)")])
-def test_rate_takes_the_numbers(env, said, verdict, word):  # noqa: F811
+    ("1", 1, "1 (the next build leaves it out)")])
+def test_rate_takes_the_numbers(env, said, rated, word):  # noqa: F811
     m, store = env
     r = _cli("rate", "Tone Kick 01", said, "--note", "short, dry")
     assert r.exit_code == 0 and word in " ".join(r.output.split())
     got = _said(store)
-    assert (got.get("verdict"), got.get("stars", int(said)), got["notes"]) == (verdict, int(said), "short, dry")
+    assert (R.load_store(store)["ratings"].get(KICK, {}).get("stars"), got["stars"], got["notes"]) == (rated, int(said), "short, dry")
 
 
 def test_a_note_stays_through_a_new_rating_until_another_replaces_it(env):  # noqa: F811
@@ -56,7 +56,7 @@ def test_teaching_again_replaces_the_stars_and_keeps_the_note(env):  # noqa: F81
     m, store = env
     teach([(KICK, 4, "KICKS")])
     teach([(KICK, 2, "KICKS", "dull")])
-    assert R.keep_pins(store) == {} and R.leans(store) == {KICK: -1}
+    assert R.pinned(store) == {} and R.leans(store) == {KICK: -1}
     teach([(KICK, 3, "KICKS")])                              # its note stays until another replaces it
     assert R.load_store(store)["taught"][KICK]["notes"] == "dull"
 
@@ -75,7 +75,7 @@ def test_a_three_leaves_a_detected_misfile_alone(env):  # noqa: F811
 def _recs(n, good=(), fine=(), prev=(), low=()):          # (low: rated 2 since the last build)
     return [dict(id=i, row=i, path=f"/l/Kit {i:03d}.wav", clip=0, sup=1, qual=1.0, fav=0, tune=float(i % 12 + 40),
                  vendor="ABC"[(i >= 40) + (i >= 50)], pack="Orch", incumbent=i in prev,
-                 level="good" if i in good else "fine" if i in (*fine, *low) else None, low=i in low) for i in range(n)]
+                 level=3 if i in good else 2 if i in (*fine, *low) else None, low=i in low) for i in range(n)]
 
 
 P = np.random.default_rng(0).normal(size=(60, 6))
@@ -152,12 +152,12 @@ def test_no_threes_or_twos_pick_what_they_did():
 
 def test_a_rating_covers_the_files_other_editions(monkeypatch):
     wav, aif = "/x/Acme/Drums/117/Qzv_Brk_7_117.wav", "/x/Acme/Drums/117/Qzv_Brk_7_117.aif"
-    monkeypatch.setattr(R, "levels", lambda store_path=None: {wav: "good"})
+    monkeypatch.setattr(R, "levels", lambda store_path=None: {wav: 3})
     monkeypatch.setattr(curate_reach, "_rated_facts", lambda rated, sets=True: ({wav: ("h1", 4.0)}, {}, {}))
     monkeypatch.setattr("fourier.db.session.db_exists", lambda *a: True)
     level = curate_reach._levels()
     assert I.edition_key(wav) == I.edition_key(aif)
-    assert (level(aif, None, 4.0), level("/x/Vqx/Copy.wav", "h1", 4.0)) == ("good", "good")
+    assert (level(aif, None, 4.0), level("/x/Vqx/Copy.wav", "h1", 4.0)) == (3, 3)
     assert level("/x/Vqx/Copy.wav", "h2", 4.0) is None
     monkeypatch.setattr(R, "levels", lambda store_path=None: {})
     assert curate_reach._levels() is None
@@ -166,25 +166,25 @@ def test_a_rating_covers_the_files_other_editions(monkeypatch):
 # --- saying so -------------------------------------------------------------------------------------
 
 def test_why_says_what_a_three_and_a_two_do():
-    w = W.Why(path="/x/Acme/Loop 07.wav", rating=dict(verdict="good", category="DRUMLOOPS", notes="ghost notes"))
+    w = W.Why(path="/x/Acme/Loop 07.wav", rating=dict(stars=3, category="DRUMLOOPS", notes="ghost notes"))
     out = "\n".join(W.format_short(w))
-    assert "your rating: 3 (good), so it goes ahead of similar unrated sounds" in out
+    assert "your rating: 3, so it goes ahead of similar unrated sounds" in out
     assert "your note: ghost notes" in out
-    w = W.Why(path="/x/Acme/Loop 08.wav", rating=dict(verdict="fine", category=None))
+    w = W.Why(path="/x/Acme/Loop 08.wav", rating=dict(stars=2, category=None))
     out = "\n".join(W.format_why(w))
-    assert "rating: 2 (fine), so it comes in only where there's room" in out and "None" not in out
+    assert "rating: 2, so it comes in only where there's room" in out and "None" not in out
 
 
-def test_score_counts_threes_as_liked_and_says_when_keeps_crowd_a_category(env):  # noqa: F811
+def test_score_counts_threes_as_liked_and_says_when_4s_crowd_a_category(env):  # noqa: F811
     m, store = env
     _cli("rate", "Tone Kick 01", "3")
     _cli("rate", "Tone Kick 02", "2")
     sc = R.scorecard(str(m), store)
-    assert (sc["totals"]["good"], sc["totals"]["fine"], sc["totals"]["keep_rate"]) == (1, 1, 0.5)
-    assert "keep% = rated 4 or 3" in R.format_scorecard(sc)
+    assert (sc["totals"]["3"], sc["totals"]["2"], sc["totals"]["liked"]) == (1, 1, 0.5)
+    assert "4+3%" in R.format_scorecard(sc)[1]
     json.dumps(sc)
-    sc["categories"]["KICKS"].update(files=60, keep=20, held=20)
-    assert any("20 of its 60 files are Keeps" in x for x in R.format_scorecard(sc))
+    sc["categories"]["KICKS"].update(files=60, held=20)
+    assert any("20 of its 60 files are 4s" in x for x in R.format_scorecard(sc))
 
 
 # --- a build ---------------------------------------------------------------------------------------
@@ -202,7 +202,7 @@ def test_a_build_takes_the_threes_first_and_the_twos_last_and_then_stays_put(mon
 
     def marked(*a, **k):                          # (_kicks stubs the gate, which marks these)
         rec, fm, stats = pool(*a, **k)
-        return [dict(r, level=said.get(r["path"]), low=len(out) == 1 and said.get(r["path"]) == "fine", incumbent=r["path"] in out[-1] if out else False) for r in rec], fm, stats
+        return [dict(r, level=said.get(r["path"]), low=len(out) == 1 and said.get(r["path"]) == 2, incumbent=r["path"] in out[-1] if out else False) for r in rec], fm, stats
     monkeypatch.setattr(category, "_select_records", marked)
 
     def build(prev=()):
@@ -217,7 +217,7 @@ def test_a_build_takes_the_threes_first_and_the_twos_last_and_then_stays_put(mon
         first = build()
         left_out = sorted(set(map(str, _paths)) - srcs(first))
         liked, plain = left_out[:2], sorted(srcs(first))[:2]
-        said.update({p: "good" for p in liked} | {p: "fine" for p in plain})
+        said.update({p: 3 for p in liked} | {p: 2 for p in plain})
         second = build(first)
         assert set(liked) <= srcs(second) and not set(plain) & srcs(second)
         assert len(second) == len(first)
@@ -230,11 +230,11 @@ def test_a_build_takes_the_threes_first_and_the_twos_last_and_then_stays_put(mon
 
 def test_the_gate_marks_the_pool_with_your_threes_and_twos(monkeypatch):
     from fourier.packs.curate import gate
-    said = {"/l/a.wav": "good", "/l/b.wav": "fine"}
+    said = {"/l/a.wav": 3, "/l/b.wav": 2}
     monkeypatch.setattr(gate, "_previous_families", lambda c: {"f": {"/l/b.wav", "/l/c.wav"}})
     g = gate._Gate.__new__(gate._Gate)
     g.category, g.stats, g.held, g.floor, g.rows, g.kit_long = "SYNTH", {}, [], 0, [], None
-    for levels, want in ((lambda: lambda p, h, s: said.get(p), [("good", False), ("fine", True), (None, True), (None, False)]),
+    for levels, want in ((lambda: lambda p, h, s: said.get(p), [(3, False), (2, True), (None, True), (None, False)]),
                          (lambda: None, [(None, False), (None, True), (None, True), (None, False)])):
         monkeypatch.setattr(gate, "_levels", levels)
         g.rec = [dict(path=f"/l/{x}.wav", fhash=x, dur=1.0) for x in "abcd"]

@@ -81,7 +81,7 @@ def test_only_loop_categories_are_held_to_it(tmp_path):
 
 def test_selection_leaves_a_mostly_silent_loop_out(tmp_path, monkeypatch):
     import fourier.packs.ratings as ratings
-    monkeypatch.setattr(ratings, "keep_pins", lambda *a, **k: {})
+    monkeypatch.setattr(ratings, "pinned", lambda *a, **k: {})
     monkeypatch.setattr(ratings, "misfiled_map", lambda *a, **k: {})
     monkeypatch.setattr(gate, "_misfiled_index", lambda m, e, i, pid=None: _MisfiledIndex())
     ok = _loop(tmp_path / "Qxvwz Groove 120bpm.wav", 120, 16, [k / 2 for k in range(32)])

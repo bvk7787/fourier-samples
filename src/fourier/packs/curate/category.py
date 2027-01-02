@@ -522,7 +522,7 @@ def _select_pool(b: _Category) -> None:
         + (f", {stats['nondrum_gated']} non-drum loops dropped" if stats.get('nondrum_gated') else "")
         + (f", {stats['phrase_out']} phrases left to {PHRASES_CATEGORY}" if stats.get('phrase_out') else "")
         + (f", {stats['not_phrase']} non-phrases dropped" if stats.get('not_phrase') else "")
-        + (f", {stats['pinned']} pinned Keeps" if stats.get('pinned') else "")
+        + (f", {stats['pinned']} pinned 4s" if stats.get('pinned') else "")
         + (f", {stats['mirror_copies']} mirror copies" if stats.get('mirror_copies') else "")
         + (f", {stats['style_excluded']} off-style loops" if stats.get('style_excluded') else "")
         + (f", {stats['soft_layers']} soft layers" if stats.get('soft_layers') else "")
@@ -857,7 +857,7 @@ def _score_name_phrases(b: _Category) -> None:
 
 def _open(b: _Category, idxs) -> list:
     """The files among idxs a pick can take when room follows your ratings: no pack's over its
-    limit (b.over_pack) and none clipped, Keeps aside."""
+    limit (b.over_pack) and none clipped, 4s aside."""
     return [i for i in idxs if b.rec[i]["id"] not in b.over_pack and (b.rec[i]["clip"] == 0 or b.rec[i].get("pin"))]
 
 
@@ -928,7 +928,7 @@ def _allocate_files(b: _Category) -> None:
 
 
 def _pick_files(b: _Category) -> None:
-    """Picks each folder's files (medoids, Keeps first), then leaves out copies and, in a
+    """Picks each folder's files (medoids, 4s first), then leaves out copies and, in a
     retuned set, a second note on one C, picking again until nothing moves."""
     category, cfg, rec, clusters, _allocs, emb_n, stats = b.category, b.cfg, b.rec, b.clusters, b.allocs, \
         b.emb_n, b.stats

@@ -122,7 +122,7 @@ def _share_ranges(can, weights, least, whole, budget):
 
 def _divide_range(want, room, held, keeps, floor, ceil, mine=None):
     """A range's `want` files among its folders: as the previous build held them when that adds up,
-    else from there, each folder at least `floor` and its Keeps, the rest by size. mine: how many each
+    else from there, each folder at least `floor` and its 4s, the rest by size. mine: how many each
     holds that you rated 4 or 3: the last places to go."""
     most = [min(ceil, r) for r in room]
     n = [min(m, h) for m, h in zip(most, held)]
@@ -340,7 +340,7 @@ def _cap_siblings(idxs, rec, cap=SIBLING_CAP, key=None, spread=None, why=None):
     identity.patch_key, a set or one named patch's takes; the build passes identity.cap_key),
     spread across the set's register (lowest, highest, then between) within `spread` (MIDI
     notes, SET_SPREAD_RANGE in a tonal category: notes outside it only when the set has no
-    more inside), loudest velocity layer first (_prefer_loud_layers). A Keep always stays, and so does a pick you like (_held);
+    more inside), loudest velocity layer first (_prefer_loud_layers). A 4 always stays, and so does a pick you like (_held);
     files that belong to no set are untouched. `why`, a dict, gets each file left out:
     {sample id: [cap, names the set keeps in the folder]} (the why log's sibling_capped)."""
     key = key or _id.patch_key

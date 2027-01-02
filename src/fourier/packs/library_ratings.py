@@ -149,20 +149,19 @@ def lookup(lib: Library, query, targets) -> list:
     return got or lib.find(query)
 
 
-def aim(target, verdict, move_to):
+def aim(target, rating, move_to):
     """(target, move_to) as `ratings.set_ratings` takes them, for a rating on this target. A
-    file in the master is as given. One outside it can be dropped, or kept: in the category
+    file in the master is as given. One outside it can be rated, and a 4 puts it in the category
     named, else the home the last build gave it. ValueError, in one line, for a rating that
-    can't be: a master file moved where it's too long to go, no category to keep it in, one the master leaves empty (verify would miss the Keep
+    can't be: a master file moved where it's too long to go, no category to put it in, one the master leaves empty (verify would miss the 4
     at every build), a file no build can put there, or a Misfiled (it isn't filed anywhere)."""
     from .ratings import _category_named
     if not target.get("library"):
         check_move(target, _category_named(move_to) if move_to else None)
         return target, move_to
-    v = (verdict or "").strip().lower()
-    if v == "misfiled":
+    if rating == "misfiled":
         raise ValueError("it isn't in the master, so it isn't misfiled: rate it 4 --to CATEGORY, or 1")
-    if v != "keep":
+    if rating != "4":
         # (no category: it left no slot in one, so its set's other notes aren't refills of it)
         return dict(target, category=None), move_to
     cat = _category_named(move_to) if move_to else target.get("category")
@@ -195,8 +194,8 @@ def check_move(target, category) -> None:
 
 
 def never_in(target, category) -> str | None:
-    """Why no build puts this file in this category even when it's rated Keep, or None: the
-    checks a Keep doesn't beat (curate.gate._out_as_file), so that a Keep verify would then miss
+    """Why no build puts this file in this category even when it's rated 4, or None: the
+    checks a 4 doesn't beat (curate.gate._out_as_file), so that a 4 verify would then miss
     is refused when it's given."""
     from .curate_config import CATEGORIES
     from .limits import WAVE_MAX_DUR, WAVE_MIN_SAMPLES

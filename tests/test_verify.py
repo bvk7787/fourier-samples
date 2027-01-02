@@ -68,30 +68,30 @@ def test_clean_master_passes(tmp_path):
 
 
 def test_drop_in_master_fails(tmp_path):
-    ok, fails = _fails(tmp_path, _clean(), {f"{LIB}/V1/Pack/k1.wav": {"category": "KICKS", "verdict": "drop"}})
-    assert not ok and "no Drop in the master" in fails
+    ok, fails = _fails(tmp_path, _clean(), {f"{LIB}/V1/Pack/k1.wav": {"category": "KICKS", "stars": 1}})
+    assert not ok and "no sound rated 1 in the master" in fails
 
 
 def test_lost_keep_and_misfile_back_fail(tmp_path):
-    here = tmp_path / "lib" / "Kept.wav"            # a Keep whose source is there, not in the master
+    here = tmp_path / "lib" / "Kept.wav"            # a 4 whose source is there, not in the master
     here.parent.mkdir()
     sf.write(here, _hit(), SR)
-    r = {str(here): {"category": "KICKS", "verdict": "keep"},
-         f"{LIB}/V3/Pack/p1.wav": {"category": "PADS", "verdict": "misfiled"}}
+    r = {str(here): {"category": "KICKS", "stars": 4},
+         f"{LIB}/V3/Pack/p1.wav": {"category": "PADS", "misfiled": True}}
     ok, fails = _fails(tmp_path, _clean(), r)
     assert "no Misfiled file in the category it was rated out of" in fails
-    assert any(f.startswith("every Keep") for f in fails)
-    # a Keep in the category a Misfiled names wins there, as in the build
-    r[f"{LIB}/V3/Pack/p1.wav"] = {"category": "VOX", "verdict": "misfiled", "target": "PADS"}
+    assert any(f.startswith("every 4") for f in fails)
+    # a 4 in the category a Misfiled names wins there, as in the build
+    r[f"{LIB}/V3/Pack/p1.wav"] = {"category": "VOX", "misfiled": True, "target": "PADS"}
     assert "no Misfiled file in the category it was rated out of" not in _fails(tmp_path / "k", _clean(), r)[1]
 
 
-def test_a_keep_whose_source_is_gone_warns_and_passes(tmp_path):
-    """A Keep whose file is gone (moved or deleted) can't be placed: verify warns, as the
+def test_a_4_whose_source_is_gone_warns_and_passes(tmp_path):
+    """A 4 whose file is gone (moved or deleted) can't be placed: verify warns, as the
     build does, rather than failing every build until the rating is cleared."""
-    ok, res = _results(tmp_path, _clean(), {f"{LIB}/Gone/x.wav": {"category": "KICKS", "verdict": "keep"}})
+    ok, res = _results(tmp_path, _clean(), {f"{LIB}/Gone/x.wav": {"category": "KICKS", "stars": 4}})
     assert ok, [r.check for r in res if r.level == FAIL]
-    warn = [r for r in res if r.check.startswith("Keeps whose source is gone")]
+    warn = [r for r in res if r.check.startswith("4s whose source is gone")]
     assert warn and warn[0].level == WARN and "x.wav" in warn[0].detail
 
 

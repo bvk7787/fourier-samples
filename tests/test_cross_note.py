@@ -34,20 +34,20 @@ def test_two_categories_on_one_c_keep_the_smaller_shift():
 
 
 @pytest.mark.acceptance("A23", "A27")
-def test_a_keep_stays_and_the_previous_pick_breaks_a_tie():
+def test_a_4_stays_and_the_previous_pick_breaks_a_tie():
     sub, syn = _e("Qzv Strings F#1.wav"), _e("Qzv Strings D#2.wav")
     res = [("SUB", {}, [sub]), ("SYNTH", {}, [syn])]
     assert set(_cross(res, pins={sub["src"]: "SUB"})) == {"SYNTH"}
-    # a Keep in another category isn't one here
+    # a 4 in another category isn't one here
     assert set(_cross(res, pins={sub["src"]: "PADS"})) == {"SUB"}
-    # both Keeps: both stay
+    # both 4s: both stay
     assert _cross(res, pins={sub["src"]: "SUB", syn["src"]: "SYNTH"}) == {}
     # A#1 +2 and D2 -2: the same shift, so the previous build's pick stays
     a, d = _e("Qzv Strings A#1.wav"), _e("Qzv Strings D2.wav")
     res = [("PADS", {}, [a]), ("SYNTH", {}, [d])]
     assert set(_cross(res, prev={"SYNTH": {d["src"]}})) == {"PADS"}
     assert set(_cross(res, prev={"PADS": {a["src"]}})) == {"SYNTH"}
-    # a Keep in one category never takes the previous build's pick out of the other
+    # a 4 in one category never takes the previous build's pick out of the other
     assert _cross(res, pins={d["src"]: "SYNTH"}, prev={"PADS": {a["src"]}}) == {}
 
 

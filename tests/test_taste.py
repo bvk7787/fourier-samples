@@ -9,7 +9,7 @@ import pytest
 
 from fourier.packs import ratings as R
 from fourier.packs.curate import families, taste
-from helpers import save_store
+from helpers import save_store, says
 
 
 def _rec(i, vendor="Acme", pack="One", bpm=170.0, **k):
@@ -95,7 +95,7 @@ def test_room_follows_the_weights_and_folders_keep_their_files():
     first = divide(100, [300, 40], [0, 0], [0, 0], 6, 120)
     assert sum(first) == 100 and first[0] > first[1] and divide(100, [310, 30], first, [0, 0], 6, 120) == first
     assert divide(100, [300, 40], [10, 38], [0, 0], 6, 120)[1] >= 38                      # room to spare: they stay
-    assert divide(20, [300, 40], [10, 38], [0, 15], 6, 120) == [6, 15]                    # a floor, and the Keeps
+    assert divide(20, [300, 40], [10, 38], [0, 15], 6, 120) == [6, 15]                    # a floor, and the 4s
     assert divide(500, [300, 40], [0, 0], [0, 0], 6, 120) == [120, 40]
 
 
@@ -111,7 +111,7 @@ def test_a_likelier_file_is_picked_among_its_equals():
     P = np.zeros((20, 3))
     recs = [_rec(i, chance=0.9 if i == 13 else 0.1) for i in range(20)]
     assert families._stable_pick(list(range(20)), 1, recs, P) == [13]
-    recs = [dict(r, level="good" if r["id"] == 2 else None) for r in recs]
+    recs = [dict(r, level=3 if r["id"] == 2 else None) for r in recs]
     assert families._stable_pick(list(range(20)), 1, recs, P) == [2]      # a rating comes before a guess
 
 
@@ -132,16 +132,16 @@ def test_an_unlikely_file_of_the_last_build_keeps_its_place():
     assert {9, 15} <= set(got) and max(set(got) - {9, 15}) < 9        # a new one has to be among the likeliest
     recs = [dict(r, incumbent=r["id"] in got) for r in recs]
     assert set(families._stable_pick(ids, 5, recs, P)) == set(got)          # and a rebuild moves nothing
-    rated = [dict(r, level="good" if r["id"] == 19 else None) for r in recs]
+    rated = [dict(r, level=3 if r["id"] == 19 else None) for r in recs]
     assert 19 in families._stable_pick(ids, 5, rated, P)                    # a rating isn't a guess
 
 
 def test_the_store_gives_the_four_ratings_only(tmp_path):
     p = tmp_path / "ratings.json"
-    save_store({"ratings": {f"/l/{v}.wav": dict(verdict=v, category="KICKS")
-                            for v in ("keep", "good", "fine", "drop", "misfiled")}}, str(p))
-    assert R.stars_by_source(str(p)) == {"/l/keep.wav": (4, "KICKS"), "/l/good.wav": (3, "KICKS"),
-                                         "/l/fine.wav": (2, "KICKS"), "/l/drop.wav": (1, "KICKS")}
+    save_store({"ratings": {f"/l/{v}.wav": dict(says(v), category="KICKS")
+                            for v in (4, 3, 2, 1, "misfiled")}}, str(p))
+    assert R.stars_by_source(str(p)) == {"/l/4.wav": (4, "KICKS"), "/l/3.wav": (3, "KICKS"),
+                                         "/l/2.wav": (2, "KICKS"), "/l/1.wav": (1, "KICKS")}
 
 
 def test_the_pack_limit_leaves_enough_to_fill_the_budget():
@@ -158,7 +158,7 @@ def test_no_pack_crowds_out_the_rest_but_what_you_rated_stays():
 
     def pool(prev=(), keeps=(3, 9), good=(5, 6)):
         return [_rec(i, pack="Big" if i < 200 else "Small", incumbent=i in prev, pin=i in keeps,
-                     zone=("full", int(i % 4 == 0)), level="good" if i in good else None) for i in range(240)]
+                     zone=("full", int(i % 4 == 0)), level=3 if i in good else None) for i in range(240)]
 
     def left(**k):
         out = taste.seat_packs(pool(**k), emb, 50)
@@ -170,7 +170,7 @@ def test_no_pack_crowds_out_the_rest_but_what_you_rated_stays():
     assert left(prev=big) == big
     assert set(range(100, 150)) <= left(prev=range(100, 150)) # the last build's picks all stay, whatever the limit
     assert set(range(40)) <= left(good=range(40))             # every 3 before any unrated file
-    assert left(keeps=range(60)) == set(range(60))            # Keeps can pass the limit, and use it up
+    assert left(keeps=range(60)) == set(range(60))            # 4s can pass the limit, and use it up
     assert taste.seat_packs(pool(), emb, 200) == {}
 
 
@@ -256,7 +256,7 @@ class _Library:
         self.known = [_rec(i, vendor="V", pack=f"P{pk[i]}", bpm=170. if fast[i] else 100.) for i in ids]
         self.stars = [4 if rng.random() < appeal[pk[i]] else 2 for i in ids]
         for i, stars in zip(ids, self.stars):
-            self.rec[i].update(dict(pin=True) if stars == 4 else dict(level="fine"))
+            self.rec[i].update(dict(pin=True) if stars == 4 else dict(level=2))
         _cloud(mp, [])
         mp.setattr("fourier.packs.curate.copies.CATEGORY_COPY_COS", 1.0)
         mp.setattr(category, "index_stale", lambda s: (False, n, n))
@@ -342,7 +342,7 @@ def test_a_scaled_rebuild_keeps_its_budget(monkeypatch, tmp_path, seed):
 @pytest.mark.parametrize("seed", [0, 1])
 def test_loops_rated_2_fill_only_what_the_others_cant(monkeypatch, tmp_path, seed):
     lib = _Library(monkeypatch, tmp_path, seed, n=500, heard=200, pairs=0)
-    twos = {r["path"] for r in lib.rec if r.get("level") == "fine"}
+    twos = {r["path"] for r in lib.rec if r.get("level") == 2}
     others = len(lib.rec) - len(twos)
     monkeypatch.setattr(taste, "INSTRUMENT_PACK_MAX_SHARE", 1.0)
     got = _srcs(lib.build(budget=others - 60))
@@ -354,12 +354,12 @@ def test_loops_rated_2_fill_only_what_the_others_cant(monkeypatch, tmp_path, see
 
 def test_one_2_doesnt_stop_a_pack_giving_its_likeliest():
     emb = np.random.default_rng(0).normal(size=(200, 8)).astype("float32")
-    recs = [_rec(i, chance=0.9 if i % 2 else 0.2, level="fine" if i == 1 else None) for i in range(200)]
+    recs = [_rec(i, chance=0.9 if i % 2 else 0.2, level=2 if i == 1 else None) for i in range(200)]
     kept = set(range(200)) - set(taste.seat_packs(recs, emb, 40))
     assert len(kept) == 40 and all(i % 2 for i in kept) and 1 not in kept
     recs = [_rec(i, chance=0.9 if i % 2 else 0.2, incumbent=i < 50) for i in range(200)]
     assert set(range(50)) <= set(range(200)) - set(taste.seat_packs(recs, emb, 40))      # the last build's all stay
-    recs = [_rec(i, pack="A" if i < 100 else "B", level="fine" if 100 <= i < 190 else None) for i in range(200)]
+    recs = [_rec(i, pack="A" if i < 100 else "B", level=2 if 100 <= i < 190 else None) for i in range(200)]
     assert taste.pack_limit(taste.pack_supply(recs), 100) == 90         # B's 2s don't hold A's others back
 
 

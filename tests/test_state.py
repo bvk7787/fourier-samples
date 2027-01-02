@@ -16,12 +16,12 @@ from helpers import empty_library, log_store
 
 SRC = "/x/SampleLibrary/Acme/Kits/Qzv Boom.wav"
 BUILD = {"version": 3, "categories": {"KICKS": {"entries": [{"src": SRC, "family": "deep", "out": "deep/Qzv_Boom.wav"}]}}}
-RATINGS = {"version": 1, "ratings": {SRC: {"verdict": "keep", "category": "KICKS"}}}
+RATINGS = {"version": 1, "ratings": {SRC: {"stars": 4, "category": "KICKS"}}}
 
 
 @pytest.fixture
 def home(tmp_path, monkeypatch):
-    """A home with a previous build, a Keep and a database."""
+    """A home with a previous build, a 4 and a database."""
     monkeypatch.setenv("FOURIER_HOME", str(tmp_path))
     monkeypatch.delenv("FOURIER_NO_STICKY", raising=False)
     monkeypatch.setattr(sticky, "_PREV_FAMS", {})
@@ -57,7 +57,7 @@ def _starts():
 def test_what_can_be_read_is(home):
     assert _starts()
     assert sticky._previous_families("KICKS") == {"deep": {SRC}}
-    assert state.keeps() == {SRC: "KICKS"}
+    assert state.pins() == {SRC: "KICKS"}
 
 
 def test_a_first_build_has_none_of_it(home):
@@ -65,7 +65,7 @@ def test_a_first_build_has_none_of_it(home):
     shutil.rmtree(home / "answers")
     os.remove(answers.mark_path())
     assert _starts()
-    assert sticky._previous_families("KICKS") == {} and state.keeps() == {}
+    assert sticky._previous_families("KICKS") == {} and state.pins() == {}
 
 
 @pytest.mark.acceptance("A8")
@@ -84,7 +84,7 @@ def test_a_previous_build_that_cant_be_read_stops_the_build(home, damage, monkey
 
 @pytest.mark.acceptance("A8")
 @pytest.mark.parametrize("damage", [_cut, lambda p: p.write_text("[]"),
-                                    lambda p: p.write_text(json.dumps({"ratings": {SRC: {"verdict": "keep"}}}))])
+                                    lambda p: p.write_text(json.dumps({"ratings": {SRC: {"stars": 4}}}))])
 def test_ratings_that_cant_be_read_stop_the_build(home, damage):
     damage(home / "answers" / "ratings.json")
     with pytest.raises(state.Unreadable) as e:
@@ -130,7 +130,7 @@ def test_ratings_without_their_log_stop_every_command(home, monkeypatch, left):
     for args in (["build", "--all", "--no-scan", "--out", f"{home}-master"], ["review", "rate", "x", "4"]):
         out = CliRunner().invoke(main, args, terminal_width=300)
         assert out.exit_code and says in " ".join(out.output.split()) and "--restore" in out.output, out.output
-    for does in (state.keeps, lambda: ratings.hold([SRC]), lambda: ratings.say_of(SRC, "right", "KICKS")):
+    for does in (state.pins, lambda: ratings.hold([SRC]), lambda: ratings.say_of(SRC, "right", "KICKS")):
         with pytest.raises(state.Unreadable, match=says):
             does()
     assert not os.path.exists(answers.log_path())
@@ -163,8 +163,8 @@ def test_a_database_locked_part_way_is_said_once_and_named(home, monkeypatch, jo
 
 @pytest.mark.acceptance("A8")
 @pytest.mark.parametrize("read", [
-    lambda: reach._rating_reach(misfiled={SRC: "KICKS"}, drops={}, scopes={}, auto=()),
-    lambda: reach._reaching({SRC: "good"}), lambda: reach._folder_mates({SRC}), sticky._moved_paths,
+    lambda: reach._rating_reach(misfiled={SRC: "KICKS"}, ones={}, scopes={}, auto=()),
+    lambda: reach._reaching({SRC: 3}), lambda: reach._folder_mates({SRC}), sticky._moved_paths,
     lambda: parallel._entry_roots([SRC])])
 def test_a_locked_database_stops_the_build(home, read):
     read()

@@ -487,8 +487,8 @@ def take_name(stem):
 # --- rating reach ---------------------------------------------------------------------------------
 
 class Reach:
-    """What ratings cover beyond their own files. drops: the sources rated Drop; misfiled:
-    {source: category}; drop_cats: {source: the category a Drop was rated in}; scopes:
+    """What ratings cover beyond their own files. ones: {source: the category it was
+    rated in} of the 1s; misfiled: {source: category}; scopes:
     {source: "set"} for a rating given for the whole set (an older answer's `scope`), which widens it to the file's set or described patch (patch_key: "I
     don't want this instrument"). facts: {source: (file hash, seconds)} of the rated files;
     members: {path: set key} of the files in the rated files' folders, read with their roots
@@ -499,39 +499,39 @@ class Reach:
     - A rating covers its file's recording (the same bytes) and every edition of it, and the
       byte copies of those editions under any name (the same recording; an edition of such a
       copy by its own name is not).
-    - A Drop is note-level (never its set's other notes; `refill_of` keeps them from taking the
+    - A 1 is note-level (never its set's other notes; `refill_of` keeps them from taking the
       dropped note's slot); a set-wide one covers the set or patch.
     - A Misfiled covers its multisample set (the set tier) in the rated category; a set-wide one,
       its described patch's takes too. An automatic detection (file_only: a
       stored guess, not a rating) covers its recording and editions only."""
 
-    def __init__(self, drops=(), misfiled=None, facts=None, members=None, drop_cats=None, scopes=None,
+    def __init__(self, ones=None, misfiled=None, facts=None, members=None, scopes=None,
                  file_only=(), copies=None):
-        self.drops, self.misf = set(drops), dict(misfiled or {})
+        self.ones, self.misf = dict(ones or {}), dict(misfiled or {})
         self.file_only = set(file_only)       # Misfiled by an automatic detection: no set tier
         self.facts, self.members = dict(facts or {}), dict(members or {})
         scopes = scopes or {}
         self.hashes: dict = defaultdict(list)
         self.by_ed: dict = defaultdict(list)
-        for src in sorted(self.drops | set(self.misf)):
+        rated = self.ones.keys() | self.misf.keys()
+        for src in sorted(rated):
             h = self.facts.get(src, (None, None))[0]
             if h:
                 self.hashes[h].append(src)
             k = edition_key(src)
             if k[1]:
                 self.by_ed[k].append(src)
-        rated = self.drops | set(self.misf)
         for h, srcs in sorted((copies or {}).items()):
             self.hashes[h] += [s for s in sorted(set(srcs)) if s in rated and s not in self.hashes[h]]
-        self.drop_sets: dict = {}
-        for src, cat in sorted((drop_cats or {}).items()):
+        self.one_sets: dict = {}
+        for src, cat in sorted(self.ones.items()):
             k = self.set_of(src)
-            if k is not None and src in self.drops:
-                self.drop_sets.setdefault((k, cat), src)
+            if k is not None:
+                self.one_sets.setdefault((k, cat), src)
         self.scoped: dict = defaultdict(list)
         self.misf_scoped: dict = defaultdict(set)
         self.misf_sets: dict = defaultdict(set)
-        for src in sorted(self.drops):
+        for src in sorted(self.ones):
             if scopes.get(src) == "set" and patch_key(src) is not None:
                 self.scoped[patch_key(src)].append(src)
         for src, cat in self.misf.items():
@@ -557,9 +557,9 @@ class Reach:
         return out
 
     def dropped(self, path, file_hash=None, dur=None):
-        """The rated Drop that covers this file (its own, its recording's, an edition's, or a
+        """The 1 that covers this file (its own, its recording's, an edition's, or a
         set-wide one of its set or patch), else None."""
-        got = self._same(path, file_hash, dur, self.drops)
+        got = self._same(path, file_hash, dur, self.ones)
         if got:
             return got[0]
         k = patch_key(path) if self.scoped else None
@@ -580,4 +580,4 @@ class Reach:
         """The dropped note of path's multisample set rated in this category, else None: a
         dropped note's slot never refills from its own set."""
         k = self.set_of(path)
-        return None if k is None else self.drop_sets.get((k, category))
+        return None if k is None else self.one_sets.get((k, category))

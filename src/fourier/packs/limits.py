@@ -4,7 +4,7 @@ build's tritone rule), and verify's own code imports nothing else of the build's
 (packs/verify), so the two share these numbers and no logic."""
 from __future__ import annotations
 
-MAX_PER_FAMILY = 120        # files a folder, Keeps included (under the Digitakt II's 128)
+MAX_PER_FAMILY = 120        # files a folder, 4s included (under the Digitakt II's 128)
 FOLDER_MAX = 12             # folders a category, apart from the tempo-ranged loop categories
 PEAK_CEILING_DB = -1.0      # no file peaks over this (dBFS)
 NAME_TEMPO_TOL_MS = 10.0    # a loop is whole beats at its tempo within this, over the whole loop

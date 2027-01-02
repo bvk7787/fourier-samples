@@ -85,12 +85,12 @@ def _run_select(tmp_path, monkeypatch, rows, store_data, category="KICKS"):
 # ---------------------------------------------------------------------------
 def test_auto_misfile_on_sibling_does_not_evict_human_keep(tmp_path, monkeypatch):
     base = "/lib/SampleLibrary/V/Toy Piano/"
-    a = base + "Toy Piano A#3 v1.wav"           # rated Keep in KICKS by the human
+    a = base + "Toy Piano A#3 v1.wav"           # rated 4 in KICKS by the human
     b = base + "Toy Piano D#4 v2.wav"           # its sibling, flagged by the detector only
     rows = [_Row(id=1, path=a, filename=os.path.basename(a), rel_path="V/Toy Piano/x"),
             _Row(id=2, path=b, filename=os.path.basename(b), rel_path="V/Toy Piano/y")]
     got = _run_select(tmp_path, monkeypatch, rows, {
-        "ratings": {a: {"verdict": "keep", "category": "KICKS"}},
+        "ratings": {a: {"stars": 4, "category": "KICKS"}},
         "auto_misfiled": {b: {"category": "KICKS", "other": "PERC", "margin": 0.5}}})
     assert b not in got           # the detector call itself is honored
     assert a in got               # ...but a human Keep always wins over a detector call
@@ -101,25 +101,25 @@ def test_auto_misfile_on_sibling_does_not_evict_human_keep(tmp_path, monkeypatch
 # ---------------------------------------------------------------------------
 def test_pinned_keep_survives_hash_twin_dedup(tmp_path, monkeypatch):
     twin = "/lib/SampleLibrary/V/PackA/Kick Big.wav"
-    kept = "/lib/SampleLibrary/W/PackB/Kick Big Copy.wav"   # the file rated Keep
+    kept = "/lib/SampleLibrary/W/PackB/Kick Big Copy.wav"   # the file rated 4
     rows = [_Row(id=1, path=twin, filename="Kick Big.wav", rel_path="V/PackA/Kick Big.wav",
                  file_hash="h1", duration_s=0.5),
             _Row(id=2, path=kept, filename="Kick Big Copy.wav",
                  rel_path="W/PackB/Kick Big Copy.wav", file_hash="h1", duration_s=0.5)]
     got = _run_select(tmp_path, monkeypatch, rows,
-                      {"ratings": {kept: {"verdict": "keep", "category": "KICKS"}}})
+                      {"ratings": {kept: {"stars": 4, "category": "KICKS"}}})
     assert kept in got
 
 
 def test_drop_excludes_the_file_everywhere_and_only_that_file(tmp_path, monkeypatch):
-    """A Drop keeps the file out of every category (not only out of the measurements);
-    unrated files and Keeps are unaffected."""
+    """A 1 keeps the file out of every category (not only out of the measurements);
+    unrated files and 4s are unaffected."""
     rows = [_Row(id=1, path="/l/P/Kick A.wav", filename="Kick A.wav", rel_path="P/Kick A.wav"),
             _Row(id=2, path="/l/P/Kick B.wav", filename="Kick B.wav", rel_path="P/Kick B.wav"),
             _Row(id=3, path="/l/P/Kick C.wav", filename="Kick C.wav", rel_path="P/Kick C.wav")]
     store = {"ratings": {
-        "/l/P/Kick A.wav": dict(verdict="drop", category="SNARES"),   # dropped while in SNARES
-        "/l/P/Kick C.wav": dict(verdict="keep", category="KICKS")}}
+        "/l/P/Kick A.wav": dict(stars=1, category="SNARES"),   # dropped while in SNARES
+        "/l/P/Kick C.wav": dict(stars=4, category="KICKS")}}
     got = _run_select(tmp_path, monkeypatch, rows, store, category="KICKS")
     assert "/l/P/Kick A.wav" not in got
     assert {"/l/P/Kick B.wav", "/l/P/Kick C.wav"} <= set(got)

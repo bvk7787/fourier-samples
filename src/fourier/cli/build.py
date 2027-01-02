@@ -142,7 +142,7 @@ def _build(ctx, category, out_dir, do_all, rebuild_index,
     _scan_library(b, no_scan)
     _start_build(b)
     answers_in(always=True)
-    _warn_gone_keeps()
+    _warn_gone_pins()
     if do_all:
         # a whole build goes into <out>.next and replaces the master only when every
         # category built and verify passes; the old master is kept as <out>.prev
@@ -677,20 +677,20 @@ def _stage(name: str) -> None:
                       highlight=False)
 
 
-def _warn_gone_keeps() -> None:
-    """Say which Keep ratings point at files that are gone (moved or deleted): the build
+def _warn_gone_pins() -> None:
+    """Say which 4s point at files that are gone (moved or deleted): the build
     can't place them and passes over them, as verify does."""
     try:
-        from ..packs.ratings import missing_keeps
+        from ..packs.ratings import missing_pins
         with session_scope() as s:
-            gone = missing_keeps(s)
+            gone = missing_pins(s)
     except Exception:
         return
     if not gone:
         return
     names = ", ".join(_os_basename(p) for p, _c in gone[:5]) + (", ..." if len(gone) > 5 else "")
-    console.print(f"{len(gone)} Keep rating{'' if len(gone) == 1 else 's'} point{'s' if len(gone) == 1 else ''} "
-                  f"at files that are gone (moved or deleted): {names}. The build passes over them; "
+    console.print(f"{len(gone)} sound{'' if len(gone) == 1 else 's'} you gave a place {'is' if len(gone) == 1 else 'are'} "
+                  f"in files that are gone (moved or deleted): {names}. The build passes over them; "
                   f"`fourier review rate <name> undo` takes a rating back.", style="yellow",
                   markup=False, highlight=False, soft_wrap=True)
 
@@ -1456,7 +1456,7 @@ def _print_scorecard(master_dir):
         sc = scorecard(master_dir)
         prev = save_scorecard(sc)
         t = sc["totals"]
-        if t["rated"] or t["keeps_lost"] or t["misfiled_moved"]:
+        if t["rated"] or t["fours_lost"] or t["misfiled_moved"]:
             for line in format_scorecard(sc, prev):
                 console.print(line, markup=False, highlight=False)
     except Exception as e:

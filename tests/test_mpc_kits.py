@@ -180,7 +180,7 @@ def acoustic(monkeypatch):
 def test_a_programs_files_are_marked_and_the_name_pins_are_as_without_it(tmp_path):
     """The kit-source pins are the ones a pack gets with no program, every pack; a program's
     hit is marked with its program, role and takes, and a take of a hit in the pool with its
-    hit, none of them pinned for it; a Keep stays a Keep."""
+    hit, none of them pinned for it; a 4 stays a 4."""
     pack = _pack(tmp_path, {"Kit.xpm": KIT})
     s = f"{pack}/Samples"
     plain = tmp_path / "SampleLibrary" / "Acme" / "Plain Kit"
@@ -190,7 +190,7 @@ def test_a_programs_files_are_marked_and_the_name_pins_are_as_without_it(tmp_pat
         rec = [dict(path=f"{s}/Qzv Snare Center mf{t}.wav") for t in ("", "1", "2", "3")]
         rec += [dict(path=f"{s}/Qzv Hat Clsd pp.wav")]        # a layer of no hit's dynamic
         rec += [dict(path=f"{plain}/Zorblax Snare Qvert {i}.wav") for i in range(1, 6)]
-        rec[2]["pin"] = True                                  # a Keep
+        rec[2]["pin"] = True                                  # a 4
         return rec
     rec, bare = pool(), pool()
     assert gate._kit_source_pins(rec, "SNARES") == 1
