@@ -905,8 +905,8 @@ def _homed_by_keep_or_override(g: _Gate, r) -> bool:
     rel = r.rel_path or (r.path or "")
     pack = pack_of(r.rel_path, r.path)
     # a name override still can't put a wave outside WAVES (a "gamelan" wavetable
-    # frame); only a Keep overrides that
-    if not _pin and _not_here_as_wave(r, rel, category, g.wave_hashes):
+    # frame); only a Keep or your saying it's filed right there overrides that
+    if not _pin and not g.is_right(r) and _not_here_as_wave(r, rel, category, g.wave_hashes):
         stats["wave_out"] = stats.get("wave_out", 0) + 1
         _out(r, "wave_out")
         return True
@@ -1252,7 +1252,7 @@ def _out_by_clap(g: _Gate, r, rel, pack) -> bool:
         sb = float(v @ g.break_anchor); sa = float(v @ g.anti_anchor)
         if gate is not None:
             gate[r.id] = [round(sb, 4), round(sa, 4)]
-        _af = _after_gate(r, cfg)
+        _af = _after_gate(r, {**cfg, "har_max": None} if g.is_right(r) else cfg)       # (some real drum loops read as tonal)
         heard = sb > sa and sb >= cfg.get("break_min", 0.30)
         if not heard and _agreed_here(g, r):
             if gate is not None:

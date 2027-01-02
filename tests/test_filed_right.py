@@ -121,6 +121,8 @@ KIND = {
     "no drum loop": ("DRUMLOOPS", "Acme/Zorbl/Qzv 1.wav", LOOP | dict(ableton_tags='["Lead"]', harmonicity=0.2), {}, {}, "nondrum_gated"),
     "the pack's home": ("PADS", "Acme/Zorbl/Qzv 1.wav", {}, {}, {"gate.PACK_HOME": {"Acme": "SUB"}}, "pack_homed"),
     "a wave": ("SYNTH", "Acme/Wavetables/Qzv 1.wav", dict(duration_s=0.02), {}, {}, "wave_out"),
+    "a wave named for it": ("ACOUSTIC", "Acme/Wavetables/Kalimba 1.wav", dict(duration_s=0.02), {}, {}, "wave_out"),
+    "too tonal": ("DRUMLOOPS", "Acme/Zorbl/Qzv 1.wav", LOOP | dict(harmonicity=0.9), {"phrases": ["yes"], "anti": ["no"]}, {}, "too_harmonic"),
     "no wave": ("WAVES", "Acme/Zorbl/Qzv 1.wav", dict(duration_s=0.5), {}, {}, None),
     "a tempo in its name": ("SYNTH", "Acme/Zorbl/Qzv 124bpm.wav", dict(duration_s=3.0), {}, {}, "bpm_named"),
     "a loop folder": ("PADS", "Acme/Synth Loops/Qzv 1.wav", dict(duration_s=6.0), {}, {}, "loop_folder"),
