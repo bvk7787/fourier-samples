@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import shutil
 import signal
 import sqlite3
 import sys
@@ -544,7 +545,7 @@ def test_lives_own_tags_neither_stop_it_nor_get_lost(made):
 def test_an_accept_that_stops_leaves_the_last_undo(made, monkeypatch):
     before = _look(made)
     _ok("trial", "accept", "t")
-    T._clone(made / "home-trials/t", made / "home-trials/u")
+    shutil.copytree(made / "home-trials/t", made / "home-trials/u", symlinks=True)
     _put(made / "home-trials/u" / T.MARK, T._mark("u"))
     _put(made / "home-trials/u/base.json", json.dumps({**json.loads((made / "home-trials/u/base.json").read_text()), "files": T._files(made / "home", made / "M"),
                                                        "sha256": {}, "set": [], "overlay_from": None}))
