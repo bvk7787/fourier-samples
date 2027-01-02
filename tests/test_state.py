@@ -83,7 +83,7 @@ def test_a_previous_build_that_cant_be_read_stops_the_build(home, damage, monkey
 
 @pytest.mark.acceptance("A8")
 @pytest.mark.parametrize("damage", [_cut, lambda p: p.write_text("[]"),
-                                    lambda p: p.write_text(json.dumps({"ratings": {SRC: {"stars": 4}}}))])
+                                    lambda p: p.write_text(json.dumps({"made_by": answers.made_by(), "ratings": {SRC: {"stars": 4}}}))])
 def test_ratings_that_cant_be_read_stop_the_build(home, damage):
     damage(home / "answers" / "ratings.json")
     with pytest.raises(state.Unreadable) as e:

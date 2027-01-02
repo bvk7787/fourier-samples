@@ -165,7 +165,7 @@ def test_a_finished_block_counts_as_it_stood(h):
     h.answer("stars-1", {"in": 4, "out": 1, "random": 4})
     answers.add("misfiled", subject(y["path"]), {"category": y["category"]}, list="stars-1")
     got = report("stars")
-    assert (got.answers, got.lead, got.lows, got.stars[2], got.extras) == (24, pytest.approx(-1 / 12), [1, 0], 4, 6)
+    assert (got.answers, got.lead, got.lows, got.wrong, got.stars[2], got.extras) == (24, pytest.approx(-1 / 12), [1, 0], [0, 0], 4, 6)
 
 
 def test_contests_with_names_alike(h):
@@ -203,7 +203,7 @@ def test_another_contest_needs_other_scores_and_your_yes(h):
     assert [r["yes"] for r in models.registry() if r["act"] == "contest"] == ["", "Yes, try the other one"]
 
 
-def test_an_undone_answer_waits_and_a_wrong_kind_counts_as_a_1(h):
+def test_an_undone_answer_waits_and_a_wrong_kind_keeps_its_stars(h):
     h.ready()
     start("stars", "taste/stars.1", CATS)
     draw("stars")
@@ -217,7 +217,8 @@ def test_an_undone_answer_waits_and_a_wrong_kind_counts_as_a_1(h):
     answers.add("rate", on, {"stars": 4, "category": x["category"]}, list="map")       # another list's answer isn't this one's
     assert report("stars").waiting == 1
     answers.add("misfiled", on, {"stars": 4, "category": x["category"]}, list="stars-1")
-    assert report("stars").lead == -3 / 12 and report("stars").lows == [1, 0]
+    got = report("stars")
+    assert got.lead == 0 and got.lows == [0, 0] and got.wrong == [1, 0]
 
 
 def test_no_block_holds_a_rated_sound_or_a_copy_of_one(h, monkeypatch):
@@ -395,8 +396,8 @@ def test_a_contest_that_cant_be_filled_isnt_started(h):
 
 
 # ---- the rule ---------------------------------------------------------------------------------------------------
-def _from(stars, biggest=()):
-    return [(x, k in biggest) for k, x in enumerate(stars)]
+def _from(stars, biggest=(), wrong=()):
+    return [(x, k in biggest, k in wrong) for k, x in enumerate(stars)]
 
 
 def test_the_rule():
@@ -417,6 +418,17 @@ def test_a_win_doesnt_rest_on_one_vendor():
     assert decide(_from([4] * 48, range(48)), _from([3] * 48)) == ""    # nothing but that vendor coming in
 
 
+def test_a_win_doesnt_rest_on_wrong_kinds():
+    """Their stars count, and the lead has to hold without them. One with no stars adds none, and takes its turn all the same."""
+    none, three = float("nan"), _from([3] * 48)
+    mixed = [4] * 24 + [3] * 24
+    assert decide(_from(mixed), three) == "win" and decide(_from(mixed, wrong=range(24)), three) == ""
+    assert decide(_from(mixed, wrong=range(24, 30)), three) == "win"
+    assert decide(three, _from([4] * 4 + [3] * 44, wrong=range(4))) == "lose"                     # (the stars going count as given too)
+    assert decide(_from([none] * 6 + [4] * 42, wrong=range(6)), three) == "win"
+    assert decide(_from([none] * 48, wrong=range(48)), three) == "lose"
+
+
 OUT, IN, EVEN = (.07, .18, .50, .25), (.01, .05, .19, .75), (.25, .25, .25, .25)
 
 
@@ -430,7 +442,7 @@ def _wins(mix, pack, vendor_gain=0.0, n=20_000):
     def side(share, gain):
         luck, big = (np.repeat(x, 3, axis=2).reshape(n, 144) for x in (rng.normal(size=(n, 4, 1, 12)), rng.random((n, 4, 1, 12)) < share))
         worth = pack * luck + np.sqrt(1 - pack ** 2) * rng.normal(size=(n, 144)) + gain * big
-        return np.stack([np.searchsorted(marks, worth), big], axis=2)
+        return np.stack([np.searchsorted(marks, worth), big, np.zeros_like(big)], axis=2)
     return sum(decide(a, b) == "win" for a, b in zip(side(.5, vendor_gain), side(.33, 0))) / n
 
 

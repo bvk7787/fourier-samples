@@ -350,7 +350,7 @@ def test_drop_and_move_ratings(tmp_path, monkeypatch):
     r = _row(p, cats='["Perc Snares"]')
     w = W.explain_row(r, route_one(r, monkeypatch), manifest={"categories": {}}, store_path=store)
     assert W.headline(w) == "Not in the master: you rated it 1."
-    save_store({"version": 1, "ratings": {p: {"misfiled": True, "category": "SNARES", "target": "PERC"}}}, store)
+    save_store({"version": 1, "ratings": {p: {"misfiled": True, "category": "SNARES", "target": "PERC"}}})
     route = route_one(r, monkeypatch)
     assert route[:2] == ("misfiled", None)         # never SNARES, and no other vote: no home
     doc = left_out_doc("PERC", "built", 6, 6, {"total": 6}, {why_log.ADMITTED: {1: ["pin", None]}})

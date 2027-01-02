@@ -245,7 +245,7 @@ pack you haven't rated yet.
 
 **Melodic sounds**: good ones differ from each other, so nothing ranks them by how typical they sound.
 
-- Only the wrong kind goes: by name first, then by Live's tag with the ear's say. SUB takes a sound that
+- Only the wrong kind goes, and never your 4 or a 3 the last build picked: by name first, then by Live's tag with the ear's say. SUB takes a sound that
   neither its name nor its folder calls a bass only at 0.7. A chord over 4 s is a pad and a shorter one
   a stab (`STAB_MAX_S`). FX takes no short hits. PIANO takes real keyboards (piano, electric piano,
   organ, clav), judged a patch at a time: a synth's "Organ 2" is a synth. SYNTH takes no loop: one Live

@@ -101,6 +101,18 @@ def test_a_4_passes_whatever_the_ear_hears_and_a_3_is_measured_like_any():
     assert "b.wav" in names(g) and not {"a.wav", "c.wav"} & {*names(g)}
 
 
+@pytest.mark.acceptance("A32")
+def test_a_3_of_the_last_build_stays_whatever_the_ear_hears():
+    """As a 4 does, in the drums, the tones and the loops' check, and no pick you didn't rate yourself does."""
+    yours, a_copys, unrated = dict(lean=1, heard=True, incumbent=True), dict(lean=1, incumbent=True), dict(incumbent=True)
+    for category, heard, right in (("KICKS", ("drum", "clap", SURE), ("drum", "kick", SURE)), ("PADS", ("drum", "kick", SURE), ("tone", "pad", SURE)),
+                                   ("PIANO", ("drum", "kick", SURE), ("tone", "keys", SURE))):
+        g = gate(category, [("Acme/Qzv/mine.wav", heard, yours), ("Acme/Qzw/copy.wav", heard, a_copys), ("Acme/Qzx/plain.wav", heard, unrated),
+                            ("Acme/Qzy/low.wav", heard, dict(yours, lean=-1)), *[(f"Acme/Qz{i}/Grand Piano {i}.wav", right, {}) for i in range(4)]], budget=1)
+        L.listen(g)
+        assert "mine.wav" in names(g) and not {"copy.wav", "plain.wav", "low.wav"} & {*names(g)}, (category, g.why)
+
+
 def test_rim_shots_are_told_from_snares_by_ear_and_need_enough_for_a_folder():
     files = [(f"Acme/Qzv/SD {i}.wav", ("drum", "rim" if i < 20 else "snare", SURE), {}) for i in range(40)]
     g = gate("SNARES", files)

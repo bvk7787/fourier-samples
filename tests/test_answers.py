@@ -107,7 +107,7 @@ def put(data):
 def test_rate_then_undo_leaves_the_store_as_it_was(h):
     a, b = h.wav("a", 1), h.wav("b", 2)
     h.say("rate", a, {"stars": 3, "category": "HATS", "notes": "crisp"})
-    before, bare = h.store(), lambda s: {k: {p: {f: v for f, v in e.items() if f not in ("n", "back")} for p, e in x.items()} for k, x in s.items() if k != "version"}
+    before, bare = h.store(), lambda s: {k: {p: {f: v for f, v in e.items() if f not in ("n", "back")} for p, e in x.items()} for k, x in s.items() if k not in ("version", "made_by")}
     one = h.say("rate", a, {"stars": 1, "category": "HATS"})
     four = h.say("rate", b, FOUR)
     s = h.store()
@@ -1028,6 +1028,33 @@ def test_a_move_ends_where_you_put_it_back(h):
     assert h.store()["moved_out"][a]["categories"] == ["SNARES"]
     h.say("right", a, {"category": "SNARES"})
     assert h.store()["moved_out"] == {}
+
+
+def test_ratings_another_version_worked_out_are_worked_out_again(h, monkeypatch):
+    """By whatever reads them, and only once. Where they can't be, it stops and says why: they'd say something else than your answers do."""
+    a = h.wav("a", 1)
+    h.say("rate", a, FOUR)
+    h.store()
+    was = json.loads(open(A.store_path()).read())
+    older = json.dumps({**was, "ratings": {}, "made_by": "another"})
+    for text in (older, json.dumps({k: v for k, v in was.items() if k != "made_by"} | {"ratings": {}})):
+        open(A.store_path(), "w").write(text)
+        assert list(R.pinned()) == [a] and json.loads(open(A.store_path()).read()) == was
+    monkeypatch.setattr(A, "work_out", None)
+    assert list(R.pinned()) == [a]
+    monkeypatch.undo()
+
+
+def test_ratings_another_version_worked_out_stop_a_reader_without_the_library(h):
+    h.say("rate", h.wav("a", 1), FOUR)
+    h.store()
+    was = json.loads(open(A.store_path()).read())
+    old = json.dumps({**was, "made_by": "another"})
+    open(A.store_path(), "w").write(old)
+    os.rename(h.lib, str(h.lib) + " away")
+    with pytest.raises(Unreadable, match="the library folder"):
+        R.pinned()
+    assert open(A.store_path()).read() == old
 
 
 def test_damaged_or_missing_ratings_stop_every_reader(h):
