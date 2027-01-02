@@ -85,7 +85,9 @@ fourier trial more-slow-loops --set SLOW_LOOP_SHARE=0.2
 ```
 
 This copies your home and master to `~/.fourier-trials/more-slow-loops`, builds there and prints a report. Your own files
-are only read. On a Mac (APFS) the copies take no space until something in them changes; elsewhere they take as much as the originals.
+are only read, and one cache fills: what the trial reads from your loops, like their onsets, is kept in
+`~/.fourier/cache/loopread.sqlite`, so the next trial or build doesn't read them again.
+On a Mac (APFS) the copies take no space until something in them changes; elsewhere they take as much as the originals.
 
 - `--set NAME=VALUE` tries a library rule in place of your value for it, and can be given more than once.
   `--overlay FILE` tries an edited copy of your overlay. With neither, the trial shows what your next build would do with your new samples and answers.

@@ -607,7 +607,7 @@ Processed files are cached in `~/.fourier/cache/audio` (`audiocache.py`), keyed 
 arguments and the DSP code, and hardlinked into the master; `FOURIER_NO_AUDIO_CACHE=1` turns the
 cache off. What a build reads from a loop's audio (its silence, the tempo its length gives, its onsets) is
 kept beside them in `loopread.sqlite` (`loopread.py`), and read again when the file, that code or a library
-it uses changes.
+it uses changes. A trial uses your `loopread.sqlite` and a copy of the rest.
 
 ### Tuning
 

@@ -1,13 +1,17 @@
 """fourier trial (cli/trial.py): a build tried on a copy of a home, and what its report says."""
 import json
 import os
+import shutil
+import sqlite3
 import subprocess
 import sys
 import tomllib
 from pathlib import Path
 
 import click
+import numpy as np
 import pytest
+import soundfile as sf
 
 from childproc import run_child
 from fourier import homelock
@@ -228,6 +232,166 @@ def test_a_copy_that_fails_says_why_in_one_line(tmp_path, monkeypatch):
     assert T._cant_copy(e.value, at, [home]).startswith("the disk is full") and not (at / "home").exists()
 
 
+KEEP = """
+import sys
+from fourier.packs import loopread as L
+who, n = sys.argv[1], int(sys.argv[2])
+for i in range(n or 10**9):
+    assert L._kept((who, i), lambda: [who, i]) == [who, i]
+    if i == 50:
+        print("up", flush=True)
+        n or sys.stdin.readline()
+"""
+
+
+def _home_env(home, src=ROOT / "src"):
+    return {**{k: v for k, v in os.environ.items() if k != "FOURIER_NO_AUDIO_CACHE"}, "FOURIER_HOME": str(home), "PYTHONPATH": str(src)}
+
+
+def _keeping(home, who, n):
+    """A process that keeps n readings in a home: with 0, it stops at 51 until it's told to go on, and never ends."""
+    return subprocess.Popen([sys.executable, "-c", KEEP, who, str(n)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=_home_env(home))
+
+
+def _rows(home):
+    with sqlite3.connect(home / "cache/loopread.sqlite") as c:
+        assert c.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+        return c.execute("SELECT count(*) FROM kept").fetchone()[0]
+
+
+def _files_in(top):
+    return {str(p.relative_to(top)): (p.stat().st_mode, p.read_bytes()) for p in top.rglob("*") if p.is_file()}
+
+
+@pytest.mark.parametrize("first", ["no cache", "no store"])
+def test_loop_readings_are_kept_in_your_home_by_trials_and_a_build_at_once(tmp_path, first):
+    """Your home has no store yet. The first trial makes it, and what SQLite writes beside it is there too."""
+    home, one, two = tmp_path / "home", tmp_path / "one/home", tmp_path / "two/home"
+    (home / "builds").mkdir(parents=True)
+    if first == "no store":
+        (home / "cache/pitch").mkdir(parents=True)
+    T._copy_home(home, one)
+    T._copy_home(one, two)                              # (a build without one setting starts from a copy of the copy)
+    c = _keeping(one, "first", 0)
+    assert c.stdout and c.stdout.readline() == "up\n"
+    assert {p.name for p in (home / "cache").glob("loop*")} == {"loopread.sqlite", "loopread.sqlite-wal", "loopread.sqlite-shm"}
+    assert [p.name for p in (one / "cache").glob("loop*")] == ["loopread.sqlite"]
+    c.kill()                                            # (and what a killed trial read stays)
+    c.communicate()
+    assert _rows(home) == 51
+    ran = [_keeping(h, who, 300) for h, who in ((home, "build"), (one, "one"), (two, "two"))]
+    for c in ran:
+        c.communicate()
+    assert [c.returncode for c in ran] == [0, 0, 0] and _rows(home) == 951
+
+
+@pytest.mark.parametrize("how", ["deleted", "replaced", "damaged"])
+def test_your_store_changed_under_a_running_trial_gives_no_wrong_reading(tmp_path, how):
+    home, at = tmp_path / "home", tmp_path / "t/home"
+    store = home / "cache/loopread.sqlite"
+    (home / "cache").mkdir(parents=True)
+    T._copy_home(home, at)
+    c = _keeping(at, "trial", 0)
+    assert c.stdin and c.stdout and c.stdout.readline() == "up\n"
+    for p in store.parent.glob("loop*") if how != "damaged" else ():
+        p.unlink()
+    if how == "replaced":
+        assert _keeping(home, "build", 100).wait() == 0
+    elif how == "damaged":
+        store.write_bytes(b"junk" * 5000)
+    c.stdin.write("go\n")                               # (it checks each answer it's given)
+    c.stdin.flush()
+    with pytest.raises(subprocess.TimeoutExpired):
+        c.wait(1)
+    c.kill()
+    c.communicate()
+    for h in (at, home, at):                            # (and later ones read right and end well)
+        later = _keeping(h, "trial", 300)
+        later.communicate()
+        assert later.returncode == 0
+
+
+@pytest.mark.parametrize("how", ["damaged", "read-only"])
+def test_a_store_that_cant_be_used_fails_no_trial(tmp_path, how):
+    home, at = tmp_path / "home", tmp_path / "t/home"
+    cache = home / "cache"
+    cache.mkdir(parents=True)
+    if how == "damaged":
+        (cache / "loopread.sqlite").write_bytes(b"junk" * 5000)
+    T._copy_home(home, at)
+    cache.chmod(0o555 if how == "read-only" else 0o755)
+    try:
+        c = _keeping(at, "trial", 100)
+        c.communicate()
+        assert c.returncode == 0
+    finally:
+        cache.chmod(0o755)
+    _keeping(home, "build", 100).communicate()          # (your next build starts a damaged one again)
+    assert _rows(home) >= 100                           # (root writes in a read-only folder too)
+
+
+ASK = """
+import json, os, sys, types
+from pathlib import Path
+import soundfile as sf
+from fourier.packs import loopread as L
+from fourier.packs.curate import category as C, motion, notes
+wav, out = sys.argv[1], Path(sys.argv[2])
+out.mkdir()
+b = types.SimpleNamespace(cfg={"kind": "oneshot"}, category="KICKS", loudness=True, norm_mode="peak", trim_lead=True, trim_tail=True,
+                          cache_hits=0, dsp_fallback=set())
+print(json.dumps({"loop": L.look(wav, os.stat(wav)), "motion": motion._measured([wav], "motion-PADS", motion.measure, motion._pair)[wav],
+                  "pitch": notes._detect_pitch(wav), "peak": round(float(abs(sf.read(C._export_one(b, wav, out))[0]).max()), 3)}))
+"""
+
+
+def test_a_trial_by_changed_code_changes_nothing_your_next_build_reads(tmp_path):
+    """Loop readings, pitch, motion and exported audio, by code with every one of them changed and no version raised."""
+    src, home = tmp_path / "src", tmp_path / "home"
+    shutil.copytree(ROOT, src, ignore=lambda d, names: [n for n in names if Path(d) == ROOT and n not in ("src", "config") or n == "__pycache__"])
+    for f, was, now in (("loopread.py", "return _ends(y, sr), silent_share_audio(y, sr)", "return (9.0, 9.0), 0.5"),
+                        ("curate/motion.py", "def measure(", "def measure(path):\n    return 50.0, 9.0\n\n\ndef _measure("),
+                        ("curate/notes.py", "def _pitch_write(key, midi) -> None:\n", "def _pitch_write(key, midi) -> None:\n    midi = 64.0\n"),
+                        ("curate/category.py", "        audiocache.store(ck, out)\n",
+                         "        import soundfile as sf\n        y, sr = sf.read(out)\n        sf.write(out, y / 4, sr, subtype='PCM_24')\n        audiocache.store(ck, out)\n")):
+        text = (src / "src/fourier/packs" / f).read_text()
+        assert text.count(was) == 1, f
+        (src / "src/fourier/packs" / f).write_text(text.replace(was, now))
+    t = np.arange(44100) / 44100
+    sf.write(wav := tmp_path / "a.wav", 0.8 * np.sin(2 * np.pi * 220 * t) * np.exp(-t), 44100, subtype="PCM_24")
+    for h in ("home", "alone"):
+        (tmp_path / h / "builds").mkdir(parents=True)
+
+    def ask(home, code=ROOT):
+        r = run_child([sys.executable, "-c", ASK, str(wav), str(home.parent / f"out-{home.name}-{code.name}")], env=_home_env(home, code / "src"))
+        assert r.returncode == 0, r.stderr
+        return json.loads(r.stdout.splitlines()[-1])
+    T._copy_home(home, tmp_path / "t/home")
+    ask(tmp_path / "t/home", src)
+    (tmp_path / "t/out-home-src").rename(tmp_path / "t/first")
+    theirs, right = ask(tmp_path / "t/home", src), ask(tmp_path / "alone")      # (theirs from its own cache by now)
+    assert all(theirs[k] != right[k] for k in right), (theirs, right)
+    assert ask(home) == right
+
+
+def test_emptying_an_unfinished_trial_leaves_your_cache(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    for p in ("loopread.sqlite", "pitch/readings.sqlite", "audio/ab/x.wav"):
+        (home / "cache" / p).parent.mkdir(parents=True, exist_ok=True)
+        (home / "cache" / p).write_text(p)
+    (home / "cache/audio/ab/x.wav").chmod(0o444)
+    before = _files_in(home)
+    monkeypatch.setenv("FOURIER_HOME", str(home))
+    at = T._folder(click.Context(main), "one")
+    for d in ("home", "start/home", "without/home"):
+        T._copy_home(home, at / d)
+        (at / d / "cache/pitch").chmod(0o555)           # (rmtree_own's second way)
+    homelock.release()
+    assert T._folder(click.Context(main), "one") == at and not (at / "home").exists() and not (at / "without").exists()
+    homelock.release()
+    assert _files_in(home) == before
+
+
 def test_a_build_that_differs_in_audio_folder_or_kits_is_another_build():
     a, b = _build(KICKS=["a", "b", "c"]), _build(KICKS=["b", "c", "d"])
     b["categories"]["KICKS"]["entries"][1]["out_md5"] = "other"
@@ -290,7 +454,7 @@ def test_a_trial_reports_what_a_build_would_change_and_changes_nothing(tmp_path)
 
     def look():
         return {p: p.read_bytes() for d in ("home", "master", "library", "publish") for p in (demo / d).rglob("*")
-                if p.is_file() and p.suffix not in (".db-shm", ".db-wal")}
+                if p.is_file() and p.suffix not in (".db-shm", ".db-wal") and not p.name.startswith("loopread.sqlite")}
     before = look()
     out = fourier("trial", "one", "--set", "NEVER_PICK=Single Cycle|Kick", "--set", "PIANO_PACKS=no such pack", "--set", "SLOW_LOOP_SHARE=0.0", code=1)
     assert look() == before and {p: p.read_bytes() for p in marks.glob("answers-*")} == kept and kept

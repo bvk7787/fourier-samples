@@ -4,11 +4,12 @@
       trial.json      the mark of a trial's folder: nothing without it is ever emptied
       base.json       what the trial started from: the settings and the size, time and checksum of each file (_base)
       fourier.toml    your config with the trial's settings and its own [output]; overlay.yaml, a copy of yours
-      home/ master/   clones of yours; the build runs in these
+      home/ master/   clones of yours; the build runs in these. home/cache/loopread.sqlite is a link to your own
       build.log       what that build printed
       report.md       the report, with every change and its reason; changes.tsv has the same rows
 
-Your home, master, library, locks and releases are only read. On APFS the clones take no space until something in them
+Your home, master, library, locks and releases are only read, but for cache/loopread.sqlite: what a trial reads from your loops is
+kept there, so the next trial or build doesn't read them again. On APFS the clones take no space until something in them
 changes; elsewhere they're copies.
 """
 from __future__ import annotations
@@ -23,7 +24,7 @@ import subprocess
 import sys
 import tomllib
 from collections import Counter, defaultdict
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from datetime import datetime
 from pathlib import Path
 from typing import NoReturn
@@ -38,6 +39,7 @@ from ..places import library_rel
 from ._app import config_args, console, main, read_only_config, stop_note
 
 NOT_COPIED = {"fourier.lock", "logs", "run", "staging", "cards", "sets", "models", "cache/render", "accepts", "accept.json"}      # no build reads these
+LOOPS = "loopread.sqlite"           # (packs/loopread.py; with its -wal and -shm)
 # what an accept would replace, or a build starts from. (Not the answer log: it's only ever added to, so you may rate meanwhile)
 STATE = {"library.db", "library.db-wal", "clap_index.npz", "builds", "why"}
 WORDS = ("accept", "undo", "finish")       # (finish: what a command runs when it finds an accept cut off)
@@ -123,7 +125,8 @@ def trial(ctx, words, sets, overlay, share, jobs, no_scan):
             continue
         _say(f"Building it again without {what} ({n} of {len(without)})...")
         other = at / "without"
-        _clone(at / "start", other)
+        _copy_home(at / "start/home", other / "home")
+        _clone(at / "start/master", other / "master")
         _write_config(other, new, overlay_now)
         write_resolved(other / "resolved.json", values)
         if tail := _failed(other, build, FOURIER_RESOLVED_CONFIG=str(other / "resolved.json")):
@@ -321,10 +324,17 @@ def _copy_home(src: Path, dst: Path) -> None:
         if p.name == "cache":
             (dst / "cache").mkdir()
             for c in sorted(p.iterdir()):
-                if f"cache/{c.name}" not in NOT_COPIED:
+                if f"cache/{c.name}" not in NOT_COPIED and not c.name.startswith(LOOPS):
                     _clone(c, dst / "cache" / c.name)
         elif p.name not in NOT_COPIED:
             _clone(p, dst / p.name)
+    # Your own store of loop readings, there or not yet: SQLite follows the link, and a killed trial's readings stay. It alone is
+    # shared, because only its keys hold all the code that reads: another cache would give a changed code's answers to your next build
+    store = Path(os.path.realpath(src / "cache" / LOOPS))
+    with suppress(OSError):
+        store.parent.mkdir(exist_ok=True)
+    (dst / "cache").mkdir(exist_ok=True)
+    (dst / "cache" / LOOPS).symlink_to(store)
 
 
 # ---- the settings --------------------------------------------------------------------------------------------------
