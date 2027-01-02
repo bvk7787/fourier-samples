@@ -103,13 +103,18 @@ def _filled(b) -> int:
     return was.get("filled", min(budget, was.get("source_samples", budget)))
 
 
-def _lost_later(b, new) -> list:
+def _elsewhere(b) -> tuple:
+    """(paths, their vectors) of the last build's picks in the other categories."""
+    old = _copy_vectors({p for c in CATEGORIES if c != b.category for p in _previous_picks(c)})
+    return list(old), np.array([v for _id, v in old.values()], dtype="float32")
+
+
+def _lost_later(b, new, elsewhere=None) -> list:
     """The new files a later step would leave out, with nothing in their place: near-silent once exported, or the
     recording of another category's pick (copies._cross_copies)."""
     import soundfile as sf
     how, (lead, tail) = _export_policy(b.cfg["kind"])
-    old = _copy_vectors({p for c in CATEGORIES if c != b.category for p in _previous_picks(c)})
-    paths, V = list(old), np.array([v for _id, v in old.values()], dtype="float32")
+    paths, V = elsewhere or _elsewhere(b)
 
     def lost(r):
         near = np.flatnonzero(V @ b.emb_n[r["row"]] >= CROSS_COPY_COS) if paths else ()

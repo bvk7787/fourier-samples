@@ -32,6 +32,7 @@ import click
 
 from .. import demo, places
 from ..guards import REVIEW_DIR
+from ..packs.limits import ROUND_MOST
 from ..paths import fourier_home
 from ..places import library_rel
 from ._app import config_args, console, main, read_only_config, stop_note
@@ -46,17 +47,19 @@ MADE = {MARK, "fourier.lock", "home", "master", "master.next", "master.prev", "r
         "report.md.tmp", MARK + ".tmp", ".DS_Store", demo.MARKER}
 # the variables that would lead a trial's build back to your own places
 YOURS = ("FOURIER_HOME", "FOURIER_CONFIG", "FOURIER_RESOLVED_CONFIG", "FOURIER_CURATED_DIR", "FOURIER_LOCK_DIR",
-         "FOURIER_RENDER_CACHE", "FOURIER_STAGING_DIR")
+         "FOURIER_RENDER_CACHE", "FOURIER_STAGING_DIR", "FOURIER_ROUND")
 
 
 @main.command("trial", short_help="Try a build on a copy of your home, and see what it would change.")
 @click.argument("words", nargs=-1, required=True, metavar="NAME | accept NAME | undo")
 @click.option("--set", "sets", multiple=True, metavar="NAME=VALUE", help="A library rule to try, in place of your value for it (repeatable)")
 @click.option("--overlay", type=click.Path(exists=True, dir_okay=False), help="An edited copy of your overlay to try")
+@click.option("--round", "share", is_flag=False, flag_value=4, type=click.IntRange(1, ROUND_MOST), metavar="[PERCENT]",
+              help=f"An improvement round: swap up to this much of each category for better sounds (4, or up to {ROUND_MOST})")
 @click.option("--jobs", "-j", default=1, show_default=True, help="As for `fourier build`")
 @click.option("--no-scan", is_flag=True, help="As for `fourier build`: from the database as it is")
 @click.pass_context
-def trial(ctx, words, sets, overlay, jobs, no_scan):
+def trial(ctx, words, sets, overlay, share, jobs, no_scan):
     """Build in a copy of your home and compare the result with your master and your last release: every change with its
     reason, likes that were lost, answers that weren't used, and settings that did nothing. To know that, each
     setting you change costs one more build, without it. Nothing of yours changes. Exits 1 when a like was lost.
@@ -64,6 +67,7 @@ def trial(ctx, words, sets, overlay, jobs, no_scan):
     \b
       fourier trial more-slow-loops --set SLOW_LOOP_SHARE=0.2
       fourier trial new-rules --overlay ~/edited-library.yaml
+      fourier trial january --round
       fourier trial accept more-slow-loops
       fourier trial undo
 
@@ -72,11 +76,13 @@ def trial(ctx, words, sets, overlay, jobs, no_scan):
     """
     from . import accept
     if words[0] in WORDS:
-        if len(words) != 1 + (words[0] == "accept") or sets or overlay:
+        if len(words) != 1 + (words[0] == "accept") or sets or overlay or share:
             raise click.UsageError("`accept NAME`, `undo` or `finish`, with no settings")
         return getattr(accept, words[0])(ctx, *words[1:])
     if len(words) > 1:
         raise click.UsageError("one name, without spaces")
+    if share and (sets or overlay):
+        raise click.UsageError("a round goes by itself, so you can tell what changed a sound. Try settings in a trial of their own")
     name = words[0]
     from ..settings import write_resolved
     read_only_config(ctx)
@@ -107,8 +113,11 @@ def trial(ctx, words, sets, overlay, jobs, no_scan):
         _clone(at / "master", at / "start/master")
     build = ["build", "--all", "--verbose", "-j", str(jobs), *(["--no-scan"] if no_scan else [])]
     _say(f"Building it, which takes as long as any build. It's writing {at / 'build.log'}")
-    if tail := _failed(at, build):
+    if tail := _failed(at, build, **({"FOURIER_ROUND": str(share)} if share else {})):
         _stop(f"its build failed, and nothing of yours changed. {at / 'build.log'} ends:\n{tail}")
+    if share and (over := _past_most(_manifest(at / "before.json"), _manifest(at / "master"))):
+        _stop(f"more than {ROUND_MOST}% of {over} would change, the most a round may with your answers counted in, so there's nothing to "
+              "accept. Nothing of yours changed. Run `fourier build` to take your answers in first, then ask for the round again")
     effects = dict.fromkeys(without, "did nothing: your settings come out the same without it.")
     for n, (what, values) in enumerate(without.items(), 1):
         if values is None:
@@ -128,7 +137,7 @@ def trial(ctx, words, sets, overlay, jobs, no_scan):
         shutil.rmtree(other)
     shutil.rmtree(at / "start", ignore_errors=True)
     with _in_home(at):
-        short, whole, lost = _report(name, at, base, effects)
+        short, whole, lost = _report(f"{name}, an improvement round of up to {share}%" if share else name, at, base, effects)
     _save(at / "report.md", whole)
     stop_note(None)
     _say("\n" + short + f"\nEvery change with its reason: {at / 'report.md'}")
@@ -433,6 +442,12 @@ def _apart(a, b) -> dict:
     x, y = ({(c, e["src"]): (e["out"], e.get("out_md5")) for c, m in _with_kits(d)["categories"].items() for e in m["entries"]} for d in (a, b))
     return {k: "in" if k not in x else "out" if k not in y else "folder" if x[k][0] != y[k][0] else "audio"
             for k in sorted(x.keys() | y.keys()) if x.get(k) != y.get(k)}
+
+
+def _past_most(old, new) -> str:
+    """The categories a round changed more of than it may (ROUND_MOST)."""
+    gone = Counter(c for (c, src), way in _apart(old, new).items() if way == "out" and os.path.isabs(src))
+    return ", ".join(f"{c} ({n} of {len(old['categories'][c]['entries'])})" for c, n in gone.items() if 100 * n > ROUND_MOST * len(old["categories"][c]["entries"]))
 
 
 def _sounds(apart, new, old) -> str:

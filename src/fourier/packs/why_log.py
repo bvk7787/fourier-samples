@@ -77,6 +77,7 @@ FILTER_WORDS = {
     "never_pick": "on your list of files not to pick (NEVER_PICK)",
     "sounds_like": "sound like something other than {cat}",
     "shakers_full": "shakers and tambourines past their share",
+    "round": "gave their places to better sounds in an improvement round",
     "slow_share": "gave their places to slow loops when you raised SLOW_LOOP_SHARE",
     "one_drum": "almost the same hit as one {cat} took first, from the same machine or pack",
     "less_sure": "less surely {cat} than the ones taken first",
@@ -414,6 +415,8 @@ def describe(reason: str, detail, doc: dict, name_of=lambda sid: str(sid), place
                        else ("another category", "another note", None))
         return (f"retuned to C it would play {c or 'a C'}, which its set already plays in {kc} as {kept} "
                 f"(one note per C across categories)")
+    if reason == "round":
+        return f"{name_of(detail[1])} took its place in an improvement round: {detail[0]}"
     if reason == "never_pick":
         return "it's on your library's own list of files not to pick (NEVER_PICK)"
     if reason == "never_here":

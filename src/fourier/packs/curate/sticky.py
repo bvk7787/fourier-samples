@@ -14,6 +14,7 @@ from collections import defaultdict
 from sqlalchemy import select, text
 
 from ...db.models import Sample
+from ...paths import fourier_home
 from ..curate_config import STEM_MAX
 from ...devices.exporter import canonical_stem
 from .. import manifests, state
@@ -43,6 +44,15 @@ def _swept(category) -> frozenset:
     if wrong := ["".join(x) for x in asked if x[0].upper() not in CATEGORIES or x[2] not in SHARES]:
         raise ValueError(f"FOURIER_SWEEP: no such category and rule: {', '.join(wrong)}")
     return frozenset(rule for cat, _, rule in asked if cat.upper() == category)
+
+
+def _round_share() -> int:
+    """The percent of each category this build may swap (FOURIER_ROUND), or 0. Only a trial's build may: you see its swaps
+    before anything of yours changes."""
+    share = int(os.environ.get("FOURIER_ROUND") or 0)
+    if share and not fourier_home().with_name("trial.json").exists():
+        raise ValueError("FOURIER_ROUND is for a trial's build: `fourier trial NAME --round` asks for an improvement round")
+    return share
 
 
 def _liked() -> set:

@@ -336,6 +336,22 @@ until you ask for a change:
 - A raised `SLOW_LOOP_SHARE`. The build swaps in as many slow loops as it takes, once, and the ones that left say so
   in `fourier why` and `fourier diff --record`.
 
+**An improvement round** (`rounds.py`, `fourier trial NAME --round`) is the way in for a better sound nobody asked for. Once the
+picks are made, it measures how near each sound the category is for is to its nearest pick (CLAP; a library folder counts as
+40 sounds at most). Those sounds are its candidates, the ones the vendor cap left out too, and for a drum every hit the ear
+gives it. The candidate that brings them nearest comes in, and out goes the pick of its band that is missed
+least, as long as its folder keeps its minimum and, for a loop, holds the newcomer's tempo. Then it measures again.
+
+- It stops when the best swap left adds less than half of what the category's middle pick adds (`LINE`). In ten simulated
+  rounds with new packs, that line saved a fifth of the swaps and covered as much as taking every gain, and far fewer swaps undid an earlier
+  round's.
+- A 2 counts for nothing, so it is the first to go. A 4, a 3, a hold and a program kit's hit never go, and a 2 or a 1 never comes in.
+- In `DRUMLOOPS` both sides count by their chance of a 3 or 4, and a loop never takes the place of a likelier one.
+- At most the share asked for changes, and at most 10% with what your answers changed (`limits.ROUND_MOST`). `fourier trial`
+  refuses a build past that.
+- A candidate a later step would drop (a copy, a note its set already plays, near-silent) is passed over. Every other rule has already
+  had its say: only what this build could pick comes in, and a vendor at its share only swaps its own files.
+
 **A pick you rated 4 or 3, or agreed to keep, never leaves to make room** (`notes._held`). It stays beside a new Keep that is
 its near copy, plays its C or fills its set, and in a category where you like every pick, a new Keep adds a file. Nothing
 new in one category takes a pick out of another, with one exception: where a new Keep would play exactly what it does. A
@@ -734,7 +750,7 @@ A sound stays from build to build unless changing it has a clear benefit. `fouri
 | Filed right | it moved to, or away for, the category you said is right, with the date |
 | Decided | your own list, `--decisions`: a date, what (`in`, `out`, `rename`, `larger`, `smaller`), a category, a path or folder, and why, tab-separated |
 | Fills a gap | farther from every pick of the old build than 95% of them are from each other (`GAP_SHARE`) |
-| Better match | 0.3 more likely to be liked (`BETTER_MARGIN`), in a category whose score is proven (`SCORED`, the drum loops) and when both builds recorded it |
+| Improvement round | how many sounds the newcomer is the nearest pick to, against the one that left, and for a drum loop each one's chance |
 
 A sound that comes in for one of these takes the place of one that left for one, or of the pick most like it. What is
 left over is a side effect: it is listed under "Put back" with what came in instead. A folder's name goes

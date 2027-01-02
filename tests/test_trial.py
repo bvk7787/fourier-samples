@@ -310,3 +310,51 @@ def test_a_trial_reports_what_a_build_would_change_and_changes_nothing(tmp_path)
     assert T.changed_since(base) == [] and base["sha256"][str(demo / "home/library.db")] == T._sha(demo / "home/library.db")
     assert {p.name for p in at.iterdir()} <= T.MADE
     assert not (at / "without").exists() and not (at / "start").exists()
+
+
+def _alike(home, two):
+    """Makes two sounds of a home's CLAP index sound nearly the same: the demo's are all about as far apart, so no swap would be worth it."""
+    import sqlite3
+
+    import numpy as np
+    with sqlite3.connect(home / "library.db") as db:
+        a, b = (db.execute("SELECT id FROM samples WHERE path LIKE ?", ("%" + p,)).fetchone()[0] for p in two)
+    with np.load(home / "clap_index.npz") as f:
+        index = dict(f)
+    emb, row = index["embeddings"], {int(i): r for r, i in enumerate(index["ids"])}
+    emb[row[b]] = 0.9 * emb[row[a]] + 0.1 * emb[row[b]]
+    for p in home.glob("clap_index.*"):
+        p.unlink()
+    np.savez(home / "clap_index.npz", **index)
+
+
+@pytest.mark.acceptance("A44")
+@pytest.mark.slow
+def test_a_round_is_a_trial_that_changes_nothing_of_yours(tmp_path):
+    demo = tmp_path / "demo"
+    env = {**{k: v for k, v in os.environ.items() if not k.startswith("FOURIER_") or k == "FOURIER_RUNS_DIR"}, "PYTHONPATH": str(ROOT / "src"), "COLUMNS": "200"}
+
+    def fourier(*args, code=0, **more):
+        r = run_child([sys.executable, "-m", "fourier", *args], env={**env, **more}, cwd=tmp_path)
+        assert r.returncode == code, r.stdout + r.stderr
+        return r.stdout + r.stderr
+    fourier("demo", "--dir", str(demo))
+    env.update(FOURIER_HOME=str(demo / "home"), FOURIER_CONFIG=str(demo / "demo.toml"))
+    (demo / "demo.toml").write_text((demo / "demo.toml").read_text().replace("DRUMLOOPS = 24", "DRUMLOOPS = 11"))
+    fourier("build", "--all", "--no-scan", FOURIER_NO_STICKY="1")
+    before = (demo / "master/manifest.json").read_bytes()
+    assert "goes by itself" in fourier("trial", "r", "--round", "--set", "SLOW_LOOP_SHARE=0.2", code=2)
+    assert "11 is not in the range" in fourier("trial", "r", "--round", "11", code=2)
+    _alike(demo / "home", [e["src"] for e in json.loads(before)["categories"]["DRUMLOOPS"]["entries"]][:2])
+    out = fourier("trial", "r", "--round", "10", "--no-scan")
+    assert "# Trial r, an improvement round of up to 10%" in out and "In: 1 improvement round.\nOut: 1 improvement round." in out
+    assert (demo / "master/manifest.json").read_bytes() == before
+    with (demo / "home-trials/r/changes.tsv").open() as f:
+        rows = list(T.csv.DictReader(f, delimiter="\t"))
+    assert {r["change"] for r in rows} == {"in", "out"} and all("the nearest pick to" in r["evidence"] and r["other"] for r in rows)
+
+
+def test_a_round_that_changes_too_much_is_refused():
+    old = _build(HATS=[f"h{i}" for i in range(50)], KICKS=[f"k{i}" for i in range(50)])
+    new = _build(HATS=[f"h{i}" for i in range(6, 56)], KICKS=[f"k{i}" for i in range(5, 55)])
+    assert T._past_most(old, new) == "HATS (6 of 50)" and T._past_most(old, old) == ""

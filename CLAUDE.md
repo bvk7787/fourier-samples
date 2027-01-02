@@ -188,6 +188,7 @@ from frozen copies and compares it exactly. The suite never reads the machine it
 fourier doctor                           # what a build needs, and what's ready
 fourier build [--dry-run | --resume]     # scan, analyze, build into <master>.next, verify, swap
 fourier trial <name> [--set NAME=VALUE]  # the same build on a copy of the home, and what it would change
+fourier trial <name> --round             # ...with an improvement round: up to 4% of each category swapped for better sounds
 fourier why "<name>"                     # where a sample landed, or why it was left out
 fourier review rate "<name>" 4|3|2|1|misfiled [--to CATEGORY]
 fourier publish --notes "..."            # releases/vN

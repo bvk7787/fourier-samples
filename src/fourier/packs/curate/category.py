@@ -69,6 +69,7 @@ from .taste import pack_limit, pack_supply, rated_records, read_ratings, seat_pa
 from .sticky import (
     _choose_outname, _naming_order, _previous_families, _previous_levels, _previous_outnames, _previous_picks,
     _previous_sources, _spelled_right, _why_prev)
+from .rounds import improve
 from .settle import old_folders, put_back
 from .gate import WAVES_CATEGORY, _select_records
 
@@ -322,6 +323,7 @@ class _Category:
     over_pack: Any = frozenset()        # ids a pack over its limit can't give (_share_room)
     shares: Any = None          # {(band, tempo range): files}, when room follows your ratings
     slow: Any = ()              # ...and the ranges SLOW_LOOP_SHARE keeps room for
+    spare: Any = ()             # what the vendor cap left out, for an improvement round (rounds.py)
     riders: Any = None          # MPC program kit files the pool left out (_seat_kit_files)
     # set by _cluster_families
     P: Any = None               # the pool's PCA coordinates (from CLAP)
@@ -495,7 +497,8 @@ def _select_pool(b: _Category) -> None:
                                      ear=b.ear, places=None if b.f is not None else b.budget)
     # a program kit's files the pool left out wait until its picks are made (_seat_kit_files)
     b.riders = [d for d in rec if d.get("rider")]
-    rec = [d for d in rec if not d.get("rider")] if b.riders else rec
+    b.spare = [d for d in rec if d.get("spare")]
+    rec = [d for d in rec if not d.get("rider") and not d.get("spare")] if b.riders or b.spare else rec
     b.rec, b.fm, b.stats = rec, fm, stats
     n = b.n = len(rec)
     # each CLAP-gated candidate's scores, for `fourier why` (a gated category only)
@@ -960,6 +963,7 @@ def _pick_files(b: _Category) -> None:
         _settle_keepers(_why, _note_ids, rec, {rec[i]["id"] for c in clusters for i in c["_pick"]}, stats)
     b.n_cloud, b.note_ids = _n_cloud, _note_ids
     put_back(b)
+    improve(b)
     if b.prev_srcs:
         _kept = sum(1 for c in clusters for i in c["_pick"] if rec[i]["incumbent"])
         _avail = sum(1 for r in rec if r["incumbent"])

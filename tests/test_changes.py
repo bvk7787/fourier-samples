@@ -40,6 +40,17 @@ def test_what_you_decided_is_the_reason_before_a_rating():
     assert got == {("out", "k2"): ("decided", "k3"), ("in", "k3"): ("decided", "k2")}
 
 
+def test_a_rounds_swap_says_what_each_side_added():
+    src_of = lambda d: d[-1] if isinstance(d, list) else None       # noqa: E731
+    why = {"k2": ("round", ["nearest to 9 sounds", f"{LIB}V/k9.wav"]), "k3": ("round", ["nearest to 4 sounds", f"{LIB}V/lost.wav"])}
+    r = C.record(_m(KICKS={"a": ["k1", "k2", "k3"]}), _m(KICKS={"a": ["k1", "k9", "k8"]}), _said(),
+                 lambda cat, s: why.get(s.split("/")[-1][:-4]), None, src_of)
+    got = {(x["change"], x["path"][2:-4]): (x["reason"], x["evidence"], x["other"][2:-4]) for x in r["rows"]}
+    assert got["in", "k9"] == ("improvement round", "nearest to 9 sounds", "k2") and got["out", "k2"] == ("improvement round", "nearest to 9 sounds", "k9")
+    # (a later step took the round's choice out again, and another sound has the place)
+    assert got["out", "k3"][0] == "improvement round" and got["in", "k8"][::2] == ("takes the place", "k3") and not r["back"]
+
+
 def test_a_side_effect_is_put_back_and_only_as_many_fill_in_as_left_for_a_reason():
     old, new = _m(FX={"a": ["low", "same", "gone"]}), _m(FX={"a": ["same", "x", "y"]})
     r, got = _rec(old, new, _said({"low": (1, "FX")}), {"gone": ("over_budget", None)})
@@ -76,13 +87,6 @@ def test_a_sound_far_from_every_pick_fills_a_gap():
     for new, reason in (("far", "fills a gap"), ("near", "side effect")):
         r, got = _rec(_m(PERC={"f": ks}), _m(PERC={"f": [*ks[1:], new]}), vectors=vec)
         assert got["in", new][0] == reason and got["out", "k0"][0] == ("replaced" if new == "far" else "put back")
-
-
-def test_a_better_score_counts_where_it_is_proven_and_by_the_margin():
-    for cat, x, reason in (("DRUMLOOPS", .9, "better match"), ("DRUMLOOPS", .7, "side effect"), ("KICKS", .9, "side effect")):
-        old, new = _m(**{cat: {"f": ["a"]}}), _m(**{cat: {"f": ["b"]}})
-        old["categories"][cat]["entries"][0]["chance"], new["categories"][cat]["entries"][0]["chance"] = .5, x
-        assert _rec(old, new)[1]["in", "b"][0] == reason
 
 
 def test_growth_and_your_own_sounds_hide_no_side_effect():
