@@ -22,7 +22,7 @@ def test_settable_is_what_the_modules_wrap():
     wrapped = set()
     for m in settings.TUNABLE_MODULES:
         src = (ROOT / "src" / "fourier" / "packs" / f"{m}.py").read_text()
-        wrapped |= {f"{m}.{n}" for n in re.findall(r'_setting\("([A-Z0-9_]+)"', src)}
+        wrapped |= {f"{m}.{n}" for n in re.findall(r'(?:_setting|for_module\("packtable"\))\("([A-Z0-9_]+)"', src)}
         importlib.import_module(f"fourier.packs.{m}")
     assert wrapped == set(SETTABLE)
     with pytest.raises(KeyError, match="SETTABLE"):
@@ -66,9 +66,8 @@ settings.load_all_and_check()
 print(json.dumps(dict(
     slow_share=[cc.SLOW_LOOP_SHARE, type(cc.SLOW_LOOP_SHARE).__name__],
     machines=list(next(reversed(cc.DRUM_MACHINES))),
-    pattern_default=gate._cap_instrument_packs.__defaults__[0].pattern,
-    acoustic=sets.KIT_ACOUSTIC_PACKS.pattern, stem_max=sticky.STEM_MAX,
-    perc_source=[cc.PERC_SOURCE_RE.pattern, bool(cc.PERC_SOURCE_RE.flags & re.I)],
+    acoustic=sets.acoustic_kit("Zorbl/Qzv"), styles=list(cc.LOOP_STYLES), stem_max=sticky.STEM_MAX,
+    classic=[cc.CLASSIC_BREAK_RE.pattern, bool(cc.CLASSIC_BREAK_RE.flags & re.I)],
     fp=audiocache.dsp_fingerprint(), th=settings.tunables_hash(),
     meta=category._build_meta()["overrides"],
 )))
@@ -91,24 +90,22 @@ def test_overrides_reach_derived_values_defaults_and_other_modules(tmp_path):
     r = _probe(tmp_path, {
         "curate_config.SLOW_LOOP_SHARE": 1,                    # an int for a float default
         "curate_config.DRUM_MACHINES_EXTRA": [("zorbl", "zorbl ?drum")],
-        "curate_config.INSTRUMENT_PACKS": re.compile("qzv strings", re.IGNORECASE),
-        "sets.KIT_ACOUSTIC_PACKS": re.compile("zorbl", re.IGNORECASE),
+        "packtable.PACKS": [{"folder": "Zorbl", "is": "acoustic kit", "style": "garage"}],
         "curate_config.STEM_MAX": 30,
-        "curate_config.PERC_SOURCE_RE": re.compile("/perc-only/", re.IGNORECASE),
+        "curate_config.CLASSIC_BREAK_RE": re.compile("zorbl break", re.IGNORECASE),
     })
     assert r.returncode == 0, r.stderr
     got = json.loads(r.stdout)
     assert got["slow_share"] == [1.0, "float"]                   # coerced
     assert got["machines"] == ["zorbl", "zorbl ?drum"]           # derived from the override
-    assert got["pattern_default"] == "qzv strings"               # default argument bound at def time
-    assert got["acoustic"] == "zorbl" and got["stem_max"] == 30
-    assert got["perc_source"] == ["/perc-only/", True]
+    assert got["styles"] == ["garage"] and got["acoustic"] is True and got["stem_max"] == 30
+    assert got["classic"] == ["zorbl break", True]
     assert got["fp"] == base["fp"]                               # no setting changes processed audio
 
 
 @pytest.mark.parametrize("values, message", [
     ({"curate_config.SLOW_LOOP_SHARE": "loud"}, "expected a float"),
-    ({"curate_config.PERC_SOURCE_RE": "perc"}, "expected a Pattern"),
+    ({"curate_config.CLASSIC_BREAK_RE": "perc"}, "expected a Pattern"),
     ({"curate_config.SLOW_LOOP_SHAREE": 3.0}, "not settings"),
     ({"curate_config.LOOP_LIMIT_DB": 3.0}, "not settings"),                  # a constant
     ({"curate_config.ABLETON_TAGS_BY_CATEGORY": {}}, "not settings"),        # derived
@@ -156,18 +153,18 @@ def _explain(*args, cwd=None, config="none"):
 def test_config_explain_says_what_a_library_rule_does(tmp_path):
     """A library rule's line from its definition; --detail adds its whole default, its value
     now and where that's set, each printed as it is (a regex's [a-z] isn't Rich markup)."""
-    raw = _explain("PIANO_PACKS")
+    raw = _explain("WAVE_PATH_WORDS")
     out = " ".join(raw.split())
-    assert "PIANO_PACKS a library rule " + settings.about("curate_config.PIANO_PACKS") in out, out
-    assert "  default  " not in raw and "PIANO_PACKS --detail" in out
+    assert "WAVE_PATH_WORDS a library rule " + settings.about("curate_config.WAVE_PATH_WORDS") in out, out
+    assert "  default  " not in raw and "WAVE_PATH_WORDS --detail" in out
     out = _explain("CLASSIC_BREAK_RE", "--detail")
     assert "default  (?<![a-z])amen(?![a-z])|classic ?breaks?" in out, out
     assert "now      the default (no file of yours sets it)" in out
     cfg = tmp_path / "fourier.toml"
-    cfg.write_text('[advanced]\nPIANO_PACKS = "^Acme [A-Z]ianos$"\n')
-    out = _explain("PIANO_PACKS", "--detail", config=cfg)
-    assert "default  (?!)  (matches nothing)" in out, out
-    assert "now      ^Acme [A-Z]ianos$  (set by your fourier.toml)" in out, out
+    cfg.write_text('[advanced]\nWAVE_PATH_WORDS = ["Acme [A-Z]ianos"]\n')
+    out = _explain("WAVE_PATH_WORDS", "--detail", config=cfg)
+    assert "default  []" in out, out
+    assert "now      [Acme [A-Z]ianos]  (set by your fourier.toml)" in out, out
 
 
 def test_config_explain_categories_is_the_folders(tmp_path):

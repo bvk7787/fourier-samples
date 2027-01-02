@@ -72,7 +72,7 @@ def test_a_three_leaves_a_detected_misfile_alone(env):  # noqa: F811
 # --- what they do ----------------------------------------------------------------------------------
 
 def _recs(n, good=(), fine=(), prev=()):
-    return [dict(id=i, row=i, path=f"/l/Kit {i:03d}.wav", clip=0, sup=1, qual=1.0, fav=0, tune=float(i % 12 + 40),
+    return [dict(id=i, row=i, path=f"/l/Kit {i:03d}.wav", clip=0, sup=1, qual=1.0, tune=float(i % 12 + 40),
                  vendor="ABC"[(i >= 40) + (i >= 50)], pack="Orch", incumbent=i in prev,
                  lean=1 if i in good else -1 if i in fine else None, low=i in fine) for i in range(n)]
 

@@ -1,7 +1,6 @@
 """What an added category can do beyond its labels: claim files by path, tag and length, cut long ones to
 their steadiest part, and take one file a patch. Every pack and file here is invented."""
 import json
-import re
 import sys
 from types import SimpleNamespace
 
@@ -18,6 +17,7 @@ from fourier.packs.curate_config import CATEGORIES
 from .test_curate import _row
 from .test_why import _row as why_row
 from .test_why import route_one
+from helpers import packs
 
 HUMS = dict(kind="oneshot", labels=None, phrases=["a steady hum"], noise=r"(?!x)x", dims=[("br", ("dark", "bright"))],
             cut_to=30.0, patch_key=60, claims=dict(match=r"(?<![a-z])hum|\[[^]]*Pad", unless=r"loop", min_s=20, max_s=500))
@@ -41,7 +41,7 @@ def test_a_category_claims_by_path_tags_and_length(hums, monkeypatch):
     assert route_one(_hum(folder="Acme/Impulse Responses"), monkeypatch)[1] is None
     # an instrument pack's file goes to who claims it, a phrase and a file rated Misfiled there don't
     with monkeypatch.context() as m:
-        m.setattr(homes, "INST_ROUTED_PACKS", re.compile("."))
+        packs(m, {"folder": "Acme", "is": "piano"})
         assert route_one(_hum(), monkeypatch)[1] == "HUMS" and route_one(_hum(dur=12.0), monkeypatch)[1] is None
     monkeypatch.setattr(homes, "_is_phrase", lambda r: True)
     assert route_one(_hum(), monkeypatch)[1] == "PHRASES"
@@ -51,9 +51,9 @@ def test_a_category_claims_by_path_tags_and_length(hums, monkeypatch):
 
 
 def test_a_packs_home_beats_a_claim(hums, monkeypatch):
-    monkeypatch.setitem(homes.PACK_HOME, "Acme", "PIANO")
+    packs(monkeypatch, {"folder": "Acme", "in": "PIANO"})
     assert route_one(_hum(), monkeypatch)[1] != "HUMS"
-    monkeypatch.delitem(homes.PACK_HOME, "Acme")
+    packs(monkeypatch)
     assert route_one(_hum(), monkeypatch)[1] == "HUMS"
 
 
@@ -102,8 +102,7 @@ def test_a_4_can_name_a_long_file_only_where_it_is_cut(hums, tmp_path):
 
 
 def test_the_packs_it_named_are_not_cut_down(hums, monkeypatch):
-    monkeypatch.setattr(gate, "INSTRUMENT_PACKS", re.compile("Qzv"))
-    monkeypatch.setattr(gate, "INST_ROUTED_PACKS", re.compile("Qzv"))
+    packs(monkeypatch, {"folder": "Acme/Qzv", "is": "piano"})
     monkeypatch.setattr(gate, "_cap_instrument_packs", lambda rec, emb_n: rec[:20])
     monkeypatch.setattr(gate, "pack_of", lambda rel, path: "Qzv")
     rows = [_row(id=i, filename=f"Hum {i}x.wav", rel_path=f"Acme/Qzv/Hum {i}x.wav", path=f"/l/Acme/Qzv/Hum {i}x.wav", file_hash=f"h{i}", duration_s=30.0 + i / 7, **KEY) for i in range(40)]
@@ -280,3 +279,11 @@ def test_a_build_with_a_claiming_category_passes_verify(tmp_path):
     assert len(got["src"]["HUMS"]) >= 30 and all("/Hums/" in p for p in got["src"]["HUMS"])      # claimed files have no cap of routed ones
     assert not any("/Hums/" in p for c, v in got["src"].items() if c != "HUMS" for p in v)
     assert any(a > 60 for a, _b in got["long"]) and all(b <= 5.01 for _a, b in got["long"])
+
+
+def test_a_row_puts_a_pack_in_a_category_that_claims(hums, monkeypatch):
+    """What the category turns down goes by the other rules, and a row can keep a pack out of it."""
+    packs(monkeypatch, {"folder": "Vqx", "in": "HUMS"}, {"folder": "Acme/Qzv", "never": ["HUMS"]})
+    assert rules.claimed_by("Vqx/Zorbl 1.wav", (), 30) == rules.pack_home("Vqx/Zorbl 1.wav", (), 30) == "HUMS"
+    assert rules.claimed_by("Vqx/Zorbl 1.wav", (), 5) is None and rules.pack_home("Vqx/Zorbl 1.wav", (), 5) is None
+    assert rules.claimed_by("Acme/Qzv/Hum 1.wav", (), 30) is None and rules.claimed_by("Acme/Hum 1.wav", (), 30) == "HUMS"

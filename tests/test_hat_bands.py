@@ -6,6 +6,7 @@ from fourier.metadata.rows import CANDIDATE_FIELDS
 from fourier.packs.curate import gate
 from fourier.packs import rules
 from fourier.packs import sets as S
+from helpers import packs
 
 
 def test_a_hat_sounds_for_its_attack_and_decay_within_the_file():
@@ -84,8 +85,7 @@ def test_two_toms_are_two_drums_when_the_pack_has_them():
 
 
 def test_acoustic_kit_pins_follow_the_same_pick(monkeypatch):
-    import re
-    monkeypatch.setattr(S, "KIT_ACOUSTIC_PACKS", re.compile(r"^Acme/Qzv"))
+    packs(monkeypatch, {"folder": "Acme/Qzv", "is": "acoustic kit"})
     toms = ("Qzv Tom Low 1", "Qzv Tom Low 4", "Qzv Tom Low 7", "Qzv Tom Mid 2", "Qzv Tom Mid 5")
     rec = [dict(path=f"/x/SampleLibrary/Acme/Qzv/{n}.wav") for n in toms]
     assert gate._kit_source_pins(rec, "TOMS") == 2

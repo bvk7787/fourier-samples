@@ -45,6 +45,16 @@ def name_override(name):
     return _name_override_rule(name)[1]
 
 
+def packs(monkeypatch, *rows) -> None:
+    """These rows as the overlay's packs table (packs/packtable.py)."""
+    from functools import lru_cache
+    from fourier.packs import packtable as T
+    T.check(rows)
+    monkeypatch.setattr(T, "PACKS", list(rows))
+    monkeypatch.setattr(T, "_ROWS", T.read(rows))
+    monkeypatch.setattr(T, "_of_folder", lru_cache(T._of_folder.__wrapped__))
+
+
 def medoids(idxs, want, rec, P):
     """`want` files spread over idxs, ignoring the previous build (families._stable_pick)."""
     from fourier.packs.curate import families

@@ -1,6 +1,5 @@
 """Sounds you rated 4 or 3 keep their places when a library grows, and packs whose numbers say nothing.
 Every pack and file here is invented."""
-import re
 
 import numpy as np
 import pytest
@@ -8,7 +7,7 @@ import pytest
 from fourier.packs import identity, patches
 from fourier.packs.curate import families, motion, notes, taste
 from fourier.packs.curate import listen as L
-from helpers import empty_library, rate
+from helpers import empty_library, packs, rate
 
 from .test_listen import SURE, gate, names
 
@@ -43,7 +42,7 @@ def test_the_ones_you_rated_go_last_when_a_folder_has_fewer_places():
 
 
 def test_a_picked_loop_stays_on_its_folders_shortlist_and_in_its_pack():
-    rec = [dict(id=i, path=f"/l/Acme/Qzv/{i}.wav", row=i, chance=0.9 - i / 100, bpm=170, clip=0, sup=1, qual=1.0, fav=0) for i in range(40)]
+    rec = [dict(id=i, path=f"/l/Acme/Qzv/{i}.wav", row=i, chance=0.9 - i / 100, bpm=170, clip=0, sup=1, qual=1.0) for i in range(40)]
     rec[39].update(LIKED, chance=0.1)
     rec[38].update(incumbent=True, chance=0.1)
     got = families._shortlist(list(range(40)), 4, rec)
@@ -60,7 +59,7 @@ def test_held_is_your_own_rating_of_a_previous_pick():
 
 @pytest.fixture
 def each(monkeypatch):
-    monkeypatch.setattr(patches, "_NAMING", [(re.compile(rx, re.I), k) for rx, k in (("Vqx/Pieces/", "each"), ("Vqx/Kit/", "one"))])
+    packs(monkeypatch, {"folder": "Vqx/Pieces", "names": "each"}, {"folder": "Vqx/Kit", "names": "one"})
     monkeypatch.setattr(patches, "library_rel", lambda p: p[3:])
 
 

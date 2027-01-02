@@ -5,13 +5,13 @@ names of one person's library, its budgets), the categories it adds, and the nam
 `devices` sizes (fourier/knobs.py). Every other value in the curation modules is a plain constant.
 A setting is defined as
 
-    PIANO_PACKS = _setting("PIANO_PACKS", "",
-        "The packs whose files go to PIANO, and only there.")
+    SLOW_LOOP_SHARE = _setting("SLOW_LOOP_SHARE", 0.0,
+        "The least share of the drum loops for the slow ones.")
 
 where _setting = for_module("curate_config"), and the last argument is the one line on what the
 setting does that `fourier config explain` prints (about()). With no resolved config the
 default comes back unchanged. With $FOURIER_RESOLVED_CONFIG pointing at a resolved.json, an
-override for "curate_config.PIANO_PACKS" replaces the default at the moment it is defined, so
+override for "curate_config.SLOW_LOOP_SHARE" replaces the default at the moment it is defined, so
 everything computed from it follows: derived values, default arguments bound at def time,
 names other modules import, and spawned workers, which inherit the environment variable.
 
@@ -42,29 +42,19 @@ class ConfigError(ValueError):
 # overlay's add_categories. Add one rarely: a new value is a constant unless
 # a library overlay needs to set it (CONTRIBUTING.md).
 _LIBRARY_RULES = """
-    ACOUSTIC_MALLET_PACKS CLASSIC_BREAK_PATH_RE CLASSIC_BREAK_PROMPTS CLASSIC_BREAK_RE
-    DRUM_MACHINES_EXTRA FX_PROMPTS_EXTRA GENRE_WORDS_EXTRA INSTRUMENT_LABELS_EXTRA
-    INSTRUMENT_PACKS INSTRUMENT_ROOTS INST_ROUTED_PACKS MACHINE_ALIASES MIRROR_ROOT_RE
-    NAMEABLE_EXTRA NAMEABLE_VENDORS NAME_BOILERPLATE NEVER_IN
-    ORCH_PACKS ORCH_PACK_EXCLUDE ORCH_PATH_RE ORCH_ROOTS PACK_SUFFIX_RE PERC_SOURCE_RE PIANO_PACKS
-    SYNTH_EMULATION_PACKS UMBRELLA_VENDORS VOX_CHOIR_EXTRA WAVE_PATH_WORDS
+    CLASSIC_BREAK_PROMPTS CLASSIC_BREAK_RE DRUM_MACHINES_EXTRA FX_PROMPTS_EXTRA GENRE_WORDS_EXTRA
+    MACHINE_ALIASES NAME_BOILERPLATE NEVER_IN VOX_CHOIR_EXTRA WAVE_PATH_WORDS
 """
 SETTABLE: dict[str, str] = {
     **{f"curate_config.{n}": "library" for n in _LIBRARY_RULES.split()},
-    "sets.KIT_ACOUSTIC_PACKS": "library",
     "curate_config.ADDED_CATEGORIES": "add_categories",
-    "curate_config.FAVORED_SOURCES": "library",
-    "curate_config.PACK_HOME": "library",
+    "packtable.PACKS": "packs",
     "curate_config.KIT_ACOUSTIC_SHARE": "library",
     "curate_config.NEAR_COPY_COS": "library",
     "curate_config.NEAR_COPY_MACHINES_EXTRA": "library",
-    "curate_config.DRIVEN_RE": "library",
     "curate_config.BAND_SHARES": "library",
-    "curate_config.LOOP_STYLES": "library",
     "curate_config.CLASSIC_BREAK_TEMPOS": "library",
     "curate_config.INSTRUMENT_NAMED_EXTRA": "library",
-    "curate_config.PACK_MOST": "library",
-    "curate_config.PATCH_NAMING": "library",
     "curate_config.SLOW_LOOP_SHARE": "library",
     "curate_config.DRUMLOOP_STYLES_OUT": "library",
     "curate_config.UNUSUAL_SHARE": "library",
@@ -166,9 +156,7 @@ def reset() -> None:
 # settings whose values are counts of files: whole numbers, 0 or more
 COUNTS = ("curate_config.BUDGETS",)
 # settings that hold a regex for each category, as text
-REGEXES = ("curate_config.NEVER_IN", "curate_config.LOOP_STYLES")
-# settings that hold [(regex, one of these words)]
-RULES = {"curate_config.PATCH_NAMING": ("one", "each", "chords", "versions")}
+REGEXES = ("curate_config.NEVER_IN",)
 
 
 def _coerce(key: str, value, default):
@@ -189,28 +177,6 @@ def _coerce(key: str, value, default):
                 re.compile(v)
             except re.error as e:
                 raise ConfigError(f"{name}: bad regex ({e})") from None
-    if key in RULES and isinstance(value, list):
-        name = key.split(".")[-1]
-        for rule in value:
-            if not isinstance(rule, (list, tuple)) or len(rule) != 2 or not isinstance(rule[0], str) or rule[1] not in RULES[key]:
-                raise ConfigError(f"{name}: {rule!r}: expected [a regex, one of {', '.join(RULES[key])}]")
-            try:
-                re.compile(rule[0])
-            except re.error as e:
-                raise ConfigError(f"{name}: {rule[0]}: bad regex ({e})") from None
-    if key == "curate_config.PACK_MOST" and isinstance(value, list):
-        for rule in value:
-            if not isinstance(rule, (list, tuple)) or len(rule) not in (2, 3) or not isinstance(rule[0], str) \
-                    or any(isinstance(n, bool) or not isinstance(n, int) or n < 0
-                           for n in (rule[1], *(x for own in rule[2:] for x in (own.values() if isinstance(own, dict) else (None,))))):
-                raise ConfigError(f"PACK_MOST: {rule!r}: expected [a regex, a number of files], "
-                                  "with {category: files} after it for the ones you set yourself")
-            if len(rule) == 3 and sum(rule[2].values()) > rule[1]:
-                raise ConfigError(f"PACK_MOST: {rule[0]}: its categories add up to more than {rule[1]}")
-            try:
-                re.compile(rule[0])
-            except re.error as e:
-                raise ConfigError(f"PACK_MOST: {rule[0]}: bad regex ({e})") from None
     if isinstance(default, bool):
         ok = isinstance(value, bool)
     elif isinstance(default, (int, float)):
@@ -274,7 +240,7 @@ def for_module(module: str):
     return _t
 
 
-TUNABLE_MODULES = ("curate_config", "sets")       # the modules that define settings
+TUNABLE_MODULES = ("curate_config", "packtable")       # the modules that define settings
 
 
 def about(key: str) -> str:

@@ -110,13 +110,13 @@ def test_an_answer_the_build_doesnt_show_is_named(heard, tmp_path, monkeypatch):
 
 
 def test_a_setting_goes_in_the_trials_config_and_every_output_is_its_own(tmp_path):
-    doc = {"library": ["~/Säm\"ples"], "output": {"master": "/mine"}, "advanced": {"curate_config.SLOW_LOOP_SHARE": 0.4, "PACK_HOME": {"a b": "PADS"}}}
-    new = T._with(doc, ["SLOW_LOOP_SHARE=0.3", "PACK_MOST=[['a', 9]]", "CLASSIC_BREAK_RE=a|b c"])
+    doc = {"library": ["~/Säm\"ples"], "output": {"master": "/mine"}, "advanced": {"curate_config.SLOW_LOOP_SHARE": 0.4, "NEVER_IN": {"PADS": "a b"}}}
+    new = T._with(doc, ["SLOW_LOOP_SHARE=0.3", "DRUM_MACHINES_EXTRA=[['a', 9]]", "CLASSIC_BREAK_RE=a|b c"])
     got = tomllib.loads(T._write_config(tmp_path, new, None).read_text())
     assert got["library"] == doc["library"]
-    assert got["advanced"] == {"PACK_HOME": {"a b": "PADS"}, "SLOW_LOOP_SHARE": 0.3, "PACK_MOST": [["a", 9]], "CLASSIC_BREAK_RE": "a|b c"}
+    assert got["advanced"] == {"NEVER_IN": {"PADS": "a b"}, "SLOW_LOOP_SHARE": 0.3, "DRUM_MACHINES_EXTRA": [["a", 9]], "CLASSIC_BREAK_RE": "a|b c"}
     assert {str(Path(p).parent) for p in got["output"].values()} == {str(tmp_path)} and len(got["output"]) == 3
-    assert "PACK_MOST" not in doc["advanced"]
+    assert "DRUM_MACHINES_EXTRA" not in doc["advanced"]
     for wrong in ("SLOW_LOOP_SHARE", "NOT_A_SETTING=1", "output=1"):
         with pytest.raises(ConfigError):
             T._with(doc, [wrong])
@@ -125,18 +125,18 @@ def test_a_setting_goes_in_the_trials_config_and_every_output_is_its_own(tmp_pat
 def test_only_a_setting_that_differs_costs_a_build_of_its_own(tmp_path, monkeypatch):
     """Each --set, and each rule an edited overlay changes, with the settings a build without it has."""
     (tmp_path / "mine.yaml").write_text("advanced:\n  SLOW_LOOP_SHARE: 0.1\n  CLASSIC_BREAK_RE: old\n")
-    (tmp_path / "edited.yaml").write_text("advanced:\n  SLOW_LOOP_SHARE: 0.1\n  CLASSIC_BREAK_RE: new\n  PIANO_PACKS: grand\n")
+    (tmp_path / "edited.yaml").write_text("advanced:\n  SLOW_LOOP_SHARE: 0.1\n  CLASSIC_BREAK_RE: new\n  WAVE_PATH_WORDS: [grand]\n")
     (tmp_path / "fourier.toml").write_text('overlay = "mine.yaml"\nlibrary = ["/x"]\n')
     monkeypatch.setenv("FOURIER_CONFIG", str(tmp_path / "fourier.toml"))
     ctx = click.Context(main, obj={})
     doc, overlay = T._config(ctx)
     assert overlay == str(tmp_path / "mine.yaml")
-    got = T._without(ctx, doc, ["SLOW_LOOP_SHARE=0.1", "PACK_HOME={}", "SLOW_LOOP_SHARE=0.3"], str(tmp_path / "edited.yaml"))
-    assert got.pop("SLOW_LOOP_SHARE=0.1") is None and got.pop("PACK_HOME={}") is None
+    got = T._without(ctx, doc, ["SLOW_LOOP_SHARE=0.1", "NEVER_IN={}", "SLOW_LOOP_SHARE=0.3"], str(tmp_path / "edited.yaml"))
+    assert got.pop("SLOW_LOOP_SHARE=0.1") is None and got.pop("NEVER_IN={}") is None
     plain = {what: {k.partition(".")[2]: getattr(v, "pattern", v) for k, v in values.items()} for what, values in got.items()}
-    assert plain == {"SLOW_LOOP_SHARE=0.3": {"SLOW_LOOP_SHARE": 0.1, "CLASSIC_BREAK_RE": "new", "PIANO_PACKS": "grand"},
-                     "CLASSIC_BREAK_RE": {"SLOW_LOOP_SHARE": 0.3, "CLASSIC_BREAK_RE": "old", "PIANO_PACKS": "grand"},
-                     "PIANO_PACKS": {"SLOW_LOOP_SHARE": 0.3, "CLASSIC_BREAK_RE": "new"}}
+    assert plain == {"SLOW_LOOP_SHARE=0.3": {"SLOW_LOOP_SHARE": 0.1, "CLASSIC_BREAK_RE": "new", "WAVE_PATH_WORDS": ("grand",)},
+                     "CLASSIC_BREAK_RE": {"SLOW_LOOP_SHARE": 0.3, "CLASSIC_BREAK_RE": "old", "WAVE_PATH_WORDS": ("grand",)},
+                     "WAVE_PATH_WORDS": {"SLOW_LOOP_SHARE": 0.3, "CLASSIC_BREAK_RE": "new"}}
 
 
 def test_what_changed_since_it_started_is_named_but_new_answers_arent(tmp_path):
@@ -292,12 +292,12 @@ def test_a_trial_reports_what_a_build_would_change_and_changes_nothing(tmp_path)
         return {p: p.read_bytes() for d in ("home", "master", "library", "publish") for p in (demo / d).rglob("*")
                 if p.is_file() and p.suffix not in (".db-shm", ".db-wal")}
     before = look()
-    out = fourier("trial", "one", "--set", "NEVER_IN={'*' = 'Single Cycle|Kick'}", "--set", "PIANO_PACKS=no such pack", "--set", "SLOW_LOOP_SHARE=0.0", code=1)
+    out = fourier("trial", "one", "--set", "NEVER_IN={'*' = 'Single Cycle|Kick'}", "--set", "CLASSIC_BREAK_RE=no such pack", "--set", "SLOW_LOOP_SHARE=0.0", code=1)
     assert look() == before and {p: p.read_bytes() for p in marks.glob("answers-*")} == kept and kept
     at = demo / "home-trials/one"
     assert f"Likes lost from your master: 1\n\n- WAVES: {pick['WAVES']}: you rated it 3" in out
     assert "`NEVER_IN={'*' = 'Single Cycle|Kick'}` changes 25 sounds and 39 kit files." in out and "| KITS | 40 | 0 |  | 40 |" in out     # (one went with the 1)
-    assert "`PIANO_PACKS=no such pack` did nothing: the build is the same without it." in out
+    assert "`CLASSIC_BREAK_RE=no such pack` did nothing: the build is the same without it." in out
     assert "`SLOW_LOOP_SHARE=0.0` did nothing: your settings come out the same without it." in out
     assert "is release v1" in out and "## Answers not used: 1\n\n- waiting: gone.wav: " in out
     assert "Out: 25 by the trial's settings, 2 disliked" in out and "In: 1 misfiled." in out and "no reason" not in out

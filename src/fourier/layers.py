@@ -1,7 +1,7 @@
 """Config layers: an overlay and fourier.toml, resolved once.
 
 Precedence, lowest to highest:
-  1. built-in defaults (the code: Fourier builds one style, breaks-acid's)
+  1. built-in defaults (the code: Fourier builds one way)
   2. the overlay named in fourier.toml (your library rules)
   3. fourier.toml's own `devices` and [advanced] table
 Within a file, its add_categories table comes first (below), then `devices` (it sizes the
@@ -15,9 +15,10 @@ golden harness uses it). With no file, nothing is resolved and the code's defaul
     overlay = "~/.config/fourier/my-library.yaml"
 
     # an overlay (YAML): library rules about your own packs and folders
+    packs:
+      - {folder: Acme/Zorbl Grand, is: piano}       # packs/packtable.py
     advanced:
-      PIANO_PACKS: "acme grand|northwind keys"
-      UMBRELLA_VENDORS: ["Acme Bundle"]
+      NEVER_IN: {PADS: riser}
 
     # an overlay adding a category of its own (docs/curation.md, "Adding a category")
     add_categories:
@@ -59,6 +60,7 @@ ENV_CONFIG = "FOURIER_CONFIG"
 USER_CONFIG = Path("~/.config/fourier/fourier.toml")
 ADDED = "curate_config.ADDED_CATEGORIES"
 ORDER = "curate_config.CATEGORY_ORDER"
+PACKS = "packtable.PACKS"
 
 
 def not_a_setting(key: str, where: str | None = None) -> ConfigError:
@@ -273,7 +275,7 @@ def plain_error(err, text: str) -> str:
 # the keys a fourier.toml holds (layers and places read them), and the ones an overlay holds
 CONFIG_KEYS = ("overlay", "library", "devices", "output", "sononym_db",
                "advanced", "add_categories")
-OVERLAY_KEYS = ("advanced", "add_categories")
+OVERLAY_KEYS = ("packs", "advanced", "add_categories")
 
 
 def unknown_keys(doc: dict, where: str, overlay: bool = False) -> list[str]:
@@ -356,6 +358,13 @@ def resolve(config: str | None = None, known: dict | None = None) -> Resolved:
         """One file: its add_categories, its devices (fourier/knobs.py), then its [advanced] table."""
         if ldoc.get("add_categories"):
             add_categories(ldoc["add_categories"], label)
+        if "packs" in ldoc:
+            if not isinstance(ldoc["packs"], list):
+                raise ConfigError(f"{where}: packs: a list of rows, one a folder")
+            # (why and agreed are for people: changing one changes no build)
+            r.values[PACKS] = [{k: v for k, v in row.items() if k not in ("why", "agreed")} if isinstance(row, dict) else row
+                               for row in ldoc["packs"]]
+            r.sources[PACKS] = f"{label} (packs)"
         if "devices" in ldoc:
             devices_(ldoc, label)
         apply(ldoc.get("advanced"), label, where)

@@ -134,13 +134,9 @@ def pytest_collection_modifyitems(config, items):
 @pytest.fixture
 def umbrella_vendor(monkeypatch):
     """An invented umbrella vendor, "Acme", holding one folder per pack ("Acme/<pack> Acme/..."),
-    as a library overlay would set it (UMBRELLA_VENDORS, PACK_SUFFIX_RE, NAMEABLE_VENDORS;
-    read at call time, so patching curate_config is enough)."""
-    import re
-    from fourier.packs import curate_config as cc
-    monkeypatch.setattr(cc, "UMBRELLA_VENDORS", ("Acme",))
-    monkeypatch.setattr(cc, "PACK_SUFFIX_RE", re.compile("Acme", re.I))
-    monkeypatch.setattr(cc, "NAMEABLE_VENDORS", ("Acme",))
+    as a library overlay's packs table says it."""
+    from helpers import packs
+    packs(monkeypatch, {"folder": "Acme", "is": ["maker", "named"]})
 
 
 @pytest.fixture(autouse=True)

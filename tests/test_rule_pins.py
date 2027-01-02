@@ -8,7 +8,7 @@ import pytest
 
 from fourier.packs.curate import families, gate
 from fourier.packs import rules
-from helpers import name_override
+from helpers import name_override, packs
 from fourier.packs.curate_config import CATEGORIES, KEYBOARD_NAME_RE, KEYS_EXCLUDE, NAME_SUPPORT_MIN, VOX_CHOIR_RE
 
 LIB = "/lib/SampleLibrary"
@@ -116,18 +116,17 @@ def test_a_long_file_from_a_loop_folder_is_no_tonal_one_shot():
 
 def test_a_pack_with_a_home_stays_out_of_other_categories(monkeypatch):
     rel = "Acme/Qzv Drums/Qzv Pad 1.wav"
-    monkeypatch.setattr(gate, "PACK_HOME", {rules.pack_of(rel, f"{LIB}/{rel}"): "KICKS"})
+    packs(monkeypatch, {"folder": "Acme/Qzv Drums", "in": "KICKS"})
     why = _select("PADS", [_file(1, rel, 2.0)])
     assert why.get("pack_homed") == {1: "KICKS"}, why
 
 
 def test_a_synth_packs_instrument_named_patch_is_no_acoustic(monkeypatch):
-    """ORCH_PACK_EXCLUDE (a library rule, empty by default): a synth or drum-machine pack's
+    """A pack the packs table calls a synth: a synth or drum-machine pack's
     "Vibraphone" patch keeps out of the ACOUSTIC override and reservation."""
     from types import SimpleNamespace as NS
     row = NS(filename="Vibraphone 02.wav", classes=["OneShot"], ableton_tags=["One Shot"],
              rel_path="Acme/Qzv Synth Kit/Vibraphone 02.wav", path=f"{LIB}/Acme/Qzv Synth Kit/Vibraphone 02.wav")
     assert gate._row_override(row)[1] == "ACOUSTIC"
-    pack = rules.pack_of(row.rel_path, row.path)
-    monkeypatch.setattr(gate, "ORCH_PACK_EXCLUDE", re.compile(rf"^{re.escape(pack)}$", re.I))
+    packs(monkeypatch, {"folder": "Acme/Qzv Synth Kit", "is": "synth"})
     assert gate._row_override(row) == (None, None)

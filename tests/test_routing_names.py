@@ -12,6 +12,7 @@ from fourier.metadata.rows import HOME_FIELDS
 from fourier.packs import rules
 from fourier.packs import sets as S
 from fourier.packs.curate_config import CATEGORIES, DEMO_PATH, STAB_CHORD_NAME_RE
+from helpers import packs
 
 
 
@@ -98,7 +99,7 @@ def test_demo_paths(rel, demo):
 
 def test_a_drum_name_a_classifier_agrees_on_wins(monkeypatch):
     from fourier.packs import rules
-    monkeypatch.setattr(rules, "ORCH_PATH_RE", re.compile(r"/Orchestra Pack/(Strings)/([^/]+)/", re.I))
+    packs(monkeypatch, {"folder": "Orchestra Pack/Strings", "is": "strings"})
     W = rules.drum_name_wins
     assert W("Chimes Kick Qv.wav", {"class.oneshot", "kick"}, ["Kick", "One Shot"]) == "KICKS"
     assert W("Kick Flute 2.wav", {"class.oneshot", "hat"}, []) == "KICKS"        # any drum vote

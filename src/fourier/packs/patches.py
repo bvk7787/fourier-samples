@@ -16,7 +16,7 @@ import re
 from collections import defaultdict
 
 from ..places import library_rel
-from .curate_config import PATCH_NAMING
+from . import packtable
 
 # a velocity or a dynamic, as a name's token (identity.py reads both from here)
 DYNAMIC = r"ppp|pp|p|mp|mf|f|ff|fff"
@@ -41,7 +41,6 @@ _TAKES = re.compile(rf"(?<![A-Za-z0-9])(?:[0-9]{{1,4}}|t[0-9]|rr[0-9]{{1,2}}|{VE
 _FIRST = re.compile(rf"^[ -]*(?:{DYNAMIC})(?![A-Za-z0-9])", re.I)      # ...but the first word is the name's ("MP Lead C3")
 _TAKE = re.compile(r"(?<![A-Za-z0-9])(?:t[0-9]|rr[0-9])(?![A-Za-z0-9])")
 _HEX = re.compile(r"(?<=[ _])([A-Ga-g]#?)([0-9])([0-7][0-9a-f])0000$", re.I)      # "Qzv_c37f0000": the key, the velocity in hex
-_NAMING = [(re.compile(rx, re.I), kind) for rx, kind in PATCH_NAMING]
 _STEP = dict(c=0, d=2, e=4, f=5, g=7, a=9, b=11)
 _SHARP = {"#": 1, "s": 1, "sharp": 1, "b": -1, "flat": -1}
 
@@ -103,19 +102,20 @@ _NAMED_CHORD = re.compile(r"(?<![A-Za-z#])[A-G](?:#|b)?(?:maj|min|major|minor|m|
 
 
 def _ruled(path) -> str | None:
-    """What a library's rule says of the numbers and chords in a pack's names (PATCH_NAMING), or None."""
-    return next((kind for rx, kind in _NAMING if kind != "versions" and rx.search(path)), None)
+    """What the packs table says of the numbers and chords in a pack's names, or None."""
+    got = packtable.says(path, "names")
+    return None if got == "versions" else got
 
 
 def own_sounds(path) -> bool:
     """Whether a library's rule says every file of a pack is its own sound ("each"). path: a source's."""
-    return bool(_NAMING) and _ruled(library_rel(path)) == "each"
+    return _ruled(library_rel(path)) == "each"
 
 
 def one_version(path) -> bool:
-    """Whether a library's rule says a pack's raw and processed versions of a hit are one sound (PATCH_NAMING's
-    "versions"), however far the processing moved it."""
-    return any(kind == "versions" and rx.search(path) for rx, kind in _NAMING)
+    """Whether the packs table says a pack's raw and processed versions of a hit are one sound, however far
+    the processing moved it."""
+    return packtable.says(path, "names") == "versions"
 
 
 def _by_rule(path, kind, tagged) -> str:

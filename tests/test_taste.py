@@ -14,7 +14,7 @@ from helpers import save_store, says
 
 def _rec(i, vendor="Acme", pack="One", bpm=170.0, **k):
     return dict(id=i, row=i, path=f"/lib/SampleLibrary/{vendor}/{pack}/Loop {i:03d}.wav", vendor=vendor, bpm=bpm,
-                bpm_fold=bpm, clip=0, sup=1, qual=1.0, fav=0, **k)
+                bpm_fold=bpm, clip=0, sup=1, qual=1.0, **k)
 
 
 @pytest.fixture(autouse=True)
@@ -247,7 +247,7 @@ class _Library:
         self.paths = paths = [f"/lib/SampleLibrary/V/P{pk[i]}/Loop {i:04d}.wav" for i in range(n)]
         self.rec = [dict(id=i, row=i, path=paths[i], pack=f"P{pk[i]}", clip=0, br=.5, atk=10., dec=300., sub=.1, noi=.3,
                          har=.7, cr=4., tune=None, bpm=bpm[i], bpm_fold=bpm[i], bpm_src="name", band="full", sup=1,
-                         qual=1., fav=0, ab=[], vendor="V") for i in range(n)]
+                         qual=1., ab=[], vendor="V") for i in range(n)]
         self.rows = [SimpleNamespace(id=i, path=p) for i, p in enumerate(paths)]
         ids = [int(i) for i in rng.choice(n, heard, replace=False)]
         self.known = [_rec(i, vendor="V", pack=f"P{pk[i]}", bpm=170. if fast[i] else 100.) for i in ids]

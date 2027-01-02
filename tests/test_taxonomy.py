@@ -15,7 +15,7 @@ from fourier.packs import limits
 from fourier.packs import rules
 from fourier.packs import naming as N
 from fourier.packs.curate_config import CATEGORIES, RENAMED_CATEGORIES
-from helpers import medoids, name_override
+from helpers import medoids, name_override, packs
 
 from .test_verify import LIB, _clean, _fails, _hit, _master
 
@@ -223,14 +223,13 @@ def test_mallet_labels_and_acoustic_names():
 
 def test_acoustic_bands(monkeypatch):
     b = rules.acoustic_band
-    # a pack of mallet sounds is a library rule (ACOUSTIC_MALLET_PACKS, empty in the code)
-    monkeypatch.setitem(b.__globals__, "ACOUSTIC_MALLET_PACKS", re.compile("mallet pack", re.I))
+    packs(monkeypatch, {"folder": "Mallet Pack A", "is": "struck"})
     assert b("Xylophone C3.wav") == "mallet" and b("Timpani Hit 01.wav") == "mallet"
     assert b("Zither Hit C1.wav") == "plucked" and b("x.wav", ["Harp"]) == "plucked"
     assert b("Bb Clarinet Solo.wav") == "wind" and b("x.wav", ["Trumpet"]) == "wind"
     assert b("Violin Solo Staccato.wav") == "string" and b("x.wav", ["Cello"]) == "string"
     assert b("Kalimba C4.wav", ["Acoustic Guitar"]) == "mallet"           # the name decides first
-    assert b("Tile Hit B3 01.wav", [], "Mallet Pack A") == "mallet"
+    assert b("Tile Hit B3 01.wav", [], "Mallet Pack A", "Mallet Pack A/Tile Hit B3 01.wav") == "mallet"
     assert b("Long Sustain 01.wav", [], "Brass Pack A") == "wind"
     assert curate_homes.BAND_ORDER["acoustic"] == ("string", "wind", "plucked", "mallet")
     assert CATEGORIES["ACOUSTIC"]["band"] == "acoustic"
@@ -817,8 +816,7 @@ def test_end_fade_only_when_the_end_is_loud():
 
 
 def test_edition_twins_share_a_content_key(monkeypatch):
-    from fourier.packs import curate_config as cc
-    monkeypatch.setattr(cc, "UMBRELLA_VENDORS", ("Vendor A",))      # one folder per pack below it
+    packs(monkeypatch, {"folder": "Vendor A", "is": "maker"})      # one folder per pack below it
     a = copies._content_key(rules.pack_of("Vendor A/Synth Pack A - 16bit/Synths/x.wav", "/x"), "Clav C3.wav", 1.0)
     b = copies._content_key(rules.pack_of("Vendor A/Synth Pack A/Synths/x.wav", "/x"), "Clav C3.wav", 1.0)
     assert a != copies._content_key(rules.pack_of("Vendor A/Synth Pack B/Synths/x.wav", "/x"), "Clav C3.wav", 1.0)
@@ -1153,7 +1151,7 @@ def test_voices_move_at_most_three_semitones():
 
 
 def _pick_rec(n, inc=()):
-    return [dict(clip=0, sup=1, qual=0.0, fav=0, incumbent=(i in inc)) for i in range(n)]
+    return [dict(clip=0, sup=1, qual=0.0, incumbent=(i in inc)) for i in range(n)]
 
 
 def test_stable_pick_keeps_incumbents_through_a_pool_change():

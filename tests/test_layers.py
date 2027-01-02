@@ -15,13 +15,13 @@ from childproc import run_child
 ROOT = Path(__file__).resolve().parents[1]
 KNOWN = {
     "curate_config.SLOW_LOOP_SHARE": 0.4,
-    "curate_config.UMBRELLA_VENDORS": (60, 75, 85),
+    "curate_config.INSTRUMENT_NAMED_EXTRA": (60, 75, 85),
     "curate_config.CLASSIC_BREAK_TEMPOS": (90.0, 180.0),
-    "curate_config.SYNTH_EMULATION_PACKS": {"KICKS", "SUB"},
-    "curate_config.PERC_SOURCE_RE": re.compile("perc", re.IGNORECASE),
+    "curate_config.NAME_BOILERPLATE": {"KICKS", "SUB"},
+    "curate_config.CLASSIC_BREAK_RE": re.compile("perc", re.IGNORECASE),
     "curate_config.BUDGETS": {"TOMS": 10},
     "curate_config.DRUM_MACHINES_EXTRA": [("909", r"909")],
-    "sets.KIT_ACOUSTIC_PACKS": re.compile("(?!)", re.IGNORECASE),
+    "packtable.PACKS": [],
 }
 
 
@@ -32,8 +32,8 @@ def cfg(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     overlays = tmp_path / "overlays"
     overlays.mkdir()
-    (overlays / "mine.yaml").write_text("advanced:\n  SLOW_LOOP_SHARE: 0.2\n  SYNTH_EMULATION_PACKS: [KICKS]\n"
-                                        "  UMBRELLA_VENDORS: [70]\n")
+    (overlays / "mine.yaml").write_text("advanced:\n  SLOW_LOOP_SHARE: 0.2\n  NAME_BOILERPLATE: [KICKS]\n"
+                                        "  INSTRUMENT_NAMED_EXTRA: [70]\n")
     return tmp_path
 
 
@@ -49,22 +49,22 @@ def test_no_config_resolves_nothing(cfg):
 
 
 def test_precedence_default_overlay_config(cfg):
-    _write(cfg, 'overlay = "overlays/mine.yaml"\n[advanced]\nSYNTH_EMULATION_PACKS = ["SUB"]\n')
+    _write(cfg, 'overlay = "overlays/mine.yaml"\n[advanced]\nNAME_BOILERPLATE = ["SUB"]\n')
     r = layers.resolve(known=KNOWN)
     assert r.values["curate_config.SLOW_LOOP_SHARE"] == 0.2       # overlay over the default
     assert r.sources["curate_config.SLOW_LOOP_SHARE"] == "overlay:mine"
-    assert r.values["curate_config.UMBRELLA_VENDORS"] == (70,)          # a tuple, as the default
-    assert r.values["curate_config.SYNTH_EMULATION_PACKS"] == {"SUB"}     # fourier.toml over overlay, a set
-    assert r.sources["curate_config.SYNTH_EMULATION_PACKS"] == "config:fourier.toml"
+    assert r.values["curate_config.INSTRUMENT_NAMED_EXTRA"] == (70,)          # a tuple, as the default
+    assert r.values["curate_config.NAME_BOILERPLATE"] == {"SUB"}     # fourier.toml over overlay, a set
+    assert r.sources["curate_config.NAME_BOILERPLATE"] == "config:fourier.toml"
     assert [Path(f).name for f in r.files] == ["mine.yaml", "fourier.toml"]
 
 
 def test_conversions_follow_the_default(cfg):
-    _write(cfg, '[advanced]\nPERC_SOURCE_RE = "(?:perc|foley)"\n"curate_config.CLASSIC_BREAK_TEMPOS" = [85, 170]\n'
+    _write(cfg, '[advanced]\nCLASSIC_BREAK_RE = "(?:perc|foley)"\n"curate_config.CLASSIC_BREAK_TEMPOS" = [85, 170]\n'
                 'BUDGETS = {TOMS = 20}\nDRUM_MACHINES_EXTRA = [["808", "808"]]\n')
     v = layers.resolve(known=KNOWN).values
-    assert v["curate_config.PERC_SOURCE_RE"].pattern == "(?:perc|foley)"
-    assert v["curate_config.PERC_SOURCE_RE"].flags & re.IGNORECASE            # the default's flags kept
+    assert v["curate_config.CLASSIC_BREAK_RE"].pattern == "(?:perc|foley)"
+    assert v["curate_config.CLASSIC_BREAK_RE"].flags & re.IGNORECASE            # the default's flags kept
     assert v["curate_config.CLASSIC_BREAK_TEMPOS"] == (85.0, 170.0)                    # a module-qualified key
     assert v["curate_config.BUDGETS"] == {"TOMS": 20}
     assert v["curate_config.DRUM_MACHINES_EXTRA"] == [("808", "808")]
@@ -74,7 +74,7 @@ def test_conversions_follow_the_default(cfg):
     ("[advanced]\nLOOP_LIMIT = 3.0\n", "isn't a setting"),
     ("[advanced]\nNOTE_LEAD_CATS = []\n", "isn't a setting"),
     ("[advanced]\nSLOW_LOOP_SHARE = \"hot\"\n", "expected a float"),
-    ("[advanced]\nPERC_SOURCE_RE = \"(\"\n", "bad regex"),
+    ("[advanced]\nCLASSIC_BREAK_RE = \"(\"\n", "bad regex"),
     ('overlay = "nope.yaml"\n', "no such file"),
     ("overlay = 3\n", "give a path in quotes"),
     ("overlay = [1\n", "fourier.toml"),
@@ -125,12 +125,13 @@ def _cli(args, cwd, extra_env=None):
 def test_cli_resolves_once_and_workers_see_it(tmp_path):
     """The overlay and fourier.toml reach this process's modules and a spawned worker,
     through the env var."""
-    (tmp_path / "mine.yaml").write_text("advanced:\n  SLOW_LOOP_SHARE: 0.25\n")
-    (tmp_path / "fourier.toml").write_text('overlay = "mine.yaml"\n[advanced]\nKIT_ACOUSTIC_PACKS = "zorbl"\n')
+    (tmp_path / "mine.yaml").write_text("packs: [{folder: Zorbl, names: each, why: a test, agreed: 2000-01-01}]\nadvanced:\n  SLOW_LOOP_SHARE: 0.25\n")
+    (tmp_path / "fourier.toml").write_text('overlay = "mine.yaml"\n[advanced]\nWAVE_PATH_WORDS = ["zorbl"]\n')
     r = _cli(["config", "show"], tmp_path)
     assert r.returncode == 0, r.stderr + r.stdout
     assert "SLOW_LOOP_SHARE" in r.stdout and "overlay:mine" in r.stdout
-    assert "KIT_ACOUSTIC_PACKS" in r.stdout and "your fourier.toml" in r.stdout
+    assert "packs: 1 row" in r.stdout and "Zorbl, names: each" in r.stdout
+    assert "WAVE_PATH_WORDS" in r.stdout and "your fourier.toml" in r.stdout
     assert not (tmp_path / "home" / "run").exists()      # config only reads: nothing left behind
     r = _cli(["devices", "list"], tmp_path)
     assert r.returncode == 0, r.stderr + r.stdout
@@ -141,7 +142,7 @@ def test_cli_resolves_once_and_workers_see_it(tmp_path):
         "import sys, multiprocessing as mp\n"
         "sys.path.insert(0, sys.argv[1])\n"
         "from fourier.packs import curate_config as cc\n"
-        "def f(_):\n    from fourier.packs import sets\n    return sets.KIT_ACOUSTIC_PACKS.pattern\n"
+        "def f(_):\n    from fourier.packs import packtable\n    return packtable.says('Zorbl/a.wav', 'names')\n"
         "if __name__ == '__main__':\n"
         "    with mp.get_context('spawn').Pool(1) as p:\n"
         "        print(cc.SLOW_LOOP_SHARE, p.map(f, [0])[0])\n")
@@ -149,7 +150,7 @@ def test_cli_resolves_once_and_workers_see_it(tmp_path):
     env["FOURIER_RESOLVED_CONFIG"] = str(resolved[0])
     out = subprocess.run([sys.executable, str(probe), str(ROOT / "src")], env=env,
                          capture_output=True, text=True, check=False, timeout=120)
-    assert out.stdout.split() == ["0.25", "zorbl"], out.stderr
+    assert out.stdout.split() == ["0.25", "each"], out.stderr
 
 
 def test_cli_bad_config_exits_2(tmp_path):
@@ -172,14 +173,14 @@ def test_a_name_that_isnt_a_setting_stops_with_one_line(cfg, where):
     with pytest.raises(ConfigError) as e:
         layers.resolve()
     assert str(e.value) == f"`NEAR_DUP_COS` in {f} isn't a setting (`fourier config explain` lists them)"
-    _write(cfg, "[advanced]\nPIANO_PACK = 'acme'\n")
+    _write(cfg, "[advanced]\nNAME_BOILERPLAT = 'acme'\n")
     with pytest.raises(ConfigError, match=r"isn't a setting \(`fourier config explain` lists them\); "
-                                          r"did you mean PIANO_PACKS\?$"):
+                                          r"did you mean NAME_BOILERPLATE\?$"):
         layers.resolve()
 
 
 def test_a_constant_that_shares_a_settings_words_gets_no_hint(cfg):
-    """TOPS_TEMPO_BANDS is close to UMBRELLA_VENDORS by its letters, but it's no typo of it."""
+    """TOPS_TEMPO_BANDS is close to no setting but by its letters, but it's no typo of it."""
     f = _write(cfg, "[advanced]\nTOPS_TEMPO_BANDS = [60, 75]\n")
     with pytest.raises(ConfigError) as e:
         layers.resolve()
@@ -200,4 +201,4 @@ def test_config_show_lists_your_settings(tmp_path):
     assert "SLOW_LOOP_SHARE = 0.25 (your fourier.toml; a library rule)" in out and "BUDGETS" not in out
     out = " ".join(_cli(["config", "show", "--all"], tmp_path, {"COLUMNS": "200"}).stdout.split())
     assert "curate_config.BUDGETS = {" in out and "DRUMLOOP_STYLE_EXCLUDE" not in out     # a constant
-    assert "curate_config.PIANO_PACKS = (?!) (default; a library rule)" in out
+    assert "curate_config.WAVE_PATH_WORDS = [] (default; a library rule)" in out

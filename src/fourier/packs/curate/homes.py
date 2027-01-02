@@ -20,15 +20,14 @@ import numpy as np
 
 from ..curate_config import taxonomy_view as _tax   # config/taxonomy.yaml + an overlay's added categories
 from ..curate_config import (
-    LOOP_STYLES, PACK_HOME, FX_BAND_PHRASES, TOPS_PHRASES, GENERIC_ACOUSTIC_TAGS, ACOUSTIC_NAME_RE,
+    LOOP_STYLES, FX_BAND_PHRASES, TOPS_PHRASES, GENERIC_ACOUSTIC_TAGS, ACOUSTIC_NAME_RE,
     ACOUSTIC_ABLETON_TAGS, WIND_NAME_RE, STRING_NAME_RE, WAVE_PATH_RE, BPM_NAME_RE,
     BPM_KEY_NAME_RE, PHRASES_CATEGORY, PHRASE_LOOP_DIR_RE, PHRASE_ONESHOT_DIR_RE,
     PHRASE_DIR_STRONG_RE, PHRASE_NOT_RE, PHRASE_GENRE_RE, PHRASE_DUR, PHRASE_ACID_RE,
     PHRASE_BASS_RE, PHRASE_BASS_TAGS, PHRASE_CHORDS_RE, PHRASE_CHORDS_TAGS, PHRASE_ROLES,
     PHRASE_ROLE_PHRASES, KEYBOARD_NAME_RE, KEYS_EXCLUDE, KEYS_CHORD_HOME, PIANO_ANCHOR, PIANO_ANTI,
     CATEGORIES, STAB_CHORD_FROM, SCRATCH_FROM, SCRATCH_HOME, FX_SCRATCH_PHRASES, DRUM_NAME_FROM,
-    FX_TRANSITION_FROM, DRUM_MACHINES, SYNTH_MACHINES, DRUM_NAME_RULES, DEMO_PATH, RIM_NAME_RE,
-    INST_ROUTED_PACKS, ORCH_PACK_EXCLUDE)
+    FX_TRANSITION_FROM, DRUM_MACHINES, SYNTH_MACHINES, DRUM_NAME_RULES, DEMO_PATH, RIM_NAME_RE)
 from ...places import library_rel
 from ...metadata.rows import HOME_FIELDS, fetch, sample_select
 from ..rules import (
@@ -38,9 +37,9 @@ from ..rules import (
     is_wind_named, perc_sourced, orch_path, plucked_label, is_keys, is_chord, is_stab,
     stab_named, is_named_stab, scratch_named, drum_named_in, drum_name_wins,
     drum_folder_wins, fx_folder_veto, fx_transition_shaped, keys_candidates, is_ir,
-    is_preview, is_loop_row, claimed_by, barred_from)
+    is_preview, is_loop_row, claimed_by, barred_from, pack_home)
 
-from .. import why_log
+from .. import packtable, why_log
 from ..why import READ_ROW, READ_VOTES, ROUTE_STEPS
 from . import prompts
 from .prompts import prepare_prompts
@@ -435,7 +434,8 @@ class _Row:
     rules before leave for the ones after. route_rows makes a new one for each row."""
     r: Any                      # the sample row (metadata/rows.py; SampleRow doesn't declare
                                 # every field routing reads)
-    pack: str = ""              # its pack (read by the inst_pack step)
+    pack: str = ""              # its pack, and its path from the library's top (read by the inst_pack step)
+    rel: str = ""
     # read_row
     fn: str = ""                # its file name
     son_labels: list = field(default_factory=list)    # Sononym's categories
@@ -512,7 +512,7 @@ def _claimed(t: _Route, row: _Row) -> bool:
     r = row.r
     c = claimed_by(r.rel_path or library_rel(r.path or ""), as_list(r.ableton_tags), r.duration_s) if t.claims else None
     if not c or t.kept_out(r, c) \
-            or PACK_HOME.get(pack_of(r.rel_path, r.path), c) != c or is_ir(r.rel_path, r.path) or is_preview(r.rel_path, r.path) \
+            or is_ir(r.rel_path, r.path) or is_preview(r.rel_path, r.path) \
             or (t.phrases_on and _is_phrase(r)):
         return False
     t.homes[r.id] = c
@@ -527,7 +527,8 @@ def _inst_pack(t: _Route, row: _Row) -> bool:
     takes it)."""
     r = row.r
     row.pack = pack_of(r.rel_path, r.path)
-    if INST_ROUTED_PACKS.search(row.pack):
+    row.rel = r.rel_path or library_rel(r.path or "")
+    if packtable.is_a(row.rel, "piano", "orchestra"):
         t.say("inst_pack", None, row.pack)
         return True
     return False
@@ -604,14 +605,14 @@ def _read_drum(t: _Route, row: _Row) -> None:
 def _read_reservation(row: _Row) -> None:
     """What reserves a row for ACOUSTIC: plucked strings named as such, like the tagged ones;
     tuned percussion (xylophone, kalimba, church bell, ...); a named wind; or anything in an
-    orchestra folder (ORCH_PATH_RE), loop class or not (a sustained tremolo reads as a loop to
-    Sononym). Not in a pack ORCH_PACK_EXCLUDE names."""
+    orchestra folder (orch_path), loop class or not (a sustained tremolo reads as a loop to
+    Sononym). Not in a synth's pack (packtable)."""
     fn, ab_tags = row.fn, row.ab_tags
-    row.acu_by = ("tags" if acoustic_tagged(ab_tags, fn, row.pack)
+    row.acu_by = ("tags" if acoustic_tagged(ab_tags, fn, row.rel)
                   else "name" if row.oneshot and is_acoustic_named(fn, ab_tags)
                   else "wind" if not row.is_loop and is_wind_named(fn, ab_tags)
                   else "folder" if orch_path(row.r.rel_path) is not None else None)
-    row.reserved = row.acu_by is not None and not ORCH_PACK_EXCLUDE.search(row.pack)
+    row.reserved = row.acu_by is not None and not packtable.is_a(row.rel, "synth")
 
 
 def _acoustic(t: _Route, row: _Row) -> bool:
@@ -1070,7 +1071,7 @@ def _is_phrase(r):
     if PHRASE_NOT_RE.search(_phrase_near_text(rel, fn)):
         return False
     if (is_ir(rel) or is_preview(rel) or DEMO_PATH.search(rel)
-            or WAVE_PATH_RE.search(os.path.dirname(rel)) or pack_of(rel, path) in PACK_HOME):
+            or WAVE_PATH_RE.search(os.path.dirname(rel)) or pack_home(rel, getattr(r, "ableton_tags", None) and as_list(r.ableton_tags), dur)):
         return False
     ab = as_list(getattr(r, "ableton_tags", None))
     fams = {_AB_FAMILY[t] for t in ab if t in _AB_FAMILY}

@@ -1,14 +1,13 @@
 """Sounds that used to be lost before they were considered: shakers sent to HATS, held keys refused for
 their tremolo, basses filed as synths, vocals nobody offered to VOX, driven or short breaks, and acoustic
 drums crowded out by drum machines. Every pack and file here is invented."""
-import re
 
 import numpy as np
 import pytest
 import soundfile as sf
 
 from fourier.metadata import resolve
-from fourier.packs import rules, sets, tempo
+from fourier.packs import rules, tempo
 from fourier.packs.curate import even, folders, gate, prompts
 from fourier.packs.curate_config import CATEGORIES
 
@@ -16,6 +15,7 @@ from .test_curate import _row
 from .test_even import draw, sounds, taken
 from .test_why import _row as why_row
 from .test_why import route_one
+from helpers import packs
 
 
 @pytest.mark.parametrize("name", ["Zorbl Shaker 04.wav", "Tambourine B.wav", "Tamb 2.wav", "Qzv_Maracas_1.wav", "Cabasa.wav"])
@@ -148,7 +148,7 @@ def test_acoustic_kits_keep_a_least_share_of_the_places(monkeypatch):
         return sum(d["vendor"] == "Vqx" for d in taken(rec))
     rec, emb = sounds([(300, "Acme", {}), (90, "Northwind", {}), (90, "Zorbl", {}), (60, "Vqx", {})])
     monkeypatch.setattr(even, "_pack_key2", lambda p: "/".join(p.split("/")[2:4]))
-    monkeypatch.setattr(sets, "KIT_ACOUSTIC_PACKS", re.compile("Vqx"))
+    packs(monkeypatch, {"folder": "Vqx", "is": "acoustic kit"})
     even.spread("SNARES", rec, emb, draw, 40)
     before = kits(rec)
     monkeypatch.setitem(even.KIT_ACOUSTIC_SHARE, "SNARES", 0.4)
@@ -161,7 +161,7 @@ def test_acoustic_kits_keep_a_least_share_of_the_places(monkeypatch):
 
 def test_the_last_builds_picks_give_up_only_the_places_acoustic_kits_are_owed(monkeypatch):
     rec, emb = sounds([(300, "Acme", {}), (90, "Northwind", {}), (90, "Zorbl", {}), (60, "Vqx", {})])
-    monkeypatch.setattr(sets, "KIT_ACOUSTIC_PACKS", re.compile("Vqx"))
+    packs(monkeypatch, {"folder": "Vqx", "is": "acoustic kit"})
     monkeypatch.setattr(even, "_pack_key2", lambda p: "/".join(p.split("/")[2:4]))
     even.spread("KICKS", [d for d in rec if d["vendor"] != "Vqx"], emb, draw, 40)
     last = {d["id"] for d in taken(rec)}
@@ -179,7 +179,7 @@ def test_the_last_builds_picks_give_up_only_the_places_acoustic_kits_are_owed(mo
 
 def test_kits_already_in_never_make_room_for_other_kits(monkeypatch):
     rec, emb = sounds([(300, "Acme", {}), (90, "Northwind", {}), (90, "Zorbl", {}), (60, "Vqx", {})])
-    monkeypatch.setattr(sets, "KIT_ACOUSTIC_PACKS", re.compile("Vqx"))
+    packs(monkeypatch, {"folder": "Vqx", "is": "acoustic kit"})
     monkeypatch.setattr(even, "_pack_key2", lambda p: "/".join(p.split("/")[2:4]))
     kits = [d["id"] for d in rec if d["vendor"] == "Vqx"]
     even.spread("KICKS", [d for d in rec if d["vendor"] != "Vqx"], emb, draw, 40)
@@ -196,7 +196,7 @@ def test_a_vendor_at_its_share_leaves_the_last_builds_picks_alone(monkeypatch):
     """The kit packs' vendor makes the drum machine too: the places its kits can't have go back to who had them."""
     rec, emb = sounds([(300, "Acme", {}), (90, "Northwind", {}), (90, "Zorbl", {}), (60, "Acme", {})])
     kits = {d["id"] for d in rec[480:]}
-    monkeypatch.setattr(sets, "KIT_ACOUSTIC_PACKS", re.compile("kit"))
+    packs(monkeypatch, {"folder": "kit", "is": "acoustic kit"})
     monkeypatch.setattr(even, "_pack_key2", lambda p: "kit" if "/Qzv 3/" in p else "machine")
     monkeypatch.setitem(even.KIT_ACOUSTIC_SHARE, "KICKS", 0.4)
     even.spread("KICKS", rec, emb, draw, 40)
@@ -213,7 +213,7 @@ def test_a_kits_near_identical_layers_fill_no_owed_places(monkeypatch):
     for i in range(480, 540):
         emb[i] = emb[480 + (i - 480) % 6] + 1e-3 * emb[i]            # six hits, ten layers of each
     emb /= np.linalg.norm(emb, axis=1, keepdims=True)
-    monkeypatch.setattr(sets, "KIT_ACOUSTIC_PACKS", re.compile("Vqx"))
+    packs(monkeypatch, {"folder": "Vqx", "is": "acoustic kit"})
     monkeypatch.setattr(even, "_pack_key2", lambda p: "/".join(p.split("/")[2:4]))
     monkeypatch.setitem(even.KIT_ACOUSTIC_SHARE, "KICKS", 0.4)
     even.spread("KICKS", rec, emb, draw, 40)
@@ -222,7 +222,7 @@ def test_a_kits_near_identical_layers_fill_no_owed_places(monkeypatch):
 
 def test_new_kits_take_no_place_from_a_hit_you_agreed_to_keep(monkeypatch):
     rec, emb = sounds([(300, "Acme", {}), (90, "Northwind", {}), (90, "Zorbl", {}), (60, "Vqx", {})])
-    monkeypatch.setattr(sets, "KIT_ACOUSTIC_PACKS", re.compile("Vqx"))
+    packs(monkeypatch, {"folder": "Vqx", "is": "acoustic kit"})
     monkeypatch.setattr(even, "_pack_key2", lambda p: "/".join(p.split("/")[2:4]))
     even.spread("KICKS", rec, emb, draw, 40)
     was = [d["id"] for d in taken(rec) if d["vendor"] != "Vqx"]

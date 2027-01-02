@@ -37,8 +37,7 @@ _BATCH = 64
 
 
 def _nudge(d) -> float:
-    """What a pick's gain is raised by, as families._medoid_cost lowers its cost (FAVORED_SOURCES never
-    counts in a drum category)."""
+    """What a pick's gain is raised by, as families._medoid_cost lowers its cost."""
     return 0.03 * ((d.get("sup") or 1) - 1) + QUAL_WEIGHT * (d.get("qual") or 0.0) - LEAN_WEIGHT * _tie(d)
 
 
@@ -178,10 +177,10 @@ def spread(category, recs, emb_n, order, budget, sounds=None) -> bool:
     aside = float(UNUSUAL_SHARE.get(category, 0.0))
     kits = float(KIT_ACOUSTIC_SHARE.get(category, 0.0))
     alike = CATEGORIES.get(category, {}).get("near_dup_cos", NEAR_DUP_COS)
-    from ..sets import KIT_ACOUSTIC_PACKS
+    from ..sets import acoustic_kit
 
     def kit(d):
-        return bool(KIT_ACOUSTIC_PACKS.search(_pack_key2(d["path"])))
+        return acoustic_kit(_pack_key2(d["path"]))
 
     def holds(d):                       # (one that only fills holds no place)
         return _stays(d) and not d.get("last")

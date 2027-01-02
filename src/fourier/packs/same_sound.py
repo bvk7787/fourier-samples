@@ -73,9 +73,9 @@ def one_sound(store, picked=None) -> dict:
     category. Its stars count there. "held" is on all its files too."""
     from ..places import library_rel
     from .curate.sticky import _previous_places
-    from .curate_config import MIRROR_ROOT_RE
+    from . import packtable
     from .ratings import _by_line
-    mirror = lambda p: bool(MIRROR_ROOT_RE.search(library_rel(p)))         # noqa: E731
+    mirror = lambda p: packtable.top_is(library_rel(p), "copies")         # noqa: E731
     R, X, M, F, H = (dict(store.get(k) or {}) for k in ("ratings", "misfiled", "moved_out", "right", "held"))
     done: set = set()
     for path in sorted(same := copies({*R, *X, *M, *F, *H})):

@@ -2567,19 +2567,19 @@ House Few/One/Stabs/Drovo Stab.wav	-	stab>STABS	pack_most
 House Few/One/Toms/Vqx Tom.wav	-	drum_name>TOMS	pack_most
 House Few/One/Vocals/Zorbl Vox.wav	-	votes>VOX	pack_most
 House Few/One/Winds/Zorbl Flute.wav	ACOUSTIC/wind	acoustic>ACOUSTIC	
-House Instruments/One/Bass/Drovo Bass.wav	-	inst_pack>None	
-House Instruments/One/Blips/Tulo Blip.wav	-	inst_pack>None	
+House Instruments/One/Bass/Drovo Bass.wav	-	inst_pack>None	PIANO:sounds_like
+House Instruments/One/Blips/Tulo Blip.wav	-	inst_pack>None	PIANO:sounds_like
 House Instruments/One/Claps/Zorbl Clap.wav	-	inst_pack>None	
 House Instruments/One/Cymbals/Drovo Crash.wav	-	inst_pack>None	
 House Instruments/One/Hats/Fenk Hat.wav	-	inst_pack>None	
 House Instruments/One/Kicks/Oskit Kick.wav	-	inst_pack>None	
-House Instruments/One/Leads/Mirel Lead.wav	-	inst_pack>None	
+House Instruments/One/Leads/Mirel Lead.wav	-	inst_pack>None	PIANO:sounds_like
 House Instruments/One/Pads/Mirel Pad.wav	-	inst_pack>None	
 House Instruments/One/Percussion/Yarn Conga.wav	-	inst_pack>None	
 House Instruments/One/Piano/Oskit Piano.wav	PIANO/note	inst_pack>None	
 House Instruments/One/Risers/Zorbl Riser.wav	-	inst_pack>None	
 House Instruments/One/Snares/Yarn Snare.wav	-	inst_pack>None	
-House Instruments/One/Stabs/Drovo Stab.wav	-	inst_pack>None	
+House Instruments/One/Stabs/Drovo Stab.wav	-	inst_pack>None	PIANO:sounds_like
 House Instruments/One/Toms/Vqx Tom.wav	-	inst_pack>None	
 House Instruments/One/Vocals/Zorbl Vox.wav	-	inst_pack>None	
 House Instruments/One/Winds/Zorbl Flute.wav	ACOUSTIC/wind	inst_pack>None	

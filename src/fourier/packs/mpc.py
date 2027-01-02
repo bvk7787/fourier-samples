@@ -1,4 +1,4 @@
-"""MPC drum programs (.xpm) in an acoustic kit pack (sets.KIT_ACOUSTIC_PACKS): a pack's kit as
+"""MPC drum programs (.xpm) in an acoustic kit pack (packtable): a pack's kit as
 one of its programs plays it, with the recorded takes of its snare and closed hat.
 
 A program is XML. Each pad is an `<Instrument number="N">` with up to 4 layers, each naming

@@ -514,7 +514,7 @@ def test_a_folders_near_tie_goes_to_the_liked_file_and_a_clear_win_stands():
     P = np.array([[0.0, 0.0], [0.05, 0.0], [1.0, 0.0], [-1.05, 0.0]])
 
     def won(**lean):
-        rec = [dict(path=f"/l/{i}", clip=0, sup=1, qual=0.5, fav=0, lean=lean.get(f"r{i}")) for i in range(4)]
+        rec = [dict(path=f"/l/{i}", clip=0, sup=1, qual=0.5, lean=lean.get(f"r{i}")) for i in range(4)]
         return F._stable_pick(range(4), 1, rec, P)
     assert won() == [0] and won(r1=1) == [1] and won(r0=-1) == [1]
     assert won(r2=1) == [0]                                        # far from the folder's middle
@@ -523,7 +523,7 @@ def test_a_folders_near_tie_goes_to_the_liked_file_and_a_clear_win_stands():
 def test_an_earlier_pick_rated_two_has_to_win_its_place_again():
     from fourier.packs.curate import families as F
     P = np.array([[0.0], [0.02], [0.04]])
-    rec = [dict(path=f"/l/{i}", clip=0, sup=1, qual=0.5, fav=0, incumbent=i == 0) for i in range(3)]
+    rec = [dict(path=f"/l/{i}", clip=0, sup=1, qual=0.5, incumbent=i == 0) for i in range(3)]
     assert F._stable_pick(range(3), 1, rec, P) == [0]
     rec[0].update(lean=-1, low=True)
     assert F._stable_pick(range(3), 1, rec, P) == [1]
@@ -536,7 +536,7 @@ def test_loops_settle_near_ties_by_rating_in_a_folder_and_in_a_packs_share():
     P = np.array([[0.0, 0.0], [0.05, 0.0], [1.0, 0.0], [-1.05, 0.0]], dtype=np.float32)
 
     def loops(**lean):
-        return [dict(id=i, row=i, path=f"/lib/SampleLibrary/Acme/Qzv/{i}.wav", clip=0, sup=1, qual=0.5, fav=0, chance=0.6,
+        return [dict(id=i, row=i, path=f"/lib/SampleLibrary/Acme/Qzv/{i}.wav", clip=0, sup=1, qual=0.5, chance=0.6,
                      lean=lean.get(f"r{i}")) for i in range(4)]
     for lean, won in (({}, 0), (dict(r1=1), 1), (dict(r0=-1), 1), (dict(r2=1), 0)):
         rec = loops(**lean)
@@ -603,12 +603,12 @@ def test_a_never_in_that_cant_work_stops_at_the_config(value, says):
     assert settings._coerce("curate_config.NEVER_IN", {"SUB": "zorbl"}, {}) == {"SUB": "zorbl"}
 
 
-@pytest.mark.parametrize("name, value", [("NEVER_IN", {"SUBS": "zorbl"}), ("PACK_MOST", [["zorbl", 5, {"SUBS": 2}]])])
+@pytest.mark.parametrize("name, value", [("NEVER_IN", {"SUBS": "zorbl"}), ("packs", [{"folder": "zorbl", "never": ["SUBS"]}])])
 def test_a_rule_for_no_category_stops_at_the_config(tmp_path, name, value):
     import subprocess
     import sys
     from fourier import settings
-    settings.write_resolved(tmp_path / "r.json", {f"curate_config.{name}": value})
+    settings.write_resolved(tmp_path / "r.json", {"packtable.PACKS" if name == "packs" else f"curate_config.{name}": value})
     r = subprocess.run([sys.executable, "-c", "import fourier.packs.curate_config"], capture_output=True, text=True,
                        env={**os.environ, settings.ENV: str(tmp_path / "r.json")})
     assert r.returncode and f"{name}: no category SUBS" in r.stderr
@@ -672,7 +672,7 @@ def test_a_folder_rule_that_cant_work_stops_at_the_config(tmp_path, name, value,
     import subprocess
     import sys
     from fourier import settings
-    settings.write_resolved(tmp_path / "r.json", {f"curate_config.{name}": value})
+    settings.write_resolved(tmp_path / "r.json", {"packtable.PACKS" if name == "packs" else f"curate_config.{name}": value})
     r = subprocess.run([sys.executable, "-c", "import fourier.packs.curate_config"], capture_output=True, text=True,
                        env={**os.environ, settings.ENV: str(tmp_path / "r.json")})
     assert r.returncode and name in r.stderr and says in r.stderr

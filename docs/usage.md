@@ -36,7 +36,7 @@ is always current.
 | render | the master or a release converted for one device |
 | release | an immutable copy of the master, `releases/vN` |
 | path lock | the record of the paths a released render put on a device; later releases keep them |
-| library rule | a setting about your own packs and folders (`PIANO_PACKS`, ...), set in an overlay |
+| library rule | a setting about your own packs and folders (`BUDGETS`, `NEVER_IN`, ...), set in an overlay |
 | overlay | a private YAML file with rules for your own packs and categories |
 | CLAP | the AI model that listens to each sound and describes it; it runs on your computer |
 
@@ -512,14 +512,16 @@ classifies each file by its sound, so names don't matter much. Words in names an
 
 Rules for your own packs, and categories only your library needs, go in a private overlay that
 fourier.toml names (`overlay = "my-library.yaml"`, read from fourier.toml's folder). Its
+`packs:` table says what your packs are, a row a folder ([Your packs](curation.md#your-packs)). Its
 `advanced:` table sets library rules, which ship empty; `fourier config explain` lists them, and
 `fourier config explain <rule>` says what one does:
 
 ```yaml
 # my-library.yaml
+packs:
+  - {folder: Acme Grand, is: piano}              # its files go to PIANO, and only there
+  - {folder: Acme Synths, names: each}           # every numbered file is a sound of its own
 advanced:
-  PIANO_PACKS: "^(Acme Grand|Qxvwz Uprights)$"   # packs whose files go to PIANO, and only there
-  FAVORED_SOURCES: "Acme Synths"                 # a nudge toward these sources in the melodic categories (matched on the path)
   NAME_BOILERPLATE:                              # cut from file names; the list replaces the default
     - '[ _-]*sample[ _-]?pack(?=[ _-]|$)'
 ```
