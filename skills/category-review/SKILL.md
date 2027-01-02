@@ -51,6 +51,8 @@ Look for a **definition line the evidence breaks**. No line, no row.
 - A pack whose sounds all show the same oddity is one row about the pack.
 - **sure** is `high` (three signs agree, none against), `medium` (two, none against) or `low` (the rest). Report a `low`
   only when the page calls it a borderline.
+- For a keyboard, a string, a wind or a mallet, first ask what made it (`ALL.8`). The pack or a model name usually says,
+  and here they count for more than the ear. When nothing says, leave it.
 - If you can't say where it should go, write `?`.
 
 What the last test found about each category is in section 6. Follow it.
@@ -101,4 +103,4 @@ half rated in place. The counts are in that library's private page.
 | FX, CYMBALS, BLIPS, STABS, TOMS, VOX | no better than guessing, on one to three each | no rows for single sounds, only for packs |
 | PADS, PERC, DRUMLOOPS, PHRASES, WAVES, a library's own | not tested | say "not tested" beside each row |
 
-A test on new answers replaces this section. Never reuse sounds a definition line was written from.
+The definitions have changed since, so today's wording is untested. A test on new answers replaces this section. Never reuse sounds a definition line was written from.

@@ -10,7 +10,8 @@ Categories a library adds, and its own exceptions, go in a private page beside i
 
 ## For every category
 
-- `ALL.1` Judge by what it sounds like. A name, a folder or a tag is a hint, and the sound wins. (said)
+- `ALL.1` Judge by what it sounds like. A name, a folder or a tag is a hint, and the sound wins. `ALL.8` is the
+  exception. (said)
 - `ALL.2` Where two categories fit, it goes where you'd look for it while making a track: what would you
   use it as? (guess)
 - `ALL.3` How good it is has nothing to do with where it goes. A dull snare is a snare. (said)
@@ -18,23 +19,28 @@ Categories a library adds, and its own exceptions, go in a private page beside i
   kick. If the other drum is the louder one, it goes there. (said)
 - `ALL.5` Processing doesn't move a sound: reversed, driven, long or wet, a clap is a clap. When only the
   effect is left to hear, it's FX. (said; the second half is a guess)
-- `ALL.6` A flam, a roll or an echo is still one shot. Separate hits that make a pattern are a loop if they
-  fill whole bars, and belong nowhere if they don't. (guess)
+- `ALL.6` A flam, a roll or an echo is still one shot. A drum one-shot with a separate second hit isn't: if it
+  fills whole bars it's a loop, and if it doesn't, no new one comes in. (said; flams and rolls are a guess)
 - `ALL.7` Source quality counts only in a category that promises a real player, such as an orchestra a library
   adds. If you notice the sampler before the instrument (8 bits, no highs, a short buzzing loop), it's a synth
   sound there. Elsewhere grit is welcome, in `PIANO` and `ACOUSTIC` too. (said)
+- `ALL.8` Where an instrument came from counts. `PIANO`, `ACOUSTIC` and an orchestra are for the real thing: wood,
+  strings, reeds, tines, tone wheels. A synth's version is `SYNTH`, or `PADS` if it's slow, however well it fools
+  you. A recording of the real one stays real in an old sampler, and `ALL.7` still applies. (said; a keyboard's
+  built-in recording counting as a recording is a guess)
 
 ## Drums
 
 **KICKS**: the low drum on the beat.
-- `KICKS.1` A kick hits and drops. A tom keeps its pitch long enough to hear a note. One that could be either
-  stays where it is. (guess; answers went both ways)
+- `KICKS.1` Between a kick and a tom, it's a kick, unless a note is still there after the hit. Then it's a tom. (said)
 - `KICKS.2` A low note you could play a bass line with is `SUB`, even with a click in front. A long synth kick
   is still a kick if its pitch falls. (said)
 
 **SNARES**: snares, rim shots and side sticks.
-- `SNARES.1` A rim is in `SNARES`, whether or not the snare rings with it. (said)
-- `SNARES.2` A dry wooden or metal tick with no drum in it is `PERC`: a clave, a wood block. (guess)
+- `SNARES.1` A rim is in `SNARES`, whether or not the snare rings with it, and also when it sounds like a wood
+  block. (said)
+- `SNARES.2` A dry wooden or metal tick with no drum in it is `PERC`: a clave, a wood block. When it
+  could be a rim, `SNARES.1` wins. (said)
 - `SNARES.3` Snare and clap together: the one you'd miss if it went. Can't tell: leave it. (guess)
 
 **CLAPS**: hands, finger snaps and drum machine claps.
@@ -65,10 +71,16 @@ Categories a library adds, and its own exceptions, go in a private page beside i
 **DRUMLOOPS**: whole bars of drums.
 - `DRUMLOOPS.1` Drums lead. A bass line, chords or a full mix over drums is `PHRASES`. A stray chime or stab in
   a drum loop makes it a worse drum loop, and it stays. (said)
+- `DRUMLOOPS.2` Tops (no kick or snare) and fills each have folders of their own. (said)
 
-**PHRASES**: whole bars of notes: a bass line, a riff, chords that change.
+**PHRASES**: notes in time: a bass line, a riff, chords that change. Whole bars, but for riffs.
 - `PHRASES.1` Several notes in time are a phrase, also when the file sits with the bass or synth one-shots. (said)
-- `PHRASES.2` One key press that moves by itself (an arp, an echo, a slow sweep) is `SYNTH` or `PADS`. (guess)
+- `PHRASES.2` One note that moves (an echo, a slow sweep, a wobble) is `SYNTH` or `PADS`. (guess)
+- `PHRASES.3` **Riffs** have a folder of their own. A riff is a tune by itself: one note after another, above the
+  bass. A hook, a lick, an arp, a synth lead line. It needn't fill whole bars, so a riff as short as a one-shot goes
+  there too, and not to `SYNTH`. (said; the definition is a guess)
+- `PHRASES.4` It isn't a riff when it's low enough to be the bass line (**bass**, and **acid** for a 303), when notes
+  sound together and change (**chords**), or when someone plays it on a real instrument (**live**). (guess)
 
 ## Notes and chords
 
@@ -77,8 +89,9 @@ Categories a library adds, and its own exceptions, go in a private page beside i
   before you hear the keyboard. (said, one answer)
 
 **SYNTH**: one synth note, or a synth's idea of another instrument.
-- `SYNTH.1` A lead, pluck, bell or key. A synth "trumpet" is `SYNTH`, or `PADS` if it's slow. (code)
-- `SYNTH.2` If you can't tell it from a piano, it's `PIANO`. (said)
+- `SYNTH.1` A lead, pluck, bell or key. A synth "trumpet" is `SYNTH`, or `PADS` if it's slow. (said)
+- `SYNTH.2` So are a synth's organ, clav and electric piano, and the FM electric pianos of the DX7 kind, even when you
+  can't tell them from the real one (`ALL.8`). (said; the FM ones follow from it)
 
 **STABS**: a short chord or pitched hit, struck once.
 - `STABS.1` It needs a pitch. Without one it's `PERC`. (said)
@@ -89,18 +102,18 @@ Categories a library adds, and its own exceptions, go in a private page beside i
 - `STABS.4` One note, not a chord, that isn't called a stab is `SYNTH`. (code)
 
 **PADS**: held, soft at the front, made to sit under other things.
-- `PADS.1` A pad has notes. Air, weather, machinery and rooms are `FX`, however long and calm. (said)
+- `PADS.1` If you can hear a note or a chord in an atmosphere it's a pad. Air, weather, machinery and rooms with none
+  are `FX`, however long and calm. (said)
 - `PADS.2` A choir or vocal sound that you'd use as a pad is `PADS`. If you hear a mouth, it's `VOX`. (said; the
   second half is a guess)
 
-**PIANO**: pianos, electric pianos, clavs and organs, notes and chords.
-- `PIANO.1` Cheap, old and 8-bit pianos belong here. (said)
-- `PIANO.2` A synth's organ or electric piano belongs here too, if you'd play it as one. With nothing of the keyboard
-  left it's `SYNTH`. (guess; answers went both ways)
+**PIANO**: real keyboards, notes and chords: pianos, and the electric ones with moving parts (Rhodes, Wurlitzer,
+Clavinet, Hammond, pipe and reed organs).
+- `PIANO.1` A cheap, old or 8-bit recording of one belongs here. (said)
+- `PIANO.2` A synth's organ, clav or electric piano is `SYNTH`. (said)
 
 **ACOUSTIC**: real strings, winds, plucked strings and tuned mallets, one note or stroke.
-- `ACOUSTIC.1` Sampled, processed and lo-fi instruments are fine. A synth patch that only borrows the name is
-  `SYNTH`. (said; the second half is code)
+- `ACOUSTIC.1` Sampled, processed and lo-fi instruments are fine. A synth's version is `SYNTH` (`ALL.8`). (said)
 - `ACOUSTIC.2` Knocks, scrapes and breath with no note are `PERC` or `FX`. (guess)
 
 ## The rest
@@ -121,13 +134,19 @@ Categories a library adds, and its own exceptions, go in a private page beside i
 
 ## Where the build disagrees
 
+Those that would move the most sounds first, going by one large library.
+
 | Line | What the build does |
 |---|---|
-| `HATS.1` | Live's Shaker and Tambourine tags vote for `HATS` (`ABLETON_TAG_CATEGORY`), and "shaker" and "tambourine" are among its CLAP prompts. Only a name or folder that says shaker puts it right |
-| `PADS.1` | Live's Atmosphere tag votes for `PADS`, with notes in it or not |
+| `PHRASES.3` | There's no riff folder. Most riffs are in the `lead` role, with a full share of `PHRASES`, and one that is as short as a one-shot goes to `SYNTH`, `STABS` or `SUB` |
+| `PADS.1` | Live's Atmosphere tag votes for `PADS`, and nothing asks whether there's a note in a pad or in an FX ambience |
+| `PIANO.2`, `SYNTH.2` | An organ, clav or electric piano named so goes to `PIANO`, a synth's too. `synth` in the packs table bars `ACOUSTIC` alone |
+| `DRUMLOOPS.2` | Tops have folders, by name only, and fills have none |
+| `HATS.1` | Live's Shaker and Tambourine tags vote for `HATS` (`ABLETON_TAG_CATEGORY`), and both words are among its CLAP prompts. Only a name or folder that says shaker puts it right |
+| `ALL.6` | A one-shot needs 7 onsets to be called a loop. Two separate hits pass |
+| `ACOUSTIC.1`, `ALL.8` | A synth's version is barred by the packs table or by a word in the name. Other packs get through |
+| `ALL.7` | No rule reads the sample rate or how much of the sound is missing. Only an overlay's packs table can say it |
+| `KICKS.1`, `TOMS.1` | No rule looks for a note after the hit |
 | `STABS.2` | A chord is a stab up to 4 s (`STAB_MAX_S`), even one that swells |
 | `STABS.1` | A name with "stab", "hit" or a chord in it is enough. Nothing asks for a pitch |
-| `TOMS.1` | No rule tells a held note from a tom |
-| `ALL.7` | No rule reads the sample rate or how much of the sound is missing. Only an overlay's packs table can say it |
 | `SYNTH` | Its CLAP prompts include pads, stabs, a piano note and an organ stab, which belong elsewhere here |
-| `PHRASES.1` | A phrase needs a tempo in its name or a loop folder. Without one, a riff stays a one-shot |
