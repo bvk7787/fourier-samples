@@ -312,9 +312,10 @@ def _fetch_rows_raw(session, cfg, category=None):
             if _rr.id not in _have:
                 rows.append(_rr)
                 _have.add(_rr.id)
-    # files rated Keep here, or Move-<this category> elsewhere (ratings.keep_pins): pinned
-    # here, whatever the classifier says (a build with other providers may not offer them)
-    _mv = sorted(p for p, t in state.keeps().items() if t == category)
+    # files rated Keep here, or Move-<this category> elsewhere (ratings.keep_pins), and those you said are filed right
+    # here: whatever the classifier says (a build with other providers may not offer them)
+    from ..ratings import filed
+    _mv = sorted({p for of in (state.keeps(), filed()) for p, t in of.items() if t == category})
     if _mv:
         _have = {r.id for r in rows}
         for i in range(0, len(_mv), 900):

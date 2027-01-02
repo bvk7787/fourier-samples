@@ -58,9 +58,9 @@ class Said:
 
     def __init__(self, store: dict, decisions: dict | None = None, made: str | None = None):
         early = lambda v, key: not made or not v.get(key) or _time(v[key]) <= _time(made)     # noqa: E731
-        self.ratings, self.taught, self.held = (
+        self.ratings, self.taught, self.held, self.filed = (
             {s: v for s, v in (store.get(k) or {}).items() if early(v, key)}
-            for k, key in (("ratings", "rated_at"), ("taught", "rated_at"), ("held", "since")))
+            for k, key in (("ratings", "rated_at"), ("taught", "rated_at"), ("held", "since"), ("right", "rated_at")))
         self.decisions = decisions or {}
         self.where_old = dict[str, list[str]]()        # the categories the old build had it in (record)
 
@@ -83,6 +83,8 @@ class Said:
         r = self.ratings.get(src) or {}
         if r.get("verdict") == "misfiled" and r.get("target") == category:
             return "misfiled", f"you moved it here from {r.get('category')} ({(r.get('rated_at') or '')[:10]})"
+        if (f := self.filed.get(src)) and f["category"] == category not in self.where_old.get(src, [category]):
+            return "filed right", f"you said it's filed right here ({f['rated_at'][:10]})"
         got = self.stars(src)
         if got and got[0] >= 3 and got[1] in (category, None):
             return "liked", f"you rated it {got[0]} ({got[2]})"
@@ -98,6 +100,8 @@ class Said:
         r, why, got = self.ratings.get(src) or {}, left[0] if left else None, self.stars(src)
         if r.get("verdict") == "misfiled" and r.get("category") == category:
             return "misfiled", f"you called it the wrong kind here ({(r.get('rated_at') or '')[:10]})" + (f", for {r['target']}" if r.get("target") else "")
+        if (f := self.filed.get(src)) and f["category"] != category:
+            return "filed right", f"you said it's filed right in {f['category']} ({f['rated_at'][:10]})"
         if src in where_new and why != "rated_misfiled":
             # (it's still in the build, so only a fix of where it belongs is a reason to move it)
             return ("duplicate", f"{where_new[src]} had it too") if why == "dup_source" and where_new[src] in self.where_old.get(src, ()) else None

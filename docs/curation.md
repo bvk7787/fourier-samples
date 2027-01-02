@@ -627,7 +627,7 @@ without the digital silence at its end keeps that end silent, whatever the expor
 | Misfiled | never back in that category, with its copies, editions and set; it re-homes to its next candidate |
 | Move-`<CAT>` | Misfiled where rated, pinned in `<CAT>` |
 | `--set` | the rating covers the whole set |
-| Filed right | no build puts it in another category; its own may still leave it out |
+| Filed right | no build puts it in another category, and no check of what kind of sound it is keeps it out of its own; its quality, length, notes or the room there still can |
 
 A file outside the master is rated through `packs/library_ratings.py`: a byte copy of a file the
 master holds, or of a rated one, rates that file. Two Keeps on one recording (two editions, or two
@@ -637,7 +637,8 @@ refused, since no build would follow it.
 
 **Filed right** is an answer a listening app can send (`"rating": "right"`, for the category in `shown`). The latest
 filing wins: a later Misfiled there, or one that names a category, ends it, and it ends an earlier move. Stars never move the
-sound. Routing still works out where the rules would put it. When that's another category, the build saves the disagreement
+sound, and a filing takes the place of no star. A row's `undoes` takes back the answer it names, whatever it was, so a star must never
+name a filing there, nor a filing a star. Routing still works out where the rules would put it. When that's another category, the build saves the disagreement
 without a word, in `_second_opinions.json` beside the master's why logs (`~/.fourier/why/<master key>/`,
 `why_log.read(master, "_second_opinions")`). It has one entry a sound, strongest first: `sound`, `out` (its place in the master, or
 null), `filed`, `wants`, `rule` (an id from 3.1, or `detector` for a guess `review misfiles` stored) and `margin`, which
@@ -730,6 +731,7 @@ A sound stays from build to build unless changing it has a clear benefit. `fouri
 | Liked, held | your rating and its date, or the date you held it |
 | Disliked | a 2 or a 1 with its date, or `NEVER_PICK` |
 | Misfiled, broken, duplicate, source gone | your Misfiled rating, or what the new build's why log says. A duplicate's other copy has to be in both builds |
+| Filed right | it moved to, or away for, the category you said is right, with the date |
 | Decided | your own list, `--decisions`: a date, what (`in`, `out`, `rename`, `larger`, `smaller`), a category, a path or folder, and why, tab-separated |
 | Fills a gap | farther from every pick of the old build than 95% of them are from each other (`GAP_SHARE`) |
 | Better match | 0.3 more likely to be liked (`BETTER_MARGIN`), in a category whose score is proven (`SCORED`, the drum loops) and when both builds recorded it |

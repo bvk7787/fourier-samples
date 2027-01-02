@@ -20,7 +20,7 @@ from rich.table import Table
 
 from ._app import answers_in, console, main, say_plain, tools
 from ..places import master_dir as _master_dir
-from ..guards import CloudOnlySources, rmtree_own, unwritable
+from ..guards import CloudOnlySources, UnsafePath, rmtree_own, unwritable
 
 # ---------------------------------------------------------------------------
 # fourier build: scan, analyze, curate CATEGORY/family/file trees, verify
@@ -1373,6 +1373,8 @@ def _sync_into(build_dir, out_dir) -> dict:
         for d in dirs:
             old = _listed_as(odir, d, names)
             p = os.path.join(odir, old or d)
+            if os.path.islink(p):
+                raise UnsafePath(f"{p} is a link where the master needs a folder: move it out")
             if old not in (None, d) and os.path.isdir(p) and not os.path.islink(p):
                 os.rename(p, os.path.join(odir, d))
         for f in files:

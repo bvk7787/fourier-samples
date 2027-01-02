@@ -303,23 +303,18 @@ def _stay_filed(homes, rows, routes=None):
     from ..ratings import filed
     from .gate import _row_override
     said = filed()
-    mine = [r for r in rows if r.path in said]
-    was = {r.id: why_log.route_of({str(r.id): (routes or {}).get(r.id)}, r.id) for r in mine}
-    for r in mine:
-        at = homes[r.id] = said[r.path]
-        got = was[r.id]
-        if got is None:
+    for r in rows:
+        if r.path not in said:
             continue
-        rule, wants, src, *votes, steps = got
-        if rule == "twin" and was.get(src):             # (the rule that homed the copy it follows)
-            rule, _w, _d, *votes, steps = was[src]
-        if rule == "votes":                             # (what took the category out of the vote, if a rule did)
-            rule = next((s for s, d in reversed(steps) if isinstance(d, list) and at in d), rule)
+        at = homes[r.id] = said[r.path]
+        if not routes or r.id not in routes:
+            continue
+        rule, wants, *rest = routes[r.id]
         name = _row_override(r)[1]
-        if name and got[0] != "claimed":                # (selection's: it beats routing)
+        if name and rule != "claimed":                  # (selection's: it beats routing)
             rule, wants = "override", name
-        if routes is not None and wants != at:
-            routes[r.id] = ["filed", at, [rule, wants] if wants else None, *votes, steps]
+        if wants != at:
+            routes[r.id] = ["filed", at, [rule, wants] if wants else None, *rest[1:]]
 
 
 # ---------------------------------------------------------------------------

@@ -280,6 +280,9 @@ def listen(g) -> None:
 def _leave_out(g, out) -> None:
     sits, swept = {d["id"] for d in g.rec if d.get("incumbent")}, _swept(g.category)
     out = {i: why for i, why in out.items() if i not in sits or why[0] not in SHARES or why[0] in swept}
+    # (nor can the ear say a sound is something else where you said it's filed right)
+    right = {d["id"] for d in g.rec if d["path"] in (getattr(g, "filed", None) or ())}
+    out = {i: why for i, why in out.items() if i not in right or why[0] not in ("sounds_like", "folder_says", "a_loop")}
     if not out:
         return
     for d in g.rec:

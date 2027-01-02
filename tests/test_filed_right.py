@@ -84,11 +84,11 @@ def test_the_rules_keep_their_say_and_lose_the_sound(monkeypatch):
     row = _row(LEAD, cats='["Tone Leads & MidHiKeys"]', tags='["Pad"]')
     monkeypatch.setattr(ratings, "filed", lambda: {LEAD: "SYNTH"})
     assert route_one(row, monkeypatch)[1] == "SYNTH"
-    monkeypatch.setattr(rules, "NEVER_IN", {"SYNTH": "Zorbl FM/"})
+    monkeypatch.setattr(rules, "NAME_RESERVED", [(("qzv 04",), "PADS")])
     got = route_one(row, monkeypatch)
-    assert got[:3] == ("filed", "SYNTH", ["never_in", "PADS"])
-    assert why._said(got[0], got[2]) == "you said it's filed right (never_in would have it in PADS)"
-    monkeypatch.setattr(rules, "NEVER_IN", {})
+    assert got[:3] == ("filed", "SYNTH", ["reserved", "PADS"])
+    assert why._said(got[0], got[2]) == "you said it's filed right (reserved would have it in PADS)"
+    monkeypatch.setattr(rules, "NAME_RESERVED", [])
     monkeypatch.setattr(ratings, "filed", lambda: {LEAD: "SUB"})
     assert route_one(row, monkeypatch)[:2] == ("filed", "SUB")          # (where no rule ever offered it)
     gong = _row("/lib/SampleLibrary/Acme/Zorbl FM/Kalimba 04.wav", cats='["Tone Leads & MidHiKeys"]')
@@ -96,7 +96,7 @@ def test_the_rules_keep_their_say_and_lose_the_sound(monkeypatch):
     assert route_one(gong, monkeypatch)[:3] == ("filed", "SYNTH", ["override", "ACOUSTIC"])
 
 
-def test_a_byte_copy_stays_with_it_and_names_the_rule(monkeypatch):
+def test_a_byte_copy_stays_with_it(monkeypatch):
     monkeypatch.setattr(prompts, "embed_text", lambda t: np.ones(512, dtype="float32"))
     rows = [_row(LEAD.replace("04", n), cats='["Tone Leads & MidHiKeys"]') for n in ("04", "05")]
     rows[1].id = 2
@@ -104,7 +104,79 @@ def test_a_byte_copy_stays_with_it_and_names_the_rule(monkeypatch):
     monkeypatch.setattr(ratings, "filed", lambda: dict.fromkeys([r.path for r in rows], "SYNTH"))
     routes: dict = {}
     got, *_ = homes.route_rows(rows, np.ones((2, 512), "float32") / np.sqrt(512), {1: 0, 2: 1}, log=lambda *a: None, routes=routes)
-    assert got == {1: "SYNTH", 2: "SYNTH"} and [r[:3] for r in routes.values()] == [["filed", "SYNTH", ["reserved", "PADS"]]] * 2
+    assert got == {1: "SYNTH", 2: "SYNTH"} and [r[:3] for r in routes.values()] == [["filed", "SYNTH", [rule, "PADS"]] for rule in ("reserved", "twin")]
+
+
+LOOP = dict(classes='["Loop"]', duration_s=7.742, ableton_tags='["Drum Loop"]', bpm=124.0)
+# what its own category would refuse it for: (category, its path, its columns, the category's settings, a library rule, the reason)
+KIND = {
+    "noise word": ("PADS", "Acme/Zorbl/Qzv 1.wav", {}, {"noise": "qzv"}, {}, "noise_named"),
+    "reserved name": ("PADS", "Acme/Zorbl/Qzv 1.wav", {}, {}, {"rules.NAME_RESERVED": [(("qzv",), "SUB")]}, None),
+    "reserved name, a phrase": ("PHRASES", "Acme/Music Loops/Loop_124_C_Qzv.wav", LOOP | dict(ableton_tags=None), {}, {"rules.NAME_RESERVED": [(("qzv",), "SUB")]}, None),
+    "never in": ("PADS", "Acme/Zorbl/Qzv 1.wav", {}, {}, {"rules.NEVER_IN": {"PADS": "Zorbl"}}, "never_here"),
+    "never in, a phrase": ("PHRASES", "Acme/Music Loops/Loop_124_C_Qzv.wav", LOOP | dict(ableton_tags=None), {}, {"rules.NEVER_IN": {"PHRASES": "Qzv"}}, "never_here"),
+    "no phrase": ("PHRASES", "Acme/Zorbl/Qzv 1.wav", LOOP | dict(ableton_tags=None), {}, {}, None),
+    "a phrase elsewhere": ("SUB", "Acme/Bass Loops/Loop_124_C_Qzv.wav", LOOP | dict(ableton_tags=None, duration_s=3.871), {}, {}, None),
+    "a loop": ("SNARES", "Acme/Zorbl/Qzv 1.wav", dict(ableton_tags='["Drum Loop"]', duration_s=1.0), {}, {}, "loop_gated"),
+    "no drum loop": ("DRUMLOOPS", "Acme/Zorbl/Qzv 1.wav", LOOP | dict(ableton_tags='["Lead"]', harmonicity=0.2), {}, {}, "nondrum_gated"),
+    "the pack's home": ("PADS", "Acme/Zorbl/Qzv 1.wav", {}, {}, {"gate.PACK_HOME": {"Acme": "SUB"}}, "pack_homed"),
+    "a wave": ("SYNTH", "Acme/Wavetables/Qzv 1.wav", dict(duration_s=0.02), {}, {}, "wave_out"),
+    "no wave": ("WAVES", "Acme/Zorbl/Qzv 1.wav", dict(duration_s=0.5), {}, {}, None),
+    "a tempo in its name": ("SYNTH", "Acme/Zorbl/Qzv 124bpm.wav", dict(duration_s=3.0), {}, {}, "bpm_named"),
+    "a loop folder": ("PADS", "Acme/Synth Loops/Qzv 1.wav", dict(duration_s=6.0), {}, {}, "loop_folder"),
+    "no stab": ("STABS", "Acme/Zorbl/Qzv 1.wav", dict(duration_s=0.5), {}, {}, "not_stab_named"),
+    "no scratch": ("FX", "Acme/Zorbl/Qzv 1.wav", {}, {"scratch_names": True}, {}, "not_scratch_named"),
+    "another drum's name": ("PERC", "Acme/Zorbl/Snare 1.wav", dict(duration_s=0.3, categories='["Perc Snares"]', ableton_tags='["Snare Hit"]'), {}, {}, "named_elsewhere"),
+    "another instrument": ("ACOUSTIC", "Acme/Zorbl/Qzv 1.wav", dict(onset_rate_hz=0.2), {}, {}, None),
+    "no keyboard": ("PIANO", "Acme/Zorbl/Qzv 1.wav", dict(onset_rate_hz=0.2, chroma_concentration=3.0), {}, {}, None),
+    "a wind, not keys": ("PIANO", "Acme/Zorbl/Flute C3.wav", dict(onset_rate_hz=0.2, chroma_concentration=3.0), {}, {}, None),
+    "an instrument pack": ("PADS", "Acme/Zorbl/Qzv 1.wav", {}, {}, {"gate.INST_ROUTED_PACKS": re.compile("Acme")}, None),
+    "what it excludes": ("PADS", "Acme/Zorbl/Qzv 1.wav", {}, {"exclude_phrases": ["yes"], "exclude_anti": ["no"]}, {}, "excluded"),
+    "CLAP": ("PADS", "Acme/Zorbl/Qzv 1.wav", {}, {"phrases": ["no"], "anti": ["yes"]}, {}, "gated_out"),
+}
+
+
+@pytest.mark.parametrize("name", KIND)
+def test_no_check_of_what_kind_it_is_keeps_it_out_of_its_own_category(monkeypatch, name):
+    from fourier.packs.curate import gate
+    from fourier.packs.curate_config import CATEGORIES
+    from tests.regressions import test_curate_regressions as sel
+    category, rel, columns, settings, library, reason = KIND[name]
+    monkeypatch.setattr(prompts, "embed_text", lambda t: np.eye(8, dtype="float32")[1 if "no" in t.split() else 0])
+    for where, value in library.items():
+        module, attr = where.split(".")
+        monkeypatch.setattr({"rules": rules, "gate": gate}[module], attr, value)
+    r = sel._row(1, "Acme", "x.wav")
+    vars(r).update({"rel_path": rel, "path": f"/lib/SampleLibrary/{rel}", "filename": rel.rpartition("/")[2], "categories": None, **columns})
+    cfg, emb = {**CATEGORIES[category], **settings}, np.eye(8, dtype="float32")[:1]
+    if category == "PIANO":
+        cfg["clap_min"] = 2.0
+
+    def pool(filed):
+        out: dict = {}
+        monkeypatch.setattr(ratings, "filed", lambda *a: filed)
+        rec, *_ = gate._select_records([r], cfg, emb, {1: 0}, homes={1: category}, support={}, category=category, why=out, prev={r.path})
+        return rec, out
+    rec, out = pool({})
+    assert not rec and (out.get(reason) if reason else sum(map(len, out.values())) == 1), out
+    rec, out = pool({r.path: category})
+    assert [d["path"] for d in rec] == [r.path], out
+    r.is_clipped, r.rel_path = 1, r.rel_path                    # (its quality still can)
+    if category != "DRUMLOOPS":
+        assert not pool({r.path: category})[0]
+
+
+def test_the_ear_cant_call_it_something_else():
+    from types import SimpleNamespace
+    from fourier.packs.curate import listen
+    g = lambda filed: SimpleNamespace(rec=[dict(id=i, path=p) for i, p in enumerate("ab")], category="CLAPS", stats={}, why={}, filed=filed)      # noqa: E731
+    out = {0: ("sounds_like", "rim"), 1: ("sounds_like", "rim")}
+    some = g({"a": "CLAPS"})
+    listen._leave_out(some, out)
+    assert [d["path"] for d in some.rec] == ["a"]
+    some = g({"a": "CLAPS"})
+    listen._leave_out(some, {0: ("same_patch", 1)})             # (one of its patch is enough)
+    assert [d["path"] for d in some.rec] == ["b"]
 
 
 def test_no_rule_of_selection_takes_it_or_refuses_it_for_its_name(lib, monkeypatch):  # noqa: F811
@@ -148,3 +220,38 @@ def test_ten_disagreements_are_saved_strongest_first(h, monkeypatch):  # noqa: F
     h.store()
     review.save_second_opinions(master, man)
     assert len(why_log.read(master, review.SECOND_OPINIONS)["sounds"]) == 9
+
+
+def test_a_star_and_a_filing_stand_side_by_side(h):  # noqa: F811
+    a = h.wav("a", 1)
+    h.app(("1", "a", "right", {}), ("2", "a", "3", {}), ("3", "a", "4", {"undoes": "2"}), ("4", "a", "right", {"undoes": "1", "shown": "SNARES"}))
+    A.take_in()
+    s = h.store()
+    assert ratings.filed() == {a: "SNARES"} and s["ratings"][a]["verdict"] == "keep" and ratings.keep_pins() == {a: "SNARES"}
+    h.app(("5", "a", "", {"undoes": "4"}))                      # (undo names the filing alone, and the star stays)
+    A.take_in()
+    assert not h.store()["right"] and ratings.keep_pins() == {a: "HATS"}
+
+
+def test_a_sound_asked_again_is_never_a_filing_and_a_filing_answers_no_star(h):  # noqa: F811
+    a = h.wav("a", 1)
+    h.app(("1", "a", "right", {"why": "again"}))
+    assert not A.take_in()["taken"] and not h.store()["right"]
+    h.app(("2", "a", "1", {"hash": "feedfeedfeedfeed"}))
+    import os
+    os.utime(a, (4e9, 4e9))
+    h.app(("3", "a", "right", {}))
+    assert [x["id"] for x, _why in A.take_in()["waiting"]] == ["2"]
+    h.app(("4", "a", "1", {"t": "2099-01-01T00:00:00+00:00", "hash": h.hash("a")}))
+    assert not A.take_in()["waiting"]
+
+
+def test_why_it_moved_is_its_filing():
+    from fourier.packs import changes
+    from test_changes import LIB, _m
+    said = changes.Said({"right": {f"{LIB}V/a.wav": dict(category="PADS", rated_at="2026-01-02T00:00:00+00:00")}})
+    rec = changes.record(_m(FX={"f": ["a", "b"]}, PADS={"f": ["c"]}), _m(FX={"f": ["b"]}, PADS={"f": ["a", "c"]}), said, lambda *a: None)
+    assert {(r["change"], r["category"], r["reason"], r["evidence"]) for r in rec["rows"]} == {
+        ("out", "FX", "filed right", "you said it's filed right in PADS (2026-01-02)"), ("in", "PADS", "filed right", "you said it's filed right here (2026-01-02)")}
+    rec = changes.record(_m(PADS={"f": ["a"]}), _m(PADS={"f": []}), said, lambda *a: ("hygiene", None))
+    assert rec["rows"][0]["reason"] == "broken"                 # (it was promised no place)

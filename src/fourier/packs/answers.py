@@ -493,6 +493,9 @@ class Files:
                 k = self.known[path] = [st.st_size, st.st_mtime_ns, hashlib.file_digest(f, "sha256").hexdigest()]
         return k[2], k[0]
 
+    def close(self) -> None:
+        self._db.close()
+
     def save(self) -> None:
         _write(self.cache, _dump(self.known).encode())
 
@@ -655,7 +658,10 @@ def work_out(files=None, deleted=False):
 def catch_up(deleted=False) -> tuple:
     """Take in the apps' new rows and work the ratings out: (take_in's answer, what work_out has to tell)."""
     files = Files()
-    return take_in(files), work_out(files, deleted)[1]
+    try:
+        return take_in(files), work_out(files, deleted)[1]
+    finally:
+        files.close()                           # (an accept needs the database to itself right after)
 
 
 def record(said) -> None:
@@ -712,6 +718,8 @@ def meaning(row, kinds):
         raise ValueError(f"{row['rating']!r} isn't a rating")
     is_ = {"category": kinds["names"].get(asked, asked), **({"notes": row["note"]} if row.get("note") else {})}
     if row["rating"] == "right":
+        if row.get("why") == "again":
+            raise ValueError("a sound asked again is rated 1 to 4")
         return "right", is_
     is_["stars"] = int(row["rating"])
     kind, right = row.get("kind"), kinds["right"].get(asked)
@@ -771,6 +779,8 @@ def take_in(files=None, past=None, rows=None) -> dict:
         if new:
             _append(new)
         files.save()
-    last = {a["path"]: k for k, a in enumerate(apps) if a.get("rating") and a["id"] in have and a.get("why") != "again"}
-    told["waiting"] = [(a, why) for k, a, why in waiting if last.get(a["path"], -1) < k]
+    # (a filing takes no star's place, nor a star a filing's)
+    what = lambda a: (a["path"], a.get("rating") == "right")       # noqa: E731
+    last = {what(a): k for k, a in enumerate(apps) if a.get("rating") and a["id"] in have and a.get("why") != "again"}
+    told["waiting"] = [(a, why) for k, a, why in waiting if last.get(what(a), -1) < k]
     return told
